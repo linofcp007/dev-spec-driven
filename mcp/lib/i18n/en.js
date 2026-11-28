@@ -943,7 +943,7 @@ const steering = {
     "product.md":
       "# Product\n\n## Vision\n[One sentence: what is this product and who is it for?]\n\n## Target Users\n- Primary: [who uses this daily?]\n- Secondary: [who else touches it?]\n\n## Success Metrics\n- [specific 6-month metric]\n\n## Non-goals\n- [what this is explicitly NOT]\n\n## Business Model\n[how it makes money]\n",
     "tech.md":
-      "# Tech\n\n## Stack\n- Frontend: []\n- Backend: []\n- Database: []\n- Auth: []\n\n## Infrastructure\n- Hosting / Region / CDN: []\n\n## Conventions\n- Language / formatting / test runner / migrations / commit format: []\n\n## Constraints\n- Runtime version / browser support / accessibility / regulatory: []\n",
+      "# Tech\n\n## Stack\n- Frontend: []\n- Backend: []\n- Database: []\n- Auth: []\n\n## Infrastructure\n- Hosting / Region / CDN: []\n\n## Conventions\n- Programming language / formatting / test runner / migrations / commit format: []\n- Code comments and identifiers (text users see follows the product's language): _Code language: [e.g. English]_\n\n## Constraints\n- Runtime version / browser support / accessibility / regulatory: []\n",
     "structure.md":
       "# Project Structure\n\n## Layout\n[directory tree]\n\n## Module Boundaries\n- What each module exposes and what it may import: [e.g., each feature exposes one entry point; features/* import lib/*, never each other; lib/* imports no feature; no cycles]\n\n## Shared Code\n- Where shared helpers and components live: [e.g., src/lib/ for helpers and clients, src/components/ for UI] — search there before adding one; code moves in on its second or third real use.\n\n## Naming\n- Files / components / API routes / DB tables / metrics: []\n\n## Commits\nConventional commits: `type(scope): description`. Types: feat|fix|refactor|test|docs|chore|style|perf\n\n## Branches & Reviews\n- main + feature/<name>; reviews required for merges to main.\n",
     "testing-standards.md":
@@ -1018,6 +1018,9 @@ const STOP_EN_ING = String.raw`(?!\s+(?!implementing|fixing|building|wiring|writ
 // ===========================================================================
 const msg = {
     initNote: "The steering files are templates: fill their [placeholders] with the project's real rules (from the user or the code) — doctor warns until then. How: skills/dev-spec-driven/references/steering-templates.md, in the plugin's folder.",
+    // 1.43: spec_init (a call that created steering), spec_create (a NEW feature, every kind) and spec_import while steering/tech.md
+    // records no `_Code language:_` (engine/scaffold.js codeLanguageOf) — the code's language is asked at the first spec, never mid-flow
+    codeLanguageNote: "No code language recorded (.specs/steering/tech.md, `_Code language:_`; spec_init creates the file). Ask the user, before filling anything, which language the code's comments and identifiers use: propose what the code or a written rule (CONTRIBUTING, AGENTS.md) already uses, else English — never the spec's language; text users see follows the product's language. Record the answer there as `_Code language: <answer>_` (one language or a split). Code already written? Offer a review of it, never start one (skills/dev-spec-driven/references/steering-templates.md → Code language, in the plugin's folder): comments only on a yes; existing names apart, only on an explicit yes.",
     addTrackNote: (tr, slug) => `Added +${tr}. Fill the new design sections, then re-run /spec-doctor ${slug}.`,
     addTrackAlready: (tr) => `already on +${tr}`,
     notes: {
@@ -4038,6 +4041,8 @@ const brief = {
     verification: "## Verification (_Verify:_)",
     verifyRule: "Run every _Verify:_ command above on the final code and put the exact command, its exit code and the last lines of its output in the report — the controller records them with spec_complete_task as the task's evidence.",
     steeringRead: "Read before coding:",
+    // 1.43: steering/tech.md's `_Code language:_` (engine/scaffold.js codeLanguageOf: value, its line) — the label stays English
+    codeLanguage: (value, line) => `**Code language:** ${value} (\`.specs/steering/tech.md\` L${line}) — comments and new names follow it, whatever this brief's language; text users see follows the product's language; an existing name stays.`,
     unresolved: "## ⚠ Unresolved references",
     unresolvedNote: "The task cites these IDs but the spec doesn't define them. Report NEEDS_CONTEXT instead of guessing.",
     dod: "## Definition of done",

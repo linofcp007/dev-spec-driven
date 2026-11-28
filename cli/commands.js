@@ -539,6 +539,7 @@ function createRun(c, more) {
   return out(r, (r) => {
     const T = c.cliText(r.lang);
     log(T.feature(r.slug, r.label, r.lang) + "\n  " + (r.created.join(", ") || T.nothingNew) + (r.note ? "\n  " + r.note : ""));
+    if (r.codeLanguageNote) log("  " + r.codeLanguageNote); // 1.43: a new feature while tech.md records no `_Code language:_`
     if (more) more(r);
     if (switched) log(switched);
   });
@@ -661,6 +662,7 @@ const COMMANDS = [
       return out(r, (r) => {
         log(c.cliText(r.lang).created(r.specsDir, r.lang, r.created.join(", ") || c.cliText(r.lang).nothingNew, r.skipped.join(", ")));
         if (r.note) log("  " + r.note); // 1.42 UX-09: the new steering files are templates — fill them (how: the note; the engine's rule: only when it created some)
+        if (r.codeLanguageNote) log("  " + r.codeLanguageNote); // 1.43: …and no `_Code language:_` recorded (the same rule)
         if (r.guardNote) log("  " + r.guardNote);
         if (r.stopCheckNote) log("  " + r.stopCheckNote);
         if (r.evidenceNote) log("  " + r.evidenceNote); // 1.14 F1

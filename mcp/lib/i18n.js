@@ -209,8 +209,12 @@ function renderBrief(d, lang) {
   const constraints = d.globalConstraints || [];
   const scoped = d.steeringScoped || []; // fileMatch steering matching this task's files, quoted (front matter stripped)
   const manual = d.steeringManual || [];
-  if (constraints.length || d.steering.length || manual.length) {
+  // 1.43: tech.md's `_Code language:_` (d.codeLanguage: {value, line} — codeLanguageOf) opens the section, whatever tech.md's inclusion
+  // mode says (a scoped or manual tech.md keeps the convention: a project rule); none recorded, no line (the implementer's default)
+  if (d.codeLanguage || constraints.length || d.steering.length || manual.length) {
     push("", t.steering);
+    if (d.codeLanguage) push(t.codeLanguage(d.codeLanguage.value, d.codeLanguage.line));
+    if (d.codeLanguage && (constraints.length || d.steering.length)) push("");
     if (constraints.length) push(t.constraintsIntro, ...constraints);
     if (constraints.length && d.steering.length) push("");
     if (d.steering.length) push(t.steeringRead + " " + d.steering.map((p) => "`" + p + "`").join(", "));

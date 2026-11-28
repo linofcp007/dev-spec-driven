@@ -30,7 +30,8 @@ let guardLevel, protectOnTick, protectedCount, tickRecorded; // guards.js · pro
 let portTask, portSchedule, portHeldNumbers; // port.js — +port's fence (1.36; next_task passes over the tasks it holds — review 1; the batch: review 3)
 let runMetricsOf, metricResultFields; // metric.js — 1.41: `done --run`'s METRIC lines (stored and reported, never judged at the tick)
 let briefLessons, briefExamples, briefTargets; // decisions.js · quality.js · scaffold.js — 1.41 the brief's Lessons and Reference examples parts
-function __link(E) { ({ runMetricsOf, metricResultFields, briefLessons, briefExamples, briefTargets, guardLevel, protectOnTick, protectedCount, tickRecorded, fastCheckStatus, portTask, portSchedule, portHeldNumbers, dayOf, activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions,
+let codeLanguageOf; // scaffold.js — 1.43 the brief's Code language line (steering/tech.md's `_Code language:_`)
+function __link(E) { ({ codeLanguageOf, runMetricsOf, metricResultFields, briefLessons, briefExamples, briefTargets, guardLevel, protectOnTick, protectedCount, tickRecorded, fastCheckStatus, portTask, portSchedule, portHeldNumbers, dayOf, activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions,
   briefGlossary, briefSteering, bugSectionFilled, cleanTaskText, closesFence, criterionBlocks, detectTracks, ensureDir,
   errs, evidenceRule, existingFeature, expectFailRefusal, expectFailResult, expectFailRun, expectsFail, extractAcIds,
   extractSection, extractTestIds, featureLang, ghostMarkers, headingEntries, idKey, implementsKey,
@@ -1952,6 +1953,7 @@ function taskBrief(projectDir, name, number, opts = {}) {
     portRole: port && port.role, // +port (1.36)
     differential: port && port.differential,
     globalConstraints: globalConstraints(tasksText),
+    codeLanguage: codeLanguageOf(projectDir), // 1.43: steering/tech.md's `_Code language:_` ({value, line} | null — scaffold.js)
     decisions: dec.items,
     decisionsOmitted: dec.omitted,
     reportPath: rel(paths.report),
