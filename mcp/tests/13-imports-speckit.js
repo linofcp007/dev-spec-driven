@@ -438,6 +438,20 @@ exports.run = async ({ ok, all, skip, S, tmp, remeasure, require }) => {
       () => ft.r.ok && ft.d.includes("\n```mermaid\ngraph TD\n```\n" + OPEN) && /\n## Testability Notes\n/.test(ft.d.slice(ft.d.indexOf(OPEN))) &&
         js(gt.markers) === js(["which fixture set?"]) && gt.failing.includes("clarifications") && gt.failing.includes("placeholders"),
     ]);
+    // 1.43 B5: a plan.md ending in a comment that holds ONE fence line (`<!--`, ```, `-->`) — the gate reads that ``` as an open
+    // fence (a "<!--" opens only before a "-->" outside code), the append read the comment first and added no closer: the
+    // quickstart's question sat inside the gate's fence (none open, the design gate passed) and, with +tdd, the track's blocks too
+    const cm = (tracks) => {
+      const p = fresh("143-b5-comment-fence-" + tracks.join("-"));
+      for (const [f, t] of Object.entries({ "spec.md": spec, "plan.md": plan + "\n<!--\n```\n-->\n", "quickstart.md": one })) put(path.join(p, "specs", "001-albums", f), t);
+      const r = S.importSpec(p, "spec-kit", "specs/001-albums", { tracks });
+      return gated({ p, r, d: r.ok ? rd(r.dir, "design.md") : "" }, tracks.join("+"));
+    };
+    const [cc, ct] = [cm(["core"]), cm(["core", "tdd"])];
+    all("1.43 B5: a plan.md ending `<!--` ``` `-->` — the append reads the comment as the gate does (a closer added): the quickstart's question counted, the design gate refuses on clarifications, and with +tdd on the track's placeholders too (got " + js({ cc, ct }) + ")", {
+      core: () => js(cc.markers) === js(["which fixture set?"]) && cc.clar === "fail" && cc.failing.includes("clarifications"),
+      tdd: () => js(ct.markers) === js(["which fixture set?"]) && ct.failing.includes("clarifications") && ct.failing.includes("placeholders"),
+    });
     // 1.42 fix 2 R2-IMP-4: a quickstart.md holding only its title — with a question in it — writes no quickstart.md (the scaffold's is
     // kept) and still puts the question in design.md: the design gate refuses on it
     const to = q1("title-only", { "spec.md": spec, "plan.md": plan, "quickstart.md": "# Quickstart [NEEDS CLARIFICATION: staging or local?]\n" });

@@ -191,9 +191,13 @@ matrix. The rules come first; how they came to be — the releases and review fi
   so an indented `US-1.AC-7` defines nothing.
 - **HTML comments:** EARS, clarify, doctor and trace_check strip `<!-- -->` first (`stripHtmlComments`) — keep template
   examples in comments; `clarificationMarkers()` also strips fenced and indented code (an inline span still counts). ONE
-  comment reader, `commentLines()` (`stripHtmlComments`, `criterionBlocks`, `headingEntries`, the placeholder scan;
+  comment reader, `commentLines()` (`stripHtmlComments`, `criterionBlocks`, `headingEntries`, the placeholder scan,
+  decisions.js's `blankHtmlComments` — `appendSpecText`'s fence pass, `decisionLog`, `decisionTargets` — and breakpoints.js;
   `scanTaskLines` keeps its own): a `<!--` in code is text, and a comment opens only when a `-->` outside code follows — an
-  unclosed `<!--` is plain text.
+  unclosed `<!--` is plain text. A writer and its readers read comments the same way, or a spec writer's text lands where
+  the gate cannot see it (1.43 B5 — the differential row in 05-markdown-readers.js: 11 base shapes × the four readers of
+  what `appendSpecText` writes). Still outside it: the TBD scan (quality.js, `replaceHtmlCommentSpans`) and the Stop hook's
+  claim text (guards.js).
 
 ## Requirements traceability matrix
 - **`buildTraceMatrix(projectDir, {slug, dir}, {code?, scan?, supBy?})`** (`traceMatrix(projectDir, name, opts)` resolves the
@@ -343,6 +347,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   it. The force clause went entirely (not reworded to say what force does): add a test row for each, `/spec-change` to change
   or remove the AC. 05-markdown-readers pins the absence of a force word in this label's output only, in en / pt / pt-BR /
   es, and doctor quoting it (the refused approval keeps force, under the user's consent — gates-and-approvals.md, UX-04).
+- **1.43 —** B5: decisions.js read HTML comments with its own comment-first reader (`/<!--[\s\S]*?-->/`, fence-blind) —
+  `appendSpecText`'s fence pass, `decisionLog` and `decisionTargets` — where the gate reads fence-first (`commentLines`).
+  A spec-kit plan.md ending in `<!--` / ``` / `-->` got no closer (the gate saw an open fence: the quickstart's question and
+  +tdd's blocks inside it — "none open", the design gate passed); a fenced html example holding `<!-- begin` before a real
+  comment got a closer that opened a new fence. The design's fix (the append's line alone through `stripHtmlComments`) was
+  measured to move the bug into decisions.md — `decisionLog` still read comment-first, so three spec_decide calls gave D-1,
+  D-2, D-2 — lesson 7: a differential over EVERY reader of the format, not two. `blankHtmlComments` is rebuilt on
+  `commentLines` (line for line). The limits are in lifecycle.md → Decisions and spikes.
 
 ### Requirements traceability matrix
 - **1.14 F5** — the matrix: `trace_check {matrix: true}`, `trace --matrix` / `--csv`, the export's section and `.rtm.csv`.

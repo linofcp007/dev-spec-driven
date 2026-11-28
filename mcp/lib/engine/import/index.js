@@ -436,7 +436,8 @@ function importRun(projectDir, tool, source, opts) {
 
   // The source's title never opens an HTML comment in the files' titles — escaped before its slug is taken, as it
   // always was; a name the caller gives keeps its slug and is made inert when written (specNameText, below). Even in a
-  // code span: the name reaches design.md / tasks.md too, whose decision-target reader (blankHtmlComments) sees no code spans.
+  // code span: the name reaches design.md / tasks.md too, whose decision-target reader (blankHtmlComments) saw no code spans
+  // before 1.43 (commentLines since, which hides less — the escape stays: an older engine reads these files too).
   const given = opts.name != null && !!String(opts.name).trim();
   // One line (flatText): a line break in a name opened a heading in every file's title.
   let name = given ? flatText(opts.name) : model.nameHint == null ? model.nameHint : flatText(String(model.nameHint).replace(/<!-{2}/g, "&lt;!--"));
