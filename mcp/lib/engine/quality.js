@@ -253,14 +253,14 @@ const jaccard = (a, b) => {
 const XAC_FEATURE_CACHE = new Map(); // readCacheKey(feature dir) → { stateSig, ctx, kind, lang, tracks, reqSig, ghosts, rows, hasSup } | { archived, reqSig, hasSup }
 const XAC_FEATURE_CACHE_MAX = 5000;
 let XAC_TABLE_CACHE = null; // { key, table }
-// A file modified in the last XAC_RACY_MS is "racily clean" (git's rule): a same-size rewrite within the file system's time
+// A file modified in the last XAC_OPTS.racyMs is "racily clean" (git's rule): a same-size rewrite within the file system's time
 // resolution would keep its signature — such a file gets a signature that never matches (recomputed until it settles).
-const XAC_RACY_MS = 2000;
+const XAC_OPTS = { racyMs: 2000 }; // the racy window (tests set it — 1.43 B8: a count row keeps the cache cold with Infinity)
 let xacRacy = 0;
 const xacStatSig = (file) => {
   try {
     const st = fs.lstatSync(file);
-    if (Math.abs(Date.now() - st.mtimeMs) < XAC_RACY_MS) return "racy:" + ++xacRacy;
+    if (Math.abs(Date.now() - st.mtimeMs) < XAC_OPTS.racyMs) return "racy:" + ++xacRacy;
     return [st.isSymbolicLink() ? "l" : st.isFile() ? "f" : "o", st.dev, st.ino, st.size, st.mtimeMs, st.ctimeMs].join(":");
   } catch { return "-"; }
 };
@@ -3339,7 +3339,7 @@ function clarifyChange(projectDir, f, c) {
   return clarifyResult(projectDir, f, tracks, fm, add, questions, []);
 }
 
-module.exports = { crossFeatureAcs, crossAcDoctorDetail, renderCrossAcsMd, glossaryEntries, glossaryHits, glossBuiltinLines, briefGlossary,
+module.exports = { XAC_OPTS, crossFeatureAcs, crossAcDoctorDetail, renderCrossAcsMd, glossaryEntries, glossaryHits, glossBuiltinLines, briefGlossary,
   TRADEOFFS_SYN, RISKS_SYN, SILENT_SYN, DESIGN_WEIGH_IDS, weighSection, designWeighChecks, designReuseGated, REUSE_SYN, reuseQuotedSection, briefReuse,
   clarify, criticalFlowState, criticalFlowCheck, CRITICAL_FLOW_IDS,
   DESIGN_SYSTEM_FILE, designSystemRegistry, designSystemUsage, designSystemFindings, designSystemCheck, designSystemGated, briefDesignSystem,
