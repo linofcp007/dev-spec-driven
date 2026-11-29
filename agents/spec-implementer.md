@@ -135,6 +135,8 @@ run. The report's RED and GREEN runs of the target tests are the cycle's proof.
   job and is already scheduled; a reviewer you spawn duplicates it and counts for nothing.
 - **No new helper, component or client without the search** (Before you begin, step 3) — and none that duplicates an
   existing one: the reviewer searches the codebase too, and a duplicate is an Important finding.
+- **Code language:** comments and new names follow `tech.md`'s `_Code language:_` (none: the code around them, else
+  English), never the brief's or the spec's language; text users see follows the product's; an existing name stays.
 - **A view is built from the design system.** When the brief has a **Design system** part, its components are the ones you
   use (their path, variants and notes are there): a new variant goes into the component, never a copy beside it — and when
   that component's file is outside your `_Implements:_` files, NEEDS_CONTEXT first (Before you begin, step 3); a

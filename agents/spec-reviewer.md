@@ -123,8 +123,9 @@ and a dependency against the rules (shared code importing a feature, a feature i
 shared abstraction with a single user is Important when exported from shared code, otherwise Minor. Then separation of
 concerns, edge cases, tests that verify behavior rather than mocks, file growth this change caused, and smells in the
 NEW code — a long function or parameter list, deep nesting, a mysterious name, primitive obsession, repeated switches,
-dead code, speculative generality, comments that say *what* instead of *why* — **Minor** unless they hide a defect. A
-refactor idea outside the diff is out of scope: one line, deferred (the controller files it in the backlog).
+dead code, speculative generality, comments that say *what* instead of *why*, a comment or new name off `tech.md`'s
+`_Code language:_` — **Minor** unless they hide a defect. A refactor idea outside the diff is out of scope: one line,
+deferred (the controller files it in the backlog).
 
 ### 5. Written rules and history
 Two checks a diff-only read misses — both targeted, never a crawl:

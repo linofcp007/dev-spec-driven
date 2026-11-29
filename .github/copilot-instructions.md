@@ -39,4 +39,5 @@ When the task is non-trivial, follow the spec-driven workflow in `AGENTS.md` (re
 - **No GitHub Actions / no paid CI / no pull requests** — tests, load tests, and evals run locally when
   chosen; integrate by merging locally.
 - **Respond in the user's language** (EN/PT/ES — European or Brazilian Portuguese), including artifact prose. EARS
-  keywords work in all of them (`SHALL`/`DEVE`/`DEBE`, `WHEN`/`QUANDO`/`CUANDO`).
+  keywords work in all of them (`SHALL`/`DEVE`/`DEBE`, `WHEN`/`QUANDO`/`CUANDO`). Code comments and names follow
+  `.specs/steering/tech.md`'s `_Code language:_`, else English — never the spec's language.

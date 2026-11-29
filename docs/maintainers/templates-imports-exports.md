@@ -78,6 +78,17 @@ is in History at the end.
   lazy tier; `seeded` {components, tokens}) — a project template for the file still wins, and the scan runs only when the
   file isn't there yet (quality.md → Design-system registry).
 - **Imported steering** (Import sources → Steering sources) is real content, read like any file here — never a template.
+- **The code's language (1.43)** — tech.md's `_Code language: <value>_` marker (English-stable; the stub's line label is
+  translated and says text users see follows the product's language). `codeLanguageOf()` (scaffold.js) reads the FIRST marker
+  on a visible line (labelMarkerSpans over scanTaskLines, the `_Budget:_` grammar) whose value is not empty and whose LINE has
+  no placeholder by `placeholderReport` — the steering check's predicate on the steering check's input, so "not recorded"
+  matches doctor's template reading (15-quality-code-language.js CL10, a differential: the bare `[]` / `[…]` slots read as
+  written by both; an indented-code line is stricter) — flattened, cut at 200 characters, through the read gate, whatever the
+  front matter says. Never parsed or judged: the value is quoted. While none is recorded, `codeLanguageNote` (one string) comes
+  with spec_init when it created steering (initNote's rule), spec_create for a NEW feature of every kind (never a re-run — a
+  track added mid-execution) and spec_import; the CLI prints it after the note. spec_task_brief's Global constraints open with
+  the `**Code language:**` line whatever tech.md's inclusion mode (no line while none is recorded — the implementer's rule
+  carries the default). No result key, no gate, no doctor check, no next_action step.
 
 ## Import sources and the brownfield scan
 - **The tools** — `spec_import {tool}`, one exact enum on both surfaces: `kiro`, `spec-kit`, `openspec`, `plan`,

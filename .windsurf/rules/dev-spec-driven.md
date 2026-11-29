@@ -31,4 +31,5 @@ Follow the spec-driven workflow in `AGENTS.md` (repo root). Summary:
   MCP: `spec_stop_check {message}`, `block: true`).
 - No GitHub Actions / no paid CI / no pull requests — everything runs locally; integrate by merging locally.
 - Respond in the user's language (EN/PT/ES — European or Brazilian Portuguese). EARS keywords work in all of them
-  (`SHALL`/`DEVE`/`DEBE`).
+  (`SHALL`/`DEVE`/`DEBE`). Code comments and names follow `.specs/steering/tech.md`'s `_Code language:_`, else
+  English — never the spec's language.
