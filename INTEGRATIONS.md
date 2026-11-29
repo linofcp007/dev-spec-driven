@@ -57,7 +57,7 @@ prints the config with that path already filled in for your machine.
 Besides its tools, the `spec-driven` server advertises two more MCP capabilities, so clients that support them get
 more than tool calls:
 
-- **Prompts** — one per plugin command (`spec`, `spec-status`, `spec-change`, `approve`, `spec-tour`, … — 22 of them, read from
+- **Prompts** — one per plugin command (`spec`, `spec-status`, `spec-change`, `approve`, `spec-tour`, … — 23 of them, read from
   `commands/*.md`), each with one optional `args` argument. A client that surfaces MCP prompts shows them as slash
   commands or in a prompt picker — VS Code / Copilot Chat, for example, lists them under `/`; whether and how another
   client shows them depends on the client and its version. Each prompt starts with one line telling an agent without the
@@ -75,7 +75,7 @@ server entry (`"env": { "SPEC_MCP_PROMPTS": "off" }`) if you don't want them.
 
 ## Claude Code (CLI / IDE extension)
 
-Native — it's a plugin (Claude Code 2.1.139 or later: its hooks run in exec form). Skills, the 22 commands, the 6
+Native — it's a plugin (Claude Code 2.1.139 or later: its hooks run in exec form). Skills, the 23 commands, the 6
 agents, the hooks (PostToolUse + SessionStart, the Stop / SubagentStop evidence gate, the Bash / PowerShell
 observed-evidence log, the ExitPlanMode plan-mode bridge, plus the opt-in PreToolUse guard and approval guard) and the
 MCP server all load:

@@ -117,6 +117,30 @@ first; how they came to be — the releases and review findings — is in Histor
   (`migrations.changed: false` otherwise). CLI `dev-spec upgrade [--apply] [--json]` exits 1 on an error (no .specs/, a broken
   roadmap.json, a feature not migrated).
 
+## The garden — `spec_doctor {all: true}` (1.43)
+ONE read-only report of the whole project by priority (engine/garden.js, the lazy tier; `dev-spec doctor --all`; the user's
+`/spec-garden` adds dev-guardian's local checkup — commands/spec-garden.md, `references/workflows.md` → The garden).
+- **It reads the upgrade audit.** `auditFeature(projectDir, s, ctx)` (upgrade.js) → `{audit, next}`: spec_upgrade's entry for the
+  feature (`upgradeFeature` is its `audit`, byte for byte) and the next_action result it computed on the way — doctor once per
+  feature with ONE shared test-code walk (`ctx.scan`), never a traceability matrix. Then the project-scoped doctor checks once
+  (`projectChecksReport()` — gates-and-approvals.md → Gates, the `project` field), `roadmapReport()` (the view; skipped while
+  roadmap.json can't be read), the lessons (`lessonsBlock()` over `walkFeatureStates()`: archived folders too, never
+  `metrics()`), `specVersionStatus()`, `guardianLauncherAudit(…, false)`, `guardianOffer()`, `fastCheckOffer()`. Archived features
+  are counted, never audited.
+- **Items.** `{tier, code, feature?, …facts, command?, file?}` — five tiers (`GARDEN_TIERS`), 18 stable codes in tier order
+  (`GARDEN_CODES`). A feature's `next` item is tiered by its step (`GARDEN_STEP_TIER` — every literal step code the engine
+  assigns has its entry, a test reads them from the sources; an unknown step reads as blocked); a trust fact the step does not
+  name gets its own item (`unverified`, `changed`, `drift`, `stale`), the step that names it none. A broken roadmap.json folds
+  every feature's fix step into ONE `roadmap` item; a finished feature with nothing left has no item. next_action's result
+  carries what the labels and commands need: `task` (implement / verify) and `signOff` (the finished step's sign-off due).
+- **Order and bound.** Tier → code → the feature's audit status (executing · complete · finished · planning · not-started) →
+  slug; `tiers` counts every item; `GARDEN_ITEMS_MAX` (120) cuts only the feature doctor items, then the next-tier next items,
+  from the bottom — never a trust / blocked / project item — and `more` says what (count, `byCode`, `features`); the bound is
+  an engine option for the tests (`garden(dir, {max})`), never an argument. `doFirst`: the first five outside advice. `kinds`:
+  each present code's `why` in the PROJECT language; the CLI's report is `gardenLines(r)` (the result carries no line).
+- **A report, never a gate:** it writes nothing (the harness snapshots .specs/ around it, readOnlyHint), the CLI exits 0 once
+  it is printed (1 without .specs/). Cost: linear, ≈ the upgrade audit's (≈ 0.1–0.2 s per active feature on real specs).
+
 ## Decisions and spikes
 - **`decisions.md`** (committed; `.execution/` is scratch): a localized header, then entries `## D-<n> — <title>` with the
   markers `_Kind: decision | discovery | lesson_` (a lesson: below), `_Date:_` and the optional `_Affects:_` / `_Supersedes: D-m_`, then **Context** /

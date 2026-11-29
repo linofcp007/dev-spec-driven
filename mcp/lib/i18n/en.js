@@ -2579,6 +2579,53 @@ const msg = {
       },
     },
 
+    // 1.43 the garden — spec_doctor {all: true} / `dev-spec doctor --all` / /spec-garden (engine/garden.js): ONE read-only report of
+    // the whole project by priority. The tiers and item codes stay English (the result's keys); `why` is the agent's, the rest the CLI's.
+    garden: {
+      head: (n, archived, counts) => `Garden — ${n} active feature(s)${archived ? ` (${archived} archived, not reviewed)` : ""}${counts ? ` · ${counts}` : ""}`,
+      noFeatures: "No active feature yet — the project's own items only (/spec starts one).",
+      nothing: "Nothing to report — no feature waits on a step and the project's checks pass.",
+      doFirst: "Do first:",
+      whyLine: (why) => `why: ${why}`,
+      more: (n, features) => `${n} more item(s) not shown — the doctor warnings and next steps of: ${features} (${DEV_SPEC} doctor <feature> · ${DEV_SPEC} next-action <feature> name each).`,
+      guardian: "dev-guardian is installed — /spec-garden adds its local checkup to this report (doctor --all alone runs no scanner).",
+      report: "A report, never a gate: nothing was approved, ticked, pruned or written. Fix an item through its own command — each approval is still yours.",
+      tier: { trust: "Trust — the record contradicts the files:", blocked: "Blocked — the work can't advance without a fix:", next: "Next — each feature's next step:",
+        hygiene: "Hygiene — not blocking, cheap now:", advice: "Advice — never a blocker; applied only on your yes:" },
+      tierShort: { trust: "trust", blocked: "blocked", next: "next", hygiene: "hygiene", advice: "advice" },
+      why: {
+        roadmap: "every approval, revocation and finish refuses until it is repaired — the roles and project checks it holds can't be read",
+        state: "the approvals, ticks and evidence it holds can't be read — nothing can be approved, ticked or finished until it is repaired",
+        unverified: "a tick is a claim; without its run nothing proves it",
+        changed: "the approval covers an older text",
+        drift: "the shipped code changed behind its approved spec — the converge pass says whether the criteria still hold",
+        stale: "the finish baseline no longer describes the feature",
+        "dependency-open": "it builds on a feature that may still change",
+        "roadmap-cycle": "no feature in it can start first",
+        next: "the feature's next step — spec_next_action's, with its command",
+        doctor: "cheap now, a refusal at its gate later",
+        "project-check": "a project setting every feature reads — reported once here, in each feature's doctor too",
+        upgrade: "the current rules ask something of older specs — /spec-upgrade names each and applies the safe migrations on your yes",
+        prune: "a test that guards nothing slows every run and hides real failures — which tests could go is the pruning pass's answer, on the features you pick",
+        "steering-file": "the track's rules have no home — briefs and reviews quote nothing",
+        "test-value": "the rule the pruning pass reads",
+        "lesson-repeated": "the same miss twice is guidance the agents lack — write the rule into steering",
+        "guardian-offer": "a security and quality gate at each finish — offered, never set",
+        "fast-check-offer": "type and lint errors caught in seconds after each change — offered, never set",
+      },
+      what: {
+        roadmapFeatures: (list) => `— every feature waits on it: ${list}`,
+        dependencyOpen: (deps) => `work started before ${deps} is complete`,
+        cycle: (path) => `dependency cycle: ${path}`,
+        doctor: (warn, fails) => [warn ? `doctor warns: ${warn}` : "", fails ? `doctor fails: ${fails}` : ""].filter(Boolean).join("; "),
+        upgrade: (features, from, to, launcher) => [features ? `older specs the current rules flag: ${features}` : "",
+          to ? `.specs/ stamped ${from || "before 1.13"} — this dev-spec: ${to}` : "", launcher ? ".specs/guardian.cjs is not this version's launcher" : ""].filter(Boolean).join("; "),
+        prune: (list) => `+tdd feature(s) ready for the pruning pass: ${list} — run it on the ones you pick (its probes run the tests on deliberately broken code: slow)`,
+        steeringFile: (track, file, list) => `+${track} feature(s) (${list}) and no steering/${file}`,
+        testValue: "steering/testing-standards.md names no pruning pass (/spec-review <feature> prune) — its Test Value section is missing or was rewritten without it",
+      },
+    },
+
     // MCP prompts (one per commands/*.md) + resources (specs:// URIs) — mcp/lib/prompts-resources.js, `dev-spec prompts`.
     promptsResources: {
       preamble: (agentsMd, refsDir) => `Note for the agent: if no dev-spec-driven skill is available in this tool, follow the workflow in the plugin's AGENTS.md (${agentsMd}) and use the spec-driven MCP tools (spec_*, ears_validate, trace_check); the references/… files named below are in ${refsDir}.`,

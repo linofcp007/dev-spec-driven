@@ -153,7 +153,7 @@ fix round (about 2–3× the tokens; adapted from [obra/superpowers](https://git
 
 ## Commands by task
 
-22 slash commands. Only `/spec` and `/spec-bugfix` are offered to the model (it may start them on its own); the others
+23 slash commands. Only `/spec` and `/spec-bugfix` are offered to the model (it may start them on its own); the others
 are yours to type, so their descriptions stay out of its context. As a plugin they are namespaced
 (`/dev-spec-driven:spec`); in other MCP clients they are the server's prompts.
 
@@ -316,7 +316,7 @@ dev-spec-driven/                      ← plugin root
 ├── skills/dev-spec-driven/
 │   ├── SKILL.md                      ← the track-based workflow (written in English; works in EN / PT / ES)
 │   └── references/                   ← the deep library, read on demand (EARS, phases, tracks, evals, safety, …)
-├── commands/                         ← 22 slash commands (also the MCP prompts)
+├── commands/                         ← 23 slash commands (also the MCP prompts)
 ├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer
 ├── evals/                            ← plugin evals for `claude plugin eval` (triggering EN/PT/ES + behavioural, with fixtures)
 ├── cli/dev-spec.js                   ← universal CLI (works in any tool / shell)
@@ -324,7 +324,7 @@ dev-spec-driven/                      ← plugin root
 │   ├── server.js                     ← local stdio MCP server (32 tools + prompts + resources, zero-dependency)
 │   ├── servers.json                  ← plugin MCP registration (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← the spec engine's facade (the one object the server, CLI and hooks require)
-│   ├── lib/engine/                   ← the engine: 33 modules, one per concern (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + one importer per source tool (import/)
+│   ├── lib/engine/                   ← the engine: 34 modules, one per concern (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + one importer per source tool (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← localized content (en · pt · es) + the pt-BR derivation
 │   ├── lib/prompts-resources.js      ← MCP prompts (one per command) + specs:// resources
 │   ├── evals/run-evals.js            ← local eval harness (your API key; --dry-run offline)

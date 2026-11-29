@@ -872,10 +872,20 @@ const COMMANDS = [
     name: "doctor",
     options: TABLE, max: 1,
     args: ["@feature"],
-    help: `  doctor <feature>                Health-check → ready to advance? (exit 1 on FAIL; trace/ears likewise on gaps/errors)`,
+    help: `  doctor <feature> | --all        Health-check → ready to advance? (exit 1 on FAIL; trace/ears likewise on gaps/errors);
+                                  --all: the whole project by priority — every feature's next step, drift, roadmap, lessons,
+                                  steering — each with its command (a report, never a gate: exit 0)`,
     run(c) {
       const { pos, out, fail, usage, log } = c;
-      if (!pos[0]) usage("dev-spec doctor <feature>");
+      // 1.43 the garden (= spec_doctor {all: true}): a report — exit 0 once it is printed, whatever its items say (doctor <feature> and
+      // finish stay the gates); 1 only without .specs/. A feature beside --all is a usage error.
+      if (c.on("all")) {
+        if (pos[0]) usage("dev-spec doctor <feature> | --all");
+        const g = c.call("garden");
+        if (!g.ok) return fail(g);
+        return out(g, (g) => spec.gardenLines(g).forEach((l) => log(l))); // rendered from the result (it carries no lines)
+      }
+      if (!pos[0]) usage("dev-spec doctor <feature> | --all");
       const r = c.call("doctor");
       if (!r.ok) return fail(r);
       if (r.verdict === "fail") c.exitCode = 1; // scriptable: blocking checks → non-zero

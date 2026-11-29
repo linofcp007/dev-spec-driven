@@ -29,7 +29,7 @@ names share `TRACK_ITEM`.
 
 ### The operations
 `OPERATIONS` (`mcp/lib/operations.js` — Node core only, requiring nothing: each surface hands it the facade) is ONE table
-both surfaces run through, so a tool and its CLI command are the SAME call: one entry per engine operation (42, asserted by
+both surfaces run through, so a tool and its CLI command are the SAME call: one entry per engine operation (43, asserted by
 `mcp/tests/02-mcp-server-tools.js`). The file's header documents the fields — `id`, `tool` (several operations of one tool
 told apart by a `mode` or a `when(args)` test), `legacy`, `cli`, `engine`, `args` (`mcp`, `cli` / `pos`, `type`, `join`,
 `cmd`, `parsed`, `modes`, `required`), `internal`, `cliOnly`, `call(S, dir, o)`: THE engine call, written once.
@@ -78,6 +78,11 @@ takes). A mode's `required` (depend → `name`) are `missing-arguments`; the mod
 - **A third key (1.35).** `spec_scan {designSystem: true}` is another `alt` entry (`argModes()` keeps one per key); it takes
   `name` only, and beside `duplicates: true` the first in the table's order is picked — the other key is then `inapplicable`
   (nothing runs).
+- **spec_doctor's `all` (1.43, the garden).** `spec_doctor {all: true}` runs `garden()` (CLI `doctor --all` — the flag is the
+  operation's `cliOnly`: no engine option takes it); without `all` (its fallback, false) the feature's doctor, whose `name` is
+  that mode's `required` — the tool-level `required` went with it, so `spec_doctor {}` still refuses `missing-arguments` [name]
+  and a forgetful agent never gets a project report. `all: true` takes no other argument (`name` beside it: `inapplicable`). A
+  mode of an existing tool, never a tool of its own (~900 characters of tools/list): its description pays one sentence.
 
 ### Plugin mode's list
 With `SPEC_MCP_APPROVAL_HOOK=on` (mcp/servers.json — the Claude Code plugin) `tools/list` omits `PLUGIN_UNLISTED`:

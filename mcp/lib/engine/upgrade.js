@@ -191,12 +191,18 @@ const NOT_STARTED_PHASES = new Set(["empty", "classified", "requirements"]);
 const shortDetail = (s) => { const t = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); return t.length > 110 ? cutText(t, 109) + "…" : t; }; // cutText: never half an emoji
 // One active feature, audited against the current rules — every verdict comes from the engine's own checks (doctor,
 // next_action, verificationStatus, changedSinceApproval, the finish baseline), computed once (ctx.scan: one test-code walk
-// shared by every feature, only when one needs it).
+// shared by every feature, only when one needs it). → spec_upgrade's entry for it (auditFeature's `audit`).
 function upgradeFeature(projectDir, s, ctx) {
+  return auditFeature(projectDir, s, ctx).audit;
+}
+// 1.43 the audit of one feature AND the next_action result it computed on the way → { audit, next } — the garden
+// (engine/garden.js) reads both, spec_upgrade the audit alone (upgradeFeature: byte for byte the same object). `next` is null when
+// the feature could not be audited (its .state.json can't be read, doctor refused it): `audit.error` then says why.
+function auditFeature(projectDir, s, ctx) {
   const st = stateFromFile(projectDir, statePath(s.dir));
-  if (st.invalid) return { name: s.slug, error: st.invalid, group: "blocked", attention: ["state"] };
+  if (st.invalid) return { audit: { name: s.slug, error: st.invalid, group: "blocked", attention: ["state"] }, next: null };
   const doc = specDoctor(projectDir, s.slug, { scan: ctx.scan });
-  if (!doc.ok) return { name: s.slug, error: doc.error, group: "blocked", attention: ["state"] };
+  if (!doc.ok) return { audit: { name: s.slug, error: doc.error, group: "blocked", attention: ["state"] }, next: null };
   const na = nextAction(projectDir, s.slug, { doctor: doc });
   const tracks = detectTracks(s.dir);
   const kind = st.kind || "feature";
@@ -265,7 +271,7 @@ function upgradeFeature(projectDir, s, ctx) {
     group: fails.length ? "blocked" : attention.length ? "attention" : "ok", attention,
   };
   if (na.impact) res.impact = na.impact.phases; // the spec_impact phases to diff before re-approving
-  return res;
+  return { audit: res, next: na };
 }
 
 // spec_upgrade {apply?} / `dev-spec upgrade [--apply]`. The audit (default) is read-only; apply runs the safe migrations
@@ -483,4 +489,4 @@ function renderUpgradeMd(r, lang, proj) {
   return md;
 }
 
-module.exports = { engineVersion, compareSemver, specVersionStatus, stampSpecVersion, specUpgrade, upgradeLines, __link };
+module.exports = { engineVersion, compareSemver, specVersionStatus, stampSpecVersion, specUpgrade, upgradeLines, auditFeature, __link };

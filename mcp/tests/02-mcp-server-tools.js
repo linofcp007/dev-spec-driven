@@ -275,24 +275,27 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
     const direct = [...new Set(OPS.OPERATIONS.map((op) => op.engine))].filter((fn) => new RegExp("\\bspec\\." + fn + "\\(").test(src));
     all("1.27 operations: every tool runs an operation (" + OPS.OPERATIONS.length + " operations, " + tools.length + " tools) whose call is its facade function's; each operation argument is its tool's, of the type its kind reads; every tool argument is read; server.js calls no operation's engine function itself (got " +
       js({ bad, direct }) + ")", {
-      operations: () => OPS.OPERATIONS.length === 42 /* 1.35: + design-system */, noBad: () => !bad.length, noDirectCall: () => !direct.length,
+      operations: () => OPS.OPERATIONS.length === 43 /* 1.35: + design-system · 1.43: + garden */, noBad: () => !bad.length, noDirectCall: () => !direct.length,
     });
   }
 
   { // ARG_MODES (1.26) is derived from the table — each folded tool's modes take exactly their operation's arguments, in their order
     const DOC = ["name", "write", "includeBody"], FILE = ["name", "write"];
     eq(OPS.argModes(), {
+      spec_doctor: { key: "all", fallback: false, modes: { false: ["name"], true: [] }, required: { false: ["name"] } }, // 1.43: the garden — {all: true}
       spec_roadmap_edit: { key: "kind", modes: { backlog: ["action", "name", "note"], depend: ["name", "dependsOn", "add", "remove", "order"], milestone: ["action", "name", "date", "features"] }, required: { depend: ["name"] } },
       spec_scan: { key: "coverage", fallback: false, modes: { false: ["cap"], true: [] }, alt: { duplicates: { modes: { true: ["name", "minLines", "tests"] } }, designSystem: { modes: { true: ["name"] } } } },
       spec_export: { key: "format", fallback: "html", modes: { html: DOC, md: DOC, csv: FILE, gherkin: FILE, jira: FILE, linear: FILE, adr: FILE, catalog: ["write", "includeBody"], changelog: ["since", "milestone", "write", "includeBody"] } },
-    }, "1.27 operations: ARG_MODES derives from the table — the 1.26 modes, each with its operation's arguments (export's includeBody in html / md only), depend's name required; 1.28: spec_scan's second key (duplicates) as `alt`; 1.35: its third (designSystem)");
+    }, "1.27 operations: ARG_MODES derives from the table — the 1.26 modes, each with its operation's arguments (export's includeBody in html / md only), depend's name required; 1.28: spec_scan's second key (duplicates) as `alt`; 1.35: its third (designSystem); 1.43: spec_doctor's `all` (the garden), its feature mode requiring name");
     const pick = (tool, a) => (OPS.forTool(tool, a) || {}).id;
     eq([pick("spec_status", {}), pick("spec_status", { name: " " }), pick("spec_status", { name: "x" }), pick("ears_validate", { name: "x" }), pick("ears_validate", { name: "x", text: "t" }),
       pick("spec_tracks", {}), pick("spec_tracks", { action: "signals" }), pick("spec_scan", {}), pick("spec_scan", { coverage: true }), pick("spec_export", {}),
       pick("spec_export", { format: "csv" }), pick("spec_export", { format: "changelog" }), pick("spec_roadmap_edit", { kind: "depend" }), pick("spec_nope", {}),
-      pick("spec_scan", { duplicates: true }), pick("spec_scan", { duplicates: false }), pick("spec_scan", { coverage: false, duplicates: true })],
-    ["list", "list", "status", "ears", "ears-text", "tracks", "signals", "scan", "coverage", "export", "export", "changelog", "depend", undefined, "dupes", "scan", "dupes"],
-    "1.27 operations: a tool's call picks its operation — spec_status by a name, ears_validate by a feature without text, spec_tracks by action signals, the folded tools by their mode (the fallback when it is left out); 1.28: spec_scan {duplicates: true} by its second key, which picks nothing given false");
+      pick("spec_scan", { duplicates: true }), pick("spec_scan", { duplicates: false }), pick("spec_scan", { coverage: false, duplicates: true }),
+      pick("spec_doctor", {}), pick("spec_doctor", { name: "x" }), pick("spec_doctor", { all: false, name: "x" }), pick("spec_doctor", { all: true })],
+    ["list", "list", "status", "ears", "ears-text", "tracks", "signals", "scan", "coverage", "export", "export", "changelog", "depend", undefined, "dupes", "scan", "dupes",
+      "doctor", "doctor", "doctor", "garden"],
+    "1.27 operations: a tool's call picks its operation — spec_status by a name, ears_validate by a feature without text, spec_tracks by action signals, the folded tools by their mode (the fallback when it is left out); 1.28: spec_scan {duplicates: true} by its second key, which picks nothing given false; 1.43: spec_doctor {all: true} the garden, else the feature");
   }
 
   { // the hidden aliases (1.26) land on the operation that names them: the alias's answer is that operation's call
@@ -367,6 +370,7 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
       ["complete", "spec_complete_task", { name: "login", number: 1, evidence: { command: "npm test", exitCode: 0, summary: "3 passing" } }, ["done", "login", "1", "--cmd", "npm test", "--exit", "0", "--evidence", "3 passing"]],
       ["finish", "spec_finish", { name: "login" }, ["finish", "login"]],
       ["doctor", "spec_doctor", { name: "login" }, ["doctor", "login"]],
+      ["garden", "spec_doctor", { all: true }, ["doctor", "--all"]], // 1.43: the whole project by priority
       ["trace", "trace_check", { name: "login", matrix: true }, ["trace", "login", "--matrix"]],
       ["next-action", "spec_next_action", { name: "login" }, ["next-action", "login"]],
       ["clarify", "spec_clarify", { name: "login" }, ["clarify", "login"]],
@@ -502,6 +506,29 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
       commands: cmdBad.length === 0,
       check: !init.isError && typeof init.p.checks[DEV_GUARDIAN_CALLS.check] === "string" && init.p.guardian === true,
       backlog: !backlog.isError && backlog.p.ok !== false,
+    });
+  }
+
+  // 1.43 — the contract the OTHER way: the dev-guardian names dev-spec's /spec-garden calls (dev-guardian 3.18's MCP tools and their
+  // arguments, unchanged in 3.19; its CLI's read-only `status`). A rename on dev-guardian's side breaks the command silently — this list
+  // is the one place both sides check: change both together (dev-guardian keeps the mirror).
+  {
+    const DEV_SPEC_CALLS = {
+      tools: { health_status: ["project_path"], scan_secrets: ["project_path"], scan_sast: ["project_path", "local_only"], detect_stack: [], audit_executive: [], bug_hunt: [] },
+      never: ["risk_score", "verify_live: true", "auto_fix: true"],
+      cli: "status --project .",
+    };
+    const gd = fs.readFileSync(path.join(root, "commands", "spec-garden.md"), "utf8").replace(/\s+/g, " ");
+    const named = [...gd.matchAll(/`([a-z]+(?:_[a-z]+)+)(?: \{([^}`]*)\})?`/g)].map((m) => [m[1], m[2] || ""]).filter(([n]) => !/^spec_/.test(n));
+    const tools = Object.keys(DEV_SPEC_CALLS.tools);
+    const unknown = named.filter(([n]) => !tools.includes(n) && !["project_path", "verify_live", "auto_fix", "local_only"].includes(n)).map(([n]) => n);
+    const argsBad = named.filter(([n, a]) => tools.includes(n) && a && !a.split(",").every((x) => DEV_SPEC_CALLS.tools[n].includes(x.split(":")[0].trim()))).map(([n, a]) => n + " {" + a + "}");
+    all("1.43 contract with dev-guardian: /spec-garden calls only dev-guardian 3.18's tool names with their arguments (health_status, scan_secrets, scan_sast {local_only}, detect_stack, audit_executive, bug_hunt) and its CLI's `status --project .`, never risk_score — dev-guardian keeps the mirror: change both together (got " +
+      js({ named, unknown, argsBad }) + ")", {
+      every: () => tools.every((t) => named.some(([n]) => n === t)),
+      nothingElse: () => !unknown.length && !argsBad.length,
+      cli: () => gd.includes("`" + DEV_SPEC_CALLS.cli + "`"),
+      never: () => DEV_SPEC_CALLS.never.every((x) => !gd.includes(x)),
     });
   }
 };

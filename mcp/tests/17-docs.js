@@ -428,9 +428,25 @@ exports.run = async ({
   // (docs/maintainers/extending.md → The 1.26 command set has the old → new table); the exact set, nothing else.
   const cmdFiles = fs.readdirSync(path.join(root, "commands")).filter((x) => x.endsWith(".md")).sort();
   const cmdSet = ["approve", "clarify", "ds", "dss", "dsx", "eval", "executeTask", "feature", "roadmap", "spec", "spec-adopt", "spec-bugfix", "spec-change",
-    "spec-doctor", "spec-finish", "spec-report", "spec-review", "spec-setup", "spec-spike", "spec-status", "spec-tour", "spec-upgrade"].map((x) => x + ".md").sort();
-  ok(cmdFiles.length === 22 && cmdFiles.join() === cmdSet.join(),
-    "22 commands: /spec (+ /ds), /spec-bugfix, /clarify, /approve, /spec-doctor, /executeTask (+ /dsx), /spec-status (+ /dss), /roadmap, /spec-review, /spec-finish, /spec-spike, /spec-change, /feature, /spec-report, /spec-adopt, /spec-setup, /eval, /spec-upgrade, /spec-tour (got " + cmdFiles.join(", ") + ")");
+    "spec-doctor", "spec-finish", "spec-garden", "spec-report", "spec-review", "spec-setup", "spec-spike", "spec-status", "spec-tour", "spec-upgrade"].map((x) => x + ".md").sort(); // 1.43: + spec-garden
+  ok(cmdFiles.length === 23 && cmdFiles.join() === cmdSet.join(),
+    "23 commands: /spec (+ /ds), /spec-bugfix, /clarify, /approve, /spec-doctor, /executeTask (+ /dsx), /spec-status (+ /dss), /roadmap, /spec-review, /spec-finish, /spec-spike, /spec-change, /feature, /spec-report, /spec-adopt, /spec-setup, /eval, /spec-upgrade, /spec-tour, /spec-garden (got " + cmdFiles.join(", ") + ")");
+  { // 1.43 /spec-garden: the report and dev-guardian's LOCAL checkup by default (the owner's ruling — every networked call is one offered
+    // item), the batch rule, pruning only on the user's picks; its detail in references/workflows.md → The garden
+    const gd = docsWs(docsRead("commands", "spec-garden.md"));
+    const sentences = gd.split(/(?<=[.:;])\s+/);
+    const wf = docsWs(docsRef("workflows.md"));
+    all("1.43 /spec-garden: spec_doctor {all: true}; dev-guardian local by default — health_status, then (unless --quick) scan_secrets and scan_sast {local_only: true}, never on a .NET / Go project; audit_executive / bug_hunt only in the ONE offered item, risk_score never; never auto_fix; a batch yes never covers an approval, a removal, a pruning or an accept; pruning on the features the user picks; workflows.md → The garden holds the rules", {
+      report: () => /`spec_doctor \{all: true\}` \(CLI `node "\$\{CLAUDE_PLUGIN_ROOT\}\/cli\/dev-spec\.js" doctor --all`\)/.test(gd) && /\*\*Then\*\* `spec_doctor \{all: true\}` again/.test(gd),
+      local: () => /`health_status \{project_path\}`/.test(gd) && /unless `--quick`, `scan_secrets \{project_path\}` \(never `verify_live`\) and `scan_sast \{project_path, local_only: true\}`/.test(gd) &&
+        /not on a \.NET or Go project/.test(gd),
+      networkOffered: () => sentences.filter((s) => /audit_executive|bug_hunt/.test(s)).length === 1 && /Offer one more advice item, run only on the user's yes: dev-guardian's full checkup — `audit_executive` \+ `bug_hunt`/.test(gd),
+      noRiskScore: () => !/risk_score/.test(gd) && /Never `auto_fix`/.test(gd) && /A scanner that did not run is a gap, never 0 findings/.test(gd),
+      batch: () => /A batch yes covers edits and runs; an approval \(`spec_approve`\), a removal, a pruning and a protected test's accept each still need the user's yes for THAT one\./.test(gd),
+      prune: () => /which tests could go is that pass's answer, on the features the user picks/.test(gd) && /which tests could go is the pruning pass's answer, on the features you pick/.test(wf),
+      pointer: () => /references\/workflows\.md` → The garden/.test(gd) && /## The garden — \/spec-garden/.test(docsRef("workflows.md")),
+    });
+  }
   const evalRoot = path.join(root, "evals");
   // `fixtures/` holds the behavioural cases' shared scaffold (lib.sh + project trees) — not a case. Behavioural cases
   // (tag `behavior`) grade what the agent DOES, not whether the skill fires; they are checked in the A3 block below, and the
@@ -681,8 +697,8 @@ exports.run = async ({
       }
     }
     const d4Report = require("./lib/prompts-resources.js").listPrompts().find((x) => x.name === "spec-report");
-    ok(d4Files.length === 29 && d4Bad.length === 0 && d4Report && /^Reports from the specs: the living catalog, drift since finish/.test(d4Report.description),
-      "full review D4: all 22 commands + 6 agents + SKILL.md front matter parse as strict key: value YAML (bad: " + d4Bad.join(", ") + "); the prompts reader still reads spec-report's quoted description");
+    ok(d4Files.length === 30 && d4Bad.length === 0 && d4Report && /^Reports from the specs: the living catalog, drift since finish/.test(d4Report.description),
+      "full review D4: all 23 commands + 6 agents + SKILL.md front matter parse as strict key: value YAML (bad: " + d4Bad.join(", ") + "); the prompts reader still reads spec-report's quoted description");
     // D5: guard is a string enum on | off | scope — the docs told agents to pass guard: true / false.
     const d5Docs = [dRead("commands", "spec-setup.md"), dRef("tooling-reference.md")]; // 1.26: /spec-guard + /spec-init → /spec-setup guard | init
     const d5Schema = list.result.tools.find((t) => t.name === "spec_init").inputSchema.properties.guard;

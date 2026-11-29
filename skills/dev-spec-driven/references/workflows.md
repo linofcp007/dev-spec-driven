@@ -26,6 +26,7 @@ helps, and do the work yourself through the tool it wraps (named in each row).
 | `/spec-change impact · decide · track ±x` | `spec_impact` (change requests), `spec_decide` (the decision log), `spec_add_track` (escalate a feature to +tdd/+saas/+ai/+sec/+privacy/+dist/+api/+ui/+obs/+data/+port, additive, never overwrites; `remove: true` takes a track off without deleting files). | `references/change-management.md` |
 | `/spec-report catalog · drift · metrics · changelog · export` | The living catalog, drift since finish, metrics + retro, release notes, the stakeholder export (`spec_export`, `spec_drift`, `spec_metrics`). | `references/change-management.md` |
 | `/spec-upgrade` | After a plugin update: `spec_upgrade` audits every active feature against the current rules (status, what doctor flags, next step; review `critic` before any task is ticked, `converge` mid-execution; an m / l design approved without its Reuse & Integration — `design-reuse`: write it, re-approve the design; `guardianOffer` when dev-guardian is installed — offer its gate, never set it); with an OK, `apply` saves inferred tracks, seeds pre-1.13 approval baselines, stamps `meta.specVersion` and writes `.specs/UPGRADE.md` — never edits a spec. | `references/change-management.md` |
+| `/spec-garden [--quick]` | A global check of the whole project by priority — `spec_doctor {all: true}`, plus dev-guardian's local checkup when installed; fixes only on the user's yes. | below → The garden |
 | `/spec-adopt scan · reverse · coverage · import` | Brownfield: inventory the codebase (`spec_scan`), reverse-engineer steering and specs, measure coverage (`spec_scan {coverage: true}`); import a Kiro / spec-kit / OpenSpec spec, a Claude Code or Cursor plan, a Codex ExecPlan or BMAD docs → a NEW feature (`spec_import`: IDs remapped, `mapping` + `warnings` shown; then Phase 0 track confirmation and the normal gates) — Kiro steering / Cursor rules → `.specs/steering/` files (never over an existing one); `dryRun` shows it all, writes nothing. | `references/brownfield.md` |
 | `/spec-setup init · guard · statusline · superpowers · templates · tracks` | `spec_init` (steering, `lang`, project checks, roles; `guardian: true` — dev-guardian's gate as the project check `guardian`, only on the user's request); guard mode (`spec_init {guard}`: in Claude Code a PreToolUse hook asks before a code edit while no feature has approved, unfinished tasks — a test file during Phase 4 and an active spike's prototype excepted; `scope` also asks for a code file no open task names in `_Implements:_`); the status line; with superpowers installed, a marked precedence block in CLAUDE.md (after an OK; `--remove` takes it out; never disables superpowers); the team's own scaffolds in `.specs/templates/` (`spec_templates`: list · init · check; the engine still appends each track's sections) and tracks in `.specs/tracks/<name>/` (`spec_tracks`: list · init · check; a valid pack is a marker track everywhere, a bad one is ignored). | `references/tooling-reference.md` · `references/steering-templates.md` · `references/project-tracks.md` |
 | `/spec-tour` | A guided ~10-minute tour: one tiny real change on the user's repo through every gate, then keep / archive / remove it. | — |
@@ -37,6 +38,38 @@ helps, and do the work yourself through the tool it wraps (named in each row).
 **Commands:** entry `/spec` (alias `/ds`), execute `/executeTask` (`/dsx`), status `/spec-status` (`/dss`), onboarding
 `/spec-tour`; as a plugin every command is namespaced (`/dev-spec-driven:spec-doctor`); other MCP clients get them as
 MCP prompts. Full table: `references/tooling-reference.md`.
+
+## The garden — /spec-garden
+
+ONE read-only report of everything, by priority: `spec_doctor {all: true}` (CLI `doctor --all`, exit 0 once printed — a
+report, never a gate; `doctor <feature>` and `finish` stay the gates). Per item: what (its facts), why (`kinds`, once per
+code), the exact command.
+
+- **Tiers, in order.** **trust** — the record contradicts the files: a roadmap.json or .state.json that can't be read, a tick
+  without its run, an approved artifact edited since, a finished feature's drift or stale finish · **blocked** — work started
+  ahead of its dependency, a cycle, a step whose gate refuses · **next** — each feature's next step (spec_next_action's, its
+  command), features in flight first · **hygiene** — each feature's doctor warnings, the project's own checks (once — the
+  doctor repeats them per feature), what `/spec-upgrade` would apply or name · **advice** — never a blocker: the +tdd features
+  the pruning pass can run on, a track's steering file missing, a testing-standards.md naming no pruning pass, a lesson
+  repeated in two features, dev-guardian's gate and the fast check offered. `doFirst`: the first five outside advice.
+- **The bound.** At most 120 items: past it the cut takes only what a feature's own command names again — the feature doctor
+  items first, then the next steps of the features not started — never a trust or blocked item, never a project item; `more`
+  names how many, by code, and the features (`doctor <f>` / `next-action <f>` list each). Past 120 trust / blocked / project
+  items nothing is cut.
+- **Cost.** About 0.1–0.2 s per active feature on real specs (86 features: ≈ 15 s — the MCP server answers nothing else
+  meanwhile; spec_upgrade's audit costs the same). 0 features: the project's own items (its steering); 1: its next step.
+- **dev-guardian, local by default** (the command runs it, the engine never does): `health_status`, and unless `--quick`
+  `scan_secrets` and `scan_sast {local_only: true}` — not on a .NET or Go project, whose restore reaches NuGet / the Go proxy.
+  Its full checkup (`audit_executive` + `bug_hunt`: the Semgrep registry, Trivy's database, the package registries) is ONE
+  offered item, run on the user's yes. Its findings join the tiers: critical / high → trust (at most 5 + the count), medium →
+  hygiene, low / info → advice. A scanner that did not run is a gap, never 0 findings.
+- **Then the user picks** — numbers, a tier, the do-first or a batch; each item through its own command and gate. A batch yes
+  covers edits and runs, never an approval, a removal, a pruning or a protected test's accept: each needs its own yes. Show an
+  edit to steering or an artifact before writing it.
+- **Pruning on the features the user picks.** The report names the features ready for the pass; which tests could go is the
+  pruning pass's answer, on the features you pick — `/spec-review <feature> prune` (its candidates, the probes on broken
+  code, the verdicts; `references/subagent-execution.md` → The pruning pass). The report runs no probe.
+- **Then** `spec_doctor {all: true}` again: what is left.
 
 ## After approval: changes, decisions, drift, metrics
 

@@ -137,7 +137,7 @@ exports.run = async ({ ok, root, require }) => {
     // argument hints: none empty (a command without arguments has no hint), none past 130 characters (autocomplete cuts it)
     const hints = fs.readdirSync(path.join(root, "commands")).filter((n) => n.endsWith(".md")).map((n) => [n, (fm(n).match(/^argument-hint: "(.*)"$/m) || [])[1]]);
     const badHints = hints.filter(([, h]) => h !== undefined && (!h.trim() || h.length > 130)).map(([n, h]) => n + " (" + h.length + ")");
-    ok(hints.length === 22 && !badHints.length && hints.find(([n]) => n === "spec-setup.md")[1].length <= 130,
+    ok(hints.length === 23 && !badHints.length && hints.find(([n]) => n === "spec-setup.md")[1].length <= 130,
       "1.25.1 review: no command has an empty argument-hint (a command taking none has no hint) or one past 130 characters (spec-init's was 264; the umbrella /spec-setup's ≤ 130) (" + js(badHints) + ")");
     // version archaeology in model instructions: a behaviour, never "before 1.16" / "an upgraded 1.12 one"
     const versioned = [["SKILL.md", skill], ...fs.readdirSync(path.join(root, "commands")).filter((n) => n.endsWith(".md")).map((n) => [n, ws(rd("commands", n))])]

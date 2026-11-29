@@ -162,7 +162,7 @@ hallazgo antes de que cueste una ronda de correcciones (unas 2–3× los tokens;
 
 ## Comandos por actividad
 
-22 comandos de barra. Solo `/spec` y `/spec-bugfix` se ofrecen al modelo (puede iniciarlos por su cuenta); los demás los
+23 comandos de barra. Solo `/spec` y `/spec-bugfix` se ofrecen al modelo (puede iniciarlos por su cuenta); los demás los
 escribes tú, así que sus descripciones quedan fuera de su contexto. Como plugin tienen namespace (`/dev-spec-driven:spec`);
 en otros clientes MCP son los prompts del servidor.
 
@@ -329,7 +329,7 @@ dev-spec-driven/                      ← raíz del plugin
 ├── skills/dev-spec-driven/
 │   ├── SKILL.md                      ← el flujo por tracks (escrito en inglés; funciona en EN / PT / ES)
 │   └── references/                   ← la biblioteca en profundidad, leída cuando hace falta (EARS, fases, tracks, evals, seguridad, …)
-├── commands/                         ← 22 comandos de barra (también los prompts MCP)
+├── commands/                         ← 23 comandos de barra (también los prompts MCP)
 ├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer
 ├── evals/                            ← evals del plugin para `claude plugin eval` (activación EN/PT/ES + comportamiento, con fixtures)
 ├── cli/dev-spec.js                   ← CLI universal (funciona en cualquier herramienta / shell)
@@ -337,7 +337,7 @@ dev-spec-driven/                      ← raíz del plugin
 │   ├── server.js                     ← servidor MCP local por stdio (32 herramientas + prompts + recursos, sin dependencias)
 │   ├── servers.json                  ← registro MCP del plugin (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← la fachada del motor (el único objeto que cargan el servidor, la CLI y los hooks)
-│   ├── lib/engine/                   ← el motor: 33 módulos, uno por asunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + un importador por herramienta de origen (import/)
+│   ├── lib/engine/                   ← el motor: 34 módulos, uno por asunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + un importador por herramienta de origen (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← contenido localizado (en · pt · es) + la derivación pt-BR
 │   ├── lib/prompts-resources.js      ← prompts MCP (uno por comando) + recursos specs://
 │   ├── evals/run-evals.js            ← harness de evals local (tu clave de API; --dry-run sin conexión)
