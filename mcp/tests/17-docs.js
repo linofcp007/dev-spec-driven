@@ -2758,7 +2758,9 @@ exports.run = async ({
     const ws = (t) => t.replace(/\s+/g, " ");
     const lang = ws((raw("skills", "dev-spec-driven", "SKILL.md").split("\n## Language\n")[1] || "").split("\n## ")[0]);
     // fix round 1 (R1-LANG-03): no command file widens the user's language to everything either (/spec-tour writes code at its
-    // step 6) — a property over every commands/*.md, never the one file
+    // step 6) — a property over every commands/*.md, never the one file. What it reads (R2-LANG-02): SKILL.md's § Language for
+    // "everywhere", and each commands/*.md for "everything" / "everywhere" within 60 characters of "user's language" (either
+    // order, no "." or ";" between) — a sweep in other words ("all of it", "in every file") passes: it holds phrasings, not meaning
     const cmdDir = path.join(root, "commands");
     const sweeping = fs.readdirSync(cmdDir).filter((f) => f.endsWith(".md")).filter((f) => /\b(?:everything|everywhere)\b[^.;]{0,60}\buser's language\b|\buser's language\b[^.;]{0,60}\beverywhere\b/i.test(ws(raw("commands", f))));
     const tour = ws(raw("commands", "spec-tour.md"));
@@ -2804,8 +2806,13 @@ exports.run = async ({
       ws(adopt).includes("`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/steering-templates.md` → Code language. A report first; nothing changes without the user's yes"),
       "1.43 code language P6: /spec-adopt's argument-hint offers `code-language` (≤ 130 characters — got " + hintA.length + ") and its mode points at steering-templates.md → Code language, a report first, nothing changed without the user's yes");
     // fix round 1 (R1-LANG-02): the spec's language is never the REASON, never an exclusion — "never the spec's language" read
-    // "follow Portuguese … never the spec's (Portuguese)" for a PT team that records Portuguese. A property over every shipped
-    // text (agents/, commands/, skills/, the rule files) and every message of EN / PT / ES (+ the brief's line), never a list
+    // "follow Portuguese … never the spec's (Portuguese)" for a PT team that records Portuguese. A property over the files walked,
+    // never a list. What it reads (R2-LANG-02): every .md / .mdc under agents/, commands/ and skills/ plus the rule files
+    // (RULE_FILES) — not the READMEs, INSTALL.md, INTEGRATIONS.md nor llms-install.md —, and of the messages only the STRING
+    // leaves of msg(en / pt / es) plus the brief's code-language line: a function message is never called (most messages are
+    // functions), so its text is not read. Three phrasings only (EXCL: EN "never the (brief's or the) spec's", PT "nunca o
+    // idioma da / do spec / brief", ES "nunca el idioma del / de la spec / brief") — another wording ("not the spec's language",
+    // "nunca na língua da spec") passes. Backlog: the same over rendered function messages (03-languages' probe arguments)
     const shippedMd = [];
     const walkMd = (rel) => { for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) { const r = rel + "/" + e.name; if (e.isDirectory()) walkMd(r); else if (/\.mdc?$/.test(e.name)) shippedMd.push(r); } };
     ["agents", "commands", "skills"].forEach(walkMd);
