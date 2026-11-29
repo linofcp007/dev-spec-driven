@@ -2160,6 +2160,7 @@ const COMMANDS = [
             log(B.mapping(ids.length, ids.slice(0, 6).map(([a, b]) => a + " → " + b).join(", ") + (ids.length > 6 ? ", …" : "")));
           }
           r.warnings.forEach((w) => log("  ⚠ " + w));
+          if (r.codeLanguageNote) log("  " + r.codeLanguageNote); // 1.43: a new feature while tech.md records no `_Code language:_` (as create)
           if (r.dryRun) log(D.jsonHint);
         });
       };

@@ -106,4 +106,27 @@ exports.run = ({ ok, all: allOf, run, runIn, tmp, CLI, require, __dirname }) => 
       brief: br.code === 0 && line > 0 && br.out.includes("## Restrições globais\n**Code language:** inglês (`.specs/steering/tech.md` L" + line + ") — "),
     });
   }
+
+  // 1.43 INT: `import` prints codeLanguageNote as create does (spec_import carries createFeature's note — MCP and --json already had it):
+  // a plan imported as a NEW feature while tech.md records no `_Code language:_`, a dry run too; once recorded, none.
+  {
+    const ip = path.join(tmp, "p143-code-lang-import");
+    const ri = (args) => runIn([...args, "--project", ip]);
+    const plan = (t) => "# " + t + "\n\n## Passos\n\n- [ ] Fazer uma coisa\n";
+    ri(["init", "--lang", "pt"]);
+    const imp = ri(["import", "plan", "--text", plan("Importado")]);
+    const dry = ri(["import", "plan", "--text", plan("Ensaio"), "--dry-run"]);
+    const impJ = (() => { try { return JSON.parse(ri(["import", "plan", "--text", plan("Em JSON"), "--json"]).out); } catch { return null; } })();
+    const tech = path.join(ip, ".specs", "steering", "tech.md");
+    fs.writeFileSync(tech, fs.readFileSync(tech, "utf8").replace(/_Code language: \[[^\]]*\]_/, "_Code language: inglês_"));
+    const imp2 = ri(["import", "plan", "--text", plan("Depois")]);
+    const NOTE = String(MSG("pt").codeLanguageNote || "(none before 1.43)");
+    allOf("1.43 code language CLI: import (a plan as a NEW feature, PT) prints codeLanguageNote after its own lines while tech.md records none — a dry run too, --json carries it —; recorded → none (got " +
+      js({ imp: imp.out.slice(-160), dry: dry.out.slice(-200), json: !!impJ && !!impJ.codeLanguageNote, imp2: imp2.out.slice(-120) }) + ")", {
+      import: imp.code === 0 && imp.out.includes("\n  " + NOTE + "\n") && imp.out.indexOf("importado") < imp.out.indexOf(NOTE),
+      dryRun: dry.code === 0 && dry.out.includes("\n  " + NOTE + "\n") && !fs.existsSync(path.join(ip, ".specs", "ensaio")),
+      json: !!impJ && impJ.ok === true && impJ.codeLanguageNote === NOTE,
+      recorded: imp2.code === 0 && /'depois'/.test(imp2.out) && !imp2.out.includes(NOTE.slice(0, 30)),
+    });
+  }
 };

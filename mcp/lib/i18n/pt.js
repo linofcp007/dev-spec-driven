@@ -2434,6 +2434,7 @@ const msg = {
         prune: "um teste que não guarda nada atrasa cada execução e esconde falhas reais — que testes podem sair é a resposta da passagem de poda, nas features que escolheres",
         "steering-file": "as regras do track não têm casa — os briefs e as revisões não citam nada",
         "test-value": "a regra que a passagem de poda lê",
+        "code-language": "até o tech.md o registar, o idioma dos comentários e dos identificadores do código fica ao critério de cada agente — registado, todos os briefs de tarefa o citam",
         "lesson-repeated": "a mesma falha duas vezes é orientação que falta aos agentes — escreve a regra no steering",
         "guardian-offer": "um gate de segurança e qualidade em cada fecho — oferecido, nunca definido",
         "fast-check-offer": "erros de tipos e de lint encontrados em segundos depois de cada alteração — oferecido, nunca definido",
@@ -2448,6 +2449,7 @@ const msg = {
         prune: (list) => `feature(s) +tdd prontas para a passagem de poda: ${list} — corre-a nas que escolheres (as suas sondas correm os testes sobre código estragado de propósito: é lenta)`,
         steeringFile: (track, file, list) => `feature(s) +${track} (${list}) e não há steering/${file}`,
         testValue: "o steering/testing-standards.md não indica nenhuma passagem de poda (/spec-review <feature> prune) — a sua secção Valor dos Testes falta ou foi reescrita sem ela",
+        codeLanguage: "nenhum idioma do código registado em .specs/steering/tech.md (`_Code language:_`)",
       },
     },
 

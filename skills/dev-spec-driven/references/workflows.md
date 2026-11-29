@@ -50,8 +50,9 @@ code), the exact command.
   ahead of its dependency, a cycle, a step whose gate refuses · **next** — each feature's next step (spec_next_action's, its
   command), features in flight first · **hygiene** — each feature's doctor warnings, the project's own checks (once — the
   doctor repeats them per feature), what `/spec-upgrade` would apply or name · **advice** — never a blocker: the +tdd features
-  the pruning pass can run on, a track's steering file missing, a testing-standards.md naming no pruning pass, a lesson
-  repeated in two features, dev-guardian's gate and the fast check offered. `doFirst`: the first five outside advice.
+  the pruning pass can run on, a track's steering file missing, a testing-standards.md naming no pruning pass, no code
+  language recorded in tech.md (`/spec-adopt code-language`), a lesson repeated in two features, dev-guardian's gate and the
+  fast check offered. `doFirst`: the first five outside advice.
 - **The bound.** At most 120 items: past it the cut takes only what a feature's own command names again — the feature doctor
   items first, then the next steps of the features not started — never a trust or blocked item, never a project item; `more`
   names how many, by code, and the features (`doctor <f>` / `next-action <f>` list each). Past 120 trust / blocked / project

@@ -131,9 +131,9 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       js(items.map(sig)) + ")", {
       order: () => js(items.map(sig)) === js(["trust next invoices drift", "blocked dependency-open cart", "next next cart implement", "next next search finished",
         "next next checkout fill", "next next notify fill", "hygiene doctor cart", "hygiene doctor invoices", "hygiene doctor search", "hygiene doctor checkout",
-        "hygiene doctor notify", "hygiene project-check steering", "advice prune", "advice steering-file", "advice lesson-repeated"]),
+        "hygiene doctor notify", "hygiene project-check steering", "advice prune", "advice steering-file", "advice code-language", "advice lesson-repeated"]),
       head: () => g.ok === true && g.lang === "en" && g.features === 5 && g.archived === 0 && js(g.guardian) === js({ installed: false, gate: false }) && js(g.more) === js({ items: 0 }),
-      tiers: () => js(g.tiers) === js({ trust: 1, blocked: 1, next: 4, hygiene: 6, advice: 3 }),
+      tiers: () => js(g.tiers) === js({ trust: 1, blocked: 1, next: 4, hygiene: 6, advice: 4 }),
       doFirst: () => js(g.doFirst) === js([0, 1, 2, 3, 4]) && g.doFirst.every((i) => items[i].tier !== "advice"),
       kinds: () => js(Object.keys(g.kinds)) === js(codes) && codes.every((c) => js(g.kinds[c]) === js({ why: G().why[c] })),
       drift: () => js(by("next", "invoices")) === js({ tier: "trust", code: "next", feature: "invoices", step: "drift", changed: 1, command: "/spec-review invoices converge" }),
@@ -148,7 +148,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     });
     const lines = S.gardenLines(g);
     all("1.43 garden: the CLI's report (gardenLines) — the head with the tier counts, Do first, one list per tier, each item numbered with its feature, what and command, each code's why once, and the closing line (a report, never a gate)", {
-      head: () => lines[0] === G().head(5, 0, "trust 1 · blocked 1 · next 4 · hygiene 6 · advice 3"),
+      head: () => lines[0] === G().head(5, 0, "trust 1 · blocked 1 · next 4 · hygiene 6 · advice 4"),
       doFirst: () => lines[2] === G().doFirst && lines[3] === "  #1 invoices — " + I.msg("en").upgrade.item.drift(1, "invoices"),
       tiers: () => ["trust", "blocked", "next", "hygiene", "advice"].every((t) => lines.includes(G().tier[t])),
       item: () => lines.includes("  #3 cart — task 3 → /executeTask cart") && lines.includes("  #6 notify — fill requirements.md → /spec notify requirements"),
@@ -278,15 +278,16 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
 
   // --- the cap: what it hides, and that it says so --------------------------------------------------------------------------------
   {
-    const g8 = garden(p1, { max: 8 }), g0 = garden(p1, { max: 0 });
+    // (max 9 — 8 before INT's code-language item joined the advice: the same seven cut, 16 items in all)
+    const g8 = garden(p1, { max: 9 }), g0 = garden(p1, { max: 0 });
     const tail = S.gardenLines(g8);
     all("1.43 garden: the cap cuts only what a feature's own command names again — the doctor items first, then the next-tier next items from the bottom (not-started first) — never a trust or blocked item, never a project item; `more` counts them by code and names their features, the tiers still count every item, and the report says both commands (got " +
       js([g8.items.map(sig), g8.more, g0.items.map(sig), g0.more]) + ")", {
       eight: () => js(g8.items.map(sig)) === js(["trust next invoices drift", "blocked dependency-open cart", "next next cart implement", "next next search finished",
-        "hygiene project-check steering", "advice prune", "advice steering-file", "advice lesson-repeated"]),
+        "hygiene project-check steering", "advice prune", "advice steering-file", "advice code-language", "advice lesson-repeated"]),
       more: () => js(g8.more) === js({ items: 7, byCode: { doctor: 5, next: 2 }, features: ["cart", "checkout", "invoices", "notify", "search"] }),
-      tiers: () => js(g8.tiers) === js({ trust: 1, blocked: 1, next: 4, hygiene: 6, advice: 3 }) && js(g8.doFirst) === js([0, 1, 2, 3, 4]),
-      zero: () => js(g0.items.map(sig)) === js(["trust next invoices drift", "blocked dependency-open cart", "hygiene project-check steering", "advice prune", "advice steering-file", "advice lesson-repeated"]) &&
+      tiers: () => js(g8.tiers) === js({ trust: 1, blocked: 1, next: 4, hygiene: 6, advice: 4 }) && js(g8.doFirst) === js([0, 1, 2, 3, 4]),
+      zero: () => js(g0.items.map(sig)) === js(["trust next invoices drift", "blocked dependency-open cart", "hygiene project-check steering", "advice prune", "advice steering-file", "advice code-language", "advice lesson-repeated"]) &&
         g0.more.items === 9 && js(g0.more.byCode) === js({ doctor: 5, next: 4 }),
       said: () => tail.includes(G().more(7, "cart, checkout, invoices, notify, search")) && /doctor <feature>/.test(G().more(1, "x")) && /next-action <feature>/.test(G().more(1, "x")),
       bound: () => T.GARDEN_ITEMS_MAX === 120,
@@ -353,7 +354,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       covered: () => steps.size >= 17 && [...steps].every((s) => table.includes(s)),
       noDead: () => table.every((s) => steps.has(s)),
       unknown: () => T.gardenStepTier("not-a-step", {}, {}) === "blocked" && T.gardenStepTier("implement", {}, {}) === "next",
-      codes: () => T.GARDEN_CODES.length === 18 && js(T.GARDEN_TIERS) === js(["trust", "blocked", "next", "hygiene", "advice"]),
+      codes: () => T.GARDEN_CODES.length === 19 /* 1.43 INT: + code-language */ && js(T.GARDEN_TIERS) === js(["trust", "blocked", "next", "hygiene", "advice"]),
     });
   }
 
@@ -401,6 +402,48 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       neverBoth: () => !tv(garden(p1)).length,
       unreadable: () => !tv(gDir).length && js(gDir.items.filter((it) => it.code === "steering-file").map((it) => [it.track, it.file, it.features])) === js([["tdd", "testing-standards.md", ["cart", "search"]]]),
       doFirst: () => [gp, gHead].every((g) => g.items.filter((it) => it.tier !== "advice").length < 5 && js(g.doFirst) === js(g.items.map((it, i) => [it, i]).filter(([it]) => it.tier !== "advice").map(([, i]) => i))),
+    });
+  }
+
+  // --- the code language (1.43 INT): no `_Code language:_` recorded in tech.md (codeLanguageOf — "not recorded" as doctor reads the
+  // line: the stub's slot is no answer) while an active feature exists → ONE advice item, /spec-adopt code-language; never in doFirst ----
+  {
+    const TECH = (p) => path.join(p, ".specs", "steering", "tech.md");
+    const one = (tag, tech) => { // a fresh EN project with one feature; tech: the stub as init wrote it (null) or a text of its own
+      const p = path.join(tmp, "proj-garden-cl-" + tag);
+      fs.mkdirSync(p);
+      S.initProject(p, ["core"], "en");
+      S.createFeature(p, { name: "Login", tracks: ["core"], summary: "sign in" });
+      if (tech != null) fs.writeFileSync(TECH(p), typeof tech === "function" ? tech(rd(TECH(p))) : tech);
+      return p;
+    };
+    const cl = (g) => g.items.filter((it) => it.code === "code-language");
+    const pNone = path.join(tmp, "proj-garden-cl-none");
+    fs.mkdirSync(pNone);
+    S.initProject(pNone, ["core"], "en");
+    const gNone = garden(pNone);
+    const pStub = one("stub", null), gStub = garden(pStub);
+    const gNoMarker = garden(one("nomarker", "# Tech\n\n## Stack\n- Node 20, no framework\n"));
+    const gEg = garden(one("eg", "# Tech\n\n## Conventions\n- Code comments and identifiers: _Code language: [e.g. English]_\n"));
+    const gRec = garden(one("recorded", (t) => t.replace(/_Code language: \[[^\]]*\]_/, "_Code language: English_")));
+    const pArch = one("archived", null);
+    S.archiveFeature(pArch, "login");
+    const gArch = garden(pArch);
+    const ITEM = { tier: "advice", code: "code-language", file: ".specs/steering/tech.md", command: "/spec-adopt code-language" };
+    const at = gStub.items.findIndex((it) => it.code === "code-language");
+    const lines = S.gardenLines(gStub);
+    all("1.43 garden: no code language recorded and an active feature → ONE advice item (tech.md, /spec-adopt code-language) — tech.md without the marker, the stub's own slot line and `[e.g. English]` alike (not recorded, as doctor reads the line); recorded → none; no feature, or only an archived one → none; never in doFirst; its why once and its CLI line (got " +
+      js({ none: cl(gNone), stub: cl(gStub), noMarker: cl(gNoMarker).length, eg: cl(gEg).length, rec: cl(gRec), arch: [gArch.features, gArch.archived, cl(gArch)], doFirst: gStub.doFirst, at }) + ")", {
+      noFeature: gNone.features === 0 && !cl(gNone).length,
+      stub: js(cl(gStub)) === js([ITEM]) && E.codeLanguageOf(pStub) === null && /_Code language: \[[^\]]+\]_/.test(rd(TECH(pStub))),
+      noMarker: js(cl(gNoMarker)) === js([ITEM]),
+      eg: js(cl(gEg)) === js([ITEM]),
+      recorded: gRec.features === 1 && !cl(gRec).length,
+      archivedOnly: gArch.features === 0 && gArch.archived === 1 && !cl(gArch).length,
+      neverDoFirst: at >= 0 && gStub.items.filter((it) => it.tier !== "advice").length < 5 && !gStub.doFirst.includes(at),
+      why: js(gStub.kinds["code-language"]) === js({ why: G().why["code-language"] }) && typeof G().why["code-language"] === "string",
+      line: lines.includes("  #" + (at + 1) + " " + G().what.codeLanguage + " → /spec-adopt code-language") &&
+        lines.filter((l) => l === "      " + G().whyLine(G().why["code-language"])).length === 1,
     });
   }
 

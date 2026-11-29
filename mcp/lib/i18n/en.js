@@ -2609,6 +2609,7 @@ const msg = {
         prune: "a test that guards nothing slows every run and hides real failures — which tests could go is the pruning pass's answer, on the features you pick",
         "steering-file": "the track's rules have no home — briefs and reviews quote nothing",
         "test-value": "the rule the pruning pass reads",
+        "code-language": "until tech.md records it, the language of the code's comments and identifiers is each agent's guess — once recorded, every task brief quotes it",
         "lesson-repeated": "the same miss twice is guidance the agents lack — write the rule into steering",
         "guardian-offer": "a security and quality gate at each finish — offered, never set",
         "fast-check-offer": "type and lint errors caught in seconds after each change — offered, never set",
@@ -2623,6 +2624,7 @@ const msg = {
         prune: (list) => `+tdd feature(s) ready for the pruning pass: ${list} — run it on the ones you pick (its probes run the tests on deliberately broken code: slow)`,
         steeringFile: (track, file, list) => `+${track} feature(s) (${list}) and no steering/${file}`,
         testValue: "steering/testing-standards.md names no pruning pass (/spec-review <feature> prune) — its Test Value section is missing or was rewritten without it",
+        codeLanguage: "no code language recorded in .specs/steering/tech.md (`_Code language:_`)",
       },
     },
 

@@ -15,17 +15,18 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
-  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel;
+  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf;
 function __link(E) { ({ withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
-  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel } = E); }
+  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf } = E); }
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // The tiers, in order: what makes every later answer untrustworthy, what stops the flow, the ordinary next work, hygiene, advice.
 const GARDEN_TIERS = ["trust", "blocked", "next", "hygiene", "advice"];
 // Every item's stable code, in tier order — the sort's second key (a `next` item is tiered by its step: trust, blocked or next).
 const GARDEN_CODES = ["roadmap", "state", "unverified", "changed", "drift", "stale", "dependency-open", "roadmap-cycle", "next",
-  "doctor", "project-check", "upgrade", "prune", "steering-file", "test-value", "lesson-repeated", "guardian-offer", "fast-check-offer"];
+  "doctor", "project-check", "upgrade", "prune", "steering-file", "test-value", "code-language", "lesson-repeated", "guardian-offer",
+  "fast-check-offer"];
 // The items shown at most (a reply's bound). Past it the cut takes only what a per-feature command names again — the feature doctor
 // items first, then the next-tier `next` items, from the bottom (the not-started features first) — never a trust or blocked item
 // and never a project-level one; `more` says how many, of which codes and features. opts.max (the tests' small fixture) only.
@@ -201,6 +202,10 @@ function gardenRun(projectDir, opts) {
   if (text != null && !text.split(/\r?\n/).some((l) => l.includes("/spec-review") && /\bprune\b/.test(l))) {
     add({ tier: "advice", code: "test-value", features: tdd, file: ".specs/steering/" + TESTING_STANDARDS });
   }
+  // No code language recorded (tech.md's `_Code language:_` — scaffold.js codeLanguageOf, "not recorded" as doctor reads the line: the
+  // stub's slot is no answer) while an active feature exists: ONE project item; /spec-adopt code-language asks, records it, then offers
+  // the review of the existing code.
+  if (active.length && !codeLanguageOf(projectDir)) add({ tier: "advice", code: "code-language", file: ".specs/steering/tech.md", command: "/spec-adopt code-language" });
   // A lesson repeated — one (cause, target) in two features or more, active and archived (spec_metrics' one walk, its lessons block).
   const lb = lessonsBlock(projectDir);
   walkFeatureStates(projectDir, [lb.visit]);
@@ -265,6 +270,7 @@ function gardenWhat(it, lang) {
     case "prune": return G.what.prune(it.features.join(", "));
     case "steering-file": return G.what.steeringFile(it.track, it.file, it.features.join(", "));
     case "test-value": return G.what.testValue;
+    case "code-language": return G.what.codeLanguage;
     case "lesson-repeated": return M.metrics.lessonsRepeated(it.cause, it.target, it.features.join(", "), it.lessons).trim();
     case "guardian-offer": case "fast-check-offer": return it.text;
     default: return it.code;
