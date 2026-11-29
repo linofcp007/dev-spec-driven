@@ -2494,7 +2494,7 @@ exports.run = async ({
       // one predicate, the same words, in the three texts that ledger it (R2-PROMPTS-01 / -04: /spec-review branch keyed on two other
       // lines and labelled the same verified fact `pre-existing (deferred)`, which Closing files as `unverified`)
       onePredicate: [sec6, closing, REVIEW].every((t) => t.split(REAL).length === 2) &&
-        REVIEW.includes("and each one " + REAL + " (checked yourself: your answers to the first two questions) `Final review: refuted (NN, <why>, real at HEAD): …` — residues `/spec-finish` files (`subagent-execution.md` → Closing; any other refutation is none)") &&
+        REVIEW.includes("and each one " + REAL + " (checked yourself: your answers to the first two questions, and none of intended, disproved by a run, silenced on purpose, no rule says so, nitpick applies) `Final review: refuted (NN, <why>, real at HEAD): …` — residues `/spec-finish` files (`subagent-execution.md` → Closing; any other refutation is none)") &&
         !/Final review: pre-existing \(deferred\)/.test(REVIEW) && !/real at HEAD that the branch did not introduce/.test(REVIEW),
       // its two reasons are the verifier template's own words, and every OTHER reason of the template is named as no residue — in
       // §6 and in Closing (an intended / silenced / no-rule / nitpick refutation says "Exists at HEAD: yes" and is no defect)
@@ -2505,6 +2505,16 @@ exports.run = async ({
       // other sentence of §6 or Closing files a no-residue reason as a residue
       noContraryRule: excl6 !== "" && exclC !== "" && ["pre-existing", "not in the diff"].every((r) => !excl6.includes(r) && !exclC.includes(r)) &&
         contrary(sec6, excl6).length === 0 && contrary(closing, exclC).length === 0,
+      // 1.43 B3 (R3-PROMPTS-04): the same facts gave two labels — a pre-existing eval() with a reasoned ignore was "pre-existing"
+      // (a residue) or "silenced on purpose" (dropped) at the verifier's choice. The template ORDERS its reasons, the non-defect
+      // ones first, and names the first that applies; the two residue reasons come last, so the label is a function of the facts
+      reasonOrder: verdictReasons.slice(-2).join(" | ") === "pre-existing | not in the diff" && otherReasons.length >= 5 &&
+        otherReasons.every((r) => verdictReasons.indexOf(r) < verdictReasons.indexOf("pre-existing")) &&
+        ws(VERIFIER).includes("A refutation's reason is the FIRST of that list that applies: pre-existing / not in the diff only when none before them does."),
+      // the inline path (/spec-review branch, no subagent tool) names the reasons that win over the residue ones, in the template's
+      // order, read from the template — never typed here
+      inlineOrder: (() => { const m = REVIEW.match(/\(checked yourself: your answers to the first two questions, and none of (.*?) applies\)/);
+        return !!m && m[1] === otherReasons.join(", "); })(),
       name: /name: "residue-<feature>"/.test(closing) && /dev-spec backlog add residue-<feature> "residues: …"/.test(closing) && !/residue-<topic>/.test(SUB),
       ownWords: /<the defect, in your own words, never the reviewer's text>/.test(closing) && /<confidence NN \| ruling: why it shipped \| real at HEAD \| unverified>/.test(closing) &&
         /a pre-existing line or a class place never had a verify pass: `unverified`; a refutation real at HEAD: `real at HEAD` \(its confidence rated a fix round, not the defect\)/.test(closing),

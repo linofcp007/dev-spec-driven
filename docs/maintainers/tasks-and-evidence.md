@@ -107,7 +107,9 @@ Phase 6, opt-in.
   package, the reviewer keeps the runs in the package's files and says "none" only at `counts.existing` 0 with neither
   `truncated` nor `partial`. A residue — a defect that exists at HEAD and ships (a `pre-existing (deferred)`, a refutation
   `real at HEAD` — refuted as pre-existing or not in the diff with its `Exists at HEAD` line yes, one predicate on two verifier
-  inputs in §6, Closing and `/spec-review branch` —, a `parked (real)`, an `unconfirmed (NN)` or a class place the final review
+  inputs in §6, Closing and `/spec-review branch`; the verifier names the FIRST reason of its template's list that applies,
+  the non-defect ones first and the two residue ones last, so the same facts give one label — 1.43 B3; a verifier that
+  ignores the order is not caught, a prompt's limit —, a `parked (real)`, an `unconfirmed (NN)` or a class place the final review
   let ship) — is filed as ONE `residue-<feature>` backlog entry (Closing: the lines after the ledger's last `Residues filed:`
   line); the closing order is one in Closing and /spec-finish, in the same words: finish, the `execution` sign-off, the
   residues, a commit of what the run and the closing wrote (first `git diff --cached --name-only`: a file staged before the
@@ -1328,6 +1330,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (`launcherRefreshed`; verification.md says it is committed) and `.specs/.gitignore` when `ensureLockIgnore` added lines.
   The 17-docs keys read more: no sweeping add (`git add .specs`, `-- .specs/`, `-A`, `.`) in either whole text, and no
   contrary residue rule (a no-residue reason filed as one, or a residue's own reason in an exclusion list).
+- **1.43 B3 (R3-PROMPTS-04)** — the verifier's seven refutation reasons had no order, and the residue is keyed on the reason:
+  4 of 6 fact sets had two outcomes (a pre-existing eval() with a reasoned ignore was "pre-existing", a residue, or "silenced
+  on purpose", dropped). The template lists them non-defect first — intended · disproved by a run · silenced on purpose ·
+  no rule says so · nitpick · pre-existing · not in the diff — and names the FIRST that applies; /spec-review branch's
+  inline path names the five that win, read by 17-docs from the template (`reasonOrder`, `inlineOrder`). No template line
+  added (3,780 → 3,907 B of 4,000); §6 and Closing unchanged (they already name every other reason as no residue).
 
 ### Evidence
 - **v1.12** — `_Verify:_` and the evidence verdict. A bare `{exitCode: 0}` was a valid record then — kept since as a legacy claim.

@@ -52,8 +52,10 @@ No preamble:
 - Intended: no — US-1.AC-3 says a revoked key is refused
 - Already answered: no — no test covers a revoked key
 **Confidence:** 90
-**Verdict:** CONFIRMED (80+) | UNCONFIRMED (50–79) | REFUTED (under 50) — pre-existing | not in the diff | intended (cite) | disproved by a run | silenced on purpose | no rule says so | nitpick
+**Verdict:** CONFIRMED (80+) | UNCONFIRMED (50–79) | REFUTED (under 50) — intended (cite) | disproved by a run | silenced on purpose | no rule says so | nitpick | pre-existing | not in the diff
 ```
+
+A refutation's reason is the FIRST of that list that applies: pre-existing / not in the diff only when none before them does.
 
 For an ❌ the four lines are one — `- AC satisfied at HEAD: no — nothing refuses a revoked key` (or the file:line),
 with no `**Confidence:**` line: CONFIRMED or REFUTED, and that verdict alone decides.
