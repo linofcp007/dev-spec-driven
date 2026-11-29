@@ -2434,6 +2434,7 @@ const msg = {
         prune: "una prueba que no protege nada ralentiza cada ejecución y oculta fallos reales — qué pruebas pueden irse lo responde la pasada de poda, en las funciones que elijas",
         "steering-file": "las reglas del track no tienen casa — los briefs y las revisiones no citan nada",
         "test-value": "la regla que lee la pasada de poda",
+        "code-language": "hasta que tech.md lo registre, el idioma de los comentarios y los identificadores del código queda a criterio de cada agente — registrado, todos los briefs de tarea lo citan",
         "lesson-repeated": "el mismo fallo dos veces es una guía que les falta a los agentes — escribe la regla en el steering",
         "guardian-offer": "un gate de seguridad y calidad en cada cierre — ofrecido, nunca activado",
         "fast-check-offer": "errores de tipos y de lint detectados en segundos tras cada cambio — ofrecido, nunca activado",
@@ -2448,6 +2449,7 @@ const msg = {
         prune: (list) => `función(es) +tdd listas para la pasada de poda: ${list} — ejecútala en las que elijas (sus sondas ejecutan las pruebas sobre código roto a propósito: es lenta)`,
         steeringFile: (track, file, list) => `función(es) +${track} (${list}) y no hay steering/${file}`,
         testValue: "steering/testing-standards.md no nombra ninguna pasada de poda (/spec-review <función> prune) — su sección Valor de las Pruebas falta o se reescribió sin ella",
+        codeLanguage: "ningún idioma del código registrado en .specs/steering/tech.md (`_Code language:_`)",
       },
     },
 

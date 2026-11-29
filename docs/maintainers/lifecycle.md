@@ -127,8 +127,9 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
   roadmap.json can't be read), the lessons (`lessonsBlock()` over `walkFeatureStates()`: archived folders too, never
   `metrics()`), `specVersionStatus()`, `guardianLauncherAudit(…, false)`, `guardianOffer()`, `fastCheckOffer()`. Archived features
   are counted, never audited.
-- **Items.** `{tier, code, feature?, …facts, command?, file?}` — five tiers (`GARDEN_TIERS`), 18 stable codes in tier order
-  (`GARDEN_CODES`). A feature's `next` item is tiered by its step (`GARDEN_STEP_TIER` — every literal step code the engine
+- **Items.** `{tier, code, feature?, …facts, command?, file?}` — five tiers (`GARDEN_TIERS`), 19 stable codes in tier order
+  (`GARDEN_CODES`; `code-language`, advice: an active feature and tech.md records no `_Code language:_` — `codeLanguageOf()`,
+  scaffold.js, so the stub's slot is no answer — `/spec-adopt code-language`). A feature's `next` item is tiered by its step (`GARDEN_STEP_TIER` — every literal step code the engine
   assigns has its entry, a test reads them from the sources; an unknown step reads as blocked); a trust fact the step does not
   name gets its own item (`unverified`, `changed`, `drift`, `stale`), the step that names it none. A broken roadmap.json folds
   every feature's fix step into ONE `roadmap` item; a finished feature with nothing left has no item. next_action's result
