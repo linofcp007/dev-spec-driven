@@ -386,6 +386,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   for every surface (the how-to kept, by its place in the plugin), printed when files were created; doctor's steering detail
   gained the remedy. The offer of a test check was cut — `"test": "jest --watch"` never exits, and npm's default test script
   fails by construction.
+- **1.43 (LANG) — the code's language.** The marker is keyed on its LINE, doctor's own input: keyed on the value, the bare
+  `[]` slots read as written by one reader and as a template by the other (CRITIQUE-LANG F1), hence the differential
+  (15-quality-code-language.js CL10). The note comes at a NEW feature only (F5 — init's rule: never a re-run that adds a
+  track), the brief's line whatever tech.md's inclusion mode (F11 — a `manual` tech.md still binds the code); no result key,
+  no gate, no operations-table change. INT: `dev-spec import` prints the note too, CL10 gained the ``` inside a closed
+  comment once DSDBL's B5 made both readers agree, and the garden's `code-language` item (lifecycle.md → History, The
+  garden). Fix round 1 (R1-LANG-05, -07): the one wrong-way shape (a `-->` only inside a code span) is stated, not fixed —
+  no reader changed; the stricter cases are listed above.
 
 ### Import sources and the brownfield scan
 - **1.36.0 review 1 (PORT-7)** — a +port import of a source with tasks.md had no baseline, no differential check and no

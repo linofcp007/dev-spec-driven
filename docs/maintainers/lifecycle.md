@@ -373,6 +373,36 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.30** — the gate's launcher (`guardianLauncher`): 1.30's launcher differs from 1.29's, which the gate would refuse until
   rewritten — the audit says so and `apply` writes it (finish --run also replaces a known earlier version's itself).
 
+### The garden
+- **1.43 (GARDEN)** — one global check, built on what exists: the upgrade audit (`auditFeature` split out of
+  `upgradeFeature`, spec_upgrade byte-identical on 16 projects against 1.42), next_action's own step and command per
+  feature, and the registry's `project` field (gates-and-approvals.md → Gates) instead of a second list of project checks.
+  The critique's "16 codes" was a miscount of its own list: 18 shipped (INT's made 19). next_action gained `signOff`:
+  reading the state in the garden would have been a second reader of the finished step's rule. `steering-file` /
+  `test-value` key on present AND readable — a FOLDER named testing-standards.md gave no item at all (the mutation pass's
+  one survivor). Cut: G5's `prunable` (the ruling read at feature level: one item names the +tdd features ready, the prune
+  reviewer runs only on the ones the user picks) and G7 (the classifier re-run, METRIC regressions, the dg router row).
+  dev-guardian's part is the command's, never the engine's, and local by default (the owner's ruling). A command of its own,
+  not `/spec-doctor --all`: the fold would load the garden's protocol into every per-feature doctor run.
+- **1.43 (INT)** — the 19th code, `code-language`: `codeLanguageOf()`'s null, never a marker test of its own (the stub's slot
+  is no answer). Fix round 1: active features only (R1-MERGE-03 — archived ones are history, the next spec_create asks
+  anyway); a tech.md whose only template line left is the slot gives two items, one command clears both (R1-MERGE-01).
+- **1.43 fix round 1** — next_action gained `role` / `runnable` / `held` (a governed phase's `--role`, a verify step with no
+  runnable `_Verify:_`, +port's held anchor), which the items copy; the "verbatim command" claim was scoped to what the
+  differential holds (contained in the recommendation, with a boundary); the cap's `more` names what it hides by code and
+  feature (GPROSE-03); `guardian.status` — dev-guardian's read-only CLI line —; a `.specs` that is no folder answers as no
+  .specs/; the command names only dev-guardian's local reads outside its one offer (GPROSE-01 … -09).
+- **1.43 fix round 2** — R1-XPLUG-01 (HIGH): "not a .NET or Go project" was decided with `detect_stack`, whose triggers are
+  not scan_sast's, so a cloned repo's MSBuild target could run under a command that promised local: scan_sast left the
+  default and became its own offered item (copying its triggers into the prose would be a second reader of dev-guardian's
+  rule). R1-XPLUG-02 / -03: `/guardian-status` left the command (its fallback calls risk_score → CISA KEV / FIRST EPSS);
+  "all of them" points at `guardian://findings/by-severity/…` or the `dashboard --project .` line. R2-GARDEN-01 (HIGH, fix
+  1's): the non-runnable verify item printed `--exit 0`, a pre-filled passing run — `recordRunLine`, ONE writer for the item
+  and next_action, refuses as printed. R2-GARDEN-02: the differential cannot hold whole lines from prose, so exact pins per
+  step shape beside it. R2-GARDEN-03: the dev-guardian guard denies by pattern, not by three spellings. R2-GARDEN-04: a task
+  number two active tasks share names the renumbering (`duplicateTaskNumbers`, the input). R2-GARDEN-07: one prune line per
+  feature.
+
 ### Decisions and spikes
 - **1.14** — `decisions.md`, `spec_decide` and the spike kind.
 - **1.22 review** — `_Affects:_` naming a heading that holds "," / ";" (the size-S "Decisions, reuse & risks" and its PT / ES

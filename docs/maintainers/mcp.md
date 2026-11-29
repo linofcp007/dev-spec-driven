@@ -295,6 +295,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   anywhere, a later phase's included; the next approval's own checks are `nextGate`): −18; spec_next_task picks "by section,
   then by number", not "in number order": +11 — 44,765 → 44,758 of 45,000. Dropping `PROJECT_DIR`'s description (−961, the
   1.24 r6 A5 row) was cut: no chain of the round needed the room. SKILL.md 15,260 → 15,256 of 15,360 (UX-01 −14, UX-16 +10).
+- **1.43 (the garden)** — `spec_doctor {all: true}`, a mode of an existing tool (a tool of its own was ~900 characters of
+  tools/list): one sentence of description beside trims, +33 as the test counts (44,806 → 44,839 of 45,000; the cap
+  unchanged). The flag is the garden operation's `cliOnly` (`--all`), not an `args` entry: a tool's mode key is no
+  operation's argument (spec_scan's `coverage` / `duplicates` / `designSystem` aren't), so argModes() needed no special case.
+  The tool-level `required` moved into the feature mode, so `spec_doctor {}` still refuses and a forgetful agent never gets
+  a project report. 42 → 43 operations (02-mcp-server-tools.js).
 
 ### Capabilities
 - **1.14** — no longer tools-only: prompts (`commands/*.md`) and the `specs://` resources.

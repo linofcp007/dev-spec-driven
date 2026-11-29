@@ -2208,6 +2208,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   the implementer doesn't load, and skipped no spike; a converge ❌ after a drift had two routes (now `/spec-bugfix`).
 - **1.31 review 14** — the review-13 fixes left SKILL.md without the design-first offer point and sent EVERY converge ❌ after
   a drift to `/spec-bugfix` (an intended change is a spec change); brief mode missed `.claude/CLAUDE.md` / `CLAUDE.local.md`.
+- **1.43 B8** — the racy window, a module constant until then, became `XAC_OPTS.racyMs`, exported (roadmap-md.js's `ROW_OPTS`
+  pattern), so a count row can keep the cross-feature criteria cache cold: a stall between its two runs had let the cache's
+  2 s window move a lstat count (testing.md → History, 1.43 B8). The rule itself — a file modified < 2 s ago is never
+  trusted — is unchanged.
 
 ### Design trade-offs and risks, the constraint nudge, the micro-cycle
 - **1.17 A** — package A: the `Alternatives & Trade-offs` / `Risks` sections and their doctor warnings (A1), the constraint

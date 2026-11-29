@@ -133,6 +133,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   joined `PTBR_YOU_SUBJ`, and "e diz no teu relatório" is an override (the imperative chain only follows an imperative, never a
   negated subjunctive). The finish warning's closing call keeps its placeholders inside the `{…}` snippet (held whole in stage 0):
   their PT words are ones pt-BR shares (alvo, motivo — never ficheiro).
+- **1.43 (LANG)** — `_Code language:_` joins the English-stable markers: tech.md's stub line label is translated (it says text
+  users see follows the product's language), the marker never, and the brief's `**Code language:**` label stays English.
+  SKILL.md § Language dropped "mirror the user's language everywhere" — it read as code comments too. Fix round 1:
+  R1-LANG-02 — "never the spec's language" told a PT team that records Portuguese it was forbidden; every text states the
+  rule in the non-exclusion form ("whatever the spec's language" / "seja qual for o idioma da spec" / "sea cual sea el
+  idioma de la spec" — 17-docs P7, whose comment says what it reads). R1-LANG-08 — codeLanguageNote's "sem a começar" kept a
+  European proclisis in pt-BR: pt says "mas não a comeces" and `comeces` joined `PTBR_YOU_SUBJ` (the 1.41 `repitas` /
+  `copies` precedent); the garden's why reads "enquanto o tech.md não o registar" (15-quality-code-language.js CL14).
 
 ### Localization gotchas
 - **1.19** — the eval run showed agents relaying `dev-spec done <f> <n> --run` to users who had no `dev-spec` on PATH (only
