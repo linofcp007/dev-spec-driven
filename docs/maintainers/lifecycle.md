@@ -410,6 +410,23 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   step shape beside it. R2-GARDEN-03: the dev-guardian guard denies by pattern, not by three spellings. R2-GARDEN-04: a task
   number two active tasks share names the renumbering (`duplicateTaskNumbers`, the input). R2-GARDEN-07: one prune line per
   feature.
+- **1.43 fix round 3** — R3-GARDEN-01 (fix 2's): the `unverified` item became `/spec <f> tasks` WHOLE once any of its numbers
+  was shared, so a unique task's failing run and its `done <f> <n> --run` line left the report (the ruling was "no `done` line
+  for THAT number"): the shared numbers go under the renumbering text, every other task keeps its reason and `done` line, the
+  command is the first unique number's. R3-GARDEN-05: the shared numbers were the ACTIVE tasks' while `done` (resolveTask) and
+  doctor's duplicate-tasks read the whole tasks.md — a turned-off track's open "2." beside a core "2." got `done <f> 2 --run`;
+  the garden and next_action's verify step read the whole file (`ctx.blocksAll`), never quieter (the active blocks are a
+  subset; 475 real tasks files repeat no number in either view). R3-GARDEN-04: fix 2's "the renumbering next_action names
+  holds on every shape" held on the verify step only — +port's held anchor answers first (`naHeld`), so next_action loops on
+  a held anchor with a shared number ("Task n waits for task n") while the garden names the renumbering: stated, backlog, as
+  is resolveTask's first open copy (older). R3-GARDEN-08: the prune line named every ready feature twice (a 71-feature
+  project's: 2,299 → 5,687 characters) — the CLI prints five lines (`PRUNE_LINES`), then "N more: <features>"; `commands`
+  keeps them all. The command's prose: the age the source clause gives is said to be dev-guardian's newest scan of any kind
+  (health_status's last scan), never the age of the scans the findings were read from (R3-GARDEN-03); Go's toolchain
+  download and cgo compile named, as dev-guardian's SECURITY.md lists them (-07); the dev-guardian guard runs over
+  workflows.md → The garden and the /spec-garden rows of workflows.md / tooling-reference.md too (the protocol the command
+  defers to could take a networked default back with every test green — R3-GARDEN-02), in any case, hyphenated, a bare
+  skill name, a quoted subcommand (-06) — it denies the spellings it lists, never "any".
 
 ### Decisions and spikes
 - **1.14** — `decisions.md`, `spec_decide` and the spike kind.
