@@ -172,8 +172,8 @@ const TOOLS = [
   },
   {
     name: "spec_doctor",
-    description: "One health check of a feature: per-check pass / warn / fail with stable ids, `readyToAdvance` (no fail, a later phase's included) and `verdict`. It fails on what blocks an approval — missing artifacts, EARS problems, open clarifications, duplicate ACs, template placeholders in the current phase, the active tracks' mandatory design sections (<track>-sections), a size m / l design's Reuse & Integration and +ui Design System Usage rows, traceability gaps, task dependencies — and warns on the rest (unverified tasks, edits since an approval, steering changes, cross-feature overlaps…). Also returns the phase, approvals, pending and forced gates, and what the next gate's checks refuse (`nextGate` — the approval also checks phase order and roles).",
-    inputSchema: { type: "object", properties: { name: { type: "string" }, projectDir: PROJECT_DIR }, required: ["name"] },
+    description: "One health check of a feature: per-check pass / warn / fail with stable ids, `readyToAdvance` (no fail, a later phase's included) and `verdict`. It fails on what blocks an approval — missing artifacts, EARS problems, open clarifications, duplicate ACs, the current phase's template placeholders, mandatory track sections (<track>-sections), an m / l design's Reuse & Integration and +ui Design System Usage rows, traceability gaps, task dependencies — and warns on the rest (unverified tasks, edits since approval, steering changes, overlaps…). Also: the phase, approvals, pending and forced gates, and what the next gate's checks refuse (`nextGate` — the approval also checks phase order and roles). `all: true` (no name): every feature and the project by priority, read-only.",
+    inputSchema: { type: "object", properties: { name: { type: "string" }, all: { type: "boolean" }, projectDir: PROJECT_DIR } },
   },
   {
     name: "spec_approve",
@@ -512,7 +512,8 @@ function translateLegacy(legacy, args) {
 
 // --- Arguments by mode ----------------------------------------------------------------------------------------------
 // A tool that took over others takes some arguments in one of its modes only — `kind` (spec_roadmap_edit), `format` (spec_export),
-// `coverage`, `duplicates` and `designSystem` (spec_scan). An argument the call's mode doesn't take is refused before anything runs (code
+// `coverage`, `duplicates` and `designSystem` (spec_scan), `all` (spec_doctor, 1.43 — its `name` the feature mode's required argument).
+// An argument the call's mode doesn't take is refused before anything runs (code
 // inapplicable-arguments, `inapplicable` [names] — before 1.26 it was another tool's argument, an unknown one), and a mode's
 // `required` ones are missing arguments. The mode key itself and projectDir go everywhere. fallback: the mode when the key is not
 // given. Derived from the operations table (mcp/lib/operations.js) — a mode's arguments are its operation's — { tool: { key,

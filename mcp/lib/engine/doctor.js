@@ -432,6 +432,8 @@ function nextAction(projectDir, name, opts = {}) {
     depsBlocked: null, // [{number, waitsOn}] — open tasks, none can start (fix step)
     missingApproved: [], // approved artifacts that are gone (re-review step)
     friction: null, // 1.41 {over: [{check, medianMs, budgetMs, runs}]} — the finish step's friction-budget hint (friction.js frictionHint)
+    task: null, // 1.43 the task number an implement / verify step names (the garden's label and command — the status line's `task`)
+    signOff: null, // 1.43 the finished step: "missing" (no execution approval yet) | "stale" (one older than a change) — null: nothing left
   };
   NEXT_STEPS.find((s) => s.when(x)).run(x);
 
@@ -448,6 +450,8 @@ function nextAction(projectDir, name, opts = {}) {
   if (x.impactPhases.length) res.impact = { tool: "spec_impact", phases: x.impactPhases }; // what to run before re-approval
   if (x.missingApproved.length) res.missingApproved = x.missingApproved; // stable — approved artifacts that no longer exist
   if (x.friction) res.friction = x.friction; // 1.41 (stable keys): {over: [{check, medianMs, budgetMs, runs}]} — the finish step's platform item
+  if (x.task != null) res.task = x.task; // 1.43 (stable): the task an implement / verify step names
+  if (x.signOff) res.signOff = x.signOff; // 1.43 (stable): the finished step's sign-off still due — "missing" | "stale"
   if (doc.reviewPanel) res.reviewPanel = doc.reviewPanel; // 1.36 (stable): the lean doctor's, never computed again
   const extras = x.approveExtras;
   if (extras && extras.missingRoles) res.missingRoles = extras.missingRoles; // stable — the roles to sign
@@ -495,7 +499,7 @@ const NEXT_STEPS = [
 // whose `when(x, fin)` holds; none: finish it.
 const FINISH_STEPS = [
   { id: "verify", when: (x, f) => f.vs.unverified.length > 0, run: verifyStep },
-  { id: "recheck", when: (x, f) => !!f.recheck, run: (x, f) => { x.step = "verify"; x.recommendation = f.recheck.text; } },
+  { id: "recheck", when: (x, f) => !!f.recheck, run: (x, f) => { x.step = "verify"; x.task = f.recheck.d; x.recommendation = f.recheck.text; } },
   { id: "drift", when: (x, f) => !!(f.dr && f.dr.drifted), run: driftStep },
   { id: "refinish", when: (x, f) => !!f.stale, run: refinishStep },
   { id: "verify-suite", when: (x, f) => !!(f.fin && f.suiteGap.length), run: verifySuiteStep },
@@ -581,12 +585,14 @@ function tasksStep(x) {
   // (the step named the held task: implement → refused → implement)
   if (!next && held && held.ticked) {
     x.step = "verify";
+    x.task = held.anchor;
     x.recommendation = i18n.msg(lng).port.naHeld(held.number, held.anchor, slug, held.runnable);
     return;
   }
   // Open tasks, none of which can start (a cycle, a _Depends:_ naming no task): fix the dependencies — never "finish".
   const stuck = !next && tasks.some((t) => !t.done);
   x.step = next ? "implement" : stuck ? "fix" : tasks.length ? "finish" : "tasks";
+  if (next) x.task = next.number;
   x.recommendation = next
     ? nx.implement(next.number, cleanTaskText(next.text), slug)
     : stuck ? taskDepsBlockedNote(sch, slug, lng) : (tasks.length ? nx.allDone(slug) : nx.breakIntoTasks(slug));
@@ -641,6 +647,7 @@ function verifyStep(x, f) {
   const { nx, slug, lng } = x, vs = f.vs;
   x.step = "verify";
   const n = vs.unverified[0];
+  x.task = n;
   const blk = taskBlocks(f.activeText || "").find((b) => b.number === n && b.done);
   const runnable = !!blk && taskMarkers(blk).verify.some((c) => !/^\[.*\]$/.test(c.trim())); // what `done --run` would run
   const detail = (vs.unverifiedDetail || []).find((d) => d.number === n);
@@ -686,6 +693,7 @@ function finishedStep(x, f) {
   // a change request) → re-confirm it, naming what came after — never "missing" when it exists.
   const exAt = isRecord(approvals.execution) && typeof approvals.execution.at === "string" ? approvals.execution.at : null;
   const signOff = !approvals.execution ? {} : executionSignOffStale(st) ? { at: dayOf(exAt) || "?", why: signOffWhyText(st, lng) } : null;
+  if (signOff) x.signOff = signOff.why ? "stale" : "missing";
   // With roadmap.json meta.approvalRoles.execution the sign-off is per role (a role-less /approve is refused): name
   // the roles still missing and the one to sign as. A stale sign-off is renewed by every role signing again (a role's
   // sign-off older than the change no longer counts — roleSignOffs): the role named is the first one still missing.
@@ -953,7 +961,10 @@ function specsLinks(root, dir) {
 //              the first failing condition of an id counts; GATES says which probes a phase runs, in which order;
 //   last       run after every other entry, its result kept at its place (cross-feature-acs: the lean doctor skips it once the
 //              verdict is already warn or fail — it can't change it);
-//   warnsOnly  the doctor only warns where the approval refuses (the status line's re-check of a forced approval leaves it out).
+//   warnsOnly  the doctor only warns where the approval refuses (the status line's re-check of a forced approval leaves it out);
+//   project    (1.43) its `applies` / `run` read no feature input — only { projectDir, root, lang, fm, m, lean, checks }: the garden
+//              (spec_doctor {all: true}) runs it ONCE over a project context (projectChecksReport — a project without a feature still
+//              reports it). The doctor itself never reads the field: it runs every entry per feature, as ever.
 // specDoctor runs the entries in order over ONE context; approvalChecks runs GATES[phase] over a context of its own; nextAction reads
 // the doctor's context. A new check = one entry here (+ its probe and its place in GATES when an approval requires it).
 const DOCTOR_CHECKS = [
@@ -962,21 +973,21 @@ const DOCTOR_CHECKS = [
   { id: "state", applies: (c) => !!c.state.invalid, run: (c) => ({ status: "fail", detail: c.state.invalid }) },
   // roadmap.json that doesn't parse or has the wrong shape — the approval roles and project checks it holds are
   // unknown (read as none, they failed open): approve / revoke / spec_finish refuse on it, so doctor FAILS naming it
-  { id: "roadmap", run: (c) => roadmapGovernanceCheck(c.projectDir, c.lang) },
+  { id: "roadmap", project: true, run: (c) => roadmapGovernanceCheck(c.projectDir, c.lang) },
   // observed evidence (meta.evidence) is only as strong as the approval guard — with it off, one line appended to
   // an .execution/observed.jsonl forges an observed run: a warn naming the fix
-  { id: "observed-unguarded", applies: (c) => evidenceMode(c.projectDir) === "observed" && approvalGuardLevel(c.projectDir) === "off",
+  { id: "observed-unguarded", project: true, applies: (c) => evidenceMode(c.projectDir) === "observed" && approvalGuardLevel(c.projectDir) === "off",
     run: (c) => ({ status: "warn", detail: c.fm.observed.unguarded }) },
   // 1.36: meta.fastCheck names no valid check (a hand edit, its check renamed), dev-guardian's gate or a command that rewrites files —
   // no fast check runs: a project setting, so its own entry (one line, never one per feature's evidence)
-  { id: "fast-check", run: (c) => { const f = fastCheckOf(c.projectDir); return f && f.invalid !== undefined ? { status: "warn", detail: c.fm.fastCheck.doctorInvalid(f.invalid, f.why) } : null; } },
+  { id: "fast-check", project: true, run: (c) => { const f = fastCheckOf(c.projectDir); return f && f.invalid !== undefined ? { status: "warn", detail: c.fm.fastCheck.doctorInvalid(f.invalid, f.why) } : null; } },
   // 1.36 guard tests: a feature with approved, open tasks at level tests and no snapshot (feature protect takes one), a truncated one,
   // or the approval guard off (the list lives in .state.json, which only that guard keeps agents from editing); a feature with a finish
   // recorded: a lift of its own recorded before that finish and still in force (1.36.0 review 3)
   { id: "protected-tests", applies: (c) => guardLevel(c.projectDir) === "tests" && (protectOpen(c) || (isObj(c.state) && isObj(c.state.finished))),
     run: (c) => protectedTestsDoctor(c.projectDir, c.slug, c.state, c.lang, protectOpen(c)) },
   // Steering: present is not enough — a steering file that is still its template steers nothing (named, with its count).
-  { id: "steering", run: (c) => {
+  { id: "steering", project: true, run: (c) => {
     const missing = CORE_STEERING.filter((f) => !existsRaw(path.join(c.root, "steering", f)));
     const stub = steeringPlaceholders(c.root);
     const issues = [missing.length ? c.m.steeringMissing(missing.join(", ")) : null,
@@ -993,7 +1004,7 @@ const DOCTOR_CHECKS = [
   // gone or rows past the read; a pass that says a section without a table is not read; nothing without the section. Project-level,
   // like steering. Computed last, under cross-feature-acs' rule: the lean doctor (next_action's, finish's) skips it once another check
   // already warns or fails — it only warns, so the verdict can't change: lean and full agree.
-  { id: "reference-examples", last: true, applies: (c) => !(c.lean && c.checks.some((x) => x.status !== "pass")),
+  { id: "reference-examples", project: true, last: true, applies: (c) => !(c.lean && c.checks.some((x) => x.status !== "pass")),
     run: (c) => referenceExamplesCheck(c.projectDir, c.lang) },
   // the glossary (.specs/steering/glossary.md): words it says to avoid used in requirements.md / design.md — a warn with the
   // count (spec_clarify asks about each). Only when the glossary lists an avoided word: no glossary, no check.
@@ -1392,6 +1403,20 @@ function runDoctorChecks(c) {
   }
   return checks;
 }
+// 1.43 the garden (engine/garden.js): the project-scoped entries (`project: true`) run ONCE, in the registry's order, over a project
+// context — no feature at all (a project without one still reports its steering), the project's language — never once per feature.
+// → [{ id, status, detail }] (an entry with nothing to report gives nothing). specDoctor is unchanged: it runs them per feature too.
+function projectChecksReport(projectDir, lang) {
+  const fm = i18n.msg(lang);
+  const c = { projectDir, root: specsRoot(projectDir), lang, fm, m: fm.doctor, lean: false, checks: [] };
+  const out = [];
+  for (const e of DOCTOR_CHECKS) {
+    if (!e.project || !e.run || (e.applies && !e.applies(c))) continue;
+    const v = e.run(c);
+    for (const x of v == null ? [] : Array.isArray(v) ? v : [{ id: e.id, ...v }]) out.push({ id: x.id, status: x.status, detail: x.detail });
+  }
+  return out;
+}
 
 // What approving each phase requires (approvalChecks): the artifact it signs off — missing or unreadable, there is nothing to approve
 // (an error even with force) — and the registry's probes it runs, in order: "id" (that entry's probe named after the phase, else its
@@ -1764,4 +1789,4 @@ function planBridge(projectDir, payload) {
 
 module.exports = { designSaveCheck, userDefaults, newProjectLang, userDefaultsApplied, seedProjectLang, listFeatures,
   statusFeature, nextAction, specDoctor, isDevSpecDir, statusLineProject, statusLine, planBridge,
-  approvalChecks, CHECK_PHASE, DOCTOR_CHECKS, GATES, __link }; // the check registry (DOCTOR_CHECKS, GATES: read by mcp/tests/06-gates-registry.js and 17-docs-flows.js)
+  approvalChecks, CHECK_PHASE, DOCTOR_CHECKS, GATES, projectChecksReport, __link }; // the check registry (DOCTOR_CHECKS, GATES: read by mcp/tests/06-gates-registry.js and 17-docs-flows.js; 1.43 the garden: projectChecksReport)
