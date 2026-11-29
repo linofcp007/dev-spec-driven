@@ -15,10 +15,12 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
-  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf, isDirSafe;
+  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf, isDirSafe,
+  taskBlocks, activeTasks, duplicateTaskNumbers;
 function __link(E) { ({ withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
-  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf, isDirSafe } = E); }
+  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf, isDirSafe,
+  taskBlocks, activeTasks, duplicateTaskNumbers } = E); }
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // The tiers, in order: what makes every later answer untrustworthy, what stops the flow, the ordinary next work, hygiene, advice.
@@ -55,8 +57,10 @@ const phaseOfFile = (file, kind) => Object.keys(PHASE_FILE).find((ph) => phaseFi
 // step the fixtures reach to it), with three on purpose: fill → the command that writes the artifact (the recommendation names what
 // to run after it), fix → /spec-doctor (it names each failing check with its fix — never an approval for a blocked item), +port's held
 // anchor without a runnable _Verify:_ → /spec <f> tasks (the plan change the recommendation names first). A spike: its own command
-// for every step. A governed phase: the role next_action's `role` names (the first missing, or the one that re-signs).
-function stepCommand(f, kind, n) {
+// for every step. A governed phase: the role next_action's `role` names (the first missing, or the one that re-signs). A verify
+// step's task without a runnable _Verify:_ → the run the user made, recorded with ITS exit code (i18n.recordRunLine: refuses as
+// printed — never a pre-filled passing run); a task number two tasks share (`dups`) → the renumbering, never `done <f> <n>`.
+function stepCommand(f, kind, n, dups) {
   const D = i18n.DEV_SPEC;
   if (kind === "spike") return `/spec-spike ${f}`;
   const role = n.role ? " --role " + n.role : "";
@@ -65,7 +69,8 @@ function stepCommand(f, kind, n) {
     case "drift": return `/spec-review ${f} converge`;
     case "verify":
       if (n.suite) return `${D} finish ${f} --run`;
-      if (n.runnable === false) return n.held ? `/spec ${f} tasks` : `${D} done ${f} ${n.task} --cmd "<command>" --exit 0`;
+      if (dups.has(n.task)) return `/spec ${f} tasks`;
+      if (n.runnable === false) return n.held ? `/spec ${f} tasks` : i18n.recordRunLine(f, n.task);
       return `${D} done ${f} ${n.task} --run`;
     case "finish": return `/spec-finish ${f}`;
     case "blocked": return `${D} next ${f} --waves`;
@@ -82,12 +87,16 @@ function stepCommand(f, kind, n) {
     default: return `/spec-doctor ${f}`; // fix, and a step this table doesn't know
   }
 }
-// One feature's `next` item from its next_action result (null: a finished feature with nothing left — no step to take).
-function nextItem(f, audit, n) {
+// One feature's `next` item from its next_action result (null: a finished feature with nothing left — no step to take). dups: the
+// task numbers two of its active tasks share.
+function nextItem(f, audit, n, dups) {
   const step = n.step;
   if (step === "finished" && !n.signOff) return null;
   const it = { tier: gardenStepTier(step, n, audit), code: "next", feature: f, step };
   if (n.task != null) it.task = n.task;
+  if (step === "verify" && !n.suite && dups.has(n.task)) it.renumber = [n.task]; // 1.43 fix 2: the renumbering first
+  else if (n.runnable === false) it.runnable = false; // 1.43 fix 2: no runnable _Verify:_ (its label says what to do)
+  if (n.held) it.held = true;
   if (step === "fill" && n.file) it.file = n.file;
   if (step === "approve" && n.pendingGates.length) it.phase = n.pendingGates[0];
   if (step === "fix") {
@@ -101,14 +110,20 @@ function nextItem(f, audit, n) {
   if (n.signOff) it.signOff = n.signOff;
   if (step === "finish" && audit.drift && audit.drift.stale) it.again = true;
   if (n.outcome) it.outcome = n.outcome;
-  it.command = stepCommand(f, audit.kind, n);
+  it.command = stepCommand(f, audit.kind, n, dups);
   return it;
 }
-// dev-guardian's read-only status screen — its CLI's `status --project .` (open findings by severity, both deltas; no network) — as a
-// runnable line, quoted like every DEV_SPEC line (i18n cliQuote; a path no quoting survives in both shells gets a placeholder).
-function guardianStatusLine(cli) {
+// dev-guardian's CLI, read-only, as a runnable line quoted like every DEV_SPEC line (i18n cliQuote; a path no quoting survives in both
+// shells gets a placeholder): `status --project .` (open findings by severity, both deltas) and `dashboard --project .` (every open
+// finding with its fingerprint, a page it writes under .guardian/) — no network either (dev-guardian's SECURITY.md).
+function guardianCliLine(cli, sub) {
   const q = i18n.cliPrefix(cli);
-  return (q.includes(String(cli).replace(/\\/g, "/")) ? q : 'node "<dev-guardian>/cli/dev-guardian.mjs"') + " status --project .";
+  return (q.includes(String(cli).replace(/\\/g, "/")) ? q : 'node "<dev-guardian>/cli/dev-guardian.mjs"') + " " + sub + " --project .";
+}
+// The task numbers two of a feature's ACTIVE tasks share (tasks.js duplicateTaskNumbers — doctor's duplicate-tasks, next_action's
+// verify step): `done <f> <n>` reaches only one of them (resolveTask), so no item names it for such a number.
+function sharedTaskNumbers(s, tracks) {
+  return new Set(duplicateTaskNumbers(taskBlocks(activeTasks(readIfExists(path.join(s.dir, "tasks.md")) || "", tracks) || "")));
 }
 // A project check's fix where its own detail names none.
 const PROJECT_CHECK_FIX = { steering: { command: "/spec-setup" }, "reference-examples": { file: ".specs/steering/structure.md" } };
@@ -146,13 +161,17 @@ function gardenRun(projectDir, opts) {
   }
 
   // Each feature: its next step, the trust facts that step does not name, its doctor's warnings and failures (a fix step names those).
-  for (const { s, audit, next } of audits) {
+  for (const { s, tracks, audit, next } of audits) {
     const f = s.slug;
     if (!next) { add({ tier: "trust", code: "state", feature: f, detail: audit.error, command: `/spec-doctor ${f}` }, f); continue; }
     const step = next.step;
-    if (!next.roadmapInvalid) { const it = nextItem(f, audit, next); if (it) add(it, f); }
+    const dups = sharedTaskNumbers(s, tracks);
+    if (!next.roadmapInvalid) { const it = nextItem(f, audit, next, dups); if (it) add(it, f); }
     if (audit.unverified.length && !(step === "verify" && !next.suite)) {
-      add({ tier: "trust", code: "unverified", feature: f, tasks: audit.unverified, command: `${i18n.DEV_SPEC} done ${f} ${audit.unverified[0].number} --run` }, f);
+      // a number two tasks share: `done <f> <n> --run` would tick (or re-run) whichever copy is open or first — the renumbering first
+      const shared = audit.unverified.map((t) => t.number).filter((n) => dups.has(n));
+      add(Object.assign({ tier: "trust", code: "unverified", feature: f, tasks: audit.unverified }, shared.length ? { renumber: shared, command: `/spec ${f} tasks` }
+        : { command: `${i18n.DEV_SPEC} done ${f} ${audit.unverified[0].number} --run` }), f);
     }
     if (audit.changedSinceApproval.length && step !== "re-review") {
       const ph = phaseOfFile(audit.changedSinceApproval[0], audit.kind);
@@ -191,8 +210,9 @@ function gardenRun(projectDir, opts) {
   // pass's answer, on the features the user picks — its probes run tests on broken code).
   const ready = audits.filter(({ audit: a, tracks }) => !a.error && tracks.includes("tdd") && ((a.tasks.total > 0 && a.tasks.done === a.tasks.total) || a.status === "finished"))
     .map(({ s }) => s.slug);
-  // (the pass runs per feature: the command is the first one's, the text says so)
-  if (ready.length) add({ tier: "advice", code: "prune", features: ready, command: `/spec-review ${ready[0]} prune` });
+  // (the pass runs per feature, on the ones the user picks: one runnable line per feature, `commands` — never one `command` a batch
+  // would run; the text says a finished one reopens)
+  if (ready.length) add({ tier: "advice", code: "prune", features: ready, commands: ready.map((f) => `/spec-review ${f} prune`) });
   // A track's steering file missing (its accessor: a track pack's too) — one item per track and file, the features named. Present means
   // present AND readable: a folder of that name, a link (the read gate) or a file that can't be read is no steering file.
   const steeringDir = path.join(root, "steering");
@@ -257,7 +277,7 @@ function gardenRun(projectDir, opts) {
   for (const it of shown) if (!hasOwn(kinds, it.code)) kinds[it.code] = { why: G.why[it.code] };
   const dg = guardianCli(null, path.resolve(projectDir));
   const guardian = { installed: !!dg, gate: projectChecks(projectDir).checks.some((c) => isGuardianCheck(c.name, c.command)) };
-  if (dg) guardian.status = guardianStatusLine(dg);
+  if (dg) Object.assign(guardian, { status: guardianCliLine(dg, "status"), dashboard: guardianCliLine(dg, "dashboard") });
   return { ok: true, lang, features: active.length, archived: dirs.length - active.length, tiers, doFirst, items: shown, kinds, guardian, more };
 }
 
@@ -271,7 +291,8 @@ function gardenWhat(it, lang) {
   switch (it.code) {
     case "roadmap": return it.detail + (it.features.length ? " " + G.what.roadmapFeatures(it.features.join(", ")) : "");
     case "state": return it.detail;
-    case "unverified": return U.verify(unverifiedLabel({ unverifiedDetail: it.tasks }, lang), it.feature);
+    case "unverified": return it.renumber ? G.what.renumber(it.renumber.map((n) => "#" + n).join(", "), it.feature) // a number two tasks share
+      : U.verify(unverifiedLabel({ unverifiedDetail: it.tasks }, lang), it.feature);
     case "changed": return U.reReview(it.files.join(", "), it.command.startsWith(i18n.DEV_SPEC + " impact ") ? it.command : "");
     case "drift": return U.drift(it.changed, it.feature);
     case "stale": return U.stale(it.feature);
@@ -294,6 +315,8 @@ function gardenWhat(it, lang) {
 function gardenStepLabel(it, lang) {
   const M = i18n.msg(lang), SL = M.claudeCode.statusLine.steps;
   if (it.step === "drift") return M.upgrade.item.drift(it.changed || 0, it.feature);
+  if (it.renumber) return M.garden.what.renumber(it.renumber.map((n) => "#" + n).join(", "), it.feature); // a number two tasks share
+  if (it.step === "verify" && it.runnable === false && !it.held) return M.garden.what.noRunnable(it.task, it.feature); // never "verify task n"
   if (it.step === "finished") return SL["sign-off"]({ again: it.signOff === "stale" });
   if (it.step === "fix" && !it.phase) return it.blocked ? SL.blocked({}) : M.upgrade.item.fix((it.failing || []).join(", "));
   const facts = { files: it.files || [], file: it.file, phase: it.phase, task: it.task, suite: it.suite, outcome: it.outcome, again: !!it.again };
@@ -310,7 +333,8 @@ function gardenLines(r, lang = r.lang) {
     const what = gardenWhat(it, lang);
     const head = `#${i + 1} ` + (it.feature ? it.feature + " — " : "");
     if (it.command && what === it.command.split(" ")[0]) return head + it.command; // a label that is the command's head (/spec-finish)
-    const act = it.command && !what.includes(it.command) ? " → " + it.command : !it.command && it.file && !what.includes(it.file) ? " → " + it.file : "";
+    const act = it.command && !what.includes(it.command) ? " → " + it.command : it.commands ? " → " + it.commands.join(" · ") // prune: one per feature
+      : !it.command && it.file && !what.includes(it.file) ? " → " + it.file : "";
     return head + what + act;
   };
   if (!r.items.length) out.push(G.nothing);

@@ -9,7 +9,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, stopLineClaim, uiStateTable } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable } = require("./common.js"); // load time
 // +ui's state matrix (1.38) — en.js's UI_STATES, the same ids in the same order: the template's table and quality's uiState* keys
 const UI_STATES = {
   labels: { loading: "A carregar", "slow-network": "Rede lenta", "empty-first-use": "Vazio — primeiro uso", "empty-no-results": "Vazio — sem resultados",
@@ -1284,12 +1284,12 @@ const msg = {
           : signOff.why ? ` A aprovação final (execution, ${signOff.at}) foi registada antes destas alterações: ${signOff.why} — volta a confirmá-la: /approve ${slug} execution${signOff.role ? " --role " + signOff.role : ""}.`
             : ` Falta a aprovação final${signOff.missing ? ` — ${signOff.missing}${signOff.signed ? ` (já validaram: ${signOff.signed})` : ""}` : ""}: /approve ${slug} execution${signOff.role ? " --role " + signOff.role : ""}.`),
       verifySuite: (slug, list) => `'${slug}' está fechada, mas as verificações do projeto não têm uma execução bem-sucedida desde a última atividade nas tarefas: ${list} — o /spec-finish recusa e o gate de fim de turno devolve um "feito" até passarem. Corre-as e regista as execuções: ${DEV_SPEC} finish ${slug} --run (ou spec_finish {evidence: [{name, command, exitCode}]}).`,
-      verifyDuplicate: (slug, list, n) => `Todas as tarefas estão marcadas, mas nem todas estão verificadas: ${list} — há duas tarefas com o número ${n}, por isso uma execução registada para a #${n} só chega à primeira (${DEV_SPEC} done ${slug} ${n} responde por ela). Renumera as tarefas em .specs/${slug}/tasks.md para que cada número seja único (doctor: duplicate-tasks), volta a aprovar a fase tasks (/approve ${slug} tasks) e regista depois a execução de cada tarefa renumerada.`,
+      verifyDuplicate: (slug, list, n) => `Todas as tarefas estão marcadas, mas nem todas estão verificadas: ${list} — há duas tarefas com o número ${n}, por isso uma execução registada para a #${n} só chega à primeira (${DEV_SPEC} done ${slug} ${n} responde por ela). Renumera as tarefas em .specs/${slug}/tasks.md para que cada número seja único (uma alteração do plano: /spec ${slug} tasks; doctor: duplicate-tasks), volta a aprovar a fase tasks (/approve ${slug} tasks) e regista depois a execução de cada tarefa renumerada.`,
       signOffWhy: { approvals: (list) => `aprovação de ${list}`, changeRequests: (list) => `pedido de alteração ${list}`, join: "; " },
       refinish: (slug, day, why) => `'${slug}' foi fechada a ${day}, mas mudou desde então (${why}) e as tarefas estão todas feitas — volta a fechá-la: /spec-finish ${slug} (spec_finish {write: true}) renova o relatório de prontidão, o resumo do merge e a baseline de drift; depois volta a dar a aprovação final: /approve ${slug} execution.`,
       driftedStale: (why) => `Também mudou desde esse fecho (${why}): decidas o que decidires, volta a fechá-la depois — /spec-finish (spec_finish {write: true}) regista a baseline nova.`,
       verify: (slug, list, n, runnable) => `Todas as tarefas estão marcadas, mas nem todas estão verificadas: ${list} — o /spec-finish e a aprovação final recusam até cada uma ter uma execução com sucesso. ` +
-        (runnable ? `Volta a correr o comando _Verify:_ da tarefa ${n} e regista o resultado: ${DEV_SPEC} done ${slug} ${n} --run` : `Regista uma execução com sucesso da tarefa ${n}: spec_complete_task {name: "${slug}", number: ${n}, evidence: {command, exitCode: 0}} (${DEV_SPEC} done ${slug} ${n} --cmd "<comando>" --exit 0)`) +
+        (runnable ? `Volta a correr o comando _Verify:_ da tarefa ${n} e regista o resultado: ${DEV_SPEC} done ${slug} ${n} --run` : `O _Verify:_ da tarefa ${n} não tem nenhum comando executável: escreve primeiro o comando (uma alteração do plano: /spec ${slug} tasks), ou regista a execução que fizeste, com o seu próprio código de saída — spec_complete_task {name: "${slug}", number: ${n}, evidence: {command, exitCode}} (${recordRunLine(slug, n)})`) +
         "; uma execução que falha quer dizer que o código tem de ser corrigido primeiro.",
     },
     clarify: {
@@ -2450,6 +2450,8 @@ const msg = {
         steeringFile: (track, file, list) => `feature(s) +${track} (${list}) e não há steering/${file}`,
         testValue: "o steering/testing-standards.md não indica nenhuma passagem de poda (/spec-review <feature> prune) — a sua secção Valor dos Testes falta ou foi reescrita sem ela",
         codeLanguage: "nenhum idioma do código registado em .specs/steering/tech.md (`_Code language:_`)",
+        renumber: (nums, slug) => `há tarefas com o mesmo número ${nums}, por isso uma execução registada para ele só chega a uma delas — renumera-as primeiro (uma alteração do plano: /spec ${slug} tasks), volta a aprovar as tarefas e regista depois a execução de cada uma`,
+        noRunnable: (n, slug) => `o _Verify:_ da tarefa ${n} não tem nenhum comando executável — escreve primeiro o comando (uma alteração do plano: /spec ${slug} tasks), ou regista a execução que fizeste, com o seu próprio código de saída`,
       },
     },
 

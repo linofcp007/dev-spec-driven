@@ -31,7 +31,7 @@
  * DATA_SECTIONS) and RE_* matchers in the engine.
  */
 
-const { BASE_LANGS, LANGS, normalizeLang, canonicalLang, baseLang, templateTests, DEV_SPEC, DEV_SPEC_SCRIPT, cliPrefix, portableCli, FEATURE_SIZES,
+const { BASE_LANGS, LANGS, normalizeLang, canonicalLang, baseLang, templateTests, DEV_SPEC, DEV_SPEC_SCRIPT, cliPrefix, recordRunLine, portableCli, FEATURE_SIZES,
   TEMPLATE_ACS, MARKER_TRACK_ORDER, MARKER_TAG, greenLine, signalTracks, templateTestRows, coreSuperseded, fmtMs } = require("./i18n/common.js");
 // The pt-BR derivation (i18n/pt-br.js) loads on its first use — a table's "pt-BR" entry, toPtBr, derivePtBr: a process
 // that never meets pt-BR (most hooks) doesn't load it.
@@ -569,6 +569,7 @@ module.exports = {
   DEV_SPEC, // `node "<clone>/cli/dev-spec.js"` — the runnable CLI line every message prints (i18n/common.js)
   DEV_SPEC_SCRIPT, // this clone's cli/dev-spec.js (forward slashes)
   cliPrefix, // (script?) → `node "<script>"`, quoted to paste into bash and PowerShell
+  recordRunLine, // 1.43 fix 2 (slug, n) → `done … --cmd "<the command you ran>" --exit <its exit code>`: refuses as printed (i18n/common.js)
   portableCli, // text for a committed file: the runnable line → `dev-spec`
   fmtMs, // 1.41 a measured duration (ms) → "850 ms" · "4.2 s" · "3 min 10 s" — the friction budget's messages (i18n/common.js)
   onLocaleLoad, // (fn) fn("i18n/<file>.js") after each language file loads on demand — the engine's corpus check

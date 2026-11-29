@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, stopLineClaim, uiStateTable } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable } = require("./common.js"); // load time
 // +ui's state matrix (1.38): each state's label by its English-stable id, in the matrix's order, and the header's cells — the
 // UI States template's table is built from them (uiStateTable) and quality's uiStateLabels / uiStateHead / uiStateView /
 // uiStateA11y are the same values: one source.
@@ -1317,12 +1317,12 @@ const msg = {
       // All tasks verified and finished, but a project check (meta.checks) has no passing run since the last task activity.
       verifySuite: (slug, list) => `'${slug}' is finished, but its project checks have no passing run since the last task activity: ${list} — /spec-finish refuses and the stop gate sends a "done" back until they pass. Run them and record the runs: ${DEV_SPEC} finish ${slug} --run (or spec_finish {evidence: [{name, command, exitCode}]}).`,
       // The unverified task's number is shared with another task: no run can be recorded for the second one — renumber.
-      verifyDuplicate: (slug, list, n) => `All tasks are ticked, but not all are verified: ${list} — two tasks are numbered ${n}, so a run recorded for #${n} only ever reaches the first one (${DEV_SPEC} done ${slug} ${n} answers for it). Renumber the tasks in .specs/${slug}/tasks.md so each number is unique (doctor: duplicate-tasks), re-approve the tasks phase (/approve ${slug} tasks), then record each renumbered task's run.`,
+      verifyDuplicate: (slug, list, n) => `All tasks are ticked, but not all are verified: ${list} — two tasks are numbered ${n}, so a run recorded for #${n} only ever reaches the first one (${DEV_SPEC} done ${slug} ${n} answers for it). Renumber the tasks in .specs/${slug}/tasks.md so each number is unique (a plan change: /spec ${slug} tasks; doctor: duplicate-tasks), re-approve the tasks phase (/approve ${slug} tasks), then record each renumbered task's run.`,
       signOffWhy: { approvals: (list) => `the approval of ${list}`, changeRequests: (list) => `change request ${list}`, join: " and " },
       refinish: (slug, day, why) => `'${slug}' was finished on ${day}, but it changed since (${why}) and all its tasks are done — finish it again: /spec-finish ${slug} (spec_finish {write: true}) refreshes the readiness report, the merge summary and the drift baseline; then sign it off again: /approve ${slug} execution.`,
       driftedStale: (why) => `It also changed since that finish (${why}): whichever you decide, finish it again afterwards — /spec-finish (spec_finish {write: true}) records the new baseline.`,
       verify: (slug, list, n, runnable) => `All tasks are ticked, but not all are verified: ${list} — /spec-finish and the execution sign-off refuse until each has a passing run. ` +
-        (runnable ? `Re-run task ${n}'s _Verify:_ command and record the result: ${DEV_SPEC} done ${slug} ${n} --run` : `Record a passing run for task ${n}: spec_complete_task {name: "${slug}", number: ${n}, evidence: {command, exitCode: 0}} (${DEV_SPEC} done ${slug} ${n} --cmd "<command>" --exit 0)`) +
+        (runnable ? `Re-run task ${n}'s _Verify:_ command and record the result: ${DEV_SPEC} done ${slug} ${n} --run` : `Task ${n}'s _Verify:_ names no command to run: write its command first (a plan change: /spec ${slug} tasks), or record the run you made, with its own exit code — spec_complete_task {name: "${slug}", number: ${n}, evidence: {command, exitCode}} (${recordRunLine(slug, n)})`) +
         "; a failing run means the code needs fixing first.",
     },
     clarify: {
@@ -2625,6 +2625,9 @@ const msg = {
         steeringFile: (track, file, list) => `+${track} feature(s) (${list}) and no steering/${file}`,
         testValue: "steering/testing-standards.md names no pruning pass (/spec-review <feature> prune) — its Test Value section is missing or was rewritten without it",
         codeLanguage: "no code language recorded in .specs/steering/tech.md (`_Code language:_`)",
+        // 1.43 fix 2: a task number two tasks share (renumber first — never `done <f> <n>`); a verify step's task without a runnable _Verify:_
+        renumber: (nums, slug) => `tasks share the number ${nums}, so a run recorded for it reaches only one of them — renumber them first (a plan change: /spec ${slug} tasks), re-approve the tasks, then record each one's run`,
+        noRunnable: (n, slug) => `task ${n}'s _Verify:_ names no command — write its command first (a plan change: /spec ${slug} tasks), or record the run you made, with its own exit code`,
       },
     },
 

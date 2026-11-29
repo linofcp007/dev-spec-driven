@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __dirname }) => {
+exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, require, __dirname }) => {
   const js = JSON.stringify;
   const E = require(path.join(__dirname, "lib", "engine", "index.js"));
   const T = E.loadLazyTier(); // the garden's own names (the lazy tier: only its entries are in E)
@@ -144,7 +144,8 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       dependency: () => js(by("dependency-open", "cart").deps) === js(["checkout"]),
       steeringOnce: () => items.filter((it) => it.code === "project-check" && it.check === "steering").length === 1 && items.every((it) => it.code !== "doctor" || !it.warn.includes("steering")),
       advice: () => js(by("prune").features || items.find((it) => it.code === "prune").features) === js(["search"]) &&
-        items.find((it) => it.code === "prune").command === "/spec-review search prune" && // 1.43 fix 1: the first feature's runnable line
+        // 1.43 fix 2 (R2-GARDEN-07): one runnable line PER named feature, never one `command` a batch would run
+        js(items.find((it) => it.code === "prune").commands) === js(["/spec-review search prune"]) && !("command" in items.find((it) => it.code === "prune")) &&
         js(items.find((it) => it.code === "steering-file")) === js({ tier: "advice", code: "steering-file", track: "tdd", file: "testing-standards.md", features: ["cart", "search"], command: DS + " steering testing-standards.md" }) &&
         js(items.find((it) => it.code === "lesson-repeated").features) === js(["cart", "search"]) && !items.some((it) => it.code === "test-value"),
       readOnly: () => tree(p1) === before,
@@ -487,10 +488,11 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     let g2;
     try { g2 = garden(pg); } finally { if (saved === undefined) delete process.env.DEV_GUARDIAN_CLI; else process.env.DEV_GUARDIAN_CLI = saved; }
     const offer = g1.items.find((it) => it.code === "guardian-offer") || {};
-    all("1.43 garden: dev-guardian — a project with .guardian/ and no gate gets the offer (advice, its own text and init line, never in doFirst); `guardian` says whether it is installed (the command runs its checkup from it) and the report says so", {
+    const dgLine = (sub) => 'node "' + path.join(cliDir, "dev-guardian.mjs").replace(/\\/g, "/") + '" ' + sub + " --project .";
+    all("1.43 garden: dev-guardian — a project with .guardian/ and no gate gets the offer (advice, its own text and init line, never in doFirst); `guardian` says whether it is installed (the command runs its checkup from it), its runnable `status` and `dashboard` lines, and the report says so (got " + js(g2.guardian) + ")", {
       offer: () => offer.tier === "advice" && offer.text === I.msg("en").guardian.offer(false, true) && offer.command === DS + " init --guardian" && !g1.doFirst.some((i) => g1.items[i] === offer),
-      flags: () => js(g1.guardian) === js({ installed: false, gate: false }) &&
-        js(g2.guardian) === js({ installed: true, gate: false, status: 'node "' + path.join(cliDir, "dev-guardian.mjs").replace(/\\/g, "/") + '" status --project .' }), // 1.43 fix 1: its runnable status line
+      // 1.43 fix 1: its runnable status line; fix 2 (R1-XPLUG-02): its `dashboard` line — every open finding with its fingerprint, local
+      flags: () => js(g1.guardian) === js({ installed: false, gate: false }) && js(g2.guardian) === js({ installed: true, gate: false, status: dgLine("status"), dashboard: dgLine("dashboard") }),
       said: () => S.gardenLines(g2).includes(G().guardian) && !S.gardenLines(g1).includes(G().guardian),
       esAlone: () => /\(doctor --all por sí solo no ejecuta ningún escáner\)/.test(G("es").guardian), // 1.43 fix 1 (GPROSE-10): "alone", never "only"
     });
@@ -597,20 +599,101 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     const item = (g, f) => g.items.find((it) => it.code === "next" && it.feature === f) || {};
     const at = (g, f) => g.items.indexOf(item(g, f)) + 1;
     const SL = I.msg("en").claudeCode.statusLine.steps;
-    all("1.43 fix 1 (R1-GARDEN-02 / -03): +port's held anchor → its task and `done --run`; without a runnable _Verify:_ → /spec <f> tasks (the plan change next_action names first); the re-check → the differential check's task; a manual _Verify:_ → `done --cmd … --exit 0` as next_action names it; a spike at its investigate task → the task and /spec-spike; a stale sign-off → signOff \"stale\" and the label's \"again\"; /spec-finish said once (got " +
+    all("1.43 fix 1 (R1-GARDEN-02 / -03): +port's held anchor → its task and `done --run`; without a runnable _Verify:_ → /spec <f> tasks (the plan change next_action names first); the re-check → the differential check's task; a manual _Verify:_ → `done --cmd \"<the command you ran>\" --exit <its exit code>` as next_action names it (fix 2: never a pre-filled exit); a spike at its investigate task → the task and /spec-spike; a stale sign-off → signOff \"stale\" and the label's \"again\"; /spec-finish said once (got " +
       js({ v: gV.items.filter((it) => it.code === "next"), st: item(gSt, "search"), fin: lFin.filter((l) => / cart — /.test(l)) }) + ")", {
-      held: () => js(item(gV, held)) === js({ tier: "trust", code: "next", feature: held, step: "verify", task: 1, command: DS + " done held 1 --run" }),
-      heldPlan: () => js(item(gV, nov)) === js({ tier: "trust", code: "next", feature: nov, step: "verify", task: 1, command: "/spec held-nov tasks" }) &&
+      held: () => js(item(gV, held)) === js({ tier: "trust", code: "next", feature: held, step: "verify", task: 1, held: true, command: DS + " done held 1 --run" }),
+      heldPlan: () => js(item(gV, nov)) === js({ tier: "trust", code: "next", feature: nov, step: "verify", task: 1, runnable: false, held: true, command: "/spec held-nov tasks" }) &&
         S.nextAction(pV, nov).held === true && S.nextAction(pV, nov).runnable === false && S.nextAction(pV, held).runnable === undefined,
       recheck: () => js(item(gV, re)) === js({ tier: "trust", code: "next", feature: re, step: "verify", task: 3, command: DS + " done recheck 3 --run" }),
-      manual: () => js(item(gV, man)) === js({ tier: "trust", code: "next", feature: man, step: "verify", task: 4, command: DS + ' done manual 4 --cmd "<command>" --exit 0' }) &&
+      manual: () => js(item(gV, man)) === js({ tier: "trust", code: "next", feature: man, step: "verify", task: 4, runnable: false, command: DS + ' done manual 4 --cmd "<the command you ran>" --exit <its exit code>' }) &&
         S.nextAction(pV, man).runnable === false && S.nextAction(pV, man).held === undefined,
       spike: () => js(item(gV, spike)) === js({ tier: "next", code: "next", feature: spike, step: "implement", task: 1, command: "/spec-spike " + spike }) &&
         lV.includes("  #" + at(gV, spike) + " " + spike + " — " + SL.implement({ task: 1 }) + " → /spec-spike " + spike),
-      labels: () => ["held", "held-nov", "recheck", "manual"].every((f) => lV.some((l) => l.startsWith("  #" + at(gV, f) + " " + f + " — " + SL.verify({ task: item(gV, f).task }) + " → "))),
+      // 1.43 fix 2 (R2-GARDEN-01): the manual task's line says what to do — write its command first, or record the run made — never
+      // "verify task 4"; the held anchor keeps "verify task 1" (its plan change is the command)
+      labels: () => ["held", "held-nov", "recheck"].every((f) => lV.some((l) => l.startsWith("  #" + at(gV, f) + " " + f + " — " + SL.verify({ task: item(gV, f).task }) + " → "))) &&
+        lV.includes("  #" + at(gV, man) + " manual — " + G().what.noRunnable(4, "manual") + " → " + item(gV, man).command) && !lV.some((l) => l.includes(" manual — " + SL.verify({ task: 4 }))),
       stale: () => js(item(gSt, "search")) === js({ tier: "next", code: "next", feature: "search", step: "finished", signOff: "stale", command: "/approve search execution" }) &&
         lSt.some((l) => l.endsWith(" search — " + SL["sign-off"]({ again: true }) + " → /approve search execution")) && SL["sign-off"]({ again: true }) !== SL["sign-off"]({ again: false }),
       finishOnce: () => item(gFin, "cart").step === "finish" && lFin.includes("  #" + at(gFin, "cart") + " cart — /spec-finish cart") && SL.finish({ again: false }) === "/spec-finish",
+    });
+
+    // 1.43 fix 2 (R2-GARDEN-01, HIGH): no surface prints a pre-filled passing run. The manual task (its latest run FAILED, then a note
+    // ticked it): the garden's item and next_action's recommendation name the SAME line (i18n.recordRunLine, one writer) — run exactly
+    // as printed (its words as a shell would split them, no shell: one starts at `<` anyway — a redirection) it refuses and records
+    // nothing; the trust item and spec_finish's blocker stay. Every language's recommendation: no `--exit 0`, no `exitCode: 0`.
+    const pRun = path.join(tmp, "proj-garden-runline");
+    fs.cpSync(pV, pRun, { recursive: true });
+    const recOf = (p) => S.nextAction(p, man).recommendation;
+    const naLine = (recOf(pRun).match(/\((node "[^"]*" done [^)]*)\)/) || [])[1] || "";
+    const runLine = I.recordRunLine(man, 4);
+    const argvOf = (line) => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] != null ? m[1] : m[2]));
+    const asPrinted = (line) => { const a = argvOf(line); return a[0] === "node" && a[1] === I.DEV_SPEC_SCRIPT ? cliIn(a.slice(2), { cwd: pRun, env: process.env }) : { status: "not a CLI line" }; };
+    const snap = () => rd(pRun, ".specs", man, ".state.json") + rd(pRun, ".specs", man, "tasks.md");
+    const before = snap();
+    const gItem = item(garden(pRun), man);
+    const ranItem = asPrinted(gItem.command || ""), ranRec = asPrinted(naLine);
+    const after = snap(), gAfter = item(S.garden(pRun), man), fin = S.finishFeature(pRun, man);
+    const verifyText = ["en", "pt", "pt-BR", "es"].map((l) => S.msg(l).next.verify("f", "#4", 4, false));
+    all("1.43 fix 2 (R2-GARDEN-01): a task with no runnable _Verify:_ — the garden's item and next_action's recommendation name ONE line, `done <f> <n> --cmd \"<the command you ran>\" --exit <its exit code>` beside the plan change; run as printed it refuses and records nothing (both surfaces); the trust item and the finish blocker stay; no language pre-fills an exit code (got " +
+      js({ item: gItem.command, naLine, ranItem: [ranItem.status, String(ranItem.stderr || "").slice(0, 120)], ranRec: ranRec.status, after: gAfter.step, fin: [fin.readyToFinish, fin.unverified] }) + ")", {
+      oneLine: () => gItem.command === runLine && naLine === runLine && recOf(pRun).includes("(a plan change: /spec manual tasks)"),
+      refusesItem: () => ranItem.status === 1,
+      refusesRec: () => ranRec.status === 1,
+      recordsNothing: () => after === before,
+      trustStays: () => gAfter.tier === "trust" && gAfter.step === "verify" && gAfter.command === runLine,
+      finishBlocks: () => fin.readyToFinish === false && js(fin.unverified) === js([4]),
+      noPrefill: () => verifyText.every((t) => t.includes(I.recordRunLine("f", 4)) && !/--exit 0\b|exitCode: 0\b/.test(t) && t.includes("/spec f tasks") && /spec_complete_task \{name: "f", number: 4, evidence: \{command, exitCode\}\}/.test(t)),
+    });
+  }
+
+  // --- 1.43 fix 2 (R2-GARDEN-04): a task number two tasks share — `done <f> <n>` reaches only one of them (resolveTask: the first open
+  // copy, else the first), so no item names it for that number: the renumbering next_action names (`/spec <f> tasks`, the plan change).
+  // orders: the reviewer's shape — the first "2." open, a second "2." ticked by hand, the tasks approved again (`done orders 2 --run`
+  // ticked the OPEN one and the item repeated); pay: every task ticked, then two "2." (the verify step); ship: the same, the FIRST copy's
+  // own latest run failed — next_action named `done ship 2 --run` (its reason code was failed-run), it names the renumbering now -------
+  {
+    const pD = path.join(tmp, "proj-garden-dup");
+    fs.mkdirSync(pD);
+    S.initProject(pD, ["core"], "en", { checks: { test: RUN } });
+    const dupOf = (name) => {
+      const s = S.createFeature(pD, { name, tracks: ["core"], summary: name, size: "s" }).slug, I2 = ["src/" + name + "/a.js", "src/" + name + "/b.js"];
+      fill(pD, s, PLAN, I2); moreTasks(pD, s, I2); writeCode(pD, s, I2); approveAll(pD, s);
+      return s;
+    };
+    const tf = (s) => path.join(pD, ".specs", s, "tasks.md");
+    const renumber = (s, from, to) => { // a hand edit: task 3 becomes a second "2.", then the tasks approved again (the gate passes)
+      fs.writeFileSync(tf(s), rd(tf(s)).replace(from, to));
+      const a = S.approvePhase(pD, s, "tasks", "t");
+      if (a.ok === false) throw new Error("fixture: re-approve " + s + " " + js(a.failing || a.error));
+    };
+    const orders = dupOf("Orders");
+    tickAll(pD, orders, 1);
+    renumber(orders, "- [ ] 3. [US1] step 3", "- [x] 2. [US1] step 3");
+    const pay = dupOf("Pay");
+    tickAll(pD, pay);
+    renumber(pay, "- [x] 3. [US1] step 3", "- [x] 2. [US1] step 3");
+    const ship = dupOf("Ship");
+    tickAll(pD, ship);
+    S.completeTask(pD, ship, 2, { command: RUN, exitCode: 1, summary: "1 failing" }); // refused, recorded: the first copy's own failed run
+    renumber(ship, "- [x] 3. [US1] step 3", "- [x] 2. [US1] step 3");
+    const before = [orders, pay, ship].map((s) => rd(tf(s)) + rd(pD, ".specs", s, ".state.json")).join("\n");
+    const gD = garden(pD), lD = S.gardenLines(gD);
+    const of = (f, code) => gD.items.find((it) => it.feature === f && it.code === code) || {};
+    const doneLine = (f) => gD.items.filter((it) => it.feature === f && /\bdone \S+ 2\b/.test([it.command].concat(it.commands || []).join(" ")));
+    const naShip = S.nextAction(pD, ship), naPay = S.nextAction(pD, pay);
+    all("1.43 fix 2 (R2-GARDEN-04): a task number two tasks share → no item names `done <f> 2`: the unverified item mid-execution (the first copy open, the second ticked by hand) and the verify step (both ticked; the first copy's own run failed too) name the renumbering, `/spec <f> tasks`, as next_action does; its CLI lines say why; nothing written (got " +
+      js({ orders: [of(orders, "unverified"), of(orders, "next").command], pay: of(pay, "next"), ship: [of(ship, "next").command, naShip.recommendation.slice(0, 160)] }) + ")", {
+      unverified: () => js(of(orders, "unverified")) === js({ tier: "trust", code: "unverified", feature: orders, tasks: [{ number: 2, reason: "no-evidence" }], renumber: [2], command: "/spec orders tasks" }),
+      implementStays: () => js(of(orders, "next")) === js({ tier: "next", code: "next", feature: orders, step: "implement", task: 2, command: "/executeTask orders" }),
+      verifyStep: () => js(of(pay, "next")) === js({ tier: "trust", code: "next", feature: pay, step: "verify", task: 2, renumber: [2], command: "/spec pay tasks" }) &&
+        /two tasks are numbered 2/.test(naPay.recommendation) && naPay.recommendation.includes("(a plan change: /spec pay tasks;"),
+      firstCopyFailed: () => naShip.step === "verify" && /two tasks are numbered 2/.test(naShip.recommendation) && !/done ship 2 --run/.test(naShip.recommendation) &&
+        of(ship, "next").command === "/spec ship tasks" && /\(latest run failed\)/.test(naShip.recommendation),
+      noDoneLine: () => [orders, pay, ship].every((f) => !doneLine(f).length),
+      lines: () => lD.includes("  #" + (gD.items.indexOf(of(orders, "unverified")) + 1) + " orders — " + G().what.renumber("#2", "orders")) &&
+        lD.includes("  #" + (gD.items.indexOf(of(pay, "next")) + 1) + " pay — " + G().what.renumber("#2", "pay")),
+      readOnly: () => [orders, pay, ship].map((s) => rd(tf(s)) + rd(pD, ".specs", s, ".state.json")).join("\n") === before,
     });
   }
 
@@ -630,14 +713,16 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     });
   }
 
-  // --- the command differential: a next item's command is the one next_action's recommendation names, WHOLE — an occurrence that is
-  // neither continued (a longer word or number: `done f 1` of `done f 12`) nor followed by a flag (`/approve f execution` of `… --role
-  // qa`): a bare prefix is no match; prose or punctuation may follow (". ", " (CLI: …", " reads the code"). Four on purpose: fill → the command that writes the artifact (the recommendation names what to run after it); a
-  // fix with a refused gate → /spec-doctor (the recommendation names the approval after the fix — an approval is never the command of a
-  // blocked item); +port's held anchor without a runnable _Verify:_ → /spec <f> tasks (the plan change the recommendation names first);
-  // a spike → /spec-spike. ------------------------------------------------------------------------------------------------------------
+  // --- the command differential: a next item's command is CONTAINED in next_action's recommendation for that feature, with a boundary —
+  // an occurrence neither continued (a longer word or number: `done f 1` of `done f 12`) nor followed by a flag (`/approve f execution` of
+  // `… --role qa`); prose or punctuation may follow (". ", " (CLI: …", " reads the code"), so a command that drops a trailing WORD (the
+  // feature, a phase, `converge`, a flag's value) can still be found in the prose: the differential cannot hold a whole command, the
+  // EXACT pins below do (1.43 fix 2, R2-GARDEN-02). Four on purpose: fill → the command that writes the artifact (the recommendation
+  // names what to run after it); a fix with a refused gate → /spec-doctor (the recommendation names the approval after the fix — an
+  // approval is never the command of a blocked item); +port's held anchor without a runnable _Verify:_ → /spec <f> tasks (the plan
+  // change the recommendation names first); a spike → /spec-spike. ----------------------------------------------------------------------
   {
-    const bad = [], steps = new Set();
+    const bad = [], steps = new Set(), shapes = [];
     const whole = (rec, c) => {
       for (let i = rec.indexOf(c); i >= 0; i = rec.indexOf(c, i + 1)) {
         const rest = rec.slice(i + c.length);
@@ -649,8 +734,10 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       for (const it of g.items.filter((x) => x.code === "next")) {
         const n = S.nextAction(p, it.feature), rec = n.recommendation;
         const spike = n.kind === "spike", plan = n.runnable === false && n.held === true;
-        steps.add((spike ? "spike:" : "") + it.step + (it.suite ? "+suite" : "") + (n.role ? "+role" : "") + (n.fastForward && it.step === "approve" ? "+ff" : "") +
-          (n.runnable === false ? (plan ? "+plan" : "+cmd") : ""));
+        const shape = (spike ? "spike:" : "") + it.step + (it.suite ? "+suite" : "") + (n.role ? "+role" : "") + (n.fastForward && it.step === "approve" ? "+ff" : "") +
+          (n.runnable === false ? (plan ? "+plan" : "+cmd") : "") + (it.renumber ? "+renumber" : "");
+        steps.add(shape);
+        shapes.push([shape, it.feature, it.command]);
         const phase = it.file ? Object.keys(E.PHASE_FILE).find((ph) => E.PHASE_FILE[ph] === it.file) : null;
         const good = spike ? it.command === "/spec-spike " + it.feature
           : it.step === "fill" ? it.command === "/spec " + it.feature + (phase && phase !== "classification" ? " " + phase : "") && rec.includes(it.file)
@@ -660,10 +747,43 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
         if (!good) bad.push([path.basename(p), it.feature, it.step, it.command, rec.slice(0, 200)]);
       }
     }
-    all("1.43 garden: every next item's command is next_action's own for that feature, whole (never a bare prefix of it) — over every garden of this file (" + seen.length + "), every step they reach (" + [...steps].sort().join(", ") + ") (got " + js(bad.slice(0, 4)) + ")", {
+    all("1.43 garden: every next item's command is next_action's own for that feature — contained in its recommendation with a boundary (never a prefix followed by more of the word or by a flag) — over every garden of this file (" + seen.length + "), every step they reach (" + [...steps].sort().join(", ") + ") (got " + js(bad.slice(0, 4)) + ")", {
       reached: () => ["drift", "implement", "finished", "fill", "approve", "verify", "verify+suite", "finish", "re-review", "fix",
-        "approve+role", "approve+role+ff", "approve+ff", "finished+role", "verify+plan", "verify+cmd", "spike:implement"].every((s) => steps.has(s)),
+        "approve+role", "approve+role+ff", "approve+ff", "finished+role", "verify+plan", "verify+cmd", "verify+renumber", "spike:implement"].every((s) => steps.has(s)),
       agree: () => !bad.length,
+    });
+    // 1.43 fix 2 (R2-GARDEN-02): the EXACT pins — one whole expected line per step shape the fixtures reach (a shape, a feature, its
+    // line: every item of that shape and feature carries exactly it, and one exists). What the differential cannot hold: a dropped
+    // trailing word (GE2 `converge`, GE3 the phase, GE4 `--phase`'s value, GE8 the feature) and a wrong role (GE1). Not reached by any
+    // fixture: re-review without spec_impact phases (`/spec-doctor <f>`) and the tests step (`/spec <f> tests`).
+    const EXACT = [
+      ["drift", "invoices", "/spec-review invoices converge"],
+      ["fill", "notify", "/spec notify requirements"],
+      ["fill", "checkout", "/spec checkout tasks"],
+      ["approve", "login", "/approve login requirements"],
+      ["approve+ff", "checkout", "/approve checkout --through tasks"],
+      ["approve+role", "login", "/approve login requirements --role product"],
+      ["approve+role+ff", "checkout", "/approve checkout --through tasks --role product"],
+      ["finished", "search", "/approve search execution"],
+      ["finished+role", "search", "/approve search execution --role qa"],
+      ["fix", "legacy", "/spec-doctor legacy"],
+      ["implement", "orders", "/executeTask orders"],
+      ["implement", "cart", "/executeTask cart"],
+      ["re-review", "cart", DS + " impact cart --phase requirements"],
+      ["verify", "cart", DS + " done cart 3 --run"],
+      ["verify+suite", "search", DS + " finish search --run"],
+      ["verify+cmd", "manual", DS + ' done manual 4 --cmd "<the command you ran>" --exit <its exit code>'],
+      ["verify+plan", "held-nov", "/spec held-nov tasks"],
+      ["verify+renumber", "pay", "/spec pay tasks"],
+      ["finish", "cart", "/spec-finish cart"],
+      ["spike:implement", "cache-options", "/spec-spike cache-options"],
+    ];
+    const exactBad = EXACT.filter(([s, f, line]) => { const got = shapes.filter(([s2, f2]) => s2 === s && f2 === f); return !got.length || got.some(([, , c]) => c !== line); })
+      .map(([s, f, line]) => [s, f, line, [...new Set(shapes.filter(([s2, f2]) => s2 === s && f2 === f).map(([, , c]) => c))]]);
+    all("1.43 fix 2 (R2-GARDEN-02): the exact pins — one whole command line per step shape the fixtures reach (" + EXACT.length + " lines, every reached shape: " +
+      [...steps].filter((s) => !EXACT.some(([x]) => x === s)).join(", ") + " left out) (got " + js(exactBad.slice(0, 4)) + ")", {
+      every: () => [...steps].every((s) => EXACT.some(([x]) => x === s)),
+      exact: () => !exactBad.length,
     });
   }
 
@@ -673,7 +793,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     const holes = [];
     const hole = /\b(?:undefined|null|NaN)\b/;
     for (const [p, g] of seen) {
-      for (const it of g.items) if (it.command != null && hole.test(it.command)) holes.push([path.basename(p), it.code, it.command]);
+      for (const it of g.items) for (const c of [it.command].concat(it.commands || [])) if (c != null && hole.test(c)) holes.push([path.basename(p), it.code, c]);
       for (const l of S.gardenLines(g)) if (hole.test(l)) holes.push([path.basename(p), l.slice(0, 160)]);
     }
     all("1.43 fix 1: no garden item's command and no report line holds undefined / null / NaN — over every garden of this file (" + seen.length + ") (got " + js(holes.slice(0, 4)) + ")", {

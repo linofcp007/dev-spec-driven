@@ -434,7 +434,7 @@ function nextAction(projectDir, name, opts = {}) {
     friction: null, // 1.41 {over: [{check, medianMs, budgetMs, runs}]} — the finish step's friction-budget hint (friction.js frictionHint)
     task: null, // 1.43 the task number an implement / verify step names (the garden's label and command — the status line's `task`)
     signOff: null, // 1.43 the finished step's sign-off still due — "missing" (no execution approval yet) | "stale" (one older than a change); null: none
-    role: null, // 1.43 fix 1: the role the recommendation's /approve names (approve: the first missing / the one that re-signs; finished: the sign-off's)
+    role: null, // 1.43 fix 1: the role the PENDING phase's own /approve names (approve: the first missing / the one that re-signs; finished: the sign-off's) — a fast-forward's is fastForward.role
     runnable: true, // 1.43 fix 1: false — the verify step's task has no runnable _Verify:_ (what `done --run` would run)
     held: false, // 1.43 fix 1: the verify step is +port's held anchor (nothing else can start until its run passes)
   };
@@ -455,7 +455,7 @@ function nextAction(projectDir, name, opts = {}) {
   if (x.friction) res.friction = x.friction; // 1.41 (stable keys): {over: [{check, medianMs, budgetMs, runs}]} — the finish step's platform item
   if (x.task != null) res.task = x.task; // 1.43 (stable): the task an implement / verify step names
   if (x.signOff) res.signOff = x.signOff; // 1.43 (stable): the finished step's sign-off still due — "missing" | "stale"
-  if (x.role) res.role = x.role; // 1.43 (stable): the role the recommendation's /approve names (a phase signed off per role)
+  if (x.role) res.role = x.role; // 1.43 (stable): the role the pending phase's own /approve names (a phase signed off per role; a fast-forward's: fastForward.role)
   if (!x.runnable) res.runnable = false; // 1.43 (stable): the verify step's task has no runnable _Verify:_ — `done --run` runs nothing
   if (x.held) res.held = true; // 1.43 (stable): the verify step is +port's held anchor (its plan change first when not runnable)
   if (doc.reviewPanel) res.reviewPanel = doc.reviewPanel; // 1.36 (stable): the lean doctor's, never computed again
@@ -657,12 +657,16 @@ function verifyStep(x, f) {
   x.step = "verify";
   const n = vs.unverified[0];
   x.task = n;
-  const blk = taskBlocks(f.activeText || "").find((b) => b.number === n && b.done);
+  const blocks = taskBlocks(f.activeText || "");
+  const blk = blocks.find((b) => b.number === n && b.done);
   const runnable = !!blk && taskMarkers(blk).verify.some((c) => !/^\[.*\]$/.test(c.trim())); // what `done --run` would run
   const detail = (vs.unverifiedDetail || []).find((d) => d.number === n);
   // A number two tasks share: `done N` resolves to the first open "N." (or answers alreadyDone), so no re-run can
   // ever verify the other one — it looped "re-run task N" forever. The way out is renumbering (doctor: duplicate-tasks).
-  if (detail && detail.reason === "duplicate-number") { x.recommendation = nx.verifyDuplicate(slug, unverifiedLabel(vs, lng), n); return; }
+  // Keyed on the tasks — the number repeats among the active ones —, never on the reason code alone (1.43 fix 2, R2-GARDEN-04:
+  // a repeated number whose first copy has a failing run of its own named `done --run`, which reaches whichever copy is open or
+  // first). The garden keys its items on the same input (engine/garden.js).
+  if (duplicateTaskNumbers(blocks).includes(n)) { x.recommendation = nx.verifyDuplicate(slug, unverifiedLabel(vs, lng), n); return; }
   x.runnable = runnable;
   x.recommendation = nx.verify(slug, unverifiedLabel(vs, lng), n, runnable);
   if (detail && detail.reason === "unobserved") x.recommendation += " " + i18n.msg(lng).observed.naHint; // 1.14 F1 (meta.evidence "observed")
