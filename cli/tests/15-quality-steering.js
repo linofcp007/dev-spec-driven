@@ -96,7 +96,7 @@ exports.run = ({ ok, all: allOf, run, runIn, tmp, CLI, require, __dirname }) => 
     const cr2 = rc(["create", "Notas", "--summary", "x"]);
     fs.writeFileSync(path.join(cp, ".specs", "notas", "tasks.md"), "# Tarefas\n\n- [ ] 1. Fazer\n  - _Implements: src/a.js_\n");
     const br = rc(["brief", "notas", "1"]);
-    const NOTE = MSG("pt").codeLanguageNote;
+    const NOTE = String(MSG("pt").codeLanguageNote || "(none before 1.43)"); // (a sentinel before 1.43: the row fails, never throws)
     allOf("1.43 code language CLI: init (creating steering) and create print codeLanguageNote (PT) while tech.md records none, create --json carries it; recorded → create prints none and the brief opens its Global constraints with `**Code language:** inglês (…tech.md L<n>)` (got " +
       js({ init: init.out.slice(-200), cr: cr.out.slice(-160), cr2: cr2.out, line: (br.out.match(/\*\*Code language:\*\*[^\n]*/) || [])[0] }) + ")", {
       init: init.code === 0 && init.out.includes("\n  " + NOTE + "\n") && init.out.indexOf(MSG("pt").initNote) < init.out.indexOf(NOTE),

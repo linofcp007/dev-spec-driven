@@ -12,7 +12,9 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
   const js = (v) => JSON.stringify(v);
   const E = require(path.join(__dirname, "lib", "engine", "index.js"));
   const I = require(path.join(__dirname, "lib", "i18n.js"));
-  const NOTE = (l) => I.msg(l).codeLanguageNote;
+  // (a parent without them: a sentinel — every row then fails on its own, none throws)
+  const NOTE = (l) => String(I.msg(l).codeLanguageNote || "(none before 1.43)");
+  const BL = (l, value, line) => (typeof I.brief(l).codeLanguage === "function" ? I.brief(l).codeLanguage(value, line) : "(none before 1.43)");
   const LANGS = ["en", "pt", "es", "pt-BR"];
   const TECH = path.join(".specs", "steering", "tech.md");
   const write = (p, rel, text) => { const f = path.join(p, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
@@ -55,7 +57,7 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
       return { l, first: a.codeLanguageNote, created: a.created.length, again: b.created.length, second: Object.prototype.hasOwnProperty.call(b, "codeLanguageNote") };
     });
     all("1.43 code language: spec_init that created steering returns codeLanguageNote in the project's language (EN / PT / ES differ, each names `_Code language:_` and tech.md, no CLI line); the re-init that created nothing returns none (got " + js(rows.map((r) => [r.l, String(r.first).slice(0, 60), r.again, r.second])) + ")", {
-      ...Object.fromEntries(rows.map((r) => [r.l + " note", r.first === NOTE(r.l) && r.created > 0 && r.first.includes("`_Code language:_`") && r.first.includes(".specs/steering/tech.md") && !/dev-spec /.test(r.first)])),
+      ...Object.fromEntries(rows.map((r) => [r.l + " note", r.first === NOTE(r.l) && r.created > 0 && String(r.first).includes("`_Code language:_`") && String(r.first).includes(".specs/steering/tech.md") && !/dev-spec /.test(r.first)])),
       localized: NOTE("pt") !== NOTE("en") && NOTE("es") !== NOTE("en") && NOTE("pt") !== NOTE("es"),
       ...Object.fromEntries(rows.map((r) => [r.l + " re-run", r.again === 0 && r.second === false])),
     });
@@ -80,7 +82,7 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
       initCreatedOthers: init.created.length > 0 && !init.created.includes("tech.md") && !("codeLanguageNote" in init),
       create: cr.ok === true && !("codeLanguageNote" in cr),
       import: imp.ok === true && !("codeLanguageNote" in imp),
-      brief: br.ok === true && String(br.brief).includes(I.brief("en").codeLanguage("comments Portuguese, identifiers English", 4)),
+      brief: br.ok === true && String(br.brief).includes(BL("en", "comments Portuguese, identifiers English", 4)),
     });
   }
 
@@ -157,9 +159,9 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
     });
     all("1.43 code language: the brief opens its Global constraints with `**Code language:** <value> (`.specs/steering/tech.md` L<n>) — …` in EN / PT / ES (the label English in all three, the rest localized); none recorded → no Code language line (got " +
       js(rows.map((r) => [r.l, (r.md.match(/\*\*Code language:\*\*[^\n]*/) || [])[0], r.md0.includes("Code language")])) + ")", {
-      ...Object.fromEntries(rows.map((r) => [r.l + " first line", r.line > 0 && r.md.includes(I.brief(r.l).steering + "\n" + I.brief(r.l).codeLanguage("English", r.line) + "\n")])),
+      ...Object.fromEntries(rows.map((r) => [r.l + " first line", r.line > 0 && r.md.includes(I.brief(r.l).steering + "\n" + BL(r.l, "English", r.line) + "\n")])),
       ...Object.fromEntries(rows.map((r) => [r.l + " English label", r.md.includes("\n**Code language:** English (`.specs/steering/tech.md` L" + r.line + ") — ")])),
-      localized: I.brief("pt").codeLanguage("x", 1) !== I.brief("en").codeLanguage("x", 1) && I.brief("es").codeLanguage("x", 1) !== I.brief("en").codeLanguage("x", 1),
+      localized: BL("pt", "x", 1) !== BL("en", "x", 1) && BL("es", "x", 1) !== BL("en", "x", 1),
       ...Object.fromEntries(rows.map((r) => [r.l + " none", !r.md0.includes("**Code language:**")])),
     });
   }
@@ -179,8 +181,8 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
     const lineOf = (md) => (md.match(/\n## Global constraints\n(\*\*Code language:\*\*[^\n]*)/) || [])[1] || null;
     all("1.43 code language: the brief's Code language line is there whatever tech.md's front matter says — a fileMatch tech.md matching none of the task's files (the only steering: the section exists for the line alone) and a manual one (listed as available) (got " +
       js({ fileMatch: [lineOf(out.fileMatch.md), out.fileMatch.included, out.fileMatch.manual], manual: [lineOf(out.manual.md), out.manual.manual] }) + ")", {
-      fileMatch: lineOf(out.fileMatch.md) === I.brief("en").codeLanguage("English", 7) && js(out.fileMatch.included) === "[]" && js(out.fileMatch.manual) === "[]",
-      manual: lineOf(out.manual.md) === I.brief("en").codeLanguage("English", 6) && js(out.manual.manual) === js([".specs/steering/tech.md"]),
+      fileMatch: lineOf(out.fileMatch.md) === BL("en", "English", 7) && js(out.fileMatch.included) === "[]" && js(out.fileMatch.manual) === "[]",
+      manual: lineOf(out.manual.md) === BL("en", "English", 6) && js(out.manual.manual) === js([".specs/steering/tech.md"]),
     });
   }
 
