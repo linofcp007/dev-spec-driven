@@ -46,7 +46,7 @@ const GARDEN_STEP_TIER = {
   fill: nextTier, approve: nextTier, tests: nextTier, tasks: nextTier, implement: nextTier, "sign-off": nextTier, finished: nextTier,
   decide: nextTier, promote: nextTier, archive: nextTier, pivot: nextTier,
 };
-const stepTier = (step, next, audit) => (hasOwn(GARDEN_STEP_TIER, step) ? GARDEN_STEP_TIER[step](next, audit) : "blocked");
+const gardenStepTier = (step, next, audit) => (hasOwn(GARDEN_STEP_TIER, step) ? GARDEN_STEP_TIER[step](next, audit) : "blocked");
 // The phases `/spec <feature> <phase>` takes and `dev-spec impact --phase` diffs.
 const SPEC_PHASES = new Set(["requirements", "design", "test-plan", "eval-plan", "tasks"]);
 const phaseOfFile = (file, kind) => Object.keys(PHASE_FILE).find((ph) => phaseFile(ph, kind) === file) || null;
@@ -80,7 +80,7 @@ function stepCommand(f, kind, n) {
 function nextItem(f, audit, n) {
   const step = n.step;
   if (step === "finished" && !n.signOff) return null;
-  const it = { tier: stepTier(step, n, audit), code: "next", feature: f, step };
+  const it = { tier: gardenStepTier(step, n, audit), code: "next", feature: f, step };
   if (n.task != null) it.task = n.task;
   if (step === "fill" && n.file) it.file = n.file;
   if (step === "approve" && n.pendingGates.length) it.phase = n.pendingGates[0];
@@ -133,7 +133,7 @@ function gardenRun(projectDir, opts) {
     add(Object.assign({ tier: x.status === "fail" ? "blocked" : "hygiene", code: "project-check", check: x.id, detail: x.detail }, PROJECT_CHECK_FIX[x.id] || {}));
   }
 
-  // Each feature: its next step, the trust facts that step does not name, its doctor's warnings (and a later phase's failures).
+  // Each feature: its next step, the trust facts that step does not name, its doctor's warnings and failures (a fix step names those).
   for (const { s, audit, next } of audits) {
     const f = s.slug;
     if (!next) { add({ tier: "trust", code: "state", feature: f, detail: audit.error, command: `/spec-doctor ${f}` }, f); continue; }
@@ -151,8 +151,8 @@ function gardenRun(projectDir, opts) {
     if (dr && dr.drifted && step !== "drift") add({ tier: "trust", code: "drift", feature: f, changed: dr.changed.length + dr.missing.length + dr.nowPresent.length, command: `/spec-review ${f} converge` }, f);
     if (dr && dr.stale && step !== "finish" && step !== "drift") add({ tier: "trust", code: "stale", feature: f, command: `/spec-finish ${f}` }, f);
     const warn = audit.doctor.warnings.filter((id) => !projectIds.has(id));
-    const later = step === "fix" ? [] : audit.doctor.failing.map((c) => c.id).filter((id) => !projectIds.has(id));
-    if (warn.length || later.length) add({ tier: "hygiene", code: "doctor", feature: f, warn, later, command: `/spec-doctor ${f}` }, f);
+    const fails = step === "fix" ? [] : audit.doctor.failing.map((c) => c.id).filter((id) => !projectIds.has(id));
+    if (warn.length || fails.length) add({ tier: "hygiene", code: "doctor", feature: f, warn, fails, command: `/spec-doctor ${f}` }, f);
   }
 
   // The roadmap: work started ahead of its dependency, cycles (a broken roadmap.json has no dependencies to read: its item above).
@@ -164,14 +164,15 @@ function gardenRun(projectDir, opts) {
     for (const c of rm.cycles || []) add({ tier: "blocked", code: "roadmap-cycle", cycle: c, command: "/roadmap" });
   }
 
-  // Older specs: what /spec-upgrade applies or names (the audit above carries it) — ONE project item naming the features.
-  const ver = specVersionStatus(projectDir);
+  // Older specs: what /spec-upgrade applies or names (the audit above carries it) — ONE project item naming the features. The stamp
+  // of a roadmap.json that can't be read is unknown, never "behind" (its own trust item says to repair it; spec_upgrade refuses it).
+  const ver = roadmapBad ? null : specVersionStatus(projectDir);
   const launcher = !!guardianLauncherAudit(projectDir, lang, false);
   const older = audits.filter(({ audit: a }) => !a.error && (a.tracksPending || a.history.seed.length || a.history.skip.length || a.bareAcIds.length ||
     a.reservedPacks.length || a.reservedMarkers.length || a.designReuseDue)).map(({ s }) => s.slug);
-  if (older.length || ver.behind || launcher) {
-    add(Object.assign({ tier: "hygiene", code: "upgrade", features: older }, ver.behind ? { stamp: { from: ver.from, to: ver.to } } : {}, launcher ? { launcher: true } : {},
-      { command: "/spec-upgrade" }));
+  if (older.length || (ver && ver.behind) || launcher) {
+    add(Object.assign({ tier: "hygiene", code: "upgrade", features: older }, ver && ver.behind ? { stamp: { from: ver.from, to: ver.to } } : {},
+      launcher ? { launcher: true } : {}, { command: "/spec-upgrade" }));
   }
 
   // Advice — never a blocker. The +tdd features whose plan is done: the pruning pass can run there (which tests could go is that
@@ -259,7 +260,7 @@ function gardenWhat(it, lang) {
     case "next": return gardenStepLabel(it, lang);
     case "dependency-open": return G.what.dependencyOpen(it.deps.join(", "));
     case "roadmap-cycle": return G.what.cycle(it.cycle.join(" → "));
-    case "doctor": return G.what.doctor(it.warn.join(", "), it.later.join(", "));
+    case "doctor": return G.what.doctor(it.warn.join(", "), it.fails.join(", "));
     case "project-check": return `${it.check}: ${it.detail}`;
     case "upgrade": return G.what.upgrade(it.features.join(", "), it.stamp ? it.stamp.from : null, it.stamp ? it.stamp.to : null, !!it.launcher);
     case "prune": return G.what.prune(it.features.join(", "));
@@ -309,4 +310,4 @@ function gardenLines(r, lang = r.lang) {
   return out;
 }
 
-module.exports = { garden, gardenLines, GARDEN_TIERS, GARDEN_CODES, GARDEN_STEP_TIER, GARDEN_ITEMS_MAX, __link };
+module.exports = { garden, gardenLines, GARDEN_TIERS, GARDEN_CODES, GARDEN_STEP_TIER, gardenStepTier, GARDEN_ITEMS_MAX, __link };

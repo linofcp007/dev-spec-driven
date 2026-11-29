@@ -433,7 +433,7 @@ function nextAction(projectDir, name, opts = {}) {
     missingApproved: [], // approved artifacts that are gone (re-review step)
     friction: null, // 1.41 {over: [{check, medianMs, budgetMs, runs}]} — the finish step's friction-budget hint (friction.js frictionHint)
     task: null, // 1.43 the task number an implement / verify step names (the garden's label and command — the status line's `task`)
-    signOff: null, // 1.43 the finished step: "missing" (no execution approval yet) | "stale" (one older than a change) — null: nothing left
+    signOff: null, // 1.43 the finished step's sign-off still due — "missing" (no execution approval yet) | "stale" (one older than a change); null: none
   };
   NEXT_STEPS.find((s) => s.when(x)).run(x);
 
