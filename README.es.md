@@ -181,8 +181,9 @@ en otros clientes MCP son los prompts del servidor.
 | revisar | `/spec-review [branch \| converge \| simplify \| prune \| feedback \| prompt]` | Revisión frente a la spec — la rama, una pasada de convergencia, de simplificación o de poda, comentarios de revisión, un cambio de prompt |
 | cerrar | `/spec-finish` | Comprueba que está realmente terminada, redacta el resumen del merge y después hace el merge en local o mantiene la rama |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | El ciclo de vida de una función; `flow design-first` para el trabajo que parte de una arquitectura |
-| adoptar | `/spec-adopt [scan \| reverse \| coverage \| import]` | Código existente: inventariarlo, generar specs a partir de él, medir la cobertura, importar Kiro / spec-kit / OpenSpec / planes / BMAD |
+| adoptar | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | Código existente: inventariarlo, generar specs a partir de él, medir la cobertura, importar Kiro / spec-kit / OpenSpec / planes / BMAD, revisar sus comentarios y nombres frente al idioma del código registrado |
 | informes | `/spec-status` | Tracks, fase, tareas, verificación — de una función o de todas |
+| | `/spec-garden [--quick]` | Una revisión global de todo, por prioridad — cada función, el roadmap, las lecciones, el steering y, si está instalado, la revisión local de dev-guardian —, y después solo corrige con tu sí |
 | | `/roadmap [depend \| backlog \| milestone]` | Progreso, dependencias, ETAs, hitos → `.specs/ROADMAP.md` (`--html`) |
 | | `/spec-report [catalog \| drift \| metrics \| changelog \| export]` | El catálogo vivo, el drift desde el cierre, métricas y una retrospectiva, notas de versión, exportaciones para stakeholders |
 | configurar | `/spec-setup [init \| guard \| statusline \| superpowers \| templates \| tracks]` | `.specs/` y steering, modo guardia (`tests`: las pruebas que el plan aprobó solo cambian cuando una tarea las nombra), la línea de estado, la precedencia sobre superpowers, tus plantillas y tracks |
@@ -220,7 +221,7 @@ cliente MCP — llaman al mismo motor:
 | `spec_decide` | Añade una decisión, un descubrimiento o una lección (`D-n` — por qué ocurrió un hallazgo confirmado en una revisión: la causa, el fichero que hay que corregir) a `decisions.md`, con lo que afecta (comprobado) |
 | `ears_validate` | Valida criterios EARS — SHALL / DEVE / DEBE, IDs estables, palabras vagas, placeholders (EN / PT / ES) |
 | `trace_check` | Cada AC cubierto por una tarea (y por una prueba en +tdd), referencias fantasma; `code` busca T-IDs en los ficheros de prueba, `matrix` la matriz de trazabilidad |
-| `spec_doctor` | Una revisión de salud → "¿lista para avanzar?" (EARS, placeholders, traza, secciones, evidencia, gates, steering) |
+| `spec_doctor` | Una revisión de salud → "¿lista para avanzar?" (EARS, placeholders, traza, secciones, evidencia, gates, steering); `all: true` — el jardín: todas las funciones y el proyecto en un solo informe, por prioridad |
 | `spec_clarify` | Las ambigüedades y los huecos de los requisitos, como preguntas, antes del diseño |
 | `spec_finish` | Cierra una función: bloqueos, avisos, las comprobaciones que hay que volver a ejecutar, un resumen del merge a partir de la spec; `write` registra la línea base del drift |
 | `spec_drift` | Los ficheros de funciones cerradas cambiados, ausentes o nuevos desde `spec_finish` |
@@ -263,8 +264,11 @@ La skill responde en tu idioma y escribe los artefactos en él: inglés, portugu
 nuevos (`DEV_SPEC_DEFAULT_LANG`) o para una función. Las palabras clave EARS funcionan en todos — `SHALL` / `DEVE` /
 `DEBE`, `WHEN` / `QUANDO` / `CUANDO`, … —, mientras que los IDs, los marcadores y las etiquetas (`US-1.AC-1`, `_Verify:_`,
 `[P]`) son los mismos en todos. Los mensajes de las herramientas y de la CLI siguen el idioma de la función; las
-descripciones de los comandos y la ayuda de la CLI están en inglés. Este README: [English](./README.md) ·
-[Português](./README.pt.md).
+descripciones de los comandos y la ayuda de la CLI están en inglés. Los comentarios y los nombres del código tienen un
+idioma propio, registrado una vez en `.specs/steering/tech.md` (`_Code language: English_`): la primera función nueva te
+lo pregunta — propone el que ya usa el código, si no, inglés, sea cual sea el idioma de la spec — y cada brief de tarea
+lo cita; el texto que ve el usuario (etiquetas de la UI, mensajes) sigue el idioma del producto. Este README:
+[English](./README.md) · [Português](./README.pt.md).
 
 ## Actualizar
 

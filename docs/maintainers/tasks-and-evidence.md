@@ -1645,6 +1645,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   cli/tests/09-evidence-run-friction.js are containments on ONE clock (perf-14): the pre-run's `ms` within the in-process call that
   holds it, and the pre-run's and the _Verify:_'s together within it — they compared two runs' own durations (`ms < 7500`, the
   _Verify:_ under the pre-run) and failed the pre-push's parallel run; run.js and commands.js unchanged.
+- **1.43 fix round 2 (R2-GARDEN-01, -04)** — fix round 1 gave a task with no runnable `_Verify:_` (next_action's verify step,
+  then the garden's item) `done <f> <n> --cmd "<command>" --exit 0`: a pre-filled PASSING run — run as printed, it recorded
+  `{command: "<command>", exitCode: 0}` and cleared the trust item although the task's last real run had failed (review 2's
+  probe). `i18n.recordRunLine` is the one writer of both (`--exit <its exit code>`): as printed it
+  refuses (`--exit` must be an integer) and records nothing — rows on both surfaces run the printed line verbatim. The
+  renumbering is keyed on the input (`duplicateTaskNumbers`, every active task's number), no longer on the
+  `duplicate-number` reason, which a first copy's own failing run hid. Backlog (older): a literal `<…>` `--cmd` value is
+  taken when `--exit` IS an integer, and the garden's `unverified` item still names `done <f> <n> --run` for a task with no
+  runnable `_Verify:_` (it refuses; no passing run printed).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

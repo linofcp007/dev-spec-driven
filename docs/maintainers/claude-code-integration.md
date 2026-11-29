@@ -811,6 +811,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   out). Rows: 10-guards-hooks.js (the reader, decide, a linked transcript, the worktree), 10-guards-hooks-cost.js (the async pin,
   the POSIX FIFO and swap rows), 10-guards-probe.js (the engine-load row), 12-lifecycle-read-gate-scope.js (the scope),
   12-lifecycle-read-gate.js (the maze's linked `.execution/`), 09-evidence-agents.js (the matcher property).
+- **1.43** — 23 commands: `/spec-garden` (user-typed, `disable-model-invocation: true`, `allowed-tools` spec_doctor only), a
+  command of its own rather than `/spec-doctor --all` — the fold would load the garden's protocol, dev-guardian's checkup
+  included, into every per-feature doctor run; the user asked for one command. Nothing is added to the shared listing budget.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.

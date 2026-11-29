@@ -3,6 +3,228 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.43.0] — 2026-11-29
+
+The garden round, shared with dev-guardian 3.19.0: one global check of the whole project by priority (`/spec-garden`), the
+language of the code's comments and names recorded once per project, and the 1.42 backlog — a spec writer and the gate
+read HTML comments the same way, IDs past 2^53 stay apart, the closing commit shows what it left out, the status line's
+cache is safe in a shared `/tmp`. The two new things only report: the garden is never a gate, and the code-language ask
+refuses nothing. With dev-guardian installed, `/spec-garden` adds its checkup, local by default; its SAST pass and its full
+networked checkup are offered, each on your own yes. One new command (user-typed), no new tool, hook or dependency; the
+MCP tool list +33 characters (44,839 of 45,000), SKILL.md unchanged in size (15,320 of 15,360).
+
+### Upgrading from 1.42.x
+- **The next new feature asks which language the code uses.** While `.specs/steering/tech.md` records no
+  `_Code language:_` line, `spec_create` (a new feature of every kind — never a re-run that adds a track), `spec_import`
+  and a `spec_init` that created steering return `codeLanguageNote`; the CLI prints it after the feature's own lines
+  (`create`, `bugfix`, `spike`, `import` — a dry run too) or after the steering note (`init`). Nothing is refused and no
+  approved feature is flagged: a tech.md without front matter is not governed by the approval fingerprints. Record the line
+  once (`/spec-adopt code-language` asks and writes it) and the note stops; until then the implementer keeps the code's
+  own language, else English.
+- **A fresh tech.md has 8 placeholders** (it had 7): the new `_Code language: [e.g. English]_` slot under Conventions,
+  which doctor's `steering` warning counts until it is filled. EN's "Language /" line now reads "Programming language /".
+- **`spec_doctor` takes `all: true`** (the garden, below). Its tool-level `required` moved into the feature mode:
+  `spec_doctor {}` and `{all: false}` still refuse `missing-arguments` [name]; a `name` beside `all: true` is
+  `inapplicable-arguments`.
+- **`spec_next_action` carries `task`** (the task an `implement` / `verify` step names; a spike's investigate step too),
+  **`signOff`** (`missing` | `stale` — the `finished` step's execution sign-off still due; absent when nothing is left),
+  **`role`** (a phase signed off per role: the role the PENDING phase's own `/approve` names — the first one missing, or the
+  one that signs again when every role signed apart; the finished step's sign-off, a stale one included; a fast-forward's
+  is `fastForward.role`, so `role` is absent when only a later phase of the fast-forward is governed) **and, on a `verify`
+  step, `runnable: false`** (its task has no runnable `_Verify:_`) **/ `held: true`** (+port's held anchor). All additive;
+  every other key unchanged.
+- **next_action's verify step, two texts.** A task whose `_Verify:_` names no command now says "write its command first (a
+  plan change: `/spec <feature> tasks`), or record the run you made, with its own exit code" and names
+  `evidence: {command, exitCode}` / `done <feature> <n> --cmd "<the command you ran>" --exit <its exit code>` — never a
+  pre-filled `exitCode: 0` / `--exit 0` (as printed the line refuses: `--exit` must be an integer). And it names the
+  renumbering whenever the task's number is shared by another active task: it named `done <feature> <n> --run` when the
+  first copy had a failing run of its own, which reaches whichever copy is open, else the first.
+- **doctor's `clarifications` check warns where it said "pass — none open".** A `[NEEDS CLARIFICATION]` in a design.md
+  that is still a later phase's draft (it holds placeholders — e.g. a +tdd or +api spec-kit import, half imported content
+  and half a track's template) is named as a warning now, while the design gate refuses on it as before. A requirements
+  phase's doctor still never fails on it (`readyToAdvance` unchanged).
+- **A decisions.md hand-edited into an unusual comment shape before 1.43** (a ``` alone inside a closed `<!-- … -->`, or a
+  fenced html example holding `<!-- …` before a real comment, with entries after it) reads its later entries as code — as
+  clarify, doctor and the gates already did — and the next `spec_decide` may reuse a number there. The fix depends on the
+  shape:
+  - a ``` alone inside a closed comment — delete that ``` line (moved out of the comment it opens a code block wherever it
+    lands);
+  - a fenced html example holding `<!-- …` followed by a real comment — delete the lone ``` line an older dev-spec added
+    after that comment (the example's own closing ``` stays). A 1.42 engine reads the fixed file as its first entry alone:
+    do it once everyone on the project runs 1.43;
+  - if 1.43 already decided there, also delete the lone ``` line right before the first `## D-n` heading whose number
+    repeats one above it (1.43 added it), then give EACH heading whose number repeats one above it the next free number,
+    in order (1.43 wrote those entries; after two decides there are two).
+
+  Then every `## D-n` reads as a heading again (no code block in a Markdown preview) and the next `spec_decide` takes the
+  number after the last.
+- **23 slash commands:** `/spec-garden` is typed by you — never offered to the model, so the shared listing budget is
+  unchanged.
+
+### Added
+- **The garden — one global check of everything, by priority:** `spec_doctor {all: true}` · `dev-spec doctor --all` ·
+  `/spec-garden`. ONE read-only report of every active feature and of the project:
+  - **five tiers** — trust (the record contradicts the files: a roadmap.json or .state.json that can't be read, a tick
+    without its run, an approved artifact edited since, a finished feature's drift or stale finish) · blocked (work started
+    ahead of its dependency, a dependency cycle, a step whose gate refuses) · next (each feature's next step, the features
+    in flight first) · hygiene (each feature's doctor warnings and failures, the project's own checks reported ONCE, what
+    `/spec-upgrade` would apply or name) · advice (never a blocker: the +tdd features the pruning pass can run on, a
+    track's steering file missing, a `testing-standards.md` naming no pruning pass, no code language recorded while an
+    active feature exists, a lesson repeated in two features, dev-guardian's gate and the fast check offered);
+  - **each item** with its facts, its stable `code` (19) and the command that acts on it, or the file to edit. A feature's
+    next step carries next_action's own command — a test holds each one contained in next_action's recommendation and pins
+    the whole line of each step shape its fixtures reach —, four on purpose: filling an artifact → `/spec <feature>
+    <phase>`; a refused gate → `/spec-doctor`; +port's held anchor with no runnable `_Verify:_` → `/spec <feature> tasks`
+    (the plan change first); a spike → `/spec-spike`. A task with no runnable `_Verify:_` → `done <feature> <n> --cmd "<the
+    command you ran>" --exit <its exit code>`, the line next_action prints, which refuses as printed — never a pre-filled
+    passing run; a task number two tasks share → the renumbering (`/spec <feature> tasks`), never `done <feature> <n>`; the
+    pruning item → one `/spec-review <feature> prune` line per feature it names (the pass runs on the ones you pick; a
+    finished feature is reopened by it); no code language recorded → `.specs/steering/tech.md` and `/spec-adopt
+    code-language`, which asks, records your answer and then offers to review the code already written (an archived-only
+    project gets no such item; a tech.md whose only template line left is that slot gives two items — the steering check
+    and this one — and `/spec-adopt code-language` clears both);
+  - `kinds`: each code's why, once, in the project's language; `doFirst`: the first five outside advice; `guardian`:
+    whether dev-guardian is installed, its gate, and its runnable read-only `status --project .` and `dashboard --project .`
+    lines;
+  - **a bound that says what it hides:** at most 120 items — past it the feature doctor items are cut first, then the next
+    steps from the bottom of the list (the features not started first), never a trust, blocked or project item; `more`
+    names how many, by code, and the features (`doctor <feature>` / `next-action <feature>` list each);
+  - **a report, never a gate:** it approves, ticks, prunes and writes nothing; `doctor --all` exits 0 once printed (1
+    without `.specs/`, or when `.specs` is no folder). Cost: the upgrade audit's — about 0.1–0.2 s per active feature on
+    real specs (one walk of the test code shared by every feature's doctor, no traceability matrix).
+- **`/spec-garden [--quick]`:** the report, then you pick. With dev-guardian installed its checkup joins in, LOCAL by
+  default on every path: `health_status` (its last scan, hooks, selftest warnings), its open findings read from its own
+  history (`guardian://findings/open`, with `--quick` too — the report names their source and their age, and says
+  "dev-guardian: no findings read — <why>" when the resource read another folder, or none while a scan exists here) and,
+  unless `--quick`, `scan_secrets` (never `verify_live`); without its MCP tools, the result's `guardian.status` line (its
+  CLI's read-only `status`). Two more items are OFFERED, each run only on your own yes, never a batch's:
+  - **a local SAST pass** (`scan_sast {local_only: true}`) — on a .NET solution / project file it restores and builds the
+    project (its MSBuild code, its NuGet feeds), on Go it loads the modules through `go list`; Semgrep needs project rules
+    or it is skipped; a missing Semgrep may pull a Docker image;
+  - **dev-guardian's full checkup** (`audit_executive` + `bug_hunt`) — the Semgrep registry, Trivy's database, the package
+    registries, and the project's own code: pip-audit's virtualenv, a .NET restore / build, its ESLint.
+
+  Semgrep skipped under `local_only` is a gap to report, never retried with the registry. Outside those two offers the
+  command names only dev-guardian's reads that make no request — every critical / high finding with its fingerprint
+  (`guardian://findings/by-severity/critical` / `…/high`, or the result's `guardian.dashboard` line) — and a finding's fix,
+  `/guardian-fix <fingerprint>`, on a yes (its `--verify` re-scan may reach the network and run the project's code — its
+  ESLint, a .NET build, pip-audit's virtualenv: said, its own yes). dev-guardian's findings join the tiers (critical / high
+  → trust, medium → hygiene, low / info → advice); a report that read none says so, never a clean line. Then you pick —
+  numbers, a tier, the do-first or a batch — and each fix goes through its own command and gate: a batch yes never covers
+  an approval, a removal, a pruning or a protected test's accept, and never starts dev-guardian's SAST pass or full
+  checkup, its gate (`init --guardian`), the pruning pass or `/spec-adopt code-language`'s review / rewrite of the code.
+  Pruning runs only on the features you pick (`/spec-review <feature> prune`); the report runs again at the end.
+  `references/workflows.md` → The garden.
+- **The code's language, recorded once.** A new line under tech.md's Conventions, `- Code comments and identifiers (text
+  users see follows the product's language): _Code language: <value>_` (the label is localized, the marker never). The
+  value is free text, quoted verbatim, never parsed (`English`, `comments Portuguese (pt-BR), identifiers English`). Which
+  language: what you answer; else the convention the project already has (what its code, or a written rule such as
+  CONTRIBUTING or AGENTS.md, uses); else English — whatever the spec's language, which never decides it (Portuguese specs
+  over English code: English is proposed; a team whose code is Portuguese records Portuguese). Text users see that is
+  written in code follows the product's language (Changed, below).
+  - **The ask:** `codeLanguageNote` (EN / PT / ES; pt-BR derived) tells the agent to ask you before filling anything, to
+    propose what the code or a written rule already uses, else English, and to record your answer; on code already
+    written, to OFFER a review, never start one.
+  - **The brief:** `spec_task_brief`'s Global constraints open with `**Code language:** <value> (.specs/steering/tech.md
+    L<n>)`: comments and new names follow it whatever the brief's language; text users see follows the product's
+    language; an existing name stays. The line is there whatever tech.md's front matter says (`manual`, a `fileMatch` that
+    matches nothing); none while nothing is recorded.
+  - **The reader** takes the first italic `_Code language: …_` marker on a visible line (outside fences, code spans and
+    HTML comments) whose line holds no placeholder as doctor's steering check reads it, so "not recorded" and doctor's
+    template warning agree on the same bytes; a bold `**Code language:**` label is not read; the value is cut at 200
+    characters; a linked `.specs/steering/` reads as absent (the read gate).
+- **`/spec-adopt code-language`** — the existing code against the recorded convention: a report first (the comments off it,
+  per file; identifiers apart, with their kind, uses and tests), comments changed only on your yes (a comment a tool or a
+  test reads, a license header and commented-out code stay byte-identical), identifiers only on an explicit yes per group,
+  through a change of their own (`spec_create {kind: "change"}`), a public contract only with a migration path
+  (`references/steering-templates.md` → Code language).
+
+### Changed
+- **Text users see that is written in code (UI labels, messages, notifications, i18n strings) is product content:** it
+  follows the product's language, never the code convention — said in the stub's label, the note, the brief line,
+  SKILL.md, the agents and the reference.
+- **SKILL.md § Language** no longer says "mirror the user's language everywhere" (it read as code comments too): the
+  conversation, the approvals and the artifacts follow you; code comments and names follow tech.md's `_Code language:_`,
+  else the code's own, else English, whatever the spec's language. `/spec-tour` no longer says "Everything in the user's
+  language" either.
+- **The agents:** spec-implementer's Hard rules (comments and new names follow the marker — none: the code around them,
+  else English —, whatever the brief's or the spec's language; an existing name stays), spec-simplifier translates a
+  comment off it (a name, never), spec-reviewer counts a comment or new name off it as a Minor smell.
+- **The rule files** (AGENTS.md, GEMINI.md, Copilot, Cursor, Windsurf) say code comments and names follow tech.md's
+  `_Code language:_`, else the code's own, else English — whatever the spec's language. AGENTS.md's Language block was
+  rewritten more compactly to pay for it (+4 bytes in all): `rules agents` still prints within 16 KiB at a 100-character
+  clone path (16,366).
+- **The spec's language is never an exclusion:** every text that states the rule says "whatever the spec's language" (the
+  note in EN / PT / ES, SKILL.md, the implementer, the reference's Precedence, the rule files), so a team whose specs and
+  code are both Portuguese reads its recorded `_Code language: Portuguese_` as allowed, never as "never the spec's".
+- The demo project's tech.md records `_Code language: English_`.
+- **Doctor checks that read no feature input are marked `project: true`** (roadmap, observed-unguarded, fast-check,
+  steering, reference-examples): the garden runs them once, over the project — a project without a feature still reports
+  its steering. `spec_doctor <feature>` is unchanged (it still runs them per feature).
+- **dev-guardian's gate names the 3.19 remedies:** a blocked finish's hint and the below-the-gate warning name, beside an
+  inline reasoned suppression, a `.gitleaksignore` entry for a secret (dev-guardian 3.19 reports a file git-crypt keeps in
+  plain text on every scan) and `.guardianignore` for a generated bundle whose copied suppressions it now reads — en / pt /
+  es; never `baseline update`.
+- **The verifier's refutation reasons have an order** (intended · disproved by a run · silenced on purpose · no rule says
+  so · nitpick · pre-existing · not in the diff) and it names the FIRST that applies: the same facts give one label, so a
+  finding is filed as a residue, or dropped, the same way every time. `/spec-review branch`'s inline path names the order.
+
+### Fixed
+- **A spec writer and the gate read HTML comments the same way** on the shapes the round's differential holds.
+  `appendSpecText` (every spec writer's append — spec_decide, spec_add_track, the importers), decisions.md's reader and
+  `_Affects:_`'s design headings now read comments as clarify, doctor and the gates do (one comment reader): a spec-kit
+  plan.md ending in `<!--` / ``` / `-->` no longer hides the imported quickstart question (and +tdd's track blocks) inside
+  an open code block — doctor said none open and the design gate passed; a fenced html example holding `<!-- begin` before
+  a real comment no longer gets a stray closing fence. Still stated limits: a design or plan ending in an UNCLOSED `<!--`
+  before an appended block that holds its own comment, and (older than 1.43, unchanged) a comment opened after text on its
+  line and closed right before a fence marker (`See the example <!-- old` / `-->```js`) — the gate reads the two lines as
+  one, the append's fence pass does not, so an appended question there is still hidden.
+- **doctor's clarifications check no longer says "pass — none open" while the design gate refuses** on a later-phase
+  design.md's question (+tdd / +api imports): it warns, naming design.md.
+- **The MCP server's instructions** (what every MCP client reads at connect) say "spec_doctor (fix what its next gate
+  refuses)", as the shipped texts do.
+- **Closing a feature (`/spec-finish`, references/subagent-execution.md → Closing):** the retro and catalog offers
+  (`/spec-report metrics <feature> --write`, `/spec-report catalog --write`) come before the closing commit, which takes
+  their files — offered after the merge, retro.md and SPECS.md were left uncommitted on the base. After the named
+  `git add`, `git status --porcelain`'s remaining unstaged lines (a fix made during the finish, a file you wrote) are shown
+  to you, and you decide to add them or leave them — a finish-time fix in a file the branch never touched no longer stays
+  out of the merge silently; nothing is added without you. An untracked file the project does not ignore is asked about at
+  each close until it is ignored or committed.
+- **`/approve --through`** says to fix what each gate up to that phase refuses (`nextGate` is only the first).
+- **T-IDs, AC IDs and EC / NFR / SC IDs past 2^53** are told apart by their digits in trace_check, doctor's traceability and
+  `ac-uniqueness`, the task brief and spec_append_tasks: a 16-digit T-ID's brief quoted a neighbour's design section, and
+  trace counted two planned tests as one; a 22-digit story tag was written `[US1.2345678901234568e+22]` by
+  spec_append_tasks. Still by number (a stated limit): spec_templates' `phantom-test` check and the next T-ID / AC
+  numbering of a project template or a track pack.
+- **The status line's cache in a shared temp folder** (a Linux `/tmp`): written exclusive (`wx`) with mode 0600, and read
+  only when it is a regular file this account owns — a link or a FIFO planted at its name, or another account's entry, is a
+  miss (it overwrote a link's target and served a planted line, escape codes included).
+
+### Tests
+- `mcp/tests/12-lifecycle-garden.js` and `cli/tests/12-lifecycle-garden.js` (new): the garden's order, tiers, bound and
+  `more`, its read-only tree, the CLI report; one walk of the test code for every feature's doctor (a count); the
+  `project` field held both ways over a throwing Proxy, and doctor, next_action and an approval's dry run unchanged with it
+  deleted; every step code the engine assigns has its tier; the command differential plus the exact command line of each
+  step shape; the printed record-a-run line run verbatim refuses and records nothing (the garden and next_action); a
+  repeated task number names the renumbering; the `code-language` item (none with no feature or archived ones only, the
+  stub's slot is no answer, none once recorded, never in `doFirst`). A contract row holds the dev-guardian names
+  `/spec-garden` calls, and a prose guard denies, by pattern, any other dev-guardian command, skill, CLI subcommand, tool,
+  `--pr` / `--apply` / `verify_live` or resource outside the two offered sentences.
+- `mcp/tests/15-quality-code-language.js` (new, 12 rows — each fails on 1.42.0): the stub in four languages, the note's
+  rules (init / create of every kind / import / re-runs), the reader's edges, the brief line in EN / PT / ES (a blank line
+  after it) and under `manual` / `fileMatch`, the read gate, a differential against doctor's steering reading on the same
+  bytes (every value shape, the four stub slots, a ``` inside a closed HTML comment), the pt-BR twins of the note and the
+  garden's why, and a cross-chain row (a PT project: create's note, a brief without the line, the garden's item — all three
+  change once `_Code language: English_` is recorded). `17-docs.js` +6 prose rows (no shipped text or message states the
+  spec's language as an exclusion; no command file sweeps the user's language over everything);
+  `cli/tests/15-quality-steering.js`: `import` prints the note (a dry run too, `--json` carries it), none once recorded.
+- A spec writer's append against the four readers of what it writes (05-markdown-readers.js: 11 base shapes), the IDs past
+  2^53 in every reader that keys them, the status line's cache rows (a link, a FIFO, another account's entry — POSIX ones in
+  the Linux containers).
+- The "read gate cost (counts)" row no longer flakes under load: the cross-feature criteria cache's racy window is a knob
+  the row keeps cold (`XAC_OPTS.racyMs`), with an aged twin that fails without it on every run.
+- `node mcp/test.js` 3392 assertions (was 3339), `node cli/test-cli.js` 742 (was 737).
+
 ## [1.42.0] — 2026-11-27
 
 The "everything" round, shared with dev-guardian 3.18.0: the 1.41 / 1.42 backlog, what github/spec-kit and other

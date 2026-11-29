@@ -365,6 +365,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   SessionStart 203 → 187, observe 177 → 160, stop 253 → 246, plan 180 → 161 (a second set on a quieter machine: 97.6 → 80.2 ms
   in-process, every hook 12–29 ms faster). The Stop hook's engine path stays the slowest: ~60 ms of it is stopClaims, which loads
   every language's file to build the claim patterns.
+- **1.43** — garden.js joins the lazy tier (`LAZY_ENTRIES` + `garden`, `gardenLines`; Layout names it): the garden runs only on
+  `spec_doctor {all: true}` / `doctor --all`, never in a hook, so no eager load pays for it. Its links are bare `let` +
+  `__link` like every lazy module's.
 
 ### The build
 - **1.19 → 1.20** — rendering the corpus (1,165 texts plus pt-BR's twins: ~200 ms) was the largest slice of a hook or CLI

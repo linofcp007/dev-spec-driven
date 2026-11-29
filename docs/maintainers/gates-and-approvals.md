@@ -650,6 +650,13 @@ here. "r5 review" is 1.23's fifth review.
 - **1.43 B7(c)** — /approve's first step said "show the verdict and its `nextGate`" while its `--through` asks for several
   gates at once (R3-TASKS-01's class, left out of 1.42's three): "(with `--through`, fix what each gate up to that phase
   refuses: `nextGate` is only the first)", pinned in 17-docs-shipped-texts.js beside the others.
+- **1.43 (the garden)** — the registry's `project` field: which checks read no feature input is a property of each entry (its
+  `applies` / `run` over a project context), never a second list in garden.js; the doctor never reads it
+  (`projectChecksReport()` is its one reader), held both ways over a throwing Proxy and by a parity row (doctor, next_action
+  and an approval's dry run answer the same with the field deleted). next_action's result gained `task`, `signOff`, `role`,
+  `runnable` and `held` for the garden's items (lifecycle.md → The garden) — additive; in fix round 2 its verify step's
+  non-runnable text names `recordRunLine` (never `--exit 0`) and the renumbering on `duplicateTaskNumbers`
+  (tasks-and-evidence.md → History, Evidence).
 
 ### Approval fingerprints and pending gates
 - **1.12 / 1.13** — approvals before 1.13 have no `.history/` snapshot (the fingerprint alone decides); an upgraded 1.12

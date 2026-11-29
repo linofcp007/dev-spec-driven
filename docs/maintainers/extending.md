@@ -151,6 +151,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   tooling-reference.md ×3, workflows.md, the track-pack starter comment in en / pt / es): a property over every shipped text
   (a run of 9+ track words names every track of its kind), not a list of places — no allowlist; the bound's hidden case (8 or
   fewer words) is stated in the test.
+- **1.43 (the garden)** — New doctor check gained its `project` line: a check that reads no feature input is marked
+  `project: true`, and mcp/tests/12-lifecycle-garden.js holds the property both ways (over a throwing Proxy), so a project
+  check added without the field fails instead of being reported once per feature by the garden. The command counts moved to
+  23 (`/spec-garden`, user-typed; the 1.26 table below stays history).
 
 ### The 1.26 command set (old → new)
 1.26 folded the 55 slash commands into 22 (claude-code-integration.md → 23 commands, 2 of them model-invocable — 1.43 added `/spec-garden`). There are

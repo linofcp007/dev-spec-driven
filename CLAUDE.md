@@ -26,8 +26,9 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   The module rule · The build · Config paths.
 - **`docs/maintainers/tracks.md`** — before changing the classifier, a built-in track (+tdd … +dist, +api, +ui, +obs, +data, +port) or
   track packs: The track model · Project-defined tracks · Classifier gotchas · The classifier's signal rules, track by track.
-- **`docs/maintainers/languages.md`** — before adding or rewording ANY user-facing string, a translated heading or a
-  language: Languages (EN / PT-PT / PT-BR / ES) · Localization gotchas.
+- **`docs/maintainers/languages.md`** — before adding or rewording ANY user-facing string, a translated heading, an
+  English-stable marker (`_Code language:_` too: its stub label is translated, the marker never) or a language: Languages
+  (EN / PT-PT / PT-BR / ES) · Localization gotchas.
 - **`docs/maintainers/mcp.md`** — before changing a tool's schema or description, a capability (prompts, resources,
   completions), argument validation, the operations table, the stdio framing or the elicitation path: MCP tools (The
   operations · Folded tools · Hidden aliases · The description budget) · Capabilities · Human approvals over MCP elicitation ·
@@ -46,12 +47,13 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   scanner · End-of-turn evidence gate and scope guard · Protected tests · Harness-observed evidence.
 - **`docs/maintainers/lifecycle.md`** — before changing the catalog, `_Supersedes:_`, finish baselines / drift, archive /
   restore, a feature's git branch (`create --branch`), spec_upgrade, decisions (the lesson kind: finish's `lessons`, the
-  brief's part, spec_metrics' lessons), spikes, forecasts / overlaps or the generated roadmap files: Catalog, drift,
-  restore · A feature's own git branch · Upgrade · Decisions and spikes · Forecasts and
-  cross-feature overlap · Roadmap files and dependencies.
-- **`docs/maintainers/templates-imports-exports.md`** — before changing project templates, steering front matter, an
-  importer or an export format: Project templates · Scoped steering · Import sources · Stakeholder export and release
-  notes · Exports and planning.
+  brief's part, spec_metrics' lessons), spikes, forecasts / overlaps, the garden (`spec_doctor {all: true}`, engine/garden.js,
+  /spec-garden — its codes, tiers and bound) or the generated roadmap files: Catalog, drift, restore · A feature's own git
+  branch · Upgrade · The garden · Decisions and spikes · Forecasts and cross-feature overlap · Roadmap files and dependencies.
+- **`docs/maintainers/templates-imports-exports.md`** — before changing project templates, steering front matter, the
+  code's language (tech.md's `_Code language:_`, `codeLanguageOf()`, `codeLanguageNote`, the brief's line), an importer or
+  an export format: Project templates · Scoped steering (The code's language) · Import sources · Stakeholder export and
+  release notes · Exports and planning.
 - **`docs/maintainers/markdown-and-trace.md`** — before changing how spec markdown is read (EARS, AC / T-IDs, sections,
   fences, HTML comments), trace_check or the traceability matrix: Readers · Requirements traceability matrix.
 - **`docs/maintainers/quality.md`** — before changing steering amendments, cross-feature criteria, the glossary, the
@@ -114,7 +116,7 @@ codes (`step`, `code`, `unverifiedReason`, check ids) never change, while messag
 **The module rule (1.18), in short:** a name an engine module needs at LOAD time comes from a destructured `require()`
 marked `// load time` (an acyclic graph); every other one is a bare `let` bound by `__link(E)`; shared mutable state is
 `CTX` (`engine/ctx.js`). A new module goes into `engine/index.js` `MODULES` (`LAZY`: the tier loaded on first use —
-dupes.js, design-values.js, design-system.js, ui-checks.js, breakpoints.js, import/) — details: architecture.md → The module rule.
+dupes.js, design-values.js, design-system.js, ui-checks.js, breakpoints.js, garden.js, import/) — details: architecture.md → The module rule.
 
 **i18n:** every user-facing string lives in `mcp/lib/i18n/*` — `en.js` · `pt.js` · `es.js` hold the same keys (EN is the
 reference), assembled by the `mcp/lib/i18n.js` facade; pt-BR is DERIVED from pt (`i18n/pt-br.js`, `toPtBr`), never
@@ -167,7 +169,7 @@ cli/main.js · cli/commands.js  main(argv, io) — parse, shared checks, dispatc
 cli/run.js · cli/git.js        done --run / finish --run's runs (process tree, verdict) · every git call (one gitRun)
 cli/completion.js              shell completion + the hidden __complete and the status line's pre-check (no engine)
 hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan hooks + pre-commit
-commands/ · agents/            the 22 slash commands (also the MCP prompts) · the 6 plugin subagents
+commands/ · agents/            the 23 slash commands (also the MCP prompts) · the 6 plugin subagents
 skills/dev-spec-driven/        SKILL.md (the workflow — its source of truth) + references/ (read on demand)
 evals/                         plugin evals for `claude plugin eval` (maintainer-side, local only)
 mcp/test.js · cli/test-cli.js  the suites' entry points — their files: mcp/tests/ · cli/tests/ (NN-<area>…, + harness.js)
@@ -179,16 +181,16 @@ AGENTS.md · GEMINI.md · .cursor/ · .windsurf/ · .github/copilot-instructions
 
 ## Tests
 `node mcp/test.js` drives the full MCP handshake and exercises every tool, prompt and resource against a temp project
-(3339 assertions, incl. a PT and an ES end-to-end scaffold, per-feature lang override, the prose guards —
+(3392 assertions, incl. a PT and an ES end-to-end scaffold, per-feature lang override, the prose guards —
 README tool tables, rule files, no PR/CI steering — the behavioural eval fixtures, and a regression per review finding);
-`node cli/test-cli.js` adds 737 for the CLI. The harness fails (exit 1) if the server dies or stops
+`node cli/test-cli.js` adds 742 for the CLI. The harness fails (exit 1) if the server dies or stops
 answering — never let it drain to exit 0. Add an assertion when you add a tool or change behavior — in the file of its
 AREA: `mcp/tests/NN-<area>.js` / `cli/tests/NN-<area>-<topic>.js` (NN is the area, the same in both; `--list` says what
 each holds; `--only <file|area|NN>` runs a part, plus the files it needs — testing.md → The suites). Keep
 it dependency-free. `node mcp/evals/run-evals.js <feature> --dry-run` validates the eval path offline.
 A check that cannot run on a machine (no git, no PowerShell / zsh / fish, no links) calls the runner's `skip()` — a skip
 line, never a pass; a guard refuses a constant-true `ok()` (1.42). Each agents/*.md has a byte cap (`AGENT_CAPS`, 17-docs.js).
-Exact counts that change when a package adds a command, tool or template (22 command files, the tools/list length, the
+Exact counts that change when a package adds a command, tool or template (23 command files, the tools/list length, the
 template keys, the resource list) are asserted in place — update them in the same change. The source guards (no literal
 U+FEFF, no `child_process`, no backslash-stripped regex literal, the roadmap's printed labels, no raw fs write outside
 engine/files.js — the write gate, conventions.md; no block of 8+ code lines repeated across the sources —
