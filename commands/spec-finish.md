@@ -52,24 +52,27 @@ before it.
    lifts, the accepts) under "Protected tests".
 4. Before either option, a feature with a review ledger (`.specs/<feature>/.execution/ledger.md`) files the residues after
    its last `Residues filed:` line (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/subagent-execution.md` →
-   Closing: the ledger goes with `.execution/`); then commit the spec state with the feature — what the run and the closing
+   Closing: the ledger goes with `.execution/`); offer `/spec-report metrics <feature> --write` (a retro,
+   `.specs/<feature>/retro.md`) and `/spec-report catalog --write` (`.specs/SPECS.md`) and run what the user picks — the
+   commit below takes their files; then commit the spec state with the feature — what the run and the closing
    wrote under `.specs/`. Before the `git add`, `git diff --cached --name-only` — a file it lists was staged before the
    closing and would go into the commit: show those files to the user, who decides (unstage them with
    `git restore --staged <file>`, or commit them too). Then `git add` the feature's folder, `.specs/roadmap.json` and the
    generated roadmap files the project has (`.specs/ROADMAP.md`, `.specs/ROADMAP.html`, `.specs/SPECS.md`) — with
    `.specs/steering/design-system.md` when the finish registered components, a steering file the run amended,
-   `.specs/guardian.cjs` when `finish --run` replaced it and `.specs/.gitignore` when the engine added lines to it —, then
-   commit (a file the run wrote is added whole: an edit of the user's in it goes into the commit too; a path git ignores
-   stays out: `git add` names it and adds the rest; a git-ignored `.specs/` has nothing to commit). An unstaged or
-   untracked change of the user's is not added, and git carries it across the switch (or the switch refuses, naming the
-   file, when the branch changed it: ask the user). Offer exactly two options: **1. merge into the base branch locally**
+   `.specs/guardian.cjs` when `finish --run` replaced it and `.specs/.gitignore` when the engine added lines to it —; then
+   `git status --porcelain`: a line it still lists that is not staged (` M`, `??`) stays out of the commit and out of the
+   merge — a code fix made at the finish, a file you or the user wrote: show those files to the user, who decides (add
+   them, or leave them: git carries them across the switch, or the switch refuses, naming the file, when the branch
+   changed it) —, then commit (a file the run wrote is added whole: an edit of the user's in it goes into the commit too; a
+   path git ignores stays out: `git add` names it and adds the rest; a git-ignored `.specs/` has nothing to commit). Offer
+   exactly two options: **1. merge into the base branch locally**
    — `git switch <base>`, then `git merge <branch>`: the branch `spec_finish`'s merge line names (`feature/<slug>` by
    default, `fix/<slug>` for a bugfix); without one, the branch you worked on, if it is not the base. A fast-forward when
    possible; a merge commit (`--no-ff`, or branches that diverged) takes the merge title and summary as its message
    **· 2. keep the branch as it is** (the residues stay on it). Run only the one the user picks; after a merge, the full
    suite again. Pushing is a separate step the user approves.
-5. Once merged, delete `.specs/<feature>/.execution/` (keep `.history/`); offer `/spec-report metrics <feature> --write`
-   (a retro), `/spec-report catalog --write` and, for a release, `/spec-report changelog`. A spike finishes once its
-   decision is written.
+5. Once merged, delete `.specs/<feature>/.execution/` (keep `.history/`); for a release, offer `/spec-report changelog`.
+   A spike finishes once its decision is written.
 
 Respond in the user's language (EN / PT / ES).

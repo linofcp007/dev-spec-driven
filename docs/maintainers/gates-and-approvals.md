@@ -115,7 +115,7 @@ review findings — is in History at the end.
   says "what the next gate's checks refuse", never what the approval would refuse.
   A sentence that sends an agent to doctor before an approval or a phase advance is to say "fix what its next gate refuses"
   — one that asks for several approvals at once (`spec_approve {through}`: /spec-tour, /spec-bugfix step 4, bugfix.md's
-  gate), "fix what each gate up to <the last one asked> refuses": `nextGate` is only the first pending gate, and the
+  gate, /approve's `--through`), "fix what each gate up to <the last one asked> refuses": `nextGate` is only the first pending gate, and the
   fast-forward stops at the first refusal after the user's yes —, and none may promise an approval on it. The guard
   (mcp/tests/17-docs-shipped-texts.js) holds only FOUR shapes to the next gate (`nextGate` or "next gate" in the same
   sentence), read in every shipped .md / .mdc (the rule files of other tools included), each cut into sentences — a
@@ -127,8 +127,10 @@ review findings — is in History at the end.
   approve", "doctor, then re-approve", words between doctor and "first", another language, a .js string (the MCP server's
   `initialize` instructions carry the clause by hand, pinned in mcp/tests/02-mcp-server.js — 1.43 B4). The seven such
   sentences review 2 found (/clarify, /spec-change, /spec-tour, /spec-bugfix step 4, bugfix.md's gate, AGENTS.md's
-  pipeline, SKILL.md's phase line), plus change-management.md's loop (a code block's line, unread for its wording), carry the
-  clause by hand, pinned one by one in the same file — a new sentence of another wording is not caught.
+  pipeline, SKILL.md's phase line), plus change-management.md's loop (a code block's line, unread for its wording) and
+  approve.md's `--through` clause (1.43 B7c — its "doctor first" sentence is read by the shapes for the next gate; the
+  clause naming each gate up to the phase is not), carry the clause by hand, pinned one by one in the same file — a new
+  sentence of another wording is not caught.
   `changedApprovedPhases` stays out of `nextGate`: next_action's
   re-review step and the fast-forward read it, and approvePhase adds `phase-order` itself.
 - **`next_action` — the step order, phase by phase** (doctor shows the same gate as `nextGate`). One ordered registry, as the
@@ -642,6 +644,9 @@ here. "r5 review" is 1.23's fifth review.
   imported content and half a track's template is one. The 1.30 intent (review 8, its 06-gates `early` key) was only that
   such a question must not FAIL the requirements-phase doctor: it WARNS now, named (`clarificationsOpenDesign`, no new
   string) — louder, never quieter; `early` re-pinned pass → warn, `readyEarly` pins the requirements phase's fails unchanged.
+- **1.43 B7(c)** — /approve's first step said "show the verdict and its `nextGate`" while its `--through` asks for several
+  gates at once (R3-TASKS-01's class, left out of 1.42's three): "(with `--through`, fix what each gate up to that phase
+  refuses: `nextGate` is only the first)", pinned in 17-docs-shipped-texts.js beside the others.
 
 ### Approval fingerprints and pending gates
 - **1.12 / 1.13** — approvals before 1.13 have no `.history/` snapshot (the fingerprint alone decides); an upgraded 1.12
