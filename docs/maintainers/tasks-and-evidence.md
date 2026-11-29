@@ -316,6 +316,15 @@ Phase 6, opt-in.
   kept in `others`. `ownRecord`'s title-edit fallback never takes a record stamped with ANOTHER block's text (`taskPeerStamps()`, a
   WeakMap `taskBlocks()` fills): a renumbered task reads `stale-evidence` and starts its own record, and doctor warns
   **`evidence-moved`** (`movedEvidence()`, `CHECK_PHASE` 6). Evidence never moves; a pure title edit keeps its record.
+  next_action's verify step names the renumbering (`verifyDuplicate`, `/spec <f> tasks`) whenever its task's number repeats among
+  the active tasks (`duplicateTaskNumbers` — the input, 1.43 fix 2; it keyed on the `duplicate-number` reason, so a repeated number
+  whose first copy has its own failing run named `done --run`, which reaches whichever copy is open, else the first); the garden
+  keys its items on the same.
+- **A run made by hand for a task with no runnable `_Verify:_`** (1.43 fix 2): next_action's verify step and the garden print
+  `i18n.recordRunLine(f, n)` — `done <f> <n> --cmd "<the command you ran>" --exit <its exit code>` and, over MCP,
+  `evidence: {command, exitCode}` — never a pre-filled `--exit 0` / `exitCode: 0`: as printed the line refuses (`--exit` must
+  be an integer; a shell reads `<` as a redirection). The engine still takes a literal `<…>` `--cmd` placeholder when `--exit`
+  IS an integer (older; refusing it needs a message in every language, not one line — backlog).
 - **Fenced code under a task is the brief's.** `scanTaskBlocks()` keeps it in `body`, flagged in `bodyCode`; `taskProse()` feeds
   `taskMarkers()`, the bugfix gate, the secondary trace and the brief's IDs, `tasksProseText()` feeds `trace_check` and
   `implementsRefs()` — no fenced `_Verify:_` runs. `verificationStatus()` feeds doctor (`verification`), ROADMAP.md attention and

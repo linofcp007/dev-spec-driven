@@ -134,13 +134,22 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
   name gets its own item (`unverified`, `changed`, `drift`, `stale`), the step that names it none. A broken roadmap.json folds
   every feature's fix step into ONE `roadmap` item; a finished feature with nothing left has no item. next_action's result
   carries what the labels and commands need: `task` (implement / verify), `signOff` (the finished step's sign-off due), `role`
-  (the role its /approve names — approve: the first missing, or the one that signs again; finished: the sign-off's) and, on a
-  verify step, `runnable: false` (no runnable _Verify:_) / `held: true` (+port's held anchor: its plan change first, `/spec <f>
-  tasks`). Each command is next_action's own, whole — never a bare prefix (the test's command differential); four on purpose
-  (fill, a fix with a refused gate, the held plan change, a spike). `prune`'s command is the first feature's `/spec-review <f>
-  prune` (the pass runs per feature), `test-value`'s the steering check's `/spec-setup`. `guardian` = `{installed, gate,
-  status?}` — `status`: dev-guardian's runnable `status --project .` line, from the CLI the engine found. A `.specs` that is no
-  folder answers as no .specs/.
+  (the role the PENDING phase's own /approve names — approve: the first missing, or the one that signs again; finished: the
+  sign-off's; a fast-forward's is `fastForward.role`, `role` absent when only a later phase is governed) and, on a verify step,
+  `runnable: false` (no runnable _Verify:_) / `held: true` (+port's held anchor: its plan change first, `/spec <f> tasks`) — the
+  item copies both. A task with no runnable _Verify:_ (not held): `i18n.recordRunLine` — `done <f> <n> --cmd "<the command
+  you ran>" --exit <its exit code>`, ONE writer for the item and next_action's recommendation in every language: as printed it
+  refuses (`--exit` must be an integer; a shell reads `<` as a redirection) and records nothing, never a pre-filled passing
+  run (1.43 fix 2). A task number two ACTIVE tasks share (tasks.js `duplicateTaskNumbers`, the input — next_action's verify
+  step keys its renumbering on it too): the `unverified` item and the verify step carry `renumber` and `/spec <f> tasks`,
+  never `done <f> <n>` (it reaches whichever copy is open, else the first). Each command is next_action's own: the test's
+  command differential holds it CONTAINED in the recommendation with a boundary (never followed by more of the word or by a
+  flag) — prose may follow, so it cannot see a dropped trailing word —, and its exact pins hold the WHOLE line, one per step
+  shape the fixtures reach; four on purpose (fill, a fix with a refused gate, the held plan change, a spike). `prune` carries
+  `commands`, one `/spec-review <f> prune` per named feature (the user picks; a finished one reopens) and no `command`;
+  `test-value`'s is the steering check's `/spec-setup`. `guardian` = `{installed, gate, status?, dashboard?}` — dev-guardian's
+  runnable `status --project .` / `dashboard --project .` lines (read-only, no network), from the CLI the engine found. A
+  `.specs` that is no folder answers as no .specs/.
 - **Order and bound.** Tier → code → the feature's audit status (executing · complete · finished · planning · not-started) →
   slug; `tiers` counts every item; `GARDEN_ITEMS_MAX` (120) cuts only the feature doctor items, then the next-tier next items,
   from the bottom — never a trust / blocked / project item — and `more` says what (count, `byCode`, `features`); the bound is

@@ -34,6 +34,11 @@ const DEV_SPEC_SCRIPT = path.resolve(__dirname, "..", "..", "..", "cli", "dev-sp
 // `node "<clone>/cli/dev-spec.js"` — the runnable stand-in for `dev-spec` (a message appends the subcommand and its arguments).
 const cliPrefix = (script) => "node " + cliQuote(script || DEV_SPEC_SCRIPT);
 const DEV_SPEC = cliPrefix();
+// 1.43 fix 2 (R2-GARDEN-01): the CLI line that records a run made by hand, for a task whose _Verify:_ names no command — ONE
+// writer, for next_action's recommendation (every language) and the garden's item. Its exit code is the user's, never
+// pre-filled: as printed it refuses (`--exit` must be an integer; a shell reads `<` as a redirection) and records nothing.
+// The placeholders stay English, like `<feature>` in every language's commands.
+const recordRunLine = (slug, n) => `${DEV_SPEC} done ${slug} ${n} --cmd "<the command you ran>" --exit <its exit code>`;
 // The runnable line → its portable form, for a file meant to be committed — as written, or HTML-escaped (ROADMAP.html and
 // the HTML export escape its quotes).
 const DEV_SPEC_HTML = DEV_SPEC.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -209,5 +214,5 @@ function fmtMs(ms) {
 }
 
 module.exports = { BASE_LANGS, LANGS, LANG_ALIASES, canonicalLang, normalizeLang, baseLang, TEMPLATE_ACS, MARKER_TRACK_ORDER, MARKER_TAG, signalTracks, templateTests, greenLine, templateTestRows,
-  cliQuote, cliPrefix, DEV_SPEC_SCRIPT, DEV_SPEC, portableCli, FEATURE_SIZES, SIZE_CORE_ACS, coreTemplateAcs, CORE_SUPERSEDED_BY, coreSuperseded, stopLineClaim,
+  cliQuote, cliPrefix, DEV_SPEC_SCRIPT, DEV_SPEC, recordRunLine, portableCli, FEATURE_SIZES, SIZE_CORE_ACS, coreTemplateAcs, CORE_SUPERSEDED_BY, coreSuperseded, stopLineClaim,
   uiStateTable, fmtMs };
