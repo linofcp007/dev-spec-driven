@@ -170,7 +170,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   and the engine's stay one.
 - **Commands never reuse a Claude Code built-in name** (`/init`, `/status`, `/doctor`, `/commit`, `/review`): one that could
   collide takes the `spec-` prefix (`/spec-setup`, `/spec-status`, `/spec-doctor`, `/spec-review`).
-- **22 commands, 2 of them model-invocable.** Model-invocable skill and command descriptions share ONE budget across all
+- **23 commands, 2 of them model-invocable.** Model-invocable skill and command descriptions share ONE budget across all
   plugins (1 % of the context window; on overflow descriptions drop). So the phase commands live in `/spec`, the rest are
   umbrella commands with subcommands (extending.md has the old → new table), and every command but `/spec` and `/spec-bugfix`
   sets `disable-model-invocation: true`: its description leaves the model's context, the user still types it, Claude can't run

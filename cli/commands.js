@@ -869,7 +869,7 @@ const COMMANDS = [
     name: "doctor",
     options: TABLE, max: 1,
     args: ["@feature"],
-    help: `  doctor <feature> | --all       Health-check → ready to advance? (exit 1 on FAIL; trace/ears likewise on gaps/errors);
+    help: `  doctor <feature> | --all        Health-check → ready to advance? (exit 1 on FAIL; trace/ears likewise on gaps/errors);
                                   --all: the whole project by priority — every feature's next step, drift, roadmap, lessons,
                                   steering — each with its command (a report, never a gate: exit 0)`,
     run(c) {

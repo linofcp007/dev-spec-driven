@@ -11,7 +11,7 @@ mcp/servers.json               registers the `spec-driven` stdio server (plugin.
 skills/dev-spec-driven/SKILL.md the workflow — the decision-time rules, ≤ 15,360 bytes
 skills/.../references/          read on demand — index.md lists every file; tool-catalog.md · track-checklists.md · workflows.md
                                hold what SKILL.md points to; tooling-reference.md every tool and doctor check id
-commands/*.md                  22 slash commands (only /spec and /spec-bugfix model-invocable) — also the MCP prompts
+commands/*.md                  23 slash commands (only /spec and /spec-bugfix model-invocable) — also the MCP prompts
 agents/*.md                    6 subagents: `dev-spec-driven:spec-implementer` / `dev-spec-driven:spec-reviewer` (+ simplify
                                mode) / `dev-spec-driven:spec-verifier` (one finding) / `dev-spec-driven:spec-critic` (--deep:
                                gate / naive modes; a brief's pre-flight) /
@@ -76,6 +76,8 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
                                breakpointsReport): ui.md's line, Tailwind 4's `@theme` and a Sass map (1.39), else `@custom-media`
                                (1.40), the default set; spec_scan {designSystem}'s report alone — LAZY (quality.md → Design-system
                                registry, Breakpoints)
+  garden.js                    1.43 the garden (garden, gardenLines): spec_doctor {all: true} / doctor --all — the whole project by
+                               priority, read-only, over the upgrade audit (auditFeature) — LAZY (lifecycle.md → The garden)
   import/                      spec_import: index.js · common.js · kiro · speckit · openspec · plan · bmad · fluidplan · steering —
                                LAZY (the tool lists IMPORT_TOOLS / STEERING_IMPORT_TOOLS: scaffold.js)
 mcp/lib/i18n.js · i18n/        the localized content: the facade (the tables, LAYOUTS — the structure every language shares)
@@ -142,10 +144,10 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   `approvalGuardDecision`'s CLI path, `engineVersion`'s package.json). Every `mcp/lib` source requires only Node core or a
   relative file.
 - **The lazy tier (1.30.1) — the second way to reach a name.** `LAZY` lists the modules no hook and no frequent call needs —
-  dupes.js, design-values.js (1.38), design-system.js (1.35), ui-checks.js (1.37), breakpoints.js (1.38) and import/ (~15 ms
+  dupes.js, design-values.js (1.38), design-system.js (1.35), ui-checks.js (1.37), breakpoints.js (1.38), garden.js (1.43) and import/ (~15 ms
   of every engine load until then) —, loaded on the first call of one
   of `LAZY_ENTRIES` (`duplicateRuns`, `duplicationReport`, `designSystemReport`, `designSystemSeed`, `designSystemFinish`,
-  `importSpec`, `planPaths`): the tier's functions an eager module links or the facade
+  `importSpec`, `planPaths`, `garden`, `gardenLines`): the tier's functions an eager module links or the facade
   takes. Until then `E` holds a STUB of each (a function of the same name that loads the tier, then calls the real one), so the
   eager modules and the facade keep the ordinary `__link` / destructure — the stub IS the name they link. `loadLazyTier()`
   requires the tier's modules in order, merges their exports into the tier's own namespace (`E`'s names, every tier export, the
@@ -172,7 +174,7 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   a new one goes there); operations.js, which no engine module requires, it doesn't.
 - **Few, cohesive files.** Every hook and CLI call is a fresh process that loads the whole engine, and on Windows each file
   costs ~0.65 ms before any compile (the open is the expensive part): 28 modules loaded with the engine (+ dupes.js, design-values.js,
-  design-system.js, ui-checks.js, breakpoints.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
+  design-system.js, ui-checks.js, breakpoints.js, garden.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
   the module of the concept; a new file must earn its load cost. The facade's first line enables Node's compile cache (`module.enableCompileCache()`, Node ≥ 22.8; `NODE_COMPILE_CACHE`,
   `NODE_DISABLE_COMPILE_CACHE=1`): it saves the compile of large modules but costs a cache-file read per module — a tiny module
   loads SLOWER with it. Measure by interleaving the variants in fresh processes, p50 + spread — never one run. On a slow file

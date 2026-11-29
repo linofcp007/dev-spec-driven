@@ -13,7 +13,10 @@ review findings — is in History at the end.
   `(c) → [[ok, detail, id?], …]`, an id's first failing condition counts · `last` (runs after the others, kept at its place:
   `cross-feature-acs`, which the lean doctor skips once the verdict is warn / fail) · `warnsOnly` (doctor warns where the
   approval refuses: success-criteria, priorities, reproduction, constitution-check = `STATUS_DOCTOR_WARNS` — a forced
-  approval failing only these is no `fix` step). **A new check = one entry** (+ its probe and its place in `GATES` when an
+  approval failing only these is no `fix` step) · `project` (1.43 — its `applies` / `run` read no feature input, only
+  projectDir, root, lang, fm, m, lean, checks: the garden runs it ONCE over a project context, `projectChecksReport()` — a
+  project without a feature still reports it; the doctor never reads the field. Today roadmap, observed-unguarded, fast-check,
+  steering, reference-examples; mcp/tests/12-lifecycle-garden.js holds the property both ways over a throwing Proxy). **A new check = one entry** (+ its probe and its place in `GATES` when an
   approval requires it). mcp/tests/06-gates-registry.js: every id doctor emits and `approvalChecks` refuses on is
   registered, once (`phase-order` is approvePhase's own).
 - **One context per call.** `specDoctor` (`doctorRun`) runs the entries over ONE `checkContext` (feature, tracks, kind,

@@ -508,4 +508,27 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
       backlog: !backlog.isError && backlog.p.ok !== false,
     });
   }
+
+  // 1.43 — the contract the OTHER way: the dev-guardian names dev-spec's /spec-garden calls (dev-guardian 3.18's MCP tools and their
+  // arguments, unchanged in 3.19; its CLI's read-only `status`). A rename on dev-guardian's side breaks the command silently — this list
+  // is the one place both sides check: change both together (dev-guardian keeps the mirror).
+  {
+    const DEV_SPEC_CALLS = {
+      tools: { health_status: ["project_path"], scan_secrets: ["project_path"], scan_sast: ["project_path", "local_only"], detect_stack: [], audit_executive: [], bug_hunt: [] },
+      never: ["risk_score", "verify_live: true", "auto_fix: true"],
+      cli: "status --project .",
+    };
+    const gd = fs.readFileSync(path.join(root, "commands", "spec-garden.md"), "utf8").replace(/\s+/g, " ");
+    const named = [...gd.matchAll(/`([a-z]+(?:_[a-z]+)+)(?: \{([^}`]*)\})?`/g)].map((m) => [m[1], m[2] || ""]).filter(([n]) => !/^spec_/.test(n));
+    const tools = Object.keys(DEV_SPEC_CALLS.tools);
+    const unknown = named.filter(([n]) => !tools.includes(n) && !["project_path", "verify_live", "auto_fix", "local_only"].includes(n)).map(([n]) => n);
+    const argsBad = named.filter(([n, a]) => tools.includes(n) && a && !a.split(",").every((x) => DEV_SPEC_CALLS.tools[n].includes(x.split(":")[0].trim()))).map(([n, a]) => n + " {" + a + "}");
+    all("1.43 contract with dev-guardian: /spec-garden calls only dev-guardian 3.18's tool names with their arguments (health_status, scan_secrets, scan_sast {local_only}, detect_stack, audit_executive, bug_hunt) and its CLI's `status --project .`, never risk_score — dev-guardian keeps the mirror: change both together (got " +
+      js({ named, unknown, argsBad }) + ")", {
+      every: () => tools.every((t) => named.some(([n]) => n === t)),
+      nothingElse: () => !unknown.length && !argsBad.length,
+      cli: () => gd.includes("`" + DEV_SPEC_CALLS.cli + "`"),
+      never: () => DEV_SPEC_CALLS.never.every((x) => !gd.includes(x)),
+    });
+  }
 };
