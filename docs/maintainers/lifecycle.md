@@ -140,13 +140,21 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
   item copies both. A task with no runnable _Verify:_ (not held): `i18n.recordRunLine` — `done <f> <n> --cmd "<the command
   you ran>" --exit <its exit code>`, ONE writer for the item and next_action's recommendation in every language: as printed it
   refuses (`--exit` must be an integer; a shell reads `<` as a redirection) and records nothing, never a pre-filled passing
-  run (1.43 fix 2). A task number two ACTIVE tasks share (tasks.js `duplicateTaskNumbers`, the input — next_action's verify
-  step keys its renumbering on it too): the `unverified` item and the verify step carry `renumber` and `/spec <f> tasks`,
-  never `done <f> <n>` (it reaches whichever copy is open, else the first). Each command is next_action's own: the test's
+  run (1.43 fix 2). A task number two tasks share — in the WHOLE tasks.md, a turned-off track's tasks included, the set `done`
+  (resolveTask) and doctor's duplicate-tasks read (tasks.js `duplicateTaskNumbers`, the input; next_action's verify step keys
+  its renumbering on it too, `ctx.blocksAll` — 1.43 fix 3): the verify step carries `renumber` and `/spec <f> tasks`; the
+  `unverified` item carries `renumber` (the shared numbers, under the renumbering text) and keeps every other task's reason
+  under its `done` line — its command the first unique number's `done <f> <n> --run`, `/spec <f> tasks` only when every
+  unverified number is shared; no item prints `done <f> <n>` for a shared number (it reaches whichever copy is open, else the
+  first). A stated limit: +port's held anchor answers before the verify step (tasksStep, `naHeld`), so a held anchor whose
+  number another task shares gets `done <f> <n> --run` from next_action and the renumbering from the garden (backlog); `done`
+  itself still resolves a shared number to the first open copy, a turned-off track's included (resolveTask, older: backlog).
+  Each command is next_action's own: the test's
   command differential holds it CONTAINED in the recommendation with a boundary (never followed by more of the word or by a
   flag) — prose may follow, so it cannot see a dropped trailing word —, and its exact pins hold the WHOLE line, one per step
   shape the fixtures reach; four on purpose (fill, a fix with a refused gate, the held plan change, a spike). `prune` carries
-  `commands`, one `/spec-review <f> prune` per named feature (the user picks; a finished one reopens) and no `command`;
+  `commands`, one `/spec-review <f> prune` per named feature (the user picks; a finished one reopens) and no `command` — the
+  CLI report prints the first five (`PRUNE_LINES`) and names the rest, "N more: <features>" (1.43 fix 3);
   `test-value`'s is the steering check's `/spec-setup`. `guardian` = `{installed, gate, status?, dashboard?}` — dev-guardian's
   runnable `status --project .` / `dashboard --project .` lines (read-only, no network), from the CLI the engine found. A
   `.specs` that is no folder answers as no .specs/.
