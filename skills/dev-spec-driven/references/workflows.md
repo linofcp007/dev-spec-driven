@@ -63,24 +63,31 @@ code), the exact command.
 - **Cost.** About 0.1–0.2 s per active feature on real specs (86 features: ≈ 15 s — the MCP server answers nothing else
   meanwhile; spec_upgrade's audit costs the same). 0 features: the project's own items (its steering); 1: its next step.
 - **dev-guardian, local by default** (the command runs it, the engine never does; dev-guardian records its own scans under
-  `.guardian/`): `health_status` (its last scan, hooks, selftest warnings) and its open findings (`guardian://findings/open`
-  — with `--quick` too), and unless `--quick` `scan_secrets` and `scan_sast {local_only: true}` — not on a .NET or Go project,
-  whose restore reaches NuGet / the Go proxy. Without its MCP tools: the result's `guardian.status` line (its CLI's read-only
-  status). Semgrep skipped under `local_only` (no project rules) is a gap, never retried with the registry. Its full checkup
-  (`audit_executive` + `bug_hunt`: the Semgrep registry, Trivy's database, the package registries — and it runs the project's
-  own code: pip-audit's virtualenv, a .NET restore / build, its ESLint) is ONE offered item, run on the user's yes. Its
-  findings join the tiers: critical / high → trust (at most 5 + the count, `/guardian-status` for all), medium → hygiene, low
-  / info → advice; none read → "dev-guardian: no findings read — <why>", never a clean line. A scanner that did not run is a
-  gap, never 0 findings.
+  `.guardian/`): `health_status` (its last scan, hooks, selftest warnings), its open findings (`guardian://findings/open`,
+  with `--quick` too — dev-guardian's history, never a fresh check: the report names its source, "dev-guardian's last scans:
+  …" and their age, and says "no findings read" when the resource read another folder, or none while a scan exists here) and,
+  unless `--quick`, `scan_secrets` (never `verify_live`). Without its MCP tools: the result's `guardian.status` line (its
+  CLI's read-only status). Two offered items, each run only on the user's own yes, never a batch's: a local SAST pass
+  (`scan_sast {local_only: true}` — on a .NET solution / project file it restores and builds the project: its MSBuild code,
+  its NuGet feeds; on Go it loads the modules, `go list` downloads; Semgrep needs project rules or it is skipped; a missing
+  Semgrep may pull a Docker image) and its full checkup (`audit_executive` + `bug_hunt`: the Semgrep registry, Trivy's
+  database, the package registries — and it runs the project's own code: pip-audit's virtualenv, a .NET restore / build, its
+  ESLint). Semgrep skipped under `local_only` (no project rules) is a gap, never retried with the registry. Its findings join
+  the tiers: critical / high → trust (at most 5 + the count; all of them, each with its fingerprint:
+  `guardian://findings/by-severity/critical` and `…/high`, or the result's `guardian.dashboard` line — its CLI's `dashboard
+  --project .`), medium → hygiene, low / info → advice; none read → "dev-guardian: no findings read — <why>", never a clean
+  line. A scanner that did not run is a gap, never 0 findings.
 - **Then the user picks** — numbers, a tier, the do-first or a batch; each item through its own command and gate. A batch yes
   covers edits and runs, never an approval, a removal, a pruning or a protected test's accept: each needs its own yes. A batch
-  yes never starts dev-guardian's full (networked) checkup, its gate (`init --guardian`), the pruning pass (the user names the
-  features) or `/spec-adopt code-language`'s review / rewrite of the existing code (identifier renames: an explicit yes of
-  their own). Show an edit to steering or an artifact before writing it. A dev-guardian finding: `/guardian-fix
-  <fingerprint>` on a yes (its `--verify` re-scan may reach the network: say so).
-- **Pruning on the features the user picks.** The report names the features ready for the pass; which tests could go is the
-  pruning pass's answer, on the features you pick — `/spec-review <feature> prune` (its candidates, the probes on broken
-  code, the verdicts; `references/subagent-execution.md` → The pruning pass). The report runs no probe.
+  yes never starts dev-guardian's SAST pass or its full (networked) checkup, its gate (`init --guardian`), the pruning pass
+  (the user names the features) or `/spec-adopt code-language`'s review / rewrite of the existing code (identifier renames: an
+  explicit yes of their own). Show an edit to steering or an artifact before writing it. A dev-guardian finding:
+  `/guardian-fix <fingerprint>` on a yes (its `--verify` re-scan may reach the network and run the project's code — its
+  ESLint, a .NET build, pip-audit's virtualenv: say so, its own yes).
+- **Pruning on the features the user picks.** The report names the features ready for the pass, one line each; which tests
+  could go is the pruning pass's answer, on the features you pick — `/spec-review <feature> prune` (its candidates, the probes
+  on broken code, the verdicts; a finished feature is reopened by it; `references/subagent-execution.md` → The pruning pass).
+  The report runs no probe.
 - **Then** `spec_doctor {all: true}` again: what is left.
 
 ## After approval: changes, decisions, drift, metrics

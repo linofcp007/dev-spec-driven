@@ -514,14 +514,17 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
   // command names nothing outside this hand-checked list (checked by hand against dev-guardian 3.18 / 3.19's sources) — a rename on
   // dev-guardian's side is not seen here (no dev-guardian test mirrors this list; the cross-plugin pass of each release review is the
   // check): change both together. (1.43 fix 1, GPROSE-07: the comment said "dev-guardian keeps the mirror" — it does not.)
+  // (1.43 fix 2, R1-XPLUG-01 / -02 / -03: detect_stack and /guardian-status left — the first decided a .NET / Go project with another
+  // predicate than scan_sast's, the second's fallback asks CISA KEV / FIRST EPSS; all the criticals / highs come from the by-severity
+  // resources or the CLI's `dashboard --project .`; scan_sast is the SAST pass's own offer.)
   {
     const DEV_SPEC_CALLS = {
-      tools: { health_status: ["project_path"], scan_secrets: ["project_path"], scan_sast: ["project_path", "local_only"], detect_stack: [], audit_executive: [], bug_hunt: [] },
-      resources: ["guardian://findings/open", "guardian://findings/by-severity/{level}"],
-      commands: ["/guardian-status", "/guardian-fix <fingerprint>"],
+      tools: { health_status: ["project_path"], scan_secrets: ["project_path"], scan_sast: ["project_path", "local_only"], audit_executive: [], bug_hunt: [] },
+      resources: ["guardian://findings/open", "guardian://findings/by-severity/critical", "guardian://findings/by-severity/high"],
+      commands: ["/guardian-fix <fingerprint>"],
       forbidden: ["init_project"], // named only to forbid it ("no `init_project`": its first pass runs the Semgrep registry)
-      never: ["risk_score", "verify_live: true", "auto_fix: true"],
-      cli: "status --project .",
+      never: ["risk_score", "verify_live: true", "auto_fix: true", "detect_stack", "/guardian-status", "local_only: false"],
+      cli: ["status --project .", "dashboard --project ."],
     };
     const gd = fs.readFileSync(path.join(root, "commands", "spec-garden.md"), "utf8").replace(/\s+/g, " ");
     const named = [...gd.matchAll(/`([a-z]+(?:_[a-z]+)+)(?: \{([^}`]*)\})?`/g)].map((m) => [m[1], m[2] || ""]).filter(([n]) => !/^spec_/.test(n));
@@ -530,12 +533,12 @@ exports.run = async ({ ok, all, eq, rpc, S, root, tmp, SERVER, abort, list, cliI
     const argsBad = named.filter(([n, a]) => tools.includes(n) && a && !a.split(",").every((x) => DEV_SPEC_CALLS.tools[n].includes(x.split(":")[0].trim()))).map(([n, a]) => n + " {" + a + "}");
     const resNamed = [...gd.matchAll(/guardian:\/\/[\w/{}.-]*[\w}]/g)].map((m) => m[0]), cmdNamed = [...gd.matchAll(/\/guardian-[a-z-]+(?: <fingerprint>)?/g)].map((m) => m[0]);
     const forbidAt = DEV_SPEC_CALLS.forbidden.flatMap((n) => [...gd.matchAll(new RegExp("`" + n + "`", "g"))].map((m) => gd.slice(Math.max(0, m.index - 6), m.index)));
-    all("1.43 contract with dev-guardian (dev-spec's side): /spec-garden cites only dev-guardian 3.18's tool names with their arguments (health_status, scan_secrets, scan_sast {local_only}, detect_stack, audit_executive, bug_hunt), its resources (guardian://findings/open, …/by-severity/{level}), its commands (/guardian-status, /guardian-fix <fingerprint>) and its CLI's `status --project .` — init_project only to forbid it, never risk_score (got " +
+    all("1.43 contract with dev-guardian (dev-spec's side): /spec-garden cites only dev-guardian 3.18's tool names with their arguments (health_status, scan_secrets, scan_sast {local_only}, audit_executive, bug_hunt), its resources (guardian://findings/open, …/by-severity/critical, …/by-severity/high), its command /guardian-fix <fingerprint> and its CLI's `status --project .` / `dashboard --project .` — init_project only to forbid it, never risk_score, detect_stack or /guardian-status (got " +
       js({ named, unknown, argsBad, resNamed, cmdNamed, forbidAt }) + ")", {
       every: () => tools.every((t) => named.some(([n]) => n === t)) && DEV_SPEC_CALLS.resources.every((r) => resNamed.includes(r)) && DEV_SPEC_CALLS.commands.every((c) => cmdNamed.includes(c)),
       nothingElse: () => !unknown.length && !argsBad.length && resNamed.every((r) => DEV_SPEC_CALLS.resources.includes(r)) && cmdNamed.every((c) => DEV_SPEC_CALLS.commands.includes(c)),
       forbidden: () => forbidAt.length >= 1 && forbidAt.every((s) => /\b(?:no|never) $/i.test(s)),
-      cli: () => gd.includes("`" + DEV_SPEC_CALLS.cli + "`"),
+      cli: () => DEV_SPEC_CALLS.cli.every((c) => gd.includes("`" + c + "`")),
       never: () => DEV_SPEC_CALLS.never.every((x) => !gd.includes(x)),
     });
   }

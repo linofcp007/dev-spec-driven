@@ -436,43 +436,77 @@ exports.run = async ({
     const gd = docsWs(docsRead("commands", "spec-garden.md"));
     const sentences = gd.split(/(?<=[.:;])\s+/);
     const wf = docsWs(docsRef("workflows.md"));
-    all("1.43 /spec-garden: spec_doctor {all: true}; dev-guardian local by default — health_status, then (unless --quick) scan_secrets and scan_sast {local_only: true}, never on a .NET / Go project; audit_executive / bug_hunt only in the ONE offered item, risk_score never; never auto_fix; a batch yes never covers an approval, a removal, a pruning or an accept; pruning on the features the user picks; workflows.md → The garden holds the rules", {
+    all("1.43 /spec-garden: spec_doctor {all: true}; dev-guardian local by default — health_status, its open findings, then (unless --quick) scan_secrets (fix 2, R1-XPLUG-01: scan_sast is an offered item of its own); audit_executive / bug_hunt only in the ONE full-checkup offer, risk_score never; never auto_fix; a batch yes never covers an approval, a removal, a pruning or an accept; pruning on the features the user picks; workflows.md → The garden holds the rules", {
       report: () => /`spec_doctor \{all: true\}` \(CLI `node "\$\{CLAUDE_PLUGIN_ROOT\}\/cli\/dev-spec\.js" doctor --all`\)/.test(gd) && /\*\*Then\*\* `spec_doctor \{all: true\}` again/.test(gd),
-      local: () => /`health_status \{project_path\}`/.test(gd) && /unless `--quick`, `scan_secrets \{project_path\}` \(never `verify_live`\) and `scan_sast \{project_path, local_only: true\}`/.test(gd) &&
-        /not on a \.NET or Go project/.test(gd),
-      networkOffered: () => sentences.filter((s) => /audit_executive|bug_hunt/.test(s)).length === 1 && /Offer one more advice item, run only on the user's yes: dev-guardian's full checkup — `audit_executive` \+ `bug_hunt`/.test(gd),
+      local: () => /`health_status \{project_path\}`/.test(gd) && /unless `--quick`, `scan_secrets \{project_path\}` \(never `verify_live`\)\./.test(gd),
+      networkOffered: () => sentences.filter((s) => /audit_executive|bug_hunt/.test(s)).length === 1 && /Offer dev-guardian's full checkup, `audit_executive` \+ `bug_hunt`:/.test(gd),
       noRiskScore: () => !/risk_score/.test(gd) && /Never `auto_fix`/.test(gd) && /A scanner that did not run is a gap, never 0 findings/.test(gd),
       batch: () => /A batch yes covers edits and runs; an approval \(`spec_approve`\), a removal, a pruning and a protected test's accept each still need the user's yes for THAT one\./.test(gd),
       prune: () => /which tests could go is that pass's answer, on the features the user picks/.test(gd) && /which tests could go is the pruning pass's answer, on the features you pick/.test(wf),
       pointer: () => /references\/workflows\.md` → The garden/.test(gd) && /## The garden — \/spec-garden/.test(docsRef("workflows.md")),
     });
-    // 1.43 fix 1 (GPROSE-01): DEFAULT-DENY — outside the ONE offered sentence, every dev-guardian command (/g, /guardian-*), tool (a
-    // snake_case name that is no argument and no spec_ tool) and resource (guardian://…) the command names is a LOCAL one (dev-guardian's
-    // SECURITY.md → no network request), or is named only to forbid it ("no `x`", "never `x`"); scan_sast's arguments carry local_only
-    const offered = gd.split(/(?<=\.)\s+/).find((s) => s.startsWith("Offer one more advice item")) || "";
-    const outside = gd.split(offered).join(" ").replace(/\bmcp__[\w-]+?__([a-z_]+)/g, "$1"); // an allowed-tools entry: its tool
-    const LOCAL = { cmds: ["/guardian-status", "/guardian-fix <fingerprint>"], tools: ["health_status", "scan_secrets", "scan_sast", "detect_stack"],
-      res: ["guardian://findings/open", "guardian://findings/by-severity/{level}"], args: ["project_path", "verify_live", "auto_fix", "local_only"] };
+    // 1.43 fix 1 (GPROSE-01) → fix 2 (R2-GARDEN-03, R1-XPLUG-01 / -03): DEFAULT-DENY BY PATTERN. The OFFERED sentences: each starts
+    // "Offer " and ends at its first "." or ";" — nothing chained after one is offered. Outside them, any reference to dev-guardian fails
+    // unless it is in the local set (what dev-guardian's SECURITY.md lists as making no request on every path: health_status, scan_secrets
+    // without verify_live, the findings resources, its CLI's status / dashboard, /guardian-fix <fingerprint> up to its fix) or is named only
+    // to forbid it ("no `x`", "never `x`"): a command (`/g`, `/guardian…`, `/dev-guardian:…`), a skill name (`dev-guardian:…`), its CLI
+    // (`dev-guardian.mjs`, `.specs/guardian.cjs`, a `<subcommand> --project` span) with another subcommand, a tool (any snake_case name
+    // that is no argument and no spec_ tool — dev-guardian's networked families scan_*, audit_*, bug_hunt, security_*, deps_*, *_dast,
+    // vet_*, risk_score, prioritize_findings among them), `verify_live`, `--pr`, `--apply`, a guardian:// resource. Each offer holds only
+    // its own tools (the SAST pass: scan_sast {local_only: true}; the full checkup: audit_executive + bug_hunt). What a prose guard cannot
+    // hold: a networked call described without a dev-guardian name ("run its full scan"), a local name made networked by an argument it
+    // does not parse, what an offered sentence says inside it, and dev-guardian's own text the command hands the model to (its
+    // /guardian-fix flow) — the cross-plugin pass of each release review is that check.
+    const offers = gd.split(/(?<=[.;])\s+/).filter((s) => /^Offer /.test(s));
+    const sastOffer = offers.find((s) => /`scan_sast \{/.test(s)) || "", fullOffer = offers.find((s) => /`audit_executive`/.test(s)) || "";
+    let outside = gd;
+    for (const s of offers) outside = outside.split(s).join(" ");
+    outside = outside.replace(/\bmcp__[\w-]+?__([a-z_]+)/g, "$1"); // an allowed-tools entry: its tool
+    const LOCAL = { cmds: ["/guardian-fix <fingerprint>"], tools: ["health_status", "scan_secrets"], cli: ["status", "dashboard"],
+      res: ["guardian://findings/open", "guardian://findings/by-severity/critical", "guardian://findings/by-severity/high"], args: ["project_path", "local_only"] };
     const forbidden = (i) => /\b(?:no|never) `?$/i.test(outside.slice(Math.max(0, i - 8), i));
-    const cmds = [...outside.matchAll(/(?<![\w/.-])\/g(?:uardian-[a-z-]+)?(?![\w-])(?: <fingerprint>)?/g)].filter((m) => !LOCAL.cmds.includes(m[0])).map((m) => m[0]);
-    const tools = [...outside.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].filter((m) => !/^spec_/.test(m[0]) && !LOCAL.args.includes(m[0]) && !LOCAL.tools.includes(m[0]) && !forbidden(m.index)).map((m) => m[0]);
-    const res = [...outside.matchAll(/guardian:\/\/[\w/{}.-]*[\w}]/g)].filter((m) => !LOCAL.res.includes(m[0])).map((m) => m[0]);
-    const sastArgs = [...outside.matchAll(/`scan_sast \{([^}`]*)\}`/g)].map((m) => m[1]);
-    all("1.43 fix 1 (GPROSE-01 / -02 / -04 / -05 / -06 / -09): /spec-garden — outside the ONE offered sentence it names only LOCAL dev-guardian commands, tools and resources (or forbids one); health_status said for what it returns; the open findings read with --quick too, and a report that read none says so; Semgrep skipped under local_only is a gap (the registry run is the offered item, never a retry); the offered item says it runs the project's code; a batch yes never starts the full checkup, its gate, the pruning pass or the code-language rewrite; read-only for the specs and the code (got " +
-      JSON.stringify({ offered: offered.slice(0, 60), cmds, tools, res, sastArgs }) + ")", {
-      offered: () => /audit_executive/.test(offered) && /bug_hunt/.test(offered) && !/audit_executive|bug_hunt/.test(outside),
-      defaultDeny: () => !cmds.length && !tools.length && !res.length,
-      sastLocal: () => sastArgs.length >= 1 && sastArgs.every((a) => /\blocal_only: true\b/.test(a)),
+    const named = (re, keep) => [...outside.matchAll(re)].filter((m) => !keep(m) && !forbidden(m.index)).map((m) => m[0]);
+    const deny = {
+      cmds: named(/(?<![\w/.-])\/(?:dev-guardian:[\w-]+|g(?:uardian[\w-]*)?)(?![\w-])(?: <fingerprint>)?/g, (m) => LOCAL.cmds.includes(m[0])),
+      skills: named(/\bdev-guardian:[\w-]+/g, () => false),
+      cli: named(/(?:dev-guardian\.mjs|guardian\.cjs)"?\s+([a-z][\w-]*)|`([a-z][\w-]*) --project\b/g, (m) => LOCAL.cli.includes(m[1] || m[2])),
+      tools: named(/\b[a-z]+(?:_[a-z]+)+\b/g, (m) => /^spec_/.test(m[0]) || LOCAL.args.includes(m[0]) || LOCAL.tools.includes(m[0])),
+      flags: named(/(?<![\w-])--(?:pr|apply)\b/g, () => false),
+      res: named(/guardian:\/\/[\w/{}.-]*[\w}]/g, (m) => LOCAL.res.includes(m[0])),
+    };
+    const toolsIn = (s) => [...new Set([...s.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0]).filter((t) => !LOCAL.args.includes(t)))];
+    const secretsArgs = [...outside.matchAll(/`scan_secrets \{([^}`]*)\}`/g)].map((m) => m[1]);
+    const sastArgs = [...gd.matchAll(/`scan_sast \{([^}`]*)\}`/g)].map((m) => m[1]);
+    all("1.43 fix 1 / fix 2 (GPROSE-01 / -02 / -04 / -05 / -06 / -09, R2-GARDEN-03, R1-XPLUG-01 / -03): /spec-garden — outside its TWO offered sentences it names only LOCAL dev-guardian references, denied by pattern (commands, skill names, CLI subcommands, tools, --pr / --apply / verify_live, resources); each offer holds only its own tools; health_status said for what it returns; the open findings read with --quick too, and a report that read none says so; Semgrep skipped under local_only is a gap (the registry run is the full checkup, never a retry); the full checkup says it runs the project's code; read-only for the specs and the code (got " +
+      JSON.stringify({ offers: offers.map((s) => s.slice(0, 40)), deny, sast: toolsIn(sastOffer), full: toolsIn(fullOffer), secretsArgs, sastArgs }) + ")", {
+      offers: () => offers.length === 2 && toolsIn(sastOffer).join() === "scan_sast" && toolsIn(fullOffer).sort().join() === "audit_executive,bug_hunt",
+      defaultDeny: () => Object.values(deny).every((l) => !l.length),
+      sastLocal: () => sastArgs.length === 1 && /^project_path, local_only: true$/.test(sastArgs[0]) && sastOffer.includes("`scan_sast {" + sastArgs[0] + "}`"),
+      secretsLocal: () => secretsArgs.length >= 1 && secretsArgs.every((a) => a.split(",").every((x) => x.trim() === "project_path")),
       healthStatus: () => /`health_status \{project_path\}` \(its last scan, hooks, selftest warnings\)/.test(gd),
-      findings: () => /its open findings \(the `guardian:\/\/findings\/open` resource: severity first, with `total`;/.test(gd) &&
+      findings: () => /its open findings \(the `guardian:\/\/findings\/open` resource: severity first, with `total`\)/.test(gd) &&
         gd.indexOf("guardian://findings/open") < gd.indexOf("unless `--quick`") && /none read \([^)]*\): say "dev-guardian: no findings read — <why>", never a clean line\./.test(gd),
-      rest: () => /the count of the rest, `\/guardian-status` for all\)/.test(gd) && /dev-guardian's findings: `\/guardian-fix <fingerprint>`, on a yes — its `--verify` re-runs the scanner that found it, which may reach the network as the full checkup does: say so, its own yes\./.test(gd),
-      gap: () => /Semgrep skipped under `local_only` \(no project rules\) is a gap to report — the registry run is the offered checkup, never a retry \(no `init_project`, never `local_only` dropped\)/.test(gd) &&
-        /Semgrep not installed and Docker there: `scan_sast` pulls its image from the Docker registry — say so\./.test(gd),
+      gap: () => /Semgrep skipped under `local_only` \(no project rules\) is a gap to report — the registry run is the full checkup, never a retry \(no `init_project`, never `local_only` dropped\)/.test(gd),
       status: () => /Without its MCP tools: print the result's `guardian\.status` line \(its CLI's `status --project \.`\)\./.test(gd),
-      runsCode: () => /it runs the project's own code \(pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\)/.test(offered),
-      batchNever: () => /A batch yes never starts dev-guardian's full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(gd),
+      runsCode: () => /it runs the project's own code \(pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\)/.test(fullOffer),
       readOnly: () => /\*\*Report — read-only for the specs and the code\*\* \(dev-guardian records its own scans under `\.guardian\/`\)\./.test(gd),
+    });
+    // 1.43 fix 2: what the offers disclose and what the report names — R1-XPLUG-01 (scan_sast's own offer: the .NET build and its NuGet
+    // feeds, Go's `go list`, Semgrep's rules and image; each offer on the user's own yes, never a batch's), -02 / -03 (every critical / high
+    // with its fingerprint: the by-severity resources or the dashboard line — /guardian-status is gone: its fallback asks CISA / FIRST),
+    // -05 (/guardian-fix's --verify runs the project's code), -07 + R2-GARDEN-06 (the findings' source and age; another folder read, or
+    // none while a scan exists here → "no findings read"), R2-GARDEN-07 (one prune line per feature, a finished one reopened)
+    all("1.43 fix 2 (R1-XPLUG-01 / -02 / -03 / -05 / -07, R2-GARDEN-06 / -07): /spec-garden — the local SAST pass is its own offer with what it runs; both offers on the user's own yes, never a batch's; all the criticals / highs from a read that lists them with their fingerprints, never /guardian-status; the findings' source and age said, another folder's or none read said as such; --verify runs the project's code; the prune item one line per feature, a finished one reopened", {
+      sastDiscloses: () => /: on a project with a \.NET solution \/ project file it restores and builds the project \(its MSBuild code, its NuGet feeds\), on Go it loads the modules \(`go list`, downloads\);$/.test(sastOffer) &&
+        /a local SAST pass, `scan_sast \{project_path, local_only: true\}`: [^;]*; Semgrep needs project rules or it is skipped; a missing Semgrep may pull a Docker image\./.test(gd),
+      ownYes: () => /Two more advice items, each run only on the user's own yes, never a batch's\. Offer a local SAST pass/.test(gd) &&
+        /A batch yes never starts dev-guardian's SAST pass or its full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(gd),
+      forAll: () => /the count of the rest — all of them, each with its fingerprint: `guardian:\/\/findings\/by-severity\/critical` and `guardian:\/\/findings\/by-severity\/high`, or the result's `guardian\.dashboard` line, its CLI's `dashboard --project \.`\)/.test(gd) &&
+        !/guardian-status|detect_stack/.test(gd),
+      source: () => /Those findings are dev-guardian's history, never a fresh check: name their source — "dev-guardian's last scans: <the resource's `sources`>, <the age of health_status's last scan>"\./.test(gd),
+      otherFolder: () => /The resource reads dev-guardian's server folder: when its `project_path` is not this project, or health_status shows a scan here and the resource read none \(no `sources`\), say "dev-guardian: no findings read — <why>"\./.test(gd),
+      verifyRunsCode: () => /dev-guardian's findings: `\/guardian-fix <fingerprint>`, on a yes — its `--verify` re-runs the scanner that found it, which may reach the network and run the project's code \(its ESLint, a \.NET build, pip-audit's virtualenv\) as the full checkup does: say so, its own yes\./.test(gd),
+      prune: () => /names the features the pruning pass can run on, one line each — which tests could go is that pass's answer, on the features the user picks \(`\/spec-review <feature> prune`: its candidates, probes and verdicts; a finished feature is reopened by it\)/.test(gd),
     });
     // workflows.md → The garden words the rules as the code holds them (GPROSE-03: the cap cuts next steps from the bottom, never "only
     // the features not started"; R1-MERGE-01 / -03: the two items one tech.md line can give, an active feature) and /spec-setup's
@@ -480,8 +514,12 @@ exports.run = async ({
     const setup = docsWs(docsRead("commands", "spec-setup.md"));
     all("1.43 fix 1 (GPROSE-03 / -04 / -09, R1-MERGE-01 / -03, R1-LANG-04): workflows.md → The garden — the cap's cut said as the code does it (the next steps from the bottom, not-started first), the batch yes that never starts the full checkup / its gate / the pruning pass / the code-language rewrite, the offered checkup running the project's code, the steering + code-language pair one tech.md slot gives, the code-language item on an active feature; /spec-setup names the slot", {
       cap: () => /then the next steps from the bottom of the list \(the features not started first\)/.test(wf) && !/next steps of the features not started/.test(wf),
-      batch: () => /A batch yes never starts dev-guardian's full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(wf),
-      runsCode: () => /and it runs the project's own code: pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\) is ONE offered item/.test(wf),
+      batch: () => /A batch yes never starts dev-guardian's SAST pass or its full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(wf),
+      // 1.43 fix 2 (R1-XPLUG-01 / -02 / -03): the SAST pass is an offered item of its own, both on the user's own yes; no .NET / Go
+      // predicate, no /guardian-status; all the criticals / highs from a read that lists them
+      runsCode: () => /and it runs the project's own code: pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\)\./.test(wf) &&
+        /Two offered items, each run only on the user's own yes, never a batch's: a local SAST pass \(`scan_sast \{local_only: true\}` — on a \.NET solution \/ project file it restores and builds the project: its MSBuild code, its NuGet feeds; on Go it loads the modules, `go list` downloads;/.test(wf) &&
+        /`guardian:\/\/findings\/by-severity\/critical` and `…\/high`, or the result's `guardian\.dashboard` line/.test(wf) && !/guardian-status|not on a \.NET or Go project|detect_stack/.test(wf),
       pair: () => /A tech\.md whose only template line left is the code-language slot shows two items — the steering check \(hygiene\) and the code-language advice: `\/spec-adopt code-language` clears both\./.test(wf),
       active: () => /no code language recorded in tech\.md while an active feature exists \(an archived-only project gets none;/.test(wf),
       setup: () => /tech\.md's `_Code language:_` slot too \(the language of the code's comments and identifiers; `\/spec-adopt code-language` asks it\)/.test(setup),
