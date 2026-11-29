@@ -182,6 +182,9 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     rm.meta.specVersion = "1.40.0";
     fs.writeFileSync(rmF, js(rm));
     const g13 = garden(p13);
+    const pFf = copy(); // checkout (size s): its tasks filled too — the design approval's step names the fast-forward through tasks
+    fill(pFf, "checkout", ["tasks.md"], ["src/checkout/pay.js"]);
+    const gff = garden(pFf), ff = gff.items.find((it) => it.code === "next" && it.feature === "checkout") || {};
     const up = g13.items.filter((it) => it.code === "upgrade"), n13 = g13.items.find((it) => it.code === "next") || {};
     all("1.43 garden: a project with no feature reports its own items — the steering check, first and in doFirst (the project checks run with no feature at all); one feature to approve → its approve item and command; a 1.40-stamped project with bare AC-n IDs → its next step blocked (the requirements gate refuses) and exactly ONE upgrade item naming the feature and the stamp (got " +
       js([g0.items.map(sig), g2.items.map(sig), g13.items.map(sig), up]) + ")", {
@@ -190,6 +193,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       blocked: () => n13.tier === "blocked" && n13.step === "fix" && n13.phase === "requirements" && n13.command === "/spec-doctor legacy" && n13.failing.length > 0,
       upgrade: () => up.length === 1 && js(up[0]) === js({ tier: "hygiene", code: "upgrade", features: ["legacy"], stamp: { from: "1.40.0", to: S.engineVersion() }, command: "/spec-upgrade" }),
       noneWhenCurrent: () => !g2.items.some((it) => it.code === "upgrade") && !g0.items.some((it) => it.code === "upgrade"),
+      fastForward: () => ff.step === "approve" && ff.phase === "design" && ff.command === "/approve checkout --through tasks",
     });
   }
 
@@ -242,6 +246,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       state: () => gs.items[0].code === "state" && gs.items[0].feature === "checkout" && gs.items[0].tier === "trust" && /\.state\.json/.test(gs.items[0].detail) &&
         !gs.items.some((it) => it.code === "next" && it.feature === "checkout") && gs.items.some((it) => sig(it) === "next next cart implement"),
       cycle: () => js(gc.items.filter((it) => it.code === "roadmap-cycle")) === js([{ tier: "blocked", code: "roadmap-cycle", cycle: ["cart", "checkout", "cart"], command: "/roadmap" }]),
+      notStarted: () => js(gc.items.filter((it) => it.code === "dependency-open").map((it) => it.feature)) === js(["cart"]), // checkout waits on cart too, but nothing of it started
     });
   }
 
@@ -257,10 +262,15 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     const pArch = copy();
     S.archiveFeature(pArch, "search");
     const gar = garden(pArch);
+    const pSigned = copy(); // search signed off: finished, nothing left — no next item
+    S.approvePhase(pSigned, "search", "execution", "t");
+    const gsg = garden(pSigned);
     all("1.43 garden: a finished feature whose project checks need a run again → verify with its suite, ordinary work (next) and its finish --run line; its finish baseline stale → finish again, trust; an archived feature is counted, never audited — its lesson still repeats (spec_metrics' walk reads archived folders) (got " +
       js([su, st, gar.archived, gar.items.filter((it) => it.code === "lesson-repeated")]) + ")", {
       suite: () => js(su) === js({ tier: "next", code: "next", feature: "search", step: "verify", suite: ["test"], command: DS + " finish search --run" }),
-      stale: () => js(st) === js({ tier: "trust", code: "next", feature: "search", step: "finish", again: true, command: "/spec-finish search" }),
+      stale: () => js(st) === js({ tier: "trust", code: "next", feature: "search", step: "finish", again: true, command: "/spec-finish search" }) &&
+        !gst.items.some((it) => it.code === "stale"),
+      signedOff: () => !gsg.items.some((it) => it.code === "next" && it.feature === "search") && S.nextAction(pSigned, "search").step === "finished",
       archived: () => gar.archived === 1 && gar.features === 4 && !gar.items.some((it) => it.feature === "search" || (it.features || []).includes("search")),
       lesson: () => js(gar.items.filter((it) => it.code === "lesson-repeated").map((it) => it.features)) === js([["cart", "_archive/search"]]),
     });
@@ -386,6 +396,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       heading: () => js(tv(gHead)) === js([{ tier: "advice", code: "test-value", features: ["pagamentos"], file: ".specs/steering/testing-standards.md" }]),
       preTestValue: () => js(tv(gOld).map((it) => it.features)) === js([["cart", "search"]]) && !gOld.items.some((it) => it.code === "steering-file"),
       neverBoth: () => !tv(garden(p1)).length,
+      doFirst: () => [gp, gHead].every((g) => g.items.filter((it) => it.tier !== "advice").length < 5 && js(g.doFirst) === js(g.items.map((it, i) => [it, i]).filter(([it]) => it.tier !== "advice").map(([, i]) => i))),
     });
   }
 
