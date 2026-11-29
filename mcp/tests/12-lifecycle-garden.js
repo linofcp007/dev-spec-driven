@@ -155,7 +155,11 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       doFirst: () => lines[2] === G().doFirst && lines[3] === "  #1 invoices — " + I.msg("en").upgrade.item.drift(1, "invoices"),
       tiers: () => ["trust", "blocked", "next", "hygiene", "advice"].every((t) => lines.includes(G().tier[t])),
       item: () => lines.includes("  #3 cart — task 3 → /executeTask cart") && lines.includes("  #6 notify — fill requirements.md → /spec notify requirements"),
-      prune: () => lines.includes("  #13 " + G().what.prune("search") + " → /spec-review search prune") && /per feature/.test(G().what.prune("x")), // 1.43 fix 1
+      // 1.43 fix 1 (R1-GARDEN-05, GPROSE-08): the first feature's runnable line; the text says the pass runs per feature and that a
+      // finished one reopens, in each language
+      prune: () => lines.includes("  #13 " + G().what.prune("search") + " → /spec-review search prune") &&
+        /runs per feature[^)]*a finished one reopens/.test(G().what.prune("x")) && /uma feature de cada vez[^)]*é reaberta/.test(G("pt").what.prune("x")) &&
+        /función a función[^)]*se reabre/.test(G("es").what.prune("x")),
       whyOnce: () => lines.filter((l) => l === "      " + G().whyLine(G().why.doctor)).length === 1,
       closing: () => lines[lines.length - 1] === G().report && !lines.includes(G().guardian),
     });
@@ -488,6 +492,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       flags: () => js(g1.guardian) === js({ installed: false, gate: false }) &&
         js(g2.guardian) === js({ installed: true, gate: false, status: 'node "' + path.join(cliDir, "dev-guardian.mjs").replace(/\\/g, "/") + '" status --project .' }), // 1.43 fix 1: its runnable status line
       said: () => S.gardenLines(g2).includes(G().guardian) && !S.gardenLines(g1).includes(G().guardian),
+      esAlone: () => /\(doctor --all por sí solo no ejecuta ningún escáner\)/.test(G("es").guardian), // 1.43 fix 1 (GPROSE-10): "alone", never "only"
     });
   }
 
