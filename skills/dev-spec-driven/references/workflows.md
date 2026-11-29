@@ -50,23 +50,34 @@ code), the exact command.
   ahead of its dependency, a cycle, a step whose gate refuses · **next** — each feature's next step (spec_next_action's, its
   command), features in flight first · **hygiene** — each feature's doctor warnings, the project's own checks (once — the
   doctor repeats them per feature), what `/spec-upgrade` would apply or name · **advice** — never a blocker: the +tdd features
-  the pruning pass can run on, a track's steering file missing, a testing-standards.md naming no pruning pass, no code
-  language recorded in tech.md (`/spec-adopt code-language`), a lesson repeated in two features, dev-guardian's gate and the
-  fast check offered. `doFirst`: the first five outside advice.
+  the pruning pass can run on (it runs per feature; a finished one reopens), a track's steering file missing, a
+  testing-standards.md naming no pruning pass, no code language recorded in tech.md while an active feature exists (an
+  archived-only project gets none; `/spec-adopt code-language`), a lesson repeated in two features, dev-guardian's gate and
+  the fast check offered. `doFirst`: the first five outside advice. A tech.md whose only template line left is the
+  code-language slot shows two items — the steering check (hygiene) and the code-language advice: `/spec-adopt
+  code-language` clears both.
 - **The bound.** At most 120 items: past it the cut takes only what a feature's own command names again — the feature doctor
-  items first, then the next steps of the features not started — never a trust or blocked item, never a project item; `more`
-  names how many, by code, and the features (`doctor <f>` / `next-action <f>` list each). Past 120 trust / blocked / project
-  items nothing is cut.
+  items first, then the next steps from the bottom of the list (the features not started first) — never a trust or blocked
+  item, never a project item; `more` names how many, by code, and the features (`doctor <f>` / `next-action <f>` list each).
+  Past 120 trust / blocked / project items nothing is cut.
 - **Cost.** About 0.1–0.2 s per active feature on real specs (86 features: ≈ 15 s — the MCP server answers nothing else
   meanwhile; spec_upgrade's audit costs the same). 0 features: the project's own items (its steering); 1: its next step.
-- **dev-guardian, local by default** (the command runs it, the engine never does): `health_status`, and unless `--quick`
-  `scan_secrets` and `scan_sast {local_only: true}` — not on a .NET or Go project, whose restore reaches NuGet / the Go proxy.
-  Its full checkup (`audit_executive` + `bug_hunt`: the Semgrep registry, Trivy's database, the package registries) is ONE
-  offered item, run on the user's yes. Its findings join the tiers: critical / high → trust (at most 5 + the count), medium →
-  hygiene, low / info → advice. A scanner that did not run is a gap, never 0 findings.
+- **dev-guardian, local by default** (the command runs it, the engine never does; dev-guardian records its own scans under
+  `.guardian/`): `health_status` (its last scan, hooks, selftest warnings) and its open findings (`guardian://findings/open`
+  — with `--quick` too), and unless `--quick` `scan_secrets` and `scan_sast {local_only: true}` — not on a .NET or Go project,
+  whose restore reaches NuGet / the Go proxy. Without its MCP tools: the result's `guardian.status` line (its CLI's read-only
+  status). Semgrep skipped under `local_only` (no project rules) is a gap, never retried with the registry. Its full checkup
+  (`audit_executive` + `bug_hunt`: the Semgrep registry, Trivy's database, the package registries — and it runs the project's
+  own code: pip-audit's virtualenv, a .NET restore / build, its ESLint) is ONE offered item, run on the user's yes. Its
+  findings join the tiers: critical / high → trust (at most 5 + the count, `/guardian-status` for all), medium → hygiene, low
+  / info → advice; none read → "dev-guardian: no findings read — <why>", never a clean line. A scanner that did not run is a
+  gap, never 0 findings.
 - **Then the user picks** — numbers, a tier, the do-first or a batch; each item through its own command and gate. A batch yes
-  covers edits and runs, never an approval, a removal, a pruning or a protected test's accept: each needs its own yes. Show an
-  edit to steering or an artifact before writing it.
+  covers edits and runs, never an approval, a removal, a pruning or a protected test's accept: each needs its own yes. A batch
+  yes never starts dev-guardian's full (networked) checkup, its gate (`init --guardian`), the pruning pass (the user names the
+  features) or `/spec-adopt code-language`'s review / rewrite of the existing code (identifier renames: an explicit yes of
+  their own). Show an edit to steering or an artifact before writing it. A dev-guardian finding: `/guardian-fix
+  <fingerprint>` on a yes (its `--verify` re-scan may reach the network: say so).
 - **Pruning on the features the user picks.** The report names the features ready for the pass; which tests could go is the
   pruning pass's answer, on the features you pick — `/spec-review <feature> prune` (its candidates, the probes on broken
   code, the verdicts; `references/subagent-execution.md` → The pruning pass). The report runs no probe.

@@ -133,7 +133,14 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
   assigns has its entry, a test reads them from the sources; an unknown step reads as blocked); a trust fact the step does not
   name gets its own item (`unverified`, `changed`, `drift`, `stale`), the step that names it none. A broken roadmap.json folds
   every feature's fix step into ONE `roadmap` item; a finished feature with nothing left has no item. next_action's result
-  carries what the labels and commands need: `task` (implement / verify) and `signOff` (the finished step's sign-off due).
+  carries what the labels and commands need: `task` (implement / verify), `signOff` (the finished step's sign-off due), `role`
+  (the role its /approve names — approve: the first missing, or the one that signs again; finished: the sign-off's) and, on a
+  verify step, `runnable: false` (no runnable _Verify:_) / `held: true` (+port's held anchor: its plan change first, `/spec <f>
+  tasks`). Each command is next_action's own, whole — never a bare prefix (the test's command differential); four on purpose
+  (fill, a fix with a refused gate, the held plan change, a spike). `prune`'s command is the first feature's `/spec-review <f>
+  prune` (the pass runs per feature), `test-value`'s the steering check's `/spec-setup`. `guardian` = `{installed, gate,
+  status?}` — `status`: dev-guardian's runnable `status --project .` line, from the CLI the engine found. A `.specs` that is no
+  folder answers as no .specs/.
 - **Order and bound.** Tier → code → the feature's audit status (executing · complete · finished · planning · not-started) →
   slug; `tiers` counts every item; `GARDEN_ITEMS_MAX` (120) cuts only the feature doctor items, then the next-tier next items,
   from the bottom — never a trust / blocked / project item — and `more` says what (count, `byCode`, `features`); the bound is
