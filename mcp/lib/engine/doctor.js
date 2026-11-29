@@ -663,10 +663,11 @@ function verifyStep(x, f) {
   const detail = (vs.unverifiedDetail || []).find((d) => d.number === n);
   // A number two tasks share: `done N` resolves to the first open "N." (or answers alreadyDone), so no re-run can
   // ever verify the other one — it looped "re-run task N" forever. The way out is renumbering (doctor: duplicate-tasks).
-  // Keyed on the tasks — the number repeats among the active ones —, never on the reason code alone (1.43 fix 2, R2-GARDEN-04:
-  // a repeated number whose first copy has a failing run of its own named `done --run`, which reaches whichever copy is open or
-  // first). The garden keys its items on the same input (engine/garden.js).
-  if (duplicateTaskNumbers(blocks).includes(n)) { x.recommendation = nx.verifyDuplicate(slug, unverifiedLabel(vs, lng), n); return; }
+  // Keyed on the tasks, never on the reason code alone (1.43 fix 2, R2-GARDEN-04: a repeated number whose first copy has a failing
+  // run of its own named `done --run`, which reaches whichever copy is open or first) — the WHOLE tasks.md, a turned-off track's
+  // tasks included, as `done` (resolveTask) and doctor's duplicate-tasks read it (1.43 fix 3, R3-GARDEN-05). The garden keys its
+  // items on the same input (engine/garden.js). +port's held anchor answers before this step (tasksStep): a stated limit.
+  if (duplicateTaskNumbers(x.ctx.blocksAll).includes(n)) { x.recommendation = nx.verifyDuplicate(slug, unverifiedLabel(vs, lng), n); return; }
   x.runnable = runnable;
   x.recommendation = nx.verify(slug, unverifiedLabel(vs, lng), n, runnable);
   if (detail && detail.reason === "unobserved") x.recommendation += " " + i18n.msg(lng).observed.naHint; // 1.14 F1 (meta.evidence "observed")

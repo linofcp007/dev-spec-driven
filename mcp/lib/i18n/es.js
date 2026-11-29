@@ -2447,6 +2447,7 @@ const msg = {
         upgrade: (features, from, to, launcher) => [features ? `specs antiguas que las reglas actuales señalan: ${features}` : "",
           to ? `.specs/ sellado ${from ? `en la ${from}` : "antes de la 1.13"} — este dev-spec: ${to}` : "", launcher ? ".specs/guardian.cjs no es el lanzador de esta versión" : ""].filter(Boolean).join("; "),
         prune: (list) => `función(es) +tdd listas para la pasada de poda: ${list} — se ejecuta función a función, en las que elijas (una función terminada se reabre; sus sondas ejecutan las pruebas sobre código roto a propósito: es lenta)`,
+        pruneMore: (n, list) => `${n} más: ${list}`,
         steeringFile: (track, file, list) => `función(es) +${track} (${list}) y no hay steering/${file}`,
         testValue: "steering/testing-standards.md no nombra ninguna pasada de poda (/spec-review <función> prune) — su sección Valor de las Pruebas falta o se reescribió sin ella",
         codeLanguage: "ningún idioma del código registrado en .specs/steering/tech.md (`_Code language:_`)",

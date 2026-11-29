@@ -316,10 +316,13 @@ Phase 6, opt-in.
   kept in `others`. `ownRecord`'s title-edit fallback never takes a record stamped with ANOTHER block's text (`taskPeerStamps()`, a
   WeakMap `taskBlocks()` fills): a renumbered task reads `stale-evidence` and starts its own record, and doctor warns
   **`evidence-moved`** (`movedEvidence()`, `CHECK_PHASE` 6). Evidence never moves; a pure title edit keeps its record.
-  next_action's verify step names the renumbering (`verifyDuplicate`, `/spec <f> tasks`) whenever its task's number repeats among
-  the active tasks (`duplicateTaskNumbers` — the input, 1.43 fix 2; it keyed on the `duplicate-number` reason, so a repeated number
-  whose first copy has its own failing run named `done --run`, which reaches whichever copy is open, else the first); the garden
-  keys its items on the same.
+  next_action's verify step names the renumbering (`verifyDuplicate`, `/spec <f> tasks`) whenever its task's number repeats in
+  the WHOLE tasks.md (`duplicateTaskNumbers` over `ctx.blocksAll`, a turned-off track's tasks included — the set `done` resolves
+  over and doctor's duplicate-tasks reads; the input, 1.43 fix 2 / fix 3; it keyed on the `duplicate-number` reason, so a repeated
+  number whose first copy has its own failing run named `done --run`, which reaches whichever copy is open, else the first); the
+  garden keys its items on the same. Not on +port's held anchor: tasksStep answers it (`naHeld`, `done <f> <n> --run`) before the
+  verify step — a stated limit (backlog). `done` itself still resolves a shared number to the first open copy, a turned-off
+  track's included (`resolveTask`, older: backlog).
 - **A run made by hand for a task with no runnable `_Verify:_`** (1.43 fix 2): next_action's verify step and the garden print
   `i18n.recordRunLine(f, n)` — `done <f> <n> --cmd "<the command you ran>" --exit <its exit code>` and, over MCP,
   `evidence: {command, exitCode}` — never a pre-filled `--exit 0` / `exitCode: 0`: as printed the line refuses (`--exit` must
