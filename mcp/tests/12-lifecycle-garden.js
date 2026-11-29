@@ -388,6 +388,9 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     const pOld = copy(); // a pre-1.41 testing-standards.md: no Test Value section at all (all four real +tdd projects measured)
     fs.writeFileSync(path.join(pOld, ".specs", "steering", "testing-standards.md"), "# Testing Standards\n\n## Runner & Tooling\n- Unit: node --test\n\n## TDD Discipline\n- No implementation before a failing test.\n");
     const gOld = garden(pOld);
+    const pDir = copy(); // a FOLDER named testing-standards.md: no steering file — the steering-file item, never test-value
+    fs.mkdirSync(path.join(pDir, ".specs", "steering", "testing-standards.md"));
+    const gDir = garden(pDir);
     const tv = (g) => g.items.filter((it) => it.code === "test-value");
     all("1.43 garden: a track's steering file missing → one advice item per track and file, a track pack's own included (its accessor); testing-standards.md naming no pruning pass (/spec-review … prune) → test-value — ONE predicate, never the heading: a PT file keeping \"## Valor dos Testes\" without the line has it, every template copy has not, a missing file is steering-file only (got " +
       js([gp.items.filter((it) => it.code === "steering-file"), tv(gTpl), tv(gHead), tv(gOld)]) + ")", {
@@ -396,6 +399,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       heading: () => js(tv(gHead)) === js([{ tier: "advice", code: "test-value", features: ["pagamentos"], file: ".specs/steering/testing-standards.md" }]),
       preTestValue: () => js(tv(gOld).map((it) => it.features)) === js([["cart", "search"]]) && !gOld.items.some((it) => it.code === "steering-file"),
       neverBoth: () => !tv(garden(p1)).length,
+      unreadable: () => !tv(gDir).length && js(gDir.items.filter((it) => it.code === "steering-file").map((it) => [it.track, it.file, it.features])) === js([["tdd", "testing-standards.md", ["cart", "search"]]]),
       doFirst: () => [gp, gHead].every((g) => g.items.filter((it) => it.tier !== "advice").length < 5 && js(g.doFirst) === js(g.items.map((it, i) => [it, i]).filter(([it]) => it.tier !== "advice").map(([, i]) => i))),
     });
   }

@@ -15,10 +15,10 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
-  projectChecks, fastCheckOffer, trackSteeringFiles, existsRaw, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel;
+  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel;
 function __link(E) { ({ withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
-  projectChecks, fastCheckOffer, trackSteeringFiles, existsRaw, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel } = E); }
+  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel } = E); }
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // The tiers, in order: what makes every later answer untrustworthy, what stops the flow, the ordinary next work, hygiene, advice.
@@ -180,27 +180,26 @@ function gardenRun(projectDir, opts) {
   const ready = audits.filter(({ audit: a, tracks }) => !a.error && tracks.includes("tdd") && ((a.tasks.total > 0 && a.tasks.done === a.tasks.total) || a.status === "finished"))
     .map(({ s }) => s.slug);
   if (ready.length) add({ tier: "advice", code: "prune", features: ready, command: "/spec-review <feature> prune" });
-  // A track's steering file missing (its accessor: a track pack's too) — one item per track and file, the features named.
+  // A track's steering file missing (its accessor: a track pack's too) — one item per track and file, the features named. Present means
+  // present AND readable: a folder of that name, a link (the read gate) or a file that can't be read is no steering file.
   const steeringDir = path.join(root, "steering");
   const missing = new Map();
   for (const { s, tracks } of audits) {
     for (const t of tracks) for (const file of trackSteeringFiles(t)) {
-      if (existsRaw(path.join(steeringDir, file))) continue;
+      if (readIfExists(path.join(steeringDir, file)) != null) continue;
       const key = t + "\n" + file;
       (missing.get(key) || missing.set(key, { track: t, file, features: [] }).get(key)).features.push(s.slug);
     }
   }
   for (const m of missing.values()) add({ tier: "advice", code: "steering-file", track: m.track, file: m.file, features: m.features, command: `${i18n.DEV_SPEC} steering ${m.file}` });
-  // testing-standards.md present (else the steering-file item: its scaffold carries the rule) with no line naming the pruning pass —
+  // testing-standards.md present and readable (else the steering-file item: its scaffold carries the rule — never both) with no line
+  // naming the pruning pass —
   // ONE predicate: every language's template writes `/spec-review <feature> prune` in its Test Value section (a section rewritten
   // without the command reads as missing: one advice line, never a blocker).
   const tdd = audits.filter(({ tracks }) => tracks.includes("tdd")).map(({ s }) => s.slug);
-  const ts = path.join(steeringDir, TESTING_STANDARDS);
-  if (tdd.length && existsRaw(ts)) {
-    const text = readIfExists(ts);
-    if (text != null && !text.split(/\r?\n/).some((l) => l.includes("/spec-review") && /\bprune\b/.test(l))) {
-      add({ tier: "advice", code: "test-value", features: tdd, file: ".specs/steering/" + TESTING_STANDARDS });
-    }
+  const text = tdd.length ? readIfExists(path.join(steeringDir, TESTING_STANDARDS)) : null;
+  if (text != null && !text.split(/\r?\n/).some((l) => l.includes("/spec-review") && /\bprune\b/.test(l))) {
+    add({ tier: "advice", code: "test-value", features: tdd, file: ".specs/steering/" + TESTING_STANDARDS });
   }
   // A lesson repeated — one (cause, target) in two features or more, active and archived (spec_metrics' one walk, its lessons block).
   const lb = lessonsBlock(projectDir);
