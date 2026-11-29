@@ -65,14 +65,15 @@ code), the exact command.
 - **dev-guardian, local by default** (the command runs it, the engine never does; dev-guardian records its own scans under
   `.guardian/`): `health_status` (its last scan, hooks, selftest warnings), its open findings (`guardian://findings/open`,
   with `--quick` too — dev-guardian's history, never a fresh check: the report names its source, "dev-guardian's last scans:
-  …" and their age, and says "no findings read" when the resource read another folder, or none while a scan exists here) and,
+  …", and the age of dev-guardian's newest scan of any kind (health_status's last scan), and says "no findings read" when
+  the resource read another folder, or none while a scan exists here) and,
   unless `--quick`, `scan_secrets` (never `verify_live`). Without its MCP tools: the result's `guardian.status` line (its
   CLI's read-only status). Two offered items, each run only on the user's own yes, never a batch's: a local SAST pass
   (`scan_sast {local_only: true}` — on a .NET solution / project file it restores and builds the project: its MSBuild code,
-  its NuGet feeds; on Go it loads the modules, `go list` downloads; Semgrep needs project rules or it is skipped; a missing
-  Semgrep may pull a Docker image) and its full checkup (`audit_executive` + `bug_hunt`: the Semgrep registry, Trivy's
-  database, the package registries — and it runs the project's own code: pip-audit's virtualenv, a .NET restore / build, its
-  ESLint). Semgrep skipped under `local_only` (no project rules) is a gap, never retried with the registry. Its findings join
+  its NuGet feeds; on Go it loads the modules through `go list`: module downloads, a newer Go toolchain the go.mod names,
+  the C compiler over cgo files; Semgrep needs project rules or it is skipped; a missing Semgrep may pull a Docker image)
+  and its full checkup (`audit_executive` + `bug_hunt`: the Semgrep registry, Trivy's database, the package registries —
+  and it runs the project's own code: pip-audit's virtualenv, a .NET restore / build, its ESLint). Semgrep skipped under `local_only` (no project rules) is a gap, never retried with the registry. Its findings join
   the tiers: critical / high → trust (at most 5 + the count; all of them, each with its fingerprint:
   `guardian://findings/by-severity/critical` and `…/high`, or the result's `guardian.dashboard` line — its CLI's `dashboard
   --project .`), medium → hygiene, low / info → advice; none read → "dev-guardian: no findings read — <why>", never a clean

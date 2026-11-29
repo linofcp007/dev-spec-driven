@@ -457,23 +457,42 @@ exports.run = async ({
     // hold: a networked call described without a dev-guardian name ("run its full scan"), a local name made networked by an argument it
     // does not parse, what an offered sentence says inside it, and dev-guardian's own text the command hands the model to (its
     // /guardian-fix flow) — the cross-plugin pass of each release review is that check.
+    // 1.43 fix 3 (R3-GARDEN-06): the spellings it denies, besides — any case (`/Guardian-Scan`, an env var `${…}` aside), a bare
+    // `guardian-<x>` skill name (a file path's too; `/guardian-fix <fingerprint>` is the local command), the hyphenated spelling of a
+    // networked family (`security-scan-full`, `scan-deps`, `bug-hunt`…) and a quoted CLI subcommand (`guardian.cjs "scan"`). It denies
+    // the spellings it lists, never "any": a name it does not list passes (a prose guard holds names, not meaning).
+    // 1.43 fix 3 (R3-GARDEN-02): ONE deny (denyIn) over every text the command's protocol is written in — the command outside its two
+    // offers, workflows.md → The garden (what the command defers to) outside its ONE "Two offered items" sentence, and the /spec-garden
+    // rows of workflows.md and tooling-reference.md.
     const offers = gd.split(/(?<=[.;])\s+/).filter((s) => /^Offer /.test(s));
     const sastOffer = offers.find((s) => /`scan_sast \{/.test(s)) || "", fullOffer = offers.find((s) => /`audit_executive`/.test(s)) || "";
-    let outside = gd;
-    for (const s of offers) outside = outside.split(s).join(" ");
-    outside = outside.replace(/\bmcp__[\w-]+?__([a-z_]+)/g, "$1"); // an allowed-tools entry: its tool
+    const outsideOf = (text, offs) => { // the text without its offered sentences; an allowed-tools entry read as its tool
+      let o = text;
+      for (const s of offs) o = o.split(s).join(" ");
+      return o.replace(/\bmcp__[\w-]+?__([a-z_]+)/g, "$1");
+    };
+    const outside = outsideOf(gd, offers);
     const LOCAL = { cmds: ["/guardian-fix <fingerprint>"], tools: ["health_status", "scan_secrets"], cli: ["status", "dashboard"],
       res: ["guardian://findings/open", "guardian://findings/by-severity/critical", "guardian://findings/by-severity/high"], args: ["project_path", "local_only"] };
-    const forbidden = (i) => /\b(?:no|never) `?$/i.test(outside.slice(Math.max(0, i - 8), i));
-    const named = (re, keep) => [...outside.matchAll(re)].filter((m) => !keep(m) && !forbidden(m.index)).map((m) => m[0]);
-    const deny = {
-      cmds: named(/(?<![\w/.-])\/(?:dev-guardian:[\w-]+|g(?:uardian[\w-]*)?)(?![\w-])(?: <fingerprint>)?/g, (m) => LOCAL.cmds.includes(m[0])),
-      skills: named(/\bdev-guardian:[\w-]+/g, () => false),
-      cli: named(/(?:dev-guardian\.mjs|guardian\.cjs)"?\s+([a-z][\w-]*)|`([a-z][\w-]*) --project\b/g, (m) => LOCAL.cli.includes(m[1] || m[2])),
-      tools: named(/\b[a-z]+(?:_[a-z]+)+\b/g, (m) => /^spec_/.test(m[0]) || LOCAL.args.includes(m[0]) || LOCAL.tools.includes(m[0])),
-      flags: named(/(?<![\w-])--(?:pr|apply)\b/g, () => false),
-      res: named(/guardian:\/\/[\w/{}.-]*[\w}]/g, (m) => LOCAL.res.includes(m[0])),
+    const denyIn = (out) => {
+      const forbidden = (i) => /\b(?:no|never) `?$/i.test(out.slice(Math.max(0, i - 8), i));
+      const named = (re, keep) => [...out.matchAll(re)].filter((m) => !keep(m) && !forbidden(m.index)).map((m) => m[0]);
+      return {
+        cmds: named(/(?<![\w/.-])\/(?:dev-guardian:[\w-]+|g(?:uardian[\w-]*)?)(?![\w-])(?: <fingerprint>)?/gi, (m) => LOCAL.cmds.includes(m[0])),
+        skills: named(/\bdev-guardian:[\w-]+|(?<![\w.-])guardian-[a-z][\w-]*/gi, (m) => out[m.index - 1] === "/" && LOCAL.cmds.some((c) => c.startsWith("/" + m[0] + " "))),
+        cli: named(/(?:dev-guardian\.mjs|guardian\.cjs)"?\s+["']?([a-z][\w-]*)|`([a-z][\w-]*) --project\b/gi, (m) => LOCAL.cli.includes(m[1] || m[2])),
+        tools: named(/(?<!\$\{)\b[a-z]+(?:_[a-z]+)+\b|\b(?:scan|audit|security|deps|vet|bug|risk|prioritize)(?:-[a-z]+)+\b/gi,
+          (m) => /^spec_/.test(m[0]) || LOCAL.args.includes(m[0]) || LOCAL.tools.includes(m[0])),
+        flags: named(/(?<![\w-])--(?:pr|apply)\b/gi, () => false),
+        res: named(/guardian:\/\/[\w/{}.-]*[\w}]/gi, (m) => LOCAL.res.includes(m[0])),
+      };
     };
+    const deny = denyIn(outside);
+    const wfRaw = docsRef("workflows.md"), wfAt = wfRaw.indexOf("## The garden — /spec-garden"), wfEnd = wfRaw.indexOf("\n## ", wfAt + 1);
+    const wfGarden = docsWs(wfRaw.slice(wfAt, wfEnd < 0 ? undefined : wfEnd));
+    const wfOffers = wfGarden.split(/(?<=\.)\s+/).filter((s) => /^Two offered items/.test(s));
+    const gardenRows = [wfRaw, docsRef("tooling-reference.md")].flatMap((t) => t.split(/\r?\n/).filter((l) => l.includes("/spec-garden") && !/^#/.test(l)));
+    const wfDeny = denyIn(outsideOf(wfGarden, wfOffers) + " " + docsWs(gardenRows.join(" ")));
     const toolsIn = (s) => [...new Set([...s.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0]).filter((t) => !LOCAL.args.includes(t)))];
     const secretsArgs = [...outside.matchAll(/`scan_secrets \{([^}`]*)\}`/g)].map((m) => m[1]);
     const sastArgs = [...gd.matchAll(/`scan_sast \{([^}`]*)\}`/g)].map((m) => m[1]);
@@ -491,19 +510,27 @@ exports.run = async ({
       runsCode: () => /it runs the project's own code \(pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\)/.test(fullOffer),
       readOnly: () => /\*\*Report — read-only for the specs and the code\*\* \(dev-guardian records its own scans under `\.guardian\/`\)\./.test(gd),
     });
+    all("1.43 fix 3 (R3-GARDEN-02): the same deny over workflows.md → The garden (the protocol the command defers to) outside its ONE offered sentence, and over the /spec-garden rows of workflows.md and tooling-reference.md; that sentence holds only the two offers' tools (got " +
+      JSON.stringify({ wfOffers: wfOffers.map((s) => s.slice(0, 40)), wfDeny, offered: toolsIn(wfOffers[0] || ""), rows: gardenRows.length }) + ")", {
+      offer: () => wfOffers.length === 1 && toolsIn(wfOffers[0]).sort().join() === "audit_executive,bug_hunt,scan_sast",
+      defaultDeny: () => Object.values(wfDeny).every((l) => !l.length),
+      read: () => gardenRows.length >= 3 && wfGarden.includes("dev-guardian, local by default") && wfGarden.includes("**Then** `spec_doctor {all: true}` again"),
+    });
     // 1.43 fix 2: what the offers disclose and what the report names — R1-XPLUG-01 (scan_sast's own offer: the .NET build and its NuGet
     // feeds, Go's `go list`, Semgrep's rules and image; each offer on the user's own yes, never a batch's), -02 / -03 (every critical / high
     // with its fingerprint: the by-severity resources or the dashboard line — /guardian-status is gone: its fallback asks CISA / FIRST),
     // -05 (/guardian-fix's --verify runs the project's code), -07 + R2-GARDEN-06 (the findings' source and age; another folder read, or
     // none while a scan exists here → "no findings read"), R2-GARDEN-07 (one prune line per feature, a finished one reopened)
     all("1.43 fix 2 (R1-XPLUG-01 / -02 / -03 / -05 / -07, R2-GARDEN-06 / -07): /spec-garden — the local SAST pass is its own offer with what it runs; both offers on the user's own yes, never a batch's; all the criticals / highs from a read that lists them with their fingerprints, never /guardian-status; the findings' source and age said, another folder's or none read said as such; --verify runs the project's code; the prune item one line per feature, a finished one reopened", {
-      sastDiscloses: () => /: on a project with a \.NET solution \/ project file it restores and builds the project \(its MSBuild code, its NuGet feeds\), on Go it loads the modules \(`go list`, downloads\);$/.test(sastOffer) &&
+      // (1.43 fix 3, R3-GARDEN-07: Go's toolchain download and the cgo compile too — dev-guardian's SECURITY.md, even with local_only)
+      sastDiscloses: () => /: on a project with a \.NET solution \/ project file it restores and builds the project \(its MSBuild code, its NuGet feeds\), on Go it loads the modules \(`go list`: module downloads, a newer Go toolchain the go\.mod names, the C compiler over cgo files\);$/.test(sastOffer) &&
         /a local SAST pass, `scan_sast \{project_path, local_only: true\}`: [^;]*; Semgrep needs project rules or it is skipped; a missing Semgrep may pull a Docker image\./.test(gd),
       ownYes: () => /Two more advice items, each run only on the user's own yes, never a batch's\. Offer a local SAST pass/.test(gd) &&
         /A batch yes never starts dev-guardian's SAST pass or its full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(gd),
       forAll: () => /the count of the rest — all of them, each with its fingerprint: `guardian:\/\/findings\/by-severity\/critical` and `guardian:\/\/findings\/by-severity\/high`, or the result's `guardian\.dashboard` line, its CLI's `dashboard --project \.`\)/.test(gd) &&
         !/guardian-status|detect_stack/.test(gd),
-      source: () => /Those findings are dev-guardian's history, never a fresh check: name their source — "dev-guardian's last scans: <the resource's `sources`>, <the age of health_status's last scan>"\./.test(gd),
+      // (1.43 fix 3, R3-GARDEN-03: health_status's last scan is the newest of ANY kind — said as such, never the sources' age)
+      source: () => /Those findings are dev-guardian's history, never a fresh check: name their source — "dev-guardian's last scans: <the resource's `sources`>; its newest scan of any kind: <the age of health_status's last scan>"\./.test(gd),
       otherFolder: () => /The resource reads dev-guardian's server folder: when its `project_path` is not this project, or health_status shows a scan here and the resource read none \(no `sources`\), say "dev-guardian: no findings read — <why>"\./.test(gd),
       verifyRunsCode: () => /dev-guardian's findings: `\/guardian-fix <fingerprint>`, on a yes — its `--verify` re-runs the scanner that found it, which may reach the network and run the project's code \(its ESLint, a \.NET build, pip-audit's virtualenv\) as the full checkup does: say so, its own yes\./.test(gd),
       prune: () => /names the features the pruning pass can run on, one line each — which tests could go is that pass's answer, on the features the user picks \(`\/spec-review <feature> prune`: its candidates, probes and verdicts; a finished feature is reopened by it\)/.test(gd),
@@ -518,8 +545,10 @@ exports.run = async ({
       // 1.43 fix 2 (R1-XPLUG-01 / -02 / -03): the SAST pass is an offered item of its own, both on the user's own yes; no .NET / Go
       // predicate, no /guardian-status; all the criticals / highs from a read that lists them
       runsCode: () => /and it runs the project's own code: pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\)\./.test(wf) &&
-        /Two offered items, each run only on the user's own yes, never a batch's: a local SAST pass \(`scan_sast \{local_only: true\}` — on a \.NET solution \/ project file it restores and builds the project: its MSBuild code, its NuGet feeds; on Go it loads the modules, `go list` downloads;/.test(wf) &&
+        /Two offered items, each run only on the user's own yes, never a batch's: a local SAST pass \(`scan_sast \{local_only: true\}` — on a \.NET solution \/ project file it restores and builds the project: its MSBuild code, its NuGet feeds; on Go it loads the modules through `go list`: module downloads, a newer Go toolchain the go\.mod names, the C compiler over cgo files;/.test(wf) &&
         /`guardian:\/\/findings\/by-severity\/critical` and `…\/high`, or the result's `guardian\.dashboard` line/.test(wf) && !/guardian-status|not on a \.NET or Go project|detect_stack/.test(wf),
+      // 1.43 fix 3 (R3-GARDEN-03): the age said is dev-guardian's newest scan of any kind, never "their age"
+      age: () => /"dev-guardian's last scans: …", and the age of dev-guardian's newest scan of any kind \(health_status's last scan\)/.test(wf) && !/and their age/.test(wf),
       pair: () => /A tech\.md whose only template line left is the code-language slot shows two items — the steering check \(hygiene\) and the code-language advice: `\/spec-adopt code-language` clears both\./.test(wf),
       active: () => /no code language recorded in tech\.md while an active feature exists \(an archived-only project gets none;/.test(wf),
       setup: () => /tech\.md's `_Code language:_` slot too \(the language of the code's comments and identifiers; `\/spec-adopt code-language` asks it\)/.test(setup),

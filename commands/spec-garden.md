@@ -12,11 +12,11 @@ Args: $ARGUMENTS — the protocol in detail: `${CLAUDE_PLUGIN_ROOT}/skills/dev-s
    `guardian.installed`: dev-guardian's checkup, LOCAL — `health_status {project_path}` (its last scan, hooks, selftest
    warnings), its open findings (the `guardian://findings/open` resource: severity first, with `total`) and, unless
    `--quick`, `scan_secrets {project_path}` (never `verify_live`). Those findings are dev-guardian's history, never a fresh
-   check: name their source — "dev-guardian's last scans: <the resource's `sources`>, <the age of health_status's last
-   scan>". The resource reads dev-guardian's server folder: when its `project_path` is not this project, or health_status
-   shows a scan here and the resource read none (no `sources`), say "dev-guardian: no findings read — <why>". Without its
-   MCP tools: print the result's `guardian.status` line (its CLI's `status --project .`). Never `auto_fix`. A scanner that did
-   not run is a gap, never 0 findings.
+   check: name their source — "dev-guardian's last scans: <the resource's `sources`>; its newest scan of any kind: <the age
+   of health_status's last scan>". The resource reads dev-guardian's server folder: when its `project_path` is not this
+   project, or health_status shows a scan here and the resource read none (no `sources`), say "dev-guardian: no findings read
+   — <why>". Without its MCP tools: print the result's `guardian.status` line (its CLI's `status --project .`). Never
+   `auto_fix`. A scanner that did not run is a gap, never 0 findings.
 2. **Show** the `doFirst` items, then one list per tier — trust · blocked · next · hygiene · advice — each item: what (its
    facts), why (`kinds`), the exact command; when the list was cut, say `more` (its features — `doctor <f>` and `next-action <f>`
    name the rest). dev-guardian's findings join the tiers: critical / high → trust (at most 5, the count of the rest — all of
@@ -25,8 +25,9 @@ Args: $ARGUMENTS — the protocol in detail: `${CLAUDE_PLUGIN_ROOT}/skills/dev-s
    read (no scan yet, its tools absent, an error): say "dev-guardian: no findings read — <why>", never a clean line. Two more
    advice items, each run only on the user's own yes, never a batch's.
    Offer a local SAST pass, `scan_sast {project_path, local_only: true}`: on a project with a .NET solution / project file it
-   restores and builds the project (its MSBuild code, its NuGet feeds), on Go it loads the modules (`go list`, downloads);
-   Semgrep needs project rules or it is skipped; a missing Semgrep may pull a Docker image.
+   restores and builds the project (its MSBuild code, its NuGet feeds), on Go it loads the modules (`go list`: module
+   downloads, a newer Go toolchain the go.mod names, the C compiler over cgo files); Semgrep needs project rules or it is
+   skipped; a missing Semgrep may pull a Docker image.
    Offer dev-guardian's full checkup, `audit_executive` + `bug_hunt`: the Semgrep registry (with metrics), Trivy's database,
    npm / PyPI / NuGet, and it runs the project's own code (pip-audit's virtualenv, a .NET restore / build, its ESLint);
    minutes. Semgrep skipped under `local_only` (no project rules) is a gap to report — the registry run is the full checkup,
