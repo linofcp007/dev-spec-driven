@@ -157,10 +157,12 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
       const md0 = String(S.taskBrief(p, slug, 1).brief);
       return { l, line, md, md0 };
     });
-    all("1.43 code language: the brief opens its Global constraints with `**Code language:** <value> (`.specs/steering/tech.md` L<n>) — …` in EN / PT / ES (the label English in all three, the rest localized); none recorded → no Code language line (got " +
+    all("1.43 code language: the brief opens its Global constraints with `**Code language:** <value> (`.specs/steering/tech.md` L<n>) — …` in EN / PT / ES (the label English in all three, the rest localized), a blank line after it; none recorded → no Code language line (got " +
       js(rows.map((r) => [r.l, (r.md.match(/\*\*Code language:\*\*[^\n]*/) || [])[0], r.md0.includes("Code language")])) + ")", {
       ...Object.fromEntries(rows.map((r) => [r.l + " first line", r.line > 0 && r.md.includes(I.brief(r.l).steering + "\n" + BL(r.l, "English", r.line) + "\n")])),
       ...Object.fromEntries(rows.map((r) => [r.l + " English label", r.md.includes("\n**Code language:** English (`.specs/steering/tech.md` L" + r.line + ") — ")])),
+      // fix round 1 (R1-LANG-06): a blank line after it, so the steering list (here: no constraints) is its own paragraph
+      blankAfter: rows.every((r) => r.md.includes(BL(r.l, "English", r.line) + "\n\n" + I.brief(r.l).steeringRead + " ")),
       localized: BL("pt", "x", 1) !== BL("en", "x", 1) && BL("es", "x", 1) !== BL("en", "x", 1),
       ...Object.fromEntries(rows.map((r) => [r.l + " none", !r.md0.includes("**Code language:**")])),
     });
@@ -208,8 +210,9 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
   // shape — the four bare slots doctor reads as written (glued to the closing `_`) included. Declared stricter (not recorded while doctor
   // reads the file as written — it only repeats the ask, never quiets a check): the empty marker, an indented-code line and (INT, after
   // DSDBL's B5) a ``` inside a closed HTML comment before a `[TBD]` marker — doctor's template reading takes that ``` as an open fence
-  // (B5: as the fence pass does), the reader's span scan sees the marker; with `English` both read it as written. Never the other way:
-  // a line doctor reads as a template is never recorded.
+  // (B5: as the fence pass does), the reader's span scan sees the marker; with `English` both read it as written. Never the other way
+  // for these shapes: a line doctor reads as a template is never recorded (the one stated exception, not pinned — a `-->` only inside
+  // a code span after a `<!--` on the marker's line: templates-imports-exports.md → Scoped steering, R1-LANG-05).
   {
     const p = proj("parity");
     const values = ["English", "[]", "[ ]", "[…]", "[...]", "[TBD]", "English [TBD]", "[a definir]", "[por definir]", "[English]", "TBD",
@@ -292,6 +295,18 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
       noteAfter: c2.ok === true && c2.existed !== true && !("codeLanguageNote" in c2),
       briefAfter: br2.includes(I.brief("pt").steering + "\n" + BL("pt", "English", line) + "\n"),
       gardenAfter: g2.ok === true && g2.features === 2 && !items(g2).length && !("code-language" in g2.kinds),
+    });
+  }
+
+  // --- CL14 (fix round 1, R1-LANG-08): the pt-BR twins (derived — toPtBr over the pt string) read Brazilian: the note's "mas não a
+  // comece" (never the European "sem a começar" / the tu "comeces") and the garden why's "enquanto o tech.md não o registrar" -----
+  {
+    const why = (l) => String(((I.msg(l).garden || {}).why || {})["code-language"] || "(none before 1.43)");
+    const br = NOTE("pt-BR");
+    all("1.43 code language CL14: the pt-BR twins of codeLanguageNote and garden.why[\"code-language\"] read Brazilian — \"Proponha uma revisão dele, mas não a comece\", \"enquanto o tech.md não o registrar\" (got " + js([br.slice(br.indexOf("Já há código"), br.indexOf("Já há código") + 60), why("pt-BR").slice(0, 50)]) + ")", {
+      note: br.includes("Já há código? Proponha uma revisão dele, mas não a comece (") && !/\bcomeces\b|sem a começar/.test(br),
+      why: why("pt-BR").startsWith("enquanto o tech.md não o registrar, ") && !/até o tech\.md o registrar/.test(why("pt-BR")),
+      ptStaysEuropean: NOTE("pt").includes("mas não a comeces (") && why("pt").startsWith("enquanto o tech.md não o registar, "),
     });
   }
 };

@@ -210,7 +210,7 @@ comments and docstrings, identifiers, developer-facing strings (log lines, inter
   not), outside fences, code spans and HTML comments; the first with no placeholder on its line counts (the stub's slot is
   no answer), whatever `tech.md`'s front matter says.
 - **Precedence.** The user's answer → the project's own convention (its code, a written rule: CONTRIBUTING, AGENTS.md, a
-  linter config) → English — never the spec's language, nor the conversation's.
+  linter config) → English — whatever the spec's or the conversation's language.
 - **The ask.** While none is recorded, `spec_init` (when it creates steering), `spec_create` (a new feature, every kind) and
   `spec_import` return `codeLanguageNote`: ask once, before filling anything, with a recommended answer (a split when the
   code mixes), and write the line under `## Conventions`. A re-run on an existing feature never asks.
