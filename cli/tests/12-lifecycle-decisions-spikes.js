@@ -64,7 +64,8 @@ const sk2 = rc2(["create", "Queue spike", "--kind", "spike", "--summary", "Kafka
 const sk2j = jsonC2(sk2.stdout);
 const skBad = rc2(["spike", "Late", "--timebox", "tomorrow", "--project", ps]);
 const skQ = rc2(["create", "Plain", "core", "--question", "why", "--project", ps]);
-ok(sk.code === 0 && /^Feature 'cache-spike' \[core\] \(en\)\n  spike\.md, tasks\.md\n  question: Can Redis hold sessions\?\n  timebox: until 2099-01-31\n$/.test(sk.out) &&
+// (1.43: a new feature in a project whose tech.md records no `_Code language:_` ends with that ask — after the spike's own lines)
+ok(sk.code === 0 && sk.out === "Feature 'cache-spike' [core] (en)\n  spike.md, tasks.md\n  question: Can Redis hold sessions?\n  timebox: until 2099-01-31\n  " + MSG("en").codeLanguageNote + "\n" &&
   sk2.code === 0 && sk2j && sk2j.kind === "spike" && JSON.stringify(sk2j.created) === '["spike.md","tasks.md"]' &&
   /## Question\nKafka or RabbitMQ\?\n/.test(fs.readFileSync(path.join(ps, ".specs", "queue-spike", "spike.md"), "utf8")) &&
   skBad.code === 1 && /timebox must be an end date/.test(skBad.out) && !fs.existsSync(path.join(ps, ".specs", "late")) &&
@@ -100,7 +101,8 @@ Sc2.initProject(pp, ["core"], "pt");
 const skPt = rc2(["spike", "Pesquisa cache", "--question", "Redis ou Memcached?", "--timebox", "3d", "--project", pp]);
 const dcPt = rc2(["decide", "pesquisa-cache", "--title", "Redis", "--decision", "Usar Redis.", "--affects", "Evidência", "--project", pp]);
 const docPt = rc2(["doctor", "pesquisa-cache", "--project", pp]);
-ok(skPt.code === 0 && /  pergunta: Redis ou Memcached\?\n  timebox: até \d{4}-\d\d-\d\d\n$/.test(skPt.out) &&
+// (1.43: then the ask for the code's language, in PT — tech.md records none)
+ok(skPt.code === 0 && /  pergunta: Redis ou Memcached\?\n  timebox: até \d{4}-\d\d-\d\d\n  /.test(skPt.out) && skPt.out.endsWith("\n  " + MSG("pt").codeLanguageNote + "\n") &&
   /## Pergunta\nRedis ou Memcached\?/.test(fs.readFileSync(path.join(pp, ".specs", "pesquisa-cache", "spike.md"), "utf8")) &&
   dcPt.code === 0 && /^✎ D-1 — Redis/.test(dcPt.out) && /^# Decisões: Pesquisa cache\n/.test(fs.readFileSync(path.join(pp, ".specs", "pesquisa-cache", "decisions.md"), "utf8")) &&
   docPt.code === 1 && /✗ decision — spike\.md → Decisão ainda não está escrita/.test(docPt.out),

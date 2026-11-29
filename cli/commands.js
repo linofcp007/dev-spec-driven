@@ -539,8 +539,9 @@ function createRun(c, more) {
   return out(r, (r) => {
     const T = c.cliText(r.lang);
     log(T.feature(r.slug, r.label, r.lang) + "\n  " + (r.created.join(", ") || T.nothingNew) + (r.note ? "\n  " + r.note : ""));
-    if (r.codeLanguageNote) log("  " + r.codeLanguageNote); // 1.43: a new feature while tech.md records no `_Code language:_`
     if (more) more(r);
+    // 1.43: a new feature while tech.md records no `_Code language:_` — the ask after the feature's own lines (a spike's question)
+    if (r.codeLanguageNote) log("  " + r.codeLanguageNote);
     if (switched) log(switched);
   });
 }

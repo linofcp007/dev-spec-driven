@@ -6,10 +6,9 @@ lives in `skills/dev-spec-driven/references/` (`index.md` lists every file) — 
 
 > Paths in this file point into the dev-spec-driven clone. `node cli/dev-spec.js rules agents` prints this file with those paths made absolute — the copy to use in your own project (re-run it if the clone moves).
 
-> **Language:** answer in the user's language (English, Português — European or Brazilian —, Español), artifact prose
-> included. Pass `--lang en|pt|pt-BR|es` to `dev-spec init` (the project default) and `dev-spec create`: scaffolds and
-> messages come out localized — fill the placeholders. IDs (`US-1.AC-1`), task markers and track names never change;
-> EARS keywords work in every language (`SHALL`/`DEVE`/`DEBE`). Code comments and names follow
+> **Language:** answer in the user's language (EN, PT — European or Brazilian —, ES), artifact prose included;
+> `--lang en|pt|pt-BR|es` on `dev-spec init` (project-wide) or `create` localizes scaffolds. IDs, markers, track names
+> never change; EARS works in all of them (`SHALL`/`DEVE`/`DEBE`). Code comments and names follow
 > `.specs/steering/tech.md`'s `_Code language:_`, else English — never the spec's language.
 
 ## Mode first
