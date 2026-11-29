@@ -153,7 +153,8 @@ const fpStr = (v) => (typeof v === "string" ? v : v == null ? "" : String(v));
 // codeOk: the comment escapes skip inline code spans (commentInert's rule) — only for text written into
 // requirements.md as a whole line or after the importer's backtick-free prefix (a criterion, a story's prose, Out of Scope):
 // its comment readers see code spans. Elsewhere a value is joined to others on its line (a code span's pairing could shift) or
-// lands in design.md / decisions.md, read by blankHtmlComments (no code spans) — escaped everywhere. The ID / marker escapes
+// lands in design.md / decisions.md (read by blankHtmlComments — commentLines since 1.43, code spans seen; before, none: an
+// engine older than 1.43 still reads these files) — escaped everywhere: the reader that hides most finds nothing. The ID / marker escapes
 // apply inside code spans too: extractAcIds and taskMarkerSpans read code spans (a backslash shows there — CommonMark's rule).
 const RE_FP_MARKER_LIKE = new RegExp("(?<=[_*])(" + [...TASK_MARKER_LABELS, "Kind", "Date", "Affects", "Supersedes", "Outcome"].join("|") + ")(?=:)", "giu");
 function fpInert(s, codeOk) {

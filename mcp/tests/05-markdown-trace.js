@@ -1847,4 +1847,31 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, approveBe
         (pFin.blockers || []).some((b) => /^doctor has blocking checks: traceability$/.test(b)),
     });
   }
+
+  // 1.43 B10 — every ID read by NUMBER keyed on parseInt, which rounds past 2^53: T-9007199254740993 and T-9007199254740992 were ONE
+  // planned test (plannedTests 1, the one no task cites never named), two such AC definitions one duplicate, two SC IDs one. The key is
+  // the ID's digits now (digitsKey: leading zeros stripped, "0" kept — below 2^53 the same key). Mutations listed before the
+  // fixtures: N3 tKey back to parseInt · N5 acKey · N6 idKey.
+  {
+    const E = require(path.join(__dirname, "lib", "engine", "index.js"));
+    const js = JSON.stringify;
+    const p = path.join(tmp, "proj-143-b10-trace");
+    S.initProject(p, ["core"], "en");
+    const f = S.createFeature(p, "Big ids", ["tdd"]);
+    fs.writeFileSync(path.join(f.dir, "requirements.md"), "# Feature: Big ids\n\n## Summary\nIDs.\n\n### US-1 (P1 — MVP): Ids\n#### Acceptance Criteria (EARS)\n" +
+      "1. **US-1.AC-1** — WHEN a user saves THE SYSTEM SHALL keep the record.\n\n## Success Criteria\n- **SC-001** — 99% within 1 s.\n");
+    fs.writeFileSync(path.join(f.dir, "test-plan.md"), "# Test Plan: Big ids\n\n| ID | AC | File |\n|---|---|---|\n| T-9007199254740992 | US-1.AC-1 | tests/a.test.js |\n| T-9007199254740993 | US-1.AC-1 | tests/b.test.js |\n");
+    fs.writeFileSync(path.join(f.dir, "tasks.md"), "# Tasks\n\n- [ ] 1. [US1] Save\n  - _Requirements: US-1.AC-1_\n  - _Makes green: T-9007199254740993_\n");
+    const tr = S.traceCheck(p, f.slug);
+    const acPair = "1. **US-9007199254740993.AC-1** — WHEN a THE SYSTEM SHALL b.\n2. **US-9007199254740992.AC-1** — WHEN c THE SYSTEM SHALL d.\n";
+    const sc = E.secondaryIds("SC-9007199254740993 and SC-9007199254740992");
+    all("1.43 B10: IDs read by number keep their digits past 2^53 — two planned T-IDs a unit apart are two planned tests and the one no task cites is named; two such AC definitions are no duplicate; two SC IDs are two; T-01 = T-1 still (got " +
+      js({ planned: tr.plannedTests, notMapped: tr.testsNotMappedToTasks, acDup: E.acDuplicates(acPair), sc: [...sc.keys()], small: [E.tKey("007"), E.tKey("0"), E.idKey("SC", "001")] }) + ")", {
+      planned: () => tr.plannedTests === 2,
+      notMapped: () => js(tr.testsNotMappedToTasks) === js(["T-9007199254740992"]),
+      acPair: () => js(E.acDuplicates(acPair)) === "[]" && js(E.acDuplicates(acPair + "3. **US-09007199254740993.AC-01** — WHEN e THE SYSTEM SHALL f.\n")) === js(["US-9007199254740993.AC-1"]),
+      scPair: () => sc.size === 2,
+      small: () => E.tKey("007") === "T-7" && E.tKey("0") === "T-0" && E.tKey("00") === "T-0" && E.idKey("SC", "001") === "SC-1",
+    });
+  }
 };

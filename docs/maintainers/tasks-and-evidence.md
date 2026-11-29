@@ -107,13 +107,17 @@ Phase 6, opt-in.
   package, the reviewer keeps the runs in the package's files and says "none" only at `counts.existing` 0 with neither
   `truncated` nor `partial`. A residue — a defect that exists at HEAD and ships (a `pre-existing (deferred)`, a refutation
   `real at HEAD` — refuted as pre-existing or not in the diff with its `Exists at HEAD` line yes, one predicate on two verifier
-  inputs in §6, Closing and `/spec-review branch` —, a `parked (real)`, an `unconfirmed (NN)` or a class place the final review
+  inputs in §6, Closing and `/spec-review branch`; the verifier names the FIRST reason of its template's list that applies,
+  the non-defect ones first and the two residue ones last, so the same facts give one label — 1.43 B3; a verifier that
+  ignores the order is not caught, a prompt's limit —, a `parked (real)`, an `unconfirmed (NN)` or a class place the final review
   let ship) — is filed as ONE `residue-<feature>` backlog entry (Closing: the lines after the ledger's last `Residues filed:`
   line); the closing order is one in Closing and /spec-finish, in the same words: finish, the `execution` sign-off, the
-  residues, a commit of what the run and the closing wrote (first `git diff --cached --name-only`: a file staged before the
-  closing goes to the user; then `git add` the feature's folder, roadmap.json, the generated roadmap files, the registry / a
-  steering file / `.specs/guardian.cjs` / `.specs/.gitignore` when written — a file the run wrote is added whole; git carries
-  an unstaged or untracked change across the switch), the merge. A defect
+  residues, the retro / catalog offers (`metrics --write`, `catalog --write` — their files are in the commit's list), a
+  commit of what the run and the closing wrote (first `git diff --cached --name-only`: a file staged before the closing goes
+  to the user; then `git add` the feature's folder, roadmap.json, the generated roadmap files, the registry / a steering
+  file / `.specs/guardian.cjs` / `.specs/.gitignore` when written — a file the run wrote is added whole; then `git status
+  --porcelain`: what it still lists unstaged — a finish-time fix, a file the user wrote — goes to the user, who adds it or
+  leaves it, never auto-added; asked only when something remains), the merge. A defect
   confirmed again at another place is asked for as a class in the task's `_Implements:_` files
   (§7). The `review-seat` evals measure both seats (testing.md); no regex grader matches its seat's own agent prompt.
 - **Each agent prompt has a byte cap (1.42 S14)** — an agents/*.md is paid on every dispatch of its agent. mcp/tests/17-docs.js
@@ -312,6 +316,18 @@ Phase 6, opt-in.
   kept in `others`. `ownRecord`'s title-edit fallback never takes a record stamped with ANOTHER block's text (`taskPeerStamps()`, a
   WeakMap `taskBlocks()` fills): a renumbered task reads `stale-evidence` and starts its own record, and doctor warns
   **`evidence-moved`** (`movedEvidence()`, `CHECK_PHASE` 6). Evidence never moves; a pure title edit keeps its record.
+  next_action's verify step names the renumbering (`verifyDuplicate`, `/spec <f> tasks`) whenever its task's number repeats in
+  the WHOLE tasks.md (`duplicateTaskNumbers` over `ctx.blocksAll`, a turned-off track's tasks included — the set `done` resolves
+  over and doctor's duplicate-tasks reads; the input, 1.43 fix 2 / fix 3; it keyed on the `duplicate-number` reason, so a repeated
+  number whose first copy has its own failing run named `done --run`, which reaches whichever copy is open, else the first); the
+  garden keys its items on the same. Not on +port's held anchor: tasksStep answers it (`naHeld`, `done <f> <n> --run`) before the
+  verify step — a stated limit (backlog). `done` itself still resolves a shared number to the first open copy, a turned-off
+  track's included (`resolveTask`, older: backlog).
+- **A run made by hand for a task with no runnable `_Verify:_`** (1.43 fix 2): next_action's verify step and the garden print
+  `i18n.recordRunLine(f, n)` — `done <f> <n> --cmd "<the command you ran>" --exit <its exit code>` and, over MCP,
+  `evidence: {command, exitCode}` — never a pre-filled `--exit 0` / `exitCode: 0`: as printed the line refuses (`--exit` must
+  be an integer; a shell reads `<` as a redirection). The engine still takes a literal `<…>` `--cmd` placeholder when `--exit`
+  IS an integer (older; refusing it needs a message in every language, not one line — backlog).
 - **Fenced code under a task is the brief's.** `scanTaskBlocks()` keeps it in `body`, flagged in `bodyCode`; `taskProse()` feeds
   `taskMarkers()`, the bugfix gate, the secondary trace and the brief's IDs, `tasksProseText()` feeds `trace_check` and
   `implementsRefs()` — no fenced `_Verify:_` runs. `verificationStatus()` feeds doctor (`verification`), ROADMAP.md attention and
@@ -1328,6 +1344,27 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (`launcherRefreshed`; verification.md says it is committed) and `.specs/.gitignore` when `ensureLockIgnore` added lines.
   The 17-docs keys read more: no sweeping add (`git add .specs`, `-- .specs/`, `-A`, `.`) in either whole text, and no
   contrary residue rule (a no-residue reason filed as one, or a residue's own reason in an exclusion list).
+- **1.43 B3 (R3-PROMPTS-04)** — the verifier's seven refutation reasons had no order, and the residue is keyed on the reason:
+  4 of 6 fact sets had two outcomes (a pre-existing eval() with a reasoned ignore was "pre-existing", a residue, or "silenced
+  on purpose", dropped). The template lists them non-defect first — intended · disproved by a run · silenced on purpose ·
+  no rule says so · nitpick · pre-existing · not in the diff — and names the FIRST that applies; /spec-review branch's
+  inline path names the five that win, read by 17-docs from the template (`reasonOrder`, `inlineOrder`). No template line
+  added (3,780 → 3,907 B of 4,000); §6 and Closing unchanged (they already name every other reason as no residue).
+- **1.43 B7** — (a) /spec-finish offered `metrics --write` and `catalog --write` in step 5, after the merge: retro.md and
+  SPECS.md were left untracked on the base (probed in a git repo). The offers come before the commit — in BOTH closing texts
+  (Closing's one-order sentence and its own paragraph too: one text moved alone would be 1.42 FX-PROMPTS' two orders again).
+  (b) A finish-time code fix (a blocker's fix, an inline `nosemgrep`) was in no add list: in a file the branch changed the
+  switch refused, in an untouched file the merge silently lacked it while the base held it uncommitted. The design's fix —
+  "a code file you changed during the finish" joins the add — was keyed on the agent's memory (a dispatched implementer's
+  fix, a suppression added before a compaction is not "you changed") and was the closing commit's FOURTH refinement in four
+  rounds (1.42 fix rounds 1, 2, 3): lesson 5, so the property instead — after the named add, `git status --porcelain`'s
+  remaining unstaged lines (` M`, `??`) go to the user, who adds them or leaves them; never auto-added. Fix round 1's
+  objection ("asked on every close") does not hold AFTER the add (tasks.md, roadmap.json, retro.md, SPECS.md are added — a
+  clean close lists nothing, measured). Its stated cost: an untracked file the project does not ignore (coverage/,
+  `.guardian/`'s shared files) is asked about at each close until it is ignored or committed. The old "an unstaged or
+  untracked change … ask the user" sentence went: the remainder carries it. (c) commands/approve.md's first step names each
+  gate up to `--through`'s phase (gates-and-approvals.md). 17-docs: COMMIT re-pinned, `offersBeforeCommit`,
+  `remainderBeforeCommit`, `remainderAsks`; 17-docs-shipped-texts pins approve.md's clause.
 
 ### Evidence
 - **v1.12** — `_Verify:_` and the evidence verdict. A bare `{exitCode: 0}` was a valid record then — kept since as a legacy claim.
@@ -1611,6 +1648,24 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   cli/tests/09-evidence-run-friction.js are containments on ONE clock (perf-14): the pre-run's `ms` within the in-process call that
   holds it, and the pre-run's and the _Verify:_'s together within it — they compared two runs' own durations (`ms < 7500`, the
   _Verify:_ under the pre-run) and failed the pre-push's parallel run; run.js and commands.js unchanged.
+- **1.43 fix round 2 (R2-GARDEN-01, -04)** — fix round 1 gave a task with no runnable `_Verify:_` (next_action's verify step,
+  then the garden's item) `done <f> <n> --cmd "<command>" --exit 0`: a pre-filled PASSING run — run as printed, it recorded
+  `{command: "<command>", exitCode: 0}` and cleared the trust item although the task's last real run had failed (review 2's
+  probe). `i18n.recordRunLine` is the one writer of both (`--exit <its exit code>`): as printed it
+  refuses (`--exit` must be an integer) and records nothing — rows on both surfaces run the printed line verbatim. The
+  renumbering is keyed on the input (`duplicateTaskNumbers`, every active task's number), no longer on the
+  `duplicate-number` reason, which a first copy's own failing run hid. Backlog (older): a literal `<…>` `--cmd` value is
+  taken when `--exit` IS an integer, and the garden's `unverified` item still names `done <f> <n> --run` for a task with no
+  runnable `_Verify:_` (it refuses; no passing run printed).
+- **1.43 fix round 3 (R3-GARDEN-05, -04, -01)** — fix 2 keyed the renumbering on the ACTIVE tasks' numbers
+  (`taskBlocks(activeTasks(…))`), while the reader that misfires — `done` (resolveTask) — and doctor's duplicate-tasks read the
+  WHOLE tasks.md: a turned-off track's open "2." beside a hand-written core "2." warned in doctor and still got `done <f> 2 --run`.
+  next_action's verify step and the garden read `ctx.blocksAll` now — never quieter (the active blocks are a subset of the whole
+  file's; 475 real tasks files repeat no number in either view). Fix 2's "on every shape" held on the verify step only: +port's
+  held anchor answers before it (tasksStep, `naHeld`), so a held anchor whose number another task shares still gets `done <f> <n>
+  --run`, which refuses "Task n waits for task n" (a loop), while the garden names the renumbering — stated, backlog, as is
+  resolveTask's first open copy (a turned-off track's included; older). The garden's `unverified` item renumbers only the shared
+  numbers: every other task keeps its reason and its `done` line (fix 2 dropped them once any number was shared).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

@@ -540,6 +540,8 @@ function createRun(c, more) {
     const T = c.cliText(r.lang);
     log(T.feature(r.slug, r.label, r.lang) + "\n  " + (r.created.join(", ") || T.nothingNew) + (r.note ? "\n  " + r.note : ""));
     if (more) more(r);
+    // 1.43: a new feature while tech.md records no `_Code language:_` — the ask after the feature's own lines (a spike's question)
+    if (r.codeLanguageNote) log("  " + r.codeLanguageNote);
     if (switched) log(switched);
   });
 }
@@ -661,6 +663,7 @@ const COMMANDS = [
       return out(r, (r) => {
         log(c.cliText(r.lang).created(r.specsDir, r.lang, r.created.join(", ") || c.cliText(r.lang).nothingNew, r.skipped.join(", ")));
         if (r.note) log("  " + r.note); // 1.42 UX-09: the new steering files are templates — fill them (how: the note; the engine's rule: only when it created some)
+        if (r.codeLanguageNote) log("  " + r.codeLanguageNote); // 1.43: …and no `_Code language:_` recorded (the same rule)
         if (r.guardNote) log("  " + r.guardNote);
         if (r.stopCheckNote) log("  " + r.stopCheckNote);
         if (r.evidenceNote) log("  " + r.evidenceNote); // 1.14 F1
@@ -869,10 +872,20 @@ const COMMANDS = [
     name: "doctor",
     options: TABLE, max: 1,
     args: ["@feature"],
-    help: `  doctor <feature>                Health-check → ready to advance? (exit 1 on FAIL; trace/ears likewise on gaps/errors)`,
+    help: `  doctor <feature> | --all        Health-check → ready to advance? (exit 1 on FAIL; trace/ears likewise on gaps/errors);
+                                  --all: the whole project by priority — every feature's next step, drift, roadmap, lessons,
+                                  steering — each with its command (a report, never a gate: exit 0)`,
     run(c) {
       const { pos, out, fail, usage, log } = c;
-      if (!pos[0]) usage("dev-spec doctor <feature>");
+      // 1.43 the garden (= spec_doctor {all: true}): a report — exit 0 once it is printed, whatever its items say (doctor <feature> and
+      // finish stay the gates); 1 only without .specs/. A feature beside --all is a usage error.
+      if (c.on("all")) {
+        if (pos[0]) usage("dev-spec doctor <feature> | --all");
+        const g = c.call("garden");
+        if (!g.ok) return fail(g);
+        return out(g, (g) => spec.gardenLines(g).forEach((l) => log(l))); // rendered from the result (it carries no lines)
+      }
+      if (!pos[0]) usage("dev-spec doctor <feature> | --all");
       const r = c.call("doctor");
       if (!r.ok) return fail(r);
       if (r.verdict === "fail") c.exitCode = 1; // scriptable: blocking checks → non-zero
@@ -2147,6 +2160,7 @@ const COMMANDS = [
             log(B.mapping(ids.length, ids.slice(0, 6).map(([a, b]) => a + " → " + b).join(", ") + (ids.length > 6 ? ", …" : "")));
           }
           r.warnings.forEach((w) => log("  ⚠ " + w));
+          if (r.codeLanguageNote) log("  " + r.codeLanguageNote); // 1.43: a new feature while tech.md records no `_Code language:_` (as create)
           if (r.dryRun) log(D.jsonHint);
         });
       };

@@ -20,7 +20,7 @@ let activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions, briefGloss
   normalizeEvidence, normTaskHeading, observedAny, observedStamp, own, ownEvidence, ownRecord, packTracks, planIdText,
   projectChecks, RE_FENCE_CLOSE, RE_LIST_ITEM, RE_TEST_REF, readIfExists, readState, redProof, REPRO_SYN,
   ROOT_CAUSE_SYN, SAAS_SECTIONS, secondaryDefinitions, SIZE_POINTS, statePath, storeEvidence, stripEnds,
-  stripFencedCode, stripHtmlComments, stripSupersedes, taskSize, taskVerification, tKey, trackAcIds, trackLabel,
+  stripFencedCode, stripHtmlComments, stripSupersedes, taskSize, taskVerification, tKey, digitsKey, trackAcIds, trackLabel,
   trackMarker, trackTaskHeadings, verifyPipeMasked, verifyPipes, writeFileAtomic, writeIfAbsent,
   briefReuse, briefDesignSystem, reuseQuotedSection, trackSectionTable, isChangeDir, CHANGE_FILE, runStartOf, runRootStamp,
   decodeText, existsRaw, changeAlias, taskStamp, unknownExpectValues, isWsUnit, vacuousRun, approvedContentSame, featureSize, readBytes;
@@ -30,7 +30,8 @@ let guardLevel, protectOnTick, protectedCount, tickRecorded; // guards.js · pro
 let portTask, portSchedule, portHeldNumbers; // port.js — +port's fence (1.36; next_task passes over the tasks it holds — review 1; the batch: review 3)
 let runMetricsOf, metricResultFields; // metric.js — 1.41: `done --run`'s METRIC lines (stored and reported, never judged at the tick)
 let briefLessons, briefExamples, briefTargets; // decisions.js · quality.js · scaffold.js — 1.41 the brief's Lessons and Reference examples parts
-function __link(E) { ({ runMetricsOf, metricResultFields, briefLessons, briefExamples, briefTargets, guardLevel, protectOnTick, protectedCount, tickRecorded, fastCheckStatus, portTask, portSchedule, portHeldNumbers, dayOf, activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions,
+let codeLanguageOf; // scaffold.js — 1.43 the brief's Code language line (steering/tech.md's `_Code language:_`)
+function __link(E) { ({ codeLanguageOf, runMetricsOf, metricResultFields, briefLessons, briefExamples, briefTargets, guardLevel, protectOnTick, protectedCount, tickRecorded, fastCheckStatus, portTask, portSchedule, portHeldNumbers, dayOf, activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions,
   briefGlossary, briefSteering, bugSectionFilled, cleanTaskText, closesFence, criterionBlocks, detectTracks, ensureDir,
   errs, evidenceRule, existingFeature, expectFailRefusal, expectFailResult, expectFailRun, expectsFail, extractAcIds,
   extractSection, extractTestIds, featureLang, ghostMarkers, headingEntries, idKey, implementsKey,
@@ -38,7 +39,7 @@ function __link(E) { ({ runMetricsOf, metricResultFields, briefLessons, briefExa
   maybeRefreshRoadmap, normalizeEvidence, normTaskHeading, observedAny, observedStamp, own, ownEvidence, ownRecord,
   packTracks, planIdText, projectChecks, RE_FENCE_CLOSE, RE_LIST_ITEM, RE_TEST_REF, readIfExists, readState, redProof,
   REPRO_SYN, ROOT_CAUSE_SYN, SAAS_SECTIONS, secondaryDefinitions, SIZE_POINTS, statePath, storeEvidence, stripEnds,
-  stripFencedCode, stripHtmlComments, stripSupersedes, taskSize, taskVerification, tKey, trackAcIds, trackLabel,
+  stripFencedCode, stripHtmlComments, stripSupersedes, taskSize, taskVerification, tKey, digitsKey, trackAcIds, trackLabel,
   trackMarker, trackTaskHeadings, verifyPipeMasked, verifyPipes, writeFileAtomic, writeIfAbsent,
   briefReuse, briefDesignSystem, reuseQuotedSection, trackSectionTable, isChangeDir, CHANGE_FILE, runStartOf, runRootStamp,
   decodeText, existsRaw, changeAlias, taskStamp, unknownExpectValues, isWsUnit, vacuousRun, approvedContentSame, featureSize, readBytes } = E); }
@@ -1830,11 +1831,12 @@ function taskBrief(projectDir, name, number, opts = {}) {
   const impFiles = mk.implements.map(implementsRel).filter(Boolean);
   // IDs and files as whole words: a substring test took US-1.AC-1 for US-1.AC-10 and T-1 for T-10, quoted that
   // section and pushed the one about the task's own criterion out of the budget. An AC ID ends before a non-digit (and never
-  // follows another feature's `x/`), a T-ID is read by its number (T-01 = T-1, tKey's rule), a file needs a boundary on both
-  // sides (its basename may follow a folder). The sections naming one of the task's IDs fill the budget first.
+  // follows another feature's `x/`), a T-ID is read by its number (T-01 = T-1, tKey's rule — its digits, never parseInt's
+  // rounding: 1.43 B10), a file needs a boundary on both sides (its basename may follow a folder). The sections naming one of
+  // the task's IDs fill the budget first.
   const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const idNeedles = [...acIds.map((id) => new RegExp("(?<![\\w./-])" + reEsc(id) + "(?!\\d)")),
-    ...testIds.map((id) => new RegExp("(?<![\\w-])T-0*" + parseInt(id.slice(2), 10) + "(?!\\d)"))];
+    ...testIds.map((id) => new RegExp("(?<![\\w-])T-0*" + tKey(id.slice(2)).slice(2) + "(?!\\d)"))];
   const fileNeedles = [...impFiles, ...impFiles.map((f) => path.posix.basename(f)).filter((b) => b.length >= 5)]
     .map((x) => new RegExp("(?<![\\w-])" + reEsc(x) + "(?![\\w-])"));
   const idHit = (s) => idNeedles.some((r) => r.test(s.title + "\n" + s.body));
@@ -1952,6 +1954,7 @@ function taskBrief(projectDir, name, number, opts = {}) {
     portRole: port && port.role, // +port (1.36)
     differential: port && port.differential,
     globalConstraints: globalConstraints(tasksText),
+    codeLanguage: codeLanguageOf(projectDir), // 1.43: steering/tech.md's `_Code language:_` ({value, line} | null — scaffold.js)
     decisions: dec.items,
     decisionsOmitted: dec.omitted,
     reportPath: rel(paths.report),
@@ -2082,7 +2085,7 @@ function newTaskSpec(t, i, A, D) {
   if (story != null) {
     const m = story.match(/^(?:US-?(\d+)|(shared))$/i);
     if (!m) return { error: A.badStory(i, story) };
-    story = m[1] ? "US" + parseInt(m[1], 10) : "shared";
+    story = m[1] ? "US" + digitsKey(m[1]) : "shared"; // its number's digits (1.43 B10: parseInt wrote [US1.2345678901234568e+22])
   }
   const parallel = typeof t.parallel === "boolean" ? t.parallel : /\[P\]/i.test(lead);
   const list = (v, sep) => (Array.isArray(v) ? v : v == null ? [] : [v]).flatMap((x) => String(x == null ? "" : x).split(sep)).map((s) => s.trim()).filter(Boolean);

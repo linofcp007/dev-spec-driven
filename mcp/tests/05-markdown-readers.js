@@ -733,4 +733,62 @@ exports.run = async ({ ok, all, S, tmp, require, __dirname }) => {
       dsRows: () => dsc(lines("en").join("\n")) === dsc("- Orders: loading, empty, error with a Retry."),
     });
   }
+
+  { // 1.43 B5: ONE writer, appendSpecText, and the FOUR readers of what it writes, on the same bytes — the gate's
+    // clarificationMarkers, the heading reader designSections, decisions.md's decisionLog (which also numbers the next D-n) and
+    // _Affects:_'s design headings (spec_decide). appendSpecText found its open fence through decisions.js's own comment-first
+    // reader (/<!--[\s\S]*?-->/, fence-blind) where the gate reads fence-first (commentLines): a ``` inside a closed comment
+    // (no closer added — the appended question sat in the gate's open fence: none open, the design gate passed) and a fenced
+    // html example holding "<!-- begin" before a real comment (a closer added that opened a new fence). Changing only the
+    // append's line moved the bug into decisions.md (D-n handed out twice): decisions.js reads comments through commentLines
+    // now, as the gate does. The BOM strip before the fence pass is equivalent (RE_FENCE's \s matches U+FEFF).
+    const BOM = String.fromCharCode(0xfeff);
+    const F = "```";
+    const shapes = {
+      plain: "# Plan\n\nSQLite.\n",
+      openFence: "# Plan\n\n" + F + "mermaid\ngraph TD\n  A-->B\n",
+      openTilde: "# Plan\n\n~~~\ncode\n",
+      openFenceInListItem: "# Plan\n\n- step\n  " + F + "\n  code\n",
+      evenFencesInClosedComment: "# Plan\n\n<!--\n" + F + "\ncode\n" + F + "\n-->\n",
+      oddFenceInClosedComment: "# Plan\n\n<!--\n" + F + "\n-->\n",
+      oddFenceInClosedCommentCRLF: (BOM + "# Plan\n\n<!--\n" + F + "\n-->\n").replace(/\n/g, "\r\n"),
+      openerInFenceThenRealComment: "# Plan\n\n" + F + "html\n<!-- begin\n" + F + "\n\nText.\n\n<!-- note -->\n",
+      unclosedOpenerThenOpenFence: "# Plan\n\n<!-- todo\n\n" + F + "\ncode\n",
+      fourTicksHoldingThree: "# Plan\n\n````\n" + F + "\n",
+      commentCloserThenTicksSameLine: "# Plan\n\n<!-- x -->" + F + "\n",
+    };
+    const SECTION = "## Open questions\n\n- [NEEDS CLARIFICATION: which store?]\n";
+    const ENTRY = "## D-7 — Seventh\n\n- _Kind: decision_\n\n**Decision:** Use Z.\n";
+    const p = path.join(tmp, "proj-143-b5-readers");
+    S.initProject(p, ["core"], "en");
+    const f = S.createFeature(p, { name: "b5", tracks: ["core"] });
+    const out = {};
+    for (const [name, base] of Object.entries(shapes)) {
+      const a = E.appendSpecText(base, SECTION), d = E.appendSpecText(base, ENTRY);
+      fs.writeFileSync(path.join(f.dir, "design.md"), a);
+      const dec = S.decide(p, f.slug, { title: "T " + name, decision: "D.", affects: ["Open questions"] });
+      // a closer iff the gate's reading of the base (stripHtmlComments, then fenceStep) ends inside a fence opened at the margin
+      const st = { fence: null };
+      for (const l of E.stripHtmlComments(base.replace(new RegExp("^" + BOM), "")).split(/\r?\n/)) E.fenceStep(st, l);
+      const tail = a.slice(base.length).replace(/^\r?\n/, "");
+      out[name] = { gate: E.clarificationMarkers(a).includes("which store?"), heading: (E.designSections(a) || []).some((s) => s.title === "Open questions"),
+        log: E.decisionLog(d).some((e) => e.id === "D-7" && e.title === "Seventh"), affects: dec.ok === true,
+        closer: /^[`~]/.test(tail) === !!(st.fence && !(st.fence.indent > 0)) };
+    }
+    const conds = {};
+    for (const [name, v] of Object.entries(out)) for (const k of Object.keys(v)) conds[k + " · " + name] = v[k];
+    // the entry's line is the file's own (decisionLog's `line`, which phantomAffects reports): a 3-line comment keeps its lines
+    const lined = E.decisionLog("# Decisions\n\n<!--\nguidance\n-->\n\n## D-1 — First\n\n**Decision:** A.\n");
+    conds["line kept after a 3-line comment"] = lined.length === 1 && lined[0].line === 7;
+    // decisions.md in the B5 shapes: three spec_decide calls → three numbers, every entry read back
+    for (const [name, tail] of Object.entries({ oddFenceInClosedComment: "\n<!--\n" + F + "\n-->\n", openerInFenceThenRealComment: "\n" + F + "html\n<!-- begin\n" + F + "\n\n<!-- a note -->\n" })) {
+      const g = S.createFeature(p, { name: "b5 log " + name, tracks: ["core"] });
+      const d1 = S.decide(p, g.slug, { title: "First", decision: "A." });
+      const file = path.join(g.dir, "decisions.md");
+      fs.writeFileSync(file, fs.readFileSync(file, "utf8") + tail);
+      const ids = [d1.id, S.decide(p, g.slug, { title: "Second", decision: "B." }).id, S.decide(p, g.slug, { title: "Third", decision: "C." }).id];
+      conds["three numbers, three entries · " + name] = js(ids) === js(["D-1", "D-2", "D-3"]) && js(E.decisionLog(fs.readFileSync(file, "utf8")).map((e) => e.id)) === js(ids);
+    }
+    all("1.43 B5: appendSpecText and every reader of what it writes read HTML comments as the gate does — 11 base shapes × the gate's clarificationMarkers, designSections, decisionLog and _Affects:_'s headings; a closer exactly where the gate's reading ends in an open margin fence; decisionLog's line numbers kept; decisions.md in the B5 shapes numbers D-1, D-2, D-3 (got " + js(out) + ")", conds);
+  }
 };

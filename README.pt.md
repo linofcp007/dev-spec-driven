@@ -158,7 +158,7 @@ apontado antes de ele custar uma ronda de correções (cerca de 2–3× os token
 
 ## Comandos por atividade
 
-22 comandos de barra. Só o `/spec` e o `/spec-bugfix` são oferecidos ao modelo (pode iniciá-los por iniciativa
+23 comandos de barra. Só o `/spec` e o `/spec-bugfix` são oferecidos ao modelo (pode iniciá-los por iniciativa
 própria); os outros escreves tu, por isso as descrições deles ficam fora do contexto do modelo. Como plugin têm
 namespace (`/dev-spec-driven:spec`); noutros clientes MCP são os prompts do servidor.
 
@@ -177,8 +177,9 @@ namespace (`/dev-spec-driven:spec`); noutros clientes MCP são os prompts do ser
 | rever | `/spec-review [branch \| converge \| simplify \| prune \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação ou de poda, comentários de revisão, uma alteração de prompt |
 | fechar | `/spec-finish` | Verifica que está mesmo feito, escreve o resumo de merge e depois faz o merge localmente ou mantém o branch |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | O ciclo de vida de uma funcionalidade; `flow design-first` para trabalho que parte de uma arquitetura |
-| adotar | `/spec-adopt [scan \| reverse \| coverage \| import]` | Código existente: inventariá-lo, gerar specs a partir dele, medir a cobertura, importar Kiro / spec-kit / OpenSpec / planos / BMAD |
+| adotar | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | Código existente: inventariá-lo, gerar specs a partir dele, medir a cobertura, importar Kiro / spec-kit / OpenSpec / planos / BMAD, rever os comentários e os nomes face ao idioma do código registado |
 | relatórios | `/spec-status` | Tracks, fase, tarefas, verificação — de uma funcionalidade ou de todas |
+| | `/spec-garden [--quick]` | Uma verificação global de tudo, por prioridade — cada funcionalidade, o roadmap, as lições, o steering e, se estiver instalado, a verificação local do dev-guardian —, e depois só corrige com o teu sim |
 | | `/roadmap [depend \| backlog \| milestone]` | Progresso, dependências, ETAs, marcos → `.specs/ROADMAP.md` (`--html`) |
 | | `/spec-report [catalog \| drift \| metrics \| changelog \| export]` | O catálogo vivo, o drift desde o fecho, métricas e uma retrospetiva, notas de versão, exportações para stakeholders |
 | configurar | `/spec-setup [init \| guard \| statusline \| superpowers \| templates \| tracks]` | `.specs/` e steering, modo guarda (`tests`: os testes que o plano aprovou só mudam quando uma tarefa os nomeia), a linha de estado, a precedência sobre o superpowers, os teus templates e tracks |
@@ -216,7 +217,7 @@ cliente MCP — chamam o mesmo motor:
 | `spec_decide` | Acrescenta uma decisão, uma descoberta ou uma lição (`D-n` — porque aconteceu um achado confirmado numa revisão: a causa, o ficheiro a corrigir) ao `decisions.md`, com o que afeta (verificado) |
 | `ears_validate` | Valida critérios EARS — SHALL / DEVE / DEBE, IDs estáveis, palavras vagas, placeholders (EN / PT / ES) |
 | `trace_check` | Cada AC coberto por uma tarefa (e por um teste em +tdd), referências fantasma; `code` procura T-IDs nos ficheiros de teste, `matrix` a matriz de rastreabilidade |
-| `spec_doctor` | Um health-check → "pronta para avançar?" (EARS, placeholders, trace, secções, evidência, gates, steering) |
+| `spec_doctor` | Um health-check → "pronta para avançar?" (EARS, placeholders, trace, secções, evidência, gates, steering); `all: true` — o jardim: todas as funcionalidades e o projeto num só relatório, por prioridade |
 | `spec_clarify` | As ambiguidades e lacunas dos requisitos, como perguntas, antes do design |
 | `spec_finish` | Fecha uma funcionalidade: bloqueios, avisos, as verificações a correr de novo, um resumo de merge a partir da spec; `write` regista a baseline de drift |
 | `spec_drift` | Os ficheiros de funcionalidades fechadas alterados, em falta ou novos desde o `spec_finish` |
@@ -258,7 +259,11 @@ A skill responde na tua língua e escreve os artefactos nela: inglês, portuguê
 novos (`DEV_SPEC_DEFAULT_LANG`) ou para uma funcionalidade. As palavras-chave EARS funcionam em todas — `SHALL` / `DEVE` /
 `DEBE`, `WHEN` / `QUANDO` / `CUANDO`, … —, enquanto os IDs, os marcadores e as etiquetas (`US-1.AC-1`, `_Verify:_`, `[P]`)
 são os mesmos em todas. As mensagens das ferramentas e da CLI seguem a língua da funcionalidade; as descrições dos
-comandos e a ajuda da CLI estão em inglês. Este README: [English](./README.md) · [Español](./README.es.md).
+comandos e a ajuda da CLI estão em inglês. Os comentários e os nomes do código têm um idioma próprio, registado uma vez
+em `.specs/steering/tech.md` (`_Code language: English_`): é-te pedido na primeira funcionalidade nova — com a proposta
+do que o código já usa, senão inglês, seja qual for o idioma da spec — e cada brief de tarefa cita-o; o texto que o
+utilizador vê (etiquetas da UI, mensagens) segue o idioma do produto. Este README: [English](./README.md) ·
+[Español](./README.es.md).
 
 ## Atualizar
 
@@ -323,7 +328,7 @@ dev-spec-driven/                      ← raiz do plugin
 ├── skills/dev-spec-driven/
 │   ├── SKILL.md                      ← o fluxo por tracks (escrito em inglês; funciona em EN / PT / ES)
 │   └── references/                   ← a biblioteca aprofundada, lida quando preciso (EARS, fases, tracks, evals, segurança, …)
-├── commands/                         ← 22 comandos de barra (também os prompts MCP)
+├── commands/                         ← 23 comandos de barra (também os prompts MCP)
 ├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer
 ├── evals/                            ← evals do plugin para `claude plugin eval` (ativação EN/PT/ES + comportamento, com fixtures)
 ├── cli/dev-spec.js                   ← CLI universal (funciona em qualquer ferramenta / shell)
@@ -331,7 +336,7 @@ dev-spec-driven/                      ← raiz do plugin
 │   ├── server.js                     ← servidor MCP local por stdio (32 ferramentas + prompts + recursos, sem dependências)
 │   ├── servers.json                  ← registo MCP do plugin (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← a fachada do motor (o único objeto que o servidor, a CLI e os hooks carregam)
-│   ├── lib/engine/                   ← o motor: 33 módulos, um por assunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + um importador por ferramenta de origem (import/)
+│   ├── lib/engine/                   ← o motor: 34 módulos, um por assunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + um importador por ferramenta de origem (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← conteúdo localizado (en · pt · es) + a derivação pt-BR
 │   ├── lib/prompts-resources.js      ← prompts MCP (um por comando) + recursos specs://
 │   ├── evals/run-evals.js            ← harness de evals local (a tua chave de API; --dry-run offline)

@@ -154,9 +154,17 @@ const OPERATIONS = [
     call: (S, dir, o) => S.traceCheck(dir, o.name, { code: o.code, matrix: o.matrix }),
   },
   {
-    id: "doctor", tool: "spec_doctor", cli: ["doctor"], engine: "specDoctor",
-    args: { name: NAME },
+    // one feature — the mode when `all` is not given (1.43: the tool's required `name` is this mode's)
+    id: "doctor", tool: "spec_doctor", mode: { key: "all", values: [false], fallback: false }, cli: ["doctor"], engine: "specDoctor",
+    args: { name: { ...NAME, required: true } },
     call: (S, dir, o) => S.specDoctor(dir, o.name),
+  },
+  {
+    // 1.43 the garden: the whole project by priority, read-only — a mode of its own key (spec_doctor {all: true}); the CLI's
+    // `doctor --all` (cliOnly: the flag picks the operation, no engine option takes it)
+    id: "garden", tool: "spec_doctor", mode: { key: "all", values: [true] }, cli: ["doctor"], engine: "garden",
+    args: {}, cliOnly: ["--all"],
+    call: (S, dir) => S.garden(dir),
   },
   {
     // through: the fast-forward · role: the sign-off's role · reason / expires: a forced approval's waiver · by: the engine's default approver

@@ -344,6 +344,81 @@ exports.run = ({ ok, skip, all, fsCalls, run, runIn, spawnIn, tmp, CLI, require,
     }
   }
 
+  // 1.43 B11 — the status line's cache lives in the OS temp folder under a guessable name; on a shared one (a Linux /tmp) another
+  // account could plant there. The write followed a link at its temp name (the link's target overwritten) and the read followed a
+  // link, blocked on a FIFO and served another account's entry (escape codes included). Now the temp file is created exclusive
+  // ("wx", 0o600) and the entry is read only when it is a regular file this account owns. Mutations listed before the fixtures:
+  // W1 "wx" → "w" (a) · W2 the mode dropped (e; win32 skips it) · R1 the lstat check dropped (b, c) · R2 !isFile → isSymbolicLink (c: a
+  // FIFO is no link) · R3 the uid clause dropped (d) · R4 lstat → stat (b) · R5 the check after the read (c).
+  {
+    const C = require(path.join(__dirname, "completion.js"));
+    const px = path.join(tmp, "b11-sl-cache");
+    S16.initProject(px, ["core"], "en");
+    const sig = C.specsSignature(px), rr = { ok: true, found: true, line: "ours" };
+    const K = (n) => ({ cands: ["b11-unit-" + n + "-" + process.pid], columns: 7 });
+    const linkOk = (() => { const t = path.join(tmp, "b11-link-probe"); try { fs.writeFileSync(t + ".target", "x"); fs.symlinkSync(t + ".target", t); fs.rmSync(t); return true; } catch { return false; } })();
+    // (a) a link planted at the write's temp name, to an existing file: the write refuses, the target is untouched, no entry kept
+    if (linkOk) {
+      const victim = path.join(tmp, "b11-victim.txt");
+      fs.writeFileSync(victim, "VICTIM\n");
+      const ka = K("a"), tmpName = C.statusCacheFile(ka) + "." + process.pid + ".tmp";
+      fs.rmSync(C.statusCacheFile(ka), { force: true });
+      fs.rmSync(tmpName, { force: true });
+      fs.symlinkSync(victim, tmpName);
+      C.statusCacheWrite(ka, px, sig, rr, { near: px });
+      const victimAfter = fs.readFileSync(victim, "utf8"), kept = fs.existsSync(C.statusCacheFile(ka));
+      try { fs.rmSync(tmpName, { force: true }); fs.rmSync(C.statusCacheFile(ka), { force: true }); } catch { /* best-effort */ }
+      ok(victimAfter === "VICTIM\n", "1.43 B11 (a): a link planted at the status cache's temp name — the write refuses (wx): the link's target is untouched (got " + js({ victimAfter, kept }) + ")");
+      // (b) the cache entry itself a LINK to a well-formed, fresh entry: a miss (lstat: never through a link)
+      const kb = K("b"), fileB = C.statusCacheFile(kb), planted = path.join(tmp, "b11-planted.json");
+      fs.rmSync(fileB, { force: true });
+      C.statusCacheWrite(kb, px, sig, rr, { near: px });
+      const real = C.statusCacheRead(kb, Date.now(), px); // the regular file this account wrote: read
+      fs.writeFileSync(planted, fs.readFileSync(fileB, "utf8").replace('"ours"', '"PLANTED \\u001b]8;;x\\u0007"'));
+      fs.rmSync(fileB, { force: true });
+      fs.symlinkSync(planted, fileB);
+      const viaLink = C.statusCacheRead(kb, Date.now(), px);
+      try { fs.rmSync(fileB, { force: true }); } catch { /* best-effort */ }
+      ok(!!real && real.line === "ours" && viaLink === null, "1.43 B11 (b): a status cache entry that is a link (to a fresh, well-formed entry) is a miss; this account's regular file is read (got " + js({ real, viaLink }) + ")");
+    } else {
+      skip("1.43 B11 (a): a link planted at the status cache's temp name", "links not creatable here");
+      skip("1.43 B11 (b): a status cache entry that is a link", "links not creatable here");
+    }
+    if (process.platform !== "win32" && typeof process.getuid === "function") {
+      // (c) a FIFO at the cache name: the lookup returns at once (a child: the old read blocked on it until the timeout)
+      const kc = K("c"), fileC = C.statusCacheFile(kc);
+      fs.rmSync(fileC, { force: true });
+      const made = spawnSync("mkfifo", [fileC], { encoding: "utf8" }).status === 0;
+      if (made) {
+        const child = spawnSync(process.execPath, ["-e", "const C=require(process.argv[1]);process.stdout.write(JSON.stringify(C.statusCacheLookup(JSON.parse(process.argv[2]))))",
+          path.join(__dirname, "completion.js"), JSON.stringify(kc)], { encoding: "utf8", timeout: 5000 });
+        try { fs.rmSync(fileC, { force: true }); } catch { /* best-effort */ }
+        ok(child.status === 0 && child.stdout === js({ r: null, project: null, signed: false, sig: null }),
+          "1.43 B11 (c): a FIFO planted at the status cache's name is a miss at once — no blocked read (got " + js({ status: child.status, signal: child.signal, out: child.stdout, err: (child.stderr || "").slice(0, 200) }) + ")");
+      } else skip("1.43 B11 (c): a FIFO at the status cache's name", "no mkfifo here");
+      // (d) an entry another account owns (lstat reports another uid for that one path): a miss
+      const kd = K("d"), fileD = C.statusCacheFile(kd);
+      fs.rmSync(fileD, { force: true });
+      C.statusCacheWrite(kd, px, sig, rr, { near: px });
+      const lst = fs.lstatSync;
+      let foreign;
+      try {
+        fs.lstatSync = function (p, ...rest) { const st = lst.call(fs, p, ...rest); if (path.resolve(String(p)) === path.resolve(fileD)) { const o = Object.create(st); Object.defineProperty(o, "uid", { value: st.uid + 1 }); return o; } return st; };
+        foreign = C.statusCacheRead(kd, Date.now(), px);
+      } finally { fs.lstatSync = lst; }
+      const own = C.statusCacheRead(kd, Date.now(), px);
+      // (e) the entry this account writes is its own alone: no group / other bits
+      const mode = fs.statSync(fileD).mode & 0o777;
+      try { fs.rmSync(fileD, { force: true }); } catch { /* best-effort */ }
+      ok(foreign === null && !!own && own.line === "ours", "1.43 B11 (d): a status cache entry another account owns is a miss; this account's is read (got " + js({ foreign, own }) + ")");
+      ok((mode & 0o077) === 0, "1.43 B11 (e): the status cache entry is written 0600 — this account's alone (got " + mode.toString(8) + ")");
+    } else {
+      skip("1.43 B11 (c): a FIFO at the status cache's name", "POSIX only");
+      skip("1.43 B11 (d): an entry another account owns", "POSIX only (no getuid)");
+      skip("1.43 B11 (e): the entry's mode", "POSIX only");
+    }
+  }
+
   // 1.25.1 (review 7): in a plugin's versioned cache folder the status line command printed `node "<…/<version>/cli/dev-spec.js>"
   // statusline` — gone at the first plugin update. It now finds the newest installed version at each run (the completion scripts'
   // rule): run through the platform's shell (cmd.exe / sh) and bash where there is one, against a fake cache whose old version is gone.

@@ -574,13 +574,30 @@ exports.run = async ({ ok, skip, all, eq, S, tmp, hookIn, fsCalls, require, __di
       }
       return p;
     };
-    const p2 = mk("n2", 2), p4 = mk("n4", 4);
+    const p2 = mk("n2", 2), p4 = mk("n4", 4), p4aged = mk("n4-aged", 4);
     const under = (p) => path.join(path.resolve(p), ".specs") + path.sep;
-    // a warm-up first: the project's FIRST doctor may write once (a stale ROADMAP.md refreshed, by mtimes — on Docker's overlay file
-    // system the first run did, once in four images, and that write's forgotten memo cost "twice" one lstat more than "once")
-    E.specDoctor(p4, "f1");
-    const twice = fsCalls(under(p4), () => S.withReadCache(() => { E.specDoctor(p4, "f1"); E.specDoctor(p4, "f1"); }));
-    const once = fsCalls(under(p4), () => S.withReadCache(() => E.specDoctor(p4, "f1")));
+    // 1.43 B8: the cross-feature criteria cache (quality.js) is process-wide and trusts a file 2 s after its last write — a stall
+    // that moved that boundary between the warm-up and "twice" let twice's first doctor store the table and "once" (a fresh read
+    // scope) hit it, skipping the read gate's lstats of the other features' requirements.md (31 vs 28 under load). The row keeps
+    // that cache COLD (racyMs = Infinity: no signature ever trusted), so each doctor reads what the row counts — and the aged twin
+    // below (its files dated 10 s back after the warm-up, the exact shape of a stall) holds ONLY because the cache is cold: it
+    // fails on every run without the knob, and with the cache kept hot (racyMs < 0) too. The restore in `finally` is equivalent
+    // for the suite (each chain is a process of its own: no later file reads this one's cache).
+    const ageAll = (dir) => { const t = new Date(Date.now() - 10000); for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const q = path.join(dir, e.name); if (e.isDirectory()) ageAll(q); fs.utimesSync(q, t, t); } };
+    const racyWas = E.XAC_OPTS.racyMs;
+    E.XAC_OPTS.racyMs = Infinity;
+    let twice, once, twiceAged, onceAged;
+    try {
+      // a warm-up first: the project's FIRST doctor may write once (a stale ROADMAP.md refreshed, by mtimes — on Docker's overlay file
+      // system the first run did, once in four images, and that write's forgotten memo cost "twice" one lstat more than "once")
+      E.specDoctor(p4, "f1");
+      twice = fsCalls(under(p4), () => S.withReadCache(() => { E.specDoctor(p4, "f1"); E.specDoctor(p4, "f1"); }));
+      once = fsCalls(under(p4), () => S.withReadCache(() => E.specDoctor(p4, "f1")));
+      E.specDoctor(p4aged, "f1");
+      ageAll(path.join(p4aged, ".specs"));
+      twiceAged = fsCalls(under(p4aged), () => S.withReadCache(() => { E.specDoctor(p4aged, "f1"); E.specDoctor(p4aged, "f1"); }));
+      onceAged = fsCalls(under(p4aged), () => S.withReadCache(() => E.specDoctor(p4aged, "f1")));
+    } finally { E.XAC_OPTS.racyMs = racyWas; }
     // one listing (the project's), N feature folders: the gate's calls grow by the same per-feature step from 2 to 4 features
     const listing = (p) => fsCalls(under(p), () => S.listFeatures(p));
     const l2 = listing(p2), l4 = listing(p4), l3p = listing(mk("n3", 3));
@@ -589,9 +606,10 @@ exports.run = async ({ ok, skip, all, eq, S, tmp, hookIn, fsCalls, require, __di
     // (fix round 1) the listing of .specs/ seeds its plain entries: a feature folder it named costs no lstat and no realpath of its own
     // — the list pays for the files it asks about, never a realpath per folder the listing already proved plain
     const lsOf = (r) => (r.lstatSync || 0), rpOf = (r) => (r["realpathSync.native"] || 0);
-    all("1.41.1 read gate cost (counts): a path touched twice in one scope costs one lstat (doctor twice = doctor once, lstat and realpath alike), the list's lstats grow by one fixed step per feature (2 → 3 → 4 features) and its realpaths not at all (the listing's seed), and no lstat / realpath is made outside .specs/ by the gate (src/ sees what it read before) (got " +
-      js({ twice: [twice.lstatSync, twice["realpathSync.native"]], once: [once.lstatSync, once["realpathSync.native"]], l2, l3p, l4, s4 }) + ")", {
+    all("1.41.1 read gate cost (counts): a path touched twice in one scope costs one lstat (doctor twice = doctor once, lstat and realpath alike — 1.43 B8: the cross-feature cache kept cold, so a stall's aged files hold it too), the list's lstats grow by one fixed step per feature (2 → 3 → 4 features) and its realpaths not at all (the listing's seed), and no lstat / realpath is made outside .specs/ by the gate (src/ sees what it read before) (got " +
+      js({ twice: [twice.lstatSync, twice["realpathSync.native"]], once: [once.lstatSync, once["realpathSync.native"]], aged: [twiceAged.lstatSync, onceAged.lstatSync], l2, l3p, l4, s4 }) + ")", {
       memo: () => twice.lstatSync === once.lstatSync && twice["realpathSync.native"] === once["realpathSync.native"],
+      memoAged: () => twiceAged.lstatSync > 0 && twiceAged.lstatSync === onceAged.lstatSync && twiceAged["realpathSync.native"] === onceAged["realpathSync.native"],
       linear: () => lsOf(l4) - lsOf(l3p) === lsOf(l3p) - lsOf(l2) && lsOf(l4) > lsOf(l2),
       seededFolders: () => rpOf(l4) === rpOf(l2) && rpOf(l4) <= 2,
       noneInSrc: () => !s4.lstatSync && !s4["realpathSync.native"],

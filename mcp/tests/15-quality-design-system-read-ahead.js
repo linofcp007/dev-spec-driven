@@ -206,6 +206,10 @@ exports.run = async ({ all, S, tmp, remeasure, require, __dirname }) => {
     for (let i = 0; i < 400; i++) fs.writeFileSync(path.join(d, "files", "f" + String(i).padStart(3, "0") + ".txt"), "file " + i + "\n" + "y".repeat(i % 300));
     const CHILD = path.join(d, "child.js");
     // (1.42 R8: files.js's AHEAD_STALL_MS — a take that waits it out stops the pool — and the child's "slow take", 0.9 of it)
+    // What the 0.9 floor hides (1.43 B9, lesson 4): a stall wait shortened to 1.8–2 s reads as a full one; RA-2's mutant (the
+    // pool's wait 1,790 ms while AHEAD_STALL_MS stays 2000, so stallPinned is blind to it) sits on its edge — measured
+    // 1,790–1,801 ms, killed or surviving by the run. A 0.95 floor would kill it but is new tuning (legit stall takes measured
+    // 2,001–2,085 ms on Windows, 2,001–2,021 on Linux: a 100 ms margin) — the backlog, after a Docker measure and a ruling.
     const STALL_MS = 2000, SLOW_TAKE_MS = 0.9 * STALL_MS;
     const stallPinned = /\bAHEAD_STALL_MS = 2000\b/.test(fs.readFileSync(path.join(__dirname, "lib", "engine", "files.js"), "utf8"));
     fs.writeFileSync(CHILD, L([

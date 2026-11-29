@@ -117,6 +117,55 @@ first; how they came to be — the releases and review findings — is in Histor
   (`migrations.changed: false` otherwise). CLI `dev-spec upgrade [--apply] [--json]` exits 1 on an error (no .specs/, a broken
   roadmap.json, a feature not migrated).
 
+## The garden — `spec_doctor {all: true}` (1.43)
+ONE read-only report of the whole project by priority (engine/garden.js, the lazy tier; `dev-spec doctor --all`; the user's
+`/spec-garden` adds dev-guardian's local checkup — commands/spec-garden.md, `references/workflows.md` → The garden).
+- **It reads the upgrade audit.** `auditFeature(projectDir, s, ctx)` (upgrade.js) → `{audit, next}`: spec_upgrade's entry for the
+  feature (`upgradeFeature` is its `audit`, byte for byte) and the next_action result it computed on the way — doctor once per
+  feature with ONE shared test-code walk (`ctx.scan`), never a traceability matrix. Then the project-scoped doctor checks once
+  (`projectChecksReport()` — gates-and-approvals.md → Gates, the `project` field), `roadmapReport()` (the view; skipped while
+  roadmap.json can't be read), the lessons (`lessonsBlock()` over `walkFeatureStates()`: archived folders too, never
+  `metrics()`), `specVersionStatus()`, `guardianLauncherAudit(…, false)`, `guardianOffer()`, `fastCheckOffer()`. Archived features
+  are counted, never audited.
+- **Items.** `{tier, code, feature?, …facts, command?, file?}` — five tiers (`GARDEN_TIERS`), 19 stable codes in tier order
+  (`GARDEN_CODES`; `code-language`, advice: an active feature and tech.md records no `_Code language:_` — `codeLanguageOf()`,
+  scaffold.js, so the stub's slot is no answer — `/spec-adopt code-language`). A feature's `next` item is tiered by its step (`GARDEN_STEP_TIER` — every literal step code the engine
+  assigns has its entry, a test reads them from the sources; an unknown step reads as blocked); a trust fact the step does not
+  name gets its own item (`unverified`, `changed`, `drift`, `stale`), the step that names it none. A broken roadmap.json folds
+  every feature's fix step into ONE `roadmap` item; a finished feature with nothing left has no item. next_action's result
+  carries what the labels and commands need: `task` (implement / verify), `signOff` (the finished step's sign-off due), `role`
+  (the role the PENDING phase's own /approve names — approve: the first missing, or the one that signs again; finished: the
+  sign-off's; a fast-forward's is `fastForward.role`, `role` absent when only a later phase is governed) and, on a verify step,
+  `runnable: false` (no runnable _Verify:_) / `held: true` (+port's held anchor: its plan change first, `/spec <f> tasks`) — the
+  item copies both. A task with no runnable _Verify:_ (not held): `i18n.recordRunLine` — `done <f> <n> --cmd "<the command
+  you ran>" --exit <its exit code>`, ONE writer for the item and next_action's recommendation in every language: as printed it
+  refuses (`--exit` must be an integer; a shell reads `<` as a redirection) and records nothing, never a pre-filled passing
+  run (1.43 fix 2). A task number two tasks share — in the WHOLE tasks.md, a turned-off track's tasks included, the set `done`
+  (resolveTask) and doctor's duplicate-tasks read (tasks.js `duplicateTaskNumbers`, the input; next_action's verify step keys
+  its renumbering on it too, `ctx.blocksAll` — 1.43 fix 3): the verify step carries `renumber` and `/spec <f> tasks`; the
+  `unverified` item carries `renumber` (the shared numbers, under the renumbering text) and keeps every other task's reason
+  under its `done` line — its command the first unique number's `done <f> <n> --run`, `/spec <f> tasks` only when every
+  unverified number is shared; no item prints `done <f> <n>` for a shared number (it reaches whichever copy is open, else the
+  first). A stated limit: +port's held anchor answers before the verify step (tasksStep, `naHeld`), so a held anchor whose
+  number another task shares gets `done <f> <n> --run` from next_action and the renumbering from the garden (backlog); `done`
+  itself still resolves a shared number to the first open copy, a turned-off track's included (resolveTask, older: backlog).
+  Each command is next_action's own: the test's
+  command differential holds it CONTAINED in the recommendation with a boundary (never followed by more of the word or by a
+  flag) — prose may follow, so it cannot see a dropped trailing word —, and its exact pins hold the WHOLE line, one per step
+  shape the fixtures reach; four on purpose (fill, a fix with a refused gate, the held plan change, a spike). `prune` carries
+  `commands`, one `/spec-review <f> prune` per named feature (the user picks; a finished one reopens) and no `command` — the
+  CLI report prints the first five (`PRUNE_LINES`) and names the rest, "N more: <features>" (1.43 fix 3);
+  `test-value`'s is the steering check's `/spec-setup`. `guardian` = `{installed, gate, status?, dashboard?}` — dev-guardian's
+  runnable `status --project .` / `dashboard --project .` lines (read-only, no network), from the CLI the engine found. A
+  `.specs` that is no folder answers as no .specs/.
+- **Order and bound.** Tier → code → the feature's audit status (executing · complete · finished · planning · not-started) →
+  slug; `tiers` counts every item; `GARDEN_ITEMS_MAX` (120) cuts only the feature doctor items, then the next-tier next items,
+  from the bottom — never a trust / blocked / project item — and `more` says what (count, `byCode`, `features`); the bound is
+  an engine option for the tests (`garden(dir, {max})`), never an argument. `doFirst`: the first five outside advice. `kinds`:
+  each present code's `why` in the PROJECT language; the CLI's report is `gardenLines(r)` (the result carries no line).
+- **A report, never a gate:** it writes nothing (the harness snapshots .specs/ around it, readOnlyHint), the CLI exits 0 once
+  it is printed (1 without .specs/). Cost: linear, ≈ the upgrade audit's (≈ 0.1–0.2 s per active feature on real specs).
+
 ## Decisions and spikes
 - **`decisions.md`** (committed; `.execution/` is scratch): a localized header, then entries `## D-<n> — <title>` with the
   markers `_Kind: decision | discovery | lesson_` (a lesson: below), `_Date:_` and the optional `_Affects:_` / `_Supersedes: D-m_`, then **Context** /
@@ -126,7 +175,23 @@ first; how they came to be — the releases and review findings — is in Histor
   200, texts ≤ 20 000 characters.
 - **`appendSpecText()` (decisions.js) is THE append of every spec writer** (spec_decide, spec_add_track,
   `restoreCoveredSections`, the importer): a code fence left open at the end is closed first, else the addition lands inside it,
-  reads as missing and is written again. `appendTasks` (tasks.js) inserts inside a phase instead.
+  reads as missing and is written again. `appendTasks` (tasks.js) inserts inside a phase instead. "Open at the end" is the
+  gate's reading: the fence pass, `decisionLog` and `decisionTargets` read comments through `blankHtmlComments`, built on
+  `commentLines` (1.43 B5 — markdown-and-trace.md → Fences, code blocks and HTML comments), so a ``` inside a closed comment
+  is an open fence to all of them and a `<!--` in a fenced example is text. **Limits (stated, not fixed):** (1) a base ending
+  in an UNCLOSED `<!--` followed by an addition that holds its own `<!-- … -->` — the addition's `-->` closes the old opener
+  and hides what lies between; no closer fixes it without touching the user's bytes (a `-->` of ours hides their text after
+  the opener — the gate gets quieter; escaping our block's comments shows template guidance as text). (2) A decisions.md
+  hand-edited into those shapes BEFORE 1.43 (a ``` inside a closed comment, a fenced `<!-- …` before a real comment, with
+  entries after it) reads its later entries as code now — the gate's readers already did — so the next spec_decide may
+  reuse a number. There is no allocation guard on purpose: a fence-blind scan for `## D-n` headings would take a fenced
+  `## D-999999` example, allocate D-1000000 — past `RE_DECISION_HEAD_START`'s `\d{1,6}`, which reads it as nothing — and
+  reissue it forever. (3) A comment opened after text on its line and closed right before a fence marker (`See the example
+  <!-- old` / `-->```js` / `code`): the gate's `stripHtmlComments` JOINS the opener's line with the closer's (`See the example
+  ```js` — no fence) while `blankHtmlComments` projects line for line (a ```js at the margin — an open fence), so the append
+  adds a closer the gate reads as an OPENER and the addition (a question, a track section) is hidden from clarify, doctor and
+  the design gate. Older than 1.43 (1.42 reads it the same way); no real spec file in this shape (R1-DSDBL-01: 11,438 read); a
+  fix would teach the projection the join — a new mechanism, not built.
 - **`_Affects:_`** must name an AC, a planned T-ID, an EC/NFR/SC ID or a design heading (bug.md for a bugfix, spike.md for a
   spike) — else `unknownAffects`, nothing written. A heading holding "," / ";" ("Decisions, reuse & risks") is split OUTSIDE
   backtick spans (`affectPieces()`, `splitRefs()`), written `quoted` (`quoteRef`), and a piece naming nothing joins the next ones
@@ -316,6 +381,53 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.30** — the gate's launcher (`guardianLauncher`): 1.30's launcher differs from 1.29's, which the gate would refuse until
   rewritten — the audit says so and `apply` writes it (finish --run also replaces a known earlier version's itself).
 
+### The garden
+- **1.43 (GARDEN)** — one global check, built on what exists: the upgrade audit (`auditFeature` split out of
+  `upgradeFeature`, spec_upgrade byte-identical on 16 projects against 1.42), next_action's own step and command per
+  feature, and the registry's `project` field (gates-and-approvals.md → Gates) instead of a second list of project checks.
+  The critique's "16 codes" was a miscount of its own list: 18 shipped (INT's made 19). next_action gained `signOff`:
+  reading the state in the garden would have been a second reader of the finished step's rule. `steering-file` /
+  `test-value` key on present AND readable — a FOLDER named testing-standards.md gave no item at all (the mutation pass's
+  one survivor). Cut: G5's `prunable` (the ruling read at feature level: one item names the +tdd features ready, the prune
+  reviewer runs only on the ones the user picks) and G7 (the classifier re-run, METRIC regressions, the dg router row).
+  dev-guardian's part is the command's, never the engine's, and local by default (the owner's ruling). A command of its own,
+  not `/spec-doctor --all`: the fold would load the garden's protocol into every per-feature doctor run.
+- **1.43 (INT)** — the 19th code, `code-language`: `codeLanguageOf()`'s null, never a marker test of its own (the stub's slot
+  is no answer). Fix round 1: active features only (R1-MERGE-03 — archived ones are history, the next spec_create asks
+  anyway); a tech.md whose only template line left is the slot gives two items, one command clears both (R1-MERGE-01).
+- **1.43 fix round 1** — next_action gained `role` / `runnable` / `held` (a governed phase's `--role`, a verify step with no
+  runnable `_Verify:_`, +port's held anchor), which the items copy; the "verbatim command" claim was scoped to what the
+  differential holds (contained in the recommendation, with a boundary); the cap's `more` names what it hides by code and
+  feature (GPROSE-03); `guardian.status` — dev-guardian's read-only CLI line —; a `.specs` that is no folder answers as no
+  .specs/; the command names only dev-guardian's local reads outside its one offer (GPROSE-01 … -09).
+- **1.43 fix round 2** — R1-XPLUG-01 (HIGH): "not a .NET or Go project" was decided with `detect_stack`, whose triggers are
+  not scan_sast's, so a cloned repo's MSBuild target could run under a command that promised local: scan_sast left the
+  default and became its own offered item (copying its triggers into the prose would be a second reader of dev-guardian's
+  rule). R1-XPLUG-02 / -03: `/guardian-status` left the command (its fallback calls risk_score → CISA KEV / FIRST EPSS);
+  "all of them" points at `guardian://findings/by-severity/…` or the `dashboard --project .` line. R2-GARDEN-01 (HIGH, fix
+  1's): the non-runnable verify item printed `--exit 0`, a pre-filled passing run — `recordRunLine`, ONE writer for the item
+  and next_action, refuses as printed. R2-GARDEN-02: the differential cannot hold whole lines from prose, so exact pins per
+  step shape beside it. R2-GARDEN-03: the dev-guardian guard denies by pattern, not by three spellings. R2-GARDEN-04: a task
+  number two active tasks share names the renumbering (`duplicateTaskNumbers`, the input). R2-GARDEN-07: one prune line per
+  feature.
+- **1.43 fix round 3** — R3-GARDEN-01 (fix 2's): the `unverified` item became `/spec <f> tasks` WHOLE once any of its numbers
+  was shared, so a unique task's failing run and its `done <f> <n> --run` line left the report (the ruling was "no `done` line
+  for THAT number"): the shared numbers go under the renumbering text, every other task keeps its reason and `done` line, the
+  command is the first unique number's. R3-GARDEN-05: the shared numbers were the ACTIVE tasks' while `done` (resolveTask) and
+  doctor's duplicate-tasks read the whole tasks.md — a turned-off track's open "2." beside a core "2." got `done <f> 2 --run`;
+  the garden and next_action's verify step read the whole file (`ctx.blocksAll`), never quieter (the active blocks are a
+  subset; 475 real tasks files repeat no number in either view). R3-GARDEN-04: fix 2's "the renumbering next_action names
+  holds on every shape" held on the verify step only — +port's held anchor answers first (`naHeld`), so next_action loops on
+  a held anchor with a shared number ("Task n waits for task n") while the garden names the renumbering: stated, backlog, as
+  is resolveTask's first open copy (older). R3-GARDEN-08: the prune line named every ready feature twice (a 71-feature
+  project's: 2,299 → 5,687 characters) — the CLI prints five lines (`PRUNE_LINES`), then "N more: <features>"; `commands`
+  keeps them all. The command's prose: the age the source clause gives is said to be dev-guardian's newest scan of any kind
+  (health_status's last scan), never the age of the scans the findings were read from (R3-GARDEN-03); Go's toolchain
+  download and cgo compile named, as dev-guardian's SECURITY.md lists them (-07); the dev-guardian guard runs over
+  workflows.md → The garden and the /spec-garden rows of workflows.md / tooling-reference.md too (the protocol the command
+  defers to could take a networked default back with every test green — R3-GARDEN-02), in any case, hyphenated, a bare
+  skill name, a quoted subcommand (-06) — it denies the spellings it lists, never "any".
+
 ### Decisions and spikes
 - **1.14** — `decisions.md`, `spec_decide` and the spike kind.
 - **1.22 review** — `_Affects:_` naming a heading that holds "," / ";" (the size-S "Decisions, reuse & risks" and its PT / ES
@@ -343,6 +455,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   feature, M13 the overflowing brief budget, M6 the key's fold, M7 / M26 the backticks — R1-L-4). Review 2: two assertions for
   the fix's own survivors (R2-L-4 — N2, the `./` form on a `/` alone: `package.json` was written `./package.json`; N4, the
   targetGone refusal naming the bare `Makefile`).
+- **1.43 B5** — `appendSpecText`'s fence pass, `decisionLog` and `decisionTargets` read comments comment-first, the gate
+  fence-first: a plan.md ending `<!--` / ``` / `-->` got no closer and the imported question sat in the gate's open fence. The
+  design's one-line fix (the append alone through `stripHtmlComments`) was measured to make spec_decide hand out D-2 twice in
+  that shape — `decisionLog` was the fourth reader the design's differential did not read. `blankHtmlComments` rebuilt on
+  `commentLines`; the two limits above (the unclosed base, a pre-1.43 hand-edited log) stated, the allocation guard refused.
 
 ### Forecasts and cross-feature overlap
 - **1.14** — sizes, tick times, velocity, ETAs and the cross-feature overlaps. Tasks ticked before 1.14 have no tick time (the

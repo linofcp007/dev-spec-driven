@@ -48,6 +48,7 @@ The list first, then your own read of the diff, with the plugin's `skills/dev-sp
   detector's `within` runs are candidates: one the spec asks for, or that would need a new shared file, stays — say why);
 - dead code, and unused parameters, flags and branches the feature added; speculative generality ("for later");
 - a mysterious name → the domain's word (the glossary); a comment that restates the code → gone (keep the *why*);
+- a comment off `tech.md`'s `_Code language:_` (none: the code around it, else English) → translated; a name, never;
 - a nested ternary → an if / else chain or a switch; a dense one-liner → named steps;
 - an abstraction the feature added that only forwards → inlined.
 

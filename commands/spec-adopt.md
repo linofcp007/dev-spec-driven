@@ -1,7 +1,7 @@
 ---
 description: Adopt specs in an existing codebase — scan it, reverse-engineer specs, measure coverage, or import another tool's specs.
 disable-model-invocation: true
-argument-hint: "[scan [folder] [--cap N] | reverse [module] | coverage | import <tool> <path|text> [--dry-run]]"
+argument-hint: "[scan [folder] [--cap N] | reverse [module] | coverage | import <tool> <path|text> [--dry-run] | code-language]"
 ---
 
 Args: $ARGUMENTS — the brownfield flow: `${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/brownfield.md`.
@@ -23,5 +23,8 @@ Args: $ARGUMENTS — the brownfield flow: `${CLAUDE_PLUGIN_ROOT}/skills/dev-spec
   `~/.claude/plans`) goes as `text`. Then treat it as a new feature: confirm its tracks, `spec_clarify`, the gates —
   imported ticks are no evidence. Spec Kit: one `specs/<nnn-name>/` folder per import; its filled constitution
   (`.specify/memory/constitution.md`, never read) is copied by hand over `.specs/steering/constitution.md`.
+- **code-language** — the existing code against `tech.md`'s `_Code language:_` (none recorded: ask the user, record it first):
+  `${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/steering-templates.md` → Code language. A report first; nothing
+  changes without the user's yes — comments on a yes, an identifier only on an explicit yes, through a change of its own.
 
 Respond in the user's language (EN / PT / ES).

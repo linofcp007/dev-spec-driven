@@ -428,9 +428,132 @@ exports.run = async ({
   // (docs/maintainers/extending.md → The 1.26 command set has the old → new table); the exact set, nothing else.
   const cmdFiles = fs.readdirSync(path.join(root, "commands")).filter((x) => x.endsWith(".md")).sort();
   const cmdSet = ["approve", "clarify", "ds", "dss", "dsx", "eval", "executeTask", "feature", "roadmap", "spec", "spec-adopt", "spec-bugfix", "spec-change",
-    "spec-doctor", "spec-finish", "spec-report", "spec-review", "spec-setup", "spec-spike", "spec-status", "spec-tour", "spec-upgrade"].map((x) => x + ".md").sort();
-  ok(cmdFiles.length === 22 && cmdFiles.join() === cmdSet.join(),
-    "22 commands: /spec (+ /ds), /spec-bugfix, /clarify, /approve, /spec-doctor, /executeTask (+ /dsx), /spec-status (+ /dss), /roadmap, /spec-review, /spec-finish, /spec-spike, /spec-change, /feature, /spec-report, /spec-adopt, /spec-setup, /eval, /spec-upgrade, /spec-tour (got " + cmdFiles.join(", ") + ")");
+    "spec-doctor", "spec-finish", "spec-garden", "spec-report", "spec-review", "spec-setup", "spec-spike", "spec-status", "spec-tour", "spec-upgrade"].map((x) => x + ".md").sort(); // 1.43: + spec-garden
+  ok(cmdFiles.length === 23 && cmdFiles.join() === cmdSet.join(),
+    "23 commands: /spec (+ /ds), /spec-bugfix, /clarify, /approve, /spec-doctor, /executeTask (+ /dsx), /spec-status (+ /dss), /roadmap, /spec-review, /spec-finish, /spec-spike, /spec-change, /feature, /spec-report, /spec-adopt, /spec-setup, /eval, /spec-upgrade, /spec-tour, /spec-garden (got " + cmdFiles.join(", ") + ")");
+  { // 1.43 /spec-garden: the report and dev-guardian's LOCAL checkup by default (the owner's ruling — every networked call is one offered
+    // item), the batch rule, pruning only on the user's picks; its detail in references/workflows.md → The garden
+    const gd = docsWs(docsRead("commands", "spec-garden.md"));
+    const sentences = gd.split(/(?<=[.:;])\s+/);
+    const wf = docsWs(docsRef("workflows.md"));
+    all("1.43 /spec-garden: spec_doctor {all: true}; dev-guardian local by default — health_status, its open findings, then (unless --quick) scan_secrets (fix 2, R1-XPLUG-01: scan_sast is an offered item of its own); audit_executive / bug_hunt only in the ONE full-checkup offer, risk_score never; never auto_fix; a batch yes never covers an approval, a removal, a pruning or an accept; pruning on the features the user picks; workflows.md → The garden holds the rules", {
+      report: () => /`spec_doctor \{all: true\}` \(CLI `node "\$\{CLAUDE_PLUGIN_ROOT\}\/cli\/dev-spec\.js" doctor --all`\)/.test(gd) && /\*\*Then\*\* `spec_doctor \{all: true\}` again/.test(gd),
+      local: () => /`health_status \{project_path\}`/.test(gd) && /unless `--quick`, `scan_secrets \{project_path\}` \(never `verify_live`\)\./.test(gd),
+      networkOffered: () => sentences.filter((s) => /audit_executive|bug_hunt/.test(s)).length === 1 && /Offer dev-guardian's full checkup, `audit_executive` \+ `bug_hunt`:/.test(gd),
+      noRiskScore: () => !/risk_score/.test(gd) && /Never `auto_fix`/.test(gd) && /A scanner that did not run is a gap, never 0 findings/.test(gd),
+      batch: () => /A batch yes covers edits and runs; an approval \(`spec_approve`\), a removal, a pruning and a protected test's accept each still need the user's yes for THAT one\./.test(gd),
+      prune: () => /which tests could go is that pass's answer, on the features the user picks/.test(gd) && /which tests could go is the pruning pass's answer, on the features you pick/.test(wf),
+      pointer: () => /references\/workflows\.md` → The garden/.test(gd) && /## The garden — \/spec-garden/.test(docsRef("workflows.md")),
+    });
+    // 1.43 fix 1 (GPROSE-01) → fix 2 (R2-GARDEN-03, R1-XPLUG-01 / -03): DEFAULT-DENY BY PATTERN. The OFFERED sentences: each starts
+    // "Offer " and ends at its first "." or ";" — nothing chained after one is offered. Outside them, any reference to dev-guardian fails
+    // unless it is in the local set (what dev-guardian's SECURITY.md lists as making no request on every path: health_status, scan_secrets
+    // without verify_live, the findings resources, its CLI's status / dashboard, /guardian-fix <fingerprint> up to its fix) or is named only
+    // to forbid it ("no `x`", "never `x`"): a command (`/g`, `/guardian…`, `/dev-guardian:…`), a skill name (`dev-guardian:…`), its CLI
+    // (`dev-guardian.mjs`, `.specs/guardian.cjs`, a `<subcommand> --project` span) with another subcommand, a tool (any snake_case name
+    // that is no argument and no spec_ tool — dev-guardian's networked families scan_*, audit_*, bug_hunt, security_*, deps_*, *_dast,
+    // vet_*, risk_score, prioritize_findings among them), `verify_live`, `--pr`, `--apply`, a guardian:// resource. Each offer holds only
+    // its own tools (the SAST pass: scan_sast {local_only: true}; the full checkup: audit_executive + bug_hunt). What a prose guard cannot
+    // hold: a networked call described without a dev-guardian name ("run its full scan"), a local name made networked by an argument it
+    // does not parse, what an offered sentence says inside it, and dev-guardian's own text the command hands the model to (its
+    // /guardian-fix flow) — the cross-plugin pass of each release review is that check.
+    // 1.43 fix 3 (R3-GARDEN-06): the spellings it denies, besides — any case (`/Guardian-Scan`, an env var `${…}` aside), a bare
+    // `guardian-<x>` skill name (a file path's too; `/guardian-fix <fingerprint>` is the local command), the hyphenated spelling of a
+    // networked family (`security-scan-full`, `scan-deps`, `bug-hunt`…) and a quoted CLI subcommand (`guardian.cjs "scan"`). It denies
+    // the spellings it lists, never "any": a name it does not list passes (a prose guard holds names, not meaning).
+    // 1.43 fix 3 (R3-GARDEN-02): ONE deny (denyIn) over every text the command's protocol is written in — the command outside its two
+    // offers, workflows.md → The garden (what the command defers to) outside its ONE "Two offered items" sentence, and the /spec-garden
+    // rows of workflows.md and tooling-reference.md.
+    const offers = gd.split(/(?<=[.;])\s+/).filter((s) => /^Offer /.test(s));
+    const sastOffer = offers.find((s) => /`scan_sast \{/.test(s)) || "", fullOffer = offers.find((s) => /`audit_executive`/.test(s)) || "";
+    const outsideOf = (text, offs) => { // the text without its offered sentences; an allowed-tools entry read as its tool
+      let o = text;
+      for (const s of offs) o = o.split(s).join(" ");
+      return o.replace(/\bmcp__[\w-]+?__([a-z_]+)/g, "$1");
+    };
+    const outside = outsideOf(gd, offers);
+    const LOCAL = { cmds: ["/guardian-fix <fingerprint>"], tools: ["health_status", "scan_secrets"], cli: ["status", "dashboard"],
+      res: ["guardian://findings/open", "guardian://findings/by-severity/critical", "guardian://findings/by-severity/high"], args: ["project_path", "local_only"] };
+    const denyIn = (out) => {
+      const forbidden = (i) => /\b(?:no|never) `?$/i.test(out.slice(Math.max(0, i - 8), i));
+      const named = (re, keep) => [...out.matchAll(re)].filter((m) => !keep(m) && !forbidden(m.index)).map((m) => m[0]);
+      return {
+        cmds: named(/(?<![\w/.-])\/(?:dev-guardian:[\w-]+|g(?:uardian[\w-]*)?)(?![\w-])(?: <fingerprint>)?/gi, (m) => LOCAL.cmds.includes(m[0])),
+        skills: named(/\bdev-guardian:[\w-]+|(?<![\w.-])guardian-[a-z][\w-]*/gi, (m) => out[m.index - 1] === "/" && LOCAL.cmds.some((c) => c.startsWith("/" + m[0] + " "))),
+        cli: named(/(?:dev-guardian\.mjs|guardian\.cjs)"?\s+["']?([a-z][\w-]*)|`([a-z][\w-]*) --project\b/gi, (m) => LOCAL.cli.includes(m[1] || m[2])),
+        tools: named(/(?<!\$\{)\b[a-z]+(?:_[a-z]+)+\b|\b(?:scan|audit|security|deps|vet|bug|risk|prioritize)(?:-[a-z]+)+\b/gi,
+          (m) => /^spec_/.test(m[0]) || LOCAL.args.includes(m[0]) || LOCAL.tools.includes(m[0])),
+        flags: named(/(?<![\w-])--(?:pr|apply)\b/gi, () => false),
+        res: named(/guardian:\/\/[\w/{}.-]*[\w}]/gi, (m) => LOCAL.res.includes(m[0])),
+      };
+    };
+    const deny = denyIn(outside);
+    const wfRaw = docsRef("workflows.md"), wfAt = wfRaw.indexOf("## The garden — /spec-garden"), wfEnd = wfRaw.indexOf("\n## ", wfAt + 1);
+    const wfGarden = docsWs(wfRaw.slice(wfAt, wfEnd < 0 ? undefined : wfEnd));
+    const wfOffers = wfGarden.split(/(?<=\.)\s+/).filter((s) => /^Two offered items/.test(s));
+    const gardenRows = [wfRaw, docsRef("tooling-reference.md")].flatMap((t) => t.split(/\r?\n/).filter((l) => l.includes("/spec-garden") && !/^#/.test(l)));
+    const wfDeny = denyIn(outsideOf(wfGarden, wfOffers) + " " + docsWs(gardenRows.join(" ")));
+    const toolsIn = (s) => [...new Set([...s.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0]).filter((t) => !LOCAL.args.includes(t)))];
+    const secretsArgs = [...outside.matchAll(/`scan_secrets \{([^}`]*)\}`/g)].map((m) => m[1]);
+    const sastArgs = [...gd.matchAll(/`scan_sast \{([^}`]*)\}`/g)].map((m) => m[1]);
+    all("1.43 fix 1 / fix 2 (GPROSE-01 / -02 / -04 / -05 / -06 / -09, R2-GARDEN-03, R1-XPLUG-01 / -03): /spec-garden — outside its TWO offered sentences it names only LOCAL dev-guardian references, denied by pattern (commands, skill names, CLI subcommands, tools, --pr / --apply / verify_live, resources); each offer holds only its own tools; health_status said for what it returns; the open findings read with --quick too, and a report that read none says so; Semgrep skipped under local_only is a gap (the registry run is the full checkup, never a retry); the full checkup says it runs the project's code; read-only for the specs and the code (got " +
+      JSON.stringify({ offers: offers.map((s) => s.slice(0, 40)), deny, sast: toolsIn(sastOffer), full: toolsIn(fullOffer), secretsArgs, sastArgs }) + ")", {
+      offers: () => offers.length === 2 && toolsIn(sastOffer).join() === "scan_sast" && toolsIn(fullOffer).sort().join() === "audit_executive,bug_hunt",
+      defaultDeny: () => Object.values(deny).every((l) => !l.length),
+      sastLocal: () => sastArgs.length === 1 && /^project_path, local_only: true$/.test(sastArgs[0]) && sastOffer.includes("`scan_sast {" + sastArgs[0] + "}`"),
+      secretsLocal: () => secretsArgs.length >= 1 && secretsArgs.every((a) => a.split(",").every((x) => x.trim() === "project_path")),
+      healthStatus: () => /`health_status \{project_path\}` \(its last scan, hooks, selftest warnings\)/.test(gd),
+      findings: () => /its open findings \(the `guardian:\/\/findings\/open` resource: severity first, with `total`\)/.test(gd) &&
+        gd.indexOf("guardian://findings/open") < gd.indexOf("unless `--quick`") && /none read \([^)]*\): say "dev-guardian: no findings read — <why>", never a clean line\./.test(gd),
+      gap: () => /Semgrep skipped under `local_only` \(no project rules\) is a gap to report — the registry run is the full checkup, never a retry \(no `init_project`, never `local_only` dropped\)/.test(gd),
+      status: () => /Without its MCP tools: print the result's `guardian\.status` line \(its CLI's `status --project \.`\)\./.test(gd),
+      runsCode: () => /it runs the project's own code \(pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\)/.test(fullOffer),
+      readOnly: () => /\*\*Report — read-only for the specs and the code\*\* \(dev-guardian records its own scans under `\.guardian\/`\)\./.test(gd),
+    });
+    all("1.43 fix 3 (R3-GARDEN-02): the same deny over workflows.md → The garden (the protocol the command defers to) outside its ONE offered sentence, and over the /spec-garden rows of workflows.md and tooling-reference.md; that sentence holds only the two offers' tools (got " +
+      JSON.stringify({ wfOffers: wfOffers.map((s) => s.slice(0, 40)), wfDeny, offered: toolsIn(wfOffers[0] || ""), rows: gardenRows.length }) + ")", {
+      offer: () => wfOffers.length === 1 && toolsIn(wfOffers[0]).sort().join() === "audit_executive,bug_hunt,scan_sast",
+      defaultDeny: () => Object.values(wfDeny).every((l) => !l.length),
+      read: () => gardenRows.length >= 3 && wfGarden.includes("dev-guardian, local by default") && wfGarden.includes("**Then** `spec_doctor {all: true}` again"),
+    });
+    // 1.43 fix 2: what the offers disclose and what the report names — R1-XPLUG-01 (scan_sast's own offer: the .NET build and its NuGet
+    // feeds, Go's `go list`, Semgrep's rules and image; each offer on the user's own yes, never a batch's), -02 / -03 (every critical / high
+    // with its fingerprint: the by-severity resources or the dashboard line — /guardian-status is gone: its fallback asks CISA / FIRST),
+    // -05 (/guardian-fix's --verify runs the project's code), -07 + R2-GARDEN-06 (the findings' source and age; another folder read, or
+    // none while a scan exists here → "no findings read"), R2-GARDEN-07 (one prune line per feature, a finished one reopened)
+    all("1.43 fix 2 (R1-XPLUG-01 / -02 / -03 / -05 / -07, R2-GARDEN-06 / -07): /spec-garden — the local SAST pass is its own offer with what it runs; both offers on the user's own yes, never a batch's; all the criticals / highs from a read that lists them with their fingerprints, never /guardian-status; the findings' source and age said, another folder's or none read said as such; --verify runs the project's code; the prune item one line per feature, a finished one reopened", {
+      // (1.43 fix 3, R3-GARDEN-07: Go's toolchain download and the cgo compile too — dev-guardian's SECURITY.md, even with local_only)
+      sastDiscloses: () => /: on a project with a \.NET solution \/ project file it restores and builds the project \(its MSBuild code, its NuGet feeds\), on Go it loads the modules \(`go list`: module downloads, a newer Go toolchain the go\.mod names, the C compiler over cgo files\);$/.test(sastOffer) &&
+        /a local SAST pass, `scan_sast \{project_path, local_only: true\}`: [^;]*; Semgrep needs project rules or it is skipped; a missing Semgrep may pull a Docker image\./.test(gd),
+      ownYes: () => /Two more advice items, each run only on the user's own yes, never a batch's\. Offer a local SAST pass/.test(gd) &&
+        /A batch yes never starts dev-guardian's SAST pass or its full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(gd),
+      forAll: () => /the count of the rest — all of them, each with its fingerprint: `guardian:\/\/findings\/by-severity\/critical` and `guardian:\/\/findings\/by-severity\/high`, or the result's `guardian\.dashboard` line, its CLI's `dashboard --project \.`\)/.test(gd) &&
+        !/guardian-status|detect_stack/.test(gd),
+      // (1.43 fix 3, R3-GARDEN-03: health_status's last scan is the newest of ANY kind — said as such, never the sources' age)
+      source: () => /Those findings are dev-guardian's history, never a fresh check: name their source — "dev-guardian's last scans: <the resource's `sources`>; its newest scan of any kind: <the age of health_status's last scan>"\./.test(gd),
+      otherFolder: () => /The resource reads dev-guardian's server folder: when its `project_path` is not this project, or health_status shows a scan here and the resource read none \(no `sources`\), say "dev-guardian: no findings read — <why>"\./.test(gd),
+      verifyRunsCode: () => /dev-guardian's findings: `\/guardian-fix <fingerprint>`, on a yes — its `--verify` re-runs the scanner that found it, which may reach the network and run the project's code \(its ESLint, a \.NET build, pip-audit's virtualenv\) as the full checkup does: say so, its own yes\./.test(gd),
+      prune: () => /names the features the pruning pass can run on, one line each — which tests could go is that pass's answer, on the features the user picks \(`\/spec-review <feature> prune`: its candidates, probes and verdicts; a finished feature is reopened by it\)/.test(gd),
+    });
+    // workflows.md → The garden words the rules as the code holds them (GPROSE-03: the cap cuts next steps from the bottom, never "only
+    // the features not started"; R1-MERGE-01 / -03: the two items one tech.md line can give, an active feature) and /spec-setup's
+    // steering step names the code-language slot
+    const setup = docsWs(docsRead("commands", "spec-setup.md"));
+    all("1.43 fix 1 (GPROSE-03 / -04 / -09, R1-MERGE-01 / -03, R1-LANG-04): workflows.md → The garden — the cap's cut said as the code does it (the next steps from the bottom, not-started first), the batch yes that never starts the full checkup / its gate / the pruning pass / the code-language rewrite, the offered checkup running the project's code, the steering + code-language pair one tech.md slot gives, the code-language item on an active feature; /spec-setup names the slot", {
+      cap: () => /then the next steps from the bottom of the list \(the features not started first\)/.test(wf) && !/next steps of the features not started/.test(wf),
+      batch: () => /A batch yes never starts dev-guardian's SAST pass or its full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(wf),
+      // 1.43 fix 2 (R1-XPLUG-01 / -02 / -03): the SAST pass is an offered item of its own, both on the user's own yes; no .NET / Go
+      // predicate, no /guardian-status; all the criticals / highs from a read that lists them
+      runsCode: () => /and it runs the project's own code: pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\)\./.test(wf) &&
+        /Two offered items, each run only on the user's own yes, never a batch's: a local SAST pass \(`scan_sast \{local_only: true\}` — on a \.NET solution \/ project file it restores and builds the project: its MSBuild code, its NuGet feeds; on Go it loads the modules through `go list`: module downloads, a newer Go toolchain the go\.mod names, the C compiler over cgo files;/.test(wf) &&
+        /`guardian:\/\/findings\/by-severity\/critical` and `…\/high`, or the result's `guardian\.dashboard` line/.test(wf) && !/guardian-status|not on a \.NET or Go project|detect_stack/.test(wf),
+      // 1.43 fix 3 (R3-GARDEN-03): the age said is dev-guardian's newest scan of any kind, never "their age"
+      age: () => /"dev-guardian's last scans: …", and the age of dev-guardian's newest scan of any kind \(health_status's last scan\)/.test(wf) && !/and their age/.test(wf),
+      pair: () => /A tech\.md whose only template line left is the code-language slot shows two items — the steering check \(hygiene\) and the code-language advice: `\/spec-adopt code-language` clears both\./.test(wf),
+      active: () => /no code language recorded in tech\.md while an active feature exists \(an archived-only project gets none;/.test(wf),
+      setup: () => /tech\.md's `_Code language:_` slot too \(the language of the code's comments and identifiers; `\/spec-adopt code-language` asks it\)/.test(setup),
+    });
+  }
   const evalRoot = path.join(root, "evals");
   // `fixtures/` holds the behavioural cases' shared scaffold (lib.sh + project trees) — not a case. Behavioural cases
   // (tag `behavior`) grade what the agent DOES, not whether the skill fires; they are checked in the A3 block below, and the
@@ -629,7 +752,9 @@ exports.run = async ({
         /Both checks read the change since the feature's base, which only `finish --run` hands the launcher: a run reported over MCP names none \(the MCP run hint says so\), nor does a `--compact` report\./.test(log) &&
         !/a full report, without --compact, names the findings below the gate/.test(ver + log),
       reasonless: /`eslint-disable` … with no reason that names no rule, or a whole-file one with no reason even when it names its rules; one with a reason is only counted\) — are ONE finish warning/.test(ver) &&
-        /The user decides each: a pruning they approved stays; a suppression they intended gets a reason; otherwise fix it and run the check again\./.test(ver) &&
+        // 1.43 fix 2 (R1-XPLUG-08): a generated bundle's copied suppressions → .guardianignore (dev-guardian 3.19 reads -diff bundles)
+        /The user decides each: a pruning they approved stays; a suppression they intended gets a reason; one a generated bundle copies from its dependencies: the bundle listed in `\.guardianignore`; otherwise fix it and run the check again\./.test(ver) &&
+        /a secret \(dev-guardian 3\.19 reports a file git-crypt keeps in plain text on every scan\): an entry in `\.gitleaksignore`; a generated bundle: its path in `\.guardianignore` — never `baseline update`/.test(ver) &&
         /`eslint-disable` … with no reason that names no rule, or a whole-file one with no reason even when it names its rules; one with a reason is only counted\) in ONE warning/.test(log) &&
         !/a suppression with its reason\)|or naming no rule|or names its rule/.test(ver + log),
       noteKeepsHead: /and the suppressions check while a `guardian-suppressions: ` note says it left changed files unread/.test(log),
@@ -681,8 +806,8 @@ exports.run = async ({
       }
     }
     const d4Report = require("./lib/prompts-resources.js").listPrompts().find((x) => x.name === "spec-report");
-    ok(d4Files.length === 29 && d4Bad.length === 0 && d4Report && /^Reports from the specs: the living catalog, drift since finish/.test(d4Report.description),
-      "full review D4: all 22 commands + 6 agents + SKILL.md front matter parse as strict key: value YAML (bad: " + d4Bad.join(", ") + "); the prompts reader still reads spec-report's quoted description");
+    ok(d4Files.length === 30 && d4Bad.length === 0 && d4Report && /^Reports from the specs: the living catalog, drift since finish/.test(d4Report.description),
+      "full review D4: all 23 commands + 6 agents + SKILL.md front matter parse as strict key: value YAML (bad: " + d4Bad.join(", ") + "); the prompts reader still reads spec-report's quoted description");
     // D5: guard is a string enum on | off | scope — the docs told agents to pass guard: true / false.
     const d5Docs = [dRead("commands", "spec-setup.md"), dRef("tooling-reference.md")]; // 1.26: /spec-guard + /spec-init → /spec-setup guard | init
     const d5Schema = list.result.tools.find((t) => t.name === "spec_init").inputSchema.properties.guard;
@@ -2467,17 +2592,22 @@ exports.run = async ({
     const REAL = "refuted as pre-existing or not in the diff with its `Exists at HEAD` line yes";
     const sec6 = ws(section(SUBX, "### 6. Verify the findings")), REVIEW = ws(raw("commands", "spec-review.md"));
     const otherReasons = verdictReasons.filter((r) => r !== "pre-existing" && r !== "not in the diff");
-    const COMMIT = "what the run and the closing wrote under `.specs/`. Before the `git add`, `git diff --cached --name-only` — a file it lists was staged before the closing and would go into the commit: show those files to the user, who decides (unstage them with `git restore --staged <file>`, or commit them too). Then `git add` the feature's folder, `.specs/roadmap.json` and the generated roadmap files the project has (`.specs/ROADMAP.md`, `.specs/ROADMAP.html`, `.specs/SPECS.md`) — with `.specs/steering/design-system.md` when the finish registered components, a steering file the run amended, `.specs/guardian.cjs` when `finish --run` replaced it and `.specs/.gitignore` when the engine added lines to it —, then commit (a file the run wrote is added whole: an edit of the user's in it goes into the commit too; a path git ignores stays out: `git add` names it and adds the rest; a git-ignored `.specs/` has nothing to commit). An unstaged or untracked change of the user's is not added, and git carries it across the switch (or the switch refuses, naming the file, when the branch changed it: ask the user).";
+    const COMMIT = "what the run and the closing wrote under `.specs/`. Before the `git add`, `git diff --cached --name-only` — a file it lists was staged before the closing and would go into the commit: show those files to the user, who decides (unstage them with `git restore --staged <file>`, or commit them too). Then `git add` the feature's folder, `.specs/roadmap.json` and the generated roadmap files the project has (`.specs/ROADMAP.md`, `.specs/ROADMAP.html`, `.specs/SPECS.md`) — with `.specs/steering/design-system.md` when the finish registered components, a steering file the run amended, `.specs/guardian.cjs` when `finish --run` replaced it and `.specs/.gitignore` when the engine added lines to it —; then `git status --porcelain`: a line it still lists that is not staged (` M`, `??`) stays out of the commit and out of the merge — a code fix made at the finish, a file you or the user wrote: show those files to the user, who decides (add them, or leave them: git carries them across the switch, or the switch refuses, naming the file, when the branch changed it) —, then commit (a file the run wrote is added whole: an edit of the user's in it goes into the commit too; a path git ignores stays out: `git add` names it and adds the rest; a git-ignored `.specs/` has nothing to commit).";
     // the exclusion lists (every refutation reason that is NO residue) of §6 and Closing — read by two keys below
     const excl6 = (sec6.match(/Any other reason — (.*?) — is no residue, whatever its `Exists at HEAD` line says\./) || [, ""])[1];
     const exclC = (closing.match(/another refutation \((.*?): no defect to file\)/) || [, ""])[1];
     // R3-PROMPTS-05: a sentence of §6 / Closing that pairs "residue" with a no-residue reason once its exclusion list is taken out
     // (an intended refutation filed as a residue after all — the rule then contradicts itself)
     const contrary = (t, excl) => (excl ? t.split(excl).join("") : t).split(/(?<=\.)\s+/).filter((s) => /\bresidues?\b/i.test(s) && otherReasons.some((r) => s.includes(r)));
-    const commitIn = (t, lead) => { const i = t.indexOf(lead); if (i < 0) return ""; const rest = t.slice(i + lead.length), j = rest.indexOf("ask the user)."); return j < 0 ? "" : rest.slice(0, j + "ask the user).".length); };
+    const COMMIT_END = "has nothing to commit).";
+    const commitIn = (t, lead) => { const i = t.indexOf(lead); if (i < 0) return ""; const rest = t.slice(i + lead.length), j = rest.indexOf(COMMIT_END); return j < 0 ? "" : rest.slice(0, j + COMMIT_END.length); };
+    // 1.43 B7: step 5 (after the merge) and the two `--write` offers, which now come before the commit in both texts
+    const step5 = (FIN.match(/ 5\. Once merged(.*?)Respond in/) || [])[1] || "";
+    const OFFERS = ["`/spec-report metrics <feature> --write`", "`/spec-report catalog --write`"];
+    const order = (t, marks) => { const at = marks.map((s) => t.indexOf(s)); return at.every((i, k) => i >= 0 && (k === 0 || at[k - 1] < i)); };
     const SIGN = /spec_approve|dev-spec approve|approve `execution`|phase: "execution"|sign(?:s|ed)? off the `execution`/;
     const signSentences = (t) => t.split(/(?<=\.)\s+/).filter((s) => SIGN.test(s)).length;
-    all("1.42 (S1 + UX-11, fix rounds 1-3): the residues — a defect that exists at HEAD and ships: pre-existing (deferred), a refutation real at HEAD (refuted as pre-existing or not in the diff AND its Exists at HEAD line yes — one predicate in §6, Closing and /spec-review branch), parked (real), an unconfirmed (NN) or a class place outside a task the final review let ship — the ones after the last `Residues filed:` line filed as ONE residue-<feature> backlog entry, the defect in the controller's own words, the note split at 2,000 characters; ONE closing order in Closing and /spec-finish (finish, the execution sign-off asked in one sentence, the residues, then the commit of what the run and the closing wrote, a file staged before it shown to the user — the same words in both, no sweeping add —, then the merge); /spec-finish step 4 merges the branch spec_finish's merge line names", {
+    all("1.42 (S1 + UX-11, fix rounds 1-3; 1.43 B3, B7): the residues — a defect that exists at HEAD and ships: pre-existing (deferred), a refutation real at HEAD (refuted as pre-existing or not in the diff AND its Exists at HEAD line yes — one predicate in §6, Closing and /spec-review branch), parked (real), an unconfirmed (NN) or a class place outside a task the final review let ship — the ones after the last `Residues filed:` line filed as ONE residue-<feature> backlog entry, the defect in the controller's own words, the note split at 2,000 characters; ONE closing order in Closing and /spec-finish (finish, the execution sign-off asked in one sentence, the residues, the retro / catalog offers, then the commit of what the run and the closing wrote, a file staged before it and what git status --porcelain still lists after the add shown to the user, who decides — the same words in both, no sweeping add —, then the merge; the verifier names the first reason that applies); /spec-finish step 4 merges the branch spec_finish's merge line names", {
       reviewerLabel: /one "Pre-existing \(deferred\)" line at most/.test(REV) && !/one "Out of scope \(deferred\)" line at most/.test(REV) &&
         /outside the fix diff → "Out of scope \(deferred\)", one line each — it never reopens the loop/.test(REV),
       ledgerKinds: ["Task 3: pre-existing (deferred): <one-liner>", "Task 3: parked (real) — ", "Task 3: parked (contested) — ", "Residues filed: residue-<feature> (3)"].every((l) => ledger.includes(l)) &&
@@ -2494,7 +2624,7 @@ exports.run = async ({
       // one predicate, the same words, in the three texts that ledger it (R2-PROMPTS-01 / -04: /spec-review branch keyed on two other
       // lines and labelled the same verified fact `pre-existing (deferred)`, which Closing files as `unverified`)
       onePredicate: [sec6, closing, REVIEW].every((t) => t.split(REAL).length === 2) &&
-        REVIEW.includes("and each one " + REAL + " (checked yourself: your answers to the first two questions) `Final review: refuted (NN, <why>, real at HEAD): …` — residues `/spec-finish` files (`subagent-execution.md` → Closing; any other refutation is none)") &&
+        REVIEW.includes("and each one " + REAL + " (checked yourself: your answers to the first two questions, and none of intended, disproved by a run, silenced on purpose, no rule says so, nitpick applies) `Final review: refuted (NN, <why>, real at HEAD): …` — residues `/spec-finish` files (`subagent-execution.md` → Closing; any other refutation is none)") &&
         !/Final review: pre-existing \(deferred\)/.test(REVIEW) && !/real at HEAD that the branch did not introduce/.test(REVIEW),
       // its two reasons are the verifier template's own words, and every OTHER reason of the template is named as no residue — in
       // §6 and in Closing (an intended / silenced / no-rule / nitpick refutation says "Exists at HEAD: yes" and is no defect)
@@ -2505,6 +2635,16 @@ exports.run = async ({
       // other sentence of §6 or Closing files a no-residue reason as a residue
       noContraryRule: excl6 !== "" && exclC !== "" && ["pre-existing", "not in the diff"].every((r) => !excl6.includes(r) && !exclC.includes(r)) &&
         contrary(sec6, excl6).length === 0 && contrary(closing, exclC).length === 0,
+      // 1.43 B3 (R3-PROMPTS-04): the same facts gave two labels — a pre-existing eval() with a reasoned ignore was "pre-existing"
+      // (a residue) or "silenced on purpose" (dropped) at the verifier's choice. The template ORDERS its reasons, the non-defect
+      // ones first, and names the first that applies; the two residue reasons come last, so the label is a function of the facts
+      reasonOrder: verdictReasons.slice(-2).join(" | ") === "pre-existing | not in the diff" && otherReasons.length >= 5 &&
+        otherReasons.every((r) => verdictReasons.indexOf(r) < verdictReasons.indexOf("pre-existing")) &&
+        ws(VERIFIER).includes("A refutation's reason is the FIRST of that list that applies: pre-existing / not in the diff only when none before them does."),
+      // the inline path (/spec-review branch, no subagent tool) names the reasons that win over the residue ones, in the template's
+      // order, read from the template — never typed here
+      inlineOrder: (() => { const m = REVIEW.match(/\(checked yourself: your answers to the first two questions, and none of (.*?) applies\)/);
+        return !!m && m[1] === otherReasons.join(", "); })(),
       name: /name: "residue-<feature>"/.test(closing) && /dev-spec backlog add residue-<feature> "residues: …"/.test(closing) && !/residue-<topic>/.test(SUB),
       ownWords: /<the defect, in your own words, never the reviewer's text>/.test(closing) && /<confidence NN \| ruling: why it shipped \| real at HEAD \| unverified>/.test(closing) &&
         /a pre-existing line or a class place never had a verify pass: `unverified`; a refutation real at HEAD: `real at HEAD` \(its confidence rated a fix round, not the defect\)/.test(closing),
@@ -2524,12 +2664,27 @@ exports.run = async ({
         !/any other uncommitted change|not lost and not committed/.test(closing + FIN),
       // R3-PROMPTS-05 (mutants R3-m1 / R3-m2): no sweeping add in either WHOLE text, with or without `--`, a trailing slash or a glob
       noSweepingAdd: !/git add (?:-A|--all|-u|\.(?=[\s`])|(?:-- )?\.specs\/?(?=[\s`*]))/.test(SUB + " " + FIN),
+      // 1.43 B7(a): the retro / catalog offers come BEFORE the commit, in BOTH closing texts (one order — 1.42 FX-PROMPTS' class):
+      // their files (retro.md in the feature's folder, SPECS.md among the generated roadmap files) are in its add list — offered
+      // after the merge, they were left untracked on the base; step 5 (after the merge) names neither
+      offersBeforeCommit: order(step4, ["files the residues after its last `Residues filed:` line", ...OFFERS, "then commit the spec state with the feature — "]) &&
+        step5 !== "" && !/metrics|catalog/.test(step5) &&
+        order(closing, ["**File the residues before the merge**", "**Then offer the retro and the catalog**", ...OFFERS, "**Then commit the spec state with the feature**"]) &&
+        /One order, `\/spec-finish`'s: the finish, the `execution` sign-off, the residues, the retro \/ catalog offers, the commit, then the merge\./.test(closing),
+      // 1.43 B7(b) — the closing commit's 4th refinement in four rounds, so a property (lesson 5): after the named add, what
+      // `git status --porcelain` still lists unstaged (a finish-time fix, an implementer's edit, a file the user wrote) goes to
+      // the user, keyed on the tree (an input), asked only when something remains — in both texts, before the commit and the merge
+      remainderBeforeCommit: [[step4, "`git switch <base>`"], [closing, "Then ask the human to choose"]].every(([t, merge]) =>
+        order(t, ["Then `git add` the feature's folder", "then `git status --porcelain`:", "—, then commit (", merge])),
+      // the user decides — never auto-added, and never fix round 1's loop ("until git status is empty": asked on every close)
+      remainderAsks: [step4, closing].every((t) => /then `git status --porcelain`: a line it still lists that is not staged \(` M`, `\?\?`\) stays out of the commit and out of the merge — [^;]*?show those files to the user, who decides \(add them, or leave them/.test(t)) &&
+        !/until[^.]{0,80}\bempty\b/.test(closing + " " + FIN),
       // R2-PROMPTS-05: no recovery verb that parks or drops a change, in EITHER WHOLE text (the old key read Closing + step 4)
       noRecoveryVerb: !/\bstash\b|switch -f|--force|add -f|checkout --|reset --hard/.test(closing + FIN),
       // residues and the commit before the merge, after the sign-off — the same order in both files
-      beforeMerge: (() => { const at = ["Ask the human to approve `execution`", "**File the residues before the merge**", "**Then commit the spec state with the feature**", "Then ask the human to choose: merge locally or keep the branch", "delete `.specs/<feature>/.execution/`"].map((s) => closing.indexOf(s));
+      beforeMerge: (() => { const at = ["Ask the human to approve `execution`", "**File the residues before the merge**", "**Then offer the retro and the catalog**", "**Then commit the spec state with the feature**", "Then ask the human to choose: merge locally or keep the branch", "delete `.specs/<feature>/.execution/`"].map((s) => closing.indexOf(s));
         return at.every((i, k) => i > 0 && (k === 0 || at[k - 1] < i)); })() &&
-        /One order, `\/spec-finish`'s: the finish, the `execution` sign-off, the residues, the commit, then the merge\./.test(closing),
+        /One order, `\/spec-finish`'s: the finish, the `execution` sign-off, the residues, the retro \/ catalog offers, the commit, then the merge\./.test(closing),
       finishOrder: (() => { const at = [FIN.indexOf("call `spec_approve {name, phase: \"execution\"}` only on their yes"), FIN.indexOf(" 4. Before either option"), FIN.indexOf("files the residues after its last `Residues filed:` line"), FIN.indexOf("then commit the spec state with the feature — "), FIN.indexOf("Offer exactly two options")];
         return at.every((i, k) => i > 0 && (k === 0 || at[k - 1] < i)); })() &&
         // the sign-off asked in ONE sentence of each text, whatever its spelling (R2-PROMPTS-05: a second ask spelled as a call
@@ -2623,6 +2778,82 @@ exports.run = async ({
     const VERI = ws(raw("skills", "dev-spec-driven", "references", "verification.md"));
     all("1.42 fix round 1 (R1-XPLUG-02): verification.md's coverage-notes clause names findings the gate did not count as new — never gating, findings it let through", {
       notes: VERI.includes("The merge summary also counts dev-guardian's coverage notes (taint timeouts, a baseline entry it could not read, findings the gate did not count as new — never gating, though the last are findings it let through: `finish --run` prints the first notes)."),
+    });
+  }
+
+  { // 1.43 the code's language (chain LANG): the rule in the prose every surface reads — the owner's ruling (text users see that is
+    // written in code is product content: it follows the product's language, never the code convention) stated with it
+    const raw = (...p) => fs.readFileSync(path.join(root, ...p), "utf8").replace(/\r\n/g, "\n");
+    const ws = (t) => t.replace(/\s+/g, " ");
+    const lang = ws((raw("skills", "dev-spec-driven", "SKILL.md").split("\n## Language\n")[1] || "").split("\n## ")[0]);
+    // fix round 1 (R1-LANG-03): no command file widens the user's language to everything either (/spec-tour writes code at its
+    // step 6) — a property over every commands/*.md, never the one file. What it reads (R2-LANG-02): SKILL.md's § Language for
+    // "everywhere", and each commands/*.md for "everything" / "everywhere" within 60 characters of "user's language" (either
+    // order, no "." or ";" between) — a sweep in other words ("all of it", "in every file") passes: it holds phrasings, not meaning
+    const cmdDir = path.join(root, "commands");
+    const sweeping = fs.readdirSync(cmdDir).filter((f) => f.endsWith(".md")).filter((f) => /\b(?:everything|everywhere)\b[^.;]{0,60}\buser's language\b|\buser's language\b[^.;]{0,60}\beverywhere\b/i.test(ws(raw("commands", f))));
+    const tour = ws(raw("commands", "spec-tour.md"));
+    all("1.43 code language P1: SKILL.md § Language — code comments and names follow tech.md's `_Code language:_`, else the code's own, else English, whatever the spec's language; text users see follows the product; no \"everywhere\" (it read as code comments too) — in SKILL.md nor in any command file (/spec-tour: the conversation and the artifacts in the user's language, code by the convention) (got " + JSON.stringify([lang.slice(-260), sweeping]) + ")", {
+      rule: lang.includes("Code comments and names follow `tech.md`'s `_Code language:_`, else the code's own, else English — whatever the spec's language; text users see follows the product."),
+      noEverywhere: !/everywhere/i.test(lang),
+      noCommandSweeps: sweeping.length === 0,
+      tour: tour.includes("The conversation and the artifacts in the user's language (pass `lang` to the tools); code comments and names follow `tech.md`'s `_Code language:_`, else the code's own, else English."),
+    });
+    const impl = ws(raw("agents", "spec-implementer.md")), simp = ws(raw("agents", "spec-simplifier.md")), rev = ws(raw("agents", "spec-reviewer.md"));
+    const hard = (impl.split("## Hard rules")[1] || "").split("## When you're in over your head")[0];
+    const what = (simp.split("## What to simplify")[1] || "").split("## The loop")[0];
+    const quality = (rev.split("### 4. Code quality")[1] || "").split("### 5.")[0];
+    all("1.43 code language P2: spec-implementer's Hard rules (comments and new names follow tech.md's marker, none: the code around them, else English; whatever the brief's or the spec's language; text users see follows the product's; an existing name stays), spec-simplifier (a comment off it translated, a name never), spec-reviewer (a comment or new name off it: a Minor smell)", {
+      implementer: hard.includes("- **Code language:** comments and new names follow `tech.md`'s `_Code language:_` (none: the code around them, else English), whatever the brief's or the spec's language; text users see follows the product's; an existing name stays."),
+      simplifier: what.includes("- a comment off `tech.md`'s `_Code language:_` (none: the code around it, else English) → translated; a name, never;"),
+      reviewer: quality.includes("comments that say *what* instead of *why*, a comment or new name off `tech.md`'s `_Code language:_` — **Minor** unless they hide a defect."),
+    });
+    // a property over the shipped list (cli/commands.js RULE_FILES — what `dev-spec rules <tool>` prints), never a hand list
+    const { RULE_FILES } = require(path.join(root, "cli", "commands.js"));
+    // fix round 1 (R1-LANG-01): the user's precedence, all three steps — what the user asked (the marker records it), the
+    // project's own convention, English — and the spec's language is never the reason (a non-exclusion form: a recorded PT
+    // code language is never read as forbidden)
+    const CLAUSE = "Code comments and names follow `.specs/steering/tech.md`'s `_Code language:_`, else the code's own, else English — whatever the spec's language.";
+    const missing = Object.values(RULE_FILES).filter((f) => !ws(raw(f).replace(/^> ?/gm, "")).includes(CLAUSE)); // (AGENTS.md: a blockquote)
+    ok(Object.keys(RULE_FILES).length >= 5 && !missing.length,
+      "1.43 code language P3: every rule file the plugin ships (cli/commands.js RULE_FILES, AGENTS.md included) says code comments and names follow tech.md's `_Code language:_`, else the code's own, else English — whatever the spec's language (missing: " + JSON.stringify(missing) + ")");
+    const stRaw = raw("skills", "dev-spec-driven", "references", "steering-templates.md");
+    const sec = ws((stRaw.split("\n### Code language\n")[1] || "").split("\n---")[0]).trim();
+    const block = (stRaw.split("## `tech.md` (core)")[1] || "").split("```\n")[0];
+    all("1.43 code language P4: steering-templates.md — the tech.md block's **Programming language:** and `_Code language:_` lines; a Code language section opening with the owner's ruling, the precedence (whatever the spec's or the conversation's language), the ask, identifiers only on the user's explicit yes, a property for the comments a tool reads — never the steering-changed claim (tech.md is not governed) (got " + JSON.stringify(sec.slice(0, 200)) + ")", {
+      block: /\n- \*\*Programming language:\*\* \[/.test(block) && /\n- Code comments and identifiers \(text users see follows the product's language\): _Code language: \[e\.g\., English — or comments Portuguese, identifiers English\]_\n/.test(block),
+      ruling: sec.startsWith("Text users see that is written in code (UI labels, messages, notifications, i18n strings) is product content: it follows the product's language, never this convention."),
+      precedence: sec.includes("**Precedence.** The user's answer → the project's own convention") && sec.includes("→ English — whatever the spec's or the conversation's language."),
+      ask: /\*\*The ask\.\*\* While none is recorded, `spec_init` \(when it creates steering\), `spec_create` \(a new feature, every kind\) and `spec_import` return `codeLanguageNote`/.test(sec),
+      explicitYes: sec.includes("*Identifiers, only on the user's explicit yes per group*") && sec.includes("nothing changes without the user's yes"),
+      toolRead: sec.includes("a comment a tool or a test reads (e.g. a lint or type directive, a pragma, a build tag, a doc-test)") && !/eslint-disable|# noqa|@ts-expect-error/.test(sec),
+      noSteeringChanged: !/steering-changed/.test(sec),
+    });
+    const adopt = raw("commands", "spec-adopt.md");
+    const hintA = (adopt.match(/^argument-hint: "(.*)"$/m) || [])[1] || "";
+    ok(/\| code-language\]$/.test(hintA) && hintA.length <= 130 && ws(adopt).includes("- **code-language** — the existing code against `tech.md`'s `_Code language:_`") &&
+      ws(adopt).includes("`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/steering-templates.md` → Code language. A report first; nothing changes without the user's yes"),
+      "1.43 code language P6: /spec-adopt's argument-hint offers `code-language` (≤ 130 characters — got " + hintA.length + ") and its mode points at steering-templates.md → Code language, a report first, nothing changed without the user's yes");
+    // fix round 1 (R1-LANG-02): the spec's language is never the REASON, never an exclusion — "never the spec's language" read
+    // "follow Portuguese … never the spec's (Portuguese)" for a PT team that records Portuguese. A property over the files walked,
+    // never a list. What it reads (R2-LANG-02): every .md / .mdc under agents/, commands/ and skills/ plus the rule files
+    // (RULE_FILES) — not the READMEs, INSTALL.md, INTEGRATIONS.md nor llms-install.md —, and of the messages only the STRING
+    // leaves of msg(en / pt / es) plus the brief's code-language line: a function message is never called (most messages are
+    // functions), so its text is not read. Three phrasings only (EXCL: EN "never the (brief's or the) spec's", PT "nunca o
+    // idioma da / do spec / brief", ES "nunca el idioma del / de la spec / brief") — another wording ("not the spec's language",
+    // "nunca na língua da spec") passes. Backlog: the same over rendered function messages (03-languages' probe arguments)
+    const shippedMd = [];
+    const walkMd = (rel) => { for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) { const r = rel + "/" + e.name; if (e.isDirectory()) walkMd(r); else if (/\.mdc?$/.test(e.name)) shippedMd.push(r); } };
+    ["agents", "commands", "skills"].forEach(walkMd);
+    const I18 = require(path.join(root, "mcp", "lib", "i18n.js"));
+    const strings = (v, out = []) => { if (typeof v === "string") out.push(v); else if (v && typeof v === "object") Object.values(v).forEach((x) => strings(x, out)); return out; };
+    const EXCL = /\bnever the (?:brief's or the )?spec's\b|\bnunca o idioma d[ao] (?:spec|brief)\b|\bnunca el idioma de(?:l| la) (?:spec|brief)\b/i;
+    const exclMd = [...new Set([...shippedMd, ...Object.values(RULE_FILES)])].filter((f) => EXCL.test(ws(raw(...f.split("/")))));
+    const exclMsg = ["en", "pt", "es"].filter((l) => strings(I18.msg(l)).concat(I18.brief(l).codeLanguage("x", 1)).some((s) => EXCL.test(s)));
+    all("1.43 code language P7 (fix round 1, R1-LANG-02): no shipped text or message states the spec's language as an exclusion (\"never the spec's\", \"nunca o idioma da spec\", \"nunca el idioma de la spec\") — the non-exclusion form only (\"whatever the spec's language\"), so a recorded code language that IS the spec's never reads as forbidden (got " + JSON.stringify({ exclMd, exclMsg, files: shippedMd.length }) + ")", {
+      md: shippedMd.length >= 40 && exclMd.length === 0,
+      messages: exclMsg.length === 0,
+      nonExclusion: /whatever the spec's language/.test(I18.msg("en").codeLanguageNote || "") && /seja qual for o idioma da spec/.test(I18.msg("pt").codeLanguageNote || "") && /sea cual sea el idioma de la spec/.test(I18.msg("es").codeLanguageNote || ""),
     });
   }
 

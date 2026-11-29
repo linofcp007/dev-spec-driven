@@ -78,6 +78,24 @@ is in History at the end.
   lazy tier; `seeded` {components, tokens}) — a project template for the file still wins, and the scan runs only when the
   file isn't there yet (quality.md → Design-system registry).
 - **Imported steering** (Import sources → Steering sources) is real content, read like any file here — never a template.
+- **The code's language (1.43)** — tech.md's `_Code language: <value>_` marker (English-stable; the stub's line label is
+  translated and says text users see follows the product's language). `codeLanguageOf()` (scaffold.js) reads the FIRST marker
+  on a visible line (labelMarkerSpans over scanTaskLines, the `_Budget:_` grammar) whose value is not empty and whose LINE has
+  no placeholder by `placeholderReport` — the steering check's predicate on the steering check's input, so "not recorded"
+  matches doctor's template reading (15-quality-code-language.js CL10, a differential: the bare `[]` / `[…]` slots read as
+  written by both; the empty marker, an indented-code line and a `[TBD]` after a ``` inside a closed comment are stricter —
+  scanTaskLines closes the comment first, commentLines reads the fence first —, while that comment shape with a value is
+  recorded from a line doctor reads as fenced code: both read it as written) — flattened, cut at 200 characters, through the
+  read gate, whatever the front matter says. **Stated limit (the one wrong-way shape, not fixed):** a `-->` only inside a code
+  span after a `<!--` on the marker's line (`_Code language: English_ <!-- [TBD] `-->``) — scanTaskLines closes the comment
+  there and hides the `[TBD]`, commentLines needs a closer outside code and counts it, so the value is recorded while doctor
+  lists tech.md as a template (a contrived shape: a closer only inside backticks). Never parsed or judged: the value is quoted. While none
+  is recorded, `codeLanguageNote` (one string) comes with spec_init when it created steering (initNote's rule), spec_create
+  for a NEW feature of every kind (never a re-run — a track added mid-execution) and spec_import; the CLI prints it after the
+  note. spec_task_brief's Global constraints open with the `**Code language:**` line whatever tech.md's inclusion mode (no
+  line while none is recorded — the implementer's rule carries the default). No result key, no gate, no feature doctor
+  check, no next_action step; the garden (`spec_doctor {all: true}`) reads it too — its `code-language` advice item while an
+  active feature exists and none is recorded (lifecycle.md → The garden).
 
 ## Import sources and the brownfield scan
 - **The tools** — `spec_import {tool}`, one exact enum on both surfaces: `kiro`, `spec-kit`, `openspec`, `plan`,
@@ -368,6 +386,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   for every surface (the how-to kept, by its place in the plugin), printed when files were created; doctor's steering detail
   gained the remedy. The offer of a test check was cut — `"test": "jest --watch"` never exits, and npm's default test script
   fails by construction.
+- **1.43 (LANG) — the code's language.** The marker is keyed on its LINE, doctor's own input: keyed on the value, the bare
+  `[]` slots read as written by one reader and as a template by the other (CRITIQUE-LANG F1), hence the differential
+  (15-quality-code-language.js CL10). The note comes at a NEW feature only (F5 — init's rule: never a re-run that adds a
+  track), the brief's line whatever tech.md's inclusion mode (F11 — a `manual` tech.md still binds the code); no result key,
+  no gate, no operations-table change. INT: `dev-spec import` prints the note too, CL10 gained the ``` inside a closed
+  comment once DSDBL's B5 made both readers agree, and the garden's `code-language` item (lifecycle.md → History, The
+  garden). Fix round 1 (R1-LANG-05, -07): the one wrong-way shape (a `-->` only inside a code span) is stated, not fixed —
+  no reader changed; the stricter cases are listed above.
 
 ### Import sources and the brownfield scan
 - **1.36.0 review 1 (PORT-7)** — a +port import of a source with tasks.md had no baseline, no differential check and no

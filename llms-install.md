@@ -46,7 +46,8 @@ no API key.
 4. **Reload the MCP client.** The server advertises **32 tools** over stdio — `spec_init`,
    `spec_classify`, `spec_create`, `spec_doctor`, `trace_check`, `ears_validate`, `spec_roadmap`,
    and more — for spec-driven development (EARS requirements → design → traceable tasks →
-   approval-gated execution). It also offers MCP **prompts** (one per plugin command, for clients that show them as
+   approval-gated execution; `spec_doctor {all: true}` checks every feature and the project in one report, by priority).
+   It also offers MCP **prompts** (one per plugin command, for clients that show them as
    slash commands) and read-only **resources** (`specs://roadmap`, `specs://feature/{slug}/{artifact}`, …). To hide
    the prompts, add `"env": { "SPEC_MCP_PROMPTS": "off" }` to the server entry.
 

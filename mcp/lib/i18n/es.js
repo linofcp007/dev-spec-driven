@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, stopLineClaim, uiStateTable } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable } = require("./common.js"); // load time
 // +ui's state matrix (1.38) — en.js's UI_STATES, the same ids in the same order: the template's table and quality's uiState* keys
 const UI_STATES = {
   labels: { loading: "Cargando", "slow-network": "Red lenta", "empty-first-use": "Vacío — primer uso", "empty-no-results": "Vacío — sin resultados",
@@ -937,7 +937,7 @@ const steering = {
     "product.md":
       "# Producto\n\n## Visión\n[Una frase: ¿qué es este producto y para quién es?]\n\n## Usuarios Objetivo\n- Primario: [¿quién usa esto a diario?]\n- Secundario: [¿quién más lo toca?]\n\n## Métricas de Éxito\n- [métrica específica a 6 meses]\n\n## No-objetivos\n- [lo que esto explícitamente NO es]\n\n## Modelo de Negocio\n[cómo genera ingresos]\n",
     "tech.md":
-      "# Tecnología\n\n## Stack\n- Frontend: []\n- Backend: []\n- Base de Datos: []\n- Auth: []\n\n## Infraestructura\n- Hosting / Región / CDN: []\n\n## Convenciones\n- Lenguaje / formateo / test runner / migraciones / formato de commit: []\n\n## Restricciones\n- Versión de runtime / soporte de navegador / accesibilidad / regulatorio: []\n",
+      "# Tecnología\n\n## Stack\n- Frontend: []\n- Backend: []\n- Base de Datos: []\n- Auth: []\n\n## Infraestructura\n- Hosting / Región / CDN: []\n\n## Convenciones\n- Lenguaje / formateo / test runner / migraciones / formato de commit: []\n- Comentarios e identificadores del código (el texto que ve el usuario sigue el idioma del producto): _Code language: [p. ej., inglés]_\n\n## Restricciones\n- Versión de runtime / soporte de navegador / accesibilidad / regulatorio: []\n",
     "structure.md":
       "# Estructura del Proyecto\n\n## Layout\n[árbol de directorios]\n\n## Límites de Módulos\n- Qué expone cada módulo y qué puede importar: [p.ej., cada funcionalidad expone un único punto de entrada; features/* importan lib/*, nunca entre sí; lib/* no importa ninguna funcionalidad; sin ciclos]\n\n## Código Compartido\n- Dónde viven los helpers y componentes compartidos: [p.ej., src/lib/ para helpers y clientes, src/components/ para la UI] — buscar ahí antes de añadir uno; el código entra al segundo o tercer uso real.\n\n## Nomenclatura\n- Ficheros / componentes / rutas de API / tablas de BD / métricas: []\n\n## Commits\nConventional commits: `type(scope): description`. Tipos: feat|fix|refactor|test|docs|chore|style|perf\n\n## Ramas y Revisiones\n- main + feature/<nombre>; revisiones obligatorias para merges a main.\n",
     "testing-standards.md":
@@ -1006,6 +1006,7 @@ const STOP_ES_I = String.raw`(?:terminé|completé|implementé|verifiqué|acabé
 // ===========================================================================
 const msg = {
     initNote: "Los ficheros de steering son plantillas: rellena sus [placeholders] con las reglas reales del proyecto (del usuario o del código) — doctor avisa hasta entonces. Cómo: skills/dev-spec-driven/references/steering-templates.md, en la carpeta del plugin.",
+    codeLanguageNote: "Ningún idioma del código registrado (.specs/steering/tech.md, `_Code language:_`; spec_init crea el fichero). Pide al usuario, antes de rellenar nada, el idioma de los comentarios y los identificadores del código; propón lo que el código o una regla escrita (CONTRIBUTING, AGENTS.md) ya usa, si no, inglés — sea cual sea el idioma de la spec; el texto que ve el usuario sigue el idioma del producto. Registra la respuesta ahí como `_Code language: <respuesta>_` (un idioma o una división). ¿Ya hay código? Propón una revisión, sin empezarla (skills/dev-spec-driven/references/steering-templates.md → Code language, en la carpeta del plugin): los comentarios solo con un sí; los nombres existentes aparte, solo con un sí explícito.",
     addTrackNote: (tr, slug) => `+${tr} añadido. Rellena las nuevas secciones de diseño y vuelve a ejecutar /spec-doctor ${slug}.`,
     addTrackAlready: (tr) => `ya tiene +${tr}`,
     notes: {
@@ -1283,12 +1284,12 @@ const msg = {
           : signOff.why ? ` La aprobación final (execution, ${signOff.at}) es anterior a ${signOff.why} — vuelve a confirmarla: /approve ${slug} execution${signOff.role ? " --role " + signOff.role : ""}.`
             : ` Falta la aprobación final${signOff.missing ? ` — ${signOff.missing}${signOff.signed ? ` (ya validaron: ${signOff.signed})` : ""}` : ""}: /approve ${slug} execution${signOff.role ? " --role " + signOff.role : ""}.`),
       verifySuite: (slug, list) => `'${slug}' está cerrada, pero sus verificaciones del proyecto no tienen una ejecución correcta desde la última actividad en las tareas: ${list} — /spec-finish se niega y el gate de fin de turno devuelve un "hecho" hasta que pasen. Ejecútalas y registra las ejecuciones: ${DEV_SPEC} finish ${slug} --run (o spec_finish {evidence: [{name, command, exitCode}]}).`,
-      verifyDuplicate: (slug, list, n) => `Todas las tareas están marcadas, pero no todas están verificadas: ${list} — hay dos tareas con el número ${n}, así que una ejecución registrada para la #${n} solo llega a la primera (${DEV_SPEC} done ${slug} ${n} responde por ella). Renumera las tareas en .specs/${slug}/tasks.md para que cada número sea único (doctor: duplicate-tasks), vuelve a aprobar la fase tasks (/approve ${slug} tasks) y registra después la ejecución de cada tarea renumerada.`,
+      verifyDuplicate: (slug, list, n) => `Todas las tareas están marcadas, pero no todas están verificadas: ${list} — hay dos tareas con el número ${n}, así que una ejecución registrada para la #${n} solo llega a la primera (${DEV_SPEC} done ${slug} ${n} responde por ella). Renumera las tareas en .specs/${slug}/tasks.md para que cada número sea único (un cambio del plan: /spec ${slug} tasks; doctor: duplicate-tasks), vuelve a aprobar la fase tasks (/approve ${slug} tasks) y registra después la ejecución de cada tarea renumerada.`,
       signOffWhy: { approvals: (list) => `la aprobación de ${list}`, changeRequests: (list) => `la solicitud de cambio ${list}`, join: " y " },
       refinish: (slug, day, why) => `'${slug}' se cerró el ${day}, pero cambió desde entonces (${why}) y todas sus tareas están hechas — ciérrala de nuevo: /spec-finish ${slug} (spec_finish {write: true}) renueva el informe de preparación, el resumen del merge y la línea base de drift; después vuelve a dar la aprobación final: /approve ${slug} execution.`,
       driftedStale: (why) => `También cambió desde ese cierre (${why}): decidas lo que decidas, vuelve a cerrarla después — /spec-finish (spec_finish {write: true}) registra la línea base nueva.`,
       verify: (slug, list, n, runnable) => `Todas las tareas están marcadas, pero no todas están verificadas: ${list} — /spec-finish y la aprobación final se niegan hasta que cada una tenga una ejecución correcta. ` +
-        (runnable ? `Vuelve a ejecutar el comando _Verify:_ de la tarea ${n} y registra el resultado: ${DEV_SPEC} done ${slug} ${n} --run` : `Registra una ejecución correcta de la tarea ${n}: spec_complete_task {name: "${slug}", number: ${n}, evidence: {command, exitCode: 0}} (${DEV_SPEC} done ${slug} ${n} --cmd "<comando>" --exit 0)`) +
+        (runnable ? `Vuelve a ejecutar el comando _Verify:_ de la tarea ${n} y registra el resultado: ${DEV_SPEC} done ${slug} ${n} --run` : `El _Verify:_ de la tarea ${n} no indica ningún comando que ejecutar: escribe primero su comando (un cambio del plan: /spec ${slug} tasks), o registra la ejecución que hiciste, con su propio código de salida — spec_complete_task {name: "${slug}", number: ${n}, evidence: {command, exitCode}} (${recordRunLine(slug, n)})`) +
         "; una ejecución que falla significa que primero hay que corregir el código.",
     },
     clarify: {
@@ -2404,6 +2405,57 @@ const msg = {
       },
     },
 
+    // 1.43 el jardín — spec_doctor {all: true} / `dev-spec doctor --all` / /spec-garden (engine/garden.js)
+    garden: {
+      head: (n, archived, counts) => `Jardín — ${n} función(es) activa(s)${archived ? ` (${archived} archivada(s), sin revisar)` : ""}${counts ? ` · ${counts}` : ""}`,
+      noFeatures: "Aún no hay funciones activas — solo los elementos del propio proyecto (/spec empieza una).",
+      nothing: "Nada que informar — ninguna función espera un paso y las comprobaciones del proyecto pasan.",
+      doFirst: "Hacer primero:",
+      whyLine: (why) => `por qué: ${why}`,
+      more: (n, features) => `${n} elemento(s) más sin mostrar — los avisos del doctor y los próximos pasos de: ${features} (${DEV_SPEC} doctor <función> · ${DEV_SPEC} next-action <función> nombran cada uno).`,
+      guardian: "dev-guardian está instalado — /spec-garden añade a este informe su revisión local (doctor --all por sí solo no ejecuta ningún escáner).",
+      report: "Un informe, nunca un gate: no se aprobó, marcó, podó ni escribió nada. Corrige cada elemento con su propio comando — cada aprobación sigue siendo tuya.",
+      tier: { trust: "Confianza — el registro contradice los ficheros:", blocked: "Bloqueado — el trabajo no avanza sin una corrección:", next: "Siguiente — el próximo paso de cada función:",
+        hygiene: "Higiene — no bloquea, barato ahora:", advice: "Consejo — nunca bloquea; solo se aplica con tu sí:" },
+      tierShort: { trust: "confianza", blocked: "bloqueado", next: "siguiente", hygiene: "higiene", advice: "consejo" },
+      why: {
+        roadmap: "toda aprobación, revocación y cierre se rechaza hasta repararlo — los roles y las comprobaciones del proyecto que guarda no se pueden leer",
+        state: "las aprobaciones, marcas y evidencias que guarda no se pueden leer — no se puede aprobar, marcar ni cerrar nada hasta repararlo",
+        unverified: "una marca es una afirmación; sin su ejecución nada la prueba",
+        changed: "la aprobación cubre un texto anterior",
+        drift: "el código entregado cambió a espaldas de su spec aprobada — la pasada de convergencia dice si los criterios aún se cumplen",
+        stale: "la línea base del cierre ya no describe la función",
+        "dependency-open": "se apoya en una función que aún puede cambiar",
+        "roadmap-cycle": "ninguna función del ciclo puede empezar primero",
+        next: "el próximo paso de la función — el de spec_next_action, con su comando",
+        doctor: "barato ahora, un rechazo en su gate más tarde",
+        "project-check": "un ajuste del proyecto que leen todas las funciones — aquí una sola vez, y también en el doctor de cada función",
+        upgrade: "las reglas actuales piden algo a las specs más antiguas — /spec-upgrade nombra cada cosa y aplica las migraciones seguras con tu sí",
+        prune: "una prueba que no protege nada ralentiza cada ejecución y oculta fallos reales — qué pruebas pueden irse lo responde la pasada de poda, en las funciones que elijas",
+        "steering-file": "las reglas del track no tienen casa — los briefs y las revisiones no citan nada",
+        "test-value": "la regla que lee la pasada de poda",
+        "code-language": "hasta que tech.md lo registre, el idioma de los comentarios y los identificadores del código queda a criterio de cada agente — registrado, todos los briefs de tarea lo citan",
+        "lesson-repeated": "el mismo fallo dos veces es una guía que les falta a los agentes — escribe la regla en el steering",
+        "guardian-offer": "un gate de seguridad y calidad en cada cierre — ofrecido, nunca activado",
+        "fast-check-offer": "errores de tipos y de lint detectados en segundos tras cada cambio — ofrecido, nunca activado",
+      },
+      what: {
+        roadmapFeatures: (list) => `— todas las funciones esperan por esto: ${list}`,
+        dependencyOpen: (deps) => `el trabajo empezó antes de que ${deps} esté completa`,
+        cycle: (path) => `ciclo de dependencias: ${path}`,
+        doctor: (warn, fails) => [warn ? `el doctor avisa: ${warn}` : "", fails ? `el doctor falla: ${fails}` : ""].filter(Boolean).join("; "),
+        upgrade: (features, from, to, launcher) => [features ? `specs antiguas que las reglas actuales señalan: ${features}` : "",
+          to ? `.specs/ sellado ${from ? `en la ${from}` : "antes de la 1.13"} — este dev-spec: ${to}` : "", launcher ? ".specs/guardian.cjs no es el lanzador de esta versión" : ""].filter(Boolean).join("; "),
+        prune: (list) => `función(es) +tdd listas para la pasada de poda: ${list} — se ejecuta función a función, en las que elijas (una función terminada se reabre; sus sondas ejecutan las pruebas sobre código roto a propósito: es lenta)`,
+        pruneMore: (n, list) => `${n} más: ${list}`,
+        steeringFile: (track, file, list) => `función(es) +${track} (${list}) y no hay steering/${file}`,
+        testValue: "steering/testing-standards.md no nombra ninguna pasada de poda (/spec-review <función> prune) — su sección Valor de las Pruebas falta o se reescribió sin ella",
+        codeLanguage: "ningún idioma del código registrado en .specs/steering/tech.md (`_Code language:_`)",
+        renumber: (nums, slug) => `hay tareas con el mismo número ${nums}, así que una ejecución registrada para él solo llega a una de ellas — renuméralas primero (un cambio del plan: /spec ${slug} tasks), vuelve a aprobar las tareas y registra después la ejecución de cada una`,
+        noRunnable: (n, slug) => `el _Verify:_ de la tarea ${n} no indica ningún comando — escribe primero su comando (un cambio del plan: /spec ${slug} tasks), o registra la ejecución que hiciste, con su propio código de salida`,
+      },
+    },
+
     promptsResources: {
       preamble: (agentsMd, refsDir) => `Nota para el agente: si no hay una skill dev-spec-driven disponible en esta herramienta, sigue el flujo del AGENTS.md del plugin (${agentsMd}) y usa las herramientas MCP spec-driven (spec_*, ears_validate, trace_check); los ficheros references/… citados abajo están en ${refsDir}.`,
       argDesc: (hint) => (hint ? `Argumentos (opcionales): ${hint}` : "No necesita argumentos (texto libre opcional)."),
@@ -3095,10 +3147,10 @@ const msg = {
       update: (v) => `actualiza dev-guardian (Claude Code: /plugin) — ${v ? "esta ejecución usó la " + v + ", el gate necesita la 3.2.1 o posterior" : "esta ejecución no indicó versión (la 3.3.0 y posteriores la indican); el gate necesita la 3.2.1 o posterior"}`,
       updateHint: (slug) => `Actualiza el plugin dev-guardian (3.2.1 o posterior — Claude Code: /plugin) y vuelve a ejecutar la verificación: ${DEV_SPEC} finish ${slug} --run.`,
       finding: (at, rule, severity, own, kind) => `${at} ${kind === "test" ? "prueba debilitada: " : kind === "suppression" ? "supresión añadida: " : ""}${rule} (${severity})` + (own ? " [esta funcionalidad]" : ""),
-      integrityWarn: (n, failOn, list, only) => `dev-guardian: ${n} finding(s) nuevo(s) ${only === "test" ? "de su verificación de integridad de las pruebas" : only === "suppression" ? "de su verificación de supresiones" : "de sus verificaciones de integridad de las pruebas y de supresiones"} por debajo de --fail-on ${failOn}${list ? " — " + list : ""}. No bloquean: el usuario decide cada uno — una eliminación de prueba que aprobó se queda; a una supresión que quiso, dale un motivo; si no, corrígelo y vuelve a ejecutar la verificación.`,
+      integrityWarn: (n, failOn, list, only) => `dev-guardian: ${n} finding(s) nuevo(s) ${only === "test" ? "de su verificación de integridad de las pruebas" : only === "suppression" ? "de su verificación de supresiones" : "de sus verificaciones de integridad de las pruebas y de supresiones"} por debajo de --fail-on ${failOn}${list ? " — " + list : ""}. No bloquean: el usuario decide cada uno — una eliminación de prueba que aprobó se queda; a una supresión que quiso, dale un motivo; a la que un bundle generado copia de sus dependencias, añade el bundle a .guardianignore; si no, corrígelo y vuelve a ejecutar la verificación.`,
       blocker: (name, text) => `la verificación del proyecto '${name}' falló — ${text}.`,
       more: (n) => `+${n} más`,
-      fixHint: (slug) => `Corrige el/los finding(s) y vuelve a ejecutar la verificación: ${DEV_SPEC} finish ${slug} --run. Para aceptar UN finding revisado, el usuario lo suprime en la propia línea con un motivo (nosemgrep: <regla> -- <motivo>, # nosec <id>  # <motivo>) — nunca con \`baseline update\`, que acepta todos los findings actuales, incluidos los de esta funcionalidad. Un finding de integridad de las pruebas (una prueba debilitada o eliminada) no admite supresión en la propia línea: restaura la prueba, o el usuario decide — con --fail-on medium, una poda aprobada bloquea, como está previsto. Nunca fuerces el finish sin el usuario.`,
+      fixHint: (slug) => `Corrige el/los finding(s) y vuelve a ejecutar la verificación: ${DEV_SPEC} finish ${slug} --run. Para aceptar UN finding revisado, el usuario lo suprime en la propia línea con un motivo (nosemgrep: <regla> -- <motivo>, # nosec <id>  # <motivo>); un secreto (un fichero que git-crypt guarda en texto plano en el árbol de trabajo, por ejemplo): una entrada en .gitleaksignore; un bundle generado: su ruta en .guardianignore — nunca con \`baseline update\`, que acepta todos los findings actuales, incluidos los de esta funcionalidad. Un finding de integridad de las pruebas (una prueba debilitada o eliminada) no admite supresión en la propia línea: restaura la prueba, o el usuario decide — con --fail-on medium, una poda aprobada bloquea, como está previsto. Nunca fuerces el finish sin el usuario.`,
       baselineHint: "Sin baseline: el usuario registra una en el commit base, antes del código de esta funcionalidad (en un checkout de la rama base: node .specs/guardian.cjs baseline update --project . allí, y luego commit de .guardian/baseline.json) — registrada aquí, aceptaría también los findings de esta funcionalidad.",
       incompleteHint: "Instala el escáner que falta (el /guardian-init de dev-guardian), o — sin red, cuando Semgrep no pudo obtener sus reglas — añade --local-only al comando de la verificación; la verificación sigue fallida hasta que pase o el usuario la cambie.",
       gap: {
@@ -3755,6 +3807,7 @@ const brief = {
     verification: "## Verificación (_Verify:_)",
     verifyRule: "Ejecuta cada comando _Verify:_ de arriba sobre el código final y pon en el informe el comando exacto, su exit code y las últimas líneas de la salida — el controlador los registra con spec_complete_task como evidencia de la tarea.",
     steeringRead: "Lee antes de programar:",
+    codeLanguage: (value, line) => `**Code language:** ${value} (\`.specs/steering/tech.md\` L${line}) — los comentarios y los nombres nuevos siguen ese idioma, sea cual sea el idioma de este brief; el texto que ve el usuario sigue el idioma del producto; un nombre existente se queda como está.`,
     unresolved: "## ⚠ Referencias sin resolver",
     unresolvedNote: "La tarea cita estos IDs pero la spec no los define. Responde NEEDS_CONTEXT en vez de adivinar.",
     dod: "## Definición de hecho",

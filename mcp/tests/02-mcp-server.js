@@ -1393,7 +1393,8 @@ exports.run = async ({
       const prompts = new Set(((await rpc("prompts/list", {})).result.prompts || []).map((p) => p.name));
       const named = ((ins.match(/Prompts: one per plugin command \(([^)]*)\)/) || [])[1] || "").split(",").map((s) => s.trim()).filter((s) => s && s !== "…");
       all("1.42 UX-03: the instructions give the approval loop (fill, spec_doctor, spec_approve on the user's explicit yes for that phase; execution after the tasks approval), point at spec_status {} for the features, and every prompt they name is in prompts/list (got " + js(named) + ")", {
-        loop: /then per phase fill its artifact, spec_doctor, and spec_approve on the user's explicit yes for that phase; after the tasks approval spec_next_task \/ spec_complete_task drive execution/.test(ins),
+        // 1.43 B4: the doctor step carries the next-gate clause (gates-and-approvals.md → Gates) — every MCP client gets this sentence
+        loop: /then per phase fill its artifact, spec_doctor \(fix what its next gate refuses\), and spec_approve on the user's explicit yes for that phase; after the tasks approval spec_next_task \/ spec_complete_task drive execution/.test(ins),
         features: /spec_next_action \{name\} \(spec_status \{\} lists the features\)/.test(ins),
         prompts: named.length >= 3 && named.every((n) => prompts.has(n)),
       });

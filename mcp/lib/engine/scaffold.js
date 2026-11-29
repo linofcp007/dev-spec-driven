@@ -36,7 +36,8 @@ let reviewModelsInput, reviewModelsSetting, setReviewModels; // guards.js — 1.
 let fastCheckInput, fastPlan, setFastCheck, fastCheckOf, fastCheckOffer; // evidence.js — 1.36 the fast check (init --fast-check)
 let splitLeadSection, beforeFirstTaskSection; // templates.js — 1.36 review 3: add_track puts +port's baseline before the first task section
 let existsRaw, entryAt; // files.js — the read gate (1.41.1)
-function __link(E) { ({ existsRaw, entryAt, splitLeadSection, beforeFirstTaskSection, activeTasks, allTracks, approvalGuardInput, approvalGuardLevel, approvalRolesOf, artifactState,
+let labelMarkerSpans; // tasks.js — 1.43 the `_Code language:_` marker read by the task markers' span reader (codeLanguageOf)
+function __link(E) { ({ labelMarkerSpans, existsRaw, entryAt, splitLeadSection, beforeFirstTaskSection, activeTasks, allTracks, approvalGuardInput, approvalGuardLevel, approvalRolesOf, artifactState,
   checksInput, checksPlanError, classify, createFlow, dayOf, detectTracks, ensureDir, ensureLockIgnore, enumArg, errs,
   evidenceMode, evidenceModeInput, existingFeature, featureDirs, featureLang, fingerprintMatches, flowOrderText,
   guardInput, guardLevel, headingHasMarker, headRest, implementsRel, isInsideDir, isObj, isPackTrack, isRecord,
@@ -214,6 +215,8 @@ function initProject(projectDir, tracks, lang, opts = {}) {
     // a re-init (/spec-setup guard|checks|roles…) of a project whose steering is filled would read it as "rewrite your rules"
     // (1.42 review 1, R1-SURF-02); the CLI prints it on the same rule, so MCP and `--json` agree
     ...(created.length ? { note: i18n.msg(lng).initNote } : {}),
+    // 1.43: …and, on the same rule, the ask for the code's language while tech.md records none (codeLanguageOf)
+    ...(created.length && !codeLanguageOf(projectDir) ? { codeLanguageNote: i18n.msg(lng).codeLanguageNote } : {}),
     activeFeatures,
     guard: guardLevel(projectDir), // the CURRENT guard state (true | false | "scope" | "tests"), whether or not this call changed it
     stopCheck: stopCheckEnabled(projectDir), // the CURRENT end-of-turn evidence gate state (on unless meta.stopCheck is false)
@@ -449,6 +452,31 @@ function briefSteering(root, tracks, implementsList) {
     } else if (inclusion === "manual" || inclusion === "fileMatch") manual.push(name);
   }
   return { dir, included, manual };
+}
+
+// steering/tech.md's `_Code language: <value>_` marker (1.43): the language of the code's comments and identifiers as the user
+// recorded it — free text, quoted verbatim, never judged (text users see follows the product's language, not this). The FIRST
+// marker on a visible line (outside fenced code, code spans and HTML comments: the `_Budget:_` reader's grammar — labelMarkerSpans
+// over scanTaskLines) whose value is not empty and whose LINE holds no placeholder by the steering check's own predicate
+// (placeholderReport on that line, doctor's input: the stub's slot is "not recorded" and a tech.md placeholder for the same reason —
+// keyed on the value alone, a bare `[]` read as a slot where doctor reads it as written), one line (flatText), cut to
+// CODE_LANGUAGE_MAX ("…"). The whole file, whatever its front matter says (the convention is a project rule); through the call's
+// read cache and the read gate (readIfExists: a linked steering/ reads absent). → { value, line } | null.
+const CODE_LANGUAGE_MAX = 200;
+function codeLanguageOf(projectDir) {
+  const text = readIfExists(path.join(specsRoot(projectDir), "steering", "tech.md"));
+  if (text == null) return null;
+  const lines = scanTaskLines(text);
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].code) continue;
+    const vis = lines[i].vis;
+    for (const sp of labelMarkerSpans(vis, "Code language")) {
+      const v = flatText(sp.value);
+      if (!v || placeholderReport(vis).length) continue;
+      return { value: v.length > CODE_LANGUAGE_MAX ? v.slice(0, CODE_LANGUAGE_MAX - 1) + "…" : v, line: i + 1 };
+    }
+  }
+  return null;
 }
 
 // Steering files still holding template placeholders (their body — front matter set aside — is a template: a
@@ -966,6 +994,9 @@ function createFeature(projectDir, name, tracks, summary, cls, lang, kind, opts 
       if (bn) res.note = res.note ? res.note + " " + bn : bn;
     }
     if (opts && opts.includeBody === true) res.bodies = createdBodies(dir, created); // 1.21 F3
+    // 1.43: a NEW feature (every kind — a fix and a prototype are code too) while tech.md records no `_Code language:_`: the ask, at
+    // the first spec. A re-run (a track added mid-execution) never asks — init's rule (a call that made something).
+    if (!existed && !codeLanguageOf(projectDir)) res.codeLanguageNote = i18n.msg(lng).codeLanguageNote;
     return res;
   };
 
@@ -1583,7 +1614,7 @@ function removeTrack(projectDir, name, track) {
 }
 
 module.exports = { linkedSpecsFolder, initProject, scaffoldSteeringFile, RE_CUSTOM_STEERING, PROTO_KEYS, customSteeringError,
-  customSteeringStub, frontMatterScalar, frontMatterValues, steeringFrontMatter, briefSteering, briefTargets, steeringPlaceholders,
+  customSteeringStub, frontMatterScalar, frontMatterValues, steeringFrontMatter, briefSteering, briefTargets, codeLanguageOf, steeringPlaceholders,
   trackDesignBlock, SAMPLE_GOLDEN, SAMPLE_ADVERSARIAL, createFeature, pruneBacklog, STEERING_GOVERNED, steeringFingerprints,
   steeringChanges, steeringChangeText, steeringImpact, steeringImpactLines, trackTemplateAcs, scaffoldTestPlan,
   trackTaskBlock, addTrack, removeTrack, IMPORT_TOOLS, STEERING_IMPORT_TOOLS, __link };

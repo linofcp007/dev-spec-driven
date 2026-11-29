@@ -57,7 +57,7 @@ prints the config with that path already filled in for your machine.
 Besides its tools, the `spec-driven` server advertises two more MCP capabilities, so clients that support them get
 more than tool calls:
 
-- **Prompts** — one per plugin command (`spec`, `spec-status`, `spec-change`, `approve`, `spec-tour`, … — 22 of them, read from
+- **Prompts** — one per plugin command (`spec`, `spec-status`, `spec-change`, `approve`, `spec-tour`, … — 23 of them, read from
   `commands/*.md`), each with one optional `args` argument. A client that surfaces MCP prompts shows them as slash
   commands or in a prompt picker — VS Code / Copilot Chat, for example, lists them under `/`; whether and how another
   client shows them depends on the client and its version. Each prompt starts with one line telling an agent without the
@@ -75,7 +75,7 @@ server entry (`"env": { "SPEC_MCP_PROMPTS": "off" }`) if you don't want them.
 
 ## Claude Code (CLI / IDE extension)
 
-Native — it's a plugin (Claude Code 2.1.139 or later: its hooks run in exec form). Skills, the 22 commands, the 6
+Native — it's a plugin (Claude Code 2.1.139 or later: its hooks run in exec form). Skills, the 23 commands, the 6
 agents, the hooks (PostToolUse + SessionStart, the Stop / SubagentStop evidence gate, the Bash / PowerShell
 observed-evidence log, the ExitPlanMode plan-mode bridge, plus the opt-in PreToolUse guard and approval guard) and the
 MCP server all load:
@@ -235,6 +235,8 @@ for specs not implemented yet, the converge pass for half-done ones) runs inline
 | Workflow methodology | ✅ skill | ✅ `AGENTS.md` / rules file | ✅ `AGENTS.md` |
 | Slash commands (`/spec`, `/spec-doctor`, `/spec-change`, …) | ✅ | ✅ as MCP prompts, where the client shows them (else the CLI) | — (use the CLI; `dev-spec prompts` prints one) |
 | Spec resources (`specs://…`) | — (the files are in the project) | ✅ where the client supports resources | — |
+| The garden (one read-only report of every feature and the project, by priority — a report, never a gate) | ✅ `/spec-garden` (+ dev-guardian's local checkup when it is installed) | ✅ `spec_doctor {all: true}` (and the `spec-garden` prompt where the client shows prompts) | ✅ `dev-spec doctor --all` |
+| The code's language (`.specs/steering/tech.md`'s `_Code language:_`: asked at the first new feature, quoted in every task brief) | ✅ | ✅ `codeLanguageNote` + `AGENTS.md` / rules file | ✅ the CLI prints the note |
 | Hooks on save (EARS / traceability / design checks) + SessionStart status, drift, upgrade and overlap lines | ✅ | — (use git `pre-commit`, `dev-spec doctor`, `dev-spec drift`, `dev-spec upgrade`, `dev-spec roadmap`) | ✅ git pre-commit |
 | End-of-turn evidence gate (a "done" claim with unverified ticks is sent back) | ✅ Stop / SubagentStop hook, on by default | — (call the `spec_stop_check {message}` MCP tool before claiming done — or the CLI `dev-spec stop-check --message "…"`) | — (`dev-spec stop-check`) |
 | Guard mode (asks before code edits while no feature has approved tasks; `scope`: outside the plan too; `tests`: also a protected test — the tests present at the tasks approval) | ✅ opt-in PreToolUse hook | — (`spec_init {guard}` stores the setting, but nothing enforces the edit; `spec_finish` still warns about a protected test changed with no recorded reason, and `spec_doctor` warns `protected-tests`) | — (the same: `dev-spec finish`, `dev-spec doctor`) |

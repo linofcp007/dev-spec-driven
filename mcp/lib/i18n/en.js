@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, stopLineClaim, uiStateTable } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable } = require("./common.js"); // load time
 // +ui's state matrix (1.38): each state's label by its English-stable id, in the matrix's order, and the header's cells — the
 // UI States template's table is built from them (uiStateTable) and quality's uiStateLabels / uiStateHead / uiStateView /
 // uiStateA11y are the same values: one source.
@@ -943,7 +943,7 @@ const steering = {
     "product.md":
       "# Product\n\n## Vision\n[One sentence: what is this product and who is it for?]\n\n## Target Users\n- Primary: [who uses this daily?]\n- Secondary: [who else touches it?]\n\n## Success Metrics\n- [specific 6-month metric]\n\n## Non-goals\n- [what this is explicitly NOT]\n\n## Business Model\n[how it makes money]\n",
     "tech.md":
-      "# Tech\n\n## Stack\n- Frontend: []\n- Backend: []\n- Database: []\n- Auth: []\n\n## Infrastructure\n- Hosting / Region / CDN: []\n\n## Conventions\n- Language / formatting / test runner / migrations / commit format: []\n\n## Constraints\n- Runtime version / browser support / accessibility / regulatory: []\n",
+      "# Tech\n\n## Stack\n- Frontend: []\n- Backend: []\n- Database: []\n- Auth: []\n\n## Infrastructure\n- Hosting / Region / CDN: []\n\n## Conventions\n- Programming language / formatting / test runner / migrations / commit format: []\n- Code comments and identifiers (text users see follows the product's language): _Code language: [e.g. English]_\n\n## Constraints\n- Runtime version / browser support / accessibility / regulatory: []\n",
     "structure.md":
       "# Project Structure\n\n## Layout\n[directory tree]\n\n## Module Boundaries\n- What each module exposes and what it may import: [e.g., each feature exposes one entry point; features/* import lib/*, never each other; lib/* imports no feature; no cycles]\n\n## Shared Code\n- Where shared helpers and components live: [e.g., src/lib/ for helpers and clients, src/components/ for UI] — search there before adding one; code moves in on its second or third real use.\n\n## Naming\n- Files / components / API routes / DB tables / metrics: []\n\n## Commits\nConventional commits: `type(scope): description`. Types: feat|fix|refactor|test|docs|chore|style|perf\n\n## Branches & Reviews\n- main + feature/<name>; reviews required for merges to main.\n",
     "testing-standards.md":
@@ -1018,6 +1018,9 @@ const STOP_EN_ING = String.raw`(?!\s+(?!implementing|fixing|building|wiring|writ
 // ===========================================================================
 const msg = {
     initNote: "The steering files are templates: fill their [placeholders] with the project's real rules (from the user or the code) — doctor warns until then. How: skills/dev-spec-driven/references/steering-templates.md, in the plugin's folder.",
+    // 1.43: spec_init (a call that created steering), spec_create (a NEW feature, every kind) and spec_import while steering/tech.md
+    // records no `_Code language:_` (engine/scaffold.js codeLanguageOf) — the code's language is asked at the first spec, never mid-flow
+    codeLanguageNote: "No code language recorded (.specs/steering/tech.md, `_Code language:_`; spec_init creates the file). Ask the user, before filling anything, which language the code's comments and identifiers use: propose what the code or a written rule (CONTRIBUTING, AGENTS.md) already uses, else English — whatever the spec's language; text users see follows the product's language. Record the answer there as `_Code language: <answer>_` (one language or a split). Code already written? Offer a review of it, never start one (skills/dev-spec-driven/references/steering-templates.md → Code language, in the plugin's folder): comments only on a yes; existing names apart, only on an explicit yes.",
     addTrackNote: (tr, slug) => `Added +${tr}. Fill the new design sections, then re-run /spec-doctor ${slug}.`,
     addTrackAlready: (tr) => `already on +${tr}`,
     notes: {
@@ -1314,12 +1317,12 @@ const msg = {
       // All tasks verified and finished, but a project check (meta.checks) has no passing run since the last task activity.
       verifySuite: (slug, list) => `'${slug}' is finished, but its project checks have no passing run since the last task activity: ${list} — /spec-finish refuses and the stop gate sends a "done" back until they pass. Run them and record the runs: ${DEV_SPEC} finish ${slug} --run (or spec_finish {evidence: [{name, command, exitCode}]}).`,
       // The unverified task's number is shared with another task: no run can be recorded for the second one — renumber.
-      verifyDuplicate: (slug, list, n) => `All tasks are ticked, but not all are verified: ${list} — two tasks are numbered ${n}, so a run recorded for #${n} only ever reaches the first one (${DEV_SPEC} done ${slug} ${n} answers for it). Renumber the tasks in .specs/${slug}/tasks.md so each number is unique (doctor: duplicate-tasks), re-approve the tasks phase (/approve ${slug} tasks), then record each renumbered task's run.`,
+      verifyDuplicate: (slug, list, n) => `All tasks are ticked, but not all are verified: ${list} — two tasks are numbered ${n}, so a run recorded for #${n} only ever reaches the first one (${DEV_SPEC} done ${slug} ${n} answers for it). Renumber the tasks in .specs/${slug}/tasks.md so each number is unique (a plan change: /spec ${slug} tasks; doctor: duplicate-tasks), re-approve the tasks phase (/approve ${slug} tasks), then record each renumbered task's run.`,
       signOffWhy: { approvals: (list) => `the approval of ${list}`, changeRequests: (list) => `change request ${list}`, join: " and " },
       refinish: (slug, day, why) => `'${slug}' was finished on ${day}, but it changed since (${why}) and all its tasks are done — finish it again: /spec-finish ${slug} (spec_finish {write: true}) refreshes the readiness report, the merge summary and the drift baseline; then sign it off again: /approve ${slug} execution.`,
       driftedStale: (why) => `It also changed since that finish (${why}): whichever you decide, finish it again afterwards — /spec-finish (spec_finish {write: true}) records the new baseline.`,
       verify: (slug, list, n, runnable) => `All tasks are ticked, but not all are verified: ${list} — /spec-finish and the execution sign-off refuse until each has a passing run. ` +
-        (runnable ? `Re-run task ${n}'s _Verify:_ command and record the result: ${DEV_SPEC} done ${slug} ${n} --run` : `Record a passing run for task ${n}: spec_complete_task {name: "${slug}", number: ${n}, evidence: {command, exitCode: 0}} (${DEV_SPEC} done ${slug} ${n} --cmd "<command>" --exit 0)`) +
+        (runnable ? `Re-run task ${n}'s _Verify:_ command and record the result: ${DEV_SPEC} done ${slug} ${n} --run` : `Task ${n}'s _Verify:_ names no command to run: write its command first (a plan change: /spec ${slug} tasks), or record the run you made, with its own exit code — spec_complete_task {name: "${slug}", number: ${n}, evidence: {command, exitCode}} (${recordRunLine(slug, n)})`) +
         "; a failing run means the code needs fixing first.",
     },
     clarify: {
@@ -2576,6 +2579,59 @@ const msg = {
       },
     },
 
+    // 1.43 the garden — spec_doctor {all: true} / `dev-spec doctor --all` / /spec-garden (engine/garden.js): ONE read-only report of
+    // the whole project by priority. The tiers and item codes stay English (the result's keys); `why` is the agent's, the rest the CLI's.
+    garden: {
+      head: (n, archived, counts) => `Garden — ${n} active feature(s)${archived ? ` (${archived} archived, not reviewed)` : ""}${counts ? ` · ${counts}` : ""}`,
+      noFeatures: "No active feature yet — the project's own items only (/spec starts one).",
+      nothing: "Nothing to report — no feature waits on a step and the project's checks pass.",
+      doFirst: "Do first:",
+      whyLine: (why) => `why: ${why}`,
+      more: (n, features) => `${n} more item(s) not shown — the doctor warnings and next steps of: ${features} (${DEV_SPEC} doctor <feature> · ${DEV_SPEC} next-action <feature> name each).`,
+      guardian: "dev-guardian is installed — /spec-garden adds its local checkup to this report (doctor --all alone runs no scanner).",
+      report: "A report, never a gate: nothing was approved, ticked, pruned or written. Fix an item through its own command — each approval is still yours.",
+      tier: { trust: "Trust — the record contradicts the files:", blocked: "Blocked — the work can't advance without a fix:", next: "Next — each feature's next step:",
+        hygiene: "Hygiene — not blocking, cheap now:", advice: "Advice — never a blocker; applied only on your yes:" },
+      tierShort: { trust: "trust", blocked: "blocked", next: "next", hygiene: "hygiene", advice: "advice" },
+      why: {
+        roadmap: "every approval, revocation and finish refuses until it is repaired — the roles and project checks it holds can't be read",
+        state: "the approvals, ticks and evidence it holds can't be read — nothing can be approved, ticked or finished until it is repaired",
+        unverified: "a tick is a claim; without its run nothing proves it",
+        changed: "the approval covers an older text",
+        drift: "the shipped code changed behind its approved spec — the converge pass says whether the criteria still hold",
+        stale: "the finish baseline no longer describes the feature",
+        "dependency-open": "it builds on a feature that may still change",
+        "roadmap-cycle": "no feature in it can start first",
+        next: "the feature's next step — spec_next_action's, with its command",
+        doctor: "cheap now, a refusal at its gate later",
+        "project-check": "a project setting every feature reads — reported once here, in each feature's doctor too",
+        upgrade: "the current rules ask something of older specs — /spec-upgrade names each and applies the safe migrations on your yes",
+        prune: "a test that guards nothing slows every run and hides real failures — which tests could go is the pruning pass's answer, on the features you pick",
+        "steering-file": "the track's rules have no home — briefs and reviews quote nothing",
+        "test-value": "the rule the pruning pass reads",
+        "code-language": "until tech.md records it, the language of the code's comments and identifiers is each agent's guess — once recorded, every task brief quotes it",
+        "lesson-repeated": "the same miss twice is guidance the agents lack — write the rule into steering",
+        "guardian-offer": "a security and quality gate at each finish — offered, never set",
+        "fast-check-offer": "type and lint errors caught in seconds after each change — offered, never set",
+      },
+      what: {
+        roadmapFeatures: (list) => `— every feature waits on it: ${list}`,
+        dependencyOpen: (deps) => `work started before ${deps} is complete`,
+        cycle: (path) => `dependency cycle: ${path}`,
+        doctor: (warn, fails) => [warn ? `doctor warns: ${warn}` : "", fails ? `doctor fails: ${fails}` : ""].filter(Boolean).join("; "),
+        upgrade: (features, from, to, launcher) => [features ? `older specs the current rules flag: ${features}` : "",
+          to ? `.specs/ stamped ${from || "before 1.13"} — this dev-spec: ${to}` : "", launcher ? ".specs/guardian.cjs is not this version's launcher" : ""].filter(Boolean).join("; "),
+        prune: (list) => `+tdd feature(s) ready for the pruning pass: ${list} — it runs per feature, on the ones you pick (a finished one reopens; its probes run the tests on deliberately broken code: slow)`,
+        pruneMore: (n, list) => `${n} more: ${list}`, // 1.43 fix 3: the prune line's runnable commands past the first five
+        steeringFile: (track, file, list) => `+${track} feature(s) (${list}) and no steering/${file}`,
+        testValue: "steering/testing-standards.md names no pruning pass (/spec-review <feature> prune) — its Test Value section is missing or was rewritten without it",
+        codeLanguage: "no code language recorded in .specs/steering/tech.md (`_Code language:_`)",
+        // 1.43 fix 2: a task number two tasks share (renumber first — never `done <f> <n>`); a verify step's task without a runnable _Verify:_
+        renumber: (nums, slug) => `tasks share the number ${nums}, so a run recorded for it reaches only one of them — renumber them first (a plan change: /spec ${slug} tasks), re-approve the tasks, then record each one's run`,
+        noRunnable: (n, slug) => `task ${n}'s _Verify:_ names no command — write its command first (a plan change: /spec ${slug} tasks), or record the run you made, with its own exit code`,
+      },
+    },
+
     // MCP prompts (one per commands/*.md) + resources (specs:// URIs) — mcp/lib/prompts-resources.js, `dev-spec prompts`.
     promptsResources: {
       preamble: (agentsMd, refsDir) => `Note for the agent: if no dev-spec-driven skill is available in this tool, follow the workflow in the plugin's AGENTS.md (${agentsMd}) and use the spec-driven MCP tools (spec_*, ears_validate, trace_check); the references/… files named below are in ${refsDir}.`,
@@ -3324,12 +3380,12 @@ const msg = {
       finding: (at, rule, severity, own, kind) => `${at} ${kind === "test" ? "weakened test: " : kind === "suppression" ? "suppression added: " : ""}${rule} (${severity})` + (own ? " [this feature]" : ""),
       // W (1.41.0): dev-guardian's own passes found a weakened test or an added suppression below --fail-on — one finish warning, never a blocker;
       // only: "test" · "suppression" when every finding is that check's (review 1), else both are named
-      integrityWarn: (n, failOn, list, only) => `dev-guardian: ${n} new finding(s) of its ${only === "test" ? "test-integrity check" : only === "suppression" ? "suppression check" : "test-integrity and suppression checks"} below --fail-on ${failOn}${list ? " — " + list : ""}. They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason; otherwise fix it and run the check again.`,
+      integrityWarn: (n, failOn, list, only) => `dev-guardian: ${n} new finding(s) of its ${only === "test" ? "test-integrity check" : only === "suppression" ? "suppression check" : "test-integrity and suppression checks"} below --fail-on ${failOn}${list ? " — " + list : ""}. They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason; one a generated bundle copies from its dependencies: list the bundle in .guardianignore; otherwise fix it and run the check again.`,
       blocker: (name, text) => `the project check '${name}' failed — ${text}.`,
       more: (n) => `+${n} more`,
       // review 8: never `baseline update` to accept ONE finding — it accepts every current finding, the feature's own included;
       // RX2-3: dev-guardian's test-integrity check reads no inline suppression (an approved pruning blocks at --fail-on medium)
-      fixHint: (slug) => `Fix the finding(s), then run the check again: ${DEV_SPEC} finish ${slug} --run. To accept ONE reviewed finding, the user suppresses it inline with a reason (nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>) — never \`baseline update\`, which accepts every current finding, this feature's included. A test-integrity finding (a weakened or deleted test) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design. Never force the finish without the user.`,
+      fixHint: (slug) => `Fix the finding(s), then run the check again: ${DEV_SPEC} finish ${slug} --run. To accept ONE reviewed finding, the user suppresses it inline with a reason (nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>); a secret (a file git-crypt keeps in plain text in the working tree, say): an entry in .gitleaksignore; a generated bundle: its path in .guardianignore — never \`baseline update\`, which accepts every current finding, this feature's included. A test-integrity finding (a weakened or deleted test) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design. Never force the finish without the user.`,
       baselineHint: "No baseline: the user records one on the base commit, before this feature's code (a checkout of the base branch: node .specs/guardian.cjs baseline update --project . there, then commit .guardian/baseline.json) — recorded here it would accept this feature's findings too.",
       incompleteHint: "Install the missing scanner (dev-guardian's /guardian-init), or — offline, when Semgrep could not fetch its rules — add --local-only to the check's command; the check stays failed until it passes or the user changes it.",
       // an incomplete scan, by the gating gaps' kinds (dev-guardian 3.3's coverage_gap_details); remedy: dev-guardian's own (English)
@@ -4038,6 +4094,8 @@ const brief = {
     verification: "## Verification (_Verify:_)",
     verifyRule: "Run every _Verify:_ command above on the final code and put the exact command, its exit code and the last lines of its output in the report — the controller records them with spec_complete_task as the task's evidence.",
     steeringRead: "Read before coding:",
+    // 1.43: steering/tech.md's `_Code language:_` (engine/scaffold.js codeLanguageOf: value, its line) — the label stays English
+    codeLanguage: (value, line) => `**Code language:** ${value} (\`.specs/steering/tech.md\` L${line}) — comments and new names follow it, whatever this brief's language; text users see follows the product's language; an existing name stays.`,
     unresolved: "## ⚠ Unresolved references",
     unresolvedNote: "The task cites these IDs but the spec doesn't define them. Report NEEDS_CONTEXT instead of guessing.",
     dod: "## Definition of done",

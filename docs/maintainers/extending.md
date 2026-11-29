@@ -27,7 +27,7 @@ how they came to be — the releases and review findings — is in History at th
   operation the call lands on; each mode of the new tool is an operation with its `mode` (`ARG_MODES` derives from them); the
   alias = new-tool assertion in `mcp/tests/02-mcp-server-tools.js`; every doc naming the old tool (mcp.md → Folded tools).
 - **New slash command** → first ask whether it is a subcommand of an existing one: every file costs the user's `/` menu and,
-  if model-invocable, the shared listing budget (claude-code-integration.md → 22 commands). If not: `commands/<name>.md` with a
+  if model-invocable, the shared listing budget (claude-code-integration.md → 23 commands). If not: `commands/<name>.md` with a
   `description` (one English line, ≤ 125 characters), an `argument-hint` ≤ 130 characters (the body lists every flag; none
   when it takes no argument, never an empty one — `mcp/tests/17-docs-identifiers.js`), `disable-model-invocation: true` (only
   `/spec` and `/spec-bugfix` are model-invocable — mcp/tests/10-guards-guard-downs.js) and a lean body
@@ -40,7 +40,8 @@ how they came to be — the releases and review findings — is in History at th
 - **New doctor check** (or a check an approval refuses on) → ONE entry of `DOCTOR_CHECKS` in engine/doctor.js (its header lists
   the fields — gates-and-approvals.md → Gates): `id`, `phase` (`CHECK_PHASE` derives from it), `applies` / `run` over the
   shared context (a view others need too → `CHECK_VIEWS`) and, when an approval must refuse on it, a `gate` probe plus its
-  place in `GATES[phase]`; its strings in the i18n tables. Never a check outside the registry: mcp/tests/06-gates-registry.js
+  place in `GATES[phase]`; its strings in the i18n tables; `project: true` when it reads no feature input (the garden reports it
+  once — a project check added without the field fails the two-way property of mcp/tests/12-lifecycle-garden.js). Never a check outside the registry: mcp/tests/06-gates-registry.js
   resolves every id doctor emits and every id a gate refuses on to ONE entry.
 - **New track** → a TEAM's track is a track pack (`.specs/tracks/<name>/`, no code — see Project-defined tracks); a BUILT-IN
   one → The track model (registries and classifier `SIGNALS` in `engine/tracks.js`, its template tasks in `TRACK_TASK_PLAN` of
@@ -150,9 +151,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   tooling-reference.md ×3, workflows.md, the track-pack starter comment in en / pt / es): a property over every shipped text
   (a run of 9+ track words names every track of its kind), not a list of places — no allowlist; the bound's hidden case (8 or
   fewer words) is stated in the test.
+- **1.43 (the garden)** — New doctor check gained its `project` line: a check that reads no feature input is marked
+  `project: true`, and mcp/tests/12-lifecycle-garden.js holds the property both ways (over a throwing Proxy), so a project
+  check added without the field fails instead of being reported once per feature by the garden. The command counts moved to
+  23 (`/spec-garden`, user-typed; the 1.26 table below stays history).
 
 ### The 1.26 command set (old → new)
-1.26 folded the 55 slash commands into 22 (claude-code-integration.md → 22 commands, 2 of them model-invocable). There are
+1.26 folded the 55 slash commands into 22 (claude-code-integration.md → 23 commands, 2 of them model-invocable — 1.43 added `/spec-garden`). There are
 no stubs for the old names — this table is the migration (the README and the release notes reuse it). A subcommand is the
 first word after the feature, or the first word when the command takes no feature.
 

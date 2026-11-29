@@ -17,7 +17,9 @@ review findings — is in History at the end.
   concerned, and approvals without `steering` as `untracked` — never flagged. Re-approving records the current steering.
 - **Cross-feature criteria** — `crossFeatureAcs()` over `xacTable()`, memoized per read-cache scope (`XAC_MEMO`) and across
   calls by file signatures (`XAC_FEATURE_CACHE`, `XAC_TABLE_CACHE`; their rules are in the comment above them — a file
-  modified < 2 s ago is never trusted, `XAC_RACY_MS`; a feature with inferred tracks or `packMarkers` is never cached). Doctor
+  modified < 2 s ago is never trusted, `XAC_OPTS.racyMs` — exported, the racy window tests set, as roadmap-md.js's `ROW_OPTS`;
+  a feature with inferred tracks or `packMarkers` is never cached). A count row that runs the full doctor twice keeps it cold
+  (`Infinity`), so a stall cannot move the 2 s boundary between its two sides (1.43 B8). Doctor
   runs the check `last`; the lean doctor (next_action's, finish's) skips it once another check warns or fails.
 - **Comparing criteria** — `acShape` splits a criterion at its modal into `trig` / `resp` word sequences. Polarity is the
   RESPONSE's negation only; a trigger negator marks its next word "!w", and w vs !w (`xacOpposed()`) are complementary
@@ -2206,6 +2208,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   the implementer doesn't load, and skipped no spike; a converge ❌ after a drift had two routes (now `/spec-bugfix`).
 - **1.31 review 14** — the review-13 fixes left SKILL.md without the design-first offer point and sent EVERY converge ❌ after
   a drift to `/spec-bugfix` (an intended change is a spec change); brief mode missed `.claude/CLAUDE.md` / `CLAUDE.local.md`.
+- **1.43 B8** — the racy window, a module constant until then, became `XAC_OPTS.racyMs`, exported (roadmap-md.js's `ROW_OPTS`
+  pattern), so a count row can keep the cross-feature criteria cache cold: a stall between its two runs had let the cache's
+  2 s window move a lstat count (testing.md → History, 1.43 B8). The rule itself — a file modified < 2 s ago is never
+  trusted — is unchanged.
 
 ### Design trade-offs and risks, the constraint nudge, the micro-cycle
 - **1.17 A** — package A: the `Alternatives & Trade-offs` / `Risks` sections and their doctor warnings (A1), the constraint

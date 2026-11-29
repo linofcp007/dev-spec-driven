@@ -31,7 +31,7 @@
  * DATA_SECTIONS) and RE_* matchers in the engine.
  */
 
-const { BASE_LANGS, LANGS, normalizeLang, canonicalLang, baseLang, templateTests, DEV_SPEC, DEV_SPEC_SCRIPT, cliPrefix, portableCli, FEATURE_SIZES,
+const { BASE_LANGS, LANGS, normalizeLang, canonicalLang, baseLang, templateTests, DEV_SPEC, DEV_SPEC_SCRIPT, cliPrefix, recordRunLine, portableCli, FEATURE_SIZES,
   TEMPLATE_ACS, MARKER_TRACK_ORDER, MARKER_TAG, greenLine, signalTracks, templateTestRows, coreSuperseded, fmtMs } = require("./i18n/common.js");
 // The pt-BR derivation (i18n/pt-br.js) loads on its first use — a table's "pt-BR" entry, toPtBr, derivePtBr: a process
 // that never meets pt-BR (most hooks) doesn't load it.
@@ -209,8 +209,12 @@ function renderBrief(d, lang) {
   const constraints = d.globalConstraints || [];
   const scoped = d.steeringScoped || []; // fileMatch steering matching this task's files, quoted (front matter stripped)
   const manual = d.steeringManual || [];
-  if (constraints.length || d.steering.length || manual.length) {
+  // 1.43: tech.md's `_Code language:_` (d.codeLanguage: {value, line} — codeLanguageOf) opens the section, whatever tech.md's inclusion
+  // mode says (a scoped or manual tech.md keeps the convention: a project rule); none recorded, no line (the implementer's default)
+  if (d.codeLanguage || constraints.length || d.steering.length || manual.length) {
     push("", t.steering);
+    if (d.codeLanguage) push(t.codeLanguage(d.codeLanguage.value, d.codeLanguage.line));
+    if (d.codeLanguage && (constraints.length || d.steering.length)) push("");
     if (constraints.length) push(t.constraintsIntro, ...constraints);
     if (constraints.length && d.steering.length) push("");
     if (d.steering.length) push(t.steeringRead + " " + d.steering.map((p) => "`" + p + "`").join(", "));
@@ -565,6 +569,7 @@ module.exports = {
   DEV_SPEC, // `node "<clone>/cli/dev-spec.js"` — the runnable CLI line every message prints (i18n/common.js)
   DEV_SPEC_SCRIPT, // this clone's cli/dev-spec.js (forward slashes)
   cliPrefix, // (script?) → `node "<script>"`, quoted to paste into bash and PowerShell
+  recordRunLine, // 1.43 fix 2 (slug, n) → `done … --cmd "<the command you ran>" --exit <its exit code>`: refuses as printed (i18n/common.js)
   portableCli, // text for a committed file: the runnable line → `dev-spec`
   fmtMs, // 1.41 a measured duration (ms) → "850 ms" · "4.2 s" · "3 min 10 s" — the friction budget's messages (i18n/common.js)
   onLocaleLoad, // (fn) fn("i18n/<file>.js") after each language file loads on demand — the engine's corpus check

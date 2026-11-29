@@ -170,7 +170,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   and the engine's stay one.
 - **Commands never reuse a Claude Code built-in name** (`/init`, `/status`, `/doctor`, `/commit`, `/review`): one that could
   collide takes the `spec-` prefix (`/spec-setup`, `/spec-status`, `/spec-doctor`, `/spec-review`).
-- **22 commands, 2 of them model-invocable.** Model-invocable skill and command descriptions share ONE budget across all
+- **23 commands, 2 of them model-invocable.** Model-invocable skill and command descriptions share ONE budget across all
   plugins (1 % of the context window; on overflow descriptions drop). So the phase commands live in `/spec`, the rest are
   umbrella commands with subcommands (extending.md has the old → new table), and every command but `/spec` and `/spec-bugfix`
   sets `disable-model-invocation: true`: its description leaves the model's context, the user still types it, Claude can't run
@@ -576,7 +576,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   (cli/completion.js — the probe's `nearestDevSpec`): no project → the empty line at about Node's startup
   (cli/tests/11-claude-code.js checks the two agree and that no mcp/lib module loads). **In a project, the last render is reused**
   (cli/completion.js `statusCacheRead` / `statusCacheWrite`, no engine): kept in the OS temp folder per key (this CLI, the
-  candidate folders resolved, `$COLUMNS`) with `specsSignature()` of the project's `.specs/` taken BEFORE it rendered — every
+  candidate folders resolved, `$COLUMNS`) — a shared /tmp and a guessable name (1.43 B11): the temp file is created exclusive
+  (`wx`, 0600 — POSIX: never through a link; win32: `wx` over a DANGLING link creates its target, but the temp folder is the
+  account's own `%TEMP%`), and an entry is read only when it is a regular file this account owns (`lstat`, `getuid` on POSIX)
+  — a link, a FIFO (it blocked the read) or another account's entry is a miss, never served; a planted file turns the cache
+  off for that key, and on a world-writable NON-sticky temp folder (a misconfiguration) the lstat → read window stays open.
+  The guard hook's forced-note flag (hooks/guard-hook.js, also in `os.tmpdir()`, a plain write) is named `sha1(session_id)`,
+  which another account cannot guess, so it is left as it is. The cache never prunes its files (the backlog) —
+  with `specsSignature()` of the project's `.specs/` taken BEFORE it rendered — every
   entry's path, size, mtime and ctime, ≤ `STATUS_CACHE_ENTRIES` (4,000; past it: no cache), links never entered — and served while
   that signature holds and it is under `STATUS_CACHE_TTL_MS` (10 s) old. Any change under `.specs/` shows at the next render. A miss
   walks `.specs/` once (1.42 perf-5): `statusCacheLookup` returns the signature it took to compare (`signed`, the entry well-formed,
@@ -804,6 +811,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   out). Rows: 10-guards-hooks.js (the reader, decide, a linked transcript, the worktree), 10-guards-hooks-cost.js (the async pin,
   the POSIX FIFO and swap rows), 10-guards-probe.js (the engine-load row), 12-lifecycle-read-gate-scope.js (the scope),
   12-lifecycle-read-gate.js (the maze's linked `.execution/`), 09-evidence-agents.js (the matcher property).
+- **1.43** — 23 commands: `/spec-garden` (user-typed, `disable-model-invocation: true`, `allowed-tools` spec_doctor only), a
+  command of its own rather than `/spec-doctor --all` — the fold would load the garden's protocol, dev-guardian's checkup
+  included, into every per-feature doctor run; the user asked for one command. Nothing is added to the shared listing budget.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.
@@ -1004,3 +1014,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   before the render): `statusCacheLookup` hands its signature to the render (`statusCacheRead` is its `.r`). The other half of the
   item — signing a `.history/` folder by its listing instead of each snapshot — was cut: a hand edit inside a snapshot would show
   only after the TTL, narrowing "any change under `.specs/` shows at the next render" for −7 ms at mid size.
+- **1.43 B11** — the status line's cache in a shared temp folder (a Linux `/tmp`): its name is guessable (`sha1([__filename,
+  key])`), the write followed a link planted at its temp name (the link's target overwritten, the link renamed into place) and
+  the read followed a link, blocked on a FIFO and served another account's entry, an OSC 8 escape included (probed, same
+  account). Created exclusive (`wx`, 0600), read only as a regular file this account owns; cli/tests/11-claude-code.js rows
+  (a)–(e) — (c)–(e) POSIX only, run in the Linux containers. Not done: a per-user cache folder (a new mechanism) and pruning
+  (6,923 entries in this machine's `%TEMP%`, Oct → Nov: the backlog).

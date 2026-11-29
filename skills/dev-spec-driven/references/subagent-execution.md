@@ -612,7 +612,8 @@ data subject rights), writes a merge summary built from the spec chain (with the
 the finish batch (§7b) answers them in the one question. **Collect every `Ruling:` line from the ledger into your final message**
 ("Rulings I made", in order, each with its cost if wrong).
 
-One order, `/spec-finish`'s: the finish, the `execution` sign-off, the residues, the commit, then the merge. Ask the human
+One order, `/spec-finish`'s: the finish, the `execution` sign-off, the residues, the retro / catalog offers, the commit, then
+the merge. Ask the human
 to approve `execution` (`spec_approve`, on their yes) — then, before the merge:
 
 **File the residues before the merge** — the residue lines after the ledger's last `Residues filed:` line (the ones above
@@ -630,16 +631,21 @@ confidence rated a fix round, not the defect). A note holds at most 2,000 charac
 `residue-<feature>-2`, never truncated. Ledger `Residues filed: residue-<feature> (N)`; your final message lists them after
 the rulings, with the line that drops the entry (`dev-spec backlog rm residue-<feature>`).
 
+**Then offer the retro and the catalog** — `/spec-report metrics <feature> --write` (a retro, `.specs/<feature>/retro.md`)
+and `/spec-report catalog --write` (`.specs/SPECS.md`); run what the user picks — the commit below takes their files.
+
 **Then commit the spec state with the feature** — what the run and the closing wrote under `.specs/`. Before the
 `git add`, `git diff --cached --name-only` — a file it lists was staged before the closing and would go into the commit:
 show those files to the user, who decides (unstage them with `git restore --staged <file>`, or commit them too). Then
 `git add` the feature's folder, `.specs/roadmap.json` and the generated roadmap files the project has
 (`.specs/ROADMAP.md`, `.specs/ROADMAP.html`, `.specs/SPECS.md`) — with `.specs/steering/design-system.md` when the finish
 registered components, a steering file the run amended, `.specs/guardian.cjs` when `finish --run` replaced it and
-`.specs/.gitignore` when the engine added lines to it —, then commit (a file the run wrote is added whole: an edit of the
-user's in it goes into the commit too; a path git ignores stays out: `git add` names it and adds the rest; a git-ignored
-`.specs/` has nothing to commit). An unstaged or untracked change of the user's is not added, and git carries it across
-the switch (or the switch refuses, naming the file, when the branch changed it: ask the user).
+`.specs/.gitignore` when the engine added lines to it —; then `git status --porcelain`: a line it still lists that is not
+staged (` M`, `??`) stays out of the commit and out of the merge — a code fix made at the finish, a file you or the user
+wrote: show those files to the user, who decides (add them, or leave them: git carries them across the switch, or the
+switch refuses, naming the file, when the branch changed it) —, then commit (a file the run wrote is added whole: an edit
+of the user's in it goes into the commit too; a path git ignores stays out: `git add` names it and adds the rest; a
+git-ignored `.specs/` has nothing to commit).
 
 Then ask the human to choose: merge locally or keep the branch (no PRs, no CI). When done, delete
 `.specs/<feature>/.execution/` — git history and the backlog are the record now.
