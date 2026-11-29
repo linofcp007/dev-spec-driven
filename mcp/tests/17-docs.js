@@ -446,6 +446,46 @@ exports.run = async ({
       prune: () => /which tests could go is that pass's answer, on the features the user picks/.test(gd) && /which tests could go is the pruning pass's answer, on the features you pick/.test(wf),
       pointer: () => /references\/workflows\.md` → The garden/.test(gd) && /## The garden — \/spec-garden/.test(docsRef("workflows.md")),
     });
+    // 1.43 fix 1 (GPROSE-01): DEFAULT-DENY — outside the ONE offered sentence, every dev-guardian command (/g, /guardian-*), tool (a
+    // snake_case name that is no argument and no spec_ tool) and resource (guardian://…) the command names is a LOCAL one (dev-guardian's
+    // SECURITY.md → no network request), or is named only to forbid it ("no `x`", "never `x`"); scan_sast's arguments carry local_only
+    const offered = gd.split(/(?<=\.)\s+/).find((s) => s.startsWith("Offer one more advice item")) || "";
+    const outside = gd.split(offered).join(" ").replace(/\bmcp__[\w-]+?__([a-z_]+)/g, "$1"); // an allowed-tools entry: its tool
+    const LOCAL = { cmds: ["/guardian-status", "/guardian-fix <fingerprint>"], tools: ["health_status", "scan_secrets", "scan_sast", "detect_stack"],
+      res: ["guardian://findings/open", "guardian://findings/by-severity/{level}"], args: ["project_path", "verify_live", "auto_fix", "local_only"] };
+    const forbidden = (i) => /\b(?:no|never) `?$/i.test(outside.slice(Math.max(0, i - 8), i));
+    const cmds = [...outside.matchAll(/(?<![\w/.-])\/g(?:uardian-[a-z-]+)?(?![\w-])(?: <fingerprint>)?/g)].filter((m) => !LOCAL.cmds.includes(m[0])).map((m) => m[0]);
+    const tools = [...outside.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].filter((m) => !/^spec_/.test(m[0]) && !LOCAL.args.includes(m[0]) && !LOCAL.tools.includes(m[0]) && !forbidden(m.index)).map((m) => m[0]);
+    const res = [...outside.matchAll(/guardian:\/\/[\w/{}.-]*[\w}]/g)].filter((m) => !LOCAL.res.includes(m[0])).map((m) => m[0]);
+    const sastArgs = [...outside.matchAll(/`scan_sast \{([^}`]*)\}`/g)].map((m) => m[1]);
+    all("1.43 fix 1 (GPROSE-01 / -02 / -04 / -05 / -06 / -09): /spec-garden — outside the ONE offered sentence it names only LOCAL dev-guardian commands, tools and resources (or forbids one); health_status said for what it returns; the open findings read with --quick too, and a report that read none says so; Semgrep skipped under local_only is a gap (the registry run is the offered item, never a retry); the offered item says it runs the project's code; a batch yes never starts the full checkup, its gate, the pruning pass or the code-language rewrite; read-only for the specs and the code (got " +
+      JSON.stringify({ offered: offered.slice(0, 60), cmds, tools, res, sastArgs }) + ")", {
+      offered: () => /audit_executive/.test(offered) && /bug_hunt/.test(offered) && !/audit_executive|bug_hunt/.test(outside),
+      defaultDeny: () => !cmds.length && !tools.length && !res.length,
+      sastLocal: () => sastArgs.length >= 1 && sastArgs.every((a) => /\blocal_only: true\b/.test(a)),
+      healthStatus: () => /`health_status \{project_path\}` \(its last scan, hooks, selftest warnings\)/.test(gd),
+      findings: () => /its open findings \(the `guardian:\/\/findings\/open` resource: severity first, with `total`;/.test(gd) &&
+        gd.indexOf("guardian://findings/open") < gd.indexOf("unless `--quick`") && /none read \([^)]*\): say "dev-guardian: no findings read — <why>", never a clean line\./.test(gd),
+      rest: () => /the count of the rest, `\/guardian-status` for all\)/.test(gd) && /dev-guardian's findings: `\/guardian-fix <fingerprint>`, on a yes — its `--verify` re-runs the scanner that found it, which may reach the network as the full checkup does: say so, its own yes\./.test(gd),
+      gap: () => /Semgrep skipped under `local_only` \(no project rules\) is a gap to report — the registry run is the offered checkup, never a retry \(no `init_project`, never `local_only` dropped\)/.test(gd) &&
+        /Semgrep not installed and Docker there: `scan_sast` pulls its image from the Docker registry — say so\./.test(gd),
+      status: () => /Without its MCP tools: print the result's `guardian\.status` line \(its CLI's `status --project \.`\)\./.test(gd),
+      runsCode: () => /it runs the project's own code \(pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\)/.test(offered),
+      batchNever: () => /A batch yes never starts dev-guardian's full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(gd),
+      readOnly: () => /\*\*Report — read-only for the specs and the code\*\* \(dev-guardian records its own scans under `\.guardian\/`\)\./.test(gd),
+    });
+    // workflows.md → The garden words the rules as the code holds them (GPROSE-03: the cap cuts next steps from the bottom, never "only
+    // the features not started"; R1-MERGE-01 / -03: the two items one tech.md line can give, an active feature) and /spec-setup's
+    // steering step names the code-language slot
+    const setup = docsWs(docsRead("commands", "spec-setup.md"));
+    all("1.43 fix 1 (GPROSE-03 / -04 / -09, R1-MERGE-01 / -03, R1-LANG-04): workflows.md → The garden — the cap's cut said as the code does it (the next steps from the bottom, not-started first), the batch yes that never starts the full checkup / its gate / the pruning pass / the code-language rewrite, the offered checkup running the project's code, the steering + code-language pair one tech.md slot gives, the code-language item on an active feature; /spec-setup names the slot", {
+      cap: () => /then the next steps from the bottom of the list \(the features not started first\)/.test(wf) && !/next steps of the features not started/.test(wf),
+      batch: () => /A batch yes never starts dev-guardian's full \(networked\) checkup, its gate \(`init --guardian`\), the pruning pass \(the user names the features\) or `\/spec-adopt code-language`'s review \/ rewrite of the existing code \(identifier renames: an explicit yes of their own\)\./.test(wf),
+      runsCode: () => /and it runs the project's own code: pip-audit's virtualenv, a \.NET restore \/ build, its ESLint\) is ONE offered item/.test(wf),
+      pair: () => /A tech\.md whose only template line left is the code-language slot shows two items — the steering check \(hygiene\) and the code-language advice: `\/spec-adopt code-language` clears both\./.test(wf),
+      active: () => /no code language recorded in tech\.md while an active feature exists \(an archived-only project gets none;/.test(wf),
+      setup: () => /tech\.md's `_Code language:_` slot too \(the language of the code's comments and identifiers; `\/spec-adopt code-language` asks it\)/.test(setup),
+    });
   }
   const evalRoot = path.join(root, "evals");
   // `fixtures/` holds the behavioural cases' shared scaffold (lib.sh + project trees) — not a case. Behavioural cases

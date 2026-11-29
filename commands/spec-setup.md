@@ -21,7 +21,8 @@ project check), named with its check in one call (`--check tc="npx tsc --noEmit"
 `fastCheckOffer` when it gives one — never set it unasked; `reviewModels`
 (`--review-models opus,sonnet | diverse | off`) — a review panel: the branch review, converge and the gate critics once per
 model; relay init's note (each extra model costs a review dispatch). Then help fill each
-steering file with real content (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/steering-templates.md`). A team on branches: suggest the merge
+steering file with real content (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/steering-templates.md`) — tech.md's
+`_Code language:_` slot too (the language of the code's comments and identifiers; `/spec-adopt code-language` asks it). A team on branches: suggest the merge
 driver once — `node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" merge-state --install` (the user runs it; it writes
 `.gitattributes` and the clone's git config), again after each plugin update.
 

@@ -2621,7 +2621,7 @@ const msg = {
         doctor: (warn, fails) => [warn ? `doctor warns: ${warn}` : "", fails ? `doctor fails: ${fails}` : ""].filter(Boolean).join("; "),
         upgrade: (features, from, to, launcher) => [features ? `older specs the current rules flag: ${features}` : "",
           to ? `.specs/ stamped ${from || "before 1.13"} — this dev-spec: ${to}` : "", launcher ? ".specs/guardian.cjs is not this version's launcher" : ""].filter(Boolean).join("; "),
-        prune: (list) => `+tdd feature(s) ready for the pruning pass: ${list} — run it on the ones you pick (its probes run the tests on deliberately broken code: slow)`,
+        prune: (list) => `+tdd feature(s) ready for the pruning pass: ${list} — it runs per feature, on the ones you pick (a finished one reopens; its probes run the tests on deliberately broken code: slow)`,
         steeringFile: (track, file, list) => `+${track} feature(s) (${list}) and no steering/${file}`,
         testValue: "steering/testing-standards.md names no pruning pass (/spec-review <feature> prune) — its Test Value section is missing or was rewritten without it",
         codeLanguage: "no code language recorded in .specs/steering/tech.md (`_Code language:_`)",

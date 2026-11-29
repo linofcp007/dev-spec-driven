@@ -50,10 +50,10 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     const dir = path.join(p, ".specs", slug);
     for (const f of files) if (fs.existsSync(path.join(dir, f))) fs.writeFileSync(path.join(dir, f), fillText(rd(dir, f), slug, impl));
   };
-  const moreTasks = (p, slug, impl) => {
+  const moreTasks = (p, slug, impl, verify4) => { // verify4: task 4's _Verify:_ (default the runnable RUN)
     const f = path.join(p, ".specs", slug, "tasks.md"), t = rd(f), ck = t.indexOf("**Checkpoint:**");
     let add = "";
-    for (let i = 2; i <= 4; i++) add += "- [ ] " + i + ". [US1] step " + i + "\n  - _Requirements: US-1.AC-1_\n  - _Implements: " + impl[i % impl.length] + "_\n  - _Verify: " + RUN + "_\n";
+    for (let i = 2; i <= 4; i++) add += "- [ ] " + i + ". [US1] step " + i + "\n  - _Requirements: US-1.AC-1_\n  - _Implements: " + impl[i % impl.length] + "_\n  - _Verify: " + (i === 4 && verify4 ? verify4 : RUN) + "_\n";
     fs.writeFileSync(f, t.slice(0, ck) + add + t.slice(ck));
   };
   const writeCode = (p, slug, files) => { for (const f of files) { fs.mkdirSync(path.dirname(path.join(p, f)), { recursive: true }); fs.writeFileSync(path.join(p, f), "// " + slug + "\nmodule.exports = () => 1;\n"); } };
@@ -64,12 +64,14 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       fs.writeFileSync(path.join(p, sub, slug + ".test.js"), ids.map((id) => `test("${id} behaves", () => {});`).join("\n") + "\n");
     }
   };
-  const approveAll = (p, slug, upTo) => {
+  const approveAll = (p, slug, upTo, roles) => { // roles: {phase: [role…]} — a phase signed off per role, each role in turn
     for (let i = 0; i < 12; i++) {
       const next = (S.specDoctor(p, slug).pendingGates || [])[0];
       if (!next || next === upTo) return;
-      const r = S.approvePhase(p, slug, next, "t");
-      if (r.ok === false) throw new Error("fixture: " + slug + " " + next + " refused: " + js(r.failing || r.error));
+      for (const role of (roles && roles[next]) || [null]) {
+        const r = S.approvePhase(p, slug, next, "t", role ? { role } : {});
+        if (r.ok === false) throw new Error("fixture: " + slug + " " + next + " refused: " + js(r.failing || r.error));
+      }
     }
   };
   const tickAll = (p, slug, max) => {
@@ -142,6 +144,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       dependency: () => js(by("dependency-open", "cart").deps) === js(["checkout"]),
       steeringOnce: () => items.filter((it) => it.code === "project-check" && it.check === "steering").length === 1 && items.every((it) => it.code !== "doctor" || !it.warn.includes("steering")),
       advice: () => js(by("prune").features || items.find((it) => it.code === "prune").features) === js(["search"]) &&
+        items.find((it) => it.code === "prune").command === "/spec-review search prune" && // 1.43 fix 1: the first feature's runnable line
         js(items.find((it) => it.code === "steering-file")) === js({ tier: "advice", code: "steering-file", track: "tdd", file: "testing-standards.md", features: ["cart", "search"], command: DS + " steering testing-standards.md" }) &&
         js(items.find((it) => it.code === "lesson-repeated").features) === js(["cart", "search"]) && !items.some((it) => it.code === "test-value"),
       readOnly: () => tree(p1) === before,
@@ -152,6 +155,11 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       doFirst: () => lines[2] === G().doFirst && lines[3] === "  #1 invoices — " + I.msg("en").upgrade.item.drift(1, "invoices"),
       tiers: () => ["trust", "blocked", "next", "hygiene", "advice"].every((t) => lines.includes(G().tier[t])),
       item: () => lines.includes("  #3 cart — task 3 → /executeTask cart") && lines.includes("  #6 notify — fill requirements.md → /spec notify requirements"),
+      // 1.43 fix 1 (R1-GARDEN-05, GPROSE-08): the first feature's runnable line; the text says the pass runs per feature and that a
+      // finished one reopens, in each language
+      prune: () => lines.includes("  #13 " + G().what.prune("search") + " → /spec-review search prune") &&
+        /runs per feature[^)]*a finished one reopens/.test(G().what.prune("x")) && /uma feature de cada vez[^)]*é reaberta/.test(G("pt").what.prune("x")) &&
+        /función a función[^)]*se reabre/.test(G("es").what.prune("x")),
       whyOnce: () => lines.filter((l) => l === "      " + G().whyLine(G().why.doctor)).length === 1,
       closing: () => lines[lines.length - 1] === G().report && !lines.includes(G().guardian),
     });
@@ -397,7 +405,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
       js([gp.items.filter((it) => it.code === "steering-file"), tv(gTpl), tv(gHead), tv(gOld)]) + ")", {
       pack: () => js(gp.items.filter((it) => it.code === "steering-file")) === js([{ tier: "advice", code: "steering-file", track: "acme", file: "acme-rules.md", features: ["widget"], command: DS + " steering acme-rules.md" }]),
       template: () => !tv(gTpl).length && /## Valor dos Testes/.test(rd(ts)),
-      heading: () => js(tv(gHead)) === js([{ tier: "advice", code: "test-value", features: ["pagamentos"], file: ".specs/steering/testing-standards.md" }]),
+      heading: () => js(tv(gHead)) === js([{ tier: "advice", code: "test-value", features: ["pagamentos"], file: ".specs/steering/testing-standards.md", command: "/spec-setup" }]),
       preTestValue: () => js(tv(gOld).map((it) => it.features)) === js([["cart", "search"]]) && !gOld.items.some((it) => it.code === "steering-file"),
       neverBoth: () => !tv(garden(p1)).length,
       unreadable: () => !tv(gDir).length && js(gDir.items.filter((it) => it.code === "steering-file").map((it) => [it.track, it.file, it.features])) === js([["tdd", "testing-standards.md", ["cart", "search"]]]),
@@ -481,30 +489,196 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, require, __di
     const offer = g1.items.find((it) => it.code === "guardian-offer") || {};
     all("1.43 garden: dev-guardian — a project with .guardian/ and no gate gets the offer (advice, its own text and init line, never in doFirst); `guardian` says whether it is installed (the command runs its checkup from it) and the report says so", {
       offer: () => offer.tier === "advice" && offer.text === I.msg("en").guardian.offer(false, true) && offer.command === DS + " init --guardian" && !g1.doFirst.some((i) => g1.items[i] === offer),
-      flags: () => js(g1.guardian) === js({ installed: false, gate: false }) && js(g2.guardian) === js({ installed: true, gate: false }),
+      flags: () => js(g1.guardian) === js({ installed: false, gate: false }) &&
+        js(g2.guardian) === js({ installed: true, gate: false, status: 'node "' + path.join(cliDir, "dev-guardian.mjs").replace(/\\/g, "/") + '" status --project .' }), // 1.43 fix 1: its runnable status line
       said: () => S.gardenLines(g2).includes(G().guardian) && !S.gardenLines(g1).includes(G().guardian),
+      esAlone: () => /\(doctor --all por sí solo no ejecuta ningún escáner\)/.test(G("es").guardian), // 1.43 fix 1 (GPROSE-10): "alone", never "only"
     });
   }
 
-  // --- the command differential: a next item's command is the one next_action's recommendation names (two on purpose: fill → the
-  // command that writes the artifact, the recommendation naming what to run after it; a fix with a refused gate → /spec-doctor, the
-  // recommendation naming the approval after the fix — an approval is never the command of a blocked item). Spikes: /spec-spike. -------
+  // --- 1.43 fix 1 (R1-GARDEN-01): a phase signed off per role (meta.approvalRoles) — the approve step, the fast-forward and the finished
+  // sign-off name the role next_action's `role` names (the first one missing, or — every role signed apart, no approval — the one that
+  // signs again; a stale sign-off: the first one missing), and spec_approve takes each line as written -----------------------------------
+  {
+    const ROLES = { requirements: ["product", "tech"], execution: ["qa", "lead"] };
+    const pR = path.join(tmp, "proj-garden-roles");
+    fs.mkdirSync(pR);
+    S.initProject(pR, ["core"], "en", { checks: { test: RUN }, approvalRoles: ROLES });
+    const mk = (p, name, size) => { const c = S.createFeature(p, { name, tracks: ["core"], summary: name, size }); if (!c.ok) throw new Error(js(c)); return c.slug; };
+    const shipped = (p, name, roles) => { const s = mk(p, name, "s"), I = ["src/" + s + ".js"]; fill(p, s, PLAN, I); writeCode(p, s, I); approveAll(p, s, "execution", roles); tickAll(p, s); finish(p, s); return s; };
+    const planned = (name) => { const s = mk(pR, name, "m"); fill(pR, s, ["classification.md", "requirements.md"], ["src/" + name + ".js"]); S.approvePhase(pR, s, "classification", "t"); return s; };
+    planned("login"); planned("profile");
+    S.approvePhase(pR, "profile", "requirements", "t", { role: "product" });
+    shipped(pR, "search", ROLES); shipped(pR, "billing", ROLES);
+    S.approvePhase(pR, "billing", "execution", "t", { role: "qa" });
+    fill(pR, mk(pR, "checkout", "s"), PLAN, ["src/checkout.js"]); // every artifact filled: the fast-forward, once requirements has one role
+    const gR = garden(pR);
+    // the roles shrink to one per phase: login's / profile's product and billing's qa sign-offs, recorded apart, now complete the phase
+    // with no approval (two merged branches) — one of them signs again; a sign-off older than a later approval: the first one missing
+    const pR2 = path.join(tmp, "proj-garden-roles2");
+    fs.cpSync(pR, pR2, { recursive: true });
+    S.approvePhase(pR2, "login", "requirements", "t", { role: "product" }); // two roles yet: it waits for tech
+    const rmF = path.join(pR2, ".specs", "roadmap.json"), rm = JSON.parse(rd(rmF));
+    rm.meta.approvalRoles = { requirements: ["product"], execution: ["qa"] };
+    fs.writeFileSync(rmF, js(rm));
+    const ONE = { requirements: ["product"], execution: ["qa"] };
+    const report = shipped(pR2, "report", ONE);
+    S.approvePhase(pR2, report, "execution", "t", { role: "qa" });
+    fs.appendFileSync(path.join(pR2, ".specs", report, "requirements.md"), "\nOne more line after the sign-off.\n");
+    S.approvePhase(pR2, report, "requirements", "t", { role: "product" });
+    finish(pR2, report);
+    const gR2 = garden(pR2);
+    const cmd = (g, f) => (g.items.find((it) => it.code === "next" && it.feature === f) || {}).command;
+    const RE_ROLE_LINE = /^\/approve (\S+) (\S+) --role (\S+)$/;
+    const taken = [[gR, pR], [gR2, pR2]].flatMap(([g, p]) => g.items.filter((it) => it.code === "next" && RE_ROLE_LINE.test(it.command)).map((it) => {
+      const [, f, ph, role] = RE_ROLE_LINE.exec(it.command);
+      return [it.command, S.approvePhase(p, f, ph, "t", { role, dryRun: true }).ok];
+    }));
+    all("1.43 fix 1 (R1-GARDEN-01): a phase signed off per role — the approve step names its first missing role, the finished sign-off too, the fast-forward its role; every role signed apart with no approval → the one that signs again (next_action's `role`); a sign-off older than a later approval → the first role missing; spec_approve takes every such line as written (a dry run) (got " +
+      js({ gR: gR.items.filter((it) => it.code === "next").map((it) => it.command), gR2: gR2.items.filter((it) => it.code === "next").map((it) => it.command), taken }) + ")", {
+      approve: () => cmd(gR, "login") === "/approve login requirements --role product" && cmd(gR, "profile") === "/approve profile requirements --role tech",
+      finished: () => cmd(gR, "search") === "/approve search execution --role qa" && cmd(gR, "billing") === "/approve billing execution --role lead",
+      fastForward: () => cmd(gR2, "checkout") === "/approve checkout --through tasks --role product",
+      complete: () => cmd(gR2, "login") === "/approve login requirements --role product" && S.nextAction(pR2, "login").signoffsComplete === true &&
+        cmd(gR2, "billing") === "/approve billing execution --role qa" && S.nextAction(pR2, "billing").signoffsComplete === true,
+      stale: () => cmd(gR2, report) === "/approve report execution --role qa" && S.nextAction(pR2, report).signOff === "stale",
+      field: () => S.nextAction(pR, "profile").role === "tech" && S.nextAction(pR2, "profile").role === "product" && S.nextAction(p1, "search").role === undefined,
+      taken: () => taken.length >= 6 && taken.every(([, ok]) => ok !== false),
+    });
+  }
+
+  // --- 1.43 fix 1 (R1-GARDEN-02 / -03): the verify step's task — +port's held anchor and its re-check, a task with no runnable _Verify:_
+  // (a manual check: its run recorded by hand; +port's held anchor: its plan change first), a spike's investigate task, a stale sign-off,
+  // and a label that is its command's head (/spec-finish: said once) -----------------------------------------------------------------
+  {
+    const pV = path.join(tmp, "proj-garden-verify");
+    fs.mkdirSync(pV);
+    S.initProject(pV, ["core"], "en", { checks: { test: RUN } });
+    const man = S.createFeature(pV, { name: "Manual", tracks: ["core"], summary: "a manual check", size: "s" }).slug, mI = ["src/manual.js"];
+    fill(pV, man, PLAN, mI); moreTasks(pV, man, mI, "[manual: walked through on staging, signed in docs/qa.md]"); writeCode(pV, man, mI); approveAll(pV, man);
+    tickAll(pV, man, 3);
+    S.completeTask(pV, man, 4, { command: "a walkthrough", exitCode: 1, summary: "the flow broke at step 3" }); // refused, recorded
+    S.completeTask(pV, man, 4, { summary: "walked through on staging" }); // ticked by a note: its latest run failed, no _Verify:_ to re-run
+    const PORT = (bVerify) => "# Tasks: Port fixture\n\n## Story US-1 — Behaviour Baseline (before the port)\n- [ ] 1. [US1] Record the baseline\n  - _Requirements: US-1.AC-36, US-1.AC-37_\n  - _Implements: tests/baseline/cases.json_\n" + bVerify +
+      "\n## Story US-1 (P1 — MVP)\n- [ ] 2. [US1] Port the parser\n  - _Requirements: US-1.AC-1, US-1.AC-2, US-1.AC-3, US-1.AC-4_\n  - _Implements: src/parser.js_\n  - _Verify: node verify-2.js_\n" +
+      "\n## Story US-1 — Differential Check (the port's proof)\n- [ ] 3. [US1] Differential check over the corpus\n  - _Requirements: US-1.AC-36, US-1.AC-37_\n  - _Verify: node verify-3.js_\n" +
+      "\n## Story US-2 (P2)\n- [ ] 4. [US2] Clearer error messages\n  - _Requirements: US-2.AC-1, US-1.AC-36_\n  - _Implements: src/errors.js_\n  - _Verify: node verify-4.js_\n";
+    const port = (name, bVerify) => { // every phase before execution approved (forced where the port plan's gate refuses, as the port-order suite does)
+      const f = S.createFeature(pV, { name, tracks: ["port"], summary: name });
+      fill(pV, f.slug, ["classification.md", "requirements.md", "design.md", "test-plan.md", "quickstart.md", "checklist.md"], ["src/parser.js"]);
+      fs.writeFileSync(path.join(f.dir, "tasks.md"), PORT(bVerify));
+      for (let i = 0; i < 12; i++) {
+        const ph = (S.specDoctor(pV, f.slug).pendingGates || [])[0];
+        if (!ph || ph === "execution") break;
+        if (S.approvePhase(pV, f.slug, ph, "t").ok === false) S.approvePhase(pV, f.slug, ph, "t", { force: true });
+      }
+      return f.slug;
+    };
+    writeCode(pV, "port", ["tests/baseline/cases.json", "src/parser.js", "src/errors.js"]);
+    const wait = () => { const until = Date.now() + 4; while (Date.now() < until) { /* distinct instants: the re-check compares run times */ } };
+    const held = port("Held", "  - _Verify: node verify-1.js_\n");
+    S.completeTask(pV, held, 1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" }); // another command: ticked, unverified
+    const nov = port("Held nov", "");
+    S.completeTask(pV, nov, 1, { summary: "baseline recorded" });
+    const re = port("Recheck", "  - _Verify: node verify-1.js_\n");
+    for (const n of [1, 2, 3, 4]) { wait(); S.completeTask(pV, re, n, { command: "node verify-" + n + ".js", exitCode: 0, summary: "ok" }); }
+    const spike = S.createFeature(pV, { name: "Cache options", tracks: ["core"], summary: "which cache", kind: "spike" }).slug;
+    fill(pV, spike, ["spike.md"], ["src/x.js"]);
+    const gV = garden(pV), lV = S.gardenLines(gV);
+    const pSt = copy(); // search signed off, then its requirements edited, approved again and finished again: the sign-off is older
+    S.approvePhase(pSt, "search", "execution", "t");
+    fs.appendFileSync(path.join(pSt, ".specs", "search", "requirements.md"), "\nOne more line after the sign-off.\n");
+    S.approvePhase(pSt, "search", "requirements", "t");
+    finish(pSt, "search");
+    const gSt = garden(pSt), lSt = S.gardenLines(gSt);
+    const pFin = copy(); // cart's last tasks run: its finish step, whose label is the command's head
+    tickAll(pFin, "cart");
+    const gFin = garden(pFin), lFin = S.gardenLines(gFin);
+    const item = (g, f) => g.items.find((it) => it.code === "next" && it.feature === f) || {};
+    const at = (g, f) => g.items.indexOf(item(g, f)) + 1;
+    const SL = I.msg("en").claudeCode.statusLine.steps;
+    all("1.43 fix 1 (R1-GARDEN-02 / -03): +port's held anchor → its task and `done --run`; without a runnable _Verify:_ → /spec <f> tasks (the plan change next_action names first); the re-check → the differential check's task; a manual _Verify:_ → `done --cmd … --exit 0` as next_action names it; a spike at its investigate task → the task and /spec-spike; a stale sign-off → signOff \"stale\" and the label's \"again\"; /spec-finish said once (got " +
+      js({ v: gV.items.filter((it) => it.code === "next"), st: item(gSt, "search"), fin: lFin.filter((l) => / cart — /.test(l)) }) + ")", {
+      held: () => js(item(gV, held)) === js({ tier: "trust", code: "next", feature: held, step: "verify", task: 1, command: DS + " done held 1 --run" }),
+      heldPlan: () => js(item(gV, nov)) === js({ tier: "trust", code: "next", feature: nov, step: "verify", task: 1, command: "/spec held-nov tasks" }) &&
+        S.nextAction(pV, nov).held === true && S.nextAction(pV, nov).runnable === false && S.nextAction(pV, held).runnable === undefined,
+      recheck: () => js(item(gV, re)) === js({ tier: "trust", code: "next", feature: re, step: "verify", task: 3, command: DS + " done recheck 3 --run" }),
+      manual: () => js(item(gV, man)) === js({ tier: "trust", code: "next", feature: man, step: "verify", task: 4, command: DS + ' done manual 4 --cmd "<command>" --exit 0' }) &&
+        S.nextAction(pV, man).runnable === false && S.nextAction(pV, man).held === undefined,
+      spike: () => js(item(gV, spike)) === js({ tier: "next", code: "next", feature: spike, step: "implement", task: 1, command: "/spec-spike " + spike }) &&
+        lV.includes("  #" + at(gV, spike) + " " + spike + " — " + SL.implement({ task: 1 }) + " → /spec-spike " + spike),
+      labels: () => ["held", "held-nov", "recheck", "manual"].every((f) => lV.some((l) => l.startsWith("  #" + at(gV, f) + " " + f + " — " + SL.verify({ task: item(gV, f).task }) + " → "))),
+      stale: () => js(item(gSt, "search")) === js({ tier: "next", code: "next", feature: "search", step: "finished", signOff: "stale", command: "/approve search execution" }) &&
+        lSt.some((l) => l.endsWith(" search — " + SL["sign-off"]({ again: true }) + " → /approve search execution")) && SL["sign-off"]({ again: true }) !== SL["sign-off"]({ again: false }),
+      finishOnce: () => item(gFin, "cart").step === "finish" && lFin.includes("  #" + at(gFin, "cart") + " cart — /spec-finish cart") && SL.finish({ again: false }) === "/spec-finish",
+    });
+  }
+
+  // --- 1.43 fix 1 (R1-GARDEN-04): a `.specs` FILE is no .specs/ — the noSpecs answer, never a throw ----------------------------------
+  {
+    const pF = path.join(tmp, "proj-garden-specs-file"), pE = path.join(tmp, "proj-garden-specs-none");
+    fs.mkdirSync(pF);
+    fs.mkdirSync(pE);
+    fs.writeFileSync(path.join(pF, ".specs"), "a file, not a folder\n");
+    let gF;
+    try { gF = S.garden(pF); } catch (e) { gF = { threw: String(e.message) }; }
+    const gE = S.garden(pE);
+    const viaMcp = await call("spec_doctor", { all: true, projectDir: pF });
+    all("1.43 fix 1 (R1-GARDEN-04): a `.specs` file answers as a project without .specs/ — the same noSpecs error, over MCP too (got " + js([gF, viaMcp.isError, viaMcp.p]) + ")", {
+      noSpecs: () => gF.ok === false && gF.error === gE.error.split(pE).join(pF) && gF.error !== gE.error,
+      mcp: () => viaMcp.p.ok === false && viaMcp.p.error === gF.error,
+    });
+  }
+
+  // --- the command differential: a next item's command is the one next_action's recommendation names, WHOLE — an occurrence that is
+  // neither continued (a longer word or number: `done f 1` of `done f 12`) nor followed by a flag (`/approve f execution` of `… --role
+  // qa`): a bare prefix is no match; prose or punctuation may follow (". ", " (CLI: …", " reads the code"). Four on purpose: fill → the command that writes the artifact (the recommendation names what to run after it); a
+  // fix with a refused gate → /spec-doctor (the recommendation names the approval after the fix — an approval is never the command of a
+  // blocked item); +port's held anchor without a runnable _Verify:_ → /spec <f> tasks (the plan change the recommendation names first);
+  // a spike → /spec-spike. ------------------------------------------------------------------------------------------------------------
   {
     const bad = [], steps = new Set();
+    const whole = (rec, c) => {
+      for (let i = rec.indexOf(c); i >= 0; i = rec.indexOf(c, i + 1)) {
+        const rest = rec.slice(i + c.length);
+        if (!/^[\w-]/.test(rest) && !/^\s+--?\w/.test(rest)) return true;
+      }
+      return false;
+    };
     for (const [p, g] of seen) {
       for (const it of g.items.filter((x) => x.code === "next")) {
-        const rec = S.nextAction(p, it.feature).recommendation;
-        steps.add(it.step + (it.suite ? "+suite" : ""));
+        const n = S.nextAction(p, it.feature), rec = n.recommendation;
+        const spike = n.kind === "spike", plan = n.runnable === false && n.held === true;
+        steps.add((spike ? "spike:" : "") + it.step + (it.suite ? "+suite" : "") + (n.role ? "+role" : "") + (n.fastForward && it.step === "approve" ? "+ff" : "") +
+          (n.runnable === false ? (plan ? "+plan" : "+cmd") : ""));
         const phase = it.file ? Object.keys(E.PHASE_FILE).find((ph) => E.PHASE_FILE[ph] === it.file) : null;
-        const good = it.step === "fill" ? it.command === "/spec " + it.feature + (phase && phase !== "classification" ? " " + phase : "") && rec.includes(it.file)
-          : it.step === "fix" && it.phase ? it.command === "/spec-doctor " + it.feature && rec.includes("/approve " + it.feature + " " + it.phase)
-            : rec.includes(it.command);
-        if (!good) bad.push([path.basename(p), it.feature, it.step, it.command, rec.slice(0, 160)]);
+        const good = spike ? it.command === "/spec-spike " + it.feature
+          : it.step === "fill" ? it.command === "/spec " + it.feature + (phase && phase !== "classification" ? " " + phase : "") && rec.includes(it.file)
+            : it.step === "fix" && it.phase ? it.command === "/spec-doctor " + it.feature && rec.includes("/approve " + it.feature + " " + it.phase)
+              : plan ? it.command === "/spec " + it.feature + " tasks" && rec.includes("tasks.md")
+                : whole(rec, it.command);
+        if (!good) bad.push([path.basename(p), it.feature, it.step, it.command, rec.slice(0, 200)]);
       }
     }
-    all("1.43 garden: every next item's command is next_action's own for that feature — over every garden of this file (" + seen.length + "), every step they reach (" + [...steps].sort().join(", ") + ") (got " + js(bad.slice(0, 4)) + ")", {
-      reached: () => ["drift", "implement", "finished", "fill", "approve", "verify", "verify+suite", "finish", "re-review", "fix"].every((s) => steps.has(s)),
+    all("1.43 garden: every next item's command is next_action's own for that feature, whole (never a bare prefix of it) — over every garden of this file (" + seen.length + "), every step they reach (" + [...steps].sort().join(", ") + ") (got " + js(bad.slice(0, 4)) + ")", {
+      reached: () => ["drift", "implement", "finished", "fill", "approve", "verify", "verify+suite", "finish", "re-review", "fix",
+        "approve+role", "approve+role+ff", "approve+ff", "finished+role", "verify+plan", "verify+cmd", "spike:implement"].every((s) => steps.has(s)),
       agree: () => !bad.length,
+    });
+  }
+
+  // --- 1.43 fix 1 (R1-GARDEN-03): a property — no item's command and no line of the report holds `undefined`, `null` or `NaN` (a fact
+  // the item reads that next_action never set), over every garden of this file -----------------------------------------------------
+  {
+    const holes = [];
+    const hole = /\b(?:undefined|null|NaN)\b/;
+    for (const [p, g] of seen) {
+      for (const it of g.items) if (it.command != null && hole.test(it.command)) holes.push([path.basename(p), it.code, it.command]);
+      for (const l of S.gardenLines(g)) if (hole.test(l)) holes.push([path.basename(p), l.slice(0, 160)]);
+    }
+    all("1.43 fix 1: no garden item's command and no report line holds undefined / null / NaN — over every garden of this file (" + seen.length + ") (got " + js(holes.slice(0, 4)) + ")", {
+      some: () => seen.length >= 30,
+      none: () => !holes.length,
     });
   }
 

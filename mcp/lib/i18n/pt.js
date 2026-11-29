@@ -2446,7 +2446,7 @@ const msg = {
         doctor: (warn, fails) => [warn ? `o doctor avisa: ${warn}` : "", fails ? `o doctor falha: ${fails}` : ""].filter(Boolean).join("; "),
         upgrade: (features, from, to, launcher) => [features ? `specs antigas que as regras atuais assinalam: ${features}` : "",
           to ? `.specs/ carimbado ${from ? `na ${from}` : "antes da 1.13"} — este dev-spec: ${to}` : "", launcher ? "o .specs/guardian.cjs não é o lançador desta versão" : ""].filter(Boolean).join("; "),
-        prune: (list) => `feature(s) +tdd prontas para a passagem de poda: ${list} — corre-a nas que escolheres (as suas sondas correm os testes sobre código estragado de propósito: é lenta)`,
+        prune: (list) => `feature(s) +tdd prontas para a passagem de poda: ${list} — uma feature de cada vez, nas que escolheres (uma feature terminada é reaberta; as suas sondas correm os testes sobre código estragado de propósito: é lenta)`,
         steeringFile: (track, file, list) => `feature(s) +${track} (${list}) e não há steering/${file}`,
         testValue: "o steering/testing-standards.md não indica nenhuma passagem de poda (/spec-review <feature> prune) — a sua secção Valor dos Testes falta ou foi reescrita sem ela",
         codeLanguage: "nenhum idioma do código registado em .specs/steering/tech.md (`_Code language:_`)",
