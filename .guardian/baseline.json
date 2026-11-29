@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_at": "2026-11-28T00:27:49.293Z",
+  "generated_at": "2026-11-29T11:43:03.439Z",
   "entries": [
     {
       "identity": "005fee35b6cba3d25ce47b3a280f513cd33348b088515576f499da7fcb721ba1",
@@ -14,7 +14,7 @@
     {
       "identity": "007d548f8e9651c1439aa7b02de6da2b20576b12e1d6b6f7bbed1e30d6fcdc5d",
       "match_id": "cbe862fe3c4a97f93b0a6f160d1b2d8f018da40eba50f0fca515f29eff35564d",
-      "fingerprint": "762c4de72426b4c227937863199fb3bbad5ce53b4e5c255e894715702ee66e4f",
+      "fingerprint": "34132e00af88a6c749e81827c11fd701a95588d701dcbdcefc30eb1970251a50",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -23,7 +23,7 @@
     {
       "identity": "009a8add87974be6da7d82b38a5e8db5e16053c8d11d43be3f2d4f9e0b13a51a",
       "match_id": "ed7b0e2b69f591be1b1097a9e276ae09df304ca897abb234c0264153e01014cf",
-      "fingerprint": "8fd1aa9b0b6d3e1a167b19f649f229ef836342058a4c3b331700a68c411d377c",
+      "fingerprint": "4af9d71e54fe0efc72592e08443a66c512772a62ad84d5f778e55c160993f08a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -32,7 +32,7 @@
     {
       "identity": "0233813ffbd6c07aaaa111748762727cb867f455117959114dbc935380a48c68",
       "match_id": "ad50cbba1bb27ce0fa1d5eb1170444edcc1ab4e2c4f693f0d8ea3ff85aff8361",
-      "fingerprint": "56d191b1da8fffc758cf3a91820e13c5c7021ba0f6daca51a618dec26314093f",
+      "fingerprint": "13bfdbfb871c49237c45884aa71486ce12e1ddc872b8b3b3169ee752d0b50752",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -41,7 +41,7 @@
     {
       "identity": "0267ec184412f9a47f461e671fb091b7d80a3e011987575b7af0ee0394798d3f",
       "match_id": "588118e3a274b9ccbc208030152c1168dbf56ad76b024251aa309f6e400d1852",
-      "fingerprint": "32154c171d1b118eab7490f5cb14542fff6867b540f7b3172c05637045173e6c",
+      "fingerprint": "4ceb9b7d6300544e11f148979b03fc943039f05cb94d8741a628f255337f8e1f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -50,7 +50,7 @@
     {
       "identity": "035c3d18a1e66a085bc13a7c55882cf0cd734a7b59821bf563fdbbd6caf0d560",
       "match_id": "3b9186f6c72d819dc9cf6dc3b7853ea22b3123a0d85bdeeb6264a6ad444e3784",
-      "fingerprint": "e1362c0e1eb9d14edbbd66e79470584e324e642768b7cc2f09c18f2bfa86d648",
+      "fingerprint": "5b15c173b00a3023c0e9cff83cb234e34992fafa66809d4b4332b6cc73d65014",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -77,7 +77,7 @@
     {
       "identity": "03d491701619eeb5feffc2b31dcae45bdcaadd6ef6b5dd7b7adbc953e6a4a95d",
       "match_id": "969cf12e525158b45bd2dd0dcb43041a511ed2fb244a128292b4eeef45ebba21",
-      "fingerprint": "dbe04543d410bb996bd82a59c5885830ff21bb8312d23276ca6d204ca4e707b0",
+      "fingerprint": "c02340786935bdb6f023b760746d3ba22d7f98b9e744d17da27fb6e0b224ed93",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -122,7 +122,7 @@
     {
       "identity": "0516eedd48362080f56d62685f54d70c0ae3e1af725e76ad716e685bfa204f02",
       "match_id": "5bb3c9f105082766079828746e91ef0f853403ff342157e597359ee2597c514c",
-      "fingerprint": "3d537468ee5b88bf41ff673aa402482ad6fc8453762b477b0bd748de89a9f01f",
+      "fingerprint": "8621ed5f485fed961a4600acbcb01e34217ad8e2c980adb8a7a2dc8a9332edd1",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -176,7 +176,7 @@
     {
       "identity": "0775790b00c8c6c323490976261fc755d6446afba281f8daf308cdf1e8a331f5",
       "match_id": "77ff722a4dea6c9aaa8418693df5924b8d3d4a584d19e951974d912000e0d5a5",
-      "fingerprint": "d23c477da77ff01bfae0feb12a1d39c82e84428fff088649e37432314ecf89e4",
+      "fingerprint": "6fe833b8691812cb2975ac6a5231d395f21579d2c22f553b87b3bd2dd0409e1a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -194,7 +194,7 @@
     {
       "identity": "092e547678fe6558e07ba772f164821e5d45fa7cd1f9622e6ffafffb276614ab",
       "match_id": "24f9fcfb9fba6debfdb6790023b09efdc7657fa1ecb948789d4b15800a897053",
-      "fingerprint": "6156a69acb612079aa519953c3bcd22b9426dda41392186b3e55e6ad8892a50c",
+      "fingerprint": "cfb3d6a62128dccbcf6dc6e9e94ce04f88251792803b132f1cd033c739abd57c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -239,7 +239,7 @@
     {
       "identity": "0d9b473fe2856e8085c27db4b12311ccda6fe4e9179d55b42ab61a8a60f18021",
       "match_id": "e8a16bdda6a35d490d23c1e41051e2e27678c88a553472d0a38f0c1aec2517f9",
-      "fingerprint": "10485e13bc9b5519422dc5a9b06636590b14532ffa8bd17d26ba4c92f7921b2c",
+      "fingerprint": "3cbed5704cef6e077c2503feb7e21e5e5dd2e62fbfa92828ad6baee711e5c964",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -266,7 +266,7 @@
     {
       "identity": "0fb1abdea9cb76eab19d940b65009a31989c163b832f6bfb8dd0be17863b5d8f",
       "match_id": "ac62b5e8ac87343004e31a25f92db86a2caaedc5f765437f4b6c2196344128e3",
-      "fingerprint": "ecefadd5cd32ae171513293a9444f92a26543299cd065e313c06927c6441043a",
+      "fingerprint": "8a897bb20fc0dc8e70fce321d18e960134fb6628f3eceed3ba6b81e34a596726",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -284,7 +284,7 @@
     {
       "identity": "104e0b61b9bea90401bcf48ef93d30ffdb0785ed35d826a0ef75590fc65cc499",
       "match_id": "b1fcfbd15be6221b7358b978a1e6dda14c20f298d8d5cead5c81c6637a5d7f1e",
-      "fingerprint": "3f4f3ad6027f7c250f2928fea358589c750543d318ff315420125ba24ae20ff9",
+      "fingerprint": "ee74dc0a42a0ac243f4ffebb6b6c7a93d808ab6f72c2cb75d5d10da3e2899344",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -320,7 +320,7 @@
     {
       "identity": "125584a7ea39cb2ffd514000ba0a3673998a944f040a3ea69104b715131e3bd1",
       "match_id": "65b4423934cc66794318a17240d5c67f49510c102fbbb764c17fd5fd9056e92a",
-      "fingerprint": "7473c16a3d888819b0dc280716c52ae4e25ccc84284a70745bf04d3d9b26b7dc",
+      "fingerprint": "912635b83b1eabcbe049c23bd8587f65f1b3a76a5d6d5e5cf3e3b729afe89f94",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/upgrade.js",
@@ -329,7 +329,7 @@
     {
       "identity": "12c72409e54d52d8fa0a12fd6feffdbbcabbc1019abf4827b746361b264768dd",
       "match_id": "fad36ca98784720cfc34eba6ec3103952d76039464a4c4a8a8ae343a904eb91f",
-      "fingerprint": "4d1c19d56f4a21dba749de990ab4cf0064a2c7bb09d13080a7782bd9b4f46484",
+      "fingerprint": "b7829627d3ff445a1278dce832ffb82bd9b7207481ee097cd97b370b415118c3",
       "severity": "medium",
       "title": "RegExp() called with a `open` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -383,7 +383,7 @@
     {
       "identity": "13b687073c235d8cd75aa92b15269ca9e311fa160c37c642aa3f4f4eb1cb2c6a",
       "match_id": "b40038bfed5e6529341a7b2383ad254fc9e48bb4d22095f88070fa1e5b9b7a37",
-      "fingerprint": "be3e83727f3cf5b7c2fca409bdb9c6d4f84cbe3e3852e17e14a48f04e4dc68a5",
+      "fingerprint": "3df6d5ffd5be0b7e3ca7f49f10117893860848a31c9196fea3e9d81a8d043ee1",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -410,7 +410,7 @@
     {
       "identity": "1597d5b6c4ed9beca0b6c04bbcb60bd9a853fbb883abd40a8acb29585f79f827",
       "match_id": "0f5de8b483aa05456c5a794941c2c561203f10487f9583b26f5f3200c0ff545b",
-      "fingerprint": "72cd3c2ec233d246c9cc4451545e1a448d21756e233d57496b13c84c7017e121",
+      "fingerprint": "d296bdd6454b49238ee554ba33400defef230a88305967c0661ff9f8a9b1c692",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -527,7 +527,7 @@
     {
       "identity": "1aa9613def97ff633947757f30974187daa46c5ab8b5aa5231cf8c91c3c9a1b8",
       "match_id": "5de8d09eeefe77511b20a13d1858fcde0f8d7de993737f276e53611fef28ff00",
-      "fingerprint": "806cb7330336bba04d38ad57092a8bf919fb3653f1f727016d1888e2cc14a9dc",
+      "fingerprint": "f82c3c0461c0e8c290cffd92f716b776fecd3470654a2c0bd5083d08cba5a430",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -563,7 +563,7 @@
     {
       "identity": "1b8c3c3b7f02e83f32b29012c42b24799e39228da4af09a446baa95c5406e8d6",
       "match_id": "f636a5bfdbbf0de3dfcd9998c7045b7a44ebd2ee3cae3802f0d4c1427a2e4b20",
-      "fingerprint": "cfa36b1822ecaf56aaaa3735329d878c6c27d88a74e92ca78441ce73d84d9384",
+      "fingerprint": "094d7c7f5c428912d9c6f1cb8bdfab7959312168b640f1c4fe268c220f1398f6",
       "severity": "medium",
       "title": "RegExp() called with a `x` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) within…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -599,7 +599,7 @@
     {
       "identity": "1cee0d7a5cfb70c9d31e80a5133e4a38b69538573d6c6ccda188bded253390d4",
       "match_id": "52883d17f1281e7b6b7153fe0eaca0cc9080675239996dadcc75ba61166654c7",
-      "fingerprint": "848dfecf0359e58387bdbc2e2430cb6e6d1851798926c4d5dec4d3c9b0121d70",
+      "fingerprint": "3d52ceb5be6539b08543d9bdce478d0e450ec9e3b6e02995cbbf7098a520c4e9",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -662,7 +662,7 @@
     {
       "identity": "214da4c7256c3041822d6fa62c2bcc2cf6e115f0c066b0400d474bfe481e8f5a",
       "match_id": "94e4621475c9cc5299cbcd6606976b4b63ccfda35e983f890ec31a48b20231d0",
-      "fingerprint": "69bcbd9415c330d8e4450fffccb178bdc26c1ed4875fd0daf0c98e5f80103385",
+      "fingerprint": "eea7dc0e5f5c7fdef8ce986cefeab81d8892c60729e61e9444c205d868e39459",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -671,7 +671,7 @@
     {
       "identity": "21c905d018cb10274e8d5f24ef470f0a3f36427ca7215516daf51e3c001730fb",
       "match_id": "94bfa392bd70dbf40bf8b27047882d95ade7f836f56df5999df2dc2cdb46c4a5",
-      "fingerprint": "5c224ed43ef37ab76457ea07338d8017a4fbfbe4208bf8579977fac86aa39f3e",
+      "fingerprint": "53cda6814967306051ea38949e67a25d8da01ea0b422daa5851eab7c2b78c5a8",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "cli/completion.js",
@@ -689,7 +689,7 @@
     {
       "identity": "22766ae018012a1d7986d8b3458bb8d3806b25be23364241375d416bfb461aed",
       "match_id": "38c48bda242926800d436180e681b5175d1807ce1063633f36b4fb70a6ace5f9",
-      "fingerprint": "7eb9a1a4d99d51580da2f8fe5ed4dee05c6cfb08b357e3d674995cee3aac791d",
+      "fingerprint": "984ca761833d8899f25309fe62f9eefbaf3ff963ba7454fcecb2015a6647ff99",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -716,7 +716,7 @@
     {
       "identity": "2566cff44d4319a9207f18b1b1d9c9b68c946510c5a183fc8cba05dc0441a34b",
       "match_id": "9d0762cab253c0b7f377001cdae6aa8a578e9beb886eda79838df40bfd3d005f",
-      "fingerprint": "09d12c1f26d0ddb8077c6bc20fb2d921c6c636d7cbb4324bf77d644fe75d8694",
+      "fingerprint": "aaf23f02a6f1489c401dc6222f55a19a194f9ec08d4e11eda7a3c60de6e34016",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -761,7 +761,7 @@
     {
       "identity": "27a4e2a339980161eba2ba4170204cb8e14ff6e57f1f87e603a27124681dcc37",
       "match_id": "3da0baa7c80d3c08a1d3ce1dd54c05dae381be3bf4bb669551c3cc79299e80c2",
-      "fingerprint": "ae6a47a7852beb9b0b7451f570c5ef85914020b2b3c0387040b1ff58e7a4837d",
+      "fingerprint": "940958b93bd61f9e13b85eab4a6901a1cb8de52373944d557c92f084ddddfa96",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -770,7 +770,7 @@
     {
       "identity": "27b88aa1245a51aeae07c9fd3e175233f17f3dca09c57cf653c2c756abdd6f00",
       "match_id": "e3858bc43d3b719814f3380275108ad279283c831a51b41031ab5b44a86d04ee",
-      "fingerprint": "04344dd9bac4421b001af94212708c0d3713790a3a30d6d0c71a95e54ed57fd9",
+      "fingerprint": "f60145e50734ce1eebc8aa53769919ad056feb5a39422322f5edb6da3351072c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "cli/completion.js",
@@ -788,7 +788,7 @@
     {
       "identity": "27fd893e359463c899ee9759dab52200eaa69564ffcae78bff2bf784989ea717",
       "match_id": "ad7beb12c66c6357139c2da74192b3f9f5db8e2566c7c788a1dd1809bff38d76",
-      "fingerprint": "9d5831aa978979da650e76e7357c99eb2a7ad74ca34d568855fe41d2b5c6b074",
+      "fingerprint": "607f9bae67dc089ce1882ad94349f52fd86d4982647a8b4428998ae768e25259",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -797,7 +797,7 @@
     {
       "identity": "28a90ff62b56f1e02b395f97e9c6805a29d8cc5c37deefcb60c8786c0e62f415",
       "match_id": "785f50057c115d655a822e781cf22d6d90ca32f4fa61eda9fb029971d07cf491",
-      "fingerprint": "465430305895489aece57159684063fe69f337220a00af49c83bb6765ad106e2",
+      "fingerprint": "3037d2a6faceb7165a17a42a04631412208c6e1711f4eec32ed7e308cae7b42a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -806,7 +806,7 @@
     {
       "identity": "291c38079c467fee5371ae2e6445cb1d517cf80f9492cc154fb0f4a79b96bb4b",
       "match_id": "e6b7c2928734df8228974aba89797717e9c46466e6e4bfd9558438c23025278f",
-      "fingerprint": "894dca6ed36b552cb9c84178784822d3ee4b4926f07eb32a915f262bec1f1397",
+      "fingerprint": "41b8c88cedef98d1f7ba280e8e4cea55ac2084957e3c82c7519f63edba687f91",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -878,7 +878,7 @@
     {
       "identity": "2b0f22007c7ea835fdd34559458501c8ac60964b94dee999934833e5a8aa8c67",
       "match_id": "c51a369fbd463b856d4f67bae935ebc8e0a233cf09ad1c5b809b7f537f50539e",
-      "fingerprint": "98eb82baa0abc4b78dfdc11042054a52aac6bcfede46f544df8b9052a4298a1e",
+      "fingerprint": "61e3260a5827bd0b853e832244986a8b3ec883a4dd7eb792b16656fedcc40c81",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -896,7 +896,7 @@
     {
       "identity": "2bb2b92d9253e5f2d0b07ac1be66ee965746f1e06df1d4a78561aafe4118c14c",
       "match_id": "179398cc9426de6b40dfda230f764f4b6d9d560dc2b808e558e4bb95cf22ea58",
-      "fingerprint": "077aa91109bce876ae2c7ff8a738cc14a0fafb86a31196d8eb90b76ff5aab980",
+      "fingerprint": "726b99f3aad6cc6e6eed77504f9066ddea05b15da648dca53cddccfd98271a75",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -905,7 +905,7 @@
     {
       "identity": "2beb4e9af92b3baa521e09e58b77bd0324ff40098fd0875b01ad47f5b5babf86",
       "match_id": "28f41e820d1c935746f10834b1d65a0350f40028441300bb55647d905d947640",
-      "fingerprint": "18475265d058bd73f29938e9d740bf0278188ad3a927d2518d4361e7e5cc54d7",
+      "fingerprint": "403064a0d8827e3a7d38ca90d761b74ea53f99dbea9c852536fb5b306a6dd1fb",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -966,9 +966,18 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "2fe2ce30aec1cee0826eac2dcb158bb3a279c62441a8591501a52bf8022e9284",
+      "match_id": "db960883baae390aaada2427194a56798a6ce51d2d9490f89f6d5e2313261b28",
+      "fingerprint": "f0f62626d15731ddeb3f3cd567f73b77ade06466db8ca967e2bb25aa6c98019a",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/garden.js",
+      "added": "2026-11-29T11:43:03.439Z"
+    },
+    {
       "identity": "300f9becc0b143064cd6d5f2c75eb4c2f59bb063dbcbff5a08b0e9a780750c0f",
       "match_id": "be2e0fe0766c4a8185a2a339e515c295b6d5e72c49f75db63385156fc6be7918",
-      "fingerprint": "fc2adc9914e099387529faba5eb0210fc4106409350a3bbfcc7a7f90aa7ca7cb",
+      "fingerprint": "114799a27d5066fccad58ca09cb82213257f95c48ff12cd77ce3bc1a5be1afa2",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -1022,7 +1031,7 @@
     {
       "identity": "34f4565f383c1f07af862c1d596b1e523bee548cf63b03500ae9949deb39ba22",
       "match_id": "06f05c5cb7613a64309052bcd269af55387d80c664e1043ee489f7ac982e7315",
-      "fingerprint": "0f94d99b00d79701f914f14808dbeb2d8d62de2be67c9eabbca8aebd8a3da9d6",
+      "fingerprint": "589969351e5c3b402d28db9f49d9ad987bf6a838c6dc3757624a86c1529957b4",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -1148,7 +1157,7 @@
     {
       "identity": "39fdacfb8875c64d22763add3cfab2481c4df59f42d4fe4457f5bcec79faf12d",
       "match_id": "5725f119e3f71d142f0921f75ad9b801fcc35b426dfbd2a82626526351b64ea1",
-      "fingerprint": "c2846c17271faab36646c18fea3448699ab584d83b7d9fb8be9631ad7621b4ed",
+      "fingerprint": "87442385edc31d97408ac311af6d58430c5acd993dbf578ef58528d7688aa81e",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -1157,7 +1166,7 @@
     {
       "identity": "3a3d22126c6a9115b22f6980d4c41e87034a1f860d71a5e33d675167fea4d862",
       "match_id": "8e8328098652a54e4be3e3a9ffe972bfda15f454990b744cdaf0a0e030eb9c58",
-      "fingerprint": "322c7cf1eac6e089592a7d7d6b02aac0f1422b12eb1b6c374499534d79cd2d8a",
+      "fingerprint": "25838959453c47057ff6f598059a2c146e88c2f68577d8a20e4bfb8e05a951c5",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -1166,7 +1175,7 @@
     {
       "identity": "3b738b4fa892437e6652d87feeff523ce492d1f7a6efb56950ae9bac89bdd507",
       "match_id": "b65cd4628b25b9b1037ae4cd12e79900ad69554f9efe1bbbecdcaf9ecbed7c21",
-      "fingerprint": "3a8b4f8ac2504c4df3e880c17fe2488c8680bcc42258a4ff0d4a0c031c9da997",
+      "fingerprint": "a3e6e5c2253a5ba8b8e4c662e43eb18a84d53ab202b6d206bc91e1c7db686935",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -1202,7 +1211,7 @@
     {
       "identity": "3c8d86c09eed882e623a638862fa7ba50c1a2fa1e5cb9f7b0b524e3bc00192e1",
       "match_id": "59176323a1f4fbaaa655cd0d32108d4b614c99c807c71084bee93d8a66299fb0",
-      "fingerprint": "e47783c03d72c08791f28e18696db7d11cd9681df89e8fc34938983a6c00179e",
+      "fingerprint": "98858bc5a7180958502a487bcc90b3e304618a9cd72bb3037f5cbbf0bf619a8d",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1229,7 +1238,7 @@
     {
       "identity": "3d21fea0b9573abed28207d6e7c06f26870a3f5966483a303c4c45b76f06f7f1",
       "match_id": "c4e4f306ac26bf90c9db29d10c829e3ba03c764e793d3c30fade97b0f96ef732",
-      "fingerprint": "46b89046167749da6bc6ab5e3ea4268f7affaa546e9ebe8d32f20b83bd5355c6",
+      "fingerprint": "2a2fe28c559a404c54c2f2eeca69fcfe28e0132d963f363efc715df36acf0802",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -1238,7 +1247,7 @@
     {
       "identity": "3d38f5e46732ee81dc77696154c0edac86d60fcc703d79cb716f0f544ba5e0eb",
       "match_id": "c6d90bddd207506ebf509e8a57af3179997f9c9d43e3d633f79b39c42383ad45",
-      "fingerprint": "e158fc7566e47c2f2a3fa7e43b30830e26242288db9512f8a05169b4f28ae8b2",
+      "fingerprint": "af86d945c302bcd3127c546e4a428a5f0c0926c1b46a77c06a3aa1a8a65b1241",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -1247,7 +1256,7 @@
     {
       "identity": "3d88f52f1c6dc0da190ecefe1d285a17bad877a6ad8751a0a32072c28cb959ce",
       "match_id": "ecbe4e17347c89852c78b928a461881a871010dedcfdf7961585bd80c5a84c37",
-      "fingerprint": "c505a9f38f2f5868190adbf127c92167873450f063440edf6b4af19c951051bd",
+      "fingerprint": "ccb4cce023dce11015000dab204012644fe4bfc5abc2a7fc602aac5fbd8c293a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -1256,7 +1265,7 @@
     {
       "identity": "3daa31b6e2cf4e29616608f49ee2ebea92847dcfee80bfcf004457e1f5c36ea1",
       "match_id": "99df8a92f3073e23e3ccea0f99ad34e5f71b99bddda8caed845b42889931fcf9",
-      "fingerprint": "3d9a3c87be49c1f2861ed0595bb440267bd64ba38b8872f7c3a333ce62cd1d02",
+      "fingerprint": "2b81dc2719c9e4e2388084cb0406b30295a9408095d950f5b6dcfc52a0e73c43",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1292,7 +1301,7 @@
     {
       "identity": "3f4c28492e5780e84a2990bba3ee199f6ad1277b8e7789202ec1db867025cb73",
       "match_id": "c4d981a2afbf180d29d8bfdab048d11e1c374924659c697f25e304a9ae2e3061",
-      "fingerprint": "68a2d4bb30a49cc160f516bb55ee274cc66cf3dec338f58f4c19fe58df6724b4",
+      "fingerprint": "4df9a653f39ecd5d8b3fabbf66b1407ba94912e09a53de6446b94b5f0aeb82c9",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1310,7 +1319,7 @@
     {
       "identity": "3f5389c17ffda2c5e8b5820ffa0921284af240b20323db1df23586ad7d6207c9",
       "match_id": "941b873dc31ffb8cf232d07060057cac283cc8fc622bdffa72a57e4ff30ed082",
-      "fingerprint": "8ef0a7ef5c15590fca77597692c0498941cd2b094868f7b5b6b9ba1db3004aa3",
+      "fingerprint": "c9f7d479098ac2768ec2a61fb0e95a4d5e40135a02a7c720b4652d05a9f2f784",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -1319,7 +1328,7 @@
     {
       "identity": "3fc1c892d62f34602d166838d728b8027e27755a6b8f913704530617dc1c3cd1",
       "match_id": "058fd3a96586f7209b0a0cc52952638769fdf72a10a4c05ede91157ceeea7b69",
-      "fingerprint": "0153c3e0197337342212eed375f25d76c35687abf3164acaa1da9e4e5ae17dd9",
+      "fingerprint": "4fecda5c52fb48d08d1c8b571e018822b4d61e1e446cc33a68ad90835673485c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -1328,7 +1337,7 @@
     {
       "identity": "3fe6f827813bcf333210516cdaf04a2e58432a617b1c8e4aeb1a8979a56ba38c",
       "match_id": "4879d38ab0e1b19c867f0370d8a5a643d0826115e8552e61624054946b5570df",
-      "fingerprint": "878dc9309c11a6384df3291194a98d54fe2fd1d4aa71942d638326c7bd4db85f",
+      "fingerprint": "0f2b19382bd2a3322c403103592d49b9d794c76e978c20399e521d406a012468",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/upgrade.js",
@@ -1337,7 +1346,7 @@
     {
       "identity": "40cb91a8bfda22c02a3a8e126289b74d045dc3590fe29697dd33991618e04422",
       "match_id": "c8d5387e8c018c160acf180444980095bfb7eaf1ce4b90a0d2d024d4e646d2fb",
-      "fingerprint": "5ce7573406cc4e66587ec130fca34dec9aa19eefb6a779075a465a85056b01f9",
+      "fingerprint": "fa7aa8fd52c8a7abf6dd0027d61ccaeb64fcb2c17ef618b5649495d801e94347",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -1373,7 +1382,7 @@
     {
       "identity": "43100ece55e2ec1a7528c66923ee0072a375e0828cca4eea6f292357f83ad0ca",
       "match_id": "6bdeeb3c9575b56d0e51854801382da67f0d67d148b44e813f996279ade2a4f0",
-      "fingerprint": "e50f589cc274663355ece08c1580b15a656d0822b115eaacd0432cdb939c046b",
+      "fingerprint": "a3bff23407aaa0a865ca7548c15b604d6a00f17a04945e51019e1b4eb8c368ba",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -1382,7 +1391,7 @@
     {
       "identity": "43b1b1a0cf78839fba714b57917c6e0722a6fc27ae52e75385998fe86f0d91f3",
       "match_id": "1422cf92989041ce3113fb28696bc6e580a7d73a7df150b3c1b1138de7af97f6",
-      "fingerprint": "6451440d9eb4768350c6b4576c366a8c6433ff6ad88062bc8b3d89393c0e3e69",
+      "fingerprint": "5326da324c72b9871ab987b0590be0779716c9287bbcf967d8a539ef211ebf4b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/upgrade.js",
@@ -1436,7 +1445,7 @@
     {
       "identity": "46318158f274c9a7a56a9219f7214689b21964b686caa3e783d731fbc95f9a7f",
       "match_id": "d368b4e9a284d99ae2ae7864dd7149e53ae232aa1a3281f1bac5d70850d29356",
-      "fingerprint": "03856e82377ef6c59d6ff50261890b9162ef7b0852ce7a5f895ad91c26f9b7b5",
+      "fingerprint": "32435f0e8fa077d249d722da3b9911a515cfbe0fecf989c7fb69e565f953414a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1463,7 +1472,7 @@
     {
       "identity": "485fbd4f0e9f7874ca4e352d4deec856b540dd4560718be069f264884f5906c4",
       "match_id": "154e3a40704857c4251fe10a7d6bc02b7245a5ddf4e06bf9b4ce622140584776",
-      "fingerprint": "fee9e966e2c93f1b880eb9c4d6ae43373d75953c81e2e9ea6f6fc730a9fe6f91",
+      "fingerprint": "0ee4803d66c3c4606b8b5322cd7e2f8487a151fc1462982d1e37a383448bf8e2",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -1472,7 +1481,7 @@
     {
       "identity": "4973dab2258c4c3cf04f1bbc813393e8b779ead6e3b95845ada466e5a8ae29de",
       "match_id": "5d3823ab974a36fe74f2da0b5da570ae5857151494f07a4a394301a6b2cb35cc",
-      "fingerprint": "a4f27567137dc51b82c0a6349e80d5fb1a750b05a1cc223b3750e529d4c671e3",
+      "fingerprint": "b046274d76037b15135d151fddeefd1c89eb1a02af428f6c2afce48a2ff795d1",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -1499,7 +1508,7 @@
     {
       "identity": "4a538760b1c303d1d07bc741c5c13cfd268d0584d41a0568a4b0baaff17ee09a",
       "match_id": "f28191df0c39c7ddde52f55d606f7f39be6dcc53ecb1c34be675adfa35be8c7f",
-      "fingerprint": "46faf20e5c07cf113897d8476b1ba8131f09038f937c659623bdcbedec001322",
+      "fingerprint": "036d0a820395c48ca54d88b3a7f47c51e2bb0926799902cd2116955e8428e8e6",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1508,7 +1517,7 @@
     {
       "identity": "4ab468ff256c32e1bcc153b59e1783d8eb812ca3b2be8db7326c6dec16fc8d90",
       "match_id": "5a88d52ef000098cea2401a5e3d586b932282d1271ef70a759e8dedfe5fa9022",
-      "fingerprint": "07b1cc702755ef5dd231d6d0ed5965a811519cd647a69a4e3e68a565f58e5842",
+      "fingerprint": "df6bb96002ed94ddf9c6d176164714a261abeb99128e125559bf36ee8713cfee",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1535,7 +1544,7 @@
     {
       "identity": "4b5e59191832e27fa25a3653e7d0221c051010650266f8f5195d2091b53c2b5b",
       "match_id": "f2369d02efaffb77c741be852b3613e732542ab0ba990e8a79f35cc81d3f6a55",
-      "fingerprint": "145423e40682ee1f483b24fd534812cacf95c06076fb5b20c37fb101a540da33",
+      "fingerprint": "317073586c53f1ec77cdf4bd53b0115fc034a93cf8c8cf8d150259c79a3e3a26",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -1553,7 +1562,7 @@
     {
       "identity": "4c3ded316536fa64d21ab7834bc97d62e7038c2d2c99021e64710f03315cbd62",
       "match_id": "68917eadaaf823d62870f605c4589c3a63e771c2347661619bb479b6377a6284",
-      "fingerprint": "51f4f7beb797ce1ff7a2f507c05125476371f59f661f8ea74bd2f69c30b7a3e8",
+      "fingerprint": "75fc270ab6ed67a382afe834df4a7ea887a1866296a38556f975703738251874",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1569,9 +1578,18 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "4cd644aa51c17267353acf20e6e7b3049767e94b7d8b08e4dbb6510e6b8ef0d7",
+      "match_id": "17d256275e88cebb59d9cc77344566b13a1e64e94ac4035527805b0c8adf33ba",
+      "fingerprint": "cfa36b1822ecaf56aaaa3735329d878c6c27d88a74e92ca78441ce73d84d9384",
+      "severity": "medium",
+      "title": "RegExp() called with a `id` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) withi…",
+      "file_path": "mcp/lib/engine/tasks.js",
+      "added": "2026-11-29T11:43:03.439Z"
+    },
+    {
       "identity": "4cde463635f789341d7758901869d80509862e986b112b03e4bbe4b926e8fe9b",
       "match_id": "247b76cf62410995cadb401b93ab42f1250ebd06b50209a87e6374d2ee921d21",
-      "fingerprint": "7a1cde6e6b2c134c6251785351cdb22652a9a049af15d27033c3e969faf69a58",
+      "fingerprint": "a9c269a305a8bf25a3361a5a573fd6f86eecfffcd99094fe4f16df320c5900cc",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/upgrade.js",
@@ -1589,7 +1607,7 @@
     {
       "identity": "4e09841b73879d9b4555b419884afa17220ee45f6333b8c6f3a0ca303ebe53d0",
       "match_id": "3b8eb38a4f1d2926f9c707c1df33d20cce9aee66353425580012c3a59486df55",
-      "fingerprint": "969fbf99c57648cd242fc0c8936f163c1546c8fe2ad0c986e56ee4d635e4deb9",
+      "fingerprint": "c4ef0cfdf7f6ff46f07e1b06117ebef5b27306a7658f92a4ea728dfcbb3cd994",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1598,7 +1616,7 @@
     {
       "identity": "4eca04286dcb7f5956bba8392fa20674ce7cd19ea139349a51c0d9d9561c22af",
       "match_id": "c0147ee4f890c353b82352619f0b7c686ba053ebb4b344da8aa5ad8609039168",
-      "fingerprint": "dec48acaf4752cee94bea0a009136bc844dc32e9d43ce343bdec090ea7c55436",
+      "fingerprint": "1ac3e864468c21656b00fdd661b993ac85baf56b67f98da9304db735e4cae089",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1670,7 +1688,7 @@
     {
       "identity": "515b09374d70ebb9ec55b31d79c122829847bcb0ec63079145650a68de0b983f",
       "match_id": "2ea915569311aafeeff3e00441111bcb04ff95df10b44276667e7639fe5e21d3",
-      "fingerprint": "320eaa6c9b9235917857fe03a095270343338d68541eb862f631e219cafc0b59",
+      "fingerprint": "ffffa12212775714e2b9f7d334d6adeb15efd70a30614baf1d01938a053d1e71",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -1796,7 +1814,7 @@
     {
       "identity": "54a522fd78ee0f57e46bc55ef8da568995b76fa893efd2f6756291e457704fe4",
       "match_id": "ee36cd3fad0c1ad0653158186c55f35fce2199c638107107e982714410f432a0",
-      "fingerprint": "b0b312967abb50cb937962aaf50aab5dde03b14deffdee2881366ce431dd1c32",
+      "fingerprint": "abfa40dff1d47a43d5e2917c0c6638d49fe269b5a376bda771b5ef832f3a82d8",
       "severity": "medium",
       "title": "RegExp() called with a `keys` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
       "file_path": "mcp/lib/i18n/pt-br.js",
@@ -1841,7 +1859,7 @@
     {
       "identity": "574196445339dece0ef51f605efe0939b4506038e084562f96f784dda2841a64",
       "match_id": "65bdde2fe77ea429976c24536b85a6be949638bf4c9483e980546a6c2ece4a6c",
-      "fingerprint": "b3f71a1750da1bfa814da759d40c8918bfa3f209175c7e481a11fda5dffb6cb9",
+      "fingerprint": "fb33f0bb9682a53f88915fd01cba3d15ff1721db365da84fc94a33d33c662f3f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -1877,7 +1895,7 @@
     {
       "identity": "5807eaebb073cda0cba20fc97f39c7296346640525fe680bb192539260850619",
       "match_id": "2730d3645b2c20121663372e0e455c84896c50bdc07724f2f13fad6dca4b9973",
-      "fingerprint": "27136818a35507db17fa98dd9e167a962c4ac6463a3a96bed3b8e4e1aa6f1c3a",
+      "fingerprint": "fb5d073a75bb7b6c9df4c62547cf7627c3f5a41c495b224f75de6a7c54a21a93",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -1904,7 +1922,7 @@
     {
       "identity": "59f2acd54d354c54173012683433b124226fd2a475581a692317d42dccfd8f7e",
       "match_id": "7248dd5627c33a3d63e7a071cb313cbb773841caae1df033b7995700242875d0",
-      "fingerprint": "b7a866f0e5e2cc83bb3c99357849919e5175118929d25c2cc330c3acc8f629a9",
+      "fingerprint": "6d5350371da305c41fa615ee1e203f9163bf99bdbcc875c5932c614b75efa933",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -1922,7 +1940,7 @@
     {
       "identity": "5a486e76fd547b936586386a167856639dd5a5bbb0164f37bb6cd31de38204db",
       "match_id": "614769432bd0eb77cc84ecbc476c635483a8031e570a19696b7d94604f16ee2c",
-      "fingerprint": "43a2b47b3eee0440c4575bddd41bd017bcf656fd098fcba5801584affb2e960d",
+      "fingerprint": "993644759068a91da2e2a0cbea8b99d46e03337b244723b328840030cf4b431b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -2030,7 +2048,7 @@
     {
       "identity": "5ea41c2818a76e56bf0749ca227c544b6e2faa05248bcf7eccead605b856e926",
       "match_id": "9b4aac30abd37a384b971be8681037e70cb1be22856fcf54050594ea389303be",
-      "fingerprint": "8375569fce726186b3fed87483e70174fd9e57f1419afa5fdb36f3c59b6b93b4",
+      "fingerprint": "a10af75d8624d456e5efcaaf7be7e7165572797158451d8b91ffa59468f3895f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -2084,7 +2102,7 @@
     {
       "identity": "5fcddec18b4ddfea9890892a677d5b86c067d5ffbf31ffa6e660bc47e18d306a",
       "match_id": "51c1f75cf08c5d9ae5a31efb9a39874ec1e695bbe30ae226094f579ce75a04cf",
-      "fingerprint": "90e65f4a76951c33f35531659f5f0416388b9602c2458d689110f6181303c202",
+      "fingerprint": "b5d16f47ca72155207f45d36330b111f1d3ddf1a16d19d97c85f4fc1a8dea48d",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -2156,7 +2174,7 @@
     {
       "identity": "621b17d7b20760dff6c205138c5309cb1e4629a23294d6cef1aec1cf52e7b23f",
       "match_id": "02a8afd2bae417d28e3807648d8e72fe5ece49b0449a3d61120b0e2630c00f4e",
-      "fingerprint": "f624340047d946a2f13b3105cb0ecb06678fbf0ee97695cd1be0e59e588f33c2",
+      "fingerprint": "fc607393263a1b6d219032430bb828be1297768db28d444839ccfe2e5eda2f39",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -2246,7 +2264,7 @@
     {
       "identity": "65b4b2739f42060429ba1017ad96c404093ee1a142609302cff52bf606481b1c",
       "match_id": "307e0123c21538461713b8971442fec513215ac35761c8dd93d8e3e5b4f8c1e6",
-      "fingerprint": "7f0e262a095e6a7ab529da79300df894d6ccf009bdb4aa65b007779e3bf5996f",
+      "fingerprint": "13eb7d2cf23199368b11140a26aa5d937aec5121fadd1e2a7045a7645838556f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -2255,7 +2273,7 @@
     {
       "identity": "65c88777f748a1755554941877af574fc6d124447dd9fcdd443e660c41f87062",
       "match_id": "ece4e93cc0b65430894ec35993c274260852937384f51336b54280e04d5151a8",
-      "fingerprint": "e35178f70d3b518a32de9c76a9736683e2ed9e087a91cf79b15352b59d37fdef",
+      "fingerprint": "8ac1f1ea73c2c04a12cb887614ab441f5c38aa9397581d5927a24f48ae4aef5c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -2300,7 +2318,7 @@
     {
       "identity": "683e937ea70b6285a4b765dcf08e717f9a70e6b83d93cebcccc4bdcc32aaff24",
       "match_id": "f5ace60c6b1f439d4cc1e92a5008eae28d836d7cec50ec9a4829eba50350438f",
-      "fingerprint": "86b39b85b3c4538dccd8abd71ff1a4eff5668f4b8af4c0d9e36b41054e9cde11",
+      "fingerprint": "45097c7f9f948766c0c7c428991e0ed1526d290caba1de9be1da9c5bfb874c49",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -2327,7 +2345,7 @@
     {
       "identity": "68b5c8769dcbe06344fbaf852621a94234ed91a36f34c099653bf45179147daf",
       "match_id": "0e670853d64795ac111046f3c0658befd917e5b946412c4f5ec90b312f278aa8",
-      "fingerprint": "8780f60242511d1743d76f574cf8fa8a8a1de15ab716893dd4ecdb93df355c5e",
+      "fingerprint": "0a9783a87371770ce83f141b218cc3e4f41abd1c56133e4c69b3f71f45906a2e",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -2390,7 +2408,7 @@
     {
       "identity": "6b3fca2f7c874b0885bd85fc531187e584e849db9b144a7a81614a47ae312324",
       "match_id": "0f7d6752ee9e4d0e5c27507f3227d4c1cc384cfb76ca54db353a63ce802127b0",
-      "fingerprint": "3e1423adc50d6634cc18d00e759a28ce1c65e0c1100cef8189beff7f945e6d1a",
+      "fingerprint": "0c080a501ca715fcc7e47f01299da5597cfed708cb30c94e07e46f2d0f4e7322",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -2417,7 +2435,7 @@
     {
       "identity": "6bec017b6f58d98b7be2afb61b3d000dd30c80303631227a4acbd2971dc52f4a",
       "match_id": "18437aa0f09c838db58c1278800816a80cfa7cd643130b5ffc4974d64f3b66b8",
-      "fingerprint": "531bb22b3db24628ec38d2e44dae7b0947739c1e395a5e1649072bf3eadb122d",
+      "fingerprint": "8a11cc1e25f052c216c842a4fdf8b353751ec2a92b15948b0a22e908a5dc535b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -2453,7 +2471,7 @@
     {
       "identity": "6dac5e7390c98fc8c59f2c02b601e77a788db687fa27e3e9ed4db4ad3c18a119",
       "match_id": "885a39e49e0618d61ee11fe66e010d5b93be9a46a8478e1cf67e5aa25cf39a0b",
-      "fingerprint": "a08bd5decf02c6a61b3ce012b091a48bb94f5ad2ff637c5a0c0fc2cb0a1678e3",
+      "fingerprint": "0f4e08dbb98eb9b6b710c434609e4b371e9195fae0be80c1551dd9d0b42684f1",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -2543,7 +2561,7 @@
     {
       "identity": "714cdf617d4c803f0cef8d5da7100bed8d4c5faffd7cad3636aaf515319f53e2",
       "match_id": "c1a5083da9ae6fa64409b55508feb15206fdf5eac48902c0a61a6230ba8daeb3",
-      "fingerprint": "d2f7763f578157152cfaf05d41b3bd720bc363ce2b261016f087b6199fb7a299",
+      "fingerprint": "2d7a032b4ea84dee1f82dbddf0cf2a54a6b26051962a8e465b58583789ed95d3",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -2552,7 +2570,7 @@
     {
       "identity": "715d70331a415be5e5ce79c96a7b295abd090190396c2930265215f16f679562",
       "match_id": "9955b5e04da9aaa55372991456d26fe7b75b4b9d8c7e120d82c46f9bfc95b326",
-      "fingerprint": "3f6976ea820fa6c36752864861ed64b9cb1623166984276271bb63b5df879015",
+      "fingerprint": "b69cef94aec81fa1f8a0d6fbb355b7f91dc8567f9d5ba6d93eea0565767c734f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -2588,7 +2606,7 @@
     {
       "identity": "71d80e1488b98ee632bedaafa937a0f039717ba7d94dc7536e3f2d09339f4b65",
       "match_id": "ff097b97a5b84a283187f6c1f7076d409ec38b603e7544a45450039c47924b2f",
-      "fingerprint": "100f569f35a4818e95ff9b558c12d9a561eab325650fad815cb33f0785a9c278",
+      "fingerprint": "806cb7330336bba04d38ad57092a8bf919fb3653f1f727016d1888e2cc14a9dc",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -2615,7 +2633,7 @@
     {
       "identity": "7289de547725ffc2dcaf02907a01e49eebc49d5e33d592ff8886e0f81aa18bc0",
       "match_id": "0336c8277b5d39934420990cf505f1ddf1fd232c9b476f95e7263357cd4f20ea",
-      "fingerprint": "29af8cb9c60eff5f4b99dfff14f0095620c5548cc25e6dac42026f908a3526a4",
+      "fingerprint": "da185d2f82682f48613e9e8b05793b628b138e685ca45c82814aa56c6e488c0c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -2624,7 +2642,7 @@
     {
       "identity": "72a4d11bf265a13e6f9fd4104f41391e7273daae73ef2d6a8d6417a5ed0e65ed",
       "match_id": "06c2ca999cdd77f2991eebb1b5ed4a487e71ffe4577132f4782ef08c6d36851e",
-      "fingerprint": "eab534a6134275020bf3439cef2783600451a1bc2b4341beebbf1ab66c8e0c86",
+      "fingerprint": "adbaed07e985e7ce9cfdab8a113f5c7b2d33bc74dad536de098c982e3db21517",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -2687,7 +2705,7 @@
     {
       "identity": "73628fce9960033eebb0de3bb786eece7ebd5fef85b02dee0cbd739e08582980",
       "match_id": "8d71614c0ab7bc5455dbb8d6da1dcbd802601f764cdc2479553a15b14d5db4ae",
-      "fingerprint": "d0f586bb1f9264d787115009b1835dc94d5f5e8be5315abb82df917d239a68f2",
+      "fingerprint": "a702bc5335a620462ad4f0875de1f756537c437aa5d8a1de1064d034c1ec4f86",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -2741,7 +2759,7 @@
     {
       "identity": "74b74e58a4854532a108e947a2fa934f260d474277bc05365e26dac56eaa9d86",
       "match_id": "a39ecd45404e4d978a32a208d0f8120c95d2822e3c7ce7f78f16cdcabb037852",
-      "fingerprint": "05c2e6ca55c3ec39632e6e5c10f2d68ef0591a8a4c18676f6877732859776594",
+      "fingerprint": "11669d80a52e749c48a5cff2c64c1c5ae4bd52822eb1ca2bb87f06614c1350fe",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -2759,7 +2777,7 @@
     {
       "identity": "7618599a14e08133248848ac4e21732df54c3e450899cdef4b8ad41ce575ea61",
       "match_id": "1e9d118e93b3c154e5a7e4d1a3406d9114427228fa161f4d921e2da75a8e5e9e",
-      "fingerprint": "fec1f5c0d192297cb349946b02f79535c4262acdcdc01ceb2369553a61f9421a",
+      "fingerprint": "7edfa492b97180a460d1b485b499ba4724ec7e87c0f2c9478ed7a1def3980528",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -2786,7 +2804,7 @@
     {
       "identity": "773abeebb16be71df2170ef044ee815be2164514a5eea55f11692b0c8a8e48b6",
       "match_id": "97bddbfb29268b27108d803bad754f30ad3e20c3116a622739aa711dabc26591",
-      "fingerprint": "fe3361804a51edf624a4b52e123442203d865f783d9b0bb273431b8cca49a48f",
+      "fingerprint": "85987769f4dd0b2d1466ab47f794566becb4f04635ef169574389feddfc0a62b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -2795,7 +2813,7 @@
     {
       "identity": "774ea3a1407dccd5688da9e156d0739ab7a360b2ef0891559425b9d8fdbbdaeb",
       "match_id": "cfda83a6e7cf28943c9de9d7ccee9b94674babe09c7472461c66b8d176627720",
-      "fingerprint": "f4b729e00cf718087a9fc97437e7b2a6f59fa6be632fe6753b1118a179101928",
+      "fingerprint": "1a5a8c25aa378522a5692829726a93c604bc9a879a8eb2fc211f7e1ba6e9b893",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -2840,7 +2858,7 @@
     {
       "identity": "795c1fcf7cf25b60ac8e5a6a1f713c5733058225c2ef5b559848f660e5ad6b50",
       "match_id": "2def780c2b9d2fcfe168653e534b21800b9f22107ef98f0cfdb65a0174df11a9",
-      "fingerprint": "ad9964b3533da5f90ca32a57836f682c6255f1f36a3803014cf6e7c189d63262",
+      "fingerprint": "6077bfa38729cade7e0676ed4d85bd40814de78985827ca5d9a2e2fcc9141830",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -2885,7 +2903,7 @@
     {
       "identity": "7a791e5ec941b9bdd4339abeb2b70ff483867331c44df80abdf74fc118790f9d",
       "match_id": "95d3f65e481dd6d92601bc0852e1120885b10b56b3463be5e9adca41d36dea14",
-      "fingerprint": "484fd77c61152ea0644f69704894b3486ea524049a69e713e28c93e677de881f",
+      "fingerprint": "6ff9e30205bd29d9f890e2b536075ec77880ca3e7eca5e2ea7bf39a7e03de75d",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -2903,7 +2921,7 @@
     {
       "identity": "7b733651cd63c47932b826f4c88eb3f27ddb1d5ba2f5dff9ca8299b2006d73cb",
       "match_id": "25cd53d26b28087119b221de081a23b7ca21f55ff1bf4bd6a66fe0160ffa3219",
-      "fingerprint": "6449ad1a11664e94921432667d4e21f5f5ab455a4b3070cf1e771e0e30f0098b",
+      "fingerprint": "4a1b2e4217ab5f8d0ea16df02e66abd6d44de33aebf6d4c24183b8916911ce47",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -2930,7 +2948,7 @@
     {
       "identity": "7c2aba977437dd3f71290be7ad58c908d2dab9f9011e617fa7d5faf0e6e6021f",
       "match_id": "993909264df236cfe8c8456a5b1ef05b29d8679853ccb373e3a2ba752e77da4f",
-      "fingerprint": "636c09457098db70e01e041eb58681a6042dbd4a2ba251beee9c84b61c74c052",
+      "fingerprint": "a7124ef10543ef209ea42ad5a60bff5ede0c372d8a89831169dc9fe23ecb2815",
       "severity": "medium",
       "title": "RegExp() called with a `n` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) within…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -2957,7 +2975,7 @@
     {
       "identity": "7d739b5eb4a16e95f61528085c16b24d92b3123e2cfc3b0828daee43c5fc733d",
       "match_id": "52616284caf3fc6a3f4e1a3e29213bade1ea3bdf430966a3c1377ec1136e547e",
-      "fingerprint": "8b7953b5c9d3b8ccb7c63784655899af3f1fc3db095fedce99b9fdfc120f1c22",
+      "fingerprint": "7bece916d72254e99f341d3596c646c2569b3ac17dcb54601c39a28aa396f23c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -2993,7 +3011,7 @@
     {
       "identity": "7f4ee793828540337af8121599527f3fc013095e7170dd474265cca5c7a36e79",
       "match_id": "72caac6be9dfbec906ee3122f2424461f3665dbe8f9470f4218fd79320e7163e",
-      "fingerprint": "68c842c427e2901bf410898ec21ea381bd9430cf13eb6831c3733233d987ae91",
+      "fingerprint": "145dd46ff283eede70068a09e028f532a110c1726d2748f562905e15735db48b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3002,7 +3020,7 @@
     {
       "identity": "80a48c49f6e4be22fe892cca24c63599e3323b32d1ccef480ddfa862a7603b8b",
       "match_id": "bb076c4551cd69733d740ab40e0e95f72397669ef7fa8270814b09673b882319",
-      "fingerprint": "e001c6b38890bbe8ffb04d953fb6783850df9c3749f83bdaa38e34a808bafb7f",
+      "fingerprint": "9df41d8e0e403b4742119460edc218f19866d20aeabde35ee370fafa3d31539d",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -3020,7 +3038,7 @@
     {
       "identity": "81324aa6b76fc43123e568ac70a7c52dd975e0009edcf64ccfeaa1f19a9e6521",
       "match_id": "174987cf28dd46bf81e0cff9b3dda2f76cf571f8c1e061711f754120959d3a5e",
-      "fingerprint": "95d2399090c8c3547032d5518686eb357be01366f9e0e526aec99a477290050b",
+      "fingerprint": "25c00c572a811fa50f05b4d2363019f56f103a53d143e489994f78816c00c8e9",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3092,7 +3110,7 @@
     {
       "identity": "8336b257ec44c4b2c992f1a2c0b9442cff4c6876bf1ccd641c37123570ee777b",
       "match_id": "75c6ad5f73be19dbef6820f8d7fae0b762a331c8d110518de2d53753a30a95d3",
-      "fingerprint": "e847fc2619d41288fb998170b35d59eede32492266468a97e27bd7738c4b8971",
+      "fingerprint": "5dd3c92302a79708aa2708511df1103773ba7c2751c5cfed008f9bfd97e53b9c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3101,7 +3119,7 @@
     {
       "identity": "838ee55d1f0f86a89e5cf2818c8f2dd5e7cd01a9f26f6fc8eb50572ec3ea206a",
       "match_id": "33ed80f6624c149c14210232b1ee2012a29f7ad0dc868dedef3bebf8b28c4ecf",
-      "fingerprint": "388c76fd245f5f39b79bf9449e8eb1ac456c1a45a43d89e2b177bb0d61d4f7c9",
+      "fingerprint": "ce697c020c54921d89be9c1543f77163938efc85396b7240b448e0ac98cc7a52",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -3146,7 +3164,7 @@
     {
       "identity": "8603834392e3cad69b878e7a5622630d2d0acff3969a26f6e8079902766618c0",
       "match_id": "dd70f7d8f5dbdf48d9673ce6015a4dfd3d2227fbe71a8879a00bbb722ad69c69",
-      "fingerprint": "baa4e71c966b3ccd403a6ab979a6d1d8f69d04ada9882abd5b80112d5e79dfd2",
+      "fingerprint": "ddc82c1bdce5bab273b27a40c69f6e187ec475799ba1fefed4718c17fc025191",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3182,7 +3200,7 @@
     {
       "identity": "8739edf666880992554972918c526357baa4d295fcee04ed8042714a3cac2bfa",
       "match_id": "63b22800c371cd1d7dcadc714325f1855e1c94d9468ee51a174bd8c3668fdf80",
-      "fingerprint": "575786a5821ffd7ba649b7d8c06824c61cb8afedb64e30cb0cf66ec2a579beec",
+      "fingerprint": "a02e95405ac99985d86651630fb98f52be5a47e6c0c031f54374819e35bf0bcb",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -3200,7 +3218,7 @@
     {
       "identity": "880f0934682236a8980cbd04d7b5c2aa195b2e428913d0527557f33c77959263",
       "match_id": "4cf58c3b73f2fa6a6ac2b1ad83dad0665c858279c71216ab6652f770de1f2866",
-      "fingerprint": "51a00618724b63a1d75ad36c337a2bef21a9c3a03d8b643f31a49448ef2cf54d",
+      "fingerprint": "623654765cb29a6645b4fec1818fc3991b6e5c154b794a5610dcd67a04a5c395",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3218,7 +3236,7 @@
     {
       "identity": "889978aa6a0b5dadcbfd017dbaf1d9e87f045450f112a05e75faad547d993898",
       "match_id": "e45d74eb36e07286e6ab9f987acfa99c9951cbd872ac92336f2fe7060b61380c",
-      "fingerprint": "a2247a78081a5c4aa90d30fe7b970ec67fea94015b5379c2b6a2a30c2908ccf1",
+      "fingerprint": "f088f341864d509b82022d8be5730fcd8158208780f8801a8ea5698bb8144dd2",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -3245,7 +3263,7 @@
     {
       "identity": "898f28d8912475c7aefaf95d925145bb7b3349f0de6cb730ea51bb46d394831f",
       "match_id": "735c0f045f60fc1897123d720571f3793434506fa3be3f2119f6f46ba0f3ac0f",
-      "fingerprint": "98b64aa5da4efbb1eb933f67e8c2fa45c6d3d01a60e1091dbb14609cf07ff082",
+      "fingerprint": "96c3d6c8f7d819b5009d99bd9c658185c5239485d8fea706a8d4c1c33ca3218f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -3254,7 +3272,7 @@
     {
       "identity": "899a9129e2d737367e021b3e323c250a23b82d93b2110559933fdbb8ebc80e62",
       "match_id": "0d1bd7d8d951352b9d359a3c1f772c375c90b27b15368593035dfd0825a23f25",
-      "fingerprint": "24e26ae53b2e56c0ae25d332b075e8e16a7a46261ec3ebd0a13bd364bf141c98",
+      "fingerprint": "885095bdee38db8bdb4a8afa65785cd4c100c2cd6d9ce760e745dd363f74a0cc",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -3272,7 +3290,7 @@
     {
       "identity": "89f3641bafee9b52f27b8aaa229bd2a10ce891ba5dcb1fe7509fb2851e77437a",
       "match_id": "e64bbdded472a16e3f9161e1d566e6932611299aa50260707a4afc4f4d4a3a32",
-      "fingerprint": "89855f5d34311dcbdc8d1a5c49337282da24874364939d9cc513301cb5e89879",
+      "fingerprint": "8d310de4e427c306c28de1af22ba43132a3413b9d7501c773c3d18e9848a7eac",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -3308,7 +3326,7 @@
     {
       "identity": "8a8db010d6fd4bc0726ef917ee0c3d562d1e50fb43aaf86e452637b5d3731c5b",
       "match_id": "f15f4d483bb624231b76cfaead8f5baa0a7d4904868adbcdee54fd56dc1d5dfa",
-      "fingerprint": "4c60e7ec82cd54c574695bd41b521d6c2ae4cceac7e372ecd55c4d5404144531",
+      "fingerprint": "54163fa97d762f94db33e0a3f99977d317358e194d5ab2cdb4e8b4ca470f89fc",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -3371,7 +3389,7 @@
     {
       "identity": "8c25998754d7b8798dfbd540e448dd781d5b469d7739f7e79d53c899c889b802",
       "match_id": "cccaa79163a12ee63361cde2e16bf9ab075bd6674e84b24ffa2a4d0a09a42373",
-      "fingerprint": "fb2cecc0b1b3a90a12f87cf2ccc690e74caffc01d7a9f8a1feb2a3148071659e",
+      "fingerprint": "6804015912cecf1a9dfef7f167e88d79e1df7c1f8f91d02ef528a4762c844585",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -3425,7 +3443,7 @@
     {
       "identity": "8f290da96bbf24b303994c8ec78d23fc812cdcc5dd9651052e2d4524cb3ce3ed",
       "match_id": "3ea1d7bd386c931da1e9418fa16b51ce607ad279585b61546f92d93738bdcc24",
-      "fingerprint": "3d17437c18507d8ac9c0d7f9887831e86e1211f21a8c04190b5faf99f7ba28df",
+      "fingerprint": "463d7a24ae63facc9521771a29f49bb4291e360773afe5f4979709ef3d786584",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3470,7 +3488,7 @@
     {
       "identity": "9169f2f5c33b855074c49f9d0761fff49220245d13daf214a68af1966b56351b",
       "match_id": "9e57b6da41e2a54cc287c223c0d37097969c1759840dc600dc0f0dc39a92424b",
-      "fingerprint": "53e8b9c6476e73172425e74ad39549aeae84b33da88224b142b7b902a54a6c42",
+      "fingerprint": "7857da9b9840172972fe41487f1941b44be5ebf9ddec33003b810384476eddf6",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -3524,7 +3542,7 @@
     {
       "identity": "957b22930a4446b00aab95f12a6451d6bd22e7e2529c0b989bcbfaa73233a36a",
       "match_id": "c0b980797d0e8be8475ffcdf78d8879ce9c564c9a5fe6a3945b8871db8f2bc1d",
-      "fingerprint": "eea7dc0e5f5c7fdef8ce986cefeab81d8892c60729e61e9444c205d868e39459",
+      "fingerprint": "1a3986fcc5fa756fc2e371e5192a6b4b7148f3dc0bdd8bdce82ae8e265a99c1f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -3560,7 +3578,7 @@
     {
       "identity": "95ff95d9f01c88e2eeb3999e697c09fa7d8e15157dbce97ce8711755c9ac937d",
       "match_id": "d6573f480259429d3955df7f8f1cd5b3ee3e7cda23139f4bca8db7c3bd1a27dd",
-      "fingerprint": "cb8fe1a159b7cfac335aaef577b4db9c732fb3269a2dd6643e2ab559ca1e9fed",
+      "fingerprint": "339f0803a09bcebe7d49fa6f37e25e728b1c8f226a9a271c5e46f3094093924d",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "cli/commands.js",
@@ -3587,7 +3605,7 @@
     {
       "identity": "976f86a1cd3d5f0d8cff4f9837b3bcffb02efec91b3051fe492b45297e20984e",
       "match_id": "c5ddab24067b0b1fe51409bcf2c0ea15ee5600dc016f99d73463f003c5388b35",
-      "fingerprint": "adbaed07e985e7ce9cfdab8a113f5c7b2d33bc74dad536de098c982e3db21517",
+      "fingerprint": "9d122283a42f6d65ad197b94f7a29210857d6ae3e72b549bef29e9c14f2b4fcc",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3641,7 +3659,7 @@
     {
       "identity": "9968d7c5fe658898bd07868179d13bbe8a89c6983a12ed6400f04a47b97bbc27",
       "match_id": "ee3107c3015e42a532769315045c35c1ab19123bb60c37ec2e680fb2c7a4e8a7",
-      "fingerprint": "f088f341864d509b82022d8be5730fcd8158208780f8801a8ea5698bb8144dd2",
+      "fingerprint": "64a1502bdc90934224bf06fb325b804a55f6ef5c205bbcf3463a3c7080c8c852",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -3668,7 +3686,7 @@
     {
       "identity": "9a21194249dfedfbbaea4a441ff332c4a1acdb4cf0795b197cf64ab53592a836",
       "match_id": "e03747c9b74975ba201a3a13f5b9e760bdaac097bce647d7ed1495c97c32c95b",
-      "fingerprint": "1583d91ce2440b5d32349d57f07cf19f289560496ebe1193527b233a65725a79",
+      "fingerprint": "d27205b46453a049273346fd67500ea331a7f6ad6b368fdc2baf25ac8215b6f1",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -3704,7 +3722,7 @@
     {
       "identity": "9c1a3e1b33328da9c01c32ec29a7db0360d395fc9c2951f04aa04162545b3b0d",
       "match_id": "14fb8ed68adea84bfd61a1dd9d5e897e8e7474f5a00ecd3a033957c9889cc7c4",
-      "fingerprint": "dda6f1dee9cf77bff4a73ee4f00ece65b59b311f696dbb04ee42bd8f39019b94",
+      "fingerprint": "1583d91ce2440b5d32349d57f07cf19f289560496ebe1193527b233a65725a79",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -3731,7 +3749,7 @@
     {
       "identity": "9e2f36435a309317b8282a14e7428a0d607f994d318985789cc3513901305d89",
       "match_id": "0b81c6eb978851d13c394cb585211bebcc3b5dcca83df874c24215f7882b7725",
-      "fingerprint": "3a06c245b8571074a574b823a030d6520b7e5bf8b96572b7c52e45ed3e795820",
+      "fingerprint": "1280f8c4acd9912cfd53cf9cbe60d0d1c777c9cc760b73f611259610baed9820",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -3749,7 +3767,7 @@
     {
       "identity": "9ee75bcadb816fbb794d805279a394ef7c00dddab670de44b4579baa2fb7d8ee",
       "match_id": "a1ff1ad2148d1d5362af63714ffd2891a9cc7abb729e18a33f492da69f259c03",
-      "fingerprint": "0d61cf872fe379d632bb1cc1e516d33ed81225e73bef7a11a35fa3f8a7c404b9",
+      "fingerprint": "2e23b17f46acae992475d12868a1963329342d18e69264f17e5c03ad58f462f4",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -3767,7 +3785,7 @@
     {
       "identity": "a0f0dafae5335fe189a6be34b879bb3a5e6bce0c60e82775d93213e29890522f",
       "match_id": "e9a89445957a8994a5256016d26ef532b11953e3155f33b23deae75b73b687c3",
-      "fingerprint": "667901dd526f4c5a4b674caae90691fe4d81b93938b5eae063734c77693e4e73",
+      "fingerprint": "722767b41e4e540d21d4e68116a3417d15ae457d7bccc62e9143fa8538abd1d4",
       "severity": "medium",
       "title": "`s.replace` method will only replace the first occurrence when used with a string argument (\"[\"). If this method is used for escaping of …",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -3794,7 +3812,7 @@
     {
       "identity": "a27ebc756b5c022217554c916c07bd02ef1935ddf7114269fcda5cd4796c7cd5",
       "match_id": "8b8f847ddd7c38daf3686bcad478d583f30bfc55edfbe98e0a280901125bf609",
-      "fingerprint": "fdfb0bf25eef25ba01a3804fced306827114cf1b06ce1cf49cfbce547faf24e0",
+      "fingerprint": "f78896a0c1759d7e59cbe9aba9a4a849628cd9fb277e0149623b78cc7a8cc86d",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -3812,7 +3830,7 @@
     {
       "identity": "a3186b2a38f2480a399aa88c020c9ab95fc7dd20da632b6f76880ae898159a0b",
       "match_id": "4b5825725ac6bb7e04d673c3239e3d679773f986f5b8811214c3a30c6bc2a0f5",
-      "fingerprint": "4b31fb91dafd3007e37fde810fd115702c6826d5be078becf5ab4017a239c419",
+      "fingerprint": "c3b5f5124de57e2d8662657c464980d0305dbd8490808c7827f3772bd37e2908",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -3821,7 +3839,7 @@
     {
       "identity": "a34632710e104e5a9b12cc5b099fc86de635ce4364a0e3a03695ae279b7a2f8a",
       "match_id": "44a9cf64a9a51b31d06e2725ece5b1dec1db612a82de18e18814e278f7d338a8",
-      "fingerprint": "76f8e6a6ead85f7f3f9506c0a6c2d78f973f6807ab76ecea32617f4cce897b62",
+      "fingerprint": "ab90eca41a46ac8ec4977ec115431209cc6a6e964d03aab4805b6dc914a0554d",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -3830,7 +3848,7 @@
     {
       "identity": "a38f47c8dd2d267529ab8fbdf0941e80d67cad6bbd05a3265007aa24d8ea46c0",
       "match_id": "3d07f3453dca24582b45e32e81d8cca3c706886536915b464d824a6a37dfa42c",
-      "fingerprint": "b7fed68416ea632ee273f9d870ef78244aec38f9247801d32476914b1d34f24d",
+      "fingerprint": "aedeb7589dfc339e4f38bfc253adf6d6f57fd2090b7a2c41df855259a1f44624",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3839,7 +3857,7 @@
     {
       "identity": "a3b8ae518f87865cd01bb34ed0ce5dfe44c7e791034e39c43479cc6a4e941ccb",
       "match_id": "32cfd8ee5948d6b6912400262ef3d532f5c0b1267852b6b98f6d556b9610c06c",
-      "fingerprint": "5f114cdebf90e4223afda964150bf6a3478240f9e4f88706cbb777dd8d77f9c6",
+      "fingerprint": "ddd110bf0b819c657cc25d6fc0eda911cf46700653c0daa1e96d8bbc2eb648d6",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -3848,7 +3866,7 @@
     {
       "identity": "a3dadeb7b7672cc67a61cb6f990c3e347eb10f5a9c620ef30f955bbad36706ae",
       "match_id": "118ef8eb2d26ce60547be9f040f09814166999ab292e383d8ac7ad069c48b382",
-      "fingerprint": "3cdb98fde57eecd4b617fcf59de109c25c65bf0a0a7bc104d1d98d412473093e",
+      "fingerprint": "c85aacdba8c30a0767bd5ebe2e8fe447789edf6badea51164fca11ac1f10ce8f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "cli/completion.js",
@@ -3857,7 +3875,7 @@
     {
       "identity": "a3e7d8f021e69de9f9adf827f1b1f20e3eb603f6e1fabeccc52eb62cd551c90a",
       "match_id": "42ee438353e028e84c05973334b44cf76b25e4451839b13221bca3f0111e0c9c",
-      "fingerprint": "dd8799c745bec1f58dd742b1a27f6bfebc45d43aea14c956719bbd0768547a7a",
+      "fingerprint": "e0ffbe32efd6301ac8a52765f5678be5b297480b566827b15fc0a5aff243e4e5",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -3893,7 +3911,7 @@
     {
       "identity": "a5f6f5a29218ba3a7241fc8826e4dddf5c043c33042a3ec5eb08f0dd6ec4f3ef",
       "match_id": "09135047ec8ac631a73401bf618f0eb215f7f5d2991fc2223f421539164509bf",
-      "fingerprint": "2aa17610d0de37bdbd17603a0efa40cc6e8377166053b4133838810e8754a165",
+      "fingerprint": "76f427aff99f74360691d4d4ddb7f37e670275099d554b52e3f1fe92b9e63d9a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3911,7 +3929,7 @@
     {
       "identity": "a6964d78141e306ddd3c22f728d12f5c3f846d05a838a5642893a59db960ee3c",
       "match_id": "4560e830440aaf7b10a88e927e08f6d4f7547977ea4b1b99fc6115ea687e2bb1",
-      "fingerprint": "c239a47c174cc48ddf5931a471b98d18771659e5d0943d949a07d8cb70e0cd47",
+      "fingerprint": "d2174dfd88855a8356cbfad4559b368ffb44839cb2d2e91a4ecf25cce3767065",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -3920,7 +3938,7 @@
     {
       "identity": "a6b1559f4c51b763d74e8351ee3dae5ca8e7f89ed984400a5b46494f80845dfc",
       "match_id": "23bf86b6757afb9091c9fe25965b168558e2e6a2ef7333301b69d8b3d70ce364",
-      "fingerprint": "120a98497660825b7d73977c1f8df3a66b574592abf139e23e91b5cc49d7f7e7",
+      "fingerprint": "86b88a2ca387bbfd2763769314d8dae80fc9f1e2e8123d3f69f3ce6223ea63fb",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -3929,7 +3947,7 @@
     {
       "identity": "a74ecf6f9754c493b33916823a21f8a883c78247e0be4bb8b0296dccd4eaa2e9",
       "match_id": "d8f3ace04970e78c49f4f70fe660f4d235ba5bc1b85d09e65657de4d0af8b44f",
-      "fingerprint": "f562d40318af4cae12f6e26cf89e17266ba6d9af7eb72d028c04ee07811fe5cd",
+      "fingerprint": "d6ddab812ac6f243ae7b068837d83c1afa742287218011550774b12ed5ffa96b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -3965,7 +3983,7 @@
     {
       "identity": "a87a8df51d1580890ec7740f5e474b85ff45427b073abce2e2bcfe794d385e18",
       "match_id": "2c7bdb18661173085215acfe1d101cf8c990bcd20cc62eebc3125090bc9b7e3a",
-      "fingerprint": "40a5a0eabe02f8740f57c4cb40a6625006bb8249c96d10fbc55de76dcaee2d89",
+      "fingerprint": "8b208779094af7b7fe8b97ded593dfbef7afd229454ac23b1f7c1df124b50e62",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -3974,7 +3992,7 @@
     {
       "identity": "a8fb23efededbf569643d62c0a1764fec143d799ad20ba3b5c26cda10847cbb0",
       "match_id": "bc6ba6b97ee52dde43bc4abc0b50944cf6a68fc3d38ac751413fa98aeb3946ca",
-      "fingerprint": "e9eb430eb85ef01f63acfee732a69f716a1a3ab2d196a65a9230697a0e29ab42",
+      "fingerprint": "00925eeec68b46c65df13900333c6c6ef5d52ce2c061c30b065359b2e6f911b7",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -4001,7 +4019,7 @@
     {
       "identity": "aa8d0ac1ac04cdd2392714387f9be3b5fd11ecd25af76073ff316938b8d8f401",
       "match_id": "05340ed8a0d090c603dba42cde8ec8472831a37181b4cec309408711859d2340",
-      "fingerprint": "22646de0790cdda8be6afbfc66d24f74d80154a403b5f0b780172aa6730ca934",
+      "fingerprint": "89447ceddc43883e5ccc105024f51361ecec7720593bdb9f9b5c47ed170aef2e",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -4037,7 +4055,7 @@
     {
       "identity": "ac25ccbd1b11e642fb897ac1cb99b3a2529bbcf545988d558b0bd199b4298faa",
       "match_id": "42ed18b411bdfa8140da0892a00c74c9bddfe1284e7feace81c1bad0f7bb0298",
-      "fingerprint": "d9431b31777609ed394b102f70ef67844a2a1b6da1e30ea04e2fa26e13a85f97",
+      "fingerprint": "76af210d28f7078716dd15d08b0d4ee318ec69b53e397173f77388f731d2364f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -4055,7 +4073,7 @@
     {
       "identity": "ac6327812981da2cf69596a6286b50f00fd3edd76ae0e52422360a83b95da18f",
       "match_id": "bc0b2d3249e6c9d9faff2436ee9bc2b32c1d299f58faa97115c8844c9de46a57",
-      "fingerprint": "6a16812d4f9ca2c20c6404f0b85f4eee33909a3c6f33acd8d1719cabcdd77eb0",
+      "fingerprint": "161333328cfd97dbdc51766168d007dc2bec25dcef12e5fdd062f4dc6aa1aaab",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -4064,7 +4082,7 @@
     {
       "identity": "acfa81c76ddf54a734604de9412b5f2f42da5c04ddd0f1a991d7459cb1a7d442",
       "match_id": "169dadfe1e18d39f92643fb1ce649292c3d6c170db192f57d54907d5da3ca482",
-      "fingerprint": "8a897bb20fc0dc8e70fce321d18e960134fb6628f3eceed3ba6b81e34a596726",
+      "fingerprint": "002309afd296987d77fc9275dba40bed883f863399b5d958525d2961ba2ec041",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -4145,7 +4163,7 @@
     {
       "identity": "b069fa3320b045eae8d3990cc80c7529bc948ee3729c6ef627816e9ad77ddf70",
       "match_id": "96792586198c3b7eea81c12b042d4aed035e678e0cacc517c45132158be84b44",
-      "fingerprint": "1aa6692cc4cbe9cc4afbec977348bfc2ada9fa89252183e9567f165cb961fe40",
+      "fingerprint": "cfb89763c0e6e0c9be34e98a7e90ddf53f530a59b8eb1dcb05f9323f4980c6e9",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -4172,7 +4190,7 @@
     {
       "identity": "b16840d2732b4c27c2d38c1d1b6386e5c9e2fe95033dc5e7706528f9584c501a",
       "match_id": "4985df5ac1eeceac1493106e2c193f22ac98d1bdef0b12bd470fca8cb404cc60",
-      "fingerprint": "9e8f42fe6a0d36e68670f9c4fe2b1cc38ac4b3822eccf9a0401608410a8019a6",
+      "fingerprint": "41b44e019d261e360df567fd8172536604e0d40a0378bcc1d22f35fd8d90ddd0",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -4208,7 +4226,7 @@
     {
       "identity": "b2bf1ade462eeb5ba28a5408f93ec2a4d5d8816ebb486c4f4aa60e46a9a323d1",
       "match_id": "dd0c4c3bca42b97773ed2f1094ad997c501bfd58f63f3707a6e8ebb3f0f0128a",
-      "fingerprint": "4b0ffff0f64280751ec2b18961e767053e8880b9b6fbfa33881b62732844e4a0",
+      "fingerprint": "52cb667c8c73f15899b4c3fdd41f6b50de69b418e3adf978b92b69e807da52c5",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -4244,7 +4262,7 @@
     {
       "identity": "b3b5ee83587d166b93c2e1812f6fbaba4155016fcd235f939b2e6591c93741ec",
       "match_id": "9e074270bbf9cac91f816f4ce754cd7c9bdd0547f259cf6a685759c77b741824",
-      "fingerprint": "358bd0dbf8e3d681d5e10ce22547a337c8b6256c5e47cc24ec2969b5d341e966",
+      "fingerprint": "a9f2c42e864dc90f2652840a10d1d7bb5f2e7aa31e547c238e5637f2925852cf",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -4307,7 +4325,7 @@
     {
       "identity": "b518cdbf0b351504965341407405ba497a3c300e1a4d88810eb54f28006274cd",
       "match_id": "3ac77cf050b75b7ce42ceea20c9afef6e89d03a86175ade394db13acf773255e",
-      "fingerprint": "967578e6de96953fa64b1eecdd726b3d2d31c8f39c6311a521b10f8bbb7a6731",
+      "fingerprint": "a9be5d4aca1d3acab4539c219ed68de3e6a18e1399e772afbbb8311ef9e05b18",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -4323,15 +4341,6 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
-      "identity": "b6c4ab2b5eca87888e6a9d8e4040f1d81b0295457e6afe5504d84b415705919e",
-      "match_id": "00302bca0241e21cb79cfecd8f36f5cd34f45b8727768c498f60480eb574ffce",
-      "fingerprint": "da13f51299d53343484a58d9ce864a1f2b3e240534a2518269f2bd839db19856",
-      "severity": "medium",
-      "title": "RegExp() called with a `id` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) withi…",
-      "file_path": "mcp/lib/engine/tasks.js",
-      "added": "2026-11-28T00:27:49.293Z"
-    },
-    {
       "identity": "b6e2884e7a80443c8e22ccbd3b8bad94300ff2b5d38415a74d7a70ee163a7728",
       "match_id": "b7ed79e6b6e2fbe8857193f521494456ede676db2f1f76a6dfe4af2a97a69f00",
       "fingerprint": "fe6721c8aeae005c8a6222ef62a65b911533b0a589e0bab8c0be7c5c3b2a7baf",
@@ -4343,7 +4352,7 @@
     {
       "identity": "b7f9689f858f19c30cb1660cc2f7a2894628dbf66762c42f7f38cf2ed172a944",
       "match_id": "a3d0a7bb5bc626c5ecaa1d517fb414c37b065925d8b21d676cff85dfb234883d",
-      "fingerprint": "7d6d1cd40bce2a99d41cea1f07d4336c8aebaf03a784248111f559aa8b13d392",
+      "fingerprint": "4b0ffff0f64280751ec2b18961e767053e8880b9b6fbfa33881b62732844e4a0",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -4352,7 +4361,7 @@
     {
       "identity": "b845cadff2914f1566cde302d9cce1dd94bca518a009a43c81f7bc372ecf8220",
       "match_id": "4818bf05a97849eb8c329078851db253f069f75eb60a84eae0537145dce09af1",
-      "fingerprint": "b8a1522d04c4e0d68f976299a238f264c3efde4f5d8a04e5577415d95e864b96",
+      "fingerprint": "d3eed812e3a04ab119b5cacd0aa0118878b1de8db3bc8014e9d2e857ba5da22b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -4370,7 +4379,7 @@
     {
       "identity": "b87e504a4f1cf0ada32909e023400c3463302d15702f02679d52ed17bcd0d3ab",
       "match_id": "d31177b219c71b6f9c66115d2a13c2f98c43e149a04f58204d6090d0368e10f1",
-      "fingerprint": "517a0464142e65f987d542ec88ad8bd45f18bd2cfd415e2a6d8975d94ccee3d3",
+      "fingerprint": "03595946201367580d9f4d79f6c908530d77503b080286519b5099234457badd",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -4442,7 +4451,7 @@
     {
       "identity": "bbd01ce94bd5afed2921900bffbb4912178ff717b1734186959ddda9ea678a9b",
       "match_id": "5808d9850444b2c960a66ad3f3afeb296d2c767ecefdacf00e069e56d1b42fc0",
-      "fingerprint": "52fe95e7c6fb9a3320192ca41706940a6cb55527a8a65fd06621281d923f4b5e",
+      "fingerprint": "c22e497d212da36d1034c06e69b4c6af8455e624825f9dab05ea8af1257500f1",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -4460,7 +4469,7 @@
     {
       "identity": "bbe1b15b8eadc70813b71713070b2464df982ede8f1d731ef5a5ff942d71560d",
       "match_id": "433a57f387227c9fa9e94e3c642673fb63c98487640b336d92fef59af6b15416",
-      "fingerprint": "e402f9647ebd2f56869f8cc28813dbf3a0b00fd74db270a38a9ad888b628b10a",
+      "fingerprint": "753dea6e710a315eb322aba9144fae9177b8b0f1f50d6b867ca8b1d85230e74c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -4469,7 +4478,7 @@
     {
       "identity": "bbf1d93fcd8b79ca935eac18e560670145295abc053639f0a90cfa31882ce5de",
       "match_id": "a729a00dd35474b7730b69f599ce16c58d77662d1a560c860a4e9e51588ab641",
-      "fingerprint": "94e25ac07cc4a9ceb7f55ea6cd681280610b4b3d5a2dd3888ba8aea0861092f2",
+      "fingerprint": "2704086c71ecee7530fc538bd50119b4621ff7d76f91c46409dbe8d80b65c712",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -4568,7 +4577,7 @@
     {
       "identity": "c0d14bc39d2da390a36f64fcea39b4ef0dd913929c17b0289a9fe62d5183c308",
       "match_id": "7aa07d92f65e24d3bf4e13da50d107e0cb8f80eae63bed7d142573ed3903fa7c",
-      "fingerprint": "2ae4cb537a18d72429ffdc6feabf7793d479efe3fc3e2edda74ce45c5353a0ae",
+      "fingerprint": "70987dddfcb206b5be9845eac158a43ad31a32d62e59c55d71ea700e67113d5f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -4577,7 +4586,7 @@
     {
       "identity": "c12c4a786df3663a53fa4e94ec627a9540eb5f2458e8887bc9cad5762a343127",
       "match_id": "e0840dc0505a7ff633d7112652c46a37c00f2b62ea504206caa38740bd42367c",
-      "fingerprint": "eeaf9116bb2510325a2a24f691578cd1146d088cb4a292194ca1a935012aa5fa",
+      "fingerprint": "7f935ce85e77d4e2a3b7f33fe3836384a3064d80f625befbb00aaa376de19b90",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -4604,7 +4613,7 @@
     {
       "identity": "c1ca5b2e16c77a0951c8e2bbbf7f3a7165e4668c3ad89e93ce79d0d530925626",
       "match_id": "2603a1b5a9c25edaf672131340696609a74a98d829002f3937a0f5dbbf4ec9a0",
-      "fingerprint": "8c9e83e2780f1d1a4aaa087a39ed7738f08feee4535b2503e9e7d83c4e00c104",
+      "fingerprint": "fdfb0bf25eef25ba01a3804fced306827114cf1b06ce1cf49cfbce547faf24e0",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -4631,7 +4640,7 @@
     {
       "identity": "c2a3a778e3b9eaafc53ef2f95e0fe624a7f12aedb81fb75252631fe0c0aaba5b",
       "match_id": "f83a59a7a947b458a76bcfb8b9dfb6dbc5484975a63d3afb79210dc593aadfdb",
-      "fingerprint": "3bc53051583e6ffe141bf54a5d7c801a51457a417a7607203280f2a1f4314e55",
+      "fingerprint": "d23c477da77ff01bfae0feb12a1d39c82e84428fff088649e37432314ecf89e4",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -4640,7 +4649,7 @@
     {
       "identity": "c2af59acfcffa99a7cc5529a08a916f8c096249e001fa7b3ab827982cea030b6",
       "match_id": "a6fa07e7503ca7be0ca255593c88e7a3e3081b1bd96e28e0283449cff07eeb29",
-      "fingerprint": "aaf00d2c226694e651889ef8a1881117d4abf0ffa0e4271bb03a502a19e4b058",
+      "fingerprint": "47c890f600ea29b347e2c7be36d5783b5d5cb83269336da966a22a9d680828f8",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -4649,7 +4658,7 @@
     {
       "identity": "c2f47d9b293a8fbb9537c91862b6f51d240a7c2acaec6dc6c0ce3dee1ed86d30",
       "match_id": "0f73817fd61000e6984a9d2ed8ca8c302abec5d9e9f749b9198a4e826c3301c2",
-      "fingerprint": "19f63b19d1a15e1e27835f26ef87de89bb2a54e7500fdd9fd26acde0ea3c9191",
+      "fingerprint": "79f20ce849970ec163a8c4b827a2ecedbffa6002504b2b51bdd91678488a3930",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -4667,7 +4676,7 @@
     {
       "identity": "c31252c429e5bac925e3636a17d5156aa824102fc152affd75705fcb7b6a1d75",
       "match_id": "95d25267ffc0efd456d04e249e6f83921f6bc8101a821976f3393ac19488d8ad",
-      "fingerprint": "df46089735da7ebea139202772b33fef6e6ccfd281bbe478aaf19dc0faeb2450",
+      "fingerprint": "a9d89b0f09aee1d5b0a334d144cd2a923825eb2766136f6d7e1183891548c7f0",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -4685,7 +4694,7 @@
     {
       "identity": "c3c62326751ecd9f3a15853bfb9304445d78d97060cc46b466c64416c699dd89",
       "match_id": "f2eadfb6ab181c2e6949cba23903993200209d04c5b9a44a8f514a3720310462",
-      "fingerprint": "403064a0d8827e3a7d38ca90d761b74ea53f99dbea9c852536fb5b306a6dd1fb",
+      "fingerprint": "a420ef4d466074c71a1cb84509364f257c085deb714eebdb6115ac53213d16b2",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -4694,7 +4703,7 @@
     {
       "identity": "c3f260ad6031ea51bf690e84192034abcdc619f8c8b056e5d802cfed67e88c9b",
       "match_id": "ce02b91f407507b21da873ebc23bfe214988a183aac7aabfeea896c9b1a91353",
-      "fingerprint": "22d3fd144ac9f474f8fd55d64aa63709b01c5e80ef2bfec6891ddcadeb3de607",
+      "fingerprint": "95c6d1af6e2b69ccc87812f32b8c3153982da01f13447b97622eac56059ad8b9",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -4865,7 +4874,7 @@
     {
       "identity": "cb499b7ae90c771a7045dd5899564e16a23549b7e1ec1d3f42344eda33d3e0ea",
       "match_id": "fb75ea0448a8825ebdd86bad571644790491d0a8b0518e9cec5fa329d395dbcf",
-      "fingerprint": "da8cd7c688cc02f0bf3601dda2cc76eb705e759e269ab4eee7f171d027a76568",
+      "fingerprint": "d660c9335e2a67475c419a9938592fcb91591ebad0d6225bfed1004a12f0a23a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -4901,7 +4910,7 @@
     {
       "identity": "cc3999bafb9e0731aeb08714618b1f45994c273b3825995d6fde61b468491112",
       "match_id": "0547522b922c3dfedbaea57b1201c4caa91510a597e0b09ed13c0d79753a54b3",
-      "fingerprint": "7becc1ed5df1e18739fdf87fc5bb601aa848f7947c0adc559b9b35375c6c5a66",
+      "fingerprint": "18475265d058bd73f29938e9d740bf0278188ad3a927d2518d4361e7e5cc54d7",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -4910,7 +4919,7 @@
     {
       "identity": "cc547586e181f31186bb9a081416c89ea50f28e8551279822198b295948f1e5f",
       "match_id": "e8fc880e33cb19db922f47db7e9c87f51c7bd560591e62b99f419e55fc82f4f2",
-      "fingerprint": "1a538a0c1f88136adcff399bf960ec8bfcd03e8d54ab9237be91c1307bd6b1fe",
+      "fingerprint": "3e9ae5a3b357b4bc04a078afa037d4bf05a0eb21817bb062b918d3fc0d166b8a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "cli/completion.js",
@@ -4928,7 +4937,7 @@
     {
       "identity": "cdfc21b1b04f7fee0ec6a215144ae0969045fb4e70d42058a20caa1aae3c0ce3",
       "match_id": "6c1c1b6c15095ec57f42d7f8e8cc58ed800392ed499ee50cd133c8f2e7c1f5dc",
-      "fingerprint": "0eb3f95fb98e1c892a19e4d8b1c4ba4c60fc78f391f5de29ba84e90d4cb7847a",
+      "fingerprint": "d219a1e965c00b2ca8d95165b841d9d522ab10ca5b989a81ea54c672e81b047e",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -4964,7 +4973,7 @@
     {
       "identity": "d06c530a4824b0de8b15afeb79052c8901630c9232338b04b1e2e23f1339f3fa",
       "match_id": "c15c6b5cc5d882914415c8145bbba2163e6e536b94d45fdee0ec8a669c1f894c",
-      "fingerprint": "6f9bdd1c3dd11c1b432ea452b794646adc0f94b0def1cec31407d354e9612a4a",
+      "fingerprint": "6ed5914042fc8bf1726425a2f3a2600d991246b750170c871f8ed6076bae2d56",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -4991,7 +5000,7 @@
     {
       "identity": "d0cc29a0f427564e11cc4cb6153f36a7c847ffbd9386848befdc3454aceec140",
       "match_id": "c592ffe8d5b58207634c0f0c1ac60b7afcf82c7987c095649490c8ce3fc02db4",
-      "fingerprint": "d9b40734ff8e167b195d0a22611d08fdc3f38953087f3a3a643320c4b78eb8b7",
+      "fingerprint": "66de97eedfb5e188001462792b639d8c293a29f9ae78ba512daed703fe8a9058",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/trace.js",
@@ -5009,7 +5018,7 @@
     {
       "identity": "d1c3817d5b65d4bf8bf0b94a63c206d87d20bc9a09ac1b4c31d605a94f5dc62b",
       "match_id": "a65760949faf835ba5a587a9898e488fc84536a514d6ef2ae784c69b71a814d5",
-      "fingerprint": "9a1557598289d4059d494a0e7214f4c581889891012d3119e825f570a0ae2bc9",
+      "fingerprint": "ce7bbf33a809849b54e3fd51a7a1743ff7a57786ab4a9dccdf4c07442cbe31a4",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -5027,7 +5036,7 @@
     {
       "identity": "d277d0eeda3d44a3123eadc1a90f6a9ccd869c3b7fbe21a660ca99fe9c421f8f",
       "match_id": "4503033bcd70db1d99ee202664948a3f4553e1c8122ec5a0d5de6bd9157c5d11",
-      "fingerprint": "9a3ddc67062bfa95ffa835e435cf5aa9ed60ccac9788ac926156fcacf6744219",
+      "fingerprint": "a8ed29f179b1e48db63246a7f18d225a34940dbcf3ce1710d431762eec23ef75",
       "severity": "medium",
       "title": "RegExp() called with a `labels` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) w…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -5063,7 +5072,7 @@
     {
       "identity": "d394cc73c99b9988e0771686246fb781072f19d05517982b4c027cef7ce60ded",
       "match_id": "7c5a01448c2d25ed947c672706e3122b74a0cb23aba31bc8e44586778f54df8b",
-      "fingerprint": "babb0a3303d8ae722f18ce14a7d76157dc7993fef62df88c93fd22b4b81e0ae5",
+      "fingerprint": "db32c850e98f1ae50b29917174e9bfda682fedc4bab9f80dc97b0bbe8b4ff2a5",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -5072,7 +5081,7 @@
     {
       "identity": "d3d51d4d39712b8a5afdea1dcfdb2be11c49f197afdf6b8d05e9c34f6be1c94e",
       "match_id": "25b7b6bd71b450f4c277bd8b0ecc73c572e4120d9288cb59cb7ac98098ea30e5",
-      "fingerprint": "12e0ec4376f4e33ef15512c0d0988eb8e93b007e9e4369812569a78c51c3b3fb",
+      "fingerprint": "8410c1924fd37a6df6a086455ebde92ab217ff8065daf91a9f33b1b10f7618c7",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -5099,7 +5108,7 @@
     {
       "identity": "d50aded1130f2e419dbcfc096c6ab5c9fc336b9e157942fe51cca3c4f681fade",
       "match_id": "fc0a7bb149cae2b145fa796f0f45f7ca2ec3a1f54c6a7bfc66717d493ffab24b",
-      "fingerprint": "acff7cbd540d120194459fac8ff538cbfbdcba1fad93755f4f7fac2865786756",
+      "fingerprint": "1634569a697e0c0c73b0eb36532efff516fb7ea4c8fbb88a534af7dc335dbfd1",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -5135,7 +5144,7 @@
     {
       "identity": "d5c721ee08668e3d4d0bebd4499bd933b62f00f3aed1148404a836bd90f07682",
       "match_id": "a629f0af2e0204ff98697e57ed290e7ac0d467dab5a000cadbf753e6c134887e",
-      "fingerprint": "1064f18ed41d7d073f73fd0a76322c5d4da5936622d4af0385130bea4d2b4eac",
+      "fingerprint": "40068319f427ee276acc77d716c4343b9ed452db76cacad7aa9b8c0e85672ae6",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -5216,7 +5225,7 @@
     {
       "identity": "daf3f5be991809922ba0d6a2e3349887b7c28c46e9db002ebd340d13e07a69b4",
       "match_id": "4b98b4f17a47c077a36981f1c78edc6b5ca33bc00e0f310ac8b751dd1e87c9af",
-      "fingerprint": "9584469a469c35b40b55db5fc3c2820dd6bb258d93cac7ace24c394fd679bc3b",
+      "fingerprint": "13a7eca7ce88d0ece309b1e62cd40f2d4514e9e92d66619e68bbcdc63c7d8edb",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/server.js",
@@ -5234,7 +5243,7 @@
     {
       "identity": "db360c847c15725aca5d47a7753f00ee2bfd8eacd81fee1548c91a2332d9ee07",
       "match_id": "927f3e7133892d5882fec39cc6faee6fd4760933405ae1f4301dd5e45c2125d0",
-      "fingerprint": "5e72f8af1de8b5e090395d7f7b17294479f90744edef9fb94d22e893c9d20dd9",
+      "fingerprint": "e31f4782f175c35ff82b1a0f68395da5e76e87116bb9f9b46c31cbf0605ebbd9",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -5261,7 +5270,7 @@
     {
       "identity": "dbeb9677c4f5ece6352e2251a6281a180f6cd46a54d046ccf983be07dc168487",
       "match_id": "4a24f77a05cae12b11029733aeee55cf3ed0789b2e556908a1595d68cf1ee6dc",
-      "fingerprint": "eee16eb937f13003f6824b01eacc4e70bc2db55ecea4d6f5693f8e1a7f01a840",
+      "fingerprint": "af21387e4613dad6a06f6219eed543d3ea70731138eb78a39dc07ba58b637aca",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -5270,7 +5279,7 @@
     {
       "identity": "dbeef027d7c52228c014debac8d9320d7b0117adcfa5b0d93d64e53376a304fd",
       "match_id": "67567d1961b9c4db4877081758335fe6959dc0d2ccbc36af4a8208173b0a019b",
-      "fingerprint": "b0608a97a117ee6a0fbfc37efc015f7893361936e993ef8b70331c98f929b08a",
+      "fingerprint": "04b9effcf05b3b2e94b93c7a7d966127e046e86a54b9d6f7e0ee93cb60f3554d",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -5288,7 +5297,7 @@
     {
       "identity": "dceda1b0d8f3d48b136bf2c7e663cf04a5c7baeca58fba6505d4f84a5a67c565",
       "match_id": "cdaf5cfedf6f620a3c64c71d899dfbf023930f07bbc85af1d4b38d93cc9e72a4",
-      "fingerprint": "9d122283a42f6d65ad197b94f7a29210857d6ae3e72b549bef29e9c14f2b4fcc",
+      "fingerprint": "a7f9ca17d122067e9af596e0ec45589e553d0a114a4c954e74d5e0af7e31f46c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -5297,7 +5306,7 @@
     {
       "identity": "dd4ff949b6b8aad2eaf927d757bd26fd4fead88cdbaa40fe6662bf6165f41182",
       "match_id": "37f321e0396ba7920012dac4274f49c3debef42ff79eae9a1fd7c3ef0597337a",
-      "fingerprint": "e2e9236096b315e4657a49f266d0ee4f8b761c615cfd0e96b7c2e9a53900ad06",
+      "fingerprint": "453f28d35c33712e32956bf1aa6889f7195e7d644951fbcfc12ea49b51867683",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -5351,7 +5360,7 @@
     {
       "identity": "e03186c12035fd528da161c6061e51a28abc4ec16b33b4ec5be49c6a1f08fb71",
       "match_id": "09b70e94eaab5b1aed38b3a2bfc199031f8a476fce61f2509383d2c9aa5d5f71",
-      "fingerprint": "face34104922099a9780552c7fc82afb8a4828de81f7964ae5c96ce4e1393317",
+      "fingerprint": "3166b261f4f9dd0e2bbbb7cd5e777624990df19b0bcad9aa2feaf3f849cc8136",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -5360,7 +5369,7 @@
     {
       "identity": "e053a4ea25114f329a1db7d72ee03d01c8e9c0765dd99a6e6ae34a776f311078",
       "match_id": "1c8818cebbe4d24911f002b283b8f791044ba902a039ff16ebfe9314619c7b66",
-      "fingerprint": "9df41d8e0e403b4742119460edc218f19866d20aeabde35ee370fafa3d31539d",
+      "fingerprint": "718cf5577ca881e0fbae3df862a5e83aa788bb64dd32e405428a1b98b93bd26c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -5369,7 +5378,7 @@
     {
       "identity": "e17b3c4b4f4b603318e57e3012e7941584f28523113e8edf9046335025f25e22",
       "match_id": "76dc9977b829aacf62e278e398e36b1911cd1bfebe867ec4f832794210407907",
-      "fingerprint": "2fd9d8a7ffc365082280e41ae9ce9c81982b4a80e4af0fea439a5634003e637f",
+      "fingerprint": "00235e36ed5bf2b3b6ebe3d79e2ef458c8c666be9300ab19508d17817eb75be0",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "cli/commands.js",
@@ -5394,6 +5403,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "e33a1b7b5e2d66b0af84738cc725dedde47b543aab4fa7b10da62284ca8b1742",
+      "match_id": "aaa0aa44ab460563acada6128982b2aebc29e595b46fd375ac0ad1996a9cb7f9",
+      "fingerprint": "eb3e3d9c737df6527b58932642aa1185526c7e1c4ef2ef4756d2947624584602",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/scaffold.js",
+      "added": "2026-11-29T11:43:03.439Z"
+    },
+    {
       "identity": "e545a396c4b7988f3a8b21a361af0629ba2c83aba139e29aa6581fa48dd36677",
       "match_id": "d329ce5192e4d2ea9e93374fc71db84d0fb8a9efd8818f66e1181c4211db7528",
       "fingerprint": "6c7c00a55aec5cac842e1bbfbb557c17ee5ed505dc23092c6fae1f6c9980bb7f",
@@ -5405,7 +5423,7 @@
     {
       "identity": "e5799dffbdf0d7c6b1b83ce999320bcc65da1c5de36fb1e9635d8754f1b98881",
       "match_id": "54e60969653f43cb83219e1bc6c45a0b9d304fe685f32cbf18d3243fd57f590e",
-      "fingerprint": "5b3479afa22b345e560f972504e7d775d190abf3f3b902b5f0bc24d896a7a1b1",
+      "fingerprint": "0130a1b42f1d9eb8da479d5b9cd389d3c3112709bc2a3c5e0163d765c968854b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -5450,7 +5468,7 @@
     {
       "identity": "e69655027889ca53e4b9e79dcf3adde1c3ba7dcad9811b2a015573aacc68d8fa",
       "match_id": "6c0f7e0ab6d1b7faaaa9fcbb06c3b0fccde386c26f547d6d7c9021a9640b9787",
-      "fingerprint": "82fb463070f02c006a07c5bb3294f10793bf00c1909e2b4fda7cf8ac75276521",
+      "fingerprint": "68c842c427e2901bf410898ec21ea381bd9430cf13eb6831c3733233d987ae91",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -5468,7 +5486,7 @@
     {
       "identity": "e7b15f970cc0d20b04fbd74acbbb00d36cc192a59b790758f63eaaef70607f16",
       "match_id": "cefcb3853e17bed9aa95240992b34482ae79322bb52ac743221e1252dc4ebd2a",
-      "fingerprint": "36e37f1e24ea0a7cf686fa31f7867d88912423d0898a5d616e3c8d10c748cc35",
+      "fingerprint": "74b9ec501059340154e16de00ec7f5b4cbd59d84eaedd867248a5510affb230c",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/index.js",
@@ -5495,7 +5513,7 @@
     {
       "identity": "e886a18b849af7872d7ed5e9f6297428d006ba75f77659f294ee64611f21a1bc",
       "match_id": "7970fba1d1c5d732c02be8620969b3d9da2487fe02d75fb2ebffd01067d5872a",
-      "fingerprint": "c5f1e8ea726c7bef2516ade1abab579d1225144207d337e3076876cde7a1ebe0",
+      "fingerprint": "9d94fd65571809fe271d6a74703b1e3ccccaa3a619ab11361bfa4c2efb58a05b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/server.js",
@@ -5549,7 +5567,7 @@
     {
       "identity": "ea4482ad79744eb624e11327453db0a040a192af1bd14a332f875f34f0186a3d",
       "match_id": "f90c16a3ee58c0a7a1acd14dca2cc1bf7c080a40bd5d6107c99fd164dc5d1d24",
-      "fingerprint": "40d7604954641bd6acd9a581283afebf06525d732049cf5e0b6d576444b37895",
+      "fingerprint": "766d42d823e7aee1a323df78e09b34cbd44f5b05a566b89331658d27b3b32a6b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -5567,7 +5585,7 @@
     {
       "identity": "ead1068583f92402eaf09764c5059a7f6f5769de42015ba67dff337f970a7d7f",
       "match_id": "574c41cb413fbbf12f90963e7120e44b886b43e2255a515fc7b9ac337e05f828",
-      "fingerprint": "a6ce720fe37fe00f2bd12761dbf8297a72c14a7e4ff35c2338569fd04c16788b",
+      "fingerprint": "84df01755c470983506d94a3f31cfe923e369b316e7a18418252d8a1ee0c433a",
       "severity": "medium",
       "title": "RegExp() called with a `id` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) withi…",
       "file_path": "mcp/lib/engine/tasks.js",
@@ -5585,7 +5603,7 @@
     {
       "identity": "eb5c5c88b5293ec6e6eb0ae25530347dc82dbbdfad7237546a04c8cc76c52c80",
       "match_id": "8eea2ba1eaf67ee8d60ba89a4852445bd7e9f3c1f42e35410299333aad624e96",
-      "fingerprint": "5d7500a95567dfaabeae241db29b704b9427a4e3783e27fcce186643f08f82df",
+      "fingerprint": "737709b3be52e78a7b44b3f112e3b25271b2213f40c88e92d43a3bba00a4934f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -5603,7 +5621,7 @@
     {
       "identity": "ec50b5d39c48b03410e73cf7ef5a537c70b3c7e794f5af998a40679b9a3011a9",
       "match_id": "17c024785ce00129d3c51bdeb9d7d3922004f634d545fd9e3a3440f4cab6533f",
-      "fingerprint": "6fe833b8691812cb2975ac6a5231d395f21579d2c22f553b87b3bd2dd0409e1a",
+      "fingerprint": "8ba8900f9dade60a92e410ac2e71b68868722823eba6e23dc53dda20344e2638",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -5612,7 +5630,7 @@
     {
       "identity": "ec6c9057d8b8ced147afce2b2bc19d089126851847de01277232e518b83d7f9f",
       "match_id": "3c30edaaa3e74717c0491c434e6fbe2f900afe8ddd787692e8da2da62bf5dbf0",
-      "fingerprint": "15d8981cc801e2a395073c610aa688b89dbb99af774d03911b47331ee2bcb8ab",
+      "fingerprint": "0930d14e9e8d253cdc824e09e862b60f5a3f01d2bdf3436b36573f330b85c2d5",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -5621,7 +5639,7 @@
     {
       "identity": "ec828fd03f62ce546c6f388ba1c14350700edba531cc997804b3e09119fdfc76",
       "match_id": "360c454f8ebdba4ece4791c025331a5f6fab4c86ed969414f3ba27eb2c4c23a0",
-      "fingerprint": "69ddad61e30ed3e6955b67d8a6c37c1edbb40f0df5536cea2b876e6a3416de47",
+      "fingerprint": "1808710350f3890344f188a3562b4802c7e7e3e973c625f05b7b8e2b0019ef8b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -5666,7 +5684,7 @@
     {
       "identity": "ef0b36261482701442ee1b3589c03ddabf0eb3fc31327b1dba0276721db972bf",
       "match_id": "f4f57d471fb6486fa7ae999ea9a0dada508bcb8d1a243e6bdc6822c76778d0fd",
-      "fingerprint": "72b3cf3441a918cdc9bebfca62b134872dd4500db5cf2bb19f16f86405726253",
+      "fingerprint": "6cd707c13e7dde00e0683978084f71f32a7b4f95c319dfbf71ab0be7a3695e41",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -5684,7 +5702,7 @@
     {
       "identity": "f1a1182074d13e3cb95c57bbda15e80d9b2933ebb4c6115375e1fc604efd80ca",
       "match_id": "76a6b0da89ab1b131c7a188c6af0b0fdf1bbcf1b5fc4be10e86d75d82727c529",
-      "fingerprint": "1df9aa5852a7642370d6c62ee26e081510a0a9e52690214b46672fe75b722486",
+      "fingerprint": "bbd92d06d25b358ce76775d7e5ca1ef53baf21519ceb85165957151354e66e3f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -5774,7 +5792,7 @@
     {
       "identity": "f4ed90f58cdd171ddae4e0983d320cb14600f4fd4d0040e487746ec425f0b3f4",
       "match_id": "bcaa814ba767549b7d871a9fa6b9a82200d6a83bf838470b0b0fd910d068e3ec",
-      "fingerprint": "410e776ff52c69fb17c12948572f1e9bb4ae7f30b175289fd0009e7c8eb281af",
+      "fingerprint": "c64269fbf6df0bb888c15d67fc035c3ce66dbaf4dd9d2cb43cf585880588cc1a",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -5864,7 +5882,7 @@
     {
       "identity": "f720cca7c8c2fc3d8759acb172e771794407c6a3d9e96dac54fa87639c329cb7",
       "match_id": "9d88c7a3a52920c4bf071810e696ccb7bbc14efbf1f079da715445c076f6b749",
-      "fingerprint": "16091274a9e13b71c66f9a1e2942a87eec3c63b2dc3cd51ce1d6f6ea5439baef",
+      "fingerprint": "33049af6cf153d83abad1b6cdb9f7716ebca9c72f1e101760bc12bc1a92da1a7",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -5900,7 +5918,7 @@
     {
       "identity": "f7f6fa44fbc491559b6d5e41076dac3042cec27819f30ca04eeb62b7aac67dae",
       "match_id": "02d2470125da31755d7cae4682b9d04caa8a7b841e447b122bef73aef5467d0e",
-      "fingerprint": "6c7c2b328201db902f62179f21de1b64b30646c4cec001a1ab3a0d2a48f2e004",
+      "fingerprint": "4efb41a58bd401351cdff29e2b4ec91673eacb8c1963a85ce18a9d38d0b6d6f0",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -5909,7 +5927,7 @@
     {
       "identity": "f810cbff4fcf7fe6b280ceff0d23ba0176548827ad95299e796535b55a2cebb1",
       "match_id": "4500db162967bb0f3711e8ed737cbb72eb8fcab9a50aaad1a771230388632a2c",
-      "fingerprint": "4895f10a8a921ec8063b7c251e6deca2d41e685ecf57f61a9b1e6c1a5e3b8f16",
+      "fingerprint": "498cb9fffbe3a9652c317c30416286b4109619d6188297bdae91a12faa72af9f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/upgrade.js",
@@ -5918,7 +5936,7 @@
     {
       "identity": "f858f905bdcd6076f1dfcf16e4f7fbd265b6fdc51c23a8bc5db48a145f598f54",
       "match_id": "a2ac1b99b8ce97688bd1400b077407f350b79caccaf7ba4e1af83f3ca9c3987a",
-      "fingerprint": "303a64b0af7eac2f62892f980e8f0fdd0eb1fb2874e409014332240a9a397587",
+      "fingerprint": "40cf019b356b60fdd6412137ece4f19003d24bc0f39cf52fb6c70c4edb85262f",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
@@ -5927,7 +5945,7 @@
     {
       "identity": "f9cc6b2c291ff595278d1ae11378c549674305b321890fbc3b2a53d8439fb121",
       "match_id": "f6bb8f332662cdf51d03f36a8686fd577bf4b748d23dd0597c354aeada710514",
-      "fingerprint": "6a333dcc37aec934658ddf882a7a1c80be261c8a21891ece3545490f85e8125b",
+      "fingerprint": "7becc1ed5df1e18739fdf87fc5bb601aa848f7947c0adc559b9b35375c6c5a66",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/import/fluidplan.js",
@@ -5945,7 +5963,7 @@
     {
       "identity": "fa1f9aac0f9b6e9c4d3f152aaef75756eae02d2e72481504de0cfbb8e2000b9c",
       "match_id": "0fd958c7c4acc14cc9f80c2094e52921868408a9f1ac13d0648450f91a6695cc",
-      "fingerprint": "453f28d35c33712e32956bf1aa6889f7195e7d644951fbcfc12ea49b51867683",
+      "fingerprint": "b75bfff14a05f83706ceb5813901a354ca9a9322f2fec2c0d3b4a4ec4d38e251",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -5954,7 +5972,7 @@
     {
       "identity": "fa81712d42d4b526db2ec76c65816a35faa5affd5834d53e63a57f63976eb40d",
       "match_id": "0fcf2341ab3cd31db74c24486c443ab55ae76a430cd69f8cdbd37c3a5e599b1f",
-      "fingerprint": "7abf7d8322d5f6de0a3db34ca1245f0394bf3e1f11ed4039b597188009796a33",
+      "fingerprint": "3037a0b720947e73b1763bd0fcfdc69647663a1b77947b749048e2abf3573891",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
@@ -6026,7 +6044,7 @@
     {
       "identity": "fdc241c932fb723cc53814d7958ab062a46a3234dc2e3fb2cbb078801d65803b",
       "match_id": "d4e137581ca723c98777d14f548fb086c4d10ea183ccc3923b9c10dd65352908",
-      "fingerprint": "7d81e4b3a62bc7d86b8c780f9b073d1a81177d91c430bb64ee0580cd6aeb94f4",
+      "fingerprint": "a2384b12f6512073671a97481ef34f53e170b68285be8aa45bc6eeed5062d05b",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -6062,7 +6080,7 @@
     {
       "identity": "fef08775749de5f5989abbfbc307c96500a6a722c28291419be594c533efa140",
       "match_id": "11756836484eaa1919890123df4078f100e28c1e20afca36ccc43e92ac48450e",
-      "fingerprint": "5cdb88efcd266d04b8ede7243ac128aeba22081f7853b23cb508e156ae38e2b3",
+      "fingerprint": "f20fdc82fa14785d4b419e2c26f11638db3dcb3728bcf0a9b752f81d06f5fe85",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/gates.js",
@@ -6089,7 +6107,7 @@
     {
       "identity": "ff800ea52f22e8e14844979cf8d9101da35658a3be2ba8e05d1e33dc228df9bb",
       "match_id": "68175a853ce0a94394d24603329e750239bcad5170e628e72e32a3f0de85b3f5",
-      "fingerprint": "23c374b5d7114acb3ffdc605b9731b92ee260990e4f6cfd58dafd6f865aa517d",
+      "fingerprint": "cd59a38831fbae899007bbff2d1ee88f26a41558f1d736029836473e02004924",
       "severity": "medium",
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/doctor.js",
@@ -6118,7 +6136,7 @@
     {
       "tool": "semgrep",
       "file": "cli/commands.js",
-      "blob": "ab8a1f16dafc9229b42b7119c1be1cb45d170252"
+      "blob": "7fed3f5ef4a109af09599acd2fe3bc49cf198384"
     },
     {
       "tool": "semgrep",
@@ -6128,7 +6146,7 @@
     {
       "tool": "semgrep",
       "file": "mcp/lib/engine/doctor.js",
-      "blob": "612193586b10f72d1125f97d6338959da6a2a4b3"
+      "blob": "0ffe49484ae0af0daed2dea57bbc4de5e52dc0bc"
     },
     {
       "tool": "semgrep",
@@ -6143,7 +6161,7 @@
     {
       "tool": "semgrep",
       "file": "mcp/lib/engine/gates.js",
-      "blob": "363b88d754d00277f28585fbcf86ea65611e4f88"
+      "blob": "484718f32734320c6505bf628a9bc1d78804e6c4"
     },
     {
       "tool": "semgrep",
@@ -6153,17 +6171,17 @@
     {
       "tool": "semgrep",
       "file": "mcp/lib/engine/import/fluidplan.js",
-      "blob": "32058ecf6fcce2a16ec271e4c10244216e7909c7"
+      "blob": "6ec89fbe578bff770eef8a2c7fd6307834b18a00"
     },
     {
       "tool": "semgrep",
       "file": "mcp/lib/engine/quality.js",
-      "blob": "6b0179b219814b6215da7c9d0683ab7276eb8732"
+      "blob": "a01580ed35308a6a7dc7fd4f460de11acecdac05"
     },
     {
       "tool": "semgrep",
       "file": "mcp/lib/engine/scaffold.js",
-      "blob": "b75c094d1b13f1ff3776515ca3780f5dcc6492e4"
+      "blob": "fafc7c9d0010e39227881e8caa44936af693c363"
     },
     {
       "tool": "semgrep",
@@ -6172,28 +6190,18 @@
     },
     {
       "tool": "semgrep",
-      "file": "mcp/lib/engine/templates.js",
-      "blob": "80a8c55f07a29c5a17f187be68f99ea788f6158d"
-    },
-    {
-      "tool": "semgrep",
       "file": "mcp/lib/i18n/en.js",
-      "blob": "b09ca21585927d8f24c90964ab96c6a2834a67f4"
+      "blob": "558bd3926c7a34d1506c0eb1f769df946943be1e"
     },
     {
       "tool": "semgrep",
       "file": "mcp/lib/i18n/es.js",
-      "blob": "6085b74285ed45a58ef731ea3475bfe35f49e9b2"
+      "blob": "8a17b7653eb121c2649471a1df98be0828d89537"
     },
     {
       "tool": "semgrep",
       "file": "mcp/lib/i18n/pt.js",
-      "blob": "f0c26fd8244ebfb90fe173f33e547f204d7f6a51"
-    },
-    {
-      "tool": "semgrep",
-      "file": "mcp/lib/probe.js",
-      "blob": "4eb420073c1e23729fba527c807c197bcfeb2164"
+      "blob": "4dcb52eb74904efe237b9b0bd4412617041232e5"
     }
   ]
 }
