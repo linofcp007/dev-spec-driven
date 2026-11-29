@@ -118,7 +118,14 @@ function outsideSignature(paths) {
 function statusCacheLookup(key, now = Date.now(), near) {
   const none = { r: null, project: null, signed: false, sig: null };
   let c;
-  try { c = JSON.parse(fs.readFileSync(statusCacheFile(key), "utf8")); } catch { return none; }
+  try {
+    // (1.43 B11) the OS temp folder may be shared (a Linux /tmp) and the name is guessable: only a regular file of this account's
+    // is read — never a link or a FIFO planted at the name (a FIFO blocked the read: no status line), nor another account's entry
+    // (it was served, escape codes included); a sticky /tmp keeps our own file ours between the lstat and the read
+    const file = statusCacheFile(key), st = fs.lstatSync(file);
+    if (!st.isFile() || (typeof process.getuid === "function" && st.uid !== process.getuid())) return none;
+    c = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch { return none; }
   if (!c || typeof c !== "object" || typeof c.at !== "number" || typeof c.project !== "string" || typeof c.sig !== "string") return none;
   const ttl = c.mapped === true ? STATUS_CACHE_MAPPED_TTL_MS : STATUS_CACHE_TTL_MS;
   if (now < c.at || now - c.at > ttl || !c.r || typeof c.r !== "object" || !Array.isArray(c.outside) || typeof c.osig !== "string") return none;
@@ -140,8 +147,10 @@ function statusCacheWrite(key, project, sig, r, opts = {}) {
   const file = statusCacheFile(key);
   const tmpFile = file + "." + process.pid + ".tmp";
   try {
+    // created, never opened (1.43 B11): a link or a file already at the name refuses ("wx" — a planted link's target was
+    // overwritten); this account's alone (0o600). The catch's unlink never follows a link (another account's is EPERM, swallowed).
     fs.writeFileSync(tmpFile, JSON.stringify({ at, project, sig, r, near: typeof opts.near === "string" ? opts.near : null, mapped: opts.mapped === true,
-      outside, osig: outsideSignature(outside) }));
+      outside, osig: outsideSignature(outside) }), { flag: "wx", mode: 0o600 });
     fs.renameSync(tmpFile, file);
   } catch {
     try { fs.unlinkSync(tmpFile); } catch { /* gone */ }

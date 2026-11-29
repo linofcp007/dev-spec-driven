@@ -107,13 +107,17 @@ Phase 6, opt-in.
   package, the reviewer keeps the runs in the package's files and says "none" only at `counts.existing` 0 with neither
   `truncated` nor `partial`. A residue — a defect that exists at HEAD and ships (a `pre-existing (deferred)`, a refutation
   `real at HEAD` — refuted as pre-existing or not in the diff with its `Exists at HEAD` line yes, one predicate on two verifier
-  inputs in §6, Closing and `/spec-review branch` —, a `parked (real)`, an `unconfirmed (NN)` or a class place the final review
+  inputs in §6, Closing and `/spec-review branch`; the verifier names the FIRST reason of its template's list that applies,
+  the non-defect ones first and the two residue ones last, so the same facts give one label — 1.43 B3; a verifier that
+  ignores the order is not caught, a prompt's limit —, a `parked (real)`, an `unconfirmed (NN)` or a class place the final review
   let ship) — is filed as ONE `residue-<feature>` backlog entry (Closing: the lines after the ledger's last `Residues filed:`
   line); the closing order is one in Closing and /spec-finish, in the same words: finish, the `execution` sign-off, the
-  residues, a commit of what the run and the closing wrote (first `git diff --cached --name-only`: a file staged before the
-  closing goes to the user; then `git add` the feature's folder, roadmap.json, the generated roadmap files, the registry / a
-  steering file / `.specs/guardian.cjs` / `.specs/.gitignore` when written — a file the run wrote is added whole; git carries
-  an unstaged or untracked change across the switch), the merge. A defect
+  residues, the retro / catalog offers (`metrics --write`, `catalog --write` — their files are in the commit's list), a
+  commit of what the run and the closing wrote (first `git diff --cached --name-only`: a file staged before the closing goes
+  to the user; then `git add` the feature's folder, roadmap.json, the generated roadmap files, the registry / a steering
+  file / `.specs/guardian.cjs` / `.specs/.gitignore` when written — a file the run wrote is added whole; then `git status
+  --porcelain`: what it still lists unstaged — a finish-time fix, a file the user wrote — goes to the user, who adds it or
+  leaves it, never auto-added; asked only when something remains), the merge. A defect
   confirmed again at another place is asked for as a class in the task's `_Implements:_` files
   (§7). The `review-seat` evals measure both seats (testing.md); no regex grader matches its seat's own agent prompt.
 - **Each agent prompt has a byte cap (1.42 S14)** — an agents/*.md is paid on every dispatch of its agent. mcp/tests/17-docs.js
@@ -1328,6 +1332,27 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (`launcherRefreshed`; verification.md says it is committed) and `.specs/.gitignore` when `ensureLockIgnore` added lines.
   The 17-docs keys read more: no sweeping add (`git add .specs`, `-- .specs/`, `-A`, `.`) in either whole text, and no
   contrary residue rule (a no-residue reason filed as one, or a residue's own reason in an exclusion list).
+- **1.43 B3 (R3-PROMPTS-04)** — the verifier's seven refutation reasons had no order, and the residue is keyed on the reason:
+  4 of 6 fact sets had two outcomes (a pre-existing eval() with a reasoned ignore was "pre-existing", a residue, or "silenced
+  on purpose", dropped). The template lists them non-defect first — intended · disproved by a run · silenced on purpose ·
+  no rule says so · nitpick · pre-existing · not in the diff — and names the FIRST that applies; /spec-review branch's
+  inline path names the five that win, read by 17-docs from the template (`reasonOrder`, `inlineOrder`). No template line
+  added (3,780 → 3,907 B of 4,000); §6 and Closing unchanged (they already name every other reason as no residue).
+- **1.43 B7** — (a) /spec-finish offered `metrics --write` and `catalog --write` in step 5, after the merge: retro.md and
+  SPECS.md were left untracked on the base (probed in a git repo). The offers come before the commit — in BOTH closing texts
+  (Closing's one-order sentence and its own paragraph too: one text moved alone would be 1.42 FX-PROMPTS' two orders again).
+  (b) A finish-time code fix (a blocker's fix, an inline `nosemgrep`) was in no add list: in a file the branch changed the
+  switch refused, in an untouched file the merge silently lacked it while the base held it uncommitted. The design's fix —
+  "a code file you changed during the finish" joins the add — was keyed on the agent's memory (a dispatched implementer's
+  fix, a suppression added before a compaction is not "you changed") and was the closing commit's FOURTH refinement in four
+  rounds (1.42 fix rounds 1, 2, 3): lesson 5, so the property instead — after the named add, `git status --porcelain`'s
+  remaining unstaged lines (` M`, `??`) go to the user, who adds them or leaves them; never auto-added. Fix round 1's
+  objection ("asked on every close") does not hold AFTER the add (tasks.md, roadmap.json, retro.md, SPECS.md are added — a
+  clean close lists nothing, measured). Its stated cost: an untracked file the project does not ignore (coverage/,
+  `.guardian/`'s shared files) is asked about at each close until it is ignored or committed. The old "an unstaged or
+  untracked change … ask the user" sentence went: the remainder carries it. (c) commands/approve.md's first step names each
+  gate up to `--through`'s phase (gates-and-approvals.md). 17-docs: COMMIT re-pinned, `offersBeforeCommit`,
+  `remainderBeforeCommit`, `remainderAsks`; 17-docs-shipped-texts pins approve.md's clause.
 
 ### Evidence
 - **v1.12** — `_Verify:_` and the evidence verdict. A bare `{exitCode: 0}` was a valid record then — kept since as a legacy claim.

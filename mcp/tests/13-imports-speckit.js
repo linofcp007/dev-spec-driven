@@ -438,6 +438,39 @@ exports.run = async ({ ok, all, skip, S, tmp, remeasure, require }) => {
       () => ft.r.ok && ft.d.includes("\n```mermaid\ngraph TD\n```\n" + OPEN) && /\n## Testability Notes\n/.test(ft.d.slice(ft.d.indexOf(OPEN))) &&
         js(gt.markers) === js(["which fixture set?"]) && gt.failing.includes("clarifications") && gt.failing.includes("placeholders"),
     ]);
+    // 1.43 B5: a plan.md ending in a comment that holds ONE fence line (`<!--`, ```, `-->`) — the gate reads that ``` as an open
+    // fence (a "<!--" opens only before a "-->" outside code), the append read the comment first and added no closer: the
+    // quickstart's question sat inside the gate's fence (none open, the design gate passed) and, with +tdd, the track's blocks too
+    const cm = (tracks) => {
+      const p = fresh("143-b5-comment-fence-" + tracks.join("-"));
+      for (const [f, t] of Object.entries({ "spec.md": spec, "plan.md": plan + "\n<!--\n```\n-->\n", "quickstart.md": one })) put(path.join(p, "specs", "001-albums", f), t);
+      const r = S.importSpec(p, "spec-kit", "specs/001-albums", { tracks });
+      return gated({ p, r, d: r.ok ? rd(r.dir, "design.md") : "" }, tracks.join("+"));
+    };
+    const [cc, ct] = [cm(["core"]), cm(["core", "tdd"])];
+    all("1.43 B5: a plan.md ending `<!--` ``` `-->` — the append reads the comment as the gate does (a closer added): the quickstart's question counted, the design gate refuses on clarifications, and with +tdd on the track's placeholders too (got " + js({ cc, ct }) + ")", {
+      core: () => js(cc.markers) === js(["which fixture set?"]) && cc.clar === "fail" && cc.failing.includes("clarifications"),
+      tdd: () => js(ct.markers) === js(["which fixture set?"]) && ct.failing.includes("clarifications") && ct.failing.includes("placeholders"),
+    });
+    // 1.43 B6: the same question, no fence — with +tdd / +api the imported design.md is half content and half a track's template,
+    // a "later phase's template" to doctor, which skipped its question: "pass — none open" while the design gate refused on it
+    // (the core twin failed). Now it WARNS with the design.md detail; the gate still refuses; the core twin still fails.
+    const OD = S.msg("en").doctor;
+    const b6 = (tracks) => {
+      const p = fresh("143-b6-later-design-" + tracks.join("-"));
+      for (const [f, t] of Object.entries({ "spec.md": spec, "plan.md": plan, "quickstart.md": one })) put(path.join(p, "specs", "001-albums", f), t);
+      const r = S.importSpec(p, "spec-kit", "specs/001-albums", { tracks });
+      const doc = r.ok ? S.specDoctor(p, r.feature) : {};
+      const cs = (doc.checks || []).find((k) => k.id === "clarifications") || {};
+      const g = r.ok ? S.approvePhase(p, r.feature, "design", "probe", {}) : {};
+      return { phase: doc.phase, status: cs.status, detail: cs.detail, failing: g.failing || [] };
+    };
+    const [b6core, b6both] = [b6(["core"]), b6(["core", "tdd", "api"])];
+    all("1.43 B6: a +tdd +api spec-kit import's quickstart question warns in doctor's clarifications check (named in design.md — never 'none open'), the design gate refuses on it; the core twin still fails (got " + js({ b6core, b6both }) + ")", {
+      warn: () => b6both.phase === "requirements" && b6both.status === "warn" && b6both.detail === OD.clarificationsOpenDesign(1),
+      gate: () => b6both.failing.includes("clarifications") && b6both.failing.includes("placeholders") && b6both.failing.includes("api-sections"),
+      coreTwin: () => b6core.phase === "requirements" && b6core.status === "fail" && b6core.detail === OD.clarificationsOpenDesign(1) && b6core.failing.includes("clarifications"),
+    });
     // 1.42 fix 2 R2-IMP-4: a quickstart.md holding only its title — with a question in it — writes no quickstart.md (the scaffold's is
     // kept) and still puts the question in design.md: the design gate refuses on it
     const to = q1("title-only", { "spec.md": spec, "plan.md": plan, "quickstart.md": "# Quickstart [NEEDS CLARIFICATION: staging or local?]\n" });

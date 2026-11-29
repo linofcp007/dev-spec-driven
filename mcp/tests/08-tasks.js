@@ -1091,6 +1091,42 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, libSources, lis
       js([b1.designSections, (b1.brief.match(/^Relevant[^\n]*$/m) || [""])[0], b2.designSections]) + ")");
   }
 
+  // 1.43 B10 — the brief's T-ID needle was built from parseInt: past 2^53 it rounded (T-9007199254740993 read as …992: the brief
+  // quoted the NEIGHBOUR's section, not its own), from 1e21 it wrote the exponent form (regex syntax: no section) and at 309+
+  // digits Infinity. The needle is the T-ID's digits now (tKey's — leading zeros stripped, "0" kept); spec_append_tasks' story the
+  // same (a 22-digit one was written [US1.2345678901234568e+22]). Mutations listed before the fixtures: N1 the needle back to
+  // parseInt · N2 the strip without (?=\d) ("0" → "": T-0's needle matched "T-shirt") · N4 the needle with tKey's "T-" kept
+  // ("T-0*T-7") · N7 the story back to parseInt.
+  {
+    const js = JSON.stringify;
+    const pb = path.join(tmp, "proj-143-b10-brief");
+    S.initProject(pb, ["core"], "en");
+    const brief = (n, num, other) => {
+      const f = S.createFeature(pb, "Long " + n, ["core"], "", undefined, "en");
+      fs.writeFileSync(path.join(f.dir, "design.md"), "# Design\n\n## Overview\n\nNothing here.\n\n## Own\n\nThis section is about T-" + num + " only.\n\n## Neighbour\n\nThis one is about " + other + ".\n");
+      fs.writeFileSync(path.join(f.dir, "tasks.md"), "# Tasks\n\n- [ ] 1. Build the thing (T-" + num + ")\n  - _Verify: node -e 0_\n");
+      return S.taskBrief(pb, f.slug, 1).designSections;
+    };
+    const got = {
+      short: brief("short", "007", "T-8"),
+      beyond53: brief("beyond", "9007199254740993", "T-9007199254740992"),
+      d22: brief("twentytwo", "12345678901234567890123", "T-12345678901234567890124"),
+      d400: brief("fourhundred", "9".repeat(400), "T-" + "9".repeat(399) + "8"),
+      zero: brief("zero", "0", "a T-shirt"),
+    };
+    const g = S.createFeature(pb, "Story", ["core"], "", undefined, "en");
+    const ap = S.appendTasks(pb, g.slug, [{ text: "Long story", story: "US12345678901234567890123" }]);
+    const written = fs.readFileSync(path.join(g.dir, "tasks.md"), "utf8");
+    all("1.43 B10: the brief quotes the design section of its own T-ID, by its digits — past 2^53 (never the neighbour's), at 22 and 400 digits (it quoted none), T-007 = T-7, T-0 never matching 'T-shirt'; spec_append_tasks writes a 22-digit story by its digits (got " + js({ got, ap: ap.ok, tag: (written.match(/\[US(?:\d{6,}|1\.)[^\]]*\]/) || [])[0] }) + ")", {
+      short: () => js(got.short) === js(["Own"]),
+      beyond53: () => js(got.beyond53) === js(["Own"]),
+      d22: () => js(got.d22) === js(["Own"]),
+      d400: () => js(got.d400) === js(["Own"]),
+      zero: () => js(got.zero) === js(["Own"]),
+      story: () => ap.ok === true && written.includes("[US12345678901234567890123]") && !/e\+\d/.test(written),
+    });
+  }
+
   // 1.37 — a task that builds what the user sees (uiTask: a view file in _Implements:_, the track's block) reads the design's [UI]
   // sections whatever criterion it proves — a component contract, the states, the usage table — within the same design budget (an
   // omitted one is named); a task of the same +ui feature that builds no view does not.

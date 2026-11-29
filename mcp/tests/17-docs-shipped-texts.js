@@ -172,7 +172,7 @@ exports.run = async ({ all, S, root, tmp, require }) => {
       ["the cursor rule (a path's dot is no sentence end)", "Run `node cli/dev-spec.js doctor <feature>` before advancing a phase; fix what its next gate refuses (a later phase's fail waits).", 1, 1],
       ["AGENTS.md's phase boundary", "At each phase boundary run `dev-spec doctor <feature>` and fix what its next gate refuses.", 1, 1],
       ["SKILL.md's gate line", "`spec_doctor` before a phase advances: fix what its `nextGate` refuses.", 1, 1],
-      ["/approve's first step", "1. `spec_doctor {name}` first — show the verdict and its `nextGate`. No phase given?", 1, 1],
+      ["/approve's first step", "1. `spec_doctor {name}` first — show the verdict and its `nextGate` (with `--through`, fix what each gate up to that phase refuses: `nextGate` is only the first). No phase given?", 1, 1],
       ["/spec's phases, unnamed", "**The phases** (each one: fill the artifact, `spec_doctor`, then the user's approval):", 1, 0],
       ["the next gate in ANOTHER sentence is not this one's (N5)", "Run `dev-spec doctor` before advancing a phase. The next gate is in the result.", 1, 0],
       ["doctor that warns is no order", "a content hash each — past them doctor warns; a `feature protect` run before the approval doesn't replace it", 0, 0],
@@ -208,8 +208,11 @@ exports.run = async ({ all, S, root, tmp, require }) => {
       ["AGENTS.md", "Each phase: fill the scaffold, `dev-spec doctor` (fix what its next gate refuses), present it, and record the user's yes."],
       ["skills/dev-spec-driven/SKILL.md", "→ fill → `spec_doctor` (fix what its next gate refuses) → present → the user's yes → `spec_approve`."],
       ["skills/dev-spec-driven/references/change-management.md", "→ spec_doctor (fix what its next gate refuses), then re-approve each changed phase (a new snapshot)"],
+      // 1.43 B7(c): /approve's `--through` asks for several gates at once too — its first step (read by the shapes for its next
+      // gate) names each gate up to that phase; this clause carries no doctor, so the shapes never read it: pinned here
+      ["commands/approve.md", "(with `--through`, fix what each gate up to that phase refuses: `nextGate` is only the first)"],
     ];
-    all("1.42 reviews 2-3 (R2-TASKS-01, R3-TASKS-01): the eight sentences of other wordings that send an agent to doctor before an approval name the gates it waits on — its next gate, or each gate up to tasks where /spec-tour, /spec-bugfix and bugfix.md ask for several approvals at once — pinned one by one, none of them read by the four shapes (the documented limit)",
+    all("1.42 reviews 2-3 (R2-TASKS-01, R3-TASKS-01): the eight sentences of other wordings that send an agent to doctor before an approval name the gates it waits on — its next gate, or each gate up to tasks where /spec-tour, /spec-bugfix and bugfix.md ask for several approvals at once (1.43 B7c: and up to its phase for /approve's --through) — pinned one by one, none of them read by the four shapes (the documented limit)",
       Object.fromEntries(pinned.map(([rel, s]) => [rel, () => (byRel[rel] || "").includes(s) && sends(s).length === 0])));
   }
 };

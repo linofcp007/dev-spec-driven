@@ -536,3 +536,10 @@ How the rules above came to be — grep a release here.
   (14-templates.js, 13-imports.js) — with one alternative each in the `rg` line, which lists candidates, read each; and some
   older link sites have no catch and FAIL where links cannot be made, the safe direction. 12-lifecycle-read-gate-root.js's
   sweep comment says its rule in words (it cited a lesson by a number no shipped text defines).
+- **1.43 B8** — 12-lifecycle-read-gate.js's "read gate cost (counts)" row flaked under load (31 vs 28 lstats): the cross-feature
+  criteria cache (quality.js) is process-wide and trusts a file 2 s after its last write, so a stall between the warm-up and
+  "twice" let twice's first doctor store the table and "once" hit it. A COUNT row must not depend on machine load (lesson 6):
+  the window is a knob (`XAC_OPTS.racyMs`, roadmap-md.js's `ROW_OPTS` pattern) the row keeps cold (`Infinity`), with an aged
+  twin (its files dated 10 s back after the warm-up — the stall's exact shape) that fails on every run without the knob AND
+  with the cache kept hot (the critic's measure: the design had called the hot variant equivalent). Rejected: dating the files
+  back before the warm-up (a hot cache on both sides) — it relies on the racy rule reading mtime only.

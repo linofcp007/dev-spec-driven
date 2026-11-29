@@ -310,9 +310,15 @@ function criterionBlocks(text, opts = {}) {
   };
 }
 const RE_US_AC_ONLY = /^US-(\d+)\.AC-(\d+)$/; // a criterion's US-n.AC-m label (never a sub-criterion's US-1.AC-1.2)
+// An ID's NUMBER as a key: its digit string, leading zeros stripped ("007" → "7", "0" / "00" → "0") — THE key of every ID read
+// by number (acKey, idKey, tKey, the brief's T-ID needle, spec_append_tasks' story). 1.43 B10: parseInt rounded past 2^53
+// (T-9007199254740993 and …992 were one key: trace merged two planned tests, the brief quoted a neighbour's section), wrote
+// the exponent form from 1e21 ("1.2345678901234568e+22", regex syntax in the needle) and Infinity from 309 digits. Every
+// caller passes digits (a \d+ capture); below 2^53 the key is the one parseInt gave.
+const digitsKey = (num) => String(num).replace(/^0+(?=\d)/, "");
 // An AC ID by NUMBER: "US-01.AC-01" → "US-1.AC-1" (anything else as it is). A zero-padded one (RE_PADDED_AC) is
 // EARS's `padded-id` warning; ac-uniqueness compares by this key.
-const acKey = (id) => { const m = RE_US_AC_ONLY.exec(id); return m ? "US-" + parseInt(m[1], 10) + ".AC-" + parseInt(m[2], 10) : id; };
+const acKey = (id) => { const m = RE_US_AC_ONLY.exec(id); return m ? "US-" + digitsKey(m[1]) + ".AC-" + digitsKey(m[2]) : id; };
 const RE_PADDED_AC = /^US-(?:0\d+\.AC-\d+|\d+\.AC-0\d+)$/;
 
 // ears_validate {name} / `dev-spec ears <feature>`: lint a feature's requirements.md (resolver-aware).
@@ -810,7 +816,7 @@ function traceWarningLines(tr, lang, kinds) {
 // prefix + NUMBER (SC-1 names SC-001) and reported as written. The leading guard keeps DESC-1 / SPEC-2 out.
 const RE_SECONDARY_ID = /(?<![A-Za-z0-9])(EC|NFR|SC)-(\d+)/g;
 const RE_SECONDARY_ID_LINE = /(?<![A-Za-z0-9])(?:EC|NFR|SC)-\d+/;
-const idKey = (prefix, num) => prefix + "-" + parseInt(num, 10);
+const idKey = (prefix, num) => prefix + "-" + digitsKey(num);
 function secondaryIds(text) { // → Map(key → first spelling)
   const out = new Map();
   for (const m of String(text || "").matchAll(RE_SECONDARY_ID)) {
@@ -943,7 +949,7 @@ const CODE_TRACE_FILES_PER_ID = 10; // files listed per ID (every one still coun
 // Elixir and Dart kept their own conventions here, unknown to the scan, coverage and the guard; scan.js's RE_TEST_NAME holds
 // them now, with PowerShell's, shell's, C/C++'s, Lua's, R's, Erlang's, Haskell's, Clojure's, Objective-C / VB's and Perl's.
 const isTestCodePath = (rel) => isTestFile(rel);
-const tKey = (num) => "T-" + parseInt(num, 10);
+const tKey = (num) => "T-" + digitsKey(num); // the T-ID by number (digitsKey)
 // The feature folders under .specs/ (live, then archived — their tests may still be in the tree). FOLDERS only (1.41.1): a link's Dirent is
 // none (the read gate reads nothing through it anyway), and a root file (ROADMAP.md, roadmap.json) was read as a folder.
 function specFeatureDirs(projectDir) {
@@ -1688,6 +1694,6 @@ module.exports = { RE_LIST_ITEM, B, E, RE_MODAL, RE_EARS_KEYWORD, RE_BARE_AC, ba
   earsUnlinted, earsUnidentified, criteriaBareIds, shortIdList, earsValidate, extractAcIds, extractTestIds, traceCheck,
   TRACE_INFO_FIELDS, TRACE_VERDICT_KINDS, TRACE_TASK_KINDS, TRACE_PLAN_KINDS, traceGaps, traceGapLines,
   TRACE_SECONDARY_KINDS, traceWarningLines, idKey, secondaryIds, secondaryDefinitions, testPlanEntries, RE_CODE_TID,
-  isTestCodePath, tKey, scanTestCode, planFileScopes, outsideCodeTemplates, traceTestCode, RTM_STATUSES, supersededByIndex,
+  isTestCodePath, tKey, digitsKey, scanTestCode, planFileScopes, outsideCodeTemplates, traceTestCode, RTM_STATUSES, supersededByIndex,
   shippedSupersedeKeys, featureShipped, buildTraceMatrix, traceMatrix, csvCell, csvRecord, matrixCsv, rtmMarkdown,
   rtmProjectMarkdown, __link };

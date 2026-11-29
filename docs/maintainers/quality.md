@@ -17,7 +17,9 @@ review findings — is in History at the end.
   concerned, and approvals without `steering` as `untracked` — never flagged. Re-approving records the current steering.
 - **Cross-feature criteria** — `crossFeatureAcs()` over `xacTable()`, memoized per read-cache scope (`XAC_MEMO`) and across
   calls by file signatures (`XAC_FEATURE_CACHE`, `XAC_TABLE_CACHE`; their rules are in the comment above them — a file
-  modified < 2 s ago is never trusted, `XAC_RACY_MS`; a feature with inferred tracks or `packMarkers` is never cached). Doctor
+  modified < 2 s ago is never trusted, `XAC_OPTS.racyMs` — exported, the racy window tests set, as roadmap-md.js's `ROW_OPTS`;
+  a feature with inferred tracks or `packMarkers` is never cached). A count row that runs the full doctor twice keeps it cold
+  (`Infinity`), so a stall cannot move the 2 s boundary between its two sides (1.43 B8). Doctor
   runs the check `last`; the lean doctor (next_action's, finish's) skips it once another check warns or fails.
 - **Comparing criteria** — `acShape` splits a criterion at its modal into `trig` / `resp` word sequences. Polarity is the
   RESPONSE's negation only; a trigger negator marks its next word "!w", and w vs !w (`xacOpposed()`) are complementary

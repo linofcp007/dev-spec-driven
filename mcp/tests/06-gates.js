@@ -1624,14 +1624,33 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
     const p = path.join(tmp, "proj-r8-clar-design");
     S.initProject(p, ["core"], "en");
     const f = S.createFeature(p, "Pay", ["core"], "Pay");
-    // the requirements phase, design.md still the template with a marker added to it: a later phase's template — not counted yet
+    // the requirements phase, design.md still the template with a marker added to it: a later phase's template — it never fails the
+    // requirements phase; 1.43 B6: it WARNS, named (it said "pass — none open" while the design gate refuses on it: a +tdd / +api
+    // import's design.md, half content and half a track's template, is such a "template")
     const tpl = fs.readFileSync(path.join(f.dir, "design.md"), "utf8");
-    fs.writeFileSync(path.join(f.dir, "design.md"), tpl + "\n[NEEDS CLARIFICATION: Stripe or Adyen?]\n");
-    const early = S.specDoctor(p, "pay").checks.find((x) => x.id === "clarifications") || {};
-    fs.writeFileSync(path.join(f.dir, "requirements.md"), "# Requirements: Pay\n\n## User Stories\n\n### US-1 Pay (P1)\n**As a** buyer **I want** to pay **so that** I get the goods.\n\n" +
+    const MK = tpl + "\n[NEEDS CLARIFICATION: Stripe or Adyen?]\n";
+    fs.writeFileSync(path.join(f.dir, "design.md"), MK);
+    const earlyDoc = S.specDoctor(p, "pay");
+    const early = earlyDoc.checks.find((x) => x.id === "clarifications") || {};
+    // ...and the requirements-phase doctor fails on what it failed on without the later design's marker (readyToAdvance is
+    // fails.length === 0: a warn never moves it)
+    fs.writeFileSync(path.join(f.dir, "design.md"), tpl);
+    const noMkDoc = S.specDoctor(p, "pay");
+    fs.writeFileSync(path.join(f.dir, "design.md"), MK);
+    const failIds = (d) => d.checks.filter((x) => x.status === "fail").map((x) => x.id);
+    const REQ = "# Requirements: Pay\n\n## User Stories\n\n### US-1 Pay (P1)\n**As a** buyer **I want** to pay **so that** I get the goods.\n\n" +
       "#### Acceptance Criteria\n1. **US-1.AC-1** — WHEN the buyer pays THE SYSTEM SHALL record the order\n2. **US-1.AC-2** — IF the card is declined THEN THE SYSTEM SHALL show the reason\n\n" +
-      "## Success Criteria\n- **SC-001** — 99% of payments recorded within 2 s\n");
+      "## Success Criteria\n- **SC-001** — 99% of payments recorded within 2 s\n";
+    fs.writeFileSync(path.join(f.dir, "requirements.md"), REQ);
     S.approvePhase(p, "pay", "classification", "t", { force: true });
+    // a requirements marker beside the later design's: the fail stays a fail and its detail names both
+    const p2 = path.join(tmp, "proj-143-b6-clar-both");
+    S.initProject(p2, ["core"], "en");
+    const f2 = S.createFeature(p2, "Pay", ["core"], "Pay");
+    fs.appendFileSync(path.join(f2.dir, "requirements.md"), "\n[NEEDS CLARIFICATION: which currency?]\n");
+    fs.writeFileSync(path.join(f2.dir, "design.md"), MK);
+    const bothDoc = S.specDoctor(p2, "pay");
+    const both = { ...(bothDoc.checks.find((x) => x.id === "clarifications") || {}), phase: bothDoc.phase };
     const req = S.approvePhase(p, "pay", "requirements", "t");
     fs.writeFileSync(path.join(f.dir, "design.md"), "# Design\n\n## Overview\nA payment service. Which PSP? [NEEDS CLARIFICATION: Stripe or Adyen?]\n\n## Architecture\n\n```mermaid\nflowchart LR\n  A-->B\n```\n\n" +
       "## Reuse & Integration\n\n| Kind | What | Where | Why |\n|---|---|---|---|\n| Reuse | Money type | src/lib/money.ts | exact cents |\n\n## Alternatives & Trade-offs\n\n| Option | Pros | Cons |\n|---|---|---|\n" +
@@ -1640,9 +1659,13 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
     const viaMcp = payload(await rpc("tools/call", { name: "spec_doctor", arguments: { projectDir: p, name: "pay" } }));
     const clar = doc.checks.find((x) => x.id === "clarifications") || {};
     const ap = S.approvePhase(p, "pay", "design", "t");
-    all("1.30 review 8: design.md's [NEEDS CLARIFICATION] fails doctor's clarifications check — as the design approval refuses on it — named in design.md; readyToAdvance is false; spec_doctor over MCP the same; a marker in design.md while it is still a later phase's template is not counted (got " +
-      js([early, req.ok, clar, doc.readyToAdvance, ap.ok, ap.failing]) + ")", {
-      early: () => early.status === "pass",
+    const OD = S.msg("en").doctor;
+    all("1.30 review 8: design.md's [NEEDS CLARIFICATION] fails doctor's clarifications check — as the design approval refuses on it — named in design.md; readyToAdvance is false; spec_doctor over MCP the same; 1.43 B6: a marker in design.md while it is still a later phase's template WARNS, named, and leaves readyToAdvance as it was; beside a requirements marker the fail names both (got " +
+      js([early, earlyDoc.phase, failIds(earlyDoc), failIds(noMkDoc), both, req.ok, clar, doc.readyToAdvance, ap.ok, ap.failing]) + ")", {
+      early: () => early.status === "warn" && early.detail === OD.clarificationsOpenDesign(1),
+      readyEarly: () => earlyDoc.phase === "requirements" && js(failIds(earlyDoc)) === js(failIds(noMkDoc)) && earlyDoc.readyToAdvance === noMkDoc.readyToAdvance &&
+        ((noMkDoc.checks.find((x) => x.id === "clarifications") || {}).status === "pass"),
+      both: () => both.phase === "requirements" && both.status === "fail" && both.detail === OD.clarificationsOpen(1) + "; " + OD.clarificationsOpenDesign(1),
       requirements: () => req.ok === true,
       doctor: () => clar.status === "fail" && clar.detail === "1 unresolved [NEEDS CLARIFICATION] in design.md — resolve them before approving the design",
       notReady: () => doc.readyToAdvance === false,

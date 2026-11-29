@@ -126,7 +126,18 @@ first; how they came to be — the releases and review findings — is in Histor
   200, texts ≤ 20 000 characters.
 - **`appendSpecText()` (decisions.js) is THE append of every spec writer** (spec_decide, spec_add_track,
   `restoreCoveredSections`, the importer): a code fence left open at the end is closed first, else the addition lands inside it,
-  reads as missing and is written again. `appendTasks` (tasks.js) inserts inside a phase instead.
+  reads as missing and is written again. `appendTasks` (tasks.js) inserts inside a phase instead. "Open at the end" is the
+  gate's reading: the fence pass, `decisionLog` and `decisionTargets` read comments through `blankHtmlComments`, built on
+  `commentLines` (1.43 B5 — markdown-and-trace.md → Fences, code blocks and HTML comments), so a ``` inside a closed comment
+  is an open fence to all of them and a `<!--` in a fenced example is text. **Limits (stated, not fixed):** (1) a base ending
+  in an UNCLOSED `<!--` followed by an addition that holds its own `<!-- … -->` — the addition's `-->` closes the old opener
+  and hides what lies between; no closer fixes it without touching the user's bytes (a `-->` of ours hides their text after
+  the opener — the gate gets quieter; escaping our block's comments shows template guidance as text). (2) A decisions.md
+  hand-edited into those shapes BEFORE 1.43 (a ``` inside a closed comment, a fenced `<!-- …` before a real comment, with
+  entries after it) reads its later entries as code now — the gate's readers already did — so the next spec_decide may
+  reuse a number. There is no allocation guard on purpose: a fence-blind scan for `## D-n` headings would take a fenced
+  `## D-999999` example, allocate D-1000000 — past `RE_DECISION_HEAD_START`'s `\d{1,6}`, which reads it as nothing — and
+  reissue it forever.
 - **`_Affects:_`** must name an AC, a planned T-ID, an EC/NFR/SC ID or a design heading (bug.md for a bugfix, spike.md for a
   spike) — else `unknownAffects`, nothing written. A heading holding "," / ";" ("Decisions, reuse & risks") is split OUTSIDE
   backtick spans (`affectPieces()`, `splitRefs()`), written `quoted` (`quoteRef`), and a piece naming nothing joins the next ones
@@ -343,6 +354,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   feature, M13 the overflowing brief budget, M6 the key's fold, M7 / M26 the backticks — R1-L-4). Review 2: two assertions for
   the fix's own survivors (R2-L-4 — N2, the `./` form on a `/` alone: `package.json` was written `./package.json`; N4, the
   targetGone refusal naming the bare `Makefile`).
+- **1.43 B5** — `appendSpecText`'s fence pass, `decisionLog` and `decisionTargets` read comments comment-first, the gate
+  fence-first: a plan.md ending `<!--` / ``` / `-->` got no closer and the imported question sat in the gate's open fence. The
+  design's one-line fix (the append alone through `stripHtmlComments`) was measured to make spec_decide hand out D-2 twice in
+  that shape — `decisionLog` was the fourth reader the design's differential did not read. `blankHtmlComments` rebuilt on
+  `commentLines`; the two limits above (the unclosed base, a pre-1.43 hand-edited log) stated, the allocation guard refused.
 
 ### Forecasts and cross-feature overlap
 - **1.14** — sizes, tick times, velocity, ETAs and the cross-feature overlaps. Tasks ticked before 1.14 have no tick time (the

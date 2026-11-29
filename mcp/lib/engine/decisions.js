@@ -18,7 +18,7 @@ let activeTasks, atxHeading, cleanTaskText, dayOf, today, detectPhase, detectTra
   hasProseOutsideBrackets, headingIndex, headingLeadRe, idKey, isBacktickUnit, isObj, isRecord, isWsUnit,
   maybeRefreshRoadmap, mergeConflictsCheck, oneLiner, phaseFile, planIdText, RE_LINE_TERMINATOR, RE_TODO_SENTINEL,
   readIfExists, readJson,
-  readState, recordFinishBaseline, replaceHtmlCommentSpans, requirementAcIds, secondaryDefinitions, secondaryIds,
+  readState, recordFinishBaseline, commentLines, requirementAcIds, secondaryDefinitions, secondaryIds,
   commitTitle, specsFileContained, specTitle, statePath, stripEnd, stripEnds, stripHtmlComments, taskBlocks,
   taskDepsBlockedNote, taskDepsCheck, taskSchedule, timeOf, tKey, trackLabel, unitIn, waiverExpiredCheck, waiverResult,
   waiverSummaryLines, writeFileAtomic, mergeSummaryOf, wsOrUnitIn, criteriaText, CHANGE_FILE, unreadTasksDetail, roadmapGovernanceCheck,
@@ -31,7 +31,7 @@ function __link(E) { ({ existsRaw, entryAt, activeTasks, atxHeading, cleanTaskTe
   hasProseOutsideBrackets, headingIndex, headingLeadRe, idKey, isBacktickUnit, isObj, isRecord, isWsUnit,
   maybeRefreshRoadmap, mergeConflictsCheck, oneLiner, phaseFile, planIdText, RE_LINE_TERMINATOR, RE_TODO_SENTINEL,
   readIfExists, readJson,
-  readState, recordFinishBaseline, replaceHtmlCommentSpans, requirementAcIds, secondaryDefinitions, secondaryIds,
+  readState, recordFinishBaseline, commentLines, requirementAcIds, secondaryDefinitions, secondaryIds,
   commitTitle, specsFileContained, specTitle, statePath, stripEnd, stripEnds, stripHtmlComments, taskBlocks,
   taskDepsBlockedNote, taskDepsCheck, taskSchedule, timeOf, tKey, trackLabel, unitIn, waiverExpiredCheck, waiverResult,
   waiverSummaryLines, writeFileAtomic, mergeSummaryOf, wsOrUnitIn, criteriaText, CHANGE_FILE, unreadTasksDetail, roadmapGovernanceCheck,
@@ -127,8 +127,12 @@ const LESSON_TARGET_MAX = 1024;
 const BRIEF_DECISIONS_MAX = 5; // entries a brief carries…
 const BRIEF_DECISIONS_CHARS = 2000; // …and the characters of their titles + texts (the most recent kept first)
 const RE_LEADING_BOM = new RegExp("^" + BOM_CHAR);
-// HTML comments blanked line for line (line numbers hold) — /<!--[\s\S]*?-->/g by replaceHtmlCommentSpans.
-const blankHtmlComments = (s) => replaceHtmlCommentSpans(String(s || ""), (m) => m.replace(/[^\n]/g, ""));
+// HTML comments blanked line for line (line numbers hold), read as the gate reads them — commentLines, the ONE comment reader
+// (breakpoints.js's pattern): a "<!--" in fenced code or a code span is text, one with no "-->" outside code after it is text.
+// (1.43 B5: a comment-first /<!--[\s\S]*?-->/ here read a fence inside a comment as no fence, and a "<!--" in a fenced example
+// as a comment, where the gate read the opposite — appendSpecText's closer, decisionLog's entries and _Affects:_'s headings
+// disagreed with clarify, doctor and the design gate on the same bytes.)
+const blankHtmlComments = (s) => { const t = String(s || ""); return t.includes("<!--") ? commentLines(t.split("\n")).map((c) => (c.hidden ? "" : c.vis)).join("\n") : t; };
 // An `_Affects:_` value → its pieces: split at "," / ";" OUTSIDE a backtick-quoted span (a section heading holding a
 // comma or a semicolon — the size-S "Decisions, reuse & risks", "[API] Pagination, Idempotency & Concurrency" — is written
 // `quoted` by decisionEntryLines), each piece trimmed and its backticks stripped. → [{ text, start, end }] (start / end: the

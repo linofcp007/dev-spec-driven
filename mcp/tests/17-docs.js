@@ -2467,17 +2467,22 @@ exports.run = async ({
     const REAL = "refuted as pre-existing or not in the diff with its `Exists at HEAD` line yes";
     const sec6 = ws(section(SUBX, "### 6. Verify the findings")), REVIEW = ws(raw("commands", "spec-review.md"));
     const otherReasons = verdictReasons.filter((r) => r !== "pre-existing" && r !== "not in the diff");
-    const COMMIT = "what the run and the closing wrote under `.specs/`. Before the `git add`, `git diff --cached --name-only` — a file it lists was staged before the closing and would go into the commit: show those files to the user, who decides (unstage them with `git restore --staged <file>`, or commit them too). Then `git add` the feature's folder, `.specs/roadmap.json` and the generated roadmap files the project has (`.specs/ROADMAP.md`, `.specs/ROADMAP.html`, `.specs/SPECS.md`) — with `.specs/steering/design-system.md` when the finish registered components, a steering file the run amended, `.specs/guardian.cjs` when `finish --run` replaced it and `.specs/.gitignore` when the engine added lines to it —, then commit (a file the run wrote is added whole: an edit of the user's in it goes into the commit too; a path git ignores stays out: `git add` names it and adds the rest; a git-ignored `.specs/` has nothing to commit). An unstaged or untracked change of the user's is not added, and git carries it across the switch (or the switch refuses, naming the file, when the branch changed it: ask the user).";
+    const COMMIT = "what the run and the closing wrote under `.specs/`. Before the `git add`, `git diff --cached --name-only` — a file it lists was staged before the closing and would go into the commit: show those files to the user, who decides (unstage them with `git restore --staged <file>`, or commit them too). Then `git add` the feature's folder, `.specs/roadmap.json` and the generated roadmap files the project has (`.specs/ROADMAP.md`, `.specs/ROADMAP.html`, `.specs/SPECS.md`) — with `.specs/steering/design-system.md` when the finish registered components, a steering file the run amended, `.specs/guardian.cjs` when `finish --run` replaced it and `.specs/.gitignore` when the engine added lines to it —; then `git status --porcelain`: a line it still lists that is not staged (` M`, `??`) stays out of the commit and out of the merge — a code fix made at the finish, a file you or the user wrote: show those files to the user, who decides (add them, or leave them: git carries them across the switch, or the switch refuses, naming the file, when the branch changed it) —, then commit (a file the run wrote is added whole: an edit of the user's in it goes into the commit too; a path git ignores stays out: `git add` names it and adds the rest; a git-ignored `.specs/` has nothing to commit).";
     // the exclusion lists (every refutation reason that is NO residue) of §6 and Closing — read by two keys below
     const excl6 = (sec6.match(/Any other reason — (.*?) — is no residue, whatever its `Exists at HEAD` line says\./) || [, ""])[1];
     const exclC = (closing.match(/another refutation \((.*?): no defect to file\)/) || [, ""])[1];
     // R3-PROMPTS-05: a sentence of §6 / Closing that pairs "residue" with a no-residue reason once its exclusion list is taken out
     // (an intended refutation filed as a residue after all — the rule then contradicts itself)
     const contrary = (t, excl) => (excl ? t.split(excl).join("") : t).split(/(?<=\.)\s+/).filter((s) => /\bresidues?\b/i.test(s) && otherReasons.some((r) => s.includes(r)));
-    const commitIn = (t, lead) => { const i = t.indexOf(lead); if (i < 0) return ""; const rest = t.slice(i + lead.length), j = rest.indexOf("ask the user)."); return j < 0 ? "" : rest.slice(0, j + "ask the user).".length); };
+    const COMMIT_END = "has nothing to commit).";
+    const commitIn = (t, lead) => { const i = t.indexOf(lead); if (i < 0) return ""; const rest = t.slice(i + lead.length), j = rest.indexOf(COMMIT_END); return j < 0 ? "" : rest.slice(0, j + COMMIT_END.length); };
+    // 1.43 B7: step 5 (after the merge) and the two `--write` offers, which now come before the commit in both texts
+    const step5 = (FIN.match(/ 5\. Once merged(.*?)Respond in/) || [])[1] || "";
+    const OFFERS = ["`/spec-report metrics <feature> --write`", "`/spec-report catalog --write`"];
+    const order = (t, marks) => { const at = marks.map((s) => t.indexOf(s)); return at.every((i, k) => i >= 0 && (k === 0 || at[k - 1] < i)); };
     const SIGN = /spec_approve|dev-spec approve|approve `execution`|phase: "execution"|sign(?:s|ed)? off the `execution`/;
     const signSentences = (t) => t.split(/(?<=\.)\s+/).filter((s) => SIGN.test(s)).length;
-    all("1.42 (S1 + UX-11, fix rounds 1-3): the residues — a defect that exists at HEAD and ships: pre-existing (deferred), a refutation real at HEAD (refuted as pre-existing or not in the diff AND its Exists at HEAD line yes — one predicate in §6, Closing and /spec-review branch), parked (real), an unconfirmed (NN) or a class place outside a task the final review let ship — the ones after the last `Residues filed:` line filed as ONE residue-<feature> backlog entry, the defect in the controller's own words, the note split at 2,000 characters; ONE closing order in Closing and /spec-finish (finish, the execution sign-off asked in one sentence, the residues, then the commit of what the run and the closing wrote, a file staged before it shown to the user — the same words in both, no sweeping add —, then the merge); /spec-finish step 4 merges the branch spec_finish's merge line names", {
+    all("1.42 (S1 + UX-11, fix rounds 1-3; 1.43 B3, B7): the residues — a defect that exists at HEAD and ships: pre-existing (deferred), a refutation real at HEAD (refuted as pre-existing or not in the diff AND its Exists at HEAD line yes — one predicate in §6, Closing and /spec-review branch), parked (real), an unconfirmed (NN) or a class place outside a task the final review let ship — the ones after the last `Residues filed:` line filed as ONE residue-<feature> backlog entry, the defect in the controller's own words, the note split at 2,000 characters; ONE closing order in Closing and /spec-finish (finish, the execution sign-off asked in one sentence, the residues, the retro / catalog offers, then the commit of what the run and the closing wrote, a file staged before it and what git status --porcelain still lists after the add shown to the user, who decides — the same words in both, no sweeping add —, then the merge; the verifier names the first reason that applies); /spec-finish step 4 merges the branch spec_finish's merge line names", {
       reviewerLabel: /one "Pre-existing \(deferred\)" line at most/.test(REV) && !/one "Out of scope \(deferred\)" line at most/.test(REV) &&
         /outside the fix diff → "Out of scope \(deferred\)", one line each — it never reopens the loop/.test(REV),
       ledgerKinds: ["Task 3: pre-existing (deferred): <one-liner>", "Task 3: parked (real) — ", "Task 3: parked (contested) — ", "Residues filed: residue-<feature> (3)"].every((l) => ledger.includes(l)) &&
@@ -2494,7 +2499,7 @@ exports.run = async ({
       // one predicate, the same words, in the three texts that ledger it (R2-PROMPTS-01 / -04: /spec-review branch keyed on two other
       // lines and labelled the same verified fact `pre-existing (deferred)`, which Closing files as `unverified`)
       onePredicate: [sec6, closing, REVIEW].every((t) => t.split(REAL).length === 2) &&
-        REVIEW.includes("and each one " + REAL + " (checked yourself: your answers to the first two questions) `Final review: refuted (NN, <why>, real at HEAD): …` — residues `/spec-finish` files (`subagent-execution.md` → Closing; any other refutation is none)") &&
+        REVIEW.includes("and each one " + REAL + " (checked yourself: your answers to the first two questions, and none of intended, disproved by a run, silenced on purpose, no rule says so, nitpick applies) `Final review: refuted (NN, <why>, real at HEAD): …` — residues `/spec-finish` files (`subagent-execution.md` → Closing; any other refutation is none)") &&
         !/Final review: pre-existing \(deferred\)/.test(REVIEW) && !/real at HEAD that the branch did not introduce/.test(REVIEW),
       // its two reasons are the verifier template's own words, and every OTHER reason of the template is named as no residue — in
       // §6 and in Closing (an intended / silenced / no-rule / nitpick refutation says "Exists at HEAD: yes" and is no defect)
@@ -2505,6 +2510,16 @@ exports.run = async ({
       // other sentence of §6 or Closing files a no-residue reason as a residue
       noContraryRule: excl6 !== "" && exclC !== "" && ["pre-existing", "not in the diff"].every((r) => !excl6.includes(r) && !exclC.includes(r)) &&
         contrary(sec6, excl6).length === 0 && contrary(closing, exclC).length === 0,
+      // 1.43 B3 (R3-PROMPTS-04): the same facts gave two labels — a pre-existing eval() with a reasoned ignore was "pre-existing"
+      // (a residue) or "silenced on purpose" (dropped) at the verifier's choice. The template ORDERS its reasons, the non-defect
+      // ones first, and names the first that applies; the two residue reasons come last, so the label is a function of the facts
+      reasonOrder: verdictReasons.slice(-2).join(" | ") === "pre-existing | not in the diff" && otherReasons.length >= 5 &&
+        otherReasons.every((r) => verdictReasons.indexOf(r) < verdictReasons.indexOf("pre-existing")) &&
+        ws(VERIFIER).includes("A refutation's reason is the FIRST of that list that applies: pre-existing / not in the diff only when none before them does."),
+      // the inline path (/spec-review branch, no subagent tool) names the reasons that win over the residue ones, in the template's
+      // order, read from the template — never typed here
+      inlineOrder: (() => { const m = REVIEW.match(/\(checked yourself: your answers to the first two questions, and none of (.*?) applies\)/);
+        return !!m && m[1] === otherReasons.join(", "); })(),
       name: /name: "residue-<feature>"/.test(closing) && /dev-spec backlog add residue-<feature> "residues: …"/.test(closing) && !/residue-<topic>/.test(SUB),
       ownWords: /<the defect, in your own words, never the reviewer's text>/.test(closing) && /<confidence NN \| ruling: why it shipped \| real at HEAD \| unverified>/.test(closing) &&
         /a pre-existing line or a class place never had a verify pass: `unverified`; a refutation real at HEAD: `real at HEAD` \(its confidence rated a fix round, not the defect\)/.test(closing),
@@ -2524,12 +2539,27 @@ exports.run = async ({
         !/any other uncommitted change|not lost and not committed/.test(closing + FIN),
       // R3-PROMPTS-05 (mutants R3-m1 / R3-m2): no sweeping add in either WHOLE text, with or without `--`, a trailing slash or a glob
       noSweepingAdd: !/git add (?:-A|--all|-u|\.(?=[\s`])|(?:-- )?\.specs\/?(?=[\s`*]))/.test(SUB + " " + FIN),
+      // 1.43 B7(a): the retro / catalog offers come BEFORE the commit, in BOTH closing texts (one order — 1.42 FX-PROMPTS' class):
+      // their files (retro.md in the feature's folder, SPECS.md among the generated roadmap files) are in its add list — offered
+      // after the merge, they were left untracked on the base; step 5 (after the merge) names neither
+      offersBeforeCommit: order(step4, ["files the residues after its last `Residues filed:` line", ...OFFERS, "then commit the spec state with the feature — "]) &&
+        step5 !== "" && !/metrics|catalog/.test(step5) &&
+        order(closing, ["**File the residues before the merge**", "**Then offer the retro and the catalog**", ...OFFERS, "**Then commit the spec state with the feature**"]) &&
+        /One order, `\/spec-finish`'s: the finish, the `execution` sign-off, the residues, the retro \/ catalog offers, the commit, then the merge\./.test(closing),
+      // 1.43 B7(b) — the closing commit's 4th refinement in four rounds, so a property (lesson 5): after the named add, what
+      // `git status --porcelain` still lists unstaged (a finish-time fix, an implementer's edit, a file the user wrote) goes to
+      // the user, keyed on the tree (an input), asked only when something remains — in both texts, before the commit and the merge
+      remainderBeforeCommit: [[step4, "`git switch <base>`"], [closing, "Then ask the human to choose"]].every(([t, merge]) =>
+        order(t, ["Then `git add` the feature's folder", "then `git status --porcelain`:", "—, then commit (", merge])),
+      // the user decides — never auto-added, and never fix round 1's loop ("until git status is empty": asked on every close)
+      remainderAsks: [step4, closing].every((t) => /then `git status --porcelain`: a line it still lists that is not staged \(` M`, `\?\?`\) stays out of the commit and out of the merge — [^;]*?show those files to the user, who decides \(add them, or leave them/.test(t)) &&
+        !/until[^.]{0,80}\bempty\b/.test(closing + " " + FIN),
       // R2-PROMPTS-05: no recovery verb that parks or drops a change, in EITHER WHOLE text (the old key read Closing + step 4)
       noRecoveryVerb: !/\bstash\b|switch -f|--force|add -f|checkout --|reset --hard/.test(closing + FIN),
       // residues and the commit before the merge, after the sign-off — the same order in both files
-      beforeMerge: (() => { const at = ["Ask the human to approve `execution`", "**File the residues before the merge**", "**Then commit the spec state with the feature**", "Then ask the human to choose: merge locally or keep the branch", "delete `.specs/<feature>/.execution/`"].map((s) => closing.indexOf(s));
+      beforeMerge: (() => { const at = ["Ask the human to approve `execution`", "**File the residues before the merge**", "**Then offer the retro and the catalog**", "**Then commit the spec state with the feature**", "Then ask the human to choose: merge locally or keep the branch", "delete `.specs/<feature>/.execution/`"].map((s) => closing.indexOf(s));
         return at.every((i, k) => i > 0 && (k === 0 || at[k - 1] < i)); })() &&
-        /One order, `\/spec-finish`'s: the finish, the `execution` sign-off, the residues, the commit, then the merge\./.test(closing),
+        /One order, `\/spec-finish`'s: the finish, the `execution` sign-off, the residues, the retro \/ catalog offers, the commit, then the merge\./.test(closing),
       finishOrder: (() => { const at = [FIN.indexOf("call `spec_approve {name, phase: \"execution\"}` only on their yes"), FIN.indexOf(" 4. Before either option"), FIN.indexOf("files the residues after its last `Residues filed:` line"), FIN.indexOf("then commit the spec state with the feature — "), FIN.indexOf("Offer exactly two options")];
         return at.every((i, k) => i > 0 && (k === 0 || at[k - 1] < i)); })() &&
         // the sign-off asked in ONE sentence of each text, whatever its spelling (R2-PROMPTS-05: a second ask spelled as a call
