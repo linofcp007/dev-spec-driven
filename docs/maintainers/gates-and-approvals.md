@@ -39,7 +39,11 @@ review findings — is in History at the end.
   | execution | spec_finish's blockers (`finishFeature(…, {gateOnly: true})`) |
 - **Doctor agrees with the gates.** An approval check is also a doctor check that fails on what the approval refuses —
   `clarifications` counts requirements.md, a bugfix's bug.md AND design.md's own markers (`doctor.clarificationsOpenDesign`;
-  the design gate refuses on them), but not while design.md is still a later phase's template (`c.laterFiles`).
+  the design gate refuses on them); while design.md is still a later phase's draft (`c.laterFiles` — it holds placeholders,
+  as a +tdd / +api import's half-imported design does) its questions WARN, named, and never fail the requirements phase (1.30's
+  rule; a fail stays a fail, its detail naming both). The status still depends on whether design.md holds other placeholders
+  — core fails, +tdd warns, in the same phase on the same question: moving core to warn would make the gate's report quieter,
+  moving +tdd to fail would undo the 1.30 ruling (1.43 B6).
 - **Approve gate.** `approvePhase()` refuses (`refused`, `failing`, `checks`) while a check fails; `force:true` (`--force`)
   records it `forced: true` + the failing ids (doctor's `approval-gates` and the roadmap flag it; a clean re-approval
   replaces it). The refusal (`gates.approveRefused`) names `/spec-doctor` and the CLI's doctor line, and force only under a
@@ -630,6 +634,14 @@ here. "r5 review" is 1.23's fifth review.
   unread for its wording, not for its code block), the first / before shape takes doctor directly followed by the word, the
   boundary shape needs run / use / call, the "then" shape also reads "then ask for approval", and review 2 found seven
   sentences, not eight — the eighth was the fixer's. The doc and the row's label say the shapes as the reader reads them.
+- **1.43 B4** — the MCP server's `initialize` instructions ("then per phase fill its artifact, spec_doctor, and spec_approve
+  on the user's explicit yes"), the most widely delivered doctor-before-approval sentence, lacked the clause: "spec_doctor
+  (fix what its next gate refuses)". A .js string the guard does not read — pinned by hand (02-mcp-server.js's UX-03 `loop`).
+- **1.43 B6** — doctor's `clarifications` said "pass — none open" for a +tdd / +api spec-kit import whose quickstart question
+  the design gate refused on: the 1.30 rule skipped design.md while it was "a later phase's template", and a design half
+  imported content and half a track's template is one. The 1.30 intent (review 8, its 06-gates `early` key) was only that
+  such a question must not FAIL the requirements-phase doctor: it WARNS now, named (`clarificationsOpenDesign`, no new
+  string) — louder, never quieter; `early` re-pinned pass → warn, `readyEarly` pins the requirements phase's fails unchanged.
 
 ### Approval fingerprints and pending gates
 - **1.12 / 1.13** — approvals before 1.13 have no `.history/` snapshot (the fingerprint alone decides); an upgraded 1.12
