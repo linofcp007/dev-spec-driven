@@ -18,7 +18,7 @@ MCP tool list +33 characters (44,839 of 45,000), SKILL.md unchanged in size (15,
   `_Code language:_` line, `spec_create` (a new feature of every kind — never a re-run that adds a track), `spec_import`
   and a `spec_init` that created steering return `codeLanguageNote`; the CLI prints it after the feature's own lines
   (`create`, `bugfix`, `spike`, `import` — a dry run too) or after the steering note (`init`). Nothing is refused and no
-  approved feature is flagged: tech.md has no front matter, so the approval fingerprints do not govern it. Record the line
+  approved feature is flagged: a tech.md without front matter is not governed by the approval fingerprints. Record the line
   once (`/spec-adopt code-language` asks and writes it) and the note stops; until then the implementer keeps the code's
   own language, else English.
 - **A fresh tech.md has 8 placeholders** (it had 7): the new `_Code language: [e.g. English]_` slot under Conventions,
@@ -120,7 +120,7 @@ MCP tool list +33 characters (44,839 of 45,000), SKILL.md unchanged in size (15,
   value is free text, quoted verbatim, never parsed (`English`, `comments Portuguese (pt-BR), identifiers English`). Which
   language: what you answer; else the convention the project already has (what its code, or a written rule such as
   CONTRIBUTING or AGENTS.md, uses); else English — whatever the spec's language, which never decides it (Portuguese specs
-  over English code keep English comments; a team whose code is Portuguese records Portuguese). Text users see that is
+  over English code: English is proposed; a team whose code is Portuguese records Portuguese). Text users see that is
   written in code follows the product's language (Changed, below).
   - **The ask:** `codeLanguageNote` (EN / PT / ES; pt-BR derived) tells the agent to ask you before filling anything, to
     propose what the code or a written rule already uses, else English, and to record your answer; on code already
