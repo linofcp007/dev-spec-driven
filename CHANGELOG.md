@@ -37,8 +37,11 @@ MCP tool list +33 characters (44,839 of 45,000), SKILL.md unchanged in size (15,
   plan change: `/spec <feature> tasks`), or record the run you made, with its own exit code" and names
   `evidence: {command, exitCode}` / `done <feature> <n> --cmd "<the command you ran>" --exit <its exit code>` — never a
   pre-filled `exitCode: 0` / `--exit 0` (as printed the line refuses: `--exit` must be an integer). And it names the
-  renumbering whenever the task's number is shared by another active task: it named `done <feature> <n> --run` when the
-  first copy had a failing run of its own, which reaches whichever copy is open, else the first.
+  renumbering whenever the task's number is shared by another task anywhere in `tasks.md` — a turned-off track's task
+  included, as `done` and doctor's `duplicate-tasks` read it: it named `done <feature> <n> --run` when the first copy had a
+  failing run of its own, which reaches whichever copy is open, else the first. Stated limits: +port's held anchor whose
+  number another task shares still gets `done <feature> <n> --run` from next_action (the garden names the renumbering),
+  and `done` itself still resolves a shared number to the first open copy, a turned-off track's included.
 - **doctor's `clarifications` check warns where it said "pass — none open".** A `[NEEDS CLARIFICATION]` in a design.md
   that is still a later phase's draft (it holds placeholders — e.g. a +tdd or +api spec-kit import, half imported content
   and half a track's template) is named as a warning now, while the design gate refuses on it as before. A requirements
@@ -77,12 +80,14 @@ MCP tool list +33 characters (44,839 of 45,000), SKILL.md unchanged in size (15,
     <phase>`; a refused gate → `/spec-doctor`; +port's held anchor with no runnable `_Verify:_` → `/spec <feature> tasks`
     (the plan change first); a spike → `/spec-spike`. A task with no runnable `_Verify:_` → `done <feature> <n> --cmd "<the
     command you ran>" --exit <its exit code>`, the line next_action prints, which refuses as printed — never a pre-filled
-    passing run; a task number two tasks share → the renumbering (`/spec <feature> tasks`), never `done <feature> <n>`; the
-    pruning item → one `/spec-review <feature> prune` line per feature it names (the pass runs on the ones you pick; a
-    finished feature is reopened by it); no code language recorded → `.specs/steering/tech.md` and `/spec-adopt
-    code-language`, which asks, records your answer and then offers to review the code already written (an archived-only
-    project gets no such item; a tech.md whose only template line left is that slot gives two items — the steering check
-    and this one — and `/spec-adopt code-language` clears both);
+    passing run; a task number two tasks share → the renumbering (`/spec <feature> tasks`), never `done <feature> <n>` for
+    that number — only that number: a tick without its run keeps every other task's reason and its `done <feature> <n>
+    --run` line beside it; the pruning item → one `/spec-review <feature> prune` line per feature it names (the pass runs
+    on the ones you pick; a finished feature is reopened by it), the CLI report printing the first five and naming the
+    rest, "N more: <features>"; no code language recorded → `.specs/steering/tech.md` and `/spec-adopt code-language`,
+    which asks, records your answer and then offers to review the code already written (an archived-only project gets no
+    such item; a tech.md whose only template line left is that slot gives two items — the steering check and this one —
+    and `/spec-adopt code-language` clears both);
   - `kinds`: each code's why, once, in the project's language; `doFirst`: the first five outside advice; `guardian`:
     whether dev-guardian is installed, its gate, and its runnable read-only `status --project .` and `dashboard --project .`
     lines;
@@ -94,27 +99,29 @@ MCP tool list +33 characters (44,839 of 45,000), SKILL.md unchanged in size (15,
     real specs (one walk of the test code shared by every feature's doctor, no traceability matrix).
 - **`/spec-garden [--quick]`:** the report, then you pick. With dev-guardian installed its checkup joins in, LOCAL by
   default on every path: `health_status` (its last scan, hooks, selftest warnings), its open findings read from its own
-  history (`guardian://findings/open`, with `--quick` too — the report names their source and their age, and says
-  "dev-guardian: no findings read — <why>" when the resource read another folder, or none while a scan exists here) and,
-  unless `--quick`, `scan_secrets` (never `verify_live`); without its MCP tools, the result's `guardian.status` line (its
-  CLI's read-only `status`). Two more items are OFFERED, each run only on your own yes, never a batch's:
+  history (`guardian://findings/open`, with `--quick` too — the report names their source, the scans the findings were
+  read from, and the age of dev-guardian's newest scan of any kind, and says "dev-guardian: no findings read — <why>" when
+  the resource read another folder, or none while a scan exists here) and, unless `--quick`, `scan_secrets` (never
+  `verify_live`); without its MCP tools, the result's `guardian.status` line (its CLI's read-only `status`). Two more
+  items are OFFERED, each run only on your own yes, never a batch's:
   - **a local SAST pass** (`scan_sast {local_only: true}`) — on a .NET solution / project file it restores and builds the
-    project (its MSBuild code, its NuGet feeds), on Go it loads the modules through `go list`; Semgrep needs project rules
-    or it is skipped; a missing Semgrep may pull a Docker image;
+    project (its MSBuild code, its NuGet feeds), on Go it loads the modules through `go list` (module downloads, a newer Go
+    toolchain the go.mod names, the C compiler over cgo files); Semgrep needs project rules or it is skipped; a missing
+    Semgrep may pull a Docker image;
   - **dev-guardian's full checkup** (`audit_executive` + `bug_hunt`) — the Semgrep registry, Trivy's database, the package
     registries, and the project's own code: pip-audit's virtualenv, a .NET restore / build, its ESLint.
 
   Semgrep skipped under `local_only` is a gap to report, never retried with the registry. Outside those two offers the
-  command names only dev-guardian's reads that make no request — every critical / high finding with its fingerprint
-  (`guardian://findings/by-severity/critical` / `…/high`, or the result's `guardian.dashboard` line) — and a finding's fix,
-  `/guardian-fix <fingerprint>`, on a yes (its `--verify` re-scan may reach the network and run the project's code — its
-  ESLint, a .NET build, pip-audit's virtualenv: said, its own yes). dev-guardian's findings join the tiers (critical / high
-  → trust, medium → hygiene, low / info → advice); a report that read none says so, never a clean line. Then you pick —
-  numbers, a tier, the do-first or a batch — and each fix goes through its own command and gate: a batch yes never covers
-  an approval, a removal, a pruning or a protected test's accept, and never starts dev-guardian's SAST pass or full
-  checkup, its gate (`init --guardian`), the pruning pass or `/spec-adopt code-language`'s review / rewrite of the code.
-  Pruning runs only on the features you pick (`/spec-review <feature> prune`); the report runs again at the end.
-  `references/workflows.md` → The garden.
+  command (and `references/workflows.md` → The garden, the protocol it points at) names only dev-guardian's reads that
+  make no request — every critical / high finding with its fingerprint (`guardian://findings/by-severity/critical` /
+  `…/high`, or the result's `guardian.dashboard` line) — and a finding's fix, `/guardian-fix <fingerprint>`, on a yes (its
+  `--verify` re-scan may reach the network and run the project's code — its ESLint, a .NET build, pip-audit's virtualenv:
+  said, its own yes). dev-guardian's findings join the tiers (critical / high → trust, medium → hygiene, low / info →
+  advice); a report that read none says so, never a clean line. Then you pick — numbers, a tier, the do-first or a batch —
+  and each fix goes through its own command and gate: a batch yes never covers an approval, a removal, a pruning or a
+  protected test's accept, and never starts dev-guardian's SAST pass or full checkup, its gate (`init --guardian`), the
+  pruning pass or `/spec-adopt code-language`'s review / rewrite of the code. Pruning runs only on the features you pick
+  (`/spec-review <feature> prune`); the report runs again at the end. `references/workflows.md` → The garden.
 - **The code's language, recorded once.** A new line under tech.md's Conventions, `- Code comments and identifiers (text
   users see follows the product's language): _Code language: <value>_` (the label is localized, the marker never). The
   value is free text, quoted verbatim, never parsed (`English`, `comments Portuguese (pt-BR), identifiers English`). Which
@@ -206,10 +213,14 @@ MCP tool list +33 characters (44,839 of 45,000), SKILL.md unchanged in size (15,
   `project` field held both ways over a throwing Proxy, and doctor, next_action and an approval's dry run unchanged with it
   deleted; every step code the engine assigns has its tier; the command differential plus the exact command line of each
   step shape; the printed record-a-run line run verbatim refuses and records nothing (the garden and next_action); a
-  repeated task number names the renumbering; the `code-language` item (none with no feature or archived ones only, the
-  stub's slot is no answer, none once recorded, never in `doFirst`). A contract row holds the dev-guardian names
-  `/spec-garden` calls, and a prose guard denies, by pattern, any other dev-guardian command, skill, CLI subcommand, tool,
-  `--pr` / `--apply` / `verify_live` or resource outside the two offered sentences.
+  repeated task number — anywhere in `tasks.md`, a turned-off track's task included — names the renumbering for that
+  number alone, every other task keeping its reason and its `done` line; the prune line's bound (five, then "N more" in
+  EN / PT / ES); the `code-language` item (none with no feature or archived ones only, the stub's slot is no answer, none
+  once recorded, never in `doFirst`). A contract row holds the dev-guardian names `/spec-garden` calls, and a prose guard
+  denies the spellings it lists of the other dev-guardian commands, skill names, CLI subcommands, tools, `--pr` /
+  `--apply` / `verify_live` and resources — in any case, hyphenated, a bare `guardian-<x>` skill name, a quoted
+  subcommand — outside the offered sentences, over the command AND `references/workflows.md` → The garden, and over the
+  `/spec-garden` rows of workflows.md and tooling-reference.md (a prose guard holds names, not meaning).
 - `mcp/tests/15-quality-code-language.js` (new, 12 rows — each fails on 1.42.0): the stub in four languages, the note's
   rules (init / create of every kind / import / re-runs), the reader's edges, the brief line in EN / PT / ES (a blank line
   after it) and under `manual` / `fileMatch`, the read gate, a differential against doctor's steering reading on the same
