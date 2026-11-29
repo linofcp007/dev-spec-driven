@@ -620,6 +620,21 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
       pruneEach: () => js((gFin.items.find((it) => it.code === "prune") || {}).commands) === js(["/spec-review cart prune", "/spec-review search prune"]) &&
         lFin.some((l) => l.endsWith(G().what.prune("cart, search") + " → /spec-review cart prune · /spec-review search prune")),
     });
+    // 1.43 fix 3 (R3-GARDEN-08): the CLI prints at most five of the prune item's runnable lines and names the rest ("N more: <features>"
+    // — the bound says what it hides); `commands` keeps every one. gFin's report with seven, then five, ready features in place of its two.
+    const pruneWith = (names, lang) => {
+      const g = JSON.parse(js(gFin)), pr = g.items.find((it) => it.code === "prune");
+      Object.assign(pr, { features: names, commands: names.map((f) => "/spec-review " + f + " prune") });
+      return S.gardenLines(g, lang).filter((l) => l.includes(G(lang).what.prune(names.join(", "))));
+    };
+    const seven = ["f1", "f2", "f3", "f4", "f5", "f6", "f7"], cmds = (list) => list.map((f) => "/spec-review " + f + " prune").join(" · ");
+    const l7 = pruneWith(seven), l5 = pruneWith(seven.slice(0, 5)), l7pt = pruneWith(seven, "pt");
+    all("1.43 fix 3 (R3-GARDEN-08): the prune line prints at most five runnable lines, then \"N more: <features>\" — the features each hidden line names; five print whole; the count's words in each language (got " + js([l7, l5]) + ")", {
+      bound: () => l7.length === 1 && l7[0].endsWith(G().what.prune(seven.join(", ")) + " → " + cmds(seven.slice(0, 5)) + " · " + G().what.pruneMore(2, "f6, f7")) &&
+        G().what.pruneMore(2, "f6, f7") === "2 more: f6, f7",
+      five: () => l5.length === 1 && l5[0].endsWith(G().what.prune(seven.slice(0, 5).join(", ")) + " → " + cmds(seven.slice(0, 5))) && !/ more: /.test(l5[0]),
+      langs: () => l7pt.length === 1 && l7pt[0].endsWith(" · mais 2: f6, f7") && G("pt-BR").what.pruneMore(2, "a") === "mais 2: a" && G("es").what.pruneMore(2, "a") === "2 más: a",
+    });
 
     // 1.43 fix 2 (R2-GARDEN-01, HIGH): no surface prints a pre-filled passing run. The manual task (its latest run FAILED, then a note
     // ticked it): the garden's item and next_action's recommendation name the SAME line (i18n.recordRunLine, one writer) — run exactly
@@ -680,6 +695,22 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     tickAll(pD, ship);
     S.completeTask(pD, ship, 2, { command: RUN, exitCode: 1, summary: "1 failing" }); // refused, recorded: the first copy's own failed run
     renumber(ship, "- [x] 3. [US1] step 3", "- [x] 2. [US1] step 3");
+    // 1.43 fix 3 (R3-GARDEN-01), mid-execution, the first "2." open and a second "2." ticked by hand in each: first — the reviewer's E6
+    // (task 1's re-run failed) and #4 ticked by hand; later — E5 (task 4's re-run failed: the unique task listed AFTER the shared one);
+    // copy — the first "2." verified, so only the shared number is unverified (its own reason, duplicate-number)
+    const first = dupOf("First");
+    tickAll(pD, first, 1);
+    S.completeTask(pD, first, 1, { command: RUN, exitCode: 1, summary: "1 failing" });
+    fs.writeFileSync(tf(first), rd(tf(first)).replace("- [ ] 4. [US1] step 4", "- [x] 4. [US1] step 4"));
+    renumber(first, "- [ ] 3. [US1] step 3", "- [x] 2. [US1] step 3");
+    const later = dupOf("Later");
+    tickAll(pD, later, 1);
+    S.completeTask(pD, later, 4, { command: RUN, exitCode: 0, summary: "ok" });
+    S.completeTask(pD, later, 4, { command: RUN, exitCode: 1, summary: "1 failing" });
+    renumber(later, "- [ ] 3. [US1] step 3", "- [x] 2. [US1] step 3");
+    const copyF = dupOf("Copy");
+    tickAll(pD, copyF, 2);
+    renumber(copyF, "- [ ] 3. [US1] step 3", "- [x] 2. [US1] step 3");
     const before = [orders, pay, ship].map((s) => rd(tf(s)) + rd(pD, ".specs", s, ".state.json")).join("\n");
     const gD = garden(pD), lD = S.gardenLines(gD);
     const of = (f, code) => gD.items.find((it) => it.feature === f && it.code === code) || {};
@@ -697,6 +728,47 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
       lines: () => lD.includes("  #" + (gD.items.indexOf(of(orders, "unverified")) + 1) + " orders — " + G().what.renumber("#2", "orders")) &&
         lD.includes("  #" + (gD.items.indexOf(of(pay, "next")) + 1) + " pay — " + G().what.renumber("#2", "pay")),
       readOnly: () => [orders, pay, ship].map((s) => rd(tf(s)) + rd(pD, ".specs", s, ".state.json")).join("\n") === before,
+    });
+    // 1.43 fix 3 (R3-GARDEN-01): only the SHARED number gets the renumbering — every other task keeps its reason and its `done` line
+    // (the item's command: the first unique number's; `/spec <f> tasks` only when every unverified number is shared)
+    const U = I.msg("en").upgrade.item;
+    const lineOf = (f) => "  #" + (gD.items.indexOf(of(f, "unverified")) + 1) + " " + f + " — ";
+    const hasLine = (f, rest) => lD.includes(lineOf(f) + rest);
+    all("1.43 fix 3 (R3-GARDEN-01): a shared number renumbers only itself — the unverified item keeps every other task's reason and its `done` line (E6: \"#1 (latest run failed)\" and `done first 1 --run`, #4 too; E5: the failing #4 after the shared #2 → `done later 4 --run`); a shared number alone: its own reason, the renumbering (got " +
+      js({ first: of(first, "unverified"), later: of(later, "unverified").command, copy: of(copyF, "unverified"), lines: lD.filter((l) => / (?:first|later|copy) — /.test(l)).slice(0, 3) }) + ")", {
+      e6: () => js(of(first, "unverified")) === js({ tier: "trust", code: "unverified", feature: first,
+        tasks: [{ number: 1, reason: "failed-run" }, { number: 2, reason: "no-evidence" }, { number: 4, reason: "no-evidence" }], renumber: [2], command: DS + " done first 1 --run" }),
+      e6Line: () => hasLine(first, U.verify("#1 (latest run failed), #4", first) + " — " + G().what.renumber("#2", first) + " → " + DS + " done first 1 --run"),
+      e5: () => js(of(later, "unverified").renumber) === js([2]) && of(later, "unverified").command === DS + " done later 4 --run" &&
+        hasLine(later, U.verify("#4 (latest run failed)", later) + " — " + G().what.renumber("#2", later) + " → " + DS + " done later 4 --run"),
+      sharedOnly: () => js(of(copyF, "unverified")) === js({ tier: "trust", code: "unverified", feature: copyF, tasks: [{ number: 2, reason: "duplicate-number" }], renumber: [2], command: "/spec copy tasks" }) &&
+        hasLine(copyF, G().what.renumber("#2 (" + I.msg("en").evidenceGate.reason["duplicate-number"] + ")", copyF)),
+      noDoneShared: () => [first, later, copyF].every((f) => !doneLine(f).length),
+    });
+
+    // 1.43 fix 3 (R3-GARDEN-05): the shared numbers read the WHOLE tasks.md, as `done` (resolveTask) and doctor's duplicate-tasks do.
+    // off: core + ui, the ui track removed (its tasks 2 and 3 stay on disk, inactive), a core "2." written by hand after them; task 1
+    // run, the core "2." ticked by hand — the active view repeats no number, yet `done off 2` resolves to the ui "2." (the first open)
+    const pOff = path.join(tmp, "proj-garden-dup-off");
+    fs.mkdirSync(pOff);
+    S.initProject(pOff, ["core"], "en", { checks: { test: RUN } });
+    const offF = S.createFeature(pOff, { name: "Off", tracks: ["core", "ui"], summary: "off", size: "s" });
+    const off = offF.slug, oF = path.join(offF.dir, "tasks.md");
+    fill(pOff, off, PLAN, ["src/off/a.js"]); writeCode(pOff, off, ["src/off/a.js"]);
+    S.removeTrack(pOff, off, "ui");
+    fs.writeFileSync(oF, rd(oF).replace(/\s*$/, "") + "\n\n## Story US-1 (P1 — MVP, part 2)\n- [ ] 2. [US1] Core step two, written by hand after the ui track was removed\n" +
+      "  - _Requirements: US-1.AC-1_\n  - _Implements: src/off/a.js_\n  - _Verify: " + RUN + "_\n");
+    approveAll(pOff, off);
+    tickAll(pOff, off, 1);
+    fs.writeFileSync(oF, rd(oF).replace("- [ ] 2. [US1] Core step two", "- [x] 2. [US1] Core step two"));
+    const gOff = garden(pOff), naOff = S.nextAction(pOff, off), docOff = S.specDoctor(pOff, off);
+    const offNext = gOff.items.find((it) => it.feature === off && it.code === "next") || {};
+    all("1.43 fix 3 (R3-GARDEN-05): a number a turned-off track's task shares — the whole tasks.md repeats it, the active view does not — next_action's verify step and the garden name the renumbering, as doctor's duplicate-tasks warns (got " +
+      js({ step: naOff.step, task: naOff.task, rec: String(naOff.recommendation).slice(0, 140), item: offNext }) + ")", {
+      shape: () => js(E.duplicateTaskNumbers(E.taskBlocks(rd(oF)))) === js([2]) && js(E.duplicateTaskNumbers(E.taskBlocks(E.activeTasks(rd(oF), E.detectTracks(offF.dir)) || ""))) === js([]),
+      doctor: () => ((docOff.checks || []).find((c) => c.id === "duplicate-tasks") || {}).status === "warn",
+      nextAction: () => naOff.step === "verify" && naOff.task === 2 && /two tasks are numbered 2/.test(naOff.recommendation) && !/done off 2 --run/.test(naOff.recommendation),
+      garden: () => js(offNext) === js({ tier: "trust", code: "next", feature: off, step: "verify", task: 2, renumber: [2], command: "/spec off tasks" }),
     });
   }
 
