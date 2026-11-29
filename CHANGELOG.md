@@ -234,7 +234,7 @@ MCP tool list +33 characters (44,839 of 45,000), SKILL.md unchanged in size (15,
   the Linux containers).
 - The "read gate cost (counts)" row no longer flakes under load: the cross-feature criteria cache's racy window is a knob
   the row keeps cold (`XAC_OPTS.racyMs`), with an aged twin that fails without it on every run.
-- `node mcp/test.js` 3392 assertions (was 3339), `node cli/test-cli.js` 742 (was 737).
+- `node mcp/test.js` 3396 assertions (was 3339), `node cli/test-cli.js` 742 (was 737).
 
 ## [1.42.0] — 2026-11-27
 
