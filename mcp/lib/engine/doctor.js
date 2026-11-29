@@ -434,6 +434,9 @@ function nextAction(projectDir, name, opts = {}) {
     friction: null, // 1.41 {over: [{check, medianMs, budgetMs, runs}]} — the finish step's friction-budget hint (friction.js frictionHint)
     task: null, // 1.43 the task number an implement / verify step names (the garden's label and command — the status line's `task`)
     signOff: null, // 1.43 the finished step's sign-off still due — "missing" (no execution approval yet) | "stale" (one older than a change); null: none
+    role: null, // 1.43 fix 1: the role the recommendation's /approve names (approve: the first missing / the one that re-signs; finished: the sign-off's)
+    runnable: true, // 1.43 fix 1: false — the verify step's task has no runnable _Verify:_ (what `done --run` would run)
+    held: false, // 1.43 fix 1: the verify step is +port's held anchor (nothing else can start until its run passes)
   };
   NEXT_STEPS.find((s) => s.when(x)).run(x);
 
@@ -452,6 +455,9 @@ function nextAction(projectDir, name, opts = {}) {
   if (x.friction) res.friction = x.friction; // 1.41 (stable keys): {over: [{check, medianMs, budgetMs, runs}]} — the finish step's platform item
   if (x.task != null) res.task = x.task; // 1.43 (stable): the task an implement / verify step names
   if (x.signOff) res.signOff = x.signOff; // 1.43 (stable): the finished step's sign-off still due — "missing" | "stale"
+  if (x.role) res.role = x.role; // 1.43 (stable): the role the recommendation's /approve names (a phase signed off per role)
+  if (!x.runnable) res.runnable = false; // 1.43 (stable): the verify step's task has no runnable _Verify:_ — `done --run` runs nothing
+  if (x.held) res.held = true; // 1.43 (stable): the verify step is +port's held anchor (its plan change first when not runnable)
   if (doc.reviewPanel) res.reviewPanel = doc.reviewPanel; // 1.36 (stable): the lean doctor's, never computed again
   const extras = x.approveExtras;
   if (extras && extras.missingRoles) res.missingRoles = extras.missingRoles; // stable — the roles to sign
@@ -567,6 +573,7 @@ function approveStep(x) {
   if (x.testsStale) x.recommendation = x.testsStale + " " + x.recommendation;
   // the roles still to sign off this phase (the role to sign as), and the fast-forward when every gate through tasks passes.
   const extras = x.approveExtras = approveStepExtras(x.projectDir, slug, x.dir, x.st, x.tracks, x.kind, pending, x.doc, x.lng);
+  if (extras.role) x.role = extras.role;
   // Phase 4's own wording says what the phase asks for (the tests / eval harness) — the role step is added to it there.
   if (extras.text) x.recommendation = pending === "tests" ? x.recommendation + " " + extras.text : extras.text;
   if (extras.hint) x.recommendation += " " + extras.hint;
@@ -586,6 +593,8 @@ function tasksStep(x) {
   if (!next && held && held.ticked) {
     x.step = "verify";
     x.task = held.anchor;
+    x.held = true;
+    x.runnable = held.runnable;
     x.recommendation = i18n.msg(lng).port.naHeld(held.number, held.anchor, slug, held.runnable);
     return;
   }
@@ -654,6 +663,7 @@ function verifyStep(x, f) {
   // A number two tasks share: `done N` resolves to the first open "N." (or answers alreadyDone), so no re-run can
   // ever verify the other one — it looped "re-run task N" forever. The way out is renumbering (doctor: duplicate-tasks).
   if (detail && detail.reason === "duplicate-number") { x.recommendation = nx.verifyDuplicate(slug, unverifiedLabel(vs, lng), n); return; }
+  x.runnable = runnable;
   x.recommendation = nx.verify(slug, unverifiedLabel(vs, lng), n, runnable);
   if (detail && detail.reason === "unobserved") x.recommendation += " " + i18n.msg(lng).observed.naHint; // 1.14 F1 (meta.evidence "observed")
   // A red-phase task can't pass its own must-pass _Verify:_: re-running it is no way out — say how to fix the task.
@@ -707,6 +717,7 @@ function finishedStep(x, f) {
       Object.assign(signOff, { role: v.missing[0] || v.signed[0] || exRoles[0], missing: all ? fm.governance.signedAll(v.signed.join(", ")) : v.missing.length ? fm.governance.missing(v.missing) : null,
         signed: all ? "" : v.signed.join(", ") });
     } else signOff.role = roleSignOffs(st, "execution", exRoles, phaseContent(dir, "execution", kind)).missing[0] || exRoles[0];
+    x.role = signOff.role;
   }
   x.recommendation = nx.finished(slug, f.day, x.finishedDrift.files, signOff);
 }

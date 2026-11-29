@@ -887,17 +887,20 @@ function planFastForwardEnd(dir, tracks, kind, pending) {
   return t > 0 && at >= 0 && at < t ? walk[t - 1] : "tasks";
 }
 // next_action's "approve" step: the roles still missing for the pending phase (the recommendation names the role to
-// sign as) and the fast-forward, when it applies. → { text, missingRoles?, fastForward? } (text null = keep the default).
+// sign as) and the fast-forward, when it applies. → { text, missingRoles?, role?, signoffsComplete?, fastForward? } (text null =
+// keep the default; role: the one the text's /approve names — next_action's `role`).
 function approveStepExtras(projectDir, slug, dir, st, tracks, kind, pending, doc, lng) {
   const E = i18n.msg(lng).governance;
   const out = { text: null };
   const pr = doc.pendingRoles && own(doc.pendingRoles, pending) ? doc.pendingRoles[pending] : null;
   if (pr && pr.signoffsComplete) { // every role signed, no approval — one of them signs again (no missing roles)
     out.signoffsComplete = true;
-    out.text = E.completeSignoffs(pending, slug, pr.signed.join(", "), pr.signed[0]);
+    out.role = pr.signed[0];
+    out.text = E.completeSignoffs(pending, slug, pr.signed.join(", "), out.role);
   } else if (pr && pr.missing.length) {
     out.missingRoles = pr.missing;
-    out.text = E.approveRoles(pending, slug, E.missing(pr.missing), pr.signed.join(", "), pr.missing[0]);
+    out.role = pr.missing[0];
+    out.text = E.approveRoles(pending, slug, E.missing(pr.missing), pr.signed.join(", "), out.role);
   }
   let ff = fastForwardPlan(projectDir, slug, dir, st, tracks, kind, pending, doc, lng);
   // a size xs / s plan whose tests gate is still ahead — the one call through the planning phases before it

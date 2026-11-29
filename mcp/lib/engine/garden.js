@@ -15,10 +15,10 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
-  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf;
+  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf, isDirSafe;
 function __link(E) { ({ withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
-  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf } = E); }
+  projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf, isDirSafe } = E); }
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // The tiers, in order: what makes every later answer untrustworthy, what stops the flow, the ordinary next work, hygiene, advice.
@@ -52,28 +52,33 @@ const gardenStepTier = (step, next, audit) => (hasOwn(GARDEN_STEP_TIER, step) ? 
 const SPEC_PHASES = new Set(["requirements", "design", "test-plan", "eval-plan", "tasks"]);
 const phaseOfFile = (file, kind) => Object.keys(PHASE_FILE).find((ph) => phaseFile(ph, kind) === file) || null;
 // A next item's command — the one next_action's recommendation names for its step (mcp/tests/12-lifecycle-garden.js holds every
-// step the fixtures reach to it), with two on purpose: fill → the command that writes the artifact (the recommendation names what to
-// run after it), fix → /spec-doctor (it names each failing check with its fix — never an approval for a blocked item). A spike: its
-// own command for every step.
+// step the fixtures reach to it), with three on purpose: fill → the command that writes the artifact (the recommendation names what
+// to run after it), fix → /spec-doctor (it names each failing check with its fix — never an approval for a blocked item), +port's held
+// anchor without a runnable _Verify:_ → /spec <f> tasks (the plan change the recommendation names first). A spike: its own command
+// for every step. A governed phase: the role next_action's `role` names (the first missing, or the one that re-signs).
 function stepCommand(f, kind, n) {
   const D = i18n.DEV_SPEC;
   if (kind === "spike") return `/spec-spike ${f}`;
+  const role = n.role ? " --role " + n.role : "";
   switch (n.step) {
     case "re-review": return n.impact && n.impact.phases.length ? `${D} impact ${f} --phase ${n.impact.phases[0]}` : `/spec-doctor ${f}`;
     case "drift": return `/spec-review ${f} converge`;
-    case "verify": return n.suite ? `${D} finish ${f} --run` : `${D} done ${f} ${n.task} --run`;
+    case "verify":
+      if (n.suite) return `${D} finish ${f} --run`;
+      if (n.runnable === false) return n.held ? `/spec ${f} tasks` : `${D} done ${f} ${n.task} --cmd "<command>" --exit 0`;
+      return `${D} done ${f} ${n.task} --run`;
     case "finish": return `/spec-finish ${f}`;
     case "blocked": return `${D} next ${f} --waves`;
     case "fill": { const ph = phaseOfFile(n.file, kind); return `/spec ${f}` + (ph && SPEC_PHASES.has(ph) ? " " + ph : ""); }
     case "approve": {
       const ff = n.fastForward;
       if (ff) return `/approve ${f} --through ${ff.through}` + (ff.role ? " --role " + ff.role : "");
-      return `/approve ${f} ${n.pendingGates[0]}` + (n.missingRoles && n.missingRoles.length ? " --role " + n.missingRoles[0] : "");
+      return `/approve ${f} ${n.pendingGates[0]}` + role;
     }
     case "tests": return `/spec ${f} tests`;
     case "tasks": return `/spec ${f} tasks`;
     case "implement": return `/executeTask ${f}`;
-    case "sign-off": case "finished": return `/approve ${f} execution`;
+    case "sign-off": case "finished": return `/approve ${f} execution` + role;
     default: return `/spec-doctor ${f}`; // fix, and a step this table doesn't know
   }
 }
@@ -99,6 +104,12 @@ function nextItem(f, audit, n) {
   it.command = stepCommand(f, audit.kind, n);
   return it;
 }
+// dev-guardian's read-only status screen — its CLI's `status --project .` (open findings by severity, both deltas; no network) — as a
+// runnable line, quoted like every DEV_SPEC line (i18n cliQuote; a path no quoting survives in both shells gets a placeholder).
+function guardianStatusLine(cli) {
+  const q = i18n.cliPrefix(cli);
+  return (q.includes(String(cli).replace(/\\/g, "/")) ? q : 'node "<dev-guardian>/cli/dev-guardian.mjs"') + " status --project .";
+}
 // A project check's fix where its own detail names none.
 const PROJECT_CHECK_FIX = { steering: { command: "/spec-setup" }, "reference-examples": { file: ".specs/steering/structure.md" } };
 const TESTING_STANDARDS = "testing-standards.md";
@@ -111,7 +122,7 @@ function garden(projectDir, opts = {}) {
 }
 function gardenRun(projectDir, opts) {
   const root = specsRoot(projectDir);
-  if (!fs.existsSync(root)) return { ok: false, error: errs(projectDir).noSpecs(root) };
+  if (!isDirSafe(root)) return { ok: false, error: errs(projectDir).noSpecs(root) }; // a `.specs` FILE is no .specs/ either
   const lang = projectLang(projectDir);
   const G = i18n.msg(lang).garden;
   const dirs = featureDirs(projectDir);
@@ -180,7 +191,8 @@ function gardenRun(projectDir, opts) {
   // pass's answer, on the features the user picks — its probes run tests on broken code).
   const ready = audits.filter(({ audit: a, tracks }) => !a.error && tracks.includes("tdd") && ((a.tasks.total > 0 && a.tasks.done === a.tasks.total) || a.status === "finished"))
     .map(({ s }) => s.slug);
-  if (ready.length) add({ tier: "advice", code: "prune", features: ready, command: "/spec-review <feature> prune" });
+  // (the pass runs per feature: the command is the first one's, the text says so)
+  if (ready.length) add({ tier: "advice", code: "prune", features: ready, command: `/spec-review ${ready[0]} prune` });
   // A track's steering file missing (its accessor: a track pack's too) — one item per track and file, the features named. Present means
   // present AND readable: a folder of that name, a link (the read gate) or a file that can't be read is no steering file.
   const steeringDir = path.join(root, "steering");
@@ -200,7 +212,7 @@ function gardenRun(projectDir, opts) {
   const tdd = audits.filter(({ tracks }) => tracks.includes("tdd")).map(({ s }) => s.slug);
   const text = tdd.length ? readIfExists(path.join(steeringDir, TESTING_STANDARDS)) : null;
   if (text != null && !text.split(/\r?\n/).some((l) => l.includes("/spec-review") && /\bprune\b/.test(l))) {
-    add({ tier: "advice", code: "test-value", features: tdd, file: ".specs/steering/" + TESTING_STANDARDS });
+    add({ tier: "advice", code: "test-value", features: tdd, file: ".specs/steering/" + TESTING_STANDARDS, command: PROJECT_CHECK_FIX.steering.command }); // the steering check's
   }
   // No code language recorded (tech.md's `_Code language:_` — scaffold.js codeLanguageOf, "not recorded" as doctor reads the line: the
   // stub's slot is no answer) while an active feature exists: ONE project item; /spec-adopt code-language asks, records it, then offers
@@ -243,7 +255,9 @@ function gardenRun(projectDir, opts) {
   const doFirst = shown.map((it, i) => [it, i]).filter(([it]) => it.tier !== "advice").slice(0, DO_FIRST).map(([, i]) => i);
   const kinds = {};
   for (const it of shown) if (!hasOwn(kinds, it.code)) kinds[it.code] = { why: G.why[it.code] };
-  const guardian = { installed: !!guardianCli(null, path.resolve(projectDir)), gate: projectChecks(projectDir).checks.some((c) => isGuardianCheck(c.name, c.command)) };
+  const dg = guardianCli(null, path.resolve(projectDir));
+  const guardian = { installed: !!dg, gate: projectChecks(projectDir).checks.some((c) => isGuardianCheck(c.name, c.command)) };
+  if (dg) guardian.status = guardianStatusLine(dg);
   return { ok: true, lang, features: active.length, archived: dirs.length - active.length, tiers, doFirst, items: shown, kinds, guardian, more };
 }
 
@@ -294,8 +308,10 @@ function gardenLines(r, lang = r.lang) {
   if (!r.features) out.push(G.noFeatures);
   const line = (it, i) => {
     const what = gardenWhat(it, lang);
+    const head = `#${i + 1} ` + (it.feature ? it.feature + " — " : "");
+    if (it.command && what === it.command.split(" ")[0]) return head + it.command; // a label that is the command's head (/spec-finish)
     const act = it.command && !what.includes(it.command) ? " → " + it.command : !it.command && it.file && !what.includes(it.file) ? " → " + it.file : "";
-    return `#${i + 1} ` + (it.feature ? it.feature + " — " : "") + what + act;
+    return head + what + act;
   };
   if (!r.items.length) out.push(G.nothing);
   if (r.doFirst.length) { out.push("", G.doFirst); for (const i of r.doFirst) out.push("  " + line(r.items[i], i)); }
