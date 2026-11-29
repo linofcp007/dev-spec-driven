@@ -2626,6 +2626,49 @@ exports.run = async ({
     });
   }
 
+  { // 1.43 the code's language (chain LANG): the rule in the prose every surface reads — the owner's ruling (text users see that is
+    // written in code is product content: it follows the product's language, never the code convention) stated with it
+    const raw = (...p) => fs.readFileSync(path.join(root, ...p), "utf8").replace(/\r\n/g, "\n");
+    const ws = (t) => t.replace(/\s+/g, " ");
+    const lang = ws((raw("skills", "dev-spec-driven", "SKILL.md").split("\n## Language\n")[1] || "").split("\n## ")[0]);
+    all("1.43 code language P1: SKILL.md § Language — code comments and names follow tech.md's `_Code language:_`, else the code's own, else English, never the spec's; text users see follows the product; no \"everywhere\" (it read as code comments too) (got " + JSON.stringify(lang.slice(-260)) + ")", {
+      rule: lang.includes("Code comments and names follow `tech.md`'s `_Code language:_`, else the code's own, else English — never the spec's; text users see follows the product."),
+      noEverywhere: !/everywhere/i.test(lang),
+    });
+    const impl = ws(raw("agents", "spec-implementer.md")), simp = ws(raw("agents", "spec-simplifier.md")), rev = ws(raw("agents", "spec-reviewer.md"));
+    const hard = (impl.split("## Hard rules")[1] || "").split("## When you're in over your head")[0];
+    const what = (simp.split("## What to simplify")[1] || "").split("## The loop")[0];
+    const quality = (rev.split("### 4. Code quality")[1] || "").split("### 5.")[0];
+    all("1.43 code language P2: spec-implementer's Hard rules (comments and new names follow tech.md's marker, none: the code around them, else English; never the brief's or the spec's language; text users see follows the product's; an existing name stays), spec-simplifier (a comment off it translated, a name never), spec-reviewer (a comment or new name off it: a Minor smell)", {
+      implementer: hard.includes("- **Code language:** comments and new names follow `tech.md`'s `_Code language:_` (none: the code around them, else English), never the brief's or the spec's language; text users see follows the product's; an existing name stays."),
+      simplifier: what.includes("- a comment off `tech.md`'s `_Code language:_` (none: the code around it, else English) → translated; a name, never;"),
+      reviewer: quality.includes("comments that say *what* instead of *why*, a comment or new name off `tech.md`'s `_Code language:_` — **Minor** unless they hide a defect."),
+    });
+    // a property over the shipped list (cli/commands.js RULE_FILES — what `dev-spec rules <tool>` prints), never a hand list
+    const { RULE_FILES } = require(path.join(root, "cli", "commands.js"));
+    const CLAUSE = "Code comments and names follow `.specs/steering/tech.md`'s `_Code language:_`, else English — never the spec's language.";
+    const missing = Object.values(RULE_FILES).filter((f) => !ws(raw(f).replace(/^> ?/gm, "")).includes(CLAUSE)); // (AGENTS.md: a blockquote)
+    ok(Object.keys(RULE_FILES).length >= 5 && !missing.length,
+      "1.43 code language P3: every rule file the plugin ships (cli/commands.js RULE_FILES, AGENTS.md included) says code comments and names follow tech.md's `_Code language:_`, else English — never the spec's language (missing: " + JSON.stringify(missing) + ")");
+    const stRaw = raw("skills", "dev-spec-driven", "references", "steering-templates.md");
+    const sec = ws((stRaw.split("\n### Code language\n")[1] || "").split("\n---")[0]).trim();
+    const block = (stRaw.split("## `tech.md` (core)")[1] || "").split("```\n")[0];
+    all("1.43 code language P4: steering-templates.md — the tech.md block's **Programming language:** and `_Code language:_` lines; a Code language section opening with the owner's ruling, the precedence (never the spec's), the ask, identifiers only on the user's explicit yes, a property for the comments a tool reads — never the steering-changed claim (tech.md is not governed) (got " + JSON.stringify(sec.slice(0, 200)) + ")", {
+      block: /\n- \*\*Programming language:\*\* \[/.test(block) && /\n- Code comments and identifiers \(text users see follows the product's language\): _Code language: \[e\.g\., English — or comments Portuguese, identifiers English\]_\n/.test(block),
+      ruling: sec.startsWith("Text users see that is written in code (UI labels, messages, notifications, i18n strings) is product content: it follows the product's language, never this convention."),
+      precedence: sec.includes("**Precedence.** The user's answer → the project's own convention") && sec.includes("→ English — never the spec's language"),
+      ask: /\*\*The ask\.\*\* While none is recorded, `spec_init` \(when it creates steering\), `spec_create` \(a new feature, every kind\) and `spec_import` return `codeLanguageNote`/.test(sec),
+      explicitYes: sec.includes("*Identifiers, only on the user's explicit yes per group*") && sec.includes("nothing changes without the user's yes"),
+      toolRead: sec.includes("a comment a tool or a test reads (e.g. a lint or type directive, a pragma, a build tag, a doc-test)") && !/eslint-disable|# noqa|@ts-expect-error/.test(sec),
+      noSteeringChanged: !/steering-changed/.test(sec),
+    });
+    const adopt = raw("commands", "spec-adopt.md");
+    const hintA = (adopt.match(/^argument-hint: "(.*)"$/m) || [])[1] || "";
+    ok(/\| code-language\]$/.test(hintA) && hintA.length <= 130 && ws(adopt).includes("- **code-language** — the existing code against `tech.md`'s `_Code language:_`") &&
+      ws(adopt).includes("`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/steering-templates.md` → Code language. A report first; nothing changes without the user's yes"),
+      "1.43 code language P6: /spec-adopt's argument-hint offers `code-language` (≤ 130 characters — got " + hintA.length + ") and its mode points at steering-templates.md → Code language, a report first, nothing changed without the user's yes");
+  }
+
   // Release hygiene: the three version fields agree.
   const vRoot = path.join(__dirname, "..");
   const vPkg = require(path.join(vRoot, "package.json")).version;
