@@ -37,7 +37,8 @@ how they came to be — the releases and review findings — is in History at th
   and a pack's own, `[US1]`/`[US2]`/`[shared]`/`[P]`, `> **TODO**`, `[NEEDS CLARIFICATION]`, every `_Marker:_`
   (`_Requirements:_` … `_Supersedes:_`, the decision log's `_Kind:_` / `_Date:_` / `_Affects:_` and — 1.41, a lesson's — `_Cause:_`
   / `_Target:_` with the five cause codes `guidance-missing` … `model-error`, `_Outcome:_` with `go` /
-  `no-go` / `pivot`), `**Checkpoint:**`, the Kind values `example` / `property`, the steering front matter
+  `no-go` / `pivot`, tech.md's `_Budget:_` and — 1.43 — `_Code language:_`: its stub line's label is translated, the marker
+  never; the brief's `**Code language:**` line keeps its label too), `**Checkpoint:**`, the Kind values `example` / `property`, the steering front matter
   (`inclusion: always|fileMatch|manual`, `fileMatchPattern`), `{{name}}`…`{{date}}`, every stable code (check ids, `step`,
   reasons, statuses), the ` ```mermaid ` / ` ```typescript ` fences and the eval harness's `## System` / `## User Template`.
   The +ui state matrix's state ids (1.38: `UI_STATES.labels`' keys, `loading` … `worst-case`, the same in every language file)

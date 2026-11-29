@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const MSG = require(path.join(__dirname, "..", "..", "mcp", "lib", "i18n.js")).msg; // a message checked against its i18n entry, not a pinned sentence (1.30)
 
-exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
+exports.run = ({ ok, all: allOf, run, runIn, tmp, CLI, require, __dirname }) => {
   const SQ = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const js = (v) => JSON.stringify(v);
   const q = path.join(tmp, "p16q-proj");
@@ -80,4 +80,30 @@ exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
   ok(/\n {2}⚠ glossary\.md holds 305 entries — only the first 300 are read/.test(clBig.out) && /'client' — the glossary says Customer/.test(clBig.out) &&
     clBigJ && js(clBigJ.glossaryTruncated) === js({ read: 300, total: 305 }),
     "1.16 Q review 6 CLI: clarify prints the glossary-truncated note (the first 300 of 305 entries read) and --json carries glossaryTruncated (got " + js(clBig.out.slice(-240)) + ")");
+
+  // 1.43 the code's language: init (when it creates steering) and create print codeLanguageNote while tech.md records no
+  // `_Code language:_` — after the note, in the project's / feature's language; once recorded, neither does, and the brief's human
+  // output opens its Global constraints with the Code language line. --json = the engine's result.
+  {
+    const cp = path.join(tmp, "p143-code-lang");
+    const rc = (args) => runIn([...args, "--project", cp]);
+    const init = rc(["init", "--lang", "pt"]);
+    const cr = rc(["create", "Faturas", "--summary", "x"]);
+    const crJ = (() => { try { return JSON.parse(rc(["create", "Recibos", "--summary", "x", "--json"]).out); } catch { return null; } })();
+    const tech = path.join(cp, ".specs", "steering", "tech.md");
+    fs.writeFileSync(tech, fs.readFileSync(tech, "utf8").replace(/_Code language: \[[^\]]*\]_/, "_Code language: inglês_"));
+    const line = fs.readFileSync(tech, "utf8").split("\n").findIndex((l) => l.includes("_Code language: inglês_")) + 1;
+    const cr2 = rc(["create", "Notas", "--summary", "x"]);
+    fs.writeFileSync(path.join(cp, ".specs", "notas", "tasks.md"), "# Tarefas\n\n- [ ] 1. Fazer\n  - _Implements: src/a.js_\n");
+    const br = rc(["brief", "notas", "1"]);
+    const NOTE = String(MSG("pt").codeLanguageNote || "(none before 1.43)"); // (a sentinel before 1.43: the row fails, never throws)
+    allOf("1.43 code language CLI: init (creating steering) and create print codeLanguageNote (PT) while tech.md records none, create --json carries it; recorded → create prints none and the brief opens its Global constraints with `**Code language:** inglês (…tech.md L<n>)` (got " +
+      js({ init: init.out.slice(-200), cr: cr.out.slice(-160), cr2: cr2.out, line: (br.out.match(/\*\*Code language:\*\*[^\n]*/) || [])[0] }) + ")", {
+      init: init.code === 0 && init.out.includes("\n  " + NOTE + "\n") && init.out.indexOf(MSG("pt").initNote) < init.out.indexOf(NOTE),
+      create: cr.code === 0 && cr.out.includes("\n  " + NOTE),
+      json: !!crJ && crJ.codeLanguageNote === NOTE,
+      recorded: cr2.code === 0 && !cr2.out.includes("Code language") && !cr2.out.includes(NOTE.slice(0, 30)),
+      brief: br.code === 0 && line > 0 && br.out.includes("## Restrições globais\n**Code language:** inglês (`.specs/steering/tech.md` L" + line + ") — "),
+    });
+  }
 };

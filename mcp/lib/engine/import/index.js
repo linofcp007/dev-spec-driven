@@ -679,6 +679,7 @@ function importRun(projectDir, tool, source, opts) {
     source: srcRel, // the file, for a single-document source (a plan, an ExecPlan, one BMAD story); else the folder
     ...(inline ? { inline: true } : {}), // imported from text (spec_import {text}) — source is null
     ...(cr.userDefaults ? { userDefaults: cr.userDefaults } : {}), // the language a new project took from DEV_SPEC_DEFAULT_LANG
+    ...(cr.codeLanguageNote ? { codeLanguageNote: cr.codeLanguageNote } : {}), // 1.43: tech.md records no code language (createFeature's)
     tracks: cr.tracks,
     label: cr.label,
     lang: lng,

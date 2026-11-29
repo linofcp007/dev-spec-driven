@@ -181,11 +181,12 @@ recurring enterprise plan for venues (€49/mo).
 - **DNS + CDN:** [provider]
 
 ## Conventions
-- **Language:** [e.g., TypeScript strict, no `any` without justification]
+- **Programming language:** [e.g., TypeScript strict, no `any` without justification]
 - **Formatting:** [Prettier / ESLint / Biome]
 - **Test runner:** [Vitest unit/integration, Playwright E2E, k6 load]
 - **Migrations:** [tool, naming, reversibility policy]
 - **Commit format:** Conventional commits (see `structure.md`)
+- Code comments and identifiers (text users see follows the product's language): _Code language: [e.g., English — or comments Portuguese, identifiers English]_
 
 ## Constraints
 - **Minimum runtime version:** [e.g., Node 22 LTS]
@@ -198,6 +199,32 @@ Optional (1.41): **friction budgets** — a `_Budget: <check> <duration>_` line 
 loop (`- _Budget: test 2m_`, `- _Budget: typecheck 30s_`; pick ≥ 2× a quiet run). Report only: `spec_metrics` judges the median
 of its last 5 passing runs, the finish step proposes a `friction-<check>` backlog item — `references/verification.md` → The
 friction budget. Not in the stub (no slot to fill).
+
+### Code language
+
+Text users see that is written in code (UI labels, messages, notifications, i18n strings) is product content: it follows the
+product's language, never this convention. `_Code language: <value>_` in `tech.md` records the language of the rest:
+comments and docstrings, identifiers, developer-facing strings (log lines, internal errors, test names). Specs follow `lang`.
+- **The line.** Free text, quoted verbatim into every task brief (up to 200 characters): `English` ·
+  `comments Portuguese (pt-BR), identifiers English`. Only the italic marker is read (a bold `**Code language:**` label is
+  not), outside fences, code spans and HTML comments; the first with no placeholder on its line counts (the stub's slot is
+  no answer), whatever `tech.md`'s front matter says.
+- **Precedence.** The user's answer → the project's own convention (its code, a written rule: CONTRIBUTING, AGENTS.md, a
+  linter config) → English — never the spec's language, nor the conversation's.
+- **The ask.** While none is recorded, `spec_init` (when it creates steering), `spec_create` (a new feature, every kind) and
+  `spec_import` return `codeLanguageNote`: ask once, before filling anything, with a recommended answer (a split when the
+  code mixes), and write the line under `## Conventions`. A re-run on an existing feature never asks.
+- **Bringing existing code to it** (`/spec-adopt code-language`) — nothing changes without the user's yes:
+  1. *Report first:* per file, the comments off the convention (a count, a sample); the identifiers apart (name, kind —
+     exported, route, column, config key, event, serialized field, private —, `file:line`, uses, the tests on it). Skip what
+     no one writes by hand here (generated, vendored, lock files, fixtures, applied migrations) and i18n resources.
+  2. *Comments, on a yes* (all, per folder or none): the text only; a comment a tool or a test reads (e.g. a lint or type
+     directive, a pragma, a build tag, a doc-test), a license header and commented-out code stay byte-identical. One commit
+     per folder, the project checks after each.
+  3. *Identifiers, only on the user's explicit yes per group*, never in the comments' pass: a change of their own
+     (`spec_create {kind: "change"}`) whose tasks name the files (`_Implements:_`) and run the suite (`_Verify:_`). A public
+     contract changes only with a migration path; under `meta.guard: "tests"` a protected test stays protected until the
+     user lifts it.
 
 ---
 

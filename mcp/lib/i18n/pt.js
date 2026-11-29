@@ -938,7 +938,7 @@ const steering = {
     "product.md":
       "# Produto\n\n## Visão\n[Uma frase: o que é este produto e para quem é?]\n\n## Utilizadores-Alvo\n- Primário: [quem usa isto diariamente?]\n- Secundário: [quem mais lhe toca?]\n\n## Métricas de Sucesso\n- [métrica específica a 6 meses]\n\n## Não-objetivos\n- [o que isto explicitamente NÃO é]\n\n## Modelo de Negócio\n[como gera receita]\n",
     "tech.md":
-      "# Tecnologia\n\n## Stack\n- Frontend: []\n- Backend: []\n- Base de Dados: []\n- Auth: []\n\n## Infraestrutura\n- Hosting / Região / CDN: []\n\n## Convenções\n- Linguagem / formatação / test runner / migrações / formato de commit: []\n\n## Restrições\n- Versão de runtime / suporte de browser / acessibilidade / regulatório: []\n",
+      "# Tecnologia\n\n## Stack\n- Frontend: []\n- Backend: []\n- Base de Dados: []\n- Auth: []\n\n## Infraestrutura\n- Hosting / Região / CDN: []\n\n## Convenções\n- Linguagem / formatação / test runner / migrações / formato de commit: []\n- Comentários e identificadores do código (o texto que o utilizador vê segue o idioma do produto): _Code language: [ex.: inglês]_\n\n## Restrições\n- Versão de runtime / suporte de browser / acessibilidade / regulatório: []\n",
     "structure.md":
       "# Estrutura do Projeto\n\n## Layout\n[árvore de diretórios]\n\n## Fronteiras de Módulos\n- O que cada módulo expõe e o que pode importar: [ex.: cada feature expõe um único ponto de entrada; features/* importam lib/*, nunca umas das outras; lib/* não importa nenhuma feature; sem ciclos]\n\n## Código Partilhado\n- Onde ficam os helpers e componentes partilhados: [ex.: src/lib/ para helpers e clientes, src/components/ para a UI] — procurar aí antes de acrescentar um; o código entra lá ao segundo ou terceiro uso real.\n\n## Nomenclatura\n- Ficheiros / componentes / rotas de API / tabelas de BD / métricas: []\n\n## Commits\nConventional commits: `type(scope): description`. Tipos: feat|fix|refactor|test|docs|chore|style|perf\n\n## Branches e Revisões\n- main + feature/<nome>; revisões obrigatórias para merges para main.\n",
     "testing-standards.md":
@@ -1007,6 +1007,7 @@ const STOP_PT_I = String.raw`(?:terminei|conclu[íi]|implementei|verifiquei|acab
 // ===========================================================================
 const msg = {
     initNote: "Os ficheiros de steering são modelos: preenche os seus [placeholders] com as regras reais do projeto (do utilizador ou do código) — o doctor avisa até lá. Como: skills/dev-spec-driven/references/steering-templates.md, na pasta do plugin.",
+    codeLanguageNote: "Nenhum idioma do código registado (.specs/steering/tech.md, `_Code language:_`; o spec_init cria o ficheiro). Pede ao utilizador, antes de preencher o que quer que seja, o idioma dos comentários e dos identificadores do código; propõe o que o código ou uma regra escrita (CONTRIBUTING, AGENTS.md) já usa, senão inglês — nunca o idioma da spec, e o texto que o utilizador vê segue o idioma do produto. Regista a resposta aí como `_Code language: <resposta>_` (um idioma ou uma divisão). Já há código? Propõe uma revisão dele, sem a começar (skills/dev-spec-driven/references/steering-templates.md → Code language, na pasta do plugin): comentários só com um sim; nomes existentes à parte, só com um sim explícito.",
     addTrackNote: (tr, slug) => `+${tr} adicionado. Preenche as novas secções de design e volta a correr /spec-doctor ${slug}.`,
     addTrackAlready: (tr) => `já tem +${tr}`,
     notes: {
@@ -3756,6 +3757,7 @@ const brief = {
     verification: "## Verificação (_Verify:_)",
     verifyRule: "Corre cada comando _Verify:_ acima sobre o código final e põe no relatório o comando exato, o exit code e as últimas linhas do output — o controlador regista-os com o spec_complete_task como evidência da tarefa.",
     steeringRead: "Lê antes de programar:",
+    codeLanguage: (value, line) => `**Code language:** ${value} (\`.specs/steering/tech.md\` L${line}) — os comentários e os nomes novos seguem esse idioma, seja qual for o idioma deste brief; o texto que o utilizador vê segue o idioma do produto; um nome existente fica como está.`,
     unresolved: "## ⚠ Referências não resolvidas",
     unresolvedNote: "A tarefa cita estes IDs mas a spec não os define. Responde NEEDS_CONTEXT em vez de adivinhar.",
     dod: "## Definição de pronto",
