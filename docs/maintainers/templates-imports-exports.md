@@ -83,12 +83,19 @@ is in History at the end.
   on a visible line (labelMarkerSpans over scanTaskLines, the `_Budget:_` grammar) whose value is not empty and whose LINE has
   no placeholder by `placeholderReport` — the steering check's predicate on the steering check's input, so "not recorded"
   matches doctor's template reading (15-quality-code-language.js CL10, a differential: the bare `[]` / `[…]` slots read as
-  written by both; an indented-code line is stricter) — flattened, cut at 200 characters, through the read gate, whatever the
-  front matter says. Never parsed or judged: the value is quoted. While none is recorded, `codeLanguageNote` (one string) comes
-  with spec_init when it created steering (initNote's rule), spec_create for a NEW feature of every kind (never a re-run — a
-  track added mid-execution) and spec_import; the CLI prints it after the note. spec_task_brief's Global constraints open with
-  the `**Code language:**` line whatever tech.md's inclusion mode (no line while none is recorded — the implementer's rule
-  carries the default). No result key, no gate, no doctor check, no next_action step.
+  written by both; the empty marker, an indented-code line and a `[TBD]` after a ``` inside a closed comment are stricter —
+  scanTaskLines closes the comment first, commentLines reads the fence first —, while that comment shape with a value is
+  recorded from a line doctor reads as fenced code: both read it as written) — flattened, cut at 200 characters, through the
+  read gate, whatever the front matter says. **Stated limit (the one wrong-way shape, not fixed):** a `-->` only inside a code
+  span after a `<!--` on the marker's line (`_Code language: English_ <!-- [TBD] `-->``) — scanTaskLines closes the comment
+  there and hides the `[TBD]`, commentLines needs a closer outside code and counts it, so the value is recorded while doctor
+  lists tech.md as a template (a contrived shape: a closer only inside backticks). Never parsed or judged: the value is quoted. While none
+  is recorded, `codeLanguageNote` (one string) comes with spec_init when it created steering (initNote's rule), spec_create
+  for a NEW feature of every kind (never a re-run — a track added mid-execution) and spec_import; the CLI prints it after the
+  note. spec_task_brief's Global constraints open with the `**Code language:**` line whatever tech.md's inclusion mode (no
+  line while none is recorded — the implementer's rule carries the default). No result key, no gate, no feature doctor
+  check, no next_action step; the garden (`spec_doctor {all: true}`) reads it too — its `code-language` advice item while an
+  active feature exists and none is recorded (lifecycle.md → The garden).
 
 ## Import sources and the brownfield scan
 - **The tools** — `spec_import {tool}`, one exact enum on both surfaces: `kiro`, `spec-kit`, `openspec`, `plan`,

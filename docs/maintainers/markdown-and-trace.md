@@ -113,7 +113,10 @@ matrix. The rules come first; how they came to be — the releases and review fi
   whole. The test plan drops foreign references the same way; `_Implements:_` is read from the whole file. T-IDs compare by
   number (`tKey` / `testIdKeys`: T-01 = T-1), reported as spelled. "By number" is the ID's DIGITS, leading zeros stripped
   ("0" kept) — `digitsKey` (trace.js), the one key of `tKey`, `acKey`, `idKey`, the brief's T-ID needle and spec_append_tasks'
-  story; never `parseInt`, which rounds past 2^53 (1.43 B10).
+  story; never `parseInt` in those readers, which rounds past 2^53 (1.43 B10). **Stated limit (backlog):** the next-ID
+  allocators (packs.js / templates.js: the next T-ID and `US-1.AC-n` — a parseInt max + 1) and spec_templates' `phantom-test`
+  check (templates.js) still key with parseInt — past 2^53 the check merges two T-IDs trace tells apart (R1-DSDBL-02) and an
+  allocator can hand out a number again.
 - **Test-plan IDs:** every reader of them (`testIndex`, `testPlanEntries`, the gates) goes through `planIdText()` (comments
   and fenced code out). A plan citing an AC requirements.md doesn't define is a gap (`phantomAcsInTests`, +tdd — any
   mention, a Gaps note too): doctor fails, the approval is refused.
@@ -197,9 +200,11 @@ matrix. The rules come first; how they came to be — the releases and review fi
   decisions.js's `blankHtmlComments` — `appendSpecText`'s fence pass, `decisionLog`, `decisionTargets` — and breakpoints.js;
   `scanTaskLines` keeps its own): a `<!--` in code is text, and a comment opens only when a `-->` outside code follows — an
   unclosed `<!--` is plain text. A writer and its readers read comments the same way, or a spec writer's text lands where
-  the gate cannot see it (1.43 B5 — the differential row in 05-markdown-readers.js: 11 base shapes × the four readers of
-  what `appendSpecText` writes). Still outside it: the TBD scan (quality.js, `replaceHtmlCommentSpans`) and the Stop hook's
-  claim text (guards.js).
+  the gate cannot see it (1.43 B5) — on the shapes the differential row holds (05-markdown-readers.js: 11 base shapes × the
+  four readers of what `appendSpecText` writes). Not on every shape: `stripHtmlComments` joins a comment's opener line with
+  its closer line, `blankHtmlComments` projects line for line, so a comment opened after text and closed right before a
+  fence marker still differs (lifecycle.md → `appendSpecText()`, limit 3 — older, stated). Still outside the one reader: the
+  TBD scan (quality.js, `replaceHtmlCommentSpans`) and the Stop hook's claim text (guards.js).
 
 ## Requirements traceability matrix
 - **`buildTraceMatrix(projectDir, {slug, dir}, {code?, scan?, supBy?})`** (`traceMatrix(projectDir, name, opts)` resolves the

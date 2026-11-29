@@ -162,7 +162,12 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
   entries after it) reads its later entries as code now — the gate's readers already did — so the next spec_decide may
   reuse a number. There is no allocation guard on purpose: a fence-blind scan for `## D-n` headings would take a fenced
   `## D-999999` example, allocate D-1000000 — past `RE_DECISION_HEAD_START`'s `\d{1,6}`, which reads it as nothing — and
-  reissue it forever.
+  reissue it forever. (3) A comment opened after text on its line and closed right before a fence marker (`See the example
+  <!-- old` / `-->```js` / `code`): the gate's `stripHtmlComments` JOINS the opener's line with the closer's (`See the example
+  ```js` — no fence) while `blankHtmlComments` projects line for line (a ```js at the margin — an open fence), so the append
+  adds a closer the gate reads as an OPENER and the addition (a question, a track section) is hidden from clarify, doctor and
+  the design gate. Older than 1.43 (1.42 reads it the same way); no real spec file in this shape (R1-DSDBL-01: 11,438 read); a
+  fix would teach the projection the join — a new mechanism, not built.
 - **`_Affects:_`** must name an AC, a planned T-ID, an EC/NFR/SC ID or a design heading (bug.md for a bugfix, spike.md for a
   spike) — else `unknownAffects`, nothing written. A heading holding "," / ";" ("Decisions, reuse & risks") is split OUTSIDE
   backtick spans (`affectPieces()`, `splitRefs()`), written `quoted` (`quoteRef`), and a piece naming nothing joins the next ones
