@@ -685,7 +685,9 @@ exports.run = async ({
         /Both checks read the change since the feature's base, which only `finish --run` hands the launcher: a run reported over MCP names none \(the MCP run hint says so\), nor does a `--compact` report\./.test(log) &&
         !/a full report, without --compact, names the findings below the gate/.test(ver + log),
       reasonless: /`eslint-disable` … with no reason that names no rule, or a whole-file one with no reason even when it names its rules; one with a reason is only counted\) — are ONE finish warning/.test(ver) &&
-        /The user decides each: a pruning they approved stays; a suppression they intended gets a reason; otherwise fix it and run the check again\./.test(ver) &&
+        // 1.43 fix 2 (R1-XPLUG-08): a generated bundle's copied suppressions → .guardianignore (dev-guardian 3.19 reads -diff bundles)
+        /The user decides each: a pruning they approved stays; a suppression they intended gets a reason; one a generated bundle copies from its dependencies: the bundle listed in `\.guardianignore`; otherwise fix it and run the check again\./.test(ver) &&
+        /a secret \(dev-guardian 3\.19 reports a file git-crypt keeps in plain text on every scan\): an entry in `\.gitleaksignore`; a generated bundle: its path in `\.guardianignore` — never `baseline update`/.test(ver) &&
         /`eslint-disable` … with no reason that names no rule, or a whole-file one with no reason even when it names its rules; one with a reason is only counted\) in ONE warning/.test(log) &&
         !/a suppression with its reason\)|or naming no rule|or names its rule/.test(ver + log),
       noteKeepsHead: /and the suppressions check while a `guardian-suppressions: ` note says it left changed files unread/.test(log),

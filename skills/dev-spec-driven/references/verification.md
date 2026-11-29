@@ -381,7 +381,8 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   refused (`report-mismatch`), and so is any run of a `.specs/guardian.cjs` that is not the launcher dev-spec-driven writes
   (`launcher-changed` — `init --guardian` writes it again; `finish --run` replaces an earlier version's itself).
 - **A blocking finding is fixed**, then the check runs again. To accept ONE reviewed finding the user suppresses it inline
-  with a reason (`nosemgrep: <rule> -- <reason>`, `# nosec <id>  # <reason>`) — never `baseline update`, which accepts every current
+  with a reason (`nosemgrep: <rule> -- <reason>`, `# nosec <id>  # <reason>`); a secret (dev-guardian 3.19 reports a file git-crypt
+  keeps in plain text on every scan): an entry in `.gitleaksignore`; a generated bundle: its path in `.guardianignore` — never `baseline update`, which accepts every current
   finding, the feature's own included (it belongs on the base commit, and it is the user's decision). An incomplete scan
   stays a failed check until its gaps are fixed — the blocker names how, by kind: install a missing scanner
   (dev-guardian's `/guardian-init`), commit a lockfile, a Semgrep per-file timeout → a larger `semgrep.timeout`, or the file
@@ -404,7 +405,8 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   names no rule, or a whole-file one with no reason even when it names its rules; one with a reason is only counted) —
   are ONE finish warning, never a blocker: each labelled by its check (weakened test · suppression added), the first 3 by
   severity, the rest counted. The user decides each: a pruning they approved stays; a suppression they intended gets a
-  reason; otherwise fix it and run the check again. Both checks read the change since the feature's base, which only
+  reason; one a generated bundle copies from its dependencies: the bundle listed in `.guardianignore`; otherwise fix it and
+  run the check again. Both checks read the change since the feature's base, which only
   `finish <feature> --run` hands the launcher: a run of the check's command reported over MCP (`spec_finish {evidence}`)
   has no base, so it names none. A `--compact` report lists the blocking findings only, so none is named there; a
   dev-guardian before 3.17 has no suppressions check — its test findings only.
