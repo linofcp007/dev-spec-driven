@@ -616,6 +616,9 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
       stale: () => js(item(gSt, "search")) === js({ tier: "next", code: "next", feature: "search", step: "finished", signOff: "stale", command: "/approve search execution" }) &&
         lSt.some((l) => l.endsWith(" search — " + SL["sign-off"]({ again: true }) + " → /approve search execution")) && SL["sign-off"]({ again: true }) !== SL["sign-off"]({ again: false }),
       finishOnce: () => item(gFin, "cart").step === "finish" && lFin.includes("  #" + at(gFin, "cart") + " cart — /spec-finish cart") && SL.finish({ again: false }) === "/spec-finish",
+      // 1.43 fix 2 (R2-GARDEN-07): two +tdd features ready (cart's tasks all done now, search finished) → one prune line each, the CLI too
+      pruneEach: () => js((gFin.items.find((it) => it.code === "prune") || {}).commands) === js(["/spec-review cart prune", "/spec-review search prune"]) &&
+        lFin.some((l) => l.endsWith(G().what.prune("cart, search") + " → /spec-review cart prune · /spec-review search prune")),
     });
 
     // 1.43 fix 2 (R2-GARDEN-01, HIGH): no surface prints a pre-filled passing run. The manual task (its latest run FAILED, then a note
