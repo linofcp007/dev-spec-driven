@@ -120,7 +120,8 @@ review findings — is in History at the end.
   boundary … run / use / call … doctor"; doctor followed directly by "first" or "before <one of those moments>" (only an
   inline `{…}` argument and a comma between); "doctor … then the user's approval" / "then ask (the user) for (its / their)
   approval". Another wording is not read: a pipeline ("→ `spec_doctor` →"), "`spec_doctor`, and — on the user's yes —
-  approve", "doctor, then re-approve", words between doctor and "first", another language, a .js string. The seven such
+  approve", "doctor, then re-approve", words between doctor and "first", another language, a .js string (the MCP server's
+  `initialize` instructions carry the clause by hand, pinned in mcp/tests/02-mcp-server.js — 1.43 B4). The seven such
   sentences review 2 found (/clarify, /spec-change, /spec-tour, /spec-bugfix step 4, bugfix.md's gate, AGENTS.md's
   pipeline, SKILL.md's phase line), plus change-management.md's loop (a code block's line, unread for its wording), carry the
   clause by hand, pinned one by one in the same file — a new sentence of another wording is not caught.
