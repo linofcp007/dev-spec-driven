@@ -1657,6 +1657,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `duplicate-number` reason, which a first copy's own failing run hid. Backlog (older): a literal `<…>` `--cmd` value is
   taken when `--exit` IS an integer, and the garden's `unverified` item still names `done <f> <n> --run` for a task with no
   runnable `_Verify:_` (it refuses; no passing run printed).
+- **1.43 fix round 3 (R3-GARDEN-05, -04, -01)** — fix 2 keyed the renumbering on the ACTIVE tasks' numbers
+  (`taskBlocks(activeTasks(…))`), while the reader that misfires — `done` (resolveTask) — and doctor's duplicate-tasks read the
+  WHOLE tasks.md: a turned-off track's open "2." beside a hand-written core "2." warned in doctor and still got `done <f> 2 --run`.
+  next_action's verify step and the garden read `ctx.blocksAll` now — never quieter (the active blocks are a subset of the whole
+  file's; 475 real tasks files repeat no number in either view). Fix 2's "on every shape" held on the verify step only: +port's
+  held anchor answers before it (tasksStep, `naHeld`), so a held anchor whose number another task shares still gets `done <f> <n>
+  --run`, which refuses "Task n waits for task n" (a loop), while the garden names the renumbering — stated, backlog, as is
+  resolveTask's first open copy (a turned-off track's included; older). The garden's `unverified` item renumbers only the shared
+  numbers: every other task keeps its reason and its `done` line (fix 2 dropped them once any number was shared).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
