@@ -1007,7 +1007,7 @@ const STOP_PT_I = String.raw`(?:terminei|conclu[íi]|implementei|verifiquei|acab
 // ===========================================================================
 const msg = {
     initNote: "Os ficheiros de steering são modelos: preenche os seus [placeholders] com as regras reais do projeto (do utilizador ou do código) — o doctor avisa até lá. Como: skills/dev-spec-driven/references/steering-templates.md, na pasta do plugin.",
-    codeLanguageNote: "Nenhum idioma do código registado (.specs/steering/tech.md, `_Code language:_`; o spec_init cria o ficheiro). Pede ao utilizador, antes de preencher o que quer que seja, o idioma dos comentários e dos identificadores do código; propõe o que o código ou uma regra escrita (CONTRIBUTING, AGENTS.md) já usa, senão inglês — nunca o idioma da spec, e o texto que o utilizador vê segue o idioma do produto. Regista a resposta aí como `_Code language: <resposta>_` (um idioma ou uma divisão). Já há código? Propõe uma revisão dele, sem a começar (skills/dev-spec-driven/references/steering-templates.md → Code language, na pasta do plugin): comentários só com um sim; nomes existentes à parte, só com um sim explícito.",
+    codeLanguageNote: "Nenhum idioma do código registado (.specs/steering/tech.md, `_Code language:_`; o spec_init cria o ficheiro). Pede ao utilizador, antes de preencher o que quer que seja, o idioma dos comentários e dos identificadores do código; propõe o que o código ou uma regra escrita (CONTRIBUTING, AGENTS.md) já usa, senão inglês — seja qual for o idioma da spec; o texto que o utilizador vê segue o idioma do produto. Regista a resposta aí como `_Code language: <resposta>_` (um idioma ou uma divisão). Já há código? Propõe uma revisão dele, mas não a comeces (skills/dev-spec-driven/references/steering-templates.md → Code language, na pasta do plugin): comentários só com um sim; nomes existentes à parte, só com um sim explícito.",
     addTrackNote: (tr, slug) => `+${tr} adicionado. Preenche as novas secções de design e volta a correr /spec-doctor ${slug}.`,
     addTrackAlready: (tr) => `já tem +${tr}`,
     notes: {
@@ -2434,7 +2434,7 @@ const msg = {
         prune: "um teste que não guarda nada atrasa cada execução e esconde falhas reais — que testes podem sair é a resposta da passagem de poda, nas features que escolheres",
         "steering-file": "as regras do track não têm casa — os briefs e as revisões não citam nada",
         "test-value": "a regra que a passagem de poda lê",
-        "code-language": "até o tech.md o registar, o idioma dos comentários e dos identificadores do código fica ao critério de cada agente — registado, todos os briefs de tarefa o citam",
+        "code-language": "enquanto o tech.md não o registar, o idioma dos comentários e dos identificadores do código fica ao critério de cada agente — registado, todos os briefs de tarefa o citam",
         "lesson-repeated": "a mesma falha duas vezes é orientação que falta aos agentes — escreve a regra no steering",
         "guardian-offer": "um gate de segurança e qualidade em cada fecho — oferecido, nunca definido",
         "fast-check-offer": "erros de tipos e de lint encontrados em segundos depois de cada alteração — oferecido, nunca definido",

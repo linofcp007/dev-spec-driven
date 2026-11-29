@@ -217,6 +217,7 @@ const PTBR_YOU_SUBJ = {
   tires: "tire", forces: "force", // "Nunca forces o finish" → "Nunca force o finish"
   repitas: "repita", copies: "copie", // 1.41: "não os repitas" (the brief's lessons) · "nunca os copies" (its gone examples)
   afrouxes: "afrouxe", invertas: "inverta", retires: "retire", // the METRIC warning: "nunca afrouxes, invertas nem retires uma linha METRIC"
+  comeces: "comece", // 1.43: codeLanguageNote's "Propõe uma revisão dele, mas não a comeces" → "…, mas não a comece"
 };
 const PTBR_POSSESSIVE = { teu: "seu", tua: "sua", teus: "seus", tuas: "suas" };
 
