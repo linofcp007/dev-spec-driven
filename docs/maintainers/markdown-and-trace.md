@@ -111,7 +111,9 @@ matrix. The rules come first; how they came to be — the releases and review fi
   fenced example) minus foreign references (`stripForeignAcRefs(text, dir, reqText)`: requirements.md's labels decide) →
   `{ per, acs, tids }` — what `acsInTasks` / `uncoveredByTasks` / `phantomAcsInTasks` and the matrix read, never tasks.md
   whole. The test plan drops foreign references the same way; `_Implements:_` is read from the whole file. T-IDs compare by
-  number (`tKey` / `testIdKeys`: T-01 = T-1), reported as spelled.
+  number (`tKey` / `testIdKeys`: T-01 = T-1), reported as spelled. "By number" is the ID's DIGITS, leading zeros stripped
+  ("0" kept) — `digitsKey` (trace.js), the one key of `tKey`, `acKey`, `idKey`, the brief's T-ID needle and spec_append_tasks'
+  story; never `parseInt`, which rounds past 2^53 (1.43 B10).
 - **Test-plan IDs:** every reader of them (`testIndex`, `testPlanEntries`, the gates) goes through `planIdText()` (comments
   and fenced code out). A plan citing an AC requirements.md doesn't define is a gap (`phantomAcsInTests`, +tdd — any
   mention, a Gaps note too): doctor fails, the approval is refused.
@@ -355,6 +357,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   measured to move the bug into decisions.md — `decisionLog` still read comment-first, so three spec_decide calls gave D-1,
   D-2, D-2 — lesson 7: a differential over EVERY reader of the format, not two. `blankHtmlComments` is rebuilt on
   `commentLines` (line for line). The limits are in lifecycle.md → Decisions and spikes.
+- **1.43 —** B10: the brief's T-ID needle was `"T-0*" + parseInt(…)` — from 16 digits it quoted the NEIGHBOUR's design
+  section (T-9007199254740993 read as …992), from 1e21 none (the exponent form's `.` and `+` are regex syntax); `tKey` merged
+  two planned tests (plannedTests 1, the uncited one never named). The namesakes (lesson 2): `acKey` (ac-uniqueness, trace),
+  `idKey` (EC / NFR / SC) and spec_append_tasks' story (`[US1.2345678901234568e+22]`) shared the parseInt key. One
+  normalizer, `digitsKey`; the needle is `tKey(…).slice(2)`. No key changes below 2^53, nothing persisted is re-keyed (the
+  stored values are raw IDs). The task NUMBER parser already refused anything not a safe integer.
 
 ### Requirements traceability matrix
 - **1.14 F5** — the matrix: `trace_check {matrix: true}`, `trace --matrix` / `--csv`, the export's section and `.rtm.csv`.
