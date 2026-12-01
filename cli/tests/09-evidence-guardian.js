@@ -122,7 +122,7 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
       pass: /\n {2}dev-guardian: pass — no new finding at or above high \(dev-guardian from DEV_GUARDIAN_CLI=[^)]*dev-guardian\.mjs\)\n/.test(r0.out) && !/the project check 'guardian' failed/.test(r0.out) && !/update dev-guardian/.test(r0.out),
       blocked: /\n {2}dev-guardian: 2 new finding\(s\) at or above high, 1 in this feature's files[^\n]*\n {4}src\/login\.js:12 js\.sqli \(high\) \[this feature\]\n {4}lib\/other\.js:7 js\.xss \(high\)\n/.test(r1.out) &&
         /✗ the project check 'guardian' failed — dev-guardian: 2 new finding\(s\)[^\n]*Never force the finish without the user\./.test(r1.out) && r1.code === 1 && !/"exit_code"/.test(r1.out),
-      incomplete: /\n {2}dev-guardian could not run every scanner \(incomplete scan: trivy: not installed\)[^\n]*\n/.test(r2.out) && /Install the missing scanner/.test(r2.out),
+      incomplete: /\n {2}dev-guardian could not run every scanner or read every change \(incomplete scan: trivy: not installed\)[^\n]*\n/.test(r2.out) && /Install the missing scanner/.test(r2.out),
       config: /\n {2}dev-guardian could not run — a configuration or usage error: error: Unknown flag: --bogus/.test(r3.out),
       notFound: /\n {2}dev-guardian was not found — install the dev-guardian plugin, or set DEV_GUARDIAN_CLI/.test(nf.out),
       json: !!r1j && r1j.suiteChecks[0].guardian.verdict === "blocked" && r1j.suiteChecks[0].guardian.top[0].own === true && js(r1j.recordedChecks) === js([{ name: "guardian", exitCode: 1, guardian: "blocked" }]),
@@ -136,7 +136,7 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
     const e2 = await finishRun(es.p, es.slug, env(2));
     all("1.29 finish --run's guardian lines in the feature's language — PT / ES (got " + js([p1.out.split("\n").slice(1, 3), e2.out.split("\n")[1]]) + ")", {
       pt: /\n {2}dev-guardian: 2 finding\(s\) novo\(s\) de gravidade high ou superior, 1 nos ficheiros desta feature[^\n]*\n {4}src\/login\.js:12 js\.sqli \(high\) \[esta feature\]/.test(p1.out) && /✗ a verificação do projeto 'guardian' falhou/.test(p1.out),
-      es: /\n {2}dev-guardian no pudo ejecutar todos los escáneres \(escaneo incompleto: trivy: not installed\)[^\n]*\n/.test(e2.out) && /✗ la verificación del proyecto 'guardian' falló/.test(e2.out),
+      es: /\n {2}dev-guardian no pudo ejecutar todos los escáneres o leer todos los cambios \(escaneo incompleto: trivy: not installed\)[^\n]*\n/.test(e2.out) && /✗ la verificación del proyecto 'guardian' falló/.test(e2.out),
     });
     // the stored command is shell-neutral: the same verdict under every shell finish --run can use here (POSIX: sh always —
     // an Alpine image has no bash —, and bash where it exists)
@@ -194,7 +194,7 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
       ownHead: rO.out.split("\n").some((l) => l.startsWith("  dev-guardian: pass — no new finding at or above high (dev-guardian from DEV_GUARDIAN_CLI=") && l.endsWith("dev-guardian.mjs) · " + ACC1 + " · " + OWN1)),
       ownWarned: rO.out.includes("  ▲ src/login.js is this feature's and was not analysed (accepted timeout) — review it by hand.\n") && !/✗ the project check 'guardian'/.test(rO.out),
       ownStored: !!stO && js(stO.guardian.acceptedOwn) === js({ count: 1, files: [{ file: "src/login.js", kind: "file_timeout" }] }),
-      changedWhole: /\n {2}dev-guardian could not run every scanner \(incomplete scan: [^\n]*listed in \.guardian\/scan\.yml semgrep\.accept_timeouts, but changed since BASE: an acceptance covers a file only as it was at the ref — review the change as if no SAST ran on it, or raise semgrep\.timeout;/.test(rC.out),
+      changedWhole: /\n {2}dev-guardian could not run every scanner or read every change \(incomplete scan:[^\n]*listed in \.guardian\/scan\.yml semgrep\.accept_timeouts, but changed since BASE: an acceptance covers a file only as it was at the ref — review the change as if no SAST ran on it, or raise semgrep\.timeout;/.test(rC.out),
       changedHint: rC.out.includes(G.gap.timeoutChanged("semgrep")) && !rC.out.includes(G.gap.timeout("semgrep")) && !rC.out.includes("after review list the file"),
       cause: rF.out.includes(G.gap.timeoutChanged("semgrep") + " " + G.gap.remedy("semgrep", CHANGED.remedy) + " " + G.gap.tail) && !rF.out.includes(G.gap.timeout("semgrep")) &&
         rF.out.includes("listed in .guardian/scan.yml semgrep.accept_timeouts, but changed since BASE: …") && !!stF && stF.exitCode === 2 &&
