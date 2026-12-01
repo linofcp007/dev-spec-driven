@@ -1205,7 +1205,7 @@ function spikeFinish(projectDir, f, opts, recordedChecks) {
   return res;
 }
 
-module.exports = { DECISIONS_FILE, DECISION_TITLE_MAX, decisionLog, retiredDecisions, safeSpecText, appendSpecText,
+module.exports = { DECISIONS_FILE, DECISION_TITLE_MAX, decisionLog, retiredDecisions, safeSpecText, appendSpecText, blankHtmlComments,
   decisionEntryLines, decide, decisionsTrace, affectsWarnings, decisionDoctorChecks, briefDecisions, decisionSummaryLines,
   catalogDecisions, exportAdr, LESSON_CAUSES, lessonView, briefLessons, lessonCounts, lessonsBlock, SPIKE_FILE, validIsoDay, spikeInfo, isSpikeDir, spikePhase, spikeCreateInput, spikeDoctor,
   spikeNextAction, spikeFinish, __link };
