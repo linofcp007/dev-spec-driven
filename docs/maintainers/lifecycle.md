@@ -140,21 +140,32 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
   item copies both. A task with no runnable _Verify:_ (not held): `i18n.recordRunLine` — `done <f> <n> --cmd "<the command
   you ran>" --exit <its exit code>`, ONE writer for the item and next_action's recommendation in every language: as printed it
   refuses (`--exit` must be an integer; a shell reads `<` as a redirection) and records nothing, never a pre-filled passing
-  run (1.43 fix 2). A task number two tasks share — in the WHOLE tasks.md, a turned-off track's tasks included, the set `done`
-  (resolveTask) and doctor's duplicate-tasks read (tasks.js `duplicateTaskNumbers`, the input; next_action's verify step keys
-  its renumbering on it too, `ctx.blocksAll` — 1.43 fix 3): the verify step carries `renumber` and `/spec <f> tasks`; the
-  `unverified` item carries `renumber` (the shared numbers, under the renumbering text) and keeps every other task's reason
-  under its `done` line — its command the first unique number's `done <f> <n> --run`, `/spec <f> tasks` only when every
-  unverified number is shared; no item prints `done <f> <n>` for a shared number (it reaches whichever copy is open, else the
-  first). A stated limit: +port's held anchor answers before the verify step (tasksStep, `naHeld`), so a held anchor whose
-  number another task shares gets `done <f> <n> --run` from next_action and the renumbering from the garden (backlog); `done`
-  itself still resolves a shared number to the first open copy, a turned-off track's included (resolveTask, older: backlog).
+  run (1.43 fix 2). A task number two tasks share — in the WHOLE tasks.md, a turned-off track's tasks included, the set
+  doctor's duplicate-tasks reads (tasks.js `sharedTaskNumbers(dir)` over `duplicateTaskNumbers`, the input — moved from
+  garden.js in 1.44, ONE function the garden's items, +port's held note and its gate call; next_action's verify step keys
+  its renumbering on the same function over the same bytes, `ctx.blocksAll` — 1.43 fix 3): the verify step carries `renumber`
+  and `/spec <f> tasks`; the `unverified` item carries `renumber` (the shared numbers, under the renumbering text) and keeps
+  every other task's reason under its own line — its command the first unique number's, `/spec <f> tasks` only when every
+  unverified number is shared; no item prints `done <f> <n>` for a shared number (`done` reaches one copy: resolveTask — an
+  active one first, the first open one). The first unique number's command follows ITS task's runnable fact (1.44): `done
+  <f> <n> --run` when its block (the whole tasks.md) has a runnable `_Verify:_` (`noRunnableNumbers`: `taskMarkers` drops a
+  `[slot]` — portSchedule's `runnable`, the verify step's and `done --run`'s commands read the same), else the run made by hand,
+  `i18n.recordRunLine` (next_action's writer — `done <f> <n> --run` refused it as printed, "no runnable _Verify:_": a dead end);
+  such an entry is a copy carrying `runnable: false` — a UNIQUE number only (a shared number's copies may differ: "some copy is
+  manual" is no fact of the entry, and its line is the renumbering) — and the audit's own entries are never mutated. The label
+  files those under `garden.what.noRunnableList` ("write each one's command first … or record the run you made"), the runnable
+  ones under the upgrade audit's `done <f> <n> --run` text, the group of the task the command names first, the shared ones
+  last. A +port anchor without a runnable `_Verify:_` in the list gets the run made by hand like any manual task: that run
+  clears the trust fact, never the fence (the `next` item names the plan change once the fence holds). +port's held anchor
+  answers before the verify step (tasksStep), and since 1.44 with the renumbering too when its number is shared
+  (port.js `heldNote` — tasks-and-evidence.md → Duplicates and renumbering), so the garden and next_action agree there.
   Each command is next_action's own: the test's
   command differential holds it CONTAINED in the recommendation with a boundary (never followed by more of the word or by a
   flag) — prose may follow, so it cannot see a dropped trailing word —, and its exact pins hold the WHOLE line, one per step
   shape the fixtures reach; four on purpose (fill, a fix with a refused gate, the held plan change, a spike). `prune` carries
   `commands`, one `/spec-review <f> prune` per named feature (the user picks; a finished one reopens) and no `command` — the
-  CLI report prints the first five (`PRUNE_LINES`) and names the rest, "N more: <features>" (1.43 fix 3);
+  CLI report prints the first five (`PRUNE_LINES`) and names the rest, "N more: <features>" (1.43 fix 3); its label carries
+  the COUNT (`garden.what.prune(n)`, 1.44), so each feature is named once;
   `test-value`'s is the steering check's `/spec-setup`. `guardian` = `{installed, gate, status?, dashboard?}` — dev-guardian's
   runnable `status --project .` / `dashboard --project .` lines (read-only, no network), from the CLI the engine found. A
   `.specs` that is no folder answers as no .specs/.
@@ -431,6 +442,17 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   workflows.md → The garden and the /spec-garden rows of workflows.md / tooling-reference.md too (the protocol the command
   defers to could take a networked default back with every test green — R3-GARDEN-02), in any case, hyphenated, a bare
   skill name, a quoted subcommand (-06) — it denies the spellings it lists, never "any".
+- **1.44 (GLEFT)** — the 1.43 leftovers. The `unverified` item of a task with no runnable `_Verify:_` named `done <f> <n>
+  --run`, which refuses "no runnable _Verify:_" (fix 3 keyed the command on the number only): the run made by hand
+  (`recordRunLine`), `runnable: false` on unique numbers only (the design dropped that condition; the critique kept it — a
+  false fact under the field the `next` item uses for "what `done --run` would run"), the label's own group, the commanded
+  one first. R3-GARDEN-04's stated limit closed: ONE held-note writer (port.js `heldNote`) names the renumbering for a shared
+  anchor — and so does the fence's refusal (`gates.portHeldShared`) —, the garden's `sharedTaskNumbers` moved to tasks.js so
+  every site calls one function. resolveTask's first open copy closed too: an active copy first (tasks-and-evidence.md →
+  Tasks: ONE scanner). The prune label is the count (each feature named once — a 69-feature project's line 4,417 → 2,373
+  characters on the real corpus). Cut: the tick's / spec_impact's / undo's own `done <f> <n> --run` notes for a shared number
+  (a stated limit — tasks-and-evidence.md → Duplicates and renumbering; 0 of 226 real features repeat a number), the verify
+  step through `sharedTaskNumbers(dir)` (the same function over the same bytes: a re-read for nothing).
 
 ### Decisions and spikes
 - **1.14** — `decisions.md`, `spec_decide` and the spike kind.

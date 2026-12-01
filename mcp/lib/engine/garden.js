@@ -16,11 +16,11 @@ const i18n = require("../i18n.js");
 let withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
   projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf, isDirSafe,
-  taskBlocks, duplicateTaskNumbers;
+  taskBlocks, sharedTaskNumbers, taskMarkers;
 function __link(E) { ({ withReadCache, specsRoot, projectLang, errs, featureDirs, detectTracks, auditFeature, scanTestCode, projectChecksReport, DOCTOR_CHECKS,
   roadmapReport, lessonsBlock, walkFeatureStates, specVersionStatus, guardianLauncherAudit, guardianOffer, guardianCli, isGuardianCheck,
   projectChecks, fastCheckOffer, trackSteeringFiles, readIfExists, PHASE_FILE, phaseFile, unverifiedLabel, codeLanguageOf, isDirSafe,
-  taskBlocks, duplicateTaskNumbers } = E); }
+  taskBlocks, sharedTaskNumbers, taskMarkers } = E); }
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // The tiers, in order: what makes every later answer untrustworthy, what stops the flow, the ordinary next work, hygiene, advice.
@@ -88,7 +88,7 @@ function stepCommand(f, kind, n, dups) {
   }
 }
 // One feature's `next` item from its next_action result (null: a finished feature with nothing left — no step to take). dups: the
-// task numbers two of its active tasks share.
+// task numbers two of its tasks share (the WHOLE tasks.md — sharedTaskNumbers).
 function nextItem(f, audit, n, dups) {
   const step = n.step;
   if (step === "finished" && !n.signOff) return null;
@@ -120,11 +120,13 @@ function guardianCliLine(cli, sub) {
   const q = i18n.cliPrefix(cli);
   return (q.includes(String(cli).replace(/\\/g, "/")) ? q : 'node "<dev-guardian>/cli/dev-guardian.mjs"') + " " + sub + " --project .";
 }
-// The task numbers two of a feature's tasks share (tasks.js duplicateTaskNumbers — next_action's verify step reads the same): the
-// WHOLE tasks.md, a turned-off track's tasks included, as `done <f> <n>` (resolveTask: it reaches only one of them) and doctor's
-// duplicate-tasks read it (1.43 fix 3, R3-GARDEN-05) — so no item names `done <f> <n>` for such a number.
-function sharedTaskNumbers(s) {
-  return new Set(duplicateTaskNumbers(taskBlocks(readIfExists(path.join(s.dir, "tasks.md")) || "")));
+// The task numbers two of a feature's tasks share are tasks.js sharedTaskNumbers(dir) — the WHOLE tasks.md, as doctor's
+// duplicate-tasks reads it (1.43 fix 3), +port's held note and its gate too (1.44) — so no item names `done <f> <n>` for such a number.
+// The numbers whose block (the whole tasks.md) has no runnable _Verify:_ (taskMarkers drops a [slot] — portSchedule's `runnable`,
+// next_action's verify step and `done --run`'s commands read the same): their run is the one made by hand (1.44). The read is the
+// garden's cached one and the scan is memoized by text: no fs call.
+function noRunnableNumbers(s) {
+  return new Set(taskBlocks(readIfExists(path.join(s.dir, "tasks.md")) || "").filter((b) => !taskMarkers(b).verify.length).map((b) => b.number));
 }
 // The prune item's runnable lines the CLI report prints (`commands` keeps them all); the rest are named: "N more: <features>".
 const PRUNE_LINES = 5;
@@ -168,15 +170,20 @@ function gardenRun(projectDir, opts) {
     const f = s.slug;
     if (!next) { add({ tier: "trust", code: "state", feature: f, detail: audit.error, command: `/spec-doctor ${f}` }, f); continue; }
     const step = next.step;
-    const dups = sharedTaskNumbers(s);
+    const dups = sharedTaskNumbers(s.dir);
     if (!next.roadmapInvalid) { const it = nextItem(f, audit, next, dups); if (it) add(it, f); }
     if (audit.unverified.length && !(step === "verify" && !next.suite)) {
       // a number two tasks share: `done <f> <n> --run` would tick (or re-run) whichever copy is open or first — the renumbering
-      // (`renumber`); every other task keeps its `done` line: the command is the first unique number's (1.43 fix 3, R3-GARDEN-01)
+      // (`renumber`); every other task keeps its `done` line: the command is the first unique number's (1.43 fix 3, R3-GARDEN-01) —
+      // `--run` when its _Verify:_ names a command, else the run made by hand with ITS exit code (i18n.recordRunLine, next_action's
+      // writer: it refuses as printed). 1.44: such a task's entry is a copy carrying `runnable: false` — a UNIQUE number only (a shared
+      // number's copies may differ, and its line is the renumbering); the audit's own entries (spec_upgrade's) are never mutated.
       const shared = audit.unverified.map((t) => t.number).filter((n) => dups.has(n));
-      const own = audit.unverified.filter((t) => !dups.has(t.number));
-      add(Object.assign({ tier: "trust", code: "unverified", feature: f, tasks: audit.unverified }, shared.length ? { renumber: shared } : {},
-        { command: own.length ? `${i18n.DEV_SPEC} done ${f} ${own[0].number} --run` : `/spec ${f} tasks` }), f);
+      const noRun = noRunnableNumbers(s);
+      const tasks = audit.unverified.map((t) => (!dups.has(t.number) && noRun.has(t.number) ? Object.assign({}, t, { runnable: false }) : t));
+      const own = tasks.filter((t) => !dups.has(t.number));
+      add(Object.assign({ tier: "trust", code: "unverified", feature: f, tasks }, shared.length ? { renumber: shared } : {},
+        { command: !own.length ? `/spec ${f} tasks` : own[0].runnable === false ? i18n.recordRunLine(f, own[0].number) : `${i18n.DEV_SPEC} done ${f} ${own[0].number} --run` }), f);
     }
     if (audit.changedSinceApproval.length && step !== "re-review") {
       const ph = phaseOfFile(audit.changedSinceApproval[0], audit.kind);
@@ -296,10 +303,15 @@ function gardenWhat(it, lang) {
   switch (it.code) {
     case "roadmap": return it.detail + (it.features.length ? " " + G.what.roadmapFeatures(it.features.join(", ")) : "");
     case "state": return it.detail;
-    case "unverified": { // each task with its reason: a unique number under its `done` line, a number two tasks share under the renumbering
+    case "unverified": { // each task with its reason: a unique number under its `done` line — `--run`, or (1.44) the run made by hand
+      // for a task with no runnable _Verify:_ —, a number two tasks share under the renumbering; the group of the task the command
+      // names (the first unique number) first
       const own = it.tasks.filter((t) => !(it.renumber || []).includes(t.number)), shared = it.tasks.filter((t) => !own.includes(t));
-      return [own.length ? U.verify(unverifiedLabel({ unverifiedDetail: own }, lang), it.feature) : "",
-        shared.length ? G.what.renumber(unverifiedLabel({ unverifiedDetail: shared }, lang), it.feature) : ""].filter(Boolean).join(" — ");
+      const runs = own.filter((t) => t.runnable !== false), byHand = own.filter((t) => t.runnable === false);
+      const groups = [runs.length ? U.verify(unverifiedLabel({ unverifiedDetail: runs }, lang), it.feature) : "",
+        byHand.length ? G.what.noRunnableList(unverifiedLabel({ unverifiedDetail: byHand }, lang), it.feature) : ""];
+      if (own.length && own[0].runnable === false) groups.reverse();
+      return groups.concat(shared.length ? G.what.renumber(unverifiedLabel({ unverifiedDetail: shared }, lang), it.feature) : "").filter(Boolean).join(" — ");
     }
     case "changed": return U.reReview(it.files.join(", "), it.command.startsWith(i18n.DEV_SPEC + " impact ") ? it.command : "");
     case "drift": return U.drift(it.changed, it.feature);
@@ -310,7 +322,7 @@ function gardenWhat(it, lang) {
     case "doctor": return G.what.doctor(it.warn.join(", "), it.fails.join(", "));
     case "project-check": return `${it.check}: ${it.detail}`;
     case "upgrade": return G.what.upgrade(it.features.join(", "), it.stamp ? it.stamp.from : null, it.stamp ? it.stamp.to : null, !!it.launcher);
-    case "prune": return G.what.prune(it.features.join(", "));
+    case "prune": return G.what.prune(it.features.length); // the count (1.44): the commands and "N more: <features>" name each one, once
     case "steering-file": return G.what.steeringFile(it.track, it.file, it.features.join(", "));
     case "test-value": return G.what.testValue;
     case "code-language": return G.what.codeLanguage;

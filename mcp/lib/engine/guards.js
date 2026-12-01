@@ -33,7 +33,7 @@ let activeTasks, approvalRolesFrom, checksInput, guardianChecks, GUARDIAN_COMMAN
   expectsFail, featureDirs, featureLang, FOLD_CASE, globMatcher, guessLang,
   implementsRel, insideDirAlias, isCodeFile, isDevSpecDir, isDirSafe, isFeatureFolder, isImplementsGlob, isObj, isRecord,
   isTestFile, loadRoadmap, normalizeLang, own, parseApprovalRolesText, projectChecks, projectLang, readIfExists, readJson,
-  readRoadmap, readState, replaceHtmlCommentSpans, resolveTask, roadmapPath, safeReaddir, specsRoot, spikeInfo,
+  readRoadmap, readState, replaceHtmlCommentSpans, resolveTask, taskInactiveLines, roadmapPath, safeReaddir, specsRoot, spikeInfo,
   statePath, suiteLabel, suiteStatus, taskBlocks, taskMarkers, taskSchedule, toPosix, userDefaults,
   validateApprovalRoles, verificationStatus, withRoadmapLock, writeRoadmap, phaseFile, withFeatureLock, writeFileAtomic, pwshOption,
   decodeText, isNetworkPath, runProvesVerify, withinRoot;
@@ -47,7 +47,7 @@ function __link(E) { ({ existsRaw, specsReadBlocked, protectedTestDecision, buil
   existingFeature, expectsFail, featureDirs, featureLang, FOLD_CASE, globMatcher,
   guessLang, implementsRel, insideDirAlias, isCodeFile, isDevSpecDir, isDirSafe, isFeatureFolder, isImplementsGlob, isObj, isRecord,
   isTestFile, loadRoadmap, normalizeLang, own, parseApprovalRolesText, projectChecks, projectLang, readIfExists, readJson,
-  readRoadmap, readState, replaceHtmlCommentSpans, resolveTask, roadmapPath, safeReaddir, specsRoot, spikeInfo,
+  readRoadmap, readState, replaceHtmlCommentSpans, resolveTask, taskInactiveLines, roadmapPath, safeReaddir, specsRoot, spikeInfo,
   statePath, suiteLabel, suiteStatus, taskBlocks, taskMarkers, taskSchedule, toPosix, userDefaults,
   validateApprovalRoles, verificationStatus, withRoadmapLock, writeRoadmap, phaseFile, withFeatureLock, writeFileAtomic, pwshOption,
   decodeText, isNetworkPath, runProvesVerify, withinRoot } = E); }
@@ -2958,7 +2958,9 @@ function implementerStopCheck(pdir, message, cl, res) {
   if (!f.ok) return res(false, "no-task", { claims: cl.claims });
   const lng = featureLang(pdir, f.slug);
   const n = parseInt(m[2], 10);
-  const task = resolveTask(taskBlocks(readIfExists(path.join(f.dir, "tasks.md")) || ""), n);
+  const stopText = readIfExists(path.join(f.dir, "tasks.md")) || "";
+  // done's resolver (1.44: an active copy first — taskInactiveLines; one detectTracks read, only once a claim and a report path were found)
+  const task = resolveTask(taskBlocks(stopText), n, taskInactiveLines(stopText, detectTracks(f.dir)));
   const verify = task ? taskMarkers(task).verify : [];
   const info = { claims: cl.claims, lang: lng, feature: f.slug, task: n };
   if (!verify.length) return res(false, "nothing-to-verify", info);

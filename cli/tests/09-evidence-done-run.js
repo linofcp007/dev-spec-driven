@@ -136,4 +136,25 @@ const w1CmSt = runIn(["status", "cm", "--project", w1p]);
 const w1CmDone = runIn(["done", "cm", "2", "--project", w1p]);
 ok(/Tasks: 1\/3\s+next → #2/.test(w1CmSt.out) && w1CmDone.code === 0 && /Task 2 done\. 2\/3\s+next → #3 Docs/.test(w1CmDone.out),
   "an inline '<!--' in a task's text hides no task below it (status and done agree)");
+
+// 1.44 (GLEFT-4): a turned-off track's open "2." (+sec, off: the feature's tracks are core) listed before the active "2." next_action names —
+// `done off 2 --run` RAN the turned-off task's _Verify:_ (its marker file written) and ticked IT. It runs the active task's command now and
+// ticks that one; the turned-off task stays open and its command never runs. Fails on 1.43.0 (the marker is written).
+{
+  const rp = path.join(tmp, "144-resolve-active");
+  fs.mkdirSync(rp, { recursive: true });
+  runIn(["create", "Off", "core", "--project", rp]);
+  const MARK = "node -e \"require('fs').writeFileSync('sec-ran.txt', 'x')\"";
+  const tf = path.join(rp, ".specs", "off", "tasks.md");
+  fs.writeFileSync(tf, "# Tasks\n\n## Phase 1\n- [x] 1. Core step one\n  - _Verify: node -e \"process.exit(0)\"_\n\n## Story US-1 — Security\n" +
+    "- [ ] 2. Threat model the login (a turned-off track's task)\n  - _Verify: " + MARK + "_\n\n## Phase 2\n- [ ] 2. Core step two\n  - _Verify: node -e \"process.exit(0)\"_\n");
+  const r = await runAsync(["done", "off", "2", "--run", "--project", rp]);
+  const after = fs.readFileSync(tf, "utf8");
+  all("1.44 (GLEFT-4): done --run on a number a turned-off track's open task shares runs and ticks the ACTIVE task — the turned-off task's command never runs (no marker), it stays open (got " +
+    JSON.stringify([r.code, r.out.slice(0, 200), fs.existsSync(path.join(rp, "sec-ran.txt"))]) + ")", {
+    ran: () => r.code === 0 && /Task 2 done \(verified\)/.test(r.out),
+    noMarker: () => !fs.existsSync(path.join(rp, "sec-ran.txt")) && !r.out.includes("sec-ran.txt"),
+    ticked: () => /- \[x\] 2\. Core step two/.test(after) && /- \[ \] 2\. Threat model/.test(after),
+  });
+}
 };

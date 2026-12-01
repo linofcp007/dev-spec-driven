@@ -320,14 +320,41 @@ Phase 6, opt-in.
   the WHOLE tasks.md (`duplicateTaskNumbers` over `ctx.blocksAll`, a turned-off track's tasks included — the set `done` resolves
   over and doctor's duplicate-tasks reads; the input, 1.43 fix 2 / fix 3; it keyed on the `duplicate-number` reason, so a repeated
   number whose first copy has its own failing run named `done --run`, which reaches whichever copy is open, else the first); the
-  garden keys its items on the same. Not on +port's held anchor: tasksStep answers it (`naHeld`, `done <f> <n> --run`) before the
-  verify step — a stated limit (backlog). `done` itself still resolves a shared number to the first open copy, a turned-off
-  track's included (`resolveTask`, older: backlog).
+  garden keys its items on the same (tasks.js `sharedTaskNumbers(dir)`, the whole file from disk — one function at every site).
+  **+port's held anchor** (1.44): tasksStep answers it before the verify step, through ONE writer, port.js `heldNote(dir, held,
+  slug, lng)` — next_action's tasks step, next_task's note, the tick's progress note and the default brief's note (the status
+  line prints none and never calls it) —: when the anchor's number is in `sharedTaskNumbers(dir)`, `port.naHeld`'s `shared`
+  branch (first, before the runnable / plan-change ones) names the renumbering (`/spec <f> tasks`, doctor's duplicate-tasks,
+  the tasks re-approved) and no `done` line — it printed `done <f> <a> --run`, which reaches the OTHER open copy, which the
+  fence holds: "Task a waits for task a", a loop. The fence's refusal does the same for every task the shared anchor holds
+  (`gates.portHeldShared`, read on the refusal path only). The anchor comes from the ACTIVE view (portSchedule) while the key
+  is the whole file's, so a number only a turned-off task shares is renumbered too — louder than `done` needs since 1.44's
+  active-first resolver (below), and safe for it: the tick and the schedule read the anchor's record under different dup
+  views. **`done` resolves an active copy first** (1.44, resolveTask with `inactive` — Tasks: ONE scanner): a turned-off
+  track's open "2." listed before the active "2." next_action names was ticked, its `_Verify:_` run by `done --run` — or, the
+  template's verify-less task, refused: a loop on the implement step. Two ACTIVE copies still resolve to the first open one
+  (the verify step, the garden and doctor name the renumbering). A stated limit (1.44, cut — 0 of 226 real features repeat a
+  number): the tick's own notes (evidence.missing, manualOnRunnable, commandMismatch, redPhaseVerify, unobservedNote, the
+  red-green notes), spec_impact's and undo's still print `done <f> <n> --run` for a shared number; each such line reaches a
+  surface naming the renumbering in one call (the fence's refusal, the verify step, next_task serving the copy left), so it
+  never loops.
 - **A run made by hand for a task with no runnable `_Verify:_`** (1.43 fix 2): next_action's verify step and the garden print
   `i18n.recordRunLine(f, n)` — `done <f> <n> --cmd "<the command you ran>" --exit <its exit code>` and, over MCP,
   `evidence: {command, exitCode}` — never a pre-filled `--exit 0` / `exitCode: 0`: as printed the line refuses (`--exit` must
-  be an integer; a shell reads `<` as a redirection). The engine still takes a literal `<…>` `--cmd` placeholder when `--exit`
-  IS an integer (older; refusing it needs a message in every language, not one line — backlog).
+  be an integer; a shell reads `<` as a redirection). **A placeholder command is refused** (1.44): completeTask refuses a
+  REPORTED run (spec_complete_task, `done --cmd`) whose command has no letter or digit left once every `<…>` group is out
+  (evidence.js `placeholderCommand`: `[\p{L}\p{N}]`, any script — `<the command you ran>`, `"<x>"`, `<a> && <b>`, `…` (the
+  prose prints `--cmd "…"`), `...`, `:`), whatever its exit code — `evidence.placeholderCmd`, nothing recorded (a command that
+  could not run records nothing either; a placeholder red run of an `_Expect: fail_` task was a red proof). It answers after
+  normalizeEvidence's own refusals, so the line as printed keeps `badExit` and `--cmd "<x>"` alone `needsExit`. Never on `done
+  --run` (`ranBy: "cli"`, as vacuousRun's exemption): its command is the `_Verify:_` that ran — a script named `./123` is real.
+  Accepted: a letter or a digit outside the groups (`sort <in.txt`, `<in.txt sort >out.txt`, `测试`, `./123`, `npm test --
+  <file>` — a template half-filled is recorded as given). What it does not do: a real-looking command that never ran
+  (`--cmd "npm test" --exit 0`) is recorded (a runnable `_Verify:_` has the command rule and `meta.evidence: observed`; for a
+  manual check a reported command attests by design); a REPORTED emoji- or punctuation-only name (`./🚀`, `./-`) is refused —
+  name it with its interpreter (`sh ./🚀`) or run it with `done --run`; a placeholder summary (`--evidence "<…>"`) is not
+  refused ("✓" is a real attestation). The groups go out non-greedily: a real command names its program before its first
+  `<`, so a greedy removal would leave the same word (equivalent, no row).
 - **Fenced code under a task is the brief's.** `scanTaskBlocks()` keeps it in `body`, flagged in `bodyCode`; `taskProse()` feeds
   `taskMarkers()`, the bugfix gate, the secondary trace and the brief's IDs, `tasksProseText()` feeds `trace_check` and
   `implementsRefs()` — no fenced `_Verify:_` runs. `verificationStatus()` feeds doctor (`verification`), ROADMAP.md attention and
@@ -810,8 +837,17 @@ Engine: the `B5` block of `engine/evidence.js`.
   project-wide call scans the oldest again; a long-lived process (the MCP server) keeps ≤ ~26 MB for it (the keys 4–8 MB, one- or
   two-byte, + ~17.5 MB of blocks — measured at 1,024 × 4 KB). `taskBlocks.scans` counts the misses (in-process, never in a result).
 - **A task line** is `[-*+] [ ] N. text`; the tasks fingerprint's tick normalization (`uncheckTasks`, state.js) takes the same
-  bullets, and a fingerprint made on `- [x]` alone still matches. Task numbers are numeric (`01.` is task 1); `resolveTask()` picks
-  the first OPEN task of a duplicated number (doctor warns `duplicate-tasks`).
+  bullets, and a fingerprint made on `- [x]` alone still matches. Task numbers are numeric (`01.` is task 1); `resolveTask(tasks,
+  n, inactive)` picks the first OPEN task of a duplicated number — an ACTIVE one first (1.44): the first open active copy, else
+  the first active one; only when no active task carries the number (a turned-off track's task named on purpose) the first
+  open one, else the first (doctor warns `duplicate-tasks`, whose text says so). `inactive` is `taskInactiveLines(text,
+  tracks)` — tracks.js `inactiveTaskLines` over activeTasks' own split (at "\n", every trailing CR dropped), so a block's `line`
+  is in it iff activeTasks drops the block (mcp/tests/08-tasks.js's 36-variant differential); absent, every block is active
+  (the facade's two-argument form, the shipped order). completeTask (its tracks read once, the fence reuses them), taskBrief's
+  explicit number (`done --run` takes its command from it, so the run and the tick share the resolver) and the implementer's
+  stop gate pass it — the stop gate's one `detectTracks` read more (15 → 16 fs calls, the 1.44 critique's count) only once a
+  claim and a report path were found. untickTask passes none: its resolve runs only when every copy is open, and its answer
+  (already open) names no copy.
 - **Line ends.** A line loses EVERY trailing CR (`dropTrailingCr`, a loop — `/\r+$/` is quadratic on a long run), so "\r\r\n" reads
   like LF; a task's text is every character after its head (`taskLine` — a U+2028 / U+2029 inside it is ordinary). `activeTasks()`
   (tracks.js) splits as the scanner does; mcp/tests/08-tasks.js checks both views on 36 variants.
@@ -1666,6 +1702,19 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   --run`, which refuses "Task n waits for task n" (a loop), while the garden names the renumbering — stated, backlog, as is
   resolveTask's first open copy (a turned-off track's included; older). The garden's `unverified` item renumbers only the shared
   numbers: every other task keeps its reason and its `done` line (fix 2 dropped them once any number was shared).
+- **1.44 (GLEFT)** — the placeholder `--cmd` (fix 2's "not one line" backlog): the design refused a command with no LETTER
+  outside its `<…>` groups inside normalizeEvidence, which `done --run`'s own evidence goes through — a real passing `done
+  --run` of `_Verify: .\123_` was refused "names no command that ran", printed under `$ .\123`, and a `_Verify: <command>_`
+  shell failure read as a placeholder report. The critique's cut: reported runs only (the `ranBy: "cli"` exemption vacuousRun
+  already has; MCP cannot pass it, `--run` excludes `--cmd`), letters OR digits (`./1`, `./123` are real scripts; the shape
+  letters-only kept refusing, `<x> 2>&1`, is a template nothing prints), in completeTask after the error answers. Whatever the
+  exit code, as could-not-run and needsExit do: "refuse only a pass" would be a second reader of the verdict (an `_Expect:
+  fail_` red is a pass too). +port's held anchor with a shared number (R3-GARDEN-04's stated limit): ONE note writer, the
+  renumbering, the fence's refusal too; doctor's `duplicate-tasks` text says the active-first rule. Backlog: a POSIX shell's
+  own parse error recorded as the red proof of an `_Expect: fail_` task (`_Verify: node <the test file>_` under `--shell
+  bash`: "syntax error near unexpected token", exit 2 — cmd.exe and PowerShell have their twins; a property, `sh -n` before the
+  run, never a phrase list), a `<…>` slot in a `_Verify:_` value passing the tasks gate (placeholderReport reads `[…]` slots
+  only), the tick's / spec_impact's / undo's notes for a shared number, a placeholder summary.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
@@ -1733,6 +1782,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   Two of the predicate's conditions had no fixture (the X1 / X2 mutants survived): a real `_Verify:_` and a `_Makes green:_` rows.
   planGateFields' "reads nothing" was false — `tasksFileName(dir)` re-read .state.json, hidden by the primed scope its pin ran
   in: it takes no path now (the plan file from the state's kind) and the pin counts every fs call in a fresh scope.
+- **1.44 (GLEFT)** — resolveTask prefers an ACTIVE copy (R3-GARDEN-05's other half, older than 1.43: a turned-off track's open
+  "2." before the active "2." got the tick and `done --run`'s command, or — verify-less — a loop on the implement step).
+  "Refuse an ambiguous number" was rejected: two mechanisms for one LOW (the implement step would loop unless it learned the
+  renumbering too). The design's untickTask change was dropped as an equivalent mutant (its resolve runs only when every copy
+  is open, and the answer names no copy). Measured on the real corpus (226 active features, 3,901 task numbers, each engine on
+  its own copy): 17,186 comparisons, 0 differences — the corpus repeats no number, so the shared half is the fixtures'.
 
 ### End-of-turn evidence gate and scope guard
 - **1.14** — the end-of-turn gate (`stopCheck`, the Stop / SubagentStop hook, `dev-spec stop-check`) and the scope guard's `"scope"`
