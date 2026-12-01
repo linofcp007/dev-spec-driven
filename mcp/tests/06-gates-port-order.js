@@ -634,7 +634,7 @@ ${MAIN}
       gate: () => g1.ok === false && g1.gated === "port-order" && js(g1.heldBy) === "[1,5]" && g1.error === G.portHeldShared(1, 1, H.slug) &&
         g4.gated === "port-order" && g4.error === G.portHeldShared(4, 1, H.slug) && b1.gated === "port-order" && b1.gateError === G.portHeldShared(1, 1, H.slug) &&
         !loop(g1.error, H.slug) && after[0] === before[0] && after[1] === before[1],
-      inactiveCopy: () => naO.step === "verify" && naO.task === 1 && naO.recommendation === sharedO &&
+      inactiveCopy: () => naO.step === "verify" && naO.task === 1 && naO.recommendation === sharedO && !loop(naO.recommendation, O.slug) && naO.recommendation.includes("/spec " + O.slug + " tasks") &&
         (S.specDoctor(O.p, O.slug).checks.find((c) => c.id === "duplicate-tasks") || {}).status === "warn",
       uniqueKeeps: () => naK.recommendation === P.naHeld(2, 1, K.slug, true) && P.naHeld(2, 1, K.slug, true) === P.naHeld(2, 1, K.slug, true, false) && loop(naK.recommendation, K.slug),
       langs: () => ["pt", "pt-BR", "es"].every((l) => { const Pl = S.msg(l).port, Gl = S.msg(l).gates;

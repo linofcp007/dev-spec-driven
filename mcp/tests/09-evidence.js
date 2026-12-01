@@ -1926,6 +1926,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const js = JSON.stringify;
     const call = (name, args) => rpc("tools/call", { name, arguments: args });
     const EV = (l) => S.msg(l || "en").evidence;
+    const PH = (l, v) => (typeof EV(l).placeholderCmd === "function" ? EV(l).placeholderCmd(v) : "(no placeholderCmd message)"); // 1.43.0 has none: its rows fail, never throw
     const p = path.join(tmp, "proj-g144-placeholder");
     S.initProject(p, ["core"], "en");
     const mkF = (name, tasks) => { const f = S.createFeature(p, name, ["core"], "", undefined, "en"); fs.writeFileSync(path.join(f.dir, "tasks.md"), tasks); return f; };
@@ -1940,7 +1941,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const wrong = [];
     for (const v of REFUSED) for (const code of [0, 1]) {
       const r = S.completeTask(p, man.slug, 1, { command: v, exitCode: code, summary: "ok" });
-      if (r.ok !== false || r.error !== EV().placeholderCmd(v)) wrong.push([v, code, r.ok, r.error]);
+      if (r.ok !== false || r.error !== PH("en", v)) wrong.push([v, code, r.ok, r.error]);
     }
     const s1 = snap(man);
     const viaMcp = payload(await call("spec_complete_task", { projectDir: p, name: man.slug, number: 1, evidence: { command: "<the command you ran>", exitCode: 0 } }));
@@ -1966,13 +1967,13 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     all("1.44 (GLEFT-2): a reported command with no letter or digit outside its <…> slots — the printed template, `…`, `<a> && <b>`, `:` — is refused whatever its exit code (both surfaces), nothing recorded; the printed line keeps its badExit / needsExit answers; a placeholder red run of an _Expect: fail_ task is no proof; a letter or digit of any script outside the slots is a command; done --run is never asked (got " +
       js({ wrong: wrong.slice(0, 3), mcp: viaMcp, printed: printed.error, noExit: noExit.error, red: [redR.ok, redR.error], nm: nmWrong.slice(0, 3), cli: [cliRun.ok, cliRun.verified, cliRun.error], reported: [reported.ok, reported.verified] }) + ")", {
       refuses: () => !wrong.length && s1 === s0 && reason(man, 1) === "failed-run",
-      mcp: () => viaMcp.ok === false && viaMcp.error === EV().placeholderCmd("<the command you ran>") && s2 === s0,
+      mcp: () => viaMcp.ok === false && viaMcp.error === PH("en", "<the command you ran>") && s2 === s0,
       printedFirst: () => printed.ok === false && printed.error === EV().badExit("<its exit code>"),
       needsExitFirst: () => noExit.ok === false && noExit.error === EV().needsExit,
-      redShape: () => redR.ok === false && redR.error === EV().placeholderCmd("<the command you ran>") && sr1 === sr0 && !S.taskBlocks(fs.readFileSync(path.join(red.dir, "tasks.md"), "utf8"))[0].done,
+      redShape: () => redR.ok === false && redR.error === PH("en", "<the command you ran>") && sr1 === sr0 && !S.taskBlocks(fs.readFileSync(path.join(red.dir, "tasks.md"), "utf8"))[0].done,
       namesakes: () => !nmWrong.length,
       runExempt: () => cliRun.ok === true && cliRun.verified === true && reported.ok === true && reported.verified === true,
-      langs: () => ["pt", "pt-BR", "es"].every((l) => { const t = EV(l).placeholderCmd("<x>"); return t !== EV().placeholderCmd("<x>") && t.includes("'<x>'"); }),
+      langs: () => ["pt", "pt-BR", "es"].every((l) => { const t = PH(l, "<x>"); return t !== PH("en", "<x>") && t.includes("'<x>'"); }),
     });
   }
 };
