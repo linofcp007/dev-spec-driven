@@ -95,9 +95,9 @@ function portTask(dir, kind, tracks, blocks, task, evidence, rule, lng, slug) {
   if (held.length) {
     const a = blocks[held[0]], G = i18n.msg(lng).gates;
     // 1.44: the anchor's number shared (sharedTaskNumbers: the whole tasks.md) — no `done` line reaches it for sure: the renumbering,
-    // for every task it holds (a refusal path only: the read is made when the fence refuses)
-    const shared = sharedTaskNumbers(dir).has(a.number);
-    gate = { gated: "port-order", heldBy: held.map((i) => blocks[i].number), error: (shared ? G.portHeldShared : a.done ? G.portHeldUnverified : G.portHeld)(task.number, a.number, slug) };
+    // for every task it holds (a refusal path only: the read is made when the fence refuses); `shared` is how many carry it (0: none)
+    const shared = sharedTaskNumbers(dir).get(a.number) || 0;
+    gate = { gated: "port-order", heldBy: held.map((i) => blocks[i].number), error: (shared ? G.portHeldShared : a.done ? G.portHeldUnverified : G.portHeld)(task.number, a.number, slug, shared) };
   }
   const role = pos === b || pos === d || pos < b ? null : d > b && pos > d ? "after" : "port";
   return { gate, role, ...(role === "after" ? { differential: blocks[d].number } : {}) };
@@ -136,7 +136,7 @@ function portSchedule(dir, kind, tracks, blocks, evidence, rule) {
 // turned-off task shares is renumbered too (louder than `done` needs — the tick and the schedule read the anchor's record under
 // different dup views). The status line prints no note: it never calls this.
 function heldNote(dir, held, slug, lng) {
-  return i18n.msg(lng).port.naHeld(held.number, held.anchor, slug, held.runnable, sharedTaskNumbers(dir).has(held.anchor));
+  return i18n.msg(lng).port.naHeld(held.number, held.anchor, slug, held.runnable, sharedTaskNumbers(dir).get(held.anchor) || 0);
 }
 
 // Is the plan's fence complete: both anchors there — two tasks, the baseline listed first —, each with a runnable _Verify:_

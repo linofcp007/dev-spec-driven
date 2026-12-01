@@ -1312,8 +1312,11 @@ function resolveTask(tasks, n, inactive) {
 const taskInactiveLines = (text, tracks) => inactiveTaskLines(String(text || "").split("\n").map(dropTrailingCr), tracks);
 // The task numbers two of a feature's tasks share — the WHOLE tasks.md (a turned-off track's tasks included), the set doctor's
 // duplicate-tasks reads (1.44: moved here from garden.js — the garden's items, +port's held note and its gate read this ONE function)
+// → Map(number → how many tasks carry it), only the numbers carried more than once: `.has(n)` as before, `.get(n)` the count the
+// held note and the fence's refusal state (1.44 fix round 1, R1-GLEFT-05: "two tasks" whatever the count)
 function sharedTaskNumbers(dir) {
-  return new Set(duplicateTaskNumbers(taskBlocks(readIfExists(path.join(dir, "tasks.md")) || "")));
+  const tasks = taskBlocks(readIfExists(path.join(dir, "tasks.md")) || "");
+  return new Map(duplicateTaskNumbers(tasks).map((n) => [n, tasks.filter((t) => t.number === n).length]));
 }
 // Task numbers used more than once (doctor's duplicate-tasks check).
 function duplicateTaskNumbers(tasks) {

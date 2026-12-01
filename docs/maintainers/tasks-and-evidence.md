@@ -323,7 +323,9 @@ Phase 6, opt-in.
   garden keys its items on the same (tasks.js `sharedTaskNumbers(dir)`, the whole file from disk — one function at every site).
   **+port's held anchor** (1.44): tasksStep answers it before the verify step, through ONE writer, port.js `heldNote(dir, held,
   slug, lng)` — next_action's tasks step, next_task's note, the tick's progress note and the default brief's note (the status
-  line prints none and never calls it) —: when the anchor's number is in `sharedTaskNumbers(dir)`, `port.naHeld`'s `shared`
+  line prints none and never calls it) —: when the anchor's number is in `sharedTaskNumbers(dir)` (a Map: number → how many
+  tasks carry it, the numbers carried more than once — `shared` is that count, stated: "3 tasks are numbered 1", 1.44 fix
+  round 1, R1-GLEFT-05), `port.naHeld`'s `shared`
   branch (first, before the runnable / plan-change ones) names the renumbering (`/spec <f> tasks`, doctor's duplicate-tasks,
   the tasks re-approved) and no `done` line — it printed `done <f> <a> --run`, which reaches the OTHER open copy, which the
   fence holds: "Task a waits for task a", a loop. The fence's refusal does the same for every task the shared anchor holds
@@ -333,7 +335,10 @@ Phase 6, opt-in.
   views. **`done` resolves an active copy first** (1.44, resolveTask with `inactive` — Tasks: ONE scanner): a turned-off
   track's open "2." listed before the active "2." next_action names was ticked, its `_Verify:_` run by `done --run` — or, the
   template's verify-less task, refused: a loop on the implement step. Two ACTIVE copies still resolve to the first open one
-  (the verify step, the garden and doctor name the renumbering). A stated limit (1.44, cut — 0 of 226 real features repeat a
+  (the verify step, the garden and doctor name the renumbering); an active copy wins open or done (a done one answers
+  `alreadyDone` while a turned-off copy is open), and doctor's `duplicate-tasks` text says that rule as built (R1-GLEFT-06).
+  Which copies are active is the FEATURE's tracks (`detectTracks`) at every caller — 08-tasks' sec-on fixture holds it
+  (R1-GLEFT-04: a fixed `["core"]` passed every core-only fixture). A stated limit (1.44, cut — 0 of 226 real features repeat a
   number): the tick's own notes (evidence.missing, manualOnRunnable, commandMismatch, redPhaseVerify, unobservedNote, the
   red-green notes), spec_impact's and undo's still print `done <f> <n> --run` for a shared number; each such line reaches a
   surface naming the renumbering in one call (the fence's refusal, the verify step, next_task serving the copy left), so it
