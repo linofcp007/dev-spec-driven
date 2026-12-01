@@ -109,13 +109,16 @@ is in History at the end.
   steering-templates.md → Precedence: a later ask from the user wins over the line, which is changed first, so every brief,
   the simplifier and the reviewer follow it (no ruling path: a one-off ask becomes a scoped exception in the free text). The
   five rule files (cli/commands.js `RULE_FILES`) and /spec-tour end the clause with "; text users see follows the product.";
-  AGENTS.md pays inside its Language block (`rules agents` at a 100-character clone path: 16,371 / 16,384). **Stated limits:**
-  a later ask reaches another tool's agent (its tool puts the user's direct instruction above the rule file) but persists only
-  if that agent records it — the rule files carry no later-ask clause (13 bytes left in AGENTS.md); the proper-name carve-out
-  (*Multibanco*, *Pix*, *NIF* keep their own) is only in code-reuse-and-quality.md → Naming, not in the brief (taking the code's
-  language for a new name does not forbid keeping one — reopen with a real case); a tech.md whose front matter says
-  `inclusion: always` is governed (`STEERING_GOVERNED`), so recording an ask re-flags `steering-changed-since-approval` (a
-  warning) on the active features — the general amending rule.
+  AGENTS.md pays inside its Language block. `rules agents` fits 16 KiB (half of Codex's 32 KiB default: the rest is the user's
+  own instructions) at a 110-character clone path, 16,346 / 16,384 (cli 02 UX-01; 100 until 1.44 fix round 1, R1-LANGX-08: a
+  plugin install under a `CLAUDE_CONFIG_DIR` account is 102 characters long and printed 16,401) — paid by step 6's Close bullet,
+  which no longer cites code-reuse-and-quality.md (subagent-execution.md, which it cites, does; one clone-path copy fewer, 14).
+  **Stated limits:** a later ask reaches another tool's agent (its tool puts the user's direct instruction above the rule file)
+  but persists only if that agent records it — the rule files carry no later-ask clause (38 bytes left at 110 characters);
+  the proper-name carve-out (*Multibanco*, *Pix*, *NIF* keep their own) is only in code-reuse-and-quality.md → Naming, not in
+  the brief (taking the code's language for a new name does not forbid keeping one — reopen with a real case); a tech.md
+  whose front matter says `inclusion: always` is governed (`STEERING_GOVERNED`), so recording an ask re-flags
+  `steering-changed-since-approval` (a warning) on the active features — the general amending rule.
 
 ## Import sources and the brownfield scan
 - **The tools** — `spec_import {tool}`, one exact enum on both surfaces: `kiro`, `spec-kit`, `openspec`, `plan`,
