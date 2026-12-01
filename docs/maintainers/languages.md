@@ -145,7 +145,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   code's language" / "nos comentários e nos nomes novos, cada uma fica no idioma do código" / "en los comentarios y los nombres
   nuevos, cada una va en el idioma del código"), the English-stable `_Code language:_` named in all three; the PT is
   descriptive so its pt-BR twin changes only "Usa" → "Use" (an imperative draft stayed European in pt-BR). 17-docs P7 moved to
-  17-docs-shipped-texts.js P7' (testing.md → History, 1.44).
+  17-docs-shipped-texts.js P7' (testing.md → History, 1.44). Fix round 1: the intro gained its product half ("in text users
+  see, the product's language" / "no texto que o utilizador vê, no idioma do produto" — pt-BR "usuário", derived / "en el
+  texto que ve el usuario, en el idioma del producto") and the written-rule step; placeholderCmd its way out, the shared-anchor
+  texts their count (`${k}` where "two" / "duas" / "dos" was), duplicate-tasks the active-first rule — every pt-BR twin read
+  (toPtBr: "indique", "a primeira a fazer", "renumere-as").
 
 ### Localization gotchas
 - **1.19** — the eval run showed agents relaying `dev-spec done <f> <n> --run` to users who had no `dev-spec` on PATH (only

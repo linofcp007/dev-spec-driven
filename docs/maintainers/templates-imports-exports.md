@@ -441,6 +441,21 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   over every shipped text (P1'', it fired on 10 of 10 correct sentences and missed the plain violation), the union of two shape
   lists, the rule files' later-ask clause, proper names in the brief; L9, the none-recorded line, hintLine, the reader's
   pre-filter / bound and L11–L15 stay cut (fresh numbers, no new evidence).
+- **1.44 fix round 1 (R1-LANGX-01 … -08)** — the brief's glossary intro carved out comments and new names and left text users
+  see under "use these words exactly", and four texts stated that as the rule ("text users see … still uses the glossary's
+  words"): a Portuguese team's English product got the label "Emitir fatura" while none was recorded (the brief's only word on
+  product text). The owner's ruling: the intro also says text users see takes the product's language, in the shortest
+  wording that keeps both halves; the four claims corrected, CL15 pins the half per language. Its default chain named "the
+  code around it" where the precedence and codeLanguageNote name the code or a written rule (R1-LANGX-05). P7' read two of
+  i18n.js's exports by name, so the steering stubs and templates the engine writes — tech.md's stub states the rule in every
+  language — went unread: it reads `templateCorpus()` too (the engine's own render of what it scaffolds, per language);
+  its grammar took "the spec's" only (no " language" without the 's, no plural): widened, pinned by a hit / no-hit table; pD1's
+  four-argument probes never reached a 5th argument's text (R1-MERGE-01: naHeld's `shared`, 20 older functions): padded to 9,
+  `arity` ≥ every declared one. P8's `seen ≥ 5` was a slack (1.40's lesson): the set is pinned per text, and a negated mention
+  ("(never the code language)") does not count. "One word per concept" tied the code's name to the spec's word: scoped
+  (R1-LANGX-07). A second `_Code language:_` line: a stated limit, no mechanism (R1-LANGX-06). `rules agents` printed 16,401
+  bytes at this machine's own `CLAUDE_CONFIG_DIR` install path (102 characters): the bound moved to 110 characters, paid by
+  one clone-path copy (step 6 no longer cites code-reuse-and-quality.md — subagent-execution.md does): 16,346 / 16,384.
 
 ### Import sources and the brownfield scan
 - **1.36.0 review 1 (PORT-7)** — a +port import of a source with tasks.md had no baseline, no differential check and no

@@ -1726,6 +1726,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   bash`: "syntax error near unexpected token", exit 2 — cmd.exe and PowerShell have their twins; a property, `sh -n` before the
   run, never a phrase list), a `<…>` slot in a `_Verify:_` value passing the tasks gate (placeholderReport reads `[…]` slots
   only), the tick's / spec_impact's / undo's notes for a shared number, a placeholder summary.
+- **1.44 fix round 1 (R1-GLEFT-01 … -07)** — the placeholder refusal named no way out for its own stated limit (a real
+  script named `./🚀`, reported as it ran, was refused again): `placeholderCmd(v, slug, n)` names its interpreter (`sh ./x`)
+  and the task's runnable `done --run` line. The greedy mutant's equivalence reason ("a real command names its program before
+  its first `<`") was false in shape (`<in.txt sort >out.txt`): restated, and `<in.txt sort >&-` joins the limit (0 of 3,367
+  real commands). A non-ASCII digit row (`./١٢٣`, `./Ⅻ`) kills `[\p{L}0-9]`. The shared-anchor texts said "two tasks"
+  whatever the count: `sharedTaskNumbers` returns the counts (a Map — `.has` as before). doctor's `duplicate-tasks` text said
+  "the first open one", false where an active copy is done: it says the rule as built. A sec-on fixture holds the feature's
+  tracks at every resolver caller (a fixed `["core"]` survived). tooling-reference.md's `spec_complete_task` row names the
+  refusal.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

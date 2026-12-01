@@ -1041,7 +1041,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   0.5 s, then a run's worth); cli/tests/16-conventions-runner.js pins the sweep (a count) and the name against
   `statusCacheFile`'s own output (`RE_STATUS_CACHE_LEFTOVER` is a second reader of it). Cut: a prune in the product (0 real
   entries; a readdir of the temp folder on the render path needs a new throttle mechanism), a sweep of the runner's times
-  files. The paragraph's `specsSignature()` clause, split from "kept … per key" by 1.43 B11's text, is attached again.
+  files. The paragraph's `specsSignature()` clause, split from "kept … per key" by 1.43 B11's text, is attached again. Fix
+  round 1 (R1-DSDX-06): the sweep's scope as built — every entry of the name in the chains' temp base, the OS temp folder on a
+  maintainer's machine, so a real status line's stale entry too (rebuilt on its next render); the twin's name has one writer,
+  `statusCacheTmpFile` (R1-DSDX-04).
 - **1.44** — findDevGuardian's spelling compare (1.42 review 1) weighed again and kept: the real-path compare would rewrite
   every guardian project's committed launcher (`outdated`, a teammate's older dev-spec refusing it as `changed`), and how
   Claude Code itself matches a project-scoped install's `projectPath` is not known — a guessed copy of another tool's rule
