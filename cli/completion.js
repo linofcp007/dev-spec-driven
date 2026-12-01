@@ -101,6 +101,8 @@ function specsSignature(projectDir) {
   return walk(path.join(projectDir, ".specs"), "", 0) ? h.digest("hex") : null;
 }
 const statusCacheFile = (key) => path.join(require("os").tmpdir(), "dev-spec-statusline-" + sha1(JSON.stringify([__filename, key])).slice(0, 16) + ".json");
+// …and the temp twin a render writes before its rename (statusCacheWrite) — the runner's sweep reads both names (16-conventions-runner)
+const statusCacheTmpFile = (file) => file + "." + process.pid + ".tmp";
 // The paths outside .specs/ a render reported → their signature: each one's size, mtime and ctime, or its absence (a test file not
 // written yet is read as one — writing it changes the line).
 const statOf = (p) => { try { return fs.statSync(p); } catch { return null; } };
@@ -145,7 +147,7 @@ function statusCacheWrite(key, project, sig, r, opts = {}) {
   const since = (typeof opts.started === "number" ? opts.started : at) - STATUS_CACHE_RACY_MS;
   if (outside.some((p) => { const st = statOf(p); return !!st && Math.max(st.mtimeMs, st.ctimeMs) >= since; })) return; // changed as it rendered
   const file = statusCacheFile(key);
-  const tmpFile = file + "." + process.pid + ".tmp";
+  const tmpFile = statusCacheTmpFile(file);
   try {
     // created, never opened (1.43 B11): a link or a file already at the name refuses ("wx" — a planted link's target was
     // overwritten); this account's alone (0o600). The catch's unlink never follows a link (another account's is EPERM, swallowed).
@@ -320,4 +322,4 @@ function script(shell, model) {
 
 module.exports = { SHELLS, shellName, complete, script, tables, resolveProject, expandHome, statusProbe, statusNear, STATUSLINE_LAUNCHER, statuslineCommand,
   featureNames, archivedNames, STATUS_CACHE_TTL_MS, STATUS_CACHE_MAPPED_TTL_MS, STATUS_CACHE_RACY_MS, specsSignature, outsideSignature, statusCacheFile,
-  statusCacheRead, statusCacheLookup, statusCacheWrite };
+  statusCacheTmpFile, statusCacheRead, statusCacheLookup, statusCacheWrite };

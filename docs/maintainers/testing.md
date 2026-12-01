@@ -92,7 +92,8 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   every chain weighed "never timed"; never export it in a shell: every checkout would share one file, the 1.30 problem; what the
   suites leave in the OS temp folder: `dev-spec-test-times-<mcp|cli>-<id>.json` — a run's order only — and the status line's
   `dev-spec-statusline-<16 hex>.json` cache entries — dead 10 s after their write; the runner's start-of-run sweep removes
-  those untouched for 2 h, 1.44 —, both safe to delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
+  every entry of the name untouched for 2 h, a real status line's too (rebuilt on its next render), 1.44 —, both safe to
+  delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
   slowest: …`, then the total: the LAST line is always `N passed, M failed` (scripts/test-docker.js reads it). A process
   that dies or never prints its total fails the suite, a file that throws is one FAIL (its chain goes on), a server that
   stops answering (15 s) fails the run — never a drain to exit 0. On a loaded machine (1.26): a chain whose process the OS

@@ -464,6 +464,11 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
     const gone = [stale("dev-spec-statusline-" + hex + ".json"), stale("dev-spec-statusline-" + hex + ".json.4242.tmp")];
     fs.writeFileSync(at("dev-spec-statusline-fedcba9876543210.json"), "{}"); // fresh: a live entry
     const kept = ["dev-spec-statusline-fedcba9876543210.json", stale("dev-spec-statusline-" + hex.slice(1) + ".json")]; // + 15 hex
+    // 1.44 fix round 1, R1-DSDX-03: an entry 1 h 59 min old stays — the 2 h cutoff itself (a cutoff of 1 s passed the 3 h / 0 s pair)
+    const young = "dev-spec-statusline-3333333333333333.json", youngAt = Date.now() / 1000 - (2 * 3600 - 60);
+    fs.writeFileSync(at(young), "{}");
+    fs.utimesSync(at(young), youngAt, youngAt);
+    kept.push(young);
     const dirName = "dev-spec-statusline-1111111111111111.json";
     fs.mkdirSync(at(dirName));
     fs.utimesSync(at(dirName), old, old);
@@ -478,16 +483,19 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
     if (!linked) skip("1.44: the status-line sweep keeps a link of the entry's name", "no stale file link could be made here");
     R.sweepStaleTmp("cli-test-", sw);
     const left = fs.readdirSync(sw).sort();
-    all("1.44: the runner's start-of-run sweep removes the status-line cache entries untouched for 2 h — exactly the stale regular files of statusCacheFile's name and its .<pid>.tmp twin; a fresh entry, a near-miss name, a folder and a link of the name stay (got " + js(left) + ")", {
+    all("1.44: the runner's start-of-run sweep removes the status-line cache entries untouched for 2 h — exactly the stale regular files of statusCacheFile's name and its .<pid>.tmp twin; a fresh entry, one of 1 h 59 min, a near-miss name, a folder and a link of the name stay (got " + js(left) + ")", {
       removed: () => gone.every((n) => !left.includes(n)),
       kept: () => js(left) === js(kept.slice().sort()),
     });
-    // the sweep's name is a second reader of statusCacheFile's: held against the product's own output (a rename there re-opens the leak)
+    // the sweep's name is a second reader of statusCacheFile's: held against the product's own output (a rename there re-opens the
+    // leak) — the entry's AND its twin's (1.44 fix round 1, R1-DSDX-04: the twin's name is statusCacheTmpFile's, the one
+    // statusCacheWrite writes, never rebuilt here)
     const C = require(path.join(__dirname, "completion.js"));
-    const names = [["a"], { cols: 80 }, ["dev-spec", "C:\\x", 120]].map((k) => path.basename(C.statusCacheFile(k)));
-    all("1.44: the sweep's entry name is statusCacheFile's — every key's file and its render's .<pid>.tmp twin (got " + js(names) + ")", {
+    const files = [["a"], { cols: 80 }, ["dev-spec", "C:\\x", 120]].map((k) => C.statusCacheFile(k));
+    const names = files.map((f) => path.basename(f)), twins = files.map((f) => path.basename(C.statusCacheTmpFile(f)));
+    all("1.44: the sweep's entry name is statusCacheFile's — every key's file and its render's .<pid>.tmp twin, statusCacheTmpFile's (got " + js(names.concat(twins)) + ")", {
       entry: () => names.every((n) => R.RE_STATUS_CACHE_LEFTOVER.test(n)),
-      twin: () => names.every((n) => R.RE_STATUS_CACHE_LEFTOVER.test(n + "." + process.pid + ".tmp")),
+      twin: () => twins.every((n, i) => n !== names[i] && R.RE_STATUS_CACHE_LEFTOVER.test(n)),
     });
   }
 };

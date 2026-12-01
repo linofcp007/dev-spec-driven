@@ -582,7 +582,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   candidate folders resolved, `$COLUMNS`) with `specsSignature()` of the project's `.specs/` taken BEFORE it rendered — every
   entry's path, size, mtime and ctime, ≤ `STATUS_CACHE_ENTRIES` (4,000; past it: no cache), links never entered — and served while
   that signature holds and it is under `STATUS_CACHE_TTL_MS` (10 s) old. Its files are never pruned by the CLI: one per key,
-  about 600 B, dead 10 s after its render. The test runner removes the suites' own after 2 h (1.44: 7,454 of 7,471 were the two
+  about 600 B, dead 10 s after its render. The test runner's start-of-run sweep removes every entry of the name (and its
+  `.<pid>.tmp` twin) untouched for 2 h in the chains' temp base — on a maintainer's machine the OS temp folder, so the suites'
+  and a real status line's alike: any stale one, a real one rebuilt on its next render (1.44: 7,454 of 7,471 were the two
   suites', 0 a real project's). The temp folder may be shared (a Linux /tmp) and the name is guessable (1.43 B11): the temp file
   is created exclusive (`wx`, 0600 — POSIX: never through a link; win32: `wx` over a DANGLING link creates its target, but the
   temp folder is the account's own `%TEMP%`), and an entry is read only when it is a regular file this account owns (`lstat`,
