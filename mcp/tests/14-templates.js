@@ -220,6 +220,19 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, __d
     ok(ckTp.problems.some((p) => p.code === "builtin-phantom-test" && p.file === ".specs/templates/test-plan.md" && /T-02, T-03, T-04, T-05/.test(p.message) && /tasks\.md/.test(p.message)) &&
       /\| T-06 \| integration \| property \| tenant A never reads tenant B's records \| US-1\.AC-5 \|/.test(ftpPlan) && /\| T-07 \| load \|/.test(ftpPlan) && !/T-0[67]/.test(ftpGaps) && /T-02/.test(ftpGaps),
       "B1: check warns that the built-in tasks of a +tdd feature make green T-IDs a test-plan template doesn't plan; the +saas rows appended to it keep the built-in T-06 / T-07 the built-in tasks cite (" + ftpGaps + ")");
+    // 1.44 (R1-DSDBL-02): the check keys T-IDs as trace does (tKey — the ID's digits): parseInt merged T-9007199254740993 with a
+    // planned …992 (no phantom-test where trace_check names an unknown test); T-007 against a planned T-07 is the same test
+    const tidCheck = (n, plan, green) => {
+      const p = b1(n);
+      tw(p, "test-plan.md", "# Test Plan — {{name}}\n\n| Test ID | Layer | Kind | Description | Covers (AC IDs) | File |\n|---|---|---|---|---|---|\n| " + plan + " | unit | example | [xi test] | US-1.AC-1 | `tests/unit/...` |\n");
+      tw(p, "tasks.md", "# Tasks — {{name}}\n\n## Phase: Build\n- [ ] 1. [US1] [xi task]\n  - _Requirements: US-1.AC-1_\n  - _Makes green: " + green + "_\n");
+      return S.templates(p, "check").problems.filter((x) => x.code === "phantom-test" || x.code === "builtin-phantom-test").map((x) => x.code + " " + x.file + " " + x.message);
+    };
+    const tidBig = tidCheck("tid-past-2-53", "T-9007199254740992", "T-9007199254740993"), tidZeros = tidCheck("tid-zeros", "T-07", "T-007");
+    all("1.44: spec_templates check keys T-IDs by their digits, as trace_check does — past 2^53 two T-IDs stay two, leading zeros name one (got " + JSON.stringify({ tidBig, tidZeros }) + ")", {
+      pastSafe: () => tidBig.length === 1 && /^phantom-test \.specs\/templates\/tasks\.md makes green T-IDs \.specs\/templates\/test-plan\.md does not define: T-9007199254740993 /.test(tidBig[0]),
+      zeros: () => tidZeros.length === 0,
+    });
     const fk = S.createFeature(pk, "Checked", ["saas"], "", undefined, "en");
     ok(/Observability:missing/.test(chk(S.specDoctor(pk, fk.slug), "saas-sections").detail) && !/\[SaaS\] Observability/.test(rd(fk.dir, "design.md")) && !(fk.templates || {})["quickstart.md"],
       "B1: the rule check enforces — a design template carrying some [SaaS] headings gets none appended, so the section it lacks is missing for doctor; an empty template is ignored (built-in used)");

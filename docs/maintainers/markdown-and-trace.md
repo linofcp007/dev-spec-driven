@@ -112,11 +112,11 @@ matrix. The rules come first; how they came to be — the releases and review fi
   `{ per, acs, tids }` — what `acsInTasks` / `uncoveredByTasks` / `phantomAcsInTasks` and the matrix read, never tasks.md
   whole. The test plan drops foreign references the same way; `_Implements:_` is read from the whole file. T-IDs compare by
   number (`tKey` / `testIdKeys`: T-01 = T-1), reported as spelled. "By number" is the ID's DIGITS, leading zeros stripped
-  ("0" kept) — `digitsKey` (trace.js), the one key of `tKey`, `acKey`, `idKey`, the brief's T-ID needle and spec_append_tasks'
-  story; never `parseInt` in those readers, which rounds past 2^53 (1.43 B10). **Stated limit (backlog):** the next-ID
-  allocators (packs.js / templates.js: the next T-ID and `US-1.AC-n` — a parseInt max + 1) and spec_templates' `phantom-test`
-  check (templates.js) still key with parseInt — past 2^53 the check merges two T-IDs trace tells apart (R1-DSDBL-02) and an
-  allocator can hand out a number again.
+  ("0" kept) — `digitsKey` (trace.js), the one key of `tKey`, `acKey`, `idKey`, the brief's T-ID needle, spec_append_tasks'
+  story and spec_templates' `phantom-test` check (templates.js, `tKey` — 1.44); never `parseInt` in those readers, which
+  rounds past 2^53 (1.43 B10). **Stated limit:** only the next-ID allocators (packs.js / templates.js: the next T-ID and
+  `US-1.AC-n` — a parseInt max + 1) still use parseInt — past 2^53 one can hand out a number again. No real ID is that large:
+  the backlog, reopened by one (1.44).
 - **Test-plan IDs:** every reader of them (`testIndex`, `testPlanEntries`, the gates) goes through `planIdText()` (comments
   and fenced code out). A plan citing an AC requirements.md doesn't define is a gap (`phantomAcsInTests`, +tdd — any
   mention, a Gaps note too): doctor fails, the approval is refused.
@@ -368,6 +368,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `idKey` (EC / NFR / SC) and spec_append_tasks' story (`[US1.2345678901234568e+22]`) shared the parseInt key. One
   normalizer, `digitsKey`; the needle is `tKey(…).slice(2)`. No key changes below 2^53, nothing persisted is re-keyed (the
   stored values are raw IDs). The task NUMBER parser already refused anything not a safe integer.
+- **1.44 —** R1-DSDBL-02: spec_templates' `phantom-test` check keyed T-IDs with parseInt, so `_Makes green: T-9007199254740993_`
+  beside a plan of …992 raised no warning where trace_check names an unknown test. Both sides key by `tKey`. The design's
+  `idMax` (BigInt) for the four next-ID allocators was cut: below 2^53 parseInt and `digitsKey` agree on every ID, and no real
+  ID is larger (the design's real cases past it were three made-up ones), while BigInt values in four sites invite mixed-type
+  arithmetic (`JSON.stringify` of one throws). 14-templates pins `…993` against
+  `…992` (warned) and `T-007` against `T-07` (one test: it kills a one-sided key).
 
 ### Requirements traceability matrix
 - **1.14 F5** — the matrix: `trace_check {matrix: true}`, `trace --matrix` / `--csv`, the export's section and `.rtm.csv`.
