@@ -492,7 +492,8 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
     // statusCacheWrite writes, never rebuilt here)
     const C = require(path.join(__dirname, "completion.js"));
     const files = [["a"], { cols: 80 }, ["dev-spec", "C:\\x", 120]].map((k) => C.statusCacheFile(k));
-    const names = files.map((f) => path.basename(f)), twins = files.map((f) => path.basename(C.statusCacheTmpFile(f)));
+    const names = files.map((f) => path.basename(f));
+    const twins = files.map((f) => (typeof C.statusCacheTmpFile === "function" ? path.basename(C.statusCacheTmpFile(f)) : "(no statusCacheTmpFile)")); // 1.44.0's first cut: none
     all("1.44: the sweep's entry name is statusCacheFile's — every key's file and its render's .<pid>.tmp twin, statusCacheTmpFile's (got " + js(names.concat(twins)) + ")", {
       entry: () => names.every((n) => R.RE_STATUS_CACHE_LEFTOVER.test(n)),
       twin: () => twins.every((n, i) => n !== names[i] && R.RE_STATUS_CACHE_LEFTOVER.test(n)),
