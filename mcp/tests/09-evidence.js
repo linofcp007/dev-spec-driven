@@ -1921,7 +1921,8 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
   // (`--cmd "<the command you ran>" --exit 0` cleared a failed manual walkthrough: verified, next step finish), a `…` (our prose prints
   // `--cmd "…"`) — refused whatever its exit code, nothing recorded (placeholderCommand, asked by completeTask). Never on `done --run`
   // (ranBy "cli": the command is the _Verify:_ that ran — `./123` is a real script). Fails on 1.43.0: every shape was recorded
-  // (refuses, redShape, mcp, langs); namesakes and runExempt are parity rows (recorded / verified there too, by construction).
+  // (refuses, redShape, mcp, langs, and runExempt's reported emoji); namesakes and runExempt's `done --run` halves are parity rows
+  // (recorded / verified there too, by construction).
   {
     const js = JSON.stringify;
     const call = (name, args) => rpc("tools/call", { name, arguments: args });
@@ -1964,6 +1965,11 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const dig = mkF("Digits", "# Tasks\n\n- [ ] 1. [US1] Run the numbered script\n  - _Verify: ./123_\n- [ ] 2. [US1] Report the numbered script\n  - _Verify: ./123_\n");
     const cliRun = S.completeTask(p, dig.slug, 1, { command: "./123", exitCode: 0, summary: "ok" }, { ranBy: "cli", startedAt: new Date().toISOString(), ranVerify: ["./123"] });
     const reported = S.completeTask(p, dig.slug, 2, { command: "./123", exitCode: 0, summary: "ok" });
+    // the exemption itself: a _Verify:_ with no letter or digit (an emoji-named script) run by `done --run` verifies — the same command
+    // REPORTED is refused (the stated limit: name its interpreter, or run it with done --run); `./123` alone cannot tell (it has digits)
+    const emo = mkF("Emoji", "# Tasks\n\n- [ ] 1. [US1] Run the rocket script\n  - _Verify: ./🚀_\n- [ ] 2. [US1] Report the rocket script\n  - _Verify: ./🚀_\n");
+    const cliEmo = S.completeTask(p, emo.slug, 1, { command: "./🚀", exitCode: 0, summary: "ok" }, { ranBy: "cli", startedAt: new Date().toISOString(), ranVerify: ["./🚀"] });
+    const repEmo = S.completeTask(p, emo.slug, 2, { command: "./🚀", exitCode: 0, summary: "ok" });
     all("1.44 (GLEFT-2): a reported command with no letter or digit outside its <…> slots — the printed template, `…`, `<a> && <b>`, `:` — is refused whatever its exit code (both surfaces), nothing recorded; the printed line keeps its badExit / needsExit answers; a placeholder red run of an _Expect: fail_ task is no proof; a letter or digit of any script outside the slots is a command; done --run is never asked (got " +
       js({ wrong: wrong.slice(0, 3), mcp: viaMcp, printed: printed.error, noExit: noExit.error, red: [redR.ok, redR.error], nm: nmWrong.slice(0, 3), cli: [cliRun.ok, cliRun.verified, cliRun.error], reported: [reported.ok, reported.verified] }) + ")", {
       refuses: () => !wrong.length && s1 === s0 && reason(man, 1) === "failed-run",
@@ -1972,7 +1978,9 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
       needsExitFirst: () => noExit.ok === false && noExit.error === EV().needsExit,
       redShape: () => redR.ok === false && redR.error === PH("en", "<the command you ran>") && sr1 === sr0 && !S.taskBlocks(fs.readFileSync(path.join(red.dir, "tasks.md"), "utf8"))[0].done,
       namesakes: () => !nmWrong.length,
-      runExempt: () => cliRun.ok === true && cliRun.verified === true && reported.ok === true && reported.verified === true,
+      runExempt: () => cliRun.ok === true && cliRun.verified === true && reported.ok === true && reported.verified === true &&
+        S.taskMarkers(S.taskBlocks(fs.readFileSync(path.join(emo.dir, "tasks.md"), "utf8"))[0]).verify[0] === "./🚀" &&
+        cliEmo.ok === true && cliEmo.verified === true && repEmo.ok === false && repEmo.error === PH("en", "./🚀"),
       langs: () => ["pt", "pt-BR", "es"].every((l) => { const t = PH(l, "<x>"); return t !== PH("en", "<x>") && t.includes("'<x>'"); }),
     });
   }

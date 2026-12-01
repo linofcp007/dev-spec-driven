@@ -1396,7 +1396,8 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, libSources, lis
       case6: () => c6.ok === true && c6.alreadyDone === true && blocksOf(fC).filter(sec).every((b) => !b.done),
       fallback: () => fb.ok === true && blocksOf(fF).find((b) => b.number === 5).done === true,
       text: () => S.msg("en").evidenceGate.duplicateTasks("#2") === "task numbers used more than once: #2 — complete/brief pick the first open one — an active task's before a turned-off track's —; renumber them" &&
-        ["pt", "pt-BR", "es"].every((l) => S.msg(l).evidenceGate.duplicateTasks("#2") !== S.msg("en").evidenceGate.duplicateTasks("#2") && S.msg(l).evidenceGate.duplicateTasks("#2").includes("#2")),
+        ["pt", "pt-BR", "es"].every((l) => S.msg(l).evidenceGate.duplicateTasks("#2") !== S.msg("en").evidenceGate.duplicateTasks("#2") && S.msg(l).evidenceGate.duplicateTasks("#2").includes("#2") &&
+          !S.msg(l).evidenceGate.duplicateTasks("#2").includes("an active task's") && / — [^—]+ —; /.test(S.msg(l).evidenceGate.duplicateTasks("#2"))), // the new clause, translated
     });
   }
 

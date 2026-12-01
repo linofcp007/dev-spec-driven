@@ -637,9 +637,10 @@ ${MAIN}
       inactiveCopy: () => naO.step === "verify" && naO.task === 1 && naO.recommendation === sharedO && !loop(naO.recommendation, O.slug) && naO.recommendation.includes("/spec " + O.slug + " tasks") &&
         (S.specDoctor(O.p, O.slug).checks.find((c) => c.id === "duplicate-tasks") || {}).status === "warn",
       uniqueKeeps: () => naK.recommendation === P.naHeld(2, 1, K.slug, true) && P.naHeld(2, 1, K.slug, true) === P.naHeld(2, 1, K.slug, true, false) && loop(naK.recommendation, K.slug),
-      langs: () => ["pt", "pt-BR", "es"].every((l) => { const Pl = S.msg(l).port, Gl = S.msg(l).gates;
-        return Pl.naHeld(2, 1, "f", true, true) !== P.naHeld(2, 1, "f", true, true) && Pl.naHeld(2, 1, "f", true, true).includes("/spec f tasks") && !loop(Pl.naHeld(2, 1, "f", true, true), "f") &&
-          Gl.portHeldShared(4, 1, "f") !== G.portHeldShared(4, 1, "f") && Gl.portHeldShared(4, 1, "f").includes("/spec f tasks"); }),
+      // the shared BRANCH in each language (the sentence before it is translated already: comparing whole strings could not see it)
+      langs: () => ["pt", "pt-BR", "es"].every((l) => { const Pl = S.msg(l).port, Gl = S.msg(l).gates, enBranch = P.naHeld(2, 1, "f", true, true).split(" — ").pop();
+        return !Pl.naHeld(2, 1, "f", true, true).includes(enBranch) && Pl.naHeld(2, 1, "f", true, true).includes("/spec f tasks") && !loop(Pl.naHeld(2, 1, "f", true, true), "f") &&
+          Gl.portHeldShared(4, 1, "f") !== G.portHeldShared(4, 1, "f") && !Gl.portHeldShared(4, 1, "f").includes("two tasks are numbered") && Gl.portHeldShared(4, 1, "f").includes("/spec f tasks"); }),
     });
   }
 };
