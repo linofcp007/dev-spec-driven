@@ -361,7 +361,10 @@ Phase 6, opt-in.
   task completeTask resolved (fix round 2, R2-DSD-02: `placeholderCmd(v, slug, n, runnable)`, `runnable` = taskMarkers(task)
   .verify names a command — next_action's reading: a runnable `_Verify:_` → its `done <f> <n> --run` line, never `sh ./x`,
   which is another command — `command-mismatch`; none — no marker, a `[manual: …]` — → `sh ./x` or its command written first,
-  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
+  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language; stated, fix round 3,
+  R3-DSD-03: the refusal answers before the execution gates, so a gated task — a bugfix fix task before bug.md's Root Cause,
+  a task +port's fence holds — still gets its runnable line, which run as printed meets that gate, whose own message names
+  the real blocker; nothing is recorded either way), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
   after it (`<in.txt sort >&-`: the group `<in.txt sort >` goes out — R1-GLEFT-02, 0 of 3,367 real commands); a placeholder
   summary (`--evidence "<…>"`) is not refused ("✓" is a real attestation). The groups go out non-greedily. Greedy and
   non-greedy agree on every shape with a word outside the outermost `<…>` pair; they differ only where the only word sits
