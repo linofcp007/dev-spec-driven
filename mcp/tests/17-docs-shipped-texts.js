@@ -1,6 +1,7 @@
 "use strict";
 // Docs — properties of every text the plugin ships: a list of the built-in tracks names every track (1.42 UX-05); doctor's
-// next gate, never readyToAdvance, is what an approval waits on (1.42 UX-01). (17-docs*.js hold the docs' other guards.)
+// next gate, never readyToAdvance, is what an approval waits on (1.42 UX-01); naming advice names the code's language and no
+// text or rendered message states the spec's language as an exclusion (1.44 LANGX). (17-docs*.js hold the docs' other guards.)
 
 const fs = require("fs");
 const path = require("path");
@@ -214,5 +215,94 @@ exports.run = async ({ all, S, root, tmp, require }) => {
     ];
     all("1.42 reviews 2-3 (R2-TASKS-01, R3-TASKS-01): the eight sentences of other wordings that send an agent to doctor before an approval name the gates it waits on — its next gate, or each gate up to tasks where /spec-tour, /spec-bugfix and bugfix.md ask for several approvals at once (1.43 B7c: and up to its phase for /approve's --through) — pinned one by one, none of them read by the four shapes (the documented limit)",
       Object.fromEntries(pinned.map(([rel, s]) => [rel, () => (byRel[rel] || "").includes(s) && sends(s).length === 0])));
+  }
+
+  // The code's language (1.43; 1.44 LANGX). The user's precedence for code comments AND identifiers: what the user asks → the
+  // project's own convention → English — never the spec's language; text users see that lives in code follows the product.
+  const shippedMd = shippedTexts(root).filter(([rel]) => /\.mdc?$/.test(rel)).map(([rel, t]) => [rel, t.replace(/\r\n/g, "\n")]);
+
+  { // --- P8 (LANG-09): every shipped block of naming advice names the code's language in the same block ---
+    // A Portuguese glossary's *Fatura* is `invoice` in English code: "names from the domain and the glossary" with no word on the
+    // code's language read as "write the glossary's word as it is", so a PT spec gave PT identifiers in an English codebase. A
+    // property over shippedTexts' .md / .mdc (never a list of files): each block — a list item or a paragraph — that gives naming
+    // advice names the code's language in that block. It holds PHRASINGS: the naming grammar is four wordings (names (come) from
+    // the domain / glossary, the domain's word(s), the terms come from `glossary.md`, names things the way the product does) — a
+    // naming sentence worded otherwise ("call things what the business calls them") is not read, and `seen` (≥ 5 blocks, 6
+    // today) only proves the grammar still reads. The brief's glossary intro says "use these words" — 15-quality-code-language.js
+    // CL15's. The proper-name carve-out (*Multibanco*, *Pix* keep their own) lives only in code-reuse-and-quality.md's Naming:
+    // pinned. Mutations listed before the fixtures: ML1 … ML6 each block's clause reverted, MX2 the proper-name sentence dropped.
+    const NAMING = /\bnames? (?:come )?from the (?:domain|glossary)\b|\bdomain's words?\b|\bterms come from `glossary\.md`|\bnames things the way the product does\b/i;
+    const CODE_LANG = /\bcode(?:'s)? language\b/i;
+    const blocks = (t) => t.split(/\n(?=[ \t]*(?:[-*+]|\d+\.)[ \t])|\n[ \t]*\n/).map((b) => b.replace(/\s+/g, " ").trim());
+    const seen = [], bad = [];
+    for (const [rel, t] of shippedMd) for (const b of blocks(t)) if (NAMING.test(b)) { seen.push(rel); if (!CODE_LANG.test(b)) bad.push(rel + " :: " + b.slice(0, 110)); }
+    const reuse = (shippedMd.find(([rel]) => rel === "skills/dev-spec-driven/references/code-reuse-and-quality.md") || [null, ""])[1];
+    const naming = blocks(reuse).find((b) => b.startsWith("- **Say what it does or holds**")) || "";
+    all("1.44 LANGX P8 (LANG-09): every shipped block of naming advice (names from the domain / the glossary, the domain's word, the terms from glossary.md, names things the way the product does) names the code's language in the same block; code-reuse-and-quality.md's Naming: a Portuguese glossary's *Fatura* is `invoice` in English code, a proper name keeps its own (" + seen.length + " blocks in " + new Set(seen).size + " texts; bad: " + js(bad) + ")", {
+      named: bad.length === 0,
+      seen: seen.length >= 5,
+      naming: naming.includes("are written in the code's language (`tech.md`'s `_Code language:_`), whatever the glossary's: a Portuguese glossary's *Fatura* is `invoice` in English code"),
+      properName: naming.includes("a proper name (a product, a payment scheme: *Multibanco*, *Pix*) keeps its own."),
+    });
+  }
+
+  { // --- P7' (moved from 17-docs.js P7 — 1.43 fix round 1, R1-LANG-02; widened in 1.44, R2-LANG-02): the spec's language is
+    // never stated as an EXCLUSION — "never the spec's language" read "follow Portuguese … never the spec's (Portuguese)" for a PT
+    // team that records Portuguese; only the non-exclusion form ("whatever the spec's language"). What it reads: every .md / .mdc
+    // of shippedTexts() (the suites' one reader of what ships — the READMEs, INSTALL, the notes before their History; its .js are
+    // code, where a comment explaining the rule would be a false hit), and every leaf of msg(l) and brief(l), l ∈ en / pt / es /
+    // pt-BR: a string as it is, a FUNCTION called with 03-languages.js pD1's `probes` (copied from there: the suites' argument
+    // shapes for "call every message"), every string of its result collected to depth 4. The predicate is a negator grammar — EN
+    // never / not / nor / no (in) the (brief's or the / feature's or the) spec's (language); PT nunca / não / nem (o / a / no / na /
+    // em) idioma / língua da / do spec / brief / feature; ES nunca / no / ni (el / en el / en) idioma / lengua del / de la spec /
+    // brief: PHRASINGS, not meaning ("never switch the spec's language" — clarify.md — is not one: the negator must sit next to
+    // "the spec's"). Coverage is a COUNT, never a ratio (0.99 of 1,467 would let 10 more leaves go unread): per language more than
+    // 1,000 function leaves and at most 4 that no probe renders — today the 4 that need a record argument, named in the label; a
+    // refactor or a new message that leaves more unrendered fails here, loud. Nothing states an exclusion on 1.43, so no half can
+    // fail there: the proof is the mutants (listed before the fixtures) — MU1 an EN function message, MU2 "not the spec's" in a
+    // reference, MU3 a PT string, MU4 the README, MU6 a PT function message (pt and pt-BR), MU7 SKILL.md (a control), MU8 an ES
+    // function message, MU9 a brief function, MU10 the note's positive form dropped, MX3 ten more unrendered leaves.
+    const I18 = require(path.join(root, "mcp", "lib", "i18n.js"));
+    const probes = [["ARGA", "ARGB", "ARGC", "ARGD"], [2, 3, 4, 5], [["ARGA", "ARGB"], ["ARGC"], ["ARGD"], ["ARGE"]], [true, "ARGB", "ARGC", "ARGD"], [false, false, false, false]];
+    const WIDE = /\b(?:never|not|nor|no)(?: in)? the (?:brief's (?:or the )?|feature's (?:or the )?)?spec's(?: language)?\b|\b(?:nunca|não|nem)(?: (?:o|a|no|na|em))? (?:idioma|l[ií]ngua) d[ao] (?:spec|brief|feature)\b|\b(?:nunca|no|ni)(?: (?:el|en el|en))? (?:idioma|lengua) de(?:l| la) (?:spec|brief)\b/i;
+    const rendered = (tree, at) => {
+      const out = [], stat = { functions: 0, unrendered: [] };
+      const collect = (x, p, d) => {
+        if (d > 4) return;
+        if (typeof x === "string") out.push([p, x]);
+        else if (Array.isArray(x)) x.forEach((y) => collect(y, p, d + 1));
+        else if (x && typeof x === "object" && !(x instanceof RegExp)) Object.values(x).forEach((y) => collect(y, p, d + 1));
+      };
+      const walk = (v, p, d) => {
+        if (d > 9) return;
+        if (typeof v === "string") return void out.push([p, v]);
+        if (typeof v === "function") {
+          stat.functions++;
+          const before = out.length;
+          for (const a of probes) { let r; try { r = v(...a); } catch { continue; } collect(r, p + "()", 0); }
+          if (out.length === before) stat.unrendered.push(p);
+          return;
+        }
+        if (Array.isArray(v)) return void v.forEach((x, k) => walk(x, p + "[" + k + "]", d + 1));
+        if (v && typeof v === "object" && !(v instanceof RegExp)) for (const k of Object.keys(v)) walk(v[k], p + "." + k, d + 1);
+      };
+      walk(tree, at, 0);
+      return { out, stat };
+    };
+    const exclMd = shippedMd.filter(([, t]) => WIDE.test(t.replace(/\s+/g, " "))).map(([rel]) => rel);
+    const exclMsg = [], cover = {};
+    for (const l of ["en", "pt", "es", "pt-BR"]) {
+      const m = rendered(I18.msg(l), "msg"), b = rendered(I18.brief(l), "brief");
+      cover[l] = { functions: m.stat.functions + b.stat.functions, unrendered: m.stat.unrendered.concat(b.stat.unrendered) };
+      for (const [p, s] of m.out.concat(b.out)) if (WIDE.test(s)) exclMsg.push(l + ":" + p);
+    }
+    const msgHits = [...new Set(exclMsg)];
+    all("1.44 LANGX P7' (1.43 P7 moved and widened, R2-LANG-02): no shipped text (shippedTexts' .md / .mdc) nor rendered message (msg + brief, EN / PT / ES / pt-BR, every function called with pD1's probes) states the spec's language as an exclusion (a negator next to \"the spec's\" / \"idioma da spec\" / \"idioma de la spec\") — the non-exclusion form only (\"whatever the spec's language\"); per language > 1,000 function leaves and at most 4 unrendered (got " +
+      js({ files: shippedMd.length, exclMd, exclMsg: msgHits.slice(0, 8), cover: Object.fromEntries(Object.entries(cover).map(([l, c]) => [l, [c.functions, c.unrendered]])) }) + ")", {
+      files: shippedMd.length >= 90 && exclMd.length === 0,
+      messages: msgHits.length === 0,
+      coverage: Object.values(cover).length === 4 && Object.values(cover).every((c) => c.functions > 1000 && c.unrendered.length <= 4),
+      nonExclusion: /whatever the spec's language/.test(I18.msg("en").codeLanguageNote || "") && /seja qual for o idioma da spec/.test(I18.msg("pt").codeLanguageNote || "") && /sea cual sea el idioma de la spec/.test(I18.msg("es").codeLanguageNote || ""),
+    });
   }
 };

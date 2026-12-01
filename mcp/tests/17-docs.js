@@ -2793,11 +2793,14 @@ exports.run = async ({
     const cmdDir = path.join(root, "commands");
     const sweeping = fs.readdirSync(cmdDir).filter((f) => f.endsWith(".md")).filter((f) => /\b(?:everything|everywhere)\b[^.;]{0,60}\buser's language\b|\buser's language\b[^.;]{0,60}\beverywhere\b/i.test(ws(raw("commands", f))));
     const tour = ws(raw("commands", "spec-tour.md"));
-    all("1.43 code language P1: SKILL.md § Language — code comments and names follow tech.md's `_Code language:_`, else the code's own, else English, whatever the spec's language; text users see follows the product; no \"everywhere\" (it read as code comments too) — in SKILL.md nor in any command file (/spec-tour: the conversation and the artifacts in the user's language, code by the convention) (got " + JSON.stringify([lang.slice(-260), sweeping]) + ")", {
-      rule: lang.includes("Code comments and names follow `tech.md`'s `_Code language:_`, else the code's own, else English — whatever the spec's language; text users see follows the product."),
+    // 1.44 (LANGX): step 1 of the precedence reaches the controller — "what the user asks (record it in tech.md's marker)": an
+    // action in the file loaded every time (a later ask mid-feature is written into the line first, so the next brief, the
+    // simplifier and the reviewer follow it — never the descriptive "kept in"); the tour carries the product-text ruling too
+    all("1.43 code language P1 (1.44 LANGX): SKILL.md § Language — code comments and names follow what the user asks (record it in tech.md's `_Code language:_`), else the code's own, else English, whatever the spec's language; text users see follows the product; no \"everywhere\" (it read as code comments too) — in SKILL.md nor in any command file (/spec-tour: the conversation and the artifacts in the user's language, code by the convention, text users see by the product) (got " + JSON.stringify([lang.slice(-260), sweeping]) + ")", {
+      rule: lang.includes("Code comments and names follow what the user asks (record it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's language; text users see follows the product."),
       noEverywhere: !/everywhere/i.test(lang),
       noCommandSweeps: sweeping.length === 0,
-      tour: tour.includes("The conversation and the artifacts in the user's language (pass `lang` to the tools); code comments and names follow `tech.md`'s `_Code language:_`, else the code's own, else English."),
+      tour: tour.includes("The conversation and the artifacts in the user's language (pass `lang` to the tools); code comments and names follow `tech.md`'s `_Code language:_`, else the code's own, else English; text users see follows the product."),
     });
     const impl = ws(raw("agents", "spec-implementer.md")), simp = ws(raw("agents", "spec-simplifier.md")), rev = ws(raw("agents", "spec-reviewer.md"));
     const hard = (impl.split("## Hard rules")[1] || "").split("## When you're in over your head")[0];
@@ -2812,18 +2815,20 @@ exports.run = async ({
     const { RULE_FILES } = require(path.join(root, "cli", "commands.js"));
     // fix round 1 (R1-LANG-01): the user's precedence, all three steps — what the user asked (the marker records it), the
     // project's own convention, English — and the spec's language is never the reason (a non-exclusion form: a recorded PT
-    // code language is never read as forbidden)
-    const CLAUSE = "Code comments and names follow `.specs/steering/tech.md`'s `_Code language:_`, else the code's own, else English — whatever the spec's language.";
+    // code language is never read as forbidden). 1.44 (LANGX): and the owner's ruling with it — a marker written without the
+    // stub's label, or no tech.md yet, left a rule-file reader with nothing that said text users see follows the product
+    const CLAUSE = "Code comments and names follow `.specs/steering/tech.md`'s `_Code language:_`, else the code's own, else English — whatever the spec's language; text users see follows the product.";
     const missing = Object.values(RULE_FILES).filter((f) => !ws(raw(f).replace(/^> ?/gm, "")).includes(CLAUSE)); // (AGENTS.md: a blockquote)
     ok(Object.keys(RULE_FILES).length >= 5 && !missing.length,
-      "1.43 code language P3: every rule file the plugin ships (cli/commands.js RULE_FILES, AGENTS.md included) says code comments and names follow tech.md's `_Code language:_`, else the code's own, else English — whatever the spec's language (missing: " + JSON.stringify(missing) + ")");
+      "1.43 code language P3 (1.44 LANGX): every rule file the plugin ships (cli/commands.js RULE_FILES, AGENTS.md included) says code comments and names follow tech.md's `_Code language:_`, else the code's own, else English — whatever the spec's language; text users see follows the product (missing: " + JSON.stringify(missing) + ")");
     const stRaw = raw("skills", "dev-spec-driven", "references", "steering-templates.md");
     const sec = ws((stRaw.split("\n### Code language\n")[1] || "").split("\n---")[0]).trim();
     const block = (stRaw.split("## `tech.md` (core)")[1] || "").split("```\n")[0];
-    all("1.43 code language P4: steering-templates.md — the tech.md block's **Programming language:** and `_Code language:_` lines; a Code language section opening with the owner's ruling, the precedence (whatever the spec's or the conversation's language), the ask, identifiers only on the user's explicit yes, a property for the comments a tool reads — never the steering-changed claim (tech.md is not governed) (got " + JSON.stringify(sec.slice(0, 200)) + ")", {
+    all("1.43 code language P4 (1.44 LANGX: a later ask wins, the line changed first): steering-templates.md — the tech.md block's **Programming language:** and `_Code language:_` lines; a Code language section opening with the owner's ruling, the precedence (whatever the spec's or the conversation's language; a later ask from the user wins over the line, which is changed first), the ask, identifiers only on the user's explicit yes, a property for the comments a tool reads — never the steering-changed claim (tech.md is not governed) (got " + JSON.stringify(sec.slice(0, 200)) + ")", {
       block: /\n- \*\*Programming language:\*\* \[/.test(block) && /\n- Code comments and identifiers \(text users see follows the product's language\): _Code language: \[e\.g\., English — or comments Portuguese, identifiers English\]_\n/.test(block),
       ruling: sec.startsWith("Text users see that is written in code (UI labels, messages, notifications, i18n strings) is product content: it follows the product's language, never this convention."),
       precedence: sec.includes("**Precedence.** The user's answer → the project's own convention") && sec.includes("→ English — whatever the spec's or the conversation's language."),
+      laterAsk: sec.includes("A later ask from the user wins over the line: change the line first"),
       ask: /\*\*The ask\.\*\* While none is recorded, `spec_init` \(when it creates steering\), `spec_create` \(a new feature, every kind\) and `spec_import` return `codeLanguageNote`/.test(sec),
       explicitYes: sec.includes("*Identifiers, only on the user's explicit yes per group*") && sec.includes("nothing changes without the user's yes"),
       toolRead: sec.includes("a comment a tool or a test reads (e.g. a lint or type directive, a pragma, a build tag, a doc-test)") && !/eslint-disable|# noqa|@ts-expect-error/.test(sec),
@@ -2834,27 +2839,8 @@ exports.run = async ({
     ok(/\| code-language\]$/.test(hintA) && hintA.length <= 130 && ws(adopt).includes("- **code-language** — the existing code against `tech.md`'s `_Code language:_`") &&
       ws(adopt).includes("`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/steering-templates.md` → Code language. A report first; nothing changes without the user's yes"),
       "1.43 code language P6: /spec-adopt's argument-hint offers `code-language` (≤ 130 characters — got " + hintA.length + ") and its mode points at steering-templates.md → Code language, a report first, nothing changed without the user's yes");
-    // fix round 1 (R1-LANG-02): the spec's language is never the REASON, never an exclusion — "never the spec's language" read
-    // "follow Portuguese … never the spec's (Portuguese)" for a PT team that records Portuguese. A property over the files walked,
-    // never a list. What it reads (R2-LANG-02): every .md / .mdc under agents/, commands/ and skills/ plus the rule files
-    // (RULE_FILES) — not the READMEs, INSTALL.md, INTEGRATIONS.md nor llms-install.md —, and of the messages only the STRING
-    // leaves of msg(en / pt / es) plus the brief's code-language line: a function message is never called (most messages are
-    // functions), so its text is not read. Three phrasings only (EXCL: EN "never the (brief's or the) spec's", PT "nunca o
-    // idioma da / do spec / brief", ES "nunca el idioma del / de la spec / brief") — another wording ("not the spec's language",
-    // "nunca na língua da spec") passes. Backlog: the same over rendered function messages (03-languages' probe arguments)
-    const shippedMd = [];
-    const walkMd = (rel) => { for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) { const r = rel + "/" + e.name; if (e.isDirectory()) walkMd(r); else if (/\.mdc?$/.test(e.name)) shippedMd.push(r); } };
-    ["agents", "commands", "skills"].forEach(walkMd);
-    const I18 = require(path.join(root, "mcp", "lib", "i18n.js"));
-    const strings = (v, out = []) => { if (typeof v === "string") out.push(v); else if (v && typeof v === "object") Object.values(v).forEach((x) => strings(x, out)); return out; };
-    const EXCL = /\bnever the (?:brief's or the )?spec's\b|\bnunca o idioma d[ao] (?:spec|brief)\b|\bnunca el idioma de(?:l| la) (?:spec|brief)\b/i;
-    const exclMd = [...new Set([...shippedMd, ...Object.values(RULE_FILES)])].filter((f) => EXCL.test(ws(raw(...f.split("/")))));
-    const exclMsg = ["en", "pt", "es"].filter((l) => strings(I18.msg(l)).concat(I18.brief(l).codeLanguage("x", 1)).some((s) => EXCL.test(s)));
-    all("1.43 code language P7 (fix round 1, R1-LANG-02): no shipped text or message states the spec's language as an exclusion (\"never the spec's\", \"nunca o idioma da spec\", \"nunca el idioma de la spec\") — the non-exclusion form only (\"whatever the spec's language\"), so a recorded code language that IS the spec's never reads as forbidden (got " + JSON.stringify({ exclMd, exclMsg, files: shippedMd.length }) + ")", {
-      md: shippedMd.length >= 40 && exclMd.length === 0,
-      messages: exclMsg.length === 0,
-      nonExclusion: /whatever the spec's language/.test(I18.msg("en").codeLanguageNote || "") && /seja qual for o idioma da spec/.test(I18.msg("pt").codeLanguageNote || "") && /sea cual sea el idioma de la spec/.test(I18.msg("es").codeLanguageNote || ""),
-    });
+    // (P7 — no shipped text or message states the spec's language as an exclusion — moved in 1.44 to 17-docs-shipped-texts.js,
+    // over that file's shippedTexts() walker and every RENDERED message leaf)
   }
 
   // Release hygiene: the three version fields agree.
