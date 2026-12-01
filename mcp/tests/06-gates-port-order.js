@@ -593,4 +593,53 @@ ${MAIN}
     ok(pv.status === "warn" && pv.detail === P.dUncited(3),
       "1.36 review 2 (P2-4): no task under the differential check's heading cites a [PORT] criterion — port-verify warns that its first task (3) is taken for the check (got " + js(pv) + ")");
   }
+
+  { // 1.44 (GLEFT-3, R3-GARDEN-04): the baseline ticked unverified while another task carries its number (a "1." merged in from another
+    // branch) — `done <f> 1 --run` reaches the merged copy (the first open one), which the fence holds: the held note told the user to run
+    // exactly that line, and the refusal named it again (a loop). ONE writer now (port.js heldNote) for next_action, next_task, the brief
+    // and the tick's note: the renumbering (/spec <f> tasks, doctor's duplicate-tasks) — the anchor's number shared in the WHOLE tasks.md
+    // (sharedTaskNumbers: a turned-off track's copy counts, as the garden reads it); the fence's refusal too, for every task it holds.
+    // Fails on 1.43.0: four, gate, inactiveCopy (naHeld named `done … 1 --run`; no portHeldShared). uniqueKeeps: a parity row.
+    const approveAll = (x) => {
+      approveBefore(x.p, x.slug, "execution");
+      fs.mkdirSync(path.join(x.p, "tests", "baseline"), { recursive: true });
+      fs.writeFileSync(path.join(x.p, "tests", "baseline", "cases.json"), "[]\n");
+      return x;
+    };
+    const MERGED = "- [ ] 1. [US2] A task merged in from another branch, numbered 1\n  - _Requirements: US-2.AC-1_\n  - _Verify: node verify-m.js_\n";
+    const OFFSEC = "\n## Story US-1 — Security\n- [ ] 1. [US1] Threat model the importer (a turned-off track's task)\n  - _Verify: node verify-s.js_\n";
+    const H = approveAll(mk("held-shared", { tasks: TASKS() + MERGED }));
+    const h1 = H.done(1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" }); // the anchor: the first open "1." — ticked, unverified
+    const N = approveAll(mk("held-nov-shared", { tasks: TASKS(undefined, "") + MERGED }));
+    const n1 = N.done(1, { summary: "baseline recorded" });
+    const O = approveAll(mk("held-off-shared", { tasks: TASKS() + OFFSEC }));
+    O.done(1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" });
+    const K = approveAll(mk("held-unique"));
+    K.done(1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" });
+    const sharedH = P.naHeld(2, 1, H.slug, true, true), sharedN = P.naHeld(2, 1, N.slug, false, true), sharedO = P.naHeld(2, 1, O.slug, true, true);
+    const naH = S.nextAction(H.p, H.slug), ntH = S.nextTask(H.p, H.slug), brH = S.taskBrief(H.p, H.slug), naN = S.nextAction(N.p, N.slug), ntN = S.nextTask(N.p, N.slug);
+    const naO = S.nextAction(O.p, O.slug), naK = S.nextAction(K.p, K.slug);
+    const loop = (t, slug) => new RegExp("done " + slug + " 1 --run").test(String(t));
+    const before = [rd(H.f.dir, ".state.json"), rd(H.f.dir, "tasks.md")];
+    const g1 = H.done(1, run("m")), g4 = H.done(4, run(4)), b1 = S.taskBrief(H.p, H.slug, 1);
+    const after = [rd(H.f.dir, ".state.json"), rd(H.f.dir, "tasks.md")];
+    all("1.44 (GLEFT-3): +port's held anchor whose number another task shares — next_action, next_task, the brief and the tick's note name the renumbering (ONE writer, heldNote), never `done <f> 1 --run`; the fence refuses `done 1` / `done 4` with the renumbering, nothing recorded; a copy in a turned-off track counts (the whole tasks.md); a unique anchor keeps its text (got " +
+      js({ na: naH.recommendation, h1: h1.note, g1: g1.error, g4: g4.error, naO: [naO.step, naO.task] }) + ")", {
+      four: () => naH.step === "verify" && naH.task === 1 && naH.recommendation === sharedH && ntH.note === sharedH && brH.ok && brH.task === null && brH.note === sharedH &&
+        // (the tick's own command-mismatch note before it still names `done <f> 1 --run` — a stated limit, tasks-and-evidence.md → Duplicates)
+        h1.ok && h1.verified === false && String(h1.note).endsWith(sharedH) && [naH.recommendation, ntH.note, brH.note].every((t) => !loop(t, H.slug)) &&
+        sharedH.includes("(a plan change: /spec " + H.slug + " tasks; doctor: duplicate-tasks)"),
+      nov: () => naN.recommendation === sharedN && ntN.note === sharedN && String(n1.note).endsWith(sharedN) && !loop(sharedN, N.slug),
+      // (the merged "1." is listed after the differential check: held by both anchors)
+      gate: () => g1.ok === false && g1.gated === "port-order" && js(g1.heldBy) === "[1,5]" && g1.error === G.portHeldShared(1, 1, H.slug) &&
+        g4.gated === "port-order" && g4.error === G.portHeldShared(4, 1, H.slug) && b1.gated === "port-order" && b1.gateError === G.portHeldShared(1, 1, H.slug) &&
+        !loop(g1.error, H.slug) && after[0] === before[0] && after[1] === before[1],
+      inactiveCopy: () => naO.step === "verify" && naO.task === 1 && naO.recommendation === sharedO &&
+        (S.specDoctor(O.p, O.slug).checks.find((c) => c.id === "duplicate-tasks") || {}).status === "warn",
+      uniqueKeeps: () => naK.recommendation === P.naHeld(2, 1, K.slug, true) && P.naHeld(2, 1, K.slug, true) === P.naHeld(2, 1, K.slug, true, false) && loop(naK.recommendation, K.slug),
+      langs: () => ["pt", "pt-BR", "es"].every((l) => { const Pl = S.msg(l).port, Gl = S.msg(l).gates;
+        return Pl.naHeld(2, 1, "f", true, true) !== P.naHeld(2, 1, "f", true, true) && Pl.naHeld(2, 1, "f", true, true).includes("/spec f tasks") && !loop(Pl.naHeld(2, 1, "f", true, true), "f") &&
+          Gl.portHeldShared(4, 1, "f") !== G.portHeldShared(4, 1, "f") && Gl.portHeldShared(4, 1, "f").includes("/spec f tasks"); }),
+    });
+  }
 };
