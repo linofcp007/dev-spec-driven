@@ -1916,4 +1916,63 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
       "1.22 review: the observe hook's pre-filter touches change.md only in the folders without a tasks.md (the change's and steering/: 2 probes for 8 folders, not one or two each); a change's _Verify:_ is still logged, an oversized tasks.md still skipped (got " +
       js([probes, logged(ch.dir), logged(big.dir)]) + ")");
   }
+
+  // 1.44 (GLEFT-2): a REPORTED command with no letter or digit outside its <…> slots names no run — the printed template left unfilled
+  // (`--cmd "<the command you ran>" --exit 0` cleared a failed manual walkthrough: verified, next step finish), a `…` (our prose prints
+  // `--cmd "…"`) — refused whatever its exit code, nothing recorded (placeholderCommand, asked by completeTask). Never on `done --run`
+  // (ranBy "cli": the command is the _Verify:_ that ran — `./123` is a real script). Fails on 1.43.0: every shape was recorded
+  // (refuses, redShape, mcp, langs); namesakes and runExempt are parity rows (recorded / verified there too, by construction).
+  {
+    const js = JSON.stringify;
+    const call = (name, args) => rpc("tools/call", { name, arguments: args });
+    const EV = (l) => S.msg(l || "en").evidence;
+    const p = path.join(tmp, "proj-g144-placeholder");
+    S.initProject(p, ["core"], "en");
+    const mkF = (name, tasks) => { const f = S.createFeature(p, name, ["core"], "", undefined, "en"); fs.writeFileSync(path.join(f.dir, "tasks.md"), tasks); return f; };
+    const MAN = "# Tasks\n\n- [ ] 1. [US1] A manual check\n  - _Verify: [manual: walked through on staging]_\n";
+    const man = mkF("Manual", MAN);
+    S.completeTask(p, man.slug, 1, { command: "a walkthrough", exitCode: 1, summary: "the flow broke at step 3" }); // refused, recorded
+    S.completeTask(p, man.slug, 1, { summary: "walked through on staging" }); // ticked by a note: its latest run failed
+    const snap = (f) => fs.readFileSync(path.join(f.dir, ".state.json"), "utf8") + fs.readFileSync(path.join(f.dir, "tasks.md"), "utf8");
+    const reason = (f, n) => ((S.verificationStatus(p, f.slug, f.dir).unverifiedDetail || []).find((d) => d.number === n) || {}).reason;
+    const s0 = snap(man);
+    const REFUSED = ["<the command you ran>", "<command>", "<comando>", "`<x>`", '"<x>"', "…", "...", "<a> && <b>", "<1-10>", ":", "!!", '"$@"'];
+    const wrong = [];
+    for (const v of REFUSED) for (const code of [0, 1]) {
+      const r = S.completeTask(p, man.slug, 1, { command: v, exitCode: code, summary: "ok" });
+      if (r.ok !== false || r.error !== EV().placeholderCmd(v)) wrong.push([v, code, r.ok, r.error]);
+    }
+    const s1 = snap(man);
+    const viaMcp = payload(await call("spec_complete_task", { projectDir: p, name: man.slug, number: 1, evidence: { command: "<the command you ran>", exitCode: 0 } }));
+    const s2 = snap(man);
+    // the printed line's own order: a non-integer --exit answers badExit, a command without its exit code needsExit — before this rule
+    const printed = S.completeTask(p, man.slug, 1, { command: "<the command you ran>", exitCode: "<its exit code>" });
+    const noExit = S.completeTask(p, man.slug, 1, { command: "<the command you ran>" });
+    // p2b's shape: an _Expect: fail_ task whose _Verify:_ is a slot — a placeholder RED run was ticked, verified and redRecorded
+    const red = mkF("Red by hand", "# Tasks\n\n- [ ] 1. [US1] Watch the flow fail by hand\n  - _Verify: [manual: run the broken flow]_\n  - _Expect: fail_\n");
+    const sr0 = snap(red), redR = S.completeTask(p, red.slug, 1, { command: "<the command you ran>", exitCode: 1, summary: "broke" }), sr1 = snap(red);
+    // the namesakes: a letter or a digit outside the <…> groups (any script) — a real command, recorded as given
+    const NAMES = ["npm test", "sort <in.txt", "<in.txt sort >out.txt", "测试", ".\\пример.ps1", "./123", ".\\1", "go test ./...", "npm test -- <file>", "テスト.bat"];
+    const nm = mkF("Namesakes", MAN), nmWrong = [];
+    for (const c of NAMES) {
+      const r = S.completeTask(p, nm.slug, 1, { command: c, exitCode: 0, summary: "ok" });
+      const rec = (JSON.parse(fs.readFileSync(path.join(nm.dir, ".state.json"), "utf8")).evidence || {})["1"] || {};
+      if (r.ok !== true || rec.command !== c) nmWrong.push([c, r.ok, r.error, rec.command]);
+    }
+    // `done --run` (ranBy "cli") of a digit-named _Verify:_ — and the same command reported — verify: the rule asks reported runs only
+    const dig = mkF("Digits", "# Tasks\n\n- [ ] 1. [US1] Run the numbered script\n  - _Verify: ./123_\n- [ ] 2. [US1] Report the numbered script\n  - _Verify: ./123_\n");
+    const cliRun = S.completeTask(p, dig.slug, 1, { command: "./123", exitCode: 0, summary: "ok" }, { ranBy: "cli", startedAt: new Date().toISOString(), ranVerify: ["./123"] });
+    const reported = S.completeTask(p, dig.slug, 2, { command: "./123", exitCode: 0, summary: "ok" });
+    all("1.44 (GLEFT-2): a reported command with no letter or digit outside its <…> slots — the printed template, `…`, `<a> && <b>`, `:` — is refused whatever its exit code (both surfaces), nothing recorded; the printed line keeps its badExit / needsExit answers; a placeholder red run of an _Expect: fail_ task is no proof; a letter or digit of any script outside the slots is a command; done --run is never asked (got " +
+      js({ wrong: wrong.slice(0, 3), mcp: viaMcp, printed: printed.error, noExit: noExit.error, red: [redR.ok, redR.error], nm: nmWrong.slice(0, 3), cli: [cliRun.ok, cliRun.verified, cliRun.error], reported: [reported.ok, reported.verified] }) + ")", {
+      refuses: () => !wrong.length && s1 === s0 && reason(man, 1) === "failed-run",
+      mcp: () => viaMcp.ok === false && viaMcp.error === EV().placeholderCmd("<the command you ran>") && s2 === s0,
+      printedFirst: () => printed.ok === false && printed.error === EV().badExit("<its exit code>"),
+      needsExitFirst: () => noExit.ok === false && noExit.error === EV().needsExit,
+      redShape: () => redR.ok === false && redR.error === EV().placeholderCmd("<the command you ran>") && sr1 === sr0 && !S.taskBlocks(fs.readFileSync(path.join(red.dir, "tasks.md"), "utf8"))[0].done,
+      namesakes: () => !nmWrong.length,
+      runExempt: () => cliRun.ok === true && cliRun.verified === true && reported.ok === true && reported.verified === true,
+      langs: () => ["pt", "pt-BR", "es"].every((l) => { const t = EV(l).placeholderCmd("<x>"); return t !== EV().placeholderCmd("<x>") && t.includes("'<x>'"); }),
+    });
+  }
 };
