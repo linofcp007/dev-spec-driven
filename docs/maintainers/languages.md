@@ -141,6 +141,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   idioma de la spec" — 17-docs P7, whose comment says what it reads). R1-LANG-08 — codeLanguageNote's "sem a começar" kept a
   European proclisis in pt-BR: pt says "mas não a comeces" and `comeces` joined `PTBR_YOU_SUBJ` (the 1.41 `repitas` /
   `copies` precedent); the garden's why reads "enquanto o tech.md não o registar" (15-quality-code-language.js CL14).
+- **1.44 (LANGX)** — the brief's glossary intro gained a clause in the three files ("in comments and new names, each takes the
+  code's language" / "nos comentários e nos nomes novos, cada uma fica no idioma do código" / "en los comentarios y los nombres
+  nuevos, cada una va en el idioma del código"), the English-stable `_Code language:_` named in all three; the PT is
+  descriptive so its pt-BR twin changes only "Usa" → "Use" (an imperative draft stayed European in pt-BR). 17-docs P7 moved to
+  17-docs-shipped-texts.js P7' (testing.md → History, 1.44).
 
 ### Localization gotchas
 - **1.19** — the eval run showed agents relaying `dev-spec done <f> <n> --run` to users who had no `dev-spec` on PATH (only

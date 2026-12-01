@@ -194,9 +194,9 @@ A simplification claims "same behaviour, simpler code". Check both, commit by co
   (verification evidence, Task mode §2).
 - **In scope** — every hunk is on lines the feature added or changed (`git diff MERGE_BASE..SIMPLIFY_BASE` names them);
   a change to code the feature didn't write, a new dependency or a prompt file (+ai) is **Important**.
-- **Simpler, not just different** — fewer branches, names from the domain, no nested ternary or dense one-liner traded
-  in, no abstraction that named a concept removed, a debugging aid (a log line, a stack trace) kept. A change that isn't
-  simpler is **Minor** (revert it).
+- **Simpler, not just different** — fewer branches, names from the domain (in the code language), no nested ternary
+  or dense one-liner traded in, no abstraction that named a concept removed, a debugging aid (a log line, a stack trace)
+  kept. A change that isn't simpler is **Minor** (revert it).
 Every Critical / Important finding names the commit; the controller reverts confirmed ones.
 
 ## Final mode

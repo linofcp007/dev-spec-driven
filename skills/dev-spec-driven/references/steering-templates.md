@@ -210,7 +210,9 @@ comments and docstrings, identifiers, developer-facing strings (log lines, inter
   not), outside fences, code spans and HTML comments; the first with no placeholder on its line counts (the stub's slot is
   no answer), whatever `tech.md`'s front matter says.
 - **Precedence.** The user's answer → the project's own convention (its code, a written rule: CONTRIBUTING, AGENTS.md, a
-  linter config) → English — whatever the spec's or the conversation's language.
+  linter config) → English — whatever the spec's or the conversation's language. A later ask from the user wins over the
+  line: change the line first (a scoped exception is free text: `English; billing/ comments Portuguese`), so every brief,
+  the simplifier and the reviewer follow it.
 - **The ask.** While none is recorded, `spec_init` (when it creates steering), `spec_create` (a new feature, every kind) and
   `spec_import` return `codeLanguageNote`: ask once, before filling anything, with a recommended answer (a split when the
   code mixes), and write the line under `## Conventions`. A re-run on an existing feature never asks.
@@ -818,7 +820,8 @@ creates it — in the project language (PT: `# Glossário`, ES: `# Glosario`).
   question names `file:line` and the term to use; the result carries `glossary` [{word, term, count, locations}].
 - **`spec_doctor`** warns `glossary` with the count (pass when none; no check without a glossary or an avoided word).
 - **`spec_task_brief`** quotes the entries whose term or avoided word the task's text or its criteria use (at most 8,
-  1500 characters) — the implementer names things the way the product does.
+  1500 characters) — the implementer names things the way the product does, in the code's language (`tech.md`'s
+  `_Code language:_`).
 
 Keep it to the terms that actually get confused. A word that legitimately means something else in one feature (a
 "user" of an admin console) is fine: answer the clarify question, or narrow the entry.

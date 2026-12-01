@@ -3638,7 +3638,7 @@ const quality = {
     glossaryOk: (n) => `nenhuma palavra que o glossário manda evitar no requirements.md / design.md (${n} termo(s))`,
     glossaryTruncated: (read, total) => `o glossary.md tem ${total} entradas — só as primeiras ${read} são lidas (reduz o número de entradas)`,
     briefGlossaryHeading: "## Glossário (termos que esta task usa)",
-    briefGlossaryIntro: "Usa estas palavras exatamente como estão definidas (.specs/steering/glossary.md) — nunca as que são para evitar:",
+    briefGlossaryIntro: "Usa estas palavras exatamente como estão definidas (.specs/steering/glossary.md) — nunca as que são para evitar; nos comentários e nos nomes novos, cada uma fica no idioma do código (o `_Code language:_` do tech.md, senão o do código em volta, senão inglês):",
     briefGlossaryAvoid: (list) => `evitar: ${list}`,
     briefGlossaryOmitted: (list) => `Aplicam-se mais entradas (tamanho) — lê-as no .specs/steering/glossary.md: ${list}`,
     // 1.35 o registo do design system (.specs/steering/design-system.md): a verificação ui-design-system do spec_doctor (por estado),

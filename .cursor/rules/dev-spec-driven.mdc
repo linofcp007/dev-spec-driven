@@ -32,6 +32,7 @@ Follow the spec-driven workflow described in [`AGENTS.md`](../../AGENTS.md). Sum
 - **No GitHub Actions / no paid CI / no pull requests** — everything runs locally; integrate by merging locally.
 - **Respond in the user's language** (EN/PT/ES — European or Brazilian Portuguese), including artifact prose. EARS
   keywords work in all of them (`SHALL`/`DEVE`/`DEBE`). Code comments and names follow `.specs/steering/tech.md`'s
-  `_Code language:_`, else the code's own, else English — whatever the spec's language.
+  `_Code language:_`, else the code's own, else English — whatever the spec's language; text users see follows the
+  product.
 
 Run `node cli/dev-spec.js doctor <feature>` before advancing a phase; fix what its next gate refuses (a later phase's fail waits).

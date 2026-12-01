@@ -29,4 +29,5 @@ Follow the spec-driven workflow in `AGENTS.md` (repo root). In short:
 - **No GitHub Actions / no paid CI / no pull requests** — everything runs locally; integrate by merging locally.
 - **Respond in the user's language** (EN/PT/ES — European or Brazilian Portuguese), including artifact prose. EARS
   keywords work in all of them (`SHALL`/`DEVE`/`DEBE`). Code comments and names follow `.specs/steering/tech.md`'s
-  `_Code language:_`, else the code's own, else English — whatever the spec's language.
+  `_Code language:_`, else the code's own, else English — whatever the spec's language; text users see follows the
+  product.

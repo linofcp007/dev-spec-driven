@@ -36,8 +36,10 @@ review findings — is in History at the end.
   text: `glossUserParts()` drops each line matching a line of a built-in, project or pack template (`glossBuiltinLines()` — the
   built-in lines from the corpus since 1.42, markdown.js `builtinGlossLines()` —, `glossProjectLines()`), a top-level `[…]` /
   `{{…}}` a wildcard (an untouched slot skipped, a filled one read).
-  `briefGlossary()`: ≤ 8 entries / 1500 characters. Clarify asks one question per avoided word (≤ 10); doctor `glossary`
-  warns with the count.
+  `briefGlossary()`: ≤ 8 entries / 1500 characters. Its intro (`quality.briefGlossaryIntro`, 1.44) says to use the words
+  exactly, and that in comments and new names each term takes the code's language — tech.md's `_Code language:_`, else the
+  code around it, else English (templates-imports-exports.md → The code's language). Clarify asks one question per avoided
+  word (≤ 10); doctor `glossary` warns with the count.
 - **Messages:** `i18n.msg(l).quality` (QUALITY_MSG). Phases (`DOCTOR_CHECKS`' `phase`): glossary 1, cross-feature-acs 1,
   steering-changed-since-approval 2.
 - **The deep review (1.31, prose only — the engine dispatches nothing).** `agents/spec-critic.md` has three modes: **gate**
@@ -2212,6 +2214,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   pattern), so a count row can keep the cross-feature criteria cache cold: a stall between its two runs had let the cache's
   2 s window move a lstat count (testing.md → History, 1.43 B8). The rule itself — a file modified < 2 s ago is never
   trusted — is unchanged.
+- **1.44 (LANGX)** — the brief's glossary intro read "use these words exactly" alone, so a Portuguese glossary gave the
+  identifier `fatura` in English code (LANG-09): it now names the code's language for comments and new names only — text
+  users see keeps the words as defined (templates-imports-exports.md → History, 1.44).
 
 ### Design trade-offs and risks, the constraint nudge, the micro-cycle
 - **1.17 A** — package A: the `Alternatives & Trade-offs` / `Risks` sections and their doctor warnings (A1), the constraint
