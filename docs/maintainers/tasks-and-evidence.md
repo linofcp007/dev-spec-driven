@@ -529,10 +529,13 @@ Engine: the `B5` block of `engine/evidence.js`.
     `guardian.notes` — the merge summary only, never a blocker: taint notes come with most real scans). An accepted gap never
     changes the status (the exit code decides it). `suiteBlocker()`
     (finish's `suite-evidence`) lists the other missing checks as before and a failed gate apart — `guardian.blocker` + how to
-    clear it (`fixHint`: fix it; ONE reviewed finding suppressed inline with a reason — never `baseline update`, which accepts
-    every current finding, the feature's own included; a test-integrity finding takes no inline suppression — restore the
-    test, or the user decides, an approved pruning blocking at `--fail-on medium` by design (RX2-3); never forced · +
-    `baselineHint` with no baseline · an incomplete scan by
+    clear it (`fixHint`: fix it — a secret a commit holds is rotated, dev-guardian's finding says so, deleting it from the
+    file leaves it in the history (R1-DGMX-04); ONE reviewed finding suppressed inline with a reason, a plain-text secret the
+    repository keeps on purpose (git-crypt) by `.gitleaksignore`, a generated bundle by `.guardianignore` — never `baseline update`,
+    which accepts every current finding, the feature's own included; a test-integrity finding takes no inline suppression —
+    restore the test, or the user decides, an approved pruning blocking at `--fail-on medium` by design (RX2-3); never
+    forced · + `baselineHint` with no baseline · an incomplete scan (`guardian.incomplete`: a scanner that did not run or a
+    step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05) by
     its gaps' kinds — `incompleteHint(g)`: install only a `missing_tool`, a lockfile for `no_lockfile`, a Semgrep `file_timeout`
     → `gap.timeout` (dev-guardian's own remedy, localized: a larger `semgrep.timeout`, or the reviewed file under
     `semgrep.accept_timeouts`, in the committed `.guardian/scan.yml` — whose settings are Semgrep's); a `changed` one (listed,
