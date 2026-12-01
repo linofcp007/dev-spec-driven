@@ -98,13 +98,19 @@ is in History at the end.
   active feature exists and none is recorded (lifecycle.md → The garden).
   **The prose around it (1.44).** The user's precedence for comments AND identifiers is what the user asks → the project's own
   convention → English, whatever the spec's language; text users see that lives in code follows the product. The brief's glossary
-  part (`quality.briefGlossaryIntro`, EN / PT / ES — pt-BR derived) keeps "use these words exactly" and adds that in comments
-  and new names each term takes the code's language: tech.md's `_Code language:_`, else the code around it, else English (the
-  default chain sits there because the brief has no Code language line while none is recorded). It is scoped to comments and
-  new names, never "in code": that reached text users see (a UI label of a Portuguese product written "Issue invoice" by a
-  client with no plugin agent) — 15-quality-code-language.js CL15. Every block of naming advice the plugin ships (the agents'
-  naming lines, code-reuse-and-quality.md → Naming and its checklist, steering-templates.md's glossary line) names the code's
-  language in the same block (17-docs-shipped-texts.js P8, a property over four phrasings). SKILL.md: code comments and names
+  part (`quality.briefGlossaryIntro`, EN / PT / ES — pt-BR derived) says "use these words exactly", then that in comments and
+  new names each term takes the code's language — tech.md's `_Code language:_`, else what the code or a written rule uses
+  (the precedence's second step, as codeLanguageNote proposes it), else English (the default chain sits there because the
+  brief has no Code language line while none is recorded) —, then that in text users see it takes the product's language:
+  the glossary's words as defined only when the product speaks the glossary's language (a PT glossary in an English product:
+  the label is "Issue invoice", never "Emitir fatura" — 1.44 fix round 1, R1-LANGX-01; while none is recorded that clause is
+  the brief's only word on product text). Comments and new names, never "in code": that reached text users see (a UI label of
+  a Portuguese product written "Issue invoice" by a client with no plugin agent) — 15-quality-code-language.js CL15, per
+  language. Every block of naming advice P8's four phrasings read (the agents' naming lines, code-reuse-and-quality.md →
+  Naming and its checklist, steering-templates.md's glossary line — a naming sentence worded otherwise is not read) names the
+  code's language in the same block, never only to negate it (17-docs-shipped-texts.js P8: the set of blocks pinned per
+  text); code-reuse-and-quality.md's "One word per concept" is about the prose terms (a code name follows the code's
+  language). SKILL.md: code comments and names
   follow what the user asks (record it in `tech.md`'s `_Code language:_`) — an action in the file loaded every time —, and
   steering-templates.md → Precedence: a later ask from the user wins over the line, which is changed first, so every brief,
   the simplifier and the reviewer follow it (no ruling path: a one-off ask becomes a scoped exception in the free text). The
