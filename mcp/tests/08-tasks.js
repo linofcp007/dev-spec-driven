@@ -1387,17 +1387,32 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, libSources, lis
     const stop = S.stopCheck(p, { agent: "dev-spec-driven:spec-implementer", message: "**Status:** DONE\nReport: .specs/" + fS.slug + "/.execution/task-2-report.md" });
     const fC = mk("Done copy", true), c6 = S.completeTask(p, fC.slug, 2, { command: RUN, exitCode: 0, summary: "ok" });
     const fF = mk("Fallback", false), fb = S.completeTask(p, fF.slug, 5, { summary: "reviewed by hand" });
-    all("1.44 (GLEFT-4): a number a turned-off track's open task shares — complete, the explicit brief and the implementer's stop gate resolve the ACTIVE copy next_action names (an active done copy answers alreadyDone); the turned-off one stays open; a task only a turned-off track holds is still found; the facade's two-argument resolveTask keeps the shipped order (got " +
-      js({ next: naR.next && naR.next.text, brief: brR.task && brR.task.text, tick: [tick.ok, tick.verified, tick.error], stop: [stop.block, stop.why, stop.task], c6: [c6.ok, c6.alreadyDone], fb: [fb.ok, fb.error] }) + ")", {
+    // 1.44 fix round 1 (R1-GLEFT-04): the FEATURE's tracks decide which copy is active — the same tasks.md in a core +sec feature, its
+    // [SEC] "2." (verify-less, listed first) active and open: every caller takes it, the one next_action names (a caller reading a
+    // fixed ["core"] took the core copy and every row above stayed green — MR7 / MR13 / MR14)
+    const mkOn = (name) => { const f = S.createFeature(p, name, ["core", "sec"], "", undefined, "en"); fs.writeFileSync(path.join(f.dir, "tasks.md"), TASKS(false)); return f; };
+    const fOn = mkOn("Sec on"), naOn = S.nextTask(p, fOn.slug), brOn = S.taskBrief(p, fOn.slug, 2);
+    const fOnT = mkOn("Sec on tick"), tickOn = S.completeTask(p, fOnT.slug, 2, { command: RUN, exitCode: 0, summary: "ok" });
+    const fOnS = mkOn("Sec on stop");
+    const stopOn = S.stopCheck(p, { agent: "dev-spec-driven:spec-implementer", message: "**Status:** DONE\nReport: .specs/" + fOnS.slug + "/.execution/task-2-report.md" });
+    all("1.44 (GLEFT-4): a number a turned-off track's open task shares — complete, the explicit brief and the implementer's stop gate resolve the ACTIVE copy next_action names (an active done copy answers alreadyDone); the turned-off one stays open; a task only a turned-off track holds is still found; the facade's two-argument resolveTask keeps the shipped order; with the track ON (the feature's tracks, never a fixed core) its copy is the active one every caller takes (got " +
+      js({ next: naR.next && naR.next.text, brief: brR.task && brR.task.text, tick: [tick.ok, tick.verified, tick.error], stop: [stop.block, stop.why, stop.task], c6: [c6.ok, c6.alreadyDone], fb: [fb.ok, fb.error], on: [naOn.next && naOn.next.text, brOn.task && brOn.task.text, tickOn.ok, stopOn.block, stopOn.why] }) + ")", {
       resolves: () => !!resolved && core(resolved) && sec(shipped) && !!naR.next && core(naR.next),
       tick: () => tick.ok === true && tick.verified === true && blocksOf(fT).filter(core).every((b) => b.done) && blocksOf(fT).filter(sec).every((b) => !b.done),
       brief: () => brR.ok && core(brR.task) && js(brR.verify) === js([RUN]),
       stop: () => stop.block === true && stop.why === "implementer-evidence" && stop.task === 2, // the core task's _Verify:_ asks for the report (1.43.0: nothing-to-verify)
       case6: () => c6.ok === true && c6.alreadyDone === true && blocksOf(fC).filter(sec).every((b) => !b.done),
       fallback: () => fb.ok === true && blocksOf(fF).find((b) => b.number === 5).done === true,
-      text: () => S.msg("en").evidenceGate.duplicateTasks("#2") === "task numbers used more than once: #2 — complete/brief pick the first open one — an active task's before a turned-off track's —; renumber them" &&
+      onNext: () => !!naOn.next && sec(naOn.next),
+      onBrief: () => brOn.ok && !!brOn.task && sec(brOn.task),
+      onTick: () => tickOn.ok === true && blocksOf(fOnT).filter(sec).every((b) => b.done) && blocksOf(fOnT).filter(core).every((b) => !b.done),
+      onStop: () => stopOn.block !== true, // the [SEC] copy names no _Verify:_: nothing to verify (the core copy's would ask for the report)
+      // 1.44 fix round 1 (R1-GLEFT-06): the text says the rule as built — an active copy wins, open or done (case6), a turned-off
+      // track's only when no active task carries the number
+      text: () => S.msg("en").evidenceGate.duplicateTasks("#2") === "task numbers used more than once: #2 — complete/brief take an active task's copy (its first open one, else its first), a turned-off track's only when no active task carries the number; renumber them" &&
         ["pt", "pt-BR", "es"].every((l) => S.msg(l).evidenceGate.duplicateTasks("#2") !== S.msg("en").evidenceGate.duplicateTasks("#2") && S.msg(l).evidenceGate.duplicateTasks("#2").includes("#2") &&
-          !S.msg(l).evidenceGate.duplicateTasks("#2").includes("an active task's") && / — [^—]+ —; /.test(S.msg(l).evidenceGate.duplicateTasks("#2"))), // the new clause, translated
+          !S.msg(l).evidenceGate.duplicateTasks("#2").includes("an active task's") &&
+          (l === "es" ? /solo cuando ninguna tarea activa/ : /só quando nenhuma tarefa ativa/).test(S.msg(l).evidenceGate.duplicateTasks("#2"))), // the clause, translated
     });
   }
 

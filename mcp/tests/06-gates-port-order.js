@@ -616,7 +616,12 @@ ${MAIN}
     O.done(1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" });
     const K = approveAll(mk("held-unique"));
     K.done(1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" });
-    const sharedH = P.naHeld(2, 1, H.slug, true, true), sharedN = P.naHeld(2, 1, N.slug, false, true), sharedO = P.naHeld(2, 1, O.slug, true, true);
+    // 1.44 fix round 1 (R1-GLEFT-05): the note and the refusal state the count — three tasks numbered 1 read "two tasks are numbered 1"
+    const MERGED_B = "- [ ] 1. [US2] A second task merged in, numbered 1 too\n  - _Requirements: US-2.AC-1_\n  - _Verify: node verify-m2.js_\n";
+    const T3 = approveAll(mk("held-three", { tasks: TASKS() + MERGED + MERGED_B }));
+    T3.done(1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" });
+    const naT = S.nextAction(T3.p, T3.slug), gT = T3.done(4, run(4));
+    const sharedH = P.naHeld(2, 1, H.slug, true, 2), sharedN = P.naHeld(2, 1, N.slug, false, 2), sharedO = P.naHeld(2, 1, O.slug, true, 2);
     const naH = S.nextAction(H.p, H.slug), ntH = S.nextTask(H.p, H.slug), brH = S.taskBrief(H.p, H.slug), naN = S.nextAction(N.p, N.slug), ntN = S.nextTask(N.p, N.slug);
     const naO = S.nextAction(O.p, O.slug), naK = S.nextAction(K.p, K.slug);
     const loop = (t, slug) => new RegExp("done " + slug + " 1 --run").test(String(t));
@@ -631,16 +636,20 @@ ${MAIN}
         sharedH.includes("(a plan change: /spec " + H.slug + " tasks; doctor: duplicate-tasks)"),
       nov: () => naN.recommendation === sharedN && ntN.note === sharedN && String(n1.note).endsWith(sharedN) && !loop(sharedN, N.slug),
       // (the merged "1." is listed after the differential check: held by both anchors)
-      gate: () => g1.ok === false && g1.gated === "port-order" && js(g1.heldBy) === "[1,5]" && g1.error === G.portHeldShared(1, 1, H.slug) &&
-        g4.gated === "port-order" && g4.error === G.portHeldShared(4, 1, H.slug) && b1.gated === "port-order" && b1.gateError === G.portHeldShared(1, 1, H.slug) &&
-        !loop(g1.error, H.slug) && after[0] === before[0] && after[1] === before[1],
+      gate: () => g1.ok === false && g1.gated === "port-order" && js(g1.heldBy) === "[1,5]" && g1.error === G.portHeldShared(1, 1, H.slug, 2) &&
+        g4.gated === "port-order" && g4.error === G.portHeldShared(4, 1, H.slug, 2) && b1.gated === "port-order" && b1.gateError === G.portHeldShared(1, 1, H.slug, 2) &&
+        !loop(g1.error, H.slug) && after[0] === before[0] && after[1] === before[1] && g1.error.includes("and 2 tasks are numbered 1,"),
+      three: () => naT.step === "verify" && naT.task === 1 && naT.recommendation === P.naHeld(2, 1, T3.slug, true, 3) && naT.recommendation.includes("but 3 tasks are numbered 1,") &&
+        gT.ok === false && gT.gated === "port-order" && gT.error === G.portHeldShared(4, 1, T3.slug, 3) && gT.error.includes("and 3 tasks are numbered 1,"),
       inactiveCopy: () => naO.step === "verify" && naO.task === 1 && naO.recommendation === sharedO && !loop(naO.recommendation, O.slug) && naO.recommendation.includes("/spec " + O.slug + " tasks") &&
         (S.specDoctor(O.p, O.slug).checks.find((c) => c.id === "duplicate-tasks") || {}).status === "warn",
       uniqueKeeps: () => naK.recommendation === P.naHeld(2, 1, K.slug, true) && P.naHeld(2, 1, K.slug, true) === P.naHeld(2, 1, K.slug, true, false) && loop(naK.recommendation, K.slug),
       // the shared BRANCH in each language (the sentence before it is translated already: comparing whole strings could not see it)
-      langs: () => ["pt", "pt-BR", "es"].every((l) => { const Pl = S.msg(l).port, Gl = S.msg(l).gates, enBranch = P.naHeld(2, 1, "f", true, true).split(" — ").pop();
-        return !Pl.naHeld(2, 1, "f", true, true).includes(enBranch) && Pl.naHeld(2, 1, "f", true, true).includes("/spec f tasks") && !loop(Pl.naHeld(2, 1, "f", true, true), "f") &&
-          Gl.portHeldShared(4, 1, "f") !== G.portHeldShared(4, 1, "f") && !Gl.portHeldShared(4, 1, "f").includes("two tasks are numbered") && Gl.portHeldShared(4, 1, "f").includes("/spec f tasks"); }),
+      langs: () => ["pt", "pt-BR", "es"].every((l) => { const Pl = S.msg(l).port, Gl = S.msg(l).gates, enBranch = P.naHeld(2, 1, "f", true, 2).split(" — ").pop();
+        const three = l === "es" ? "hay 3 tareas con el número 1," : "há 3 tarefas com o número 1,";
+        return !Pl.naHeld(2, 1, "f", true, 2).includes(enBranch) && Pl.naHeld(2, 1, "f", true, 2).includes("/spec f tasks") && !loop(Pl.naHeld(2, 1, "f", true, 2), "f") &&
+          Gl.portHeldShared(4, 1, "f", 2) !== G.portHeldShared(4, 1, "f", 2) && !Gl.portHeldShared(4, 1, "f", 2).includes("tasks are numbered") && Gl.portHeldShared(4, 1, "f", 2).includes("/spec f tasks") &&
+          Pl.naHeld(2, 1, "f", true, 3).includes(three) && Gl.portHeldShared(4, 1, "f", 3).includes(three); }),
     });
   }
 };

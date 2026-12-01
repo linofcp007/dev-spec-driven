@@ -250,8 +250,8 @@ changes and behaviour changes apart). Everything else goes to the backlog.
   you to avoid (`_Avoid:_`) — and are written in the code's language (`tech.md`'s `_Code language:_`), whatever the
   glossary's: a Portuguese glossary's *Fatura* is `invoice` in English code, `fatura` in Portuguese code; a proper name
   (a product, a payment scheme: *Multibanco*, *Pix*) keeps its own.
-- **One word per concept**: if it's a `customer` in the spec, it's not a `client` in one module and a `user` in
-  another. Different concepts get different words.
+- **One word per concept**: a concept has one term in the prose and one name in the code, in the code's language — if
+  it's a `customer`, it's not a `client` in one module and a `user` in another. Different concepts get different words.
 - **Functions are verbs, booleans are predicates** (`isExpired`, `hasAccess`, `canRefund`), collections are
   plurals.
 - **Units in the name** when the type doesn't carry them: `timeoutMs`, `sizeBytes`, `priceMinor`.

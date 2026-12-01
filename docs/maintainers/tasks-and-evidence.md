@@ -323,7 +323,9 @@ Phase 6, opt-in.
   garden keys its items on the same (tasks.js `sharedTaskNumbers(dir)`, the whole file from disk — one function at every site).
   **+port's held anchor** (1.44): tasksStep answers it before the verify step, through ONE writer, port.js `heldNote(dir, held,
   slug, lng)` — next_action's tasks step, next_task's note, the tick's progress note and the default brief's note (the status
-  line prints none and never calls it) —: when the anchor's number is in `sharedTaskNumbers(dir)`, `port.naHeld`'s `shared`
+  line prints none and never calls it) —: when the anchor's number is in `sharedTaskNumbers(dir)` (a Map: number → how many
+  tasks carry it, the numbers carried more than once — `shared` is that count, stated: "3 tasks are numbered 1", 1.44 fix
+  round 1, R1-GLEFT-05), `port.naHeld`'s `shared`
   branch (first, before the runnable / plan-change ones) names the renumbering (`/spec <f> tasks`, doctor's duplicate-tasks,
   the tasks re-approved) and no `done` line — it printed `done <f> <a> --run`, which reaches the OTHER open copy, which the
   fence holds: "Task a waits for task a", a loop. The fence's refusal does the same for every task the shared anchor holds
@@ -333,7 +335,10 @@ Phase 6, opt-in.
   views. **`done` resolves an active copy first** (1.44, resolveTask with `inactive` — Tasks: ONE scanner): a turned-off
   track's open "2." listed before the active "2." next_action names was ticked, its `_Verify:_` run by `done --run` — or, the
   template's verify-less task, refused: a loop on the implement step. Two ACTIVE copies still resolve to the first open one
-  (the verify step, the garden and doctor name the renumbering). A stated limit (1.44, cut — 0 of 226 real features repeat a
+  (the verify step, the garden and doctor name the renumbering); an active copy wins open or done (a done one answers
+  `alreadyDone` while a turned-off copy is open), and doctor's `duplicate-tasks` text says that rule as built (R1-GLEFT-06).
+  Which copies are active is the FEATURE's tracks (`detectTracks`) at every caller — 08-tasks' sec-on fixture holds it
+  (R1-GLEFT-04: a fixed `["core"]` passed every core-only fixture). A stated limit (1.44, cut — 0 of 226 real features repeat a
   number): the tick's own notes (evidence.missing, manualOnRunnable, commandMismatch, redPhaseVerify, unobservedNote, the
   red-green notes), spec_impact's and undo's still print `done <f> <n> --run` for a shared number; each such line reaches a
   surface naming the renumbering in one call (the fence's refusal, the verify step, next_task serving the copy left), so it
@@ -352,9 +357,15 @@ Phase 6, opt-in.
   <file>` — a template half-filled is recorded as given). What it does not do: a real-looking command that never ran
   (`--cmd "npm test" --exit 0`) is recorded (a runnable `_Verify:_` has the command rule and `meta.evidence: observed`; for a
   manual check a reported command attests by design); a REPORTED emoji- or punctuation-only name (`./🚀`, `./-`) is refused —
-  name it with its interpreter (`sh ./🚀`) or run it with `done --run`; a placeholder summary (`--evidence "<…>"`) is not
-  refused ("✓" is a real attestation). The groups go out non-greedily: a real command names its program before its first
-  `<`, so a greedy removal would leave the same word (equivalent, no row).
+  name it with its interpreter (`sh ./🚀`) or run it with `done --run`, the way out the refusal itself names (1.44 fix round
+  1, R1-GLEFT-01: `placeholderCmd(v, slug, n)` prints `sh ./x` and the task's runnable `done <f> <n> --run` line, every
+  language), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
+  after it (`<in.txt sort >&-`: the group `<in.txt sort >` goes out — R1-GLEFT-02, 0 of 3,367 real commands); a placeholder
+  summary (`--evidence "<…>"`) is not refused ("✓" is a real attestation). The groups go out non-greedily. Greedy and
+  non-greedy agree on every shape with a word outside the outermost `<…>` pair; they differ only where the only word sits
+  between two groups (`<a> x <b>`, `<in.txt sort >out.txt >&-`: the non-greedy removal keeps `out.txt`, a greedy one takes
+  it), none a real check — the mutant is kept as equivalent on realistic shapes (0 of 3,367 real commands differ), not by
+  "a real command names its program before its first `<`" (`<in.txt sort >out.txt` names it after).
 - **Fenced code under a task is the brief's.** `scanTaskBlocks()` keeps it in `body`, flagged in `bodyCode`; `taskProse()` feeds
   `taskMarkers()`, the bugfix gate, the secondary trace and the brief's IDs, `tasksProseText()` feeds `trace_check` and
   `implementsRefs()` — no fenced `_Verify:_` runs. `verificationStatus()` feeds doctor (`verification`), ROADMAP.md attention and
@@ -1715,6 +1726,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   bash`: "syntax error near unexpected token", exit 2 — cmd.exe and PowerShell have their twins; a property, `sh -n` before the
   run, never a phrase list), a `<…>` slot in a `_Verify:_` value passing the tasks gate (placeholderReport reads `[…]` slots
   only), the tick's / spec_impact's / undo's notes for a shared number, a placeholder summary.
+- **1.44 fix round 1 (R1-GLEFT-01 … -07)** — the placeholder refusal named no way out for its own stated limit (a real
+  script named `./🚀`, reported as it ran, was refused again): `placeholderCmd(v, slug, n)` names its interpreter (`sh ./x`)
+  and the task's runnable `done --run` line. The greedy mutant's equivalence reason ("a real command names its program before
+  its first `<`") was false in shape (`<in.txt sort >out.txt`): restated, and `<in.txt sort >&-` joins the limit (0 of 3,367
+  real commands). A non-ASCII digit row (`./١٢٣`, `./Ⅻ`) kills `[\p{L}0-9]`. The shared-anchor texts said "two tasks"
+  whatever the count: `sharedTaskNumbers` returns the counts (a Map — `.has` as before). doctor's `duplicate-tasks` text said
+  "the first open one", false where an active copy is done: it says the rule as built. A sec-on fixture holds the feature's
+  tracks at every resolver caller (a fixed `["core"]` survived). tooling-reference.md's `spec_complete_task` row names the
+  refusal.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

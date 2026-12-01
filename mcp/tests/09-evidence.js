@@ -1927,7 +1927,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const js = JSON.stringify;
     const call = (name, args) => rpc("tools/call", { name, arguments: args });
     const EV = (l) => S.msg(l || "en").evidence;
-    const PH = (l, v) => (typeof EV(l).placeholderCmd === "function" ? EV(l).placeholderCmd(v) : "(no placeholderCmd message)"); // 1.43.0 has none: its rows fail, never throw
+    const PH = (l, v, slug, n) => (typeof EV(l).placeholderCmd === "function" ? EV(l).placeholderCmd(v, slug, n) : "(no placeholderCmd message)"); // 1.43.0 has none: its rows fail, never throw
     const p = path.join(tmp, "proj-g144-placeholder");
     S.initProject(p, ["core"], "en");
     const mkF = (name, tasks) => { const f = S.createFeature(p, name, ["core"], "", undefined, "en"); fs.writeFileSync(path.join(f.dir, "tasks.md"), tasks); return f; };
@@ -1942,7 +1942,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const wrong = [];
     for (const v of REFUSED) for (const code of [0, 1]) {
       const r = S.completeTask(p, man.slug, 1, { command: v, exitCode: code, summary: "ok" });
-      if (r.ok !== false || r.error !== PH("en", v)) wrong.push([v, code, r.ok, r.error]);
+      if (r.ok !== false || r.error !== PH("en", v, man.slug, 1)) wrong.push([v, code, r.ok, r.error]);
     }
     const s1 = snap(man);
     const viaMcp = payload(await call("spec_complete_task", { projectDir: p, name: man.slug, number: 1, evidence: { command: "<the command you ran>", exitCode: 0 } }));
@@ -1953,8 +1953,9 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     // p2b's shape: an _Expect: fail_ task whose _Verify:_ is a slot — a placeholder RED run was ticked, verified and redRecorded
     const red = mkF("Red by hand", "# Tasks\n\n- [ ] 1. [US1] Watch the flow fail by hand\n  - _Verify: [manual: run the broken flow]_\n  - _Expect: fail_\n");
     const sr0 = snap(red), redR = S.completeTask(p, red.slug, 1, { command: "<the command you ran>", exitCode: 1, summary: "broke" }), sr1 = snap(red);
-    // the namesakes: a letter or a digit outside the <…> groups (any script) — a real command, recorded as given
-    const NAMES = ["npm test", "sort <in.txt", "<in.txt sort >out.txt", "测试", ".\\пример.ps1", "./123", ".\\1", "go test ./...", "npm test -- <file>", "テスト.bat"];
+    // the namesakes: a letter or a digit outside the <…> groups (any script) — a real command, recorded as given (1.44 fix round 1,
+    // R1-GLEFT-03: a digit of another script too — Arabic-Indic `./١٢٣` (\p{Nd}), a Roman numeral `./Ⅻ` (\p{Nl}): `[\p{L}0-9]` passed)
+    const NAMES = ["npm test", "sort <in.txt", "<in.txt sort >out.txt", "测试", ".\\пример.ps1", "./123", ".\\1", "go test ./...", "npm test -- <file>", "テスト.bat", "./١٢٣", "./Ⅻ"];
     const nm = mkF("Namesakes", MAN), nmWrong = [];
     for (const c of NAMES) {
       const r = S.completeTask(p, nm.slug, 1, { command: c, exitCode: 0, summary: "ok" });
@@ -1973,14 +1974,18 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     all("1.44 (GLEFT-2): a reported command with no letter or digit outside its <…> slots — the printed template, `…`, `<a> && <b>`, `:` — is refused whatever its exit code (both surfaces), nothing recorded; the printed line keeps its badExit / needsExit answers; a placeholder red run of an _Expect: fail_ task is no proof; a letter or digit of any script outside the slots is a command; done --run is never asked (got " +
       js({ wrong: wrong.slice(0, 3), mcp: viaMcp, printed: printed.error, noExit: noExit.error, red: [redR.ok, redR.error], nm: nmWrong.slice(0, 3), cli: [cliRun.ok, cliRun.verified, cliRun.error], reported: [reported.ok, reported.verified] }) + ")", {
       refuses: () => !wrong.length && s1 === s0 && reason(man, 1) === "failed-run",
-      mcp: () => viaMcp.ok === false && viaMcp.error === PH("en", "<the command you ran>") && s2 === s0,
+      mcp: () => viaMcp.ok === false && viaMcp.error === PH("en", "<the command you ran>", man.slug, 1) && s2 === s0,
+      // 1.44 fix round 1 (R1-GLEFT-01): the refusal names the way out for a real script with no letter or digit in its name —
+      // reported as it ran it is refused again: its interpreter, or the task's own run (the runnable line, every language)
+      wayOut: () => repEmo.error === PH("en", "./🚀", emo.slug, 2) && repEmo.error.includes("name its interpreter (`sh ./x`)") &&
+        ["en", "pt", "pt-BR", "es"].every((l) => PH(l, "<x>", emo.slug, 2).includes("`sh ./x`") && PH(l, "<x>", emo.slug, 2).includes(S.DEV_SPEC + " done " + emo.slug + " 2 --run")),
       printedFirst: () => printed.ok === false && printed.error === EV().badExit("<its exit code>"),
       needsExitFirst: () => noExit.ok === false && noExit.error === EV().needsExit,
-      redShape: () => redR.ok === false && redR.error === PH("en", "<the command you ran>") && sr1 === sr0 && !S.taskBlocks(fs.readFileSync(path.join(red.dir, "tasks.md"), "utf8"))[0].done,
+      redShape: () => redR.ok === false && redR.error === PH("en", "<the command you ran>", red.slug, 1) && sr1 === sr0 && !S.taskBlocks(fs.readFileSync(path.join(red.dir, "tasks.md"), "utf8"))[0].done,
       namesakes: () => !nmWrong.length,
       runExempt: () => cliRun.ok === true && cliRun.verified === true && reported.ok === true && reported.verified === true &&
         S.taskMarkers(S.taskBlocks(fs.readFileSync(path.join(emo.dir, "tasks.md"), "utf8"))[0]).verify[0] === "./🚀" &&
-        cliEmo.ok === true && cliEmo.verified === true && repEmo.ok === false && repEmo.error === PH("en", "./🚀"),
+        cliEmo.ok === true && cliEmo.verified === true && repEmo.ok === false && repEmo.error === PH("en", "./🚀", emo.slug, 2),
       langs: () => ["pt", "pt-BR", "es"].every((l) => { const t = PH(l, "<x>"); return t !== PH("en", "<x>") && t.includes("'<x>'"); }),
     });
   }

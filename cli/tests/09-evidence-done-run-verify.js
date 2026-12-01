@@ -110,7 +110,7 @@ ok(/^\$ node -e "process\.exit\(0\)"$/m.test(sm1) && /^\$ node --version\r?\nv\d
   const rj = runIn(args.concat(["--json", "--project", hp]));
   let j = {};
   try { j = JSON.parse(rj.out); } catch { j = { raw: rj.out }; }
-  const msg = typeof SP2.msg("en").evidence.placeholderCmd === "function" ? SP2.msg("en").evidence.placeholderCmd("<the command you ran>") : "(no placeholderCmd message)"; // 1.43.0: none
+  const msg = typeof SP2.msg("en").evidence.placeholderCmd === "function" ? SP2.msg("en").evidence.placeholderCmd("<the command you ran>", "hand", 1) : "(no placeholderCmd message)"; // 1.43.0: none
   all("1.44 (GLEFT-2): the printed recordRunLine with only `--exit 0` filled refuses — exit 1, the placeholder message, --json {ok: false, error}, nothing recorded (got " +
     JSON.stringify([args.slice(0, 6), r.code, r.out.slice(0, 200), j]) + ")", {
     line: () => printed.includes(' --cmd "<the command you ran>" --exit <its exit code>') && args[0] === "done" && args.includes("0"),

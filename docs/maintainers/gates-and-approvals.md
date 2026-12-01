@@ -663,7 +663,8 @@ here. "r5 review" is 1.23's fifth review.
 - **1.44 (GLEFT)** — +port's held step: next_action's tasks step, next_task, the tick and the default brief wrote `naHeld`
   each (four callers of one string), and for an anchor whose number another task shares all four named `done <f> <a> --run`,
   which the fence refused naming the same line: ONE writer, `heldNote`, its `shared` branch first; the fence's refusal
-  `portHeldShared` (tasks-and-evidence.md → Duplicates and renumbering).
+  `portHeldShared` (tasks-and-evidence.md → Duplicates and renumbering). Fix round 1 (R1-GLEFT-05): both state the count of
+  tasks carrying the anchor's number ("3 tasks are numbered 1"; `shared` is `sharedTaskNumbers(dir).get(a)`).
 
 ### Approval fingerprints and pending gates
 - **1.12 / 1.13** — approvals before 1.13 have no `.history/` snapshot (the fingerprint alone decides); an upgraded 1.12

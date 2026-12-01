@@ -633,7 +633,7 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   // 1.44: a REPORTED command with no letter or digit outside its <…> slots (placeholderCommand — the printed `--cmd "<the command
   // you ran>"`, a `…`) names no run: refused whatever its exit code, nothing recorded (a command that could not run records nothing
   // either). Never on `done --run` (ranBy "cli"): there the command is the _Verify:_ that ran (`./123` is a real script).
-  if (ev && ev.command && !(opts && opts.ranBy === "cli") && placeholderCommand(ev.command)) return { ok: false, error: EV.placeholderCmd(String(ev.command).slice(0, 120)) };
+  if (ev && ev.command && !(opts && opts.ranBy === "cli") && placeholderCommand(ev.command)) return { ok: false, error: EV.placeholderCmd(String(ev.command).slice(0, 120), f.slug, n) };
   // a passing run whose summary shows no test ran (a glob, a path or a filter that matched nothing — vacuousRun) proves
   // nothing: refused before anything is recorded (couldNotRun "no-tests", stable). `done --run` (ranBy "cli") read the whole output.
   const vacuous = ev && ev.command && ev.exitCode === 0 && !(opts && opts.ranBy === "cli") ? vacuousRun(ev.summary) : null;
@@ -1312,8 +1312,11 @@ function resolveTask(tasks, n, inactive) {
 const taskInactiveLines = (text, tracks) => inactiveTaskLines(String(text || "").split("\n").map(dropTrailingCr), tracks);
 // The task numbers two of a feature's tasks share — the WHOLE tasks.md (a turned-off track's tasks included), the set doctor's
 // duplicate-tasks reads (1.44: moved here from garden.js — the garden's items, +port's held note and its gate read this ONE function)
+// → Map(number → how many tasks carry it), only the numbers carried more than once: `.has(n)` as before, `.get(n)` the count the
+// held note and the fence's refusal state (1.44 fix round 1, R1-GLEFT-05: "two tasks" whatever the count)
 function sharedTaskNumbers(dir) {
-  return new Set(duplicateTaskNumbers(taskBlocks(readIfExists(path.join(dir, "tasks.md")) || "")));
+  const tasks = taskBlocks(readIfExists(path.join(dir, "tasks.md")) || "");
+  return new Map(duplicateTaskNumbers(tasks).map((n) => [n, tasks.filter((t) => t.number === n).length]));
 }
 // Task numbers used more than once (doctor's duplicate-tasks check).
 function duplicateTaskNumbers(tasks) {

@@ -92,7 +92,8 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   every chain weighed "never timed"; never export it in a shell: every checkout would share one file, the 1.30 problem; what the
   suites leave in the OS temp folder: `dev-spec-test-times-<mcp|cli>-<id>.json` — a run's order only — and the status line's
   `dev-spec-statusline-<16 hex>.json` cache entries — dead 10 s after their write; the runner's start-of-run sweep removes
-  those untouched for 2 h, 1.44 —, both safe to delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
+  every entry of the name untouched for 2 h, a real status line's too (rebuilt on its next render), 1.44 —, both safe to
+  delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
   slowest: …`, then the total: the LAST line is always `N passed, M failed` (scripts/test-docker.js reads it). A process
   that dies or never prints its total fails the suite, a file that throws is one FAIL (its chain goes on), a server that
   stops answering (15 s) fails the run — never a drain to exit 0. On a loaded machine (1.26): a chain whose process the OS
@@ -559,3 +560,11 @@ How the rules above came to be — grep a release here.
   Linux — the floor measured the platform's timer. No 0.95 floor. (c) 09-evidence-run-friction's `--timeout 1` row asserted
   which check was refused; under load `quick` itself was (1,454 ms), so it asserts that the refused check is never timed and
   every check run before it is. Its loaded twin was cut: it kills no mutant the property misses.
+- **1.44 fix round 1** — review 1's surviving mutants got rows. (a) The read-ahead pin read `AHEAD_STALL_MS = 2000\b`, which
+  `2000 - 210` passed (and a shadowing `const` inside take()): the declarator is anchored (`;` / `,` after it) and files.js
+  assigns the constant exactly once (R1-DSDX-02). (b) The sweep row's 3 h / 0 s pair could not tell its 2 h cutoff from 1 s:
+  an entry of 1 h 59 min stays (R1-DSDX-03). (c) The parity row rebuilt the twin's `.<pid>.tmp` name itself: completion.js
+  names it once (`statusCacheTmpFile`, statusCacheWrite's), the row reads it (R1-DSDX-04). (d) 17-docs-shipped-texts P7' reads
+  the templates the engine writes and 5th-argument text, P8 pins its exact set (templates-imports-exports.md → History, 1.44
+  fix round 1). (e) cli 02 UX-01 computes `rules agents` at a 110-character clone path. Rows that cannot fail on the round's
+  parent (it already behaves so) are proven by the reviewers' mutants instead, each named at its row.

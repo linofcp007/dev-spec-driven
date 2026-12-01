@@ -212,7 +212,7 @@ comments and docstrings, identifiers, developer-facing strings (log lines, inter
 - **Precedence.** The user's answer → the project's own convention (its code, a written rule: CONTRIBUTING, AGENTS.md, a
   linter config) → English — whatever the spec's or the conversation's language. A later ask from the user wins over the
   line: change the line first (a scoped exception is free text: `English; billing/ comments Portuguese`), so every brief,
-  the simplifier and the reviewer follow it.
+  the simplifier and the reviewer follow it — never add a second line: only the first is read, and nothing warns.
 - **The ask.** While none is recorded, `spec_init` (when it creates steering), `spec_create` (a new feature, every kind) and
   `spec_import` return `codeLanguageNote`: ask once, before filling anything, with a recommended answer (a split when the
   code mixes), and write the line under `## Conventions`. A re-run on an existing feature never asks.
