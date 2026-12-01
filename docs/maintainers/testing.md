@@ -91,7 +91,8 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   — and the local pre-push hook sets it to the pushing checkout, so its fresh temp worktree starts the longest chains first, where
   every chain weighed "never timed"; never export it in a shell: every checkout would share one file, the 1.30 problem; what the
   suites leave in the OS temp folder: `dev-spec-test-times-<mcp|cli>-<id>.json` — a run's order only — and the status line's
-  `dev-spec-statusline-<16 hex>.json` cache entries — dead 10 s after their write —, both safe to delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
+  `dev-spec-statusline-<16 hex>.json` cache entries — dead 10 s after their write; the runner's start-of-run sweep removes
+  those untouched for 2 h, 1.44 —, both safe to delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
   slowest: …`, then the total: the LAST line is always `N passed, M failed` (scripts/test-docker.js reads it). A process
   that dies or never prints its total fails the suite, a file that throws is one FAIL (its chain goes on), a server that
   stops answering (15 s) fails the run — never a drain to exit 0. On a loaded machine (1.26): a chain whose process the OS
@@ -550,3 +551,11 @@ How the rules above came to be — grep a release here.
   its coverage a COUNT (≤ 4 unrendered per language, named in the label; the design's 0.99 ratio let 10 more go unread). No
   half of it can fail on 1.43 (nothing states an exclusion there): its proof is mutants (MU1 … MU10, MX3). P8 beside it holds
   every naming-advice block to the code's language (four phrasings, stated in its comment).
+- **1.44** — three rows that measured the machine or the load now hold a property. (a) The runner's start-of-run sweep
+  removes the status-line cache entries the suites leave in the shared temp base (1.42 cut a sweep of the runner's litter:
+  7,454 of the 7,471 entries in this machine's `%TEMP%` were the two suites' — claude-code-integration.md → History, 1.44);
+  16-conventions-runner pins it as a count and its name against `statusCacheFile`'s own. (b) The read-ahead stall row pins the
+  pool's wait on `AHEAD_STALL_MS` in the source: RA-2's mutant survived the 0.9 floor on 12 of 24 Windows takes and 0 of 24 on
+  Linux — the floor measured the platform's timer. No 0.95 floor. (c) 09-evidence-run-friction's `--timeout 1` row asserted
+  which check was refused; under load `quick` itself was (1,454 ms), so it asserts that the refused check is never timed and
+  every check run before it is. Its loaded twin was cut: it kills no mutant the property misses.

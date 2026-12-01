@@ -638,6 +638,33 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
     const qT = S.clarify(w5, fT.slug).questions.filter((q) => /placeholder/.test(q));
     ok(qT.length === 1 && qT[0] === "Replace the 1 template placeholder(s)/TBD in requirements.md: requirements.md:9 TBD",
       "clarify: a TBD below a multi-line HTML comment keeps its real line; a TBD in an inactive [AI] section is not asked about");
+    { // 1.44: the TBD scan reads comments as the gate does (blankHtmlComments — commentLines'): it read them comment-first
+      // (/<!--[\s\S]*?-->/), so a "<!--" in a code span or a fenced example, or one whose only "-->" sits in a later fence, hid
+      // the TBD lines below it that the gate reads as prose. The other way, by the owner's ruling (spec_clarify gates nothing; 0 of
+      // 23,071 real spec files): a TBD glued to a word across a comment reads as rendered — `x<!-- c -->TBD` is "xTBD", never asked
+      const F = "```";
+      const req = (body) => "# Feature: Q\n\n## Summary\nA thing.\n\n" + body + "\n\n## Edge Cases\n- none\n## Non-Functional Requirements\n- none\n";
+      const asked = (line) => ["Replace the 1 template placeholder(s)/TBD in requirements.md: requirements.md:" + line + " TBD"];
+      const cases = {
+        codeSpanOpener: [req("Write `<!--` to open a comment.\n\n- Retention: TBD\n\nAnd `-->` closes it."), asked(8)],
+        fencedOpenerLaterCloser: [req(F + "html\n<!-- x\n" + F + "\n\n- Retention: TBD\n\n" + F + "\n-->\n" + F), asked(10)],
+        openerWithOnlyFencedCloser: [req("<!-- dangling\n\n- Retention: TBD\n\n" + F + "\n-->\n" + F), asked(8)],
+        gluedBefore: [req("- Retention: x<!-- c -->TBD"), []],
+        gluedAfter: [req("- Retention: TBD<!-- c -->s"), []],
+        spacedComment: [req("- Retention: <!-- c -->TBD"), asked(6)],
+        tbdInFence: [req(F + "\nTBD\n" + F), asked(7)],
+        multiLineCRLF: [read5(fT, "requirements.md").replace(/\n/g, "\r\n"), asked(9)],
+      };
+      const got = {};
+      for (const [name, [text]] of Object.entries(cases)) {
+        const fc = S.createFeature(w5, "Tbd " + name, ["core"]);
+        write5(fc, "requirements.md", text);
+        got[name] = S.clarify(w5, fc.slug).questions.filter((q) => /placeholder/.test(q));
+      }
+      const conds = {};
+      for (const [name, [, want]] of Object.entries(cases)) conds[name] = JSON.stringify(got[name]) === JSON.stringify(want);
+      all("1.44: clarify's TBD scan reads HTML comments as the gate does — a TBD below a code-span or fenced \"<!--\", or below one closed only in a later fence, is asked at its line; a TBD glued to a word across a comment is not (read as rendered); one after a spaced comment and one in fenced code are asked; a CRLF file keeps the lines (got " + JSON.stringify(got) + ")", conds);
+    }
 
     // classifier: PT 'no uso do/de' is the contraction em+o, never a negation across filler words
     const clsNo = ["Guia no uso do LLM", "Chatbot no uso do LLM para suporte", "Painel no uso de IA"].map((x) => S.classify(x));

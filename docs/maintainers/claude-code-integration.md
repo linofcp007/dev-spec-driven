@@ -300,8 +300,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   a small one: review 2, R2H-F3 — round 1 read its head as a partial payload, the session's projects only, so an oversized Write of
   ANOTHER guarded project's roadmap.json went through). Everything else —
   the candidate projects, their roadmap.json, the engine, the decision — runs in a `worker_threads` worker (this same file, its
-  `workerData` marked) with `resourceLimits` (`WORKER_LIMITS`: 512 MB old space); `decide` is unchanged and still exported for the
-  in-process tests (`onLevel`: the worker tells the main thread the strictest level and the project's language before it loads the
+  `workerData` marked) with `resourceLimits` (`WORKER_LIMITS`: 512 MB old space). A payload is held more than once: the main
+  thread's string, the worker's copy (`workerData` is cloned, never shared) and the worker's parse. The peak RSS is about 5
+  bytes a character (about 10 for two-byte text): 345–373 MB at 60 M characters, 588–639 MB two-byte (Linux / Windows, the hook
+  as a process, 1.44). `WORKER_LIMITS` bounds the worker's heap alone, never the main thread's string. `decide` is unchanged
+  and still exported for the in-process tests (`onLevel`: the worker tells the main thread the strictest level and the project's language before it loads the
   engine). No answer by the deadline (why `timeout`, its own sentence), a worker error or out-of-memory, an exit without an answer, a
   worker that could not start (why `error`): ask, in the project's language once the worker named it — silent once the worker said
   level 0, no project the call may act on guarded (R2H-F7). The margin, measured on
@@ -576,16 +579,18 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   (cli/completion.js — the probe's `nearestDevSpec`): no project → the empty line at about Node's startup
   (cli/tests/11-claude-code.js checks the two agree and that no mcp/lib module loads). **In a project, the last render is reused**
   (cli/completion.js `statusCacheRead` / `statusCacheWrite`, no engine): kept in the OS temp folder per key (this CLI, the
-  candidate folders resolved, `$COLUMNS`) — a shared /tmp and a guessable name (1.43 B11): the temp file is created exclusive
-  (`wx`, 0600 — POSIX: never through a link; win32: `wx` over a DANGLING link creates its target, but the temp folder is the
-  account's own `%TEMP%`), and an entry is read only when it is a regular file this account owns (`lstat`, `getuid` on POSIX)
-  — a link, a FIFO (it blocked the read) or another account's entry is a miss, never served; a planted file turns the cache
-  off for that key, and on a world-writable NON-sticky temp folder (a misconfiguration) the lstat → read window stays open.
-  The guard hook's forced-note flag (hooks/guard-hook.js, also in `os.tmpdir()`, a plain write) is named `sha1(session_id)`,
-  which another account cannot guess, so it is left as it is. The cache never prunes its files (the backlog) —
-  with `specsSignature()` of the project's `.specs/` taken BEFORE it rendered — every
+  candidate folders resolved, `$COLUMNS`) with `specsSignature()` of the project's `.specs/` taken BEFORE it rendered — every
   entry's path, size, mtime and ctime, ≤ `STATUS_CACHE_ENTRIES` (4,000; past it: no cache), links never entered — and served while
-  that signature holds and it is under `STATUS_CACHE_TTL_MS` (10 s) old. Any change under `.specs/` shows at the next render. A miss
+  that signature holds and it is under `STATUS_CACHE_TTL_MS` (10 s) old. Its files are never pruned by the CLI: one per key,
+  about 600 B, dead 10 s after its render. The test runner removes the suites' own after 2 h (1.44: 7,454 of 7,471 were the two
+  suites', 0 a real project's). The temp folder may be shared (a Linux /tmp) and the name is guessable (1.43 B11): the temp file
+  is created exclusive (`wx`, 0600 — POSIX: never through a link; win32: `wx` over a DANGLING link creates its target, but the
+  temp folder is the account's own `%TEMP%`), and an entry is read only when it is a regular file this account owns (`lstat`,
+  `getuid` on POSIX) — a link, a FIFO (it blocked the read) or another account's entry is a miss, never served; a planted file
+  turns the cache off for that key, and on a world-writable NON-sticky temp folder (a misconfiguration) the lstat → read window
+  stays open. The guard hook's forced-note flag (hooks/guard-hook.js, also in `os.tmpdir()`, a plain write) is named
+  `sha1(session_id)`, which another account cannot guess, so it is left as it is. Any change under `.specs/` shows at the next
+  render. A miss
   walks `.specs/` once (1.42 perf-5): `statusCacheLookup` returns the signature it took to compare (`signed`, the entry well-formed,
   fresh and for this folder) and the render keeps it when the entry's project is the one rendered — never the entry's own `sig`,
   never another project's walk (it saved 46–63 ms at 40 features, ~200 at 200, where nearly every render within 10 s of a Bash
@@ -624,8 +629,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `projectPath` and the cwd are compared by SPELLING (path.resolve, case-folded on win32), so another spelling of the same folder —
     a symlinked one (POSIX's process.cwd() is the physical path; macOS's `/var` → `/private/var`), a win32 8.3 name — reads as another
     project's: the project-scoped install is skipped and the user's runs, and the offer (the project as the engine spells it) and the
-    launcher (its process.cwd()) can pick two installs. A real-path compare changes the launcher's text (its sha1 then joins
-    `GUARDIAN_LAUNCHER_PAST`): the 1.43 backlog. mcp/tests/09-evidence-guardian.js records the spelling Claude Code would.
+    launcher (its process.cwd()) can pick two installs. A real-path compare would change the launcher's text: every guardian
+    project's committed launcher would then read `outdated`, and a teammate's older dev-spec would read it `changed`. So it
+    waits until Claude Code's own `projectPath` rule is known, since a compare that differs from it picks an install the
+    session does not apply, and until a launcher edit is due anyway (1.44: stated limit). mcp/tests/09-evidence-guardian.js
+    records the spelling Claude Code would.
   - *What it runs:* only `scan`, `baseline` (the user's `baseline update`), `status` and help (`GUARDIAN_FORWARDED`); anything
     else exits 3 ("not forwarded"). A `DEV_GUARDIAN_CLI` it ran is said on stderr (`dev-guardian launcher: DEV_GUARDIAN_CLI=…`)
     and lands in the verdict (`override`) and the merge summary.
@@ -974,6 +982,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   the guard's readers may ask at the deadline instead of deny (never silent, never past the timeout); the bounds and `cdJoin` are not
   tuned again — the shapes pinned to ask or deny by the deadline. **R3H-F4 (LOW):** the cd folder's own bound and pt's two
   too-long sentences pinned; a swap between the lstat and the open stays a documented race.
+- **1.44** — B142-14, the payload held more than once (the main thread's string, the worker's clone, its parse), measured
+  with the hook run as hooks.json runs it and `process.resourceUsage().maxRSS` at exit: 71 MB at 1 K characters, 373 MB at
+  60 M, 639 MB at 60 M two-byte on Windows; 60 / 345 / 588 MB on Linux (Docker, Node 22). Stated (The deadline), no code:
+  `WORKER_LIMITS` bounds only the worker's heap.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
@@ -1020,3 +1032,19 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   account). Created exclusive (`wx`, 0600), read only as a regular file this account owns; cli/tests/11-claude-code.js rows
   (a)–(e) — (c)–(e) POSIX only, run in the Linux containers. Not done: a per-user cache folder (a new mechanism) and pruning
   (6,923 entries in this machine's `%TEMP%`, Oct → Nov: the backlog).
+- **1.44** — the status-line cache's files: 7,471 in this machine's `%TEMP%`, 7,454 of them from both suites' temp projects
+  (`cli-test-*` and `spec-test-*`), 17 from earlier rounds' probe folders, 0 from a real project. The test runner's
+  start-of-run sweep (scripts/test-runner.js `sweepStaleTmp`) removes a regular file of the entry's name or its `.<pid>.tmp`
+  twin untouched for 2 h — one lstat per matching name in the listing it already reads (the first run on this machine: about
+  0.5 s, then a run's worth); cli/tests/16-conventions-runner.js pins the sweep (a count) and the name against
+  `statusCacheFile`'s own output (`RE_STATUS_CACHE_LEFTOVER` is a second reader of it). Cut: a prune in the product (0 real
+  entries; a readdir of the temp folder on the render path needs a new throttle mechanism), a sweep of the runner's times
+  files. The paragraph's `specsSignature()` clause, split from "kept … per key" by 1.43 B11's text, is attached again.
+- **1.44** — findDevGuardian's spelling compare (1.42 review 1) weighed again and kept: the real-path compare would rewrite
+  every guardian project's committed launcher (`outdated`, a teammate's older dev-spec refusing it as `changed`), and how
+  Claude Code itself matches a project-scoped install's `projectPath` is not known — a guessed copy of another tool's rule
+  could pick an install the session does not apply. It needs both: Claude Code's rule observed, and a launcher edit due for
+  another reason. The design's "loud either way" was false and is not stated: the verdict and the merge summary print
+  dev-guardian's version only when it is older than `GUARDIAN_MIN_VERSION`, so a newer or slightly older install running in
+  place of the scoped one is silent. On this machine: 4 projects carry the launcher, and the project-scoped installs sit at the
+  home folder, at the user's version.
