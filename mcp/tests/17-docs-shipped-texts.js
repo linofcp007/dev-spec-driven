@@ -276,34 +276,30 @@ exports.run = async ({ all, S, root, tmp, require }) => {
     // fail there: the proof is the mutants (listed before the fixtures) — MU1 an EN function message, MU2 "not the spec's" in a
     // reference, MU3 a PT string, MU4 the README, MU6 a PT function message (pt and pt-BR), MU7 SKILL.md (a control), MU8 an ES
     // function message, MU9 a brief function, MU10 the note's positive form dropped, MX3 ten more unrendered leaves.
-    // 1.44 fix round 1: (R1-MERGE-01) pD1's four-argument shapes never reached text behind a 5th argument (port.naHeld's `shared`
-    // branch, 21 functions in EN): each shape is padded to PAD arguments, its last value repeated (`true` for the boolean shape),
-    // and `arity` holds every shape's length ≥ every function's declared arity, so a longer one fails here, loud (and so does a
-    // padding dropped). Fix round 2 (R2-DSD-01): the padding alone moved the blind spot — a repeated value makes a 5th argument
-    // truthy whenever the 4th is, so a branch behind a truthy 4th and a falsy 5th (naHeld's runnable one, uiUnjudged's "would
-    // have taken the search past") went unread: the probes are the UNION, pD1's four shapes as they were plus their padded
-    // copies (never quieter than either reading), `arity` on the padded half, and `reach` renders a two-branch sentinel through
-    // the same reader (the four-argument half or the padded half dropped fails it). (R1-LANGX-02) The texts the
+    // STATED LIMIT (1.44 fix round 3, R3-DSD-01 / 02: back to review 1's reading): pD1's shapes are four arguments long, so text
+    // behind a function's 5th or later argument is never rendered. 46 functions per language declare such an argument (pt-BR's
+    // derived wrappers declare none); 21 in EN and 19 in PT / ES / pt-BR hold text there, measured against copies padded to 9
+    // arguments (uiUnjudged's `alone`, rtm.evidence's red run, metric.line …), 20 / 18 of them 1.43's. Fix rounds 1 and 2 padded
+    // the shapes, then read the union of both: each moved the blind spot, and each guard of it (`arity`, `reach`) passed with a
+    // branch unread — three rounds lost, so the padding, the union and both halves are gone. The one new 1.44 text the limit
+    // hid, port.naHeld's renumbering branch (its 5th argument, `shared`), is rendered by the row below in every language, held
+    // to the same WIDE. (R1-LANGX-02) The texts the
     // engine WRITES are read too — the steering stubs (tech.md's, the one template that states the rule in every language), the
     // scaffolds, the track blocks: templateCorpus(), the engine's own render of every built-in text (the placeholder corpus's
     // source), per language, rendered now (never the committed corpus file, a rebuild behind). (R1-LANGX-03) The grammar takes
     // the near forms — EN "the spec language" (no 's: " language" then required, so "the code, not the spec, decides" stays no
     // hit), the PT / ES plurals ("das specs", "de las specs") — `grammar` pins them and the non-exclusions. Mutations listed
     // before the fixtures: L2a / L2b the PT / EN tech.md stub label gains an exclusion, L2c an EN template line does, L3a–c the
-    // README near forms, M1 naHeld's 5th-argument branch; (fix round 2) U1 / U8 naHeld's runnable branch (EN / PT), U2
-    // uiUnjudged's, U6 / U7 either half of the union dropped.
+    // README near forms; (fix round 2) U1 / U8 naHeld's runnable branch (EN / PT), U2 uiUnjudged's; (fix round 3) N1–N3
+    // naHeld's renumbering branch (EN / PT / ES: the row below), N4 / N5 that row's 5th argument / languages dropped.
     const I18 = require(path.join(root, "mcp", "lib", "i18n.js"));
     const E = require(path.join(root, "mcp", "lib", "engine", "index.js"));
-    const PAD = 9;
-    const pad = (a) => a.concat(Array(PAD - a.length).fill(a[a.length - 1]));
-    const padded = [["ARGA", "ARGB", "ARGC", "ARGD"], [2, 3, 4, 5], [["ARGA", "ARGB"], ["ARGC"], ["ARGD"], ["ARGE"]], [true, "ARGB", "ARGC", "ARGD", true], [false, false, false, false]].map(pad);
-    const probes = padded.map((a) => a.slice(0, 4)).concat(padded); // the UNION (fix round 2, R2-DSD-01): pD1's own four, then padded
+    const probes = [["ARGA", "ARGB", "ARGC", "ARGD"], [2, 3, 4, 5], [["ARGA", "ARGB"], ["ARGC"], ["ARGD"], ["ARGE"]], [true, "ARGB", "ARGC", "ARGD"], [false, false, false, false]];
     const WIDE = /\b(?:never|not|nor|no|rather than|instead of)(?: in)? the (?:brief's (?:or the )?|feature's (?:or the )?)?spec(?:s?'s?(?: language)?| language)\b|\b(?:nunca|não|nem|em vez d[oa])(?: (?:o|a|no|na|em))? (?:idioma|l[ií]ngua) d[ao]s? (?:specs?|briefs?|features?)\b|\b(?:nunca|no|ni|en (?:lugar|vez) de(?:l| la))(?: (?:el|en el|en))? (?:idioma|lengua) de(?:l| la| las| los) (?:specs?|briefs?|features?)\b/i;
     const HITS = ["never the spec's language", "never the spec language", "not the specs' language", "nunca o idioma da spec", "nunca o idioma das specs", "nem na língua das features", "nunca el idioma de la spec", "nunca el idioma de las specs", "ni en el idioma de los briefs",
       "rather than the spec's language", "instead of the spec language", "em vez do idioma da spec", "en lugar del idioma de la spec", "nunca el idioma de la feature"]; // fix round 2, R2-DSD-05
     const MISSES = ["whatever the spec's language", "the code, not the spec, decides", "never switch the spec's language", "seja qual for o idioma da spec", "sea cual sea el idioma de la spec", "never the special-file",
       "instead of the spec, the code decides", "em vez de seguir o idioma da spec"];
-    let maxArity = 0;
     const rendered = (tree, at) => {
       const out = [], stat = { functions: 0, unrendered: [] };
       const collect = (x, p, d) => {
@@ -317,7 +313,6 @@ exports.run = async ({ all, S, root, tmp, require }) => {
         if (typeof v === "string") return void out.push([p, v]);
         if (typeof v === "function") {
           stat.functions++;
-          maxArity = Math.max(maxArity, v.length);
           const before = out.length;
           for (const a of probes) { let r; try { r = v(...a); } catch { continue; } collect(r, p + "()", 0); }
           if (out.length === before) stat.unrendered.push(p);
@@ -337,22 +332,27 @@ exports.run = async ({ all, S, root, tmp, require }) => {
       for (const [p, s] of m.out.concat(b.out)) if (WIDE.test(s)) exclMsg.push(l + ":" + p);
     }
     const msgHits = [...new Set(exclMsg)];
-    // the union's own proof: a branch behind a truthy 4th argument and a falsy 5th (naHeld's runnable one) AND one behind a 5th
-    const reach = rendered({ f: (a, b, c, d, e) => (d && !e ? "FOURTH_ONLY" : "") + (e ? "FIFTH" : "") }, "reach").out.map(([, s]) => s).join("|");
     const tpl =Object.fromEntries(["en", "pt", "es", "pt-BR"].map((l) => {
       const texts = E.templateCorpus([l]);
       return [l, { n: texts.length, stub: texts.includes(I18.steeringStub("tech.md", l)), hits: texts.filter((t) => WIDE.test(t.replace(/\s+/g, " "))).map((t) => t.slice(0, 60)) }];
     }));
-    all("1.44 LANGX P7' (1.43 P7 moved and widened, R2-LANG-02; fix round 1, R1-LANGX-02 / 03, R1-MERGE-01): no shipped text (shippedTexts' .md / .mdc), no text the engine writes (templateCorpus: the steering stubs, the scaffolds) nor rendered message (msg + brief, EN / PT / ES / pt-BR, every function called with pD1's four-argument probes and their copies padded to " + PAD + " arguments) states the spec's language as an exclusion (a negator next to \"the spec's\" / \"the spec language\" / \"idioma da(s) spec(s)\" / \"idioma de la(s) spec(s)\") — the non-exclusion form only (\"whatever the spec's language\"); per language > 1,000 function leaves and at most 4 unrendered, > 300 templates with tech.md's stub among them (got " +
-      js({ files: shippedMd.length, exclMd, exclMsg: msgHits.slice(0, 8), cover: Object.fromEntries(Object.entries(cover).map(([l, c]) => [l, [c.functions, c.unrendered]])), maxArity, tpl }) + ")", {
+    all("1.44 LANGX P7' (1.43 P7 moved and widened, R2-LANG-02; fix round 1, R1-LANGX-02 / 03; fix round 3, R3-DSD-01 / 02): no shipped text (shippedTexts' .md / .mdc), no text the engine writes (templateCorpus: the steering stubs, the scaffolds) nor rendered message (msg + brief, EN / PT / ES / pt-BR, every function called with pD1's four-argument probes — text behind a 5th argument is not rendered, the stated limit) states the spec's language as an exclusion (a negator next to \"the spec's\" / \"the spec language\" / \"idioma da(s) spec(s)\" / \"idioma de la(s) spec(s)\") — the non-exclusion form only (\"whatever the spec's language\"); per language > 1,000 function leaves and at most 4 unrendered, > 300 templates with tech.md's stub among them (got " +
+      js({ files: shippedMd.length, exclMd, exclMsg: msgHits.slice(0, 8), cover: Object.fromEntries(Object.entries(cover).map(([l, c]) => [l, [c.functions, c.unrendered]])), tpl }) + ")", {
       files: shippedMd.length >= 90 && exclMd.length === 0,
       messages: msgHits.length === 0,
       templates: Object.values(tpl).every((t) => t.n > 300 && t.stub && t.hits.length === 0),
       grammar: HITS.every((s) => WIDE.test(s)) && !MISSES.some((s) => WIDE.test(s)),
-      arity: maxArity > 4 && padded.every((a) => a.length >= maxArity),
-      reach: /FOURTH_ONLY/.test(reach) && /FIFTH/.test(reach),
       coverage: Object.values(cover).length === 4 && Object.values(cover).every((c) => c.functions > 1000 && c.unrendered.length <= 4),
       nonExclusion: /whatever the spec's language/.test(I18.msg("en").codeLanguageNote || "") && /seja qual for o idioma da spec/.test(I18.msg("pt").codeLanguageNote || "") && /sea cual sea el idioma de la spec/.test(I18.msg("es").codeLanguageNote || ""),
+    });
+    // (fix round 3, R3-DSD-01) the one new 1.44 text behind a 5th argument, which P7''s four-argument probes never render:
+    // port.naHeld's renumbering branch (`shared`, how many tasks carry the anchor's number), every language, P7''s own WIDE.
+    const held = Object.fromEntries(["en", "pt", "es", "pt-BR"].map((l) => [l, I18.msg(l).port.naHeld(2, 1, "ARGC", true, 3)]));
+    all("1.44 fix round 3 (R3-DSD-01): port.naHeld's renumbering branch — its 5th argument, the one new 1.44 text P7''s four-argument probes do not render — states no exclusion of the spec's language (P7''s WIDE) in EN / PT / ES / pt-BR (got " +
+      js(Object.values(held).map((s) => s.slice(150, 260))) + ")", {
+      branch: /but 3 tasks are numbered 1, /.test(held.en) && /mas há 3 tarefas com o número 1, /.test(held.pt) && /pero hay 3 tareas con el número 1, /.test(held.es) &&
+        /mas há 3 tarefas com o número 1, /.test(held["pt-BR"]) && held["pt-BR"] !== held.pt && Object.values(held).every((s) => s.includes("doctor: duplicate-tasks") && s.includes("(/approve ARGC tasks)")),
+      clean: Object.values(held).every((s) => !WIDE.test(s)),
     });
   }
 };

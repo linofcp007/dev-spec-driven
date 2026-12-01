@@ -3360,7 +3360,9 @@ const msg = {
       pass: (failOn, n) => `dev-guardian: pass — no new finding at or above ${failOn}` + (n ? ` (${n} new below it)` : ""),
       blocked: (n, failOn, own) => (n == null ? `dev-guardian: the gate failed — a new finding at or above ${failOn} (its JSON report could not be read)`
         : `dev-guardian: ${n} new finding(s) at or above ${failOn}` + (own ? `, ${own} in this feature's files` : "")),
-      incomplete: (gaps) => `dev-guardian could not run every scanner (incomplete scan${gaps ? ": " + gaps : ""})`,
+      // 1.44 fix round 3 (R1-DGMX-05): a gap is a scanner that did not run OR a step that could not read the whole change
+      // (dev-guardian's test-integrity gaps: a file it could not read, a failed flags listing)
+      incomplete: (gaps) => `dev-guardian could not run every scanner or read every change (incomplete scan${gaps ? ": " + gaps : ""})`,
       config: (m) => `dev-guardian could not run — a configuration or usage error${m ? ": " + m : ""}`,
       notFound: "dev-guardian was not found — install the dev-guardian plugin, or set DEV_GUARDIAN_CLI to the path of its cli/dev-guardian.mjs",
       noLauncher: `the check's launcher .specs/guardian.cjs is missing — ${DEV_SPEC} init --guardian writes it again`,
@@ -3397,8 +3399,10 @@ const msg = {
       blocker: (name, text) => `the project check '${name}' failed — ${text}.`,
       more: (n) => `+${n} more`,
       // review 8: never `baseline update` to accept ONE finding — it accepts every current finding, the feature's own included;
-      // RX2-3: dev-guardian's test-integrity check reads no inline suppression (an approved pruning blocks at --fail-on medium)
-      fixHint: (slug) => `Fix the finding(s), then run the check again: ${DEV_SPEC} finish ${slug} --run. To accept ONE reviewed finding, the user suppresses it inline with a reason (nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>); a secret (a file git-crypt keeps in plain text in the working tree, say): an entry in .gitleaksignore; a generated bundle: its path in .guardianignore — never \`baseline update\`, which accepts every current finding, this feature's included. A test-integrity finding (a weakened or deleted test) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design. Never force the finish without the user.`,
+      // RX2-3: dev-guardian's test-integrity check reads no inline suppression (an approved pruning blocks at --fail-on medium);
+      // 1.44 fix round 3 (R1-DGMX-04): a secret has two routes — rotated when a commit holds it, .gitleaksignore only for a
+      // plain text the repository keeps on purpose (a file stored re-encoded is no git-crypt file: its history decodes back)
+      fixHint: (slug) => `Fix the finding(s), then run the check again: ${DEV_SPEC} finish ${slug} --run. A secret a commit holds is fixed by rotating it (dev-guardian's finding says so): deleting it from the file leaves it in the history. To accept ONE reviewed finding, the user suppresses it inline with a reason (nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>); a plain-text secret the repository keeps on purpose (a file git-crypt decrypts in the working tree, say): an entry in .gitleaksignore; a generated bundle: its path in .guardianignore — never \`baseline update\`, which accepts every current finding, this feature's included. A test-integrity finding (a weakened or deleted test) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design. Never force the finish without the user.`,
       baselineHint: "No baseline: the user records one on the base commit, before this feature's code (a checkout of the base branch: node .specs/guardian.cjs baseline update --project . there, then commit .guardian/baseline.json) — recorded here it would accept this feature's findings too.",
       incompleteHint: "Install the missing scanner (dev-guardian's /guardian-init), or — offline, when Semgrep could not fetch its rules — add --local-only to the check's command; the check stays failed until it passes or the user changes it.",
       // an incomplete scan, by the gating gaps' kinds (dev-guardian 3.3's coverage_gap_details); remedy: dev-guardian's own (English)

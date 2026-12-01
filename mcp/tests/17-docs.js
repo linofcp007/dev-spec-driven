@@ -744,7 +744,7 @@ exports.run = async ({
         !/trace_check reads the other features' `_Supersedes:_` only when an AC has no test entry/.test(log),
     });
     // W (CRIT_X D7): verification.md says what finish shows of dev-guardian's own checks below the gate
-    all("1.41.0 W (CRIT_X D7): verification.md — dev-guardian's test-integrity and suppressions checks below the gate are ONE finish warning, never a blocker, labelled per check; --compact names none; before 3.17 tests only; the pruning bullet points at it; review 2 (RX-1, RX-9): only finish --run hands the base the two checks read — a run reported over MCP names none —, only a suppression with no reason is reported, the action is to give it one; RX2-2: dev-guardian 3.17's rule — no reason and naming no rule, or a whole-file one with no reason even naming its rules; one with a reason only counted —, never \"or name its rule\"; the CHANGELOG's W bullet says the same", {
+    all("1.41.0 W (CRIT_X D7): verification.md — dev-guardian's test-integrity and suppressions checks below the gate are ONE finish warning, never a blocker, labelled per check; --compact names none; before 3.17 tests only; the pruning bullet points at it; review 2 (RX-1, RX-9): only finish --run hands the base the two checks read — a run reported over MCP names none —, only a suppression with no reason is reported, the action is to give it one; RX2-2: dev-guardian 3.17's rule — no reason and naming no rule, or a whole-file one with no reason even naming its rules; one with a reason only counted —, never \"or name its rule\"; the CHANGELOG's W bullet says the same; 1.44 fix round 3: a secret a commit holds is rotated, an exit 2 names a step that could not read every change", {
       w: /\*\*Its own checks' findings below the gate\*\* \(1\.41\) — the new findings that do not block from dev-guardian's test-integrity check \(`guardian-test-integrity`, 3\.8\+: a skip, a deleted test file, fewer assertions\) and its suppressions check \(`guardian-suppressions`, 3\.17\+:[^)]*\) — are ONE finish warning, never a blocker: each labelled by its check \(weakened test · suppression added\), the first 3 by severity, the rest counted\./.test(ver),
       limits: /A `--compact` report lists the blocking findings only, so none is named there; a dev-guardian before 3\.17 has no suppressions check — its test findings only\./.test(ver),
       pointer: /Below the default `--fail-on high` they never block — the warning below names them\./.test(ver) && /they never block \(`finish <feature> --run` names them in one warning\)/.test(sub),
@@ -754,10 +754,14 @@ exports.run = async ({
       reasonless: /`eslint-disable` … with no reason that names no rule, or a whole-file one with no reason even when it names its rules; one with a reason is only counted\) — are ONE finish warning/.test(ver) &&
         // 1.43 fix 2 (R1-XPLUG-08): a generated bundle's copied suppressions → .guardianignore (dev-guardian 3.19 reads -diff bundles)
         /The user decides each: a pruning they approved stays; a suppression they intended gets a reason; one a generated bundle copies from its dependencies: the bundle listed in `\.guardianignore`; otherwise fix it and run the check again\./.test(ver) &&
-        /a secret \(dev-guardian 3\.19 reports a file git-crypt keeps in plain text on every scan\): an entry in `\.gitleaksignore`; a generated bundle: its path in `\.guardianignore` — never `baseline update`/.test(ver) &&
+        /a plain-text secret the repository keeps on purpose \(dev-guardian 3\.19 reports a file git-crypt keeps in plain text on every scan\): an entry in `\.gitleaksignore`; a generated bundle: its path in `\.guardianignore` — never `baseline update`/.test(ver) &&
         /`eslint-disable` … with no reason that names no rule, or a whole-file one with no reason even when it names its rules; one with a reason is only counted\) in ONE warning/.test(log) &&
         !/a suppression with its reason\)|or naming no rule|or names its rule/.test(ver + log),
       noteKeepsHead: /and the suppressions check while a `guardian-suppressions: ` note says it left changed files unread/.test(log),
+      // 1.44 fix round 3 (R1-DGMX-04 / 05): a secret a commit holds is rotated, never only accepted; an exit 2 is a scanner that
+      // did not run OR a step that could not read the whole change (finish's fixHint / incomplete say the same: 09-evidence-guardian)
+      rotate: /- \*\*A blocking finding is fixed\*\*, then the check runs again — a secret a commit holds by rotating it \(dev-guardian's finding says so\): deleting it from the file leaves it in the history\. To accept ONE reviewed finding/.test(ver),
+      exit2: /· \*\*2\*\* an incomplete scan \(an expected scanner did not run, or a step could not read every change\) · \*\*3\*\*/.test(ver),
     });
   }
 

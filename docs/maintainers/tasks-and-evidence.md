@@ -361,7 +361,10 @@ Phase 6, opt-in.
   task completeTask resolved (fix round 2, R2-DSD-02: `placeholderCmd(v, slug, n, runnable)`, `runnable` = taskMarkers(task)
   .verify names a command — next_action's reading: a runnable `_Verify:_` → its `done <f> <n> --run` line, never `sh ./x`,
   which is another command — `command-mismatch`; none — no marker, a `[manual: …]` — → `sh ./x` or its command written first,
-  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
+  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language; stated, fix round 3,
+  R3-DSD-03: the refusal answers before the execution gates, so a gated task — a bugfix fix task before bug.md's Root Cause,
+  a task +port's fence holds — still gets its runnable line, which run as printed meets that gate, whose own message names
+  the real blocker; nothing is recorded either way), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
   after it (`<in.txt sort >&-`: the group `<in.txt sort >` goes out — R1-GLEFT-02, 0 of 3,367 real commands); a placeholder
   summary (`--evidence "<…>"`) is not refused ("✓" is a real attestation). The groups go out non-greedily. Greedy and
   non-greedy agree on every shape with a word outside the outermost `<…>` pair; they differ only where the only word sits
@@ -526,10 +529,13 @@ Engine: the `B5` block of `engine/evidence.js`.
     `guardian.notes` — the merge summary only, never a blocker: taint notes come with most real scans). An accepted gap never
     changes the status (the exit code decides it). `suiteBlocker()`
     (finish's `suite-evidence`) lists the other missing checks as before and a failed gate apart — `guardian.blocker` + how to
-    clear it (`fixHint`: fix it; ONE reviewed finding suppressed inline with a reason — never `baseline update`, which accepts
-    every current finding, the feature's own included; a test-integrity finding takes no inline suppression — restore the
-    test, or the user decides, an approved pruning blocking at `--fail-on medium` by design (RX2-3); never forced · +
-    `baselineHint` with no baseline · an incomplete scan by
+    clear it (`fixHint`: fix it — a secret a commit holds is rotated, dev-guardian's finding says so, deleting it from the
+    file leaves it in the history (R1-DGMX-04); ONE reviewed finding suppressed inline with a reason, a plain-text secret the
+    repository keeps on purpose (git-crypt) by `.gitleaksignore`, a generated bundle by `.guardianignore` — never `baseline update`,
+    which accepts every current finding, the feature's own included; a test-integrity finding takes no inline suppression —
+    restore the test, or the user decides, an approved pruning blocking at `--fail-on medium` by design (RX2-3); never
+    forced · + `baselineHint` with no baseline · an incomplete scan (`guardian.incomplete`: a scanner that did not run or a
+    step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05) by
     its gaps' kinds — `incompleteHint(g)`: install only a `missing_tool`, a lockfile for `no_lockfile`, a Semgrep `file_timeout`
     → `gap.timeout` (dev-guardian's own remedy, localized: a larger `semgrep.timeout`, or the reviewed file under
     `semgrep.accept_timeouts`, in the committed `.guardian/scan.yml` — whose settings are Semgrep's); a `changed` one (listed,
