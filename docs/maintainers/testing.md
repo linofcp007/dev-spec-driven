@@ -573,3 +573,13 @@ How the rules above came to be — grep a release here.
   refuses ("wx"), no entry kept; 11-claude-code B11 (a) plants its link there too and asserts no entry (R2-DSD-03). (b) P7''s
   padding moved its blind spot (a truthy 4th argument then meant a truthy 5th): the probes are the union of pD1's four shapes
   and their padded copies, a `reach` sentinel proving both halves are read (R2-DSD-01; templates-imports-exports.md → History).
+- **1.44 fix round 3 (R3-DSD-01 / 02)** — P7' is back to pD1's four-argument probes, exactly as review 1 had them (the probe
+  line and its `rendered()` reader byte-identical). Fix 1's padding and fix 2's union each moved the blind spot, and each
+  guard (`arity`, `reach`) passed with a branch unread: a probe-shape rule that lost three rounds running goes back to the
+  older rule (lesson 5). The limit is STATED in P7''s comment, with its counts: 46 functions per language declare a 5th or
+  later argument (pt-BR's derived wrappers none); 21 in EN and 19 in PT / ES / pt-BR hold text there, 20 / 18 of them
+  already in 1.43 (the same measure on main). The one new 1.44 text among them, `port.naHeld`'s renumbering branch (behind
+  its 5th argument, `shared`), has its own row: `naHeld(2, 1, "ARGC", true, 3)` in four languages, its `branch` half proving
+  the renumbering text is what rendered (the count clause, pt-BR derived and different from pt, `doctor: duplicate-tasks`),
+  `clean` holding it to P7''s WIDE. Only fix 1's `arity` half and fix 2's `reach` half went with the machinery, no whole
+  row; uiUnjudged's `alone` branch (a 6th argument) survives as the stated limit, as it did on review 1's tree.

@@ -151,7 +151,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   texts their count (`${k}` where "two" / "duas" / "dos" was), duplicate-tasks the active-first rule — every pt-BR twin read
   (toPtBr: "indique", "a primeira a fazer", "renumere-as"). Fix round 2 (R2-DSD-02): placeholderCmd's way out follows the
   task's `runnable` — two branches per language, each pt-BR twin read ("Registre … você executou", "escreva primeiro",
-  "execute o _Verify:_").
+  "execute o _Verify:_"). Fix round 3 (R1-DGMX-04 / 05): fixHint's rotation route says "fazendo a sua rotação" in PT, never
+  "rodar" — pt-BR reads "rodar" as run (a command) —, ES "rotándolo"; `guardian.incomplete`'s "or read every change" is "ou
+  ler todas as alterações" / "o leer todos los cambios"; both pt-BR twins derived and read.
 
 ### Localization gotchas
 - **1.19** — the eval run showed agents relaying `dev-spec done <f> <n> --run` to users who had no `dev-spec` on PATH (only
