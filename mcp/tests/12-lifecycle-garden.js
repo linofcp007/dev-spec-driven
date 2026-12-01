@@ -50,10 +50,10 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     const dir = path.join(p, ".specs", slug);
     for (const f of files) if (fs.existsSync(path.join(dir, f))) fs.writeFileSync(path.join(dir, f), fillText(rd(dir, f), slug, impl));
   };
-  const moreTasks = (p, slug, impl, verify4) => { // verify4: task 4's _Verify:_ (default the runnable RUN)
+  const moreTasks = (p, slug, impl, verify4) => { // verify4: task 4's _Verify:_ (default the runnable RUN), or (1.44) i → task i's (null: RUN)
     const f = path.join(p, ".specs", slug, "tasks.md"), t = rd(f), ck = t.indexOf("**Checkpoint:**");
     let add = "";
-    for (let i = 2; i <= 4; i++) add += "- [ ] " + i + ". [US1] step " + i + "\n  - _Requirements: US-1.AC-1_\n  - _Implements: " + impl[i % impl.length] + "_\n  - _Verify: " + (i === 4 && verify4 ? verify4 : RUN) + "_\n";
+    for (let i = 2; i <= 4; i++) add += "- [ ] " + i + ". [US1] step " + i + "\n  - _Requirements: US-1.AC-1_\n  - _Implements: " + impl[i % impl.length] + "_\n  - _Verify: " + (typeof verify4 === "function" ? verify4(i) || RUN : i === 4 && verify4 ? verify4 : RUN) + "_\n";
     fs.writeFileSync(f, t.slice(0, ck) + add + t.slice(ck));
   };
   const writeCode = (p, slug, files) => { for (const f of files) { fs.mkdirSync(path.dirname(path.join(p, f)), { recursive: true }); fs.writeFileSync(path.join(p, f), "// " + slug + "\nmodule.exports = () => 1;\n"); } };
@@ -562,14 +562,14 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     tickAll(pV, man, 3);
     S.completeTask(pV, man, 4, { command: "a walkthrough", exitCode: 1, summary: "the flow broke at step 3" }); // refused, recorded
     S.completeTask(pV, man, 4, { summary: "walked through on staging" }); // ticked by a note: its latest run failed, no _Verify:_ to re-run
-    const PORT = (bVerify) => "# Tasks: Port fixture\n\n## Story US-1 — Behaviour Baseline (before the port)\n- [ ] 1. [US1] Record the baseline\n  - _Requirements: US-1.AC-36, US-1.AC-37_\n  - _Implements: tests/baseline/cases.json_\n" + bVerify +
+    const PORT = (bVerify, extra) => "# Tasks: Port fixture\n\n## Story US-1 — Behaviour Baseline (before the port)\n- [ ] 1. [US1] Record the baseline\n  - _Requirements: US-1.AC-36, US-1.AC-37_\n  - _Implements: tests/baseline/cases.json_\n" + bVerify +
       "\n## Story US-1 (P1 — MVP)\n- [ ] 2. [US1] Port the parser\n  - _Requirements: US-1.AC-1, US-1.AC-2, US-1.AC-3, US-1.AC-4_\n  - _Implements: src/parser.js_\n  - _Verify: node verify-2.js_\n" +
       "\n## Story US-1 — Differential Check (the port's proof)\n- [ ] 3. [US1] Differential check over the corpus\n  - _Requirements: US-1.AC-36, US-1.AC-37_\n  - _Verify: node verify-3.js_\n" +
-      "\n## Story US-2 (P2)\n- [ ] 4. [US2] Clearer error messages\n  - _Requirements: US-2.AC-1, US-1.AC-36_\n  - _Implements: src/errors.js_\n  - _Verify: node verify-4.js_\n";
-    const port = (name, bVerify) => { // every phase before execution approved (forced where the port plan's gate refuses, as the port-order suite does)
+      "\n## Story US-2 (P2)\n- [ ] 4. [US2] Clearer error messages\n  - _Requirements: US-2.AC-1, US-1.AC-36_\n  - _Implements: src/errors.js_\n  - _Verify: node verify-4.js_\n" + (extra || "");
+    const port = (name, bVerify, extra) => { // every phase before execution approved (forced where the port plan's gate refuses, as the port-order suite does)
       const f = S.createFeature(pV, { name, tracks: ["port"], summary: name });
       fill(pV, f.slug, ["classification.md", "requirements.md", "design.md", "test-plan.md", "quickstart.md", "checklist.md"], ["src/parser.js"]);
-      fs.writeFileSync(path.join(f.dir, "tasks.md"), PORT(bVerify));
+      fs.writeFileSync(path.join(f.dir, "tasks.md"), PORT(bVerify, extra));
       for (let i = 0; i < 12; i++) {
         const ph = (S.specDoctor(pV, f.slug).pendingGates || [])[0];
         if (!ph || ph === "execution") break;
@@ -577,12 +577,19 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
       }
       return f.slug;
     };
-    writeCode(pV, "port", ["tests/baseline/cases.json", "src/parser.js", "src/errors.js"]);
+    writeCode(pV, "port", ["tests/baseline/cases.json", "src/parser.js", "src/errors.js", "src/merged.js"]);
     const wait = () => { const until = Date.now() + 4; while (Date.now() < until) { /* distinct instants: the re-check compares run times */ } };
     const held = port("Held", "  - _Verify: node verify-1.js_\n");
     S.completeTask(pV, held, 1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" }); // another command: ticked, unverified
     const nov = port("Held nov", "");
     S.completeTask(pV, nov, 1, { summary: "baseline recorded" });
+    // 1.44 (GLEFT-3, R3-GARDEN-04): the same two anchors with a "1." merged in from another branch — the anchor's number shared: the
+    // renumbering (next_action's held note, the garden's item), never `done <f> 1 --run` (the fence refused it with the same line)
+    const MERGED = "- [ ] 1. [US2] A task merged in from another branch, numbered 1\n  - _Requirements: US-2.AC-1_\n  - _Implements: src/merged.js_\n  - _Verify: node verify-m.js_\n";
+    const heldSh = port("Held shared", "  - _Verify: node verify-1.js_\n", MERGED);
+    S.completeTask(pV, heldSh, 1, { command: "node verify-1.js --record", exitCode: 0, summary: "ok" }); // the anchor (the first open copy): unverified
+    const novSh = port("Held nov shared", "", MERGED);
+    S.completeTask(pV, novSh, 1, { summary: "baseline recorded" });
     const re = port("Recheck", "  - _Verify: node verify-1.js_\n");
     for (const n of [1, 2, 3, 4]) { wait(); S.completeTask(pV, re, n, { command: "node verify-" + n + ".js", exitCode: 0, summary: "ok" }); }
     const spike = S.createFeature(pV, { name: "Cache options", tracks: ["core"], summary: "which cache", kind: "spike" }).slug;
@@ -778,6 +785,81 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     });
   }
 
+  // --- 1.44 (GLEFT-1): the `unverified` item of a task whose _Verify:_ names no command, mid-execution (the step names another task, so
+  // the trust fact is the item's own): its command was `done <f> <n> --run`, which refuses "no runnable _Verify:_" — a dead end. Now the
+  // run made by hand (i18n.recordRunLine, next_action's writer: it refuses as printed) and `runnable: false` on the entry — a UNIQUE
+  // number only (a shared one's copies may differ: its line is the renumbering); the label files it apart (noRunnableList), the group of
+  // the task the command names first. by-hand: task 2 manual, a failed walkthrough then a note (latest run failed); reopened: its record
+  // made stale (spec_impact --reopen's mark); mixed: a runnable #2 failed and a manual #3; hand-first: a manual #1 and a runnable #3;
+  // shared-hand: a manual #1 and two "2." — the open first one manual, the ticked second runnable. Fails on 1.43.0: the commands are
+  // `--run`, no entry carries `runnable`, no noRunnableList (refusesA: a parity row — both refuse, as printed).
+  {
+    const pM = path.join(tmp, "proj-garden-by-hand");
+    fs.mkdirSync(pM);
+    S.initProject(pM, ["core"], "en", { checks: { test: RUN } });
+    const MANUAL = "[manual: walked through on staging, signed in docs/qa.md]";
+    const tfM = (s) => path.join(pM, ".specs", s, "tasks.md");
+    const mkM = (name, verifyOf, first) => { // first: task 1's _Verify:_ too (the scaffold's task, filled with RUN)
+      const s = S.createFeature(pM, { name, tracks: ["core"], summary: name, size: "s" }).slug, impl = ["src/" + s + "/a.js"];
+      fill(pM, s, PLAN, impl); moreTasks(pM, s, impl, verifyOf); writeCode(pM, s, impl);
+      if (first) { const t = rd(tfM(s)), at = t.indexOf("- [ ] 1. "); fs.writeFileSync(tfM(s), t.slice(0, at) + t.slice(at).replace("_Verify: " + RUN + "_", () => "_Verify: " + first + "_")); }
+      approveAll(pM, s);
+      return s;
+    };
+    const walked = (s, n) => { // a failed walkthrough recorded (refused), then a note ticks it: its latest run failed
+      S.completeTask(pM, s, n, { command: "a walkthrough", exitCode: 1, summary: "the flow broke at step 3" });
+      const r = S.completeTask(pM, s, n, { summary: "walked through on staging" });
+      if (r.ok === false) throw new Error("fixture: " + s + " #" + n + " " + r.error);
+    };
+    const byHand = mkM("By hand", (i) => (i === 2 ? MANUAL : null));
+    tickAll(pM, byHand, 1); walked(byHand, 2);
+    const reopened = mkM("Reopened", (i) => (i === 2 ? "[manual: checked by hand]" : null));
+    tickAll(pM, reopened, 1);
+    S.completeTask(pM, reopened, 2, { summary: "checked by hand" });
+    { const st = path.join(pM, ".specs", reopened, ".state.json"), j = JSON.parse(rd(st)); j.evidence["2"].stale = true; fs.writeFileSync(st, js(j, null, 2)); }
+    const mixed = mkM("Mixed", (i) => (i === 3 ? MANUAL : null));
+    tickAll(pM, mixed, 2);
+    S.completeTask(pM, mixed, 2, { command: RUN, exitCode: 1, summary: "1 failing" }); // refused, recorded: #2's re-run failed
+    walked(mixed, 3);
+    const handFirst = mkM("Hand first", null, MANUAL);
+    walked(handFirst, 1);
+    tickAll(pM, handFirst, 2); // #2, #3
+    S.completeTask(pM, handFirst, 3, { command: RUN, exitCode: 1, summary: "1 failing" });
+    const sharedHand = mkM("Shared hand", (i) => (i === 2 ? MANUAL : null), MANUAL);
+    walked(sharedHand, 1);
+    fs.writeFileSync(tfM(sharedHand), rd(tfM(sharedHand)).replace("- [ ] 3. [US1] step 3", "- [x] 2. [US1] step 3"));
+    if (S.approvePhase(pM, sharedHand, "tasks", "t").ok === false) throw new Error("fixture: re-approve " + sharedHand);
+    const before = [byHand, reopened, mixed, handFirst, sharedHand].map((s) => rd(tfM(s)) + rd(pM, ".specs", s, ".state.json")).join("\n");
+    const gM = garden(pM), lM = S.gardenLines(gM);
+    const un = (f) => gM.items.find((it) => it.feature === f && it.code === "unverified") || {};
+    const lineOf = (f) => lM.find((l) => l.startsWith("  #" + (gM.items.indexOf(un(f)) + 1) + " " + f + " — ")) || "";
+    const U = I.msg("en").upgrade.item, HAND = (list, f) => G().what.noRunnableList(list, f);
+    const argvOf = (line) => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] != null ? m[1] : m[2]));
+    const snapA = () => rd(tfM(byHand)) + rd(pM, ".specs", byHand, ".state.json");
+    const snap0 = snapA(), argvA = argvOf(un(byHand).command || "");
+    const ranA = argvA[0] === "node" && argvA[1] === I.DEV_SPEC_SCRIPT ? cliIn(argvA.slice(2), { cwd: pM, env: process.env }) : { status: "not a CLI line" };
+    const snap1 = snapA();
+    const shEntries = un(sharedHand).tasks || [];
+    all("1.44 (GLEFT-1): a ticked task whose _Verify:_ names no command, mid-execution — the garden's `unverified` item names the run made by hand (recordRunLine, next_action's writer) and its entry carries `runnable: false` (a unique number only); its line files it under noRunnableList, the commanded task's group first; a runnable task keeps `done <f> <n> --run` (got " +
+      js({ byHand: un(byHand), reopened: un(reopened).command, mixed: [un(mixed).command, lineOf(mixed)], handFirst: [un(handFirst).command, lineOf(handFirst)], shared: un(sharedHand), ranA: [ranA.status, String(ranA.stderr || "").slice(0, 100)] }) + ")", {
+      itemA: () => js(un(byHand)) === js({ tier: "trust", code: "unverified", feature: byHand, tasks: [{ number: 2, reason: "failed-run", runnable: false }], command: I.recordRunLine(byHand, 2) }) &&
+        S.nextAction(pM, byHand).step === "implement",
+      lineA: () => lineOf(byHand) === "  #" + (gM.items.indexOf(un(byHand)) + 1) + " " + byHand + " — " + HAND("#2 (latest run failed)", byHand) + " → " + I.recordRunLine(byHand, 2),
+      refusesA: () => ranA.status === 1 && snap1 === snap0, // parity: 1.43.0's `done by-hand 2 --run` refuses too (no runnable _Verify:_)
+      itemB: () => un(reopened).command === I.recordRunLine(reopened, 2) && js((un(reopened).tasks || []).map((t) => [t.number, t.reason, t.runnable])) === js([[2, "stale-evidence", false]]),
+      cKeeps: () => un(mixed).command === DS + " done mixed 2 --run" && js((un(mixed).tasks || []).map((t) => [t.number, t.runnable])) === js([[2, undefined], [3, false]]) &&
+        lineOf(mixed).endsWith(" mixed — " + U.verify("#2 (latest run failed)", mixed) + " — " + HAND("#3 (latest run failed)", mixed) + " → " + DS + " done mixed 2 --run"),
+      dFirst: () => un(handFirst).command === I.recordRunLine(handFirst, 1) &&
+        lineOf(handFirst).endsWith(" hand-first — " + HAND("#1 (latest run failed)", handFirst) + " — " + U.verify("#3 (latest run failed)", handFirst) + " → " + I.recordRunLine(handFirst, 1)),
+      // a shared number's entry carries no `runnable` (its ticked copy IS runnable; the open one is manual — "some copy" is no fact of it);
+      // the unique manual #1 gets the run made by hand, the shared #2 the renumbering
+      sharedNoKey: () => js(un(sharedHand).renumber) === js([2]) && un(sharedHand).command === I.recordRunLine(sharedHand, 1) &&
+        shEntries.length === 2 && shEntries[0].number === 1 && shEntries[0].runnable === false && shEntries[1].number === 2 && !("runnable" in shEntries[1]),
+      langs: () => ["pt", "pt-BR", "es"].every((l) => { const t = G(l).what.noRunnableList("#2", "f"); return t !== HAND("#2", "f") && t.includes("#2") && t.includes("/spec f tasks"); }),
+      readOnly: () => [byHand, reopened, mixed, handFirst, sharedHand].map((s) => rd(tfM(s)) + rd(pM, ".specs", s, ".state.json")).join("\n") === before,
+    });
+  }
+
   // --- 1.43 fix 1 (R1-GARDEN-04): a `.specs` FILE is no .specs/ — the noSpecs answer, never a throw ----------------------------------
   {
     const pF = path.join(tmp, "proj-garden-specs-file"), pE = path.join(tmp, "proj-garden-specs-none");
@@ -830,7 +912,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     }
     all("1.43 garden: every next item's command is next_action's own for that feature — contained in its recommendation with a boundary (never a prefix followed by more of the word or by a flag) — over every garden of this file (" + seen.length + "), every step they reach (" + [...steps].sort().join(", ") + ") (got " + js(bad.slice(0, 4)) + ")", {
       reached: () => ["drift", "implement", "finished", "fill", "approve", "verify", "verify+suite", "finish", "re-review", "fix",
-        "approve+role", "approve+role+ff", "approve+ff", "finished+role", "verify+plan", "verify+cmd", "verify+renumber", "spike:implement"].every((s) => steps.has(s)),
+        "approve+role", "approve+role+ff", "approve+ff", "finished+role", "verify+plan", "verify+cmd", "verify+renumber", "verify+plan+renumber", "spike:implement"].every((s) => steps.has(s)),
       agree: () => !bad.length,
     });
     // 1.43 fix 2 (R2-GARDEN-02): the EXACT pins — one whole expected line per step shape the fixtures reach (a shape, a feature, its
@@ -856,6 +938,8 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
       ["verify+cmd", "manual", DS + ' done manual 4 --cmd "<the command you ran>" --exit <its exit code>'],
       ["verify+plan", "held-nov", "/spec held-nov tasks"],
       ["verify+renumber", "pay", "/spec pay tasks"],
+      ["verify+renumber", "held-shared", "/spec held-shared tasks"], // 1.44 GLEFT-3: +port's held anchor, its number shared
+      ["verify+plan+renumber", "held-nov-shared", "/spec held-nov-shared tasks"],
       ["finish", "cart", "/spec-finish cart"],
       ["spike:implement", "cache-options", "/spec-spike cache-options"],
     ];
@@ -880,6 +964,28 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     all("1.43 fix 1: no garden item's command and no report line holds undefined / null / NaN — over every garden of this file (" + seen.length + ") (got " + js(holes.slice(0, 4)) + ")", {
       some: () => seen.length >= 30,
       none: () => !holes.length,
+    });
+  }
+
+  // --- 1.44 (GLEFT-1): a property — every item command (any code) ending `done <f> <n> --run` names a task number whose every block in
+  // the feature's tasks.md has a runnable _Verify:_ (taskMarkers drops a [slot]) — `done --run` would run something, never refuse "no
+  // runnable _Verify:_"; over every garden of this file, so an item code added later is held too. Fails on 1.43.0 (the by-hand items).
+  {
+    const dead = [];
+    let n = 0;
+    for (const [p, g] of seen) {
+      for (const it of g.items) for (const c of [it.command].concat(it.commands || [])) {
+        const m = /\bdone (\S+) (\d+) --run$/.exec(c || "");
+        if (!m) continue;
+        n++;
+        const file = ["tasks.md", "change.md"].map((f) => path.join(p, ".specs", m[1], f)).find((f) => fs.existsSync(f));
+        const blocks = file ? S.taskBlocks(rd(file)).filter((b) => b.number === Number(m[2])) : [];
+        if (!blocks.length || !blocks.every((b) => S.taskMarkers(b).verify.length)) dead.push([path.basename(p), it.code, m[1], m[2]]);
+      }
+    }
+    all("1.44 (GLEFT-1): every garden item's `done <f> <n> --run` names a task with a runnable _Verify:_ — over every garden of this file (" + n + " such commands) (got " + js(dead.slice(0, 4)) + ")", {
+      some: () => n >= 6, // not vacuous: 9 on 1.44.0 (verify, unverified and held items)
+      runnable: () => !dead.length,
     });
   }
 
