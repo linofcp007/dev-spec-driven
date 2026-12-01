@@ -632,8 +632,9 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   if (ev && ev.error) return { ok: false, error: ev.error === "badExit" ? EV.badExit(ev.value) : ev.error === "noContent" ? EG.noContent : EV.needsExit };
   // 1.44: a REPORTED command with no letter or digit outside its <…> slots (placeholderCommand — the printed `--cmd "<the command
   // you ran>"`, a `…`) names no run: refused whatever its exit code, nothing recorded (a command that could not run records nothing
-  // either). Never on `done --run` (ranBy "cli"): there the command is the _Verify:_ that ran (`./123` is a real script).
-  if (ev && ev.command && !(opts && opts.ranBy === "cli") && placeholderCommand(ev.command)) return { ok: false, error: EV.placeholderCmd(String(ev.command).slice(0, 120), f.slug, n) };
+  // either). Never on `done --run` (ranBy "cli"): there the command is the _Verify:_ that ran (`./123` is a real script). Its way out
+  // follows the task's _Verify:_ (fix round 2, R2-DSD-02): a runnable one → its `done --run` line, none → no line that refuses.
+  if (ev && ev.command && !(opts && opts.ranBy === "cli") && placeholderCommand(ev.command)) return { ok: false, error: EV.placeholderCmd(String(ev.command).slice(0, 120), f.slug, n, taskMarkers(task).verify.length > 0) };
   // a passing run whose summary shows no test ran (a glob, a path or a filter that matched nothing — vacuousRun) proves
   // nothing: refused before anything is recorded (couldNotRun "no-tests", stable). `done --run` (ranBy "cli") read the whole output.
   const vacuous = ev && ev.command && ev.exitCode === 0 && !(opts && opts.ranBy === "cli") ? vacuousRun(ev.summary) : null;

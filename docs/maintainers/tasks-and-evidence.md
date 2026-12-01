@@ -357,9 +357,11 @@ Phase 6, opt-in.
   <file>` — a template half-filled is recorded as given). What it does not do: a real-looking command that never ran
   (`--cmd "npm test" --exit 0`) is recorded (a runnable `_Verify:_` has the command rule and `meta.evidence: observed`; for a
   manual check a reported command attests by design); a REPORTED emoji- or punctuation-only name (`./🚀`, `./-`) is refused —
-  name it with its interpreter (`sh ./🚀`) or run it with `done --run`, the way out the refusal itself names (1.44 fix round
-  1, R1-GLEFT-01: `placeholderCmd(v, slug, n)` prints `sh ./x` and the task's runnable `done <f> <n> --run` line, every
-  language), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
+  name it with its interpreter (`sh ./🚀`) or run it with `done --run`, the way out the refusal itself names, keyed on the
+  task completeTask resolved (fix round 2, R2-DSD-02: `placeholderCmd(v, slug, n, runnable)`, `runnable` = taskMarkers(task)
+  .verify names a command — next_action's reading: a runnable `_Verify:_` → its `done <f> <n> --run` line, never `sh ./x`,
+  which is another command — `command-mismatch`; none — no marker, a `[manual: …]` — → `sh ./x` or its command written first,
+  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
   after it (`<in.txt sort >&-`: the group `<in.txt sort >` goes out — R1-GLEFT-02, 0 of 3,367 real commands); a placeholder
   summary (`--evidence "<…>"`) is not refused ("✓" is a real attestation). The groups go out non-greedily. Greedy and
   non-greedy agree on every shape with a word outside the outermost `<…>` pair; they differ only where the only word sits
@@ -1735,6 +1737,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   "the first open one", false where an active copy is done: it says the rule as built. A sec-on fixture holds the feature's
   tracks at every resolver caller (a fixed `["core"]` survived). tooling-reference.md's `spec_complete_task` row names the
   refusal.
+- **1.44 fix round 2 (R2-DSD-02)** — fix 1's way out printed both options for every task, and each was wrong for one kind:
+  `done <f> <n> --run` on a task whose `_Verify:_` names no command (the refusal's commonest recipient — the half-filled
+  recordRunLine) exits 1 "no runnable _Verify:_", and `sh ./x` on a runnable `_Verify: ./-_` ticks it unverified
+  (`command-mismatch`). The text now follows the resolved task's `runnable`, as next_action's verify step and port's naHeld do
+  (09 `wayOutRunnable` / `wayOutNone`, every language; the CLI row runs the printed line: verified).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
