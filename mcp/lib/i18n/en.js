@@ -1034,8 +1034,9 @@ const msg = {
       failedTicked: (n, code) => `Task ${n} is already ticked, but its re-verification failed (exit ${code}) — recorded; it now counts as unverified until a passing run is recorded.`,
       badExit: (v) => `exitCode must be an integer (got '${v}').`,
       // 1.44: a REPORTED command with no letter or digit outside its <…> slots names no run — the printed template, never filled in
-      // (completeTask; never `done --run`, whose command is the _Verify:_ that ran)
-      placeholderCmd: (v) => `The evidence's command '${v}' names no command that ran — it is a placeholder (a <…> slot, or no word at all). Record the command you ran, as you ran it, with its own exit code. Nothing was recorded.`,
+      // (completeTask; never `done --run`, whose command is the _Verify:_ that ran). Fix round 1 (R1-GLEFT-01): the way out for a real
+      // script whose name has no letter or digit — reported as it ran, it is refused again — is named
+      placeholderCmd: (v, slug, n) => `The evidence's command '${v}' names no command that ran — it is a placeholder (a <…> slot, or no word at all). Record the command you ran, as you ran it, with its own exit code — a script whose name has no letter or digit: name its interpreter (\`sh ./x\`), or run the task's _Verify:_ with ${DEV_SPEC} done ${slug} ${n} --run. Nothing was recorded.`,
       needsExit: "Evidence that names a command needs its exit code — or give only a summary for a manual check.",
       // the failed-run refusal of a task whose _Expect:_ value is no `fail` (unknownExpect)
       unknownExpect: (n, values) => `Task ${n} carries ${values.map((v) => "_Expect: " + v + "_").join(", ")} — the marker knows only \`fail\`, so as written the task must PASS. If its run must fail (a test written before its fix), write _Expect: fail_.`,

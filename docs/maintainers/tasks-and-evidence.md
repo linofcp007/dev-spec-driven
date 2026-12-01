@@ -352,9 +352,15 @@ Phase 6, opt-in.
   <file>` — a template half-filled is recorded as given). What it does not do: a real-looking command that never ran
   (`--cmd "npm test" --exit 0`) is recorded (a runnable `_Verify:_` has the command rule and `meta.evidence: observed`; for a
   manual check a reported command attests by design); a REPORTED emoji- or punctuation-only name (`./🚀`, `./-`) is refused —
-  name it with its interpreter (`sh ./🚀`) or run it with `done --run`; a placeholder summary (`--evidence "<…>"`) is not
-  refused ("✓" is a real attestation). The groups go out non-greedily: a real command names its program before its first
-  `<`, so a greedy removal would leave the same word (equivalent, no row).
+  name it with its interpreter (`sh ./🚀`) or run it with `done --run`, the way out the refusal itself names (1.44 fix round
+  1, R1-GLEFT-01: `placeholderCmd(v, slug, n)` prints `sh ./x` and the task's runnable `done <f> <n> --run` line, every
+  language), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
+  after it (`<in.txt sort >&-`: the group `<in.txt sort >` goes out — R1-GLEFT-02, 0 of 3,367 real commands); a placeholder
+  summary (`--evidence "<…>"`) is not refused ("✓" is a real attestation). The groups go out non-greedily. Greedy and
+  non-greedy agree on every shape with a word outside the outermost `<…>` pair; they differ only where the only word sits
+  between two groups (`<a> x <b>`, `<in.txt sort >out.txt >&-`: the non-greedy removal keeps `out.txt`, a greedy one takes
+  it), none a real check — the mutant is kept as equivalent on realistic shapes (0 of 3,367 real commands differ), not by
+  "a real command names its program before its first `<`" (`<in.txt sort >out.txt` names it after).
 - **Fenced code under a task is the brief's.** `scanTaskBlocks()` keeps it in `body`, flagged in `bodyCode`; `taskProse()` feeds
   `taskMarkers()`, the bugfix gate, the secondary trace and the brief's IDs, `tasksProseText()` feeds `trace_check` and
   `implementsRefs()` — no fenced `_Verify:_` runs. `verificationStatus()` feeds doctor (`verification`), ROADMAP.md attention and

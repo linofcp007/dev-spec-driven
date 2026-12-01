@@ -633,7 +633,7 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   // 1.44: a REPORTED command with no letter or digit outside its <…> slots (placeholderCommand — the printed `--cmd "<the command
   // you ran>"`, a `…`) names no run: refused whatever its exit code, nothing recorded (a command that could not run records nothing
   // either). Never on `done --run` (ranBy "cli"): there the command is the _Verify:_ that ran (`./123` is a real script).
-  if (ev && ev.command && !(opts && opts.ranBy === "cli") && placeholderCommand(ev.command)) return { ok: false, error: EV.placeholderCmd(String(ev.command).slice(0, 120)) };
+  if (ev && ev.command && !(opts && opts.ranBy === "cli") && placeholderCommand(ev.command)) return { ok: false, error: EV.placeholderCmd(String(ev.command).slice(0, 120), f.slug, n) };
   // a passing run whose summary shows no test ran (a glob, a path or a filter that matched nothing — vacuousRun) proves
   // nothing: refused before anything is recorded (couldNotRun "no-tests", stable). `done --run` (ranBy "cli") read the whole output.
   const vacuous = ev && ev.command && ev.exitCode === 0 && !(opts && opts.ranBy === "cli") ? vacuousRun(ev.summary) : null;
