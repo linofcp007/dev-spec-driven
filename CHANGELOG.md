@@ -6,8 +6,8 @@ this project versions the plugin as a whole.
 ## [1.44.0] — 2026-12-01
 
 The follow-up round, shared with dev-guardian 3.20.0: the code-language convention reaches names and the text users see,
-the garden and the verify surfaces no longer print a line that cannot run or that a placeholder turns into a pass, and the
-engine's 1.43 leftovers are closed. A glossary's word is named in the code's language and a UI label follows the
+the garden and the verify surfaces no longer print a line that cannot run or that a placeholder turns into a pass, and two
+engine leftovers of 1.43 are closed. A glossary's word is named in the code's language and a UI label follows the
 product's; a later ask from you is recorded in `tech.md` and wins over the line. `done` takes an active task before a
 turned-off track's, and a reported command made only of placeholders is refused. `spec_clarify` reads HTML comments as the
 gate does, and `spec_templates` tells T-IDs apart by their digits. No new tool, command, hook, operation or dependency; the
@@ -144,7 +144,7 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
 - `mcp/tests/12-lifecycle-garden.js`: the by-hand command and `runnable: false` (unique numbers only; over every garden of
   the file, as a property), the held-shared anchors in the command differential, the prune label's count in every
   language. `06-gates-port-order.js`: a held anchor whose number is shared (three copies too) on all four surfaces and at
-  the fence. `09-evidence.js`: the placeholder refusal over MCP and the CLI, its red shape, the way out per task, the
+  the fence. `09-evidence.js`: the placeholder refusal (over MCP too), its red shape, the way out per task, the
   namesakes in other scripts (`测试`, `./١٢٣`, `./Ⅻ`) and `done --run`'s exemption. `08-tasks.js`: the active-first
   resolver, with a 36-variant differential and a +sec fixture for each caller. CLI rows for the refusal and the
   active-first `done --run`.
