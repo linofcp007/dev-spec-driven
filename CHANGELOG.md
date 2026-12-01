@@ -23,8 +23,8 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
   this rule: its command is the `_Verify:_` that ran. The refusal names the way out that fits the task — its
   `done <feature> <n> --run` line when its `_Verify:_` names a command; when it names none (no marker, a `[manual: …]`),
   the script's interpreter or the command written first (a plan change) —, never a `--run` line for a task with no
-  command to run (a gated task's line meets its gate: a stated limit, Fixed below). A script
-  whose name is only emoji or punctuation (`./🚀`): report it with its interpreter (`sh ./🚀`), or run it with `done --run`.
+  command to run (a gated task's line meets its gate: a stated limit, Fixed below). A script whose name is only emoji or
+  punctuation (`./🚀`): report it with its interpreter (`sh ./🚀`), or run it with `done --run`.
 - **`done <feature> <n>` takes an active task first.** When a turned-off track's open task and an active task share a
   number, `spec_complete_task`, `spec_task_brief {number}`, `done --run` and the implementer's stop gate now resolve to the
   active one, the task next_action names. They took the first open copy (1.43's stated limit), which ran and ticked the
