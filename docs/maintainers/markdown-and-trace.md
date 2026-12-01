@@ -209,8 +209,15 @@ matrix. The rules come first; how they came to be — the releases and review fi
   closer's while `blankHtmlComments` projects line for line (lifecycle.md → `appendSpecText()`, limit 3 — older, stated);
   opened at the margin (the same-line twin), only `commentLines` reads no fence — 0 of 23,071 real spec files hold either
   (2026-12-01). The TBD scan reads as rendered: `x<!-- c -->TBD` is `xTBD`, never asked — the gate's own reading, and
-  spec_clarify gates nothing (the owner's 1.44 ruling); a TBD in fenced code is still asked. Still outside the one reader:
-  the Stop hook's claim text (guards.js — an assistant message, not a spec file).
+  spec_clarify gates nothing (the owner's 1.44 ruling); a TBD in fenced code is still asked. The ruling covers one more
+  shape, the only other way the one reader hides text the old regex showed (1.44 fix round 1, R1-DSDX-01; 0 of 23,984 real
+  .md files): an HTML5 short comment `<!-->` / `<!--->` after a `<!--` read as text (in a code span or a fenced example) —
+  the regex paired that `<!--` with the `-->` inside `<!-->`; `commentLines` opens a comment at `<!-->` and closes it at the
+  next `-->`, so a TBD between is not asked (06-gates.js pins both). **Stated limit (older, the gate's side):** a margin
+  `<!-->` / `<!--->` hides everything down to the next `-->`, where CommonMark ends that comment on its own line and renders
+  what follows — so `clarifications` passes on a marker the rendered file shows (the author writes the shape; 0 real files).
+  CommonMark's short comments in `commentLines` would move every reader at once (lesson 5): backlog. Still outside the one
+  reader: the Stop hook's claim text (guards.js — an assistant message, not a spec file).
 
 ## Requirements traceability matrix
 - **`buildTraceMatrix(projectDir, {slug, dir}, {code?, scan?, supBy?})`** (`traceMatrix(projectDir, name, opts)` resolves the
@@ -391,6 +398,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   — found by the design's 14-shape differential). Cut: a source guard on `replaceHtmlCommentSpans(` callers (aliasing hides
   it, a new inline reader escapes it), a second differential row, a mechanism for limits 1 / 3 / the twin (it rewires five
   readers at once for 0 real files).
+- **1.44 fix round 1 (R1-DSDX-01, R1-DSDX-05)** — review 1 found the one non-glue shape where the TBD scan now asks less (a
+  proof sketch and two fuzzes: no other): an HTML5 short comment `<!-->` / `<!--->` after a `<!--` read as text — the old
+  regex closed the code-span `<!--` at the `-->` inside `<!-->`, `commentLines` opens there. The owner's ruling covers it with
+  the glued shapes (0 of 23,984 real .md files; spec_clarify gates nothing): pinned "not asked" in 06-gates (after a code span,
+  after a fenced example) and stated above. The gate's side of it is older (a margin `<!-->` hides down to the next `-->`,
+  `clarifications` passes on the marker below): stated, and CommonMark's short comments in `commentLines` — every reader at
+  once — went to the backlog.
 
 ### Requirements traceability matrix
 - **1.14 F5** — the matrix: `trace_check {matrix: true}`, `trace --matrix` / `--csv`, the export's section and `.rtm.csv`.
