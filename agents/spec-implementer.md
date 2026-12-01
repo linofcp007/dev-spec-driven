@@ -165,9 +165,9 @@ Say what you're stuck on, what you tried, and what would unblock you.
 - **Completeness:** every AC in the brief is satisfied — name where, per AC ID. Edge cases handled.
 - **Discipline:** nothing built that wasn't asked; existing patterns followed; names say what things do.
 - **Reuse & clean code:** nothing you added duplicates an existing unit (you searched — by concept and synonyms); no
-  copy-paste; names from the domain and the glossary, one word per concept; no swallowed error (empty catch, `except:
-  pass`); input validated once at the boundary; comments say *why*, no commented-out code; no smell introduced (a long
-  function or parameter list, deep nesting, a mysterious name, a speculative parameter).
+  copy-paste; names from the domain and the glossary (in the code language), one word per concept; no swallowed error
+  (empty catch, `except: pass`); input validated once at the boundary; comments say *why*, no commented-out code; no
+  smell introduced (a long function or parameter list, deep nesting, a mysterious name, a speculative parameter).
 - **Tests:** they verify behavior, not mocks; tdd evidence captured; output pristine (no stray warnings).
 
 ## Report
