@@ -273,7 +273,8 @@ exports.run = async ({ all, S, root, tmp, require }) => {
     // function message, MU9 a brief function, MU10 the note's positive form dropped, MX3 ten more unrendered leaves.
     // 1.44 fix round 1: (R1-MERGE-01) pD1's four-argument shapes never reached text behind a 5th argument (port.naHeld's `shared`
     // branch, 21 functions in EN): each shape is padded to PAD arguments, its last value repeated (`true` for the boolean shape),
-    // and `arity` holds PAD ≥ every function's declared arity, so a longer one fails here, loud. (R1-LANGX-02) The texts the
+    // and `arity` holds every shape's length ≥ every function's declared arity, so a longer one fails here, loud (and so does a
+    // padding dropped). (R1-LANGX-02) The texts the
     // engine WRITES are read too — the steering stubs (tech.md's, the one template that states the rule in every language), the
     // scaffolds, the track blocks: templateCorpus(), the engine's own render of every built-in text (the placeholder corpus's
     // source), per language, rendered now (never the committed corpus file, a rebuild behind). (R1-LANGX-03) The grammar takes
@@ -333,7 +334,7 @@ exports.run = async ({ all, S, root, tmp, require }) => {
       messages: msgHits.length === 0,
       templates: Object.values(tpl).every((t) => t.n > 300 && t.stub && t.hits.length === 0),
       grammar: HITS.every((s) => WIDE.test(s)) && !MISSES.some((s) => WIDE.test(s)),
-      arity: maxArity > 4 && maxArity <= PAD,
+      arity: maxArity > 4 && probes.every((a) => a.length >= maxArity),
       coverage: Object.values(cover).length === 4 && Object.values(cover).every((c) => c.functions > 1000 && c.unrendered.length <= 4),
       nonExclusion: /whatever the spec's language/.test(I18.msg("en").codeLanguageNote || "") && /seja qual for o idioma da spec/.test(I18.msg("pt").codeLanguageNote || "") && /sea cual sea el idioma de la spec/.test(I18.msg("es").codeLanguageNote || ""),
     });
