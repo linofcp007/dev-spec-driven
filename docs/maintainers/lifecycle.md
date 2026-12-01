@@ -191,7 +191,11 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
   ```js` — no fence) while `blankHtmlComments` projects line for line (a ```js at the margin — an open fence), so the append
   adds a closer the gate reads as an OPENER and the addition (a question, a track section) is hidden from clarify, doctor and
   the design gate. Older than 1.43 (1.42 reads it the same way); no real spec file in this shape (R1-DSDBL-01: 11,438 read); a
-  fix would teach the projection the join — a new mechanism, not built.
+  fix would teach the projection the join — a new mechanism, not built. Its same-line twin (1.44): the comment opened at the
+  margin (`<!-- old` / `-->```js`, or a one-line `<!-- x -->` with the ticks right after it) — the gate's readers and the
+  projection agree (a fence), only `commentLines` reads none after the `-->`, so the closer the append adds is an opener to
+  the placeholder scan alone and the addition's placeholders go unasked there. 0 of 23,071 real spec files hold either
+  shape; 05-markdown-readers' B5 row pins both by name.
 - **`_Affects:_`** must name an AC, a planned T-ID, an EC/NFR/SC ID or a design heading (bug.md for a bugfix, spike.md for a
   spike) — else `unknownAffects`, nothing written. A heading holding "," / ";" ("Decisions, reuse & risks") is split OUTSIDE
   backtick spans (`affectPieces()`, `splitRefs()`), written `quoted` (`quoteRef`), and a piece naming nothing joins the next ones
@@ -460,6 +464,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   design's one-line fix (the append alone through `stripHtmlComments`) was measured to make spec_decide hand out D-2 twice in
   that shape — `decisionLog` was the fourth reader the design's differential did not read. `blankHtmlComments` rebuilt on
   `commentLines`; the two limits above (the unclosed base, a pre-1.43 hand-edited log) stated, the allocation guard refused.
+- **1.44** — limit 3's same-line twin stated (the design's 14-shape differential asked `commentLines` itself, which 1.43's
+  harness never did): a margin `<!--` closed right before fence ticks. No mechanism for limits 1 / 3 / the twin — the one
+  that aligns them rewires five readers at once, for 0 of 23,071 real spec files; the B5 row's known disagreements make the
+  next change to any of them visible.
 
 ### Forecasts and cross-feature overlap
 - **1.14** — sizes, tick times, velocity, ETAs and the cross-feature overlaps. Tasks ticked before 1.14 have no tick time (the

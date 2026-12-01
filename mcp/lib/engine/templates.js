@@ -22,7 +22,8 @@ let acDuplicates, artifactState, bugSectionFilled, customSteeringStub, earsValid
   trackSectionTable, trackTaskBlock, trackTaskHeading, trackTemplateAcs, TRADEOFFS_SYN, weighSection, writeIfAbsent;
 let today; // core.js — the local calendar date (today / dayOf)
 let taskBlocks, headingEntries; // a track block's lead section before the template's first task section (1.36, +port)
-function __link(E) { ({ taskBlocks, headingEntries, today, acDuplicates, artifactState, bugSectionFilled, customSteeringStub, earsValidate, enumArg, existsCached,
+let tKey; // trace.js — 1.44 the check's T-ID key (the ID's digits), the one trace keys by
+function __link(E) { ({ tKey, taskBlocks, headingEntries, today, acDuplicates, artifactState, bugSectionFilled, customSteeringStub, earsValidate, enumArg, existsCached,
   extractAcIds, extractSection, extractTestIds, headingHasMarker, inactiveMarkerLines, insertPackRequirements,
   gateRefusal, isObj, isPackTrack, markerTracks, normalizeLang, normalizeTracks, own, packChecklistBlock,
   packCorpusSets, packOf, packRequirementsBlock, packTaskBlock, packTestRowsBlock, packTracks, parseTasks, planIdText,
@@ -644,12 +645,13 @@ function checkTemplates(projectDir, key, lang, lng) {
     }
     // T-IDs: the tasks' _Makes green:_ against the test plan's rows, as a +tdd feature scaffolds them (the built-in tasks cite
     // the built-in plan's T-01…) — a test-plan template with its own IDs beside the built-in tasks is "unknown tests" in trace.
+    // Keyed as trace keys them (tKey — the ID's digits: T-01 = T-1; 1.44, R1-DSDBL-02: parseInt merged two T-IDs past 2^53).
     for (const [tasksK, planK] of [["tasks", "test-plan"], ["bug-tasks", "bug-test-plan"]]) {
       const tk = effective(tasksK, l, ["core", "tdd"]), pk = effective(planK, l, ["core", "tdd"]);
       if (!tk.f && !pk.f) continue;
-      const planned = new Set([...extractTestIds(planIdText(pk.rendered))].map((id) => parseInt(id.slice(2), 10)));
+      const planned = new Set([...extractTestIds(planIdText(pk.rendered))].map((id) => tKey(id.slice(2))));
       const green = taskMarkerValues(tasksProseText(tk.rendered), "makes green").flatMap((v) => [...extractTestIds(v)]);
-      const phantom = [...new Set(green.filter((id) => !planned.has(parseInt(id.slice(2), 10))))];
+      const phantom = [...new Set(green.filter((id) => !planned.has(tKey(id.slice(2)))))];
       if (!phantom.length) continue;
       if (tk.f) add(tk.f, "warn", "phantom-test", P["phantom-test"](phantom.join(", "), pk.f ? pk.f.rel : TEMPLATE_ARTIFACTS[planK]));
       else add(pk.f, "warn", "builtin-phantom-test", P["builtin-phantom-test"](TEMPLATE_ARTIFACTS[tasksK], phantom.join(", ")));

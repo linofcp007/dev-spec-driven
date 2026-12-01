@@ -756,6 +756,13 @@ exports.run = async ({ ok, all, S, tmp, require, __dirname }) => {
       unclosedOpenerThenOpenFence: "# Plan\n\n<!-- todo\n\n" + F + "\ncode\n",
       fourTicksHoldingThree: "# Plan\n\n````\n" + F + "\n",
       commentCloserThenTicksSameLine: "# Plan\n\n<!-- x -->" + F + "\n",
+      // 1.44: the shapes of the stated limits and of the TBD scan's three (quality.js reads comments through blankHtmlComments)
+      joinAfterText: "# Plan\n\nSee the example <!-- old\n-->" + F + "js\ncode\n", // lifecycle.md limit 3
+      joinAtMargin: "# Plan\n\n<!-- old\n-->" + F + "js\ncode\n", // limit 3's twin, the opener at the margin
+      unclosedBase: "# Plan\n\n<!-- todo: finish this\n\nUser line [NEEDS CLARIFICATION: kept?] TBD\n", // limit 1's base
+      codeSpanOpener: "# Plan\n\nWrite `<!--` to open a comment.\n\nTBD line A\n\nAnd `-->` closes it.\n",
+      fencedOpenerLaterCloser: "# Plan\n\n" + F + "html\n<!-- x\n" + F + "\n\nTBD line B\n\n" + F + "\n-->\n" + F + "\n",
+      openerWithOnlyFencedCloser: "# Plan\n\n<!-- dangling\n\nTBD line C\n\n" + F + "\n-->\n" + F + "\n",
     };
     const SECTION = "## Open questions\n\n- [NEEDS CLARIFICATION: which store?]\n";
     const ENTRY = "## D-7 — Seventh\n\n- _Kind: decision_\n\n**Decision:** Use Z.\n";
@@ -771,12 +778,36 @@ exports.run = async ({ ok, all, S, tmp, require, __dirname }) => {
       const st = { fence: null };
       for (const l of E.stripHtmlComments(base.replace(new RegExp("^" + BOM), "")).split(/\r?\n/)) E.fenceStep(st, l);
       const tail = a.slice(base.length).replace(/^\r?\n/, "");
+      // (1.44) cm: commentLines' own verdict — the placeholder scan's — on the appended heading and marker lines (neither hidden
+      // nor fenced code)
+      const lines = a.split("\n"), cl = E.commentLines(lines);
+      const hi = lines.map((l) => l.startsWith("## Open questions")).lastIndexOf(true);
+      const mi = lines.findIndex((l, i) => i > hi && l.includes("[NEEDS CLARIFICATION: which store?]"));
       out[name] = { gate: E.clarificationMarkers(a).includes("which store?"), heading: (E.designSections(a) || []).some((s) => s.title === "Open questions"),
         log: E.decisionLog(d).some((e) => e.id === "D-7" && e.title === "Seventh"), affects: dec.ok === true,
-        closer: /^[`~]/.test(tail) === !!(st.fence && !(st.fence.indent > 0)) };
+        closer: /^[`~]/.test(tail) === !!(st.fence && !(st.fence.indent > 0)),
+        cm: hi >= 0 && mi > hi && !cl[hi].hidden && !cl[hi].fence && !cl[mi].hidden && !cl[mi].fence };
     }
+    // (1.44) the known disagreements, each with its stated limit — every other cond holds true, so a new disagreement, or a
+    // reader change that moves a listed one (a fix included), fails the row. What it hides: a change to commentLines that every
+    // reader shares moves them together (a "-->" in fenced code read as a closer: none disagrees) — the readers' own rows
+    // hold that (06-gates' TBD rows). Limit 1 (an addition's own "-->" closing a dangling opener of the base) needs an addition
+    // holding a comment; this one holds none, so it shows nowhere here.
+    const LIMIT3 = "lifecycle.md limit 3: stripHtmlComments joins the opener's line with the closer's, the projection does not";
+    const TWIN = "limit 3's same-line twin: commentLines never fence-reads the rest of a line after its \"-->\", the projections do";
+    const LIMITS = {
+      "gate · joinAfterText": LIMIT3, "heading · joinAfterText": LIMIT3, "closer · joinAfterText": LIMIT3, "cm · joinAfterText": LIMIT3,
+      "cm · joinAtMargin": TWIN, "cm · commentCloserThenTicksSameLine": TWIN,
+    };
     const conds = {};
-    for (const [name, v] of Object.entries(out)) for (const k of Object.keys(v)) conds[k + " · " + name] = v[k];
+    for (const [name, v] of Object.entries(out)) {
+      for (const k of Object.keys(v)) {
+        const key = k + " · " + name;
+        if (LIMITS[key]) conds[key + " is false (" + LIMITS[key] + ")"] = v[k] === false;
+        else conds[key] = v[k];
+      }
+    }
+    conds["every stated limit names a cond of the row"] = Object.keys(LIMITS).every((key) => { const [k, name] = key.split(" · "); return !!out[name] && k in out[name]; });
     // the entry's line is the file's own (decisionLog's `line`, which phantomAffects reports): a 3-line comment keeps its lines
     const lined = E.decisionLog("# Decisions\n\n<!--\nguidance\n-->\n\n## D-1 — First\n\n**Decision:** A.\n");
     conds["line kept after a 3-line comment"] = lined.length === 1 && lined[0].line === 7;
@@ -789,6 +820,6 @@ exports.run = async ({ ok, all, S, tmp, require, __dirname }) => {
       const ids = [d1.id, S.decide(p, g.slug, { title: "Second", decision: "B." }).id, S.decide(p, g.slug, { title: "Third", decision: "C." }).id];
       conds["three numbers, three entries · " + name] = js(ids) === js(["D-1", "D-2", "D-3"]) && js(E.decisionLog(fs.readFileSync(file, "utf8")).map((e) => e.id)) === js(ids);
     }
-    all("1.43 B5: appendSpecText and every reader of what it writes read HTML comments as the gate does — 11 base shapes × the gate's clarificationMarkers, designSections, decisionLog and _Affects:_'s headings; a closer exactly where the gate's reading ends in an open margin fence; decisionLog's line numbers kept; decisions.md in the B5 shapes numbers D-1, D-2, D-3 (got " + js(out) + ")", conds);
+    all("1.43 B5: appendSpecText and every reader of what it writes read HTML comments as the gate does — 17 base shapes (1.44: + the stated limits' and the TBD scan's) × the gate's clarificationMarkers, designSections, decisionLog, _Affects:_'s headings and (1.44) commentLines' own verdict, each known disagreement pinned with its stated limit; a closer exactly where the gate's reading ends in an open margin fence; decisionLog's line numbers kept; decisions.md in the B5 shapes numbers D-1, D-2, D-3 (got " + js(out) + ")", conds);
   }
 };
