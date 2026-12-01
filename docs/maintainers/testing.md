@@ -543,3 +543,10 @@ How the rules above came to be — grep a release here.
   twin (its files dated 10 s back after the warm-up — the stall's exact shape) that fails on every run without the knob AND
   with the cache kept hot (the critic's measure: the design had called the hot variant equivalent). Rejected: dating the files
   back before the warm-up (a hot cache on both sides) — it relies on the racy rule reading mtime only.
+- **1.44 (LANGX)** — 17-docs.js's P7 (the spec's language never stated as an exclusion) read the .md of three folders and only
+  the STRING leaves of the messages (R2-LANG-02): it moved to 17-docs-shipped-texts.js as P7', over `shippedTexts()` (the
+  suites' one reader of what ships) and every rendered leaf of msg + brief in four languages — each function called with
+  03-languages.js pD1's `probes`, copied (one shape list: the union with the bare-command sweep's rendered the same leaves) —,
+  its coverage a COUNT (≤ 4 unrendered per language, named in the label; the design's 0.99 ratio let 10 more go unread). No
+  half of it can fail on 1.43 (nothing states an exclusion there): its proof is mutants (MU1 … MU10, MX3). P8 beside it holds
+  every naming-advice block to the code's language (four phrasings, stated in its comment).

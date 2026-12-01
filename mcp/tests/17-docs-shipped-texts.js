@@ -218,7 +218,7 @@ exports.run = async ({ all, S, root, tmp, require }) => {
   }
 
   // The code's language (1.43; 1.44 LANGX). The user's precedence for code comments AND identifiers: what the user asks → the
-  // project's own convention → English — never the spec's language; text users see that lives in code follows the product.
+  // project's own convention → English — whatever the spec's language; text users see that lives in code follows the product.
   const shippedMd = shippedTexts(root).filter(([rel]) => /\.mdc?$/.test(rel)).map(([rel, t]) => [rel, t.replace(/\r\n/g, "\n")]);
 
   { // --- P8 (LANG-09): every shipped block of naming advice names the code's language in the same block ---

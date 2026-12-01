@@ -96,6 +96,26 @@ is in History at the end.
   line while none is recorded — the implementer's rule carries the default). No result key, no gate, no feature doctor
   check, no next_action step; the garden (`spec_doctor {all: true}`) reads it too — its `code-language` advice item while an
   active feature exists and none is recorded (lifecycle.md → The garden).
+  **The prose around it (1.44).** The user's precedence for comments AND identifiers is what the user asks → the project's own
+  convention → English, whatever the spec's language; text users see that lives in code follows the product. The brief's glossary
+  part (`quality.briefGlossaryIntro`, EN / PT / ES — pt-BR derived) keeps "use these words exactly" and adds that in comments
+  and new names each term takes the code's language: tech.md's `_Code language:_`, else the code around it, else English (the
+  default chain sits there because the brief has no Code language line while none is recorded). It is scoped to comments and
+  new names, never "in code": that reached text users see (a UI label of a Portuguese product written "Issue invoice" by a
+  client with no plugin agent) — 15-quality-code-language.js CL15. Every block of naming advice the plugin ships (the agents'
+  naming lines, code-reuse-and-quality.md → Naming and its checklist, steering-templates.md's glossary line) names the code's
+  language in the same block (17-docs-shipped-texts.js P8, a property over four phrasings). SKILL.md: code comments and names
+  follow what the user asks (record it in `tech.md`'s `_Code language:_`) — an action in the file loaded every time —, and
+  steering-templates.md → Precedence: a later ask from the user wins over the line, which is changed first, so every brief,
+  the simplifier and the reviewer follow it (no ruling path: a one-off ask becomes a scoped exception in the free text). The
+  five rule files (cli/commands.js `RULE_FILES`) and /spec-tour end the clause with "; text users see follows the product.";
+  AGENTS.md pays inside its Language block (`rules agents` at a 100-character clone path: 16,371 / 16,384). **Stated limits:**
+  a later ask reaches another tool's agent (its tool puts the user's direct instruction above the rule file) but persists only
+  if that agent records it — the rule files carry no later-ask clause (13 bytes left in AGENTS.md); the proper-name carve-out
+  (*Multibanco*, *Pix*, *NIF* keep their own) is only in code-reuse-and-quality.md → Naming, not in the brief (taking the code's
+  language for a new name does not forbid keeping one — reopen with a real case); a tech.md whose front matter says
+  `inclusion: always` is governed (`STEERING_GOVERNED`), so recording an ask re-flags `steering-changed-since-approval` (a
+  warning) on the active features — the general amending rule.
 
 ## Import sources and the brownfield scan
 - **The tools** — `spec_import {tool}`, one exact enum on both surfaces: `kiro`, `spec-kit`, `openspec`, `plan`,
@@ -394,6 +414,20 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   comment once DSDBL's B5 made both readers agree, and the garden's `code-language` item (lifecycle.md → History, The
   garden). Fix round 1 (R1-LANG-05, -07): the one wrong-way shape (a `-->` only inside a code span) is stated, not fixed —
   no reader changed; the stricter cases are listed above.
+- **1.44 (LANGX) — the code-language leftovers.** LANG-09: "names from the domain and the glossary" (seven places, the brief's
+  glossary intro among them — a namesake R1-LANG-09 had not listed, the one every implementer reads first, in the spec's
+  language) never named the code's language, so a Portuguese glossary gave `fatura` in English code. The design's intro said
+  "in code, each is named in the code's language", which reached UI labels while none is recorded (the brief then carries no
+  product-text clause): CRITIQUE-LANGX scoped it to comments and new names. SKILL.md's "kept in" became "record it in" (the
+  "change the line first" instruction lived only in a reference the controller does not reread mid-feature, so the next brief
+  quoted the old marker and the simplifier back-translated the user's comments); "(`langHint`)" was dropped to pay for it
+  (spec_classify's description names the field). The rule files gained the product-text clause (a marker written without the
+  stub's label left their reader with nothing); AGENTS.md's prose list "(EN, PT-PT, PT-BR, ES)" was dropped (its `--lang` list
+  names the four). The docs guard P7 moved to 17-docs-shipped-texts.js over `shippedTexts()` and every rendered message
+  (R2-LANG-02), its coverage a count (≤ 4 unrendered: a 0.99 ratio would have hidden 10). Cut, with the reason: the widened sweep
+  over every shipped text (P1'', it fired on 10 of 10 correct sentences and missed the plain violation), the union of two shape
+  lists, the rule files' later-ask clause, proper names in the brief; L9, the none-recorded line, hintLine, the reader's
+  pre-filter / bound and L11–L15 stay cut (fresh numbers, no new evidence).
 
 ### Import sources and the brownfield scan
 - **1.36.0 review 1 (PORT-7)** — a +port import of a source with tasks.md had no baseline, no differential check and no
