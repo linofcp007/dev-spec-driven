@@ -456,6 +456,16 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (R1-LANGX-07). A second `_Code language:_` line: a stated limit, no mechanism (R1-LANGX-06). `rules agents` printed 16,401
   bytes at this machine's own `CLAUDE_CONFIG_DIR` install path (102 characters): the bound moved to 110 characters, paid by
   one clone-path copy (step 6 no longer cites code-reuse-and-quality.md — subagent-execution.md does): 16,346 / 16,384.
+- **1.44 fix round 2 (R2-DSD-01, -04, -05, the backlog item)** — the padding repeated each shape's last value, so a 5th
+  argument was truthy whenever the 4th was: naHeld's runnable branch, uiUnjudged's "would have taken the search past" and 7
+  more functions went unread (30 EN phrase trigrams). The probes are the UNION — pD1's four shapes as they were, then their
+  padded copies (never quieter than either reading) —; `arity` reads the padded half, a `reach` sentinel both. AGENTS.md's
+  trim had left subagent-execution.md's simplification section without the link it was said to carry: it links
+  code-reuse-and-quality.md → The simplification pass (the inline method). The grammars take the other connectors (WIDE:
+  "rather than / instead of", "em vez do / da", "en lugar / vez del / de la", ES's feature noun; P8 refuses "whatever /
+  regardless of the" before the mention) — phrasings, one pattern edit each; "never the language of the spec", a typographic
+  ’ and "the specification's" stay stated limits. The implementer's and simplifier's fallback names the written-rule step
+  ("what the code or a written rule uses", as codeLanguageNote and the brief's intro do).
 
 ### Import sources and the brownfield scan
 - **1.36.0 review 1 (PORT-7)** — a +port import of a source with tasks.md had no baseline, no differential check and no

@@ -1044,7 +1044,8 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   files. The paragraph's `specsSignature()` clause, split from "kept … per key" by 1.43 B11's text, is attached again. Fix
   round 1 (R1-DSDX-06): the sweep's scope as built — every entry of the name in the chains' temp base, the OS temp folder on a
   maintainer's machine, so a real status line's stale entry too (rebuilt on its next render); the twin's name has one writer,
-  `statusCacheTmpFile` (R1-DSDX-04).
+  `statusCacheTmpFile` (R1-DSDX-04) — and fix round 2 holds statusCacheWrite to it (R2-DSD-03: a regular file planted at that
+  name refuses the write, no entry kept).
 - **1.44** — findDevGuardian's spelling compare (1.42 review 1) weighed again and kept: the real-path compare would rewrite
   every guardian project's committed launcher (`outdated`, a teammate's older dev-spec refusing it as `changed`), and how
   Claude Code itself matches a project-scoped install's `projectPath` is not known — a guessed copy of another tool's rule

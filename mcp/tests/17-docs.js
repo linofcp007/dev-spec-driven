@@ -2806,9 +2806,9 @@ exports.run = async ({
     const hard = (impl.split("## Hard rules")[1] || "").split("## When you're in over your head")[0];
     const what = (simp.split("## What to simplify")[1] || "").split("## The loop")[0];
     const quality = (rev.split("### 4. Code quality")[1] || "").split("### 5.")[0];
-    all("1.43 code language P2: spec-implementer's Hard rules (comments and new names follow tech.md's marker, none: the code around them, else English; whatever the brief's or the spec's language; text users see follows the product's; an existing name stays), spec-simplifier (a comment off it translated, a name never), spec-reviewer (a comment or new name off it: a Minor smell)", {
-      implementer: hard.includes("- **Code language:** comments and new names follow `tech.md`'s `_Code language:_` (none: the code around them, else English), whatever the brief's or the spec's language; text users see follows the product's; an existing name stays."),
-      simplifier: what.includes("- a comment off `tech.md`'s `_Code language:_` (none: the code around it, else English) → translated; a name, never;"),
+    all("1.43 code language P2: spec-implementer's Hard rules (comments and new names follow tech.md's marker, none: what the code or a written rule uses, else English (1.44 fix round 2: the written-rule step); whatever the brief's or the spec's language; text users see follows the product's; an existing name stays), spec-simplifier (a comment off it translated, a name never), spec-reviewer (a comment or new name off it: a Minor smell)", {
+      implementer: hard.includes("- **Code language:** comments and new names follow `tech.md`'s `_Code language:_` (none: what the code or a written rule uses, else English), whatever the brief's or the spec's language; text users see follows the product's; an existing name stays."),
+      simplifier: what.includes("- a comment off `tech.md`'s `_Code language:_` (none: what the code or a written rule uses, else English) → translated; a name, never;"),
       reviewer: quality.includes("comments that say *what* instead of *why*, a comment or new name off `tech.md`'s `_Code language:_` — **Minor** unless they hide a defect."),
     });
     // a property over the shipped list (cli/commands.js RULE_FILES — what `dev-spec rules <tool>` prints), never a hand list
