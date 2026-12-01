@@ -110,10 +110,10 @@ is in History at the end.
   Naming and its checklist, steering-templates.md's glossary line — a naming sentence worded otherwise is not read) names the
   code's language in the same block, never only to negate it (17-docs-shipped-texts.js P8: the set of blocks pinned per
   text); code-reuse-and-quality.md's "One word per concept" is about the prose terms (a code name follows the code's
-  language). SKILL.md: code comments and names
-  follow what the user asks (record it in `tech.md`'s `_Code language:_`) — an action in the file loaded every time —, and
-  steering-templates.md → Precedence: a later ask from the user wins over the line, which is changed first, so every brief,
-  the simplifier and the reviewer follow it (no ruling path: a one-off ask becomes a scoped exception in the free text). The
+  language). SKILL.md: code comments and names follow what the user asks (record it in `tech.md`'s `_Code language:_`) — an
+  action in the file loaded every time —, and steering-templates.md → Precedence: a later ask from the user wins over the
+  line, which is changed first, so every brief, the simplifier and the reviewer follow it (no ruling path: a one-off ask
+  becomes a scoped exception in the free text) — never a second line (below). The
   five rule files (cli/commands.js `RULE_FILES`) and /spec-tour end the clause with "; text users see follows the product.";
   AGENTS.md pays inside its Language block. `rules agents` fits 16 KiB (half of Codex's 32 KiB default: the rest is the user's
   own instructions) at a 110-character clone path, 16,346 / 16,384 (cli 02 UX-01; 100 until 1.44 fix round 1, R1-LANGX-08: a
@@ -124,7 +124,11 @@ is in History at the end.
   the proper-name carve-out (*Multibanco*, *Pix*, *NIF* keep their own) is only in code-reuse-and-quality.md → Naming, not in
   the brief (taking the code's language for a new name does not forbid keeping one — reopen with a real case); a tech.md
   whose front matter says `inclusion: always` is governed (`STEERING_GOVERNED`), so recording an ask re-flags
-  `steering-changed-since-approval` (a warning) on the active features — the general amending rule.
+  `steering-changed-since-approval` (a warning) on the active features — the general amending rule; a later ask recorded as
+  a SECOND `_Code language:_` line (appended under `## Conventions` instead of changing the first) is ignored — the reader
+  takes the first with a value, the brief keeps quoting the old one, and neither doctor nor the garden says so
+  (steering-templates.md → Precedence says to change the line; 1.44 fix round 1, R1-LANGX-06: no mechanism — SKILL.md's
+  "record it in" is unchanged).
 
 ## Import sources and the brownfield scan
 - **The tools** — `spec_import {tool}`, one exact enum on both surfaces: `kiro`, `spec-kit`, `openspec`, `plan`,
