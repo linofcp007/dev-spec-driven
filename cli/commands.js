@@ -1123,7 +1123,8 @@ const COMMANDS = [
       };
       if (on("run")) {
         // Evidence before claims: run the task's own _Verify:_ command(s) from the project root; any failure leaves the task open.
-        // taskBrief resolves the SAME task completeTask ticks (first open one of a duplicated number), so the command that runs
+        // taskBrief resolves the SAME task completeTask ticks (resolveTask: the first open one of a duplicated number, an active task's
+        // before a turned-off track's), so the command that runs
         // belongs to the task that gets ticked.
         const b = spec.taskBrief(projectDir, pos[0], pos[1]);
         if (!b.ok) return fail(b);

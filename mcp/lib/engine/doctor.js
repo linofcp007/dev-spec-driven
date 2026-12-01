@@ -42,7 +42,7 @@ let criticalFlowState, criticalFlowCheck; // quality.js — the critical-flow wa
 let designSystemRegistry, designSystemCheck, designSystemGated, designSystemDeprecatedCheck; // quality.js — the design-system registry's checks (1.35; 1.37 ui-deprecated)
 let uiStatesCheck; // quality.js — 1.38 ui-states, [UI] UI States' state matrix
 let referenceExamplesCheck; // quality.js — 1.41 reference-examples, structure.md's Reference Examples table
-let portOn, portPlanCheck, portPlanProbe, portRunChecks, portSchedule, portRecheckNext, portCheckNumber; // port.js — +port's fence (1.36; portSchedule, portRecheckNext: review 1; portCheckNumber: review 2)
+let portOn, portPlanCheck, portPlanProbe, portRunChecks, portSchedule, portRecheckNext, portCheckNumber, heldNote; // port.js — +port's fence (1.36; portSchedule, portRecheckNext: review 1; portCheckNumber: review 2)
 let dayOf; // core.js — the local calendar date (today / dayOf)
 let reviewModelsSetting; // guards.js — the review panel's models (1.36, meta.reviewModels)
 let fastCheckOf; // evidence.js — the fast check (1.36, meta.fastCheck): doctor's fast-check warn
@@ -79,7 +79,7 @@ function __link(E) { ({ planGateFields, readDirCached, specsReadBlocked, seedPar
   suspiciousVerify, worktreeProject, stateFromFile, roadmapGovernanceCheck, movedEvidence, unknownExpectValues, withoutTaskMarkers,
   branchView, evidenceMode, approvalGuardLevel, isPlaceholderTask, finishFeature, ghostMarkers, criticalFlowState, criticalFlowCheck,
   designSystemRegistry, designSystemCheck, designSystemGated, designSystemDeprecatedCheck, uiStatesCheck, reviewModelsSetting, fastCheckOf, guardLevel, protectedTestsDoctor,
-  portOn, portPlanCheck, portPlanProbe, portRunChecks, portSchedule, portRecheckNext, portCheckNumber } = E); }
+  portOn, portPlanCheck, portPlanProbe, portRunChecks, portSchedule, portRecheckNext, portCheckNumber, heldNote } = E); }
 
 // What the PostToolUse hook reports when design.md is saved: the design's mandatory checks for the feature's ACTIVE
 // tracks — [SaaS]/[AI] sections missing or unfilled, the Constitution Check (not for a bugfix: bug.md's Root Cause
@@ -595,7 +595,7 @@ function tasksStep(x) {
     x.task = held.anchor;
     x.held = true;
     x.runnable = held.runnable;
-    x.recommendation = i18n.msg(lng).port.naHeld(held.number, held.anchor, slug, held.runnable);
+    x.recommendation = heldNote(x.dir, held, slug, lng);
     return;
   }
   // Open tasks, none of which can start (a cycle, a _Depends:_ naming no task): fix the dependencies — never "finish".
@@ -661,12 +661,14 @@ function verifyStep(x, f) {
   const blk = blocks.find((b) => b.number === n && b.done);
   const runnable = !!blk && taskMarkers(blk).verify.some((c) => !/^\[.*\]$/.test(c.trim())); // what `done --run` would run
   const detail = (vs.unverifiedDetail || []).find((d) => d.number === n);
-  // A number two tasks share: `done N` resolves to the first open "N." (or answers alreadyDone), so no re-run can
-  // ever verify the other one — it looped "re-run task N" forever. The way out is renumbering (doctor: duplicate-tasks).
+  // A number two tasks share: `done N` resolves to ONE copy (resolveTask: an active one first, the first open one; else it answers
+  // alreadyDone), so no re-run can ever verify the other one — it looped "re-run task N" forever. The way out is renumbering
+  // (doctor: duplicate-tasks).
   // Keyed on the tasks, never on the reason code alone (1.43 fix 2, R2-GARDEN-04: a repeated number whose first copy has a failing
   // run of its own named `done --run`, which reaches whichever copy is open or first) — the WHOLE tasks.md, a turned-off track's
-  // tasks included, as `done` (resolveTask) and doctor's duplicate-tasks read it (1.43 fix 3, R3-GARDEN-05). The garden keys its
-  // items on the same input (engine/garden.js). +port's held anchor answers before this step (tasksStep): a stated limit.
+  // tasks included, as doctor's duplicate-tasks reads it (1.43 fix 3, R3-GARDEN-05). The garden keys its items on the same input
+  // (tasks.js sharedTaskNumbers — engine/garden.js); +port's held anchor answers before this step (tasksStep) with the renumbering
+  // too (port.js heldNote, 1.44).
   if (duplicateTaskNumbers(x.ctx.blocksAll).includes(n)) { x.recommendation = nx.verifyDuplicate(slug, unverifiedLabel(vs, lng), n); return; }
   x.runnable = runnable;
   x.recommendation = nx.verify(slug, unverifiedLabel(vs, lng), n, runnable);
@@ -1314,7 +1316,8 @@ const DOCTOR_CHECKS = [
   // B5 (warns): red-green — T-IDs made green with no recorded red run of an _Expect: fail_ task; suite-evidence — the project checks
   // (meta.checks) without a passing run since the last task activity, once every task is done (finish blocks on it).
   { id: "evidence-runs", emits: ["red-green", "suite-evidence"], run: (c) => b5DoctorChecks(c.projectDir, c.slug, c.dir, c.tracks, c.lang) },
-  // Duplicated task numbers: complete / brief resolve to the first OPEN one, but humans read them as one task.
+  // Duplicated task numbers: complete / brief resolve to the first OPEN one — an active task's before a turned-off track's (1.44) —,
+  // but humans read them as one task.
   { id: "duplicate-tasks", phase: 5, applies: (c) => duplicateTaskNumbers(c.blocksAll).length > 0,
     run: (c) => ({ status: "warn", detail: c.fm.evidenceGate.duplicateTasks(duplicateTaskNumbers(c.blocksAll).map((n) => "#" + n).join(", ")) }) },
   // checkbox lines the task scanner doesn't read (`1. [ ] text`, an unnumbered `- [ ] text` outside a task): never

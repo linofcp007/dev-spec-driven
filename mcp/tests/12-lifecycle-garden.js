@@ -158,9 +158,10 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
       item: () => lines.includes("  #3 cart — task 3 → /executeTask cart") && lines.includes("  #6 notify — fill requirements.md → /spec notify requirements"),
       // 1.43 fix 1 (R1-GARDEN-05, GPROSE-08): the first feature's runnable line; the text says the pass runs per feature and that a
       // finished one reopens, in each language
-      prune: () => lines.includes("  #13 " + G().what.prune("search") + " → /spec-review search prune") &&
-        /runs per feature[^)]*a finished one reopens/.test(G().what.prune("x")) && /uma feature de cada vez[^)]*é reaberta/.test(G("pt").what.prune("x")) &&
-        /función a función[^)]*se reabre/.test(G("es").what.prune("x")),
+      // (1.44 GLEFT-5: the label carries the count; the command names the feature)
+      prune: () => lines.includes("  #13 " + G().what.prune(1) + " → /spec-review search prune") &&
+        /runs per feature[^)]*a finished one reopens/.test(G().what.prune(1)) && /uma feature de cada vez[^)]*é reaberta/.test(G("pt").what.prune(1)) &&
+        /función a función[^)]*se reabre/.test(G("es").what.prune(1)),
       whyOnce: () => lines.filter((l) => l === "      " + G().whyLine(G().why.doctor)).length === 1,
       closing: () => lines[lines.length - 1] === G().report && !lines.includes(G().guardian),
     });
@@ -618,22 +619,27 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
       finishOnce: () => item(gFin, "cart").step === "finish" && lFin.includes("  #" + at(gFin, "cart") + " cart — /spec-finish cart") && SL.finish({ again: false }) === "/spec-finish",
       // 1.43 fix 2 (R2-GARDEN-07): two +tdd features ready (cart's tasks all done now, search finished) → one prune line each, the CLI too
       pruneEach: () => js((gFin.items.find((it) => it.code === "prune") || {}).commands) === js(["/spec-review cart prune", "/spec-review search prune"]) &&
-        lFin.some((l) => l.endsWith(G().what.prune("cart, search") + " → /spec-review cart prune · /spec-review search prune")),
+        lFin.some((l) => l.endsWith(G().what.prune(2) + " → /spec-review cart prune · /spec-review search prune")), // 1.44 GLEFT-5: the count
     });
     // 1.43 fix 3 (R3-GARDEN-08): the CLI prints at most five of the prune item's runnable lines and names the rest ("N more: <features>"
     // — the bound says what it hides); `commands` keeps every one. gFin's report with seven, then five, ready features in place of its two.
     const pruneWith = (names, lang) => {
       const g = JSON.parse(js(gFin)), pr = g.items.find((it) => it.code === "prune");
       Object.assign(pr, { features: names, commands: names.map((f) => "/spec-review " + f + " prune") });
-      return S.gardenLines(g, lang).filter((l) => l.includes(G(lang).what.prune(names.join(", "))));
+      return S.gardenLines(g, lang).filter((l) => l.includes(G(lang).what.prune(names.length))); // 1.44 GLEFT-5: the label is the count
     };
     const seven = ["f1", "f2", "f3", "f4", "f5", "f6", "f7"], cmds = (list) => list.map((f) => "/spec-review " + f + " prune").join(" · ");
     const l7 = pruneWith(seven), l5 = pruneWith(seven.slice(0, 5)), l7pt = pruneWith(seven, "pt");
-    all("1.43 fix 3 (R3-GARDEN-08): the prune line prints at most five runnable lines, then \"N more: <features>\" — the features each hidden line names; five print whole; the count's words in each language (got " + js([l7, l5]) + ")", {
-      bound: () => l7.length === 1 && l7[0].endsWith(G().what.prune(seven.join(", ")) + " → " + cmds(seven.slice(0, 5)) + " · " + G().what.pruneMore(2, "f6, f7")) &&
+    // 1.44 (GLEFT-5): the label carries the COUNT — the commands and "N more: <features>" name each feature exactly once (it named every
+    // one in the label, then again in its line or in "N more"). Fails on 1.43.0: each of f1…f7 occurs twice.
+    const occurs = (l, f) => l.split(/[\s,]+/).filter((w) => w === f).length; // the line's words: "/spec-review f1 prune · … 2 more: f6, f7"
+    all("1.43 fix 3 (R3-GARDEN-08): the prune line prints at most five runnable lines, then \"N more: <features>\" — the features each hidden line names; five print whole; the count's words in each language; 1.44 (GLEFT-5): the label is the count, each feature named once (got " + js([l7, l5]) + ")", {
+      bound: () => l7.length === 1 && l7[0].endsWith(G().what.prune(7) + " → " + cmds(seven.slice(0, 5)) + " · " + G().what.pruneMore(2, "f6, f7")) &&
         G().what.pruneMore(2, "f6, f7") === "2 more: f6, f7",
-      five: () => l5.length === 1 && l5[0].endsWith(G().what.prune(seven.slice(0, 5).join(", ")) + " → " + cmds(seven.slice(0, 5))) && !/ more: /.test(l5[0]),
+      five: () => l5.length === 1 && l5[0].endsWith(G().what.prune(5) + " → " + cmds(seven.slice(0, 5))) && !/ more: /.test(l5[0]),
       langs: () => l7pt.length === 1 && l7pt[0].endsWith(" · mais 2: f6, f7") && G("pt-BR").what.pruneMore(2, "a") === "mais 2: a" && G("es").what.pruneMore(2, "a") === "2 más: a",
+      once: () => l7.length === 1 && l7pt.length === 1 && seven.every((f) => occurs(l7[0], f) === 1 && occurs(l7pt[0], f) === 1),
+      count: () => ["en", "pt", "pt-BR", "es"].every((l) => G(l).what.prune(7).startsWith("7 ") && !G(l).what.prune(7).includes("f1")),
     });
 
     // 1.43 fix 2 (R2-GARDEN-01, HIGH): no surface prints a pre-filled passing run. The manual task (its latest run FAILED, then a note
