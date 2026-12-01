@@ -79,12 +79,18 @@ exports.run = async ({ all, runIn, runAsync, spawnAsync, tmp, require, __dirname
     const noLog = !fs.existsSync(observed(p));
     const ignored = fs.readFileSync(path.join(p, ".specs", ".execution", ".gitignore"), "utf8");
     SD.initProject(p, [], null, { checks: { slow: "node sleep.js 20000" } });
-    const to = await runAsync(["finish", f.slug, "--run", "--timeout", "1", "--project", p]);
-    all("1.41 friction: finish --run on an unlogged project writes its timings line (the folder ignoring itself first) and no observed.jsonl; a check refused at --timeout is never timed (got " +
-      js({ code: fin.code, t, noLog, ignored, to: [to.code, timings(p).length] }) + ")", {
+    const order = SD.projectChecks(p).checks.map((c) => c.name); // the run's order (quick, slow)
+    const to = await runAsync(["finish", f.slug, "--run", "--timeout", "1", "--json", "--project", p]);
+    const tj = jsonOf(to), at = tj ? order.indexOf(tj.check) : -1;
+    all("1.41 friction: finish --run on an unlogged project writes its timings line (the folder ignoring itself first) and no observed.jsonl; a check refused at --timeout is never timed, and every check run before it is (got " +
+      js({ code: fin.code, t, noLog, ignored, to: [to.code, tj && tj.couldNotRun, tj && tj.check, timings(p).map((l) => l.check)] }) + ")", {
       line: () => t.length === 1 && t[0].check === "quick" && t[0].checkCmd === "node quick.js" && t[0].by === "cli" && Number.isInteger(t[0].ms),
       noObserved: () => noLog && ignored === "*\n",
-      timeout: () => to.code !== 0 && timings(p).length === 2 && timings(p)[1].check === "quick",
+      // (1.44, R1-MERGE-04: it asserted `quick` was timed — under load `node quick.js` took 1,454 ms, was refused at --timeout 1
+      // itself, and the row failed. The property instead: the refused check, whichever it is, is never timed, and every check run
+      // before it is. What it hides: on a run where `quick` itself is refused, nothing runs before it — the "a check that ran is
+      // timed" half is then held by `line` above alone)
+      timeout: () => to.code !== 0 && !!tj && tj.couldNotRun === "timeout" && at >= 0 && js(timings(p).slice(1).map((l) => l.check)) === js(order.slice(0, at)),
     });
   }
 
