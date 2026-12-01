@@ -568,3 +568,8 @@ How the rules above came to be — grep a release here.
   the templates the engine writes and 5th-argument text, P8 pins its exact set (templates-imports-exports.md → History, 1.44
   fix round 1). (e) cli 02 UX-01 computes `rules agents` at a 110-character clone path. Rows that cannot fail on the round's
   parent (it already behaves so) are proven by the reviewers' mutants instead, each named at its row.
+- **1.44 fix round 2** — (a) (c)'s pin held the helper, not the write: a statusCacheWrite that built its own temp name passed.
+  The parity row's `writer` half plants a regular file at statusCacheTmpFile's name (no link privilege needed): the write
+  refuses ("wx"), no entry kept; 11-claude-code B11 (a) plants its link there too and asserts no entry (R2-DSD-03). (b) P7''s
+  padding moved its blind spot (a truthy 4th argument then meant a truthy 5th): the probes are the union of pD1's four shapes
+  and their padded copies, a `reach` sentinel proving both halves are read (R2-DSD-01; templates-imports-exports.md → History).

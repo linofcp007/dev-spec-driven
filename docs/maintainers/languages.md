@@ -149,7 +149,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   see, the product's language" / "no texto que o utilizador vê, no idioma do produto" — pt-BR "usuário", derived / "en el
   texto que ve el usuario, en el idioma del producto") and the written-rule step; placeholderCmd its way out, the shared-anchor
   texts their count (`${k}` where "two" / "duas" / "dos" was), duplicate-tasks the active-first rule — every pt-BR twin read
-  (toPtBr: "indique", "a primeira a fazer", "renumere-as").
+  (toPtBr: "indique", "a primeira a fazer", "renumere-as"). Fix round 2 (R2-DSD-02): placeholderCmd's way out follows the
+  task's `runnable` — two branches per language, each pt-BR twin read ("Registre … você executou", "escreva primeiro",
+  "execute o _Verify:_").
 
 ### Localization gotchas
 - **1.19** — the eval run showed agents relaying `dev-spec done <f> <n> --run` to users who had no `dev-spec` on PATH (only

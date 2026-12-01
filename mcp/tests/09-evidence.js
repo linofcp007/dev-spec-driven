@@ -1927,7 +1927,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const js = JSON.stringify;
     const call = (name, args) => rpc("tools/call", { name, arguments: args });
     const EV = (l) => S.msg(l || "en").evidence;
-    const PH = (l, v, slug, n) => (typeof EV(l).placeholderCmd === "function" ? EV(l).placeholderCmd(v, slug, n) : "(no placeholderCmd message)"); // 1.43.0 has none: its rows fail, never throw
+    const PH = (l, v, slug, n, runnable) => (typeof EV(l).placeholderCmd === "function" ? EV(l).placeholderCmd(v, slug, n, runnable) : "(no placeholderCmd message)"); // 1.43.0 has none: its rows fail, never throw
     const p = path.join(tmp, "proj-g144-placeholder");
     S.initProject(p, ["core"], "en");
     const mkF = (name, tasks) => { const f = S.createFeature(p, name, ["core"], "", undefined, "en"); fs.writeFileSync(path.join(f.dir, "tasks.md"), tasks); return f; };
@@ -1942,7 +1942,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const wrong = [];
     for (const v of REFUSED) for (const code of [0, 1]) {
       const r = S.completeTask(p, man.slug, 1, { command: v, exitCode: code, summary: "ok" });
-      if (r.ok !== false || r.error !== PH("en", v, man.slug, 1)) wrong.push([v, code, r.ok, r.error]);
+      if (r.ok !== false || r.error !== PH("en", v, man.slug, 1, false)) wrong.push([v, code, r.ok, r.error]);
     }
     const s1 = snap(man);
     const viaMcp = payload(await call("spec_complete_task", { projectDir: p, name: man.slug, number: 1, evidence: { command: "<the command you ran>", exitCode: 0 } }));
@@ -1971,21 +1971,29 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const emo = mkF("Emoji", "# Tasks\n\n- [ ] 1. [US1] Run the rocket script\n  - _Verify: ./🚀_\n- [ ] 2. [US1] Report the rocket script\n  - _Verify: ./🚀_\n");
     const cliEmo = S.completeTask(p, emo.slug, 1, { command: "./🚀", exitCode: 0, summary: "ok" }, { ranBy: "cli", startedAt: new Date().toISOString(), ranVerify: ["./🚀"] });
     const repEmo = S.completeTask(p, emo.slug, 2, { command: "./🚀", exitCode: 0, summary: "ok" });
-    all("1.44 (GLEFT-2): a reported command with no letter or digit outside its <…> slots — the printed template, `…`, `<a> && <b>`, `:` — is refused whatever its exit code (both surfaces), nothing recorded; the printed line keeps its badExit / needsExit answers; a placeholder red run of an _Expect: fail_ task is no proof; a letter or digit of any script outside the slots is a command; done --run is never asked (got " +
-      js({ wrong: wrong.slice(0, 3), mcp: viaMcp, printed: printed.error, noExit: noExit.error, red: [redR.ok, redR.error], nm: nmWrong.slice(0, 3), cli: [cliRun.ok, cliRun.verified, cliRun.error], reported: [reported.ok, reported.verified] }) + ")", {
+    // fix round 2 (R2-DSD-02): the commonest recipient — a task whose _Verify:_ names no command (none at all): its way out
+    const nv = mkF("No verify", "# Tasks\n\n- [ ] 1. [US1] A task with no check named\n");
+    const snv0 = snap(nv), noVer = S.completeTask(p, nv.slug, 1, { command: "<the command you ran>", exitCode: 0 }), snv1 = snap(nv);
+    all("1.44 (GLEFT-2): a reported command with no letter or digit outside its <…> slots — the printed template, `…`, `<a> && <b>`, `:` — is refused whatever its exit code (both surfaces), nothing recorded; the printed line keeps its badExit / needsExit answers; a placeholder red run of an _Expect: fail_ task is no proof; a letter or digit of any script outside the slots is a command; done --run is never asked; the way out follows the task's _Verify:_ — its done --run line, else its interpreter or its command written first, no done line (got " +
+      js({ wrong: wrong.slice(0, 3), mcp: viaMcp, printed: printed.error, noExit: noExit.error, red: [redR.ok, redR.error], nm: nmWrong.slice(0, 3), cli: [cliRun.ok, cliRun.verified, cliRun.error], reported: [reported.ok, reported.verified], wayOut: [repEmo.error, noVer.error] }) + ")", {
       refuses: () => !wrong.length && s1 === s0 && reason(man, 1) === "failed-run",
-      mcp: () => viaMcp.ok === false && viaMcp.error === PH("en", "<the command you ran>", man.slug, 1) && s2 === s0,
+      mcp: () => viaMcp.ok === false && viaMcp.error === PH("en", "<the command you ran>", man.slug, 1, false) && s2 === s0,
       // 1.44 fix round 1 (R1-GLEFT-01): the refusal names the way out for a real script with no letter or digit in its name —
-      // reported as it ran it is refused again: its interpreter, or the task's own run (the runnable line, every language)
-      wayOut: () => repEmo.error === PH("en", "./🚀", emo.slug, 2) && repEmo.error.includes("name its interpreter (`sh ./x`)") &&
-        ["en", "pt", "pt-BR", "es"].every((l) => PH(l, "<x>", emo.slug, 2).includes("`sh ./x`") && PH(l, "<x>", emo.slug, 2).includes(S.DEV_SPEC + " done " + emo.slug + " 2 --run")),
+      // reported as it ran it is refused again. Fix round 2 (R2-DSD-02): the way out follows the task's _Verify:_ — a runnable one:
+      // its `done --run` line, never `sh ./x` (another command than the _Verify:_ ticks it unverified, command-mismatch); none (no
+      // marker; a [manual: …] — `refuses` / `mcp`): its interpreter or its command written first (a plan change), and no `done`
+      // line at all (`--run` exits 1 "no runnable _Verify:_", the recordRunLine refuses as printed) — every language
+      wayOutRunnable: () => repEmo.error === PH("en", "./🚀", emo.slug, 2, true) && repEmo.error.includes(S.DEV_SPEC + " done " + emo.slug + " 2 --run") &&
+        ["en", "pt", "pt-BR", "es"].every((l) => { const t = PH(l, "<x>", emo.slug, 2, true); return t.includes(S.DEV_SPEC + " done " + emo.slug + " 2 --run") && !t.includes("sh ./x"); }),
+      wayOutNone: () => noVer.ok === false && noVer.error === PH("en", "<the command you ran>", nv.slug, 1, false) && snv1 === snv0 && !noVer.error.includes(S.DEV_SPEC + " done ") &&
+        ["en", "pt", "pt-BR", "es"].every((l) => { const t = PH(l, "<x>", nv.slug, 1, false); return t.includes("`sh ./x`") && t.includes("/spec " + nv.slug + " tasks") && !t.includes(S.DEV_SPEC + " done ") && !t.includes("--run"); }),
       printedFirst: () => printed.ok === false && printed.error === EV().badExit("<its exit code>"),
       needsExitFirst: () => noExit.ok === false && noExit.error === EV().needsExit,
-      redShape: () => redR.ok === false && redR.error === PH("en", "<the command you ran>", red.slug, 1) && sr1 === sr0 && !S.taskBlocks(fs.readFileSync(path.join(red.dir, "tasks.md"), "utf8"))[0].done,
+      redShape: () => redR.ok === false && redR.error === PH("en", "<the command you ran>", red.slug, 1, false) && sr1 === sr0 && !S.taskBlocks(fs.readFileSync(path.join(red.dir, "tasks.md"), "utf8"))[0].done,
       namesakes: () => !nmWrong.length,
       runExempt: () => cliRun.ok === true && cliRun.verified === true && reported.ok === true && reported.verified === true &&
         S.taskMarkers(S.taskBlocks(fs.readFileSync(path.join(emo.dir, "tasks.md"), "utf8"))[0]).verify[0] === "./🚀" &&
-        cliEmo.ok === true && cliEmo.verified === true && repEmo.ok === false && repEmo.error === PH("en", "./🚀", emo.slug, 2),
+        cliEmo.ok === true && cliEmo.verified === true && repEmo.ok === false && repEmo.error === PH("en", "./🚀", emo.slug, 2, true),
       langs: () => ["pt", "pt-BR", "es"].every((l) => { const t = PH(l, "<x>"); return t !== PH("en", "<x>") && t.includes("'<x>'"); }),
     });
   }

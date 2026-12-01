@@ -49,7 +49,8 @@ The list first, then your own read of the diff, with the plugin's `skills/dev-sp
 - dead code, and unused parameters, flags and branches the feature added; speculative generality ("for later");
 - a mysterious name → the domain's word (the glossary) in the code language; a comment that restates the code → gone
   (keep the *why*);
-- a comment off `tech.md`'s `_Code language:_` (none: the code around it, else English) → translated; a name, never;
+- a comment off `tech.md`'s `_Code language:_` (none: what the code or a written rule uses, else English) → translated; a
+  name, never;
 - a nested ternary → an if / else chain or a switch; a dense one-liner → named steps;
 - an abstraction the feature added that only forwards → inlined.
 

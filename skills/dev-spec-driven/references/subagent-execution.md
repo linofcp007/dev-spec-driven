@@ -513,7 +513,8 @@ model); still ONE fix dispatch and ONE scoped re-review. Ledger the `Final revie
 
 With every task done and the final review's fixes in, the code the feature added can often be simpler than the
 task-by-task loop left it — the smells the reviews deferred as Minor are still there. **The simplification pass** (the
-user's `/spec-review <feature> simplify`; with subagents as below) cleans them up without changing behaviour, and proves
+user's `/spec-review <feature> simplify`; with subagents as below — inline, without subagents:
+`code-reuse-and-quality.md` → The simplification pass) cleans them up without changing behaviour, and proves
 it (adapted from Anthropic's `code-simplifier` plugin — with the proof added: its own tests after every change, one
 commit each, a review of the pass):
 

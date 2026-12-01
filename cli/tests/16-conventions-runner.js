@@ -494,9 +494,20 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
     const files = [["a"], { cols: 80 }, ["dev-spec", "C:\\x", 120]].map((k) => C.statusCacheFile(k));
     const names = files.map((f) => path.basename(f));
     const twins = files.map((f) => (typeof C.statusCacheTmpFile === "function" ? path.basename(C.statusCacheTmpFile(f)) : "(no statusCacheTmpFile)")); // 1.44.0's first cut: none
-    all("1.44: the sweep's entry name is statusCacheFile's — every key's file and its render's .<pid>.tmp twin, statusCacheTmpFile's (got " + js(names.concat(twins)) + ")", {
+    // …and statusCacheWrite writes THAT twin (fix round 2, R2-DSD-03: a write building its own temp name passed `twin` — the sweep then
+    // missed what a crashed render leaves): a regular file planted at statusCacheTmpFile's name refuses the write ("wx"), no entry kept
+    const kw = ["fx2-writer-" + process.pid], fileW = C.statusCacheFile(kw);
+    const tmpW = typeof C.statusCacheTmpFile === "function" ? C.statusCacheTmpFile(fileW) : fileW + "." + process.pid + ".tmp";
+    fs.rmSync(fileW, { force: true });
+    fs.writeFileSync(tmpW, "planted");
+    C.statusCacheWrite(kw, sw, "sig", { found: true, line: "x" });
+    const keptW = fs.existsSync(fileW);
+    fs.rmSync(fileW, { force: true });
+    fs.rmSync(tmpW, { force: true });
+    all("1.44: the sweep's entry name is statusCacheFile's — every key's file and its render's .<pid>.tmp twin, statusCacheTmpFile's, the one statusCacheWrite writes (got " + js(names.concat(twins, [keptW])) + ")", {
       entry: () => names.every((n) => R.RE_STATUS_CACHE_LEFTOVER.test(n)),
       twin: () => twins.every((n, i) => n !== names[i] && R.RE_STATUS_CACHE_LEFTOVER.test(n)),
+      writer: () => keptW === false,
     });
   }
 };
