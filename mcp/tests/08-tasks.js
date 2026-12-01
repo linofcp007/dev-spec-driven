@@ -1328,7 +1328,7 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, libSources, lis
     const js = JSON.stringify;
     const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029), BOM = String.fromCharCode(0xfeff);
     const E = require(path.join(__dirname, "lib", "engine", "index.js")); // activeTasks is the engine's (no facade name)
-    const wrong = [];
+    const wrong = [], wrongInactive = [];
     let n = 0;
     for (const eol of ["\n", "\r\n", "\r\r\n"]) for (const bom of ["", BOM]) for (const sep of ["", LS, PS]) for (const tab of [" ", "\t"]) {
       const lines = [bom + "# Tasks", "", "## Phase 1", "", "-" + tab + "[ ]" + tab + "1." + tab + "Build the parser" + sep + "(see the spec) _Verify: npm test_",
@@ -1340,9 +1340,18 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, libSources, lis
       const on = S.taskBlocks(E.activeTasks(text, ["core", "sec"])).map((b) => b.number);
       const parsed = S.parseTasks(text).map((t) => t.number);
       if (js(whole) !== "[1,2,3,4]" || js(off) !== "[1,3,4]" || js(on) !== js(whole) || js(parsed) !== js(whole)) wrong.push([js(eol), bom ? "bom" : "", sep.charCodeAt(0) || "", tab === "\t" ? "tab" : "", whole, off, on]);
+      // 1.44 (GLEFT-4): taskInactiveLines (resolveTask's `inactive`) is activeTasks' own rule — a whole-file block is outside it iff the active
+      // view holds it (number, text, tick, in order), +sec off and on (two readers of one format: lesson 7)
+      for (const tracks of [["core"], ["core", "sec"]]) {
+        const drop = typeof E.taskInactiveLines === "function" ? E.taskInactiveLines(text, tracks) : null;
+        const kept = drop ? S.taskBlocks(text).filter((b) => !drop.has(b.line)).map((b) => [b.number, b.text, b.done]) : "no taskInactiveLines";
+        const view = S.taskBlocks(E.activeTasks(text, tracks)).map((b) => [b.number, b.text, b.done]);
+        if (js(kept) !== js(view)) wrongInactive.push([js(eol), bom ? "bom" : "", sep.charCodeAt(0) || "", tab === "\t" ? "tab" : "", tracks.join("+"), kept, view]);
+      }
       n++;
     }
     ok(!wrong.length && n === 36, "1.24 r6 D-I6: on " + n + " tasks.md variants the whole-file scanner, parseTasks and the active view (+sec off / on) read the same task numbers (wrong: " + js(wrong.slice(0, 6)) + ")");
+    ok(!wrongInactive.length && n === 36, "1.44 (GLEFT-4): on " + n + " tasks.md variants the blocks taskInactiveLines keeps are the active view's blocks (number, text, tick, order), +sec off and on (wrong: " + js(wrongInactive.slice(0, 4)) + ")");
     const CR = String.fromCharCode(13);
     const { ms, hostile } = remeasure(() => { // 1.26: measured once more on a timing-only miss
       const t0 = Date.now();
@@ -1350,6 +1359,45 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, libSources, lis
       return { ms: Date.now() - t0, hostile };
     }, (s) => s.ms < 3000);
     ok(ms < 3000 && hostile[0].length === 2, "1.24 r6 D3: trailing-CR stripping stays linear (200,000 CRs before text / at a line's end) (got " + js([ms, hostile[0].length]) + ")");
+  }
+
+  // 1.44 (GLEFT-4, R3-GARDEN-05): a number a turned-off track's open task shares with an active one listed after it — next_action and the
+  // no-number brief name the active "2.", while `done <f> 2` / the explicit brief / the implementer's stop gate resolved the FIRST open copy
+  // (the turned-off one): it was ticked (its _Verify:_ run by `done --run`), or — the template's verify-less task — refused, a loop on the
+  // implement step. resolveTask takes an ACTIVE copy first now (taskInactiveLines), then the shipped order. The +sec section here is off
+  // (the feature's tracks: core). Fails on 1.43.0: resolves (no taskInactiveLines), tick, brief, stop, case6; fallback is a parity row.
+  {
+    const js = JSON.stringify;
+    const E = require(path.join(__dirname, "lib", "engine", "index.js"));
+    const RUN = 'node -e "process.exit(0)"';
+    const p = path.join(tmp, "proj-g144-resolve");
+    S.initProject(p, ["core"], "en");
+    const TASKS = (coreDone) => "# Tasks\n\n## Phase 1\n- [x] 1. [US1] Core step one\n  - _Verify: " + RUN + "_\n\n## Story US-1 — Security\n" +
+      "- [ ] 2. [US1] Threat model the login (a turned-off track's task)\n- [ ] 5. [US1] Review the threat model (only here)\n\n" +
+      "## Phase 2\n- [" + (coreDone ? "x" : " ") + "] 2. [US1] Core step two, written by hand after the track was turned off\n  - _Verify: " + RUN + "_\n";
+    const mk = (name, coreDone) => { const f = S.createFeature(p, name, ["core"], "", undefined, "en"); fs.writeFileSync(path.join(f.dir, "tasks.md"), TASKS(coreDone)); return f; };
+    const blocksOf = (f) => S.taskBlocks(fs.readFileSync(path.join(f.dir, "tasks.md"), "utf8"));
+    const core = (b) => /Core step two/.test(b.text), sec = (b) => b.number === 2 && /Threat model/.test(b.text);
+    const fR = mk("Resolve", false), textR = fs.readFileSync(path.join(fR.dir, "tasks.md"), "utf8");
+    const inactive = typeof E.taskInactiveLines === "function" ? E.taskInactiveLines(textR, S.detectTracks(fR.dir)) : null;
+    const resolved = inactive ? S.resolveTask(S.taskBlocks(textR), 2, inactive) : null, shipped = S.resolveTask(S.taskBlocks(textR), 2);
+    const naR = S.nextTask(p, fR.slug), brR = S.taskBrief(p, fR.slug, 2); // next_task: the active view's next task
+    const fT = mk("Tick", false), tick = S.completeTask(p, fT.slug, 2, { command: RUN, exitCode: 0, summary: "ok" });
+    const fS = mk("Stop", false);
+    const stop = S.stopCheck(p, { agent: "dev-spec-driven:spec-implementer", message: "**Status:** DONE\nReport: .specs/" + fS.slug + "/.execution/task-2-report.md" });
+    const fC = mk("Done copy", true), c6 = S.completeTask(p, fC.slug, 2, { command: RUN, exitCode: 0, summary: "ok" });
+    const fF = mk("Fallback", false), fb = S.completeTask(p, fF.slug, 5, { summary: "reviewed by hand" });
+    all("1.44 (GLEFT-4): a number a turned-off track's open task shares — complete, the explicit brief and the implementer's stop gate resolve the ACTIVE copy next_action names (an active done copy answers alreadyDone); the turned-off one stays open; a task only a turned-off track holds is still found; the facade's two-argument resolveTask keeps the shipped order (got " +
+      js({ next: naR.next && naR.next.text, brief: brR.task && brR.task.text, tick: [tick.ok, tick.verified, tick.error], stop: [stop.block, stop.why, stop.task], c6: [c6.ok, c6.alreadyDone], fb: [fb.ok, fb.error] }) + ")", {
+      resolves: () => !!resolved && core(resolved) && sec(shipped) && !!naR.next && core(naR.next),
+      tick: () => tick.ok === true && tick.verified === true && blocksOf(fT).filter(core).every((b) => b.done) && blocksOf(fT).filter(sec).every((b) => !b.done),
+      brief: () => brR.ok && core(brR.task) && js(brR.verify) === js([RUN]),
+      stop: () => stop.block === true && stop.why === "implementer-evidence" && stop.task === 2, // the core task's _Verify:_ asks for the report (1.43.0: nothing-to-verify)
+      case6: () => c6.ok === true && c6.alreadyDone === true && blocksOf(fC).filter(sec).every((b) => !b.done),
+      fallback: () => fb.ok === true && blocksOf(fF).find((b) => b.number === 5).done === true,
+      text: () => S.msg("en").evidenceGate.duplicateTasks("#2") === "task numbers used more than once: #2 — complete/brief pick the first open one — an active task's before a turned-off track's —; renumber them" &&
+        ["pt", "pt-BR", "es"].every((l) => S.msg(l).evidenceGate.duplicateTasks("#2") !== S.msg("en").evidenceGate.duplicateTasks("#2") && S.msg(l).evidenceGate.duplicateTasks("#2").includes("#2")),
+    });
   }
 
   // 1.24 r6 D6: the next task and the waves' implicit chain follow the SECTIONS in file order, then the number — a task appended into
