@@ -22,7 +22,8 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
   makes a command (`sort <in.txt`, `测试`, `./123`, `./١٢٣`, `npm test -- <file>`), and `done --run` is never refused by
   this rule: its command is the `_Verify:_` that ran. The refusal names the way out that fits the task — its
   `done <feature> <n> --run` line when its `_Verify:_` names a command; when it names none (no marker, a `[manual: …]`),
-  the script's interpreter or the command written first (a plan change) —, never a line that refuses as printed. A script
+  the script's interpreter or the command written first (a plan change) —, never a `--run` line for a task with no
+  command to run (a gated task's line meets its gate: a stated limit, Fixed below). A script
   whose name is only emoji or punctuation (`./🚀`): report it with its interpreter (`sh ./🚀`), or run it with `done --run`.
 - **`done <feature> <n>` takes an active task first.** When a turned-off track's open task and an active task share a
   number, `spec_complete_task`, `spec_task_brief {number}`, `done --run` and the implementer's stop gate now resolve to the
@@ -85,7 +86,8 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
   never as a blocker (`note (not gating): <step>: …` — among them the files an index flag, assume-unchanged, skip-worktree
   or `core.ignoreStat`, hides from a step past the first 500 it reads), its new gaps as gaps, and a key its secrets pass
   now reads in a file git stores re-encoded as a finding of its gate like any other; every dev-guardian name dev-spec
-  cites is unchanged.
+  cites is unchanged. Two of finish's texts now say more about them (Fixed, below): the fix hint names rotation, and the
+  exit-2 line a step that could not read every change.
 
 ### Fixed
 - **The garden named a command that could never run** for a ticked task whose `_Verify:_` names no command (a manual
@@ -98,7 +100,10 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
   no command. Still stated limits: a real-looking command that never ran is still recorded; a placeholder summary
   (`--evidence "<…>"`) is not refused, because "✓" is a real attestation; a reported redirect-wrapped command whose only
   word sits between a leading `<` and a `>` with nothing after it (`<in.txt sort >&-`) reads as a placeholder and is
-  refused, like `./🚀` (0 of 3,367 real commands).
+  refused, like `./🚀` (0 of 3,367 real commands); and the refusal answers before the task's own gate, so a gated task (a
+  bugfix's fix task before bug.md's Root Cause, a task the +port fence holds) is still offered its
+  `done <feature> <n> --run` line — run as printed, that gate refuses it and names what to do first, and nothing is
+  recorded either way.
 - **+port: a held anchor whose number another task shares looped.** next_action, `spec_next_task`, the default task brief
   and the tick's note told you to run `done <feature> <n> --run` (1.43's stated limit): that line reaches the other open
   copy, which the fence holds, and the refusal named the same line. All four now name the renumbering (renumber the tasks
@@ -124,6 +129,16 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
   `CLAUDE_CONFIG_DIR` is about 102 characters long. It fits 16 KiB (half of Codex's 32 KiB AGENTS.md default: the rest is
   your own instructions) up to a 110-character clone path, 16,346 bytes there: AGENTS.md's Close bullet no longer cites
   `code-reuse-and-quality.md` — `subagent-execution.md`, which it cites, links it.
+- **finish's hint for a blocking secret named only the accept route** — an entry in `.gitleaksignore` (the git-crypt
+  case) — and no rotation. It now says first that a secret a commit holds is fixed by rotating it (dev-guardian's finding
+  says so): deleting it from the file leaves it in the history. `.gitleaksignore` stays the route for a plain-text secret
+  the repository keeps on purpose, such as a file git-crypt decrypts in the working tree; a key dev-guardian 3.20 reads in
+  a file git stores re-encoded is no such file, since its history decodes back to the key. `verification.md` says the
+  same. EN / PT / ES.
+- **An incomplete scan read as a scanner that did not run.** The exit-2 line now reads "dev-guardian could not run every
+  scanner or read every change (incomplete scan: …)": dev-guardian's test-integrity gaps (a file it could not read, a
+  failed flags listing) are a step that ran with a gap, and dev-guardian 3.20 adds two of them. `verification.md`'s exit-2
+  gloss says so too. EN / PT / ES.
 
 ### Tests
 - `mcp/tests/06-gates.js`: spec_clarify on the shapes where the TBD scan was quieter than the gate (asked at their line),
@@ -136,11 +151,14 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
   `mcp/tests/17-docs-shipped-texts.js`: every shipped block of naming advice names the code's language in the same block,
   never only to negate it, over an exact set of blocks; and the 1.43 "never an exclusion" guard, moved and widened — every
   shipped text (the READMEs and the maintainer notes included), every built-in template the engine writes (the steering
-  stubs among them) and every rendered message in the four languages, each message function called with the probe
-  arguments as they are and padded to the longest arity, through a grammar that takes the near forms; its coverage is a
-  count (more than 1,000 function leaves per language, at most 4 unrendered, named). `17-docs.js` pins the new SKILL.md,
-  tour, rule-file and Precedence sentences; `cli/tests/02-surfaces-parity.js` computes `rules agents` at a 110-character
-  clone path.
+  stubs among them) and every rendered message in the four languages, each message function called with 03-languages'
+  four probe arguments, through a grammar that takes the near forms; its coverage is a count (more than 1,000 function
+  leaves per language, at most 4 unrendered, named). A stated limit: text behind a message's 5th or later argument is not
+  rendered. 46 functions per language take such an argument; 21 in EN and 19 in PT / ES / pt-BR hold text there, 20 / 18
+  of them already in 1.43. The one new 1.44 text among them, the +port held anchor's renumbering note, has a row of its
+  own in every language. `17-docs.js` pins the new SKILL.md, tour, rule-file and Precedence sentences, and
+  `verification.md`'s secret routes and exit-2 gloss; `cli/tests/02-surfaces-parity.js` computes `rules agents` at a
+  110-character clone path.
 - `mcp/tests/12-lifecycle-garden.js`: the by-hand command and `runnable: false` (unique numbers only; over every garden of
   the file, as a property), the held-shared anchors in the command differential, the prune label's count in every
   language. `06-gates-port-order.js`: a held anchor whose number is shared (three copies too) on all four surfaces and at
@@ -148,6 +166,8 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
   namesakes in other scripts (`测试`, `./١٢٣`, `./Ⅻ`) and `done --run`'s exemption. `08-tasks.js`: the active-first
   resolver, with a 36-variant differential and a +sec fixture for each caller. CLI rows for the refusal and the
   active-first `done --run`.
+- `mcp/tests/09-evidence-guardian.js`: the fix hint's two secret routes and the incomplete scan's line, in EN / PT / ES /
+  pt-BR; the CLI rows follow.
 - `15-quality-design-system-read-ahead.js`: the read-ahead stall row pins the pool's wait on `AHEAD_STALL_MS` in the
   source, anchored, not only the constant (on Windows a 1,790 ms wait survived the 0.9 floor on 12 of 24 takes).
   `cli/tests/09-evidence-run-friction.js`: the `--timeout 1` row asserts that the refused check, whichever it is, is never
@@ -159,7 +179,7 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
   that is the OS temp folder, so a real status line's stale entry goes too (an entry is dead 10 s after its render; the
   next render rebuilds it); 7,454 of the 7,471 such files on the round's machine were the suites' own. The CLI itself
   still never prunes them: one file per key, about 600 bytes.
-- `node mcp/test.js` 3406 assertions (was 3396), `node cli/test-cli.js` 746 (was 742).
+- `node mcp/test.js` 3407 assertions (was 3396), `node cli/test-cli.js` 746 (was 742).
 
 ## [1.43.0] — 2026-11-29
 
