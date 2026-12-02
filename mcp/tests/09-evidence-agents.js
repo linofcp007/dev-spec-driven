@@ -81,6 +81,40 @@ exports.run = async ({ all, eq, rpc, payload, skip, S, tmp, root, __dirname }) =
     });
   }
 
+  { // (1.45 RO, RS8) the read-only roles are a PROPERTY of the files the hooks already run on, never a list: the agents/*.md stems whose
+    // `tools:` hold a tool of the edit guard's matcher (hooks.json PreToolUse, guard-hook.js's entry — the tools that write the
+    // project's files) minus the evidence gate's roles (SubagentStop, stop-hook.js's entry — the writers) equal the read-only
+    // review's matcher (SubagentStart and SubagentStop, readonly-hook.js's entries, each found by its hook file) and the hook's own
+    // RO_ROLES. No description is read (a reword would drop an agent); an agent with no file tool (the critic, the ui-reviewer) is
+    // out by the same property; a new agent with a shell is in — the pin fails until the matcher names it.
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, "hooks", "hooks.json"), "utf8")).hooks;
+    const entry = (ev, file) => (cfg[ev] || []).find((e) => (e.hooks || []).some((h) => (h.args || []).some((a) => String(a).endsWith("/hooks/" + file)))) || {};
+    const altOf = (m) => (/^\^\(dev-spec-driven:\)\?spec-\(([\w|-]+)\)\$$/.exec(String(m || "")) || [])[1] || "";
+    const stemsOf = (m) => altOf(m).split("|").filter(Boolean).map((x) => "spec-" + x).sort();
+    const guardTools = String(entry("PreToolUse", "guard-hook.js").matcher || "").split("|").filter(Boolean);
+    const writers = stemsOf(entry("SubagentStop", "stop-hook.js").matcher);
+    const agents = Object.fromEntries(fs.readdirSync(path.join(root, "agents")).filter((n) => n.endsWith(".md")).map((n) => {
+      const front = (/^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(path.join(root, "agents", n), "utf8")) || ["", ""])[1];
+      const field = (k) => ((new RegExp("^" + k + ":[ \\t]*(.*)$", "m")).exec(front) || ["", ""])[1];
+      return [n.slice(0, -3), { tools: field("tools").split(",").map((t) => t.trim()).filter(Boolean), description: field("description") }];
+    }));
+    const roSet = (as) => Object.entries(as).filter(([stem, a]) => a.tools.some((t) => guardTools.includes(t)) && !writers.includes(stem)).map(([s]) => s).sort();
+    const RO = require(path.join(root, "hooks", "readonly-hook.js"));
+    const withMonitor = roSet({ ...agents, "spec-ui-reviewer": { ...agents["spec-ui-reviewer"], tools: [...((agents["spec-ui-reviewer"] || {}).tools || []), "Monitor"] } });
+    const reworded = roSet({ ...agents, "spec-reviewer": { ...agents["spec-reviewer"], description: "Reads the diff and reports what it finds." } });
+    const set = roSet(agents);
+    all("1.45 RO (RS8): the read-only roles — the agents whose tools hold one of the edit guard's (its hooks.json matcher) minus the evidence gate's roles — are exactly the read-only review's SubagentStart and SubagentStop matcher and the hook's RO_ROLES; Monitor given to the ui-reviewer grows the set, a reworded description leaves it (got " +
+      js({ guardTools, writers, set, start: entry("SubagentStart", "readonly-hook.js").matcher, stop: entry("SubagentStop", "readonly-hook.js").matcher, hook: RO.RO_ROLES.source, withMonitor, reworded }) + ")", {
+      "the inputs read": () => guardTools.includes("Bash") && guardTools.includes("Monitor") && js(writers) === js(["spec-implementer", "spec-simplifier"]) && Object.keys(agents).length >= 6,
+      "the set: the reviewer and the verifier": () => js(set) === js(["spec-reviewer", "spec-verifier"]),
+      "== SubagentStart's matcher": () => js(stemsOf(entry("SubagentStart", "readonly-hook.js").matcher)) === js(set),
+      "== SubagentStop's matcher": () => js(stemsOf(entry("SubagentStop", "readonly-hook.js").matcher)) === js(set),
+      "== the hook's RO_ROLES, the same text": () => RO.RO_ROLES.source === entry("SubagentStop", "readonly-hook.js").matcher && RO.RO_ROLES.source === entry("SubagentStart", "readonly-hook.js").matcher,
+      "Monitor on the ui-reviewer: in": () => withMonitor.includes("spec-ui-reviewer") && withMonitor.length === set.length + 1,
+      "a reworded description: unchanged": () => js(reworded) === js(set),
+    });
+  }
+
   { // agentCosts: one record per id — the LATER one in the log wins (a dispatch the stop gate sent back finishes again, its transcript a
     // superset) —, rolled up per role in AGENT_ROLES' order (a prefixed and a copied unprefixed agent are one role); a hand-made line of
     // another shape, another agent or garbage is skipped; a dispatch read only in part is counted in `truncated` and said by its line

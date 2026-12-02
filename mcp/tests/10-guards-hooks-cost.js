@@ -1175,4 +1175,77 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "past 4 MB: no note": () => big.status === 0 && big.stdout === "" && !!big.seen,
     });
   }
+
+  // 1.45 RO — the read-only review's costs, as COUNTS (lesson 6: never a time). A real process with a preload that logs every
+  // spawnSync("git") argv and counts require.cache's mcp/lib modules at exit: a reviewer's SubagentStart and SubagentStop spawn
+  // exactly 2 git processes each — `rev-parse` with its four --git-path, `status --porcelain=v2 -z -uall --branch --no-ahead-behind`
+  // (the argv pinned: --no-ahead-behind is a cost no fixture times) —; another agent, or a reviewer outside a dev-spec project,
+  // spawns none; PostToolUse(Agent) of any subagent with no record spawns none and loads no mcp/lib module (every Agent call of every
+  // project pays it). In-process (fsCalls under the record folder): the prompt's read-only branch and PostToolUse's pre-filter
+  // each make ONE stat there, nothing else.
+  {
+    const RO = require(path.join(HOOKS, "readonly-hook.js"));
+    const ostmp = path.join(tmp, "ro-cost-ostmp"), home = path.join(tmp, "ro-cost-home");
+    fs.mkdirSync(ostmp, { recursive: true }); fs.mkdirSync(home, { recursive: true });
+    const cfg = path.join(home, "none.gitconfig"); fs.writeFileSync(cfg, "");
+    const env = (() => {
+      const e = {};
+      for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) e[k] = v;
+      return { ...e, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "", GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1", HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home,
+        TEMP: ostmp, TMP: ostmp, TMPDIR: ostmp, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "dev@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "dev@example.com" };
+    })();
+    const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8", env });
+    if (git(tmp, "--version").status !== 0) skip("1.45 RO: the read-only review's counts", "git can't run here");
+    else {
+      const repo = path.join(tmp, "ro-cost-repo"), plain = path.join(tmp, "ro-cost-plain");
+      fs.mkdirSync(repo, { recursive: true }); fs.mkdirSync(plain, { recursive: true });
+      git(repo, "init", "-q"); S.initProject(repo, ["core"], "en"); fs.writeFileSync(path.join(repo, "a.js"), "a\n"); git(repo, "add", "-A"); git(repo, "commit", "-qm", "i");
+      git(plain, "init", "-q");
+      const pre = path.join(tmp, "ro-cost-pre.js"), out = path.join(tmp, "ro-cost-pre.out");
+      fs.writeFileSync(pre, [
+        "const cp = require('child_process'), fs = require('fs'), path = require('path'); const real = cp.spawnSync, gits = [];",
+        "cp.spawnSync = function (cmd, args, o) { if (cmd === 'git') gits.push(args); return real.apply(this, arguments); };",
+        "process.on('exit', () => { const ks = Object.keys(require.cache).map((k) => k.split(path.sep).join('/'));",
+        "  fs.writeFileSync(" + js(out) + ", JSON.stringify({ gits, lib: ks.filter((k) => k.includes('/mcp/lib/')).length })); });",
+        "",
+      ].join("\n"));
+      const run = (pl, cwd) => {
+        try { fs.unlinkSync(out); } catch { /* none */ }
+        const r = spawnSync(process.execPath, ["-r", pre, path.join(HOOKS, "readonly-hook.js")], { input: js(pl), encoding: "utf8", env, cwd: cwd || tmp, timeout: 20000 });
+        let seen = null;
+        try { seen = JSON.parse(fs.readFileSync(out, "utf8")); } catch { /* never reached its exit */ }
+        return { status: r.status, stdout: String(r.stdout || ""), seen, failure: r.error ? String(r.error.code || r.error.message) : null };
+      };
+      const ev = (e, id, type, cwd, extra) => ({ session_id: "ro-cost", hook_event_name: e, cwd, agent_id: id, agent_type: type, ...(extra || {}) });
+      const st = run(ev("SubagentStart", "c1", "spec-verifier", repo), repo);
+      const sp = run(ev("SubagentStop", "c1", "spec-verifier", repo, { stop_hook_active: false }), repo);
+      const other = run(ev("SubagentStart", "c2", "general-purpose", repo), repo);
+      const outside = run(ev("SubagentStart", "c3", "dev-spec-driven:spec-reviewer", plain), plain);
+      const post = run({ session_id: "ro-cost", hook_event_name: "PostToolUse", cwd: repo, tool_name: "Agent", tool_input: { subagent_type: "general-purpose" },
+        tool_response: { status: "completed", agentId: "c9", agentType: "general-purpose" } }, repo);
+      const argv = (r) => (r.seen ? r.seen.gits.map((a) => a.join(" ")) : null);
+      // (written out, never read from the hook: a mutated constant must fail here)
+      const WANT = ["rev-parse --show-toplevel --git-path config --git-path config.worktree --git-path info --git-path hooks", "status --porcelain=v2 -z -uall --branch --no-ahead-behind"];
+      // in-process: the record folder's fs calls of the two fast paths (a session with no folder, an agent with no record)
+      const base = path.join(ostmp, "dev-spec-readonly");
+      const restore = { ...process.env };
+      let upsCalls, postCalls, upsOut, postOut;
+      try {
+        Object.assign(process.env, { TEMP: ostmp, TMP: ostmp, TMPDIR: ostmp });
+        upsCalls = fsCalls(base, () => { upsOut = RO.onPrompt({ session_id: "ro-cost-none", hook_event_name: "UserPromptSubmit", prompt: "go on" }); });
+        postCalls = fsCalls(base, () => { postOut = RO.decide(js({ session_id: "ro-cost", hook_event_name: "PostToolUse", tool_name: "Agent", tool_response: { status: "completed", agentId: "nobody" } })); });
+      } finally { for (const k of ["TEMP", "TMP", "TMPDIR"]) { if (restore[k] === undefined) delete process.env[k]; else process.env[k] = restore[k]; } }
+      all("1.45 RO (R19 / RS12): the read-only review's counts — a reviewer's start and stop spawn exactly 2 git processes each, with the pinned argv (rev-parse + its four --git-path; status --porcelain=v2 -z -uall --branch --no-ahead-behind); another agent or outside a dev-spec project: 0; PostToolUse(Agent) of any subagent with no record: 0 git, 0 mcp/lib modules; the prompt's branch and PostToolUse's pre-filter: one stat in the record folder each, nothing else (got " +
+        js({ start: argv(st), stop: argv(sp), stopOut: sp.stdout.slice(0, 40), other: argv(other), outside: argv(outside), post: post.seen, upsCalls, postCalls, upsOut, postOut, fail: [st, sp, other, outside, post].map((r) => r.failure) }) + ")", {
+        "start: 2 git, the argv": () => js(argv(st)) === js(WANT) && st.status === 0 && st.stdout === "",
+        "stop: 2 git, the argv, clean": () => js(argv(sp)) === js(WANT) && sp.status === 0 && sp.stdout === "",
+        "another agent: 0": () => js(argv(other)) === "[]",
+        "outside a dev-spec project: 0": () => js(argv(outside)) === "[]",
+        "PostToolUse: 0 git, 0 mcp/lib modules": () => !!post.seen && post.seen.gits.length === 0 && post.seen.lib === 0 && post.stdout === "",
+        "the hook's own constants are the argv": () => js([RO.REVPARSE.join(" "), RO.STATUS.join(" ")]) === js(WANT),
+        "the prompt's branch: one stat": () => upsOut === null && js(upsCalls) === js({ statSync: 1 }),
+        "PostToolUse's pre-filter: one stat": () => postOut === null && js(postCalls) === js({ statSync: 1 }),
+      });
+    }
+  }
 };
