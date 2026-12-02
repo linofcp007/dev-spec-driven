@@ -104,7 +104,7 @@ exports.run = async ({ all, eq, rpc, payload, skip, S, tmp, root, __dirname }) =
     const reworded = roSet({ ...agents, "spec-reviewer": { ...agents["spec-reviewer"], description: "Reads the diff and reports what it finds." } });
     const set = roSet(agents);
     all("1.45 RO (RS8): the read-only roles — the agents whose tools hold one of the edit guard's (its hooks.json matcher) minus the evidence gate's roles — are exactly the read-only review's SubagentStart and SubagentStop matcher and the hook's RO_ROLES; Monitor given to the ui-reviewer grows the set, a reworded description leaves it (got " +
-      js({ guardTools, writers, set, start: entry("SubagentStart", "readonly-hook.js").matcher, stop: entry("SubagentStop", "readonly-hook.js").matcher, hook: RO.RO_ROLES.source, withMonitor, reworded }) + ")", {
+      js({ guardTools, writers, set, start: entry("SubagentStart", "readonly-hook.js").matcher, stop: entry("SubagentStop", "readonly-hook.js").matcher, hook: RO.RO_ROLES && RO.RO_ROLES.source, withMonitor, reworded }) + ")", {
       "the inputs read": () => guardTools.includes("Bash") && guardTools.includes("Monitor") && js(writers) === js(["spec-implementer", "spec-simplifier"]) && Object.keys(agents).length >= 6,
       "the set: the reviewer and the verifier": () => js(set) === js(["spec-reviewer", "spec-verifier"]),
       "== SubagentStart's matcher": () => js(stemsOf(entry("SubagentStart", "readonly-hook.js").matcher)) === js(set),

@@ -72,10 +72,11 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     if (o.setup) o.setup(r);
     const sid = "ro-" + name, id = "ag-" + name;
     const s = start(sid, id, o.cwd || r);
+    const taken = recordOf(sid, id); // the record its start wrote (non-vacuity: a silent hook writes none)
     if (change) change(r);
     const t = stop(sid, id, o.stopCwd || o.cwd || r);
     const note = noteOf(post(sid, id));
-    return { repo: r, start: s, stop: t, block: !!t && t.decision === "block", reason: (t && t.reason) || "", user: (t && t.systemMessage) || "", note };
+    return { repo: r, start: s, taken, stop: t, block: !!t && t.decision === "block", reason: (t && t.reason) || "", user: (t && t.systemMessage) || "", note };
   };
 
   // R4 — every shape git sees voids the review, naming what changed (the change kind of each in its words)
@@ -148,6 +149,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     "p. the scratch folder": () => clean.p.stop === null && clean.p.note === "",
     "q. git status": () => clean.q.stop === null && clean.q.note === "",
     "r. a fetch (its branch.ab line does move)": () => fetchSeen && clean.r.stop === null && clean.r.note === "",
+    "each start took its fingerprint (the control)": () => Object.values(clean).every((x) => !!x.taken && x.taken.state === "fp" && typeof x.taken.root === "string"),
     "the clean records are gone": () => Object.keys(clean).every((k) => recordOf("ro-" + k, "ag-" + k) === null),
   });
 
@@ -224,7 +226,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     };
     const r2 = fresh("rs2"), c3 = counting();
     start("ro-rs2", "s2", r2);
-    fs.unlinkSync(path.join(sessionDir("ro-rs2"), "s2.json"));
+    try { fs.unlinkSync(path.join(sessionDir("ro-rs2"), "s2.json")); } catch { /* no record to delete: the row fails by its label */ }
     const rs2 = stop("ro-rs2", "s2", r2);
     const r3 = fresh("rs3");
     fs.mkdirSync(sessionDir("ro-rs3"), { recursive: true });
@@ -285,7 +287,8 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     const other = prompt("ro-rs5-none", "<task-notification>\n<task-id>bv</task-id>");
     const notified = prompt(sid, "<task-notification>\n<task-id>bk</task-id>\n<status>completed</status>");
     const ctx = noteOf(notified);
-    const left = fs.readdirSync(sessionDir(sid)).filter((x) => !x.endsWith(".tmp")).sort();
+    let left = [];
+    try { left = fs.readdirSync(sessionDir(sid)).filter((x) => !x.endsWith(".tmp")).sort(); } catch { /* no folder: the row fails by its label */ }
     const runStop = stop(sid, "run", r);
     const after = prompt(sid, "go on");
     // RS6 — an unread void and a plain prompt (a report delivered mid-turn): said at the next prompt
@@ -361,12 +364,14 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     const roles = ["xspec-reviewer", "spec-reviewer-x", "dev-spec-driven:spec-implementer", "spec-critic", "general-purpose", "other:spec-reviewer"].map((t) =>
       [start("ro-roles", "r-" + t.replace(/[^\w-]/g, "_"), r, undefined, undefined, { agent_type: t }), stop("ro-roles", "r-" + t.replace(/[^\w-]/g, "_"), r, false, undefined, undefined, { agent_type: t })]);
     const malformed = ["{not json", "[]", "\"x\"", "null", ""].map((raw) => decideIn(raw));
+    const control = start("ro-r11-good", "good-id_1", r), controlRec = recordOf("ro-r11-good", "good-id_1"); // a good id: its record
     const boom = start("ro-r13", "t1", r, { clock: () => { throw new Error("boom"); } });
     const outsideOk = decideIn(js({ session_id: "ro-r13", hook_event_name: "Stop", agent_id: "t1", agent_type: AGENT }));
     all("1.45 RO (R11 / R13): an agent id that can't name a file (../x, 65 characters, not a string), a blank or missing session, another agent type → null and no record written; a malformed payload, another event or an internal throw at the start → null, never a throw (got " +
       js({ bad, roles, malformed, boom, outsideOk, written: [n0, before()] }) + ")", {
+      "the control: a good id and session write a record": () => control === null && !!controlRec && controlRec.state === "fp",
       "bad ids and sessions → null": () => bad.every((x) => x === null),
-      "nothing written for them": () => before() === n0 + (fs.existsSync(sessionDir("ro-r13")) ? 1 : 0),
+      "nothing written for them": () => before() === n0 + 1 + (fs.existsSync(sessionDir("ro-r13")) ? 1 : 0),
       "other agent types → no record": () => roles.every(([a, b]) => a === null && b === null) && !fs.existsSync(sessionDir("ro-roles")),
       "malformed → null": () => malformed.every((x) => x === null),
       "a throw at the start → null": () => boom === null && outsideOk === null,
@@ -490,7 +495,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     let refused, mode;
     try {
       start("ro-rs13-own", "p0", r);
-      mode = fs.statSync(sessionDir("ro-rs13-own")).mode & 0o777;
+      try { mode = fs.statSync(sessionDir("ro-rs13-own")).mode & 0o777; } catch { mode = null; }
       process.getuid = () => real.call(process) + 1; // every folder is now "someone else's"
       const s = start("ro-rs13", "p1", r);
       const written = fs.existsSync(path.join(sessionDir("ro-rs13"), "p1.json"));
@@ -509,7 +514,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     const pt = fresh("r15"); S.initProject(pt, ["core"], "pt"); git(pt, "add", "-A"); git(pt, "commit", "-qm", "pt");
     const x = review("r15pt", (r) => put(path.join(r, "a.js"), "x\n"), { repo: pt });
     const M = (l) => require("./lib/i18n.js").msg(l).readOnly;
-    const langs = ["en", "pt", "pt-BR", "es"].map((l) => [l, M(l).blockReason("spec-reviewer", "a.js")]);
+    const langs = ["en", "pt", "pt-BR", "es"].map((l) => { try { return [l, M(l).blockReason("spec-reviewer", "a.js")]; } catch { return [l, ""]; } });
     all("1.45 RO (R15): the reason, the user's line and the note are in the project's language (PT here); the markers VOID —, UNCHECKED and Cause: are English in every language; EN asks to run nothing (got " +
       js({ reason: x.reason.slice(0, 160), user: x.user.slice(0, 100), note: x.note.slice(0, 120) }) + ")", {
       "PT": () => x.block && x.reason.startsWith("Verificação só de leitura do dev-spec: esta revisão é NULA (VOID)") && x.reason.includes("a.js (alterado)") && x.user.includes("essa revisão é nula") && x.note.includes("NULA (VOID)"),
