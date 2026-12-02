@@ -59,7 +59,8 @@ function autopilotGrant(projectDir, opts = {}) {
   if (opts.away === true && approvalGuardLevel(pdir) !== "deny") return refusal(A, "away-guard", A.awayGuard());
   const covered = blocks.filter((b) => b.section === at.section);
   const tasks = [...new Set(covered.map((b) => b.number))];
-  const open = taskList(lng, [...new Set(covered.filter((b) => !b.done).map((b) => b.number))]);
+  const openNumbers = [...new Set(covered.filter((b) => !b.done).map((b) => b.number))];
+  const open = taskList(lng, openNumbers.length ? openNumbers : [next.task]); // every one ticked: the task to verify
   const away = opts.away === true;
   return { ok: true, feature: f.slug, tasks, best: covered.filter((b) => b.done).length, lang: lng, message: A.on(f.slug, open, away), context: A.onContext(f.slug, open, away) };
 }

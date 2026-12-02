@@ -13,7 +13,10 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
   const AP = require(AP_FILE), HU = require(path.join(HOOKS, "hook-utils.js"));
   // the runner may itself run inside Claude Code: its project folders never reach the hooks
   const env = { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" };
-  const A = (lang) => S.msg(lang || "en").autopilot;
+  // a tree without the autopilot (the parent) fails these rows by LABEL, never by a throw: its texts read as one sentinel string
+  const MISSING = new Proxy({}, { get: () => () => "(no autopilot texts on this tree)" });
+  const A = (lang) => S.msg(lang || "en").autopilot || MISSING;
+  const tmpOf = (file) => (typeof AP.grantTmpFile === "function" ? AP.grantTmpFile(file) : file + "." + process.pid + ".tmp");
 
   // ---- fixtures --------------------------------------------------------------------------------------------------------------
   // A core feature whose planning chain is filled (every gate through tasks passes without force) and whose tasks hold two sections
@@ -78,7 +81,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
   // a granted session on x: → { sid, pid, out }
   const granted = (x, line, pid) => { const sid = session(); const id = pid || "p-" + sid; return { sid, pid: id, out: onPrompt(ups(x, sid, id, line || "/executeTask billing --autopilot")) }; };
   // a folder planted where the grant's temp twin goes (this process's pid: hookIn runs the hook here) — every grant write then fails
-  const blockWrites = (sid) => { const t = AP.grantTmpFile(fileOf(sid)); fs.mkdirSync(t, { recursive: true }); return () => fs.rmSync(t, { recursive: true, force: true }); };
+  const blockWrites = (sid) => { const t = tmpOf(fileOf(sid)); fs.mkdirSync(t, { recursive: true }); return () => fs.rmSync(t, { recursive: true, force: true }); };
   const STAMP = (x) => path.join(x.p, ".specs", ".execution", "roadmap-stale");
 
   try {
@@ -107,6 +110,18 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       ok(pick === "orders" && !!grantIn(g4.sid) && grantIn(g4.sid).feature === "billing" && js(grantIn(g4.sid).tasks) === "[1,2]",
         "1.45 autopilot: the grant on the 2nd of two executing features names it — statusLine {feature}: that feature's row, never the line's pick (got " +
         js({ pick, g4: g4.out && g4.out.systemMessage, f: grantIn(g4.sid) }) + ")");
+
+      // a verify step: every task ticked, task 2 without its run → the grant names the task to verify; its Stop pushes "verify task 2"
+      const xv = project();
+      tick(xv, 1); tick(xv, 2, false); tick(xv, 3);
+      const gv = granted(xv);
+      const fv = grantIn(gv.sid);
+      const pv = stop(xv, stopPl(xv, gv.sid, gv.pid, "Shall I verify it?"));
+      const verifyLabel = S.msg("en").claudeCode.statusLine.steps.verify({ task: 2 });
+      all("1.45 autopilot: a grant on a verify step (every covered task ticked, one without its run) names the task to verify, and its Stop pushes that step (got " + js({ out: gv.out && gv.out.systemMessage, fv, pv }).slice(0, 900) + ")", {
+        "the grant": () => !!gv.out && gv.out.systemMessage === A("en").on("billing", "#2", false) && !!fv && js(fv.tasks) === "[1,2]" && fv.best === 2,
+        "the push": () => js(pv) === js({ hookSpecificOutput: { hookEventName: "Stop", additionalContext: A("en").push("billing", verifyLabel, "", A("en").stallNote(1, 3)) } }),
+      });
 
       // PT: the project's language, the same keys
       const xp = project({ lang: "pt" });
@@ -254,7 +269,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       const g5 = granted(x);
       R.f5 = { out: stop(x, stopPl(x, g5.sid, g5.pid, "Status: NEEDS_CONTEXT — AC-3 must change", { background_tasks: [{ id: "agent-f5", type: "subagent" }] })), file: fs.existsSync(fileOf(g5.sid)) };
       R.f5note = onPrompt(ups(x, g5.sid, "p2-" + g5.sid, "<task-notification>\n<task-id>agent-f5</task-id>\n</task-notification>"));
-      const line = (m) => S.autopilotPause(m);
+      const line = (m) => (typeof S.autopilotPause === "function" ? S.autopilotPause(m) : null);
       all("1.45 autopilot: the agent's Status: BLOCKED / NEEDS_CONTEXT line pauses the autopilot (the grant removed, the line shown) — plain, in a code span, in a > quote, as a backticked token, split by a comment — and comes before the background hold: a question with an agent running is never pushed over (got " +
         js(R).slice(0, 1500) + ")", {
         "every shape pauses": () => Object.keys(msgs).every((k) => js(R[k].out) === js({ systemMessage: en.paused("billing", line(msgs[k])) }) && R[k].file === false && !!line(msgs[k])),
@@ -420,6 +435,6 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       });
     }
   } finally {
-    for (const sid of sids) { const f = fileOf(sid); try { fs.rmSync(f, { recursive: true, force: true }); } catch { /* gone */ } try { fs.rmSync(AP.grantTmpFile(f), { recursive: true, force: true }); } catch { /* gone */ } }
+    for (const sid of sids) { const f = fileOf(sid); try { fs.rmSync(f, { recursive: true, force: true }); } catch { /* gone */ } try { fs.rmSync(tmpOf(f), { recursive: true, force: true }); } catch { /* gone */ } }
   }
 };
