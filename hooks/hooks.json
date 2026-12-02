@@ -158,7 +158,7 @@
         ]
       },
       {
-        "matcher": "^(dev-spec-driven:)?spec-(critic|implementer|reviewer|simplifier|ui-reviewer|verifier)$",
+        "matcher": "^(dev-spec-driven:)?spec-(critic|e2e-tester|implementer|reviewer|simplifier|ui-reviewer|verifier)$",
         "hooks": [
           {
             "type": "command",

@@ -20,8 +20,8 @@ sencilla — en inglés, portugués (PT-PT y PT-BR) y español.
 
 - **Claude Code 2.1.139 o posterior** (`claude --version`) — los hooks se ejecutan en exec form (`node` arranca
   directamente, sin shell en cada llamada), que las versiones anteriores no ejecutan; la 2.1.271 o posterior además
-  arranca el crítico de la spec, el verificador y el revisor de interfaz sin tu CLAUDE.md. O cualquier cliente MCP: Claude
-  Desktop, Cursor, Windsurf, VS Code / Copilot, Gemini CLI, Codex CLI… ([INTEGRATIONS.md](./INTEGRATIONS.md)).
+  arranca el crítico de la spec, el verificador, el revisor de interfaz y el probador e2e sin tu CLAUDE.md. O cualquier
+  cliente MCP: Claude Desktop, Cursor, Windsurf, VS Code / Copilot, Gemini CLI, Codex CLI… ([INTEGRATIONS.md](./INTEGRATIONS.md)).
 - **Node.js ≥ 18** en el PATH (`node --version`). Node 18 y 20 ya llegaron al final de su vida útil: se recomienda la 22
   o posterior (las suites pasan en la 18, la 22, la 24 y la 26).
 - git — opcional: una rama por función, el commit sobre el que se hizo una ejecución, el merge driver del estado de las
@@ -178,7 +178,7 @@ en otros clientes MCP son los prompts del servidor.
 | | `/spec-change [impact \| decide \| track ±x]` | Después de una aprobación: lo que toca una edición, una entrada en el registro de decisiones, un track activado o desactivado |
 | ejecutar | `/executeTask [--subagents] \| commit` | La tarea siguiente (o la tarea N) con evidencia; `commit` redacta un commit que cita la spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) El harness de evals local con tu propia clave de API; una migración de modelo condicionada a él |
-| revisar | `/spec-review [branch \| converge \| simplify \| prune \| feedback \| prompt]` | Revisión frente a la spec — la rama, una pasada de convergencia, de simplificación o de poda, comentarios de revisión, un cambio de prompt |
+| revisar | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Revisión frente a la spec — la rama, una pasada de convergencia, de simplificación, de poda o e2e, comentarios de revisión, un cambio de prompt |
 | cerrar | `/spec-finish` | Comprueba que está realmente terminada, redacta el resumen del merge y después hace el merge en local o mantiene la rama |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | El ciclo de vida de una función; `flow design-first` para el trabajo que parte de una arquitectura |
 | adoptar | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | Código existente: inventariarlo, generar specs a partir de él, medir la cobertura, importar Kiro / spec-kit / OpenSpec / planes / BMAD, revisar sus comentarios y nombres frente al idioma del código registrado |
@@ -334,7 +334,7 @@ dev-spec-driven/                      ← raíz del plugin
 │   ├── SKILL.md                      ← el flujo por tracks (escrito en inglés; funciona en EN / PT / ES)
 │   └── references/                   ← la biblioteca en profundidad, leída cuando hace falta (EARS, fases, tracks, evals, seguridad, …)
 ├── commands/                         ← 23 comandos de barra (también los prompts MCP)
-├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer
+├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer + spec-e2e-tester
 ├── evals/                            ← evals del plugin para `claude plugin eval` (activación EN/PT/ES + comportamiento, con fixtures)
 ├── cli/dev-spec.js                   ← CLI universal (funciona en cualquier herramienta / shell)
 ├── mcp/

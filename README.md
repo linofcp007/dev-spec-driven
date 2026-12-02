@@ -19,9 +19,9 @@ Spanish.
 ## Requirements
 
 - **Claude Code 2.1.139 or later** (`claude --version`) — the hooks run in exec form (`node` started directly, no shell
-  per call), which older versions don't run; 2.1.271 or later also starts the spec critic, the verifier and the UI
-  reviewer without your CLAUDE.md. Or any MCP client: Claude Desktop, Cursor, Windsurf, VS Code / Copilot, Gemini CLI,
-  Codex CLI… ([INTEGRATIONS.md](./INTEGRATIONS.md)).
+  per call), which older versions don't run; 2.1.271 or later also starts the spec critic, the verifier, the UI
+  reviewer and the e2e tester without your CLAUDE.md. Or any MCP client: Claude Desktop, Cursor, Windsurf, VS Code /
+  Copilot, Gemini CLI, Codex CLI… ([INTEGRATIONS.md](./INTEGRATIONS.md)).
 - **Node.js ≥ 18** on PATH (`node --version`). Node 18 and 20 are end-of-life: 22 or later is recommended (the suites pass
   on 18, 22, 24 and 26).
 - git — optional: a branch per feature, the commit a run was made on, the merge driver for the spec state.
@@ -169,7 +169,7 @@ are yours to type, so their descriptions stay out of its context. As a plugin th
 | | `/spec-change [impact \| decide \| track ±x]` | After an approval: what an edit touches, a decision-log entry, a track on or off |
 | execute | `/executeTask [--subagents] \| commit` | The next task (or task N) with evidence; `commit` drafts a commit citing the spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) The local eval harness with your own API key; a model migration gated on it |
-| review | `/spec-review [branch \| converge \| simplify \| prune \| feedback \| prompt]` | Review against the spec — the branch, a converge, simplification or pruning pass, review comments, a prompt change |
+| review | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Review against the spec — the branch, a converge, simplification, pruning or e2e pass, review comments, a prompt change |
 | close | `/spec-finish` | Verify it is really done, draft the merge summary, then merge locally or keep the branch |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | A feature's lifecycle; `flow design-first` for work that starts from an architecture |
 | adopt | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | An existing codebase: inventory it, reverse-engineer specs, measure coverage, import Kiro / spec-kit / OpenSpec / plans / BMAD, check its comments and names against the recorded code language |
@@ -321,7 +321,7 @@ dev-spec-driven/                      ← plugin root
 │   ├── SKILL.md                      ← the track-based workflow (written in English; works in EN / PT / ES)
 │   └── references/                   ← the deep library, read on demand (EARS, phases, tracks, evals, safety, …)
 ├── commands/                         ← 23 slash commands (also the MCP prompts)
-├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer
+├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer + spec-e2e-tester
 ├── evals/                            ← plugin evals for `claude plugin eval` (triggering EN/PT/ES + behavioural, with fixtures)
 ├── cli/dev-spec.js                   ← universal CLI (works in any tool / shell)
 ├── mcp/
