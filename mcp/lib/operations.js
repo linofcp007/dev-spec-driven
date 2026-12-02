@@ -298,7 +298,8 @@ const OPERATIONS = [
   {
     id: "metrics", tool: "spec_metrics", cli: ["metrics"], engine: "metrics",
     args: { name: NAME, write: SWITCH("write", "--write") },
-    call: (S, dir, o) => S.metrics(dir, o.name, { write: o.write }),
+    internal: { cli: ["git"] }, // 1.45: what git says about reverts after a finish (cli/git.js revertFacts) — the engine runs no git; MCP: null + a note
+    call: (S, dir, o) => S.metrics(dir, o.name, { write: o.write, git: o.git }),
   },
   {
     id: "drift", tool: "spec_drift", cli: ["drift"], engine: "drift",

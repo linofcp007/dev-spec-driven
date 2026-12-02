@@ -1431,7 +1431,7 @@ const COMMANDS = [
     run(c) {
       // dev-spec metrics [feature] [--write] — one feature (+ retro.md with --write) or the whole project; = spec_metrics
       const { out, fail, log } = c;
-      const r = c.call("metrics");
+      const r = c.call("metrics", { git: GIT.revertFacts(c.projectDir) }); // 1.45: the reverts after a finish, read from git here (null: no work tree)
       if (!r.ok) return fail(r);
       return out(r, (r) => spec.metricsLines(r).forEach((l) => log(l)));
     },
@@ -1739,8 +1739,7 @@ const COMMANDS = [
         return out(r, (r) => r.lines.forEach((l) => log(l)));
       };
       if (pos[1] === "-") return c.readStdin((text) => report(text, {})); // --max: the window the piped log was read with (= spec_log {max})
-      const logArgs = ["-c", "core.quotePath=false", "-c", "log.showSignature=false", "log", "--no-color", "--no-decorate", "--no-abbrev-commit",
-        "--pretty=medium", "--date=iso-strict", "--name-only", "--relative", "--max-count=" + max];
+      const logArgs = [...GIT.LOG_ARGS, "--max-count=" + max]; // (cli/git.js: what parseGitLog reads)
       // a feature started on its own branch (create --branch) recorded the commit it started from — the log is read from there
       // (`<commit>..HEAD`: older commits are no work of this feature); a commit git no longer knows → the whole log, as before.
       const fb = spec.featureBranch(projectDir, fx.slug);

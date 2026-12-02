@@ -21,8 +21,9 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let featureDirs, stateFromFile, statePath, isObj, timeOf, round1, dayOf, activeDesign, readIfExists, weighSection, SILENT_SYN, stripHtmlComments,
   stripFencedCode;
+let parseGitLog, featureOfStatePath, gitDirsOf, gitRepoFacts, gitShallow, FOLD_CASE; // evidence.js · state.js · files.js — 1.45 the reverts block
 function __link(E) { ({ featureDirs, stateFromFile, statePath, isObj, timeOf, round1, dayOf, activeDesign, readIfExists, weighSection, SILENT_SYN,
-  stripHtmlComments, stripFencedCode } = E); }
+  stripHtmlComments, stripFencedCode, parseGitLog, featureOfStatePath, gitDirsOf, gitRepoFacts, gitShallow, FOLD_CASE } = E); }
 
 // ---------------------------------------------------------------------------
 // The line — metric-lines/1 (CRIT_X D1). The fixture's grammar, once: 17-docs pins references/verification.md's line to it.
@@ -489,5 +490,148 @@ function measuredLines(list, lng) {
     m.changePct == null ? signed(m.change) : signed(m.changePct) + " %"))];
 }
 
+// ---------------------------------------------------------------------------
+// spec_metrics' `reverts` (1.45, TRUST T3): reverts after a finish, read from git — by the CLI only (the engine runs no git: the CLI
+// hands `git`, cli/git.js revertFacts). Keyed on inputs, never a name match: a revert is a commit of HEAD's history whose message holds
+// git's own untranslated line `This reverts commit <7–64 hex>` at a line start (a "Revert …" subject typed by hand is none); its
+// effect is read from the engine's own state files at the revert's parent and at the revert.
+//   α — a finish TAKEN AWAY (the rate): the identities (createdAt, else the slug) whose state holds `finished` at R^1 among the
+//       feature state files R changed, minus those holding it among them at R (a rename or an archive keeps its createdAt: not
+//       taken). Each identity counts once; one finished in the tree now is marked `finishedAgain` (a Reapply, a redo) — never
+//       left out (the reading that hides an event needs the user's choice). Denominator: the finished identities of the ONE walk
+//       whose state file git tracks at HEAD (stateFiles: a state file git ignores can't be taken away) ∪ the taken ones; none →
+//       no data (`reason: "no-state"`), never 0.
+//   β — still finished, but a revert dated after `finished.at` (its author date) changed one of the feature's baseline files: listed
+//       with each revert (a Reapply names itself), never counted — a shared file another feature's revert changed is still a true line.
+// Bounds (a cost bar, not a security read): REVERT_SHOWS `show` calls (two per state file a revert touched) — past it `truncated`
+// and the rate reads "at least"; parseGitLog's 5,000 commits. A shallow clone's older reverts are unread (said). The no-repository
+// answer is the repository's FILES (gitDirsOf) on both surfaces — the same result over MCP and the CLI there.
+// ---------------------------------------------------------------------------
+const RE_REVERT_LINE = /^This reverts commit ([0-9a-f]{7,64})\b/m;
+const REVERT_SHOWS = 100;
+const GITLOG_CAP = 5000; // parseGitLog's own cap (evidence.js GITLOG_MAX_COMMITS)
+const identityOf = (state, slug) => (typeof state.createdAt === "string" && state.createdAt ? "@" + state.createdAt : "/" + slug);
+const revertView = (c) => ({ hash: c.hash, short: c.short, date: c.date, subject: c.subject });
+const foldPath = (p) => (FOLD_CASE ? p.toLowerCase() : p);
+const toRel = (projectDir, p) => path.relative(projectDir, p).split(path.sep).join("/");
+// The reverts of a log text, newest first (parseGitLog's order) — only commits holding git's line
+function revertCommits(text) {
+  const all = parseGitLog(text);
+  return { list: all.filter((c) => RE_REVERT_LINE.test(c.message)), capped: all.length >= GITLOG_CAP };
+}
+// β's ONE predicate: the reverts dated after `at` (finished.at) whose paths meet `files` (project-relative, case-folded where the
+// file system folds) → [{ revert, files: [matched] }]
+function revertsTouching(reverts, at, files) {
+  const t = timeOf(at);
+  if (t == null) return [];
+  const keys = new Set(files.map(foldPath));
+  const out = [];
+  for (const c of reverts) {
+    const d = timeOf(c.date);
+    if (d == null || d <= t) continue;
+    const hit = c.files.filter((f) => keys.has(foldPath(f)));
+    if (hit.length) out.push({ revert: revertView(c), files: hit });
+  }
+  return out;
+}
+// The repository's ref the log was read on (the branch HEAD names, else HEAD) and whether it is a shallow clone — its files only
+function repoView(projectDir) {
+  const facts = gitRepoFacts(projectDir);
+  return { ref: (facts && facts.current) || "HEAD", shallow: gitShallow(projectDir) };
+}
+// null + the note when nothing can be read: no repository (both surfaces), MCP (git undefined: the CLI line), git failed (the CLI)
+function revertsUnread(projectDir, git, M) {
+  if (!gitDirsOf(projectDir)) return { reverts: null, revertsNote: M.revertsUnread["no-repo"] };
+  if (git === undefined) return { reverts: null, revertsNote: M.revertsNote };
+  if (!git || typeof git.log !== "function") return { reverts: null, revertsNote: M.revertsUnread.git };
+  return null;
+}
+// a finished folder of the walk → what the block keeps of it
+const finishedOf = (projectDir, fd, state) => (isObj(state.finished) ? { id: identityOf(state, fd.slug), slug: fd.slug, archived: fd.archived,
+  rel: toRel(projectDir, statePath(fd.dir)), at: state.finished.at, files: isObj(state.finished.files) ? Object.keys(state.finished.files) : [] } : null);
+// The project's `reverts` block, fed by the ONE walk: result() → { reverts, revertsNote? } (both keys always set: `fields`)
+function revertsBlock(projectDir, git, lng) {
+  const M = i18n.msg(lng).metrics;
+  const finished = new Map(); // identity → the walk's finished folder (active, then archived: the later wins)
+  return {
+    key: "reverts",
+    fields: true,
+    visit(fd, state) { const f = finishedOf(projectDir, fd, state); if (f) finished.set(f.id, f); },
+    result() {
+      const unread = revertsUnread(projectDir, git, M);
+      if (unread) return unread;
+      const text = git.log();
+      const tracked = text == null ? null : git.stateFiles();
+      if (text == null || tracked == null) return { reverts: null, revertsNote: M.revertsUnread.git };
+      const { list, capped } = revertCommits(text);
+      let shows = 0, truncated = 0;
+      const stateAt = (rev, rel) => {
+        shows++;
+        const t = git.show(rev, rel);
+        if (typeof t !== "string") return null;
+        try { const j = JSON.parse(t.charCodeAt(0) === 0xfeff ? t.slice(1) : t); return isObj(j) ? j : null; } catch { return null; }
+      };
+      const taken = new Map(); // identity → { feature, archived, revert } — the NEWEST revert that took it (the log is newest first)
+      for (const c of list) {
+        const states = c.files.map((rel) => ({ rel, f: featureOfStatePath(rel) })).filter((s) => s.f);
+        const before = new Map(), after = new Set();
+        for (const s of states) {
+          if (shows + 2 > REVERT_SHOWS) { truncated++; continue; }
+          const p = stateAt(c.hash + "^1", s.rel), r = stateAt(c.hash, s.rel);
+          if (p && isObj(p.finished)) before.set(identityOf(p, s.f.slug), s.f);
+          if (r && isObj(r.finished)) after.add(identityOf(r, s.f.slug));
+        }
+        for (const [id, f] of before) if (!after.has(id) && !taken.has(id)) taken.set(id, { feature: f.slug, archived: f.archived, revert: revertView(c) });
+      }
+      const trackedSet = new Set([...tracked].map(foldPath));
+      const denom = new Set(taken.keys());
+      for (const [id, f] of finished) if (trackedSet.has(foldPath(f.rel))) denom.add(id);
+      const takenList = [...taken].map(([id, x]) => ({ ...x, finishedAgain: finished.has(id) }));
+      const touched = [];
+      for (const f of finished.values()) {
+        const hits = revertsTouching(list, f.at, f.files);
+        if (hits.length) touched.push({ feature: f.slug, archived: f.archived, reverts: hits.map((h) => h.revert), files: new Set(hits.flatMap((h) => h.files)).size });
+      }
+      const atLeast = truncated > 0 || capped;
+      return { reverts: { source: "git", ...repoView(projectDir), read: list.length,
+        rate: denom.size ? { taken: taken.size, finished: denom.size, pct: round1((taken.size / denom.size) * 100), atLeast } : null,
+        reason: denom.size ? null : "no-state", taken: takenList, touched, truncated } };
+    },
+  };
+}
+// A finished feature's own `reverts` (spec_metrics {name}): β over its baseline files → { reverts, revertsNote? } | null (not finished)
+function featureReverts(projectDir, fd, state, git, lng) {
+  const f = finishedOf(projectDir, fd, state);
+  if (!f) return null;
+  const M = i18n.msg(lng).metrics;
+  const unread = revertsUnread(projectDir, git, M);
+  if (unread) return unread;
+  const text = git.log();
+  if (text == null) return { reverts: null, revertsNote: M.revertsUnread.git };
+  const hits = revertsTouching(revertCommits(text).list, f.at, f.files);
+  return { reverts: { source: "git", ...repoView(projectDir), touched: hits.map((h) => h.revert), files: new Set(hits.flatMap((h) => h.files)).size } };
+}
+// The CLI's lines of `reverts` (a feature's or the project's) — a null one prints its note
+function revertsLines(r, lng) {
+  if (!r || !("reverts" in r)) return [];
+  const M = i18n.msg(lng).metrics;
+  const v = r.reverts;
+  if (v == null) return r.revertsNote ? ["  " + r.revertsNote] : [];
+  const day = (x) => (x.date ? dayOf(x.date) || x.date : "?");
+  const rev = (x) => `${x.short} ${day(x)} "${x.subject}"`;
+  const out = [];
+  if (r.scope === "feature") out.push(v.touched.length ? M.revertsTouched(v.files, v.touched.map(rev).join(", "), v.ref) : M.revertsNone(v.ref));
+  else {
+    if (v.rate) {
+      out.push(M.revertsRate(v.rate.taken, v.rate.finished, v.rate.pct, v.ref, v.rate.atLeast));
+      if (v.taken.length) out.push(M.revertsTaken(v.taken.map((x) => `${x.archived ? "_archive/" : ""}${x.feature} — ${x.revert.short}, ${day(x.revert)}${x.finishedAgain ? ` (${M.finishedAgain})` : ""}`).join("; ")));
+    } else out.push(M.revertsNoState(v.ref));
+    if (v.touched.length) out.push(M.revertsTouchedProject(v.touched.map((x) => `${x.archived ? "_archive/" : ""}${x.feature} — ${x.reverts.map(rev).join(", ")}`).join("; ")));
+    if (v.truncated) out.push(M.revertsTruncated(v.truncated));
+  }
+  if (v.shallow) out.push(M.revertsShallow);
+  return out;
+}
+
 module.exports = { METRIC_GRAMMAR, METRIC_BOUNDS, metricLinesOf, judgeMetric, runMetricsOf, metricResultFields, metricLineText, walkFeatureStates,
-  finishMetrics, metricItemLines, measuredBlock, measuredLines, __link };
+  finishMetrics, metricItemLines, measuredBlock, measuredLines, revertsBlock, featureReverts, revertsLines, revertsTouching, REVERT_SHOWS, __link };

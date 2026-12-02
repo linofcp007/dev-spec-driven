@@ -43,8 +43,9 @@ let portOn, portFinishRecheck, evidenceRule; // port.js — +port's re-check of 
 let frictionStatus, frictionLines; // friction.js — 1.41 the friction budget: spec_metrics' project `friction` and its CLI lines
 let agentCosts, agentLines; // agents.js — 1.42 the plugin subagents' cost: spec_metrics' project `agents` and its CLI lines
 let finishMetrics, walkFeatureStates, measuredBlock, measuredLines; // metric.js — 1.41: the METRIC readings at finish, spec_metrics' walk
+let revertsBlock, featureReverts, revertsLines; // metric.js — 1.45 (TRUST T3): reverts after a finish (git, the CLI's)
 let lessonView, lessonCounts, lessonsBlock; // decisions.js — 1.41 the lessons (finish's `lessons`, spec_metrics' counts and project block)
-function __link(E) { ({ frictionStatus, frictionLines, agentCosts, agentLines, finishMetrics, walkFeatureStates, measuredBlock, measuredLines, lessonView, lessonCounts, lessonsBlock, protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, portOn, portFinishRecheck, evidenceRule,
+function __link(E) { ({ revertsBlock, featureReverts, revertsLines, frictionStatus, frictionLines, agentCosts, agentLines, finishMetrics, walkFeatureStates, measuredBlock, measuredLines, lessonView, lessonCounts, lessonsBlock, protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, portOn, portFinishRecheck, evidenceRule,
   phaseFile, duplicationReport, designSystemFinish, DESIGN_SYSTEM_FILE, suiteBlocker, guardianWarnings, today, dayOf, acIndex, activeDesign, activeTasks, artifactReport, bugSectionFilled, catalogDecisions,
   chainArtifacts, changedSinceApproval, clarificationMarkers, cleanTaskText, commitTag, criterionBlocks,
   crossFeatureAcs, DECISIONS_FILE, decisionSummaryLines, detectPhase, detectTracks, duplicateTaskNumbers, ensureDir,
@@ -604,6 +605,10 @@ function metrics(projectDir, name, opts = {}) {
       res.retro = { path: rel, written };
       res.note = written ? M.retroWritten(rel) : M.retroExists(rel);
     }
+    // 1.45 (TRUST T3) a finished feature: the reverts after its finish that changed its baseline files (opts.git: the CLI's; null + a note
+    // over MCP or without a repository) — added after the retro, which never reads it
+    const fr = featureReverts(projectDir, { slug: f.slug, dir: f.dir, archived: false }, readState(projectDir, f.slug), opts.git, lng);
+    if (fr) Object.assign(res, fr);
     return res;
   }
   const lng = projectLang(projectDir);
@@ -611,7 +616,7 @@ function metrics(projectDir, name, opts = {}) {
   const list = listFeatures(projectDir);
   // 1.41: the project blocks — ONE walk of every feature folder, ACTIVE and ARCHIVED, its state read once (the read cache serves the
   // features' own reads below it); the lessons block's read of an active folder (its decisions.md) is handed on to that feature's metrics
-  const blocks = metricsBlocks(projectDir, lng);
+  const blocks = metricsBlocks(projectDir, lng, opts.git);
   walkFeatureStates(projectDir, blocks.map((b) => b.visit));
   const lessonsRead = blocks.find((b) => b.key === "lessons");
   const features = list.features.map((x) => { const d = path.join(list.specsDir, x.name); return featureMetrics(projectDir, x.name, d, lessonsRead.viewOf(d)); });
@@ -650,17 +655,19 @@ function metrics(projectDir, name, opts = {}) {
   // tokens the observe hook counted from their transcripts — null with no record (agents.js agentCosts; Claude Code only)
   const res = { ok: true, scope: "project", lang: lng, specsDir: list.specsDir, features, aggregates, totals, velocity, friction: frictionStatus(projectDir, lng),
     agents: agentCosts(projectDir) };
-  for (const b of blocks) { const v = b.result(); if (v != null) res[b.key] = v; }
+  // (a `fields` block sets its keys whatever they hold — reverts: null + revertsNote is an answer, never a missing key)
+  for (const b of blocks) { const v = b.result(); if (b.fields) Object.assign(res, v); else if (v != null) res[b.key] = v; }
   return res;
 }
 // spec_metrics' project blocks (1.41): each { key, visit(fd {slug, dir, archived}, state), result() → the value of `key` in the
 // project result, or null (no key) } — fed by ONE walk of every feature folder (metric.js walkFeatureStates: active, then archived,
 // each state read once; none of them writes), made BEFORE the features' own metrics (the lessons block hands each active folder's
 // read on to them — viewOf). M: `measured` (each METRIC reading across finishes); L: `lessons` (decisions.js lessonsBlock: every
-// folder's lessons, `repeated`). A block of another concern is one more entry here, built by its own module (its lines:
-// metricsLines, after measured's).
-function metricsBlocks(projectDir, lng) {
-  return [measuredBlock(projectDir, lng), lessonsBlock(projectDir, lng)];
+// folder's lessons, `repeated`); R (1.45): `reverts` + `revertsNote` (metric.js revertsBlock: git's revert lines against the folders'
+// finishes — git: the CLI's revertFacts, undefined over MCP; a `fields` block). A block of another concern is one more entry here, built
+// by its own module (its lines: metricsLines, after measured's).
+function metricsBlocks(projectDir, lng, git) {
+  return [measuredBlock(projectDir, lng), lessonsBlock(projectDir, lng), revertsBlock(projectDir, git, lng)];
 }
 
 // 0.5 → "30m", 5 → "5h", 60 → "2.5d" (same units in EN/PT/ES); null → "—".
@@ -702,13 +709,14 @@ function metricsLines(r) {
     out.push(rv && rv.tasks ? M.review(rv.firstPass, rv.tasks, rv.rate, rv.perTask, rv.unreported) : M.noReview(rv ? rv.unreported : 0));
     out.push(M.tasks(r.tasks.done, r.tasks.total, r.openClarifications));
     out.push(...lessonsLines(r.lessons, M)); // 1.41
+    out.push(...revertsLines(r, r.lang)); // 1.45: a finished feature only
     if (r.velocity) out.push(i18n.msg(r.lang).forecast.metricsVelocity(r.velocity)); // 1.14 B4
     if (r.warning) out.push("  ⚠ " + r.warning);
     if (r.note) out.push(r.note);
     return out;
   }
   // 1.41: no active feature — the project blocks still print (an archived folder's lessons and readings; the JSON carries them)
-  if (!r.features.length) return [M.noFeatures(r.specsDir), ...lessonsLines(r.lessons, M), ...frictionLines(r.friction, r.lang), ...agentLines(r.agents, r.lang), ...measuredLines(r.measured, r.lang)];
+  if (!r.features.length) return [M.noFeatures(r.specsDir), ...lessonsLines(r.lessons, M), ...frictionLines(r.friction, r.lang), ...agentLines(r.agents, r.lang), ...revertsLines(r, r.lang), ...measuredLines(r.measured, r.lang)];
   const out = [M.projectHead(r.features.length)];
   const w = Math.min(28, Math.max(8, ...r.features.map((m) => m.feature.length)));
   for (const m of r.features) {
@@ -733,7 +741,8 @@ function metricsLines(r) {
   if (r.velocity) out.push(i18n.msg(r.lang).forecast.metricsVelocity(r.velocity)); // 1.14 B4
   out.push(...frictionLines(r.friction, r.lang)); // 1.41 the friction budget
   out.push(...agentLines(r.agents, r.lang)); // 1.42 the plugin subagents' cost
-  out.push(...measuredLines(r.measured, r.lang)); // 1.41: each METRIC reading across finishes (the creep view)
+  out.push(...revertsLines(r, r.lang)); // 1.45: reverts after a finish (git — the CLI's)
+  out.push(...measuredLines(r.measured, r.lang)); // 1.41: each METRIC reading across finishes (the creep view) — the last lines
   return out;
 }
 

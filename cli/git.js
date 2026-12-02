@@ -93,4 +93,27 @@ function diffBaseFacts(cwd) {
   return { head: resolve("HEAD"), current: sym.ok ? sym.stdout.trim() || null : null, defaultBranch: def ? def.name : null, defaultRef: def ? def.ref : null, resolve, ancestor };
 }
 
-module.exports = { gitRun, gitText, gitEnv, gitState, branchFacts, diffBaseFacts, GIT_MAX_BUFFER, GIT_TIMEOUT_MS };
+// The `git log` arguments THE one git-log reader (the engine's parseGitLog) parses: the default ("medium") format with ISO dates, full
+// hashes, no colour / decoration / signature, the paths each commit changed relative to the project folder (unquoted). `log <feature>`
+// adds its window, the reverts read its filter.
+const LOG_ARGS = Object.freeze(["-c", "core.quotePath=false", "-c", "log.showSignature=false", "log", "--no-color", "--no-decorate", "--no-abbrev-commit",
+  "--pretty=medium", "--date=iso-strict", "--name-only", "--relative"]);
+// What spec_metrics reads from git about reverts after a finish (1.45, engine metric.js revertsBlock) → null (git can't run here, or
+// no work tree) · { log() → the text of HEAD's commits whose message holds git's `This reverts commit ` (a superset: the engine's line
+// rule decides) | null — ONE call, memoized —, show(rev, rel) → the file at a commit (`<rev>:./<rel>`, project-relative) | null,
+// stateFiles() → the feature state files git tracks at HEAD (a Set of project-relative paths) | null } — read only, no network.
+function revertFacts(cwd) {
+  const inside = gitRun(["rev-parse", "--is-inside-work-tree"], { cwd });
+  if (inside.error || inside.status !== 0 || inside.stdout.trim() !== "true") return null;
+  let log;
+  return {
+    log: () => (log !== undefined ? log : (log = gitText([...LOG_ARGS, "-F", "--grep=This reverts commit ", "HEAD", "--"], { cwd }))),
+    show: (rev, rel) => gitText(["cat-file", "blob", rev + ":./" + rel], { cwd }),
+    stateFiles: () => {
+      const t = gitText(["ls-files", "-z", "--", ":(glob).specs/*/.state.json", ":(glob).specs/_archive/*/.state.json"], { cwd });
+      return t == null ? null : new Set(t.split("\0").filter(Boolean));
+    },
+  };
+}
+
+module.exports = { gitRun, gitText, gitEnv, gitState, branchFacts, diffBaseFacts, revertFacts, LOG_ARGS, GIT_MAX_BUFFER, GIT_TIMEOUT_MS };

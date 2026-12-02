@@ -1617,6 +1617,12 @@ function gitDirsOf(projectDir) {
   }
   return null;
 }
+// A shallow clone (its common dir holds a `shallow` file — fs only): spec_metrics' reverts say older reverts are unread (1.45).
+function gitShallow(projectDir) {
+  const g = gitDirsOf(projectDir);
+  if (!g) return false;
+  try { return fs.statSync(path.join(g.commonDir, "shallow")).isFile(); } catch { return false; }
+}
 // refs/heads/<name>'s commit as the files hold it: the loose ref, else its packed-refs line → the sha | null (none, or unreadable).
 function gitHeadsSha(commonDir, name) {
   const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
@@ -1683,4 +1689,4 @@ module.exports = { normalizeLang, projectLang, featureLang, enumArg, langOption,
   // the installed driver still this clone's? (merge-state --check, the SessionStart hook)
   MERGE_DRIVER_KEY, gitConfigGet, mergeDriverScript, mergeDriverStatus,
   // a feature's own git branch (create --branch): its name, the repository read as files, the record
-  branchNameOk, defaultBranchName, gitDirsOf, gitRepoFacts, featureBranchRecord, branchView, featureBranch, __link };
+  branchNameOk, defaultBranchName, gitDirsOf, gitShallow, gitRepoFacts, featureBranchRecord, branchView, featureBranch, __link };

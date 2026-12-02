@@ -728,8 +728,10 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
     ok(["spec_impact", "spec_metrics"].every((t) => list.result.tools.some((x) => x.name === t)), "tools/list advertises spec_impact and spec_metrics");
     const mtDesc = (list.result.tools.find((t) => t.name === "spec_metrics") || {}).description || "";
     // 1.26: the description says what the tool measures; the phase list and finished's exact rule are references/tooling-reference.md's
-    ok(/each phase's first approval, to complete and to finished/.test(mtDesc) && !/finished \(execution approved\)/.test(mtDesc),
-      "spec_metrics' description says what the engine does — the lead time to each phase's first approval, to complete and to finished (never 'finished (execution approved)')");
+    // (1.45, TRUST: the rewrite that names the review first-pass rate and the CLI-only reverts — 4 characters shorter)
+    ok(/lead times \(creation → each phase's first approval, complete, finished\)/.test(mtDesc) && !/finished \(execution approved\)/.test(mtDesc) &&
+      /review first-pass rate/.test(mtDesc) && /reverts after a finish: CLI only \(git\)/.test(mtDesc),
+      "spec_metrics' description says what the engine does — the lead times from creation to each phase's first approval, to complete and to finished (never 'finished (execution approved)'); 1.45: the review first-pass rate, the reverts after a finish (CLI only)");
 
     // Fixture — CRLF requirements and tasks (Windows editors), a test plan and a design that cite the ACs.
     const reqA = ["# Feature: Drafts", "", "## Summary", "Save drafts.", "", "### US-1 (P1 — MVP): Save drafts", "", "#### Acceptance Criteria (EARS)",

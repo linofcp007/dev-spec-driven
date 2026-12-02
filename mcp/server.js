@@ -322,7 +322,7 @@ const TOOLS = [
   {
     name: "spec_metrics",
     description:
-      "Metrics & retrospective from the local spec data (no model). With `name`: the lead time from creation to each phase's first approval, to complete and to finished; rework (re-approvals), forced approvals, change requests, reopened tasks, the evidence pass rate and open clarifications. Without `name`: every feature plus averages / medians. `velocity`: points per working day over 28 days. `write: true` (with `name`) creates .specs/<feature>/retro.md — its proposed steering amendments need the user's approval; never overwrites.",
+      "Metrics & retrospective from the local spec data. With `name`: lead times (creation → each phase's first approval, complete, finished), rework, forced approvals, change requests, reopened tasks, evidence pass rate, review first-pass rate, open clarifications, velocity (points / working day, 28 days); reverts after a finish: CLI only (git). Without `name`: every feature + averages / medians. `write: true` (with `name`) creates .specs/<feature>/retro.md — its steering amendments need the user's approval; never overwrites.",
     inputSchema: {
       type: "object",
       properties: {
