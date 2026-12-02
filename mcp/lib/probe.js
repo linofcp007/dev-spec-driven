@@ -474,12 +474,16 @@ function dotGlob(t) {
 // (1.45 GUARD-CHECKOUT) git rewriting the work tree BY PATHSPEC (the engine's gitPathspecActions reads it as git does) — one of
 // GIT_PATHSPEC_WRITERS after a `git` word in a simple command (split at ; & | newlines and parentheses), and a word anywhere in the
 // command that may cover .specs/ without naming it (gitCoverWord: `.` / `..`-led — `.`, `./`, `..`, `../proj` —, absolute — `/…`, `\…`,
-// `C:…`, `~…` —, pathspec magic `:…`, a glob or brace character, `--pathspec-from-file`), or the subcommand is `clean` (bare: the whole
-// folder). `git checkout HEAD~1 -- .` rewrote roadmap.json at deny: no word named dev-spec, .specs or a guarded file. One pass over
-// the text, each word read once.
+// `C:…`, `~…` —, pathspec magic `:…`, a glob or brace character, `--pathspec-from-file`; an assignment's value too — `D=.; git … $D`,
+// the engine puts it in), or the subcommand is `clean` (bare: the whole folder). `git checkout HEAD~1 -- .` rewrote roadmap.json at
+// deny: no word named dev-spec, .specs or a guarded file. One pass over the text, each word read once.
 const GIT_PATHSPEC_WRITERS = new Set(["checkout", "restore", "rm", "clean", "stash"]);
 const RE_GIT_WORD = /(?:^|[\\/])git(?:\.exe)?$/i;
-function gitCoverWord(w) {
+const RE_ASSIGN_HEAD = /^\$?[A-Za-z_][\w:]*=/;
+function gitCoverWord(w0) {
+  const eq = RE_ASSIGN_HEAD.exec(w0);
+  const w = eq ? w0.slice(eq[0].length) : w0; // (one level: `A=B=.` gives A the text `B=.`)
+  if (!w) return false;
   const c = w.charCodeAt(0);
   if (c === 58 || c === 126 || isSlashCode(c) || /^[A-Za-z]:/.test(w) || w.startsWith("--pathspec-from-file") || RE_GLOB_CHAR.test(w)) return true;
   if (c !== 46) return false;

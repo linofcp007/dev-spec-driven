@@ -157,6 +157,10 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       ["git checkout HEAD~1 -- '" + P + "/*.json'", SP, SRC, null], ["git checkout HEAD~1 -- 'proj/*.json'", SP, UP], ["git checkout HEAD~1 -- '*.json'", SP, P, null],
       // the writers and their forms
       ["git checkout -- .", SP], ["git clean -fdx", SP], ["git rm -r -f .", SP], ["git stash push -- .", SP], ["git checkout HEAD~1 -- ':(foo)src'", SP],
+      // a value the command itself assigns (the pre-filter reads an assignment's value), Bash's brace expansion (PowerShell has none)
+      // (PowerShell: `D=.` assigns nothing, `{,}` is a script block after a `.` word)
+      ["D=.; git checkout HEAD~1 -- $D", SP, P, P, OK], ["git checkout HEAD~1 -- {.,src}", SP, P, P, OK], ["git checkout HEAD~1 -- .{,}", SP],
+      ["git checkout HEAD~1 -- src/{a,b}.ts", OK],
       // C2's own command respelled with magic: the path it names
       ["git checkout HEAD~1 -- ':(literal).specs/roadmap.json'", RM], ["git checkout HEAD~1 -- ':(top).specs'", RM], ["git checkout HEAD~1 -- ':(icase).SPECS'", RM],
       ["git checkout HEAD~1 -- ':(top,literal).specs/roadmap.json'", RM], ["git checkout HEAD~1 -- ':(attr:-binary).specs'", RM], ["git checkout HEAD~1 -- ':/:.specs'", RM],

@@ -1215,7 +1215,9 @@ function gitPathspecActions(o, mode, ctx) {
   const cdir = o.dirs.length ? o.dirs.reduce((a, d) => cdJoin(a, d), "") : null;
   let cover = false;
   for (const reading of o.readings) {
-    const specs = reading.map((w) => gitPathspecMagic(shellVarText(w, ctx && ctx.vars, ctx, true)));
+    // each word as git receives it: the command's variables put in, Bash's brace expansion (`{.,src}` is `.` and `src`)
+    const words = reading.flatMap((w) => { const t = shellVarText(w, ctx && ctx.vars, ctx, true); return mode === "bash" ? braceExpand(t) : [t]; });
+    const specs = words.map((w) => gitPathspecMagic(w));
     const inc = specs.filter((s) => !s.exclude);
     const named = inc.filter((s) => s.magic && !s.unknown && s.path && !s.path.includes(SHELL_VAR)).map((s) => s.path);
     if (named.length) out.push(...shellOpActions({ op: "git", paths: named.map((p) => [p, p]).concat(cdir ? named.map((p) => [cdir + "/" + p, cdir + "/" + p]) : []) }, mode, ctx));

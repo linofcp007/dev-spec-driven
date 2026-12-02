@@ -524,7 +524,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   before is allowed (an exclude word holding a `.specs` segment — `:^./.specs` — or PowerShell's wildcard reading of `**` still
   refuses). **The pre-filter** (`gitPathspecWrite`, one more `APPROVAL_CANDIDATE_TESTS` entry — the hook's and the engine's gate):
   a git writer word after `git` in a simple command and, anywhere in the command, a word that is `.` / `..`-led, absolute, `:`-led,
-  holds a glob or brace character or `--pathspec-from-file` — or the subcommand is `clean`; each word read once. **The magic**
+  holds a glob or brace character or `--pathspec-from-file` (an assignment's value too: `D=.; git checkout <old> -- $D`) — or the
+  subcommand is `clean`; each word read once. Each pathspec is read as git receives it: the command's variables put in, Bash's
+  brace expansion (`{.,src}` is `.` and `src`). **The magic**
   (`gitPathspecMagic`): the long form `:(top,literal,glob,icase,exclude,attr:…)` by git's names exactly — any other word, or no `)`,
   is `unknown` and covers (fail closed) — and the short one (`/` top, `!` / `^` exclude, an optional `:`); an include's magic path
   is also read as the shell path it names (under each `-C` too). **Covering** (`gitCovers`): a path that is `.` / `./` / `:/` /
@@ -587,8 +589,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   a pathspec (1.45, Git's pathspecs: `reset --hard|--merge|--keep`, `switch` / `checkout <branch>`, `merge`, `rebase`, `pull`,
   `am`, `apply`, a bare `git stash`, `sparse-checkout set|add|reapply` — it drops `.specs/` from the work tree —, `checkout-index
   -a`, `read-tree -u`); for the pathspec writers: a `--work-tree` / `GIT_WORK_TREE` that points elsewhere (no exclude is honoured
-  under it, a covering include still counts), top magic read as from the cwd, pathspecs fed by `xargs`, a pathspec that is a
-  variable (as any path starting with one), a folder holding the project named by a relative name from outside it with no other
+  under it, a covering include still counts), top magic read as from the cwd, pathspecs fed by `xargs`, a pathspec held in a
+  variable or a substitution the command does not assign (as any path starting with one — `"$PWD"`, `` `pwd` ``, a loop's
+  `"$f"`), a folder holding the project named by a relative name from outside it with no other
   covering word in the command (`git checkout <old> -- proj` run from its parent: the pre-filter is text only), and `.guardian/`
   reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive extracted into the project root without naming
   `.specs/`, `patch` without a file operand, a link to a guarded FILE (not a folder) made by one of those routes and then
