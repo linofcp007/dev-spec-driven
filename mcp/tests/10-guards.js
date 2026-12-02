@@ -122,11 +122,12 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
     ok(/nenhuma tarefa aprovada cobre alterações de código/.test(asked(runGuard(pre(gPt, "Write", { file_path: path.join(gPt, "app.py") }))) || ""),
       "the ask reason is in the PROJECT language (PT)");
     const hooksCfg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "hooks", "hooks.json"), "utf8")).hooks;
-    const preCfg = (hooksCfg.PreToolUse || [])[0] || {};
     // (1.23 review 5: MultiEdit is no Claude Code tool any more — a dead entry; the engine still reads a MultiEdit payload)
     // (1.25.1: every hook in exec form — `node` + the script as its one argument, no shell per spawn: hookScript reads it)
     // (1.25.1 review 7: + the shell tools — the files a Bash / PowerShell / Monitor command writes)
     const hookScript = (h) => (h && h.command === "node" && Array.isArray(h.args) && h.args.length === 1 ? h.args[0] : "");
+    // (1.45: the entry found by its hook file — Claude Code runs an event's hooks in parallel, so a position is never a rule)
+    const preCfg = (hooksCfg.PreToolUse || []).find((e) => (e.hooks || []).some((h) => /\/hooks\/guard-hook\.js$/.test(hookScript(h)))) || { hooks: [] };
     ok(preCfg.matcher === "Write|Edit|NotebookEdit|Bash|PowerShell|Monitor" && hookScript(preCfg.hooks[0]) === "${CLAUDE_PLUGIN_ROOT}/hooks/guard-hook.js" && preCfg.hooks[0].timeout === 10 &&
       hooksCfg.PostToolUse && hooksCfg.SessionStart && !fs.readFileSync(guardJs, "utf8").includes(String.fromCharCode(0xfeff)),
       "hooks.json wires the guard as PreToolUse (Write|Edit|NotebookEdit|Bash|PowerShell|Monitor, timeout 10) beside the existing hooks; no literal BOM in guard-hook.js");
@@ -684,9 +685,10 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
     const sImTick = S.stopCheck(pIm, { message: "**Status:** `DONE`\nReport: .specs/auth/.execution/task-1-report.md", agent: "spec-implementer" });
     ok(sImTick.block && sImTick.why === "implementer-evidence", "1.22 review 1: an implementer's '**Status:** `DONE`' is a claim — its report is read (got " + sImTick.why + ")");
     const hooksCfg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "hooks", "hooks.json"), "utf8")).hooks;
-    const stopCfg = ((hooksCfg.Stop || [])[0] || {});
-    const subCfg = ((hooksCfg.SubagentStop || [])[0] || {});
     const cmd = (h) => h.command === "node" && JSON.stringify(h.args) === JSON.stringify(["${CLAUDE_PLUGIN_ROOT}/hooks/stop-hook.js"]); // 1.25.1: exec form
+    // (1.45: each entry found by its hook file — SubagentStop holds the observe hook's and the read-only review's entries too)
+    const stopCfg = (hooksCfg.Stop || []).find((e) => (e.hooks || []).some(cmd)) || { hooks: [{}] };
+    const subCfg = (hooksCfg.SubagentStop || []).find((e) => (e.hooks || []).some(cmd)) || { hooks: [{}] };
     const re = new RegExp(subCfg.matcher || "^$");
     all("C1 hooks.json: Stop (no matcher — it fires on every stop) and SubagentStop matching only the spec-implementer and the spec-simplifier (plugin-scoped or copied) run hooks/stop-hook.js (timeout 10), beside the existing hooks", [
       () => stopCfg.matcher === undefined, () => cmd(stopCfg.hooks[0]), () => stopCfg.hooks[0].timeout === 10, () => cmd(subCfg.hooks[0]),
@@ -1126,8 +1128,9 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
     ok(oddGot.every(silent) && !fs.readFileSync(hookJs, "utf8").includes(String.fromCharCode(0xfeff)),
       "feature F2: malformed / empty / 3 MB stdin, a non-object payload or tool_input, another event, a command that runs no approval and a broken roadmap.json → exit 0, no output (got " +
       JSON.stringify(oddGot.map((r) => [r.status, r.stdout.slice(0, 40)])) + ")");
-    // hooks.json: the guard stays first; the approval hook is a PreToolUse entry whose matcher (an anchored regex) covers the shell
-    // tools and the approve-shaped MCP tools only; every hook command names a script that exists.
+    // hooks.json: the guard is wired; the approval hook is a PreToolUse entry whose matcher (an anchored regex) covers the shell
+    // tools and the approve-shaped MCP tools only; every hook command names a script that exists. (1.45: each entry found by its
+    // hook file, never by its place — Claude Code runs an event's hooks in parallel.)
     const hooksCfg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "hooks", "hooks.json"), "utf8")).hooks;
     // (1.25.1: exec form — `node` + the script as its one argument; hookLine reads both forms' words)
     const hookLine = (h) => [h.command, ...(Array.isArray(h.args) ? h.args : [])].join(" ");
@@ -1135,14 +1138,14 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
     let mre = null;
     try { mre = new RegExp(apCfg.matcher); } catch { /* checked below */ }
     const scripts = Object.values(hooksCfg).flat().flatMap((e) => e.hooks.map((h) => (/\$\{CLAUDE_PLUGIN_ROOT\}\/(hooks\/[\w.-]+\.js)/.exec(hookLine(h)) || [])[1]));
-    ok(mre && hookLine(hooksCfg.PreToolUse[0].hooks[0]).includes("guard-hook.js") && hookLine(apCfg.hooks[0]) === "node ${CLAUDE_PLUGIN_ROOT}/hooks/approval-hook.js" && apCfg.hooks[0].timeout === 10 &&
+    ok(mre && (hooksCfg.PreToolUse || []).some((e) => e.hooks && e.hooks.some((h) => /\/hooks\/guard-hook\.js$/.test(hookLine(h)))) && hookLine(apCfg.hooks[0]) === "node ${CLAUDE_PLUGIN_ROOT}/hooks/approval-hook.js" && apCfg.hooks[0].timeout === 10 &&
       names.concat(["Bash", "PowerShell", "Monitor", "Write", "Edit", "mcp__spec-driven__spec_feature", "mcp__plugin_dev-spec-driven_spec-driven__spec_init",
         // 1.25.1 (review 7): NotebookEdit and another MCP server's file tools (by the verb in the name — never dev-spec's own tools)
         "NotebookEdit", "mcp__filesystem__write_file", "mcp__desktop-commander__edit_block", "mcp__filesystem__move_file", "mcp__x__str-replace"]).every((n) => mre.test(n)) &&
       ["BashOutput", "mcp__spec-driven__spec_status", "mcp__spec-driven__spec_approve_all", "WebFetch", "xBash", "MonitorX", "Read", "mcp__spec-driven__spec_create",
         "mcp__plugin_dev-spec-driven_spec-driven__spec_append_tasks", "mcp__linear__get_issue"].every((n) => !mre.test(n)) &&
       scripts.length >= 6 && scripts.every((s) => s && fs.existsSync(path.join(__dirname, "..", s))),
-      "feature F2: hooks.json wires hooks/approval-hook.js as PreToolUse (timeout 10) after the guard, its anchored matcher covering Bash, PowerShell, Monitor (1.23), Write / Edit (1.23: .specs/roadmap.json, .state.json) and spec_approve / spec_feature / spec_init under any MCP prefix only; every hook command names an existing script (got " +
+      "feature F2: hooks.json wires hooks/approval-hook.js as PreToolUse (timeout 10) beside the guard, its anchored matcher covering Bash, PowerShell, Monitor (1.23), Write / Edit (1.23: .specs/roadmap.json, .state.json) and spec_approve / spec_feature / spec_init under any MCP prefix only; every hook command names an existing script (got " +
       JSON.stringify([apCfg.matcher, scripts]) + ")");
     // Review 8 (ds-maint finding 4): the MCP file tools' verbs lived three times — hooks.json's matcher (`[Ww]rite`: a matcher has no
     // flags, so `mcp__x__FILE_WRITE` never reached the hook), the hook's and the engine's /i regexes. ONE list (probe.js MCP_FILE_VERBS):
@@ -1419,5 +1422,161 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
     // Pester file is; a component the plan doesn't name still asks
     const harness = ["src/Greeter/__mocks__/Greeter.ts", "src/__fixtures__/user.ts", "src/Greeter/greet.cy.ts", "src/Greeter/Greeter.ts"].map((f) => g(pg, f));
     ok(js(harness) === js(["allow:test-file", "allow:test-file", "allow:test-file", "ask:out-of-scope"]), "1.38 guard mode (scope): a __mocks__ / __fixtures__ file and a Cypress *.cy.ts are test files — allowed; a component outside the plan asks (got " + js(harness) + ")");
+  }
+
+  // 1.45 (D0) — hooks.json's 1.45 entries and the one UserPromptSubmit process. Every entry is found by its hook file: Claude Code
+  // runs an event's hooks in parallel, so a position is never a rule. (1) the five new entries; (2) a property: per event, the
+  // entries whose hook can block — every entry that is not `async` (an async hook's answer is never waited for) — answer disjoint
+  // tools / agents, so no call and no agent gets two blocking answers from two hooks, but the one stated pair; (3) the dispatcher,
+  // hooks/prompt-hook.js, over branches stubbed in require.cache; (4) D0's placeholders answer nothing.
+  {
+    const js = (v) => JSON.stringify(v);
+    const HOOKS = path.join(__dirname, "..", "hooks");
+    const cfg = JSON.parse(fs.readFileSync(path.join(HOOKS, "hooks.json"), "utf8")).hooks;
+    const fileOf = (h) => ((h && Array.isArray(h.args) && /^\$\{CLAUDE_PLUGIN_ROOT\}\/(hooks\/[\w.-]+\.js)$/.exec(h.args[0] || "")) || [])[1] || "";
+    const entriesOf = (c) => Object.entries(c).flatMap(([ev, list]) => list.flatMap((e) => (e.hooks || []).map((h) => ({ ev, matcher: e.matcher, file: fileOf(h), h }))));
+    const entries = entriesOf(cfg);
+    const entryOf = (ev, file) => entries.filter((x) => x.ev === ev && x.file === file);
+    const RO_AGENTS = "^(dev-spec-driven:)?spec-(reviewer|verifier)$";
+    const wired = (ev, file, matcher) => { const e = entryOf(ev, file); return e.length === 1 && e[0].matcher === matcher && e[0].h.timeout === 10 && e[0].h.async === undefined && e[0].h.command === "node"; };
+    all("1.45 (D0): hooks.json's new entries, each found by its hook file — UserPromptSubmit (no matcher) → prompt-hook.js, PreToolUse ^AskUserQuestion$ → autopilot-hook.js, PostToolUse ^(Agent|Task)$, SubagentStart and SubagentStop (reviewer | verifier) → readonly-hook.js; exec form, timeout 10, no `async` key (got " +
+      js(entries.filter((x) => /prompt-|autopilot-|readonly-/.test(x.file)).map((x) => [x.ev, x.matcher, x.file])) + ")", {
+      "UserPromptSubmit → prompt-hook.js": () => wired("UserPromptSubmit", "hooks/prompt-hook.js", undefined),
+      "PreToolUse AskUserQuestion → autopilot-hook.js": () => wired("PreToolUse", "hooks/autopilot-hook.js", "^AskUserQuestion$"),
+      "PostToolUse Agent | Task → readonly-hook.js": () => wired("PostToolUse", "hooks/readonly-hook.js", "^(Agent|Task)$"),
+      "SubagentStart reviewer | verifier → readonly-hook.js": () => wired("SubagentStart", "hooks/readonly-hook.js", RO_AGENTS),
+      "SubagentStop reviewer | verifier → readonly-hook.js": () => wired("SubagentStop", "hooks/readonly-hook.js", RO_AGENTS),
+      "the shipped gates still wired": () => entryOf("PreToolUse", "hooks/guard-hook.js").length === 1 && entryOf("PreToolUse", "hooks/approval-hook.js").length === 1 &&
+        entryOf("Stop", "hooks/stop-hook.js").length === 1 && entryOf("SubagentStop", "hooks/stop-hook.js").length === 1,
+    });
+
+    // (2) Claude Code's matching: no matcher (or "*") takes every name; one of letters, digits, `_`, `-` and `|` alone is a list of exact
+    // names; any other is a regex (code.claude.com/docs/en/hooks). `spelled` lists the names a matcher's own text spells out — its
+    // alternatives expanded (literal runs, groups, an optional group, `^` / `$`); a branch holding any other construct (`.+`, a class,
+    // a lookahead, an escape, a quantifier) spells no name, and an optional group that spells none is read as absent.
+    const everyName = (m) => m === undefined || m === "" || m === "*";
+    const takes = (m, name) => everyName(m) || (/^[\w|-]+$/.test(m) ? m.split("|").includes(name) : new RegExp(m).test(name));
+    const spelled = (m) => {
+      if (typeof m !== "string" || everyName(m)) return [];
+      let i = 0;
+      const skipClass = () => { while (i < m.length && m[i] !== "]") i += m[i] === "\\" ? 2 : 1; i++; };
+      const alt = () => { const out = []; for (;;) { const s = seq(); if (s) out.push(...s); if (m[i] !== "|") return out; i++; } };
+      const seq = () => {
+        let acc = [""], bad = false;
+        while (i < m.length && m[i] !== "|" && m[i] !== ")") {
+          const c = m[i];
+          if (c === "^" || c === "$") i++;
+          else if (c === "(") {
+            i++;
+            let look = false;
+            if (m[i] === "?") { look = m[i + 1] !== ":"; i += 2; }
+            const inner = alt();
+            i++; // its ")"
+            const opt = m[i] === "?";
+            if (opt) i++;
+            if (look || (!inner.length && !opt)) bad = true;
+            else acc = acc.flatMap((a) => (opt ? [""] : []).concat(inner).map((b) => a + b));
+          } else if (/[\w:-]/.test(c)) { acc = acc.map((a) => a + c); i++; }
+          else { bad = true; if (c === "[") skipClass(); else i += c === "\\" ? 2 : 1; }
+          if (acc.length > 512) bad = true;
+        }
+        return bad ? null : acc;
+      };
+      return [...new Set(alt())];
+    };
+    // the pairs of blocking entries (two hook files, one event) that answer one name — `*` when either takes every name
+    const overlapsOf = (es) => {
+      const out = [];
+      for (const ev of new Set(es.map((x) => x.ev))) {
+        const names = [...new Set(es.filter((x) => x.ev === ev).flatMap((x) => spelled(x.matcher)))];
+        const blocking = es.filter((x) => x.ev === ev && x.h.async !== true);
+        for (let a = 0; a < blocking.length; a++) for (let b = a + 1; b < blocking.length; b++) {
+          const [x, y] = [blocking[a], blocking[b]];
+          if (x.file === y.file) continue;
+          const both = everyName(x.matcher) || everyName(y.matcher) ? ["*"] : names.filter((n) => takes(x.matcher, n) && takes(y.matcher, n));
+          if (both.length) out.push({ key: ev + ": " + [x.file, y.file].sort().join(" × "), names: both });
+        }
+      }
+      return out;
+    };
+    // The one overlap kept on purpose, with its reason (a stale one fails): both hooks ask the human before the same edits and shell
+    // calls — the edit guard for code outside an approved task, the approval guard for an approval or a guarded file — and Claude
+    // Code answers the call with the stricter of their two decisions (deny over ask over allow): they never contradict each other.
+    const ALLOWED = [{ key: "PreToolUse: hooks/approval-hook.js × hooks/guard-hook.js", why: "both ask the human; the stricter answer wins" }];
+    const overlaps = overlapsOf(entries);
+    const one = (ev, f) => entryOf(ev, f)[0] || {};
+    const planted = (stem) => overlapsOf(entries.concat([{ ev: "SubagentStop", matcher: "^(dev-spec-driven:)?spec-(" + stem + ")$", file: "hooks/planted-hook.js", h: { timeout: 10 } }]))
+      .filter((o) => o.key.includes("planted-hook.js")).map((o) => o.key);
+    all("1.45 (D0): per event, the hooks that can block (every entry not async) answer disjoint tools and agents — SubagentStop: the evidence gate (implementer | simplifier) and the read-only review (reviewer | verifier); PreToolUse: AskUserQuestion reaches neither the edit guard nor the approval hook — the one overlap kept on purpose is the guard × approval pair (both ask the human, the stricter answer wins); every script exists (got " +
+      js({ overlaps, roNames: spelled(one("SubagentStop", "hooks/readonly-hook.js").matcher), planted: [planted("e2e-tester"), planted("reviewer")] }) + ")", {
+      "every script exists": () => entries.length >= 15 && entries.every((x) => x.file && fs.existsSync(path.join(__dirname, "..", x.file))),
+      "each blocking matcher spells its names": () => entries.filter((x) => x.h.async !== true && !everyName(x.matcher)).every((x) => spelled(x.matcher).length > 0) &&
+        js(spelled(RO_AGENTS).sort()) === js(["dev-spec-driven:spec-reviewer", "dev-spec-driven:spec-verifier", "spec-reviewer", "spec-verifier"]),
+      "no other overlap": () => js(overlaps.map((o) => o.key).sort()) === js(ALLOWED.map((a) => a.key).sort()),
+      "the stated overlap still holds": () => ALLOWED.every((a) => a.why && overlaps.some((o) => o.key === a.key && o.names.includes("Bash"))),
+      "SubagentStop: no agent gets the gate and the read-only review": () => [one("SubagentStop", "hooks/stop-hook.js").matcher, one("SubagentStop", "hooks/readonly-hook.js").matcher].every((m) => typeof m === "string") &&
+        ["spec-implementer", "spec-simplifier", "dev-spec-driven:spec-implementer"].every((n) => takes(one("SubagentStop", "hooks/stop-hook.js").matcher, n) && !takes(one("SubagentStop", "hooks/readonly-hook.js").matcher, n)) &&
+        ["spec-reviewer", "dev-spec-driven:spec-verifier"].every((n) => takes(one("SubagentStop", "hooks/readonly-hook.js").matcher, n) && !takes(one("SubagentStop", "hooks/stop-hook.js").matcher, n)),
+      "PreToolUse: AskUserQuestion reaches the autopilot only": () => takes(one("PreToolUse", "hooks/autopilot-hook.js").matcher, "AskUserQuestion") &&
+        ["guard-hook.js", "approval-hook.js"].every((f) => typeof one("PreToolUse", "hooks/" + f).matcher === "string" && !takes(one("PreToolUse", "hooks/" + f).matcher, "AskUserQuestion")),
+      "a blocking hook planted on the tester passes, on the reviewer fails": () => planted("e2e-tester").length === 0 && js(planted("reviewer")) === js(["SubagentStop: hooks/planted-hook.js × hooks/readonly-hook.js"]),
+    });
+
+    // (3) the dispatcher: each branch's onPrompt stubbed in require.cache for the call, the real modules put back after it
+    const Module = require("module");
+    const PH = path.join(HOOKS, "prompt-hook.js");
+    const branchKeys = ["readonly-hook.js", "autopilot-hook.js"].map((f) => { try { return require.resolve(path.join(HOOKS, f)); } catch { return path.join(HOOKS, f); } });
+    const withBranches = (ro, ap, fn) => {
+      const saved = branchKeys.map((k) => [k, require.cache[k]]);
+      try {
+        branchKeys.forEach((k, n) => { const m = new Module(k); m.filename = k; m.loaded = true; m.exports = { onPrompt: n === 0 ? ro : ap }; require.cache[k] = m; });
+        return fn();
+      } finally { for (const [k, m] of saved) { if (m) require.cache[k] = m; else delete require.cache[k]; } }
+    };
+    const decideIn = (raw) => { try { return { out: require(PH).decide(raw) }; } catch (e) { return { threw: String((e && e.message) || e) }; } };
+    const ups = (extra) => js({ session_id: "s", hook_event_name: "UserPromptSubmit", cwd: tmp, prompt: "go on", ...(extra || {}) });
+    const say = (s, c) => () => ({ ...(s ? { systemMessage: s } : {}), ...(c ? { additionalContext: c } : {}) });
+    const boom = () => { throw new Error("branch trouble"); };
+    const nothing = () => null;
+    const note = (s, c) => ({ ...(s ? { systemMessage: s } : {}), ...(c ? { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: c } } : {}) });
+    const D = {
+      both: withBranches(say("RO-S", "RO-C"), say("AP-S", "AP-C"), () => decideIn(ups())),
+      mixed: withBranches(say("RO-S"), say(null, "AP-C"), () => decideIn(ups())),
+      ctxOnly: withBranches(nothing, say(null, "AP-C"), () => decideIn(ups())),
+      sysOnly: withBranches(say("RO-S"), nothing, () => decideIn(ups())),
+      payload: withBranches((p) => ({ additionalContext: "RO:" + p.prompt }), (p) => ({ additionalContext: "AP:" + p.session_id }), () => decideIn(ups())),
+      roThrows: withBranches(boom, say("AP-S", "AP-C"), () => decideIn(ups())),
+      apThrows: withBranches(say("RO-S", "RO-C"), boom, () => decideIn(ups())),
+      bothThrow: withBranches(boom, boom, () => decideIn(ups())),
+      nothing: withBranches(nothing, nothing, () => decideIn(ups())),
+      empty: withBranches(() => ({}), say("", ""), () => decideIn(ups())),
+      events: withBranches(say("RO-S", "RO-C"), say("AP-S", "AP-C"), () => ["Stop", "PreToolUse", "SubagentStop", ""].map((ev) => decideIn(js({ session_id: "s", hook_event_name: ev, prompt: "go on" })))),
+      malformed: withBranches(say("RO-S", "RO-C"), say("AP-S", "AP-C"), () => ["{not json", "[]", "\"go on\"", "null", ""].map(decideIn)),
+    };
+    all("1.45 (D0): hooks/prompt-hook.js — the one UserPromptSubmit process — asks the read-only branch, then the autopilot's, for onPrompt(payload) and joins their notes (the systemMessages, then the additionalContexts, each \\n\\n-joined, the read-only note first); a branch that throws is silent and the other's answer is kept; nothing to say, another event or a malformed payload → null, never a throw (got " +
+      js(D).slice(0, 900) + ")", {
+      "both answer → merged, the read-only note first": () => js(D.both) === js({ out: note("RO-S\n\nAP-S", "RO-C\n\nAP-C") }),
+      "one says a message, the other a context → both, nothing empty": () => js(D.mixed) === js({ out: note("RO-S", "AP-C") }),
+      "a context alone → no systemMessage key": () => js(D.ctxOnly) === js({ out: note(null, "AP-C") }),
+      "a message alone → no hookSpecificOutput key": () => js(D.sysOnly) === js({ out: note("RO-S", null) }),
+      "each branch gets the parsed payload": () => js(D.payload) === js({ out: note(null, "RO:go on\n\nAP:s") }),
+      "a throwing branch → the other's answer kept": () => js(D.roThrows) === js({ out: note("AP-S", "AP-C") }) && js(D.apThrows) === js({ out: note("RO-S", "RO-C") }),
+      "both throw → null": () => js(D.bothThrow) === js({ out: null }),
+      "nothing → null": () => js(D.nothing) === js({ out: null }) && js(D.empty) === js({ out: null }),
+      "another event → null": () => D.events.every((r) => js(r) === js({ out: null })),
+      "a malformed payload → null, never a throw": () => D.malformed.every((r) => js(r) === js({ out: null })),
+      "the real modules are back": () => branchKeys.every((k) => !require.cache[k] || typeof require.cache[k].exports.decide === "function"),
+    });
+
+    // (4) D0's placeholders — the AUTO and RO chains replace each file whole, and this row with their own: the four exports, each
+    // → null on any payload, and the dispatcher over the real files says nothing.
+    const stubs = ["autopilot-hook.js", "readonly-hook.js"].map((f) => { try { return [f, require(path.join(HOOKS, f))]; } catch (e) { return [f, { error: String(e.message || e) }]; } });
+    const shapes = [ups(), "{}", js({ hook_event_name: "Stop", session_id: "s" }), ""];
+    all("1.45 (D0): the placeholders hooks/autopilot-hook.js and hooks/readonly-hook.js export onPrompt, decide, grantOf and stopAnswer, each → null on any payload; the dispatcher over them says nothing (got " +
+      js(stubs.map(([f, m]) => [f, Object.keys(m)])) + ")", {
+      "the four exports": () => stubs.every(([, m]) => ["onPrompt", "decide", "grantOf", "stopAnswer"].every((k) => typeof m[k] === "function")),
+      "each → null": () => stubs.every(([, m]) => ["onPrompt", "decide", "grantOf", "stopAnswer"].every((k) => shapes.every((raw) => { try { return m[k](k === "decide" ? raw : JSON.parse(raw || "{}")) === null; } catch { return false; } }))),
+      "the dispatcher over them → null": () => js(decideIn(ups())) === js({ out: null }),
+    });
   }
 };
