@@ -321,11 +321,15 @@ exports.run = ({ ok, skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
     g(p13, "switch", "-q", "feature/pay");
     const s13 = st(p13, "pay");
     fs.writeFileSync(path.join(p13, ".specs", "pay", ".state.json"), JSON.stringify({ ...s13, branch: { ...s13.branch, base: "other" } }, null, 2));
-    const r13 = fin(p13, true);
-    all("1.45 BASE C13: an orphan base → unknown git, the conflicts not checked and why (got " + js([bc(r13), baseWarn(r13)]) + ")", {
-      git: !!bc(r13) && bc(r13).status === "behind" && bc(r13).unknown === "git" && bc(r13).ref === "refs/heads/other" && js(bc(r13).conflicts) === "[]",
-      said: js(baseWarn(r13)) === js([B.baseBehind("other", bc(r13) ? bc(r13).behind : 0, [], 0, B.baseWhy.git, "pay")]),
-    });
+    // (the row needs a git whose merge-tree refuses unrelated histories, as 2.56 does — asked of this git first, never assumed)
+    const refuses = g(p13, "merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", "HEAD", "other").status === 128;
+    if (refuses) {
+      const r13 = fin(p13, true);
+      all("1.45 BASE C13: an orphan base → unknown git, the conflicts not checked and why (got " + js([bc(r13), baseWarn(r13)]) + ")", {
+        git: !!bc(r13) && bc(r13).status === "behind" && bc(r13).unknown === "git" && bc(r13).ref === "refs/heads/other" && js(bc(r13).conflicts) === "[]",
+        said: js(baseWarn(r13)) === js([B.baseBehind("other", bc(r13) ? bc(r13).behind : 0, [], 0, B.baseWhy.git, "pay")]),
+      });
+    } else skip("1.45 BASE C13: an orphan base → unknown git", "this git's merge-tree merges unrelated histories (exit != 128)");
 
     // C14 / C14b: a clone that may fetch lazily — a blobless clone, or a full clone that later ran `fetch --filter=blob:none` (only
     // remote.origin.promisor says so) — reads partial: no trial merge, so no network fetch; the clone's object count is unchanged

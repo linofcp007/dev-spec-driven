@@ -368,7 +368,7 @@ function finishFeature(projectDir, name, opts = {}) {
   else if (unjudged) warnings.push(unjudged);
   // 1.41 the lessons (decisions.md's _Kind: lesson_ entries — why a confirmed review finding happened): the OPEN ones wait for the user's
   // decision — /spec-finish's ONE batched question, then one decision superseding them closes them. ONE warning, never a blocker, the
-  // LAST one (the batch's order: dev-guardian, test integrity, metrics, lessons); `lessons` only when the feature has one.
+  // LAST one (the batch's order: dev-guardian, test integrity, base — 1.45 —, metrics, lessons); `lessons` only when the feature has one.
   const lessons = lessonView(dir);
   if (lessons && lessons.open.length) warnings.push(i18n.msg(lng).decisions.finishOpen(lessons.open.map((x) => x.id), slug));
   // A written finish of a READY feature is the drift baseline: a hash of every _Implements:_ file (spec_drift).
