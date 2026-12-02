@@ -1748,6 +1748,21 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   recordRunLine) exits 1 "no runnable _Verify:_", and `sh ./x` on a runnable `_Verify: ./-_` ticks it unverified
   (`command-mismatch`). The text now follows the resolved task's `runnable`, as next_action's verify step and port's naHeld do
   (09 `wayOutRunnable` / `wayOutNone`, every language; the CLI row runs the printed line: verified).
+- **1.44 fix round 3 (R3-DSD-03)** — stated, no mechanism: the placeholder refusal answers before the execution gates, so a
+  gated task (a bugfix fix task before bug.md's Root Cause, a task +port's fence holds) still gets its runnable `done <f> <n>
+  --run` line, which run as printed meets that gate, whose own message names the real blocker (exit 1, the root-cause gate's
+  text — the reviewer's replay); nothing is recorded either way. The way out's "never a line that refuses as printed" is
+  about the task with no runnable `_Verify:_`.
+- **1.44 fix round 3 (R1-DGMX-04 / 05, the cross-plugin review's dev-spec LOWs, older)** — text only, en / pt / es (pt-BR
+  derived and read). fixHint named one route for a blocking secret, an entry in `.gitleaksignore` (the git-crypt case), and
+  no rotation: it now says first that a secret a commit holds is rotated (dev-guardian's finding says so) — deleting it from
+  the file leaves it in the history — and keeps `.gitleaksignore` for a plain-text secret the repository keeps on purpose; a
+  key dev-guardian 3.20 reads in a file git stores re-encoded is no git-crypt file (its history decodes back to the key).
+  `guardian.incomplete` said "could not run every scanner" for every gap, while dev-guardian's test-integrity gaps (a file it
+  could not read, a failed flags listing — 3.20 adds two) are a step that ran with a gap: "could not run every scanner or
+  read every change". verification.md says both (its blocking-finding bullet, its exit-2 gloss). Nothing keys on
+  dev-guardian's message text (lesson 4). Pins: 09-evidence-guardian `blocker`, `rotate` (four languages), `incomplete`,
+  `esIncomplete`, `ptIncomplete`; cli 09 `incomplete`, `es`, `changedWhole`; 17-docs W `reasonless`, `rotate`, `exit2`.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

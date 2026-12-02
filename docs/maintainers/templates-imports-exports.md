@@ -466,6 +466,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   regardless of the" before the mention) — phrasings, one pattern edit each; "never the language of the spec", a typographic
   ’ and "the specification's" stay stated limits. The implementer's and simplifier's fallback names the written-rule step
   ("what the code or a written rule uses", as codeLanguageNote and the brief's intro do).
+- **1.44 fix round 3 (R3-DSD-01 / 02)** — the padding (fix 1) and the union (fix 2) above are removed: each moved P7''s blind
+  spot, so P7' went back to pD1's four-argument probes, its 5th-or-later-argument limit stated with its counts and
+  `port.naHeld`'s renumbering branch given a row of its own (testing.md → History, 1.44 fix round 3).
 
 ### Import sources and the brownfield scan
 - **1.36.0 review 1 (PORT-7)** — a +port import of a source with tasks.md had no baseline, no differential check and no
