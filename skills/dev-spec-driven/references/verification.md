@@ -157,7 +157,10 @@ green (the fix), not to this one.
   assertion) keep that test's `[-] <test> 12ms` line in the `summary` you record — `done --run` keeps it. Whenever cmd.exe is the shell (the Windows default, or `--shell cmd`), a line
   cmd.exe itself could not run is refused by `done --run` with nothing recorded — and whenever PowerShell runs the line
   (`--shell pwsh` / `powershell`, or a `pwsh` program in it), so is PowerShell's own parse error (`couldNotRun: "pwsh"`:
-  Windows PowerShell 5.1 has no `&&`).
+  Windows PowerShell 5.1 has no `&&`) — and under a POSIX shell (`/bin/sh`, `--shell bash`), so is a line that shell
+  cannot parse, asked of the same shell with `-n` (`couldNotRun: "sh-parse"`: an unclosed quote, a `<…>` slot left in the
+  `_Verify:_` — the shell reads `<` as a redirect); fix the line. A red run you REPORT (`spec_complete_task`, `done --cmd`)
+  is not parsed: nothing runs it there.
 - A red-phase task that carries a must-pass `_Verify:_` and no `_Expect: fail_` gets `redPhaseVerify: true` and a note
   saying to mark it `_Expect: fail_` (or move the command to the task that makes it green).
 - `_Expect:` knows one value, `fail`. Any other (`failure`, `red`, `falha`) leaves a task whose run must PASS: `spec_doctor`
