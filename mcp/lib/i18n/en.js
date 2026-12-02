@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38): each state's label by its English-stable id, in the matrix's order, and the header's cells — the
 // UI States template's table is built from them (uiStateTable) and quality's uiStateLabels / uiStateHead / uiStateView /
 // uiStateA11y are the same values: one source.
@@ -3391,11 +3391,24 @@ const msg = {
       // dev-guardian older than 3.2.1, a report with no tool_version (≤ 3.2.1), a package it could not load (3.2.0 from a plugin install)
       update: (v) => `update dev-guardian (Claude Code: /plugin) — ${v ? "this run used " + v + ", the gate needs 3.2.1 or later" : "this run named no version (3.3.0 and later do); the gate needs 3.2.1 or later"}`,
       updateHint: (slug) => `Update the dev-guardian plugin (3.2.1 or later — Claude Code: /plugin), then run the check again: ${DEV_SPEC} finish ${slug} --run.`,
-      // kind: "test" (dev-guardian's test-integrity pass) · "suppression" (1.41.0: its suppressions pass) · "" — never one label for both
-      finding: (at, rule, severity, own, kind) => `${at} ${kind === "test" ? "weakened test: " : kind === "suppression" ? "suppression added: " : ""}${rule} (${severity})` + (own ? " [this feature]" : ""),
-      // W (1.41.0): dev-guardian's own passes found a weakened test or an added suppression below --fail-on — one finish warning, never a blocker;
-      // only: "test" · "suppression" when every finding is that check's (review 1), else both are named
-      integrityWarn: (n, failOn, list, only) => `dev-guardian: ${n} new finding(s) of its ${only === "test" ? "test-integrity check" : only === "suppression" ? "suppression check" : "test-integrity and suppression checks"} below --fail-on ${failOn}${list ? " — " + list : ""}. They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason; one a generated bundle copies from its dependencies: list the bundle in .guardianignore; otherwise fix it and run the check again.`,
+      // kind: "test" (dev-guardian's test-integrity pass) · "suppression" (1.41.0: its suppressions pass) · "personal" (1.45: its
+      // personal-data pass) · "" — never one label for two
+      finding: (at, rule, severity, own, kind) => `${at} ${kind === "test" ? "weakened test: " : kind === "suppression" ? "suppression added: " : kind === "personal" ? "personal data added: " : ""}${rule} (${severity})` + (own ? " [this feature]" : ""),
+      // W (1.41.0): dev-guardian's own passes found a weakened test, an added suppression or (1.45) personal data below --fail-on — one
+      // finish warning, never a blocker; kinds: the checks the findings come from (review 1; 1.45 an array — none readable: the
+      // test-integrity and suppression checks). 1.45 (dev-guardian 3.21's reasoned suppression and edited scanner configuration): such a
+      // finding has its reason already — it stays for the user to confirm, never "give it a reason" again
+      integrityWarn: (n, failOn, list, kinds) => {
+        const k = checkNames(kinds, { test: "test-integrity", suppression: "suppression", personal: "personal-data" });
+        return `dev-guardian: ${n} new finding(s) of its ${andJoin(k, " and ")} check${k.length > 1 ? "s" : ""} below --fail-on ${failOn}${list ? " — " + list : ""}. They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason — one that has a reason, or an ignore or scanner configuration file the change edits, stays here for the user to confirm; one a generated bundle copies from its dependencies: list the bundle in .guardianignore; personal data (this machine's home path, the git email, a term of the private list): replace it with a relative path, ~ or an invented value; otherwise fix it and run the check again.`;
+      },
+      // 1.45 (dev-guardian 3.21's deferral-marker pass, read by its rule id): finish's deferral-markers blocker — the way out printed as
+      // placeholders dev-guardian's rule still reports when copied as they are (never a filled id that would pass it)
+      deferralBlocker: (list, slug) => `dev-guardian: the change adds deferral markers that name no task or issue${list ? " — " + list : ""}. A TODO / FIXME / XXX / HACK comment the change adds is work left for later: name the task or the issue right after the word — TODO(T-<n>) for a task of this feature, TODO(#<issue>) for an issue (the id is not looked up) — or remove it (do the work now, or drop a note nothing is left for); then run the check again: ${DEV_SPEC} finish ${slug} --run. A marker the user keeps as it is passes only through a forced execution approval with its reason.`,
+      // its two blind spots, said where the user reads them — warnings, never blockers: a passing run of dev-guardian 3.21+ with no
+      // feature base (the pass did not run) · its coverage note (it left changed files unread)
+      deferralsUnchecked: (slug) => `dev-guardian's deferral-marker check did not run: the run had no feature base, so a TODO / FIXME / XXX / HACK this change adds blocks nothing — ${DEV_SPEC} finish ${slug} --run on the feature's branch hands it one (through .specs/guardian.cjs).`,
+      deferralsPartial: "dev-guardian's deferral-marker check left changed files unread (finish --run prints its note naming them): review by hand the TODO / FIXME / XXX / HACK comments those files add — none of them blocks.",
       blocker: (name, text) => `the project check '${name}' failed — ${text}.`,
       more: (n) => `+${n} more`,
       // review 8: never `baseline update` to accept ONE finding — it accepts every current finding, the feature's own included;
@@ -3422,7 +3435,7 @@ const msg = {
       configHint: (slug) => `Fix that, then run the check again: ${DEV_SPEC} finish ${slug} --run.`,
       // a guardian check still needing a run (1.30): Claude Code runs the CLI (it records the report itself; minutes — the Bash
       // tool's 2-minute default is too short); another MCP client reports the run, a pass with its report (--compact keeps it short)
-      mcpRun: (name, cmd, slug) => `The '${name}' check runs dev-guardian's scan (minutes). In Claude Code run ${DEV_SPEC} finish ${slug} --run (Bash timeout 600000, or in the background): it runs the check and records its report itself. Elsewhere run \`${cmd}\` from the project root (dev-guardian 3.3+: add --compact for a short report) and report it with spec_finish {evidence: [{name: "${name}", command, exitCode, summary: its stderr's last lines, report: its JSON stdout}]} — a pass needs its report. dev-guardian looks for its findings below the gate (a weakened test, an added suppression) only in a run with the feature's base, which only ${DEV_SPEC} finish ${slug} --run hands its launcher: a run reported this way names none.`,
+      mcpRun: (name, cmd, slug) => `The '${name}' check runs dev-guardian's scan (minutes). In Claude Code run ${DEV_SPEC} finish ${slug} --run (Bash timeout 600000, or in the background): it runs the check and records its report itself. Elsewhere run \`${cmd}\` from the project root (dev-guardian 3.3+: add --compact for a short report) and report it with spec_finish {evidence: [{name: "${name}", command, exitCode, summary: its stderr's last lines, report: its JSON stdout}]} — a pass needs its report. dev-guardian looks for its findings below the gate (a weakened test, an added suppression) only in a run with the feature's base, which only ${DEV_SPEC} finish ${slug} --run hands its launcher: a run reported this way names none, and no deferral marker.`,
       // the launcher verified before a run and when one is recorded (1.30)
       launcherChanged: `.specs/guardian.cjs is not the launcher dev-spec-driven writes (edited, replaced or a link), so the gate does not run it — ${DEV_SPEC} init --guardian writes it again (if a newer dev-spec wrote it, update dev-spec instead)`,
       launcherRefreshed: ".specs/guardian.cjs replaced by this version's launcher (it was an earlier version's).",
@@ -3844,6 +3857,18 @@ _Outcome: [go | no-go | pivot]_
       cliGitMissing: (command) => `  ▲ git could not run here — the branch is recorded but was not created: ${command}`,
       cliFailed: (command, why) => `  ▲ ${command} failed${why ? `: ${why}` : ""} — the branch is recorded; run the command once that is fixed.`,
       cliTrackWord: (word) => `--branch ${word}: '${word}' is a track — put the tracks before --branch (create "<name>" ${word} --branch), or write --branch=${word} for a branch of that name.`,
+      // 1.45 the base the project checks ran on (finish --run measures it before the checks; every finish compares that record with the
+      // base's tip now, read from the refs files): ONE finish warning for behind / moved — never a blocker — and one merge-summary line.
+      // base: the branch as a line names it (main, origin/main — a name every shell takes unquoted); null: the generic phrase, no
+      // command. n: the commits the branch lacks (null: git could not count); why: baseWhy's reason the conflicts were not checked.
+      baseWhy: { partial: "a partial clone lacks objects, and dev-spec never fetches", git: "git could not compute the merge — a shallow clone, unrelated histories or a git older than 2.38" },
+      baseBehind: (base, n, conflicts, more, why, slug) => `The project checks ran on a branch that lacks ${n == null ? "commits" : n + " commit(s)"} of ${base || "the branch it merges into"}` +
+        (conflicts && conflicts.length ? ` — merging it conflicts in ${conflicts.join(", ")}${more ? ` and ${more} more` : ""}` : why ? ` (conflicts not checked: ${why})` : " (merging it: no conflict)") +
+        `: what you would merge was never checked. Merge ${base ? `${base} into the branch (git merge ${base})` : "it into the branch"}, then run the checks again: ${DEV_SPEC} finish ${slug} --run.`,
+      baseMoved: (base, from, to, slug) => `${base || "The branch it merges into"} moved since the project checks ran (${from} → ${to}; a merge of this branch into it moves it too): its new commits were never checked with this branch. ` +
+        `Merge ${base ? `${base} into the branch again (git merge ${base})` : "it into the branch again"}, then run the checks: ${DEV_SPEC} finish ${slug} --run.`,
+      baseSummary: (status, base, tip, n, runTip) => `Base: \`${base || "?"}\`${tip ? ` @${tip}` : ""} — ` + (status === "behind" ? `the project checks ran without ${n == null ? "some" : n} of its commits`
+        : status === "moved" ? `it moved since the project checks ran (they saw @${runTip})` : "the project checks ran on a branch containing it"),
     },
     // spec_import plan · execplan · bmad. Headings in the feature's language; IDs and markers stay English-stable.
     importPlans: {

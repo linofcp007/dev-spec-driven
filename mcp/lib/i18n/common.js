@@ -213,6 +213,15 @@ function fmtMs(ms) {
   return Math.floor(min / 60) + " h" + (min % 60 ? " " + (min % 60) + " min" : "");
 }
 
+// W's head (1.45): the checks one warning names — the known kinds among `kinds` (an array, in its order; anything else, or none of them
+// known — a hand-edited state —: the test-integrity and suppression checks, as 1.41 named them), each spelled as `names` spells it
+function checkNames(kinds, names) {
+  const known = (Array.isArray(kinds) ? kinds : []).filter((k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(names, k));
+  return (known.length ? known : ["test", "suppression"]).map((k) => names[k]);
+}
+// "a" · "a<and>b" · "a, b<and>c" — and: the language's " and " / " e " / " y "
+const andJoin = (list, and) => (list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + and + list[list.length - 1]);
+
 module.exports = { BASE_LANGS, LANGS, LANG_ALIASES, canonicalLang, normalizeLang, baseLang, TEMPLATE_ACS, MARKER_TRACK_ORDER, MARKER_TAG, signalTracks, templateTests, greenLine, templateTestRows,
   cliQuote, cliPrefix, DEV_SPEC_SCRIPT, DEV_SPEC, recordRunLine, portableCli, FEATURE_SIZES, SIZE_CORE_ACS, coreTemplateAcs, CORE_SUPERSEDED_BY, coreSuperseded, stopLineClaim,
-  uiStateTable, fmtMs };
+  uiStateTable, fmtMs, checkNames, andJoin };
