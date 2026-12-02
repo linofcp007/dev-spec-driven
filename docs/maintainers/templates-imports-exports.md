@@ -110,8 +110,8 @@ is in History at the end.
   Naming and its checklist, steering-templates.md's glossary line — a naming sentence worded otherwise is not read) names the
   code's language in the same block, never only to negate it (17-docs-shipped-texts.js P8: the set of blocks pinned per
   text); code-reuse-and-quality.md's "One word per concept" is about the prose terms (a code name follows the code's
-  language). SKILL.md: code comments and names follow what the user asks (record it in `tech.md`'s `_Code language:_`) — an
-  action in the file loaded every time —, and steering-templates.md → Precedence: a later ask from the user wins over the
+  language). SKILL.md: code comments and names follow what the user asks (set it in `tech.md`'s `_Code language:_`) — an
+  action on the one line's value, in the file loaded every time —, and steering-templates.md → Precedence: a later ask from the user wins over the
   line, which is changed first, so every brief, the simplifier and the reviewer follow it (no ruling path: a one-off ask
   becomes a scoped exception in the free text) — never a second line (below). The
   five rule files (cli/commands.js `RULE_FILES`) and /spec-tour end the clause with "; text users see follows the product.";
@@ -127,8 +127,8 @@ is in History at the end.
   `steering-changed-since-approval` (a warning) on the active features — the general amending rule; a later ask recorded as
   a SECOND `_Code language:_` line (appended under `## Conventions` instead of changing the first) is ignored — the reader
   takes the first with a value, the brief keeps quoting the old one, and neither doctor nor the garden says so
-  (steering-templates.md → Precedence says to change the line; 1.44 fix round 1, R1-LANGX-06: no mechanism — SKILL.md's
-  "record it in" is unchanged).
+  (steering-templates.md → Precedence says to change the line; 1.44 fix round 1, R1-LANGX-06: no mechanism; 1.45: SKILL.md
+  says "set it in", the one line's value — "record it in" read as add-a-line).
 
 ## Import sources and the brownfield scan
 - **The tools** — `spec_import {tool}`, one exact enum on both surfaces: `kiro`, `spec-kit`, `openspec`, `plan`,
@@ -469,6 +469,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.44 fix round 3 (R3-DSD-01 / 02)** — the padding (fix 1) and the union (fix 2) above are removed: each moved P7''s blind
   spot, so P7' went back to pD1's four-argument probes, its 5th-or-later-argument limit stated with its counts and
   `port.naHeld`'s renumbering branch given a row of its own (testing.md → History, 1.44 fix round 3).
+- **1.45 (R1-LANGX-06, the smallest form)** — SKILL.md's "record it in `tech.md`'s `_Code language:_`" read as add-a-line, and a
+  second marker line is ignored (the reader takes the first with a value): it says "set it in" — the one line's value, a first
+  ask filling the stub's placeholder, a later one changing it (−3 B; R1-LANGX-06's "change it in" saved nothing). Pinned by
+  17-docs' code-language P1 row (`rule`). Cut, with the reason: a doctor warning or a brief note for two differing markers — a
+  new mechanism for 0 of 16 real tech.md files.
 
 ### Import sources and the brownfield scan
 - **1.36.0 review 1 (PORT-7)** — a +port import of a source with tasks.md had no baseline, no differential check and no

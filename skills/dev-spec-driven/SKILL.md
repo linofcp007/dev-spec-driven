@@ -45,7 +45,7 @@ Mirror the user's language in the conversation, approvals, artifact prose and he
 Pass `lang` to `spec_init` (the project default) and `spec_create`: `en`, `pt` (European), `pt-BR` (Brazilian) or
 `es` — scaffolds come back localized: fill the placeholders, never translate them; pick `pt-BR` from the user's wording.
 IDs, markers, tags, track names and `[NEEDS CLARIFICATION:]` never change. Code comments and names follow what the
-user asks (record it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's
+user asks (set it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's
 language; text users see follows the product.
 
 ## Core Principles
