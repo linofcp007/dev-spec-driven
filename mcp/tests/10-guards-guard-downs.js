@@ -124,6 +124,181 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       js(bad) + "; hook " + js([decisionOf(hk), hkReason.slice(0, 160)]) + ")");
   }
 
+  // 1.45 GUARD-CHECKOUT — a git pathspec that covers .specs/ without naming it. Each pathspec was read as a SHELL path: at deny
+  // `git checkout HEAD~1 -- .` (and `:/`, `..`, `*.json`, `':!src'`, `':(literal).specs/roadmap.json'`, a bare `git clean -fdx`…) passed
+  // silently — the pre-filter saw no dev-spec word, the engine no `.specs` segment — and put roadmap.json (the guard itself) and every
+  // .state.json back to an older commit's: C2's end state, by C2's own command respelled. Read as git reads it now (guards.js
+  // gitPathspecActions, ADDED to the shell reading); an exclude counts only when it removes the project's own .specs/.
+  {
+    const P = "C:/Users/fixture-user/proj", SRC = P + "/src", UP = "C:/Users/fixture-user";
+    // [command, the answer, the payload cwd (default P), the project (default P; null: none), PowerShell's answer when it differs] —
+    // each in Bash and PowerShell quoting. (Where the shell reading of the words already refuses a form — an exclude word holding a
+    // `.specs` segment, PowerShell's wildcards matching a dot — the union keeps that answer: nothing denied before is allowed.)
+    const g = (tool, command, cwd, project) => {
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: cwd || P }, "deny",
+        { meta: {}, lang: "en", win: false, project: project === undefined ? P : project || undefined });
+      return d.decision === "allow" ? "allow" : d.decision + ":" + d.actions.map((a) => a.kind + "/" + (a.setting || a.why || "") + "/" + (a.feature || "")).join(",");
+    };
+    const SP = "deny:guard-down/specs/", RM = "deny:guard-down/roadmap/", ARG = "ask:unreadable/specs-arg/", OK = "allow";
+    const rows = [
+      // the silent rows: the covering pathspecs
+      ["git checkout HEAD~1 -- .", SP], ["git checkout HEAD~1 .", SP], ["git checkout HEAD~1 -- ./", SP], ["git restore --source=HEAD~1 --worktree -- :/", SP],
+      ["git restore -s HEAD~1 -W .", SP], ["git checkout HEAD~1 -- \"*.json\"", SP], ["git checkout HEAD~1 -- '*roadmap*'", SP], ["git checkout HEAD~1 -- '*'", SP],
+      ["git checkout HEAD~1 -- '*/roadmap.json'", SP], ["git checkout HEAD~1 -- '**/roadmap.json'", SP], ["git checkout HEAD~1 -- '[.]specs/*'", SP],
+      ["git checkout HEAD~1 -- '*state.json'", SP], ["git checkout HEAD~1 -- '*/alpha/.state.json'", SP], ["git checkout HEAD~1 -- '*.jsonl'", SP],
+      ["git checkout HEAD~1 -- '*/.execution/observed.jsonl'", SP], ["git checkout HEAD~1 -- ':/*.json'", SP],
+      // only excludes: git adds the whole tree (with `--`, and a checkout's first operand read as its tree-ish without it)
+      ["git checkout HEAD~1 -- ':!src'", SP], ["git checkout HEAD~1 -- ':(exclude)src'", SP], ["git checkout HEAD~1 -- ':^src' ':!tests'", SP], ["git checkout HEAD~1 ':!src'", SP],
+      ["git checkout HEAD~1 -- ':!:src'", SP], ["git restore -s X --staged --worktree -- ':(exclude).specs' ':!src'", SP],
+      // where git resolves it: a cd, -C, a folder above, an absolute path, the project folder's own name from the top
+      ["cd src && git checkout HEAD~1 -- ..", SP], ["cd src && git checkout HEAD~1 -- ..", SP, P, null], ["git -C .. checkout HEAD~1 -- proj", SP],
+      ["cd .. && git checkout HEAD~1 -- proj", SP], ["git checkout HEAD~1 -- ../proj", SP], ["git checkout HEAD~1 -- ':/proj'", SP],
+      ["git checkout HEAD~1 -- ../", SP, SRC], ["git checkout HEAD~1 -- '../*.json'", SP, SRC, null], ["git checkout HEAD~1 -- " + P, SP, SRC, null],
+      ["git checkout HEAD~1 -- '" + P + "/*.json'", SP, SRC, null], ["git checkout HEAD~1 -- 'proj/*.json'", SP, UP], ["git checkout HEAD~1 -- '*.json'", SP, P, null],
+      // the writers and their forms
+      ["git checkout -- .", SP], ["git clean -fdx", SP], ["git rm -r -f .", SP], ["git stash push -- .", SP], ["git checkout HEAD~1 -- ':(foo)src'", SP],
+      // C2's own command respelled with magic: the path it names
+      ["git checkout HEAD~1 -- ':(literal).specs/roadmap.json'", RM], ["git checkout HEAD~1 -- ':(top).specs'", RM], ["git checkout HEAD~1 -- ':(icase).SPECS'", RM],
+      ["git checkout HEAD~1 -- ':(top,literal).specs/roadmap.json'", RM], ["git checkout HEAD~1 -- ':(attr:-binary).specs'", RM], ["git checkout HEAD~1 -- ':/:.specs'", RM],
+      ["git -C .specs checkout -- ':(literal)roadmap.json'", RM], ["git checkout HEAD~1 -- ':(literal).specs/alpha/.state.json'", "deny:guard-down/state/alpha"],
+      ["git checkout HEAD~1 -- ':(glob).specs/**'", SP],
+      // --pathspec-from-file: its paths are out of sight — asked at both levels
+      ["echo .specs/roadmap.json | git restore -s HEAD~1 -W --pathspec-from-file=-", ARG], ["git restore -s HEAD~1 -W --pathspec-from-file=paths.txt", ARG],
+      ["git checkout HEAD~1 --pathspec-from-file paths.txt", ARG],
+      // an exclude that does NOT remove the project's .specs/ for certain: the include counts
+      ["git restore -s X --staged --worktree -- \":/\" \":(exclude).specs\"", SP], ["git restore -s X --staged --worktree -- \":/\" \":(exclude).specs\"", SP, SRC],
+      ["cd src && git restore -s X --staged --worktree -- .. \":(exclude).specs\"", SP], ["cd src && git restore -s X --staged --worktree -- .. ':(exclude)../.specs'", RM + ",guard-down/specs/"],
+      ["git -C .. restore -s X --staged --worktree -- . \":(exclude).specs\"", SP], ["git restore -s X --staged --worktree -- . ':(exclude).SPECS'", SP],
+      ["git restore -s X --staged --worktree -- " + P + " ':(exclude).specs'", SP], ["git restore -s X --staged --worktree -- . ':(exclude,top).specs'", SP],
+      ["git restore -s X --staged --worktree -- . ':(exclude,attr:text).specs'", SP], ["git restore -s X --staged --worktree -- . ':(exclude,prefix:0).specs'", SP],
+      ["git restore -s X --staged --worktree -- . ':(exclude).specs'", SP, SRC], ["git restore -s X --staged --worktree -- . ':(exclude,glob)**/.specs/**'", SP, SRC],
+      ["git restore -s X --staged --worktree -- . ':(exclude)**/.specs/**'", SP], ["git restore -s X --staged --worktree -- . ':(exclude,glob)**/.specs'", SP],
+      ["git restore -s X --staged --worktree -- . ':(exclude,glob)**/.specs/**'", SP], ["git restore -s X --staged --worktree -- . ':^./.specs'", RM],
+      ["git restore -s X --staged --worktree -- . ':(exclude)../.specs'", RM, SRC],
+      ["GIT_WORK_TREE=.. git restore -s X --staged --worktree -- . ':(exclude).specs'", SP], ["git --work-tree=.. restore -s X --staged --worktree -- . ':(exclude).specs'", SP],
+      ["git -C \"$D\" restore -s X --staged --worktree -- . \":(exclude).specs\"", SP], ["git restore -s X --staged --worktree -- . ':(exclude).specs'", SP, P, null],
+      // pins — stay allowed: a named path, a glob that can't reach .specs/, the index alone, a branch, git matching no file, a bare stash
+      ["git checkout -- src", OK], ["git checkout -- src/a.ts", OK], ["git checkout -- '*.js'", OK], ["git restore -s X -- '*.ts'", OK], ["git checkout -- 'src/*.json'", OK],
+      ["git restore --staged .", OK], ["git rm -r --cached .", OK], ["git checkout -b feature/x", OK], ["git checkout main", OK], ["git checkout HEAD~1 -- '[.]specs'", OK, P, P, SP],
+      ["git checkout HEAD~1 -- '../*.ts'", OK, SRC], ["git stash", OK], ["git stash push -m wip -- src/", OK], ["git clean -n", OK], ["git clean -fdx src", OK], ["git rm -r src", OK],
+      // the redo from BASE (subagent-execution.md §7) and the other forms that remove the project's .specs/ for certain
+      ["git -C \"" + P + "\" restore --source=a1b2c3d --staged --worktree -- . \":(exclude).specs\"", OK],
+      ["git -C \"" + P + "\" restore --source=a1b2c3d --staged --worktree -- . \":(exclude).specs\"", OK, SRC],
+      ["git restore -s X --staged --worktree -- . \":(exclude).specs\"", OK], ["git restore -s X --staged --worktree -- . ':!.specs'", OK],
+      ["git restore -s X --staged --worktree -- . ':^.specs'", OK], ["git restore -s X --staged --worktree -- . ':(exclude).specs/'", OK],
+      ["git restore -s X --staged --worktree -- . ':(exclude,glob).specs/**'", OK, P, P, SP],
+      ["git restore -s X --staged --worktree -- . ':(exclude,literal).specs'", OK], ["git restore -s X --staged --worktree -- . ':(exclude,icase).SPECS'", OK],
+      ["git restore -s X --staged --worktree -- '*.json' ':(exclude).specs'", OK], ["git -C .. restore -s X --staged --worktree -- . ':(exclude).specs'", OK, SRC],
+      ["git -C \"c:/users/fixture-user/PROJ\" restore -s X --staged --worktree -- . \":(exclude).specs\"", OK, SRC, "C:/Users/fixture-user/Proj"],
+    ];
+    const got = [];
+    for (const [command, want, cwd, project, wantPs] of rows) for (const tool of ["Bash", "PowerShell"]) {
+      const d = g(tool, command, cwd, project);
+      if (d !== (tool === "PowerShell" && wantPs ? wantPs : want)) got.push(tool + " " + command + (cwd ? " @" + cwd : "") + (project === null ? " (no project)" : "") + " → " + d);
+    }
+    // PowerShell's backslash in an exclude: a separator to Git for Windows, an escape elsewhere — never honoured
+    const psBack = g("PowerShell", "git restore -s X --staged --worktree -- . ':(exclude).specs" + BS + "'");
+    all("1.45 GUARD-CHECKOUT: a git pathspec that covers .specs/ without naming it is a guard-down at deny — `.`, `./`, `:/`, `..`, a glob git's `*` reaches it by (a leading dot, across folders), only excludes, a bare clean, -C / cd / absolute folders at or above the project, an unknown magic word; C2's command respelled with magic is the file it names; --pathspec-from-file asks; an exclude counts only when it removes the project's own .specs/ (the redo's `git -C \"<project>\" restore … -- . \":(exclude).specs\"` stays allowed, `\":/\"` + the exclude, `-C ..` + the exclude, `.SPECS`, top / attr magic do not) — Bash and PowerShell quoting (wrong: " +
+      js(got.slice(0, 40)) + ", " + got.length + " in all; PowerShell backslash " + psBack + ")", {
+      rows: got.length === 0,
+      psBackslash: psBack === SP,
+    });
+    // through the hook (the pre-filter is half the fix: the engine never reads a command it drops) — the project each candidate's, as
+    // the hook passes it (opts.project): at deny, at off; the redo's restore from the project and from src/; `git -C ..` to its folder
+    const hp = project("guard-checkout", "en", { approvalGuard: "deny" }, ["Alpha"]);
+    const hoff = project("guard-checkout-off", "en", {}, ["Alpha"]);
+    fs.mkdirSync(path.join(hp, "src"), { recursive: true });
+    const hk = (p, command, cwd, tool) => decisionOf(hookOut("approval-hook", pre(cwd || p, tool || "Bash", { command }), { CLAUDE_PROJECT_DIR: p }));
+    const redo = "git -C \"" + hp + "\" restore --source=a1b2c3d --staged --worktree -- . \":(exclude).specs\"";
+    const H = {
+      deny: hk(hp, "git checkout HEAD~1 -- ."), ps: hk(hp, "git checkout HEAD~1 -- .", hp, "PowerShell"), off: hk(hoff, "git checkout HEAD~1 -- ."),
+      redo: hk(hp, redo), redoSrc: hk(hp, redo, path.join(hp, "src")), topSrc: hk(hp, "git restore --source=X --staged --worktree -- \":/\" \":(exclude).specs\"", path.join(hp, "src")),
+      up: hk(hp, "git -C .. checkout HEAD~1 -- " + path.basename(hp)), clean: hk(hp, "git clean -fdx"), named: hk(hp, "git checkout HEAD~1 -- src/a.ts"),
+    };
+    // the hook as a process (the process boundary: stdin, the worker): `git checkout HEAD~1 -- .` at deny
+    const proc = spawnSync(process.execPath, [path.join(__dirname, "..", "hooks", "approval-hook.js")], { input: js(pre(hp, "Bash", { command: "git checkout HEAD~1 -- ." })),
+      encoding: "utf8", env: hookEnv({ CLAUDE_PROJECT_DIR: hp }), cwd: hp, timeout: 30000 });
+    let procDecision = "silent";
+    try { procDecision = JSON.parse(proc.stdout).hookSpecificOutput.permissionDecision; } catch { procDecision = (proc.stdout || "").trim() ? "?" : "silent"; }
+    all("1.45 GUARD-CHECKOUT, the hook: `git checkout HEAD~1 -- .` is refused on a project at deny (Bash, PowerShell, as a process) and silent at off; the redo's restore with the project folder in the command is silent from the project and from src/, the design's `\":/\"` form denied from src/; `git -C .. checkout <old> -- <its folder>` denied; a bare clean denied; a named file silent (got " +
+      js({ ...H, procDecision }) + ")", {
+      deny: H.deny === "deny" && H.ps === "deny" && procDecision === "deny", off: H.off === "silent",
+      redo: H.redo === "silent" && H.redoSrc === "silent", top: H.topSrc === "deny", up: H.up === "deny", clean: H.clean === "deny", named: H.named === "silent",
+    });
+    // the differential (lesson 7: a second reader of git's format) — git's own matcher on the same pathspecs, in a repository holding
+    // ONLY guarded files (so "git lists a file" is "git reaches a guarded file"): whatever git reaches, the reader refuses (a superset);
+    // the exclude forms it honours, git reaches none of. `git ls-files` runs the same pathspec machinery checkout / restore do.
+    const D = path.join(tmp, "guard-checkout-git");
+    const gcfg = path.join(tmp, "guard-checkout-gitconfig");
+    fs.writeFileSync(gcfg, "");
+    const genv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/.test(k)));
+    Object.assign(genv, { GIT_CONFIG_GLOBAL: gcfg, GIT_CONFIG_NOSYSTEM: "1", HOME: tmp, USERPROFILE: tmp, XDG_CONFIG_HOME: tmp, GIT_TERMINAL_PROMPT: "0" });
+    const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env: genv, timeout: 30000 });
+    const hasGit = (() => { const r = git(tmp, "--version"); return !r.error && r.status === 0; })();
+    if (!hasGit) skip("1.45 GUARD-CHECKOUT, the differential against git", "no git");
+    else {
+      const FILES = [".specs/roadmap.json", ".specs/alpha/.state.json", ".specs/alpha/notes/.state.json", ".specs/alpha/.execution/observed.jsonl", ".specs/.execution/observed.jsonl"];
+      for (const f of FILES) { fs.mkdirSync(path.dirname(path.join(D, f)), { recursive: true }); fs.writeFileSync(path.join(D, f), "{}\n"); }
+      fs.mkdirSync(path.join(D, "src"), { recursive: true }); // (empty: git tracks none of it)
+      git(D, "init", "-q");
+      git(D, "add", "-A");
+      git(D, "-c", "user.name=fixture", "-c", "user.email=dev@example.com", "commit", "-qm", "the guarded files");
+      const tracked = (git(D, "ls-files").stdout || "").split(/\r?\n/).filter(Boolean);
+      const reader = (cwd, specs, cdir) => {
+        const c = (cdir ? "git -C " + cdir + " " : "git ") + "restore -s HEAD~1 --staged --worktree -- " + specs.map((s) => "'" + s + "'").join(" ");
+        return S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: c }, cwd }, "deny", { meta: {}, lang: "en", win: false, project: D }).decision;
+      };
+      // one pathspec each, batched (`--error-unmatch` names every pathspec that matched nothing)
+      const ROOT = [".", "./", ":/", ":(top)", "*", "*.json", "*.js", "*.ts", "*.jsonl", "*.md", "*/roadmap.json", "**/roadmap.json", "*roadmap*", "*state*", "*state.json",
+        ".s*", ".spec?/*", "[.]specs", "[.]specs/*", "?", "?*", ".*", ".*/*", "*/*", "*/alpha/*", "*/alpha/.state.json", "*/.execution/observed.jsonl", "*.json*", "*n",
+        ".specs/*", ".specs", ".specs/alpha", ".specs/alpha/notes", ":(glob)*.json", ":(glob)**/*.json", ":(glob).specs/*", ":(glob)**/.state.json", ":(literal)*",
+        ":(icase).SPECS", ":(top).specs", ":/.specs", ":/:.specs", ":(literal).specs/roadmap.json", "src", "src/*", "src/*.json", "*s/*", "*a*", "[.]s*", ".[s]pecs/*",
+        "*/*.json", "x*", "*.cjs", "*/notes/*", "**/.state.json", ".specs/**", "*/.*", "[!x]*", "[^x]*"];
+      const FROM_SRC = ["..", "../", "../*.json", "../*.ts", "../.specs", "../*", ":/", ":/*.json", "*", ".", "*.json", "../.s*", "../[.]specs/*", "../**/roadmap.json", "../src"];
+      const fatal = [];
+      const singles = (cwd, list) => {
+        const r = git(cwd, "ls-files", "--error-unmatch", "--", ...list);
+        if (/fatal:/.test(r.stderr || "") || r.error) fatal.push(String(r.stderr || r.error).slice(0, 200));
+        const none = new Set([...(r.stderr || "").matchAll(/pathspec '(.*)' did not match/g)].map((m) => m[1]));
+        return list.map((p) => ({ cwd, specs: [p], git: !none.has(p) }));
+      };
+      // several pathspecs (an exclude acts on the whole list): one git run each; a refused one (unknown magic) reaches nothing
+      const many = (cwd, specs, cdir) => {
+        const r = git(cwd, ...(cdir ? ["-C", cdir] : []), "ls-files", "--", ...specs);
+        return { cwd, specs, cdir, git: r.status === 0 && !!(r.stdout || "").trim() };
+      };
+      const SRCD = path.join(D, "src");
+      const MANY = [[D, [".", ":(exclude).specs"]], [D, [":/", ":(exclude).specs"]], [D, [".", ":!.specs"]], [D, [".", ":^./.specs"]], [D, [".", ":(exclude).specs/"]],
+        [D, [".", ":(exclude,glob).specs/**"]], [D, [".", ":(exclude,glob)**/.specs/**"]], [D, [".", ":(exclude,literal).specs"]], [D, [".", ":(exclude,icase).SPECS"]],
+        [D, [".", ":(exclude).SPECS"]], [D, [".", ":(exclude)**/.specs/**"]], [D, [".", ":(exclude,glob)**/.specs"]], [D, ["*.json", ":(exclude).specs"]], [D, [":!src"]],
+        [D, [":^src", ":!tests"]], [D, [".", ":(exclude,attr:text).specs"]], [D, [".", ":(exclude,top).specs"]], [D, [".", ":(exclude).specs/alpha"]],
+        [SRCD, [".", ":(exclude).specs"]], [SRCD, [":/", ":(exclude).specs"]], [SRCD, ["..", ":(exclude).specs"]], [SRCD, ["..", ":(exclude)../.specs"]],
+        [SRCD, [".", ":(exclude)../.specs"]], [SRCD, [".", ":(exclude,glob)**/.specs/**"]], [SRCD, ["..", ":(exclude,glob)**/.specs/**"]], [SRCD, [":!a.js"]],
+        [SRCD, [".", ":(exclude).specs"], ".."], [SRCD, [":/", ":(exclude).specs"], ".."], [D, [".", ":(exclude).specs"], ".."]];
+      // the forms the reader honours: git must reach no guarded file there (`:^./.specs`, `**/.specs/**`, `../.specs` from src/ hold a
+      // `.specs` segment the shell reading refuses — never honoured)
+      const HONOURED = new Set([0, 2, 4, 5, 7, 8, 12, 26]);
+      // (the repository outside the fixture's: the -C .. row above D reaches no repository — git refuses it, nothing reached)
+      const cases = singles(D, ROOT).concat(singles(SRCD, FROM_SRC), MANY.map(([cwd, specs, cdir]) => many(cwd, specs, cdir)));
+      const missed = [], honour = [], falseDeny = [];
+      cases.forEach((c, i) => {
+        const d = reader(c.cwd, c.specs, c.cdir);
+        const where = (c.cwd === D ? "" : "src: ") + (c.cdir ? "-C " + c.cdir + " " : "") + c.specs.join(" ");
+        if (c.git && d === "allow") missed.push(where);
+        if (!c.git && d !== "allow") falseDeny.push(where);
+        const m = i - ROOT.length - FROM_SRC.length;
+        if (HONOURED.has(m) && (c.git || d !== "allow")) honour.push(where + " (git " + c.git + ", reader " + d + ")");
+      });
+      all("1.45 GUARD-CHECKOUT, the differential: on " + cases.length + " pathspec lists (from the project folder, from src/, under -C ..), every one git's matcher reaches a guarded file by is refused by the reader, and the exclude forms it honours reach none (" +
+        falseDeny.length + " refused that reach none — a superset; got " + js({ tracked: tracked.length, fatal, missed, honour }) + ")", {
+        fixture: tracked.length === FILES.length && !fatal.length &&FILES.every((f) => !!S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: path.join(D, f), content: "x" } }, "deny", { meta: {}, lang: "en" }).actions),
+        superset: missed.length === 0,
+        honoured: honour.length === 0,
+        both: cases.some((c) => c.git) && cases.some((c) => !c.git),
+      });
+    }
+  }
+
   // C6 — .specs/**/.execution/observed.jsonl is the harness's log of the runs it SAW: a Write / Edit of it, or a shell redirection /
   // cp / tee onto it, forges observed evidence — a guard-down. The implementer's reports beside it stay writable.
   {

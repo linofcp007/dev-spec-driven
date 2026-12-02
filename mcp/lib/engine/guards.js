@@ -1124,10 +1124,10 @@ const gitDotDots = (t) => t !== "" && t.split("/").every((x) => x === "..");
 // keeps its own): `./` is "" as `.` is, `../` is `..`.
 const gitSpecText = (p) => { const t = approvalPathText(p); return t === "./" ? "" : t.length > 1 && t.endsWith("/") && !/^[A-Za-z]:\/$/.test(t) ? t.replace(/\/+$/, "") : t; };
 // The folder git resolves the pathspecs against: the payload's cwd, the command's cd, each -C — null when one is unknown (no cwd, a
-// variable, `~`).
+// variable, `~`) or another folder may take its place (o.override: --work-tree, --git-dir, GIT_WORK_TREE / GIT_DIR before git).
 function gitBase(o, ctx) {
   const known = (s) => typeof s === "string" && !!s && !s.includes(SHELL_VAR) && !s.startsWith("~");
-  if (!ctx || !known(ctx.base)) return null;
+  if (!ctx || o.override || !known(ctx.base)) return null;
   let g = gitPosix(ctx.base, ctx.win);
   if (!gitAbs(g)) return null;
   if (ctx.cwd) { if (!known(ctx.cwd)) return null; g = gitJoin(g, ctx.cwd, ctx.win); }
@@ -1182,12 +1182,12 @@ function gitHeadAbs(g, head, win) {
 }
 // An exclude that removes the project's .specs/ for certain, so the command's covering includes don't count (`git -C "<project>"
 // restore --source=<BASE> --staged --worktree -- . ":(exclude).specs"` — the redo from BASE): the project known (opts.project — the
-// approval hook passes each candidate's), git's folder known and nothing moving it (override); every covering include relative to git's
+// approval hook passes each candidate's), git's folder known and nothing moving it (gitBase); every covering include relative to git's
 // folder (not top, not absolute, no `..` — implicit includes never qualify); and an exclude — no top, attr or unknown magic — whose path,
-// resolved from git's folder, IS the project's .specs: `.specs`, `.specs/`, `./.specs` (`../.specs` from a subfolder), glob magic
-// `.specs/**`, or `**/.specs/**` from the project folder or above it. The name exactly: git compares a pathspec with case —
-// `:(exclude).SPECS` removes nothing (probed: core.ignorecase changes nothing) — unless icase magic. A form this misses is denied, never
-// allowed.
+// resolved from git's folder, IS the project's .specs: `.specs`, `.specs/` (literal or icase magic too), glob magic `.specs/**`. The
+// name exactly: git compares a pathspec with case — `:(exclude).SPECS` removes nothing (probed: core.ignorecase changes nothing) —
+// unless icase magic. A form this misses is denied, never allowed; one whose text holds a `.specs` segment (`:^./.specs`,
+// `**/.specs/**`) the shell reading above refuses anyway.
 function gitExcludesSpecs(specs, covering, G, ctx) {
   const R = ctx && typeof ctx.project === "string" && ctx.project ? gitPosix(ctx.project, ctx.win) : null;
   if (!G || !R) return false;
@@ -1197,9 +1197,9 @@ function gitExcludesSpecs(specs, covering, G, ctx) {
   return specs.some((s) => {
     if (!s.exclude || s.top || s.attr || s.unknown || s.path.includes(SHELL_VAR)) return false;
     const p = s.path.replace(/\/+$/, "");
-    if (s.glob && p === "**/.specs/**") return gitAtOrAbove(G, R);
     const lit = s.glob ? p.replace(/\/\*\*$/, "") : p;
-    if (!s.literal && /[*?[\]\\]/.test(lit)) return false;
+    // (a backslash: a separator to Git for Windows, an escape elsewhere — never honoured; a glob character leaves no `.specs` name)
+    if (lit.includes("\\")) return false;
     return isSpecs(gitJoin(G, lit, ctx.win), s.icase);
   });
 }
