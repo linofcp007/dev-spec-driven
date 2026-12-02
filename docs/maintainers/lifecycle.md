@@ -72,7 +72,25 @@ first; how they came to be — the releases and review findings — is in Histor
   next_action appends `branch.notOn` while HEAD is elsewhere and the phase is open — the step never changes. finish adds
   `branch.summary` and, ready, the two local options (`finishBranchLine`; a base no shell takes unquoted is left out); a spike's
   summary has no line. `finish --run` reads it for dev-guardian's diff base (1.33: `base`, else `commit` — tasks-and-evidence.md
-  → Project checks). Drift and the hooks never read the record.
+  → Project checks) and (1.45) for the base the checks ran on. Drift and the hooks never read the record.
+- **Two rules over the one reader (1.45).** `guardianDiffBase(state, git)` (guardian.js) picks the ref dev-guardian DIFFS from:
+  it may be a commit (the start commit when the base already contains HEAD), it follows origin/HEAD. `featureBase(state, facts)`
+  (state.js, pure, through the facade) picks the BRANCH the feature is merged into, which moves: the record's `base` as
+  `refs/heads/<base>` (a usable name, not the feature's own branch, git resolves it) — also while HEAD is on it, so a `finish --run`
+  on main after the merge reads `current` —; else, while HEAD is on another branch than the default (guardianDiffBase's
+  condition), the default — the LOCAL `refs/heads/<x>` when it resolves (spec-finish's option 1 is `git switch <base>`, then `git
+  merge`), else origin's remote-tracking ref; else null. Never a `gone` marker: a base that no longer resolves falls to the default.
+  Whenever guardianDiffBase answers `from: "base"`, featureBase names the same ref (12-lifecycle-branch E2 pins the parity). The
+  two can name different commits by design: a base containing HEAD (guardianDiffBase falls back to the start commit, featureBase
+  reads `current`), and no record on a non-default branch (origin's default vs the local one — a local main behind origin: `git
+  pull` it first).
+- **The base's tip from the files (1.45).** `gitRefSha(commonDir, ref)` (state.js) reads `refs/heads/*` and `refs/remotes/*` — the
+  LOOSE file first (git writes a moved ref loose and leaves the stale packed line), else its packed-refs line; a symbolic ref, a
+  ref holding `..` or any other shape reads null, so does a reftable repository (`gitRepoFacts().reftable`). `gitHeadsSha` is
+  `gitRefSha(…, "refs/heads/" + name)`. `gitRepoFacts()` also returns `{commonDir, reftable}`; finishFeature reads the facts once
+  (lazily: only a branch record or an onBase record needs them) and hands them to branchView and the base standing. The CLI's
+  differential (cli/tests/12-lifecycle-branch C9c) holds `gitRefSha === git rev-parse` for a loose ref, a packed-only one, a loose
+  ref over a stale packed one and a packed refs/remotes ref.
 - **The log range:** `dev-spec log` reads `git log <commit>..HEAD` (an unknown commit → the whole log; `since`,
   `branch.logSince`); `taskCommits` cuts a handed-in log (`spec_log`, `log -`) at the recorded commit when `opts.since` is
   undefined (the CLI passes its range, or `null`), so every surface gives the same result.
@@ -382,6 +400,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.27** — the CLI became one command table (cli/main.js, cli/commands.js, cli/run.js) with one git runner, cli/git.js `gitRun`;
   the branch facts are its `branchFacts`. `createFeature` takes an options object (git's facts are `opts.git`).
 - **1.33** — a new reader: `finish --run` takes the recorded `base` (else `commit`) as dev-guardian's diff base.
+- **1.45** — the base the checks ran on (batuta's "integrate with today's base", the cut form): `featureBase` beside
+  guardianDiffBase (two rules over the one reader, the parity pinned), `gitRefSha` generalizing `gitHeadsSha` to refs/remotes, and
+  `gitRepoFacts` returning the common dir. The designed trial worktree (`finish --run --trial`) was deferred on evidence (no
+  ignored files → false fails, an editable install → false passes; a per-project preparation config to reopen it), and so were
+  `unchecked` for MCP-reported runs (a warning its own remedy could not clear), the upstream-ahead note, the `merged` status and
+  following a symbolic branch ref.
 
 ### Upgrade
 - **1.12** — a bugfix's design approval recorded no `file`; the migrations skip it as `untracked`.

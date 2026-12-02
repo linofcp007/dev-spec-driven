@@ -180,16 +180,19 @@ review findings — is in History at the end.
 - **finish blockers** (stable ids, in order — the `execution` approval refuses on exactly these): `state`, `roadmap` (never
   inside `doctor`), `doctor`, `root-cause`, `placeholders` (anywhere in the chain), `changed-since-approval` (by content),
   `tasks` (none), `open-tasks`, `verification`, `port-recheck` (1.36 — +port: the differential check not passed again since a task
-  listed after it was ticked or re-run), `suite-evidence` (`meta.checks`), `approval-gates` (a phase missing a role's
-  sign-off is pending); a spike: `spike`, `decision`, `open-tasks`. `warnings` never block (EC/NFR/SC,
+  listed after it was ticked or re-run), `suite-evidence` (`meta.checks`), `deferral-markers` (1.45 — dev-guardian 3.21's
+  deferral markers below the gate, right after suite-evidence: tasks-and-evidence.md → Project checks), `approval-gates` (a
+  phase missing a role's sign-off is pending); a spike: `spike`, `decision`, `open-tasks`. `warnings` never block (EC/NFR/SC,
   planned-not-in-code, legacy approvals missing a role, `outside-code-artifacts`, a file-date-only change, an expired
   waiver; 1.41: dev-guardian's own findings below the gate — W, one line, the last of dev-guardian's warnings
-  (tasks-and-evidence.md → Project checks, dev-guardian's gate) —, then a regressed or loosened METRIC reading and the
+  (tasks-and-evidence.md → Project checks, dev-guardian's gate) —, then (1.45) the base the checks ran on — ONE warning for
+  `behind` / `moved`, `baseCheck` — computed AFTER the gateOnly return (the execution gate reads no ref file; its blockers are
+  unchanged), then a regressed or loosened METRIC reading and the
   Silent Regressions names no passing check printed as a readable line (tasks-and-evidence.md → Metrics that regress
   silently), and the open lessons — ONE warning, always the LAST, the field `lessons` only when the feature has one
   (lifecycle.md → Decisions and
   spikes). The finish batch of commands/spec-finish.md asks ONE question for the warnings that need the user, in that order —
-  dev-guardian, test integrity, metrics, lessons —, then runs finish again; 12-lifecycle-lessons holds the engine's order
+  dev-guardian, test integrity, base, metrics, lessons —, then runs finish again; 12-lifecycle-lessons holds the engine's order
   and the prose's to each other). spec_metrics' `finished` = the earlier of the first execution approval and `state.finished.at`.
 - **Bugfix execution gate (`bugfixGate()`).** While bug.md → Root Cause is unfilled, no task after the one that writes it
   (`rootCauseTaskIndex()`: names bug.md + a Root Cause synonym, no `_Makes green:_` / `_Verify:_`) can be ticked or given
@@ -665,6 +668,12 @@ here. "r5 review" is 1.23's fifth review.
   which the fence refused naming the same line: ONE writer, `heldNote`, its `shared` branch first; the fence's refusal
   `portHeldShared` (tasks-and-evidence.md → Duplicates and renumbering). Fix round 1 (R1-GLEFT-05): both state the count of
   tasks carrying the anchor's number ("3 tasks are numbered 1"; `shared` is `sharedTaskNumbers(dir).get(a)`).
+- **1.45** — two additions to finish, shared with dev-guardian 3.21. A blocker, `deferral-markers` (the owner's ruling: a new
+  deferral marker "fails" — dsd's half; dev-guardian's review_pr verdict the other), right after `suite-evidence` and before the
+  gateOnly return, so the execution gate refuses on it too; waived like any blocker. And a warning, the base the checks ran on
+  (`behind` / `moved`), between W and the metrics in the batch order, computed after the gateOnly return — a warning, not a
+  blocker: its record is CLI-only, so a blocker would be cleared by any MCP report of a pass without the user's act, and `moved`
+  would block every finish of a team repository each time main moves.
 
 ### Approval fingerprints and pending gates
 - **1.12 / 1.13** — approvals before 1.13 have no `.history/` snapshot (the fingerprint alone decides); an upgraded 1.12

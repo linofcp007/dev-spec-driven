@@ -442,6 +442,33 @@ Engine: the `B5` block of `engine/evidence.js`.
   is CLEARED for the run (finish --run alone sets it). The launcher passes it on as `--diff-base` to a dev-guardian
   3.8.0+ (claude-code-integration.md → The dev-guardian launcher). Over MCP the agent runs the check itself: no diff base unless
   it sets the variable.
+- **The base the checks ran on (1.45, BASE — the cut form).** `runChecks` reads `diffBaseFacts()` ONCE per run, on every run (no
+  longer only with a guardian check — the guardian base reuses it), then `spec.featureBase(state, facts)` (lifecycle.md → A
+  feature's own git branch: the branch the feature merges into) and, at `gitState()`'s moment BEFORE the first check (a check that
+  moves the base reads `moved` afterwards), cli/git.js `baseCompare(cwd, facts, ref)` — read only, every call through `gitRun`,
+  commit ids as arguments, never throws: the tip (`commitOf`, the helper diffBaseFacts.resolve shares) → `rev-list --count
+  <head>..<tip>` (an integer, else null; 0 stops there) → `config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$'`
+  exit 0 → `unknown: "partial"`, stop (both spellings: a full clone that later ran `fetch --filter` has only the promisor key —
+  merge-tree would FETCH a missing blob; GIT_NO_LAZY_FETCH, git 2.44+, is the second line) → `merge-tree --write-tree --name-only -z
+  --no-messages <head> <tip>`: exit 0 clean, exit 1 the files after the tree id (the first 20 + `conflictsMore`), any other exit
+  `unknown: "git"` (a shallow clone, unrelated histories, git < 2.38 — one string, no taxonomy). merge-tree writes unreferenced
+  tree / blob objects and runs the configured merge drivers (the header of cli/git.js says so); no ref, index, worktree file or
+  hook. Each evidence item carries `onBase: {ref, tip, head, behind, conflicts?, conflictsMore?, unknown?}`; `recordFinishChecks`
+  keeps it (`finishChecks[name].onBase`, the latest run's only, beside `guardian`) from `ranBy: "cli"` only — the MCP schema
+  refuses the key anyway — through `onBaseOf` (evidence.js), the ONE validator, again on every `suiteStatus` read: the ref under
+  refs/heads|remotes with a `branchNameOk` rest, full commit ids, `behind` a count ≥ 0 or null, conflicts strings each
+  `cleanLine`d (≤ 300; past 20 counted into `conflictsMore`), `unknown` partial | git; anything else → none. `baseStanding(items,
+  repoFacts)` reads the PASSING items' records against the base's tip now (`gitRefSha` in the common dir; null on reftable or an
+  unreadable ref) → `behind` (a record behind > 0 or null: the largest known count, its conflicts and unknown) · else `moved` (the
+  tip now readable and neither a record's tip nor its head — the feature's own fast-forward into the base is no move) · else
+  `current`. finishFeature computes it AFTER the gateOnly return: ONE warning for behind / moved (`branch.baseBehind` /
+  `baseMoved` — the remedy `git merge <base>` only, never "or rebase"), `res.baseCheck` (stable keys: status, ref, tip, runTip,
+  behind, conflicts, conflictsMore, unknown) and a merge-summary line after the Project checks section (`branch.baseSummary`);
+  `readyToFinish` ignores it. Every surface reads the same record and the same files (CLI `finish --json` = `spec_finish`, pinned);
+  only `finish --run` measures. The merge driver copies the record WHOLE (`mergeRunRecord`): no new merge rule. Known limits
+  (verification.md → The base the checks ran on): the local base (a main behind origin reads current: `git pull` it first), runs
+  reported over MCP carry no base, a symbolic branch ref reads null (no moved), a reftable repository says no moved, the checks
+  themselves never ran on the merged code — the integration on the branch is the user's act, then `finish --run`.
 - **dev-guardian's gate — the check `guardian` (1.29; engine/guardian.js since 1.30).** `spec_init {guardian: true}` / `init
   --guardian [on|off]` (an optional-value CLI flag, bare = on) folds `{guardian: GUARDIAN_COMMAND | ""}` into the checks input
   (`guardianChecks()`) — the meta.checks rules unchanged (merged, validated, ≤ 20, the control-character refusal). On: the
@@ -560,6 +587,29 @@ Engine: the `B5` block of `engine/evidence.js`.
     the head names the one check `kinds` holds, else both — `integrityWarn`'s fourth argument, review 1: a dev-guardian before
     3.17 has no suppressions check; the first guardian check that has one) — warnings, never blockers (`guardianWarnings`). The merge summary and finish
     --run's own lines are unchanged ("(N new below it)" still counts every new finding below the bar).
+  - *dev-guardian 3.21's passes (1.45 — the contract by RULE id and tool name, INTEGRATION §3.9).* **The deferral blocker:**
+    `guardianRecord` stores `deferrals {count, top ≤ 3 [{file, line}]}` — the report's `new_findings` whose `rule_id ===
+    "deferral-added"` (`GUARDIAN_DEFERRAL_RULE`; keyed on the rule id alone, never a marker read: dev-guardian's rule is the one
+    reader) that are not among `blocking_findings` (`blockedFacts`, W's own test) — and finish raises `deferral-markers`
+    (`deferralBlocker`, the first guardian item that has one, whatever its verdict) right after `suite-evidence`, before the gateOnly
+    return. dev-guardian 3.21's `--compact` keeps every `deferral-added` finding in `new_findings` (its side of the contract), so a
+    compact report is read too; at `--fail-on medium` the finding blocks in the suite blocker and is not counted twice. The way out
+    it prints (`guardian.deferralBlocker`, en / pt / es): name the task / issue right after the word — `TODO(T-<n>)` /
+    `TODO(#<issue>)`, placeholders dev-guardian's rule still reports when copied as printed (lesson 11), "the id is not looked up"
+    — or remove it; a marker the user keeps goes through a forced execution approval with its reason. **Its blind spots, two
+    warnings (never blockers), right after "update dev-guardian":** `deferralsUnchecked` — a PASSING record of a dev-guardian ≥
+    3.21.0 (`GUARDIAN_DEFERRALS_MIN`) with no `diffBase` (the launcher announced none: an MCP-reported run, or `finish --run` with
+    no feature base — work on main without a record), unless the check's command names its own `--diff-base` / `--baseline-ref` /
+    `--rules-ref` (`namesOwnBase`: the launcher's own `guardianDiffBaseArgs` decides — a warning its remedy could not clear
+    otherwise); `deferralsPartial` — a `guardian-deferrals: ` coverage note (`deferralsNoted`: the pass left changed files unread).
+    `guardian.mcpRun` says a run reported over MCP names no deferral marker either. **W:** `GUARDIAN_INTEGRITY_KINDS` += 
+    `guardian-personal-data → personal` (labelled `personal data added`; the deferral kind is NOT W's — one finding, one rule);
+    RX-7 by property: a `<tool>: ` coverage note of ANY pass of W keeps that kind in `kinds` (`noted`); `integrityWarn`'s 4th
+    argument is the array of kinds (i18n common.js `checkNames` + `andJoin`: every check named, a list join per language; no
+    array / none known → the 1.41 head, "test-integrity and suppression checks"); its advice adds dev-guardian 3.21's two
+    reasoned findings (a suppression that has a reason, an edited ignore / scanner configuration file: they stay for the user to
+    confirm — never "give it a reason" again) and personal data (a relative path, `~` or an invented value). A name list, stated:
+    dev-spec names the passes it knows; a newer pass is counted in "(N new below it)".
   - *finish --run* (cli/run.js): `guardianPreRun()` first — a guardian check that runs the launcher needs this version's
     (an earlier version's is rewritten, with a note; missing → `no-launcher`, anything else → `launcher-changed`: refused before
     anything runs, nothing recorded). For a guardian check it prints `guardianLines()` (the head, the findings, then each
@@ -1763,6 +1813,17 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   read every change". verification.md says both (its blocking-finding bullet, its exit-2 gloss). Nothing keys on
   dev-guardian's message text (lesson 4). Pins: 09-evidence-guardian `blocker`, `rotate` (four languages), `incomplete`,
   `esIncomplete`, `ptIncomplete`; cli 09 `incomplete`, `es`, `changedWhole`; 17-docs W `reasonless`, `rotate`, `exit2`.
+- **1.45** — two items, one release. **BASE** (batuta's "two features that passed alone can break together"): `finish --run`
+  measures the base before the checks and records it on each run; every finish compares the record with the base's tip from the
+  refs files. The design's trial worktree, the `merged` status, the failure taxonomy (`shallow` / `unrelated` / `error`), the
+  dirty clause and the MCP-only `unchecked` warning were cut on evidence (CRITIQUE-BASE); the partial-clone check reads BOTH
+  config spellings (probed: a full clone that fetched with `--filter` has only `remote.<name>.promisor`, and merge-tree
+  lazy-fetched there on git < 2.44). **dev-guardian 3.21** (DGNEW's DEF-5 under the owner's "fails" ruling — INTEGRATION §3.9,
+  §6.1): the deferral kind became a finish BLOCKER read by rule id, not a W kind (W gains only personal data), with the two
+  warnings that name where it cannot see; W's RX-7 note rule by the `<tool>: ` prefix for every pass; `integrityWarn` takes the
+  kinds as an array (the 1.41 rows pass `[kind]` now — their meaning unchanged); DGPOL's clause for dev-guardian 3.21's reasoned
+  suppression and edited scanner configuration (W's "give it a reason" would loop on them). The W advice carries no deferral
+  clause: no deferral finding can reach W.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
