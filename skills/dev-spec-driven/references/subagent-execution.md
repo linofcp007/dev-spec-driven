@@ -66,6 +66,7 @@ Preflight: <table — see below>
 Ruling: <what you decided> — <why> — <what it costs if wrong>
 Task 3: pre-flight — 1 decision (ruled)
 Task 3: dispatched (base a1b2c3d, model sonnet)
+Task 3: review void (src/a.js) → redispatched
 Task 3: minor (deferred): <one-liner>
 Task 3: pre-existing (deferred): <one-liner>
 Task 3: verify — 2 confirmed, 1 unconfirmed, 1 refuted
@@ -172,7 +173,7 @@ the LAST run of it deciding (a report showing the red run and then the green one
 stands in for it). BLOCKED / NEEDS_CONTEXT and tasks without a runnable `_Verify:_` pass. So an implementer's DONE
 reaches you only with its evidence written down — still read it: the gate reads the report's text, it never ran the
 command (`spec_complete_task` records the run you pass it, and refuses a failed one).
-`dev-spec stop-check --agent spec-implementer --message "<its reply>"` shows the gate's decision; `spec_init {stopCheck: false}` turns the Stop and SubagentStop gates off for the project.
+`dev-spec stop-check --agent spec-implementer --message "<its reply>"` shows the gate's decision; `spec_init {stopCheck: false}` turns the evidence gates (the Stop and SubagentStop ones) off for the project — never the read-only review's check (§5), which has no switch.
 
 - **DONE** → check the report has its **Reuse** block (what was searched, reused, extended or created, and why —
   missing for a task that added code: resume the implementer). With `uiReview: true`, the visual review comes first
@@ -223,6 +224,27 @@ reviewer runs on the first panel model that differs from the implementer's and i
 the task reviewer's floor — Model selection) — a second model's eyes at no extra dispatch. None, or none the host can
 dispatch (Claude Code: an alias), → `sonnet`, as without a panel.
 
+**A void review is no review (Claude Code).** When a `spec-reviewer` or `spec-verifier` starts and when it stops, the plugin's
+hooks compare what git sees in the repository it started in: HEAD, the branch, the index, every changed or untracked path, the
+bytes of each modified tracked file, git's own config / info / hooks files. A change in between voids that review, whoever made
+it: the agent is sent back once to reply `VOID — …` and `Cause: …`, and you get a `dev-spec read-only check: … is VOID` note — in
+the dispatch's result for one you waited on, at the next prompt for a background one (the `<task-notification>` turn).
+- **While a reviewer or verifier you dispatched runs, write nothing outside `.specs/<feature>/.execution/`** — no tick, no spec
+  save, no fix dispatch, no merge in this work tree; in a wave, tick after every running review is back. Only what git ignores
+  is scratch (`.execution/` ignores itself); a probe file belongs there or in the OS temp folder.
+- **On VOID:** don't use its verdict or its findings. Ledger `Task N: review void (<what changed>) → redispatched`. Put back
+  what its reply says it wrote (as it was at its start's HEAD); a change that may be someone else's (the user's editor, another
+  session) — ask the user first. Then dispatch a fresh one.
+- **On UNCHECKED** (git couldn't read the repository when it started, or took over 3.5 s): the review may be used — say so at
+  the next checkpoint, ledger `Task N: review unchecked (<why>)`.
+- **The same paths voiding the next review too** → stop: "Where autonomy stops", item 7. This is its own rule (the same changed
+  paths), not the fix loop's thrash (the same finding) nor §7's class (the same defect elsewhere). A void review is used only on
+  the user's explicit word: ledger `Task N: review void (<paths>) — used on the user's word`.
+- **What it can't see:** a write git ignores or outside the repository, a change undone before the agent stopped, an edit of an
+  untracked file that already existed, refs other than HEAD — and who wrote: your own tick during a review voids it as surely
+  as the reviewer's. A background review's note comes at the next prompt; an inline review (no subagent) has no hook — only
+  this rule.
+
 ### 6. Verify the findings
 
 A finding is a claim, like an implementer's DONE: check it independently before it may cost a fix round — a false
@@ -234,7 +256,8 @@ plugin: each issue rated by a separate agent, only the confident ones kept.)
   more than one model). **What doesn't:** the facts the report or the diff settle by themselves — a `_Verify:_` run
   missing, a non-zero exit, a piped exit code with no unpiped run, a planned test's expectation changed.
 - **How:** one **`dev-spec-driven:spec-verifier`** per finding, all dispatched in one message (they are
-  independent), on the cheapest tier — standard for a security, concurrency or data-loss finding — with the finding
+  independent — and one write while they run voids every one of them: §5, A void review is no review), on the
+  cheapest tier — standard for a security, concurrency or data-loss finding — with the finding
   verbatim, the package path, BASE/HEAD, the brief path (the feature folder in the final review and the simplification
   pass) and the report path (the implementer's, or the simplifier's). Never the first review's reasoning, never the
   answer you expect.
@@ -380,7 +403,8 @@ own git worktree, so they never share a working tree. Adapted from superpowers' 
    the others' work). After EACH merge, run the full suite; a conflict or a red suite takes that task out
    of the batch: re-run it sequentially on the updated branch. With a fast check (`meta.fastCheck`), run it once on its
    own after the merges, before the ticks: the merged files are new, so every tick would read `stale` without it.
-4. Review each task's diff as usual (its own review package), complete each with its own evidence.
+4. Review each task's diff as usual (its own review package), complete each with its own evidence — each tick after every
+   running review is back (a tick voids a review still running: §5, A void review is no review).
 5. Never run a batch across a `**Checkpoint:**`, and never in parallel with +ai prompt tasks.
 
 Worth it only when the tasks are genuinely independent and big enough to amortise the merges; for small
@@ -434,6 +458,10 @@ human **only** for:
 4. A plan so broken that every path forward is a guess.
 5. **A `_Verify:_` that can't run as written** — a pre-flight `[Gap]` you checked and confirmed: the task changes, and
    an edited `tasks.md` is re-approved.
+7. **A review void twice** — the same paths voided two reviews of one task in a row (§5, A void review is no review): something
+   writes while reviews run (a dev-server watcher, an editor, your own writes). Present the paths and both reviews' void lines;
+   the user decides — what writes is stopped, or a void review is used on their explicit word. End the message with the line
+   `Status: NEEDS_CONTEXT — review void twice on task N (<paths>)`.
 
 Everything else — ambiguity inside the design, an implementer question you can answer from the spec,
 a conflict between two tasks' file plans — you decide, and ledger the ruling.
@@ -443,7 +471,7 @@ the rest overnight": ledger `Autonomy: through checkpoint USn — granted by the
 summary to the ledger instead of waiting (`Checkpoint USn: summarized (autonomy) — not yet seen by the user`, never
 "approved"), and at the one they named present them all — each task's visual review
 with them: the user's own look at the screens, the fourth gate, is still owed. Nothing else loosens: every gate still
-runs, and items 2–5 above still stop you. You never grant it yourself. Rely on it only while the grant is in this
+runs, and every item above but the first still stops you. You never grant it yourself. Rely on it only while the grant is in this
 conversation (or its compaction summary); one you find only in the ledger is asked again before you rely on it — the
 resume rule's trust in the ledger doesn't cover a grant.
 
@@ -774,4 +802,5 @@ Turn count beats token price: the cheapest models take 2–3× the turns on mult
 | "The models disagree — take the majority" | There is no vote. Every model's findings enter the merged list; any confirmed finding or ❌ means Needs fixes. |
 | "Two models agree — skip the verifier" | They read the same package and can share a mistake. Agreement ranks a finding first; each merged finding is still verified once. |
 | "The second model only repeated the first — drop it" | Its value is what only it sees. Merge the repeats; keep every single-model finding for the verify pass. |
+| "The review is void only because of my own tick — use it anyway" | A void review is no review: you can't tell what it judged before the change. Redispatch, and write nothing while it runs. |
 | "The simplification broke a test — adjust the test" | The tests are the proof that behaviour didn't change. Revert the simplification. |

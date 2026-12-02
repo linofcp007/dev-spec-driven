@@ -111,6 +111,16 @@ plugin's agents (spec-implementer, spec-reviewer, spec-critic…) finishes: it r
 one line of counts — assistant turns, tool calls, tokens, the model — to the git-ignored `.specs/.execution/agents.jsonl`,
 never the transcript's text. `node "$plugin\cli\dev-spec.js" metrics` (`spec_metrics`) adds them up per agent.
 
+**Read-only reviews (always on, Claude Code).** When a `spec-reviewer` or `spec-verifier` starts and when it stops, a hook
+(`hooks/readonly-hook.js`) compares what git sees in the repository: HEAD, the branch, the index, the changed and untracked
+paths, the bytes of each modified tracked file and git's own config, info and hooks files. A change voids that review: the agent
+is sent back once to say so, you are told, and Claude is told not to use it (at the next prompt, for a review that ran in the
+background). A repository git can't read when the review starts, or that takes over 3.5 s to read, makes it unchecked instead,
+said at the next checkpoint. It can't see a write git ignores (the reviewers' scratch, `.specs/<feature>/.execution/`, is one),
+a write outside the repository, one undone before the agent stopped, or who wrote: a change made by you, your editor or another
+session while a review runs voids it too. The same paths voiding two reviews in a row stop the run and ask you. Its record
+lives in the OS temp folder (`dev-spec-readonly/`, cleared after 24 h), never in `.specs/`.
+
 **dev-guardian's gate (opt-in).** With the dev-guardian plugin installed, `node "$plugin\cli\dev-spec.js" init --guardian`
 (`spec_init {guardian: true}`; `--guardian off` removes it) adds the project check `guardian`, which `/spec-finish` runs:
 `.specs/guardian.cjs` finds the installed dev-guardian (3.2.1 or later) at each run — the install Claude Code records, or

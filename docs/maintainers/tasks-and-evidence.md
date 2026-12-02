@@ -100,7 +100,7 @@ Phase 6, opt-in.
   rewritten lines' history. **Lessons (1.41):** a fix round 1–3 asks the implementer each confirmed finding's cause (its
   report's `### Causes` block), the controller checks the three a file can show and records it with
   `spec_decide {kind: "lesson"}`; the finish batch amends the guidance once (§7b; lifecycle.md → Decisions and spikes — the engine's part is the
-  entry, its readers and finish's warning). The engine's part: the SubagentStop gates (End-of-turn evidence gate). **1.28:** the final review,
+  entry, its readers and finish's warning). The engine's part: the SubagentStop gates (End-of-turn evidence gate). **1.45, the read-only review:** a spec-reviewer / spec-verifier whose repository changed while it ran is VOID — hooks/readonly-hook.js, no engine part (claude-code-integration.md → The read-only check); the controller's write rule while one runs, the void and unchecked ledger lines and the repeated-void stop are prose (`references/subagent-execution.md` → A void review is no review, Where autonomy stops item 7). **1.28:** the final review,
   `/spec-review` branch / converge and the simplification pass start from the duplicate detector (`spec_scan {duplicates:
   true, name}` — quality.md → Duplicate-code detector): its `existing` runs are the reviewer's candidate findings, its `within`
   runs the simplifier's, each verified before it costs a fix. **1.42:** the task review too — §4 writes `dupes --json` beside the

@@ -114,12 +114,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   integration's prototype of it (the branches' one lstat and one stat included; Windows 11, Node 26, 21 interleaved runs)
   measured 52.7 ms median against `node -e 0`'s 41.5 — the price of each hook a Bash call already pays. `autopilot-hook.js`
   stays a process of its own for PreToolUse AskUserQuestion (the autopilot's Stop hook branch asks its `grantOf` / `stopAnswer`);
-  `readonly-hook.js` is the process for SubagentStart, its SubagentStop entry and PostToolUse (Agent|Task). Both are
-  placeholders in this build — each export (`onPrompt`, `decide`, `grantOf`, `stopAnswer`) answers null — until their features
-  replace them whole; nobody else edits the dispatcher.
+  `readonly-hook.js` is the process for SubagentStart, its SubagentStop entry and PostToolUse (Agent|Task) — the read-only
+  review (below). The autopilot's file is a placeholder in this build — each export (`onPrompt`, `decide`, `grantOf`,
+  `stopAnswer`) answers null — until its feature replaces it whole; nobody else edits the dispatcher.
 - **Each hook's fail mode, stated once (1.45).** A hook that can block never blocks on its own trouble; one that ENFORCES a
-  property fails closed on a deadline. (The autopilot's and the read-only review's lines are the rules their features build to;
-  their placeholders are silent.)
+  property fails closed on a deadline. (The autopilot's line is the rule its feature builds to; its placeholder is silent.)
   - guard-hook (PreToolUse) — enforces the edit guard: Guard mode.
   - approval-hook (PreToolUse) — enforces human approvals: fails CLOSED on its deadline (Human approval guard → The deadline).
   - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open).
@@ -133,6 +132,84 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     silent; its block fires once (`stop_hook_active`).
   - prompt-hook (UserPromptSubmit) — never blocks a prompt; a branch's trouble is its silence.
   - observe-hook (async), spec-hook, plan-hook — record or note; never block.
+- **The read-only check (1.45) — `hooks/readonly-hook.js`.** A spec-reviewer or spec-verifier never writes; the hook proves it
+  with what git sees, never with the agent's word (lesson 14: a property, not a sentence). The rules (mcp/tests/
+  10-guards-readonly.js; the counts in 10-guards-hooks-cost.js, the role property in 09-evidence-agents.js):
+  - **What Claude Code does (observed, 2.1.292 / the autopilot's run log).** SubagentStart runs before the agent's first turn
+    with `agent_id` and `agent_type`, cannot block, carries no `agent_transcript_path`, and fires again on a SendMessage resume
+    with the SAME `agent_id`. SubagentStop has the same `agent_id`; `{decision: "block", reason}` runs the subagent again, and
+    the next stop carries `stop_hook_active: true`. PostToolUse(Agent) fires after a FOREGROUND dispatch's last SubagentStop with
+    `tool_response {status: "completed", agentId, agentType}` — its `additionalContext` reaches the parent; for a BACKGROUND one
+    (the default since Claude Code 2.1.232; an SDK host has no foreground) it fires at the launch (`async_launched`) and nothing
+    fires at the completion but the next UserPromptSubmit, whose prompt starts `<task-notification>\n<task-id>ID</task-id>` —
+    ID is the `agent_id`. So the controller's channel is two hook decisions: PostToolUse (keyed by `tool_response.agentId`,
+    never `tool_input.subagent_type` — the model's text, matched case- and separator-insensitively since 2.1.140) and the
+    dispatcher's `onPrompt` branch (every verdict of the session not yet said, plus each `<task-id>` of the prompt's first 64 KB
+    whose record has none: its stop never finished → VOID). Never "dispatch reviewers in the foreground" — unfollowable in an SDK
+    host, and a hook denying a background dispatch would lock reviews out there.
+  - **The key is `agent_id`**, the one key all three events share (SubagentStart has no transcript path). The observe hook's
+    "the payload's agent_id is never read" is about ITS record (keyed by the transcript's name, so a dispatch is never counted
+    twice); the transcript is `agent-<agent_id>.jsonl`, so the two agree. `^[\w-]{1,64}$` (it names a file), else nothing.
+  - **The roles are a property** (09-evidence-agents.js RS8): the agents/*.md stems whose `tools:` hold a tool of the edit
+    guard's matcher (PreToolUse, guard-hook.js's entry — dsd's definition of "a tool that writes the project's files", Monitor
+    included) minus the evidence gate's roles (SubagentStop, stop-hook.js's entry) == the SubagentStart / SubagentStop matcher
+    == the hook's `RO_ROLES` (re-checked on every payload). No description is read (a reword would drop an agent). An agent with
+    no file tool (the critic, the ui-reviewer, the e2e tester) is out; a new agent with a shell fails the pin until the matcher
+    names it; a new writer role joins the evidence gate first. Limit: an MCP file-writing tool given to a reviewer is not counted.
+  - **The fingerprint**, all in the hook (the format's only reader): `rev-parse --show-toplevel` with `--git-path` config,
+    config.worktree, info and hooks (2 s), then `status --porcelain=v2 -z -uall --branch --no-ahead-behind` in that root with the
+    time left; GIT_OPTIONAL_LOCKS=0 (cli/git.js gitEnv: the hook never writes the index); cli/git.js `gitRun` with its
+    `opts.timeout`. HEAD (`branch.oid`), the branch (`branch.head`), every entry line by path (index oids, modes, renames,
+    unmerged entries, each untracked file — `-uall`: `-unormal` hides a new file in an already-untracked folder), a sha1 of the
+    work-tree bytes of every tracked path whose work tree differs from the index (an lstat first: a link → its target, a folder
+    → `dir`, past 32 MB → size + mtime + ctime), and git's own files — `config`, `config.worktree` (what `git sparse-checkout`
+    enables: `git config --worktree core.fsmonitor …` changes no byte of `.git/config`), every entry of `info/` and of the hooks
+    folder (core.hooksPath followed), and where each resolves (a --git-path is relative to the folder git ran in: resolved
+    against its real path, so an 8.3 or linked cwd at the start names each file as git's root does at the stop). Never compared:
+    `branch.upstream` / `branch.ab` (a fetch is someone else's state). Maps are null-prototype (a path named `__proto__` is a
+    path). No count bound (lesson 9) — a time budget instead.
+  - **The fail rule** (lesson 13, both halves). The START's trouble is the repository's: git failing in a repository →
+    `unchecked: gitFailed`; past `START_MS` (3.5 s, half the stop's) → `unchecked: slow` (its remedy named: core.fsmonitor /
+    core.untrackedCache) — what that bound hides: a repository whose fingerprint takes longer is never checked (measured: 40,000
+    files 0.27–0.48 s alone, ~1.1 s each with 4 at once); no dev-spec project, no git (ENOENT) or no repository (no `.git` at or
+    above the cwd, no GIT_DIR — read only on a failed start, to keep "not ours" silent) → `out`. The record is written FIRST
+    (`pending`), so a start killed past that reads UNCHECKED. The STOP's trouble after a good start is the review's: any git
+    failure, the tree gone, past `STOP_MS` (7 s) → VOID (`unreadable`); no record → VOID (a reviewer deleting its record, or a
+    refused folder: fail closed); `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
+    one at the stop leaves no verdict, which a note reads as VOID. The block fires once: the first VOID stop answers `{decision:
+    "block", reason, systemMessage}`; any later stop (`stop_hook_active`, or a void record) never blocks and stores the END
+    state's changes; void is sticky (a reviewer "restoring" in between judged changed code). A resume's SubagentStart replaces the
+    record (each segment judged on its own) but keeps a verdict not yet said (`prior`). Opts `clock` / `gitRun` are for in-process
+    callers only — no test knob in this hook's environment.
+  - **The record** — `os.tmpdir()/dev-spec-readonly/<sha1(session_id), 16 hex>/<agent_id>.json` (its state) and
+    `<agent_id>.fp.json` (the start's fingerprint), hook-owned raw fs (as `sessionFlagFile` and the status-line cache), never
+    under `.specs/`: a committed `.specs/.execution` file or link would refuse it, and it would sit in the scratch the
+    fingerprint ignores. POSIX: the folders 0700 and this user's (`lstat().uid === getuid()`; a refused folder → no record →
+    VOID). Each start sweeps the session folders older than 24 h — one readdir of `dev-spec-readonly/`, never of the temp folder
+    itself. No engine module, no facade export; the facade loads only to word a void / unchecked note in the project's language
+    (i18n `readOnly`; `VOID —`, `UNCHECKED`, `Cause:` English-stable). The notes word at most 10 changes then count the rest
+    (every one compared), and a prompt's note words 3 reviews then names the rest by id — every record read and removed.
+  - **What is scratch is git's own ignore rules** — `.specs/<feature>/.execution/` ignores itself — never a name list here;
+    `.specs/` is NOT excluded (a reviewer editing tasks.md voids its review): cli/git.js `gitState`'s `:(exclude).specs` is the
+    evidence rule's, and one predicate never serves two rules. So the controller's own writes during a review void it (a tick,
+    a spec save, the Stop hook's roadmap refresh): `references/subagent-execution.md` → "A void review is no review" makes
+    writing nothing while one runs the controller's rule — a false void costs one redispatch, never a clean read. A rare one
+    stays: the observe hook recreating a feature's `.execution/.gitignore` a user had deleted, mid-review. RO does not follow
+    `meta.stopCheck` (one switch, one rule) and has no switch (C4 cut: a recurring false void goes to the user — the
+    repeated-void stop).
+  - **Cost** (per dispatch, never a test time): 2 git at the start and 2 at the stop (~0.3–0.6 s on 40,000 files, the subagent's
+    start and end wait for them); one hook process per Agent call of ANY subagent type (its pre-filter: one stat of the record,
+    0 mcp/lib modules); one stat per prompt in the dispatcher. tools/list, SKILL.md, the agent caps and `rules agents`: 0 bytes.
+  - **It cannot see** a write git ignores (the scratch by design, but also `.env`, `node_modules/`, build output) or outside the
+    start tree (another worktree, another repository, the home folder, the temp folder); a change undone before the stop; a
+    write git calls no change (`touch`, assume-unchanged / skip-worktree files, inside an already-dirty submodule); an edit of an
+    untracked file that existed at the start (names only); refs other than HEAD (C3), the global and system config, an include
+    target outside `.git`, `.git/modules/*`; a path that is not valid UTF-8 (POSIX: compared by its line only); who wrote
+    (parallel reviews all void, so does a concurrent user or controller write); a reviewer rewriting its own record (no secret
+    survives between two hook processes); a background report delivered mid-turn — said at the next prompt, not before; a
+    background review whose stop hook was killed and whose id never reaches a prompt; an inline review or another MCP client
+    (no subagent, no hook). The stop's own `git status` runs what git's config says (a planted `core.fsmonitor` runs once more
+    before the VOID) — with the reviewer's own privileges, which its shell already had.
 - **The claim scan runs on a one-byte text** (mcp/lib/latin1-scan.js, loaded only for a prose past U+00FF; guards.js
   `stopScan`, hook-utils `claimScan`): V8 compiles a regex for one-byte and two-byte subjects apart, and the two-byte code of
   the patterns' `[\p{L}\p{N}_]` boundaries is large. `latin1Text` projects the prose to one Latin-1 character per code point (an
