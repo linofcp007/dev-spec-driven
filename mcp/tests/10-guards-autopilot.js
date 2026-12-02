@@ -214,6 +214,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         R.again = stop(x, stopPl(x, g.sid, g.pid, "Shall I go on?", { stop_hook_active: true })); R.againFile = grantIn(g.sid); }
       { const g = granted(x); R.foreign = stop(x, stopPl(x, g.sid, "another-prompt", "Shall I continue?")); R.foreignFile = fs.existsSync(fileOf(g.sid)); }
       { const g = granted(x); R.typed = stop(x, stopPl(x, g.sid, g.pid, "Waiting.", { background_tasks: [{ id: "t-9", type: "agent", agent_type: "general-purpose" }] })); R.typedFile = grantIn(g.sid); }
+      { const g = granted(x); R.untyped = stop(x, stopPl(x, g.sid, g.pid, "Waiting.", { background_tasks: [{ id: "s-1", type: "subagent", status: "running" }] })); R.untypedFile = grantIn(g.sid); }
       { const g = granted(x); R.shell = stop(x, stopPl(x, g.sid, g.pid, "The dev server runs.", { background_tasks: [{ id: "sh-1", type: "shell", status: "running" }] })); R.shellFile = grantIn(g.sid); }
       { const g = granted(x); R.monitor = stop(x, stopPl(x, g.sid, g.pid, "Watching the logs.", { background_tasks: [{ id: "m-1", type: "monitor", status: "running" }] })); }
       { const g = granted(x); const pl = stopPl(x, g.sid, g.pid, "Shall I continue?"); delete pl.background_tasks; R.noBg = stop(x, pl); R.noBgFile = grantIn(g.sid); }
@@ -226,6 +227,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         "with stop_hook_active": () => !!ctxOf(R.again) && !!R.againFile && R.againFile.stops === 2,
         "another prompt_id: silent, removed": () => R.foreign === null && R.foreignFile === false,
         "an agent_type holds": () => R.typed === null && !!R.typedFile && js(R.typedFile.bg) === '["t-9"]' && R.typedFile.stops === 0,
+        "a subagent entry holds": () => R.untyped === null && !!R.untypedFile && js(R.untypedFile.bg) === '["s-1"]' && R.untypedFile.stops === 0,
         "a shell never holds": () => !!ctxOf(R.shell) && !!R.shellFile && js(R.shellFile.bg) === '["sh-1"]',
         "a monitor never holds": () => !!ctxOf(R.monitor),
         "no background_tasks: silent, kept": () => R.noBg === null && !!R.noBgFile && R.noBgFile.last === null,
