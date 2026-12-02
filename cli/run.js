@@ -16,6 +16,8 @@
  *   preRunRefusal(checks, sh, M)     → a refusal | null — a project check the shell would misread (finish --run, done --run's fast check)
  *   runSummaries(parts)              → the evidence summary of several passing commands
  *   shellName(sh)                    → the shell a run uses, as a message names it
+ *   posixParseFailure(cmd, sh, opts) → Promise<{ text } | null> — a POSIX shell's own verdict that ONE line does not parse (done --run's
+ *                                      `_Expect: fail_` red run: no red test if nothing on the line ran)
  *
  * cli/tests/09-evidence-run-module.js tests them alone (a real child, its tree killed at --timeout, the output cap, a run held
  * open by a background process, every verdict).
@@ -168,6 +170,30 @@ async function runCommand(command, sh, M, opts) {
   return r;
 }
 
+// 1.45 (GLEFT B1): a POSIX shell's own verdict on ONE line without running it — never a second reader of shell syntax. A
+// `_Verify: node <the test file>_` under bash / dash is the shell's own parse error (exit 2): nothing on the line ran, so it is no red
+// test. `-n` (noexec) makes the shell parse the whole line and run none of it — measured on bash, dash, ash, zsh, mksh, fish (a
+// refusal there means nothing ran; their parse-error exits are 2, 1 or 127, so "nonzero", never one code). A CONTROL comes first:
+// `<sh> -n -c "exit 3"` must exit 0 — that proves `-n` is noexec there (a shell that ignores it runs `exit 3` → 3, and the user's
+// command never runs twice) and that the shell's own startup parses under noexec (a BASH_ENV that needs `shopt -s extglob` to
+// parse makes every `bash -n -c` exit 2); otherwise no verdict. Then `<sh> -n -c <cmd>`, through execCommand's `args` path (the
+// command one argument: no shell string, the process tree, a 10 s timeout).
+// → { text } (the shell's first output line, ≤ 200 characters) when the line alone does not parse; null when it parses, when the
+// shell is not POSIX (cmd.exe and PowerShell have their own twins; WSL's relay is skipped) or when the check gave no verdict (a
+// spawn error, a signal, its timeout): the run is then recorded as shipped — fail-open, never quieter than 1.44 (it can only
+// refuse a run 1.44 recorded; an evidence check, no security property). Cost: two spawns (26–44 ms each), on a FAILING
+// `_Expect: fail_` run only.
+async function posixParseFailure(command, sh, opts) {
+  if (!sh || !sh.posix || sh.wsl) return null;
+  const parse = (c) => execCommand(c, { shell: shellName(sh), args: ["-n", "-c"] }, { cwd: opts && opts.cwd, timeoutS: 10 });
+  const parsed = (x) => !x.error && !x.signal && x.status === 0;
+  if (!parsed(await parse("exit 3"))) return null;
+  const x = await parse(command);
+  if (x.error || x.signal || x.status == null || x.status === 0) return null;
+  const line = (x.stderr + "\n" + x.stdout).split(/\r?\n/).find((l) => l.trim());
+  return { text: (line || "exit " + x.status).trim().slice(0, 200) };
+}
+
 // done --run with several passing _Verify:_ commands: "$ <command>" and its summary per command, each re-summarized shorter when
 // together they'd pass EVIDENCE_SUMMARY_MAX. One command: its summary, as ever.
 function runSummaries(parts) {
@@ -265,4 +291,4 @@ async function runChecks(feature, deps) {
   return { ok: true, evidence };
 }
 
-module.exports = { execCommand, runVerdict, runCommand, runChecks, preRunRefusal, runSummaries, shellName, RUN_DRAIN_MS, MAX_OUTPUT, EVIDENCE_SUMMARY_MAX, CRASH_SIGNALS };
+module.exports = { execCommand, runVerdict, runCommand, runChecks, preRunRefusal, runSummaries, shellName, posixParseFailure, RUN_DRAIN_MS, MAX_OUTPUT, EVIDENCE_SUMMARY_MAX, CRASH_SIGNALS };
