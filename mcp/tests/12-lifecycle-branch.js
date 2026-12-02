@@ -389,7 +389,8 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
     const looseOver = fin(x, [item("test", CHECK, base({ tip: OLD }))]);
     const remote = fin(x, [item("test", CHECK, base({ ref: "refs/remotes/origin/main", tip: OLD }))]);
     fs.writeFileSync(path.join(x.g, "refs", "heads", "sym"), "ref: refs/heads/main\n");
-    const files = { dotdot: E.gitRefSha(x.g, "refs/heads/../config"), tag: E.gitRefSha(x.g, "refs/tags/main"), symbolic: E.gitRefSha(x.g, "refs/heads/sym"),
+    fs.writeFileSync(path.join(x.g, "outside"), TIP + "\n"); // a sha a `..` ref would reach — never read
+    const files = { dotdot: E.gitRefSha(x.g, "refs/heads/../../outside"), tag: E.gitRefSha(x.g, "refs/tags/main"), symbolic: E.gitRefSha(x.g, "refs/heads/sym"),
       packedRemote: E.gitRefSha(x.g, "refs/remotes/origin/main"), loose: E.gitRefSha(x.g, "refs/heads/main"), noDir: E.gitRefSha("", "refs/heads/main") };
     all("1.45 BASE E6 / E7 / E8: a failing check → the suite blocker only; the tip unreadable (no ref file, reftable) → no moved; a loose ref over a stale packed one and a packed refs/remotes ref are read as git reads them; gitRefSha refuses a ref out of heads / remotes, a symbolic ref, no folder (got " +
       js({ failing: [failing.baseCheck, failing.warnings.filter(isBase), failing.blockers.length], ghost: ghost.baseCheck, reftable: reftable.baseCheck, looseOver: looseOver.baseCheck, remote: remote.baseCheck, files }) + ")", {
