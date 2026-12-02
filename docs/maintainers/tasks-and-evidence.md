@@ -229,7 +229,8 @@ Phase 6, opt-in.
   UNKNOWN) · `run-error` · `signal` (killed) · `output-too-large` (64 MB) · `timeout` · `wsl` · `no-tests` · `no-git-bash`; on an
   `_Expect: fail_` task also `cmd` (`windowsShellFailure()`, any exit but 9009, whenever cmd.exe is the shell), `pwsh`
   (`pwshParseFailure()`, whenever PowerShell runs the line — `--shell pwsh` or `runsPwsh(cmd)`; asked after `output`, never when a
-  test ran) and `output` (see `_Expect: fail_`). `finish --run` is all-or-nothing: one check that could not run records none.
+  test ran), `sh-parse` (cli/run.js `posixParseFailure()`, whenever a POSIX shell runs the line — asked after `pwsh`; see `_Expect:
+  fail_`) and `output` (see `_Expect: fail_`). `finish --run` is all-or-nothing: one check that could not run records none.
 - **A crash is a failed run, never a red test.** A check killed by `CRASH_SIGNALS` (SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL) exits
   128 + the signal. `crashExit(code)` (`CRASH_EXIT`: 132 · 134 · 135 · 136 · 139 and the Windows NTSTATUS crash codes, signed or
   not): `isRedRun()` refuses it, `expectFailRefusal()` answers `couldNotRun: "crash"` (`redGreen.crashNotRed`), recorded as a
@@ -361,10 +362,12 @@ Phase 6, opt-in.
   task completeTask resolved (fix round 2, R2-DSD-02: `placeholderCmd(v, slug, n, runnable)`, `runnable` = taskMarkers(task)
   .verify names a command — next_action's reading: a runnable `_Verify:_` → its `done <f> <n> --run` line, never `sh ./x`,
   which is another command — `command-mismatch`; none — no marker, a `[manual: …]` — → `sh ./x` or its command written first,
-  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language; stated, fix round 3,
-  R3-DSD-03: the refusal answers before the execution gates, so a gated task — a bugfix fix task before bug.md's Root Cause,
-  a task +port's fence holds — still gets its runnable line, which run as printed meets that gate, whose own message names
-  the real blocker; nothing is recorded either way), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
+  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language. **The execution gates
+  answer first** (1.45, R3-DSD-03): completeTask reads the state and asks bugfixGate / portTask right after normalizeEvidence's
+  own refusals — before this refusal and the vacuous-run one, the order `done --run` has (`b.gated` first) — so a gated task
+  (a bugfix fix task before bug.md's Root Cause, a task +port's fence holds) gets the gate's own message, never a `done <f> <n>
+  --run` line that meets the gate as printed, nor `no-tests`; neither gate reads the evidence, and nothing is recorded either
+  way), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
   after it (`<in.txt sort >&-`: the group `<in.txt sort >` goes out — R1-GLEFT-02, 0 of 3,367 real commands); a placeholder
   summary (`--evidence "<…>"`) is not refused ("✓" is a real attestation). The groups go out non-greedily. Greedy and
   non-greedy agree on every shape with a word outside the outermost `<…>` pair; they differ only where the only word sits
@@ -402,6 +405,24 @@ Engine: the `B5` block of `engine/evidence.js`.
 - **Where it is refused.** `spec_complete_task` refuses and records a summary that never ran (`couldNotRun: "output"`); `done --run`
   refuses it with nothing recorded; `cantRunRecord()` keeps an older such record from being a red proof (`isRedRun()`); under `done
   --run` a line cmd.exe could not run (`windowsShellFailure()`, any exit but 9009) is refused with nothing recorded.
+- **A POSIX shell's own parse error is no red run** (1.45, GLEFT B1; `couldNotRun: "sh-parse"`, `redGreen.shParseNotRed`). After a
+  FAILING `_Expect: fail_` run on a POSIX shell (`sh.posix`, never WSL's relay), `done --run` asks THE SAME SHELL — never a second
+  reader of shell syntax (cmd.exe and PowerShell have their twins): cli/run.js `posixParseFailure(cmd, sh, opts)` runs a CONTROL,
+  `<sh> -n -c "exit 3"`, which must exit 0, then `<sh> -n -c <cmd>` (execCommand's `args` path, a 10 s timeout); a nonzero exit
+  there means the line does not parse, and nothing on it ran — refused, nothing recorded, the shell named and its first output line
+  quoted; the message leads with "fix the `_Verify:_` line", a `<…>` slot (`node <the test file>`, read as a redirect) one example.
+  The property, measured on bash, dash, ash, zsh, mksh and fish: a `-n` refusal means nothing on the line ran (`echo RAN; node <x>`
+  prints nothing); their parse-error exits are 2, 1 (zsh, mksh — a real red's usual code: only `-n` tells them apart) or 127 (fish),
+  so "nonzero", never one code. The control proves `-n` is noexec there (a shell that ignores it runs `exit 3` → 3: no verdict, and
+  the user's command never runs twice) and that the shell's own startup parses under noexec — a VALID BASH_ENV that needs `shopt -s
+  extglob` to parse makes every `bash -n -c` exit 2 (Debian's bash reads no BASH_ENV under a piped stdin with no SHLVL: a terminal
+  has one). No verdict (the control fails, a spawn error, a signal, the timeout) records the run as shipped — fail-open, never
+  quieter than 1.44: it can only refuse a run 1.44 recorded (an evidence check, no security property). Cost: two spawns (Git Bash
+  ≈ 44 ms, dash ≈ 26 ms each) on a failing `_Expect: fail_` run only. Multi-line `_Verify:_` never reaches it (`control-chars`).
+  **Stated:** a REPORTED red run (spec_complete_task, `done --cmd`) showing a shell's parse error — the engine runs nothing; a
+  `_Verify:_` that relies on a parse option its startup file sets (`shopt` from BASH_ENV) is refused (louder); bash < 5.2's lazily
+  parsed `$( … )` / backticks; the slot followed by more words (`node --test <x> --x` parses — a run-time redirect failure: bash
+  records it red, dash's "cannot open" is could-not-run `output`); ksh93 not run.
 - **Elsewhere.** Doctor `red-green` (warn, +tdd): T-IDs done tasks make green with no red run of an `_Expect: fail_` task citing them.
   Metrics count a red run as a pass and an unexpected pass as a failure. The merge summary labels the red run (`redGreen.prRed`)
   and the pass that keeps it (`prRedKept`).
@@ -1763,6 +1784,19 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   read every change". verification.md says both (its blocking-finding bullet, its exit-2 gloss). Nothing keys on
   dev-guardian's message text (lesson 4). Pins: 09-evidence-guardian `blocker`, `rotate` (four languages), `incomplete`,
   `esIncomplete`, `ptIncomplete`; cli 09 `incomplete`, `es`, `changedWhole`; 17-docs W `reasonless`, `rotate`, `exit2`.
+- **1.45 (R3-DSD-03, the 1.44 statement built)** — a reorder, no new mechanism: completeTask's state read and its two execution
+  gates (bugfixGate, portTask's fence) moved above the placeholder and vacuous-run refusals, the CLI's order (`done --run` answers
+  `b.gated` first). Only a refused call's message changes — on a gated task it is the real blocker. The gates read no `ev`; every
+  moved return records nothing; the 1.44 placeholder rows are all on ungated tasks (09 `ungatedKeeps` pins one). 09's row
+  `gatedFirst` / `portFirst` / `vacuousGated` (the last kills a half revert: the gates between the two refusals).
+- **1.45 (GLEFT B1, the 1.44 backlog)** — a POSIX shell's parse error recorded as the red proof (`_Verify: node <the test file>_`
+  under bash: exit 2, ticked "red run recorded"). The design asked the shell (`-n`) and took a refusal as the verdict; the critique
+  measured that a VALID BASH_ENV needing extglob makes every `bash -n -c` exit 2 — every real red of that user refused, quoting the
+  startup file — and that Windows PowerShell 5.1 RUNS `-n -c` (only the `sh.posix` name check kept a second run away): the CONTROL
+  (`exit 3` must parse) answers both, a property instead of a shell list, and the design's PowerShell-runs-once and fake-shell rows
+  were cut (equivalent under the control). cli/tests/09-evidence-done-run-posix.js, green on Windows (Git Bash) and Linux (/bin/sh; bash for the
+  BASH_ENV row, SHLVL set — Debian's bash reads no BASH_ENV under a piped stdin without it). Cut again: B2 (a `<…>` slot passing
+  the tasks gate — 17 of 17 real `<…>` groups in 3,528 `_Verify:_` values are shell), B3, B4.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

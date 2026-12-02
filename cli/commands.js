@@ -1218,6 +1218,11 @@ const COMMANDS = [
               // could-not-run output: a Pester test file that doesn't parse is named as such ("[-] Discovery in … failed").
               const parse = b.expect === "fail" && (sh.pwsh || spec.runsPwsh(cmd)) ? spec.pwshParseFailure(x.output) : null;
               if (parse) return fail({ ok: false, expected: "fail", couldNotRun: "pwsh", error: M.redGreen.pwshNotRed(cmd, parse.text) });
+              // …nor is a POSIX shell's own parse error (1.45, GLEFT B1: `node <the test file>` under bash / sh — the `<…>` read as a
+              // redirect, exit 2; an unclosed quote): the same shell asked to parse the line with `-n` refuses it, so nothing on it ran
+              // (RUN.posixParseFailure — a control first; no verdict → recorded as shipped). Refused, nothing recorded (`sh-parse`).
+              const shParse = b.expect === "fail" ? await RUN.posixParseFailure(cmd, sh, c.execOpts()) : null;
+              if (shParse) return fail({ ok: false, expected: "fail", couldNotRun: "sh-parse", error: M.redGreen.shParseNotRed(cmd, shParse.text, RUN.shellName(sh, c.env)) });
               evidence = { command: cmd, exitCode: code, summary: x.summary, ...git };
               // The cmd.exe / --shell bash hint only when cmd.exe itself failed (unknown command, its syntax error) — a check that ran
               // and failed (node tests/x.js → exit 1) needs a code fix, not another shell.

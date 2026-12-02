@@ -2799,9 +2799,11 @@ exports.run = async ({
     const tour = ws(raw("commands", "spec-tour.md"));
     // 1.44 (LANGX): step 1 of the precedence reaches the controller — "what the user asks (record it in tech.md's marker)": an
     // action in the file loaded every time (a later ask mid-feature is written into the line first, so the next brief, the
-    // simplifier and the reviewer follow it — never the descriptive "kept in"); the tour carries the product-text ruling too
-    all("1.43 code language P1 (1.44 LANGX): SKILL.md § Language — code comments and names follow what the user asks (record it in tech.md's `_Code language:_`), else the code's own, else English, whatever the spec's language; text users see follows the product; no \"everywhere\" (it read as code comments too) — in SKILL.md nor in any command file (/spec-tour: the conversation and the artifacts in the user's language, code by the convention, text users see by the product) (got " + JSON.stringify([lang.slice(-260), sweeping]) + ")", {
-      rule: lang.includes("Code comments and names follow what the user asks (record it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's language; text users see follows the product."),
+    // simplifier and the reviewer follow it — never the descriptive "kept in"); the tour carries the product-text ruling too.
+    // 1.45 (R1-LANGX-06): "set it in" — the one line's value (a first ask fills the stub's placeholder, a later one changes it);
+    // "record it in" read as add-a-line, and a second `_Code language:_` line is ignored (the reader takes the first with a value)
+    all("1.43 code language P1 (1.44 LANGX, 1.45): SKILL.md § Language — code comments and names follow what the user asks (set it in tech.md's `_Code language:_`), else the code's own, else English, whatever the spec's language; text users see follows the product; no \"everywhere\" (it read as code comments too) — in SKILL.md nor in any command file (/spec-tour: the conversation and the artifacts in the user's language, code by the convention, text users see by the product) (got " + JSON.stringify([lang.slice(-260), sweeping]) + ")", {
+      rule: lang.includes("Code comments and names follow what the user asks (set it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's language; text users see follows the product."),
       noEverywhere: !/everywhere/i.test(lang),
       noCommandSweeps: sweeping.length === 0,
       tour: tour.includes("The conversation and the artifacts in the user's language (pass `lang` to the tools); code comments and names follow `tech.md`'s `_Code language:_`, else the code's own, else English; text users see follows the product."),
