@@ -9,9 +9,10 @@
  *
  * One environment for every call: GIT_OPTIONAL_LOCKS=0 (a read never takes the index lock a concurrent git needs — status
  * refreshes it otherwise; required locks, config / switch, are unaffected), GIT_TERMINAL_PROMPT=0 (never a credential prompt that
- * would hang a hook or a script), 64 MB of output (`log` over a large history), 30 s at most, no console window on Windows. The
- * user's locale is kept: no caller parses a translated message (exit codes, hex ids, porcelain, paths, the log's fixed headers),
- * and two show git's own stderr to the user (a failed `git config` / `git switch`), who reads it in their language.
+ * would hang a hook or a script), 64 MB of output (`log` over a large history), 30 s at most (a caller may ask less), no console
+ * window on Windows. The user's locale is kept: no caller parses a translated message (exit codes, hex ids, porcelain, paths, the
+ * log's fixed headers), and two show git's own stderr to the user (a failed `git config` / `git switch`), who reads it in their
+ * language. The hooks call it too (1.45: hooks/readonly-hook.js, the read-only review's fingerprint).
  */
 
 const { spawnSync } = require("child_process");
@@ -23,12 +24,13 @@ const GIT_TIMEOUT_MS = 30000;
 const gitEnv = (env) => ({ ...(env || process.env), GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" });
 
 // → { ok, status, stdout, stderr, error } — ok: git ran and exited 0. `error`: git could not run (not installed, ENOENT; the
-// timeout, ETIMEDOUT; output past the buffer, ENOBUFS) or spawnSync threw. Never throws.
+// timeout, ETIMEDOUT; output past the buffer, ENOBUFS) or spawnSync threw. Never throws. opts.timeout: a shorter limit than the 30 s
+// (1.45: the read-only review's hook, inside its own 10 s).
 function gitRun(args, opts) {
   const o = opts || {};
   let r;
   try {
-    r = spawnSync("git", args, { cwd: o.cwd, encoding: "utf8", timeout: GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: GIT_MAX_BUFFER, env: gitEnv(o.env) });
+    r = spawnSync("git", args, { cwd: o.cwd, encoding: "utf8", timeout: o.timeout > 0 ? o.timeout : GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: GIT_MAX_BUFFER, env: gitEnv(o.env) });
   } catch (e) {
     return { ok: false, status: null, stdout: "", stderr: "", error: e };
   }

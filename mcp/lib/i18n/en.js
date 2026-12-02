@@ -2359,6 +2359,39 @@ const msg = {
         (command ? `Stop and ask the user to run it themselves, in their own terminal: ${command}` : "Stop and ask the user to make that change themselves, in their own editor or terminal") +
         " — then wait for them. Do not retry it by another route (the MCP tool, the CLI, a script or an edit of .specs/ files). (meta.approvalGuard: deny.)",
     },
+    // 1.45 the read-only review (hooks/readonly-hook.js: SubagentStart / SubagentStop of spec-reviewer and spec-verifier, PostToolUse
+    // Agent, the UserPromptSubmit catch-up) — what git sees in the repository at the review's start and at its stop. `VOID —`,
+    // `UNCHECKED` and `Cause:` stay English in every language (markers, as DONE / BLOCKED); the agents, ids, HEADs and paths come as
+    // they are. blockReason is read by the reviewer (sent back once), userNote by the user, controller* by the controller.
+    readOnly: {
+      blockReason: (agent, changes) => `dev-spec read-only check: this review is VOID — the repository changed while you ran: ${changes}. A ${agent} never writes, not even to undo a change. Run nothing and write nothing more. Reply with exactly two lines: \`VOID — the repository changed during this review: ${changes}\` and \`Cause: <the command you ran that changed it, or: none that I know of>\`.`,
+      userNote: (agent, changes) => `dev-spec: the repository changed while ${agent} was reviewing (${changes}) — that review is void.`,
+      controllerVoid: (agent, id, head, changes) => `dev-spec read-only check: the ${agent} review (agent ${id}) is VOID — the repository changed while it ran: ${changes}. Don't use its verdict or its findings. If its reply names the command that wrote, put those paths back as they were when it started (HEAD ${head}) — a path that was already modified then can't be restored from git: ask the user; if the change may be someone else's (an editor, another session), ask the user first. Then dispatch a fresh ${agent}. The same paths voiding the next review too → stop and ask the user.`,
+      controllerUnchecked: (agent, id, why) => `dev-spec read-only check: the ${agent} review (agent ${id}) is UNCHECKED — ${why}. It may be used; say at the next checkpoint that it was not checked.`,
+      // the note's bound: the reviews past the first ones it names, counted — {list}: "<agent> <id> (VOID | UNCHECKED)", comma-joined
+      moreReviews: (n, list) => `dev-spec read-only check: ${n} more review(s) of this session were void or unchecked: ${list}. Treat each as above — a void review is not used: dispatch it again.`,
+      why: {
+        slow: (s) => `git status took over ${s} s when it started (core.fsmonitor / core.untrackedCache speed git status up)`,
+        noStart: "no fingerprint was taken when it started",
+        noRecord: "the record of its start is missing (removed, or its start never ran)",
+        stopUnfinished: "the check at its stop did not finish",
+        gitFailed: (code) => `git failed (${code})`,
+        gone: "the work tree it started in is gone",
+      },
+      // one per kind of difference; a note lists at most 10, then `more`
+      change: {
+        head: (a, b) => `HEAD ${a} → ${b}`,
+        branch: (a, b) => `branch ${a} → ${b}`,
+        changed: (p) => `${p} (changed)`,
+        again: (p) => `${p} (changed again — it was already modified)`,
+        added: (p) => `${p} (new, untracked)`,
+        gone: (p) => `${p} (untracked file gone)`,
+        clean: (p) => `${p} (now as in HEAD)`,
+        git: (p) => `${p} (git's own file)`,
+        unreadable: (why) => `the repository could not be read at its stop (${why}); it could at its start`,
+        more: (n) => `and ${n} more`,
+      },
+    },
     // 1.36 the fast check (roadmap.json meta.fastCheck · spec_init {fastCheck} · `dev-spec init --fast-check`): ONE project check run on
     // its own after each small edit — warn only. `meta.fastCheck`, `_Verify:_`, the flags and the check names stay English.
     fastCheck: {
