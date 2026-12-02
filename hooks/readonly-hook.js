@@ -233,12 +233,17 @@ function compare(a, b) {
     else if (y === undefined) out.push([typeof x === "string" && x[0] === "?" ? "gone" : "clean", k]);
     else out.push(["changed", k]);
   }
-  const named = new Set();
+  // git's own files: a folder that moved (core.hooksPath) is named once — its files are under another path now — then each file
   const shown = (k) => { const r = path.relative(String(b.root || a.root || ""), k); return (r && !r.startsWith("..") && !path.isAbsolute(r) ? r : k).split(path.sep).join("/"); };
-  for (const k of keysOf(a.git, b.git)) {
-    if (own(a.git, k) === own(b.git, k)) continue;
-    const name = k.startsWith("path:") ? k.slice(5) : shown(k);
-    if (!named.has(name)) { named.add(name); out.push(["git", name]); }
+  const keys = keysOf(a.git, b.git), moved = [];
+  for (const k of keys) {
+    if (!k.startsWith("path:") || own(a.git, k) === own(b.git, k)) continue;
+    out.push(["git", k.slice(5)]);
+    for (const at of [own(a.git, k), own(b.git, k)]) if (typeof at === "string") moved.push(at + path.sep);
+  }
+  for (const k of keys) {
+    if (k.startsWith("path:") || own(a.git, k) === own(b.git, k) || moved.some((m) => k.startsWith(m))) continue;
+    out.push(["git", shown(k)]);
   }
   return out;
 }
@@ -283,28 +288,35 @@ function messages(project) {
     return require(path.join(__dirname, "..", "mcp", "lib", "i18n.js")).msg("en").readOnly;
   }
 }
-// one item → its words: a change kind (readOnly.change), else a reason (readOnly.why) — a record's text is data, never trusted
-function itemText(M, item) {
+// an item → its words: a reason ([key, …args] of readOnly.why), a change ([kind, …args] of readOnly.change — `unreadable`'s argument
+// a reason; a reason alone stands as a change too: noRecord). A record's text is data, never trusted: a malformed item is its name.
+function whyText(M, item) {
   const [k, ...args] = Array.isArray(item) ? item : [item];
-  const shown = args.map((a) => (Array.isArray(a) ? itemText(M, a) : String(a)));
   try {
-    if (typeof own(M.change, k) === "function") return M.change[k](...shown);
     const w = own(M.why, k);
-    if (typeof w === "function") return w(...shown);
+    if (typeof w === "function") return w(...args.map(String));
     if (typeof w === "string") return w;
-  } catch { /* a malformed item: its name */ }
+  } catch { /* its name */ }
   return String(k);
+}
+function changeText(M, item) {
+  const [k, ...args] = Array.isArray(item) ? item : [item];
+  try {
+    if (k === "unreadable") return M.change.unreadable(whyText(M, args[0]));
+    if (typeof own(M.change, k) === "function") return M.change[k](...args.map(String));
+  } catch { /* a reason, or its name */ }
+  return whyText(M, item);
 }
 function changesText(M, list, total) {
   const items = (Array.isArray(list) ? list : []).slice(0, SHOWN);
   const n = Math.max(Number(total) || 0, items.length);
-  return items.map((c) => itemText(M, c)).join("; ") + (n > items.length ? "; " + M.change.more(n - items.length) : "");
+  return items.map((c) => changeText(M, c)).join("; ") + (n > items.length ? "; " + M.change.more(n - items.length) : "");
 }
 const agentName = (a) => String(a || "spec-reviewer").replace(/^dev-spec-driven:/, "");
 function noteText(M, rec, v) {
   const agent = agentName(rec.agent), id = String(rec.id || "?");
   return v.kind === "void" ? M.controllerVoid(agent, id, shortHead(rec.head), changesText(M, v.changes, v.total))
-    : M.controllerUnchecked(agent, id, itemText(M, v.why || ["noStart"]));
+    : M.controllerUnchecked(agent, id, whyText(M, v.why || ["noStart"]));
 }
 
 // ---- the events --------------------------------------------------------------------------------------------------------------------

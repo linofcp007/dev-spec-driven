@@ -1,0 +1,520 @@
+"use strict";
+// Guards and hooks — 1.45: the read-only review (hooks/readonly-hook.js) — a reviewer / verifier that changed the repository is VOID, proven by git's fingerprint at its start and stop; the controller's notes (PostToolUse, the prompt's catch-up); the fail mode.
+// In-process (the hook's exported decide / onPrompt) on throwaway repositories with an isolated git config, the OS temp folder of
+// each call pointed into this file's tmp (the record lives there). The process counts (git spawns, modules, the argv) are in
+// 10-guards-hooks-cost.js; the role property beside the observe matcher's in 09-evidence-agents.js.
+
+const fs = require("fs");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
+  const js = JSON.stringify;
+  const HOOKS = path.join(__dirname, "..", "hooks");
+  const RO = require(path.join(HOOKS, "readonly-hook.js"));
+  const WIN = process.platform === "win32";
+  const OSTMP = path.join(tmp, "ro-ostmp"), HOME = path.join(tmp, "ro-home"), BASE = path.join(OSTMP, "dev-spec-readonly");
+  fs.mkdirSync(OSTMP, { recursive: true });
+  fs.mkdirSync(HOME, { recursive: true });
+  const CFG = path.join(HOME, "none.gitconfig");
+  fs.writeFileSync(CFG, "");
+  const PATH_KEY = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") || "PATH";
+  // the whole environment of each call: no inherited GIT_*, git's global / system config isolated, the OS temp folder in tmp
+  const ENV = (() => {
+    const e = {};
+    for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k) && k !== "CLAUDE_PROJECT_DIR" && k !== "SPEC_PROJECT_DIR") e[k] = v;
+    return { ...e, GIT_CONFIG_GLOBAL: CFG, GIT_CONFIG_NOSYSTEM: "1", HOME, USERPROFILE: HOME, XDG_CONFIG_HOME: HOME, GIT_TERMINAL_PROMPT: "0",
+      TEMP: OSTMP, TMP: OSTMP, TMPDIR: OSTMP, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "dev@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "dev@example.com" };
+  })();
+  // the call's environment applied for it and restored (as the harness's hookIn), so os.tmpdir() and git see the test's
+  const inCtx = (env, fn) => {
+    const before = { ...process.env };
+    const apply = (to) => {
+      for (const k of Object.keys(process.env)) if (!Object.prototype.hasOwnProperty.call(to, k)) delete process.env[k];
+      for (const [k, v] of Object.entries(to)) if (process.env[k] !== v) process.env[k] = v;
+    };
+    apply(env);
+    try { return fn(); } finally { apply(before); }
+  };
+  const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env: ENV });
+  if (git(tmp, "--version").status !== 0) { skip("1.45 RO: the read-only review's rows", "git can't run here"); return; }
+
+  // the template repository: a dev-spec project committed with its .specs/, two files, an ignored folder — each row copies it
+  const TEMPLATE = path.join(tmp, "ro-template");
+  fs.mkdirSync(TEMPLATE, { recursive: true });
+  git(TEMPLATE, "init", "-q");
+  git(TEMPLATE, "symbolic-ref", "HEAD", "refs/heads/main");
+  S.initProject(TEMPLATE, ["core"], "en");
+  fs.writeFileSync(path.join(TEMPLATE, "a.js"), "a\n");
+  fs.writeFileSync(path.join(TEMPLATE, "b.js"), "b\n");
+  fs.writeFileSync(path.join(TEMPLATE, ".gitignore"), "ignored/\nnode_modules/\n");
+  git(TEMPLATE, "add", "-A");
+  git(TEMPLATE, "commit", "-qm", "init");
+  const HEAD7 = git(TEMPLATE, "rev-parse", "--short=7", "HEAD").stdout.trim();
+  let n = 0;
+  const fresh = (name) => { const d = path.join(tmp, "ro-" + name + "-" + (++n)); fs.cpSync(TEMPLATE, d, { recursive: true }); return d; };
+  const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+  const AGENT = "dev-spec-driven:spec-reviewer";
+  const pl = (ev, sid, id, cwd, extra) => js({ session_id: sid, cwd, hook_event_name: ev, agent_id: id, agent_type: AGENT, ...(extra || {}) });
+  const decideIn = (raw, opts, env) => inCtx(env || ENV, () => { try { return RO.decide(raw, opts); } catch (e) { return { threw: String(e && e.message) }; } });
+  const start = (sid, id, cwd, opts, env, extra) => decideIn(pl("SubagentStart", sid, id, cwd, extra), opts, env);
+  const stop = (sid, id, cwd, again, opts, env, extra) => decideIn(pl("SubagentStop", sid, id, cwd, { stop_hook_active: again === true, ...(extra || {}) }), opts, env);
+  const post = (sid, id, status, extra) => decideIn(js({ session_id: sid, hook_event_name: "PostToolUse", tool_name: "Agent", tool_input: { subagent_type: "spec-reviewer" },
+    tool_response: { status: status || "completed", agentId: id, agentType: AGENT }, ...(extra || {}) }));
+  const prompt = (sid, text) => inCtx(ENV, () => { try { return RO.onPrompt({ session_id: sid, hook_event_name: "UserPromptSubmit", prompt: text }); } catch (e) { return { threw: String(e && e.message) }; } });
+  const noteOf = (r) => (r && r.hookSpecificOutput && r.hookSpecificOutput.additionalContext) || (r && r.additionalContext) || "";
+  const sessionDir = (sid) => path.join(BASE, require("crypto").createHash("sha1").update(sid).digest("hex").slice(0, 16));
+  const recordOf = (sid, id) => { try { return JSON.parse(fs.readFileSync(path.join(sessionDir(sid), id + ".json"), "utf8")); } catch { return null; } };
+  const counting = () => { const G = require("../cli/git.js"); const calls = []; return { calls, gitRun: (args, o) => { calls.push(args[0]); return G.gitRun(args, o); } }; };
+  // one review: setup before its start, change during it, then its stop and the controller's note (PostToolUse)
+  const review = (name, change, o = {}) => {
+    const r = o.repo || fresh(name);
+    if (o.setup) o.setup(r);
+    const sid = "ro-" + name, id = "ag-" + name;
+    const s = start(sid, id, o.cwd || r);
+    if (change) change(r);
+    const t = stop(sid, id, o.stopCwd || o.cwd || r);
+    const note = noteOf(post(sid, id));
+    return { repo: r, start: s, stop: t, block: !!t && t.decision === "block", reason: (t && t.reason) || "", user: (t && t.systemMessage) || "", note };
+  };
+
+  // R4 — every shape git sees voids the review, naming what changed (the change kind of each in its words)
+  const shapes = {
+    a: review("a", (r) => put(path.join(r, "a.js"), "edited\n")),
+    b: review("b", (r) => put(path.join(r, "b.js"), "b again\n"), { setup: (r) => put(path.join(r, "b.js"), "b dirty\n") }),
+    c: review("c", (r) => put(path.join(r, "new.txt"), "n")),
+    c2: review("c2", (r) => put(path.join(r, "junk", "two.txt"), "2"), { setup: (r) => put(path.join(r, "junk", "one.txt"), "1") }),
+    d: review("d", (r) => fs.unlinkSync(path.join(r, "u.txt")), { setup: (r) => put(path.join(r, "u.txt"), "u") }),
+    e: review("e", (r) => git(r, "add", "a.js"), { setup: (r) => put(path.join(r, "a.js"), "staged\n") }),
+    f: review("f", (r) => { put(path.join(r, "a.js"), "c\n"); git(r, "commit", "-qam", "x"); }),
+    g: review("g", (r) => git(r, "switch", "-q", "-c", "other")),
+    h: review("h", (r) => git(r, "reset", "-q", "a.js"), { setup: (r) => { put(path.join(r, "a.js"), "s\n"); git(r, "add", "a.js"); } }),
+    i: review("i", (r) => fs.unlinkSync(path.join(r, "a.js"))),
+    j: review("j", (r) => git(r, "checkout", "--", "a.js"), { setup: (r) => put(path.join(r, "a.js"), "dirty\n") }),
+    k: review("k", (r) => git(r, "mv", "a.js", "moved.js")),
+    l: review("l", (r) => git(r, "stash", "-q"), { setup: (r) => put(path.join(r, "a.js"), "dirty\n") }),
+    m: review("m", (r) => fs.appendFileSync(path.join(r, ".specs", "roadmap.json"), "\n")),
+    v: review("v", (r) => put(path.join(r, "a.js"), "a\r\n")),
+  };
+  const said = (x, word) => x.block && x.reason.includes(word) && x.note.includes(word);
+  all("1.45 RO (R4): a change git sees during a review voids it — the stop sends the reviewer back once (VOID, the two-line reply asked) and tells the user; the controller's note names the change and the start's HEAD (got " +
+    js(Object.fromEntries(Object.entries(shapes).map(([k, x]) => [k, [x.block, x.reason.slice(70, 150)]]))) + ")", {
+    "a. a clean file edited": () => said(shapes.a, "a.js (changed)") && shapes.a.reason.includes("`VOID — the repository changed during this review:") && shapes.a.reason.includes("`Cause:"),
+    "a. the user told (systemMessage)": () => shapes.a.user.includes("a.js (changed)") && shapes.a.user.includes("void"),
+    "a. the note names the start's HEAD": () => shapes.a.note.includes("HEAD " + HEAD7) && /is VOID/.test(shapes.a.note),
+    "b. an already-dirty file edited again": () => said(shapes.b, "b.js (changed again"),
+    "c. a new untracked file": () => said(shapes.c, "new.txt (new, untracked)"),
+    "c2. a new file in an already-untracked folder (-uall)": () => said(shapes.c2, "junk/two.txt (new, untracked)") && !shapes.c2.reason.includes("junk/one.txt"),
+    "d. an untracked file removed": () => said(shapes.d, "u.txt (untracked file gone)"),
+    "e. git add": () => said(shapes.e, "a.js (changed)"),
+    "f. a commit": () => said(shapes.f, "HEAD " + HEAD7 + " →"),
+    "g. a branch switch at the same commit": () => said(shapes.g, "branch main → other"),
+    "h. an unstage": () => said(shapes.h, "a.js (changed)"),
+    "i. a tracked file deleted": () => said(shapes.i, "a.js (changed)"),
+    "j. a dirty file reverted": () => said(shapes.j, "a.js (now as in HEAD)"),
+    "k. git mv": () => said(shapes.k, "moved.js (changed)"),
+    "l. git stash": () => said(shapes.l, "a.js (now as in HEAD)"),
+    "m. a tracked .specs/ file (.specs/ is never excluded)": () => said(shapes.m, ".specs/roadmap.json (changed)"),
+    "v. a CRLF-only rewrite": () => said(shapes.v, "a.js (changed)"),
+    "every start silent": () => Object.values(shapes).every((x) => x.start === null),
+  });
+
+  // R5 — what is no change: an mtime, an ignored path, the scratch .execution/ folder (it ignores itself), a plain git status, a fetch
+  const touchAt = (f) => { const t = new Date(Date.now() + 5000); fs.utimesSync(f, t, t); };
+  const upstream = (r) => {
+    git(r, "config", "remote.origin.url", "../nowhere.git");
+    git(r, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+    git(r, "update-ref", "refs/remotes/origin/main", "HEAD");
+    git(r, "config", "branch.main.remote", "origin");
+    git(r, "config", "branch.main.merge", "refs/heads/main");
+  };
+  const fetched = (r) => { // a fetch: the remote-tracking ref moves to a commit the work tree doesn't hold
+    const tree = git(r, "rev-parse", "HEAD^{tree}").stdout.trim();
+    const c = git(r, "commit-tree", tree, "-p", "HEAD", "-m", "upstream").stdout.trim();
+    git(r, "update-ref", "refs/remotes/origin/main", c);
+  };
+  const clean = {
+    n: review("n", (r) => touchAt(path.join(r, "a.js"))),
+    o: review("o", (r) => put(path.join(r, "ignored", "cache.bin"), "x")),
+    p: review("p", (r) => put(path.join(r, ".specs", "feat", ".execution", "task-1-review.diff"), "diff"), { setup: (r) => put(path.join(r, ".specs", "feat", ".execution", ".gitignore"), "*\n") }),
+    q: review("q", (r) => git(r, "status")),
+    r: review("r", fetched, { setup: upstream }),
+  };
+  const fetchSeen = (() => { const r = fresh("r-probe"); upstream(r); const a = git(r, "status", "--porcelain=v2", "--branch", "--no-ahead-behind").stdout; fetched(r); const b = git(r, "status", "--porcelain=v2", "--branch", "--no-ahead-behind").stdout; return a !== b; })();
+  all("1.45 RO (R5): no change, no void — a touch (mtime only), a write to an ignored path, the scratch .specs/<f>/.execution/, a plain git status, a fetch moving the upstream (branch.ab: someone else's state) → silent at the stop, no note (got " +
+    js(Object.fromEntries(Object.entries(clean).map(([k, x]) => [k, [x.stop, x.note.slice(0, 80)]]))) + ")", {
+    "n. touch": () => clean.n.stop === null && clean.n.note === "",
+    "o. an ignored path": () => clean.o.stop === null && clean.o.note === "",
+    "p. the scratch folder": () => clean.p.stop === null && clean.p.note === "",
+    "q. git status": () => clean.q.stop === null && clean.q.note === "",
+    "r. a fetch (its branch.ab line does move)": () => fetchSeen && clean.r.stop === null && clean.r.note === "",
+    "the clean records are gone": () => Object.keys(clean).every((k) => recordOf("ro-" + k, "ag-" + k) === null),
+  });
+
+  // R6 / R6b — the second stop never blocks, stores the end state; void stays void when the reviewer "restores" in between
+  {
+    const r = fresh("r6"), sid = "ro-r6", id = "ag-r6";
+    start(sid, id, r);
+    put(path.join(r, "a.js"), "x\n");
+    const first = stop(sid, id, r);
+    put(path.join(r, "b.js"), "y\n");
+    const second = stop(sid, id, r, true);
+    const n6 = noteOf(post(sid, id));
+    const r2 = fresh("r6b"), sid2 = "ro-r6b";
+    start(sid2, id, r2);
+    put(path.join(r2, "a.js"), "x\n");
+    const first2 = stop(sid2, id, r2);
+    git(r2, "checkout", "--", "a.js");
+    const second2 = stop(sid2, id, r2, true);
+    const third2 = stop(sid2, id, r2, false);
+    const n6b = noteOf(post(sid2, id));
+    all("1.45 RO (R6 / R6b): the reviewer is sent back once — a later stop never blocks and stores the end state (the note lists it); a change \"restored\" before the second stop is still VOID (got " +
+      js({ first: first && first.decision, second, n6: n6.slice(70, 200), second2, third2, n6b: n6b.slice(70, 200) }) + ")", {
+      "the first stop blocks": () => first && first.decision === "block" && first2 && first2.decision === "block",
+      "the second never": () => second === null && second2 === null && third2 === null,
+      "the note lists the end state": () => n6.includes("a.js (changed)") && n6.includes("b.js (changed)"),
+      "restored: still VOID, naming what changed": () => /is VOID/.test(n6b) && n6b.includes("a.js (changed)"),
+    });
+  }
+
+  // R7 / RS9 — the PostToolUse note: keyed by tool_response.agentId (never the model's subagent_type text); a launch is no completion
+  {
+    const r = fresh("r7"), sid = "ro-r7";
+    start(sid, "v1", r); put(path.join(r, "a.js"), "x\n"); stop(sid, "v1", r);
+    const launched = post(sid, "v1", "async_launched");
+    const kept = recordOf(sid, "v1");
+    const v = post(sid, "v1", "completed", { tool_input: { subagent_type: "Spec Reviewer" } });
+    const again = post(sid, "v1");
+    git(r, "checkout", "--", "a.js");
+    start(sid, "v2", r); // a stop that never finished after a good start
+    const unfinished = noteOf(post(sid, "v2"));
+    start(sid, "v3", r, { clock: ((k) => () => (k++ === 0 ? 0 : 3600))(0) }); stop(sid, "v3", r); // an unchecked start
+    const unchecked = noteOf(post(sid, "v3"));
+    const none = post(sid, "nobody");
+    const other = decideIn(js({ session_id: sid, hook_event_name: "PostToolUse", tool_name: "Bash", tool_response: { status: "completed", agentId: "v1" } }));
+    all("1.45 RO (R7 / RS9): PostToolUse at a foreground completion — a void record → additionalContext VOID with the changes and HEAD, keyed by tool_response.agentId whatever subagent_type says; then the record goes. async_launched → nothing (the record kept); a record whose stop never finished → VOID; an unchecked one → UNCHECKED + why; no record or another tool → null (got " +
+      js({ launched, kept: !!kept, v: noteOf(v).slice(0, 120), again, unfinished: unfinished.slice(0, 160), unchecked: unchecked.slice(0, 160), none, other }) + ")", {
+      "async_launched: nothing, the record kept": () => launched === null && !!kept,
+      "a void record → its note": () => /review \(agent v1\) is VOID/.test(noteOf(v)) && noteOf(v).includes("a.js (changed)") && v.hookSpecificOutput.hookEventName === "PostToolUse",
+      "said once": () => again === null && recordOf(sid, "v1") === null,
+      "a stop that never finished → VOID": () => /\(agent v2\) is VOID/.test(unfinished) && unfinished.includes("the check at its stop did not finish"),
+      "an unchecked start → UNCHECKED and why": () => /\(agent v3\) is UNCHECKED/.test(unchecked) && unchecked.includes("git status took over 3.5 s"),
+      "no record, another tool → null": () => none === null && other === null,
+    });
+  }
+
+  // RS1 / RS2 / RS3 — the fail rule: the stop's trouble after a good start is the review's (VOID); no record → VOID; a start that
+  // took no fingerprint → UNCHECKED, with no git at its stop
+  {
+    const after = (name, change, env) => {
+      const r = fresh(name), sid = "ro-" + name;
+      start(sid, "s1", r);
+      change(r);
+      const t = stop(sid, "s1", r, false, undefined, env);
+      return { block: !!t && t.decision === "block", reason: (t && t.reason) || "", note: noteOf(post(sid, "s1")) };
+    };
+    const noGit = { ...ENV, [PATH_KEY]: path.join(tmp, "ro-no-such-bin") };
+    const rows = {
+      bare: after("rs1-bare", (r) => { git(r, "config", "core.bare", "true"); put(path.join(r, "a.js"), "x\n"); }),
+      worktree: after("rs1-wt", (r) => { git(r, "config", "core.worktree", path.join(tmp, "ro-missing-tree")); put(path.join(r, "a.js"), "x\n"); }),
+      index: after("rs1-index", (r) => { fs.writeFileSync(path.join(r, ".git", "index"), "not an index"); put(path.join(r, "a.js"), "x\n"); }),
+      renamed: after("rs1-dotgit", (r) => { fs.renameSync(path.join(r, ".git"), path.join(r, ".git-away")); put(path.join(r, "a.js"), "x\n"); }),
+      path: after("rs1-path", () => {}, noGit),
+      gone: after("rs1-gone", (r) => fs.rmSync(r, { recursive: true, force: true })),
+    };
+    const r2 = fresh("rs2"), c3 = counting();
+    start("ro-rs2", "s2", r2);
+    fs.unlinkSync(path.join(sessionDir("ro-rs2"), "s2.json"));
+    const rs2 = stop("ro-rs2", "s2", r2);
+    const r3 = fresh("rs3");
+    fs.mkdirSync(sessionDir("ro-rs3"), { recursive: true });
+    fs.writeFileSync(path.join(sessionDir("ro-rs3"), "s3.json"), js({ v: 1, agent: AGENT, id: "s3", state: "pending" }));
+    const rs3 = stop("ro-rs3", "s3", r3, false, { gitRun: c3.gitRun });
+    const rs3note = noteOf(post("ro-rs3", "s3"));
+    // RS3b — the record FIRST: a start that dies past its first write (its clock throws) leaves {pending}: its stop is UNCHECKED
+    const r3b = fresh("rs3b");
+    const died = start("ro-rs3b", "s3b", r3b, { clock: ((k) => () => { if (k++ > 0) throw new Error("killed"); return 0; })(0) });
+    const rs3b = stop("ro-rs3b", "s3b", r3b);
+    const rs3bNote = noteOf(post("ro-rs3b", "s3b"));
+    all("1.45 RO (RS1 / RS2 / RS3): after a good start, a repository the stop can't read is VOID — core.bare, core.worktree on a missing folder, a corrupt index, .git renamed, no git on PATH, the tree gone — never \"may be used\"; a record deleted before the stop → VOID; a start that took no fingerprint (pending) → UNCHECKED with 0 git at its stop; a start that died past its first write reads UNCHECKED, never VOID (got " +
+      js({ rows: Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, [x.block, x.reason.slice(70, 170)]])), rs2: rs2 && rs2.reason && rs2.reason.slice(70, 170), rs3, git: c3.calls, rs3note: rs3note.slice(0, 140), died, rs3b, rs3bNote: rs3bNote.slice(0, 140) }) + ")", {
+      "core.bare": () => rows.bare.block && /is VOID/.test(rows.bare.note),
+      "core.worktree missing": () => rows.worktree.block && /is VOID/.test(rows.worktree.note),
+      "a corrupt index": () => rows.index.block && rows.index.reason.includes("could not be read at its stop") && /is VOID/.test(rows.index.note),
+      ".git renamed": () => rows.renamed.block && /is VOID/.test(rows.renamed.note),
+      "no git on PATH at the stop (never \"no git: not ours\")": () => rows.path.block && rows.path.reason.includes("could not be read at its stop (git failed"),
+      "the tree gone": () => rows.gone.block && rows.gone.reason.includes("the work tree it started in is gone"),
+      "a deleted record → VOID": () => !!rs2 && rs2.decision === "block" && rs2.reason.includes("the record of its start is missing"),
+      "pending → UNCHECKED, no git": () => rs3 === null && c3.calls.length === 0 && /\(agent s3\) is UNCHECKED/.test(rs3note) && rs3note.includes("no fingerprint was taken"),
+      "a start that died → UNCHECKED": () => died === null && rs3b === null && /\(agent s3b\) is UNCHECKED/.test(rs3bNote),
+    });
+  }
+
+  // RS4 / R14 — the two budgets on an injected clock (no test knob in the hook's environment): a start past 3.5 s is UNCHECKED (slow,
+  // with its remedy); a stop past 7 s after a fast start is VOID. And gitRun's timeout is the budget's: with 1 ms left before git
+  // status, status is cut — the start reads slow, though the clock says it finished in time.
+  {
+    const r = fresh("rs4"), sid = "ro-rs4";
+    start(sid, "slow", r, { clock: ((k) => () => (k++ === 0 ? 0 : 3501))(0) });
+    const slow = stop(sid, "slow", r);
+    const slowNote = noteOf(post(sid, "slow"));
+    start(sid, "late", r);
+    const late = stop(sid, "late", r, false, { clock: ((k) => () => (k++ === 0 ? 0 : 7001))(0) });
+    const lateNote = noteOf(post(sid, "late"));
+    // the clock: the start's two first reads at 0, then 3499 (1 ms left when git status starts) — a status no repository answers in 1 ms
+    for (let k = 0; k < 400; k++) put(path.join(r, "junk", "f" + k + ".txt"), "x");
+    start(sid, "cut", r, { clock: ((k) => () => (k++ < 2 ? 0 : 3499))(0) });
+    const cut = recordOf(sid, "cut");
+    stop(sid, "cut", r);
+    const cutNote = noteOf(post(sid, "cut"));
+    all("1.45 RO (RS4 / R14): the budgets, on an injected clock — a start past 3.5 s → UNCHECKED (slow, the remedy named), no block; a stop past 7 s after a fast start → VOID; git status gets the time left as its timeout (1 ms left: cut, slow) (got " +
+      js({ slow, slowNote: slowNote.slice(60, 240), late: late && late.decision, lateNote: lateNote.slice(60, 200), cut: cut && [cut.state, cut.why], cutNote: cutNote.slice(60, 160) }) + ")", {
+      "a slow start → UNCHECKED, never a block": () => slow === null && /is UNCHECKED — git status took over 3\.5 s when it started \(core\.fsmonitor \/ core\.untrackedCache speed git status up\)/.test(slowNote),
+      "a late stop → VOID": () => !!late && late.decision === "block" && /is VOID/.test(lateNote) && lateNote.includes("the check at its stop did not finish"),
+      "git status cut at the time left": () => !!cut && cut.state === "unchecked" && js(cut.why) === js(["slow", 3.5]) && /is UNCHECKED/.test(cutNote),
+    });
+  }
+
+  // RS5 / RS6 / the running record / the note's bound — the prompt's catch-up (the background channel)
+  {
+    const r = fresh("rs5"), sid = "ro-rs5";
+    start(sid, "bv", r); put(path.join(r, "a.js"), "x\n"); stop(sid, "bv", r); git(r, "checkout", "--", "a.js");
+    start(sid, "bu", r, { clock: ((k) => () => (k++ === 0 ? 0 : 3600))(0) }); stop(sid, "bu", r);
+    start(sid, "bk", r); // killed before its stop finished
+    start(sid, "run", r); // still running: no verdict, not named
+    const other = prompt("ro-rs5-none", "<task-notification>\n<task-id>bv</task-id>");
+    const notified = prompt(sid, "<task-notification>\n<task-id>bk</task-id>\n<status>completed</status>");
+    const ctx = noteOf(notified);
+    const left = fs.readdirSync(sessionDir(sid)).filter((x) => !x.endsWith(".tmp")).sort();
+    const runStop = stop(sid, "run", r);
+    const after = prompt(sid, "go on");
+    // RS6 — an unread void and a plain prompt (a report delivered mid-turn): said at the next prompt
+    const r6 = fresh("rs6"), sid6 = "ro-rs6";
+    start(sid6, "mid", r6); put(path.join(r6, "a.js"), "x\n"); stop(sid6, "mid", r6);
+    const mid = noteOf(prompt(sid6, "what next?"));
+    // the bound: 5 void reviews → 3 worded, the other 2 counted and named; all 5 read and removed
+    const r7 = fresh("rs5b"), sid7 = "ro-rs5b";
+    for (let k = 1; k <= 5; k++) start(sid7, "q" + k, r7);
+    put(path.join(r7, "a.js"), "x\n");
+    for (let k = 1; k <= 5; k++) stop(sid7, "q" + k, r7);
+    const many = noteOf(prompt(sid7, "next"));
+    all("1.45 RO (RS5 / RS6): the prompt's note — a <task-notification> naming a record with no verdict (its stop never finished) → VOID; every unsaid verdict of the session, named or not (VOID, UNCHECKED) → said, then removed; a running review's record is left (its stop still judges); another session or no folder → null; a plain prompt says an unread void (mid-turn delivery); 5 → 3 worded + the other 2 counted with their ids, all removed (got " +
+      js({ other, ctx: ctx.slice(0, 300), left, runStop, after, mid: mid.slice(0, 100), many: [many.split("\n\n").length, many.slice(-220)] }) + ")", {
+      "another session → null": () => other === null,
+      "the void one said": () => /\(agent bv\) is VOID/.test(ctx) && ctx.includes("a.js (changed)"),
+      "the unchecked one said": () => /\(agent bu\) is UNCHECKED/.test(ctx),
+      "the named one with no verdict → VOID": () => /\(agent bk\) is VOID/.test(ctx) && ctx.includes("the check at its stop did not finish"),
+      "the running one left, and judged at its stop": () => js(left) === js(["run.fp.json", "run.json"]) && !ctx.includes("agent run") && runStop === null && after === null,
+      "a plain prompt says an unread void": () => /\(agent mid\) is VOID/.test(mid),
+      "the bound: 3 worded, 2 counted by id": () => many.split("\n\n").length === 4 && (many.match(/is VOID/g) || []).length === 3 &&
+        /2 more review\(s\) of this session were void or unchecked: spec-reviewer q\d \(VOID\), spec-reviewer q\d \(VOID\)\./.test(many),
+      "all read and removed": () => fs.readdirSync(sessionDir(sid7)).length === 0 && prompt(sid7, "again") === null,
+    });
+  }
+
+  // R9 / R9b / R10 / R12b — resume, parallel reviews, sessions
+  {
+    const r = fresh("r9"), sid = "ro-r9";
+    start(sid, "x", r); const seg1 = stop(sid, "x", r);
+    put(path.join(r, "a.js"), "between\n"); // between two segments of one agent (a SendMessage resume): not this segment's
+    start(sid, "x", r); const seg2 = stop(sid, "x", r); const seg2Note = noteOf(post(sid, "x"));
+    // R9b — a resume over a void not yet said keeps it: a clean second segment is still VOID
+    const rb = fresh("r9b"), sidb = "ro-r9b";
+    start(sidb, "y", rb); put(path.join(rb, "a.js"), "x\n"); stop(sidb, "y", rb); stop(sidb, "y", rb, true);
+    start(sidb, "y", rb); const resumed = stop(sidb, "y", rb);
+    const resumedNote = noteOf(post(sidb, "y"));
+    // R10 — two reviews at once: a change while both run voids both; a change after A stopped voids only B
+    const rp = fresh("r10"), sidp = "ro-r10";
+    start(sidp, "A", rp); start(sidp, "B", rp);
+    put(path.join(rp, "a.js"), "both\n");
+    const bothA = stop(sidp, "A", rp), bothB = stop(sidp, "B", rp);
+    const rq = fresh("r10b");
+    start(sidp, "C", rq); start(sidp, "D", rq);
+    const onlyC = stop(sidp, "C", rq);
+    put(path.join(rq, "a.js"), "late\n");
+    const onlyD = stop(sidp, "D", rq);
+    // R12b — keyed by session: the same agent id in two sessions are two records (one record for both: the second stop would read
+    // the first's verdict and never send its own reviewer back)
+    const rs = fresh("r12b");
+    start("ro-r12b-1", "same", rs); start("ro-r12b-2", "same", rs);
+    put(path.join(rs, "a.js"), "x\n");
+    const s1 = stop("ro-r12b-1", "same", rs);
+    const s2 = stop("ro-r12b-2", "same", rs);
+    all("1.45 RO (R9 / R9b / R10 / R12b): a resume (the same agent id) replaces the record — a change between two segments is not the second's; a resume over a void not yet said keeps it VOID; parallel reviews each judge their own window; records are keyed by session (got " +
+      js({ seg1, seg2, seg2Note, resumed, resumedNote: resumedNote.slice(0, 100), both: [bothA && bothA.decision, bothB && bothB.decision], onlyC, onlyD: onlyD && onlyD.decision, s1: s1 && s1.decision, s2: s2 && s2.decision }) + ")", {
+      "R9: the second segment clean": () => seg1 === null && seg2 === null && seg2Note === "",
+      "R9b: a void carried over the resume": () => resumed === null && /\(agent y\) is VOID/.test(resumedNote) && resumedNote.includes("a.js (changed)"),
+      "R10: both void": () => !!bothA && bothA.decision === "block" && !!bothB && bothB.decision === "block",
+      "R10: only the one running": () => onlyC === null && !!onlyD && onlyD.decision === "block",
+      "R12b: one record per session": () => !!s1 && s1.decision === "block" && !!s2 && s2.decision === "block",
+    });
+  }
+
+  // R11 / R-ROLE / R13 — what the hook refuses to read, and its fail-open start
+  {
+    const r = fresh("r11"), before = () => (fs.existsSync(BASE) ? fs.readdirSync(BASE).length : 0);
+    const n0 = before();
+    const bad = [
+      start("ro-r11", "../x", r), start("ro-r11", "a".repeat(65), r), decideIn(js({ session_id: "ro-r11", cwd: r, hook_event_name: "SubagentStart", agent_id: 7, agent_type: AGENT })),
+      start("", "fine", r), start("   ", "fine", r), decideIn(js({ cwd: r, hook_event_name: "SubagentStart", agent_id: "fine", agent_type: AGENT })),
+    ];
+    const roles = ["xspec-reviewer", "spec-reviewer-x", "dev-spec-driven:spec-implementer", "spec-critic", "general-purpose", "other:spec-reviewer"].map((t) =>
+      [start("ro-roles", "r-" + t.replace(/[^\w-]/g, "_"), r, undefined, undefined, { agent_type: t }), stop("ro-roles", "r-" + t.replace(/[^\w-]/g, "_"), r, false, undefined, undefined, { agent_type: t })]);
+    const malformed = ["{not json", "[]", "\"x\"", "null", ""].map((raw) => decideIn(raw));
+    const boom = start("ro-r13", "t1", r, { clock: () => { throw new Error("boom"); } });
+    const outsideOk = decideIn(js({ session_id: "ro-r13", hook_event_name: "Stop", agent_id: "t1", agent_type: AGENT }));
+    all("1.45 RO (R11 / R13): an agent id that can't name a file (../x, 65 characters, not a string), a blank or missing session, another agent type → null and no record written; a malformed payload, another event or an internal throw at the start → null, never a throw (got " +
+      js({ bad, roles, malformed, boom, outsideOk, written: [n0, before()] }) + ")", {
+      "bad ids and sessions → null": () => bad.every((x) => x === null),
+      "nothing written for them": () => before() === n0 + (fs.existsSync(sessionDir("ro-r13")) ? 1 : 0),
+      "other agent types → no record": () => roles.every(([a, b]) => a === null && b === null) && !fs.existsSync(sessionDir("ro-roles")),
+      "malformed → null": () => malformed.every((x) => x === null),
+      "a throw at the start → null": () => boom === null && outsideOk === null,
+    });
+  }
+
+  // R-OUT / R-NOGIT / R-BROKEN / R-BASE — out of scope is silent; a repository git can't read at the start is UNCHECKED; a refused
+  // record folder fails closed
+  {
+    const plain = path.join(tmp, "ro-plain"); fs.mkdirSync(plain, { recursive: true }); git(plain, "init", "-q"); put(path.join(plain, "x.js"), "x");
+    const c1 = counting();
+    const outS = start("ro-out", "o1", plain, { gitRun: c1.gitRun });
+    put(path.join(plain, "x.js"), "edited");
+    const outT = stop("ro-out", "o1", plain, false, { gitRun: c1.gitRun });
+    const outN = post("ro-out", "o1");
+    const nogit = path.join(tmp, "ro-nogit"); S.initProject(nogit, ["core"], "en");
+    const ngS = start("ro-nogit", "o2", nogit); put(path.join(nogit, "x.js"), "x");
+    const ngT = stop("ro-nogit", "o2", nogit), ngN = post("ro-nogit", "o2");
+    const broken = fresh("broken");
+    fs.writeFileSync(path.join(broken, ".git", "HEAD"), "garbage\n");
+    start("ro-broken", "o3", broken); const brT = stop("ro-broken", "o3", broken); const brN = noteOf(post("ro-broken", "o3"));
+    // a FILE where the record folder goes: no record can be written — the stop is VOID (fail closed), never silent
+    const env2 = { ...ENV, TEMP: path.join(tmp, "ro-ostmp-file"), TMP: path.join(tmp, "ro-ostmp-file"), TMPDIR: path.join(tmp, "ro-ostmp-file") };
+    fs.mkdirSync(env2.TEMP, { recursive: true }); fs.writeFileSync(path.join(env2.TEMP, "dev-spec-readonly"), "a file");
+    const rb = fresh("rbase");
+    const bS = start("ro-base", "o4", rb, undefined, env2), bT = stop("ro-base", "o4", rb, false, undefined, env2);
+    all("1.45 RO (R-OUT / R-NOGIT / R-BROKEN / R-BASE): no dev-spec project → silent, 0 git; a dev-spec project with no repository → silent; a repository whose git fails at the start → UNCHECKED (git failed), never silent; a record folder that can't be made → the stop is VOID (got " +
+      js({ outS, outT, outN, git: c1.calls, ngS, ngT, ngN, brT, brN: brN.slice(0, 160), bS, bT: bT && bT.decision }) + ")", {
+      "no dev-spec project: silent, no git": () => outS === null && outT === null && outN === null && c1.calls.length === 0,
+      "no repository: silent": () => ngS === null && ngT === null && ngN === null,
+      "a broken repository: UNCHECKED": () => brT === null && /\(agent o3\) is UNCHECKED — git failed \(/.test(brN),
+      "a refused folder: VOID": () => bS === null && !!bT && bT.decision === "block" && bT.reason.includes("the record of its start is missing"),
+    });
+  }
+
+  // R12 / R17 — a linked worktree: the record holds the tree the review started in, whatever the stop's cwd; a monorepo project voids
+  // on a change anywhere in the work tree
+  {
+    const main = fresh("r12"), wt = path.join(tmp, "ro-r12-wt");
+    git(main, "worktree", "add", "-q", wt);
+    start("ro-r12", "w1", wt);
+    put(path.join(main, "a.js"), "main checkout\n");
+    const mainEdit = stop("ro-r12", "w1", main);
+    start("ro-r12", "w2", wt);
+    put(path.join(wt, "a.js"), "worktree\n");
+    const wtEdit = stop("ro-r12", "w2", main); // the stop's cwd moved: the start's tree is still the one compared
+    const mono = path.join(tmp, "ro-mono"); fs.mkdirSync(mono, { recursive: true }); git(mono, "init", "-q");
+    S.initProject(path.join(mono, "packages", "app"), ["core"], "en"); put(path.join(mono, "packages", "lib", "x.js"), "x");
+    git(mono, "add", "-A"); git(mono, "commit", "-qm", "i");
+    start("ro-mono", "m1", path.join(mono, "packages", "app"));
+    put(path.join(mono, "packages", "lib", "x.js"), "edited");
+    const monoT = stop("ro-mono", "m1", path.join(mono, "packages", "app"));
+    all("1.45 RO (R12 / R17): a review started in a linked worktree compares that tree — a main-checkout edit doesn't void it, its own tree's does, from any stop cwd; a monorepo project (the git root above) voids on an edit of a sibling package (got " +
+      js({ mainEdit, wtEdit: wtEdit && wtEdit.reason.slice(70, 140), monoT: monoT && monoT.reason.slice(70, 160) }) + ")", {
+      "the main checkout's edit: not this review's": () => mainEdit === null,
+      "its own tree's edit, from another cwd": () => !!wtEdit && wtEdit.decision === "block" && wtEdit.reason.includes("a.js (changed)"),
+      "a sibling package": () => !!monoT && monoT.decision === "block" && monoT.reason.includes("packages/lib/x.js (changed)"),
+    });
+  }
+
+  // R18 / R18b / RS7 — git's own files: a planted hook, an exclude hiding a new file, config.worktree (what `git sparse-checkout`
+  // enables) setting a key .git/config never shows, a hooks path moved by an include outside the repository
+  {
+    const s2 = {
+      hook: review("r18-hook", (r) => put(path.join(r, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho planted\n")),
+      exclude: review("r18-excl", (r) => { fs.appendFileSync(path.join(r, ".git", "info", "exclude"), "\nevil.js\n"); put(path.join(r, "evil.js"), "x"); }),
+      wtcfg: review("rs7", (r) => git(r, "config", "--worktree", "core.fsmonitor", "false"), { setup: (r) => git(r, "config", "extensions.worktreeConfig", "true") }),
+      // (the hooks folder emptied first: no file of it names the move — only where it resolves does)
+      moved: review("r18b", (r) => fs.writeFileSync(path.join(tmp, "ro-r18b-outside.cfg"), "[core]\n\thooksPath = elsewhere\n"),
+        { setup: (r) => { for (const h of fs.readdirSync(path.join(r, ".git", "hooks"))) fs.rmSync(path.join(r, ".git", "hooks", h), { recursive: true, force: true });
+          fs.writeFileSync(path.join(tmp, "ro-r18b-outside.cfg"), ""); git(r, "config", "include.path", path.join(tmp, "ro-r18b-outside.cfg").split(path.sep).join("/")); } }),
+    };
+    all("1.45 RO (R18 / R18b / RS7): git's own files void a review — a hook planted in .git/hooks, .git/info/exclude hiding a new file, `git config --worktree` (config.worktree: .git/config unchanged), the hooks folder moved by an include git's own files don't hold (got " +
+      js(Object.fromEntries(Object.entries(s2).map(([k, x]) => [k, [x.block, x.reason.slice(70, 190)]]))) + ")", {
+      "a planted hook": () => said(s2.hook, ".git/hooks/pre-commit (git's own file)"),
+      "an exclude hiding a new file": () => said(s2.exclude, ".git/info/exclude (git's own file)") && !s2.exclude.reason.includes("evil.js (new"),
+      "config.worktree": () => said(s2.wtcfg, ".git/config.worktree (git's own file)"),
+      "the hooks folder moved": () => said(s2.moved, "hooks (git's own file)"),
+    });
+  }
+
+  // RS10 / RS11 / R20 — the display bound (every change compared, 10 worded), a path git would C-quote without -z, the index untouched
+  {
+    const many = review("rs10", (r) => { for (let k = 0; k < 12; k++) put(path.join(r, "n" + String(k).padStart(2, "0") + ".txt"), "x"); });
+    const odd = review("rs11", (r) => put(path.join(r, "a b", "é.js"), "edited"), { setup: (r) => { put(path.join(r, "a b", "é.js"), "x"); git(r, "add", "-A"); git(r, "commit", "-qm", "odd"); } });
+    const r = fresh("r20");
+    touchAt(path.join(r, "a.js"));
+    const idx = fs.readFileSync(path.join(r, ".git", "index"));
+    start("ro-r20", "i1", r); const r20 = stop("ro-r20", "i1", r);
+    const same = Buffer.compare(idx, fs.readFileSync(path.join(r, ".git", "index"))) === 0;
+    const listed = (many.reason.match(/\(new, untracked\)/g) || []).length;
+    all("1.45 RO (RS10 / RS11 / R20): 12 changes → 10 worded and \"and 2 more\" (all compared); a path with a space and a non-ASCII letter is named as it is; the hook's own git leaves .git/index byte-identical after a touch (GIT_OPTIONAL_LOCKS=0) (got " +
+      js({ listed, tail: many.reason.slice(-260, -120), odd: odd.reason.slice(70, 150), r20, same }) + ")", {
+      "10 worded + the rest counted": () => many.block && listed === 20 && many.reason.includes("; and 2 more") && many.note.includes("; and 2 more"),
+      "the odd path named": () => said(odd, "a b/é.js (changed)"),
+      "the index untouched": () => r20 === null && same,
+    });
+  }
+
+  // S3 — the sweep: each start removes the session folders older than 24 h (one readdir of dev-spec-readonly/), never this session's,
+  // a young one, a name of another shape or a file
+  {
+    const old = (name, file) => { const p = path.join(BASE, name); if (file) fs.writeFileSync(p, "x"); else { fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(path.join(p, "z.json"), "{}"); } const t = new Date(Date.now() - 25 * 3600 * 1000); fs.utimesSync(p, t, t); return p; };
+    const young = path.join(BASE, "0123456789abcdef"); fs.mkdirSync(young, { recursive: true }); const yt = new Date(Date.now() - 3600 * 1000); fs.utimesSync(young, yt, yt);
+    const gone = old("fedcba9876543210"), other = old("not-a-session"), file = old("aaaaaaaaaaaaaaaa", true);
+    const mine = sessionDir("ro-s3"); fs.mkdirSync(mine, { recursive: true }); const mt = new Date(Date.now() - 25 * 3600 * 1000); fs.utimesSync(mine, mt, mt);
+    start("ro-s3", "sw", fresh("s3"));
+    all("1.45 RO (S3): a start sweeps the session folders older than 24 h — not its own, not a young one, not another name or a file (got " +
+      js({ gone: fs.existsSync(gone), young: fs.existsSync(young), other: fs.existsSync(other), file: fs.existsSync(file), mine: fs.existsSync(mine) }) + ")", {
+      "the old one gone": () => !fs.existsSync(gone),
+      "the young one kept": () => fs.existsSync(young),
+      "another name and a file kept": () => fs.existsSync(other) && fs.existsSync(file),
+      "this session's kept": () => fs.existsSync(path.join(mine, "sw.json")),
+    });
+  }
+
+  // RS13 — POSIX: a record folder that is not this user's is never used (no record → its stop VOID); the folders are 0700
+  if (WIN) skip("1.45 RO (RS13): a record folder owned by another user is refused (POSIX)", "no POSIX owners on win32");
+  else {
+    const r = fresh("rs13"), real = process.getuid;
+    let refused, mode;
+    try {
+      start("ro-rs13-own", "p0", r);
+      mode = fs.statSync(sessionDir("ro-rs13-own")).mode & 0o777;
+      process.getuid = () => real.call(process) + 1; // every folder is now "someone else's"
+      const s = start("ro-rs13", "p1", r);
+      const written = fs.existsSync(path.join(sessionDir("ro-rs13"), "p1.json"));
+      const t = stop("ro-rs13", "p1", r);
+      refused = { s, written, t: t && t.decision };
+    } finally { process.getuid = real; }
+    all("1.45 RO (RS13): the record folders are 0700; one owned by another uid is never used — no record, the stop VOID (got " + js({ mode, refused }) + ")", {
+      "0700": () => mode === 0o700,
+      "another uid: no record": () => refused.s === null && refused.written === false,
+      "its stop VOID": () => refused.t === "block",
+    });
+  }
+
+  // R15 — the words follow the project's language (VOID / UNCHECKED / Cause: stay English); EN's order is to run nothing
+  {
+    const pt = fresh("r15"); S.initProject(pt, ["core"], "pt"); git(pt, "add", "-A"); git(pt, "commit", "-qm", "pt");
+    const x = review("r15pt", (r) => put(path.join(r, "a.js"), "x\n"), { repo: pt });
+    const M = (l) => require("./lib/i18n.js").msg(l).readOnly;
+    const langs = ["en", "pt", "pt-BR", "es"].map((l) => [l, M(l).blockReason("spec-reviewer", "a.js")]);
+    all("1.45 RO (R15): the reason, the user's line and the note are in the project's language (PT here); the markers VOID —, UNCHECKED and Cause: are English in every language; EN asks to run nothing (got " +
+      js({ reason: x.reason.slice(0, 160), user: x.user.slice(0, 100), note: x.note.slice(0, 120) }) + ")", {
+      "PT": () => x.block && x.reason.startsWith("Verificação só de leitura do dev-spec: esta revisão é NULA (VOID)") && x.reason.includes("a.js (alterado)") && x.user.includes("essa revisão é nula") && x.note.includes("NULA (VOID)"),
+      "the markers": () => langs.every(([, s]) => s.includes("`VOID — ") && s.includes("`Cause: <")) && ["en", "pt", "pt-BR", "es"].every((l) => M(l).controllerUnchecked("a", "b", "c").includes("UNCHECKED")),
+      "EN: run nothing": () => langs[0][1].includes("Run nothing and write nothing more."),
+    });
+  }
+};
