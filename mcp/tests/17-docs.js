@@ -817,7 +817,8 @@ exports.run = async ({
         /`\*\*Pruning:\*\* N prune · M keep · J strengthen`/.test(rev) &&
         /the controller runs every probe \(you never edit a file to make one\)/.test(rev) && /a pruned test is removed whole\./.test(rev),
       description: /, a simplification or pruning pass — /.test(desc) && desc.length <= 250,
-      skill: /\(also the final review, converge, the simplification, pruning and e2e passes\)\./.test(skill),
+      // 1.45: + e2e, with "simplification pass" kept (15-quality.js pins it in SKILL.md) — 1 byte shorter than before
+      skill: /\(also the final review, converge, the simplification pass, pruning and e2e\)\./.test(skill),
       // the mode lists: the three READMEs' command row, tooling-reference's, a workflows row of its own
       lists: [["README.md", /`\/spec-review \[branch \\\| converge \\\| simplify \\\| prune \\\| e2e \\\| feedback \\\| prompt\]` \| Review against the spec — the branch, a converge, simplification, pruning or e2e pass,/],
         ["README.pt.md", /`\/spec-review \[branch \\\| converge \\\| simplify \\\| prune \\\| e2e \\\| feedback \\\| prompt\]` \| Revisão face à spec — o branch, uma passagem de convergência, de simplificação, de poda ou e2e,/],
