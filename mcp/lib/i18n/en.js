@@ -1060,6 +1060,7 @@ const msg = {
       checkCost: "+ai: real token cost is within ~20% of the design projection.",
       checkSafety: "+ai: full adversarial set run, 100% on safety-critical categories, ~20 outputs spot-checked by a human.",
       checkBug: "bugfix: the reproduction steps in bug.md no longer reproduce the bug.",
+      checkEdge: "One case no test covers, tried on the final code (an empty, huge or corrupt input, an operation interrupted and retried, a 320 px screen): paste the command and what it did — a crash, lost data or a result a criterion rules out is fixed before the sign-off, or ships on the user's word.",
       prSummary: "## Summary",
       prAcs: "## Acceptance criteria",
       prTasks: "## Tasks",

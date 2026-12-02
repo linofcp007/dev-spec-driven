@@ -299,6 +299,41 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     }
   }
 
+  // 1.45 LOOP (T-L1g) — the redo from BASE's commands, as subagent-execution.md §7 writes them (read from the reference, so a prose
+  // change the guard would refuse fails here), are no guard-down at deny: a PIN — the redo relies on that reading; a later guard change
+  // that reads one of them as a write must decide here. Bash and PowerShell quoting, from the project folder and from src/ (the
+  // project folder is in each command: the shell's own folder never matters). The report moved aside (`.execution/`) too. The twins:
+  // the design's `":/"` form reaches `.specs/` from src/ and is denied; the user's own `! git restore … -- .specs/<feature>/tests`
+  // line is a guard-down when the agent runs it.
+  {
+    const SUBX = fs.readFileSync(path.join(__dirname, "..", "skills", "dev-spec-driven", "references", "subagent-execution.md"), "utf8").replace(/\r\n/g, "\n");
+    const bullet = (SUBX.replace(/\s+/g, " ").match(/- \*\*Round 3 — redo from BASE, when round 2 failed too\*\*(.*?)- \*\*Rounds 4–5:\*\*/) || [])[1] || "";
+    const P = "C:/Users/fixture-user/My Project", SRC = P + "/src";
+    const fill = (c) => c.split("<the project folder>").join(P).split("<P>").join(P).split("<BASE>").join("a1b2c3d").split("BASE").join("a1b2c3d")
+      .split("<feature>").join("alpha").split("task N").join("task 3");
+    const cmds = [...bullet.matchAll(/`(git -C "<[^`]*)`/g)].map((m) => fill(m[1]));
+    const exec = P + "/.specs/alpha/.execution/";
+    const moves = [["Bash", "mv \"" + exec + "task-3-report.md\" \"" + exec + "task-3-attempt-1-report.md\""],
+      ["PowerShell", "Move-Item '" + exec + "task-3-report.md' '" + exec + "task-3-attempt-1-report.md'"]];
+    const decide = (tool, command, cwd) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd }, "deny",
+      { meta: {}, lang: "en", project: P }).decision;
+    const wrong = [];
+    for (const cwd of [P, SRC]) {
+      for (const c of cmds) for (const [tool, text] of [["Bash", c], ["PowerShell", c.split("\"").join("'")]]) { const d = decide(tool, text, cwd); if (d !== "allow") wrong.push(tool + " @" + cwd + ": " + text + " → " + d); }
+      for (const [tool, text] of moves) { const d = decide(tool, text, cwd); if (d !== "allow") wrong.push(tool + " @" + cwd + ": " + text + " → " + d); }
+    }
+    const top = decide("Bash", "git restore --source=a1b2c3d --staged --worktree -- \":/\" \":(exclude).specs\"", SRC);
+    const userLine = (bullet.match(/`! (git restore [^`]*)`/) || [])[1] || "";
+    const userByAgent = decide("Bash", fill(userLine), P);
+    all("1.45 LOOP (T-L1g): the redo from BASE's commands as the reference writes them (" + cmds.length + " git lines, the report's move) are allowed at deny — Bash and PowerShell quoting, from the project folder and from src/ — while the design's `\":/\"` restore from src/ and the user's own tests-folder restore run by the agent are refused (got " +
+      js({ wrong, top, userByAgent, cmds: cmds.map((c) => c.slice(0, 60)) }) + ")", {
+      extracted: cmds.length === 7 && cmds.some((c) => /^git -C "[^"]+" restore --source=a1b2c3d --staged --worktree -- \. ":\(exclude\)\.specs"$/.test(c)),
+      allowed: wrong.length === 0,
+      twin: top === "deny",
+      userLine: /^git restore --source=<BASE> --staged --worktree -- \.specs\/<feature>\/tests$/.test(userLine) && userByAgent === "deny",
+    });
+  }
+
   // C6 — .specs/**/.execution/observed.jsonl is the harness's log of the runs it SAW: a Write / Edit of it, or a shell redirection /
   // cp / tee onto it, forges observed evidence — a guard-down. The implementer's reports beside it stay writable.
   {

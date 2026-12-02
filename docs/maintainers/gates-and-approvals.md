@@ -523,7 +523,14 @@ nothing new at any size.
   text ≥ 24, else the prefix + 24; `shortTitle()` cuts at the first sentence's last `,` `;` `—` `–` that fits (from a third
   of the budget), else at a word + `…` (the spike's `docs(<slug>): spike <outcome> — …` too); UTF-16 units, never a split
   surrogate pair (`cutAt()`). A green run is no `execution` sign-off: ask for an explicit yes. **No PRs:** local merge only —
-  never steer users to open a PR or run CI (a test checks the command / skill / agent text).
+  never steer users to open a PR or run CI (a test checks the command / skill / agent text). Its `checks` — what only a human
+  or a fresh run confirms, the merge summary's "Checks before merge" box: the suite line, a bugfix's reproduction line, then
+  (1.45 LOOP) **one case no test covers** (`finish.checkEdge`, ≤ 288 B: tried on the final code, the command and what it did
+  pasted; a crash, lost data or a result a criterion rules out is fixed before the sign-off, or ships on the user's word) for
+  every kind but a change (`kind: "change"` — xs; an xs BUGFIX keeps it beside its reproduction line) — a spike returns before
+  them —, then the tracks' lines. Never a recorded run: nothing ticks from it and no command is printed (lesson 11); nothing
+  checks that a case was tried — the unchecked box is in front of the user at the sign-off. `/spec-finish` step 2 runs it after
+  every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`.
 - **Global Constraints** heading synonyms: `RE_GLOBAL_CONSTRAINTS` (EN/PT/ES); placeholder bullets are skipped when inlined
   into briefs. **Plugin evals:** testing.md (local only, never CI).
 
@@ -843,3 +850,10 @@ here. "r5 review" is 1.23's fifth review.
   of the MCP prompt ran a complete command, the one without the pathspec: the command is on one line now (pinned). The run
   row read the developer's global git config (`grep.fullName`, `color.ui = always` changed the listed names): it isolates it
   as 09-evidence-guardian.js's git rows do — an empty `GIT_CONFIG_GLOBAL`, `HOME` and `XDG_CONFIG_HOME` in tmp.
+- **1.45 LOOP (the edge case)** — batuta's approve step asks the orchestrator for one case its tester did not cover (corrupt
+  data, an empty input, a narrow screen, a reload midway). Ported as ONE line of `spec_finish`'s `checks` (every surface and
+  the merge summary's box the user reads at the sign-off), not a reviewer's run: the critique cut L3r (the final reviewer
+  picking and running the case — +309 B of its last 468, and an untracked output it writes voids a read-only review). The
+  string was cut from the design's 380 B to 288 (a merge summary is usable as the merge commit message); 06-gates.js and
+  cli/tests/06-gates-sizes.js pin it (after the suite / reproduction line, the summary's box, PT / ES / pt-BR, none for an xs
+  change or a spike).

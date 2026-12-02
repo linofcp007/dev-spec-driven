@@ -97,7 +97,7 @@ Phase 6, opt-in.
   to end: the matrix says which criteria each test covers — never a criterion's last planned test, never a retired AC's test,
   which needs a `/spec-change` on its feature —, the record spec_impact's `retire` and, at guard level tests, the protected-test accept — no engine
   part; `references/subagent-execution.md` → The pruning pass, `test-patterns.md` → Test value and pruning); it checks the §5 written rules (constitution, CLAUDE.md / AGENTS.md, code comments) and the
-  rewritten lines' history. **Lessons (1.41):** a fix round 1–3 asks the implementer each confirmed finding's cause (its
+  rewritten lines' history. **Lessons (1.41):** a resumed fix round (1–2, 4–5) asks the implementer each confirmed finding's cause (its
   report's `### Causes` block), the controller checks the three a file can show and records it with
   `spec_decide {kind: "lesson"}`; the finish batch amends the guidance once (§7b; lifecycle.md → Decisions and spikes — the engine's part is the
   entry, its readers and finish's warning). The engine's part: the SubagentStop gates (End-of-turn evidence gate). **1.28:** the final review,
@@ -120,6 +120,39 @@ Phase 6, opt-in.
   leaves it, never auto-added; asked only when something remains), the merge. A defect
   confirmed again at another place is asked for as a class in the task's `_Implements:_` files
   (§7). The `review-seat` evals measure both seats (testing.md); no regex grader matches its seat's own agent prompt.
+- **The fix loop's round plan (1.45 LOOP, batuta's "throwing away is cheap")** — `references/subagent-execution.md` §7, prose:
+  rounds 1–2 resume the implementer; **round 3 redoes the task from BASE** when round 2 failed too (a confirmed finding its
+  re-review or visual verdict pass left open), once per task, subagent execution only, only when no review is running (a write
+  voids it), never under the autopilot's away mode (no redo, every file kept, `spec_decide`); rounds 4–5 resume the redo's
+  implementer; the breaker after round 5 is unchanged but for the thrash stop's finding. Why round 3: the 115 real ledgers on the
+  machine (238 completed tasks) — a round-2 patch converged on 20 of the 25 tasks that needed one; the redo fires on 5 (2.1 %)
+  and takes over the old rounds 4–5 tier-up (a fresh owner patching the same code). **The restore's properties, in the command:**
+  the project folder IS in each command (`git -C "<P>"`), so the shell's persisted folder never matters, and the restore's
+  pathspec is `. ":(exclude).specs"` — never `":/"`, which from `src/` rewrote the project's `.specs/` (both lessons and the
+  approval guard's level, probed) — a forward commit (`chore(<feature>): redo task N from <BASE> — attempt 1 discarded`, never
+  `--no-verify`, never a reset: a pushed branch needs no force-push), then three read-only checks, each else ask: `git diff
+  --quiet BASE HEAD -- ":/" ":(exclude).specs"` (a file outside the project folder the attempt changed — a monorepo's root
+  file is no longer restored, it asks), `git status --porcelain -- . ":(exclude).specs"` after the commit (a submodule's
+  checkout, a hook's rewrite, a file a running process held), `git diff --stat BASE HEAD -- ".specs/<feature>/tests"` (the +tdd
+  / bugfix scaffold folder is code but stays with the spec state — the user restores it with `!`: the approval guard denies a
+  restore under `.specs/` at deny). The approval guard reads the restore as no guard-down at deny (claude-code-integration.md →
+  Git's pathspecs: the exclude removes the project's own `.specs`; the `":/"` form is denied; mcp/tests/10-guards-guard-downs.js
+  pins the reference text's own commands, both shells, from the project and from `src/`). **Three rules, three inputs (lesson
+  4):** the class ← verified NEW breakage with an earlier finding's defect at another place (S6); the redo ← a round count
+  (round 2 failed); the **thrash stop** ← the re-review's NOT ADDRESSED (visual: PARTIAL / OPEN) on a carried finding for the
+  second fix round in a row, once the task had its redo (or the user declined it) → "Where autonomy stops" item 6, its
+  `Status: BLOCKED — thrash on task N` line, never another round, never the breaker. At round 2 the redo answers first; in the
+  redo's review an attempt finding's defect anywhere in the new code is that finding NOT ADDRESSED, never new breakage — one
+  observation, one rule (the redo rewrote "the place"). **Limits, stated:** only what git tracks comes back (ignored files, a
+  database, a file outside the repository stay); a task merged from a wave asks (L1w cut: a file-list restore lost a sibling's
+  hunk in a shared file — the wave proves `_Implements:_` disjoint, never the commits); a nested dev-spec project inside the
+  feature's project is not excluded (`:(exclude).specs` is the project's own) — its uncommitted state shows in step 1;
+  +tdd's red-first reading (`spec_log`) cites the first commit naming the task — the DISCARDED attempt's, and the redo commit
+  names the task too, so a code-first attempt's warning stays after a clean redo (the ledger's redo line explains it);
+  nothing in the plugin checks that a redo happened or restored BASE — the property is the controller's run, the ledger line
+  and `git log` its record (lesson 14). Ships unmeasured, like S6 (no review-seat eval drives fix rounds). 17-docs.js
+  T-L1 / T-L2 pin the text (the restore command exactly, `.` not `":/"`, the three checks, no reset / revert / file-list
+  restore, the boundary sentence, the order before the class bullet).
 - **Each agent prompt has a byte cap (1.42 S14)** — an agents/*.md is paid on every dispatch of its agent. mcp/tests/17-docs.js
   `AGENT_CAPS` holds one cap per file and fails when an agents/*.md has none (a new agent), a cap names a file that is gone, or
   a file is past its cap — its bytes as shipped (LF), never characters (an em dash costs three). The caps: reviewer 27,800 ·
@@ -1420,6 +1453,19 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   untracked change … ask the user" sentence went: the remainder carries it. (c) commands/approve.md's first step names each
   gate up to `--through`'s phase (gates-and-approvals.md). 17-docs: COMMIT re-pinned, `offersBeforeCommit`,
   `remainderBeforeCommit`, `remainderAsks`; 17-docs-shipped-texts pins approve.md's clause.
+- **1.45 LOOP** — batuta's redo-from-the-start (`refazer_apos: 2`, a reset to the demand's first commit, "a different, simpler
+  solution") and its approve step's extra case, ported as prose plus one engine line. The design's restore —
+  `git restore --source=BASE … -- ":/" ":(exclude).specs"` "from the project's folder" — rewrote `.specs/` from any other
+  folder (the Bash tool's cwd persists between calls; the critique's probe from `src/` lost both lessons and the guard's level):
+  the folder went into the command (`-C`) and the pathspec became `.`, with `":/"` kept in the read-only check only. The
+  critique added the post-commit status line (a moved submodule passed the design's check) and the feature's tests folder
+  check (`.specs/<feature>/tests/` — every +tdd feature's and bugfix's scaffold folder — survived the redo, the check blind to
+  it); cut L1w (a merged wave task's file-list restore lost a sibling's hunk in a shared `package.json`) and L3r (the final
+  reviewer running the case: +309 B of the reviewer's last 468, and an untracked output voids a read-only review). The
+  integration put the example lines on Task 4 (TRUST's parity row reads Task 3), the "no review running" and away-mode
+  clauses in the round-3 bullet, and `/spec-finish` step 2's clause. The thrash bullet's "Its own predicate" sentence went: the
+  boundary sentence and the three predicates here carry it. TRUST counts redos from the ledger's `(round 3)` line, its own
+  call — the commit subject keys nothing. The edge case: gates-and-approvals.md → Bugfix and finish.
 
 ### Evidence
 - **v1.12** — `_Verify:_` and the evidence verdict. A bare `{exitCode: 0}` was a valid record then — kept since as a legacy claim.

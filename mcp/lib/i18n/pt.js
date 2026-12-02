@@ -1040,6 +1040,7 @@ const msg = {
       checkCost: "+ai: o custo real em tokens está a ~20% da projeção do design.",
       checkSafety: "+ai: conjunto adversarial completo corrido, 100% nas categorias críticas de segurança, ~20 outputs revistos por um humano.",
       checkBug: "bugfix: os passos de reprodução do bug.md já não reproduzem o bug.",
+      checkEdge: "Um caso que nenhum teste cobre, experimentado no código final (uma entrada vazia, enorme ou corrompida, uma operação interrompida e repetida, um ecrã de 320 px): cola o comando e o que ele fez — um crash, dados perdidos ou um resultado que um critério exclui corrige-se antes da aprovação, ou segue com a palavra do utilizador.",
       prSummary: "## Resumo",
       prAcs: "## Critérios de aceitação",
       prTasks: "## Tarefas",

@@ -1707,6 +1707,39 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
       pt: () => /^2 \[NEEDS CLARIFICATION\] por resolver no design\.md — resolve-os antes de aprovar o design$/.test(S.msg("pt").doctor.clarificationsOpenDesign(2)),
     });
   }
+  // 1.45 LOOP (T-L3, batuta's approve step): one case no test covers, tried on the final code before the sign-off — a line of
+  // spec_finish's `checks` (every surface: MCP, the CLI's `[ ]` lines, the merge summary's "Checks before merge" box the user reads
+  // at the sign-off), after the suite line (and a bugfix's reproduction line); none for an xs change (`kind: "change"`) or a spike
+  // (it returns before the checks). Never a recorded run: nothing ticks from it and no command is printed.
+  {
+    const p = path.join(tmp, "loop-edge");
+    S.initProject(p, ["core"], "en"); handRoadmap(p);
+    const EDGE = S.msg("en").finish.checkEdge;
+    const core = S.createFeature(p, "Edge core", ["core"], "", undefined, "en");
+    const bug = S.createFeature(p, "Edge bug", undefined, "", undefined, "en", "bugfix");
+    const pt = S.createFeature(p, "Caso pt", ["core"], "", undefined, "pt");
+    const br = S.createFeature(p, "Caso br", ["core"], "", undefined, "pt-BR");
+    const es = S.createFeature(p, "Caso es", ["core"], "", undefined, "es");
+    const xs = S.createFeature(p, "Edge tiny", undefined, "", undefined, "en", undefined, { size: "xs" });
+    const spike = S.createFeature(p, "Edge spike", ["core"], "", undefined, "en", "spike");
+    const fin = (f) => S.finishFeature(p, f.slug);
+    const fc = fin(core), fb = fin(bug), fp = fin(pt), fbr = fin(br), fe = fin(es), fx = fin(xs), fs2 = fin(spike);
+    const has = (r, line) => Array.isArray(r.checks) && r.checks.includes(line);
+    all("1.45 LOOP (T-L3): spec_finish's checks hold one case no test covers, tried on the final code — after the suite line (a bugfix: after its reproduction line), in the merge summary's box, in each language (pt-BR derived, no European-only word); none for an xs change or a spike (got " +
+      JSON.stringify({ core: fc.checks, bug: fb.checks, xs: fx.checks, spike: fs2.checks }) + ")", {
+      core: () => fc.checks[0] === S.msg("en").finish.checkSuite && fc.checks[1] === EDGE && /^One case no test covers, tried on the final code/.test(EDGE),
+      summary: () => fc.mergeSummary.includes("- [ ] " + EDGE),
+      bugfix: () => fb.checks[1] === S.msg("en").finish.checkBug && fb.checks[2] === EDGE,
+      languages: () => has(fp, S.msg("pt").finish.checkEdge) && has(fe, S.msg("es").finish.checkEdge) && has(fbr, S.msg("pt-BR").finish.checkEdge) &&
+        /^Um caso que nenhum teste cobre/.test(S.msg("pt").finish.checkEdge) && /^Un caso que ninguna prueba cubre/.test(S.msg("es").finish.checkEdge),
+      ptBr: () => /uma tela de 320 px/.test(S.msg("pt-BR").finish.checkEdge) && /palavra do usuário\.$/.test(S.msg("pt-BR").finish.checkEdge) &&
+        !/ecrã|utilizador/.test(S.msg("pt-BR").finish.checkEdge),
+      xs: () => fx.ok !== false && Array.isArray(fx.checks) && !fx.checks.includes(EDGE),
+      spike: () => !has(fs2, EDGE) && !(fs2.mergeSummary || "").includes(EDGE),
+      bytes: () => Buffer.byteLength(EDGE) <= 288,
+    });
+  }
+
   // 1.42 (UX-02): spec_next_task's plan approval IS the pending-gates rule — on every feature this file built, in the state it left
   // them (harness planGateMismatches: planApproved vs pendingGateList's `tasks`, approvalsInForce keeping `tasks`)
   {

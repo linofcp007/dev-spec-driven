@@ -276,6 +276,8 @@ function finishFeature(projectDir, name, opts = {}) {
   // What only a human (or a fresh run) can confirm — the track-gated "done" checks.
   const checks = [F.checkSuite];
   if (kind === "bugfix") checks.push(F.checkBug);
+  // (1.45 LOOP) one case no test covers, tried on the final code before the sign-off — every size but an xs change (a spike returned above)
+  if (kind !== "change") checks.push(F.checkEdge);
   if (tracks.includes("saas")) checks.push(F.checkLoad, F.checkObs);
   if (tracks.includes("ai")) checks.push(F.checkCost, F.checkSafety);
   for (const tr of ["sec", "privacy", "dist", "api", "ui", "obs", "data", "port"]) if (tracks.includes(tr)) checks.push(...i18n.msg(lng).secPrivacy.finishChecks[tr]);

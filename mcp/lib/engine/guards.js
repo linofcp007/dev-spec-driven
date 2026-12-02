@@ -1141,10 +1141,11 @@ function gitBase(o, ctx) {
 // The guarded files' paths below a project folder r ("" — the folder the command runs in — or an absolute project folder + "/"): may a
 // glob of literal head `head` and literal tail `tail` (git's `*`, `?` and sets match a leading dot and cross folders) match one?
 // roadmap.json (a fixed path), a .state.json at any depth below .specs/, an observed log (.execution/observed.jsonl). Case folded.
+// (An empty tail is a suffix of each: `*`, `.s*`, `[.]specs/*` may match.)
 function gitGlobMayGuard(head, tail, r) {
   const h = head.toLowerCase(), t = tail.toLowerCase(), specs = r.toLowerCase() + ".specs/";
   if (!(specs.startsWith(h) || h.startsWith(specs))) return false;
-  return t === "" || (specs + "roadmap.json").endsWith(t) || "/.state.json".endsWith(t) || t.endsWith("/.state.json") ||
+  return (specs + "roadmap.json").endsWith(t) || "/.state.json".endsWith(t) || t.endsWith("/.state.json") ||
     "/.execution/observed.jsonl".endsWith(t) || t.endsWith("/.execution/observed.jsonl") || (specs + ".execution/observed.jsonl").endsWith(t);
 }
 // May this include (a non-exclude pathspec) reach .specs/? Read from the folder the command runs in (the critic's reading — every cwd a
