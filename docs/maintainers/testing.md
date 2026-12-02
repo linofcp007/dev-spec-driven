@@ -232,7 +232,7 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   is a slack, and a slack holds a regression of its size (review 2, DT2-1: a read once a row fit the root's on Windows; what
   the root's bound still holds, review 3: a root file stat'ed once a row anywhere, a root config read once a row on Windows)
   (15-quality-design-system-cost-deprecated.js); `fsCalls` counts a path as the engine spells it, so a call made through the
-  realpath of an aliased folder (Windows' 8.3 `ADMINI~1`) is not under it — assert no pinned difference that depends on one
+  realpath of an aliased folder (Windows' 8.3 `FIXTUR~1`) is not under it — assert no pinned difference that depends on one
   (1.41's are counts: spec_metrics' one walk — each `.state.json` and decisions.md opened once, a twin without lessons making
   the same calls —, finish's metric lookup — one more open per other folder, none without a reading —, Reference Examples'
   lstats per row, the friction verdict's bytes read, `read`). It times only what has no count (1.41: the METRIC reader's CPU

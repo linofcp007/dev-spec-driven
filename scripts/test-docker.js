@@ -31,7 +31,7 @@
  *
  * --alias-tmp (1.42): each suite runs with its TMPDIR behind a symlink — /tmp/alias-tmp → /tmp/real-tmp, made in the
  * container —, so every test project's path is an ALIAS of its real one on a case-sensitive file system: the POSIX twin of
- * Windows' 8.3 temp (ADMINI~1) and of macOS's /var → /private/var, which no machine here runs. The Summary marks those rows.
+ * Windows' 8.3 temp (FIXTUR~1) and of macOS's /var → /private/var, which no machine here runs. The Summary marks those rows.
  * A run of the DEFAULT images runs the last one (DEFAULT_IMAGES' newest) with it on, the others without (1.42, once the leg's
  * first run — on node:22-bookworm-slim — came back clean on the integrated branch); --alias-tmp turns it on for every image; an
  * --image list is plain unless --alias-tmp is given.
