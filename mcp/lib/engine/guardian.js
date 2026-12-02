@@ -967,4 +967,4 @@ module.exports = { GUARDIAN_COMMAND, isGuardianCheck, guardianChecks, setGuardia
   guardianCompact, guardianText, guardianLines, suiteGuardianHint, suiteBlocker, guardianWarnings, deferralBlocker,
   guardianShellActions, guardianGuardFilter,
   cleanLine, shortRef, // 1.45: report-derived text as one inert line (a run's onBase conflicts too) · a ref as a line names it
-  GUARDIAN_DEFERRALS, GUARDIAN_DEFERRAL_RULE, GUARDIAN_PERSONAL_DATA, __link };
+  __link };
