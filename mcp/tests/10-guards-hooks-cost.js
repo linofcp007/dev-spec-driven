@@ -1175,4 +1175,57 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "past 4 MB: no note": () => big.status === 0 && big.stdout === "" && !!big.seen,
     });
   }
+
+  // 1.45 the autopilot — what a session WITHOUT a grant pays, as counts (a fresh process, a preload): on every prompt, every Stop and
+  // every AskUserQuestion, the grant's path is touched by exactly ONE lstat and nothing else, and no mcp/lib module loads for it — the
+  // prompt and the question none at all, the Stop exactly the modules it loaded before (probe.js: its own pre-check). And the
+  // AskUserQuestion process reads at most 4 MB: past that even an away grant of this turn refuses nothing.
+  {
+    const p = project("ap-cost");
+    try { fs.unlinkSync(path.join(p, ".specs", ".execution", "roadmap-stale")); } catch { /* none */ } // the refresh would load the engine
+    const pre = path.join(tmp, "ap-cost-pre.js"), out = path.join(tmp, "ap-cost-pre.out");
+    fs.writeFileSync(pre, [
+      "const fs = require('fs'), path = require('path');",
+      "const write = fs.writeFileSync.bind(fs), seen = { lstat: 0, other: [] };",
+      "for (const m of ['lstatSync', 'statSync', 'readFileSync', 'openSync', 'existsSync', 'accessSync', 'writeFileSync', 'renameSync', 'unlinkSync', 'readdirSync', 'mkdirSync', 'rmSync']) {",
+      "  const real = fs[m];",
+      "  fs[m] = function (f) { if (typeof f === 'string' && path.basename(f).startsWith('dev-spec-autopilot-')) { if (m === 'lstatSync') seen.lstat++; else seen.other.push(m); } return real.apply(this, arguments); };",
+      "}",
+      "process.on('exit', () => { const ks = Object.keys(require.cache).map((k) => k.split(path.sep).join('/'));",
+      "  write(" + js(out) + ", JSON.stringify({ ...seen, lib: ks.filter((k) => k.includes('/mcp/lib/')).map((k) => k.slice(k.indexOf('/mcp/lib/') + 1)).sort() })); });",
+      "",
+    ].join("\n"));
+    const run = (name, input) => {
+      try { fs.unlinkSync(out); } catch { /* none */ }
+      const r = hook(name, input, { CLAUDE_PROJECT_DIR: p }, ["-r", pre], p);
+      let seen = null;
+      try { seen = JSON.parse(fs.readFileSync(out, "utf8")); } catch { /* the process never reached its exit */ }
+      return { status: r.status, stdout: r.stdout, seen, spawnFailure: r.spawnFailure };
+    };
+    const sid = "ap-cost-" + process.pid, pid = "ap-cost-prompt";
+    const grantFile = require(path.join(HOOKS, "hook-utils.js")).sessionFlagFile("autopilot", sid);
+    try { fs.rmSync(grantFile, { force: true }); } catch { /* none */ }
+    const base = { session_id: sid, cwd: p, prompt_id: pid, transcript_path: path.join(tmp, "ap-cost-t.jsonl") };
+    const askPl = (extra) => ({ ...base, hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "ISO or locale?" }] }, ...(extra || {}) });
+    const R = {
+      prompt: run("prompt-hook", { ...base, hook_event_name: "UserPromptSubmit", prompt: "go on with task 3" }),
+      stop: run("stop-hook", { ...base, hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: "Shall I continue?", background_tasks: [] }),
+      ask: run("autopilot-hook", askPl()),
+    };
+    // an away grant of this turn, hand-written: a small question is refused (the bound's control), one past 4 MB is not
+    fs.writeFileSync(grantFile, js({ v: 1, project: p, feature: "pay", away: true, tasks: [1], prompt: pid, bg: [], best: 0, stops: 0, last: null, lang: "en", at: "2026-12-02T00:00:00.000Z" }));
+    R.small = run("autopilot-hook", askPl());
+    R.big = run("autopilot-hook", js(askPl({ tool_input: { questions: [{ question: "x".repeat(4 * 1024 * 1024 + 16) }] } })));
+    try { fs.rmSync(grantFile, { force: true }); } catch { /* gone */ }
+    const quiet = (r) => r.status === 0 && r.stdout === "" && !!r.seen;
+    all("1.45 autopilot: without a grant the prompt, the Stop and the AskUserQuestion processes touch the grant's path with exactly ONE lstat and nothing else, and load no mcp/lib module for it (the prompt and the question none, the Stop only probe.js — its own pre-check); past 4 MB the question is never refused, even under an away grant of this turn (got " +
+      js({ R: Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.status, r.stdout.slice(0, 80), r.seen, r.spawnFailure]])) }) + ")", {
+      "silent": () => ["prompt", "stop", "ask"].every((k) => quiet(R[k])),
+      "one lstat each, nothing else": () => ["prompt", "stop", "ask"].every((k) => R[k].seen.lstat === 1 && R[k].seen.other.length === 0),
+      "the prompt, the question: 0 mcp/lib modules": () => R.prompt.seen.lib.length === 0 && R.ask.seen.lib.length === 0,
+      "the Stop: probe.js only": () => js(R.stop.seen.lib) === js(["mcp/lib/probe.js"]),
+      "the control: a small question is refused": () => R.small.status === 0 && /"permissionDecision":"deny"/.test(R.small.stdout),
+      "past 4 MB: silent": () => quiet(R.big) && R.big.seen.lstat === 0,
+    });
+  }
 };
