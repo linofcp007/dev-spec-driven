@@ -3,7 +3,7 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
-## [1.44.0] — 2026-12-01
+## [1.44.0] — 2026-12-02
 
 The follow-up round, shared with dev-guardian 3.20.0: the code-language convention reaches names and the text users see,
 the garden and the verify surfaces no longer print a line that cannot run or that a placeholder turns into a pass, and two
@@ -84,7 +84,8 @@ MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15
 ### Compatibility
 - **dev-guardian 3.20.0** needs no dev-spec change: `/spec-finish` relays its new coverage notes as it relays every one,
   never as a blocker (`note (not gating): <step>: …` — among them the files an index flag, assume-unchanged, skip-worktree
-  or `core.ignoreStat`, hides from a step past the first 500 it reads), its new gaps as gaps, and a key its secrets pass
+  or `core.ignoreStat`, hides from a step past the first 500 it reads, and the re-encoded files its secrets pass could
+  not read from the working tree, over its size bounds or not on disk), its new gaps as gaps, and a key its secrets pass
   now reads in a file git stores re-encoded as a finding of its gate like any other; every dev-guardian name dev-spec
   cites is unchanged. Two of finish's texts now say more about them (Fixed, below): the fix hint names rotation, and the
   exit-2 line a step that could not read every change.
