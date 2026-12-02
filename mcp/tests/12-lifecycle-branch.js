@@ -326,15 +326,15 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
         js(behind.warnings.filter(isBase)) === js([B.baseBehind("main", 2, ["a.js", "b.js"], 1, "", x.slug)]) &&
         /merging it conflicts in a\.js, b\.js and 1 more: what you would merge was never checked\. Merge main into the branch \(git merge main\), then run the checks again: /.test(behind.warnings.filter(isBase)[0] || ""),
       neverBlocks: behind.readyToFinish === true && js(behind.blockers) === "[]" && js(baseLine(behind)) === js(["Base: `main` @ccccccc — the project checks ran without 2 of its commits"]),
-      behindNull: behindNull.baseCheck.status === "behind" && behindNull.baseCheck.behind === null && behindNull.baseCheck.unknown === "git" &&
+      behindNull: (behindNull.baseCheck || {}).status === "behind" && (behindNull.baseCheck || {}).behind === null && (behindNull.baseCheck || {}).unknown === "git" &&
         behindNull.warnings.includes(B.baseBehind("main", null, [], 0, B.baseWhy.git, x.slug)) && baseLine(behindNull)[0] === "Base: `main` @ccccccc — the project checks ran without some of its commits",
-      moved: moved.baseCheck.status === "moved" && moved.baseCheck.tip === TIP && moved.baseCheck.runTip === OLD &&
+      moved: (moved.baseCheck || {}).status === "moved" && (moved.baseCheck || {}).tip === TIP && (moved.baseCheck || {}).runTip === OLD &&
         js(moved.warnings.filter(isBase)) === js([B.baseMoved("main", "ddddddd", "ccccccc", x.slug)]) && /\(ddddddd → ccccccc; a merge of this branch into it moves it too\)/.test(moved.warnings.filter(isBase)[0] || "") &&
         baseLine(moved)[0] === "Base: `main` @ccccccc — it moved since the project checks ran (they saw @ddddddd)",
-      current: current.baseCheck.status === "current" && current.warnings.filter(isBase).length === 0 && js(baseLine(current)) === js(["Base: `main` @ccccccc — the project checks ran on a branch containing it"]),
-      tipIsHead: tipIsHead.baseCheck.status === "current" && tipIsHead.baseCheck.tip === TIP && tipIsHead.baseCheck.runTip === OLD,
-      largest: largest.baseCheck.status === "behind" && largest.baseCheck.behind === 3 && js(largest.baseCheck.conflicts) === '["z.js"]',
-      behindFirst: firstBehind.baseCheck.status === "behind" && firstBehind.baseCheck.behind === 1,
+      current: (current.baseCheck || {}).status === "current" && current.warnings.filter(isBase).length === 0 && js(baseLine(current)) === js(["Base: `main` @ccccccc — the project checks ran on a branch containing it"]),
+      tipIsHead: (tipIsHead.baseCheck || {}).status === "current" && (tipIsHead.baseCheck || {}).tip === TIP && (tipIsHead.baseCheck || {}).runTip === OLD,
+      largest: (largest.baseCheck || {}).status === "behind" && (largest.baseCheck || {}).behind === 3 && js((largest.baseCheck || {}).conflicts) === '["z.js"]',
+      behindFirst: (firstBehind.baseCheck || {}).status === "behind" && (firstBehind.baseCheck || {}).behind === 1,
     });
 
     // E4: onBase is kept from a CLI run only — the same evidence without ranBy "cli" stores none (the MCP schema refuses the key too)
@@ -345,9 +345,9 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
     const cliStored = stored(x);
     const mcpTool = payload(await rpc("tools/call", { name: "spec_finish", arguments: { projectDir: x.p, name: x.slug, evidence: [item("test", CHECK, base({ behind: 2 }))] } }));
     all("1.45 BASE E4: onBase is stored from finish --run (ranBy cli) only — an engine call without it and spec_finish over MCP keep none (got " +
-      js({ mcpLike: [mcpLike.baseCheck, mcpStored && mcpStored.onBase], cli: [cliRun.baseCheck && cliRun.baseCheck.status, cliStored.onBase], mcpTool: [mcpTool.ok, mcpTool.error] }) + ")", {
+      js({ mcpLike: [mcpLike.baseCheck, mcpStored && mcpStored.onBase], cli: [cliRun.baseCheck && (cliRun.baseCheck || {}).status, cliStored.onBase], mcpTool: [mcpTool.ok, mcpTool.error] }) + ")", {
       notStored: !!mcpStored && !("onBase" in mcpStored) && !("baseCheck" in mcpLike),
-      stored: js(cliStored.onBase) === js(base({ behind: 2 })) && cliRun.baseCheck.status === "behind",
+      stored: js(cliStored.onBase) === js(base({ behind: 2 })) && (cliRun.baseCheck || {}).status === "behind",
       mcpRefused: mcpTool.ok === false && mcpTool.code === "unknown-argument" && /onBase/.test(js(mcpTool)),
     });
 
@@ -394,9 +394,9 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
     all("1.45 BASE E6 / E7 / E8: a failing check → the suite blocker only; the tip unreadable (no ref file, reftable) → no moved; a loose ref over a stale packed one and a packed refs/remotes ref are read as git reads them; gitRefSha refuses a ref out of heads / remotes, a symbolic ref, no folder (got " +
       js({ failing: [failing.baseCheck, failing.warnings.filter(isBase), failing.blockers.length], ghost: ghost.baseCheck, reftable: reftable.baseCheck, looseOver: looseOver.baseCheck, remote: remote.baseCheck, files }) + ")", {
       failing: !("baseCheck" in failing) && failing.warnings.filter(isBase).length === 0 && failing.blockers.some((b) => /project checks|test/.test(b)) && failing.readyToFinish === false,
-      unreadable: ghost.baseCheck.status === "current" && ghost.baseCheck.tip === null && reftable.baseCheck.status === "current" && reftable.baseCheck.tip === null,
-      looseFirst: looseOver.baseCheck.status === "moved" && looseOver.baseCheck.tip === TIP,
-      remotes: remote.baseCheck.status === "moved" && remote.baseCheck.tip === TIP,
+      unreadable: (ghost.baseCheck || {}).status === "current" && (ghost.baseCheck || {}).tip === null && (reftable.baseCheck || {}).status === "current" && (reftable.baseCheck || {}).tip === null,
+      looseFirst: (looseOver.baseCheck || {}).status === "moved" && (looseOver.baseCheck || {}).tip === TIP,
+      remotes: (remote.baseCheck || {}).status === "moved" && (remote.baseCheck || {}).tip === TIP,
       files: files.dotdot === null && files.tag === null && files.symbolic === null && files.packedRemote === TIP && files.loose === TIP && files.noDir === null,
     });
 
