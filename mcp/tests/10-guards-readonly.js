@@ -542,4 +542,92 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
       "EN: run nothing": () => langs[0][1].includes("Run nothing and write nothing more."),
     });
   }
+
+  // R-INT1 (the integration's §5.1) — a background review meets the round's own writers. The autopilot holds while the reviewer runs
+  // (no push; its stop's roadmap refresh waits too: no tracked file written), a tick of a task during the review voids it, the
+  // notification turn carries the VOID note and the autopilot's carry-over in ONE answer, and the next stop pushes. The autopilot
+  // merges before RO: in a tree where it is still D0's placeholder (every export the same null function) the row is skipped.
+  {
+    const AP = require(path.join(HOOKS, "autopilot-hook.js"));
+    if (AP.onPrompt === AP.decide && AP.decide === AP.grantOf) skip("1.45 RO (R-INT1): a background review under the autopilot", "the autopilot is D0's placeholder in this tree (it merges before RO)");
+    else {
+      const PH = require(path.join(HOOKS, "prompt-hook.js")), STOP = require(path.join(HOOKS, "stop-hook.js")), HU = require(path.join(HOOKS, "hook-utils.js"));
+      const RUN = 'node -e "process.exit(0)"';
+      const p = path.join(tmp, "ro-int1");
+      fs.mkdirSync(p, { recursive: true });
+      git(p, "init", "-q"); git(p, "symbolic-ref", "HEAD", "refs/heads/main");
+      S.initProject(p, ["core"], "en");
+      const fdir = S.createFeature(p, "Billing", ["core"], "Invoices", undefined, "en").dir;
+      const w = (rel, txt) => fs.writeFileSync(path.join(fdir, rel), txt);
+      w("classification.md", "# Classification: Billing\n\n## Mode\nSpec\n\n## Active Tracks\ncore\n\n## Signals\n- none, plain feature\n\n## Blast Radius\nLow; one module.\n\n## Compliance Tags\nnone\n");
+      w("requirements.md", "# Feature: Billing\n\n## Summary\nUsers pay their invoices.\n\n## User Stories (prioritized — each independently testable)\n\n### US-1 (P1 — MVP): Pay\n" +
+        "**As a** user, **I want** to pay, **so that** my invoice is settled.\n**Why P1:** nothing works without it.\n**Independent Test:** Can be fully tested by paying and delivers a receipt, without the other stories.\n\n" +
+        "#### Acceptance Criteria (EARS)\n1. **US-1.AC-1** — WHEN the user submits a valid card THE SYSTEM SHALL charge it\n2. **US-1.AC-2** — IF the card is declined THEN THE SYSTEM SHALL show an error\n\n" +
+        "## Success Criteria (measurable, technology-agnostic)\n- **SC-001** — 95% of payments complete in under 2 seconds\n\n## Edge Cases & Error Handling\n- **EC-1** — Expired card: show the expiry message\n\n" +
+        "## Non-Functional Requirements\n- **NFR-1** — p95 latency under 300 ms\n\n## Out of Scope\n- Refund disputes\n\n## Assumptions\n- Users already have accounts\n");
+      w("design.md", "# Design: Billing\n\n## Overview\nA form posts to /pay; the server charges the card.\n\n## Architecture\nThe web app calls the payment service.\n\n## Data Models\nInvoice { id, amount }\n\n" +
+        "## API Contracts\nPOST /pay returns 200 or 402.\n\n## Security Considerations\nCards never touch our servers.\n\n## Error Handling\nA declined card gives 402.\n\n## Testing Strategy\n- Unit tests for the handler.\n\n" +
+        "## Constitution Check\n- [x] Simplicity — complies\n\n## Complexity Tracking\nNone.\n");
+      w("tasks.md", ["# Tasks: Billing", "", "## Phase 1", "", "- [ ] 1. [US1] Charge the card", "  - _Requirements: US-1.AC-1_", "  - _Verify: " + RUN + "_",
+        "- [ ] 2. [US1] Show the decline", "  - _Requirements: US-1.AC-2_", "  - _Verify: " + RUN + "_", "**Checkpoint:** US-1 works.", ""].join("\n"));
+      S.approvePhase(p, "billing", null, "t", { through: "tasks" });
+      git(p, "add", "-A"); git(p, "commit", "-qm", "billing planned");
+      const sid = "ro-int1", pid1 = "int1-p1", pid2 = "int1-p2";
+      const grantOf = () => { try { return JSON.parse(fs.readFileSync(inCtx(ENV, () => HU.sessionFlagFile("autopilot", sid)), "utf8")); } catch { return null; } };
+      const ups = (pid, prompt) => js({ session_id: sid, hook_event_name: "UserPromptSubmit", cwd: p, prompt_id: pid, prompt });
+      const inHook = (mod, raw) => inCtx(ENV, () => { try { return mod.decide(raw); } catch (e) { return { threw: String(e && e.message) }; } });
+      const stopAt = (pid, bg) => inHook(STOP, js({ session_id: sid, hook_event_name: "Stop", cwd: p, prompt_id: pid, stop_hook_active: false,
+        last_assistant_message: "The reviewer is running; its report comes next.", background_tasks: bg }));
+      const tracked = () => git(p, "status", "--porcelain=v2", "-uall").stdout;
+      // 1. the grant; 2. a background reviewer starts
+      const granted = inHook(PH, ups(pid1, "/executeTask billing --autopilot"));
+      const grant1 = grantOf();
+      start(sid, "rev1", p);
+      // 3 + 4. a Stop while it runs, with a save stamp pending: no push, the grant kept, no tracked file written
+      S.markRoadmapStale(p);
+      const before = tracked();
+      const hold = stopAt(pid1, [{ id: "rev1", type: "subagent", status: "running", description: "review task 1", agent_type: AGENT }]);
+      const after = tracked(), held = grantOf();
+      // 5. a tick of a task while the review runs (a tracked .state.json changes); 6. the reviewer stops: VOID
+      const ticked = S.completeTask(p, "billing", 1, { command: RUN, exitCode: 0, summary: "ok" });
+      const voided = stop(sid, "rev1", p);
+      // 7. the notification turn: RO's VOID note and the autopilot's carry-over in one answer; 8. the next stop pushes
+      const notified = inHook(PH, ups(pid2, "<task-notification>\n<task-id>rev1</task-id>\n<status>completed</status>"));
+      const carried = grantOf();
+      const push = stopAt(pid2, []);
+      all("1.45 RO (R-INT1): under the autopilot, a Stop while a background reviewer runs holds — no push, the grant kept, its roadmap refresh waits (no tracked file written) —; a tick during the review voids it (the block); the notification turn answers RO's VOID note with the autopilot's carry-over; the next stop pushes (got " +
+        js({ granted: !!granted, grant1: grant1 && [grant1.feature, grant1.prompt], hold, same: before === after, held: held && [held.prompt, held.bg], ticked: ticked && ticked.ok, voided: voided && [voided.decision, (voided.reason || "").slice(70, 160)],
+          notified: notified && noteOf(notified).slice(0, 120), carried: carried && carried.prompt, push: push && Object.keys(push) }) + ")", {
+        "the grant": () => !!grant1 && grant1.feature === "billing" && grant1.prompt === pid1,
+        "the hold: no push, the grant kept": () => hold === null && !!held && held.prompt === pid1,
+        "the hold: no tracked file written": () => before === after,
+        "a tick during the review voids it": () => !!ticked && ticked.ok === true && !!voided && voided.decision === "block" && voided.reason.includes(".specs/billing/") && voided.reason.includes("(changed)"),
+        "one answer: the VOID note and the carry-over": () => /\(agent rev1\) is VOID/.test(noteOf(notified)) && !!carried && carried.prompt === pid2,
+        "the next stop pushes": () => !!push && !!push.hookSpecificOutput && typeof push.hookSpecificOutput.additionalContext === "string" && push.decision === undefined,
+      });
+    }
+  }
+
+  // The integration's grep row (§5.1): each writer this round adds to the controller's flow holds its "no review is running" clause —
+  // LG's redo bullet and finish step 2's edge case, FIN's base merge, E2E's pass — read where its own words are in this tree (a
+  // writer not merged here is skipped), and RO's own rule stays.
+  {
+    const norm = (f) => { try { return fs.readFileSync(path.join(__dirname, "..", f), "utf8").replace(/\s+/g, " "); } catch { return ""; } };
+    const SE = norm("skills/dev-spec-driven/references/subagent-execution.md"), FIN = norm("commands/spec-finish.md");
+    const near = (text, anchor, clause) => { const at = text.indexOf(anchor); return at < 0 ? null : text.slice(at, at + 700).includes(clause); };
+    const writers = {
+      "LG's redo bullet": near(SE, "**Round 3 — redo from BASE", "only when no review is running"),
+      "LG's edge case (spec-finish step 2)": near(FIN, "its edge case", "after every review is back"),
+      "FIN's base merge (spec-finish step 1)": near(FIN, "merge `<base>` into the branch now", "only when no review is running"),
+      "E2E's pass": near(SE, "**The e2e pass**", "after every review is back"),
+    };
+    const own = SE.includes("While a reviewer or verifier you dispatched runs, write nothing outside `.specs/<feature>/.execution/`") && SE.includes("in a wave, tick after every running review is back");
+    const present = Object.entries(writers).filter(([, v]) => v !== null);
+    all("1.45 RO (§5.1 grep): every writer of the round present in this tree holds its \"no review is running\" clause; RO's own rule — write nothing outside .execution/ while one runs, tick after every running review is back — stays (got " +
+      js({ writers, own }) + ")", {
+      "RO's own rule": () => own,
+      "each present writer holds its clause": () => present.every(([, v]) => v === true),
+    });
+    for (const [name, v] of Object.entries(writers)) if (v === null) skip("1.45 RO (§5.1 grep): " + name + " holds its clause", "that writer is not merged in this tree");
+  }
 };
