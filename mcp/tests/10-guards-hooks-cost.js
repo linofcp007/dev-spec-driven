@@ -1137,4 +1137,42 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       allowed: () => one.out.status === 0 && one.out.stdout === "" && five.out.status === 0 && five.out.stdout === "",
     });
   }
+
+  // 1.45 (D0) — the UserPromptSubmit process (hooks/prompt-hook.js) starts on EVERY prompt of every session, so its fast path is
+  // pinned as counts: a prompt in a dev-spec project with nothing to say loads no mcp/lib module (a fresh process, a preload
+  // counting require.cache at exit) while asking both branches. And it reads at most 4 MB of payload: past that the prompt gets no
+  // note — a preload stubs the read-only branch with one that always answers, so the bound is what silences it.
+  {
+    const p = project("d0-prompt");
+    const pre = path.join(tmp, "d0-prompt-pre.js"), out = path.join(tmp, "d0-prompt-pre.out");
+    fs.writeFileSync(pre, [
+      "const M = require('module'), fs = require('fs');",
+      "if (process.env.D0_STUB_BRANCH) { const f = require.resolve(process.env.D0_STUB_BRANCH); const m = new M(f); m.filename = f; m.loaded = true;",
+      "  m.exports = { onPrompt: () => ({ additionalContext: 'stub note' }) }; require.cache[f] = m; }",
+      "process.on('exit', () => { const ks = Object.keys(require.cache).map((k) => k.split(require('path').sep).join('/'));",
+      "  fs.writeFileSync(" + js(out) + ", JSON.stringify({ lib: ks.filter((k) => k.includes('/mcp/lib/')).length, hooks: ks.filter((k) => /\\/hooks\\/[\\w-]+\\.js$/.test(k)).map((k) => k.split('/').pop()).sort() })); });",
+      "",
+    ].join("\n"));
+    const prompt = (input, env) => {
+      try { fs.unlinkSync(out); } catch { /* none */ }
+      const r = hook("prompt-hook", input, { CLAUDE_PROJECT_DIR: p, ...(env || {}) }, ["-r", pre], p);
+      let seen = null;
+      try { seen = JSON.parse(fs.readFileSync(out, "utf8")); } catch { /* the process never reached its exit */ }
+      return { status: r.status, stdout: r.stdout, seen, spawnFailure: r.spawnFailure };
+    };
+    const ups = (text) => ({ session_id: "d0-s", hook_event_name: "UserPromptSubmit", cwd: p, prompt: text, transcript_path: path.join(tmp, "d0-t.jsonl") });
+    const fast = prompt(ups("go on with task 3"));
+    const stub = { D0_STUB_BRANCH: path.join(HOOKS, "readonly-hook.js") };
+    const small = prompt(ups("go on"), stub);
+    const big = prompt(js(ups("x".repeat(4 * 1024 * 1024 + 16))), stub);
+    const noteOf = (r) => { try { return JSON.parse(r.stdout).hookSpecificOutput.additionalContext; } catch { return null; } };
+    all("1.45 (D0): the UserPromptSubmit process's fast path — a prompt in a dev-spec project with nothing to say — loads 0 mcp/lib modules (a count) and asks both branches; past 4 MB of payload the prompt gets no note, even from a branch that always answers (got " +
+      js({ fast, small: [small.status, small.stdout], big: [big.status, big.stdout, big.spawnFailure] }) + ")", {
+      "the fast path: silent": () => fast.status === 0 && fast.stdout === "",
+      "0 mcp/lib modules": () => !!fast.seen && fast.seen.lib === 0,
+      "both branches asked": () => !!fast.seen && ["autopilot-hook.js", "readonly-hook.js"].every((f) => fast.seen.hooks.includes(f)) && fast.seen.hooks.includes("prompt-hook.js"),
+      "a branch that answers is heard": () => small.status === 0 && noteOf(small) === "stub note",
+      "past 4 MB: no note": () => big.status === 0 && big.stdout === "" && !!big.seen,
+    });
+  }
 };

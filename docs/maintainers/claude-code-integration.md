@@ -71,8 +71,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   nothing (1.41: it passes the payload's `duration_ms` on — a project check's run is timed in `.specs/.execution/timings.jsonl`,
   tasks-and-evidence.md → The friction budget; past the same pre-filter, nothing more is read); **the approval hook** only a
   permission decision, and only with `meta.approvalGuard` on.
-- **The observe hook's SubagentStop entry — the plugin agents' cost (1.42 S9-c).** hooks.json's SECOND SubagentStop entry (the
-  stop gate's stays first: mcp/tests/10-guards.js reads `SubagentStop[0]` as the gate's), matcher
+- **The observe hook's SubagentStop entry — the plugin agents' cost (1.42 S9-c).** hooks.json's SubagentStop entry for the observe
+  hook (beside the stop gate's and, 1.45, the read-only review's — every test finds an entry by its hook file), matcher
   `^(dev-spec-driven:)?spec-(critic|implementer|reviewer|simplifier|ui-reviewer|verifier)$`, exec form, `"async": true`. Its
   branch in `decide` comes before the Bash test: `agent_type` and `agent_transcript_path` non-blank (an older payload records
   nothing; never `transcript_path` — the PARENT session's, which would credit the whole session to one agent), a dev-spec project
@@ -85,6 +85,54 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   twice). No assistant turn read, or a payload past the hook's 4 MB `MAX_INPUT` (a final message that long): nothing recorded. **Async:** as the Bash entries — its timeout isn't enforced and `claude -p` may kill it at teardown, so a headless
   session's last dispatch can go unrecorded; and because nothing kills it, it never opens a FIFO (the POSIX rows of
   mcp/tests/10-guards-hooks-cost.js "S9-c").
+- **hooks.json's entries are found by their hook file, never by their place (1.45).** Claude Code runs an event's hooks in
+  parallel, so a position is never a rule: each event keeps its order (the gate, then the observe hook, then the read-only
+  review's), and every reader finds its entry by its script (mcp/tests/10-guards.js, 09-evidence-agents.js). The 1.45 entries:
+  UserPromptSubmit (no matcher) → `prompt-hook.js`; PreToolUse `^AskUserQuestion$` → `autopilot-hook.js`; PostToolUse
+  `^(Agent|Task)$`, SubagentStart and SubagentStop `^(dev-spec-driven:)?spec-(reviewer|verifier)$` → `readonly-hook.js` — exec
+  form, timeout 10, no `async` key (10-guards-hooks-cost.js refuses one even as `false`). **The blocking hooks answer disjoint
+  names** — a property, 10-guards.js "1.45 (D0)": per event, two entries of different hook files whose hook can block (every
+  entry that is not `async` — an async hook's answer is never waited for) answer no common tool or agent, read as Claude Code
+  matches (a matcher of letters, digits, `_`, `-` and `|` is a list of exact names, any other a regex, none takes every name)
+  over the names the event's matchers spell out. So no agent gets both the evidence gate (implementer | simplifier) and the
+  read-only review (reviewer | verifier), and AskUserQuestion reaches neither the edit guard nor the approval hook; a new
+  blocking SubagentStop hook on the e2e tester passes, one on the reviewer fails. The one overlap kept on purpose, with its
+  reason in the test: the edit guard × the approval hook on the shell and edit tools — both ask the human, and Claude Code
+  answers the call with the stricter decision (deny over ask over allow), so they never contradict.
+- **One UserPromptSubmit process — `hooks/prompt-hook.js` (1.45).** The autopilot (the grant, its end, the carry-over at a
+  `<task-notification>`) and the read-only review (a void review's note, the catch-up at every prompt) both read the user's
+  prompt: one entry, one process, a neutral dispatcher, each feature's code in its own file. Each branch exports
+  `onPrompt(payload)` → `{systemMessage?, additionalContext?}` or null and runs its own one-stat pre-filter before anything
+  heavier; the dispatcher asks `readonly-hook.js` then `autopilot-hook.js`, each in its own try (a branch that throws is silent,
+  the other's answer kept), and joins the systemMessages, then the additionalContexts, each `\n\n`-joined — the read-only note
+  first (a void review outranks). Another event, a malformed payload or nothing to say → null; it never answers `decision` (a
+  UserPromptSubmit block would refuse the user's own prompt). Past 4 MB of payload (`MAX_INPUT`: a `<task-notification>` turn
+  carries the subagent's report) it reads `""` — no note that prompt: the autopilot's carry-over is lost and its grant ends at
+  Stop (the safe side), the read-only note waits for the next prompt. Why one process: the same wall time as two entries
+  (Claude Code runs them in parallel) at half the starts, a possibly MB-sized payload read once, the answers' order fixed in one
+  place. Its fast path — nothing to say — loads 0 mcp/lib modules (10-guards-hooks-cost.js counts them in a fresh process); the
+  integration's prototype of it (the branches' one lstat and one stat included; Windows 11, Node 26, 21 interleaved runs)
+  measured 52.7 ms median against `node -e 0`'s 41.5 — the price of each hook a Bash call already pays. `autopilot-hook.js`
+  stays a process of its own for PreToolUse AskUserQuestion (the autopilot's Stop hook branch asks its `grantOf` / `stopAnswer`);
+  `readonly-hook.js` is the process for SubagentStart, its SubagentStop entry and PostToolUse (Agent|Task). Both are
+  placeholders in this build — each export (`onPrompt`, `decide`, `grantOf`, `stopAnswer`) answers null — until their features
+  replace them whole; nobody else edits the dispatcher.
+- **Each hook's fail mode, stated once (1.45).** A hook that can block never blocks on its own trouble; one that ENFORCES a
+  property fails closed on a deadline. (The autopilot's and the read-only review's lines are the rules their features build to;
+  their placeholders are silent.)
+  - guard-hook (PreToolUse) — enforces the edit guard: Guard mode.
+  - approval-hook (PreToolUse) — enforces human approvals: fails CLOSED on its deadline (Human approval guard → The deadline).
+  - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open).
+  - stop-hook's push (Stop, the autopilot) — sends the turn on: never on its own trouble (a gate that threw, a counter not
+    written → no push).
+  - autopilot-hook (PreToolUse AskUserQuestion) and the dispatcher's autopilot branch — remove a human question, enforce
+    nothing: fail OPEN (any trouble → silent, the question reaches the human; no grant → no autopilot).
+  - readonly-hook (SubagentStart, SubagentStop, PostToolUse, the dispatcher's read-only branch) — enforces "the review read a
+    fixed tree": the start's trouble is the repository's (unchecked, never a block); the stop's trouble after a good start is
+    the review's (void — closed on the verdict; a missing record is void); a malformed payload or a throw at the start is
+    silent; its block fires once (`stop_hook_active`).
+  - prompt-hook (UserPromptSubmit) — never blocks a prompt; a branch's trouble is its silence.
+  - observe-hook (async), spec-hook, plan-hook — record or note; never block.
 - **The claim scan runs on a one-byte text** (mcp/lib/latin1-scan.js, loaded only for a prose past U+00FF; guards.js
   `stopScan`, hook-utils `claimScan`): V8 compiles a regex for one-byte and two-byte subjects apart, and the two-byte code of
   the patterns' `[\p{L}\p{N}_]` boundaries is large. `latin1Text` projects the prose to one Latin-1 character per code point (an
@@ -824,6 +872,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.43** — 23 commands: `/spec-garden` (user-typed, `disable-model-invocation: true`, `allowed-tools` spec_doctor only), a
   command of its own rather than `/spec-doctor --all` — the fold would load the garden's protocol, dev-guardian's checkup
   included, into every per-feature doctor run; the user asked for one command. Nothing is added to the shared listing budget.
+- **1.45 (D0)** — hooks.json's 1.45 text in one change (10 entries → 15, 8 hook files → 11), before the features that fill it
+  (the autopilot, the read-only review), so their chains edit their own files only. The tests read entries by place
+  (`PreToolUse[0]` as the guard, `Stop[0]` / `SubagentStop[0]` as the gate, the observe recorder as "the second entry"): a new
+  entry put first would have passed them on the wrong one — they find each by its hook file now. AUTO's and RO's designs each
+  wanted a UserPromptSubmit entry; the integration composed them in one neutral dispatcher (`prompt-hook.js`), not in either
+  feature's file. The disjointness property was asked as "pairwise disjoint"; the shipped edit guard and approval hook overlap on
+  every shell and edit tool by design, so it allows that one pair, with its reason, and fails a stale allowance.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.

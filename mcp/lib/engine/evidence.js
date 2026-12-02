@@ -1539,7 +1539,7 @@ function runRootStamp(command, projectDir, slug) {
   if (isNetworkPath(d)) return pdir;
   const at = path.resolve(d);
   const within = (base, p) => { const rel = path.relative(base, p); return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel)) ? rel : null; };
-  // (real paths: git writes a worktree's gitdir in its long form, a folder may be named by its 8.3 short form — ADMINI~1)
+  // (real paths: git writes a worktree's gitdir in its long form, a folder may be named by its 8.3 short form — FIXTUR~1)
   const key = (p) => { let r = p; try { r = fs.realpathSync.native(p); } catch { /* as given */ } return FOLD_CASE ? r.toLowerCase() : r; };
   // a git worktree of the SAME repository holding the feature's folder, whose project the run's cd lands in → its root, or null
   const worktree = () => {

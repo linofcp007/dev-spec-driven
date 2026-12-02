@@ -169,7 +169,7 @@ exports.run = async ({ all, S, tmp, remeasure, require, __dirname }) => {
         if (LEFT_OUT.has(name)) continue;
         const [dir, file] = fileOf.get(name);
         let picked = null;
-        // (both real: Node may answer with the temp folder's short name, `ADMINI~1`)
+        // (both real: Node may answer with the temp folder's short name, `FIXTUR~1`)
         try { picked = path.relative(fs.realpathSync.native(nm(dir)), fs.realpathSync.native(req.resolve(spec))).split(path.sep).join("/"); } catch (e) { picked = e.code || e.constructor.name; }
         const resolved = fs.existsSync(path.join(nm(dir), picked));
         // (Node's file holds the name: that file, or an index whose folder holds it)
