@@ -95,15 +95,20 @@ cli/completion.js · completion/ shell completion (+ the hidden `__complete`, be
 cli/test-cli.js · cli/tests/   the CLI suite: entry point + NN-<area>-<topic>.js files + harness.js
 scripts/                       build.js (npm run build; --check; --bundle) · test-runner.js (--only, --list) · test-docker.js ·
                                release-counts.js (npm run release:counts — the test totals CLAUDE.md and the CHANGELOG state)
-hooks/hooks.json               PreToolUse → guard-hook.js (Write|Edit|NotebookEdit|Bash|PowerShell|Monitor) + approval-hook.js
-                               (approval tools, shells, Write / Edit / NotebookEdit, other MCP servers' file tools) ·
+hooks/hooks.json               UserPromptSubmit → prompt-hook.js · PreToolUse → guard-hook.js
+                               (Write|Edit|NotebookEdit|Bash|PowerShell|Monitor) + approval-hook.js (approval tools, shells,
+                               Write / Edit / NotebookEdit, other MCP servers' file tools) + autopilot-hook.js (AskUserQuestion) ·
                                PostToolUse → spec-hook.js (Write|Edit) + observe-hook.js (Bash|PowerShell, async) + plan-hook.js
-                               (ExitPlanMode) · PostToolUseFailure → observe-hook.js · SessionStart → spec-hook.js · Stop +
-                               SubagentStop (^(dev-spec-driven:)?spec-(implementer|simplifier)$) → stop-hook.js, then
-                               (the six plugin agents, async) → observe-hook.js
+                               (ExitPlanMode) + readonly-hook.js (Agent|Task) · PostToolUseFailure → observe-hook.js ·
+                               SessionStart → spec-hook.js · Stop + SubagentStop (^(dev-spec-driven:)?spec-(implementer|
+                               simplifier)$) → stop-hook.js, then (the six plugin agents, async) → observe-hook.js, then
+                               (reviewer|verifier) → readonly-hook.js · SubagentStart (reviewer|verifier) → readonly-hook.js —
+                               every entry found by its hook file, never its place (claude-code-integration.md)
 hooks/*-hook.js                guard (opt-in guard mode) · approval (opt-in human approval guard) · observe (logs _Verify:_ /
                                check runs and a plugin agent's counts, prints nothing) · spec (save checks + SessionStart
-                               lines) · stop (stale roadmap refresh, then the evidence gate) · plan (the plan-mode bridge) —
+                               lines) · stop (stale roadmap refresh, then the evidence gate) · plan (the plan-mode bridge) ·
+                               prompt (UserPromptSubmit: ONE process asking the read-only and autopilot branches' onPrompt) ·
+                               autopilot · readonly (1.45 placeholders: silent until their features land) —
                                each exports its decide(raw, opts), run as a process only as the main module (the tests call it
                                in-process: hookIn)
 hooks/hook-utils.js            what the hooks share before the engine loads (the runner — runHook / finish —, probe.js

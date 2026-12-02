@@ -168,7 +168,8 @@ cli/main.js · cli/commands.js  main(argv, io) — parse, shared checks, dispatc
                                completion, handler — everything else derives from it)
 cli/run.js · cli/git.js        done --run / finish --run's runs (process tree, verdict) · every git call (one gitRun)
 cli/completion.js              shell completion + the hidden __complete and the status line's pre-check (no engine)
-hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan hooks + pre-commit
+hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan / prompt (ONE
+                               UserPromptSubmit process) / autopilot / readonly hooks + pre-commit
 commands/ · agents/            the 23 slash commands (also the MCP prompts) · the 6 plugin subagents
 skills/dev-spec-driven/        SKILL.md (the workflow — its source of truth) + references/ (read on demand)
 evals/                         plugin evals for `claude plugin eval` (maintainer-side, local only)
