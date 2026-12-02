@@ -209,6 +209,11 @@ History at the end.
 - **`meta.fastCheck` (1.36) is a plain value** (a check's name): the default rule — two different names conflict. A tick's
   fast-check snapshot (`fast` {check, status, runs, clean}) is a RUN field (`runOf` keeps it): it travels with the run that wins
   `evidence[n]`, no rule of its own.
+- **A tick's `review` {rounds} (1.45, the first pass) is a RUN field too**, like `fast`: the rounds the ledger stated at the tick
+  (tasks-and-evidence.md → Review rounds), kept by `runOf`, carried by the run that wins `evidence[n]` while the history keeps the
+  loser's run (deduped, `EVIDENCE_HISTORY` 5) — no rule of its own (cli/tests/16-conventions-merge-state.js). The bound is a stated
+  silence: five re-runs after the tick push its run out of the history, and that task then reads "no data" in spec_metrics, never 0
+  (featureMetrics reads the latest record CARRYING `review`).
 - **`.specs/.execution/timings.jsonl` (1.41, the friction budget) is never merged:** git-ignored (`.execution/.gitignore`), one
   machine's measures — no state key, no run field `ms`, no rule (tasks-and-evidence.md → The friction budget).
 - **`metrics` (1.41) is a field of the LATEST run** (`evidence[n]`, `finishChecks[name]` — never in their history): it travels with

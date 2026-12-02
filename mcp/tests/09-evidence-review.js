@@ -8,6 +8,9 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, handRo
   const js = JSON.stringify;
   const E = require(path.join(__dirname, "lib", "engine", "index.js"));
   const M = (l) => S.msg(l || "en").metrics;
+  // a message by key — one the engine lacks (the parent commit) reads as a sentinel, so every row runs and fails there
+  const say = (l, k, ...a) => { const v = M(l)[k]; return typeof v === "function" ? v(...a) : v === undefined ? "<no metrics." + k + ">" : v; };
+  const sayE = (...a) => { const f = S.msg("en").evidence.reviewNotStated; return typeof f === "function" ? f(...a) : "<no evidence.reviewNotStated>"; };
   const PASS = { command: "npm test", exitCode: 0, summary: "3 passing" };
   const call = async (name, args) => payload(await rpc("tools/call", { name, arguments: args }));
   const proj = (name, tasks, feature = "Login") => {
@@ -69,7 +72,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, handRo
   // stated tasks 1 2 3 4 5 7 8 → rounds 0 2 2 1 0 3 0: 7 tasks, 3 first passes, 8 rounds; task 6 not stated
   eq(mA.review, { source: "ledger", tasks: 7, firstPass: 3, rate: 42.9, rounds: 8, perTask: 1.14, unreported: 1 },
     "1.45 first pass: spec_metrics {name} — `review` {source: \"ledger\", tasks, firstPass, rate, rounds, perTask, unreported} over the tasks ticked now (R5–R11)");
-  ok(S.metricsLines(mA).includes(M().review(3, 7, 42.9, 1.14, 1)), "1.45 first pass: the feature's CLI line — first pass k of n, the rounds per task, as the controller's ledger states it, the not-stated count");
+  ok(S.metricsLines(mA).includes(say("en", "review", 3, 7, 42.9, 1.14, 1)), "1.45 first pass: the feature's CLI line — first pass k of n, the rounds per task, as the controller's ledger states it, the not-stated count");
 
   // --- absent: a brief was written, the ledger states nothing → unreported, never 0; no brief and no line → no record
   const B = proj("absent", task(1) + task(2) + task(3));
@@ -81,11 +84,11 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, handRo
   const mB = S.metrics(B.p, B.slug);
   all("1.45 first pass: a briefed task whose ledger states no `review rounds` line (rounds named in other lines, or no ledger) is UNREPORTED — run `review {rounds: null}`, the result's `review: null` + `reviewNote` (its own key) —, never a first pass; a task with no brief and no line gets no record and no note; metrics: tasks 0, unreported 2, rate / perTask null (got " +
     js({ b1: [b1.review, b1.reviewNote], b2: [b2.review, !!b2.reviewNote], b3: ["review" in b3, "reviewNote" in b3], runs: [1, 2, 3].map((n) => runOf(B, n).review), review: mB.review }) + ")", {
-    absentNamed: b1.ok && b1.review === null && b1.reviewNote === S.msg("en").evidence.reviewNotStated(1) && js(runOf(B, 1).review) === js({ rounds: null }),
+    absentNamed: b1.ok && b1.review === null && b1.reviewNote === sayE(1) && js(runOf(B, 1).review) === js({ rounds: null }),
     noLedger: b2.ok && b2.review === null && typeof b2.reviewNote === "string" && js(runOf(B, 2).review) === js({ rounds: null }),
     noBrief: b3.ok && !("review" in b3) && !("reviewNote" in b3) && runOf(B, 3).review === undefined,
     metrics: js(mB.review) === js({ source: "ledger", tasks: 0, firstPass: 0, rate: null, rounds: 0, perTask: null, unreported: 2 }),
-    line: S.metricsLines(mB).includes(M().noReview(2)),
+    line: S.metricsLines(mB).includes(say("en", "noReview", 2)),
   });
 
   // --- the guards: a shared number, a failed run, a note, a re-check, an undo, a caller's `review`, a hand-edited count
@@ -138,9 +141,9 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, handRo
       js({ T: [T.reviewTasks, T.firstPassTasks, T.firstPassRate, T.reviewRounds, T.roundsPerTask, T.reviewUnreported], agg: pm.aggregates.firstPassRate, none: none.totals.firstPassRate }) + ")", {
       totals: T.reviewTasks === 8 && T.firstPassTasks === 3 && T.firstPassRate === 37.5 && T.reviewRounds === 9 && T.roundsPerTask === 1.13 && T.reviewUnreported === 1,
       aggregate: js(pm.aggregates.firstPassRate) === js({ n: 2, avg: 21.45, median: 21.45 }),
-      line: S.metricsLines(pm).includes(M().reviewTotals(3, 8, 37.5, 1.13, 1)),
-      noData: none.totals.reviewTasks === 0 && none.totals.firstPassRate === null && none.totals.roundsPerTask === null && S.metricsLines(none).includes(M().noReviewTotals(0)) &&
-        none.features[0].review === null && S.metricsLines(S.metrics(NP.p, NP.slug)).includes(M().noReview(0)),
+      line: S.metricsLines(pm).includes(say("en", "reviewTotals", 3, 8, 37.5, 1.13, 1)),
+      noData: none.totals.reviewTasks === 0 && none.totals.firstPassRate === null && none.totals.roundsPerTask === null && S.metricsLines(none).includes(say("en", "noReviewTotals", 0)) &&
+        none.features[0].review === null && S.metricsLines(S.metrics(NP.p, NP.slug)).includes(say("en", "noReview", 0)),
     });
   }
 
@@ -178,7 +181,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, handRo
     all("1.45 first pass: spec_complete_task over MCP carries `review` {rounds}; the CLI's `done` of a briefed task whose ledger states nothing prints the reviewNote on its own line (got " +
       js({ mcp: viaMcp.review, cli: viaCli.stdout }) + ")", {
       mcp: viaMcp.ok && js(viaMcp.review) === js({ rounds: 1 }) && !("reviewNote" in viaMcp),
-      cli: viaCli.status === 0 && viaCli.stdout.includes("  ⚠ " + S.msg("en").evidence.reviewNotStated(2)),
+      cli: viaCli.status === 0 && viaCli.stdout.includes("  ⚠ " + sayE(2)),
     });
   }
 

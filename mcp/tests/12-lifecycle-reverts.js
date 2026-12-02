@@ -12,6 +12,8 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, __dirname }) => {
   const js = JSON.stringify;
   const E = require(path.join(__dirname, "lib", "engine", "index.js"));
   const M = (l) => S.msg(l || "en").metrics;
+  // a message by key — one the engine lacks (the parent commit) reads as a sentinel, so every row runs and fails there
+  const say = (l, k, ...a) => { const v = M(l)[k]; return typeof v === "function" ? v(...a) : v === undefined ? "<no metrics." + k + ">" : v; };
   const call = async (name, args) => payload(await rpc("tools/call", { name, arguments: args }));
   const H = (n) => (n.toString(16).padStart(2, "0") + "c0ffee").repeat(5).slice(0, 40); // a 40-hex id per number
   const day = (n) => `2026-11-${String(n).padStart(2, "0")}T10:00:00+00:00`;
@@ -95,9 +97,9 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, __dirname }) => {
   const d = (n) => S.dayOf(day(n));
   all("1.45 reverts: the CLI's project lines — the rate on the ref, the features taken away (the finished-again mark), the still-finished ones a later revert changed — before the measured lines (got " +
     js(lines1.slice(-4)) + ")", {
-    rate: lines1.includes(M().revertsRate(2, 5, 40, "main", false)),
-    taken: lines1.includes(M().revertsTaken(`f — ${H(5).slice(0, 7)}, ${d(10)} (${M().finishedAgain}); a — ${H(0).slice(0, 7)}, ${d(3)}`)),
-    touched: lines1.includes(M().revertsTouchedProject(`h — ${H(8).slice(0, 7)} ${d(12)} "Reapply "feat(x): tweak shared"", ${H(7).slice(0, 7)} ${d(11)} "Revert "feat(x): tweak shared""`)),
+    rate: lines1.includes(say("en", "revertsRate", 2, 5, 40, "main", false)),
+    taken: lines1.includes(say("en", "revertsTaken", `f — ${H(5).slice(0, 7)}, ${d(10)} (${say("en", "finishedAgain")}); a — ${H(0).slice(0, 7)}, ${d(3)}`)),
+    touched: lines1.includes(say("en", "revertsTouchedProject", `h — ${H(8).slice(0, 7)} ${d(12)} "Reapply "feat(x): tweak shared"", ${H(7).slice(0, 7)} ${d(11)} "Revert "feat(x): tweak shared""`)),
   });
 
   // --- the feature scope: a finished feature's own touched reverts (one log, no state read); an unfinished one reads no git, no key
@@ -111,11 +113,11 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, __dirname }) => {
     const ri = S.metrics(P1, "idle", { git: Fi.git });
     all("1.45 reverts: spec_metrics {name} of a finished feature — `reverts` {source, ref, touched, files, shallow}: the reverts after its finish that changed its files (none: the none line); an unfinished feature has no key and reads no git (got " +
       js({ h: rh.reverts, hn: Fh.n, g: rg.reverts, i: ["reverts" in ri, Fi.n] }) + ")", {
-      h: js(rh.reverts) === js({ source: "git", ref: "main", shallow: false, touched: [H(8), H(7)].map((x, k) => ({ hash: x, short: x.slice(0, 7), date: day(12 - k),
+      h: () => js(rh.reverts) === js({ source: "git", ref: "main", shallow: false, touched: [H(8), H(7)].map((x, k) => ({ hash: x, short: x.slice(0, 7), date: day(12 - k),
         subject: k ? "Revert \"feat(x): tweak shared\"" : "Reapply \"feat(x): tweak shared\"" })), files: 1 }) && js(Fh.n) === js({ log: 1, show: 0, stateFiles: 0 }),
-      hLine: S.metricsLines(rh).includes(M().revertsTouched(1, `${H(8).slice(0, 7)} ${d(12)} "Reapply "feat(x): tweak shared"", ${H(7).slice(0, 7)} ${d(11)} "Revert "feat(x): tweak shared""`, "main")),
-      none: js(rg.reverts.touched) === js([]) && S.metricsLines(rg).includes(M().revertsNone("main")),
-      idle: ri.ok && !("reverts" in ri) && !("revertsNote" in ri) && js(Fi.n) === js({ log: 0, show: 0, stateFiles: 0 }),
+      hLine: () => S.metricsLines(rh).includes(say("en", "revertsTouched", 1, `${H(8).slice(0, 7)} ${d(12)} "Reapply "feat(x): tweak shared"", ${H(7).slice(0, 7)} ${d(11)} "Revert "feat(x): tweak shared""`, "main")),
+      none: () => js(rg.reverts.touched) === js([]) && S.metricsLines(rg).includes(say("en", "revertsNone", "main")),
+      idle: () => ri.ok && !("reverts" in ri) && !("revertsNote" in ri) && js(Fi.n) === js({ log: 0, show: 0, stateFiles: 0 }),
     });
   }
 
@@ -133,10 +135,10 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, __dirname }) => {
     const r3s = S.metrics(P3, null, { git: fake(commit(1, 6, "Revert \"Merge everything\"", line(2), files), shows3, []).git });
     all("1.45 reverts: no finished feature's state tracked and none taken → rate null, reason no-state (said, never 0); a revert's state files past the bound (100 shows: 50 files) are counted as not read and the rate reads \"at least\"; a shallow clone is said (got " +
       js({ r2: r2.reverts && [r2.reverts.rate, r2.reverts.reason], r3: r3.reverts && [r3.reverts.rate, r3.reverts.truncated], n3: F3.n, shallow: r3s.reverts && r3s.reverts.shallow }) + ")", {
-      noState: r2.reverts.rate === null && r2.reverts.reason === "no-state" && S.metricsLines(r2).includes(M().revertsNoState("main")),
-      bound: js(r3.reverts.rate) === js({ taken: 50, finished: 50, pct: 100, atLeast: true }) && r3.reverts.truncated === 1 && F3.n.show === E.REVERT_SHOWS &&
-        S.metricsLines(r3).includes(M().revertsTruncated(1)) && S.metricsLines(r3).includes(M().revertsRate(50, 50, 100, "main", true)),
-      shallow: r3s.reverts.shallow === true && S.metricsLines(r3s).includes(M().revertsShallow),
+      noState: () => r2.reverts.rate === null && r2.reverts.reason === "no-state" && S.metricsLines(r2).includes(say("en", "revertsNoState", "main")),
+      bound: () => js(r3.reverts.rate) === js({ taken: 50, finished: 50, pct: 100, atLeast: true }) && r3.reverts.truncated === 1 && F3.n.show === E.REVERT_SHOWS &&
+        S.metricsLines(r3).includes(say("en", "revertsTruncated", 1)) && S.metricsLines(r3).includes(say("en", "revertsRate", 50, 50, 100, "main", true)),
+      shallow: () => r3s.reverts.shallow === true && S.metricsLines(r3s).includes(say("en", "revertsShallow")),
     });
   }
 
@@ -156,12 +158,12 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, __dirname }) => {
     const logFail = S.metrics(PM, null, { git: fake(null, {}, []).git }), lsFail = S.metrics(PM, null, { git: fake("", {}, null).git }), gitNull = S.metrics(PM, null, { git: null });
     all("1.45 reverts: over MCP `reverts: null` + revertsNote (the CLI line) — the key present, the feature scope too; outside a repository (its files) both surfaces answer null + the no-repository note and git is never asked; git failing → null + the git note (got " +
       js({ mcp: [mcp.reverts, mcp.revertsNote], noRepo: [noRepo.reverts, noRepo.revertsNote, FN.n], logFail: logFail.revertsNote, lsFail: lsFail.revertsNote }) + ")", {
-      mcp: "reverts" in mcp && mcp.reverts === null && mcp.revertsNote === M().revertsNote && js([engine.reverts, engine.revertsNote]) === js([null, M().revertsNote]),
-      mcpFeature: mcpF.ok && mcpF.reverts === null && mcpF.revertsNote === M().revertsNote,
-      noRepo: noRepo.reverts === null && noRepo.revertsNote === M().revertsUnread["no-repo"] && js(FN.n) === js({ log: 0, show: 0, stateFiles: 0 }) &&
-        noRepoMcp.reverts === null && noRepoMcp.revertsNote === M().revertsUnread["no-repo"],
-      gitFails: [logFail, lsFail, gitNull].every((r) => r.reverts === null && r.revertsNote === M().revertsUnread.git),
-      line: S.metricsLines(noRepo).includes("  " + M().revertsUnread["no-repo"]),
+      mcp: "reverts" in mcp && mcp.reverts === null && mcp.revertsNote === say("en", "revertsNote") && js([engine.reverts, engine.revertsNote]) === js([null, say("en", "revertsNote")]),
+      mcpFeature: mcpF.ok && mcpF.reverts === null && mcpF.revertsNote === say("en", "revertsNote"),
+      noRepo: noRepo.reverts === null && noRepo.revertsNote === (M().revertsUnread || {})["no-repo"] && js(FN.n) === js({ log: 0, show: 0, stateFiles: 0 }) &&
+        noRepoMcp.reverts === null && noRepoMcp.revertsNote === (M().revertsUnread || {})["no-repo"],
+      gitFails: [logFail, lsFail, gitNull].every((r) => r.reverts === null && r.revertsNote === (M().revertsUnread || {}).git),
+      line: S.metricsLines(noRepo).includes("  " + (M().revertsUnread || {})["no-repo"]),
     });
   }
 
@@ -170,17 +172,17 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, __dirname }) => {
     const paths = [".specs/a/.state.json", ".specs/_archive/a/.state.json", ".specs/steering/.state.json", ".specs/templates/.state.json",
       ".specs/_archive/tracks/.state.json", ".specs/.hidden/.state.json", ".specs/_x/.state.json", ".specs/a/b/.state.json", ".specs/My Notes/.state.json",
       "x/.specs/a/.state.json", ".specs/_archive/.state.json", ".specs/a/.state.json.bak"];
-    const read = paths.map((p) => E.featureOfStatePath(p));
+    const read = typeof E.featureOfStatePath === "function" ? paths.map((p) => E.featureOfStatePath(p)) : "no featureOfStatePath";
     const c = (n, d2, files) => ({ hash: H(n), short: H(n).slice(0, 7), date: day(d2), subject: "s" + n, message: "", files });
     const list = [c(1, 6, ["src/A.js"]), c(2, 4, ["src/a.js"]), c(3, 6, ["src/b.js"])];
-    const hit = E.revertsTouching(list, at(5), ["src/a.js"]);
+    const hit = typeof E.revertsTouching === "function" ? E.revertsTouching(list, at(5), ["src/a.js"]) : [{ revert: { short: "no revertsTouching" } }];
     const fold = process.platform === "win32" || process.platform === "darwin";
     all("1.45 reverts: a state path is a feature's only at .specs/<slug>/ or .specs/_archive/<slug>/ with isFeatureFolder's name rule (steering never; templates / tracks holding a state are features; hidden, underscore, nested, non-slug, outside .specs/ none); β keeps a revert dated after the finish that changed one of the files — case-folded where the file system folds (got " +
       js({ read, hit: hit.map((h) => h.revert.short) }) + ")", {
-      paths: js(read) === js([{ slug: "a", archived: false }, { slug: "a", archived: true }, null, { slug: "templates", archived: false }, { slug: "tracks", archived: true },
+      paths: () => js(read) === js([{ slug: "a", archived: false }, { slug: "a", archived: true }, null, { slug: "templates", archived: false }, { slug: "tracks", archived: true },
         null, null, null, null, null, null, null]),
-      touching: js(hit.map((h) => h.revert.short)) === js(fold ? [H(1).slice(0, 7)] : []),
-      folders: E.isFeatureFolder("a", null) === true && E.isFeatureFolder("steering", null) === false && E.isFeatureFolder(".x", null) === false && E.isFeatureFolder("_archive", null) === false,
+      touching: () => js(hit.map((h) => h.revert.short)) === js(fold ? [H(1).slice(0, 7)] : []),
+      folders: () => E.isFeatureFolder("a", null) === true && E.isFeatureFolder("steering", null) === false && E.isFeatureFolder(".x", null) === false && E.isFeatureFolder("_archive", null) === false,
     });
   }
 };

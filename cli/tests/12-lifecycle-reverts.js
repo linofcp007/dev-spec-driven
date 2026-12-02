@@ -10,6 +10,8 @@ exports.run = ({ ok, all, skip, spawnIn, tmp }) => {
   const I = require(path.join(__dirname, "..", "..", "mcp", "lib", "i18n.js"));
   const S = require(path.join(__dirname, "..", "..", "mcp", "lib", "spec.js"));
   const M = (l) => I.msg(l || "en").metrics;
+  // a message by key — one the engine lacks (the parent commit) reads as a sentinel, so every row runs and fails there
+  const say = (l, k, ...a) => { const v = M(l)[k]; return typeof v === "function" ? v(...a) : v === undefined ? "<no metrics." + k + ">" : v; };
   // git isolated from the user's config (an empty global file, no system file, HOME / USERPROFILE in tmp, inherited GIT_* dropped)
   const home = path.join(tmp, "rvt-home");
   fs.mkdirSync(home, { recursive: true });
@@ -66,7 +68,7 @@ exports.run = ({ ok, all, skip, spawnIn, tmp }) => {
       root: js(r.reverts && r.reverts.rate) === js({ taken: 1, finished: 1, pct: 100, atLeast: false }) && r.reverts.ref === "main" &&
         js(r.reverts.taken.map((x) => [x.feature, x.finishedAgain, /^Revert "Merge feat\/alpha"$/.test(x.revert.subject)])) === js([["alpha", false, true]]),
       sub: js(rb.reverts && rb.reverts.rate) === js({ taken: 1, finished: 1, pct: 100, atLeast: false }),
-      line: lines.includes(M().revertsRate(1, 1, 100, "main", false)) && /taken away: alpha — [0-9a-f]{7}, /.test(lines),
+      line: lines.includes(say("en", "revertsRate", 1, 1, 100, "main", false)) && /taken away: alpha — [0-9a-f]{7}, /.test(lines),
     });
   }
 
@@ -78,7 +80,7 @@ exports.run = ({ ok, all, skip, spawnIn, tmp }) => {
     all("1.45 reverts (real git): reverted, then the revert reverted (`Reapply`) — 1 of 1 taken away, the feature marked finished again (got " + js(r.reverts) + ")", {
       rate: js(r.reverts && r.reverts.rate) === js({ taken: 1, finished: 1, pct: 100, atLeast: false }),
       mark: r.reverts && js(r.reverts.taken.map((x) => [x.feature, x.finishedAgain])) === js([["alpha", true]]),
-      line: cli(["metrics"], C.p).out.includes("(" + M().finishedAgain + ")"),
+      line: cli(["metrics"], C.p).out.includes("(" + say("en", "finishedAgain") + ")"),
     });
   }
 
@@ -88,7 +90,7 @@ exports.run = ({ ok, all, skip, spawnIn, tmp }) => {
     const r = jsonOf(cli(["metrics", "--json"], D.p).stdout) || {};
     all("1.45 reverts (real git): with the state files git-ignored the rate is no data (`no-state`), whatever the walk finds finished on disk (got " + js(r.reverts) + ")", {
       noData: r.reverts && r.reverts.rate === null && r.reverts.reason === "no-state" && fs.existsSync(path.join(D.p, ".specs", "alpha", ".state.json")),
-      line: cli(["metrics"], D.p).out.includes(M().revertsNoState("main")),
+      line: cli(["metrics"], D.p).out.includes(say("en", "revertsNoState", "main")),
     });
   }
 
@@ -123,10 +125,10 @@ exports.run = ({ ok, all, skip, spawnIn, tmp }) => {
     if (!inGit) {
       const r = jsonOf(cli(["metrics", "--json"], N).stdout) || {};
       all("1.45 reverts (real git): outside a repository `reverts: null` + the no-repository note, its line printed (got " + js([r.reverts, r.revertsNote]) + ")", {
-        json: "reverts" in r && r.reverts === null && r.revertsNote === M().revertsUnread["no-repo"],
-        line: cli(["metrics"], N).out.includes(M().revertsUnread["no-repo"]),
+        json: "reverts" in r && r.reverts === null && r.revertsNote === (M().revertsUnread || {})["no-repo"],
+        line: cli(["metrics"], N).out.includes((M().revertsUnread || {})["no-repo"]),
       });
     } else skip("1.45 reverts: outside a repository", "tmp sits inside a repository");
-    ok(pt.includes(M("pt").revertsRate(1, 1, 100, "main", false)), "1.45 reverts (real git): a PT project's rate line is in PT (got " + js(pt.split("\n").filter((l) => /git/.test(l))) + ")");
+    ok(pt.includes(say("pt", "revertsRate", 1, 1, 100, "main", false)), "1.45 reverts (real git): a PT project's rate line is in PT (got " + js(pt.split("\n").filter((l) => /git/.test(l))) + ")");
   }
 };
