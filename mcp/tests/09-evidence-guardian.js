@@ -1357,6 +1357,117 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
     });
   }
 
+  // 1.45 (dev-guardian 3.21, the owner's "fails" — INTEGRATION §3.9): the deferral-markers blocker. guardianRecord reads the report's
+  // new findings of rule `deferral-added` (by rule id alone) that are not blocking; finish blocks on them right after suite-evidence,
+  // the execution gate too; --compact reads them (3.21 keeps them there); the same finding in blocking_findings is the suite
+  // blocker's alone. Two warnings name the blind spots: a passing 3.21+ run with no feature base (none from 3.20, none with a base,
+  // none for a command naming its own base, none for a failed gate), and the pass's coverage note. W never holds a deferral.
+  {
+    const x = project("g-fin-def", "en");
+    const F = (tool, severity, rule, file, line) => ({ fingerprint: rule + file + line, tool, severity, category: "quality", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
+    const D = (file, line) => F("guardian-deferrals", "medium", "deferral-added", file, line);
+    const rep = (exit, blocking, fresh, extra) => js({ exit_code: exit, tool_version: "3.21.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh,
+      blocking_findings: blocking, baseline_absent: false, ...(extra || {}) });
+    const BASE_OUT = "dev-guardian launcher: --diff-base refs/heads/main (DEV_SPEC_DIFF_BASE)\n";
+    const G = S.msg("en").guardian;
+    const isDef = (b) => /^dev-guardian: the change adds deferral markers that name no task or issue/.test(b);
+    const isUnchecked = (w) => w === G.deferralsUnchecked(x.slug), isPartial = (w) => w === G.deferralsPartial;
+    const isW = (s) => /^dev-guardian: \d+ new finding\(s\) of its /.test(s);
+    const ids = () => E.finishFeature(x.p, x.slug, { gateOnly: true }).checks.map((c) => c.id);
+    const four = [D("src/a.js", 3), D("src/b.py", 10), D("src/c.go", 1), D("src/d.rs", 7)];
+    const nonCompact = await fin(x, 0, rep(0, [], [finding("medium", "x.med", "src/z.js", 1), ...four]), BASE_OUT);
+    const ncIds = ids(), ncStored = stored(x).guardian;
+    const byRule = E.guardianRecord(x.p, null, CMD, 0, rep(0, [], [F("semgrep", "medium", "deferral-added", "src/e.js", 2), F("guardian-deferrals", "medium", "deferral-other", "src/f.js", 3)]), BASE_OUT);
+    const compact = E.guardianRecord(x.p, null, CMD + " --compact", 0, rep(0, [], [D("src/a.js", 3)], { compact: true, new_findings_count: 9 }), BASE_OUT);
+    const blockedSame = await fin(x, 1, rep(1, [D("src/a.js", 3)], [D("src/a.js", 3)]), BASE_OUT);
+    const bothBlock = await fin(x, 1, rep(1, [finding("high", "js.xss", "src/login.js", 2)], [finding("high", "js.xss", "src/login.js", 2), D("src/a.js", 3)]), BASE_OUT);
+    const bothIds = ids();
+    const clean = await fin(x, 0, rep(0, [], []), BASE_OUT);
+    const cleanIds = ids();
+    const unchecked = await fin(x, 0, rep(0, [], []), "");
+    const v320 = await fin(x, 0, rep(0, [], [], { tool_version: "3.20.0" }), "");
+    const failedNoBase = await fin(x, 1, rep(1, [finding("high", "js.xss", "src/login.js", 2)], [finding("high", "js.xss", "src/login.js", 2)]), "");
+    const g321 = E.guardianRecord(x.p, null, CMD, 0, rep(0, [], []), "");
+    const ownBase = E.guardianWarnings([{ name: "guardian", command: CMD + " --diff-base main", guardian: g321 }], "en", x.slug);
+    const noOwnBase = E.guardianWarnings([{ name: "guardian", command: CMD, guardian: g321 }], "en", x.slug);
+    const DEF_NOTE = "guardian-deferrals: 2 more changed file(s) with a deferral marker past the first 500 were not read";
+    const partial = await fin(x, 0, rep(0, [], [], { coverage_notes: [DEF_NOTE] }), BASE_OUT);
+    const otherNote = await fin(x, 0, rep(0, [], [], { coverage_notes: ["guardian-suppressions: 1 changed file could not be read"] }), BASE_OUT);
+    // (DGNEW DEF-5's row, as INTEGRATION §6.1 turned it: a deferrals note + a test-integrity finding → W names its one check, the note is
+    // the partial warning's) — and a deferral finding beside a W one is never W's
+    const noteAndTest = await fin(x, 0, rep(0, [], [F("guardian-test-integrity", "low", "test-skipped", "tests/b.test.js", 9), D("src/a.js", 3)], { coverage_notes: [DEF_NOTE] }), BASE_OUT);
+    all("1.45 the deferral-markers blocker (dev-guardian 3.21): deferral-added findings below the gate block right after suite-evidence — keyed on the rule id, --compact read, never doubled with a blocking one, never W's; deferralsUnchecked on a passing 3.21 run with no base (not 3.20, not with a base, not a command naming its own, not a failed gate); deferralsPartial on the pass's note (got " +
+      js({ nonCompact: [nonCompact.blockers, ncIds, ncStored.deferrals], byRule: byRule.deferrals, compact: compact.deferrals, blockedSame: [blockedSame.blockers.length, blockedSame.suiteChecks[0].guardian.deferrals],
+        bothIds, cleanIds, unchecked: unchecked.warnings, v320: v320.warnings, failedNoBase: failedNoBase.warnings, ownBase, noOwnBase, partial: partial.warnings, otherNote: otherNote.warnings, noteAndTest: [noteAndTest.warnings, noteAndTest.blockers] }) + ")", {
+      blocks: js(nonCompact.blockers.filter(isDef)) === js([G.deferralBlocker("src/a.js:3, src/b.py:10, src/c.go:1, +1 more", x.slug)]) && nonCompact.readyToFinish === false &&
+        js(ncStored.deferrals) === js({ count: 4, top: [{ file: "src/a.js", line: 3 }, { file: "src/b.py", line: 10 }, { file: "src/c.go", line: 1 }] }) && ncIds.includes("deferral-markers"),
+      gateOrder: bothIds.indexOf("deferral-markers") === bothIds.indexOf("suite-evidence") + 1 && bothIds.indexOf("suite-evidence") >= 0 && bothBlock.blockers.filter(isDef).length === 1,
+      byRuleId: js(byRule.deferrals) === js({ count: 1, top: [{ file: "src/e.js", line: 2 }] }),
+      compact: js(compact.deferrals) === js({ count: 1, top: [{ file: "src/a.js", line: 3 }] }),
+      blockingNotTwice: !("deferrals" in blockedSame.suiteChecks[0].guardian) && blockedSame.blockers.filter(isDef).length === 0 && blockedSame.blockers.filter((b) => /guardian/.test(b)).length === 1,
+      cleanNone: !clean.blockers.some(isDef) && !cleanIds.includes("deferral-markers"),
+      neverW: !("testIntegrity" in ncStored) && !nonCompact.warnings.some(isW),
+      unchecked: unchecked.warnings.filter(isUnchecked).length === 1 && !clean.warnings.some(isUnchecked) && !v320.warnings.some(isUnchecked) && !failedNoBase.warnings.some(isUnchecked),
+      ownBase: !ownBase.some((w) => w === G.deferralsUnchecked(x.slug)) && noOwnBase.includes(G.deferralsUnchecked(x.slug)),
+      partial: partial.warnings.filter(isPartial).length === 1 && !otherNote.warnings.some(isPartial) && !partial.blockers.some(isDef),
+      noteNotW: noteAndTest.warnings.some(isPartial) && noteAndTest.warnings.filter(isW).length === 1 &&
+        noteAndTest.warnings.filter(isW)[0].startsWith("dev-guardian: 1 new finding(s) of its test-integrity check below --fail-on high — tests/b.test.js:9 weakened test: test-skipped (low)") &&
+        noteAndTest.blockers.filter(isDef).length === 1,
+    });
+    // the way out, in every language: placeholders dev-guardian's rule still reports when copied as printed (never a filled id), the id
+    // not looked up, or remove it, a kept marker only through a forced approval; the warnings' texts
+    const outs = ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.deferralBlocker("src/a.js:3", "login"));
+    const [enB, ptB, esB, brB] = outs;
+    all("1.45 the deferral blocker's way out (en / pt / es / pt-BR): TODO(T-<n>) / TODO(#<issue>) placeholders, never a filled id; the id not looked up; or remove it; a kept marker through a forced execution approval (got " + js(outs) + ")", {
+      placeholders: outs.every((s) => s.includes("TODO(T-<n>)") && s.includes("TODO(#<issue>)") && !/TODO\((?:T-\d|#\d)/.test(s) && s.includes("src/a.js:3") && / finish login --run\./.test(s)),
+      en: /\(the id is not looked up\) — or remove it /.test(enB) && /passes only through a forced execution approval with its reason\.$/.test(enB),
+      pt: /\(o id não é verificado\) — ou remove-o /.test(ptB) && /só passa com uma aprovação forçada da execution, com o seu motivo\.$/.test(ptB),
+      es: /\(el id no se comprueba\) — o quítalo /.test(esB) && /solo pasa con una aprobación forzada de execution, con su motivo\.$/.test(esB),
+      ptBr: /\(o id não é verificado\) — ou remova-o /.test(brB) && /o usuário mantém/.test(brB),
+      warnings: ["en", "pt", "es"].every((l) => / finish login --run /.test(S.msg(l).guardian.deferralsUnchecked("login")) && /\.specs\/guardian\.cjs/.test(S.msg(l).guardian.deferralsUnchecked("login")) &&
+        /TODO \/ FIXME \/ XXX \/ HACK/.test(S.msg(l).guardian.deferralsPartial)),
+    });
+  }
+
+  // 1.45 W += dev-guardian 3.21's personal-data pass (labelled "personal data added"); RX-7 by the `<tool>: ` note prefix for every pass of W;
+  // integrityWarn's kinds an array — every check named, a list join per language; a kinds value that is no array (a hand edit) → the 1.41 head
+  {
+    const x = project("g-fin-pd", "en");
+    const F = (tool, severity, rule, file, line) => ({ fingerprint: rule + file + line, tool, severity, category: "privacy", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
+    const PD = (file, line) => F("guardian-personal-data", "medium", "personal-home-path", file, line);
+    const TI = (file, line) => F("guardian-test-integrity", "low", "test-skipped", file, line);
+    const rep = (fresh, notes) => js({ exit_code: 0, tool_version: "3.21.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh, blocking_findings: [],
+      baseline_absent: false, ...(notes ? { coverage_notes: notes } : {}) });
+    const BASE_OUT = "dev-guardian launcher: --diff-base refs/heads/main (DEV_SPEC_DIFF_BASE)\n";
+    const G = S.msg("en").guardian;
+    const isW = (s) => /^dev-guardian: \d+ new finding\(s\) of its /.test(s);
+    const pd = await fin(x, 0, rep([PD("src/cfg.json", 4)]), BASE_OUT);
+    const both = await fin(x, 0, rep([PD("src/cfg.json", 4), TI("tests/b.test.js", 9)]), BASE_OUT);
+    const PD_NOTE = "guardian-personal-data: 1 changed file could not be read";
+    const noted = E.guardianRecord(x.p, null, CMD, 0, rep([TI("tests/b.test.js", 9)], [PD_NOTE]), BASE_OUT);
+    const noteAlone = E.guardianRecord(x.p, null, CMD, 0, rep([], [PD_NOTE]), BASE_OUT);
+    const TI_NOTE = "guardian-test-integrity: the flags listing failed";
+    const tiNoted = E.guardianRecord(x.p, null, CMD, 0, rep([PD("src/cfg.json", 4)], [TI_NOTE]), BASE_OUT);
+    const head = (s) => s.split(" below")[0].split(" abaixo")[0].split(" por debajo")[0];
+    const heads = ["en", "pt", "es", "pt-BR"].map((l) => head(S.msg(l).guardian.integrityWarn(3, "high", "", ["test", "suppression", "personal"])));
+    const hand = ["test", { 0: "test" }, null, ["weird"]].map((k) => head(G.integrityWarn(1, "high", "", k)));
+    all("1.45 W: a personal-data finding below the gate is named and labelled, beside a test-integrity one both checks named; a `<tool>: ` note keeps that pass's check in the head (personal data, test integrity), a note alone no W; three kinds joined per language; a non-array kinds → the 1.41 head (got " +
+      js({ pd: [pd.suiteChecks[0].guardian.testIntegrity, pd.warnings.filter(isW)], both: both.warnings.filter(isW), noted: noted.testIntegrity, noteAlone: noteAlone.testIntegrity, tiNoted: tiNoted.testIntegrity, heads, hand }) + ")", {
+      named: js(pd.suiteChecks[0].guardian.testIntegrity) === js({ count: 1, top: [{ severity: "medium", rule: "personal-home-path", file: "src/cfg.json", line: 4, kind: "personal" }], kinds: ["personal"] }) &&
+        js(pd.warnings.filter(isW)) === js([G.integrityWarn(1, "high", "src/cfg.json:4 personal data added: personal-home-path (medium)", ["personal"])]) &&
+        pd.warnings.filter(isW)[0].startsWith("dev-guardian: 1 new finding(s) of its personal-data check below --fail-on high — src/cfg.json:4 personal data added: "),
+      both: both.warnings.filter(isW).length === 1 && both.warnings.filter(isW)[0].startsWith("dev-guardian: 2 new finding(s) of its test-integrity and personal-data checks below --fail-on high — "),
+      notePrefix: !!noted.testIntegrity && js(noted.testIntegrity.kinds) === '["test","personal"]' && !("testIntegrity" in noteAlone) && !!tiNoted.testIntegrity && js(tiNoted.testIntegrity.kinds) === '["test","personal"]',
+      joined: js(heads) === js(["dev-guardian: 3 new finding(s) of its test-integrity, suppression and personal-data checks",
+        "dev-guardian: 3 finding(s) novo(s) das suas verificações de integridade dos testes, de supressões e de dados pessoais",
+        "dev-guardian: 3 finding(s) nuevo(s) de sus verificaciones de integridad de las pruebas, de supresiones y de datos personales",
+        "dev-guardian: 3 finding(s) novo(s) das suas verificações de integridade dos testes, de supressões e de dados pessoais"]),
+      handEdited: hand.every((h) => h === "dev-guardian: 1 new finding(s) of its test-integrity and suppression checks"),
+      labels: S.msg("pt").guardian.finding("a.js:1", "r", "low", false, "personal") === "a.js:1 dados pessoais adicionados: r (low)" &&
+        S.msg("es").guardian.finding("a.js:1", "r", "low", false, "personal") === "a.js:1 datos personales añadidos: r (low)",
+    });
+  }
+
   // the launcher's sha1 list: the 1.29 fixture is the launcher 1.29 wrote (its hash pinned in GUARDIAN_LAUNCHER_PAST)
   ok(crypto.createHash("sha1").update(LAUNCHER_129.replace(/\r\n/g, "\n")).digest("hex") === "7698ebe162c94bc3e55dd8357fd53c5947a89764",
     "1.30: mcp/tests/fixtures/guardian-launcher-1.29.cjs is the launcher dev-spec-driven 1.29 wrote, byte for byte (the hash guardian.js recognizes as an earlier version's)");
