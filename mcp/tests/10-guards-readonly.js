@@ -170,12 +170,19 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     const second2 = stop(sid2, id, r2, true);
     const third2 = stop(sid2, id, r2, false);
     const n6b = noteOf(post(sid2, id));
+    // a first VOID found on a stop another hook already sent back (stop_hook_active): told, never sent back a second time
+    const r3 = fresh("r6c"), sid3 = "ro-r6c";
+    start(sid3, id, r3);
+    put(path.join(r3, "a.js"), "x\n");
+    const continued = stop(sid3, id, r3, true);
+    const n6c = noteOf(post(sid3, id));
     all("1.45 RO (R6 / R6b): the reviewer is sent back once — a later stop never blocks and stores the end state (the note lists it); a change \"restored\" before the second stop is still VOID (got " +
       js({ first: first && first.decision, second, n6: n6.slice(70, 200), second2, third2, n6b: n6b.slice(70, 200) }) + ")", {
       "the first stop blocks": () => first && first.decision === "block" && first2 && first2.decision === "block",
       "the second never": () => second === null && second2 === null && third2 === null,
       "the note lists the end state": () => n6.includes("a.js (changed)") && n6.includes("b.js (changed)"),
       "restored: still VOID, naming what changed": () => /is VOID/.test(n6b) && n6b.includes("a.js (changed)"),
+      "found on a continued stop: told, no block": () => !!continued && continued.decision === undefined && (continued.systemMessage || "").includes("a.js (changed)") && /is VOID/.test(n6c),
     });
   }
 
@@ -284,6 +291,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     start(sid, "bu", r, { clock: ((k) => () => (k++ === 0 ? 0 : 3600))(0) }); stop(sid, "bu", r);
     start(sid, "bk", r); // killed before its stop finished
     start(sid, "run", r); // still running: no verdict, not named
+    start(sid, "runU", r, { clock: ((k) => () => (k++ === 0 ? 0 : 3600))(0) }); // still running, its start unchecked
     const other = prompt("ro-rs5-none", "<task-notification>\n<task-id>bv</task-id>");
     const notified = prompt(sid, "<task-notification>\n<task-id>bk</task-id>\n<status>completed</status>");
     const ctx = noteOf(notified);
@@ -291,6 +299,8 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     try { left = fs.readdirSync(sessionDir(sid)).filter((x) => !x.endsWith(".tmp")).sort(); } catch { /* no folder: the row fails by its label */ }
     const runStop = stop(sid, "run", r);
     const after = prompt(sid, "go on");
+    const runUStop = stop(sid, "runU", r);
+    const runUNote = noteOf(prompt(sid, "and now?"));
     // RS6 — an unread void and a plain prompt (a report delivered mid-turn): said at the next prompt
     const r6 = fresh("rs6"), sid6 = "ro-rs6";
     start(sid6, "mid", r6); put(path.join(r6, "a.js"), "x\n"); stop(sid6, "mid", r6);
@@ -307,7 +317,8 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
       "the void one said": () => /\(agent bv\) is VOID/.test(ctx) && ctx.includes("a.js (changed)"),
       "the unchecked one said": () => /\(agent bu\) is UNCHECKED/.test(ctx),
       "the named one with no verdict → VOID": () => /\(agent bk\) is VOID/.test(ctx) && ctx.includes("the check at its stop did not finish"),
-      "the running one left, and judged at its stop": () => js(left) === js(["run.fp.json", "run.json"]) && !ctx.includes("agent run") && runStop === null && after === null,
+      "the running one left, and judged at its stop": () => js(left) === js(["run.fp.json", "run.json", "runU.json"]) && !ctx.includes("agent run") && runStop === null && after === null,
+      "a running unchecked one left until its stop, then said": () => !ctx.includes("agent runU") && runUStop === null && runUNote.includes("(agent runU) is UNCHECKED"),
       "a plain prompt says an unread void": () => /\(agent mid\) is VOID/.test(mid),
       "the bound: 3 worded, 2 counted by id": () => many.split("\n\n").length === 4 && (many.match(/is VOID/g) || []).length === 3 &&
         /2 more review\(s\) of this session were void or unchecked: spec-reviewer q\d \(VOID\), spec-reviewer q\d \(VOID\)\./.test(many),
@@ -398,12 +409,21 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     fs.mkdirSync(env2.TEMP, { recursive: true }); fs.writeFileSync(path.join(env2.TEMP, "dev-spec-readonly"), "a file");
     const rb = fresh("rbase");
     const bS = start("ro-base", "o4", rb, undefined, env2), bT = stop("ro-base", "o4", rb, false, undefined, env2);
+    // a LINK where the record folder goes (a junction on Windows, a symlink elsewhere) is never used: nothing written through it
+    const env3 = { ...ENV, TEMP: path.join(tmp, "ro-ostmp-link"), TMP: path.join(tmp, "ro-ostmp-link"), TMPDIR: path.join(tmp, "ro-ostmp-link") };
+    const target = path.join(tmp, "ro-link-target");
+    fs.mkdirSync(env3.TEMP, { recursive: true }); fs.mkdirSync(target, { recursive: true });
+    let linked = true;
+    try { fs.symlinkSync(target, path.join(env3.TEMP, "dev-spec-readonly"), "junction"); } catch { linked = false; }
+    const lS = linked ? start("ro-link", "o5", rb, undefined, env3) : null, lT = linked ? stop("ro-link", "o5", rb, false, undefined, env3) : null;
+    const through = linked ? fs.readdirSync(target) : [];
     all("1.45 RO (R-OUT / R-NOGIT / R-BROKEN / R-BASE): no dev-spec project → silent, 0 git; a dev-spec project with no repository → silent; a repository whose git fails at the start → UNCHECKED (git failed), never silent; a record folder that can't be made → the stop is VOID (got " +
       js({ outS, outT, outN, git: c1.calls, ngS, ngT, ngN, brT, brN: brN.slice(0, 160), bS, bT: bT && bT.decision }) + ")", {
       "no dev-spec project: silent, no git": () => outS === null && outT === null && outN === null && c1.calls.length === 0,
       "no repository: silent": () => ngS === null && ngT === null && ngN === null,
       "a broken repository: UNCHECKED": () => brT === null && /\(agent o3\) is UNCHECKED — git failed \(/.test(brN),
       "a refused folder: VOID": () => bS === null && !!bT && bT.decision === "block" && bT.reason.includes("the record of its start is missing"),
+      "a linked folder: nothing through it, VOID": () => !linked || (lS === null && through.length === 0 && !!lT && lT.decision === "block"),
     });
   }
 
