@@ -65,7 +65,7 @@ function loadEngine() {
   return { i18n: require("./i18n.js"), engine: require("./engine/index.js") };
 }
 const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVELS, approvalGuardDecision, approvalGuardLevel,
-  approvalRolesOf, approvePhase, archiveFeature, artifactState, backlog, BACKLOG_ACTIONS, catalog, changelog,
+  approvalRolesOf, approvePhase, archiveFeature, artifactState, autopilotGrant, autopilotPause, autopilotStep, backlog, BACKLOG_ACTIONS, catalog, changelog,
   clarify, classify, CLI_SWITCHES, compareSemver, completeTask, couldNotRunOutput, vacuousRun, coverage, crashExit, createFeature,
   crossFeatureAcs, csvCell, decide, decisionLog, duplicateRuns, duplicationReport, designSaveCheck, designSystemReport, detectPhase, detectTracks, drift, earsFeature,
   earsSteps, earsValidate, engineVersion, etaText, evidenceMode, existingFeature, expectsFail, EXPORT_FORMATS,
@@ -328,6 +328,10 @@ module.exports = {
   approvalGuardLevel, // roadmap.json meta.approvalGuard → "off" | "ask" | "deny"
   APPROVAL_GUARD_LEVELS: Object.freeze(APPROVAL_GUARD_LEVELS.slice()), // in order, a later one stricter
   STOP_RECENT_HOURS, // the gate's "recently active" window, in hours
+  // 1.45 the autopilot (hooks/autopilot-hook.js; engine/autopilot.js, the lazy tier) — hook-only, read-only
+  autopilotGrant, // (projectDir, {feature, away}) → may the user's `--autopilot` be granted: the covered tasks (one section) and the texts
+  autopilotStep, // (projectDir, {feature, tasks, best, stops}) → one stop of a granted turn: the push, or the end (done · stopped · stalled · gone)
+  autopilotPause, // (message) → the closing message's Status: BLOCKED | NEEDS_CONTEXT line, or null
 
   decide: featureLocked(decide), // spec_decide / `dev-spec decide` — append a D-n entry to decisions.md (under the feature lock)
   decisionLog, // decisions.md text → its entries [{ id, n, title, kind, date, at, affects, supersedes, context, decision, consequences, line }]

@@ -2731,6 +2731,38 @@ const msg = {
       },
     },
 
+    // 1.45 the autopilot (hooks/autopilot-hook.js, engine/autopilot.js): the user's typed `/executeTask <feature> --autopilot [away]`
+    // grants ONE session a push past "should I continue?" while the covered tasks are open. `Status: BLOCKED`, `Status: NEEDS_CONTEXT`,
+    // `spec_decide`, `spec_next_task`, `--autopilot` stay English. `tasks` is "#4, #5" (engine/autopilot.js taskList); `step` the status
+    // line's label (claudeCode.statusLine.steps). systemMessage: the user's; context / reason / awayDeny: the model's.
+    autopilot: {
+      stopsFor: () => "Stop only for what the user must decide — a phase approval; a change to an AC, the design or a planned test; a merge, a push or another side effect outside the working tree; a destructive action; a plan with no way forward; a _Verify:_ that can't run — and end that turn with a line `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>`.",
+      on: (feature, tasks, away) => `dev-spec autopilot on — ${feature}, tasks ${tasks} (up to the next checkpoint)` +
+        (away ? ". Away: Claude's questions are refused — it takes the reversible path and records it with spec_decide; approvals still wait for you" : "") +
+        ". Any message you send ends it; Esc or an API error ends its push (Claude Code may resume after a usage limit — that ends it too); permission prompts still wait for you. Needs Claude Code 2.1.163 or later.",
+      onContext: (feature, tasks, away) => `dev-spec autopilot is ON for ${feature} (tasks ${tasks}), granted by the user's own command: don't stop to ask whether to continue — a Stop hook sends you back while these tasks are open. Every gate still holds. ` +
+        MSG.en.autopilot.stopsFor() + (away ? " The user is away: AskUserQuestion is refused — take the safe, reversible path inside the approved spec and record it with spec_decide." : "") +
+        " When these tasks are done the push stops: present the checkpoint.",
+      refused: (why, toModel) => `dev-spec autopilot NOT on: ${why}` + (toModel ? " Tell the user." : ""),
+      noProject: () => "no dev-spec project here.",
+      noFeature: (slug) => (slug ? `no active feature named "${slug}".` : "name the feature: /executeTask <feature> --autopilot."),
+      notTasks: (feature, step) => `${feature}'s next step is ${step} — the autopilot runs approved tasks only.`,
+      awayGuard: () => `away needs the approval guard at deny, so approvals stay yours while nobody watches: run ${DEV_SPEC} init --approval-guard deny (in your terminal, or in Claude Code with the ! prefix), then grant it again.`,
+      noPromptId: () => "this Claude Code doesn't tell hooks which prompt is running (prompt_id), so the autopilot can't tell your next message from its own work — update Claude Code.",
+      noWrite: () => "its session file can't be written in the OS temp folder.",
+      off: () => "dev-spec autopilot off.",
+      offContext: () => "dev-spec autopilot ended: the user wrote — ask them as usual.",
+      push: (feature, step, open, note) => `dev-spec autopilot (${feature}): the next step is ${step} (spec_next_task)${open ? ` — approved tasks ${open} are still open` : ""}: go on, don't ask whether to continue. A message from the user since outranks this: answer it and end your turn with \`Status: NEEDS_CONTEXT — <what they asked>\`. ` +
+        MSG.en.autopilot.stopsFor() + (note ? " " + note : ""),
+      stallNote: (k, n) => `${k} of ${n} stops without a task ticked — at ${n} the autopilot ends.`,
+      done: (feature, tasks, step) => `dev-spec autopilot finished on ${feature}: tasks ${tasks} are done — next: ${step}.`,
+      paused: (feature, line) => `dev-spec autopilot paused on ${feature} — ${line}`,
+      stalled: (feature, n, step) => `dev-spec autopilot stopped on ${feature}: ${n} stops in a row without a task ticked — next: ${step}. Grant it again with --autopilot.`,
+      stopped: (feature, step) => `dev-spec autopilot stopped on ${feature}: the next step is ${step} — yours.`,
+      gone: (feature) => `dev-spec autopilot stopped: ${feature} is no longer an active feature.`,
+      awayDeny: () => "dev-spec autopilot (away): the user is away and will not answer. Take the safe, reversible path inside the approved spec and record it with spec_decide (what, why, the alternatives). If only the user may decide — a phase approval; a change to an AC, the design or a planned test; a merge, a push or another side effect; a destructive or irreversible action — end your turn with `Status: NEEDS_CONTEXT — <the question>`.",
+    },
+
     // +sec / +privacy: what their tools report beyond the shared track messages.
     secPrivacy: {
       // Display names of the [SEC] / [PRIVACY] design sections — merged into sectionNames after MSG (EN: the canonical names).
