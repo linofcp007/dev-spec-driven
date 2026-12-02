@@ -206,12 +206,19 @@ exports.run = async ({ all, S, tmp, remeasure, require, __dirname }) => {
     for (let i = 0; i < 400; i++) fs.writeFileSync(path.join(d, "files", "f" + String(i).padStart(3, "0") + ".txt"), "file " + i + "\n" + "y".repeat(i % 300));
     const CHILD = path.join(d, "child.js");
     // (1.42 R8: files.js's AHEAD_STALL_MS — a take that waits it out stops the pool — and the child's "slow take", 0.9 of it)
-    // What the 0.9 floor hides (1.43 B9, lesson 4): a stall wait shortened to 1.8–2 s reads as a full one; RA-2's mutant (the
-    // pool's wait 1,790 ms while AHEAD_STALL_MS stays 2000, so stallPinned is blind to it) sits on its edge — measured
-    // 1,790–1,801 ms, killed or surviving by the run. A 0.95 floor would kill it but is new tuning (legit stall takes measured
-    // 2,001–2,085 ms on Windows, 2,001–2,021 on Linux: a 100 ms margin) — the backlog, after a Docker measure and a ruling.
+    // The stall the child measures is AHEAD_STALL_MS = 2000: the constant AND the pool's wait on it are pinned in the source
+    // (1.44). RA-2's mutant (the pool's wait a literal 1,790 ms while the constant stays) sat on the 0.9 floor's edge, killed or
+    // surviving by the platform's timer — legit stall takes 2,001–2,018 ms and RA-2 1,792–1,808 on Windows (12 of 24 surviving
+    // the floor), 2,001–2,002 and 1,791–1,792 on Linux (Docker, Node 22: 0 of 24) — RA-2 is killed by the pin, on every run.
+    // The constant's pin is anchored (1.44 fix round 1, R1-DSDX-02): `2000` ends the declarator (`;` or `,` after it — `2000 -
+    // 210` read as `2000\b` and passed), and files.js assigns AHEAD_STALL_MS exactly once (a shadowing `const AHEAD_STALL_MS =
+    // 1790` inside take() passed both regexes).
+    // What the floor still hides (1.43 B9, lesson 4): a stall wait shortened to 1.8–2 s on another path than this wait (a
+    // second wait). No timer can: the take blocks in Atomics.wait, so none runs inside it.
     const STALL_MS = 2000, SLOW_TAKE_MS = 0.9 * STALL_MS;
-    const stallPinned = /\bAHEAD_STALL_MS = 2000\b/.test(fs.readFileSync(path.join(__dirname, "lib", "engine", "files.js"), "utf8"));
+    const filesSrc = fs.readFileSync(path.join(__dirname, "lib", "engine", "files.js"), "utf8");
+    const stallPinned = (filesSrc.match(/\bAHEAD_STALL_MS\s*=(?!=)/g) || []).length === 1 && /\bAHEAD_STALL_MS = 2000[;,]/.test(filesSrc) &&
+      /Atomics\.wait\(st, made, seen, AHEAD_STALL_MS\) === "timed-out"/.test(filesSrc);
     fs.writeFileSync(CHILD, L([
       "\"use strict\";",
       "const fs = require(\"fs\"), path = require(\"path\"), wt = require(\"worker_threads\");",

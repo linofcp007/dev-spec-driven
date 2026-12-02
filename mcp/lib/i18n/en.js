@@ -1033,6 +1033,13 @@ const msg = {
       ran: (cmd, code) => `ran: ${cmd} → exit ${code}`,
       failedTicked: (n, code) => `Task ${n} is already ticked, but its re-verification failed (exit ${code}) — recorded; it now counts as unverified until a passing run is recorded.`,
       badExit: (v) => `exitCode must be an integer (got '${v}').`,
+      // 1.44: a REPORTED command with no letter or digit outside its <…> slots names no run — the printed template, never filled in
+      // (completeTask; never `done --run`, whose command is the _Verify:_ that ran). Fix round 1 (R1-GLEFT-01): the way out for a real
+      // script whose name has no letter or digit — reported as it ran, it is refused again — is named. Fix round 2 (R2-DSD-02): it
+      // follows the task's `runnable` (its _Verify:_ names a command): its `done --run` line; with none, next_action's way (its
+      // interpreter, or the command written first — a plan change), never a line that refuses as printed
+      placeholderCmd: (v, slug, n, runnable) => `The evidence's command '${v}' names no command that ran — it is a placeholder (a <…> slot, or no word at all). Record the command you ran, as you ran it, with its own exit code` +
+        (runnable ? `, or run the task's _Verify:_ with ${DEV_SPEC} done ${slug} ${n} --run.` : ` (a script whose name has no letter or digit: name its interpreter, \`sh ./x\`), or write task ${n}'s command in its _Verify:_ first (a plan change: /spec ${slug} tasks).`) + " Nothing was recorded.",
       needsExit: "Evidence that names a command needs its exit code — or give only a summary for a manual check.",
       // the failed-run refusal of a task whose _Expect:_ value is no `fail` (unknownExpect)
       unknownExpect: (n, values) => `Task ${n} carries ${values.map((v) => "_Expect: " + v + "_").join(", ")} — the marker knows only \`fail\`, so as written the task must PASS. If its run must fail (a test written before its fix), write _Expect: fail_.`,
@@ -1382,7 +1389,7 @@ const msg = {
       // it is set aside for the red run)
       commandMismatch: (n, slug, ran, verify, red) => `Task ${n}: the run recorded (\`${ran}\`) is not a run of its _Verify:_ command (${verify}) — it is ticked, but stays unverified until a ${red ? "FAILING " : ""}run of that command is recorded (the command as written — with several _Verify:_ commands, every one of them in ONE run joined with \` && \`; a \`cd <project root> &&\`, \`set -o pipefail;\` or VAR=value of your own in front is fine (a cd anywhere else is another run), but never drop one the _Verify:_ holds)` +
         (red ? ` — record it BEFORE the fix lands, while the test still fails: ${DEV_SPEC} done ${slug} ${n} --run (a red run of another command never counts; with the fix already in, set it aside — git stash push -- <the fix's files>, not a bare git stash: it would take tasks.md and .state.json too — for that run, then restore it).` : `: ${DEV_SPEC} done ${slug} ${n} --run`),
-      duplicateTasks: (list) => `task numbers used more than once: ${list} — complete/brief pick the first open one; renumber them`,
+      duplicateTasks: (list) => `task numbers used more than once: ${list} — complete/brief take an active task's copy (its first open one, else its first), a turned-off track's only when no active task carries the number; renumber them`,
       // doctor evidence-moved: a run recorded under a number whose task was renumbered
       evidenceMoved: (list, slug) => `runs recorded under a task number belong to a task that now has another number (renumbered): ${list} — evidence is kept by number, so neither task reads that run any more; record the moved task's own run: ${DEV_SPEC} done ${slug} <n> --run`,
     },
@@ -1883,6 +1890,8 @@ const msg = {
       // +port (1.36) — the fence: a task listed after a [PORT] anchor (the baseline, the differential check) waits for it
       portHeld: (n, a, slug) => `Task ${n} waits for task ${a} (+port — port first, improve later: the port's work waits for the baseline, an improvement for the differential check). Nothing was recorded. Tick task ${a} with its _Verify:_ run first (${DEV_SPEC} done ${slug} ${a} --run); if task ${n} belongs before it, move it there in tasks.md — a plan change, approved again.`,
       portHeldUnverified: (n, a, slug) => `Task ${n} waits for task ${a} (+port): task ${a} is ticked but not verified — only a passing run of its _Verify:_ opens the fence (${DEV_SPEC} done ${slug} ${a} --run; a [PORT] task without a runnable _Verify:_ never does). Nothing was recorded.`,
+      // 1.44: the [PORT] task's number is shared (the whole tasks.md) — no `done` line can reach it for sure: the renumbering first
+      portHeldShared: (n, a, slug, k) => `Task ${n} waits for the [PORT] task numbered ${a} (+port — port first, improve later), and ${k} tasks are numbered ${a}, so a run recorded for #${a} reaches only one of them. Nothing was recorded. Renumber the tasks in .specs/${slug}/tasks.md so each number is unique (a plan change: /spec ${slug} tasks; doctor: duplicate-tasks), re-approve the tasks phase (/approve ${slug} tasks), then record task ${a}'s run.`,
       rootCauseTaskEmpty: (n) => `Task ${n} is ticked, but bug.md → Root Cause is still empty — write the root cause there, with its evidence: the tasks after it (the regression test, the fix) stay refused until it is written.`,
       fill: (file, what, hint) => `Fill ${file} — ${what}; then ${hint}.`,
       fillMissing: "it doesn't exist yet",
@@ -2621,7 +2630,7 @@ const msg = {
         doctor: (warn, fails) => [warn ? `doctor warns: ${warn}` : "", fails ? `doctor fails: ${fails}` : ""].filter(Boolean).join("; "),
         upgrade: (features, from, to, launcher) => [features ? `older specs the current rules flag: ${features}` : "",
           to ? `.specs/ stamped ${from || "before 1.13"} — this dev-spec: ${to}` : "", launcher ? ".specs/guardian.cjs is not this version's launcher" : ""].filter(Boolean).join("; "),
-        prune: (list) => `+tdd feature(s) ready for the pruning pass: ${list} — it runs per feature, on the ones you pick (a finished one reopens; its probes run the tests on deliberately broken code: slow)`,
+        prune: (n) => `${n} +tdd feature(s) ready for the pruning pass — it runs per feature, on the ones you pick (a finished one reopens; its probes run the tests on deliberately broken code: slow)`,
         pruneMore: (n, list) => `${n} more: ${list}`, // 1.43 fix 3: the prune line's runnable commands past the first five
         steeringFile: (track, file, list) => `+${track} feature(s) (${list}) and no steering/${file}`,
         testValue: "steering/testing-standards.md names no pruning pass (/spec-review <feature> prune) — its Test Value section is missing or was rewritten without it",
@@ -2629,6 +2638,7 @@ const msg = {
         // 1.43 fix 2: a task number two tasks share (renumber first — never `done <f> <n>`); a verify step's task without a runnable _Verify:_
         renumber: (nums, slug) => `tasks share the number ${nums}, so a run recorded for it reaches only one of them — renumber them first (a plan change: /spec ${slug} tasks), re-approve the tasks, then record each one's run`,
         noRunnable: (n, slug) => `task ${n}'s _Verify:_ names no command — write its command first (a plan change: /spec ${slug} tasks), or record the run you made, with its own exit code`,
+        noRunnableList: (list, slug) => `ticked tasks whose _Verify:_ names no command: ${list} — write each one's command first (a plan change: /spec ${slug} tasks), or record the run you made, with its own exit code`, // 1.44
       },
     },
 
@@ -2770,8 +2780,11 @@ const msg = {
       // 1.36 review 1 — a differential check listed before the baseline (port-verify); next_task / next_action: the [PORT] task holding
       // the rest ticked but not verified; next_action before the finish: the differential check to re-run first
       verifyOrder: (d, b) => `the differential check (task ${d}) is listed before the baseline (task ${b}), so it holds nothing — move it after the port's tasks`,
-      naHeld: (n, a, slug, runnable) => `Task ${n} waits for task ${a} (+port — port first, improve later): task ${a} is ticked but not verified, and only a passing run of its _Verify:_ opens the fence — ` +
-        (runnable ? `run it and record it: ${DEV_SPEC} done ${slug} ${a} --run.` : `it has no runnable _Verify:_ yet: write its command in tasks.md (a plan change, approved again), then ${DEV_SPEC} done ${slug} ${a} --run.`),
+      // 1.44: shared — how many tasks carry the anchor's number (the whole tasks.md; 0 when it is unique): `done` would reach only one of
+      // them — renumber first
+      naHeld: (n, a, slug, runnable, shared) => `Task ${n} waits for task ${a} (+port — port first, improve later): task ${a} is ticked but not verified, and only a passing run of its _Verify:_ opens the fence — ` +
+        (shared ? `but ${shared} tasks are numbered ${a}, so a run recorded for #${a} reaches only one of them: renumber the tasks in .specs/${slug}/tasks.md so each number is unique (a plan change: /spec ${slug} tasks; doctor: duplicate-tasks), re-approve the tasks phase (/approve ${slug} tasks), then record task ${a}'s run.`
+          : runnable ? `run it and record it: ${DEV_SPEC} done ${slug} ${a} --run.` : `it has no runnable _Verify:_ yet: write its command in tasks.md (a plan change, approved again), then ${DEV_SPEC} done ${slug} ${a} --run.`),
       naRecheck: (d, list, slug) => `The differential check (task ${d}) has not passed again since a task after it was ticked or re-run (${list}): run it again on the final code first — ${DEV_SPEC} done ${slug} ${d} --run —, then the project checks and /spec-finish ${slug} (the re-run is task activity: project checks run before it would have to run again). After any fix from here on (the review panel's included), run it once more before /spec-finish — a fix to a task listed before it is not asked for.`,
       // 1.36 review 2 — port-verify: no task under the differential check's heading cites a [PORT] criterion (its first task is taken);
       // next_action's finish step: the differential check again after any fix (port-recheck reads only the tasks listed after it)
@@ -3347,7 +3360,9 @@ const msg = {
       pass: (failOn, n) => `dev-guardian: pass — no new finding at or above ${failOn}` + (n ? ` (${n} new below it)` : ""),
       blocked: (n, failOn, own) => (n == null ? `dev-guardian: the gate failed — a new finding at or above ${failOn} (its JSON report could not be read)`
         : `dev-guardian: ${n} new finding(s) at or above ${failOn}` + (own ? `, ${own} in this feature's files` : "")),
-      incomplete: (gaps) => `dev-guardian could not run every scanner (incomplete scan${gaps ? ": " + gaps : ""})`,
+      // 1.44 fix round 3 (R1-DGMX-05): a gap is a scanner that did not run OR a step that could not read the whole change
+      // (dev-guardian's test-integrity gaps: a file it could not read, a failed flags listing)
+      incomplete: (gaps) => `dev-guardian could not run every scanner or read every change (incomplete scan${gaps ? ": " + gaps : ""})`,
       config: (m) => `dev-guardian could not run — a configuration or usage error${m ? ": " + m : ""}`,
       notFound: "dev-guardian was not found — install the dev-guardian plugin, or set DEV_GUARDIAN_CLI to the path of its cli/dev-guardian.mjs",
       noLauncher: `the check's launcher .specs/guardian.cjs is missing — ${DEV_SPEC} init --guardian writes it again`,
@@ -3384,8 +3399,10 @@ const msg = {
       blocker: (name, text) => `the project check '${name}' failed — ${text}.`,
       more: (n) => `+${n} more`,
       // review 8: never `baseline update` to accept ONE finding — it accepts every current finding, the feature's own included;
-      // RX2-3: dev-guardian's test-integrity check reads no inline suppression (an approved pruning blocks at --fail-on medium)
-      fixHint: (slug) => `Fix the finding(s), then run the check again: ${DEV_SPEC} finish ${slug} --run. To accept ONE reviewed finding, the user suppresses it inline with a reason (nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>); a secret (a file git-crypt keeps in plain text in the working tree, say): an entry in .gitleaksignore; a generated bundle: its path in .guardianignore — never \`baseline update\`, which accepts every current finding, this feature's included. A test-integrity finding (a weakened or deleted test) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design. Never force the finish without the user.`,
+      // RX2-3: dev-guardian's test-integrity check reads no inline suppression (an approved pruning blocks at --fail-on medium);
+      // 1.44 fix round 3 (R1-DGMX-04): a secret has two routes — rotated when a commit holds it, .gitleaksignore only for a
+      // plain text the repository keeps on purpose (a file stored re-encoded is no git-crypt file: its history decodes back)
+      fixHint: (slug) => `Fix the finding(s), then run the check again: ${DEV_SPEC} finish ${slug} --run. A secret a commit holds is fixed by rotating it (dev-guardian's finding says so): deleting it from the file leaves it in the history. To accept ONE reviewed finding, the user suppresses it inline with a reason (nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>); a plain-text secret the repository keeps on purpose (a file git-crypt decrypts in the working tree, say): an entry in .gitleaksignore; a generated bundle: its path in .guardianignore — never \`baseline update\`, which accepts every current finding, this feature's included. A test-integrity finding (a weakened or deleted test) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design. Never force the finish without the user.`,
       baselineHint: "No baseline: the user records one on the base commit, before this feature's code (a checkout of the base branch: node .specs/guardian.cjs baseline update --project . there, then commit .guardian/baseline.json) — recorded here it would accept this feature's findings too.",
       incompleteHint: "Install the missing scanner (dev-guardian's /guardian-init), or — offline, when Semgrep could not fetch its rules — add --local-only to the check's command; the check stays failed until it passes or the user changes it.",
       // an incomplete scan, by the gating gaps' kinds (dev-guardian 3.3's coverage_gap_details); remedy: dev-guardian's own (English)
@@ -3921,7 +3938,7 @@ const quality = {
     glossaryOk: (n) => `no word the glossary says to avoid in requirements.md / design.md (${n} term(s))`,
     glossaryTruncated: (read, total) => `glossary.md holds ${total} entries — only the first ${read} are read (split or trim it)`,
     briefGlossaryHeading: "## Glossary (terms this task uses)",
-    briefGlossaryIntro: "Use these words exactly as defined (.specs/steering/glossary.md) — never the avoided ones:",
+    briefGlossaryIntro: "Use these words exactly as defined (.specs/steering/glossary.md) — never the avoided ones; in comments and new names, each takes the code's language (tech.md's `_Code language:_`, else what the code or a written rule uses, else English); in text users see, the product's language:",
     briefGlossaryAvoid: (list) => `avoid: ${list}`,
     briefGlossaryOmitted: (list) => `More entries apply (size) — read them in .specs/steering/glossary.md: ${list}`,
     // 1.35 the design-system registry (.specs/steering/design-system.md): spec_doctor's ui-design-system (keyed by its state), the

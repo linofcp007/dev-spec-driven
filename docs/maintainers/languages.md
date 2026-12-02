@@ -141,6 +141,19 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   idioma de la spec" — 17-docs P7, whose comment says what it reads). R1-LANG-08 — codeLanguageNote's "sem a começar" kept a
   European proclisis in pt-BR: pt says "mas não a comeces" and `comeces` joined `PTBR_YOU_SUBJ` (the 1.41 `repitas` /
   `copies` precedent); the garden's why reads "enquanto o tech.md não o registar" (15-quality-code-language.js CL14).
+- **1.44 (LANGX)** — the brief's glossary intro gained a clause in the three files ("in comments and new names, each takes the
+  code's language" / "nos comentários e nos nomes novos, cada uma fica no idioma do código" / "en los comentarios y los nombres
+  nuevos, cada una va en el idioma del código"), the English-stable `_Code language:_` named in all three; the PT is
+  descriptive so its pt-BR twin changes only "Usa" → "Use" (an imperative draft stayed European in pt-BR). 17-docs P7 moved to
+  17-docs-shipped-texts.js P7' (testing.md → History, 1.44). Fix round 1: the intro gained its product half ("in text users
+  see, the product's language" / "no texto que o utilizador vê, no idioma do produto" — pt-BR "usuário", derived / "en el
+  texto que ve el usuario, en el idioma del producto") and the written-rule step; placeholderCmd its way out, the shared-anchor
+  texts their count (`${k}` where "two" / "duas" / "dos" was), duplicate-tasks the active-first rule — every pt-BR twin read
+  (toPtBr: "indique", "a primeira a fazer", "renumere-as"). Fix round 2 (R2-DSD-02): placeholderCmd's way out follows the
+  task's `runnable` — two branches per language, each pt-BR twin read ("Registre … você executou", "escreva primeiro",
+  "execute o _Verify:_"). Fix round 3 (R1-DGMX-04 / 05): fixHint's rotation route says "fazendo a sua rotação" in PT, never
+  "rodar" — pt-BR reads "rodar" as run (a command) —, ES "rotándolo"; `guardian.incomplete`'s "or read every change" is "ou
+  ler todas as alterações" / "o leer todos los cambios"; both pt-BR twins derived and read.
 
 ### Localization gotchas
 - **1.19** — the eval run showed agents relaying `dev-spec done <f> <n> --run` to users who had no `dev-spec` on PATH (only

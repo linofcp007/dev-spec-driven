@@ -111,17 +111,20 @@ ok(rc4.includes('node "' + ROOT4 + '/cli/dev-spec.js"') && rc4.includes(ROOT4 + 
   rulesOut[4].r.out.includes(ROOT4 + "/skills/dev-spec-driven/references/classification-matrix.md"), "rules: quoted node command, absolute AGENTS.md link, skill references resolved");
 // 1.26: AGENTS.md is a portable core — Codex reads at most 32 KiB of AGENTS.md by default across the global, repo and nested
 // files, so ours stays ≤ 16,000 bytes, and so does what `rules agents` prints (absolute paths make it longer: ≤ 16 KiB with
-// a clone path up to 100 characters; the rest of the copy's budget is the user's own instructions).
+// a clone path up to 110 characters; the rest of the copy's budget is the user's own instructions).
 const agentsBytes = Buffer.byteLength(fs.readFileSync(path.join(__dirname, "..", "AGENTS.md"), "utf8"));
 const printedBytes = Buffer.byteLength(rulesOut[4].r.out);
-ok(agentsBytes <= 16000 && (ROOT4.length > 100 || printedBytes <= 16384) && printedBytes < 32768,
+ok(agentsBytes <= 16000 && (ROOT4.length > 110 || printedBytes <= 16384) && printedBytes < 32768,
   "AGENTS.md ≤ 16,000 bytes (" + agentsBytes + ") and `rules agents` prints ≤ 16 KiB (" + printedBytes + ", clone path " + ROOT4.length + " chars) — half of Codex's 32 KiB default");
-// 1.42 UX-01: the promise is for a clone path up to 100 characters, and this clone's is shorter — the copy is computed at 100:
-// each of its clone paths 100 bytes long (the rest of the text is the same at any path).
+// 1.42 UX-01: the promise is for a clone path up to 110 characters (1.44 fix round 1, R1-LANGX-08: 100 until then — a plugin
+// install under a CLAUDE_CONFIG_DIR account, `C:/Users/<name>/.claude-conta2/plugins/cache/dev-spec-driven-marketplace/
+// dev-spec-driven/1.44.0`, is 102), and this clone's is shorter — the copy is computed at 110: each of its clone paths 110
+// bytes long (the rest of the text is the same at any path). What it hides: a longer path (each character past 110 costs one
+// byte per copy, 14 copies today).
 const pathCopies = rulesOut[4].r.out.split(ROOT4).length - 1;
-const printedAt100 = printedBytes + pathCopies * (100 - Buffer.byteLength(ROOT4));
-ok(pathCopies >= 10 && printedAt100 <= 16384,
-  "1.42 UX-01: `rules agents` printed at a 100-character clone path stays ≤ 16 KiB (" + printedAt100 + " bytes: " + pathCopies + " clone paths, this one " + ROOT4.length + " chars)");
+const printedAt110 = printedBytes + pathCopies * (110 - Buffer.byteLength(ROOT4));
+ok(pathCopies >= 10 && printedAt110 <= 16384,
+  "1.42 UX-01 (1.44 R1-LANGX-08): `rules agents` printed at a 110-character clone path stays ≤ 16 KiB (" + printedAt110 + " bytes: " + pathCopies + " clone paths, this one " + ROOT4.length + " chars)");
 const rbad = runIn(["rules", "vim"]);
 ok(rbad.code === 1 && /cursor, windsurf, copilot, gemini, agents/.test(rbad.out), "rules <unknown> exits 1 and lists the valid tools");
 

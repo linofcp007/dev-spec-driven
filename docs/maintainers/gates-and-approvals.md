@@ -153,7 +153,8 @@ review findings — is in History at the end.
      template) → `fix` (`approvalChecks()` fail, `refusedGate` — never an approval that would be refused) → `approve`;
   5. `fix` — all approved, but doctor fails for the current or an earlier phase (`checkPhaseIndex`): a forced approval;
   6. `implement` (never a task +port's fence holds — `portSchedule`; none startable while the `[PORT]` task holding them is ticked
-     but unverified → `verify` naming its run, `port.naHeld`) → `verify` (all ticked, one unverified — `verificationStatus()`) →
+     but unverified → `verify` naming its run, `port.naHeld` through port.js `heldNote` — the renumbering when another task
+     shares the anchor's number, 1.44) → `verify` (all ticked, one unverified — `verificationStatus()`) →
      `verify` (+port: the differential check not passed again since a task after it — FINISH_STEPS `recheck`, `port.naRecheck`:
      before the review panel's sentence and the project checks' hint, which stay on the finish step, so the checks run once) →
      `finish` (`tasks` when there are none; 1.41: a check over its `_Budget:_` ends its recommendation — the LAST hint,
@@ -205,15 +206,17 @@ review findings — is in History at the end.
   every task listed after D waits for D, nothing before B is held; B == D: everything after waits for it. An anchor opens the
   fence only ticked AND verified with a runnable `_Verify:_` (`evidenceView.open`: `taskMarkers` drops a `[slot]`; with one,
   `taskVerification`'s no-reason is a passing run of it — a note-only tick, and ANY tick of an anchor without a runnable
-  `_Verify:_`, opens nothing: `gates.portHeldUnverified`). The refusal: `{gated: "port-order", heldBy: [n…], error}` — never
-  `waitsOn` (a successful tick's `_Depends:_` key). `undo` is never gated; +port off: no gate. The brief adds `portRole` (`port`
+  `_Verify:_`, opens nothing: `gates.portHeldUnverified`; an anchor whose number another task shares — the whole tasks.md,
+  `sharedTaskNumbers` —: `gates.portHeldShared`, the renumbering, 1.44). The refusal: `{gated: "port-order", heldBy: [n…],
+  error}` — never `waitsOn` (a successful tick's `_Depends:_` key). `undo` is never gated; +port off: no gate. The brief adds `portRole` (`port`
   between B and D, `after` + `differential` past D) and its definition-of-done rule (`brief.portRules`). spec_next_task, next_action,
   the status line, complete_task's `next`, spec_status's next and the brief's default task never name a held task (`portSchedule`:
   taskSchedule with the held numbers passed over; next_task adds `gated` / `heldBy` when the first open task is held; its
   `batch` takes `portHeldNumbers` — the next task the open anchor itself included, 1.36.0 review 3 — the
   roadmap's row and `next --waves` still list them); nothing else startable while the anchor holding them is ticked but not
-  verified → next_action's step `verify` naming its run (`port.naHeld` — its plan change first when it has no runnable
-  `_Verify:_`), the status line's `verify` of that anchor, the `note` of next_task, of complete_task and of the default brief.
+  verified → next_action's step `verify` naming its run (`port.naHeld` through ONE writer, `heldNote` — its plan change first
+  when it has no runnable `_Verify:_`, the renumbering first when its number is shared, 1.44), the status line's `verify` of
+  that anchor, the `note` of next_task, of complete_task and of the default brief.
   Read from the plan and
   .state.json alone: no state of its own. doctor's `port-recheck` / `port-fence` (warns) and finish's `port-recheck` blocker read
   the same anchors and the evidence `at` / `history` and `ticks` (`portRunState`): D's latest verifying run older than the latest
@@ -657,6 +660,11 @@ here. "r5 review" is 1.23's fifth review.
   `runnable` and `held` for the garden's items (lifecycle.md → The garden) — additive; in fix round 2 its verify step's
   non-runnable text names `recordRunLine` (never `--exit 0`) and the renumbering on `duplicateTaskNumbers`
   (tasks-and-evidence.md → History, Evidence).
+- **1.44 (GLEFT)** — +port's held step: next_action's tasks step, next_task, the tick and the default brief wrote `naHeld`
+  each (four callers of one string), and for an anchor whose number another task shares all four named `done <f> <a> --run`,
+  which the fence refused naming the same line: ONE writer, `heldNote`, its `shared` branch first; the fence's refusal
+  `portHeldShared` (tasks-and-evidence.md → Duplicates and renumbering). Fix round 1 (R1-GLEFT-05): both state the count of
+  tasks carrying the anchor's number ("3 tasks are numbered 1"; `shared` is `sharedTaskNumbers(dir).get(a)`).
 
 ### Approval fingerprints and pending gates
 - **1.12 / 1.13** — approvals before 1.13 have no `.history/` snapshot (the fingerprint alone decides); an upgraded 1.12

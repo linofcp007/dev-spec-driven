@@ -247,9 +247,11 @@ changes and behaviour changes apart). Everything else goes to the backlog.
 
 - **Say what it does or holds**, in the domain's words: `overdueInvoices`, not `list2`; `calculateLateFee`, not
   `process`. The terms come from `glossary.md` (steering) when the project has one — including the words it tells
-  you to avoid (`_Avoid:_`).
-- **One word per concept**: if it's a `customer` in the spec, it's not a `client` in one module and a `user` in
-  another. Different concepts get different words.
+  you to avoid (`_Avoid:_`) — and are written in the code's language (`tech.md`'s `_Code language:_`), whatever the
+  glossary's: a Portuguese glossary's *Fatura* is `invoice` in English code, `fatura` in Portuguese code; a proper name
+  (a product, a payment scheme: *Multibanco*, *Pix*) keeps its own.
+- **One word per concept**: a concept has one term in the prose and one name in the code, in the code's language — if
+  it's a `customer`, it's not a `client` in one module and a `user` in another. Different concepts get different words.
 - **Functions are verbs, booleans are predicates** (`isExpired`, `hasAccess`, `canRefund`), collections are
   plurals.
 - **Units in the name** when the type doesn't carry them: `timeoutMs`, `sizeBytes`, `priceMinor`.
@@ -439,7 +441,7 @@ code. With guard mode on, each edit of the pass asks the user (once every task i
    folders, the catalog; the searches are in the report.
 5. Reuse first, then extend, then create; an extension keeps existing callers unchanged and its tests green.
 6. No copy-paste reuse; deliberate duplication is named and justified.
-7. Names from the domain and the glossary; one word per concept; units in names.
+7. Names from the domain and the glossary, in the code's language; one word per concept; units in names.
 8. No swallowed errors; input validated once at the boundary; errors carry context, not secrets; cleanup on every
    path.
 9. Comments say why; no commented-out code; every TODO has an owner and a home.

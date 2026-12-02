@@ -135,8 +135,9 @@ run. The report's RED and GREEN runs of the target tests are the cycle's proof.
   job and is already scheduled; a reviewer you spawn duplicates it and counts for nothing.
 - **No new helper, component or client without the search** (Before you begin, step 3) — and none that duplicates an
   existing one: the reviewer searches the codebase too, and a duplicate is an Important finding.
-- **Code language:** comments and new names follow `tech.md`'s `_Code language:_` (none: the code around them, else
-  English), whatever the brief's or the spec's language; text users see follows the product's; an existing name stays.
+- **Code language:** comments and new names follow `tech.md`'s `_Code language:_` (none: what the code or a written rule
+  uses, else English), whatever the brief's or the spec's language; text users see follows the product's; an existing name
+  stays.
 - **A view is built from the design system.** When the brief has a **Design system** part, its components are the ones you
   use (their path, variants and notes are there): a new variant goes into the component, never a copy beside it — and when
   that component's file is outside your `_Implements:_` files, NEEDS_CONTEXT first (Before you begin, step 3); a
@@ -165,9 +166,9 @@ Say what you're stuck on, what you tried, and what would unblock you.
 - **Completeness:** every AC in the brief is satisfied — name where, per AC ID. Edge cases handled.
 - **Discipline:** nothing built that wasn't asked; existing patterns followed; names say what things do.
 - **Reuse & clean code:** nothing you added duplicates an existing unit (you searched — by concept and synonyms); no
-  copy-paste; names from the domain and the glossary, one word per concept; no swallowed error (empty catch, `except:
-  pass`); input validated once at the boundary; comments say *why*, no commented-out code; no smell introduced (a long
-  function or parameter list, deep nesting, a mysterious name, a speculative parameter).
+  copy-paste; names from the domain and the glossary (in the code language), one word per concept; no swallowed error
+  (empty catch, `except: pass`); input validated once at the boundary; comments say *why*, no commented-out code; no
+  smell introduced (a long function or parameter list, deep nesting, a mysterious name, a speculative parameter).
 - **Tests:** they verify behavior, not mocks; tdd evidence captured; output pristine (no stray warnings).
 
 ## Report

@@ -112,11 +112,11 @@ matrix. The rules come first; how they came to be — the releases and review fi
   `{ per, acs, tids }` — what `acsInTasks` / `uncoveredByTasks` / `phantomAcsInTasks` and the matrix read, never tasks.md
   whole. The test plan drops foreign references the same way; `_Implements:_` is read from the whole file. T-IDs compare by
   number (`tKey` / `testIdKeys`: T-01 = T-1), reported as spelled. "By number" is the ID's DIGITS, leading zeros stripped
-  ("0" kept) — `digitsKey` (trace.js), the one key of `tKey`, `acKey`, `idKey`, the brief's T-ID needle and spec_append_tasks'
-  story; never `parseInt` in those readers, which rounds past 2^53 (1.43 B10). **Stated limit (backlog):** the next-ID
-  allocators (packs.js / templates.js: the next T-ID and `US-1.AC-n` — a parseInt max + 1) and spec_templates' `phantom-test`
-  check (templates.js) still key with parseInt — past 2^53 the check merges two T-IDs trace tells apart (R1-DSDBL-02) and an
-  allocator can hand out a number again.
+  ("0" kept) — `digitsKey` (trace.js), the one key of `tKey`, `acKey`, `idKey`, the brief's T-ID needle, spec_append_tasks'
+  story and spec_templates' `phantom-test` check (templates.js, `tKey` — 1.44); never `parseInt` in those readers, which
+  rounds past 2^53 (1.43 B10). **Stated limit:** only the next-ID allocators (packs.js / templates.js: the next T-ID and
+  `US-1.AC-n` — a parseInt max + 1) still use parseInt — past 2^53 one can hand out a number again. No real ID is that large:
+  the backlog, reopened by one (1.44).
 - **Test-plan IDs:** every reader of them (`testIndex`, `testPlanEntries`, the gates) goes through `planIdText()` (comments
   and fenced code out). A plan citing an AC requirements.md doesn't define is a gap (`phantomAcsInTests`, +tdd — any
   mention, a Gaps note too): doctor fails, the approval is refused.
@@ -197,14 +197,27 @@ matrix. The rules come first; how they came to be — the releases and review fi
 - **HTML comments:** EARS, clarify, doctor and trace_check strip `<!-- -->` first (`stripHtmlComments`) — keep template
   examples in comments; `clarificationMarkers()` also strips fenced and indented code (an inline span still counts). ONE
   comment reader, `commentLines()` (`stripHtmlComments`, `criterionBlocks`, `headingEntries`, the placeholder scan,
-  decisions.js's `blankHtmlComments` — `appendSpecText`'s fence pass, `decisionLog`, `decisionTargets` — and breakpoints.js;
-  `scanTaskLines` keeps its own): a `<!--` in code is text, and a comment opens only when a `-->` outside code follows — an
-  unclosed `<!--` is plain text. A writer and its readers read comments the same way, or a spec writer's text lands where
-  the gate cannot see it (1.43 B5) — on the shapes the differential row holds (05-markdown-readers.js: 11 base shapes × the
-  four readers of what `appendSpecText` writes). Not on every shape: `stripHtmlComments` joins a comment's opener line with
-  its closer line, `blankHtmlComments` projects line for line, so a comment opened after text and closed right before a
-  fence marker still differs (lifecycle.md → `appendSpecText()`, limit 3 — older, stated). Still outside the one reader: the
-  TBD scan (quality.js, `replaceHtmlCommentSpans`) and the Stop hook's claim text (guards.js).
+  decisions.js's `blankHtmlComments` — `appendSpecText`'s fence pass, `decisionLog`, `decisionTargets` and, since 1.44,
+  clarify's TBD scan (quality.js) — and breakpoints.js; `scanTaskLines` keeps its own): a `<!--` in code is text, and a
+  comment opens only when a `-->` outside code follows — an unclosed `<!--` is plain text. A writer and its readers read
+  comments the same way, or a spec writer's text lands where the gate cannot see it (1.43 B5) — on the shapes the
+  differential row holds (05-markdown-readers.js: 17 base shapes × the four readers of what `appendSpecText` writes and
+  `commentLines`' own verdict, each known disagreement pinned with its limit). Not on every shape: there are two fence
+  derivations, `commentLines`' own (the placeholder scan — no fence in the rest of a line after its `-->`, CommonMark's
+  reading) and `fenceStep` over a projected line (clarify's markers, `designSections`, decisions.js), and they differ where a
+  comment closes and fence ticks follow on its line. Opened after text, `stripHtmlComments` joins the opener's line with the
+  closer's while `blankHtmlComments` projects line for line (lifecycle.md → `appendSpecText()`, limit 3 — older, stated);
+  opened at the margin (the same-line twin), only `commentLines` reads no fence — 0 of 23,071 real spec files hold either
+  (2026-12-01). The TBD scan reads as rendered: `x<!-- c -->TBD` is `xTBD`, never asked — the gate's own reading, and
+  spec_clarify gates nothing (the owner's 1.44 ruling); a TBD in fenced code is still asked. The ruling covers one more
+  shape, the only other way the one reader hides text the old regex showed (1.44 fix round 1, R1-DSDX-01; 0 of 23,984 real
+  .md files): an HTML5 short comment `<!-->` / `<!--->` after a `<!--` read as text (in a code span or a fenced example) —
+  the regex paired that `<!--` with the `-->` inside `<!-->`; `commentLines` opens a comment at `<!-->` and closes it at the
+  next `-->`, so a TBD between is not asked (06-gates.js pins both). **Stated limit (older, the gate's side):** a margin
+  `<!-->` / `<!--->` hides everything down to the next `-->`, where CommonMark ends that comment on its own line and renders
+  what follows — so `clarifications` passes on a marker the rendered file shows (the author writes the shape; 0 real files).
+  CommonMark's short comments in `commentLines` would move every reader at once (lesson 5): backlog. Still outside the one
+  reader: the Stop hook's claim text (guards.js — an assistant message, not a spec file).
 
 ## Requirements traceability matrix
 - **`buildTraceMatrix(projectDir, {slug, dir}, {code?, scan?, supBy?})`** (`traceMatrix(projectDir, name, opts)` resolves the
@@ -368,6 +381,30 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `idKey` (EC / NFR / SC) and spec_append_tasks' story (`[US1.2345678901234568e+22]`) shared the parseInt key. One
   normalizer, `digitsKey`; the needle is `tKey(…).slice(2)`. No key changes below 2^53, nothing persisted is re-keyed (the
   stored values are raw IDs). The task NUMBER parser already refused anything not a safe integer.
+- **1.44 —** R1-DSDBL-02: spec_templates' `phantom-test` check keyed T-IDs with parseInt, so `_Makes green: T-9007199254740993_`
+  beside a plan of …992 raised no warning where trace_check names an unknown test. Both sides key by `tKey`. The design's
+  BigInt maximum (idMax, never built) for the four next-ID allocators was cut: below 2^53 parseInt and `digitsKey` agree on every ID, and no real
+  ID is larger (the design's real cases past it were three made-up ones), while BigInt values in four sites invite mixed-type
+  arithmetic (`JSON.stringify` of one throws). 14-templates pins `…993` against
+  `…992` (warned) and `T-007` against `T-07` (one test: it kills a one-sided key).
+- **1.44 —** one comment reader for clarify's TBD scan: it blanked comments comment-first (`replaceHtmlCommentSpans`,
+  `/<!--[\s\S]*?-->/`), so a `<!--` in a code span or a fenced example, or one whose only `-->` sat in a later fence, hid the
+  TBD lines below it from the scan while the gate read them as prose. It reads `blankHtmlComments` now (exported by
+  decisions.js, where it lives — no move, no corpus source touched). The other way, by the owner's ruling: a TBD glued to a
+  word across a comment (`x<!-- c -->TBD`, `TBD<!-- c -->s`) reads as rendered and is no longer asked — spec_clarify's advice
+  gates nothing, the gate's readers already read it so, 0 of 23,071 real spec files hold it, and no built-in template glues a
+  comment to a word. 06-gates pins both directions, a TBD in fenced code still asked and a CRLF file's lines; the B5 row
+  gained `commentLines`' own verdict, the limits' six shapes and the known disagreements by name (limit 3, its same-line twin
+  — found by the design's 14-shape differential). Cut: a source guard on `replaceHtmlCommentSpans(` callers (aliasing hides
+  it, a new inline reader escapes it), a second differential row, a mechanism for limits 1 / 3 / the twin (it rewires five
+  readers at once for 0 real files).
+- **1.44 fix round 1 (R1-DSDX-01, R1-DSDX-05)** — review 1 found the one non-glue shape where the TBD scan now asks less (a
+  proof sketch and two fuzzes: no other): an HTML5 short comment `<!-->` / `<!--->` after a `<!--` read as text — the old
+  regex closed the code-span `<!--` at the `-->` inside `<!-->`, `commentLines` opens there. The owner's ruling covers it with
+  the glued shapes (0 of 23,984 real .md files; spec_clarify gates nothing): pinned "not asked" in 06-gates (after a code span,
+  after a fenced example) and stated above. The gate's side of it is older (a margin `<!-->` hides down to the next `-->`,
+  `clarifications` passes on the marker below): stated, and CommonMark's short comments in `commentLines` — every reader at
+  once — went to the backlog.
 
 ### Requirements traceability matrix
 - **1.14 F5** — the matrix: `trace_check {matrix: true}`, `trace --matrix` / `--csv`, the export's section and `.rtm.csv`.

@@ -309,4 +309,43 @@ exports.run = async ({ ok, all, skip, S, rpc, payload, tmp, require, __dirname }
       ptStaysEuropean: NOTE("pt").includes("mas não a comeces (") && why("pt").startsWith("enquanto o tech.md não o registar, "),
     });
   }
+
+  // --- CL15 (1.44 LANGX, LANG-09): the brief's glossary intro names the code's language for comments and new names ---------------
+  // A PT glossary entry (*Fatura*) the task uses, in an EN / PT / ES / pt-BR project with no code language recorded: "use these
+  // words exactly" alone gave the identifier `fatura` in English code. The intro now says that in comments and new names each term
+  // takes the code's language — tech.md's `_Code language:_` (the English-stable marker, named in every language), else what the
+  // code or a written rule uses (the precedence's second step, as codeLanguageNote proposes it — 1.44 fix round 1, R1-LANGX-05),
+  // else English (the default chain: the brief has no Code language line while none is recorded). Scoped to comments and new
+  // names, never "in code": that reaches text users see (a UI label), which follows the PRODUCT's language — the glossary's words
+  // as defined only when the product speaks the glossary's language — and the intro says so too (R1-LANGX-01: a PT glossary in an
+  // English product gave the label "Emitir fatura" while none is recorded, the brief's only word on it being "use exactly").
+  // Mutations listed before the fixtures: ML7 / ML8 / ML9 the EN / PT / ES clause dropped, MX1a / MX1b PT / ES lose the last step,
+  // MX1c / MX1d PT / ES scope back to "in code", MX4 EN's scope reverted to "in code"; L1a–c the product half dropped (EN / PT /
+  // ES), L1d EN's product half naming the code's language, L5a–c the written-rule step back to "the code around it".
+  {
+    const WORDS = { en: ["in comments and new names", "else what the code or a written rule uses, else English);", "; in text users see, the product's language:"],
+      pt: ["nos comentários e nos nomes novos", "senão o que o código ou uma regra escrita usa, senão inglês);", "; no texto que o utilizador vê, no idioma do produto:"],
+      "pt-BR": ["nos comentários e nos nomes novos", "senão o que o código ou uma regra escrita usa, senão inglês);", "; no texto que o usuário vê, no idioma do produto:"],
+      es: ["en los comentarios y los nombres nuevos", "si no, lo que usa el código o una regla escrita; si no, inglés);", "; en el texto que ve el usuario, en el idioma del producto:"] };
+    const rows = LANGS.map((l) => {
+      const p = proj("glossary-" + l);
+      S.initProject(p, ["core"], l);
+      write(p, path.join(".specs", "steering", "glossary.md"), "# Glossary\n\n- **Fatura** — documento fiscal emitido a um Cliente. _Avoid: conta, recibo_\n");
+      const slug = S.createFeature(p, "Faturas", ["core"], "x", undefined, l).slug;
+      write(p, path.join(".specs", slug, "requirements.md"), "# Requirements\n\n## US-1\n\n1. **US-1.AC-1** — QUANDO o cliente paga O SISTEMA DEVE enviar a fatura por email\n");
+      write(p, path.join(".specs", slug, "tasks.md"), "# Tasks\n\n- [ ] 1. Enviar a fatura\n  - _Requirements: US-1.AC-1_\n  - _Verify: npm test_\n");
+      const md = String(S.taskBrief(p, slug, 1).brief || "");
+      const Q = I.msg(l).quality;
+      const at = md.indexOf("\n" + Q.briefGlossaryHeading + "\n");
+      const [intro, entry] = at >= 0 ? md.slice(at + Q.briefGlossaryHeading.length + 2).split("\n") : [null, null];
+      return { l, intro, entry, message: Q.briefGlossaryIntro, codeLine: md.includes("**Code language:**") };
+    });
+    all("1.44 LANGX CL15 (LANG-09; fix round 1, R1-LANGX-01 / 05): the brief's glossary intro (EN / PT / ES / pt-BR, a PT glossary term the task uses, no code language recorded) says that in comments and new names each term takes the code's language — `_Code language:_`, else what the code or a written rule uses, else English —, that in text users see it takes the product's language, and ends with \":\" before the entries (got " + js(rows.map((r) => [r.l, r.intro])) + ")", {
+      ...Object.fromEntries(rows.map((r) => [r.l + " intro", !!r.intro && r.intro === r.message && r.intro.includes("`_Code language:_`") && r.intro.endsWith(":") && /^- \*\*Fatura\*\* — /.test(r.entry || "") && !r.codeLine])),
+      ...Object.fromEntries(rows.map((r) => [r.l + " scope and chain", !!r.intro && r.intro.includes(WORDS[r.l][0]) && r.intro.includes(WORDS[r.l][1])])),
+      ...Object.fromEntries(rows.map((r) => [r.l + " product", !!r.intro && r.intro.endsWith(WORDS[r.l][2])])),
+      enExact: (rows[0].intro || "") === "Use these words exactly as defined (.specs/steering/glossary.md) — never the avoided ones; in comments and new names, each takes the code's language (tech.md's `_Code language:_`, else what the code or a written rule uses, else English); in text users see, the product's language:",
+      ptBrDerived: (rows.find((r) => r.l === "pt-BR").intro || "").startsWith("Use estas palavras ") && rows.find((r) => r.l === "pt-BR").intro === I.toPtBr(rows.find((r) => r.l === "pt").intro || ""),
+    });
+  }
 };

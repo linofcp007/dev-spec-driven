@@ -91,7 +91,9 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   — and the local pre-push hook sets it to the pushing checkout, so its fresh temp worktree starts the longest chains first, where
   every chain weighed "never timed"; never export it in a shell: every checkout would share one file, the 1.30 problem; what the
   suites leave in the OS temp folder: `dev-spec-test-times-<mcp|cli>-<id>.json` — a run's order only — and the status line's
-  `dev-spec-statusline-<16 hex>.json` cache entries — dead 10 s after their write —, both safe to delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
+  `dev-spec-statusline-<16 hex>.json` cache entries — dead 10 s after their write; the runner's start-of-run sweep removes
+  every entry of the name untouched for 2 h, a real status line's too (rebuilt on its next render), 1.44 —, both safe to
+  delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
   slowest: …`, then the total: the LAST line is always `N passed, M failed` (scripts/test-docker.js reads it). A process
   that dies or never prints its total fails the suite, a file that throws is one FAIL (its chain goes on), a server that
   stops answering (15 s) fails the run — never a drain to exit 0. On a loaded machine (1.26): a chain whose process the OS
@@ -543,3 +545,41 @@ How the rules above came to be — grep a release here.
   twin (its files dated 10 s back after the warm-up — the stall's exact shape) that fails on every run without the knob AND
   with the cache kept hot (the critic's measure: the design had called the hot variant equivalent). Rejected: dating the files
   back before the warm-up (a hot cache on both sides) — it relies on the racy rule reading mtime only.
+- **1.44 (LANGX)** — 17-docs.js's P7 (the spec's language never stated as an exclusion) read the .md of three folders and only
+  the STRING leaves of the messages (R2-LANG-02): it moved to 17-docs-shipped-texts.js as P7', over `shippedTexts()` (the
+  suites' one reader of what ships) and every rendered leaf of msg + brief in four languages — each function called with
+  03-languages.js pD1's `probes`, copied (one shape list: the union with the bare-command sweep's rendered the same leaves) —,
+  its coverage a COUNT (≤ 4 unrendered per language, named in the label; the design's 0.99 ratio let 10 more go unread). No
+  half of it can fail on 1.43 (nothing states an exclusion there): its proof is mutants (MU1 … MU10, MX3). P8 beside it holds
+  every naming-advice block to the code's language (four phrasings, stated in its comment).
+- **1.44** — three rows that measured the machine or the load now hold a property. (a) The runner's start-of-run sweep
+  removes the status-line cache entries the suites leave in the shared temp base (1.42 cut a sweep of the runner's litter:
+  7,454 of the 7,471 entries in this machine's `%TEMP%` were the two suites' — claude-code-integration.md → History, 1.44);
+  16-conventions-runner pins it as a count and its name against `statusCacheFile`'s own. (b) The read-ahead stall row pins the
+  pool's wait on `AHEAD_STALL_MS` in the source: RA-2's mutant survived the 0.9 floor on 12 of 24 Windows takes and 0 of 24 on
+  Linux — the floor measured the platform's timer. No 0.95 floor. (c) 09-evidence-run-friction's `--timeout 1` row asserted
+  which check was refused; under load `quick` itself was (1,454 ms), so it asserts that the refused check is never timed and
+  every check run before it is. Its loaded twin was cut: it kills no mutant the property misses.
+- **1.44 fix round 1** — review 1's surviving mutants got rows. (a) The read-ahead pin read `AHEAD_STALL_MS = 2000\b`, which
+  `2000 - 210` passed (and a shadowing `const` inside take()): the declarator is anchored (`;` / `,` after it) and files.js
+  assigns the constant exactly once (R1-DSDX-02). (b) The sweep row's 3 h / 0 s pair could not tell its 2 h cutoff from 1 s:
+  an entry of 1 h 59 min stays (R1-DSDX-03). (c) The parity row rebuilt the twin's `.<pid>.tmp` name itself: completion.js
+  names it once (`statusCacheTmpFile`, statusCacheWrite's), the row reads it (R1-DSDX-04). (d) 17-docs-shipped-texts P7' reads
+  the templates the engine writes and 5th-argument text, P8 pins its exact set (templates-imports-exports.md → History, 1.44
+  fix round 1). (e) cli 02 UX-01 computes `rules agents` at a 110-character clone path. Rows that cannot fail on the round's
+  parent (it already behaves so) are proven by the reviewers' mutants instead, each named at its row.
+- **1.44 fix round 2** — (a) (c)'s pin held the helper, not the write: a statusCacheWrite that built its own temp name passed.
+  The parity row's `writer` half plants a regular file at statusCacheTmpFile's name (no link privilege needed): the write
+  refuses ("wx"), no entry kept; 11-claude-code B11 (a) plants its link there too and asserts no entry (R2-DSD-03). (b) P7''s
+  padding moved its blind spot (a truthy 4th argument then meant a truthy 5th): the probes are the union of pD1's four shapes
+  and their padded copies, a `reach` sentinel proving both halves are read (R2-DSD-01; templates-imports-exports.md → History).
+- **1.44 fix round 3 (R3-DSD-01 / 02)** — P7' is back to pD1's four-argument probes, exactly as review 1 had them (the probe
+  line and its `rendered()` reader byte-identical). Fix 1's padding and fix 2's union each moved the blind spot, and each
+  guard (`arity`, `reach`) passed with a branch unread: a probe-shape rule that lost three rounds running goes back to the
+  older rule (lesson 5). The limit is STATED in P7''s comment, with its counts: 46 functions per language declare a 5th or
+  later argument (pt-BR's derived wrappers none); 21 in EN and 19 in PT / ES / pt-BR hold text there, 20 / 18 of them
+  already in 1.43 (the same measure on main). The one new 1.44 text among them, `port.naHeld`'s renumbering branch (behind
+  its 5th argument, `shared`), has its own row: `naHeld(2, 1, "ARGC", true, 3)` in four languages, its `branch` half proving
+  the renumbering text is what rendered (the count clause, pt-BR derived and different from pt, `doctor: duplicate-tasks`),
+  `clean` holding it to P7''s WIDE. Only fix 1's `arity` half and fix 2's `reach` half went with the machinery, no whole
+  row; uiUnjudged's `alone` branch (a 6th argument) survives as the stated limit, as it did on review 1's tree.

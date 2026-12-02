@@ -23,15 +23,15 @@ let activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions, briefGloss
   stripFencedCode, stripHtmlComments, stripSupersedes, taskSize, taskVerification, tKey, digitsKey, trackAcIds, trackLabel,
   trackMarker, trackTaskHeadings, verifyPipeMasked, verifyPipes, writeFileAtomic, writeIfAbsent,
   briefReuse, briefDesignSystem, reuseQuotedSection, trackSectionTable, isChangeDir, CHANGE_FILE, runStartOf, runRootStamp,
-  decodeText, existsRaw, changeAlias, taskStamp, unknownExpectValues, isWsUnit, vacuousRun, approvedContentSame, featureSize, readBytes;
+  decodeText, existsRaw, changeAlias, taskStamp, unknownExpectValues, isWsUnit, vacuousRun, placeholderCommand, approvedContentSame, featureSize, readBytes;
 let dayOf; // core.js — the local calendar date (today / dayOf)
 let fastCheckStatus; // evidence.js — 1.36: the fast check at a code task (next_task, the brief, the tick)
 let guardLevel, protectOnTick, protectedCount, tickRecorded; // guards.js · protect.js — 1.36 guard tests: a tick's record, the brief's line
-let portTask, portSchedule, portHeldNumbers; // port.js — +port's fence (1.36; next_task passes over the tasks it holds — review 1; the batch: review 3)
+let portTask, portSchedule, portHeldNumbers, heldNote; // port.js — +port's fence (1.36; next_task passes over the tasks it holds — review 1; the batch: review 3)
 let runMetricsOf, metricResultFields; // metric.js — 1.41: `done --run`'s METRIC lines (stored and reported, never judged at the tick)
 let briefLessons, briefExamples, briefTargets; // decisions.js · quality.js · scaffold.js — 1.41 the brief's Lessons and Reference examples parts
 let codeLanguageOf; // scaffold.js — 1.43 the brief's Code language line (steering/tech.md's `_Code language:_`)
-function __link(E) { ({ codeLanguageOf, runMetricsOf, metricResultFields, briefLessons, briefExamples, briefTargets, guardLevel, protectOnTick, protectedCount, tickRecorded, fastCheckStatus, portTask, portSchedule, portHeldNumbers, dayOf, activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions,
+function __link(E) { ({ codeLanguageOf, runMetricsOf, metricResultFields, briefLessons, briefExamples, briefTargets, guardLevel, protectOnTick, protectedCount, tickRecorded, fastCheckStatus, portTask, portSchedule, portHeldNumbers, heldNote, dayOf, activeTasks, AI_SECTIONS, atxHeading, blockLines, briefDecisions,
   briefGlossary, briefSteering, bugSectionFilled, cleanTaskText, closesFence, criterionBlocks, detectTracks, ensureDir,
   errs, evidenceRule, existingFeature, expectFailRefusal, expectFailResult, expectFailRun, expectsFail, extractAcIds,
   extractSection, extractTestIds, featureLang, ghostMarkers, headingEntries, idKey, implementsKey,
@@ -42,7 +42,7 @@ function __link(E) { ({ codeLanguageOf, runMetricsOf, metricResultFields, briefL
   stripFencedCode, stripHtmlComments, stripSupersedes, taskSize, taskVerification, tKey, digitsKey, trackAcIds, trackLabel,
   trackMarker, trackTaskHeadings, verifyPipeMasked, verifyPipes, writeFileAtomic, writeIfAbsent,
   briefReuse, briefDesignSystem, reuseQuotedSection, trackSectionTable, isChangeDir, CHANGE_FILE, runStartOf, runRootStamp,
-  decodeText, existsRaw, changeAlias, taskStamp, unknownExpectValues, isWsUnit, vacuousRun, approvedContentSame, featureSize, readBytes } = E); }
+  decodeText, existsRaw, changeAlias, taskStamp, unknownExpectValues, isWsUnit, vacuousRun, placeholderCommand, approvedContentSame, featureSize, readBytes } = E); }
 
 // The line-only view (public through spec_status). It is a projection of taskBlocks() — the ONE task
 // scanner — so status/next/phase can never count a task that complete/brief/finish don't see.
@@ -88,7 +88,7 @@ function nextTask(projectDir, name, opts = {}) {
   if (fast) res.fastCheck = { check: fast.check, command: fast.command };
   const lng = featureLang(projectDir, f.slug);
   // nothing can start: the anchor holding the rest is ticked but not verified — its run opens the fence; else the dependencies
-  if (!next && res.remaining) res.note = held && held.ticked ? i18n.msg(lng).port.naHeld(held.number, held.anchor, f.slug, held.runnable) : taskDepsBlockedNote(sch, f.slug, lng);
+  if (!next && res.remaining) res.note = held && held.ticked ? heldNote(f.dir, held, f.slug, lng) : taskDepsBlockedNote(sch, f.slug, lng);
   // the fence's held tasks never join the batch — when the next task is the open anchor itself too (1.36 review 3: no hold then)
   if (opts.batch && next) res.batch = parallelBatch(text, opts.max, tracks, portHeldNumbers(f.dir, state.kind, tracks, blocks, state.evidence, evidenceRule(projectDir)));
   if (opts.waves) {
@@ -618,9 +618,11 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   const n = askedTaskNumber(number); // "01" is task 1, like the "01." it names
   if (!Number.isFinite(n)) return { ok: false, error: taskNumberError(featureLang(projectDir, f.slug), number) };
   // The same scanner + resolver as status/brief/`done --run`: a "- [ ] N." inside a comment or a code fence
-  // is never ticked, "1.1" is not task 1, and a duplicated number resolves to its first OPEN task.
+  // is never ticked, "1.1" is not task 1, and a duplicated number resolves to its first OPEN task — an active task's before a
+  // turned-off track's (1.44: resolveTask with the lines activeTasks drops; the tracks are read once, the fence below reuses them).
   const blocks = taskBlocks(text);
-  const task = resolveTask(blocks, n);
+  const tracks = detectTracks(f.dir);
+  const task = resolveTask(blocks, n, taskInactiveLines(text, tracks));
   if (!task) return { ok: false, error: E.taskNotFound(n, tasksFileName(f.dir)) };
   const dup = blocks.filter((b) => b.number === n).length > 1;
   const lng = featureLang(projectDir, f.slug);
@@ -628,6 +630,11 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   const EG = i18n.msg(lng).evidenceGate;
   const ev = normalizeEvidence(evidence);
   if (ev && ev.error) return { ok: false, error: ev.error === "badExit" ? EV.badExit(ev.value) : ev.error === "noContent" ? EG.noContent : EV.needsExit };
+  // 1.44: a REPORTED command with no letter or digit outside its <…> slots (placeholderCommand — the printed `--cmd "<the command
+  // you ran>"`, a `…`) names no run: refused whatever its exit code, nothing recorded (a command that could not run records nothing
+  // either). Never on `done --run` (ranBy "cli"): there the command is the _Verify:_ that ran (`./123` is a real script). Its way out
+  // follows the task's _Verify:_ (fix round 2, R2-DSD-02): a runnable one → its `done --run` line, none → no line that refuses.
+  if (ev && ev.command && !(opts && opts.ranBy === "cli") && placeholderCommand(ev.command)) return { ok: false, error: EV.placeholderCmd(String(ev.command).slice(0, 120), f.slug, n, taskMarkers(task).verify.length > 0) };
   // a passing run whose summary shows no test ran (a glob, a path or a filter that matched nothing — vacuousRun) proves
   // nothing: refused before anything is recorded (couldNotRun "no-tests", stable). `done --run` (ranBy "cli") read the whole output.
   const vacuous = ev && ev.command && ev.exitCode === 0 && !(opts && opts.ranBy === "cli") ? vacuousRun(ev.summary) : null;
@@ -641,7 +648,7 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   // cause is written in bug.md) and +port's fence (1.36, port.js portTask — a task listed after a [PORT] anchor that is not ticked
   // and verified waits for it: port first, improve later).
   const gate = bugfixGate(f.dir, state.kind, blocks, task, lng) ||
-    (portTask(f.dir, state.kind, detectTracks(f.dir), blocks, task, state.evidence, evidenceRule(projectDir), lng, f.slug) || {}).gate;
+    (portTask(f.dir, state.kind, tracks, blocks, task, state.evidence, evidenceRule(projectDir), lng, f.slug) || {}).gate;
   if (gate) return { ok: false, ...gate };
   const key = String(n);
   // every run {command, exitCode} is stamped observed: true | false (the harness's log) | "cli" (`done --run`), and
@@ -795,7 +802,7 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
     res.note = [res.note, i18n.msg(lng).taskDeps.tickedEarly(n, early.map((d) => "#" + d).join(", "))].filter(Boolean).join(" ");
   }
   // (nothing can start while the [PORT] task holding the rest is ticked but not verified: its run opens the fence — next_task's note)
-  if (!next && res.done < res.total && held && held.ticked) res.note = [res.note, i18n.msg(lng).port.naHeld(held.number, held.anchor, f.slug, held.runnable)].filter(Boolean).join(" ");
+  if (!next && res.done < res.total && held && held.ticked) res.note = [res.note, heldNote(f.dir, held, f.slug, lng)].filter(Boolean).join(" ");
   else if (!next && res.done < res.total) {
     if (sch.blocked.length) res.blocked = sch.blocked;
     res.note = [res.note, taskDepsBlockedNote(sch, f.slug, lng)].filter(Boolean).join(" ");
@@ -1289,10 +1296,28 @@ function unreadTasksDetail(tasksText) {
   const u = unreadTaskLines(tasksText);
   return u.length ? u.slice(0, 8).map((x) => "L" + x.line + " `" + x.text + "`").join(", ") + (u.length > 8 ? ", +" + (u.length - 8) : "") : null;
 }
-// Duplicated numbers: the FIRST OPEN task with that number, else the first one. completeTask, taskBrief and
-// the CLI's `done --run` all resolve through here, so the _Verify:_ that runs belongs to the task that ticks.
-function resolveTask(tasks, n) {
-  return tasks.find((t) => t.number === n && !t.done) || tasks.find((t) => t.number === n) || null;
+// Duplicated numbers: an ACTIVE copy first — the first open active one, else the first active one —, and only when no active task
+// carries the number (a turned-off track's task named on purpose) the first open one, else the first (1.44: a turned-off track's
+// open "2." listed before the active "2." next_action names was ticked, its _Verify:_ run — or refused, a loop on the implement step).
+// inactive: the 0-based lines activeTasks drops (taskInactiveLines); absent: every block is active, the shipped order (the facade's
+// two-argument form). completeTask, taskBrief's explicit number and the implementer's stop gate pass it, and the CLI's `done --run`
+// takes its command from the brief, so the _Verify:_ that runs belongs to the task that ticks. untickTask's resolve passes none: it
+// runs only when every copy is open, and its answer (already open) names no copy.
+function resolveTask(tasks, n, inactive) {
+  const act = (t) => !inactive || !inactive.has(t.line);
+  return tasks.find((t) => t.number === n && !t.done && act(t)) || tasks.find((t) => t.number === n && act(t)) ||
+    tasks.find((t) => t.number === n && !t.done) || tasks.find((t) => t.number === n) || null;
+}
+// The lines activeTasks drops from this text for these tracks — tracks.js inactiveTaskLines over activeTasks' own split (at "\n",
+// every trailing CR dropped), so a block's `line` (the scanner's index of the same split) is in it iff activeTasks drops the block.
+const taskInactiveLines = (text, tracks) => inactiveTaskLines(String(text || "").split("\n").map(dropTrailingCr), tracks);
+// The task numbers two of a feature's tasks share — the WHOLE tasks.md (a turned-off track's tasks included), the set doctor's
+// duplicate-tasks reads (1.44: moved here from garden.js — the garden's items, +port's held note and its gate read this ONE function)
+// → Map(number → how many tasks carry it), only the numbers carried more than once: `.has(n)` as before, `.get(n)` the count the
+// held note and the fence's refusal state (1.44 fix round 1, R1-GLEFT-05: "two tasks" whatever the count)
+function sharedTaskNumbers(dir) {
+  const tasks = taskBlocks(readIfExists(path.join(dir, "tasks.md")) || "");
+  return new Map(duplicateTaskNumbers(tasks).map((n) => [n, tasks.filter((t) => t.number === n).length]));
 }
 // Task numbers used more than once (doctor's duplicate-tasks check).
 function duplicateTaskNumbers(tasks) {
@@ -1765,7 +1790,7 @@ function taskBrief(projectDir, name, number, opts = {}) {
     // (1.42 UX-02: no task briefed — planApproved: false while the plan is not approved, never a planNote)
     const pg = planGateFields(st0, null, slug, lng);
     if (!block && activeBlocks.some((b) => !b.done)) { // open tasks, none can start — say why, never "all done"
-      if (held && held.ticked) return { ok: true, feature: slug, lang: lng, tracks: trackLabel(tracks), task: null, note: i18n.msg(lng).port.naHeld(held.number, held.anchor, slug, held.runnable), ...pg };
+      if (held && held.ticked) return { ok: true, feature: slug, lang: lng, tracks: trackLabel(tracks), task: null, note: heldNote(dir, held, slug, lng), ...pg };
       return { ok: true, feature: slug, lang: lng, tracks: trackLabel(tracks), task: null, ...(sch.blocked.length ? { blocked: sch.blocked } : { skipped: sch.skipped }),
         note: taskDepsBlockedNote(sch, slug, lng), ...pg };
     }
@@ -1773,7 +1798,7 @@ function taskBrief(projectDir, name, number, opts = {}) {
   } else {
     const n = askedTaskNumber(number);
     if (!Number.isFinite(n)) return { ok: false, error: taskNumberError(lng, number) };
-    block = resolveTask(blocks, n); // the task completeTask would tick (first OPEN one of a duplicated number)
+    block = resolveTask(blocks, n, taskInactiveLines(tasksText, tracks)); // the task completeTask would tick (first OPEN one of a duplicated number — an active task's first)
     if (!block) return { ok: false, error: E.taskNotFound(n, tasksFileName(dir)) };
   }
 
@@ -2397,7 +2422,7 @@ function appendTasks(projectDir, name, tasks, opts = {}) {
 module.exports = { parseTasks, taskDescription, nextTask, taskDependsSpec, taskSchedule, dependencyCycles, taskWaves,
   taskDepsBlockedNote, taskDepsWaitList, taskDepsCheck, tasksRewrite, checkboxBytes, completeTask, reasonInput, taskLine,
   dropTrailingCr, RE_CHECKPOINT, scanTaskLines, indentOf, hasOutsideCode, backtickRuns, nextTaskNumber, taskPeerStamps,
-  taskBlocks, lruPut, unreadTaskLines, unreadTasksDetail, resolveTask, blockPosition, duplicateTaskNumbers, taskProse, redPhaseHint, tasksProseText,
+  taskBlocks, lruPut, unreadTaskLines, unreadTasksDetail, resolveTask, taskInactiveLines, sharedTaskNumbers, blockPosition, duplicateTaskNumbers, taskProse, redPhaseHint, tasksProseText,
   changeViews, criteriaText, tasksIdText, TASK_MARKER_LABELS, taskMarkerSpans, labelMarkerSpans, taskMarkerValues, withoutTaskMarkers,
   taskMarkers, malformedMarkers, suspiciousVerify, RE_DEFINES_AC, acIndex, storyContext, testIndex, designSections,
   taskBrief, RE_THEMATIC_BREAK, appendTasks,

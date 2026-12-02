@@ -40,4 +40,5 @@ When the task is non-trivial, follow the spec-driven workflow in `AGENTS.md` (re
   chosen; integrate by merging locally.
 - **Respond in the user's language** (EN/PT/ES — European or Brazilian Portuguese), including artifact prose. EARS
   keywords work in all of them (`SHALL`/`DEVE`/`DEBE`, `WHEN`/`QUANDO`/`CUANDO`). Code comments and names follow
-  `.specs/steering/tech.md`'s `_Code language:_`, else the code's own, else English — whatever the spec's language.
+  `.specs/steering/tech.md`'s `_Code language:_`, else the code's own, else English — whatever the spec's language;
+  text users see follows the product.

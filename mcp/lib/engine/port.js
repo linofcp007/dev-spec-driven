@@ -22,9 +22,9 @@ const path = require("path");
 const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let blockPosition, designReuseGated, duplicateTaskNumbers, EVIDENCE_HISTORY, extractAcIds, isRecord, normTaskHeading, ownEvidence, readIfExists,
-  taskDependsSpec, taskMarkers, taskProse, taskSchedule, taskVerification, trackAcIds, trackSectionTable, trackTaskHeadings;
+  sharedTaskNumbers, taskDependsSpec, taskMarkers, taskProse, taskSchedule, taskVerification, trackAcIds, trackSectionTable, trackTaskHeadings;
 function __link(E) { ({ blockPosition, designReuseGated, duplicateTaskNumbers, EVIDENCE_HISTORY, extractAcIds, isRecord, normTaskHeading, ownEvidence,
-  readIfExists, taskDependsSpec, taskMarkers, taskProse, taskSchedule, taskVerification, trackAcIds, trackSectionTable, trackTaskHeadings } = E); }
+  readIfExists, sharedTaskNumbers, taskDependsSpec, taskMarkers, taskProse, taskSchedule, taskVerification, trackAcIds, trackSectionTable, trackTaskHeadings } = E); }
 
 // +port applies to a plain feature (a bugfix refuses it; a spike / a change has no track)
 const portOn = (kind, tracks) => (kind || "feature") === "feature" && Array.isArray(tracks) && tracks.includes("port");
@@ -94,7 +94,10 @@ function portTask(dir, kind, tracks, blocks, task, evidence, rule, lng, slug) {
   let gate = null;
   if (held.length) {
     const a = blocks[held[0]], G = i18n.msg(lng).gates;
-    gate = { gated: "port-order", heldBy: held.map((i) => blocks[i].number), error: (a.done ? G.portHeldUnverified : G.portHeld)(task.number, a.number, slug) };
+    // 1.44: the anchor's number shared (sharedTaskNumbers: the whole tasks.md) — no `done` line reaches it for sure: the renumbering,
+    // for every task it holds (a refusal path only: the read is made when the fence refuses); `shared` is how many carry it (0: none)
+    const shared = sharedTaskNumbers(dir).get(a.number) || 0;
+    gate = { gated: "port-order", heldBy: held.map((i) => blocks[i].number), error: (shared ? G.portHeldShared : a.done ? G.portHeldUnverified : G.portHeld)(task.number, a.number, slug, shared) };
   }
   const role = pos === b || pos === d || pos < b ? null : d > b && pos > d ? "after" : "port";
   return { gate, role, ...(role === "after" ? { differential: blocks[d].number } : {}) };
@@ -126,6 +129,14 @@ function portSchedule(dir, kind, tracks, blocks, evidence, rule) {
   const a = blocks[by[0]], hold = new Set(blocks.slice(by[0] + 1).map((x) => x.number));
   return { sch: taskSchedule(blocks, hold),
     held: { number: sch.next.number, heldBy: by.map((i) => blocks[i].number), anchor: a.number, ticked: a.done, runnable: taskMarkers(a).verify.length > 0 } };
+}
+// THE held note (1.44 — next_action's tasks step, next_task, the tick's progress note, the brief: one writer): the anchor's number
+// shared in the whole tasks.md (sharedTaskNumbers, the garden's input) → the renumbering, never `done <f> <a> --run` (the fence refused
+// that line with the same line — a loop). The key is the whole file's while the anchor comes from the active view: a number only a
+// turned-off task shares is renumbered too (louder than `done` needs — the tick and the schedule read the anchor's record under
+// different dup views). The status line prints no note: it never calls this.
+function heldNote(dir, held, slug, lng) {
+  return i18n.msg(lng).port.naHeld(held.number, held.anchor, slug, held.runnable, sharedTaskNumbers(dir).get(held.anchor) || 0);
 }
 
 // Is the plan's fence complete: both anchors there — two tasks, the baseline listed first —, each with a runnable _Verify:_
@@ -276,5 +287,5 @@ function portCheckNumber(blocks, reqText) {
   return b >= 0 && d > b && taskMarkers(blocks[d]).verify.length ? blocks[d].number : null;
 }
 
-module.exports = { portOn, portTask, portHeldNumbers, portSchedule, portPlanProbe, portPlanCheck, portRunChecks, portFinishRecheck, portRecheckNext,
+module.exports = { portOn, portTask, portHeldNumbers, portSchedule, heldNote, portPlanProbe, portPlanCheck, portRunChecks, portFinishRecheck, portRecheckNext,
   portAnchored, portCheckNumber, __link };

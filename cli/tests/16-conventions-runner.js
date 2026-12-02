@@ -450,4 +450,64 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
       noSkipNoLine: () => !/skipped in/.test(whole.out) && !/skipped in/.test(st.out),
     });
   }
+
+  // 1.44: the start-of-run sweep also removes the status-line cache entries the suites' CLI leaves in the chains' temp base —
+  // 7,454 of the 7,471 in this machine's %TEMP% were the two suites' (0 a real project's): a regular file of statusCacheFile's
+  // name or its render's .<pid>.tmp twin, untouched for 2 h. A COUNT: exactly the two stale regular files go; a fresh entry, a
+  // near-miss name, a folder and a link of the name stay
+  {
+    const sw = path.join(tmp, "runner-sweep-statusline");
+    fs.mkdirSync(sw, { recursive: true });
+    const hex = "0123456789abcdef", old = Date.now() / 1000 - 3 * 3600;
+    const at = (n) => path.join(sw, n);
+    const stale = (n) => { fs.writeFileSync(at(n), "{}"); fs.utimesSync(at(n), old, old); return n; };
+    const gone = [stale("dev-spec-statusline-" + hex + ".json"), stale("dev-spec-statusline-" + hex + ".json.4242.tmp")];
+    fs.writeFileSync(at("dev-spec-statusline-fedcba9876543210.json"), "{}"); // fresh: a live entry
+    const kept = ["dev-spec-statusline-fedcba9876543210.json", stale("dev-spec-statusline-" + hex.slice(1) + ".json")]; // + 15 hex
+    // 1.44 fix round 1, R1-DSDX-03: an entry 1 h 59 min old stays — the 2 h cutoff itself (a cutoff of 1 s passed the 3 h / 0 s pair)
+    const young = "dev-spec-statusline-3333333333333333.json", youngAt = Date.now() / 1000 - (2 * 3600 - 60);
+    fs.writeFileSync(at(young), "{}");
+    fs.utimesSync(at(young), youngAt, youngAt);
+    kept.push(young);
+    const dirName = "dev-spec-statusline-1111111111111111.json";
+    fs.mkdirSync(at(dirName));
+    fs.utimesSync(at(dirName), old, old);
+    kept.push(dirName);
+    const linkName = "dev-spec-statusline-2222222222222222.json";
+    fs.writeFileSync(at("link-target.txt"), "x");
+    fs.utimesSync(at("link-target.txt"), old, old);
+    kept.push("link-target.txt");
+    let linked = false; // a STALE link of the name (its own mtime 3 h back): only then is "never a link" a real check
+    try { fs.symlinkSync(at("link-target.txt"), at(linkName), "file"); } catch {}
+    if (fs.lstatSync(at(linkName), { throwIfNoEntry: false })) { kept.push(linkName); try { fs.lutimesSync(at(linkName), old, old); linked = true; } catch {} }
+    if (!linked) skip("1.44: the status-line sweep keeps a link of the entry's name", "no stale file link could be made here");
+    R.sweepStaleTmp("cli-test-", sw);
+    const left = fs.readdirSync(sw).sort();
+    all("1.44: the runner's start-of-run sweep removes the status-line cache entries untouched for 2 h — exactly the stale regular files of statusCacheFile's name and its .<pid>.tmp twin; a fresh entry, one of 1 h 59 min, a near-miss name, a folder and a link of the name stay (got " + js(left) + ")", {
+      removed: () => gone.every((n) => !left.includes(n)),
+      kept: () => js(left) === js(kept.slice().sort()),
+    });
+    // the sweep's name is a second reader of statusCacheFile's: held against the product's own output (a rename there re-opens the
+    // leak) — the entry's AND its twin's (1.44 fix round 1, R1-DSDX-04: the twin's name is statusCacheTmpFile's, the one
+    // statusCacheWrite writes, never rebuilt here)
+    const C = require(path.join(__dirname, "completion.js"));
+    const files = [["a"], { cols: 80 }, ["dev-spec", "C:\\x", 120]].map((k) => C.statusCacheFile(k));
+    const names = files.map((f) => path.basename(f));
+    const twins = files.map((f) => (typeof C.statusCacheTmpFile === "function" ? path.basename(C.statusCacheTmpFile(f)) : "(no statusCacheTmpFile)")); // 1.44.0's first cut: none
+    // …and statusCacheWrite writes THAT twin (fix round 2, R2-DSD-03: a write building its own temp name passed `twin` — the sweep then
+    // missed what a crashed render leaves): a regular file planted at statusCacheTmpFile's name refuses the write ("wx"), no entry kept
+    const kw = ["fx2-writer-" + process.pid], fileW = C.statusCacheFile(kw);
+    const tmpW = typeof C.statusCacheTmpFile === "function" ? C.statusCacheTmpFile(fileW) : fileW + "." + process.pid + ".tmp";
+    fs.rmSync(fileW, { force: true });
+    fs.writeFileSync(tmpW, "planted");
+    C.statusCacheWrite(kw, sw, "sig", { found: true, line: "x" });
+    const keptW = fs.existsSync(fileW);
+    fs.rmSync(fileW, { force: true });
+    fs.rmSync(tmpW, { force: true });
+    all("1.44: the sweep's entry name is statusCacheFile's — every key's file and its render's .<pid>.tmp twin, statusCacheTmpFile's, the one statusCacheWrite writes (got " + js(names.concat(twins, [keptW])) + ")", {
+      entry: () => names.every((n) => R.RE_STATUS_CACHE_LEFTOVER.test(n)),
+      twin: () => twins.every((n, i) => n !== names[i] && R.RE_STATUS_CACHE_LEFTOVER.test(n)),
+      writer: () => keptW === false,
+    });
+  }
 };

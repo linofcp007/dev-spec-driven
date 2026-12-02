@@ -362,7 +362,7 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   `hooks.config.json`, `hooks-allowlist.json`, `scan.yml`); its report sets under `.guardian/reports/` never make a run "dirty".
 - **It is a project check like any other** — `finish --run` runs it, `spec_finish {evidence}` records it — read by its exit
   code: **0** pass · **1** new findings at or above `--fail-on` (against `.guardian/baseline.json`) · **2** an incomplete scan
-  (an expected scanner did not run) · **3** a usage or configuration error (also: no dev-guardian found). The verdict
+  (an expected scanner did not run, or a step could not read every change) · **3** a usage or configuration error (also: no dev-guardian found). The verdict
   (`suiteChecks[].guardian` — `verdict`: pass · blocked · incomplete · config · not-found · no-launcher · exit) names the
   top findings, **the feature's own `_Implements:_` files first**, says when there is no baseline, and says "update
   dev-guardian" when its report names no version or one below 3.2.1. A pass with gaps the project accepted (a per-file
@@ -380,9 +380,10 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   for a short report — that run proves the check too). A pass needs its report; a report that contradicts the exit code is
   refused (`report-mismatch`), and so is any run of a `.specs/guardian.cjs` that is not the launcher dev-spec-driven writes
   (`launcher-changed` — `init --guardian` writes it again; `finish --run` replaces an earlier version's itself).
-- **A blocking finding is fixed**, then the check runs again. To accept ONE reviewed finding the user suppresses it inline
-  with a reason (`nosemgrep: <rule> -- <reason>`, `# nosec <id>  # <reason>`); a secret (dev-guardian 3.19 reports a file git-crypt
-  keeps in plain text on every scan): an entry in `.gitleaksignore`; a generated bundle: its path in `.guardianignore` — never `baseline update`, which accepts every current
+- **A blocking finding is fixed**, then the check runs again — a secret a commit holds by rotating it (dev-guardian's finding
+  says so): deleting it from the file leaves it in the history. To accept ONE reviewed finding the user suppresses it inline
+  with a reason (`nosemgrep: <rule> -- <reason>`, `# nosec <id>  # <reason>`); a plain-text secret the repository keeps on
+  purpose (dev-guardian 3.19 reports a file git-crypt keeps in plain text on every scan): an entry in `.gitleaksignore`; a generated bundle: its path in `.guardianignore` — never `baseline update`, which accepts every current
   finding, the feature's own included (it belongs on the base commit, and it is the user's decision). An incomplete scan
   stays a failed check until its gaps are fixed — the blocker names how, by kind: install a missing scanner
   (dev-guardian's `/guardian-init`), commit a lockfile, a Semgrep per-file timeout → a larger `semgrep.timeout`, or the file

@@ -744,6 +744,8 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, approveBe
       [SX + " › Verify the findings", subVerify, /\*\*80 or more\*\* → confirmed/], [SX + " › Verify the findings", subVerify, /\*\*50–79\*\* → unconfirmed/],
       [SX + " › Verify the findings", subVerify, /\*\*Under 50\*\* → refuted/], [SX, sub, /Task 3: refuted \(0, pre-existing, real at HEAD\)/],
       [SX + " › The simplification pass", subSimp, /\*\*reverted\*\*, not repaired/], [SX + " › The simplification pass", subSimp, /dev-spec-driven:spec-simplifier/],
+      // 1.44 fix round 2 (R2-DSD-04): AGENTS.md's step 6 cites only this page for the pass — it carries the inline method's link
+      [SX + " › The simplification pass", subSimp, /inline, without subagents:\s+`code-reuse-and-quality\.md` → The simplification pass/],
       [SX, sub, /Verify pass \(one finding\) \| cheapest/],
       [PR, prr, /\*\*Verify before you report\.\*\*/], [PR, prr, /"Unconfirmed \(below 80\)"/], [PR, prr, /\*\*History\*\*/], [PR, prr, /\*\*Written rules\*\*/],
       [SI, simp, /Only lines the branch added or changed/], [SI, simp, /\*\*Never a test\*\*/], [SI, simp, /\*\*Never a contract:\*\*/], [SI, simp, /commit it alone/],

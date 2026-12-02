@@ -41,12 +41,12 @@ EARS, trace, evidence, the bugfix iron law and the finish gate (what each scaffo
 
 ## Language
 
-Mirror the user's language in the conversation, approvals and the artifacts' prose and headings; follow a switch.
+Mirror the user's language in the conversation, approvals, artifact prose and headings; follow a switch.
 Pass `lang` to `spec_init` (the project default) and `spec_create`: `en`, `pt` (European), `pt-BR` (Brazilian) or
-`es` — scaffolds come back localized: fill the placeholders, never translate them; pick `pt-BR` from the user's wording
-(`langHint`). IDs, markers, tags, track names and `[NEEDS CLARIFICATION:]` never change. Code comments and names
-follow `tech.md`'s `_Code language:_`, else the code's own, else English — whatever the spec's language; text users
-see follows the product.
+`es` — scaffolds come back localized: fill the placeholders, never translate them; pick `pt-BR` from the user's wording.
+IDs, markers, tags, track names and `[NEEDS CLARIFICATION:]` never change. Code comments and names follow what the
+user asks (record it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's
+language; text users see follows the product.
 
 ## Core Principles
 

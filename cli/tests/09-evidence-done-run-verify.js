@@ -85,4 +85,47 @@ ok(/^\$ node -e "process\.exit\(0\)"$/m.test(sm1) && /^\$ node --version\r?\nv\d
     () => /- \[ \] 1\.[\s\S]*- \[ \] 2\.[\s\S]*- \[ \] 3\.[\s\S]*- \[x\] 4\./.test(tasksNow),
   ]);
 }
+
+// 1.44 (GLEFT-2): the line next_action and the garden print for a task with no runnable _Verify:_ (i18n.recordRunLine) refuses as printed;
+// with only its `--exit` filled (`--exit 0`) the literal `--cmd "<the command you ran>"` was RECORDED — the failed walkthrough cleared,
+// verified. Refused now (a reported command with no letter or digit outside its <…> slots names no run): exit 1, the message, --json
+// {ok: false, error}, nothing recorded. Fails on 1.43.0 (exit 0, "already done (verified)").
+{
+  const SP2 = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
+  const I2 = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
+  const hp = path.join(tmp, "144-placeholder-cmd");
+  fs.mkdirSync(hp, { recursive: true });
+  runIn(["create", "Hand", "core", "--project", hp]);
+  const hDir = path.join(hp, ".specs", "hand");
+  fs.writeFileSync(path.join(hDir, "tasks.md"), "- [ ] 1. a manual check\n  - _Verify: [manual: walked through on staging]_\n- [ ] 2. a scripted check\n  - _Verify: node -e \"process.exit(0)\"_\n");
+  runIn(["done", "hand", "1", "--cmd", "a walkthrough", "--exit", "1", "--evidence", "the flow broke at step 3", "--project", hp]); // refused, recorded
+  runIn(["done", "hand", "1", "--evidence", "walked through on staging", "--project", hp]); // ticked by a note: its latest run failed
+  const snap = () => fs.readFileSync(path.join(hDir, ".state.json"), "utf8") + fs.readFileSync(path.join(hDir, "tasks.md"), "utf8");
+  const s0 = snap();
+  const printed = I2.recordRunLine("hand", 1);
+  const filled = printed.split("--exit <its exit code>").join("--exit 0"); // only the exit code filled in
+  const argv = [...filled.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] != null ? m[1] : m[2]));
+  const args = argv[0] === "node" && argv[1] === I2.DEV_SPEC_SCRIPT ? argv.slice(2) : ["not-a-cli-line"];
+  const r = runIn(args.concat(["--project", hp]));
+  const rj = runIn(args.concat(["--json", "--project", hp]));
+  let j = {};
+  try { j = JSON.parse(rj.out); } catch { j = { raw: rj.out }; }
+  const msg = typeof SP2.msg("en").evidence.placeholderCmd === "function" ? SP2.msg("en").evidence.placeholderCmd("<the command you ran>", "hand", 1, false) : "(no placeholderCmd message)"; // 1.43.0: none
+  const s1 = snap();
+  // fix round 2 (R2-DSD-02): the way out follows the task's _Verify:_ — the manual one prints no `done` line (its `--run` exits 1 "no
+  // runnable _Verify:_"); a runnable one prints its `done --run` line, which runs as printed and verifies
+  const r2 = runIn(["done", "hand", "2", "--cmd", "<the command you ran>", "--exit", "0", "--project", hp]);
+  const way = (/node "[^"]+" done hand 2 --run/.exec(r2.out) || [""])[0];
+  const wargv = [...way.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] != null ? m[1] : m[2]));
+  const r3 = wargv[0] === "node" && wargv[1] === I2.DEV_SPEC_SCRIPT ? await runAsync(wargv.slice(2).concat(["--project", hp])) : { code: -1, out: "(no done --run line printed)" };
+  all("1.44 (GLEFT-2): the printed recordRunLine with only `--exit 0` filled refuses — exit 1, the placeholder message, --json {ok: false, error}, nothing recorded; the way out follows the task's _Verify:_ (got " +
+    JSON.stringify([args.slice(0, 6), r.code, r.out.slice(0, 200), j, r2.out.slice(-160), r3.out.slice(0, 120)]) + ")", {
+    line: () => printed.includes(' --cmd "<the command you ran>" --exit <its exit code>') && args[0] === "done" && args.includes("0"),
+    refused: () => r.code === 1 && r.out.includes(msg),
+    json: () => rj.code === 1 && j.ok === false && j.error === msg,
+    recordsNothing: () => s1 === s0,
+    wayOutNone: () => r.code === 1 && !r.out.includes(I2.DEV_SPEC + " done "),
+    wayOutRunnable: () => r2.code === 1 && r3.code === 0 && /Task 2 done \(verified\)/.test(r3.out),
+  });
+}
 };

@@ -6,10 +6,10 @@ lives in `skills/dev-spec-driven/references/` (`index.md` lists every file) — 
 
 > Paths in this file point into the dev-spec-driven clone. `node cli/dev-spec.js rules agents` prints this file with those paths made absolute — the copy to use in your own project (re-run it if the clone moves).
 
-> **Language:** answer in the user's language (EN, PT-PT, PT-BR, ES), artifact prose included; `--lang en|pt|pt-BR|es`
-> on `dev-spec init` (project-wide) or `create` localizes scaffolds. IDs, markers, track names never change; EARS works
-> in all of them (`SHALL`/`DEVE`/`DEBE`). Code comments and names follow `.specs/steering/tech.md`'s `_Code language:_`,
-> else the code's own, else English — whatever the spec's language.
+> **Language:** answer in the user's language, artifact prose too; `--lang en|pt|pt-BR|es` on `dev-spec init`
+> (project-wide) or `create` localizes scaffolds. IDs, markers, track names never change; EARS works in all four
+> (`SHALL`/`DEVE`/`DEBE`). Code comments and names follow `.specs/steering/tech.md`'s `_Code language:_`, else the
+> code's own, else English — whatever the spec's language; text users see follows the product.
 
 ## Mode first
 
@@ -90,7 +90,7 @@ fill the scaffold, `dev-spec doctor` (fix what its next gate refuses), present i
    - **Before you claim it:** run `dev-spec stop-check --message "<what you are about to say>"` — exit 1 means ticked tasks still lack passing evidence: record the run or say plainly what is not verified.
    - **Review findings are claims:** before fixing a finding of this plugin's reviewer, check it exists at HEAD, this branch introduced it, nothing in the spec asks for it and no green check answers it (`agents/spec-verifier.md`; only 80+ is worth a fix; an AC with no code is always a gap). A person's review comments go through `skills/dev-spec-driven/references/review-feedback.md`.
    - **Repeated code:** `dev-spec dupes <feature>` lists what the feature's code repeats — elsewhere in the project (`existing`: reuse or extend it) or inside the feature (`within`); candidates to check, never verdicts (finish warns on them).
-   - **Close** with `dev-spec finish`, optionally after a simplification pass (`skills/dev-spec-driven/references/code-reuse-and-quality.md`) or, on +tdd, a pruning pass (the tests that no longer earn their place, each removal the user's); subagent execution and both passes: `skills/dev-spec-driven/references/subagent-execution.md`.
+   - **Close** with `dev-spec finish`, optionally after a simplification pass or, on +tdd, a pruning pass (the tests that no longer earn their place, each removal the user's); subagent execution and both passes: `skills/dev-spec-driven/references/subagent-execution.md`.
 
 At each phase boundary run `dev-spec doctor <feature>` and fix what its next gate refuses (a later phase's fail waits). Record the user's sign-off (their explicit yes for that phase) with `dev-spec approve <feature> <phase>`. Unsure what comes next? `dev-spec next-action <feature>`.
 

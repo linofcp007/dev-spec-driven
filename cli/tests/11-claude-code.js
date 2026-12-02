@@ -357,18 +357,20 @@ exports.run = ({ ok, skip, all, fsCalls, run, runIn, spawnIn, tmp, CLI, require,
     const sig = C.specsSignature(px), rr = { ok: true, found: true, line: "ours" };
     const K = (n) => ({ cands: ["b11-unit-" + n + "-" + process.pid], columns: 7 });
     const linkOk = (() => { const t = path.join(tmp, "b11-link-probe"); try { fs.writeFileSync(t + ".target", "x"); fs.symlinkSync(t + ".target", t); fs.rmSync(t); return true; } catch { return false; } })();
-    // (a) a link planted at the write's temp name, to an existing file: the write refuses, the target is untouched, no entry kept
+    // (a) a link planted at the write's temp name, to an existing file: the write refuses, the target is untouched, no entry kept.
+    // The name is statusCacheTmpFile's (1.44 fix round 2, R2-DSD-03: built here, a write that stopped calling it planted nothing in
+    // its way and passed) — with no entry kept, a writer that builds its own temp name fails here
     if (linkOk) {
       const victim = path.join(tmp, "b11-victim.txt");
       fs.writeFileSync(victim, "VICTIM\n");
-      const ka = K("a"), tmpName = C.statusCacheFile(ka) + "." + process.pid + ".tmp";
+      const ka = K("a"), tmpName = typeof C.statusCacheTmpFile === "function" ? C.statusCacheTmpFile(C.statusCacheFile(ka)) : C.statusCacheFile(ka) + "." + process.pid + ".tmp";
       fs.rmSync(C.statusCacheFile(ka), { force: true });
       fs.rmSync(tmpName, { force: true });
       fs.symlinkSync(victim, tmpName);
       C.statusCacheWrite(ka, px, sig, rr, { near: px });
       const victimAfter = fs.readFileSync(victim, "utf8"), kept = fs.existsSync(C.statusCacheFile(ka));
       try { fs.rmSync(tmpName, { force: true }); fs.rmSync(C.statusCacheFile(ka), { force: true }); } catch { /* best-effort */ }
-      ok(victimAfter === "VICTIM\n", "1.43 B11 (a): a link planted at the status cache's temp name — the write refuses (wx): the link's target is untouched (got " + js({ victimAfter, kept }) + ")");
+      ok(victimAfter === "VICTIM\n" && kept === false, "1.43 B11 (a): a link planted at the status cache's temp name (statusCacheTmpFile's) — the write refuses (wx): the link's target is untouched, no entry kept (got " + js({ victimAfter, kept }) + ")");
       // (b) the cache entry itself a LINK to a well-formed, fresh entry: a miss (lstat: never through a link)
       const kb = K("b"), fileB = C.statusCacheFile(kb), planted = path.join(tmp, "b11-planted.json");
       fs.rmSync(fileB, { force: true });

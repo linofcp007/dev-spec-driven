@@ -32,6 +32,11 @@ function __link(E) { ({ recordTiming, runMetricsOf, metricResultFields, fastChec
 
 // Verification evidence (verification-before-completion): a task that declares _Verify: <command>_ is only
 // trustworthy when its result was recorded. Evidence lives in .state.json → evidence[<task number>].
+// 1.44: a REPORTED command (spec_complete_task / `done --cmd`) with no letter or digit left once every <…> group is out names no
+// run — the printed `<the command you ran>`, `"<x>"`, `<a> && <b>`, `…`, `...`, `:` —, never `npm test`, `sort <in.txt`,
+// `<in.txt sort >out.txt`, `go test ./...`, `测试`, `./123` (a letter or a digit outside the group; \p{L} / \p{N}: any script).
+// completeTask asks it, never for `done --run` (ranBy "cli": the command is the _Verify:_ it ran).
+const placeholderCommand = (c) => !/[\p{L}\p{N}]/u.test(String(c).replace(/<[^<>]*>/g, ""));
 function normalizeEvidence(ev) {
   if (ev == null || ev === "") return null;
   if (typeof ev === "string") return ev.trim() ? { summary: ev.slice(0, 2000), manual: true } : null;
@@ -2252,7 +2257,7 @@ function untickedSince(evidence, block, dup, reason) {
   return isRecord(own) && own.stale === true && own.staleBy === "undo";
 }
 
-module.exports = { normalizeEvidence, taskStamp, isRecord, evidenceRecords, ownRecord, movedEvidence, ownEvidence,
+module.exports = { normalizeEvidence, placeholderCommand, taskStamp, isRecord, evidenceRecords, ownRecord, movedEvidence, ownEvidence,
   taskVerification, EVIDENCE_HISTORY, EVIDENCE_OTHERS, storeEvidence, stateEvidence, verificationStatus, RE_ANSI,
   summarizeRunOutput, windowsShellFailure, isWslLauncher, isPwshShell, resolveRunShell, pwshOption, posixShellSyntax,
   posixPwshScript, verifyPipeMasked, commandHasControl, controlVisible, verifyControls, verifyPipes, expectsFail,

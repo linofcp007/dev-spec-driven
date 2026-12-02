@@ -17,7 +17,7 @@ let acIndex, acOneLine, activeDesign, artifactReport, bracketPlaceholders, clari
   headingEntries, headingLeadRe, inactiveMarkerLines, isGenericSlot, genericAnswer, isObj, isRecord, markerTracks, normalizeLang,
   OPTIONAL_TRACKS, packDesignBlock, packOf, packRegistry, packRequirementsBlock, packTracks, placeholderReport,
   projectLang, RE_EDGE_CASES, RE_INDEPENDENT_TEST, RE_LIST_ITEM, RE_NFR, RE_OUT_OF_SCOPE, RE_SUCCESS_CRITERIA,
-  RE_TODO_SENTINEL, readCacheKey, readContained, readIfExists, readJson, readTemplateFile, replaceHtmlCommentSpans,
+  RE_TODO_SENTINEL, readCacheKey, readContained, readIfExists, readJson, readTemplateFile, blankHtmlComments,
   savedTracks, scanTaskLines, specsRoot, stateFromFile, statePath, steeringFrontMatter, stripEnds,
   stripFencedCode, stripHtmlComments, stripStart, stripSupersedes, supersededByIndex, templateFileList,
   templateOverride, trackLabel, trackMarker, unitIn,
@@ -34,7 +34,7 @@ function __link(E) { ({ acIndex, acOneLine, activeDesign, artifactReport, bracke
   markerTracks, normalizeLang, OPTIONAL_TRACKS, packDesignBlock, packOf, packRegistry, packRequirementsBlock,
   packTracks, placeholderReport, projectLang, RE_EDGE_CASES, RE_INDEPENDENT_TEST, RE_LIST_ITEM, RE_NFR, RE_OUT_OF_SCOPE,
   RE_SUCCESS_CRITERIA, RE_TODO_SENTINEL, readCacheKey, readContained, readIfExists, readJson, readTemplateFile,
-  replaceHtmlCommentSpans, savedTracks, scanTaskLines, specsRoot, stateFromFile, statePath, steeringFrontMatter,
+  blankHtmlComments, savedTracks, scanTaskLines, specsRoot, stateFromFile, statePath, steeringFrontMatter,
   stripEnds, stripFencedCode, stripHtmlComments, stripStart, stripSupersedes, supersededByIndex,
   templateFileList, templateOverride, trackLabel, trackMarker, unitIn,
   FOLD_CASE, GUARD_CODE_EXT, implementsKey, implementsPath, implementsRel, isImplementsGlob, isInsideDir, isNetworkPath, isTestCodePath, SCAN_IGNORE, toPosix, changeViews,
@@ -3261,9 +3261,10 @@ function clarify(projectDir, name) {
   const drop = inactiveMarkerLines(full, tracks);
   const tbd = [];
   // Comments are blanked, not deleted: their newlines stay, so `i` is the real line — the same index `drop` and
-  // artifactReport's items use (stripping a multi-line comment shifted every TBD below it). The comments: /<!--[\s\S]*?-->/g
-  // by replaceHtmlCommentSpans.
-  replaceHtmlCommentSpans(full, (m) => m.replace(/[^\r\n]/g, " ")).split(/\r?\n/).forEach((l, i) => { if (!drop.has(i) && /(?<![\p{L}])TBD(?![\p{L}])/u.test(l.slice(0, 2000))) tbd.push({ line: i + 1, text: "TBD" }); });
+  // artifactReport's items use (stripping a multi-line comment shifted every TBD below it). The comments: blankHtmlComments —
+  // commentLines', the gate's reading (1.44: a "<!--" in code is text, one with no "-->" outside code after it is text; a TBD
+  // glued to a word across a comment reads as rendered — `x<!-- c -->TBD` is "xTBD"; a TBD in fenced code is still asked).
+  blankHtmlComments(full).split(/\r?\n/).forEach((l, i) => { if (!drop.has(i) && /(?<![\p{L}])TBD(?![\p{L}])/u.test(l.slice(0, 2000))) tbd.push({ line: i + 1, text: "TBD" }); });
   const slots = [...active.items, ...tbd].sort((a, b) => a.line - b.line);
   if (slots.length) {
     const shown = slots.slice(0, 8).map((p) => `${file}:${p.line} ${p.text.length > 40 ? p.text.slice(0, 39) + "…" : p.text}`);

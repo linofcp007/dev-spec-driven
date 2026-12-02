@@ -11,8 +11,9 @@ Change to take through the tour (optional): $ARGUMENTS
 Goal: in about 10 minutes, one tiny real change through every gate. At each step do the work, show the result and explain
 the gate in **one sentence** as it happens — no lecture up front.
 The conversation and the artifacts in the user's language (pass `lang` to the tools); code comments and names follow
-`tech.md`'s `_Code language:_`, else the code's own, else English. Before the first write, say the tour writes under
-`.specs/` only (plus the change itself) and that at the end they keep, archive or remove it.
+`tech.md`'s `_Code language:_`, else the code's own, else English; text users see follows the product. Before the
+first write, say the tour writes under `.specs/` only (plus the change itself) and that at the end they keep, archive or
+remove it.
 
 1. **Look** — `spec_scan` (read-only): the stack, modules, routes, test framework and entry points, in a few lines.
 2. **Pick the change** — the one above, else two or three tiny candidates from the scan: one behaviour, one or two files,

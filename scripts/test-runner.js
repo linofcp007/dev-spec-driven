@@ -50,6 +50,12 @@ function exitFlushed(code) {
 function rmTmpDir(dir) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 }); } catch {}
 }
+// 1.44: and the status-line cache entries the suites' CLI renders leave in the chains' temp base (cli/completion.js
+// statusCacheFile — dev-spec-statusline-<16 hex>.json — and its render's temp twin, .json.<pid>.tmp): an entry is served at most
+// STATUS_CACHE_TTL_MS (10 s) after its render, so one untouched for 2 h is no one's — the suites' or a real status line's. A
+// regular file (lstat: never a link, never a folder), unlinked (never rm: it does not follow a link; another account's in a
+// sticky /tmp is EPERM, kept). cli/tests/16-conventions-runner.js holds the name against statusCacheFile's own output.
+const RE_STATUS_CACHE_LEFTOVER = /^dev-spec-statusline-[0-9a-f]{16}\.json(?:\.\d+\.tmp)?$/;
 function sweepStaleTmp(prefix, dir) {
   const base = dir || os.tmpdir();
   let names = [];
@@ -57,8 +63,12 @@ function sweepStaleTmp(prefix, dir) {
   const cutoff = Date.now() - 2 * 3600 * 1000;
   const shape = new RegExp("^" + prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[A-Za-z0-9]{6}$");
   for (const n of names) {
-    if (!shape.test(n)) continue;
     const p = path.join(base, n);
+    if (RE_STATUS_CACHE_LEFTOVER.test(n)) {
+      try { const st = fs.lstatSync(p); if (st.isFile() && st.mtimeMs < cutoff) fs.unlinkSync(p); } catch {}
+      continue;
+    }
+    if (!shape.test(n)) continue;
     try { const st = fs.lstatSync(p); if (st.isDirectory() && !st.isSymbolicLink() && st.mtimeMs < cutoff) rmTmpDir(p); } catch {}
   }
 }
@@ -639,6 +649,6 @@ function main(opts) {
   return runParent(opts);
 }
 
-module.exports = { main, exitFlushed, rmTmpDir, sweepStaleTmp, loadFiles, selectFiles, buildChains, matchesToken, isolate, hermeticEnv,
+module.exports = { main, exitFlushed, rmTmpDir, sweepStaleTmp, RE_STATUS_CACHE_LEFTOVER, loadFiles, selectFiles, buildChains, matchesToken, isolate, hermeticEnv,
   assertHelpers, firstDiff, remeasure, neutralTmpBase, tmpBaseProblem, CHAIN_ENV, CWD_ENV, RE_HOST_ENV, RE_NODE_ENV, RE_GIT_ENV, KEEP_NODE_ENV, RE_TEST_FILE, RE_TOTAL, CHAIN_TIMEOUT_MS,
   timesFile, TIMES_ROOT_ENV };

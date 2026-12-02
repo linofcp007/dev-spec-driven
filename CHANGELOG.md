@@ -3,6 +3,185 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.44.0] — 2026-12-02
+
+The follow-up round, shared with dev-guardian 3.20.0: the code-language convention reaches names and the text users see,
+the garden and the verify surfaces no longer print a line that cannot run or that a placeholder turns into a pass, and two
+engine leftovers of 1.43 are closed. A glossary's word is named in the code's language and a UI label follows the
+product's; a later ask from you is recorded in `tech.md` and wins over the line. `done` takes an active task before a
+turned-off track's, and a reported command made only of placeholders is refused. `spec_clarify` reads HTML comments as the
+gate does, and `spec_templates` tells T-IDs apart by their digits. No new tool, command, hook, operation or dependency; the
+MCP tool list is unchanged (44,839 of 45,000 characters), SKILL.md +12 bytes (15,332 of 15,360).
+
+### Upgrading from 1.43.x
+- **A reported command made only of placeholders is refused.** `spec_complete_task {evidence: {command, exitCode}}` and
+  `done <feature> <n> --cmd "…" --exit N` refuse a command that has no letter or digit outside its `<…>` slots, whatever
+  the exit code — `<the command you ran>`, `"<x>"`, `<a> && <b>`, `…`, `...`, `:` — with `evidence.placeholderCmd`, and
+  nothing is recorded. Before, `--cmd "<the command you ran>" --exit 0` (the line next_action prints, with only the exit
+  code filled in) cleared a failed manual walkthrough, and the task read as verified. A letter or a digit in any script
+  makes a command (`sort <in.txt`, `测试`, `./123`, `./١٢٣`, `npm test -- <file>`), and `done --run` is never refused by
+  this rule: its command is the `_Verify:_` that ran. The refusal names the way out that fits the task — its
+  `done <feature> <n> --run` line when its `_Verify:_` names a command; when it names none (no marker, a `[manual: …]`),
+  the script's interpreter or the command written first (a plan change) —, never a `--run` line for a task with no
+  command to run (a gated task's line meets its gate: a stated limit, Fixed below). A script whose name is only emoji or
+  punctuation (`./🚀`): report it with its interpreter (`sh ./🚀`), or run it with `done --run`.
+- **`done <feature> <n>` takes an active task first.** When a turned-off track's open task and an active task share a
+  number, `spec_complete_task`, `spec_task_brief {number}`, `done --run` and the implementer's stop gate now resolve to the
+  active one, the task next_action names. They took the first open copy (1.43's stated limit), which ran and ticked the
+  turned-off track's task, or refused every time when that task had no `_Verify:_`. Two active copies still resolve to the
+  first open one, and an active copy that is done wins over a turned-off open one (`alreadyDone`). doctor's
+  `duplicate-tasks` says so: "complete/brief take an active task's copy (its first open one, else its first), a turned-off
+  track's only when no active task carries the number".
+- **The garden's `unverified` item marks a task whose `_Verify:_` names no command:** its entry in `tasks` carries
+  `runnable: false` (a number no other task shares), and the item's command is the run you record by hand,
+  `done <feature> <n> --cmd "<the command you ran>" --exit <its exit code>` — the line next_action prints — where it was
+  `done <feature> <n> --run`, which refused. Additive: every other key is unchanged.
+- **spec_clarify may ask about a different set of TBDs:** its TBD question now reads HTML comments the way the gate does
+  (Fixed, below). You may get a question you did not get before: a TBD below a `<!--` written inside a code span or a
+  fenced example, or below a `<!--` whose only `-->` sits in a later code block. You may lose one, accepted by design —
+  spec_clarify only advises (no approval gate, finish blocker or next_action step reads it), and the gate already reads
+  these shapes so:
+  - a TBD glued to a word across a comment (`x<!-- c -->TBD`, `TBD<!-- c -->s`) reads as rendered ("xTBD") and is no
+    longer asked;
+  - neither is a TBD after an HTML5 short comment `<!-->` / `<!--->` that follows a `<!--` written as text (in a code
+    span or an example): the gate reads a comment opening there.
+
+  None of the 23,984 .md files on the round's machine has either form.
+- **The task brief's glossary part says more:** when the task uses a glossary term, its intro adds that in comments and
+  new names each term takes the code's language, and in text users see the product's language (Changed, below). Nothing
+  is refused and no approval is flagged.
+
+### Changed
+- **Names from the glossary follow the code's language.** A Portuguese glossary's *Fatura* is `invoice` in English code
+  and `fatura` in Portuguese code; a proper name (*Multibanco*, *Pix*) keeps its own. The task brief's glossary intro says
+  so in EN / PT / ES (pt-BR derived): "…; in comments and new names, each takes the code's language (tech.md's
+  `_Code language:_`, else what the code or a written rule uses, else English); in text users see, the product's
+  language". So does every other naming line: spec-implementer's self-review, spec-simplifier's renames, spec-reviewer's
+  simplify check, `code-reuse-and-quality.md` → Naming (its "One word per concept" too: a concept's one name in the code is
+  in the code's language) and its checklist, and `steering-templates.md`'s glossary line. With no code language recorded,
+  spec-implementer and spec-simplifier fall back to "what the code or a written rule uses, else English" (was "the code
+  around them"), as the brief and next_action say.
+- **Text users see follows the product's language.** A UI label keeps the glossary's words as defined only when the
+  product speaks the glossary's language (a Portuguese glossary in an English product: "Issue invoice", never "Emitir
+  fatura"). The brief's glossary intro says it, and so do the rule files: AGENTS.md, GEMINI.md, Copilot, Cursor, Windsurf
+  and `/spec-tour` end the code-language sentence with "; text users see follows the product.". AGENTS.md pays for it
+  inside its Language block: the prose list "(EN, PT-PT, PT-BR, ES)" is gone, and the `--lang en|pt|pt-BR|es` list
+  beside it still names all four.
+- **A later ask from you wins over the recorded line.** SKILL.md § Language: "Code comments and names follow what the user
+  asks (record it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's language;
+  text users see follows the product." `steering-templates.md` → Precedence: change the line first, so every brief, the
+  simplifier and the reviewer follow it; a scoped exception is free text (`English; billing/ comments Portuguese`). If
+  `tech.md` has `inclusion: always` front matter, editing it flags `steering-changed-since-approval` on the active
+  features — a warning, as any steering amendment. Stated limit: in another tool, a later ask lasts beyond the session only
+  if that tool's agent records it in tech.md (the rule files carry no later-ask clause).
+- **A second `_Code language:_` line is ignored** (a stated limit): only the first line with a value is read, and nothing
+  warns. To change the recorded language, change the line (`steering-templates.md` → Precedence).
+- SKILL.md § Language no longer says "(`langHint`)" (spec_classify's result and description still name the field, and so
+  do phase-guide.md and tooling-reference.md). `subagent-execution.md` → The simplification pass links the inline method
+  (`code-reuse-and-quality.md` → The simplification pass); tooling-reference.md's `spec_complete_task` row names the
+  placeholder refusal.
+
+### Compatibility
+- **dev-guardian 3.20.0** needs no dev-spec change: `/spec-finish` relays its new coverage notes as it relays every one,
+  never as a blocker (`note (not gating): <step>: …` — among them the files an index flag, assume-unchanged, skip-worktree
+  or `core.ignoreStat`, hides from a step past the first 500 it reads, and the re-encoded files its secrets pass could
+  not read from the working tree, over its size bounds or not on disk), its new gaps as gaps, and a key its secrets pass
+  now reads in a file git stores re-encoded as a finding of its gate like any other; every dev-guardian name dev-spec
+  cites is unchanged. Two of finish's texts now say more about them (Fixed, below): the fix hint names rotation, and the
+  exit-2 line a step that could not read every change.
+
+### Fixed
+- **The garden named a command that could never run** for a ticked task whose `_Verify:_` names no command (a manual
+  check) while the feature was mid-execution: `done <feature> <n> --run` refused with "no runnable _Verify:_". It now
+  prints the run made by hand, the line next_action prints, and the CLI report lists such tasks under "ticked tasks whose
+  _Verify:_ names no command: … write each one's command first, or record the run you made". The group of the task the
+  command names comes first.
+- **The printed "record the run you made" line could be half-filled into a pass** (Upgrading, above): a placeholder
+  command is refused on both surfaces, and so is a placeholder red run of an `_Expect: fail_` task whose `_Verify:_` names
+  no command. Still stated limits: a real-looking command that never ran is still recorded; a placeholder summary
+  (`--evidence "<…>"`) is not refused, because "✓" is a real attestation; a reported redirect-wrapped command whose only
+  word sits between a leading `<` and a `>` with nothing after it (`<in.txt sort >&-`) reads as a placeholder and is
+  refused, like `./🚀` (0 of 3,367 real commands); and the refusal answers before the task's own gate, so a gated task (a
+  bugfix's fix task before bug.md's Root Cause, a task the +port fence holds) is still offered its
+  `done <feature> <n> --run` line — run as printed, that gate refuses it and names what to do first, and nothing is
+  recorded either way.
+- **+port: a held anchor whose number another task shares looped.** next_action, `spec_next_task`, the default task brief
+  and the tick's note told you to run `done <feature> <n> --run` (1.43's stated limit): that line reaches the other open
+  copy, which the fence holds, and the refusal named the same line. All four now name the renumbering (renumber the tasks
+  so each number is unique, `/spec <feature> tasks`, approve the tasks again, then record the anchor's run), and so does
+  the fence's refusal (`gates.portHeldShared`) for every task the anchor holds — each saying how many tasks carry the
+  number ("3 tasks are numbered 1"). A copy in a turned-off track counts, as doctor's `duplicate-tasks` reads it. Still a
+  stated limit: for a number two tasks share, the tick's own notes, `spec_impact --reopen`'s and undo's print
+  `done <feature> <n> --run`; each leads, in one call, to a surface that names the renumbering, so nothing loops.
+- **`done` ran and ticked a turned-off track's task** that shared its number with the active task next_action named
+  (Upgrading, above). The implementer's stop gate reads the same task.
+- **The prune line named every ready feature twice.** Its label now carries the count ("7 +tdd feature(s) ready for the
+  pruning pass"); the commands and "N more: <features>" name each feature once. On a 69-feature project the line went from
+  4,417 to 2,373 characters.
+- **spec_clarify's TBD question reads HTML comments as the gate does.** A `<!--` written inside a code span ("Write
+  `` `<!--` `` to open a comment"), one inside a fenced html example, or one whose only `-->` sits inside a later code
+  block no longer hides the TBDs below it from the question; the gate already read those lines as prose. A TBD inside
+  fenced code is still asked, and a CRLF file keeps its line numbers.
+- **spec_templates' `phantom-test` check tells T-IDs apart by their digits**, as trace_check does (1.43's stated limit): a
+  tasks template making green `T-9007199254740993` beside a test plan that defines only `T-9007199254740992` now gets the
+  warning — the check read both as one number. `T-007` and `T-07` are still one test. Still by number (a stated limit):
+  the next T-ID / `US-1.AC-n` a project template or a track pack hands out, which only matters past 2^53.
+- **`dev-spec rules agents` printed more than 16 KiB from a long install path** — a plugin install under a custom
+  `CLAUDE_CONFIG_DIR` is about 102 characters long. It fits 16 KiB (half of Codex's 32 KiB AGENTS.md default: the rest is
+  your own instructions) up to a 110-character clone path, 16,346 bytes there: AGENTS.md's Close bullet no longer cites
+  `code-reuse-and-quality.md` — `subagent-execution.md`, which it cites, links it.
+- **finish's hint for a blocking secret named only the accept route** — an entry in `.gitleaksignore` (the git-crypt
+  case) — and no rotation. It now says first that a secret a commit holds is fixed by rotating it (dev-guardian's finding
+  says so): deleting it from the file leaves it in the history. `.gitleaksignore` stays the route for a plain-text secret
+  the repository keeps on purpose, such as a file git-crypt decrypts in the working tree; a key dev-guardian 3.20 reads in
+  a file git stores re-encoded is no such file, since its history decodes back to the key. `verification.md` says the
+  same. EN / PT / ES.
+- **An incomplete scan read as a scanner that did not run.** The exit-2 line now reads "dev-guardian could not run every
+  scanner or read every change (incomplete scan: …)": dev-guardian's test-integrity gaps (a file it could not read, a
+  failed flags listing) are a step that ran with a gap, and dev-guardian 3.20 adds two of them. `verification.md`'s exit-2
+  gloss says so too. EN / PT / ES.
+
+### Tests
+- `mcp/tests/06-gates.js`: spec_clarify on the shapes where the TBD scan was quieter than the gate (asked at their line),
+  on the glued and short-comment shapes (not asked: the accepted reading, as a row), on a TBD after a spaced comment and
+  one in fenced code (asked), and on a CRLF twin (the same line). `mcp/tests/05-markdown-readers.js`: the 1.43 comment
+  differential gains the gate's own comment reader and six shapes (17 in all), each known disagreement pinned by name
+  with its stated limit. `mcp/tests/14-templates.js`: `phantom-test` past 2^53 (warned) and `T-007` against `T-07` (none).
+- `mcp/tests/15-quality-code-language.js`: the brief's glossary intro in EN / PT / ES / pt-BR projects — the
+  English-stable `_Code language:_` named, the scope and the chain, the product half, pt-BR derived.
+  `mcp/tests/17-docs-shipped-texts.js`: every shipped block of naming advice names the code's language in the same block,
+  never only to negate it, over an exact set of blocks; and the 1.43 "never an exclusion" guard, moved and widened — every
+  shipped text (the READMEs and the maintainer notes included), every built-in template the engine writes (the steering
+  stubs among them) and every rendered message in the four languages, each message function called with 03-languages'
+  four probe arguments, through a grammar that takes the near forms; its coverage is a count (more than 1,000 function
+  leaves per language, at most 4 unrendered, named). A stated limit: text behind a message's 5th or later argument is not
+  rendered. 46 functions per language take such an argument; 21 in EN and 19 in PT / ES / pt-BR hold text there, 20 / 18
+  of them already in 1.43. The one new 1.44 text among them, the +port held anchor's renumbering note, has a row of its
+  own in every language. `17-docs.js` pins the new SKILL.md, tour, rule-file and Precedence sentences, and
+  `verification.md`'s secret routes and exit-2 gloss; `cli/tests/02-surfaces-parity.js` computes `rules agents` at a
+  110-character clone path.
+- `mcp/tests/12-lifecycle-garden.js`: the by-hand command and `runnable: false` (unique numbers only; over every garden of
+  the file, as a property), the held-shared anchors in the command differential, the prune label's count in every
+  language. `06-gates-port-order.js`: a held anchor whose number is shared (three copies too) on all four surfaces and at
+  the fence. `09-evidence.js`: the placeholder refusal (over MCP too), its red shape, the way out per task, the
+  namesakes in other scripts (`测试`, `./١٢٣`, `./Ⅻ`) and `done --run`'s exemption. `08-tasks.js`: the active-first
+  resolver, with a 36-variant differential and a +sec fixture for each caller. CLI rows for the refusal and the
+  active-first `done --run`.
+- `mcp/tests/09-evidence-guardian.js`: the fix hint's two secret routes and the incomplete scan's line, in EN / PT / ES /
+  pt-BR; the CLI rows follow.
+- `15-quality-design-system-read-ahead.js`: the read-ahead stall row pins the pool's wait on `AHEAD_STALL_MS` in the
+  source, anchored, not only the constant (on Windows a 1,790 ms wait survived the 0.9 floor on 12 of 24 takes).
+  `cli/tests/09-evidence-run-friction.js`: the `--timeout 1` row asserts that the refused check, whichever it is, is never
+  timed and that every check run before it is (under load it had failed when `quick` itself was refused).
+  `cli/tests/16-conventions-runner.js` and `11-claude-code.js`: the runner's sweep (below) as a count, its names checked
+  against the status line's own, and the status line's write held to its temp name.
+- The test runner (`scripts/test-runner.js`) now removes the status-line cache entries left in the temp folder the suites
+  use (`dev-spec-statusline-<16 hex>.json` and their `.<pid>.tmp` twins) once untouched for 2 h. On a maintainer's machine
+  that is the OS temp folder, so a real status line's stale entry goes too (an entry is dead 10 s after its render; the
+  next render rebuilds it); 7,454 of the 7,471 such files on the round's machine were the suites' own. The CLI itself
+  still never prunes them: one file per key, about 600 bytes.
+- `node mcp/test.js` 3407 assertions (was 3396), `node cli/test-cli.js` 746 (was 742).
+
 ## [1.43.0] — 2026-11-29
 
 The garden round, shared with dev-guardian 3.19.0: one global check of the whole project by priority (`/spec-garden`), the
