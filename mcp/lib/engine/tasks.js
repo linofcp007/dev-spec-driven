@@ -630,6 +630,19 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   const EG = i18n.msg(lng).evidenceGate;
   const ev = normalizeEvidence(evidence);
   if (ev && ev.error) return { ok: false, error: ev.error === "badExit" ? EV.badExit(ev.value) : ev.error === "noContent" ? EG.noContent : EV.needsExit };
+  // Validate the state BEFORE touching tasks.md: a broken .state.json used to throw after the tick,
+  // leaving a ticked task with no evidence.
+  const state = readState(projectDir, f.slug);
+  const bad = state.invalid; // readState refuses wrong-shape JSON (evidence/approvals/tracks/top level) — checked before any write
+  if (bad) return { ok: false, error: bad };
+  // The execution gates, checked before anything is recorded or ticked: the bugfix iron law (bugfixGate — no fix before the root
+  // cause is written in bug.md) and +port's fence (1.36, port.js portTask — a task listed after a [PORT] anchor that is not ticked
+  // and verified waits for it: port first, improve later). 1.45 (R3-DSD-03): they answer BEFORE the placeholder and vacuous-run
+  // refusals below — the order `done --run` already has (b.gated first) —, so a gated task's refusal names its real blocker, never
+  // a `done --run` line that meets the gate as printed. Neither gate reads the evidence.
+  const gate = bugfixGate(f.dir, state.kind, blocks, task, lng) ||
+    (portTask(f.dir, state.kind, tracks, blocks, task, state.evidence, evidenceRule(projectDir), lng, f.slug) || {}).gate;
+  if (gate) return { ok: false, ...gate };
   // 1.44: a REPORTED command with no letter or digit outside its <…> slots (placeholderCommand — the printed `--cmd "<the command
   // you ran>"`, a `…`) names no run: refused whatever its exit code, nothing recorded (a command that could not run records nothing
   // either). Never on `done --run` (ranBy "cli"): there the command is the _Verify:_ that ran (`./123` is a real script). Its way out
@@ -639,17 +652,6 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   // nothing: refused before anything is recorded (couldNotRun "no-tests", stable). `done --run` (ranBy "cli") read the whole output.
   const vacuous = ev && ev.command && ev.exitCode === 0 && !(opts && opts.ranBy === "cli") ? vacuousRun(ev.summary) : null;
   if (vacuous) return { ok: false, couldNotRun: "no-tests", error: EV.noTests(n, vacuous.text) };
-  // Validate the state BEFORE touching tasks.md: a broken .state.json used to throw after the tick,
-  // leaving a ticked task with no evidence.
-  const state = readState(projectDir, f.slug);
-  const bad = state.invalid; // readState refuses wrong-shape JSON (evidence/approvals/tracks/top level) — checked before any write
-  if (bad) return { ok: false, error: bad };
-  // The execution gates, checked before anything is recorded or ticked: the bugfix iron law (bugfixGate — no fix before the root
-  // cause is written in bug.md) and +port's fence (1.36, port.js portTask — a task listed after a [PORT] anchor that is not ticked
-  // and verified waits for it: port first, improve later).
-  const gate = bugfixGate(f.dir, state.kind, blocks, task, lng) ||
-    (portTask(f.dir, state.kind, tracks, blocks, task, state.evidence, evidenceRule(projectDir), lng, f.slug) || {}).gate;
-  if (gate) return { ok: false, ...gate };
   const key = String(n);
   // every run {command, exitCode} is stamped observed: true | false (the harness's log) | "cli" (`done --run`), and
   // every result of this call carries it (stable).

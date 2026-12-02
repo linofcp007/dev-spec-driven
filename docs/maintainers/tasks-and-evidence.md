@@ -361,10 +361,12 @@ Phase 6, opt-in.
   task completeTask resolved (fix round 2, R2-DSD-02: `placeholderCmd(v, slug, n, runnable)`, `runnable` = taskMarkers(task)
   .verify names a command — next_action's reading: a runnable `_Verify:_` → its `done <f> <n> --run` line, never `sh ./x`,
   which is another command — `command-mismatch`; none — no marker, a `[manual: …]` — → `sh ./x` or its command written first,
-  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language; stated, fix round 3,
-  R3-DSD-03: the refusal answers before the execution gates, so a gated task — a bugfix fix task before bug.md's Root Cause,
-  a task +port's fence holds — still gets its runnable line, which run as printed meets that gate, whose own message names
-  the real blocker; nothing is recorded either way), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
+  a plan change, and no `done` line: there `--run` exits 1 "no runnable _Verify:_"; every language. **The execution gates
+  answer first** (1.45, R3-DSD-03): completeTask reads the state and asks bugfixGate / portTask right after normalizeEvidence's
+  own refusals — before this refusal and the vacuous-run one, the order `done --run` has (`b.gated` first) — so a gated task
+  (a bugfix fix task before bug.md's Root Cause, a task +port's fence holds) gets the gate's own message, never a `done <f> <n>
+  --run` line that meets the gate as printed, nor `no-tests`; neither gate reads the evidence, and nothing is recorded either
+  way), and so is a reported redirect-wrapped program whose only word sits between a leading `<` and a `>` with no word
   after it (`<in.txt sort >&-`: the group `<in.txt sort >` goes out — R1-GLEFT-02, 0 of 3,367 real commands); a placeholder
   summary (`--evidence "<…>"`) is not refused ("✓" is a real attestation). The groups go out non-greedily. Greedy and
   non-greedy agree on every shape with a word outside the outermost `<…>` pair; they differ only where the only word sits
@@ -1763,6 +1765,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   read every change". verification.md says both (its blocking-finding bullet, its exit-2 gloss). Nothing keys on
   dev-guardian's message text (lesson 4). Pins: 09-evidence-guardian `blocker`, `rotate` (four languages), `incomplete`,
   `esIncomplete`, `ptIncomplete`; cli 09 `incomplete`, `es`, `changedWhole`; 17-docs W `reasonless`, `rotate`, `exit2`.
+- **1.45 (R3-DSD-03, the 1.44 statement built)** — a reorder, no new mechanism: completeTask's state read and its two execution
+  gates (bugfixGate, portTask's fence) moved above the placeholder and vacuous-run refusals, the CLI's order (`done --run` answers
+  `b.gated` first). Only a refused call's message changes — on a gated task it is the real blocker. The gates read no `ev`; every
+  moved return records nothing; the 1.44 placeholder rows are all on ungated tasks (09 `ungatedKeeps` pins one). 09's row
+  `gatedFirst` / `portFirst` / `vacuousGated` (the last kills a half revert: the gates between the two refusals).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
