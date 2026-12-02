@@ -583,3 +583,13 @@ How the rules above came to be — grep a release here.
   the renumbering text is what rendered (the count clause, pt-BR derived and different from pt, `doctor: duplicate-tasks`),
   `clean` holding it to P7''s WIDE. Only fix 1's `arity` half and fix 2's `reach` half went with the machinery, no whole
   row; uiUnjudged's `alone` branch (a 6th argument) survives as the stated limit, as it did on review 1's tree.
+- **1.45 (DSDL-1)** — P7''s 5th-argument limit narrowed WITHOUT touching the dynamic reading: a new row after the naHeld row reads
+  every `.js` of `mcp/lib/i18n/` (readdir — a file added there is read the day it lands) as its literals render, pt through
+  toPtBr, held to P7''s own WIDE (one predicate, a second projection). Not a tokenizer: it reads comments too (louder only).
+  Halves: `source` (no hit), `read` (each of `BASE_LANGS` has its file — an exact presence check, never a size floor — and two
+  texts behind a 5th / 6th argument are in EN's), `shapes` (a concatenation over two lines, an escaped quote and an escaped
+  line break are read; an interpolation and a ternary split are not — `MISS`, so a reading that starts to see them is a
+  deliberate change). It cannot fail on 1.44 (nothing states an exclusion): its proof is the mutants — P1alone, PTalone, PB1,
+  P1aloneKeep (survive on 1.44.0's own suite), SM2, SM4–SM8 killed; SM1 / SM3 survive by design (the half / the pass is what
+  kills). Stated: a phrase split by any expression (an interpolation, a ternary, a variable, a call) or assembled from two
+  keys; a `\u` escape or a typographic ’. ≈ 0.2 s.
