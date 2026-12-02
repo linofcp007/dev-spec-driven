@@ -510,4 +510,31 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
       writer: () => keptW === false,
     });
   }
+
+  // 1.45: the sweep also removes the autopilot's session grants a killed run's hook rows leave (hooks/autopilot-hook.js): a regular
+  // file of sessionFlagFile("autopilot", …)'s name or its write's .<pid>.tmp twin (grantTmpFile — the one the hook writes), untouched
+  // for 2 h; a fresh grant, a near-miss name and a folder of the name stay. The names held against the hook's own output.
+  {
+    const sw = path.join(tmp, "runner-sweep-autopilot");
+    fs.mkdirSync(sw, { recursive: true });
+    const old = Date.now() / 1000 - 3 * 3600;
+    const at = (n) => path.join(sw, n);
+    const stale = (n) => { fs.writeFileSync(at(n), "{}"); fs.utimesSync(at(n), old, old); return n; };
+    const HU = require(path.join(__dirname, "..", "hooks", "hook-utils.js")), AP = require(path.join(__dirname, "..", "hooks", "autopilot-hook.js"));
+    const file = path.basename(HU.sessionFlagFile("autopilot", "sweep-session")), twin = path.basename(AP.grantTmpFile(HU.sessionFlagFile("autopilot", "sweep-session")));
+    const gone = [stale(file), stale(twin)];
+    const fresh = path.basename(HU.sessionFlagFile("autopilot", "sweep-fresh"));
+    fs.writeFileSync(at(fresh), "{}");
+    const near = stale("dev-spec-autopilot-0123456789abcde.flag"); // 15 hex
+    const dirName = path.basename(HU.sessionFlagFile("autopilot", "sweep-folder"));
+    fs.mkdirSync(at(dirName));
+    fs.utimesSync(at(dirName), old, old);
+    R.sweepStaleTmp("cli-test-", sw);
+    const left = fs.readdirSync(sw).sort();
+    all("1.45: the runner's start-of-run sweep removes the autopilot's grants untouched for 2 h — exactly the stale regular files of sessionFlagFile(\"autopilot\")'s name and the hook's .<pid>.tmp twin; a fresh grant, a near-miss name and a folder stay (got " + js({ left, file, twin }) + ")", {
+      names: () => typeof R.RE_AUTOPILOT_LEFTOVER === "object" && R.RE_AUTOPILOT_LEFTOVER.test(file) && R.RE_AUTOPILOT_LEFTOVER.test(twin) && file !== twin,
+      removed: () => gone.every((n) => !left.includes(n)),
+      kept: () => js(left) === js([fresh, near, dirName].sort()),
+    });
+  }
 };

@@ -1,7 +1,7 @@
 ---
 description: Short alias for /executeTask — implement the next task with evidence (--subagents for an implementer + reviewer).
 disable-model-invocation: true
-argument-hint: "[feature | task number] [--subagents] | commit [note]"
+argument-hint: "[feature | task number] [--subagents] [--autopilot [away]] | commit [note]"
 ---
 
 Short alias for `/executeTask` — the **dev-spec-driven** skill, Phase 6 (Execute). Target: $ARGUMENTS
@@ -17,5 +17,7 @@ file is the whole procedure. Should it be unreadable, these rules still hold:
   the backlog, not into the task.
 - Tick with `spec_complete_task {evidence}` — the `_Verify:_` command itself and its exit code. No shell to run it? Don't
   tick: ask the user for the output (or `node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" done <feature> <n> --run`).
+- `--autopilot [away]` (Claude Code; the user's line, the feature named): don't stop to ask whether to continue up to the next
+  `**Checkpoint:**`; end a stop the user must decide with `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>`.
 
 Respond in the user's language (EN / PT / ES).
