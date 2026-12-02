@@ -91,9 +91,14 @@ const RESERVED_SLUGS = new Set(["steering", "exports", "templates", "tracks"]); 
 // reachable, renameable) and is never read as templates (templateFileList), so an upgrade never turns a filled spec into
 // every new feature's scaffold.
 function reservedSlug(name, root) {
+  return reservedName(name, (s) => !!root && existsCached(statePath(path.join(root, s))));
+}
+// reservedSlug's rule over a name alone: hasState(lower-cased name) → does that folder hold a .state.json (asked only for
+// templates / exports / tracks). featureOfStatePath asks it of a path git names — that state file exists by definition.
+function reservedName(name, hasState) {
   const s = String(name).toLowerCase();
   if (!RESERVED_SLUGS.has(s)) return false;
-  return !((s === "templates" || s === "exports" || s === "tracks") && root && existsCached(statePath(path.join(root, s))));
+  return !((s === "templates" || s === "exports" || s === "tracks") && hasState(s));
 }
 
 // Every name-taking operation resolves its folder HERE. An empty slug ("日本語", "...", undefined) used to
@@ -142,14 +147,29 @@ function existingFeature(projectDir, name) {
 // ("Billing/") is addressable on a case-insensitive filesystem (Windows, macOS): 'billing' resolves to it, so
 // it stays listed — but only when it IS the folder that slug reaches (never beside a real "billing/").
 function isFeatureFolder(name, root) {
-  if (name.startsWith(".") || name.startsWith("_") || reservedSlug(name, root)) return false;
-  if (slugify(name) === name) return true;
+  const plain = featureNameRule(name, reservedSlug(name, root));
+  if (plain !== null) return plain;
   if (!root || slugify(name) !== name.toLowerCase()) return false;
   try {
     return fs.realpathSync.native(path.join(root, name.toLowerCase())) === fs.realpathSync.native(path.join(root, name));
   } catch {
     return false;
   }
+}
+// isFeatureFolder's part that reads no file system: a hidden (`.`), underscore (`_archive`) or reserved name is no feature; a
+// slug-clean one is → false · true · null (only isFeatureFolder's case-folding read of the folder can tell).
+function featureNameRule(name, reserved) {
+  if (name.startsWith(".") || name.startsWith("_") || reserved) return false;
+  return slugify(name) === name ? true : null;
+}
+// A project-relative path git names (`.specs/<slug>/.state.json`, `.specs/_archive/<slug>/.state.json`) → { slug, archived } of
+// the feature whose state it is, or null — featureDirs' two levels with isFeatureFolder's own name rule (featureNameRule; the state
+// file exists at that revision, so templates / exports / tracks holding it are features, as reservedSlug says; steering never). No
+// file is read: a case-folded name the folder check would accept is not one here.
+function featureOfStatePath(rel) {
+  const m = /^\.specs\/(?:(_archive)\/)?([^/]+)\/\.state\.json$/.exec(String(rel));
+  if (!m || featureNameRule(m[2], reservedName(m[2], () => true)) !== true) return null;
+  return { slug: m[2], archived: !!m[1] };
 }
 
 // ---------------------------------------------------------------------------
@@ -1652,7 +1672,7 @@ function featureBranch(projectDir, name) {
 }
 
 module.exports = { normalizeLang, projectLang, featureLang, enumArg, langOption, errs, slugify, slugifyFull, legacySlugify, RE_WIN_RESERVED,
-  reservedSlug, resolveFeature, existingFeature, isFeatureFolder, PHASES, statePath, readState, stateFromFile, PHASE_FILE,
+  reservedSlug, resolveFeature, existingFeature, isFeatureFolder, featureOfStatePath, PHASES, statePath, readState, stateFromFile, PHASE_FILE,
   textFingerprint, wsText, wsFingerprint, sha1Hex, fingerprintMatches, BOM_CHAR, uncheckTasks, phaseFile, FEATURE_SIZES,
   sizeInput, featureSize, isChangeDir, PHASE_PERCENT, featurePercent, roadmapPath, loadRoadmap, readRoadmap, roadmapError,
   writeRoadmap, findCycle, findCycles, setDependency, roadmap, flatText, specNameText, BACKLOG_ACTIONS, backlog,

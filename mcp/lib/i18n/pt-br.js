@@ -282,6 +282,7 @@ const RE_PTBR_CLAUSE = new RegExp(String.raw`(?:^|\n)[ \t]*(?:>[ \t]*)*(?:(?:[-*
 // 5. Single words (a key may carry a hyphen: palavra-passe). Verb forms not listed keep their spelling (it is shared).
 const PTBR_WORDS = {
   atómico: "atômico", atómica: "atômica", atómicos: "atômicos", atómicas: "atômicas", // +dist
+  ronda: "rodada", rondas: "rodadas", // 1.45 the review rounds (spec_metrics' first pass)
   utilizador: "usuário", utilizadores: "usuários", utilizadora: "usuária", utilizadoras: "usuárias", utente: "usuário", utentes: "usuários",
   ficheiro: "arquivo", ficheiros: "arquivos", ecrã: "tela", ecrãs: "telas", equipa: "equipe", equipas: "equipes",
   "palavra-passe": "senha", "palavras-passe": "senhas", telemóvel: "celular", telemóveis: "celulares",

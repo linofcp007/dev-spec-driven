@@ -1118,6 +1118,7 @@ const COMMANDS = [
           if (r.redRecorded) log(spec.msg(spec.featureLang(projectDir, r.feature)).redGreen.redRecorded(r.completed, evidence.exitCode)); // _Expect: fail_
           if (r.note) log("  ⚠ " + r.note);
           if (r.planNote) log("  ⚠ " + r.planNote); // 1.42 (UX-02): ticked before the plan's approval (a bugfix's investigation tick: the next task's note) — its own line, never the note's
+          if (r.reviewNote) log("  ⚠ " + r.reviewNote); // 1.45 (TRUST T1): a briefed task ticked with no `Task N: review rounds R` ledger line
           metricRunLines(r, spec.msg(spec.featureLang(projectDir, r.feature)).metric, "").forEach((l) => log(l)); // 1.41: stored, never judged here
         });
       };

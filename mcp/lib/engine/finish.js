@@ -527,6 +527,25 @@ function featureMetrics(projectDir, slug, dir, lv) {
       if (typeof s.fast.check === "string" && (fast.check === null || (t != null && t > fast.at))) { fast.check = s.fast.check; fast.at = t == null ? fast.at : t; }
     }
   }
+  // 1.45 (TRUST T1) the first pass: each task ticked NOW, its latest record carrying `review` (completeTask's — the rounds its ledger
+  // stated at the tick, ledgerReview; never a caller's) — rounds a safe integer 0–99, else unreported (never nat(): a hand-edited
+  // count is no 0). null: no ticked task carries one ("no data", never 0); rate / perTask null with no stated task.
+  const rv = { tasks: 0, firstPass: 0, rounds: 0, unreported: 0, any: false };
+  for (const [n, slot] of Object.entries(evidence)) {
+    if (!tickedNow.has(n)) continue;
+    for (const r of evidenceRecords(slot)) {
+      const s = [r, ...(Array.isArray(r.history) ? r.history.filter(isRecord).slice().reverse() : [])].find((h) => isRecord(h.review));
+      if (!s) continue;
+      rv.any = true;
+      const k = s.review.rounds;
+      if (!(Number.isSafeInteger(k) && k >= 0 && k <= 99)) { rv.unreported++; continue; }
+      rv.tasks++;
+      rv.rounds += k;
+      if (k === 0) rv.firstPass++;
+    }
+  }
+  const review = rv.any ? { source: "ledger", tasks: rv.tasks, firstPass: rv.firstPass, rate: rv.tasks ? round1((rv.firstPass / rv.tasks) * 100) : null,
+    rounds: rv.rounds, perTask: rv.tasks ? round2(rv.rounds / rv.tasks) : null, unreported: rv.unreported } : null;
   const changes = (state.changes || []).filter(isRecord);
   const reopened = changes.flatMap((c) => (Array.isArray(c.reopened) ? c.reopened : []));
   const openClarifications = chainArtifacts(dir, tracks, kind).reduce((s, a) => s + clarificationMarkers(readIfExists(path.join(dir, a.file)) || "").length, 0);
@@ -545,6 +564,8 @@ function featureMetrics(projectDir, slug, dir, lv) {
     // 1.36 (stable): null — no tick recorded the fast check (none set, or none since)
     fastCheck: fast.ticks ? { check: fast.check, runs: fast.runs, clean: fast.clean, cleanRate: fast.runs ? round1((fast.clean / fast.runs) * 100) : null,
       ticks: fast.ticks, ticksClean: fast.ticksClean } : null,
+    // 1.45 (stable): {source: "ledger", tasks, firstPass, rate, rounds, perTask, unreported} | null — the controller's stated number
+    review,
     tasks: { done, total: active.length },
     openClarifications,
   };
@@ -602,6 +623,7 @@ function metrics(projectDir, name, opts = {}) {
     changeRequests: stats(col((m) => m.changeRequests)),
     reopenedTasks: stats(col((m) => m.reopenedTasks)),
     evidencePassRate: stats(col((m) => m.evidence.passRate)),
+    firstPassRate: stats(col((m) => (m.review ? m.review.rate : null))), // 1.45: over the features with a stated task
     tasksDone: stats(col((m) => m.tasks.done)),
     tasksTotal: stats(col((m) => m.tasks.total)),
     openClarifications: stats(col((m) => m.openClarifications)),
@@ -615,6 +637,10 @@ function metrics(projectDir, name, opts = {}) {
     // 1.36: the code-task ticks that recorded the fast check, and those clean on the final code — counted per tick, never twice
     // (no project run sums: every feature's tick window reads the same project log)
     fastTicks: sum((m) => m.fastCheck && m.fastCheck.ticks), fastTicksClean: sum((m) => m.fastCheck && m.fastCheck.ticksClean) };
+  // 1.45 (TRUST T1) the first pass over every feature's stated tasks — sum-based (a feature with one task weighs one task); null rates at 0
+  const rvTasks = sum((m) => m.review && m.review.tasks), rvFirst = sum((m) => m.review && m.review.firstPass), rvRounds = sum((m) => m.review && m.review.rounds);
+  Object.assign(totals, { reviewTasks: rvTasks, firstPassTasks: rvFirst, firstPassRate: rvTasks ? round1((rvFirst / rvTasks) * 100) : null, reviewRounds: rvRounds,
+    roundsPerTask: rvTasks ? round2(rvRounds / rvTasks) : null, reviewUnreported: sum((m) => m.review && m.review.unreported) });
   // the project velocity (every feature's completions: the roadmap forecasts' rate — the archived ones' too)
   const now = (opts.now != null && timeOf(opts.now)) || Date.now();
   const velocity = velocityOf(list.features.flatMap((x) => forecastInput(projectDir, x.name).completions).concat(archivedCompletions(projectDir, now, opts.now != null)), now);
@@ -672,6 +698,8 @@ function metricsLines(r) {
     out.push(r.evidence.runs ? M.evidence(r.evidence.passRate, r.evidence.passing, r.evidence.runs) : M.noRuns);
     const fc = r.fastCheck; // 1.36
     if (fc) out.push(i18n.msg(r.lang).fastCheck.metrics(fc.check, fc.runs, fc.clean, fc.cleanRate, fc.ticks, fc.ticksClean));
+    const rv = r.review; // 1.45: the first pass, as the ledger states it — "no data" said, never a 0
+    out.push(rv && rv.tasks ? M.review(rv.firstPass, rv.tasks, rv.rate, rv.perTask, rv.unreported) : M.noReview(rv ? rv.unreported : 0));
     out.push(M.tasks(r.tasks.done, r.tasks.total, r.openClarifications));
     out.push(...lessonsLines(r.lessons, M)); // 1.41
     if (r.velocity) out.push(i18n.msg(r.lang).forecast.metricsVelocity(r.velocity)); // 1.14 B4
@@ -699,6 +727,8 @@ function metricsLines(r) {
   }
   out.push(M.totals(r.totals.tasksDone, r.totals.tasksTotal, r.totals.evidenceRuns ? `${r.totals.evidencePassRate}%` : "—", r.totals.evidenceRuns, r.totals.changeRequests, r.totals.reopenedTasks));
   if (r.totals.fastTicks) out.push(i18n.msg(r.lang).fastCheck.metricsTotals(r.totals.fastTicks, r.totals.fastTicksClean)); // 1.36
+  const T = r.totals; // 1.45 the first pass over every feature's stated tasks
+  out.push(T.reviewTasks ? M.reviewTotals(T.firstPassTasks, T.reviewTasks, T.firstPassRate, T.roundsPerTask, T.reviewUnreported) : M.noReviewTotals(T.reviewUnreported));
   out.push(...lessonsLines(r.lessons, M)); // 1.41: every feature folder's, archived ones too
   if (r.velocity) out.push(i18n.msg(r.lang).forecast.metricsVelocity(r.velocity)); // 1.14 B4
   out.push(...frictionLines(r.friction, r.lang)); // 1.41 the friction budget

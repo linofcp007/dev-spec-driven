@@ -1029,6 +1029,8 @@ const msg = {
     },
     evidence: {
       failed: (n, code) => `Task ${n}: the verification failed (exit ${code}) — not marking it done.`,
+      // 1.45 (TRUST T1): a tick of a task with a brief whose ledger states no review rounds — spec_metrics reads it as not stated
+      reviewNotStated: (n) => `Task ${n}'s review rounds are not recorded: ledger \`Task ${n}: review rounds <R>\` (the fix rounds it took; 0 = its first review was clean) before its tick — spec_metrics counts it as not stated, never as a first pass.`,
       missing: (n, slug) => `Task ${n} has a _Verify:_ command but no evidence was recorded — pass the evidence (command, exit code, summary) or run: ${DEV_SPEC} done ${slug} ${n} --run`,
       ran: (cmd, code) => `ran: ${cmd} → exit ${code}`,
       failedTicked: (n, code) => `Task ${n} is already ticked, but its re-verification failed (exit ${code}) — recorded; it now counts as unverified until a passing run is recorded.`,
@@ -2186,6 +2188,23 @@ const msg = {
       evidence: (rate, pass, runs) => `  evidence: ${rate}% of runs passing (${pass}/${runs})`,
       noRuns: "  evidence: no recorded runs",
       tasks: (done, total, clar) => `  tasks: ${done}/${total} · open clarification markers: ${clar}`,
+      // 1.45 (TRUST T1) the first pass — the review rounds each ticked task's ledger STATES (`Task N: review rounds R`), never inferred
+      review: (first, tasks, rate, perTask, unstated) => `  first pass: ${first} of ${tasks} reviewed task(s) (${rate}%) · ${perTask} fix round(s) per task — as the controller's ledger states it${unstated ? `; ${unstated} not stated` : ""}`,
+      noReview: (unstated) => `  first pass: no data — ${unstated ? `${unstated} ticked task(s) with a brief did not state their review rounds` : "no ticked task's ledger states its review rounds"} (\`Task N: review rounds R\` before the tick)`,
+      reviewTotals: (first, tasks, rate, perTask, unstated) => `  first pass: ${first} of ${tasks} reviewed task(s) (${rate}%) · ${perTask} fix round(s) per task — as the ledgers state it${unstated ? `; ${unstated} not stated` : ""}`,
+      noReviewTotals: (unstated) => `  first pass: no data${unstated ? ` — ${unstated} ticked task(s) did not state their review rounds` : ""}`,
+      // 1.45 (TRUST T3) reverts after a finish — read from git by the CLI only; git's own `This reverts commit` line and the state files
+      revertsNote: "Reverts after a finish are read from git — by the CLI only: " + DEV_SPEC + " metrics",
+      revertsNoRepo: "reverts after a finish: not read — not a git repository",
+      revertsRate: (k, n, pct, ref, atLeast) => `  reverts on ${ref} (git): ${atLeast ? "at least " : ""}${k} of ${n} finish(es) taken away by a revert (${pct}%)`,
+      revertsTaken: (list) => `    taken away: ${list}`,
+      finishedAgain: "finished again",
+      revertsTouchedProject: (list) => `    still finished, but a revert after the finish changed their files: ${list}`,
+      revertsNone: (ref) => `  reverts after its finish: none changed its files (${ref}, git)`,
+      revertsTouched: (n, list, ref) => `  reverts after its finish (${ref}, git): ${list} — changed ${n} of its files`,
+      revertsUnread: { "no-repo": "  reverts: not read — not a git repository", git: "  reverts: not read — git log failed", "no-state": "  reverts: no data — no finished feature's .state.json is committed (a revert can't take a finish away)" },
+      revertsShallow: "    a shallow clone: reverts older than its history are not read",
+      revertsTruncated: (n) => `    ${n} state file(s) a revert touched not read (the bound)`,
       noFeatures: (dir) => `No features yet under ${dir}`,
       projectHead: (n) => `Metrics — ${n} feature(s)`,
       row: (created, complete, rework, forced, changes, pass, tasks) => [created ? `created ${created}` : null, `complete ${complete}`, `rework ${rework}`,
@@ -4156,7 +4175,7 @@ const brief = {
     checkpoint: "When this story's last task is done, the controller stops for human review at the checkpoint:",
     report: "## Report",
     reportTo: (p) => `Write your full report to \`${p}\`, then reply with only the status line (DONE / DONE_WITH_CONCERNS / NEEDS_CONTEXT / BLOCKED), your commits, a one-line test summary, any concerns and the report path written out in full (\`${p}\`) — the evidence gate and the controller find your report through it.`,
-    ledgerHeader: (feature) => `# Execution ledger — feature: ${feature}\n\n<!-- One line per event, appended by the controller (never rewritten):\n     Preflight: … · Ruling: <what> — <why> — <cost if wrong> · Task N: dispatched (base <sha>, model <m>)\n     Task N: fix round R/5 (…) · Task N: minor (deferred): … · Task N: parked — … · Task N: complete (commits a..b, review clean)\n     Checkpoint USn: presented → approved -->\n`,
+    ledgerHeader: (feature) => `# Execution ledger — feature: ${feature}\n\n<!-- One line per event, appended by the controller (never rewritten):\n     Preflight: … · Ruling: <what> — <why> — <cost if wrong> · Task N: dispatched (base <sha>, model <m>)\n     Task N: fix round R/5 (…) · Task N: minor (deferred): … · Task N: parked — …\n     Task N: review rounds R (the fix rounds it took, 0 = a clean first review — before the tick) · Task N: complete (commits a..b, review clean)\n     Checkpoint USn: presented → approved -->\n`,
     allDone: "All tasks are done — nothing to brief.",
     alreadyDone: (n) => `Task ${n} is already marked done.`,
   };
