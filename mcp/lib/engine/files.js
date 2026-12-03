@@ -37,8 +37,9 @@ const PROBE = require("../probe.js");
 // WebDAV connection to whatever host it names and blocks the engine until an unreachable host times out; a device path
 // (`\\.\pipe\…`) is no project folder either, `\\?\C:\…` and WSL's hosts are local (the cases and why: probe.js isNetwork). The MCP
 // server refuses such a projectDir before any fs call; the status line and the hooks skip such a candidate folder. All three are
-// the probe's — cli/completion.js and the hooks read the same functions.
-const { unexpandedVar, expandHome, isNetwork: isNetworkPath } = PROBE;
+// the probe's — cli/completion.js and the hooks read the same functions. notProjectFolder (1.45.1, the probe's too): a filesystem
+// root, the home folder or the OS's own folder — never the MCP server's default project when its host named none.
+const { unexpandedVar, expandHome, isNetwork: isNetworkPath, notProjectFolder } = PROBE;
 // THE resolver is the probe's (1.30.1: the CLI resolves its project before — and, for a usage error, without — the engine), read here
 // through the engine's view of the disk (PROBE_IO).
 function resolveProjectDir(arg) {
@@ -1413,7 +1414,7 @@ function insideDirAlias(root, p) {
   } catch { /* the text answer stands */ }
   return null;
 }
-module.exports = { resolveProjectDir, unexpandedVar, expandHome, specsRoot, ensureDir, withDryRun, isDryRun, writeIfAbsent,
+module.exports = { resolveProjectDir, unexpandedVar, expandHome, notProjectFolder, specsRoot, ensureDir, withDryRun, isDryRun, writeIfAbsent,
   writeFileAtomic, specWrite, removeSpecFile, removeEmptySpecDir, specsWriteBlock, gateRefusal, LOCK_FILE, withFeatureLock,
   featureLocked, featureBusyResult, withMoveLock, renameDirSync, removeLinkEntry, moveDirOrBusy, LOCK_IGNORE_LINES,
   ensureLockIgnore, specsDirOf, roadmapBusyResult, withRoadmapLock, readJson, isObj, jsonRel, shapeError, withReadCache,

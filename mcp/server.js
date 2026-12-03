@@ -621,11 +621,20 @@ function sendTo(sink, msg) {
 //     refusal (`declined: true`), nothing recorded. The wait never blocks the server: other requests are answered meanwhile.
 //     spec_approve is previewed first (dryRun): a gate that refuses anyway is answered as it is — nobody is asked;
 //   · no elicitation: ask → today's behaviour (the call runs); deny → refused (`humanRequired: true` + the command the human
-//     runs in their own terminal) — a client that can't ask its user can't record an agent's approval.
+//     runs in their own terminal) — a client that can't ask its user can't record an agent's approval. (1.45.1) Under
+//     SPEC_MCP_APPROVAL_HOOK=on in a host that runs no hook (HOOK_ABSENT — Claude Desktop), ask is refused the same way.
 // A guardrail on the approve paths, as the hook is — never a sandbox.
 // spec_add_track: turning +tdd / +ai off drops the gates they carry — asked like dropping a role.
 const APPROVAL_TOOLS = new Set(["spec_approve", "spec_feature", "spec_init", "spec_add_track"]);
 const APPROVAL_HOOK = /^(?:on|1|true|yes)$/i.test(String(process.env.SPEC_MCP_APPROVAL_HOOK || "").trim());
+// (1.45.1, security) The hand-off holds only where the hook can exist. Claude Code fills the plugin's SPEC_PROJECT_DIR
+// (${CLAUDE_PROJECT_DIR} in mcp/servers.json) with the session's folder; a host that left it — or CLAUDE_PROJECT_DIR — unexpanded, or
+// expanded it to nothing, is not Claude Code and runs none of the plugin's hooks (Claude Desktop: the agent's approval at `ask` ran
+// unasked). There the server takes the approval itself, as with the hook off — the client's elicitation when it has it — and, with
+// none, refuses `ask` as it refuses `deny` (the human runs the command). An absent variable is not this shape (a config the user
+// wrote with SPEC_MCP_APPROVAL_HOOK=on: unchanged). Its own predicate — never the default-project rule's (noDefaultProject).
+const HOOK_ABSENT = APPROVAL_HOOK && [process.env.SPEC_PROJECT_DIR, process.env.CLAUDE_PROJECT_DIR]
+  .some((v) => v != null && (!String(v).trim() || spec.unexpandedVar(String(v).trim())));
 const ELICIT_TIMEOUT_MS = (() => {
   const n = Number(String(process.env.DEV_SPEC_ELICIT_TIMEOUT_MS || "").trim());
   return Number.isSafeInteger(n) && n >= 1 ? Math.min(n, 60 * 60 * 1000) : 5 * 60 * 1000;
@@ -707,7 +716,8 @@ function approvalPolicy(toolName, args) {
   // SPEC_MCP_APPROVAL_HOOK=on (the Claude Code plugin): its PreToolUse hook asks — the server never asks twice. But at `deny` the
   // hook refuses every agent approval, so one that reaches the server means the hook did not run (disableAllHooks, a managed
   // policy, a hook that failed open): deny must still refuse here — it is "refused in every mode".
-  if (APPROVAL_HOOK && level !== "deny") return null;
+  // (1.45.1) …only where that hook can run (HOOK_ABSENT: a host that is not Claude Code — then the server's own path below).
+  if (APPROVAL_HOOK && !HOOK_ABSENT && level !== "deny") return null;
   let lang = spec.projectLang(pdir);
   if (typeof args.name === "string" && args.name.trim()) {
     const f = spec.existingFeature(pdir, args.name);
@@ -722,6 +732,8 @@ function approvalPolicy(toolName, args) {
   if (d.decision === "allow") return null;
   if (clientElicits) return { elicit: true, level, decision: d, lang };
   if (level === "deny") return { refuse: { ok: false, refused: true, humanRequired: true, approvalGuard: "deny", command: d.command, error: d.reason } };
+  // (1.45.1) ask where the plugin's hook was meant to ask and cannot run, and the client can't ask its user: nobody would — refused
+  if (HOOK_ABSENT) return { refuse: { ok: false, refused: true, humanRequired: true, approvalGuard: level, command: d.command, error: spec.msg(lang).approvalGuard.askNoHook(d.summary, d.command) } };
   return null; // ask, and the client can't ask its user: today's behaviour
 }
 // Ask the user, then run the call only on an explicit approve. → the tool's result, or a refusal ({ok: false, declined: true, …}).
@@ -946,6 +958,8 @@ const TYPE_CHECK = {
 function argMessages(args) {
   const r = parseProjectDir(args ? args.projectDir : undefined);
   try {
+    // (1.45.1) no default project and none named (or a relative one): no project's language is read — never System32's
+    if ((!r.dir || isRelativeArg(args.projectDir)) && !rootsDir && noDefaultProject()) return spec.msg("en").args;
     return spec.msg(spec.projectLang(spec.resolveProjectDir(r.dir || rootsDir || undefined))).args;
   } catch {
     return spec.msg("en").args;
@@ -974,11 +988,20 @@ function parseProjectDir(v) {
 function projectDirArg(toolName, args) {
   const r = parseProjectDir(args.projectDir);
   if (r.none) {
+    // (1.45.1) no default project (noDefaultProject: a host that named none, a root / home / system folder): refused, nothing runs
+    const u = noDefaultProject();
+    if (u) return { refuse: projectUnknown(u) };
     const rest = { ...args };
     delete rest.projectDir; // not given: never passed on (the engine's default project)
     return { args: rootsDir ? { ...rest, projectDir: rootsDir } : rest };
   }
   if (r.code) return { refuse: { code: r.code, error: r.message(argMessages()) } };
+  // (1.45.1) a relative projectDir resolves from the client's root, else the server's folder — which, with no default project, is
+  // Desktop's own (`shop` was C:\Windows\System32\shop)
+  if (!rootsDir && isRelativeArg(args.projectDir)) {
+    const u = noDefaultProject();
+    if (u) return { refuse: projectUnknown(u) };
+  }
   let st = null;
   try { st = fs.statSync(r.dir); } catch { st = null; }
   if (st && !st.isDirectory()) return { refuse: { code: "project-not-dir", error: argMessages().projectNotDir(r.dir) } };
@@ -1082,7 +1105,8 @@ function foldEnumArgs(toolName, args) {
 }
 // An argument error: {ok: false, error: <localized>, code: <stable, English>, …what it names} — callers branch
 // on the code: unknown-argument {unknown} · missing-arguments {missing} · invalid-arguments {invalid} · inapplicable-arguments
-// {inapplicable} · project-dotdot · project-network · project-uri · project-missing · project-not-dir · project-no-specs.
+// {inapplicable} · project-dotdot · project-network · project-uri · project-missing · project-not-dir · project-no-specs ·
+// project-unknown (1.45.1: no default project — noDefaultProject — and no absolute projectDir).
 function argError(id, message, code, extra) {
   return toolReply(id, Object.assign({ ok: false, error: message, code }, extra || {}), batchSink);
 }
@@ -1109,6 +1133,30 @@ const ROOTS_TIMEOUT_MS = (() => {
 // An env value that names a folder (an unexpanded `${VAR}`, `$VAR` or `%VAR%` — a client that didn't expand it — names none).
 const envDirSet = (v) => { const s = v == null ? "" : String(v).trim(); return !!s && !spec.unexpandedVar(s); };
 const ENV_PROJECT = envDirSet(process.env.SPEC_PROJECT_DIR) || envDirSet(process.env.CLAUDE_PROJECT_DIR);
+// (1.45.1) The plugin's servers.json names the session's project (SPEC_PROJECT_DIR = ${CLAUDE_PROJECT_DIR}). Claude Code expands it;
+// Claude Desktop leaves it as written and starts the server in its own folder (C:\Windows\System32 — the MSIX app —, / on macOS)
+// with no roots, so spec_init / spec_create without a projectDir scaffolded .specs/ there. A project variable set but unexpanded:
+// the host named no project.
+const ENV_UNEXPANDED = !ENV_PROJECT && [process.env.SPEC_PROJECT_DIR, process.env.CLAUDE_PROJECT_DIR]
+  .some((v) => v != null && String(v).trim() !== "" && spec.unexpandedVar(String(v).trim()));
+// No default project → why, else null. Known: the env's folder, the client's first root, or what the engine resolves from the cwd —
+// a dev-spec project at or above it, else the cwd itself — when that folder is a dev-spec project that is no filesystem root, home or
+// system folder (spec.notProjectFolder), or an ordinary folder in a host that left no variable unexpanded (as before 1.45.1). Unknown:
+// "host" (ENV_UNEXPANDED — whatever the cwd, unless it holds such a project) or "folder" (the default would be a root, the home or the
+// system folder — a hand-written config without SPEC_PROJECT_DIR in Claude Desktop, macOS's /; a project already there included: one
+// that an older version scaffolded in System32 is never worked on silently). Then a tool call without a projectDir — or with a relative
+// one, which has no folder to resolve from — is refused (project-unknown), and resources / completions say the same.
+function noDefaultProject() {
+  if (ENV_PROJECT || rootsDir) return null;
+  const dir = spec.resolveProjectDir();
+  const folder = spec.notProjectFolder(dir);
+  if (!folder && spec.isDevSpecDir(dir)) return null;
+  if (ENV_UNEXPANDED) return { why: "host", dir: path.resolve(process.cwd()) };
+  return folder ? { why: "folder", dir } : null;
+}
+const projectUnknown = (u) => ({ code: "project-unknown", error: spec.msg("en").args.projectUnknown(u.dir, u.why) });
+// a projectDir that names no absolute folder (a file:// URI and a leading ~ do): resolved from the server's folder, it would land there
+const isRelativeArg = (v) => { const s = spec.expandHome(String(v).trim()); return !/^file:/i.test(s) && !path.isAbsolute(s); };
 let clientRoots = false; // initialize: the client declared capabilities.roots
 let rootsDir; // undefined: not asked yet · null: no usable root · the folder
 let rootsWait = null; // the roots/list in flight
@@ -1173,8 +1221,15 @@ const PROMPTS_ON = !/^(off|0|false|no)$/i.test(String(process.env.SPEC_MCP_PROMP
 function handleContent(id, method, params) {
   if (method.startsWith("prompts/") && !PROMPTS_ON) return error(id, -32601, "Method not found: " + method);
   const p = TYPE_CHECK.object(params) ? params : {};
-  const pdir = defaultProjectDir();
-  const lang = spec.projectLang(pdir);
+  // (1.45.1) no default project (noDefaultProject): nothing of the server's folder is read — the prompts and the resource templates
+  // (the plugin's own text) answer in English; a request that reads the project says why it can't (-32602, data.code project-unknown)
+  const unknown = noDefaultProject();
+  if (unknown && (method === "resources/list" || method === "resources/read" || method === "completion/complete")) {
+    const u = projectUnknown(unknown);
+    return error(id, -32602, u.error, method === "resources/read" ? { code: u.code, uri: typeof p.uri === "string" ? p.uri : null } : { code: u.code });
+  }
+  const pdir = unknown ? null : defaultProjectDir();
+  const lang = unknown ? "en" : spec.projectLang(pdir);
   switch (method) {
     case "prompts/list": // argumentHint is the CLI's; a prompt carries name / description / arguments
       return result(id, { prompts: content.listPrompts({ lang }).map((x) => ({ name: x.name, description: x.description, arguments: x.arguments })) });
@@ -1190,7 +1245,7 @@ function handleContent(id, method, params) {
       return result(id, r.nextCursor ? { resources: r.resources, nextCursor: r.nextCursor } : { resources: r.resources });
     }
     case "resources/templates/list":
-      return result(id, { resourceTemplates: content.resourceTemplates(pdir) });
+      return result(id, { resourceTemplates: content.resourceTemplates(pdir, { lang }) });
     case "resources/read": {
       const r = content.readResource(pdir, p.uri);
       // An invalid / refused URI is Invalid params (-32602); a valid one naming nothing is Resource not found (-32002).
@@ -1265,7 +1320,9 @@ function handle(msg) {
           instructions:
             "Local spec-driven engine. Use spec_classify to pick tracks, spec_init to scaffold steering, spec_create to scaffold a feature, then per phase fill its artifact, spec_doctor (fix what its next gate refuses), and spec_approve on the user's explicit yes for that phase; after the tasks approval spec_next_task / spec_complete_task drive execution (spec_task_brief builds a self-contained brief per task for subagent execution). To resume a feature or answer 'where am I / what now?', call spec_next_action {name} (spec_status {} lists the features): where it stands and the ONE next step. Evidence before claims: tick a task (spec_complete_task) only with the run of its _Verify:_ command that you or the user actually made — if you cannot run it, ask for its output instead of ticking (never send a subagent to look for a shell). A CLI line you give the user is the runnable one the tools print — `" + spec.DEV_SPEC + " …` (a plugin install has no `dev-spec` on PATH). ears_validate, trace_check and spec_doctor enforce quality gates. With meta.approvalGuard ask / deny, spec_approve asks the user through the client (elicitation) when it can. After a plugin update, spec_upgrade audits an existing .specs/ (apply: the safe migrations). Everything is local: writes stay in the project's .specs/, reads inside the project (spec_scan / trace_check {code} its code, spec_import its source); no network, no command, no git." +
             (PROMPTS_ON ? " Prompts: one per plugin command (spec, spec-status, spec-change, …) — the slash-command workflow for clients without the dev-spec-driven skill." : "") +
-            " Resources (read-only): the project's spec artifacts — specs://roadmap, specs://catalog, specs://steering/{file}, specs://feature/{slug}/{artifact}.",
+            " Resources (read-only): the project's spec artifacts — specs://roadmap, specs://catalog, specs://steering/{file}, specs://feature/{slug}/{artifact}." +
+            // (1.45.1) a host that named no project and sends no roots (Claude Desktop): said once, up front — paid only there
+            (!clientRoots && noDefaultProject() ? " This host names no project folder: ask the user which folder the project is in and pass it as projectDir (an absolute path) on every call." : ""),
         });
       }
       case "ping":

@@ -81,7 +81,7 @@ const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVEL
   recordSpecEdit, runStartStamp, isGuardianCheck, guardianRecord, guardianLines, guardianPreRun, guardianDiffBase, GUARDIAN_DIFF_BASE_ENV, featureBase,
   parseGitLog, parseTasks, parseTracks, PHASES, placeholderReport, planBridge, planPaths,
   posixPwshScript, posixShellSyntax, projectChecks, protectHashFirst, protectWalkFirst, projectLang, pwshParseFailure, runsPwsh, readRoadmap, readState, removeFeature, removeTrack, renameFeature,
-  renderRoadmapHtml, renderRoadmapMd, resolveFeature, resolveProjectDir, unexpandedVar, expandHome, resolveRunShell, resolveTask, restoreFeature,
+  renderRoadmapHtml, renderRoadmapMd, resolveFeature, resolveProjectDir, unexpandedVar, expandHome, notProjectFolder, resolveRunShell, resolveTask, restoreFeature,
   roadmap, roadmapData, roadmapReport, roadmapTailLines, RTM_STATUSES, scaffoldSteeringFile, scanCodebase, scanTestCode,
   setDependency, SIGNAL_CONCEPTS, SIGNALS, SIZE_POINTS, slugify, specDoctor, specsRoot, specUpgrade, specVersionStatus, garden, gardenLines,
   spikeInfo, statusFeature, statusLine, statusLineProject, steeringFrontMatter, steeringGlobMatch, STEERING_IMPORT_TOOLS,
@@ -105,6 +105,7 @@ module.exports = {
   today, // the local calendar date (YYYY-MM-DD) of now / of a given moment (engine/core.js)
   dayOf, // a stored instant's local calendar date, "" when there is none
   expandHome, // a leading ~ / ~/ is the home folder (PowerShell 5.1 and MCP arguments never expand it) — server projectDir
+  notProjectFolder, // a filesystem root, the home folder or the OS's own folder (1.45.1) — never the MCP server's default project
   closestName, // the did-you-mean — the candidate nearest a mistyped word (optimal-string-alignment distance), else null
   specsRoot,
   slugify,

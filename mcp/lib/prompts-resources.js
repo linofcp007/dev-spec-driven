@@ -259,8 +259,9 @@ function listResources(projectDir, opts = {}) {
 }
 
 // resources/templates/list
-function resourceTemplates(projectDir) {
-  const L = T(spec.projectLang(projectDir || spec.resolveProjectDir())).res;
+// opts.lang (1.45.1): the language given — the MCP server with no default project reads none
+function resourceTemplates(projectDir, opts = {}) {
+  const L = T(opts.lang || spec.projectLang(projectDir || spec.resolveProjectDir())).res;
   return [
     { uriTemplate: "specs://feature/{slug}/{artifact}", name: "feature-artifact", description: L.tplFeature(RESOURCE_ARTIFACTS.join(", ")), mimeType: MIME },
     { uriTemplate: "specs://steering/{file}", name: "steering-file", description: L.tplSteering, mimeType: MIME },

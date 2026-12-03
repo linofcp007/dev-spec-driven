@@ -31,6 +31,8 @@
  *                                    (≤ PROJECT_MAX_UP levels)
  *   resolveProjectDir(arg, {env, io})   THE resolver: --project / projectDir > SPEC_PROJECT_DIR > CLAUDE_PROJECT_DIR > nearestProject >
  *                                    the working folder (files.js resolveProjectDir, the CLI's context and completion read it)
+ *   notProjectFolder(dir, {env, home, win})   a filesystem root, the home folder or the OS's own folder (1.45.1): never the MCP
+ *                                    server's default project
  *   sessionAnchors(env) · sessionProjects({cwd, anchors})   the session resolution the hooks share before the engine loads
  *   usable · unexpandedVar · expandHome · isNetwork          reading a folder value as the engine does (isNetwork IS files.js
  *                                    isNetworkPath)
@@ -410,6 +412,37 @@ function resolveProjectDir(arg, opts = {}) {
   const cwd = path.resolve(process.cwd());
   return nearestProject(cwd, { io: opts.io }) || cwd;
 }
+// (1.45.1) A folder no project lives in — never the MCP server's default project when its host named none: a filesystem root, the
+// home folder, or the operating system's own folder (win32: %SystemRoot% / %windir% and every folder below it). Claude Desktop starts
+// a plugin's MCP server in its own working folder — C:\Windows\System32 (the MSIX app), / on macOS —, and spec_init scaffolded .specs/
+// there. Compared by real path (an 8.3 name, a link), case-folded on Windows and macOS; a network path is read on its text only (never
+// a disk call). opts: { env (SystemRoot / windir; default process.env), home (default os.homedir()), win (default the platform) }.
+// Not an app's install folder (no property tells one apart): the server's other rule — a host that left the plugin's
+// ${CLAUDE_PROJECT_DIR} unexpanded named no project — covers the plugin wherever its host starts it.
+function notProjectFolder(dir, opts = {}) {
+  const env = opts.env || process.env;
+  const win = opts.win === undefined ? WIN : opts.win === true;
+  const fold = win || FOLD_CASE;
+  const key = (p) => {
+    let r = path.resolve(p);
+    if (!isNetwork(r)) { try { r = fs.realpathSync.native(r); } catch { /* not there: its text */ } }
+    return fold ? r.toLowerCase() : r;
+  };
+  const isRoot = (p) => path.parse(p).root === p;
+  const d = path.resolve(String(dir));
+  const k = key(d);
+  if (isRoot(d) || isRoot(k)) return true;
+  const home = opts.home === undefined ? require("os").homedir() : opts.home;
+  if (typeof home === "string" && home.trim() && k === key(home.trim())) return true;
+  if (!win) return false;
+  for (const v of [env.SystemRoot, env.windir, env.SYSTEMROOT, env.WINDIR]) {
+    const sys = typeof v === "string" ? v.trim() : "";
+    if (!sys || !path.isAbsolute(sys) || isNetwork(sys)) continue;
+    const s = key(sys);
+    if (k === s || k.startsWith(s.endsWith(path.sep) ? s : s + path.sep)) return true;
+  }
+  return false;
+}
 
 // ---- the session -------------------------------------------------------------------------------------------------------------
 // The session's anchors, each usable one in this order: CLAUDE_PROJECT_DIR (where Claude Code started — the plugin's MCP server works
@@ -725,7 +758,7 @@ module.exports = {
   SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
   SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath,
-  isDevSpecProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, sessionAnchors, sessionProjects,
+  isDevSpecProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,

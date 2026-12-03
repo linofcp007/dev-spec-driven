@@ -1411,6 +1411,11 @@ const msg = {
       projectMissing: (dir) => `projectDir ${dir}: essa pasta não existe — verifica o caminho (só o spec_init cria a pasta de um projeto).`,
       projectNotDir: (dir) => `projectDir ${dir} é um ficheiro, não uma pasta.`,
       projectNoSpecs: (dir) => `projectDir ${dir} não tem um projeto dev-spec (uma .specs/ com roadmap.json, steering/ ou uma feature) — o spec_import só lê ficheiros no projeto por omissão ou num que o spec_init preparou: corre primeiro o spec_init com este projectDir.`,
+      projectUnknown: (dir, why) => (why === "host"
+        ? `Sem pasta de projeto onde trabalhar: o cliente MCP iniciou este servidor sem indicar nenhuma (a variável do projeto chegou sem ser expandida — o Claude Desktop deixa o \${CLAUDE_PROJECT_DIR} do plugin tal como está escrito), na pasta dele, ${dir}, onde não encontra nenhum projeto que possa usar.`
+        : `Sem pasta de projeto onde trabalhar: sem projectDir, este servidor usaria ${dir}, a raiz de um disco, a pasta pessoal ou a pasta do sistema — nunca a de um projeto.`) +
+        " Pede ao utilizador a pasta do projeto. Passa-a como projectDir — um caminho absoluto (um relativo não tem pasta de onde partir) — em todas as chamadas; o spec_init {projectDir} prepara um novo." +
+        (why === "host" ? "" : " Ou define SPEC_PROJECT_DIR na configuração do servidor.") + " Nada foi feito.",
       projectUri: (uri) => `projectDir ${uri} não é um URI file:// local de uma pasta (file:///C:/caminho no Windows, file:///caminho nos outros sistemas).`,
       unknownTool: (name) => `Ferramenta desconhecida: ${name} — tools/list lista as ferramentas deste servidor.`,
       noTool: "tools/call precisa de params.name (o nome da ferramenta — ver tools/list).",
@@ -2237,6 +2242,9 @@ const msg = {
       denyMcp: (list, command) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal: ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
         " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/). (meta.approvalGuard: deny.)",
+      askNoHook: (list, command) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e aqui não há como lhe perguntar: o hook de aprovação do plugin só corre no Claude Code, e este cliente MCP não oferece elicitation. Um agente não pode ${list} aqui. ` +
+        (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal: ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
+        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/). (meta.approvalGuard: ask.)",
     },
     readOnly: {
       blockReason: (agent, changes) => `Verificação só de leitura do dev-spec: esta revisão é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. Um ${agent} nunca escreve, nem para desfazer uma mudança. Não corras nem escrevas mais nada. Responde com exatamente duas linhas: \`VOID — o repositório mudou durante esta revisão: ${changes}\` e \`Cause: <o comando que o mudou, ou: nenhum que eu saiba>\`.`,
