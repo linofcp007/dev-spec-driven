@@ -149,7 +149,18 @@ A track can be added or turned off later (`/spec-change <feature> track +sec`). 
 (reproduce → the root cause with evidence → your approval → a failing regression test → the fix); an open question
 through `/spec-spike` (a timeboxed investigation that ends in a decision). On a feature with many independent tasks,
 `/executeTask --subagents` runs an implementer and a reviewer per task and has each finding verified before it costs a
-fix round (about 2–3× the tokens; adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT).
+fix round (about 2–3× the tokens; adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT). A reviewer
+or verifier that changes the repository is void: a hook compares what git sees when it starts and when it stops. Once
+every task is done, `/spec-review <feature> e2e` walks each criterion in your running app through a Playwright MCP you
+add (the `spec-e2e-tester` agent; not yet run against a real browser server).
+
+**The autopilot.** `/executeTask <feature> --autopilot` (Claude Code 2.1.163 or later) lets the session run past "should
+I continue?" up to the next `**Checkpoint:**`: when a turn ends with that section's tasks still open, a Stop hook sends
+Claude back. Every gate still runs; approvals, permission prompts and every stop you must decide stay yours. Any message
+you send ends it, only a ticked task counts as progress (3 stops without one end it), and it never restarts a turn by
+itself (Esc and an API error stop it there; a usage-limit resume ends it). `--autopilot away` refuses Claude's
+questions — it takes the reversible path and records it — and needs the approval guard at deny. Claude Code's own
+`/goal` is the general form; this one follows the engine's reading of the tasks. Don't run both.
 
 ## Commands by task
 
@@ -167,7 +178,7 @@ are yours to type, so their descriptions stay out of its context. As a plugin th
 | approve | `/approve [phase \| --through p]` | Record your approval of a phase (`--role`, `--force`, `--revoke`) |
 | | `/spec-doctor [--deep]` | Ready to advance? `--deep` adds fresh reviewers: the spec critic and, at size m / l or no size, a cold read |
 | | `/spec-change [impact \| decide \| track ±x]` | After an approval: what an edit touches, a decision-log entry, a track on or off |
-| execute | `/executeTask [--subagents] \| commit` | The next task (or task N) with evidence; `commit` drafts a commit citing the spec |
+| execute | `/executeTask [--subagents] [--autopilot [away]] \| commit` | The next task (or task N) with evidence; `--autopilot` runs on to the next checkpoint; `commit` drafts a commit citing the spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) The local eval harness with your own API key; a model migration gated on it |
 | review | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Review against the spec — the branch, a converge, simplification, pruning or e2e pass, review comments, a prompt change |
 | close | `/spec-finish` | Verify it is really done, draft the merge summary, then merge locally or keep the branch |
@@ -217,7 +228,7 @@ calls the same engine:
 | `spec_drift` | The files of finished features changed, missing or new since `spec_finish` |
 | `spec_stop_check` | The end-of-turn evidence gate for MCP-only clients: would this "done" message be sent back? |
 | `spec_log` | The commits citing each task (+ the +tdd red-first check) from the `git log` text you pass — the server never runs git |
-| `spec_metrics` | Lead times, rework, forced approvals, change requests, evidence pass rate; `write` a pre-filled `retro.md` |
+| `spec_metrics` | Lead times, rework, forced approvals, change requests, evidence pass rate, the first-pass rate (as the controller's ledger states it); reverts after a finish (CLI, git); `write` a pre-filled `retro.md` |
 | `spec_roadmap` | Progress, dependencies, ETAs from the velocity of ticked tasks, milestones, overlapping features; `write` → `.specs/ROADMAP.md` (+ `html`) |
 | `spec_roadmap_edit` | `kind`: `depend` (cycle-checked) · `backlog` (planned, not specced yet) · `milestone` (a target date for a set of features) |
 | `spec_export` | `format`: html / md for stakeholders, csv (traceability matrix), gherkin, jira / linear, adr, `catalog` (`.specs/SPECS.md`), `changelog` (release notes) |
@@ -334,7 +345,7 @@ dev-spec-driven/                      ← plugin root
 │   ├── evals/run-evals.js            ← local eval harness (your API key; --dry-run offline)
 │   └── test.js · tests/              ← the MCP suite, one file per area (cli/test-cli.js + cli/tests/: the CLI suite)
 ├── scripts/                          ← build.js · test-runner.js (both suites' runner) · test-docker.js (Linux containers)
-├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, opt-in guards, pre-commit
+├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, opt-in guards, pre-commit
 ├── AGENTS.md                         ← portable workflow (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← per-tool rules
 ├── integrations/                     ← MCP config templates per tool (`mcp-config` fills the path)

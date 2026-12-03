@@ -79,6 +79,9 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
                                registry, Breakpoints)
   garden.js                    1.43 the garden (garden, gardenLines): spec_doctor {all: true} / doctor --all — the whole project by
                                priority, read-only, over the upgrade audit (auditFeature) — LAZY (lifecycle.md → The garden)
+  autopilot.js                 1.45 the autopilot (autopilotGrant, autopilotStep, autopilotPause): what hooks/autopilot-hook.js asks
+                               the engine — a typed grant's check, one Stop's push or end, the agent's Status pause; hook-only, no
+                               tool, no CLI command, no write — LAZY (claude-code-integration.md → Hooks and commands)
   import/                      spec_import: index.js · common.js · kiro · speckit · openspec · plan · bmad · fluidplan · steering —
                                LAZY (the tool lists IMPORT_TOOLS / STEERING_IMPORT_TOOLS: scaffold.js)
 mcp/lib/i18n.js · i18n/        the localized content: the facade (the tables, LAYOUTS — the structure every language shares)
@@ -152,10 +155,11 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   `approvalGuardDecision`'s CLI path, `engineVersion`'s package.json). Every `mcp/lib` source requires only Node core or a
   relative file.
 - **The lazy tier (1.30.1) — the second way to reach a name.** `LAZY` lists the modules no hook and no frequent call needs —
-  dupes.js, design-values.js (1.38), design-system.js (1.35), ui-checks.js (1.37), breakpoints.js (1.38), garden.js (1.43) and import/ (~15 ms
-  of every engine load until then) —, loaded on the first call of one
-  of `LAZY_ENTRIES` (`duplicateRuns`, `duplicationReport`, `designSystemReport`, `designSystemSeed`, `designSystemFinish`,
-  `importSpec`, `planPaths`, `garden`, `gardenLines`): the tier's functions an eager module links or the facade
+  dupes.js, design-values.js (1.38), design-system.js (1.35), ui-checks.js (1.37), breakpoints.js (1.38), garden.js (1.43),
+  autopilot.js (1.45: only a granted session's hook asks it) and import/ (~15 ms of every engine load until then) —, loaded on
+  the first call of one of `LAZY_ENTRIES` (`duplicateRuns`, `duplicationReport`, `designSystemReport`, `designSystemSeed`,
+  `designSystemFinish`, `importSpec`, `planPaths`, `garden`, `gardenLines`, `autopilotGrant`, `autopilotStep`,
+  `autopilotPause`): the tier's functions an eager module links or the facade
   takes. Until then `E` holds a STUB of each (a function of the same name that loads the tier, then calls the real one), so the
   eager modules and the facade keep the ordinary `__link` / destructure — the stub IS the name they link. `loadLazyTier()`
   requires the tier's modules in order, merges their exports into the tier's own namespace (`E`'s names, every tier export, the
@@ -376,6 +380,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.43** — garden.js joins the lazy tier (`LAZY_ENTRIES` + `garden`, `gardenLines`; Layout names it): the garden runs only on
   `spec_doctor {all: true}` / `doctor --all`, never in a hook, so no eager load pays for it. Its links are bare `let` +
   `__link` like every lazy module's.
+- **1.45** — autopilot.js joins the lazy tier (`LAZY_ENTRIES` + `autopilotGrant`, `autopilotStep`, `autopilotPause`; 35
+  modules in README's trees): a hook asks it, but only in a session the user granted the autopilot — without a grant the
+  prompt, Stop and AskUserQuestion hooks make one lstat and load no mcp/lib module for it (10-guards-hooks-cost.js counts
+  them), so no eager load pays for it. The docs pass named it in Layout and here (the chain had left both lists without it);
+  Layout also names the seventh agent (spec-e2e-tester), the three new hook files (prompt, autopilot, readonly) and
+  hooks.json's entries, each found by its hook file, never its place.
 
 ### The build
 - **1.19 → 1.20** — rendering the corpus (1,165 texts plus pt-BR's twins: ~200 ms) was the largest slice of a hook or CLI
