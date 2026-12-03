@@ -92,7 +92,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
 
   // Finding 3 — the observe hook prints nothing and decides nothing, yet ran synchronously after every Bash / PowerShell call: both of
   // its entries (PostToolUse, PostToolUseFailure — the docs exclude no event from `async`) run in the background now. Every other hook
-  // answers something (a decision, context) and stays synchronous. 1.42 (S9-c): its third entry, SubagentStop for the plugin's six
+  // answers something (a decision, context) and stays synchronous. 1.42 (S9-c): its third entry, SubagentStop for the plugin's seven
   // agents (the plugin agents' cost — counts only), is async too.
   {
     const cfg = JSON.parse(fs.readFileSync(path.join(HOOKS, "hooks.json"), "utf8")).hooks;
@@ -101,9 +101,9 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const asyncOthers = all.filter((x) => x.script !== "observe-hook.js" && x.async !== undefined);
     const src = fs.readFileSync(path.join(HOOKS, "observe-hook.js"), "utf8");
     ok(js(obs.map((x) => x.ev + "/" + x.matcher + "/" + x.async)) === js(["PostToolUse/^(Bash|PowerShell)$/true", "PostToolUseFailure/^(Bash|PowerShell)$/true",
-      "SubagentStop/^(dev-spec-driven:)?spec-(critic|implementer|reviewer|simplifier|ui-reviewer|verifier)$/true"]) && !asyncOthers.length &&
+      "SubagentStop/^(dev-spec-driven:)?spec-(critic|e2e-tester|implementer|reviewer|simplifier|ui-reviewer|verifier)$/true"]) && !asyncOthers.length &&
       !/process\.stdout\.write/.test(src),
-      "1.25.1 (r7 finding 3): every observe-hook entry is async (PostToolUse and PostToolUseFailure, Bash|PowerShell; 1.42 S9-c: SubagentStop, the plugin's six agents) — it writes nothing to stdout; no other hook is async (got " +
+      "1.25.1 (r7 finding 3): every observe-hook entry is async (PostToolUse and PostToolUseFailure, Bash|PowerShell; 1.42 S9-c: SubagentStop, the plugin's agents — seven since 1.45, the e2e tester) — it writes nothing to stdout; no other hook is async (got " +
       js({ obs, asyncOthers }) + ")");
   }
 
@@ -1136,5 +1136,204 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "README.md reads none": () => readme.n === 0,
       allowed: () => one.out.status === 0 && one.out.stdout === "" && five.out.status === 0 && five.out.stdout === "",
     });
+  }
+
+  // 1.45 (D0) — the UserPromptSubmit process (hooks/prompt-hook.js) starts on EVERY prompt of every session, so its fast path is
+  // pinned as counts: a prompt in a dev-spec project with nothing to say loads no mcp/lib module (a fresh process, a preload
+  // counting require.cache at exit) while asking both branches. And it reads at most 4 MB of payload: past that the prompt gets no
+  // note — a preload stubs the read-only branch with one that always answers, so the bound is what silences it.
+  {
+    const p = project("d0-prompt");
+    const pre = path.join(tmp, "d0-prompt-pre.js"), out = path.join(tmp, "d0-prompt-pre.out");
+    fs.writeFileSync(pre, [
+      "const M = require('module'), fs = require('fs');",
+      "if (process.env.D0_STUB_BRANCH) { const f = require.resolve(process.env.D0_STUB_BRANCH); const m = new M(f); m.filename = f; m.loaded = true;",
+      "  m.exports = { onPrompt: () => ({ additionalContext: 'stub note' }) }; require.cache[f] = m; }",
+      "process.on('exit', () => { const ks = Object.keys(require.cache).map((k) => k.split(require('path').sep).join('/'));",
+      "  fs.writeFileSync(" + js(out) + ", JSON.stringify({ lib: ks.filter((k) => k.includes('/mcp/lib/')).length, hooks: ks.filter((k) => /\\/hooks\\/[\\w-]+\\.js$/.test(k)).map((k) => k.split('/').pop()).sort() })); });",
+      "",
+    ].join("\n"));
+    const prompt = (input, env) => {
+      try { fs.unlinkSync(out); } catch { /* none */ }
+      const r = hook("prompt-hook", input, { CLAUDE_PROJECT_DIR: p, ...(env || {}) }, ["-r", pre], p);
+      let seen = null;
+      try { seen = JSON.parse(fs.readFileSync(out, "utf8")); } catch { /* the process never reached its exit */ }
+      return { status: r.status, stdout: r.stdout, seen, spawnFailure: r.spawnFailure };
+    };
+    const ups = (text) => ({ session_id: "d0-s", hook_event_name: "UserPromptSubmit", cwd: p, prompt: text, transcript_path: path.join(tmp, "d0-t.jsonl") });
+    const fast = prompt(ups("go on with task 3"));
+    const stub = { D0_STUB_BRANCH: path.join(HOOKS, "readonly-hook.js") };
+    const small = prompt(ups("go on"), stub);
+    const big = prompt(js(ups("x".repeat(4 * 1024 * 1024 + 16))), stub);
+    const noteOf = (r) => { try { return JSON.parse(r.stdout).hookSpecificOutput.additionalContext; } catch { return null; } };
+    all("1.45 (D0): the UserPromptSubmit process's fast path — a prompt in a dev-spec project with nothing to say — loads 0 mcp/lib modules (a count) and asks both branches; past 4 MB of payload the prompt gets no note, even from a branch that always answers (got " +
+      js({ fast, small: [small.status, small.stdout], big: [big.status, big.stdout, big.spawnFailure] }) + ")", {
+      "the fast path: silent": () => fast.status === 0 && fast.stdout === "",
+      "0 mcp/lib modules": () => !!fast.seen && fast.seen.lib === 0,
+      "both branches asked": () => !!fast.seen && ["autopilot-hook.js", "readonly-hook.js"].every((f) => fast.seen.hooks.includes(f)) && fast.seen.hooks.includes("prompt-hook.js"),
+      "a branch that answers is heard": () => small.status === 0 && noteOf(small) === "stub note",
+      "past 4 MB: no note": () => big.status === 0 && big.stdout === "" && !!big.seen,
+    });
+  }
+  // 1.45 GUARD-CHECKOUT — git's pathspecs read as git reads them (guards.js gitPathspecActions) stay linear: on N and 2N pathspec words
+  // (magic includes, excludes, globs — a checkout without `--`, read both ways) the paths the shell reading reads grow by the same COUNT
+  // (shellPathFacts.reads — each word's magic path read once beside its shell reading; the covering and exclude rules read no path), and
+  // the decision is the same. A count, never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const words = (n) => Array.from({ length: n }, (_, i) => "'" + (i % 3 === 0 ? ":(literal)src/m" + i : i % 3 === 1 ? ":(exclude)lib/x" + i : "src/*.t" + i) + "'").join(" ");
+    const run = (n) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git checkout HEAD~1 . " + words(n) }, cwd: P }, "deny",
+        { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision };
+    };
+    const r0 = run(0), r1 = run(1500), r2 = run(3000);
+    all("1.45 GUARD-CHECKOUT: git's pathspecs read as git reads them stay linear — 1,500 and 3,000 more pathspec words add the same count of paths read (got " +
+      js({ r0, r1, r2 }) + ")", {
+      counted: () => r1.reads > r0.reads,
+      linear: () => r2.reads - r1.reads === r1.reads - r0.reads,
+      decided: () => r0.decision === "deny" && r1.decision === "deny" && r2.decision === "deny",
+    });
+  }
+  // FX1 (review 1 R1G-4) — Bash's brace expansion past its bound (32 words): the search stops there — the calls grow with the groups
+  // (20 → 40 → 60 groups add the same COUNT), where every group's alternatives were built first (2^n calls: 22 groups took 5 s) — and the
+  // list says it was cut (.over: each reader then reads the word as uncertain), never silently. A count, never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const run = (n) => { E.braceExpand.reads = 0; const r = E.braceExpand("{a,b}".repeat(n)); return { calls: E.braceExpand.reads, words: r.length, over: !!r.over }; };
+    const b0 = run(20), b1 = run(40), b2 = run(60), small = E.braceExpand("{a,b}{c,d}");
+    all("FX1 R1G-4: Bash's brace expansion stops at its bound — 20, 40 and 60 groups cost the same count more each (got " + js({ b0, b1, b2, small: [small.length, !!small.over] }) + ")", {
+      linear: () => b0.calls > 20 && b2.calls - b1.calls === b1.calls - b0.calls && b2.calls < 4 * 60,
+      over: () => [b0, b1, b2].every((b) => b.words === 32 && b.over),
+      small: () => small.length === 4 && !small.over,
+    });
+  }
+
+  // 1.45 the autopilot — what a session WITHOUT a grant pays, as counts (a fresh process, a preload): on every prompt, every Stop and
+  // every AskUserQuestion, the grant's path is touched by exactly ONE lstat and nothing else, and no mcp/lib module loads for it — the
+  // prompt and the question none at all, the Stop exactly the modules it loaded before (probe.js: its own pre-check). And the
+  // AskUserQuestion process reads at most 4 MB: past that even an away grant of this turn refuses nothing.
+  {
+    const p = project("ap-cost");
+    try { fs.unlinkSync(path.join(p, ".specs", ".execution", "roadmap-stale")); } catch { /* none */ } // the refresh would load the engine
+    const pre = path.join(tmp, "ap-cost-pre.js"), out = path.join(tmp, "ap-cost-pre.out");
+    fs.writeFileSync(pre, [
+      "const fs = require('fs'), path = require('path');",
+      "const write = fs.writeFileSync.bind(fs), seen = { lstat: 0, other: [] };",
+      "for (const m of ['lstatSync', 'statSync', 'readFileSync', 'openSync', 'existsSync', 'accessSync', 'writeFileSync', 'renameSync', 'unlinkSync', 'readdirSync', 'mkdirSync', 'rmSync']) {",
+      "  const real = fs[m];",
+      "  fs[m] = function (f) { if (typeof f === 'string' && path.basename(f).startsWith('dev-spec-autopilot-')) { if (m === 'lstatSync') seen.lstat++; else seen.other.push(m); } return real.apply(this, arguments); };",
+      "}",
+      "process.on('exit', () => { const ks = Object.keys(require.cache).map((k) => k.split(path.sep).join('/'));",
+      "  write(" + js(out) + ", JSON.stringify({ ...seen, lib: ks.filter((k) => k.includes('/mcp/lib/')).map((k) => k.slice(k.indexOf('/mcp/lib/') + 1)).sort() })); });",
+      "",
+    ].join("\n"));
+    const run = (name, input) => {
+      try { fs.unlinkSync(out); } catch { /* none */ }
+      const r = hook(name, input, { CLAUDE_PROJECT_DIR: p }, ["-r", pre], p);
+      let seen = null;
+      try { seen = JSON.parse(fs.readFileSync(out, "utf8")); } catch { /* the process never reached its exit */ }
+      return { status: r.status, stdout: r.stdout, seen, spawnFailure: r.spawnFailure };
+    };
+    const sid = "ap-cost-" + process.pid, pid = "ap-cost-prompt";
+    const grantFile = require(path.join(HOOKS, "hook-utils.js")).sessionFlagFile("autopilot", sid);
+    try { fs.rmSync(grantFile, { force: true }); } catch { /* none */ }
+    const base = { session_id: sid, cwd: p, prompt_id: pid, transcript_path: path.join(tmp, "ap-cost-t.jsonl") };
+    const askPl = (extra) => ({ ...base, hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "ISO or locale?" }] }, ...(extra || {}) });
+    const R = {
+      prompt: run("prompt-hook", { ...base, hook_event_name: "UserPromptSubmit", prompt: "go on with task 3" }),
+      stop: run("stop-hook", { ...base, hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: "Shall I continue?", background_tasks: [] }),
+      ask: run("autopilot-hook", askPl()),
+    };
+    // an away grant of this turn, hand-written: a small question is refused (the bound's control), one past 4 MB is not
+    fs.writeFileSync(grantFile, js({ v: 1, project: p, feature: "pay", away: true, tasks: [1], prompt: pid, bg: [], best: 0, stops: 0, last: null, lang: "en", at: "2026-12-02T00:00:00.000Z" }));
+    R.small = run("autopilot-hook", askPl());
+    R.big = run("autopilot-hook", js(askPl({ tool_input: { questions: [{ question: "x".repeat(4 * 1024 * 1024 + 16) }] } })));
+    try { fs.rmSync(grantFile, { force: true }); } catch { /* gone */ }
+    const quiet = (r) => r.status === 0 && r.stdout === "" && !!r.seen;
+    all("1.45 autopilot: without a grant the prompt, the Stop and the AskUserQuestion processes touch the grant's path with exactly ONE lstat and nothing else, and load no mcp/lib module for it (the prompt and the question none, the Stop only probe.js — its own pre-check); past 4 MB the question is never refused, even under an away grant of this turn (got " +
+      js({ R: Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.status, r.stdout.slice(0, 80), r.seen, r.spawnFailure]])) }) + ")", {
+      "silent": () => ["prompt", "stop", "ask"].every((k) => quiet(R[k])),
+      "one lstat each, nothing else": () => ["prompt", "stop", "ask"].every((k) => R[k].seen.lstat === 1 && R[k].seen.other.length === 0),
+      "the prompt, the question: 0 mcp/lib modules": () => R.prompt.seen.lib.length === 0 && R.ask.seen.lib.length === 0,
+      "the Stop: probe.js only": () => js(R.stop.seen.lib) === js(["mcp/lib/probe.js"]),
+      "the control: a small question is refused": () => R.small.status === 0 && /"permissionDecision":"deny"/.test(R.small.stdout),
+      "past 4 MB: silent": () => quiet(R.big) && R.big.seen.lstat === 0,
+    });
+  }
+
+  // 1.45 RO — the read-only review's costs, as COUNTS (lesson 6: never a time). A real process with a preload that logs every
+  // spawnSync("git") argv and counts require.cache's mcp/lib modules at exit: a reviewer's SubagentStart and SubagentStop spawn
+  // exactly 2 git processes each — `rev-parse` with its four --git-path, `status --porcelain=v2 -z -uall --branch --no-ahead-behind`
+  // (the argv pinned: --no-ahead-behind is a cost no fixture times) —; another agent, or a reviewer outside a dev-spec project,
+  // spawns none; PostToolUse(Agent) of any subagent with no record spawns none and loads no mcp/lib module (every Agent call of every
+  // project pays it). In-process (fsCalls under the record folder): the prompt's read-only branch and PostToolUse's pre-filter
+  // each make ONE stat there, nothing else.
+  {
+    const RO = require(path.join(HOOKS, "readonly-hook.js"));
+    const ostmp = path.join(tmp, "ro-cost-ostmp"), home = path.join(tmp, "ro-cost-home");
+    fs.mkdirSync(ostmp, { recursive: true }); fs.mkdirSync(home, { recursive: true });
+    const cfg = path.join(home, "none.gitconfig"); fs.writeFileSync(cfg, "");
+    const env = (() => {
+      const e = {};
+      for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) e[k] = v;
+      return { ...e, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "", GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1", HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home,
+        TEMP: ostmp, TMP: ostmp, TMPDIR: ostmp, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "dev@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "dev@example.com" };
+    })();
+    const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8", env });
+    if (git(tmp, "--version").status !== 0) skip("1.45 RO: the read-only review's counts", "git can't run here");
+    else {
+      const repo = path.join(tmp, "ro-cost-repo"), plain = path.join(tmp, "ro-cost-plain");
+      fs.mkdirSync(repo, { recursive: true }); fs.mkdirSync(plain, { recursive: true });
+      git(repo, "init", "-q"); S.initProject(repo, ["core"], "en"); fs.writeFileSync(path.join(repo, "a.js"), "a\n"); git(repo, "add", "-A"); git(repo, "commit", "-qm", "i");
+      git(plain, "init", "-q");
+      const pre = path.join(tmp, "ro-cost-pre.js"), out = path.join(tmp, "ro-cost-pre.out");
+      fs.writeFileSync(pre, [
+        "const cp = require('child_process'), fs = require('fs'), path = require('path'); const real = cp.spawnSync, gits = [];",
+        "cp.spawnSync = function (cmd, args, o) { if (cmd === 'git') gits.push(args); return real.apply(this, arguments); };",
+        "process.on('exit', () => { const ks = Object.keys(require.cache).map((k) => k.split(path.sep).join('/'));",
+        "  fs.writeFileSync(" + js(out) + ", JSON.stringify({ gits, lib: ks.filter((k) => k.includes('/mcp/lib/')).length })); });",
+        "",
+      ].join("\n"));
+      const run = (pl, cwd) => {
+        try { fs.unlinkSync(out); } catch { /* none */ }
+        const r = spawnSync(process.execPath, ["-r", pre, path.join(HOOKS, "readonly-hook.js")], { input: js(pl), encoding: "utf8", env, cwd: cwd || tmp, timeout: 20000 });
+        let seen = null;
+        try { seen = JSON.parse(fs.readFileSync(out, "utf8")); } catch { /* never reached its exit */ }
+        return { status: r.status, stdout: String(r.stdout || ""), seen, failure: r.error ? String(r.error.code || r.error.message) : null };
+      };
+      const ev = (e, id, type, cwd, extra) => ({ session_id: "ro-cost", hook_event_name: e, cwd, agent_id: id, agent_type: type, ...(extra || {}) });
+      const st = run(ev("SubagentStart", "c1", "spec-verifier", repo), repo);
+      const sp = run(ev("SubagentStop", "c1", "spec-verifier", repo, { stop_hook_active: false }), repo);
+      const other = run(ev("SubagentStart", "c2", "general-purpose", repo), repo);
+      const outside = run(ev("SubagentStart", "c3", "dev-spec-driven:spec-reviewer", plain), plain);
+      const post = run({ session_id: "ro-cost", hook_event_name: "PostToolUse", cwd: repo, tool_name: "Agent", tool_input: { subagent_type: "general-purpose" },
+        tool_response: { status: "completed", agentId: "c9", agentType: "general-purpose" } }, repo);
+      const argv = (r) => (r.seen ? r.seen.gits.map((a) => a.join(" ")) : null);
+      // (written out, never read from the hook: a mutated constant must fail here)
+      const WANT = ["rev-parse --show-toplevel --git-path config --git-path config.worktree --git-path info --git-path hooks", "status --porcelain=v2 -z -uall --branch --no-ahead-behind"];
+      // in-process: the record folder's fs calls of the two fast paths (a session with no folder, an agent with no record)
+      const base = path.join(ostmp, process.platform === "win32" ? "dev-spec-readonly" : "dev-spec-readonly-" + process.getuid()); // one per user on POSIX
+      const restore = { ...process.env };
+      let upsCalls, postCalls, upsOut, postOut;
+      try {
+        Object.assign(process.env, { TEMP: ostmp, TMP: ostmp, TMPDIR: ostmp });
+        upsCalls = fsCalls(base, () => { upsOut = RO.onPrompt({ session_id: "ro-cost-none", hook_event_name: "UserPromptSubmit", prompt: "go on" }); });
+        postCalls = fsCalls(base, () => { postOut = RO.decide(js({ session_id: "ro-cost", hook_event_name: "PostToolUse", tool_name: "Agent", tool_response: { status: "completed", agentId: "nobody" } })); });
+      } finally { for (const k of ["TEMP", "TMP", "TMPDIR"]) { if (restore[k] === undefined) delete process.env[k]; else process.env[k] = restore[k]; } }
+      all("1.45 RO (R19 / RS12): the read-only review's counts — a reviewer's start and stop spawn exactly 2 git processes each, with the pinned argv (rev-parse + its four --git-path; status --porcelain=v2 -z -uall --branch --no-ahead-behind); another agent or outside a dev-spec project: 0; PostToolUse(Agent) of any subagent with no record: 0 git, 0 mcp/lib modules; the prompt's branch and PostToolUse's pre-filter: one stat in the record folder each, nothing else (got " +
+        js({ start: argv(st), stop: argv(sp), stopOut: sp.stdout.slice(0, 40), other: argv(other), outside: argv(outside), post: post.seen, upsCalls, postCalls, upsOut, postOut, fail: [st, sp, other, outside, post].map((r) => r.failure) }) + ")", {
+        "start: 2 git, the argv": () => js(argv(st)) === js(WANT) && st.status === 0 && st.stdout === "",
+        "stop: 2 git, the argv, clean": () => js(argv(sp)) === js(WANT) && sp.status === 0 && sp.stdout === "",
+        "another agent: 0": () => js(argv(other)) === "[]",
+        "outside a dev-spec project: 0": () => js(argv(outside)) === "[]",
+        "PostToolUse: 0 git, 0 mcp/lib modules": () => !!post.seen && post.seen.gits.length === 0 && post.seen.lib === 0 && post.stdout === "",
+        "the hook's own constants are the argv": () => js([RO.REVPARSE.join(" "), RO.STATUS.join(" ")]) === js(WANT),
+        "the prompt's branch: one stat": () => upsOut === null && js(upsCalls) === js({ statSync: 1 }),
+        "PostToolUse's pre-filter: one stat": () => postOut === null && js(postCalls) === js({ statSync: 1 }),
+      });
+    }
   }
 };

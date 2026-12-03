@@ -65,7 +65,7 @@ function loadEngine() {
   return { i18n: require("./i18n.js"), engine: require("./engine/index.js") };
 }
 const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVELS, approvalGuardDecision, approvalGuardLevel,
-  approvalRolesOf, approvePhase, archiveFeature, artifactState, backlog, BACKLOG_ACTIONS, catalog, changelog,
+  approvalRolesOf, approvePhase, archiveFeature, artifactState, autopilotGrant, autopilotPause, autopilotStep, backlog, BACKLOG_ACTIONS, catalog, changelog,
   clarify, classify, CLI_SWITCHES, compareSemver, completeTask, couldNotRunOutput, vacuousRun, coverage, crashExit, createFeature,
   crossFeatureAcs, csvCell, decide, decisionLog, duplicateRuns, duplicationReport, designSaveCheck, designSystemReport, detectPhase, detectTracks, drift, earsFeature,
   earsSteps, earsValidate, engineVersion, etaText, evidenceMode, existingFeature, expectsFail, EXPORT_FORMATS,
@@ -78,7 +78,7 @@ const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVEL
   METRIC_GRAMMAR, metricLineText, metricItemLines,
   MILESTONE_ACTIONS, networkPathInside, nextAction, nextTask, normalizeLang,
   normalizeTracks, OBSERVED_MAX_BYTES, observedRun, observeRun, recordAgentRun, recordTiming, OPTIONAL_TRACKS, parseApprovalRolesText, runProvesVerify, stripCdPrefix,
-  recordSpecEdit, runStartStamp, isGuardianCheck, guardianRecord, guardianLines, guardianPreRun, guardianDiffBase, GUARDIAN_DIFF_BASE_ENV,
+  recordSpecEdit, runStartStamp, isGuardianCheck, guardianRecord, guardianLines, guardianPreRun, guardianDiffBase, GUARDIAN_DIFF_BASE_ENV, featureBase,
   parseGitLog, parseTasks, parseTracks, PHASES, placeholderReport, planBridge, planPaths,
   posixPwshScript, posixShellSyntax, projectChecks, protectHashFirst, protectWalkFirst, projectLang, pwshParseFailure, runsPwsh, readRoadmap, readState, removeFeature, removeTrack, renameFeature,
   renderRoadmapHtml, renderRoadmapMd, resolveFeature, resolveProjectDir, unexpandedVar, expandHome, resolveRunShell, resolveTask, restoreFeature,
@@ -179,6 +179,7 @@ module.exports = {
   guardianPreRun, // 1.30: finish --run, before it runs anything — the launcher this version writes (an earlier one replaced), else refused
   guardianDiffBase, // 1.33: finish --run — the ref dev-guardian's test-integrity check diffs against (the feature's base), handed to the launcher
   GUARDIAN_DIFF_BASE_ENV, // … in this environment variable (DEV_SPEC_DIFF_BASE)
+  featureBase, // 1.45: finish --run — the branch the feature merges into (its record's base, else the default), measured before the checks run
   posixShellSyntax, // `done --run` on Windows: POSIX-only syntax cmd.exe would misread (refused unless --shell)
   windowsShellFailure, // `done --run` on Windows: did cmd.exe itself fail (unknown command / its syntax error)? — the --shell hint
   resolveRunShell, // `done --run` / `finish --run` — the shell (a bare bash → Git Bash on Windows; WSL's launcher refused)
@@ -328,6 +329,10 @@ module.exports = {
   approvalGuardLevel, // roadmap.json meta.approvalGuard → "off" | "ask" | "deny"
   APPROVAL_GUARD_LEVELS: Object.freeze(APPROVAL_GUARD_LEVELS.slice()), // in order, a later one stricter
   STOP_RECENT_HOURS, // the gate's "recently active" window, in hours
+  // 1.45 the autopilot (hooks/autopilot-hook.js; engine/autopilot.js, the lazy tier) — hook-only, read-only
+  autopilotGrant, // (projectDir, {feature, away}) → may the user's `--autopilot` be granted: the covered tasks (one section) and the texts
+  autopilotStep, // (projectDir, {feature, tasks, best, stops}) → one stop of a granted turn: the push, or the end (done · stopped · stalled · gone)
+  autopilotPause, // (message) → the closing message's Status: BLOCKED | NEEDS_CONTEXT line, or null
 
   decide: featureLocked(decide), // spec_decide / `dev-spec decide` — append a D-n entry to decisions.md (under the feature lock)
   decisionLog, // decisions.md text → its entries [{ id, n, title, kind, date, at, affects, supersedes, context, decision, consequences, line }]

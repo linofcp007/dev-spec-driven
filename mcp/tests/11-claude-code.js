@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
-exports.run = async ({ ok, rpc, payload, S, root, tmp, SERVER, abort, hookIn, require }) => {
+exports.run = async ({ ok, all, rpc, payload, S, root, tmp, SERVER, abort, hookIn, require }) => {
 
   // 1.16 package (C) — Claude Code integration: status line, user defaults (DEV_SPEC_*), annotations / completion, plan-mode bridge.
 
@@ -110,6 +110,17 @@ exports.run = async ({ ok, rpc, payload, S, root, tmp, SERVER, abort, hookIn, re
       sl1.next && sl1.next.step === "implement" && sl1.next.task === 3 && sl1.features === 2 && sl1.line === "◆ billing · 2/4 tasks · 1 unverified · next: task 3" &&
       cSnap(path.join(sl, ".specs")) === slBefore,
       "1.16 C1: statusLine shows the feature with work under way (not the newer planning one) — tasks, unverified ticks, the next task — and writes nothing (got " + JSON.stringify(sl1) + ")");
+    // 1.45 (the autopilot's — engine/autopilot.js): statusLine {feature} reads THAT feature's row, never the line's pick, with the task
+    // blocks its step was read from; without it the result is as before (no blocks)
+    const slAuth = S.statusLine(sl, { feature: "auth" }), slBill = S.statusLine(sl, { feature: "billing" }), slNo = S.statusLine(sl, { feature: "nosuch" });
+    all("1.45: statusLine {feature} — the named feature's row (auth: the newer planning one, never the line's pick) with its task blocks; billing's as the line reads it; an unknown name, no row; without the option no blocks key (got " +
+      JSON.stringify({ auth: [slAuth.feature, slAuth.next, slAuth.features], bill: [slBill.feature, slBill.next, (slBill.blocks || []).map((b) => [b.number, b.done])], no: [slNo.feature, slNo.features] }) + ")", {
+      "auth's row": () => slAuth.feature === "auth" && slAuth.features === 1 && !!slAuth.next && slAuth.next.step === "fill" && Array.isArray(slAuth.blocks),
+      "billing's row, its blocks": () => slBill.feature === "billing" && JSON.stringify(slBill.next) === JSON.stringify(sl1.next) &&
+        JSON.stringify((slBill.blocks || []).map((b) => [b.number, b.done])) === "[[1,true],[2,true],[3,false],[4,false]]",
+      "an unknown name: no row": () => slNo.feature === null && slNo.features === 0,
+      "no option, no blocks": () => !Object.prototype.hasOwnProperty.call(sl1, "blocks"),
+    });
     // Planning features: the first unapproved phase — fill its artifact while it is a template, approve it once filled; PT line.
     const sl2 = path.join(cRoot, "status-pt");
     withOpts({}, () => { S.initProject(sl2, ["core"], "pt"); S.createFeature(sl2, "Auth", ["core"], "Login", undefined, "pt"); });

@@ -268,6 +268,7 @@ const RE_PTBR_NOT_IMPERATIVE = [
   /^lista[ \t]+(?:de|dos|das|do|da)(?![\p{L}])/iu, // the noun: "Lista de recursos…"
   /^planeia (?:os mesmos|ficheiros|\uE000)/iu, // a doctor overlap line: "(this feature) plans the same files as …"
   /^começa por(?![\p{L}])/iu, // a description: "(the command) starts with _ or *" — never "comece por"
+  /^corre a verificação e regista o relatório/iu, // guardian.mcpRun: "(finish --run) runs the check and records the report itself"
 ];
 // The tags a task line carries before its text: the story / parallel tags, every built-in track's marker (MARKER_TRACK_ORDER —
 // [SaaS] … [DATA]; mcp/tests/03-languages.js checks the list against the engine's TRACK_MARKER) and a track pack's (an
@@ -282,6 +283,7 @@ const RE_PTBR_CLAUSE = new RegExp(String.raw`(?:^|\n)[ \t]*(?:>[ \t]*)*(?:(?:[-*
 // 5. Single words (a key may carry a hyphen: palavra-passe). Verb forms not listed keep their spelling (it is shared).
 const PTBR_WORDS = {
   atómico: "atômico", atómica: "atômica", atómicos: "atômicos", atómicas: "atômicas", // +dist
+  ronda: "rodada", rondas: "rodadas", // 1.45 the review rounds (spec_metrics' first pass)
   utilizador: "usuário", utilizadores: "usuários", utilizadora: "usuária", utilizadoras: "usuárias", utente: "usuário", utentes: "usuários",
   ficheiro: "arquivo", ficheiros: "arquivos", ecrã: "tela", ecrãs: "telas", equipa: "equipe", equipas: "equipes",
   "palavra-passe": "senha", "palavras-passe": "senhas", telemóvel: "celular", telemóveis: "celulares",

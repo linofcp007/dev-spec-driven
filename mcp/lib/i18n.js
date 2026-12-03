@@ -486,9 +486,11 @@ function approvalAction(X, a) {
     if (a.why === "partial") return X.partial;
     if (a.why === "fed") return X.fed;
     if (a.why === "specs-arg") return X.specsArg;
+    if (a.why === "pathspec-file") return X.pathspecFile; // (FX1, R1G-11) git's --pathspec-from-file: its paths are out of sight
     if (a.why === "error") return X.error;
     if (a.why === "timeout") return X.timeout(a.seconds);
     if (a.why === "project") return X.project;
+    if (a.why === "projects") return X.projects; // (FX1) the approval hook's candidates past their bounds
     return a.why === "too-long" ? (a.expanded ? X.tooLongExpanded(a.expanded, a.length) : X.tooLong(a.length)) : X.unreadable;
   }
   if (a.kind === "guard-down") {

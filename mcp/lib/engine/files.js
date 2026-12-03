@@ -1395,7 +1395,7 @@ function networkPathInside(root, p) {
   return ql === rl || ql.startsWith(rl + "\\") ? W.relative(r, q) : null;
 }
 // p spelled under root when it lies inside root — as text, or through an alias of either (an 8.3 short name
-// `C:\Users\ADMINI~1\…`, a junction, a symlink); null when it is outside. The text comparison answers first; the real
+// `C:\Users\FIXTUR~1\…`, a junction, a symlink); null when it is outside. The text comparison answers first; the real
 // paths are read only when it says "outside" (the guard hook calls this on every edit). Never throws.
 // A NETWORK path on either side (isNetworkPath — an agent's Write to `\\host\share\a.js`, an absolute `_Implements:_`) is decided
 // on the text alone: a realpath / stat of it opens an SMB connection to the host it names before the permission

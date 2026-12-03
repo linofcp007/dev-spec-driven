@@ -19,11 +19,12 @@ let featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, c
   readState, roadmapPath, specsRoot, statePath, stripEnds, taskBlocks, taskMarkers, taskProse, timeOf, tKey, toPosix,
   traceTestCode, withRoadmapLock, writeFileAtomic, writeIfAbsent, writeRoadmap, taskPeerStamps, gitDirsOf, specsReadBlocked, specsStat;
 let dayOf; // core.js — the local calendar date (today / dayOf)
-let isGuardianCheck, guardianRecord, guardianText, guardianRefusal, guardianStored, guardianCompact; // guardian.js — dev-guardian's gate: which check runs it, its run read, its verdict, what is refused / stored, --compact
+let isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact; // guardian.js — dev-guardian's gate: which check runs it, its run read (finish --run's stderr as it reads it), its verdict, what is refused / stored, --compact
 let fastCheckCandidates; // scan.js — 1.36: what the root manifests suggest as the fast check (fastCheckOffer)
 let recordTiming; // friction.js — 1.41: a measured run of a project check → its timings line (observeRun forwards a run's ms)
 let runMetricsOf, metricResultFields; // metric.js — 1.41: the METRIC lines of a CLI run's output, and what a result says of them
-function __link(E) { ({ recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
+let branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine; // state.js / guardian.js — 1.45: a run's onBase validated, the base's tip now (baseStanding)
+function __link(E) { ({ branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
   existingFeature, extractAcIds, extractTestIds, featureDirs, featureLang, fileHash, FOLD_CASE, headRest,
   isBacktickUnit, isDirSafe, isNetworkPath, isObj, loadRoadmap, normalizeLang, oneLine, planIdText, projectLang, PROTO_KEYS, realPathLoose,
   readIfExists, readRoadmap, readState, roadmapPath, specsRoot, statePath, stripEnds, taskBlocks, taskMarkers,
@@ -528,7 +529,8 @@ function runOf(e) {
   // harness — or the CLI itself — saw the run); absent on older records. cmdRule (recorded under the command
   // rule — never grandfathered by redProof) and root (the project folder its absolute `cd`s are read against — runRootStamp).
   // fast (1.36): the fast check at a code task's tick {check, status, runs, clean} — completeTask's, never a caller's (metrics).
-  for (const k of ["command", "exitCode", "summary", "at", "expected", "commit", "dirty", "observed", "cmdRule", "root", "fast"]) if (e[k] != null) r[k] = e[k];
+  // review (1.45): the review rounds the ledger states at the tick {rounds} — completeTask's too (ledgerReview; spec_metrics' first pass).
+  for (const k of ["command", "exitCode", "summary", "at", "expected", "commit", "dirty", "observed", "cmdRule", "root", "fast", "review"]) if (e[k] != null) r[k] = e[k];
   return r;
 }
 function stateEvidence(projectDir, slug) {
@@ -1539,7 +1541,7 @@ function runRootStamp(command, projectDir, slug) {
   if (isNetworkPath(d)) return pdir;
   const at = path.resolve(d);
   const within = (base, p) => { const rel = path.relative(base, p); return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel)) ? rel : null; };
-  // (real paths: git writes a worktree's gitdir in its long form, a folder may be named by its 8.3 short form — ADMINI~1)
+  // (real paths: git writes a worktree's gitdir in its long form, a folder may be named by its 8.3 short form — FIXTUR~1)
   const key = (p) => { let r = p; try { r = fs.realpathSync.native(p); } catch { /* as given */ } return FOLD_CASE ? r.toLowerCase() : r; };
   // a git worktree of the SAME repository holding the feature's folder, whose project the run's cd lands in → its root, or null
   const worktree = () => {
@@ -1945,17 +1947,21 @@ function recordFinishChecks(projectDir, slug, dir, evidence, lng, ranBy, runStar
     // node's "Cannot find module" and dev-guardian's "error: …"), else the summary (stderr's last lines, over MCP).
     // 1.30: a run it must not vouch for is refused, all-or-nothing (guardianRefusal: launcher-changed · no-launcher ·
     // report-mismatch · report-missing) — nothing is recorded.
-    const output = ranBy === "cli" && typeof it.stderr === "string" ? it.stderr.slice(-GUARDIAN_STDERR_MAX) : typeof it.summary === "string" ? it.summary : "";
+    // (1.45 review 1, FIN-3: past the bound, the launcher's announcements from stderr's first lines first — guardianStderr)
+    const output = ranBy === "cli" && typeof it.stderr === "string" ? guardianStderr(it.stderr, GUARDIAN_STDERR_MAX) : typeof it.summary === "string" ? it.summary : "";
     const guardian = isGuardianCheck(it.name, byName.get(it.name))
       ? guardianRecord(projectDir, dir, byName.get(it.name), run.exitCode, typeof it.report === "string" ? it.report : null, output,
-        ranBy === "cli" && it.diffBaseUncommitted === true) : null; // (1.33: finish --run's own word — the base it passed contains HEAD)
+        ranBy === "cli" && it.diffBaseUncommitted === true, ranBy === "cli" && it.diffBaseMerged === true) : null; // (1.33: finish --run's own word — the base it passed contains HEAD; FIN-1: its start commit went because the base holds HEAD)
     const refused = guardian ? guardianRefusal(guardian, lng) : null;
     if (refused) return { error: P.evidenceItem(i, refused.why), code: refused.code };
     // 1.41: the METRIC lines of a PASSING run's whole output — `finish --run` only (ranBy "cli": `output`, never stored; MCP can't pass
     // it — nested keys are validated), never dev-guardian's gate (its output is a scan report)
     const read = ranBy === "cli" && !guardian && run.exitCode === 0 && (typeof it.output === "string" || Array.isArray(it.output)) ? runMetricsOf(it.output) : null;
+    // 1.45: how HEAD stood against the branch the feature merges into when finish --run started (cli/run.js — never from MCP: the
+    // schema refuses the key, and the engine keeps it from a CLI run only, as diffBaseUncommitted) — validated (onBaseOf), else none
+    const base = ranBy === "cli" ? onBaseOf(it.onBase) : null;
     // (a CLI run's `check` is the command it ran — meta.checks when it started; edited meanwhile, the run reads `changed`)
-    runs.push({ name: it.name, check: start ? run.command : byName.get(it.name), run, guardian, read });
+    runs.push({ name: it.name, check: start ? run.command : byName.get(it.name), run, guardian, read, base });
   }
   const state = readState(projectDir, slug);
   if (state.invalid) return { error: state.invalid };
@@ -1970,7 +1976,8 @@ function recordFinishChecks(projectDir, slug, dir, evidence, lng, ranBy, runStar
     const run = runOf({ ...r.run, at, cmdRule: CMD_RULE }); // recorded under the command rule (suiteStatus judges it by it)
     const hist = prev && prev.check === r.check && Array.isArray(prev.history) ? prev.history.filter(isRecord) : [];
     fc[r.name] = { ...run, check: r.check, ...(code ? { code } : {}), ...(r.guardian ? { guardian: guardianStored(r.guardian) } : {}),
-      ...(r.read && r.read.stored.length ? { metrics: r.read.stored } : {}), history: hist.concat([run]).slice(-EVIDENCE_HISTORY) }; // metrics: the latest run's only
+      ...(r.read && r.read.stored.length ? { metrics: r.read.stored } : {}), ...(r.base ? { onBase: r.base } : {}), // metrics, onBase: the latest run's only
+      history: hist.concat([run]).slice(-EVIDENCE_HISTORY) };
   }
   state.finishChecks = fc;
   writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2));
@@ -2002,6 +2009,8 @@ function suiteStatus(projectDir, state, dir) {
     const it = { name, command, exitCode: r.exitCode, at: typeof r.at === "string" ? r.at : null, ranCommand: r.command, ...runOf({ summary: r.summary, ...gitEvidence(r) }) };
     if (r.observed === true || r.observed === false || r.observed === "cli") it.observed = r.observed; // 1.14 F1
     if (isRecord(r.guardian) && typeof r.guardian.verdict === "string") it.guardian = r.guardian; // 1.29: dev-guardian's verdict
+    const base = onBaseOf(r.onBase); // 1.45: read through the one validator again — a hand edit, a record merged in
+    if (base) it.onBase = base;
     const t = Date.parse(r.at);
     // changed: meta.checks' command changed since the run — or the run was of ANOTHER command (runProvesVerify:
     // `{name: "test", command: "echo ok"}` made check test pass); a run recorded before that rule (no cmdRule stamp —
@@ -2011,6 +2020,57 @@ function suiteStatus(projectDir, state, dir) {
     return it;
   });
   return { items, missing: items.filter((i) => i.status !== "pass"), invalid, lastActivity: last != null ? new Date(last).toISOString() : null };
+}
+// 1.45 — the base the project checks ran on. A finish --run evidence item's `onBase` (cli/run.js: engine featureBase's ref + cli/git.js
+// baseCompare's facts, measured before the first check) → what finish keeps, or null: the ONE validator, on write (recordFinishChecks)
+// and on every read (suiteStatus — a hand edit, a record a merge brought in). ref: refs/heads/<x> or refs/remotes/<x>, x a usable
+// branch name (no `..`: never a path out of the refs) · tip, head: full commit ids · behind: an integer ≥ 0, or null (git could not
+// count) · conflicts?: strings, each one inert line (guardian.js cleanLine, ≤ 300 characters) — past BASE_CONFLICTS_MAX the rest are
+// counted · conflictsMore?: an integer ≥ 0 · unknown?: "partial" (a clone that may fetch lazily: no trial merge) | "git" (git could not
+// compute it). Anything else → null: the run reads as measured nowhere.
+const BASE_CONFLICTS_MAX = 20;
+const BASE_UNKNOWN = ["partial", "git"];
+const RE_BASE_REF = /^refs\/(?:heads|remotes)\/(.+)$/;
+function onBaseOf(v) {
+  if (!isRecord(v)) return null;
+  const m = typeof v.ref === "string" ? RE_BASE_REF.exec(v.ref) : null;
+  if (!m || !branchNameOk(m[1])) return null;
+  const sha = (x) => typeof x === "string" && RE_GIT_SHA.test(x);
+  if (!sha(v.tip) || !sha(v.head) || !(v.behind === null || (Number.isSafeInteger(v.behind) && v.behind >= 0))) return null;
+  if (v.conflicts !== undefined && !(Array.isArray(v.conflicts) && v.conflicts.every((x) => typeof x === "string"))) return null;
+  if (v.conflictsMore !== undefined && !(Number.isSafeInteger(v.conflictsMore) && v.conflictsMore >= 0)) return null;
+  if (v.unknown !== undefined && !BASE_UNKNOWN.includes(v.unknown)) return null;
+  const out = { ref: v.ref, tip: v.tip, head: v.head, behind: v.behind };
+  const names = (v.conflicts || []).map((x) => cleanLine(x, 300)).filter(Boolean);
+  const more = (v.conflictsMore || 0) + Math.max(0, names.length - BASE_CONFLICTS_MAX);
+  if (names.length) out.conflicts = names.slice(0, BASE_CONFLICTS_MAX);
+  if (more) out.conflictsMore = more;
+  if (v.unknown !== undefined) out.unknown = v.unknown;
+  return out;
+}
+// finish's base standing (1.45): the PASSING items' onBase records (a failing check is the suite-evidence blocker already) against the
+// base's tip NOW, read from the refs files (state.js gitRefSha in the common dir finish's one walk found — repoFacts, a value or a
+// function giving it, read only when a record exists; null on a reftable repository or an unreadable ref). → null (no such record) |
+// { status, ref, tip, runTip, behind, conflicts, conflictsMore, unknown } — status (stable): behind (a record has behind > 0 or null:
+// the largest known count is kept, with its conflicts and its unknown) · moved (else: the tip now is readable and is neither a record's
+// tip nor that record's head — the feature's own fast-forward into its base makes the tip the checked head: not moved) · current
+// (else). tip: the base's tip now (null: unreadable), runTip: the one the run saw.
+function baseStanding(items, repoFacts) {
+  const recs = (items || []).filter((i) => i && i.status === "pass" && isRecord(i.onBase)).map((i) => i.onBase);
+  if (!recs.length) return null;
+  const facts = typeof repoFacts === "function" ? repoFacts() : repoFacts;
+  const dir = isRecord(facts) && !facts.reftable && typeof facts.commonDir === "string" ? facts.commonDir : null;
+  const seen = new Map();
+  const now = (ref) => { if (!seen.has(ref)) seen.set(ref, dir ? gitRefSha(dir, ref) : null); return seen.get(ref); };
+  const view = (r, status) => ({ status, ref: r.ref, tip: now(r.ref), runTip: r.tip, behind: r.behind, conflicts: r.conflicts || [],
+    conflictsMore: r.conflictsMore || 0, unknown: r.unknown || null });
+  const behind = recs.filter((r) => r.behind === null || r.behind > 0);
+  if (behind.length) {
+    const known = behind.filter((r) => r.behind !== null);
+    return view(known.length ? known.reduce((a, b) => (b.behind > a.behind ? b : a)) : behind[0], "behind");
+  }
+  const moved = recs.find((r) => { const t = now(r.ref); return t != null && t !== r.tip && t !== r.head; });
+  return view(moved || recs[0], moved ? "moved" : "current");
 }
 // The code a project check run tested: one sha1 over the feature's implementing files — the ACTIVE tasks'
 // _Implements:_ set the finish baseline records (baselineFiles: files, folders expanded, globs, inside the project, bounded),
@@ -2269,4 +2329,6 @@ module.exports = { normalizeEvidence, placeholderCommand, taskStamp, isRecord, e
   appendLog, readLogTail, validCheckName, // 1.41 friction.js: the one appender and tail reader of the .execution/ logs, a check-shaped name
   fastCheckOf, fastCheckInput, fastPlan, setFastCheck, fastCheckStatus, fastCheckOffer, fixerCommand, // 1.36 the fast check (meta.fastCheck)
   suiteStatus, runStartStamp, runStartOf, suiteLabel, commitTag, suiteSummaryLines, b5DoctorChecks, parseGitLog, taskCommits,
-  unverifiedLabel, specChangedSince, untickedSince, __link };
+  unverifiedLabel, specChangedSince, untickedSince,
+  onBaseOf, baseStanding, // 1.45 the base the project checks ran on: a run's onBase validated, finish's standing
+  __link };

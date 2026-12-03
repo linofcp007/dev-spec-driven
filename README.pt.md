@@ -20,8 +20,8 @@ em inglês, português (PT-PT e PT-BR) e espanhol.
 
 - **Claude Code 2.1.139 ou posterior** (`claude --version`) — os hooks correm em exec form (o `node` arranca
   diretamente, sem shell em cada chamada), que as versões anteriores não correm; a 2.1.271 ou posterior também
-  arranca o crítico da spec, o verificador e o revisor de interface sem o teu CLAUDE.md. Ou qualquer cliente MCP: Claude
-  Desktop, Cursor, Windsurf, VS Code / Copilot, Gemini CLI, Codex CLI… ([INTEGRATIONS.md](./INTEGRATIONS.md)).
+  arranca o crítico da spec, o verificador, o revisor de interface e o testador e2e sem o teu CLAUDE.md. Ou qualquer
+  cliente MCP: Claude Desktop, Cursor, Windsurf, VS Code / Copilot, Gemini CLI, Codex CLI… ([INTEGRATIONS.md](./INTEGRATIONS.md)).
 - **Node.js ≥ 18** no PATH (`node --version`). O Node 18 e o 20 já chegaram ao fim de vida: recomenda-se o 22 ou
   posterior (as suites passam no 18, no 22, no 24 e no 26).
 - git — opcional: um branch por funcionalidade, o commit em que uma execução foi feita, o merge driver do estado das specs.
@@ -154,7 +154,19 @@ Um track pode ser acrescentado ou desligado mais tarde (`/spec-change <feature> 
 aberto pelo `/spec-spike` (uma investigação com prazo que termina numa decisão). Numa funcionalidade com muitas tarefas
 independentes, o `/executeTask --subagents` põe um implementador e um revisor em cada tarefa e verifica cada problema
 apontado antes de ele custar uma ronda de correções (cerca de 2–3× os tokens; adaptado do
-[obra/superpowers](https://github.com/obra/superpowers), MIT).
+[obra/superpowers](https://github.com/obra/superpowers), MIT). Um revisor ou verificador que altere o repositório fica
+anulado: um hook compara o que o git vê quando ele arranca e quando termina. Com todas as tarefas feitas, o
+`/spec-review <feature> e2e` percorre cada critério na tua aplicação a correr através de um MCP do Playwright que tu
+acrescentas (o agente `spec-e2e-tester`; ainda não corrido contra um servidor de browser real).
+
+**O autopilot.** O `/executeTask <feature> --autopilot` (Claude Code 2.1.163 ou posterior) deixa a sessão seguir sem
+perguntar "continuo?" até ao próximo `**Checkpoint:**`: quando um turno acaba com tarefas dessa secção ainda abertas, um
+hook Stop manda o Claude continuar. Todos os gates continuam a correr; as aprovações, os pedidos de permissão e cada
+paragem que és tu a decidir continuam teus. Qualquer mensagem tua termina-o, só uma tarefa marcada conta como progresso
+(3 paragens sem nenhuma terminam-no) e nunca recomeça um turno sozinho (o Esc e um erro da API param-no aí; a retoma
+depois de um limite de utilização termina-o). O `--autopilot away` recusa as perguntas do Claude — ele segue o caminho
+reversível e regista-o — e precisa da guarda de aprovações em deny. O `/goal` do próprio Claude Code é a forma geral;
+este segue a leitura que o motor faz das tarefas. Não uses os dois.
 
 ## Comandos por atividade
 
@@ -172,9 +184,9 @@ namespace (`/dev-spec-driven:spec`); noutros clientes MCP são os prompts do ser
 | aprovar | `/approve [fase \| --through f]` | Regista a tua aprovação de uma fase (`--role`, `--force`, `--revoke`) |
 | | `/spec-doctor [--deep]` | Pronta para avançar? `--deep` junta revisores sem contexto: o crítico da spec e, nos tamanhos m / l ou sem tamanho, uma leitura a frio |
 | | `/spec-change [impact \| decide \| track ±x]` | Depois de uma aprovação: o que uma edição afeta, uma entrada no registo de decisões, um track ligado ou desligado |
-| executar | `/executeTask [--subagents] \| commit` | A tarefa seguinte (ou a tarefa N) com evidência; `commit` escreve um commit que cita a spec |
+| executar | `/executeTask [--subagents] [--autopilot [away]] \| commit` | A tarefa seguinte (ou a tarefa N) com evidência; `--autopilot` segue até ao próximo checkpoint; `commit` escreve um commit que cita a spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) O harness de evals local com a tua chave de API; uma migração de modelo condicionada por ele |
-| rever | `/spec-review [branch \| converge \| simplify \| prune \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação ou de poda, comentários de revisão, uma alteração de prompt |
+| rever | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação, de poda ou e2e, comentários de revisão, uma alteração de prompt |
 | fechar | `/spec-finish` | Verifica que está mesmo feito, escreve o resumo de merge e depois faz o merge localmente ou mantém o branch |
 | | `/feature [archive \| restore \| rename \| remove \| flow]` | O ciclo de vida de uma funcionalidade; `flow design-first` para trabalho que parte de uma arquitetura |
 | adotar | `/spec-adopt [scan \| reverse \| coverage \| import \| code-language]` | Código existente: inventariá-lo, gerar specs a partir dele, medir a cobertura, importar Kiro / spec-kit / OpenSpec / planos / BMAD, rever os comentários e os nomes face ao idioma do código registado |
@@ -223,7 +235,7 @@ cliente MCP — chamam o mesmo motor:
 | `spec_drift` | Os ficheiros de funcionalidades fechadas alterados, em falta ou novos desde o `spec_finish` |
 | `spec_stop_check` | O gate de evidência do fim do turno para clientes só MCP: esta mensagem de "feito" seria devolvida? |
 | `spec_log` | Os commits que citam cada tarefa (+ a verificação red-first do +tdd) a partir do texto de `git log` que passas — o servidor nunca corre o git |
-| `spec_metrics` | Lead times, retrabalho, aprovações forçadas, pedidos de alteração, taxa de sucesso da evidência; `write` um `retro.md` pré-preenchido |
+| `spec_metrics` | Lead times, retrabalho, aprovações forçadas, pedidos de alteração, taxa de sucesso da evidência, taxa de primeira passagem (como o ledger do controlador a declara); reversões depois de um finish (CLI, git); `write` um `retro.md` pré-preenchido |
 | `spec_roadmap` | Progresso, dependências, ETAs a partir da velocidade das tarefas marcadas, marcos, funcionalidades que se sobrepõem; `write` → `.specs/ROADMAP.md` (+ `html`) |
 | `spec_roadmap_edit` | `kind`: `depend` (deteta ciclos) · `backlog` (planeadas, ainda sem spec) · `milestone` (uma data-alvo para um conjunto de funcionalidades) |
 | `spec_export` | `format`: html / md para stakeholders, csv (matriz de rastreabilidade), gherkin, jira / linear, adr, `catalog` (`.specs/SPECS.md`), `changelog` (notas de versão) |
@@ -329,20 +341,20 @@ dev-spec-driven/                      ← raiz do plugin
 │   ├── SKILL.md                      ← o fluxo por tracks (escrito em inglês; funciona em EN / PT / ES)
 │   └── references/                   ← a biblioteca aprofundada, lida quando preciso (EARS, fases, tracks, evals, segurança, …)
 ├── commands/                         ← 23 comandos de barra (também os prompts MCP)
-├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer
+├── agents/                           ← spec-implementer + spec-reviewer + spec-verifier + spec-critic + spec-simplifier + spec-ui-reviewer + spec-e2e-tester
 ├── evals/                            ← evals do plugin para `claude plugin eval` (ativação EN/PT/ES + comportamento, com fixtures)
 ├── cli/dev-spec.js                   ← CLI universal (funciona em qualquer ferramenta / shell)
 ├── mcp/
 │   ├── server.js                     ← servidor MCP local por stdio (32 ferramentas + prompts + recursos, sem dependências)
 │   ├── servers.json                  ← registo MCP do plugin (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← a fachada do motor (o único objeto que o servidor, a CLI e os hooks carregam)
-│   ├── lib/engine/                   ← o motor: 34 módulos, um por assunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + um importador por ferramenta de origem (import/)
+│   ├── lib/engine/                   ← o motor: 35 módulos, um por assunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + um importador por ferramenta de origem (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← conteúdo localizado (en · pt · es) + a derivação pt-BR
 │   ├── lib/prompts-resources.js      ← prompts MCP (um por comando) + recursos specs://
 │   ├── evals/run-evals.js            ← harness de evals local (a tua chave de API; --dry-run offline)
 │   └── test.js · tests/              ← a suite MCP, um ficheiro por área (cli/test-cli.js + cli/tests/: a suite da CLI)
 ├── scripts/                          ← build.js · test-runner.js (o runner das duas suites) · test-docker.js (contentores Linux)
-├── hooks/                            ← verificações ao gravar, estado no SessionStart, gate de evidência Stop / SubagentStop, registo da evidência observada, guardas opcionais, pre-commit
+├── hooks/                            ← verificações ao gravar, estado no SessionStart, gate de evidência Stop / SubagentStop, registo da evidência observada, o hook do prompt, o autopilot, revisões só de leitura, guardas opcionais, pre-commit
 ├── AGENTS.md                         ← fluxo portável (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← regras por ferramenta
 ├── integrations/                     ← templates de configuração MCP por ferramenta (o `mcp-config` preenche o caminho)

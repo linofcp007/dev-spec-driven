@@ -276,8 +276,10 @@ exports.run = async ({ all, S, root, tmp, require }) => {
     // fail there: the proof is the mutants (listed before the fixtures) — MU1 an EN function message, MU2 "not the spec's" in a
     // reference, MU3 a PT string, MU4 the README, MU6 a PT function message (pt and pt-BR), MU7 SKILL.md (a control), MU8 an ES
     // function message, MU9 a brief function, MU10 the note's positive form dropped, MX3 ten more unrendered leaves.
-    // STATED LIMIT (1.44 fix round 3, R3-DSD-01 / 02: back to review 1's reading): pD1's shapes are four arguments long, so text
-    // behind a function's 5th or later argument is never rendered. 46 functions per language declare such an argument (pt-BR's
+    // STATED LIMIT (1.44 fix round 3, R3-DSD-01 / 02: back to review 1's reading; 1.45 DSDL-1): pD1's shapes are four arguments
+    // long, so text behind a function's 5th or later argument is never rendered HERE — the static row at the end of this block
+    // reads its literals from the i18n source; what neither reading sees is a phrase split by any expression (an interpolation, a
+    // ternary, a variable, a call) or assembled from two message keys. 46 functions per language declare such an argument (pt-BR's
     // derived wrappers declare none); 21 in EN and 19 in PT / ES / pt-BR hold text there, measured against copies padded to 9
     // arguments (uiUnjudged's `alone`, rtm.evidence's red run, metric.line …), 20 / 18 of them 1.43's. Fix rounds 1 and 2 padded
     // the shapes, then read the union of both: each moved the blind spot, and each guard of it (`arity`, `reach`) passed with a
@@ -353,6 +355,38 @@ exports.run = async ({ all, S, root, tmp, require }) => {
       branch: /but 3 tasks are numbered 1, /.test(held.en) && /mas há 3 tarefas com o número 1, /.test(held.pt) && /pero hay 3 tareas con el número 1, /.test(held.es) &&
         /mas há 3 tarefas com o número 1, /.test(held["pt-BR"]) && held["pt-BR"] !== held.pt && Object.values(held).every((s) => s.includes("doctor: duplicate-tasks") && s.includes("(/approve ARGC tasks)")),
       clean: Object.values(held).every((s) => !WIDE.test(s)),
+    });
+    // (1.45 DSDL-1) P7''s STATIC half: WIDE over the i18n SOURCE — every .js of mcp/lib/i18n/ (readdir: a file added there is read
+    // the day it lands), each read as a literal renders (adjacent "…" + "…" joined, \' \" \` unescaped, \n \t \r a blank, blanks
+    // collapsed), and PT's source through toPtBr (pt-BR is derived). Every branch's literal text is in the source whatever argument
+    // reaches it, so the 5th-argument limit above narrows to a phrase split by ANY expression — an interpolation (`never the
+    // ${x}'s language`), a ternary (`"never the " + (a ? "spec's language" : "…")`), a variable, a call (`[…].join(" ")`) — or
+    // assembled from two message keys: stated (`MISS` pins two of them, so a reading that starts to see them is a deliberate change).
+    // A `\u` escape or a typographic ’ is not read either (WIDE's own stated limit). It is not a JavaScript tokenizer: it reads the
+    // whole file, comments included, so a lexer bug cannot hide a literal (over-reading is louder only); a comment in those files
+    // that states the exclusion counts too (none today) — reword it to the non-exclusion form. The rows above are unchanged: a
+    // union, never quieter than 1.44. `read`: the reading reaches each base language's file (an exact presence check, never a size
+    // floor) and two texts behind a 5th / 6th argument; `shapes`: the normalization's hostile shapes are read, its stated misses are
+    // not. Mutations listed before the fixtures: P1alone / N1 / PTalone / P1aloneKeep an exclusion behind a 5th / 6th argument
+    // (EN, EN, PT, EN with the pinned text kept), PB1 a pt-BR-only phrase (a pt-br.js override); SM1 the `source` half dropped (P1alone
+    // survives), SM2 readdir → ["en.js"] (`read`), SM3 the toPtBr pass dropped (PB1 survives), SM4–SM6 one normalization step
+    // dropped each (concat, escQuote, escNl), SM7 a normalization that empties the text (`read`), SM8 a normalization that joins a
+    // ternary's branch (the `ternary` MISS).
+    const BSL = String.fromCharCode(92);
+    const JOIN = new RegExp("[\"'`]\\s*\\+\\s*[\"'`]", "g"), ESC_Q = new RegExp(BSL + BSL + "([\"'`])", "g"), ESC_WS = new RegExp(BSL + BSL + "[ntr]", "g");
+    const asRendered = (t) => t.replace(/\r\n/g, "\n").replace(JOIN, "").replace(ESC_Q, "$1").replace(ESC_WS, " ").replace(/\s+/g, " ");
+    const i18nDir = path.join(root, "mcp", "lib", "i18n");
+    const srcFiles = fs.readdirSync(i18nDir).filter((f) => f.endsWith(".js")).sort();
+    const src = Object.fromEntries(srcFiles.map((f) => [f, asRendered(fs.readFileSync(path.join(i18nDir, f), "utf8"))]));
+    const srcHits = Object.entries(src).flatMap(([f, t]) => (f === "pt.js" ? [[f, t], ["pt.js → pt-BR", I18.toPtBr(t)]] : [[f, t]]))
+      .flatMap(([f, t]) => (t.match(new RegExp(WIDE.source, "gi")) || []).map((x) => f + ": " + x));
+    const SHAPES = { concat: "x(\"never the \" +\n      \"spec's language\")", escQuote: "'never the spec" + BSL + "'s language'", escNl: "\"never the" + BSL + "nspec's language\"" };
+    const MISS = { interp: "`never the ${\"spec\"}'s language`", ternary: "\"never the \" + (a ? \"spec's language\" : \"\")" };
+    all("1.45 DSDL-1: P7''s static half — no i18n source (every .js of mcp/lib/i18n/, read as a literal renders; PT through toPtBr) states the spec's language as an exclusion (P7''s WIDE), whatever argument a branch sits behind; the reading reaches each base language's file, uiUnjudged's 6th-argument text and naHeld's 5th; a phrase split by a concatenation, an escaped quote or an escaped line break is read; one split by any expression (an interpolation, a ternary, a variable, a call) or assembled from two keys is not (the stated limit) (got " +
+      js({ files: srcFiles, hits: srcHits.slice(0, 8) }) + ")", {
+      source: srcHits.length === 0,
+      read: I18.BASE_LANGS.every((l) => srcFiles.includes(l + ".js")) && src["en.js"].includes("alone is longer than") && src["en.js"].includes("but ${shared} tasks are numbered"),
+      shapes: Object.values(SHAPES).every((s) => WIDE.test(asRendered(s))) && !Object.values(MISS).some((s) => WIDE.test(asRendered(s))),
     });
   }
 };

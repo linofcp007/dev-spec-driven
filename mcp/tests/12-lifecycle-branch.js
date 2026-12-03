@@ -6,7 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 
-exports.run = async ({ ok, skip, all, rpc, payload, S, tmp }) => {
+exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) => {
   const js = JSON.stringify;
   const SHA = "a".repeat(40), SHA2 = "b".repeat(40);
   const rd = (...a) => fs.readFileSync(path.join(...a), "utf8");
@@ -250,5 +250,176 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp }) => {
       () => noBranch.commits === 4, () => counts(noBranch) === "1,2", () => !noBranch.since,
       () => /git log <branch\.commit>\.\.HEAD --name-only --relative/.test(desc),
     ]);
+  }
+
+  // 1.45 BASE — the base the project checks ran on, engine side (CRITIQUE-BASE E1–E8): featureBase's rule, its parity with
+  // guardianDiffBase, finish's standing from finish --run's onBase records against the base's tip read from the refs FILES, the
+  // record's one validator (onBaseOf), and the execution gate (gateOnly) reading no ref file. cli/tests/12-lifecycle-branch.js runs it in git.
+  {
+    const E = require("./lib/engine/index.js");
+    const TIP = "c".repeat(40), OLD = "d".repeat(40), HD = "e".repeat(40);
+    const B = S.msg("en").branch;
+    // E1: featureBase — the record's base (also while HEAD is on it), else the default while HEAD is elsewhere (local preferred), else null
+    const res = (map) => (r) => (Object.prototype.hasOwnProperty.call(map, r) ? map[r] : null);
+    const F = (over) => ({ head: HD, current: "feature/x", defaultBranch: "origin/main", defaultRef: "refs/remotes/origin/main",
+      resolve: res({ "refs/heads/main": TIP, "refs/remotes/origin/main": TIP, "refs/heads/dev": OLD }), ...(over || {}) });
+    const rec = (b) => ({ branch: { name: "feature/x", base: "main", commit: OLD, at: "2026-12-01T00:00:00.000Z", ...(b || {}) } });
+    const fb = (s, f) => js(S.featureBase(s, f));
+    const MAIN = js({ ref: "refs/heads/main" });
+    const e1 = { record: fb(rec(), F()), headOnBase: fb(rec(), F({ current: "main" })), sameName: fb(rec({ name: "dev", base: "dev" }), F({ current: "dev" })),
+      gone: fb(rec({ base: "trunk" }), F()), badName: fb(rec({ base: "a..b" }), F()), local: fb({}, F({ current: "feature/y" })),
+      remoteOnly: fb({}, F({ current: "feature/y", resolve: res({ "refs/remotes/origin/main": TIP }) })),
+      localDefault: fb({}, F({ current: "feature/y", defaultBranch: "main", defaultRef: "refs/heads/main" })),
+      onDefaultRemote: fb({}, F({ current: "main" })), onDefaultLocal: fb({}, F({ current: "main", defaultBranch: "main", defaultRef: "refs/heads/main" })),
+      detached: fb({}, F({ current: null })), goneOnDefault: fb(rec({ base: "trunk" }), F({ current: "main" })), noFacts: fb(rec(), null), noResolve: fb(rec(), { head: HD }) };
+    // E2: one reader (featureBranchRecord), two rules pinned apart — whenever guardianDiffBase answers from the record's base, featureBase
+    // names the same refs/heads/<base>
+    const grid = [];
+    for (const cur of ["feature/x", "main", null]) for (const base of ["main", "dev", "trunk", null]) for (const anc of [true, false]) {
+      const f = F({ current: cur, ancestor: () => anc }), s = base ? rec({ base }) : {};
+      grid.push({ cur, base, anc, gdb: S.guardianDiffBase(s, f), fb: S.featureBase(s, f) });
+    }
+    const fromBase = grid.filter((x) => x.gdb && x.gdb.from === "base");
+    all("1.45 BASE E1 / E2: featureBase — the record's base, also with HEAD on it; the feature's own name, a gone or invalid base → the default; the local default over origin's; on the default, detached or no facts → null; guardianDiffBase's from-base answer is the same ref (got " +
+      js({ e1, fromBase: fromBase.map((x) => [x.cur, x.base, x.anc, x.gdb.ref, x.fb && x.fb.ref]) }) + ")", {
+      record: e1.record === MAIN && e1.headOnBase === MAIN,
+      sameName: e1.sameName === MAIN, gone: e1.gone === MAIN && !/gone/.test(e1.gone) && e1.badName === MAIN,
+      local: e1.local === MAIN && e1.remoteOnly === js({ ref: "refs/remotes/origin/main" }) && e1.localDefault === MAIN,
+      none: [e1.onDefaultRemote, e1.onDefaultLocal, e1.detached, e1.goneOnDefault, e1.noFacts, e1.noResolve].every((v) => v === "null"),
+      parity: fromBase.length >= 4 && fromBase.every((x) => x.fb && x.fb.ref === x.gdb.ref),
+    });
+
+    // a ready change with project checks: finish --run's evidence (ranBy "cli") carries onBase; the refs live in the project's .git FILES
+    const CHECK = 'node -e "process.exit(0)"', LINT = "node --version";
+    const proj = (n, checks) => {
+      const p = path.join(tmp, "proj-base-" + n);
+      S.initProject(p, ["core"], "en", { checks: checks || { test: CHECK } });
+      const g = fakeGit(p, "ref: refs/heads/feature/x", { main: TIP, "feature/x": HD });
+      const c = S.createFeature(p, "Footer " + n, undefined, "fix a typo in the footer", undefined, "en", "change");
+      fs.writeFileSync(path.join(c.dir, "change.md"), "# Change: footer typo\n\n## Summary\nThe footer says \"Copyrigth\".\n\n## Acceptance Criteria (EARS)\n" +
+        "1. **US-1.AC-1** — WHEN any page renders THE SYSTEM SHALL show the footer text \"Copyright 2026 Acme\".\n\n## Approach\nOne string.\n\n" +
+        "## Tasks\n- [ ] 1. [US1] Fix the footer string\n  - _Requirements: US-1.AC-1_\n  - _Verify: " + CHECK + "_\n");
+      S.approvePhase(p, c.slug, null, "t", { through: "tasks" });
+      S.completeTask(p, c.slug, 1, { command: CHECK, exitCode: 0, summary: "ok" });
+      return { p, g, slug: c.slug, dir: c.dir };
+    };
+    const base = (over) => ({ ref: "refs/heads/main", tip: TIP, head: HD, behind: 0, ...(over || {}) });
+    const item = (name, command, onBase, exitCode) => ({ name, command, exitCode: exitCode == null ? 0 : exitCode, summary: "ok", ...(onBase !== undefined ? { onBase } : {}) });
+    const fin = (x, items, ranBy) => S.finishFeature(x.p, x.slug, { evidence: items, ...(ranBy === null ? {} : { ranBy: "cli" }) });
+    const isBase = (w) => /^The project checks ran on a branch that lacks|moved since the project checks ran/.test(w);
+    const baseLine = (r) => (r.mergeSummary || "").split("\n").filter((l) => l.startsWith("Base: "));
+    const x = proj("e3");
+    // E3: behind (two conflicts and one more, the warning, ready all the same) · behind null (git could not count; why) · moved (the
+    // refs file past the record's tip and head) · current · the tip now IS the record's head → current; the summary line each time
+    const behind = fin(x, [item("test", CHECK, base({ behind: 2, conflicts: ["a.js", "b.js"], conflictsMore: 1 }))]);
+    const behindNull = fin(x, [item("test", CHECK, base({ behind: null, unknown: "git" }))]);
+    const moved = fin(x, [item("test", CHECK, base({ tip: OLD }))]);
+    const current = fin(x, [item("test", CHECK, base())]);
+    const tipIsHead = fin(x, [item("test", CHECK, base({ tip: OLD, head: TIP }))]);
+    const x2 = proj("e3-two", { test: CHECK, lint: LINT });
+    const largest = fin(x2, [item("test", CHECK, base({ behind: 1 })), item("lint", LINT, base({ behind: 3, conflicts: ["z.js"] }))]);
+    const firstBehind = fin(x2, [item("test", CHECK, base({ tip: OLD })), item("lint", LINT, base({ behind: 1 }))]);
+    all("1.45 BASE E3: finish's standing — behind (largest count, its conflicts), behind null with its reason, moved, current, the tip now = the checked head → current; behind before moved; ONE warning, never a blocker; the merge-summary base line (got " +
+      js({ behind: [behind.baseCheck, behind.warnings.filter(isBase), baseLine(behind), behind.readyToFinish], behindNull: behindNull.baseCheck, moved: [moved.baseCheck, moved.warnings.filter(isBase)],
+        current: [current.baseCheck, current.warnings.filter(isBase), baseLine(current)], tipIsHead: tipIsHead.baseCheck, largest: largest.baseCheck, firstBehind: firstBehind.baseCheck }) + ")", {
+      behind: js(behind.baseCheck) === js({ status: "behind", ref: "refs/heads/main", tip: TIP, runTip: TIP, behind: 2, conflicts: ["a.js", "b.js"], conflictsMore: 1, unknown: null }) &&
+        js(behind.warnings.filter(isBase)) === js([B.baseBehind("main", 2, ["a.js", "b.js"], 1, "", x.slug)]) &&
+        /merging it conflicts in a\.js, b\.js and 1 more: what you would merge was never checked\. Merge main into the branch \(git merge main\), then run the checks again: /.test(behind.warnings.filter(isBase)[0] || ""),
+      neverBlocks: behind.readyToFinish === true && js(behind.blockers) === "[]" && js(baseLine(behind)) === js(["Base: `main` @ccccccc — the project checks ran without 2 of its commits"]),
+      behindNull: (behindNull.baseCheck || {}).status === "behind" && (behindNull.baseCheck || {}).behind === null && (behindNull.baseCheck || {}).unknown === "git" &&
+        behindNull.warnings.includes(B.baseBehind("main", null, [], 0, B.baseWhy.git, x.slug)) && baseLine(behindNull)[0] === "Base: `main` @ccccccc — the project checks ran without some of its commits",
+      moved: (moved.baseCheck || {}).status === "moved" && (moved.baseCheck || {}).tip === TIP && (moved.baseCheck || {}).runTip === OLD &&
+        js(moved.warnings.filter(isBase)) === js([B.baseMoved("main", "ddddddd", "ccccccc", x.slug)]) && /\(ddddddd → ccccccc; a merge of this branch into it moves it too\)/.test(moved.warnings.filter(isBase)[0] || "") &&
+        baseLine(moved)[0] === "Base: `main` @ccccccc — it moved since the project checks ran (they saw @ddddddd)",
+      current: (current.baseCheck || {}).status === "current" && current.warnings.filter(isBase).length === 0 && js(baseLine(current)) === js(["Base: `main` @ccccccc — the project checks ran on a branch containing it"]),
+      tipIsHead: (tipIsHead.baseCheck || {}).status === "current" && (tipIsHead.baseCheck || {}).tip === TIP && (tipIsHead.baseCheck || {}).runTip === OLD,
+      largest: (largest.baseCheck || {}).status === "behind" && (largest.baseCheck || {}).behind === 3 && js((largest.baseCheck || {}).conflicts) === '["z.js"]',
+      behindFirst: (firstBehind.baseCheck || {}).status === "behind" && (firstBehind.baseCheck || {}).behind === 1,
+    });
+
+    // 1.45 review 1 (FIN-5): git's reason names a shallow clone's way out — its count may be short and `git merge` needs the history
+    // (`git fetch --unshallow` first) — in every language, inside the behind warning
+    const whys = ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).branch.baseWhy.git);
+    all("1.45 review 1 (FIN-5): baseWhy.git says a shallow clone may count short and needs git fetch --unshallow first, in every language and in the behind warning (got " + js(whys) + ")", {
+      unshallow: whys.every((w) => w.includes("git fetch --unshallow")),
+      short: /count may be short/.test(whys[0]) && /contagem pode ficar curta/.test(whys[1]) && /recuento puede quedarse corto/.test(whys[2]),
+      warned: behindNull.warnings.some((w) => isBase(w) && w.includes("(conflicts not checked: " + B.baseWhy.git + ")") && w.includes("git fetch --unshallow")),
+    });
+
+    // E4: onBase is kept from a CLI run only — the same evidence without ranBy "cli" stores none (the MCP schema refuses the key too)
+    const stored = (y) => (state(y.p, y.slug).finishChecks || {}).test;
+    const mcpLike = fin(x, [item("test", CHECK, base({ behind: 2 }))], null);
+    const mcpStored = stored(x);
+    const cliRun = fin(x, [item("test", CHECK, base({ behind: 2 }))]);
+    const cliStored = stored(x);
+    const mcpTool = payload(await rpc("tools/call", { name: "spec_finish", arguments: { projectDir: x.p, name: x.slug, evidence: [item("test", CHECK, base({ behind: 2 }))] } }));
+    all("1.45 BASE E4: onBase is stored from finish --run (ranBy cli) only — an engine call without it and spec_finish over MCP keep none (got " +
+      js({ mcpLike: [mcpLike.baseCheck, mcpStored && mcpStored.onBase], cli: [cliRun.baseCheck && (cliRun.baseCheck || {}).status, cliStored.onBase], mcpTool: [mcpTool.ok, mcpTool.error] }) + ")", {
+      notStored: !!mcpStored && !("onBase" in mcpStored) && !("baseCheck" in mcpLike),
+      stored: js(cliStored.onBase) === js(base({ behind: 2 })) && (cliRun.baseCheck || {}).status === "behind",
+      mcpRefused: mcpTool.ok === false && mcpTool.code === "unknown-argument" && /onBase/.test(js(mcpTool)),
+    });
+
+    // E5: the record's one validator, on every read (a hand edit, a record a merge brought in) and on write
+    const sp = path.join(x.dir, ".state.json");
+    const hand = (onBase) => { const s = state(x.p, x.slug); s.finishChecks.test.onBase = onBase; fs.writeFileSync(sp, JSON.stringify(s, null, 2)); return S.finishFeature(x.p, x.slug).baseCheck; };
+    const ch = (...c) => String.fromCharCode(...c);
+    const names25 = Array.from({ length: 25 }, (_, i) => "f" + i + ".js");
+    const e5 = {
+      valid: hand(base({ behind: 1 })), badTip: hand(base({ behind: 1, tip: "zz" })), badHead: hand(base({ behind: 1, head: OLD.slice(1) })),
+      dotdot: hand(base({ behind: 1, ref: "refs/heads/../config" })), tag: hand(base({ behind: 1, ref: "refs/tags/main" })),
+      shallow: hand(base({ behind: 1, unknown: "shallow" })), negative: hand(base({ behind: -1 })), fraction: hand(base({ behind: 1.5 })),
+      noBehind: hand({ ref: "refs/heads/main", tip: TIP, head: HD }), notStrings: hand(base({ behind: 1, conflicts: [1] })), notList: hand(base({ behind: 1, conflicts: "a.js" })),
+      moreBad: hand(base({ behind: 1, conflictsMore: -1 })), notRecord: hand("refs/heads/main"),
+      cleaned: hand(base({ behind: 1, conflicts: ["a" + ch(0x202e) + "b.js", "c" + ch(9) + "d.js"] })),
+      many: hand(base({ behind: 1, conflicts: names25, conflictsMore: 2 })),
+    };
+    const badWrite = fin(x, [item("test", CHECK, base({ behind: 1, tip: "zz" }))]);
+    const badWriteStored = stored(x);
+    const none = ["badTip", "badHead", "dotdot", "tag", "shallow", "negative", "fraction", "noBehind", "notStrings", "notList", "moreBad", "notRecord"];
+    all("1.45 BASE E5: onBaseOf — a bad tip or head, a ref out of refs/heads|remotes or holding .., an unknown code, a behind that is no count, conflicts that are no strings, a bad conflictsMore read as none; conflicts cleaned (bidi, control) and past 20 counted; a bad one is never stored (got " +
+      js({ e5, badWrite: [badWrite.baseCheck, badWriteStored.onBase] }) + ")", {
+      valid: !!e5.valid && e5.valid.status === "behind",
+      none: none.every((k) => e5[k] === undefined),
+      cleaned: !!e5.cleaned && js(e5.cleaned.conflicts) === js(["ab.js", "c d.js"]),
+      bounded: !!e5.many && js(e5.many.conflicts) === js(names25.slice(0, 20)) && e5.many.conflictsMore === 7,
+      notWritten: !("baseCheck" in badWrite) && !("onBase" in badWriteStored),
+    });
+
+    // E6: a failing check's record is the suite blocker's — no base warning, no baseCheck (its passing twin: E3's behind)
+    const failing = fin(x, [item("test", CHECK, base({ behind: 2 }), 1)]);
+    // E7: the base's tip now unreadable — a reftable repository, a ref no file holds — reads no moved (its readable twin: E3's moved)
+    const ghost = fin(x, [item("test", CHECK, base({ ref: "refs/heads/gone", tip: OLD }))]);
+    fs.mkdirSync(path.join(x.g, "reftable"), { recursive: true });
+    const reftable = fin(x, [item("test", CHECK, base({ tip: OLD }))]);
+    fs.rmSync(path.join(x.g, "reftable"), { recursive: true, force: true });
+    // E8: the files as git leaves them — a loose ref over its stale packed line (the loose one wins), refs/remotes in packed-refs only
+    fs.writeFileSync(path.join(x.g, "packed-refs"), "# pack-refs with: peeled fully-peeled sorted \n" + OLD + " refs/heads/main\n" + TIP + " refs/remotes/origin/main\n^" + HD + "\n");
+    const looseOver = fin(x, [item("test", CHECK, base({ tip: OLD }))]);
+    const remote = fin(x, [item("test", CHECK, base({ ref: "refs/remotes/origin/main", tip: OLD }))]);
+    fs.writeFileSync(path.join(x.g, "refs", "heads", "sym"), "ref: refs/heads/main\n");
+    fs.writeFileSync(path.join(x.g, "outside"), TIP + "\n"); // a sha a `..` ref would reach — never read
+    const files = { dotdot: E.gitRefSha(x.g, "refs/heads/../../outside"), tag: E.gitRefSha(x.g, "refs/tags/main"), symbolic: E.gitRefSha(x.g, "refs/heads/sym"),
+      packedRemote: E.gitRefSha(x.g, "refs/remotes/origin/main"), loose: E.gitRefSha(x.g, "refs/heads/main"), noDir: E.gitRefSha("", "refs/heads/main") };
+    all("1.45 BASE E6 / E7 / E8: a failing check → the suite blocker only; the tip unreadable (no ref file, reftable) → no moved; a loose ref over a stale packed one and a packed refs/remotes ref are read as git reads them; gitRefSha refuses a ref out of heads / remotes, a symbolic ref, no folder (got " +
+      js({ failing: [failing.baseCheck, failing.warnings.filter(isBase), failing.blockers.length], ghost: ghost.baseCheck, reftable: reftable.baseCheck, looseOver: looseOver.baseCheck, remote: remote.baseCheck, files }) + ")", {
+      failing: !("baseCheck" in failing) && failing.warnings.filter(isBase).length === 0 && failing.blockers.some((b) => /project checks|test/.test(b)) && failing.readyToFinish === false,
+      unreadable: (ghost.baseCheck || {}).status === "current" && (ghost.baseCheck || {}).tip === null && (reftable.baseCheck || {}).status === "current" && (reftable.baseCheck || {}).tip === null,
+      looseFirst: (looseOver.baseCheck || {}).status === "moved" && (looseOver.baseCheck || {}).tip === TIP,
+      remotes: (remote.baseCheck || {}).status === "moved" && (remote.baseCheck || {}).tip === TIP,
+      files: files.dotdot === null && files.tag === null && files.symbolic === null && files.packedRemote === TIP && files.loose === TIP && files.noDir === null,
+    });
+
+    // the standing sits AFTER the gateOnly return: the execution gate (doctor's, the approval's) reads no file of the repository; the
+    // full finish of the same record reads the base's ref file (a feature with no branch record: nothing else reads .git)
+    fin(x, [item("test", CHECK, base({ tip: OLD }))]);
+    const under = path.join(x.p, ".git") + path.sep;
+    const gate = fsCalls(under, () => E.finishFeature(x.p, x.slug, { gateOnly: true }));
+    const full = fsCalls(under, () => E.finishFeature(x.p, x.slug));
+    const gateIds = E.finishFeature(x.p, x.slug, { gateOnly: true }).checks.map((c) => c.id);
+    all("1.45 BASE: the execution gate (finish gateOnly) reads no ref file and no base blocker; the full finish reads the base's ref (got " + js({ gate, full, gateIds }) + ")", {
+      gateNone: Object.values(gate).reduce((a, b) => a + b, 0) === 0 && !gateIds.some((id) => /base/.test(id)),
+      fullReads: (full.readFileSync || 0) > 0,
+    });
   }
 };

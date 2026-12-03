@@ -16,8 +16,9 @@ Args: $ARGUMENTS — everything is derived locally from `.specs/`; no model, not
   files passed) reads the code AC by AC. Then decide each drift with the user: the spec is wrong →
   `/spec-change <feature> impact`; the code is wrong → fix it (`/spec-bugfix`); harmless → finish again for a fresh baseline.
 - **metrics `[feature] [--write]`** — `spec_metrics {name?, write?}`: lead times, rework, forced and batch approvals,
-  change requests, evidence pass rate, velocity, the review lessons by cause (the project's over archived features too, and
-  the cause and file repeated in two features or more); for the project, each check's measured time against its
+  change requests, evidence pass rate, velocity, the first-pass rate (as the controller's ledger states it), the review
+  lessons by cause (the project's over archived features too, and the cause and file repeated in two features or more),
+  the reverts after a finish (the CLI reads them from git); for the project, each check's measured time against its
   `_Budget:_` line (`friction`) and each METRIC reading across the finishes that recorded it (`measured`). `write` (with a
   name) creates `retro.md`, never over an existing one; its steering amendments — one line per lesson — are proposals for
   the user.

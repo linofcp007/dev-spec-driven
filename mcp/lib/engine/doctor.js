@@ -1749,8 +1749,9 @@ function statusNext(pdir, f, kind, lng, unverified, reads) { // reads: statusLin
 // statusNext names. opts: { columns — the line is cut to that width; reads — an array: every path OUTSIDE .specs/ the line depends on is
 // pushed there (Phase 4's test files — statusTestsGate; nothing else the cheap step's answer depends on lies outside: a gate and the
 // finish step read the spec and state files — a gate's trace stats `_Implements:_` files, but no approval check reads that gap) — the
-// CLI's render cache signs them }. → { ok, found, project, lang, feature, kind, tasks,
-// unverified, next, features, line }; found false (line "") when there is no .specs/.
+// CLI's render cache signs them; feature (1.45, the autopilot's — engine/autopilot.js) — a feature folder's name: only that feature's
+// row, never the line's pick, and the result carries its task blocks too (`blocks`: the ones its step was read from) }. → { ok, found,
+// project, lang, feature, kind, tasks, unverified, next, features, line }; found false (line "") when there is no .specs/.
 function statusLine(projectDir, opts = {}) {
   const pdir = path.resolve(projectDir);
   const root = specsRoot(pdir);
@@ -1758,7 +1759,9 @@ function statusLine(projectDir, opts = {}) {
   const lng = projectLang(pdir);
   const SL = i18n.msg(lng).claudeCode.statusLine;
   const rows = [];
-  for (const n of safeReaddir(root).filter((x) => isFeatureFolder(x, root)).sort().slice(0, STATUS_MAX_FEATURES)) {
+  const named = typeof opts.feature === "string";
+  const names = safeReaddir(root).filter((x) => isFeatureFolder(x, root)).sort();
+  for (const n of named ? names.filter((x) => x === opts.feature) : names.slice(0, STATUS_MAX_FEATURES)) {
     const dir = path.join(root, n);
     if (!isDirSafe(dir)) continue;
     const st = stateFromFile(pdir, statePath(dir)); // readState's shape check: `invalid` (statusNext's fix step)
@@ -1785,7 +1788,7 @@ function statusLine(projectDir, opts = {}) {
   if (unverified.length) parts.push(SL.unverified(unverified.length));
   if (stepText) parts.push(SL.next(stepText));
   return { ok: true, found: true, project: pdir, lang: lng, feature: f.slug, kind, tasks: { done: f.done, total: f.total },
-    unverified: unverified.length, next, features: rows.length, line: clip(parts.join(" · ")) };
+    unverified: unverified.length, next, features: rows.length, line: clip(parts.join(" · ")), ...(named ? { blocks: f.blocks } : {}) };
 }
 
 // The plan-mode bridge (hooks/plan-hook.js, PostToolUse on ExitPlanMode): the plan the user just approved can become a spec —

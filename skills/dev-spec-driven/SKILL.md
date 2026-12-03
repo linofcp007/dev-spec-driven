@@ -45,7 +45,7 @@ Mirror the user's language in the conversation, approvals, artifact prose and he
 Pass `lang` to `spec_init` (the project default) and `spec_create`: `en`, `pt` (European), `pt-BR` (Brazilian) or
 `es` — scaffolds come back localized: fill the placeholders, never translate them; pick `pt-BR` from the user's wording.
 IDs, markers, tags, track names and `[NEEDS CLARIFICATION:]` never change. Code comments and names follow what the
-user asks (record it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's
+user asks (set it in `tech.md`'s `_Code language:_`), else the code's own, else English — whatever the spec's
 language; text users see follows the product.
 
 ## Core Principles
@@ -155,7 +155,7 @@ against the design's reference (`references/ui-review.md`), send the diff to **`
 each ❌ / Critical / Important finding (a `dev-spec-driven:spec-verifier` per finding; only 80+ opens a fix round), at
 most 5 rounds (each confirmed finding's cause, from its thread: a lesson, `spec_decide`), then `spec_complete_task`. You never write feature code; stop at every `**Checkpoint:**` (past it only on
 the user's word); a finding that changes an AC, the design or a planned test goes back to that phase; +ai prompt tasks
-stay inline. `references/subagent-execution.md` (also the final review, converge, the simplification pass, the pruning pass).
+stay inline. `references/subagent-execution.md` (also the final review, converge, the simplification pass, pruning and e2e).
 
 ## Gates and approvals
 

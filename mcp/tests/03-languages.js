@@ -194,6 +194,15 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       lint: () => !Object.values(brMgr).some((t) => EU_ONLY.test(t)),
       idempotent: () => Object.values(brMgr).every((t) => I.toPtBr(t) === t),
     });
+    // 1.45 review 1 (R1-PROSE-10, older): guardian.mcpRun's "(…finish --run): corre a verificação e regista o relatório sozinho" —
+    // the command does it itself, a 3rd person after a colon — came out as an order to the model ("execute … e registre o relatório
+    // sozinho": record the report yourself). RE_PTBR_NOT_IMPERATIVE holds it; the two imperatives after "No Claude Code," /
+    // "Noutros clientes," still read as the 3rd person (the stated limit: the rule sees no intro there)
+    const brRun = I.msg("pt-BR").guardian.mcpRun("dev-guardian", "node .specs/guardian.cjs", "csv-export");
+    ok(brRun.includes("--run (Bash com timeout 600000, ou em segundo plano): roda a verificação e registra o relatório sozinho.") &&
+      !/execute a verificação|registre o relatório/.test(brRun) && I.toPtBr(brRun) === brRun,
+      "1.45 review 1: pt-BR guardian.mcpRun keeps '(finish --run) runs the check and records the report itself' a description, never an order to record it by hand (got " +
+      JSON.stringify(brRun.slice(brRun.indexOf("--run ("), brRun.indexOf("--run (") + 120)) + ")");
     // … and in Spanish (ds-prose 7, 13): "función" (= feature) beside a file path and a rule read as a code function — the
     // code-level messages say "funcionalidad" (a file is a "fichero": the 1.25.1 sweep below reads the approval guard's sentences too)
     const es8 = I.msg("es");

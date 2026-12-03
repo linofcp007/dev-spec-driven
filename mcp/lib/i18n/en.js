@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38): each state's label by its English-stable id, in the matrix's order, and the header's cells — the
 // UI States template's table is built from them (uiStateTable) and quality's uiStateLabels / uiStateHead / uiStateView /
 // uiStateA11y are the same values: one source.
@@ -650,9 +650,11 @@ Tracks: ${label}. Tick before calling the feature done.`,
     partial: "run a tool call the approval guard received only in part (its input was cut off) that names dev-spec or .specs/",
     fed: "feed a shell a script the approval guard can't see (piped from a file or a program, or a process substitution) in a command that names dev-spec or .specs/",
     specsArg: "run a program the approval guard doesn't know on .specs/, its roadmap.json or a .state.json (it may change them)",
+    pathspecFile: "run a git command that restores or removes the paths it reads from a file, which the approval guard can't see (they may be .specs/, its roadmap.json or a .state.json)",
     error: "run a tool call the approval guard could not check (it failed) while the approval guard is on",
     timeout: (s) => `run a tool call the approval guard could not check in time (no answer within ${s} s) while the approval guard is on`,
     project: "act on a project folder (projectDir) the approval guard can't read",
+    projects: "act on more folders than the approval guard reads in one call (past 12 the call names, or 16 of one kind, the rest go unread)",
     tooLong: (length) => `run a shell command too long for the approval guard to read (${length} characters) that names dev-spec or .specs/`,
     tooLongExpanded: (what, max) => what === "total" ? `run a shell command that names dev-spec or .specs/ whose paths, with its variables and cd folder put in, add up to more text than the approval guard reads (${max} characters)` : `run a shell command that names dev-spec or .specs/ in which a variable, the cd folder or a script built from its arguments grows longer than the approval guard reads (${max} characters)`,
     unreadable: "run a shell command that names the dev-spec CLI with an approval word in a form the approval guard can't read (an unknown launcher, a glob, a variable or a joined string)",
@@ -1029,6 +1031,8 @@ const msg = {
     },
     evidence: {
       failed: (n, code) => `Task ${n}: the verification failed (exit ${code}) — not marking it done.`,
+      // 1.45 (TRUST T1): a tick of a task with a brief whose ledger states no review rounds — spec_metrics reads it as not stated
+      reviewNotStated: (n) => `Task ${n}'s review rounds are not recorded: ledger \`Task ${n}: review rounds <R>\` (the fix rounds it took; 0 = its first review was clean) before its tick — spec_metrics counts it as not stated, never as a first pass.`,
       missing: (n, slug) => `Task ${n} has a _Verify:_ command but no evidence was recorded — pass the evidence (command, exit code, summary) or run: ${DEV_SPEC} done ${slug} ${n} --run`,
       ran: (cmd, code) => `ran: ${cmd} → exit ${code}`,
       failedTicked: (n, code) => `Task ${n} is already ticked, but its re-verification failed (exit ${code}) — recorded; it now counts as unverified until a passing run is recorded.`,
@@ -1060,6 +1064,7 @@ const msg = {
       checkCost: "+ai: real token cost is within ~20% of the design projection.",
       checkSafety: "+ai: full adversarial set run, 100% on safety-critical categories, ~20 outputs spot-checked by a human.",
       checkBug: "bugfix: the reproduction steps in bug.md no longer reproduce the bug.",
+      checkEdge: "One case no test covers, tried on the final code (an empty, huge or corrupt input, an operation interrupted and retried, a 320 px screen): paste the command and what it did — a crash, lost data or a result a criterion rules out is fixed before the sign-off, or ships on the user's word.",
       prSummary: "## Summary",
       prAcs: "## Acceptance criteria",
       prTasks: "## Tasks",
@@ -2186,6 +2191,23 @@ const msg = {
       evidence: (rate, pass, runs) => `  evidence: ${rate}% of runs passing (${pass}/${runs})`,
       noRuns: "  evidence: no recorded runs",
       tasks: (done, total, clar) => `  tasks: ${done}/${total} · open clarification markers: ${clar}`,
+      // 1.45 (TRUST T1) the first pass — the review rounds each ticked task's ledger STATES (`Task N: review rounds R`), never inferred
+      review: (first, tasks, rate, perTask, unstated) => `  first pass: ${first} of ${tasks} reviewed task(s) (${rate}%) · ${perTask} fix round(s) per task — as the controller's ledger states it${unstated ? `; ${unstated} not stated` : ""}`,
+      noReview: (unstated) => `  first pass: no data — ${unstated ? `${unstated} ticked task(s) with a brief did not state their review rounds` : "no ticked task's ledger states its review rounds"} (\`Task N: review rounds R\` before the tick)`,
+      reviewTotals: (first, tasks, rate, perTask, unstated) => `  first pass: ${first} of ${tasks} reviewed task(s) (${rate}%) · ${perTask} fix round(s) per task — as the ledgers state it${unstated ? `; ${unstated} not stated` : ""}`,
+      noReviewTotals: (unstated) => `  first pass: no data${unstated ? ` — ${unstated} ticked task(s) did not state their review rounds` : ""}`,
+      // 1.45 (TRUST T3) reverts after a finish — read from git by the CLI only; git's own `This reverts commit` line and the state files
+      revertsNote: "Reverts after a finish are read from git — by the CLI only: " + DEV_SPEC + " metrics",
+      revertsRate: (k, n, pct, ref, atLeast) => `  reverts on ${ref} (git): ${atLeast ? "at least " : ""}${k} of ${n} finish(es) taken away by a revert (${pct}%)`,
+      revertsTaken: (list) => `    taken away: ${list}`,
+      finishedAgain: "finished again",
+      revertsTouchedProject: (list) => `    still finished, but a revert after the finish changed their files: ${list}`,
+      revertsNone: (ref) => `  reverts after its finish: none changed its files (${ref}, git)`,
+      revertsTouched: (n, list, ref) => `  reverts after its finish (${ref}, git): ${list} — changed ${n} of its files`,
+      revertsUnread: { "no-repo": "Reverts after a finish: not read — not a git repository.", git: "Reverts after a finish: not read — git could not read this repository's history." },
+      revertsNoState: (ref) => `  reverts on ${ref} (git): no data — no finished feature's .state.json is committed and no revert read took a finish away`,
+      revertsShallow: "    a shallow clone: reverts older than its history are not read",
+      revertsTruncated: (n) => `    ${n} state file(s) a revert touched not read (the bound)`,
       noFeatures: (dir) => `No features yet under ${dir}`,
       projectHead: (n) => `Metrics — ${n} feature(s)`,
       row: (created, complete, rework, forced, changes, pass, tasks) => [created ? `created ${created}` : null, `complete ${complete}`, `rework ${rework}`,
@@ -2358,6 +2380,41 @@ const msg = {
       denyMcp: (list, command) => `dev-spec approval guard: refused — approvals are the human's, and an agent may not ${list}. ` +
         (command ? `Stop and ask the user to run it themselves, in their own terminal: ${command}` : "Stop and ask the user to make that change themselves, in their own editor or terminal") +
         " — then wait for them. Do not retry it by another route (the MCP tool, the CLI, a script or an edit of .specs/ files). (meta.approvalGuard: deny.)",
+    },
+    // 1.45 the read-only review (hooks/readonly-hook.js: SubagentStart / SubagentStop of spec-reviewer and spec-verifier, PostToolUse
+    // Agent, the UserPromptSubmit catch-up) — what git sees in the repository at the review's start and at its stop. `VOID —`,
+    // `UNCHECKED` and `Cause:` stay English in every language (markers, as DONE / BLOCKED); the agents, ids, HEADs and paths come as
+    // they are. blockReason is read by the reviewer (sent back once), userNote by the user, controller* by the controller.
+    readOnly: {
+      blockReason: (agent, changes) => `dev-spec read-only check: this review is VOID — the repository changed while you ran: ${changes}. A ${agent} never writes, not even to undo a change. Run nothing and write nothing more. Reply with exactly two lines: \`VOID — the repository changed during this review: ${changes}\` and \`Cause: <the command you ran that changed it, or: none that I know of>\`.`,
+      userNote: (agent, changes) => `dev-spec: the repository changed while ${agent} was reviewing (${changes}) — that review is void.`,
+      controllerVoid: (agent, id, head, changes) => `dev-spec read-only check: the ${agent} review (agent ${id}) is VOID — the repository changed while it ran: ${changes}. Don't use its verdict or its findings. If its reply names the command that wrote, put those paths back as they were when it started (HEAD ${head}) — a path that was already modified then can't be restored from git: ask the user; if the change may be someone else's (an editor, another session), ask the user first. Then dispatch a fresh ${agent}. The same paths voiding the next review too → stop and ask the user.`,
+      controllerUnchecked: (agent, id, why) => `dev-spec read-only check: the ${agent} review (agent ${id}) is UNCHECKED — ${why}. It may be used; say at the next checkpoint that it was not checked.`,
+      // the note's bound: the reviews past the first ones it names, counted — {list}: "<agent> <id> (VOID | UNCHECKED)", comma-joined
+      moreReviews: (n, list) => `dev-spec read-only check: ${n} more review(s) of this session were void or unchecked: ${list}. Treat each as above — a void review is not used: dispatch it again.`,
+      why: {
+        slow: (s) => `git status took over ${s} s when it started (core.fsmonitor / core.untrackedCache speed git status up)`,
+        noStart: "no fingerprint was taken when it started",
+        noRecord: "the record of its start is missing (removed, or its start never ran)",
+        // the record folder the hook refused (on POSIX another user's; a link or a file) — so nobody wrote: the folder is the cause
+        folder: (p) => `its record folder ${p} is no folder of yours (another user's, a link or a file): nothing can be checked until it is removed`,
+        stopUnfinished: "the check at its stop did not finish",
+        gitFailed: (code) => `git failed (${code})`,
+        gone: "the work tree it started in is gone",
+      },
+      // one per kind of difference; a note lists at most 10, then `more`
+      change: {
+        head: (a, b) => `HEAD ${a} → ${b}`,
+        branch: (a, b) => `branch ${a} → ${b}`,
+        changed: (p) => `${p} (changed)`,
+        again: (p) => `${p} (changed again — it was already modified)`,
+        added: (p) => `${p} (new, untracked)`,
+        gone: (p) => `${p} (untracked file gone)`,
+        clean: (p) => `${p} (now as in HEAD)`,
+        git: (p) => `${p} (git's own file)`,
+        unreadable: (why) => `the repository could not be read at its stop (${why}); it could at its start`,
+        more: (n) => `and ${n} more`,
+      },
     },
     // 1.36 the fast check (roadmap.json meta.fastCheck · spec_init {fastCheck} · `dev-spec init --fast-check`): ONE project check run on
     // its own after each small edit — warn only. `meta.fastCheck`, `_Verify:_`, the flags and the check names stay English.
@@ -2729,6 +2786,39 @@ const msg = {
         unknownTemplate: (uri, list) => `Unknown resource template '${uri}' — one of: ${list}.`,
         unknownArgument: (name, list) => `Unknown argument '${name}' — one of: ${list}.`,
       },
+    },
+
+    // 1.45 the autopilot (hooks/autopilot-hook.js, engine/autopilot.js): the user's typed `/executeTask <feature> --autopilot [away]`
+    // grants ONE session a push past "should I continue?" while the covered tasks are open. `Status: BLOCKED`, `Status: NEEDS_CONTEXT`,
+    // `spec_decide`, `spec_next_task`, `--autopilot` stay English. `tasks` is "#4, #5" (engine/autopilot.js taskList); `step` the status
+    // line's label (claudeCode.statusLine.steps). systemMessage: the user's; context / reason / awayDeny: the model's.
+    autopilot: {
+      // (fix round 1, R1-MERGE-01: never a closed list of the stops — the section's items are its own, and every one ends with its line)
+      stopsFor: () => "Stop only for what the user must decide — every item of subagent-execution.md → Where autonomy stops — and end that turn with the item's line, `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>`.",
+      on: (feature, tasks, away) => `dev-spec autopilot on — ${feature}, tasks ${tasks} (up to the next checkpoint)` +
+        (away ? ". Away: Claude's questions are refused — it takes the reversible path and records it with spec_decide; approvals still wait for you" : "") +
+        ". Any message you send ends it; Esc or an API error ends its push (Claude Code may resume after a usage limit — that ends it too); permission prompts still wait for you. Needs Claude Code 2.1.163 or later.",
+      onContext: (feature, tasks, away) => `dev-spec autopilot is ON for ${feature} (tasks ${tasks}), granted by the user's own command: don't stop to ask whether to continue — a Stop hook sends you back while these tasks are open. Every gate still holds. ` +
+        MSG.en.autopilot.stopsFor() + (away ? " The user is away: AskUserQuestion is refused — take the safe, reversible path inside the approved spec and record it with spec_decide." : "") +
+        " When these tasks are done the push stops: present the checkpoint.",
+      refused: (why, toModel) => `dev-spec autopilot NOT on: ${why}` + (toModel ? " Tell the user." : ""),
+      noProject: () => "no dev-spec project here.",
+      noFeature: (slug) => (slug ? `no active feature named "${slug}".` : "name the feature: /executeTask <feature> --autopilot."),
+      notTasks: (feature, step) => `${feature}'s next step is ${step} — the autopilot runs approved tasks only.`,
+      awayGuard: () => `away needs the approval guard at deny, so approvals stay yours while nobody watches: run ${DEV_SPEC} init --approval-guard deny (in your terminal, or in Claude Code with the ! prefix), then grant it again.`,
+      noPromptId: () => "this Claude Code doesn't tell hooks which prompt is running (prompt_id), so the autopilot can't tell your next message from its own work — update Claude Code.",
+      noWrite: () => "its session file can't be written in the OS temp folder.",
+      off: () => "dev-spec autopilot off.",
+      offContext: () => "dev-spec autopilot ended: the user wrote — ask them as usual.",
+      push: (feature, step, open, note) => `dev-spec autopilot (${feature}): the next step is ${step} (spec_next_task)${open ? ` — approved tasks ${open} are still open` : ""}: go on, don't ask whether to continue. A message from the user since outranks this: answer it and end your turn with \`Status: NEEDS_CONTEXT — <what they asked>\`. ` +
+        MSG.en.autopilot.stopsFor() + (note ? " " + note : ""),
+      stallNote: (k, n) => `${k} of ${n} stops without a task ticked — at ${n} the autopilot ends.`,
+      done: (feature, tasks, step) => `dev-spec autopilot finished on ${feature}: tasks ${tasks} are done — next: ${step}.`,
+      paused: (feature, line) => `dev-spec autopilot paused on ${feature} — ${line}`,
+      stalled: (feature, n, step) => `dev-spec autopilot stopped on ${feature}: ${n} stops in a row without a task ticked — next: ${step}. Grant it again with --autopilot.`,
+      stopped: (feature, step) => `dev-spec autopilot stopped on ${feature}: the next step is ${step} — yours.`,
+      gone: (feature) => `dev-spec autopilot stopped: ${feature} is no longer an active feature.`,
+      awayDeny: () => "dev-spec autopilot (away): the user is away and will not answer. Take the safe, reversible path inside the approved spec and record it with spec_decide (what, why, the alternatives) after every review is back. If only the user may decide — an item of subagent-execution.md → Where autonomy stops — end your turn with that item's line instead, `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>`.",
     },
 
     // +sec / +privacy: what their tools report beyond the shared track messages.
@@ -3333,6 +3423,8 @@ const msg = {
       redRecorded: (n, code) => `  ✓ red run recorded for task ${n} (exit ${code}) — the test fails before its fix, as _Expect: fail_ expects.`,
       shellNotRed: (cmd) => `the default Windows shell (cmd.exe) could not run \`${cmd}\` as written — that is no red test (_Expect: fail_). Nothing was recorded; the task stays open.`,
       pwshNotRed: (cmd, what) => `PowerShell could not parse \`${cmd}\` (${what}) — the command never ran, so that is no red test (_Expect: fail_). Nothing was recorded; the task stays open. Windows PowerShell 5.1 has no && / || (use ; or pwsh 7).`,
+      // 1.45 (GLEFT B1): a POSIX shell's own `-n` verdict (cli/run.js posixParseFailure) — `what` is the shell's first output line
+      shParseNotRed: (cmd, what, shell) => `the shell ${shell} could not parse \`${cmd}\` (${what}) — the command never ran, so that is no red test (_Expect: fail_). Nothing was recorded; the task stays open. Fix the _Verify:_ line so the shell parses it as written — e.g. a <…> slot left in it reads as a redirect: write the real command.`,
       // a non-zero run whose output shows the test never ran (a missing test file, module or script…).
       cantRunOutput: (n, code, what, ticked) => `Task ${n}: the run exited ${code}, but its output shows the test never ran (${what}) — that is no red test (_Expect: fail_): a missing test file, module or script is not the right reason. Write the test so it fails on an assertion (or "not implemented"), then record that run. ` + (ticked ? "Recorded; the task now counts as unverified." : "Not marking it done."),
       notRed: (cmd, what) => `\`${cmd}\` failed, but its output shows the test never ran (${what}) — that is no red test (_Expect: fail_): a missing test file, module or script is not the right reason. Nothing was recorded; the task stays open. Write the test so it fails on an assertion (or "not implemented"); then run done --run again.`,
@@ -3391,18 +3483,38 @@ const msg = {
       // dev-guardian older than 3.2.1, a report with no tool_version (≤ 3.2.1), a package it could not load (3.2.0 from a plugin install)
       update: (v) => `update dev-guardian (Claude Code: /plugin) — ${v ? "this run used " + v + ", the gate needs 3.2.1 or later" : "this run named no version (3.3.0 and later do); the gate needs 3.2.1 or later"}`,
       updateHint: (slug) => `Update the dev-guardian plugin (3.2.1 or later — Claude Code: /plugin), then run the check again: ${DEV_SPEC} finish ${slug} --run.`,
-      // kind: "test" (dev-guardian's test-integrity pass) · "suppression" (1.41.0: its suppressions pass) · "" — never one label for both
-      finding: (at, rule, severity, own, kind) => `${at} ${kind === "test" ? "weakened test: " : kind === "suppression" ? "suppression added: " : ""}${rule} (${severity})` + (own ? " [this feature]" : ""),
-      // W (1.41.0): dev-guardian's own passes found a weakened test or an added suppression below --fail-on — one finish warning, never a blocker;
-      // only: "test" · "suppression" when every finding is that check's (review 1), else both are named
-      integrityWarn: (n, failOn, list, only) => `dev-guardian: ${n} new finding(s) of its ${only === "test" ? "test-integrity check" : only === "suppression" ? "suppression check" : "test-integrity and suppression checks"} below --fail-on ${failOn}${list ? " — " + list : ""}. They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason; one a generated bundle copies from its dependencies: list the bundle in .guardianignore; otherwise fix it and run the check again.`,
+      // kind: "test" (dev-guardian's test-integrity pass) · "suppression" (1.41.0: its suppressions pass) · "personal" (1.45: its
+      // personal-data pass) · "" — never one label for two
+      finding: (at, rule, severity, own, kind) => `${at} ${kind === "test" ? "weakened test: " : kind === "suppression" ? "suppression added: " : kind === "personal" ? "personal data added: " : ""}${rule} (${severity})` + (own ? " [this feature]" : ""),
+      // W (1.41.0): dev-guardian's own passes found a weakened test, an added suppression or (1.45) personal data below --fail-on — one
+      // finish warning, never a blocker; kinds: the checks the findings come from (review 1; 1.45 an array — none readable: the
+      // test-integrity and suppression checks). 1.45 (dev-guardian 3.21's reasoned suppression and edited scanner configuration): such a
+      // finding has its reason already — it stays for the user to confirm, never "give it a reason" again
+      integrityWarn: (n, failOn, list, kinds) => {
+        const k = checkNames(kinds, { test: "test-integrity", suppression: "suppression", personal: "personal-data" });
+        return `dev-guardian: ${n} new finding(s) of its ${andJoin(k, " and ")} check${k.length > 1 ? "s" : ""} below --fail-on ${failOn}${list ? " — " + list : ""}. They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason — one that has a reason, or an ignore or scanner configuration file the change edits, stays here for the user to confirm; one a generated bundle copies from its dependencies: list the bundle in .guardianignore; personal data (this machine's home path, the git email, a term of the private list): replace it with a relative path, ~ or an invented value; otherwise fix it and run the check again.`;
+      },
+      // 1.45 (dev-guardian 3.21's deferral-marker pass, read by its rule id): finish's deferral-markers blocker — the way out printed as
+      // placeholders dev-guardian's rule still reports when copied as they are (never a filled id that would pass it)
+      deferralBlocker: (list, slug) => `dev-guardian: the change adds deferral markers that name no task or issue${list ? " — " + list : ""}. A TODO / FIXME / XXX / HACK comment the change adds is work left for later: name what tracks it right after the word — TODO(T-<n>) for one of this feature's test IDs, TODO(#<issue>) for an issue (the id is not looked up) — or remove it (do the work now, or drop a note nothing is left for); then run the check again: ${DEV_SPEC} finish ${slug} --run. A marker the user keeps as it is passes only through a forced execution approval with its reason.`,
+      // its two blind spots, said where the user reads them — warnings, never blockers: a passing run of dev-guardian 3.21+ with no
+      // feature base (the pass did not run) · its coverage note (it left changed files unread, or — no merge base in the clone, a
+      // base that names no commit — read none of the change: that note names no file — XP-4)
+      deferralsUnchecked: (slug) => `dev-guardian's deferral-marker check did not run: the run had no feature base, so a TODO / FIXME / XXX / HACK this change adds blocks nothing — ${DEV_SPEC} finish ${slug} --run on the feature's branch hands it one (through .specs/guardian.cjs).`,
+      deferralsPartial: "dev-guardian's deferral-marker check left changed files unread, or could not read the change at all (finish --run prints its note, which may name no file): review by hand the TODO / FIXME / XXX / HACK comments the change adds where it did not read — none of them blocks.",
+      // 1.45 review 1 (FIN-1): finish --run on the branch the feature merged into — the check read from the feature's start commit, a
+      // range that holds the other work merged since: the markers outside the feature's own _Implements:_ files (list) block nothing
+      deferralsOutside: (list) => `dev-guardian: deferral markers outside this feature's _Implements:_ files — ${list}. This check ran on the branch the feature merges into, which already holds it, so it read from the feature's start commit — a range that may also hold other work merged since: these block nothing here — review each by hand (name what tracks it right after the word, or remove it).`,
       blocker: (name, text) => `the project check '${name}' failed — ${text}.`,
       more: (n) => `+${n} more`,
       // review 8: never `baseline update` to accept ONE finding — it accepts every current finding, the feature's own included;
       // RX2-3: dev-guardian's test-integrity check reads no inline suppression (an approved pruning blocks at --fail-on medium);
       // 1.44 fix round 3 (R1-DGMX-04): a secret has two routes — rotated when a commit holds it, .gitleaksignore only for a
       // plain text the repository keeps on purpose (a file stored re-encoded is no git-crypt file: its history decodes back)
-      fixHint: (slug) => `Fix the finding(s), then run the check again: ${DEV_SPEC} finish ${slug} --run. A secret a commit holds is fixed by rotating it (dev-guardian's finding says so): deleting it from the file leaves it in the history. To accept ONE reviewed finding, the user suppresses it inline with a reason (nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>); a plain-text secret the repository keeps on purpose (a file git-crypt decrypts in the working tree, say): an entry in .gitleaksignore; a generated bundle: its path in .guardianignore — never \`baseline update\`, which accepts every current finding, this feature's included. A test-integrity finding (a weakened or deleted test) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design. Never force the finish without the user.`,
+      // 1.45 (the cross-plugin pass, XP-1): at — the --fail-on of a blocked dev-guardian 3.21+ run at medium or lower, where each accept
+      // the change adds is a medium of its own and a deferral marker blocks as one: dev-guardian's remedy (an accept counts once it is
+      // on the base) and the deferral blocker's way out, in place of the inline route; null: the shipped hint, as it was
+      fixHint: (slug, at) => `Fix the finding(s), then run the check again: ${DEV_SPEC} finish ${slug} --run. A secret a commit holds is fixed by rotating it (dev-guardian's finding says so): deleting it from the file leaves it in the history. ${at ? `At --fail-on ${at}, dev-guardian 3.21 reads an accept this change adds as a finding of its own — an inline suppression with a reason is a suppressed-finding-added medium, a .gitleaksignore or .guardianignore entry a scanner-config-changed medium —: an accept counts once it is on the base (dev-guardian's own remedy). So a finding the user keeps is accepted on the base branch, which is then merged in (code the base already holds), or passes only through a forced execution approval with its reason, its accept reaching the base with the merge — never \`baseline update\`, which accepts every current finding, this feature's included. A deferral marker (deferral-added): name what tracks it right after the word — TODO(T-<n>) for one of this feature's test IDs, TODO(#<issue>) for an issue (the id is not looked up) — or remove it.` : `To accept ONE reviewed finding, the user suppresses it inline with a reason (nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>); a plain-text secret the repository keeps on purpose (a file git-crypt decrypts in the working tree, say): an entry in .gitleaksignore; a generated bundle: its path in .guardianignore — never \`baseline update\`, which accepts every current finding, this feature's included.`} A test-integrity finding (a weakened or deleted test) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design. Never force the finish without the user.`,
       baselineHint: "No baseline: the user records one on the base commit, before this feature's code (a checkout of the base branch: node .specs/guardian.cjs baseline update --project . there, then commit .guardian/baseline.json) — recorded here it would accept this feature's findings too.",
       incompleteHint: "Install the missing scanner (dev-guardian's /guardian-init), or — offline, when Semgrep could not fetch its rules — add --local-only to the check's command; the check stays failed until it passes or the user changes it.",
       // an incomplete scan, by the gating gaps' kinds (dev-guardian 3.3's coverage_gap_details); remedy: dev-guardian's own (English)
@@ -3422,7 +3534,7 @@ const msg = {
       configHint: (slug) => `Fix that, then run the check again: ${DEV_SPEC} finish ${slug} --run.`,
       // a guardian check still needing a run (1.30): Claude Code runs the CLI (it records the report itself; minutes — the Bash
       // tool's 2-minute default is too short); another MCP client reports the run, a pass with its report (--compact keeps it short)
-      mcpRun: (name, cmd, slug) => `The '${name}' check runs dev-guardian's scan (minutes). In Claude Code run ${DEV_SPEC} finish ${slug} --run (Bash timeout 600000, or in the background): it runs the check and records its report itself. Elsewhere run \`${cmd}\` from the project root (dev-guardian 3.3+: add --compact for a short report) and report it with spec_finish {evidence: [{name: "${name}", command, exitCode, summary: its stderr's last lines, report: its JSON stdout}]} — a pass needs its report. dev-guardian looks for its findings below the gate (a weakened test, an added suppression) only in a run with the feature's base, which only ${DEV_SPEC} finish ${slug} --run hands its launcher: a run reported this way names none.`,
+      mcpRun: (name, cmd, slug) => `The '${name}' check runs dev-guardian's scan (minutes). In Claude Code run ${DEV_SPEC} finish ${slug} --run (Bash timeout 600000, or in the background): it runs the check and records its report itself. Elsewhere run \`${cmd}\` from the project root (dev-guardian 3.3+: add --compact for a short report) and report it with spec_finish {evidence: [{name: "${name}", command, exitCode, summary: its stderr's last lines, report: its JSON stdout}]} — a pass needs its report. dev-guardian looks for its findings below the gate (a weakened test, an added suppression) only in a run with the feature's base, which only ${DEV_SPEC} finish ${slug} --run hands its launcher: a run reported this way names none, and no deferral marker.`,
       // the launcher verified before a run and when one is recorded (1.30)
       launcherChanged: `.specs/guardian.cjs is not the launcher dev-spec-driven writes (edited, replaced or a link), so the gate does not run it — ${DEV_SPEC} init --guardian writes it again (if a newer dev-spec wrote it, update dev-spec instead)`,
       launcherRefreshed: ".specs/guardian.cjs replaced by this version's launcher (it was an earlier version's).",
@@ -3544,14 +3656,16 @@ const msg = {
       negators: ["not", "never", "no", "nothing", "nor", "none", "without", "cannot", "will", "would", "should", "must", "need", "needs", "to",
         "going", "gonna", "can", "could", "may", "might", "until", "unless", "before", "once", "when", "whenever", "after", "if", "whether",
         "almost", "nearly", "partially", "partly", "yet", "how"],
-      // The message says plainly that something is NOT verified (or fails): never sent back.
+      // The message says plainly that something is NOT verified (or fails): never sent back. A `Status: BLOCKED` /
+      // `Status: NEEDS_CONTEXT` line is none (1.45 review 2, R2R-1): it ends a checkpoint, a merge question, any stop of
+      // subagent-execution.md → Where autonomy stops — it says the turn stops, never that a ticked task is unverified. (The
+      // implementer's and the simplifier's SubagentStop checks read their status line themselves: STATUS_NOT_DONE_RE.)
       admissions: [
         String.raw`(?:not|never|\p{L}+n['’]t)\s+(?:(?:been|yet|fully|actually|be|all|really)\s+){0,2}(?:verified|tested|run)`,
         String.raw`unverified|untested`,
         String.raw`(?:without|no)\s+(?:passing\s+)?evidence`,
         String.raw`[1-9]\d*\s+(?:tests?\s+|of\s+(?:them|the\s+tests)\s+)?(?:(?:are|is|still|remain)\s+)*(?:failing|failed|failures?)`,
         String.raw`tests?\s+(?:(?:are|is|still)\s+)*(?:failing|fail|fails|failed)`,
-        String.raw`status\W{0,8}(?:blocked|needs_context)`,
       ],
       // A failure named after (or before) one of these words is history, not an admission: "I fixed the 2 failing tests",
       // "Previously 4 tests failed", "the 3 failures from yesterday are fixed" (stopPastFailure — a negator before the word keeps it).
@@ -3566,8 +3680,8 @@ const msg = {
       taskLine: (slug, list) => `  - ${slug}: ${list}`,
       suiteLine: (slug, list) => `  - ${slug}: project checks without a passing run since the last task activity: ${list}`,
       more: (n) => `+${n} more`,
-      todoTasks: (slug, n, file = "tasks.md") => `Record the evidence before claiming it: read each listed task's _Verify:_ command in .specs/${slug}/${file} (task ${n} first) — a task with several: all of them, in ONE run joined with \` && \` —, run it on the final code only if it is safe to run, and record that run (the command as written) with spec_complete_task {name, number, evidence: {command, exitCode, summary}}.`,
-      todoSuite: (slug) => `Project checks for ${slug} have no passing run: read them in .specs/roadmap.json (meta.checks), run them only if they are safe to run, and record the runs with spec_finish {evidence}.`,
+      todoTasks: (slug, n, file = "tasks.md") => `Record the evidence before claiming it: read each listed task's _Verify:_ command in .specs/${slug}/${file} (task ${n} first) — a task with several: all of them, in ONE run joined with \` && \` —, run it on the final code only if it is safe to run, and record that run (the command as written) with spec_complete_task {name, number, evidence: {command, exitCode, summary}} after every review is back.`,
+      todoSuite: (slug) => `Project checks for ${slug} have no passing run: read them in .specs/roadmap.json (meta.checks), run them only if they are safe to run, and record the runs with spec_finish {evidence} after every review is back.`,
       plainly: "Or say plainly which of these are not verified.",
       implementer: {
         head: (n, slug) => `dev-spec evidence gate: you report task ${n} of '${slug}' as DONE, but`,
@@ -3844,6 +3958,18 @@ _Outcome: [go | no-go | pivot]_
       cliGitMissing: (command) => `  ▲ git could not run here — the branch is recorded but was not created: ${command}`,
       cliFailed: (command, why) => `  ▲ ${command} failed${why ? `: ${why}` : ""} — the branch is recorded; run the command once that is fixed.`,
       cliTrackWord: (word) => `--branch ${word}: '${word}' is a track — put the tracks before --branch (create "<name>" ${word} --branch), or write --branch=${word} for a branch of that name.`,
+      // 1.45 the base the project checks ran on (finish --run measures it before the checks; every finish compares that record with the
+      // base's tip now, read from the refs files): ONE finish warning for behind / moved — never a blocker — and one merge-summary line.
+      // base: the branch as a line names it (main, origin/main — a name every shell takes unquoted); null: the generic phrase, no
+      // command. n: the commits the branch lacks (null: git could not count); why: baseWhy's reason the conflicts were not checked.
+      baseWhy: { partial: "a partial clone lacks objects, and dev-spec never fetches", git: "git could not compute the merge — a shallow clone (its count may be short too, and the merge needs the history: git fetch --unshallow first), unrelated histories or a git older than 2.38" },
+      baseBehind: (base, n, conflicts, more, why, slug) => `The project checks ran on a branch that lacks ${n == null ? "commits" : n + " commit(s)"} of ${base || "the branch it merges into"}` +
+        (conflicts && conflicts.length ? ` — merging it conflicts in ${conflicts.join(", ")}${more ? ` and ${more} more` : ""}` : why ? ` (conflicts not checked: ${why})` : " (merging it: no conflict)") +
+        `: what you would merge was never checked. Merge ${base ? `${base} into the branch (git merge ${base})` : "it into the branch"}, then run the checks again: ${DEV_SPEC} finish ${slug} --run.`,
+      baseMoved: (base, from, to, slug) => `${base || "The branch it merges into"} moved since the project checks ran (${from} → ${to}; a merge of this branch into it moves it too): its new commits were never checked with this branch. ` +
+        `Merge ${base ? `${base} into the branch again (git merge ${base})` : "it into the branch again"}, then run the checks: ${DEV_SPEC} finish ${slug} --run.`,
+      baseSummary: (status, base, tip, n, runTip) => `Base: \`${base || "?"}\`${tip ? ` @${tip}` : ""} — ` + (status === "behind" ? `the project checks ran without ${n == null ? "some" : n} of its commits`
+        : status === "moved" ? `it moved since the project checks ran (they saw @${runTip})` : "the project checks ran on a branch containing it"),
     },
     // spec_import plan · execplan · bmad. Headings in the feature's language; IDs and markers stay English-stable.
     importPlans: {
@@ -4154,7 +4280,7 @@ const brief = {
     checkpoint: "When this story's last task is done, the controller stops for human review at the checkpoint:",
     report: "## Report",
     reportTo: (p) => `Write your full report to \`${p}\`, then reply with only the status line (DONE / DONE_WITH_CONCERNS / NEEDS_CONTEXT / BLOCKED), your commits, a one-line test summary, any concerns and the report path written out in full (\`${p}\`) — the evidence gate and the controller find your report through it.`,
-    ledgerHeader: (feature) => `# Execution ledger — feature: ${feature}\n\n<!-- One line per event, appended by the controller (never rewritten):\n     Preflight: … · Ruling: <what> — <why> — <cost if wrong> · Task N: dispatched (base <sha>, model <m>)\n     Task N: fix round R/5 (…) · Task N: minor (deferred): … · Task N: parked — … · Task N: complete (commits a..b, review clean)\n     Checkpoint USn: presented → approved -->\n`,
+    ledgerHeader: (feature) => `# Execution ledger — feature: ${feature}\n\n<!-- One line per event, appended by the controller (never rewritten):\n     Preflight: … · Ruling: <what> — <why> — <cost if wrong> · Task N: dispatched (base <sha>, model <m>)\n     Task N: fix round R/5 (…) · Task N: minor (deferred): … · Task N: parked — …\n     Task N: review rounds R (the fix rounds it took, 0 = a clean first review — before the tick) · Task N: complete (commits a..b, review clean)\n     Checkpoint USn: presented → approved -->\n`,
     allDone: "All tasks are done — nothing to brief.",
     alreadyDone: (n) => `Task ${n} is already marked done.`,
   };

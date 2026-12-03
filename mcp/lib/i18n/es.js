@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38) — en.js's UI_STATES, the same ids in the same order: the template's table and quality's uiState* keys
 const UI_STATES = {
   labels: { loading: "Cargando", "slow-network": "Red lenta", "empty-first-use": "Vacío — primer uso", "empty-no-results": "Vacío — sin resultados",
@@ -648,9 +648,11 @@ Tracks: ${label}. Marca antes de dar la función por terminada.`,
     partial: "ejecutar una llamada de herramienta que la guardia de aprobaciones solo recibió en parte (la entrada llegó cortada) y que menciona dev-spec o .specs/",
     fed: "darle a una shell un script que la guardia de aprobaciones no puede ver (llegado por una tubería desde un fichero o un programa, o una sustitución de procesos) en un comando que menciona dev-spec o .specs/",
     specsArg: "ejecutar un programa que la guardia de aprobaciones no conoce sobre .specs/, su roadmap.json o un .state.json (puede cambiarlos)",
+    pathspecFile: "ejecutar un comando git que restaura o borra las rutas que lee de un fichero, que la guardia de aprobaciones no ve (pueden ser .specs/, su roadmap.json o un .state.json)",
     error: "ejecutar una llamada de herramienta que la guardia de aprobaciones no pudo comprobar (falló) con la guardia de aprobaciones activa",
     timeout: (s) => `ejecutar una llamada de herramienta que la guardia de aprobaciones no pudo comprobar a tiempo (sin respuesta en ${s} s) con la guardia de aprobaciones activa`,
     project: "actuar sobre una carpeta de proyecto (projectDir) que la guardia de aprobaciones no puede leer",
+    projects: "actuar sobre más carpetas de las que la guardia de aprobaciones lee en una llamada (pasadas 12 que la llamada nombra, o 16 de un tipo, las demás quedan sin leer)",
     tooLong: (length) => `ejecutar un comando de shell demasiado largo para que la guardia de aprobaciones lo lea (${length} caracteres) que menciona dev-spec o .specs/`,
     tooLongExpanded: (what, max) => what === "total" ? `ejecutar un comando de shell que menciona dev-spec o .specs/ cuyas rutas, con sus variables y la carpeta del cd puestas, suman más texto del que la guardia de aprobaciones lee (${max} caracteres)` : `ejecutar un comando de shell que menciona dev-spec o .specs/ en el que una variable, la carpeta del cd o un script montado con sus argumentos crece más de lo que la guardia de aprobaciones lee (${max} caracteres)`,
     unreadable: "ejecutar un comando de shell que menciona la CLI de dev-spec con una palabra de aprobación en una forma que la guardia de aprobaciones no puede leer (un lanzador desconocido, un glob, una variable o una cadena concatenada)",
@@ -1015,6 +1017,8 @@ const msg = {
     },
     evidence: {
       failed: (n, code) => `Tarea ${n}: la verificación falló (exit ${code}) — no se marca como hecha.`,
+      // 1.45 (TRUST T1)
+      reviewNotStated: (n) => `Las rondas de revisión de la tarea ${n} no quedaron registradas: escribe en el ledger \`Task ${n}: review rounds <R>\` (las rondas de corrección que llevó; 0 = la primera revisión salió limpia) antes de marcarla — spec_metrics la cuenta como no declarada, nunca como una primera pasada.`,
       missing: (n, slug) => `La tarea ${n} tiene un comando _Verify:_ pero no se registró evidencia — pasa la evidencia (comando, exit code, resumen) o ejecuta: ${DEV_SPEC} done ${slug} ${n} --run`,
       ran: (cmd, code) => `ejecutado: ${cmd} → exit ${code}`,
       failedTicked: (n, code) => `La tarea ${n} ya está marcada, pero su nueva verificación falló (exit ${code}) — se ha registrado; cuenta como no verificada hasta que se registre una ejecución correcta.`,
@@ -1039,6 +1043,7 @@ const msg = {
       checkCost: "+ai: el coste real en tokens está a ~20% de la proyección del diseño.",
       checkSafety: "+ai: conjunto adversarial completo ejecutado, 100% en las categorías críticas de seguridad, ~20 salidas revisadas por una persona.",
       checkBug: "bugfix: los pasos de reproducción de bug.md ya no reproducen el bug.",
+      checkEdge: "Un caso que ninguna prueba cubre, probado en el código final (una entrada vacía, enorme o corrupta, una operación interrumpida y repetida, una pantalla de 320 px): pega el comando y lo que hizo — un fallo, datos perdidos o un resultado que un criterio excluye se corrige antes de la aprobación, o se entrega con la palabra del usuario.",
       prSummary: "## Resumen",
       prAcs: "## Criterios de aceptación",
       prTasks: "## Tareas",
@@ -2055,6 +2060,23 @@ const msg = {
       evidence: (rate, pass, runs) => `  evidencia: ${rate}% de ejecuciones correctas (${pass}/${runs})`,
       noRuns: "  evidencia: ninguna ejecución registrada",
       tasks: (done, total, clar) => `  tareas: ${done}/${total} · marcadores de aclaración abiertos: ${clar}`,
+      // 1.45 (TRUST T1) la primera pasada — las rondas de revisión que el ledger de cada tarea marcada DECLARA (`Task N: review rounds R`)
+      review: (first, tasks, rate, perTask, unstated) => `  primera pasada: ${first} de ${tasks} tarea(s) revisada(s) (${rate}%) · ${perTask} ronda(s) de corrección por tarea — como la declara el ledger del controlador${unstated ? `; ${unstated} sin declarar` : ""}`,
+      noReview: (unstated) => `  primera pasada: sin datos — ${unstated ? `${unstated} tarea(s) marcada(s) con brief no declararon sus rondas de revisión` : "el ledger de ninguna tarea marcada declara sus rondas de revisión"} (\`Task N: review rounds R\` antes de marcarla)`,
+      reviewTotals: (first, tasks, rate, perTask, unstated) => `  primera pasada: ${first} de ${tasks} tarea(s) revisada(s) (${rate}%) · ${perTask} ronda(s) de corrección por tarea — como la declaran los ledgers${unstated ? `; ${unstated} sin declarar` : ""}`,
+      noReviewTotals: (unstated) => `  primera pasada: sin datos${unstated ? ` — ${unstated} tarea(s) marcada(s) no declararon sus rondas de revisión` : ""}`,
+      // 1.45 (TRUST T3) reversiones después de un finish — leídas de git solo por la CLI
+      revertsNote: "Las reversiones después de un finish se leen de git — solo la CLI: " + DEV_SPEC + " metrics",
+      revertsRate: (k, n, pct, ref, atLeast) => `  reversiones en ${ref} (git): ${atLeast ? "al menos " : ""}${k} de ${n} finish(es) deshecho(s) por una reversión (${pct}%)`,
+      revertsTaken: (list) => `    deshechos: ${list}`,
+      finishedAgain: "terminada de nuevo",
+      revertsTouchedProject: (list) => `    aún terminadas, pero una reversión después del finish cambió ficheros suyos: ${list}`,
+      revertsNone: (ref) => `  reversiones después de su finish: ninguna cambió sus ficheros (${ref}, git)`,
+      revertsTouched: (n, list, ref) => `  reversiones después de su finish (${ref}, git): ${list} — cambiaron ${n} de sus ficheros`,
+      revertsUnread: { "no-repo": "Reversiones después de un finish: no leídas — no es un repositorio git.", git: "Reversiones después de un finish: no leídas — git no pudo leer el historial de este repositorio." },
+      revertsNoState: (ref) => `  reversiones en ${ref} (git): sin datos — el .state.json de ninguna función terminada está en un commit y ninguna reversión leída deshizo un finish`,
+      revertsShallow: "    un clon shallow: las reversiones anteriores a su historial no se leen",
+      revertsTruncated: (n) => `    ${n} fichero(s) de estado tocados por una reversión sin leer (el límite)`,
       noFeatures: (dir) => `Aún no hay funciones en ${dir}`,
       projectHead: (n) => `Métricas — ${n} función(es)`,
       row: (created, complete, rework, forced, changes, pass, tasks) => [created ? `creada ${created}` : null, `completada ${complete}`, `retrabajo ${rework}`,
@@ -2215,6 +2237,34 @@ const msg = {
       denyMcp: (list, command) => `dev-spec approval guard: rechazado — las aprobaciones son de la persona, y un agente no puede ${list}. ` +
         (command ? `Detente y pide al usuario que lo ejecute él mismo, en su propio terminal: ${command}` : "Detente y pide al usuario que haga él mismo ese cambio, en su propio editor o terminal") +
         " — y espéralo. No lo reintentes por otra vía (la herramienta MCP, la CLI, un script o una edición de los ficheros de .specs/). (meta.approvalGuard: deny.)",
+    },
+    readOnly: {
+      blockReason: (agent, changes) => `Comprobación de solo lectura de dev-spec: esta revisión es NULA (VOID) — el repositorio cambió durante la revisión: ${changes}. Un ${agent} nunca escribe, ni siquiera para deshacer un cambio. No ejecutes ni escribas nada más. Responde con exactamente dos líneas: \`VOID — el repositorio cambió durante esta revisión: ${changes}\` y \`Cause: <el comando que lo cambió, o: ninguno que yo sepa>\`.`,
+      userNote: (agent, changes) => `dev-spec: el repositorio cambió mientras ${agent} revisaba (${changes}) — esa revisión es nula.`,
+      controllerVoid: (agent, id, head, changes) => `Comprobación de solo lectura de dev-spec: la revisión de ${agent} (agente ${id}) es NULA (VOID) — el repositorio cambió mientras se ejecutaba: ${changes}. No uses su veredicto ni sus hallazgos. Si su respuesta nombra el comando que escribió, deja esas rutas como estaban cuando empezó (HEAD ${head}) — una ruta que ya estaba modificada entonces no se restaura desde git: pregunta al usuario; si el cambio puede ser de otra persona (un editor, otra sesión), pregunta antes al usuario. Después despacha un ${agent} nuevo. Si las mismas rutas anulan también la siguiente revisión → para y pregunta al usuario.`,
+      controllerUnchecked: (agent, id, why) => `Comprobación de solo lectura de dev-spec: la revisión de ${agent} (agente ${id}) NO SE COMPROBÓ (UNCHECKED) — ${why}. Puede usarse; di en el próximo checkpoint que no se comprobó.`,
+      moreReviews: (n, list) => `Comprobación de solo lectura de dev-spec: ${n} revisión(es) más de esta sesión fueron nulas o no comprobadas: ${list}. Trata cada una como arriba — una revisión nula no se usa: despáchala de nuevo.`,
+      why: {
+        slow: (s) => `git status tardó más de ${s} s cuando empezó (core.fsmonitor / core.untrackedCache aceleran git status)`,
+        noStart: "no se tomó la huella del repositorio cuando empezó",
+        noRecord: "falta el registro de su inicio (borrado, o su inicio nunca se ejecutó)",
+        folder: (p) => `su carpeta de registro ${p} no es una carpeta tuya (es de otro usuario, un enlace o un fichero): no se puede comprobar nada hasta que se elimine`,
+        stopUnfinished: "la comprobación al final de la revisión no terminó",
+        gitFailed: (code) => `git falló (${code})`,
+        gone: "el árbol de trabajo donde empezó ya no existe",
+      },
+      change: {
+        head: (a, b) => `HEAD ${a} → ${b}`,
+        branch: (a, b) => `rama ${a} → ${b}`,
+        changed: (p) => `${p} (cambiado)`,
+        again: (p) => `${p} (cambiado de nuevo — ya estaba modificado)`,
+        added: (p) => `${p} (nuevo, sin seguimiento de git)`,
+        gone: (p) => `${p} (fichero sin seguimiento desaparecido)`,
+        clean: (p) => `${p} (ahora como en HEAD)`,
+        git: (p) => `${p} (fichero propio de git)`,
+        unreadable: (why) => `no se pudo leer el repositorio al final de la revisión (${why}); al inicio sí`,
+        more: (n) => `y ${n} más`,
+      },
     },
     fastCheck: {
       on: (name, cmd) => `Verificación rápida ACTIVADA (roadmap.json meta.fastCheck: ${name} — \`${cmd}\`): ejecútala sola después de cada pequeña edición y antes del _Verify:_ de una tarea — next_task y el brief de la tarea la nombran; ${DEV_SPEC} done <feature> <n> --run la ejecuta primero mientras el código haya cambiado desde su última ejecución, y una tarea de código marcada sin una ejecución limpia desde su última edición recibe una nota (nunca un rechazo). Como verificación del proyecto, spec_finish también la necesita pasando en el código final.`,
@@ -2544,6 +2594,36 @@ const msg = {
         unknownTemplate: (uri, list) => `Plantilla de recurso desconocida '${uri}' — una de: ${list}.`,
         unknownArgument: (name, list) => `Argumento desconocido '${name}' — uno de: ${list}.`,
       },
+    },
+
+    // 1.45 el piloto automático — las claves de en.js (su comentario); `Status: BLOCKED`, `Status: NEEDS_CONTEXT`, `spec_decide`,
+    // `spec_next_task` y `--autopilot` quedan en inglés.
+    autopilot: {
+      stopsFor: () => "Detente solo por lo que el usuario debe decidir — cada punto de subagent-execution.md → Where autonomy stops — y termina ese turno con la línea de ese punto, `Status: NEEDS_CONTEXT — <la pregunta>` o `Status: BLOCKED — <por qué>`.",
+      on: (feature, tasks, away) => `dev-spec autopilot activado — ${feature}, tareas ${tasks} (hasta el próximo checkpoint)` +
+        (away ? ". Ausente: las preguntas de Claude se rechazan — toma el camino reversible y lo registra con spec_decide; las aprobaciones siguen esperándote" : "") +
+        ". Cualquier mensaje tuyo lo termina; Esc o un error de la API terminan su empuje (Claude Code puede reanudar tras un límite de uso — eso también lo termina); las solicitudes de permiso siguen esperándote. Requiere Claude Code 2.1.163 o posterior.",
+      onContext: (feature, tasks, away) => `dev-spec autopilot está ACTIVADO para ${feature} (tareas ${tasks}), por orden del propio usuario: no te detengas a preguntar si continuar — un hook de Stop te devuelve al trabajo mientras estas tareas sigan abiertas. Todos los gates siguen vigentes. ` +
+        MSG.es.autopilot.stopsFor() + (away ? " El usuario está ausente: AskUserQuestion se rechaza — toma el camino seguro y reversible dentro de la spec aprobada y regístralo con spec_decide." : "") +
+        " Cuando estas tareas estén hechas el empuje se detiene: presenta el checkpoint.",
+      refused: (why, toModel) => `dev-spec autopilot NO activado: ${why}` + (toModel ? " Díselo al usuario." : ""),
+      noProject: () => "aquí no hay un proyecto dev-spec.",
+      noFeature: (slug) => (slug ? `no hay una función activa llamada "${slug}".` : "indica la función: /executeTask <función> --autopilot."),
+      notTasks: (feature, step) => `el siguiente paso de ${feature} es ${step} — el piloto automático solo ejecuta tareas aprobadas.`,
+      awayGuard: () => `el modo ausente requiere la guardia de aprobaciones en deny, para que las aprobaciones sigan siendo tuyas mientras nadie mira: ejecuta ${DEV_SPEC} init --approval-guard deny (en tu terminal, o en Claude Code con el prefijo !) y vuelve a activarlo.`,
+      noPromptId: () => "este Claude Code no indica a los hooks qué prompt se está ejecutando (prompt_id), así que el piloto automático no distingue tu próximo mensaje de su propio trabajo — actualiza Claude Code.",
+      noWrite: () => "su fichero de sesión no se puede escribir en la carpeta temporal del sistema.",
+      off: () => "dev-spec autopilot desactivado.",
+      offContext: () => "dev-spec autopilot terminado: el usuario escribió — pregúntale como de costumbre.",
+      push: (feature, step, open, note) => `dev-spec autopilot (${feature}): el siguiente paso es ${step} (spec_next_task)${open ? ` — las tareas aprobadas ${open} siguen abiertas` : ""}: continúa, no preguntes si continuar. Un mensaje del usuario mientras tanto tiene prioridad: respóndelo y termina tu turno con \`Status: NEEDS_CONTEXT — <lo que pidió>\`. ` +
+        MSG.es.autopilot.stopsFor() + (note ? " " + note : ""),
+      stallNote: (k, n) => `${k} de ${n} paradas sin una tarea marcada — al llegar a ${n}, el piloto automático termina.`,
+      done: (feature, tasks, step) => `dev-spec autopilot terminado en ${feature}: las tareas ${tasks} están hechas — siguiente: ${step}.`,
+      paused: (feature, line) => `dev-spec autopilot en pausa en ${feature} — ${line}`,
+      stalled: (feature, n, step) => `dev-spec autopilot detenido en ${feature}: ${n} paradas seguidas sin una tarea marcada — siguiente: ${step}. Vuelve a activarlo con --autopilot.`,
+      stopped: (feature, step) => `dev-spec autopilot detenido en ${feature}: el siguiente paso es ${step} — te toca a ti.`,
+      gone: (feature) => `dev-spec autopilot detenido: ${feature} ya no es una función activa.`,
+      awayDeny: () => "dev-spec autopilot (ausente): el usuario está ausente y no va a responder. Toma el camino seguro y reversible dentro de la spec aprobada y regístralo con spec_decide (qué, por qué, las alternativas) después de que vuelvan todas las revisiones. Si solo el usuario puede decidir — un punto de subagent-execution.md → Where autonomy stops —, termina en ese caso tu turno con la línea de ese punto, `Status: NEEDS_CONTEXT — <la pregunta>` o `Status: BLOCKED — <por qué>`.",
     },
 
     secPrivacy: {
@@ -3109,6 +3189,7 @@ const msg = {
       redRecorded: (n, code) => `  ✓ ejecución en rojo registrada para la tarea ${n} (exit ${code}) — la prueba falla antes de su arreglo, como espera _Expect: fail_.`,
       shellNotRed: (cmd) => `la shell predeterminada de Windows (cmd.exe) no pudo ejecutar \`${cmd}\` tal como está escrito — eso no es una prueba en rojo (_Expect: fail_). No se registró nada; la tarea sigue abierta.`,
       pwshNotRed: (cmd, what) => `PowerShell no pudo analizar \`${cmd}\` (${what}) — el comando nunca se ejecutó, así que eso no es una prueba en rojo (_Expect: fail_). No se registró nada; la tarea sigue abierta. Windows PowerShell 5.1 no tiene && / || (usa ; o pwsh 7).`,
+      shParseNotRed: (cmd, what, shell) => `la shell ${shell} no pudo analizar \`${cmd}\` (${what}) — el comando nunca se ejecutó, así que eso no es una prueba en rojo (_Expect: fail_). No se registró nada; la tarea sigue abierta. Corrige la línea del _Verify:_ para que la shell la analice tal como está escrita — por ejemplo, un <…> que quedó en ella se lee como una redirección: escribe el comando real.`,
       cantRunOutput: (n, code, what, ticked) => `Tarea ${n}: la ejecución salió con exit ${code}, pero su salida muestra que la prueba ni llegó a ejecutarse (${what}) — eso no es una prueba en rojo (_Expect: fail_): un fichero de prueba, módulo o script que falta no es la razón correcta. Escribe la prueba para que falle en una aserción (o "no implementado") y registra esa ejecución. ` + (ticked ? "Registrado; la tarea cuenta ahora como no verificada." : "No la marco como hecha."),
       notRed: (cmd, what) => `\`${cmd}\` falló, pero su salida muestra que la prueba ni llegó a ejecutarse (${what}) — eso no es una prueba en rojo (_Expect: fail_): un fichero de prueba, módulo o script que falta no es la razón correcta. No se registró nada; la tarea sigue abierta. Escribe la prueba para que falle en una aserción (o "no implementado"); después, repite el done --run.`,
       crashNotRed: (n, code, ticked) => `Tarea ${n}: la ejecución terminó en un crash (exit ${code} — una señal como SIGSEGV / SIGABRT, o un código de crash de Windows) — eso no es una prueba en rojo (_Expect: fail_): un crash no es la prueba fallando por la razón correcta. Haz que la prueba falle en una aserción (o "no implementado") y registra esa ejecución. ` + (ticked ? "Registrado; la tarea cuenta ahora como no verificada." : "No la marco como hecha."),
@@ -3151,11 +3232,18 @@ const msg = {
       staleTimeouts: (n, files) => `${n} ${n === 1 ? "entrada obsoleta" : "entradas obsoletas"} de accept_timeouts en .guardian/scan.yml${files ? " (" + files + ")" : ""} — ${n === 1 ? "elimínala" : "elimínalas"}, o un timeout futuro en ${n === 1 ? "ese fichero" : "esos ficheros"} se acepta sin que nadie lo vea.`,
       update: (v) => `actualiza dev-guardian (Claude Code: /plugin) — ${v ? "esta ejecución usó la " + v + ", el gate necesita la 3.2.1 o posterior" : "esta ejecución no indicó versión (la 3.3.0 y posteriores la indican); el gate necesita la 3.2.1 o posterior"}`,
       updateHint: (slug) => `Actualiza el plugin dev-guardian (3.2.1 o posterior — Claude Code: /plugin) y vuelve a ejecutar la verificación: ${DEV_SPEC} finish ${slug} --run.`,
-      finding: (at, rule, severity, own, kind) => `${at} ${kind === "test" ? "prueba debilitada: " : kind === "suppression" ? "supresión añadida: " : ""}${rule} (${severity})` + (own ? " [esta funcionalidad]" : ""),
-      integrityWarn: (n, failOn, list, only) => `dev-guardian: ${n} finding(s) nuevo(s) ${only === "test" ? "de su verificación de integridad de las pruebas" : only === "suppression" ? "de su verificación de supresiones" : "de sus verificaciones de integridad de las pruebas y de supresiones"} por debajo de --fail-on ${failOn}${list ? " — " + list : ""}. No bloquean: el usuario decide cada uno — una eliminación de prueba que aprobó se queda; a una supresión que quiso, dale un motivo; a la que un bundle generado copia de sus dependencias, añade el bundle a .guardianignore; si no, corrígelo y vuelve a ejecutar la verificación.`,
+      finding: (at, rule, severity, own, kind) => `${at} ${kind === "test" ? "prueba debilitada: " : kind === "suppression" ? "supresión añadida: " : kind === "personal" ? "datos personales añadidos: " : ""}${rule} (${severity})` + (own ? " [esta funcionalidad]" : ""),
+      integrityWarn: (n, failOn, list, kinds) => {
+        const k = checkNames(kinds, { test: "de integridad de las pruebas", suppression: "de supresiones", personal: "de datos personales" });
+        return `dev-guardian: ${n} finding(s) nuevo(s) ${k.length > 1 ? "de sus verificaciones " : "de su verificación "}${andJoin(k, " y ")} por debajo de --fail-on ${failOn}${list ? " — " + list : ""}. No bloquean: el usuario decide cada uno — una eliminación de prueba que aprobó se queda; a una supresión que quiso, dale un motivo — la que ya tiene un motivo, o un fichero de ignore o de configuración de un escáner que el cambio edita, se queda aquí para que el usuario la confirme; a la que un bundle generado copia de sus dependencias, añade el bundle a .guardianignore; datos personales (la ruta de la carpeta personal de esta máquina, el email de git, un término de la lista privada): sustitúyelos por una ruta relativa, ~ o un valor inventado; si no, corrígelo y vuelve a ejecutar la verificación.`;
+      },
+      deferralBlocker: (list, slug) => `dev-guardian: el cambio añade marcadores de aplazamiento que no nombran ninguna tarea ni issue${list ? " — " + list : ""}. Un comentario TODO / FIXME / XXX / HACK que el cambio añade es trabajo dejado para después: nombra justo después de la palabra dónde queda registrado — TODO(T-<n>) para uno de los ID de prueba de esta funcionalidad, TODO(#<issue>) para una issue (el id no se comprueba) — o quítalo (haz el trabajo ahora, o borra una nota a la que ya no le queda nada por hacer); luego vuelve a ejecutar la verificación: ${DEV_SPEC} finish ${slug} --run. Un marcador que el usuario mantiene tal como está solo pasa con una aprobación forzada de execution, con su motivo.`,
+      deferralsUnchecked: (slug) => `La verificación de marcadores de aplazamiento de dev-guardian no se ejecutó: la ejecución no tuvo la base de la funcionalidad, así que un TODO / FIXME / XXX / HACK que este cambio añade no bloquea nada — ${DEV_SPEC} finish ${slug} --run en la rama de la funcionalidad se la da (a través de .specs/guardian.cjs).`,
+      deferralsPartial: "La verificación de marcadores de aplazamiento de dev-guardian dejó ficheros cambiados sin leer, o no pudo leer nada del cambio (finish --run muestra su nota, que puede no nombrar ningún fichero): revisa a mano los comentarios TODO / FIXME / XXX / HACK que el cambio añade donde no leyó — ninguno de ellos bloquea.",
+      deferralsOutside: (list) => `dev-guardian: marcadores de aplazamiento fuera de los ficheros _Implements:_ de esta funcionalidad — ${list}. Esta verificación se ejecutó en la rama en la que entra la funcionalidad, que ya la contiene, así que leyó desde el commit en que empezó la funcionalidad — un intervalo que también puede contener otro trabajo integrado desde entonces: aquí no bloquean nada — revisa cada uno a mano (nombra justo después de la palabra dónde queda registrado, o quítalo).`,
       blocker: (name, text) => `la verificación del proyecto '${name}' falló — ${text}.`,
       more: (n) => `+${n} más`,
-      fixHint: (slug) => `Corrige el/los finding(s) y vuelve a ejecutar la verificación: ${DEV_SPEC} finish ${slug} --run. Un secreto que guarda un commit se corrige rotándolo (como dice el finding de dev-guardian): borrarlo del fichero lo deja en el historial. Para aceptar UN finding revisado, el usuario lo suprime en la propia línea con un motivo (nosemgrep: <regla> -- <motivo>, # nosec <id>  # <motivo>); un secreto en texto plano que el repositorio guarda a propósito (un fichero que git-crypt descifra en el árbol de trabajo, por ejemplo): una entrada en .gitleaksignore; un bundle generado: su ruta en .guardianignore — nunca con \`baseline update\`, que acepta todos los findings actuales, incluidos los de esta funcionalidad. Un finding de integridad de las pruebas (una prueba debilitada o eliminada) no admite supresión en la propia línea: restaura la prueba, o el usuario decide — con --fail-on medium, una poda aprobada bloquea, como está previsto. Nunca fuerces el finish sin el usuario.`,
+      fixHint: (slug, at) => `Corrige el/los finding(s) y vuelve a ejecutar la verificación: ${DEV_SPEC} finish ${slug} --run. Un secreto que guarda un commit se corrige rotándolo (como dice el finding de dev-guardian): borrarlo del fichero lo deja en el historial. ${at ? `Con --fail-on ${at}, dev-guardian 3.21 lee una aceptación que este cambio añade como un finding propio — una supresión en la propia línea con un motivo es un medium suppressed-finding-added, una entrada en .gitleaksignore o en .guardianignore un medium scanner-config-changed —: una aceptación cuenta cuando ya está en la base (como dice dev-guardian). Así que un finding que el usuario mantiene se acepta en la rama base, que luego entra aquí por merge (código que la base ya contiene), o solo pasa con una aprobación forzada de execution, con su motivo, y su aceptación llega a la base con el merge — nunca con \`baseline update\`, que acepta todos los findings actuales, incluidos los de esta funcionalidad. Un marcador de aplazamiento (deferral-added): nombra justo después de la palabra dónde queda registrado — TODO(T-<n>) para uno de los ID de prueba de esta funcionalidad, TODO(#<issue>) para una issue (el id no se comprueba) — o quítalo.` : `Para aceptar UN finding revisado, el usuario lo suprime en la propia línea con un motivo (nosemgrep: <regla> -- <motivo>, # nosec <id>  # <motivo>); un secreto en texto plano que el repositorio guarda a propósito (un fichero que git-crypt descifra en el árbol de trabajo, por ejemplo): una entrada en .gitleaksignore; un bundle generado: su ruta en .guardianignore — nunca con \`baseline update\`, que acepta todos los findings actuales, incluidos los de esta funcionalidad.`} Un finding de integridad de las pruebas (una prueba debilitada o eliminada) no admite supresión en la propia línea: restaura la prueba, o el usuario decide — con --fail-on medium, una poda aprobada bloquea, como está previsto. Nunca fuerces el finish sin el usuario.`,
       baselineHint: "Sin baseline: el usuario registra una en el commit base, antes del código de esta funcionalidad (en un checkout de la rama base: node .specs/guardian.cjs baseline update --project . allí, y luego commit de .guardian/baseline.json) — registrada aquí, aceptaría también los findings de esta funcionalidad.",
       incompleteHint: "Instala el escáner que falta (el /guardian-init de dev-guardian), o — sin red, cuando Semgrep no pudo obtener sus reglas — añade --local-only al comando de la verificación; la verificación sigue fallida hasta que pase o el usuario la cambie.",
       gap: {
@@ -3170,7 +3258,7 @@ const msg = {
         tail: "La verificación sigue fallida hasta que pase o el usuario la cambie.",
       },
       configHint: (slug) => `Corrígelo y vuelve a ejecutar la verificación: ${DEV_SPEC} finish ${slug} --run.`,
-      mcpRun: (name, cmd, slug) => `La verificación '${name}' ejecuta el escaneo de dev-guardian (minutos). En Claude Code ejecuta ${DEV_SPEC} finish ${slug} --run (Bash con timeout 600000, o en segundo plano): ejecuta la verificación y registra su informe por sí solo. En otros clientes, ejecuta \`${cmd}\` desde la raíz del proyecto (dev-guardian 3.3+: añade --compact para un informe corto) y regístralo con spec_finish {evidence: [{name: "${name}", command, exitCode, summary: las últimas líneas de su stderr, report: el JSON de su stdout}]} — una ejecución que pasa necesita su informe. dev-guardian solo busca sus findings por debajo del gate (una prueba debilitada, una supresión añadida) en una ejecución con la base de la funcionalidad, que solo ${DEV_SPEC} finish ${slug} --run entrega a su launcher: una ejecución registrada así no nombra ninguno.`,
+      mcpRun: (name, cmd, slug) => `La verificación '${name}' ejecuta el escaneo de dev-guardian (minutos). En Claude Code ejecuta ${DEV_SPEC} finish ${slug} --run (Bash con timeout 600000, o en segundo plano): ejecuta la verificación y registra su informe por sí solo. En otros clientes, ejecuta \`${cmd}\` desde la raíz del proyecto (dev-guardian 3.3+: añade --compact para un informe corto) y regístralo con spec_finish {evidence: [{name: "${name}", command, exitCode, summary: las últimas líneas de su stderr, report: el JSON de su stdout}]} — una ejecución que pasa necesita su informe. dev-guardian solo busca sus findings por debajo del gate (una prueba debilitada, una supresión añadida) en una ejecución con la base de la funcionalidad, que solo ${DEV_SPEC} finish ${slug} --run entrega a su launcher: una ejecución registrada así no nombra ninguno, ni ningún marcador de aplazamiento.`,
       launcherChanged: `.specs/guardian.cjs no es el lanzador que escribe dev-spec-driven (editado, sustituido o un enlace), así que el gate no lo ejecuta — ${DEV_SPEC} init --guardian lo vuelve a escribir (si lo escribió un dev-spec más reciente, actualiza dev-spec en su lugar)`,
       launcherRefreshed: ".specs/guardian.cjs sustituido por el lanzador de esta versión (era el de una versión anterior).",
       notRun: (name, why) => `la verificación del proyecto '${name}' no se ejecutó — ${why}. No se registró nada.`,
@@ -3288,8 +3376,8 @@ const msg = {
       taskLine: (slug, list) => `  - ${slug}: ${list}`,
       suiteLine: (slug, list) => `  - ${slug}: verificaciones del proyecto sin una ejecución correcta desde la última actividad en las tareas: ${list}`,
       more: (n) => `+${n} más`,
-      todoTasks: (slug, n, file = "tasks.md") => `Registra la evidencia antes de afirmarlo: lee el comando _Verify:_ de cada tarea listada en .specs/${slug}/${file} (primero la tarea ${n}) — una tarea con varios: todos ellos, en UNA sola ejecución unidos con \` && \` —, ejecútalo sobre el código final solo si es seguro hacerlo y registra esa ejecución (el comando tal como está escrito) con spec_complete_task {name, number, evidence: {command, exitCode, summary}}.`,
-      todoSuite: (slug) => `Las verificaciones del proyecto de ${slug} no tienen ninguna ejecución que pase: léelas en .specs/roadmap.json (meta.checks), ejecútalas solo si es seguro hacerlo y registra las ejecuciones con spec_finish {evidence}.`,
+      todoTasks: (slug, n, file = "tasks.md") => `Registra la evidencia antes de afirmarlo: lee el comando _Verify:_ de cada tarea listada en .specs/${slug}/${file} (primero la tarea ${n}) — una tarea con varios: todos ellos, en UNA sola ejecución unidos con \` && \` —, ejecútalo sobre el código final solo si es seguro hacerlo y registra esa ejecución (el comando tal como está escrito) con spec_complete_task {name, number, evidence: {command, exitCode, summary}} después de que vuelvan todas las revisiones.`,
+      todoSuite: (slug) => `Las verificaciones del proyecto de ${slug} no tienen ninguna ejecución que pase: léelas en .specs/roadmap.json (meta.checks), ejecútalas solo si es seguro hacerlo y registra las ejecuciones con spec_finish {evidence} después de que vuelvan todas las revisiones.`,
       plainly: "O di claramente cuáles de ellas no están verificadas.",
       implementer: {
         head: (n, slug) => `dev-spec — gate de evidencia: informas la tarea ${n} de '${slug}' como DONE, pero`,
@@ -3552,6 +3640,14 @@ _Outcome: [go | no-go | pivot]_
       cliGitMissing: (command) => `  ▲ git no pudo ejecutarse aquí — la rama está registrada pero no se creó: ${command}`,
       cliFailed: (command, why) => `  ▲ ${command} falló${why ? `: ${why}` : ""} — la rama está registrada; ejecuta el comando cuando esté resuelto.`,
       cliTrackWord: (word) => `--branch ${word}: '${word}' es un track — pon los tracks antes de --branch (create "<nombre>" ${word} --branch), o escribe --branch=${word} para una rama con ese nombre.`,
+      baseWhy: { partial: "un clon parcial no tiene todos los objetos, y dev-spec nunca hace fetch", git: "git no pudo calcular el merge — un clon superficial (shallow: el recuento puede quedarse corto, y el merge necesita el historial — primero git fetch --unshallow), historiales sin relación o un git anterior a 2.38" },
+      baseBehind: (base, n, conflicts, more, why, slug) => `Las verificaciones del proyecto se ejecutaron en una rama a la que le faltan ${n == null ? "commits" : n + " commit(s)"} ${base ? "de " + base : "de la rama en la que va a entrar"}` +
+        (conflicts && conflicts.length ? ` — hacer el merge da conflictos en ${conflicts.join(", ")}${more ? ` y ${more} más` : ""}` : why ? ` (conflictos no verificados: ${why})` : " (el merge: sin conflictos)") +
+        `: lo que ibas a integrar nunca se verificó. Haz merge ${base ? `de ${base} en la rama (git merge ${base})` : "de ella en la rama"} y vuelve a ejecutar las verificaciones: ${DEV_SPEC} finish ${slug} --run.`,
+      baseMoved: (base, from, to, slug) => `${base || "La rama en la que va a entrar"} se movió desde que se ejecutaron las verificaciones del proyecto (${from} → ${to}; un merge de esta rama en ella también la mueve): sus commits nuevos nunca se verificaron con esta rama. ` +
+        `Haz merge ${base ? `de ${base} en la rama otra vez (git merge ${base})` : "de ella en la rama otra vez"} y ejecuta las verificaciones: ${DEV_SPEC} finish ${slug} --run.`,
+      baseSummary: (status, base, tip, n, runTip) => `Base: \`${base || "?"}\`${tip ? ` @${tip}` : ""} — ` + (status === "behind" ? `las verificaciones del proyecto se ejecutaron sin ${n == null ? "algunos" : n} de sus commits`
+        : status === "moved" ? `se movió desde que se ejecutaron las verificaciones del proyecto (vieron @${runTip})` : "las verificaciones del proyecto se ejecutaron en una rama que la contiene"),
     },
     importPlans: {
       plansDir: "El plan mode de Claude Code guarda los planes en plansDirectory (por defecto ~/.claude/plans — fuera del proyecto): copia primero el plan dentro del proyecto, o apunta plansDirectory a una carpeta dentro de él.",
@@ -3852,7 +3948,7 @@ const brief = {
     checkpoint: "Cuando la última tarea de esta historia esté hecha, el controlador se detiene para revisión humana en el checkpoint:",
     report: "## Informe",
     reportTo: (p) => `Escribe el informe completo en \`${p}\` y responde solo con la línea de estado (DONE / DONE_WITH_CONCERNS / NEEDS_CONTEXT / BLOCKED), tus commits, un resumen de una línea de las pruebas, cualquier duda y la ruta del informe escrita completa (\`${p}\`) — por ella el gate de evidencia y el controlador encuentran tu informe.`,
-    ledgerHeader: (feature) => `# Ledger de ejecución — función: ${feature}\n\n<!-- Una línea por evento, añadida por el controlador (nunca reescrita):\n     Preflight: … · Ruling: <qué> — <por qué> — <coste si es erróneo> · Task N: dispatched (base <sha>, model <m>)\n     Task N: fix round R/5 (…) · Task N: minor (deferred): … · Task N: parked — … · Task N: complete (commits a..b, review clean)\n     Checkpoint USn: presented → approved -->\n`,
+    ledgerHeader: (feature) => `# Ledger de ejecución — función: ${feature}\n\n<!-- Una línea por evento, añadida por el controlador (nunca reescrita):\n     Preflight: … · Ruling: <qué> — <por qué> — <coste si es erróneo> · Task N: dispatched (base <sha>, model <m>)\n     Task N: fix round R/5 (…) · Task N: minor (deferred): … · Task N: parked — …\n     Task N: review rounds R (las rondas de corrección que llevó, 0 = primera revisión limpia — antes de marcarla) · Task N: complete (commits a..b, review clean)\n     Checkpoint USn: presented → approved -->\n`,
     allDone: "Todas las tareas están hechas — no hay nada para el brief.",
     alreadyDone: (n) => `La tarea ${n} ya está marcada como hecha.`,
   };

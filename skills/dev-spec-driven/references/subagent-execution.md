@@ -66,6 +66,7 @@ Preflight: <table — see below>
 Ruling: <what you decided> — <why> — <what it costs if wrong>
 Task 3: pre-flight — 1 decision (ruled)
 Task 3: dispatched (base a1b2c3d, model sonnet)
+Task 3: review void (src/a.js) → redispatched
 Task 3: minor (deferred): <one-liner>
 Task 3: pre-existing (deferred): <one-liner>
 Task 3: verify — 2 confirmed, 1 unconfirmed, 1 refuted
@@ -77,14 +78,23 @@ Task 3: fix round 1/5 (2 addressed, 0 open — <one-liners>; commits a1b2c3d..e4
 Task 3: class fix (round 2) — <the defect>, 3 places
 Task 3: class outside the task — <place>
 Task 3: lesson D-4 (example-copied → src/lib/price.js)
-Task 3: parked (real) — <finding> — Ruling: <why it ships>
-Task 3: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Task 3: refactor candidate filed: refactor-pricing-rules (backlog)
+Task 3: review rounds 2
 Task 3: complete (commits a1b2c3d..e4f5a6b, review clean)
+Task 4: redo from BASE a1b2c3d (round 3) — attempt discarded by f4e5d6c
+Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
+Task 5: parked (real) — <finding> — Ruling: <why it ships>
+Task 5: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
+E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)
+E2E: unconfirmed — US-1.AC-2
+E2E: skipped (no browser MCP)
+E2E: skipped (no running app — <url>)
 Checkpoint US1: presented → approved
 Autonomy: through checkpoint US3 — granted by the user
 Checkpoint US2: summarized (autonomy) — not yet seen by the user
+Autopilot: on — tasks 4, 5 (away) — granted by the user
+Autopilot: ended — tasks done, checkpoint US2 next
 Learning: <the rule> → steering/<file> (the user's OK)
 Residues filed: residue-<feature> (3)
 ```
@@ -159,7 +169,8 @@ The dispatch contains only:
 Never paste prior-task history or the whole spec into a dispatch. Never dispatch two implementers on
 the same working tree — they conflict. Concurrency is only for the parallel mode below (one worktree
 each). **Batch** several small same-shape `[P]` tasks (the same one-line change across files) into ONE
-dispatch and review them as one unit. Record the implementer's agent ID (fix rounds 1–3 resume it).
+dispatch and review them as one unit. Record the implementer's agent ID (fix rounds 1–2 resume it; after a redo, record
+the redo's: rounds 4–5 resume it).
 
 ### 3. Handle the status
 
@@ -172,7 +183,7 @@ the LAST run of it deciding (a report showing the red run and then the green one
 stands in for it). BLOCKED / NEEDS_CONTEXT and tasks without a runnable `_Verify:_` pass. So an implementer's DONE
 reaches you only with its evidence written down — still read it: the gate reads the report's text, it never ran the
 command (`spec_complete_task` records the run you pass it, and refuses a failed one).
-`dev-spec stop-check --agent spec-implementer --message "<its reply>"` shows the gate's decision; `spec_init {stopCheck: false}` turns the Stop and SubagentStop gates off for the project.
+`dev-spec stop-check --agent spec-implementer --message "<its reply>"` shows the gate's decision; `spec_init {stopCheck: false}` turns the evidence gates (the Stop and SubagentStop ones) off for the project — never the read-only review's check (§5), which has no switch.
 
 - **DONE** → check the report has its **Reuse** block (what was searched, reused, extended or created, and why —
   missing for a task that added code: resume the implementer). With `uiReview: true`, the visual review comes first
@@ -223,6 +234,27 @@ reviewer runs on the first panel model that differs from the implementer's and i
 the task reviewer's floor — Model selection) — a second model's eyes at no extra dispatch. None, or none the host can
 dispatch (Claude Code: an alias), → `sonnet`, as without a panel.
 
+**A void review is no review (Claude Code).** When a `spec-reviewer` or `spec-verifier` starts and when it stops, the plugin's
+hooks compare what git sees in the repository it started in: HEAD, the branch, the index, every changed or untracked path, the
+bytes of each modified tracked file, git's own config / info / hooks files. A change in between voids that review, whoever made
+it: the agent is sent back once to reply `VOID — …` and `Cause: …`, and you get a `dev-spec read-only check: … is VOID` note — in
+the dispatch's result for one you waited on, at the next prompt for a background one (the `<task-notification>` turn).
+- **While a reviewer or verifier you dispatched runs, write nothing outside `.specs/<feature>/.execution/`** — no tick, no spec
+  save, no fix dispatch, no merge in this work tree; in a wave, tick after every running review is back. Only what git ignores
+  is scratch (`.execution/` ignores itself); a probe file belongs there or in the OS temp folder.
+- **On VOID:** don't use its verdict or its findings. Ledger `Task N: review void (<what changed>) → redispatched`. Put back
+  what its reply says it wrote (as it was at its start's HEAD); a change that may be someone else's (the user's editor, another
+  session) — ask the user first. Then dispatch a fresh one.
+- **On UNCHECKED** (git couldn't read the repository when it started, or took over 3.5 s): the review may be used — say so at
+  the next checkpoint, ledger `Task N: review unchecked (<why>)`.
+- **The same paths voiding the next review too** → stop: "Where autonomy stops", item 7. This is its own rule (the same changed
+  paths), not the fix loop's thrash (the same finding) nor §7's class (the same defect elsewhere). A void review is used only on
+  the user's explicit word: ledger `Task N: review void (<paths>) — used on the user's word`.
+- **What it can't see:** a write git ignores or outside the repository, a change undone before the agent stopped, an edit of an
+  untracked file that already existed, refs other than HEAD — and who wrote: your own tick during a review voids it as surely
+  as the reviewer's. A background review's note comes at the next prompt; an inline review (no subagent) has no hook — only
+  this rule.
+
 ### 6. Verify the findings
 
 A finding is a claim, like an implementer's DONE: check it independently before it may cost a fix round — a false
@@ -234,7 +266,8 @@ plugin: each issue rated by a separate agent, only the confident ones kept.)
   more than one model). **What doesn't:** the facts the report or the diff settle by themselves — a `_Verify:_` run
   missing, a non-zero exit, a piped exit code with no unpiped run, a planned test's expectation changed.
 - **How:** one **`dev-spec-driven:spec-verifier`** per finding, all dispatched in one message (they are
-  independent), on the cheapest tier — standard for a security, concurrency or data-loss finding — with the finding
+  independent — and one write while they run voids every one of them: §5, A void review is no review), on the
+  cheapest tier — standard for a security, concurrency or data-loss finding — with the finding
   verbatim, the package path, BASE/HEAD, the brief path (the feature folder in the final review and the simplification
   pass) and the report path (the implementer's, or the simplifier's). Never the first review's reasoning, never the
   answer you expect.
@@ -257,9 +290,48 @@ Major (`references/ui-review.md` → 4). Minor findings never enter the loop —
 final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem already there at BASE): ledger it
 `pre-existing (deferred)` — a residue, filed at Closing.
 
-- **Rounds 1–3:** resume the same implementer with the open findings verbatim — and ask each one's cause (§7b).
-- **Rounds 4–5:** a fresh implementer one model tier up: "A prior implementer attempted this N times;
-  you own it now — read the report file for what was tried."
+- **Rounds 1–2:** resume the same implementer with the open findings verbatim — and ask each one's cause (§7b).
+- **Round 3 — redo from BASE, when round 2 failed too** (its re-review, or its visual verdict pass, left a confirmed
+  finding open): two patches in a row did not hold, so the attempt is thrown away, not patched a third time. Once per
+  task; subagent execution only; only when no review is running — a write voids it. With nobody to ask (the autopilot's
+  away mode): no redo, every file kept, recorded with `spec_decide`. The project folder (the one holding `.specs/`) is
+  in each command, so the shell's own folder never matters:
+  1. **Nothing else goes with it.** `git -C "<the project folder>" status --porcelain -- . ":(exclude).specs"` prints
+     nothing — an uncommitted or untracked file there is a leftover or the user's: ask, never discard it — and every commit
+     of `git -C "<P>" log --oneline BASE..HEAD` is this task's (its dispatches' replies name them); a task merged from a
+     wave fails this (its siblings' merges are not its own): ask. The user's no → round 3 resumes the implementer, as
+     rounds 1–2.
+  2. **Restore with a commit, never a rewrite.** `git -C "<P>" restore --source=BASE --staged --worktree -- .
+     ":(exclude).specs"` — run it ALONE, as its own tool call, exactly as written: nothing before or after it, no `&&`, `;`,
+     pipe or redirect (`2>&1`), no `cd` first; the approval guard honours its exclusion in that form only and refuses any
+     other —, then, as the next call, `git -C "<P>" commit -m "chore(<feature>): redo task N from <BASE> — attempt 1 discarded"`
+     (a hook that refuses it: ask — never `--no-verify`), then three checks, each else ask:
+     `git -C "<P>" diff --quiet BASE HEAD -- ":/" ":(exclude).specs"` exits 0 (a file outside the project folder the attempt
+     changed shows here); `git -C "<P>" status --porcelain -- . ":(exclude).specs"` prints nothing (a submodule's checkout,
+     a hook's rewrite); `git -C "<P>" diff --stat BASE HEAD -- ".specs/<feature>/tests"` prints nothing (the feature's own
+     tests folder stays with the spec state — show it; the user restores it with `! git restore --source=<BASE> --staged
+     --worktree -- .specs/<feature>/tests` or keeps it). REDO_BASE = HEAD. `.specs/` stays as it is — the lessons rounds 1–2
+     recorded, the ledger, the spec state — and so does everything before BASE: the plan's tests (committed in Phase 4),
+     the earlier tasks. The attempt stays in `git log`, the record of what was tried; nothing is rewritten, so a pushed
+     branch needs no force-push. Only what git tracks comes back: a file the attempt wrote outside the repository, or a
+     database it changed, stays as it is.
+  3. **A fresh start.** Move the report aside (`task-N-report.md` → `task-N-attempt-1-report.md`: the SubagentStop gate
+     then reads only the redo's runs), write the brief again (`spec_task_brief {name, number, write: true}` — it now quotes
+     the lessons of rounds 1–2) and dispatch a **fresh** implementer one model tier up (the top tier stays): *"Redo of task
+     N: the attempt was reverted to BASE after two fix rounds. Don't rebuild it — read the brief and write a different,
+     simpler solution that avoids every finding below; `<the attempt's report path>` says what was tried. Findings: <each
+     confirmed finding of the task, verbatim, with its round>."* Ledger `Task N: redo from BASE a1b2c3d (round 3) —
+     attempt discarded by f4e5d6c`.
+  4. **Review it as a first review** (§3–§6: the visual review first on `uiReview: true`, task mode on
+     `REDO_BASE..HEAD`), and give the reviewer the attempt's confirmed findings too, each to verdict as Re-review mode does
+     (ADDRESSED / NOT ADDRESSED in the new code): the redo threw their fixes away with the rest.
+- **Rounds 4–5:** resume the redo's implementer (without a redo, the same one as before).
+- **A finding the loop can't move stops the task.** One its re-review returns NOT ADDRESSED (a visual one: PARTIAL or
+  OPEN) for the second fix round in a row — the redo's review answers round 3 for the attempt's findings —, once the
+  task had its redo (or went without one: the user declined it, or away's no redo): stop and ask the user (Where autonomy
+  stops, item 6) — never another round, never the breaker. At round 2 the redo comes first. In the redo's review an attempt finding's defect anywhere in
+  the new code is that finding NOT ADDRESSED, never new breakage — the class rule counts from the redo's own findings.
+  Ledger `Task N: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3`.
 - Every round: the implementer fixes, re-runs the covering tests, appends a fix report (tests, command, output). A round
   that answered the visual review is checked by that review — the captures it changed taken again and a fresh
   `spec-ui-reviewer` in verdict mode (`references/ui-review.md` → 5) —, then the code review: the task's first one if none ran yet, else a scoped re-review
@@ -276,7 +348,8 @@ final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem al
   changed again and a fresh `spec-ui-reviewer` in verdict mode (`references/ui-review.md` → 5), whichever review the
   round answered.
 - Never fix findings yourself — it pollutes your context and skips review.
-- **Breaker (after round 5):** adjudicate each open finding — a visual one on a fresh `spec-ui-reviewer`'s verdict,
+- **Breaker (after round 5):** adjudicate each open finding the thrash stop doesn't name (that one is the user's) — a
+  visual one on a fresh `spec-ui-reviewer`'s verdict,
   never yours (verdict mode; you don't look at the images). Reviewer wrong/contestable → `parked (contested)` with a
   ruling; real but nothing builds on it → `parked (real)` with a ruling (a residue, filed at Closing). Real and
   load-bearing → rule on the smallest change
@@ -285,7 +358,7 @@ final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem al
 ### 7b. Lessons — why a confirmed finding happened
 
 A confirmed finding (§6's 80+, a confirmed ❌, a visual Blocker or a confirmed Major) gets its cause from the thread that
-wrote the code — never your guess. The round 1–3 resume adds: *"Before fixing, for each finding: `Cause: <code> — <what
+wrote the code — never your guess. Each resumed round (1–2, 4–5) adds: *"Before fixing, for each finding: `Cause: <code> — <what
 led you there: the brief line, the file you copied, the check that was slow or would not run>`. `model-error` is a fine
 answer; a guess is not — say you don't know."* The five codes (English-stable):
 
@@ -298,7 +371,7 @@ answer; a guess is not — say you don't know."* The five codes (English-stable)
 **Check before recording** the three a file can show: `example-copied` — the file it names holds the same shape (grep
 it), else no lesson; `guidance-wrong` — the line it names exists and says that; `tool-friction` — the evidence shows the
 slow or failed check. A `guidance-missing` answer when the brief carried the rule: ask once ("brief line N says X —
-unclear, or missed?"); still unclear → no lesson. Rounds 4–5 (a fresh implementer) answer for their own diff only; a
+unclear, or missed?"); still unclear → no lesson. The redo's implementer answers for its own diff only; a
 final-review finding gets a cause only when its task's implementer can be resumed. Inline — and in `/spec-review
 feedback` — you answer your own cause, the same way.
 
@@ -340,7 +413,11 @@ lesson: applied → file, or declined → why>", supersedes: [...]}` (a closing 
 ### 8. Complete
 
 Clean review — no confirmed finding open (unconfirmed ones ledgered), or every open one parked with a ruling →
-`spec_complete_task {name, number, evidence}`
+ledger `Task N: review rounds R` — the fix rounds the task took (0 = its first review was clean; a ui fix round and a
+redo are rounds; a void review redispatched and a finding parked with a ruling are none) — then
+`spec_complete_task {name, number, evidence}` (the tick stores R on the run: spec_metrics' first pass, as your ledger
+states it; a briefed task ticked with no such line reads "not stated", never a first pass; a reopened task states its
+rounds again before its new tick — the last statement is read)
 with the evidence **from the implementer's report** — the task's `_Verify:_` command, its exit code and
 the output summary (`references/verification.md`) — + ledger `complete` line. A non-zero exit code is
 refused by the engine: that task is not done. Never tick a task with open Critical/Important findings, or with a
@@ -380,7 +457,8 @@ own git worktree, so they never share a working tree. Adapted from superpowers' 
    the others' work). After EACH merge, run the full suite; a conflict or a red suite takes that task out
    of the batch: re-run it sequentially on the updated branch. With a fast check (`meta.fastCheck`), run it once on its
    own after the merges, before the ticks: the merged files are new, so every tick would read `stale` without it.
-4. Review each task's diff as usual (its own review package), complete each with its own evidence.
+4. Review each task's diff as usual (its own review package), complete each with its own evidence — each tick after every
+   running review is back (a tick voids a review still running: §5, A void review is no review).
 5. Never run a batch across a `**Checkpoint:**`, and never in parallel with +ai prompt tasks.
 
 Worth it only when the tasks are genuinely independent and big enough to amortise the merges; for small
@@ -415,7 +493,8 @@ earlier section's checkpoint: still stop at every `**Checkpoint:**` once that se
 Run continuously within a story — no "should I continue?" prompts between tasks. Stop and ask the
 human **only** for:
 
-1. **A `**Checkpoint:**` line** (end of a story). Present: tasks done, commits, per-task review verdicts,
+1. **A `**Checkpoint:**` line** (end of a story). Present: tasks done, commits, per-task review verdicts (a redo named,
+   with the findings that caused it),
    deferred minors, unconfirmed findings (with their confidence), every `Ruling:` made so far (with its cost if wrong),
    each task's visual review (match · differences fixed · floor only · skipped and why) and the next story. Continue on
    approval; ledger `Checkpoint USn: presented → approved`. **The user's feedback there:** a change to this feature is
@@ -425,15 +504,27 @@ human **only** for:
    a UI taste under `ui.md`'s `## Taste`, `references/review-feedback.md` → A UI taste) and write it on the user's
    OK, so every later brief carries it; ledger `Learning: <rule> → steering/<file>` — no lesson: that amendment is the record (§7b). An amendment to `constitution.md`
    or a track's file (`ui.md`…) makes the approved requirements / design warn `steering-changed-since-approval`: review
-   them with the user.
+   them with the user. End the presentation with the line `Status: NEEDS_CONTEXT — checkpoint USn: continue?`.
 2. **A spec change.** Any finding or blocker that requires changing an AC, a design decision, or a
    planned test's expectation. Go back to that phase (requirements, design or test plan) — never
-   rule on it, never let an implementer "fix" a test to pass.
+   rule on it, never let an implementer "fix" a test to pass. End the message with the line
+   `Status: NEEDS_CONTEXT — spec change: <the AC, decision or test>`.
 3. An irreversible or destructive operation, a security-sensitive action, or a side effect outside the
-   working tree that norms say to ask about (merge, push to a shared branch, publish, deploy).
-4. A plan so broken that every path forward is a guess.
+   working tree that norms say to ask about (merge, push to a shared branch, publish, deploy). End the message with the
+   line `Status: NEEDS_CONTEXT — <the operation>: may I?`.
+4. A plan so broken that every path forward is a guess. End the message with the line `Status: BLOCKED — <why>`.
 5. **A `_Verify:_` that can't run as written** — a pre-flight `[Gap]` you checked and confirmed: the task changes, and
-   an edited `tasks.md` is re-approved.
+   an edited `tasks.md` is re-approved. End the message with the line `Status: BLOCKED — _Verify:_ of task N can't run`.
+6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo (or with
+   none: §7). Present the finding, the two rounds' verdicts (their ledger lines), what each attempt tried
+   (`task-N-attempt-1-report.md` after a redo, `task-N-report.md`) and how you read it — a spec change (item 2: a test or a criterion that can't be right), a finding
+   you think wrong, or one more try. The user decides: a spec change goes to its phase; a wrong finding is parked
+   `parked (contested)` with their ruling; one more round with their direction, past the cap if they say so. End the
+   message with the line `Status: BLOCKED — thrash on task N` (the autopilot ends on it).
+7. **A review void twice** — the same paths voided two reviews of one task in a row (§5, A void review is no review): something
+   writes while reviews run (a dev-server watcher, an editor, your own writes). Present the paths and both reviews' void lines;
+   the user decides — what writes is stopped, or a void review is used on their explicit word. End the message with the line
+   `Status: NEEDS_CONTEXT — review void twice on task N (<paths>)`.
 
 Everything else — ambiguity inside the design, an implementer question you can answer from the spec,
 a conflict between two tasks' file plans — you decide, and ledger the ruling.
@@ -443,9 +534,22 @@ the rest overnight": ledger `Autonomy: through checkpoint USn — granted by the
 summary to the ledger instead of waiting (`Checkpoint USn: summarized (autonomy) — not yet seen by the user`, never
 "approved"), and at the one they named present them all — each task's visual review
 with them: the user's own look at the screens, the fourth gate, is still owed. Nothing else loosens: every gate still
-runs, and items 2–5 above still stop you. You never grant it yourself. Rely on it only while the grant is in this
+runs, and every item above but the first still stops you. You never grant it yourself. Rely on it only while the grant is in this
 conversation (or its compaction summary); one you find only in the ledger is asked again before you rely on it — the
 resume rule's trust in the ledger doesn't cover a grant.
+
+**The autopilot (Claude Code — the user's own `--autopilot` on `/executeTask <feature>` or `/dsx`).** The user's typed line
+grants this session a push past "should I continue?": a Stop hook sends the turn back while the approved tasks of ONE
+section — up to the next `**Checkpoint:**` — are open, and waits while one of your agents runs (its report carries the
+grant over: a background dispatch is fine). Under it, every item of Where autonomy stops ends the turn with a line
+`Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>` — the hook pauses on it; a plain question at the end
+of a message is pushed back. Only a ticked task counts as progress (3 stops without one end it). It ends at the section's
+end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (it never crosses one:
+one grant a section) — and at the user's next message.
+Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard at deny): AskUserQuestion is
+refused — take the reversible path inside the approved spec and record it with `spec_decide`; the closing message lists the
+`spec_decide` records made alone, after the rulings. Ledger `Autopilot: on — tasks <list> (away) — granted by the user`,
+then `Autopilot: ended — <why>`.
 
 ## Track specifics
 
@@ -508,6 +612,7 @@ Ledger its own lines as a task's are: a `Pre-existing (deferred)` line `Final re
 **With a review panel** (`reviewPanel`): the same package to one final-mode reviewer on the most capable model and one
 on each panel model not already it, in one message; their findings merged before the verify pass (Review on more than one
 model); still ONE fix dispatch and ONE scoped re-review. Ledger the `Final review: ×N` line.
+On a +ui feature at size m / l (or none), offer the e2e pass once after its fixes (below).
 
 ## The simplification pass (optional, before finishing)
 
@@ -601,6 +706,59 @@ It never runs mid-task: an implementer who thinks a test worthless reports it as
    (`finish <feature> --run` names them in one warning); at
    `--fail-on medium` an approved pruning blocks like any medium finding (verification.md → dev-guardian's gate).
 
+## The e2e pass (optional, before finishing)
+
+The task loop proves each task with its tests; the visual review compares screens with the design. Neither walks the
+finished feature the way its user will. **The e2e pass** (the user's `/spec-review <feature> e2e`) does: a fresh
+`dev-spec-driven:spec-e2e-tester` walks each criterion in the running app through a Playwright MCP the user added, seeing
+only the criteria and the screen (adapted from batuta's tester, MIT). Every task done, and only after every review is back
+(the walk changes the app's data); offer it once on a +ui feature at size m / l (or none), after the final review's fixes.
+
+1. **Can it run?** The tester's only tools are the Playwright MCP's page tools under two server names:
+   `mcp__playwright__browser_*` (a server the user added as `playwright`) and `mcp__plugin_playwright_playwright__browser_*`
+   (the official `playwright` plugin). Neither in your session, or the dispatch refused ("spawned with zero tools") → ledger
+   `E2E: skipped (no browser MCP)`, say so with the merge summary and stop: dev-spec installs nothing, and a skipped pass is
+   never a pass. Both → name one in the dispatch. Each browser call may ask the user's permission unless they allow those
+   tools — say so before you dispatch. **The app runs locally:** the user's dev server, or one you start in the background
+   with the project's own command — stop only a process you started. Its URL: `localhost`, `127.0.0.1`, `[::1]` or a local
+   host the user names; not answering → `E2E: skipped (no running app — <url>)`.
+2. **The criteria:** every row of `trace_check {name, matrix: true}` — its `id` and `text`, and the screen when the design's
+   `[UI]` sections name one — is one the tester reports: the score's denominator. One dispatch per user story's ACs, then
+   one for the EC / NFR / SC rows.
+3. **Accounts and data:** a criterion behind a login needs a test account from the project's own fixtures or seed (name it
+   in the dispatch); never a real credential, never one read from `.env` — none → those rows come back NOT TESTED. Between
+   dispatches, reset the data with the project's seed command when it has one.
+4. **Dispatch** in the foreground (`run_in_background: false`), **one at a time** — two testers would drive the same
+   browser: the URL, the criteria, the account (or none), the server. Never the code, the diff, the ledger or your view.
+5. **The evidence:** the tester saves each screenshot as `.specs/<feature>/.execution/e2e/<criterion ID>.png` (pass it that
+   folder, made before the dispatch — no `.execution/` yet? Create it with a `.gitignore` holding `*` first); a PASS or
+   FAIL row with no such file counts as NOT TESTED. Append the reply to `.specs/<feature>/.execution/e2e-report.md`.
+   `git status --porcelain` before and after the walk: name every path it changed to the user (the app's own data, or a
+   file the browser server wrote — never commit it). A criterion missing from the reply, or counts that don't add up:
+   resume the tester for it.
+6. **A FAIL is a claim:** confirm it with ONE fresh tester on the failed criteria alone (never the first report). Confirmed
+   → a converge gap (a task proposed with the repro steps, `spec_append_tasks` on the user's yes, the tasks re-approved — or
+   `/spec-change <feature> impact`); once fixed, walk those criteria again. Not confirmed → `E2E: unconfirmed — <ID>`. NOT
+   TESTED and BLOCKED rows keep their reasons — never passes.
+7. **Ledger** `E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)` and show it with the merge
+   summary at the `execution` sign-off, as ledgered — `unwalked` counts the NOT TESTED rows: "not tested" in a closing
+   message reads as an admission and silences the evidence gate on every claim around it. A walk is a review, never a task's evidence: it ticks nothing and records no run (a
+   Playwright test in the test plan is a `_Verify:_` command — that one does). A confirmed FAIL the user lets ship is a
+   residue (Closing).
+
+**What it can't see:** a Playwright MCP under another name; another browser tool (Chrome DevTools MCP, Claude in Chrome, the
+desktop app's browser); a state the interface can't produce; whether a PASS was really walked — nothing checks it: open the
+screenshots. What the tool list can't fence: `browser_take_screenshot`'s `filename` can write anywhere in the workspace the
+browser server allows (the evidence folder is the tester's rule; step 5's `git status` names any other path git doesn't
+ignore), and page
+JavaScript (`browser_evaluate`) reaches any origin the server allows. Those origins are the user's server settings
+(`--allowed-origins`, which its README calls no security boundary; `--isolated` is the browser profile — no sign-in kept
+between runs —, not an origin setting): the tester's one-origin rule is a prompt rule, not a fence, and a server started
+with `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins — never run the pass on one. **Not yet
+run against a real browser server (1.45):** the tester's wiring was proven on a stand-in server; where the screenshots
+land, the storage clearing and the permission prompts are unverified — a row without its screenshot reads NOT TESTED, and
+the score names it (`1 unwalked (US-1.AC-2: no screenshot)`). Without a subagent tool the pass is not run.
+
 ## Closing
 
 Then close with **`spec_finish {name, write: true}`** (the user's `/spec-finish`): it lists any blocker (doctor
@@ -618,10 +776,10 @@ the merge. Ask the human
 to approve `execution` (`spec_approve`, on their yes) — then, before the merge:
 
 **File the residues before the merge** — the residue lines after the ledger's last `Residues filed:` line (the ones above
-it are filed; no such line: every one). The ledger goes with `.execution/` and nothing else reads it. A residue is a defect
+it are filed; no such line: every one). The ledger goes with `.execution/`, and only the tick reads it (the stated rounds). A residue is a defect
 that exists at HEAD and ships: a `pre-existing (deferred)` line, a refutation `real at HEAD` (§6: refuted as pre-existing or
 not in the diff with its `Exists at HEAD` line yes), a `parked (real)` one, an `unconfirmed (NN)` finding or a class place
-outside a task the final review let ship — never a `parked (contested)` one or another refutation (intended, disproved by a
+outside a task the final review let ship, and a confirmed e2e FAIL the user lets ship — never a `parked (contested)` one or another refutation (intended, disproved by a
 run, silenced on purpose, no rule says so, nitpick: no defect to file), never a `minor (deferred)` one (polish in the
 feature's own lines: the simplification pass's list). They go in ONE backlog entry for
 the feature, without a question: `spec_roadmap_edit {kind: "backlog", action: "add", name: "residue-<feature>", note:
@@ -744,9 +902,10 @@ declares `model: inherit`: one semantic review per gate, on the session's own mo
 | Task reviewer | standard (`sonnet`); scale up for subtle concurrency/security diffs; with a review panel, the first panel model other than the implementer's that is at least standard (never `haiku`; none → `sonnet`) |
 | Scoped re-review of a small fix | cheap-to-standard |
 | Verify pass (one finding) | cheapest (`haiku`); standard for a security, concurrency or data-loss finding |
-| Fix rounds 4–5 | one tier above the implementer that got stuck |
+| Redo (fix round 3) | one tier above the implementer that got stuck (the top tier stays); rounds 4–5 resume it |
 | Final review, architecture-level judgment | most capable (`opus`) |
 | Simplifier | standard (`sonnet`); its simplify-mode review standard too |
+| E2E tester (`spec-e2e-tester`) | standard (`sonnet`): a long tool loop; its confirm pass the same |
 | Review panel (`reviewPanel`) | adds its models to the final review, converge and the gate critics — one reviewer each, beside the row's own model (the gate critics': the session's), never in place of it |
 
 Turn count beats token price: the cheapest models take 2–3× the turns on multi-step work.
@@ -762,6 +921,8 @@ Turn count beats token price: the cheapest models take 2–3× the turns on mult
 | "I'll just fix it myself" | Controller fixes skip review and pollute your context. Resume the implementer. |
 | "The test is wrong, let the implementer adjust it" | That is a spec change — stop and go back to the test plan. |
 | "One more round will converge" | Past the cap the failure is structural. Adjudicate. |
+| "A third patch will do it" | Two patches in a row did not hold: the approach is the problem. Round 3 redoes the task from BASE — throwing it away is cheap. |
+| "The redo hit the same finding — one more round" | It survived a throw-away: the plan or the reviewer is wrong, not the code. Stop and ask (Where autonomy stops, item 6). |
 | "The fix was small, skip the re-review" | Unreviewed fixes are how regressions land. |
 | "Ledger bookkeeping is overhead" | The ledger is what survives compaction. Without it, controllers re-dispatch finished tasks. |
 | "I'll tick the task now and review later" | `tasks.md` `[x]` means reviewed. The roadmap reads it. |
@@ -774,4 +935,5 @@ Turn count beats token price: the cheapest models take 2–3× the turns on mult
 | "The models disagree — take the majority" | There is no vote. Every model's findings enter the merged list; any confirmed finding or ❌ means Needs fixes. |
 | "Two models agree — skip the verifier" | They read the same package and can share a mistake. Agreement ranks a finding first; each merged finding is still verified once. |
 | "The second model only repeated the first — drop it" | Its value is what only it sees. Merge the repeats; keep every single-model finding for the verify pass. |
+| "The review is void only because of my own tick — use it anyway" | A void review is no review: you can't tell what it judged before the change. Redispatch, and write nothing while it runs. |
 | "The simplification broke a test — adjust the test" | The tests are the proof that behaviour didn't change. Revert the simplification. |

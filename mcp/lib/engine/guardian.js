@@ -300,9 +300,15 @@ function guardianLauncherAudit(projectDir, lng, fix) {
 // already CONTAINS HEAD (its merge base with HEAD is HEAD — main moved to HEAD, a --no-ff local merge of the feature) would hide the
 // feature's commits, so the recorded start commit goes instead when it is a proper ancestor of HEAD. When the ref passed still
 // contains HEAD (no record, no usable start commit, a branch with no commit of its own) only the uncommitted work is read:
-// `uncommitted: true`, and the verdict says so (guardian.diffBaseUncommitted — never "the change since main"). → { ref, from,
-// uncommitted? } | null. git: the CLI's { head, current, defaultBranch, defaultRef, resolve(ref) → a commit id | null, ancestor(a, b)
-// → true when commit a is b or an ancestor of it, false, null (can't tell) } (the engine never runs git).
+// `uncommitted: true`, and the verdict says so (guardian.diffBaseUncommitted — never "the change since main"). The start commit that
+// goes because the base already holds HEAD is `merged: true` (1.45 review 1, FIN-1) only while HEAD is ON that base branch (`currentRef`
+// is `refs/heads/<the recorded base>`, never the feature's own name — a record create --branch never writes —; finish --run on the base after the
+// feature merged into it: the range from that commit may hold other merges
+// into the base since, so only a deferral marker in the feature's own files blocks). Anywhere else — the feature's own branch with
+// the base moved to it (`git branch -f main HEAD`, 1.45 review 2, R2R-2), another branch at its commit, a detached HEAD — the start
+// commit goes unmarked and every marker in the range blocks. → { ref, from, uncommitted?, merged? } | null. git: the CLI's { head,
+// current, currentRef, defaultBranch, defaultRef, resolve(ref) → a commit id | null, ancestor(a, b) → true when commit a is b or an
+// ancestor of it, false, null (can't tell) } (the engine never runs git).
 function guardianDiffBase(state, git) {
   if (!git || typeof git.resolve !== "function" || !git.head) return null;
   const rec = featureBranchRecord(state);
@@ -316,7 +322,9 @@ function guardianDiffBase(state, git) {
     if (!ancestor(git.head, sha)) return { ref, from };
     if (from === "base") {
       const start = plainRefOk(rec.commit) ? git.resolve(rec.commit) : null;
-      if (start && start !== git.head && ancestor(start, git.head)) return { ref: rec.commit, from: "commit" };
+      // (1.45 review 3, R3R-4: the FULL names — `--short` reads `heads/main` when a tag `main` exists)
+      const on = typeof git.currentRef === "string" && git.currentRef === "refs/heads/" + rec.base && rec.base !== rec.name;
+      if (start && start !== git.head && ancestor(start, git.head)) return { ref: rec.commit, from: "commit", ...(on ? { merged: true } : {}) };
     }
     return { ref, from, uncommitted: true };
   }
@@ -435,14 +443,40 @@ function guardianMessage(text) {
 const RE_LAUNCHER_OVERRIDE = /^dev-guardian launcher: DEV_GUARDIAN_CLI=(.+)$/m;
 // 1.33: the diff base the launcher appended ("dev-guardian launcher: --diff-base <ref> (DEV_SPEC_DIFF_BASE)") — the verdict says it
 const RE_LAUNCHER_DIFF_BASE = /^dev-guardian launcher: --diff-base (\S{1,200}) \(DEV_SPEC_DIFF_BASE\)$/m;
+// finish --run's raw stderr as its record reads it: the last `max` characters (recordFinishChecks' bound) — and, when it is longer,
+// first the launcher's two announcements above, which it prints before dev-guardian runs (1.45 review 1, FIN-3: past the bound they
+// were lost, and the record said the deferral check had no base): the complete lines of the first GUARDIAN_HEAD_MAX characters that
+// are one of them, nothing else of the head (dev-guardian's own message stays the tail's).
+const GUARDIAN_HEAD_MAX = 4 * 1024;
+function guardianStderr(stderr, max) {
+  const s = String(stderr);
+  if (s.length <= max) return s;
+  const head = s.slice(0, GUARDIAN_HEAD_MAX);
+  const said = head.slice(0, head.lastIndexOf("\n") + 1).split("\n").filter((l) => RE_LAUNCHER_OVERRIDE.test(l) || RE_LAUNCHER_DIFF_BASE.test(l));
+  return (said.length ? said.join("\n") + "\n" : "") + s.slice(-max);
+}
 // the tool dev-guardian 3.8.0 reports a weakened test under (a focused .only, a skip, a deleted test file …) — named as such
 const GUARDIAN_TEST_INTEGRITY = "guardian-test-integrity";
 // 1.41.0 (CRIT_G1 #5): dev-guardian 3.17's pass for an ADDED suppression (a nosemgrep, a # nosec, an eslint-disable …) has a name of
 // its own, so a suppression is never labelled a weakened test. An older dev-guardian runs no such pass: its findings read as before.
 const GUARDIAN_SUPPRESSIONS = "guardian-suppressions";
+// 1.45 (dev-guardian 3.21): its personal-data pass (this machine's home path, the git email, a term of the user's private list, added
+// by the change) — one of W's; and its deferral-marker pass, read by its RULE id alone (`deferral-added`: a marker comment the change
+// adds that names no task or issue, medium) — never W's: finish's deferral-markers blocker (one finding, one rule). An older
+// dev-guardian runs neither pass: nothing changes for it.
+const GUARDIAN_PERSONAL_DATA = "guardian-personal-data";
+const GUARDIAN_DEFERRALS = "guardian-deferrals";
+const GUARDIAN_DEFERRAL_RULE = "deferral-added";
+const GUARDIAN_DEFERRALS_MIN = "3.21.0"; // the first dev-guardian that runs the deferral-marker pass (a run of it with no base: deferralsUnchecked)
+// 1.45 (the cross-plugin pass, XP-1): the first dev-guardian whose diff gate judges an accept the change adds — a reasoned inline
+// suppression is a `suppressed-finding-added` medium, a .gitleaksignore / .guardianignore entry a `scanner-config-changed` one —
+// beside its `deferral-added` mediums: at --fail-on medium or lower each blocks as any medium (acceptsJudged)
+const GUARDIAN_ACCEPTS_JUDGED_MIN = "3.21.0";
 // W (1.41.0, CRIT_X D7): the passes whose new findings BELOW the gate finish names in ONE warning → the kind each is labelled as
-// (guardian.finding: "weakened test" · "suppression added" — never one label for both); at most GUARDIAN_INTEGRITY_TOP kept, the rest counted.
-const GUARDIAN_INTEGRITY_KINDS = new Map([[GUARDIAN_TEST_INTEGRITY, "test"], [GUARDIAN_SUPPRESSIONS, "suppression"]]);
+// (guardian.finding: "weakened test" · "suppression added" · "personal data added" — never one label for two); at most
+// GUARDIAN_INTEGRITY_TOP kept, the rest counted. A name list, stated: dev-spec names the passes it knows; a newer dev-guardian's pass
+// is counted in "(N new below it)", as before.
+const GUARDIAN_INTEGRITY_KINDS = new Map([[GUARDIAN_TEST_INTEGRITY, "test"], [GUARDIAN_SUPPRESSIONS, "suppression"], [GUARDIAN_PERSONAL_DATA, "personal"]]);
 const GUARDIAN_INTEGRITY_TOP = 3;
 // A severity's rank — unknown → -1, under every --fail-on, as dev-guardian's gate reads one (ci/gate.ts: blocking = rank ≥ --fail-on's).
 const severityRank = (s) => (Object.prototype.hasOwnProperty.call(SEVERITY_RANK, s) ? SEVERITY_RANK[s] : -1);
@@ -458,10 +492,11 @@ function findingFacts(f, rel) {
 // kinds among ALL of them, GUARDIAN_INTEGRITY_KINDS' order — the warning's head names those checks only } | null.
 // A --compact report lists the blocking findings only: none to read there (newFindings still counts them). blocked(facts): one of the
 // report's blocking_findings (blockedFacts) — never W's (1.41.0 review 1: dev-spec read the command's FIRST --fail-on, dev-guardian its
-// last; both read the last since review 2, but dev-guardian unquotes a shell-quoted one dev-spec does not read). suppressionsNoted: the
-// report's coverage_notes hold a `guardian-suppressions: ` line (the pass left changed files unread — its 500-file bound, an
-// unreadable file): `kinds` keeps the suppressions check, so W's head never reads as if that check had seen the whole change (RX-7).
-function integrityFindings(fresh, failOn, rel, blocked, suppressionsNoted) {
+// last; both read the last since review 2, but dev-guardian unquotes a shell-quoted one dev-spec does not read). noted: the passes
+// whose `<tool>: ` line the report's coverage_notes hold (the pass left changed files unread — its 500-file bound, an unreadable
+// file): `kinds` keeps that check, so W's head never reads as if it had seen the whole change (RX-7 — 1.45: by that property for
+// every pass of W, no longer the suppressions one alone).
+function integrityFindings(fresh, failOn, rel, blocked, noted) {
   if (!fresh) return null;
   const bar = severityRank(failOn), below = [];
   for (const f of fresh) {
@@ -473,7 +508,22 @@ function integrityFindings(fresh, failOn, rel, blocked, suppressionsNoted) {
   if (!below.length) return null;
   below.sort((a, b) => severityRank(b.severity) - severityRank(a.severity)); // stable: the report's order next
   return { count: below.length, top: below.slice(0, GUARDIAN_INTEGRITY_TOP),
-    kinds: [...GUARDIAN_INTEGRITY_KINDS.values()].filter((k) => below.some((x) => x.kind === k) || (k === "suppression" && suppressionsNoted)) };
+    kinds: [...GUARDIAN_INTEGRITY_KINDS].filter(([tool, k]) => below.some((x) => x.kind === k) || noted.has(tool)).map(([, k]) => k) };
+}
+// 1.45: the report's new findings of dev-guardian's deferral-marker rule — keyed on its rule id alone (dev-spec never reads a marker:
+// dev-guardian's rule is the one reader) — that are not among its blocking_findings (those are the suite blocker's, at a --fail-on of
+// medium or lower) → { count, top ≤ GUARDIAN_INTEGRITY_TOP [{file, line}] } (the report's order) | null. A --compact report of
+// dev-guardian 3.21 keeps every such finding in new_findings (its contract), so it is read there too. keep(facts): only those it keeps
+// (FIN-1's split by the feature's own files), else all.
+function deferralFindings(fresh, rel, blocked, keep) {
+  if (!fresh) return null;
+  const found = [];
+  for (const f of fresh) {
+    if (f.rule_id !== GUARDIAN_DEFERRAL_RULE) continue;
+    const x = findingFacts(f, rel);
+    if (!blocked(x) && (!keep || keep(x))) found.push({ file: x.file, line: x.line });
+  }
+  return found.length ? { count: found.length, top: found.slice(0, GUARDIAN_INTEGRITY_TOP) } : null;
 }
 // The blocking findings' facts → (facts) → is it one of them, by rule + file + line (the rule first: a W finding rarely shares one, and
 // a report of 120k findings built a key for each)
@@ -566,8 +616,11 @@ const wholeLine = (v) => {
 // feature's own _Implements:_ files: {count, files ≤ GUARDIAN_SAID: [{file, kind}]}), notes? (the coverage_notes, each once),
 // staleTimeouts? (unused_timeout_acceptances: {count, files ≤ GUARDIAN_SAID}), testIntegrity? (1.41.0 — W: the new findings of
 // dev-guardian's test-integrity and suppression passes below --fail-on that are not among the report's blocking_findings,
-// integrityFindings: {count, top ≤ 3, kinds — the passes among all of them, which W's head names, and the suppressions pass while a
-// `guardian-suppressions: ` coverage note says it left changed files unread — RX-7}), message? (config: dev-guardian's own),
+// integrityFindings: {count, top ≤ 3, kinds — the passes among all of them, which W's head names, and a pass of W while a `<its tool>: `
+// coverage note says it left changed files unread — RX-7}; 1.45: + its personal-data pass), deferrals? (1.45 — dev-guardian 3.21's
+// deferral markers below the gate, by rule id: deferralFindings {count, top ≤ 3 [{file, line}]} — finish's deferral-markers
+// blocker; FIN-1: with `merged`, only those in the feature's own _Implements:_ files), deferralsOutside? (FIN-1: with `merged`, the
+// others — the same shape, a warning), deferralsNoted? (true: a `guardian-deferrals: ` coverage note — that pass left changed files unread), message? (config: dev-guardian's own),
 // baseline? ("absent": every existing finding counted as new), tool? (the report's tool_version), update? (dev-guardian is older
 // than GUARDIAN_MIN_VERSION, reported no version, or could not load a package), override? (the DEV_GUARDIAN_CLI the launcher ran),
 // diffBase? (the --diff-base the launcher announced — 1.33), diffBaseUncommitted? (true: that base already contains HEAD, so only
@@ -576,7 +629,8 @@ const wholeLine = (v) => {
 // mismatch (the report contradicts the exit code: reportExit = its exit_code), noReport (exit 0 with no readable report); and what
 // finish --run prints (never stored): acceptedLines / noteLines (≤ GUARDIAN_SAID of each, as dev-guardian wrote them), acceptedMore.
 // report: the JSON on stdout; output: the rest (stderr — over MCP the evidence's summary). dir: the feature folder (own), or null.
-function guardianRecord(projectDir, dir, command, exitCode, report, output, uncommitted) {
+// uncommitted / merged: finish --run's own words for the base it passed (guardianDiffBase) — never a report's.
+function guardianRecord(projectDir, dir, command, exitCode, report, output, uncommitted, merged) {
   const code = Number.isInteger(exitCode) ? exitCode : parseInt(exitCode, 10);
   const cmd = String(command || "");
   // the LAST --fail-on, as dev-guardian reads it (review 2: the first one made `--fail-on low --fail-on high` say "at or above low") —
@@ -637,12 +691,15 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
   }
   const root = path.resolve(projectDir);
   const fold = FOLD_CASE ? (s) => s.toLowerCase() : (s) => s;
-  let mineSet = null; // the feature's _Implements:_ files, folded — read once, when a finding or an accepted file needs them
+  let mineSet = null, mineCut = false; // the feature's _Implements:_ files, folded — read once, when a finding or an accepted file needs
+  // them · mineCut: that walk stopped at its cap (the set is incomplete)
   const mine = () => {
     if (mineSet) return mineSet;
     const tasksText = dir ? activeTasks(readIfExists(path.join(dir, "tasks.md")) || "", detectTracks(dir)) || "" : "";
+    const own = tasksText ? baselineFiles(root, tasksText) : null;
+    mineCut = !!(own && own.truncated);
     // (each read as rel() reads a report's file — cleanLine: a name holding a zero-width or bidi character still matches, 1.41.0 review 1)
-    return (mineSet = new Set(tasksText ? baselineFiles(root, tasksText).files.map((f) => fold(cleanLine(f, 300))) : []));
+    return (mineSet = new Set(own ? own.files.map((f) => fold(cleanLine(f, 300))) : []));
   };
   const rel = (f) => { // a report's file, project-relative with forward slashes, one inert line
     let p = f.replace(/\\/g, "/").replace(/^\.\//, "");
@@ -682,9 +739,23 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
   // W (1.41.0, CRIT_X D7): a weakened test or an added suppression dev-guardian found below the gate — ONE finish warning, never a
   // blocker (today's "(N new below it)" counted them and said no more)
   const facts = blocking ? blocking.map((f) => findingFacts(f, rel)) : [];
-  const suppressionsNoted = Array.isArray(j.coverage_notes) && j.coverage_notes.some((x) => typeof x === "string" && x.trim().startsWith(GUARDIAN_SUPPRESSIONS + ": "));
-  const integrity = integrityFindings(fresh, g.failOn, rel, blockedFacts(facts), suppressionsNoted);
+  // the passes whose own coverage note the report holds — `<tool>: …`, the pass's name first (RX-7, 1.45: by that prefix)
+  const noteText = Array.isArray(j.coverage_notes) ? j.coverage_notes.filter((x) => typeof x === "string").map((x) => x.trim()) : [];
+  const noted = new Set([...GUARDIAN_INTEGRITY_KINDS.keys(), GUARDIAN_DEFERRALS].filter((t) => noteText.some((x) => x.startsWith(t + ": "))));
+  const blockedOne = blockedFacts(facts);
+  const integrity = integrityFindings(fresh, g.failOn, rel, blockedOne, noted);
   if (integrity) g.testIntegrity = integrity;
+  // 1.45 review 1 (FIN-1): finish --run ran ON the base and passed the start commit because the base already holds HEAD (`merged` —
+  // guardianDiffBase's; the launcher announced it: db) — the range dev-guardian read may hold other merges into the base since, so only
+  // a marker in the feature's own _Implements:_ files blocks; the rest are named in a warning. Uncertain is the feature's: a finding
+  // with no file, or a file set the walk cut at its cap, blocks. (A feature whose tasks name no file: every marker is outside — stated.)
+  const wide = merged === true && !!db;
+  const ownFile = (x) => { const set = mine(); return mineCut || !x.file || set.has(fold(x.file)); };
+  const deferred = deferralFindings(fresh, rel, blockedOne, wide ? ownFile : null);
+  if (deferred) g.deferrals = deferred;
+  const outside = wide ? deferralFindings(fresh, rel, blockedOne, (x) => !ownFile(x)) : null;
+  if (outside) g.deferralsOutside = outside;
+  if (noted.has(GUARDIAN_DEFERRALS)) g.deferralsNoted = true;
   if (!blocking) return g;
   g.blocking = blocking.length;
   const items = blocking.map((f, i) => {
@@ -807,7 +878,11 @@ function incompleteHint(g, G) {
 // What to do about the guardian checks among a feature's checks still missing a pass (suiteStatus().missing): a failed one with
 // a summary → how to clear it (fix it, or the user suppresses one reviewed finding inline — never `baseline update`, never a forced
 // finish); one that needs a run → how to run it (Claude Code: finish --run) or report it over MCP (the server runs nothing).
-// → "" | " " + the sentences
+// → "" | " " + the sentences. A blocked run of a dev-guardian 3.21+ at --fail-on medium or lower (acceptsJudged — XP-1): the inline
+// route would block on its own medium there, so the hint names dev-guardian's remedy (an accept counts once it is on the base) and the
+// deferral blocker's way out instead; at high / critical, an older or unknown version: the shipped hint (the inline route passes).
+// An unknown --fail-on (a hand-edited record) reads as below high: the hint that offers no route that may block.
+const acceptsJudged = (g) => typeof g.tool === "string" && !versionBelow(g.tool, GUARDIAN_ACCEPTS_JUDGED_MIN) && severityRank(g.failOn) <= SEVERITY_RANK.medium;
 function suiteGuardianHint(items, slug, lng) {
   const G = i18n.msg(lng).guardian;
   const out = [];
@@ -815,7 +890,7 @@ function suiteGuardianHint(items, slug, lng) {
     if (!isGuardianCheck(i.name, i.command)) continue;
     const g = i.status === "failed" && isRecord(i.guardian) ? i.guardian : null;
     const v = g ? g.verdict : null;
-    if (v === "blocked") out.push(G.fixHint(slug) + (g.baseline === "absent" ? " " + G.baselineHint : ""));
+    if (v === "blocked") out.push(G.fixHint(slug, acceptsJudged(g) ? g.failOn : null) + (g.baseline === "absent" ? " " + G.baselineHint : ""));
     else if (v === "incomplete") out.push(incompleteHint(g, G));
     else if (v && v !== "pass") out.push(g.update ? G.updateHint(slug) : G.configHint(slug));
     else out.push(G.mcpRun(i.name, i.command, slug));
@@ -836,29 +911,64 @@ function suiteBlocker(missing, slug, lng) {
 // review by hand) and files the project accepted (1.30.2: accepted_gaps — review a change to them by hand); .guardian/scan.yml holds
 // accept_timeouts entries no step used (1.30.2: staleTimeouts — whatever the verdict); W (1.41.0): dev-guardian's own passes found a
 // weakened test or an added suppression below the gate (testIntegrity — whatever the verdict, LAST: the finish batch's order is
-// dev-guardian, W, …). Warnings, never blockers. → the localized lines
-function guardianWarnings(items, lng) {
+// dev-guardian, W, …); 1.45, right after "update": the deferral-marker check's two blind spots (deferralsUnchecked — a passing run of
+// a dev-guardian 3.21 or later with no feature base: the pass did not run; deferralsPartial — its coverage note: it left changed files
+// unread; 1.45 review 1, FIN-1: deferralsOutside — run on the base after the feature merged, the markers outside its own files). Warnings,
+// never blockers. slug: the feature (the runnable line). → the localized lines
+function guardianWarnings(items, lng, slug) {
   const G = i18n.msg(lng).guardian;
   const mine = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command));
   const up = mine.find((i) => i.guardian.update);
+  // (FIN-4: never "did not run" when the record itself shows the pass ran — its findings, or its own coverage note)
+  const unchecked = mine.find((i) => i.guardian.verdict === "pass" && typeof i.guardian.tool === "string" && !versionBelow(i.guardian.tool, GUARDIAN_DEFERRALS_MIN) &&
+    !i.guardian.diffBase && !i.guardian.deferrals && !i.guardian.deferralsOutside && i.guardian.deferralsNoted !== true && !namesOwnBase(i.ranCommand || i.command));
+  const partial = mine.find((i) => i.guardian.deferralsNoted === true);
+  const outside = mine.map((i) => i.guardian.deferralsOutside).find((d) => isRecord(d) && countOf(d.count));
+  const deferralWarns = [...(unchecked ? [G.deferralsUnchecked(slug || "<feature>")] : []), ...(partial ? [G.deferralsPartial] : []),
+    ...(outside ? [G.deferralsOutside(deferralList(outside, G))] : [])];
   const acc = mine.find((i) => i.guardian.verdict === "pass" && acceptedText(i.guardian, G));
   const own = acc && acceptedOwnText(acc.guardian, G) ? [G.acceptedOwnWarn(acceptedOwnText(acc.guardian, G), ownCount(acc.guardian))] : [];
   const st = mine.map((i) => i.guardian.staleTimeouts).find((s) => isRecord(s) && countOf(s.count));
   const files = st ? (Array.isArray(st.files) ? st.files.filter((f) => typeof f === "string" && f) : []) : [];
   const ti = mine.map((i) => i.guardian).find((x) => isRecord(x.testIntegrity) && countOf(x.testIntegrity.count));
-  return [...(up ? [G.update(up.guardian.tool || null)] : []), ...own, ...(acc ? [G.acceptedWarn(acceptedText(acc.guardian, G))] : []),
+  return [...(up ? [G.update(up.guardian.tool || null)] : []), ...deferralWarns, ...own, ...(acc ? [G.acceptedWarn(acceptedText(acc.guardian, G))] : []),
     ...(st ? [G.staleTimeouts(countOf(st.count), files.join(", ") + (countOf(st.count) > files.length && files.length ? ", " + G.more(countOf(st.count) - files.length) : ""))] : []),
     ...(ti ? [integrityWarning(ti, G)] : [])];
 }
-// W's one warning: the count, --fail-on, up to 3 findings, each labelled by its pass (guardian.finding labels `test` / `suppression`
-// only: a kind a hand-edited state garbled gets none), the rest counted. Its head names the one check the findings come from when
-// `kinds` says one (1.41.0 review 1 — a dev-guardian before 3.17 has no suppressions check), else both.
+// A check command that names its own base (--diff-base / --baseline-ref / --rules-ref after `scan`): the launcher appends none and
+// announces none, so the record holds no diffBase although the diff passes ran — the launcher's own rule (guardianDiffBaseArgs) decides.
+function namesOwnBase(command) {
+  const words = String(command || "").split(/\s+/);
+  const at = words.indexOf("scan");
+  return at >= 0 && !guardianDiffBaseArgs(words.slice(at), { [GUARDIAN_DIFF_BASE_ENV]: "main" }, GUARDIAN_DIFF_BASE_MIN).added;
+}
+// W's one warning: the count, --fail-on, up to 3 findings, each labelled by its pass (guardian.finding labels `test` / `suppression` /
+// `personal` only: a kind a hand-edited state garbled gets none), the rest counted. Its head names the checks the findings come from
+// — `kinds`, in W's order (1.41.0 review 1 — a dev-guardian before 3.17 has no suppressions check; 1.45: an array, every check named);
+// none readable (a hand edit): the test-integrity and suppression checks, as 1.41 said.
 function integrityWarning(g, G) {
   const n = countOf(g.testIntegrity.count);
   const top = (Array.isArray(g.testIntegrity.top) ? g.testIntegrity.top : []).filter(isRecord).slice(0, GUARDIAN_INTEGRITY_TOP);
   const list = top.map((f) => G.finding(guardianAt(f), f.rule, f.severity, false, f.kind)).join(", ") + (n > top.length && top.length ? ", " + G.more(n - top.length) : "");
   const kinds = Array.isArray(g.testIntegrity.kinds) ? [...GUARDIAN_INTEGRITY_KINDS.values()].filter((k) => g.testIntegrity.kinds.includes(k)) : [];
-  return G.integrityWarn(n, typeof g.failOn === "string" && g.failOn ? g.failOn : "high", list, kinds.length === 1 ? kinds[0] : null);
+  return G.integrityWarn(n, typeof g.failOn === "string" && g.failOn ? g.failOn : "high", list, kinds);
+}
+// finish's deferral-markers blocker (1.45 — the owner's "fails", dev-spec's half; dev-guardian's review_pr verdict is the other): the
+// first guardian check whose latest run names deferral markers below the gate (`deferrals`) → its localized line | "" — whatever the
+// verdict: a failed gate is the suite blocker too, and this one names only what that one does not (deferralFindings leaves the
+// blocking ones out). Waived as any blocker is: the user's forced execution approval with a reason.
+function deferralBlocker(items, slug, lng) {
+  const g = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command)).map((i) => i.guardian)
+    .find((x) => isRecord(x.deferrals) && countOf(x.deferrals.count));
+  if (!g) return "";
+  const G = i18n.msg(lng).guardian;
+  return G.deferralBlocker(deferralList(g.deferrals, G), slug);
+}
+// A stored deferrals record as a line names it: up to 3 `file:line`, the rest counted (the blocker, and FIN-1's outside warning)
+function deferralList(d, G) {
+  const n = countOf(d.count);
+  const top = (Array.isArray(d.top) ? d.top : []).filter(isRecord).slice(0, GUARDIAN_INTEGRITY_TOP);
+  return top.map(guardianAt).join(", ") + (n > top.length ? (top.length ? ", " : "") + G.more(n - top.length) : "");
 }
 
 // --- the approval guard's dev-guardian rules (guards.js calls them; with a guardian check set — guardianGuardOn) -------------------
@@ -903,6 +1013,8 @@ function guardianGuardOn(meta) {
 const guardianGuardFilter = (actions, meta) => (guardianGuardOn(meta) ? actions : actions.filter((a) => !/^guardian-/.test(String(a.setting || ""))));
 
 module.exports = { GUARDIAN_COMMAND, isGuardianCheck, guardianChecks, setGuardianLauncher, guardianLauncherOn, guardianLauncherState,
-  guardianPreRun, guardianLauncherAudit, guardianCli, guardianOffer, guardianDiffBase, GUARDIAN_DIFF_BASE_ENV, plainRefOk, GUARDIAN_IGNORE, guardianOnNote, guardianRecord, guardianRefusal, guardianStored,
-  guardianCompact, guardianText, guardianLines, suiteGuardianHint, suiteBlocker, guardianWarnings,
-  guardianShellActions, guardianGuardFilter, __link };
+  guardianPreRun, guardianLauncherAudit, guardianCli, guardianOffer, guardianDiffBase, GUARDIAN_DIFF_BASE_ENV, plainRefOk, GUARDIAN_IGNORE, guardianOnNote, guardianRecord, guardianStderr, guardianRefusal, guardianStored,
+  guardianCompact, guardianText, guardianLines, suiteGuardianHint, suiteBlocker, guardianWarnings, deferralBlocker,
+  guardianShellActions, guardianGuardFilter,
+  cleanLine, shortRef, // 1.45: report-derived text as one inert line (a run's onBase conflicts too) · a ref as a line names it
+  __link };

@@ -3,6 +3,356 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.45.0] — 2026-12-03
+
+The batuta round, shared with dev-guardian 3.21.0 — ideas from [batuta](https://github.com/giovani-junior-dev/batuta)
+(MIT), each in the smallest form that delivers it: an autopilot that runs past "should I continue?" up to the next
+checkpoint, reviewers that are read-only by a hook's check of the repository rather than by their word, an e2e pass that
+walks each criterion in your running app, a stuck task redone from BASE, a finish that says how the branch stands
+against its base, and the first-pass rate and the reverts after a finish in the metrics. With dev-guardian 3.21, a TODO /
+FIXME / XXX / HACK the change adds that names no task or issue blocks the finish. First, a security fix: the approval
+guard reads git's pathspecs as git does. One new agent (spec-e2e-tester, 7 in all), three new hook files (five more
+hooks.json entries), one new engine module (35); no new tool, command, operation or dependency. The MCP tool list −4
+characters (44,835 of 45,000), SKILL.md −4 bytes (15,328 of 15,360).
+
+### Security
+- **The approval guard reads git's pathspecs as git does, and refuses where it cannot tell.** It read each pathspec of a
+  git command as a shell path, so a git command whose pathspec reached `.specs/` without naming it was not seen at `deny`
+  — and it could put `roadmap.json` (the guard itself) and every feature's `.state.json` (approvals, evidence, history)
+  back to an older commit's. The guard now reads git's pathspecs as git does and refuses where it cannot tell what a
+  pathspec reaches or from which folder — on top of its earlier reading, so nothing it refused before is allowed. A test
+  runs git's own matcher on the same pathspecs, on Windows and on Linux. The cost is paid only by a git restore whose
+  pathspecs the guard reads this way (about 0.1 s more at `deny`, measured). What it now refuses, and the way out:
+  Upgrading, below.
+- **With dev-guardian 3.21, a change no longer accepts its own findings at finish's gate.** `finish --run`'s `guardian`
+  check runs dev-guardian's `scan --diff-base`; dev-guardian 3.21 judges what the scanned tree accepts against the
+  change's merge base, so an accept the change itself adds no longer hides that change's findings (dev-guardian's
+  CHANGELOG has the details). dev-spec's side: finish's dev-guardian warning keeps a suppression that already has a
+  reason, or an ignore or scanner configuration file the change edits (dev-guardian 3.21 reports both), "here for the
+  user to confirm" — the reason is the change's own word, so the warning no longer asks for one again: you confirm it or
+  not. At `--fail-on medium` or lower dev-guardian 3.21 reports each such accept as a medium that blocks, so the failed
+  gate's hint no longer offers one there: it says an accept counts once it is on the base, and gives the deferral markers'
+  way out. A `<check>: …` coverage note of any of its checks now keeps that check named in the warning's head (it was the
+  suppressions check alone).
+
+### Added
+- **The autopilot: `/executeTask <feature> --autopilot` (or `/dsx`).** Your own typed line lets this session run past
+  "should I continue?": when the agent's turn ends while the approved tasks up to the next `**Checkpoint:**` are still
+  open, a Stop hook sends it back to the next one. Nothing else loosens. Every gate still runs, and the evidence gate still
+  sends back a "done" with an unverified tick during an autopilot run — also when the session's grant file can't be
+  written (the gate then answers as it does without the autopilot). Approvals, permission prompts and every stop you must
+  decide stay yours: the agent ends those turns with a `Status: NEEDS_CONTEXT — …` or `Status: BLOCKED — …` line, and the
+  autopilot pauses on it. It ends at the checkpoint (one grant covers one section), when you send any message, after 3
+  stops in a row with no task ticked, or when the next step is yours (tasks.md edited since its approval, the feature
+  archived). Each ending tells you why. An agent running in the background holds it, and that agent's report carries it
+  into the next turn. The grant lives in a file in the OS temp folder, one per session — never in `.specs/` or
+  roadmap.json, never committed, so no teammate, clone or other session sees it. It never restarts a turn by itself: Esc
+  and an API error end its push, and a usage-limit auto-resume ends the grant. Claude Code only, 2.1.163 or later.
+  Claude Code's own `/goal` (2.1.139) keeps a session working toward a condition a model judges from the transcript; the
+  autopilot adds the engine's own condition (the tasks up to the checkpoint), the `Status:` pause, a stall limit counted
+  in ticks and away mode. Don't run both.
+- **`--autopilot away`: nobody to ask.** Claude's questions (AskUserQuestion) are refused. The agent takes the reversible
+  path inside the approved spec, records it with `spec_decide`, and lists those decisions when it ends. Away needs the
+  approval guard at deny (`init --approval-guard deny`): an `ask` can be answered by something other than you, so it is
+  refused with that line to run.
+- **Read-only reviews, checked by git, not by the agent's word.** The plugin's reviewer and verifier have a shell (they
+  run `git diff` and tests), so "never edits the working tree" was a sentence in their prompts. It is now a hook decision:
+  when a `spec-reviewer` or `spec-verifier` starts and when it stops, `hooks/readonly-hook.js` compares what git sees in
+  the repository it started in — HEAD, the branch, the index, every changed or untracked path, the bytes of each modified
+  tracked file, git's own config, info and hooks files. A difference voids that review: the agent is sent back once to
+  reply `VOID — …` and `Cause: …`, you see a line saying so, and Claude is told not to use it — in the dispatch's result,
+  or at the next prompt for a background dispatch (every verdict not yet said, and a review whose stop never finished
+  read as VOID). The read-only roles are a property of the plugin's own files (the agents holding a tool the edit guard
+  watches, minus the evidence gate's writers), never a list: an agent given a shell joins the check, and the critic, the
+  UI reviewer and the e2e tester (no tool the edit guard watches) stay out. What git ignores is the scratch
+  (`.execution/` ignores itself); `.specs/` itself is not excluded. Always on; no switch — `init --stop-check off` turns
+  the evidence gates off, never this check. It cannot see a write git ignores (`.env`, `node_modules/`, build output) or
+  outside the repository, a change undone before the agent stopped, an edit of an untracked file that already existed,
+  refs other than HEAD, the global config, or who wrote; a reviewer that rewrites its own record reads clean. Inline
+  reviews and other MCP clients have no subagent, so no hook: the rule is prose there.
+- **A review void twice stops the run.** The same paths voiding two reviews of one task in a row is a new item of "Where
+  autonomy stops" (`Status: NEEDS_CONTEXT — review void twice on task N (<paths>)`): something writes while reviews run,
+  and you decide — a void review is used only on your explicit word. New ledger lines: `Task N: review void (<what
+  changed>) → redispatched`, `Task N: review unchecked (<why>)`, `Task N: review void (<paths>) — used on the user's word`.
+- **The e2e pass: each criterion walked in your running app, in a browser (`/spec-review <feature> e2e`).** With every
+  task done and every review back, a fresh `dev-spec-driven:spec-e2e-tester` — the seventh plugin agent — walks each row
+  of the feature's traceability matrix (its ACs, then the EC / NFR / SC rows — the score's denominator) through a
+  Playwright MCP server you added, the way a user would: a clean start, the criterion's own trigger, its response read
+  from the page, a screenshot, the console. Each criterion comes back PASS, FAIL (what the criterion says vs what it saw,
+  with numbered steps), NOT TESTED (why: a response time, a login without a test account, a step that leaves the app's
+  origin) or BLOCKED (the exact error). A FAIL is a claim: a second fresh tester confirms it before it costs anything, and
+  a confirmed one becomes a proposed task on your yes. The score goes in the review ledger (`E2E: 9/11 pass · 1 fail
+  (confirmed) · 1 unwalked` — the NOT TESTED rows count as `unwalked`, a word the end-of-turn evidence gate never reads as
+  an admission) and is shown as ledgered with the merge summary at the `execution` sign-off; a confirmed FAIL you let ship
+  is filed as a residue. It is offered once on a +ui feature at size m / l. The walk is a review, never evidence: it ticks
+  no task and records no run (a Playwright test in the test plan stays a task's `_Verify:_`).
+- **The tester can only drive the browser.** Its tools are the page tools (navigate, click, type, press a key, choose,
+  hover, a dialog, wait, a snapshot, a screenshot, the console, page JavaScript) of a server registered as `playwright`
+  or of the official `playwright` plugin — no file-reading tool, no shell, nothing else from that server. It sees the
+  criteria and the screen, never the code; it starts without your CLAUDE.md. With no such server in the session, Claude
+  Code refuses the dispatch and the pass is ledgered `skipped (no browser MCP)`, never a pass; the same with no running
+  app. dev-spec installs nothing: you add the browser server yourself.
+- **What the e2e pass says before it starts, and what it cannot see.** Each browser call may ask your permission unless
+  you allow those tools; one tester at a time, in the foreground. The screenshots go to `.specs/<feature>/.execution/e2e/`
+  (git-ignored), and `git status` before and after the walk names every file it changed (the app's data, a file the
+  browser server wrote) — never committed. Never a real credential: a login needs the project's own test account. What
+  the tester's tool list cannot fence: the screenshot's `filename` can write anywhere in the workspace your browser server
+  allows (the evidence folder is the tester's rule), and page JavaScript (`browser_evaluate`) reaches any origin the
+  server allows. The one-origin rule is the tester's instruction, not a fence — the origins the browser may reach are
+  your server's settings (`--allowed-origins`, which its README calls no security boundary; `--isolated` is the browser
+  profile, not an origin setting) —, and the pass is never run on a server started with `--extension` or
+  `--cdp-endpoint`, which drives your own browser and sign-ins. Nothing checks that a PASS was really walked: open the
+  screenshots; a PASS or FAIL row without its screenshot counts as NOT TESTED.
+- **The e2e pass has not yet run against a real browser server.** The tester's wiring was proven against a stand-in MCP
+  server; its walk on a real app with `@playwright/mcp` has not been run in this release — where the screenshots land,
+  the storage clearing and the permission prompts are unverified until it is, and the pass says so.
+- **Redo from BASE.** In subagent execution, a task whose second fix round still left a confirmed finding open is redone
+  at round 3: the attempt is restored to the task's BASE by a forward commit (the project folder and `.specs/`'s exclusion
+  in the command itself — the lessons, the ledger and the spec state stay; nothing is rewritten, so a pushed branch needs
+  no force-push), then checked, and a fresh implementer one model tier up writes a different, simpler solution with every
+  finding in hand; rounds 4–5 resume it. Once per task. The controller asks you first when anything else would go with
+  the attempt (an uncommitted or untracked file, a commit that is not the task's, a task merged from a wave), and after
+  the restore when a check finds something it could not bring back. The restore runs as a command of its own, exactly as
+  printed (the approval guard honours its exclusion in that form only).
+- **A finding the loop can't move stops the task.** NOT ADDRESSED for a second fix round in a row once the task had its
+  redo (or went without one) → the controller stops and asks you ("Where autonomy stops", item 6: a spec change, a finding you think wrong, or
+  one more try with your direction), its message ending `Status: BLOCKED — thrash on task N` — never another round, never
+  the breaker.
+- **One case no test covers, before the sign-off.** `spec_finish`'s checks — the CLI's `[ ]` lines and the merge
+  summary's "Checks before merge" — hold a new line for every feature but an xs change and a spike: try one input or
+  state no test exercises (an empty, huge or corrupt input, an operation interrupted and retried, a 320 px screen) on the
+  final code and paste what it did; a crash, lost data or a result a criterion rules out is fixed before you sign off, or
+  ships on your word. Nothing records or checks it: the box is in front of you at the sign-off.
+- **The base the checks ran on.** Two features that passed alone can break together: `finish <feature> --run` records,
+  with each run, how many commits of the base (the feature's recorded base, else the default branch) the branch lacks and
+  which files a merge would conflict in (git's in-memory trial merge, the first 20 named). Every finish — CLI or
+  `spec_finish` — compares that record with the base's tip now, read from the repository's files: ONE warning when the
+  checks ran without commits of the base (`behind`, with the conflicting files) or before it moved (`moved`), a new
+  `baseCheck` key (`status`: behind · moved · current) and a `Base:` line in the merge summary. Never a blocker. The remedy
+  is your choice in `/spec-finish`'s batch: merge the base into the branch (`git merge <base>`) and run the checks again,
+  or go on as it is. A clone that may fetch lazily (a partial clone, or a full clone that later fetched with `--filter`)
+  is never trial-merged: the count stands, and "the conflicts not checked" says why. Stated limits
+  (`references/verification.md` → The base the checks ran on): the local base is read (a main behind origin reads
+  current: `git pull` it first), runs reported over MCP carry no base, a shallow clone may count short and its merge
+  needs the history (`git fetch --unshallow` first — the warning says so), a reftable repository or a symbolic base ref
+  says no `moved`, and the checks themselves run on the merged code only once you integrate it on the branch.
+- **A new finish blocker with dev-guardian 3.21: deferral markers.** When the project's `guardian` check runs
+  dev-guardian 3.21 or later on a feature's branch (`finish <feature> --run`), a `TODO` / `FIXME` / `XXX` / `HACK`
+  comment the change adds that names no task or issue blocks the finish (`deferral-markers`, right after
+  `suite-evidence`; the `execution` approval refuses on it too) — even below the gate's `--fail-on high`, where
+  dev-guardian itself lets it pass. Name what tracks it right after the word — `TODO(T-<n>)` for one of the feature's
+  test IDs, `TODO(#<issue>)` for an issue (the id is not looked up) — or remove it, then run the check again; a marker you
+  keep goes through a forced execution approval with its reason. dev-guardian's push gate keeps its own `--fail-on`. The
+  blocker needs a run with the feature's base: a passing 3.21 run without one (reported over MCP, or work on main with no
+  branch record) says so in a warning instead, and so does a run whose deferral pass left changed files unread or could
+  not read the change; neither blocks. Run on the branch the feature already merged into, with that branch checked out (`finish --run` then reads
+  from the feature's start commit, a range that may also hold other work merged since), only a marker in the feature's
+  own `_Implements:_` files blocks; the others are named in one warning (a feature whose tasks name no file: all of
+  them). A fast-forward of that branch onto the feature is such a merge, whichever git command made it. Anywhere else,
+  the feature's own branch included, every marker the range adds blocks.
+- **dev-guardian 3.21's personal-data check in the finish warning.** A new finding of its personal-data pass below the
+  gate (this machine's home path, the git email, a term of your private list) is named in dev-guardian's one finish
+  warning, labelled "personal data added", beside weakened tests and added suppressions; the warning's head names every
+  check its findings come from ("its test-integrity, suppression and personal-data checks").
+- **The first-pass rate (`spec_metrics`, batuta's trust metric).** Per feature `review` {source: "ledger", tasks,
+  firstPass, rate, rounds, perTask, unreported} — over the tasks ticked now whose tick read a `Task N: review rounds R`
+  ledger line (Upgrading, below) —, and for the project the totals (first-pass tasks of the reviewed ones, the rate, fix
+  rounds per task, how many did not state theirs) and the median rate across features. The line says where the number
+  comes from: "as the controller's ledger states it". The reference's own round lines (`fix round 2/5`, `(round 3)`) can
+  only raise the stated number, never replace it, and a sha after "fix round" is no round. With nothing stated the line
+  says "no data", never 0. Stated: the number is the controller's word, not an observation; a task re-run five times
+  after its tick reads "no data"; a task reopened and ticked again states its rounds again first, or keeps its first
+  attempt's number.
+- **Reverts after a finish (`dev-spec metrics`, read from git by the CLI).** The finishes a `git revert` took away — a
+  feature whose `.state.json` held its finish before the revert and not after it (a rename or an archive is not one) —
+  as a rate on the branch you are on: "1 of 4 finish(es) taken away by a revert (25%)", each feature named, marked
+  "finished again" when it was re-landed or redone (still counted). Only git's own `This reverts commit` line marks a
+  revert — a "Revert …" subject typed by hand is none, and no feature is matched by its name. A finished feature whose
+  files a later revert changed is listed with that revert, never counted. `metrics <feature>` of a finished feature lists
+  the reverts that changed its files. No data, never 0, when no finished feature's `.state.json` is committed; "at least"
+  past the read bounds (50 state files a revert touched, 5,000 reverts); a shallow clone says its older reverts are
+  unread. Over MCP the result says to run the CLI; the garden (`/spec-garden`) still shows such a feature as drift on
+  both surfaces. Stated: only the current branch's history; a code-only revert is listed, never counted; a revert
+  cherry-picked with an older author date may be missed, and one that reaches the branch through a squash merge is not
+  read (git's squash message indents its `This reverts commit` line).
+
+### Changed
+- **One process reads your prompt for every feature that needs it.** The autopilot and the read-only review both read
+  the user's prompt; `hooks/prompt-hook.js` is the one UserPromptSubmit process that asks each in turn and joins what
+  they say — a void review's note first. A feature's trouble there is its silence, never a refused prompt: the hook never
+  blocks a prompt, and a payload past 4 MB gets no note.
+- **The evidence gate reads a `Status: NEEDS_CONTEXT` / `Status: BLOCKED` line as no admission.** A closing message that
+  claims ticked work done is checked whatever Status line it ends with, unless that line's own words say something is not
+  verified (an honest admission, as before, read for the whole message). Every stop you must decide now ends with one (a
+  checkpoint's presentation, a merge question), and since 1.14 such a line kept the gate silent on the claims around it.
+  A Status line alone still sends nothing back, and the autopilot still pauses on it.
+- **Claude writes nothing tracked while a reviewer runs.** `references/subagent-execution.md` gains "A void review is no
+  review" after §5 — the controller writes nothing outside `.specs/<feature>/.execution/` while a reviewer or verifier
+  runs, what to do on VOID and UNCHECKED, what the check can't see; §6 says one write voids every verifier running; a
+  parallel wave ticks after every running review is back. The evidence gate's reason ("record that run with
+  spec_complete_task", the project checks' `spec_finish {evidence}`) and the autopilot's away deny (`spec_decide`) now say
+  to write it after every review is back.
+- **The review's record lives in the OS temp folder** (`dev-spec-readonly/`, one folder per session, cleared after 24 h;
+  on POSIX `dev-spec-readonly-<uid>/`, one per user — a shared /tmp never lets another account's folder void your
+  reviews —, 0700 and owned by you), never in `.specs/`. A record folder that is not yours voids the review and names
+  that folder.
+- **The task scanner numbers each section** (`section`, counted by `**Checkpoint:**` lines); two sections that share a
+  checkpoint's text stay two. **`statusLine` takes `{feature}`**: it reads that feature's row, never the line's own pick
+  (the autopilot's step).
+- `spec-implementer`'s "fresh owner after a stuck loop" dispatch is now the redo from BASE (+2 bytes, 18,581 of 18,700).
+  `/spec-finish` step 2 runs the edge case after every review is back, its files in the OS temp folder or
+  `.specs/<feature>/.execution/`.
+- `/spec-review`'s hint names `e2e`; `/spec-finish` shows the ledger's `E2E:` line with the merge summary, as a browser
+  walk, never the sign-off. The plugin agents' cost record (`spec_metrics`' project `agents`) counts the tester's
+  dispatches too.
+- **`/spec-finish`'s batch** has the base's question between test integrity's and the metrics', and option 1 (merge
+  locally) takes the base's merge first when it warned. **The MCP run hint says what a run reported over MCP misses:**
+  dev-guardian's findings below the gate, and no deferral marker.
+- **The `spec_metrics` description** names the first-pass rate and the CLI-only reverts (4 characters shorter).
+  `references/subagent-execution.md` §8 ledgers the review rounds before the tick; the ledger example states Task 3's two
+  rounds; only the tick reads the ledger.
+- **SKILL.md: the code language is set in `tech.md`'s line.** "Code comments and names follow what the user asks (set it
+  in `tech.md`'s `_Code language:_`)" — was "record it in", which read as adding a second line (the reader takes the first
+  one with a value, so a second line was ignored). −3 bytes.
+
+### Fixed
+- **A POSIX shell's own parse error was recorded as a red test** (the 1.44 backlog): `_Verify: node <the test file>_`
+  under bash or sh exits 2 with "syntax error near unexpected token" — the command never ran — and `done --run` ticked
+  the `_Expect: fail_` task with "red run recorded". cmd.exe and PowerShell already had their twins. It is refused now
+  (Upgrading, below), and the message names the shell, quotes its line and says to fix the `_Verify:_` line. Still
+  stated: a red run you REPORT (`spec_complete_task`, `done --cmd`) is not parsed — nothing runs it there; a placeholder
+  followed by more words (`node --test <the test file> --x`) parses and fails only at run time, as before.
+- **A gated task's refusal named a line that met the gate** (the 1.44 stated limit): `spec_complete_task` and
+  `done --cmd` answered a placeholder report or a vacuous pass before the task's own gate, so a bugfix's fix task before
+  bug.md's Root Cause, or a task the +port fence holds, was offered its `done <feature> <n> --run` line (or "no tests
+  ran"). The execution gates now answer first — the order `done --run` already had —, so the refusal names the real
+  blocker. Only the message of a refused call changes; nothing is recorded either way.
+
+### Upgrading from 1.44.x
+- **Five more hook entries, one more process on every prompt and every Agent call.** hooks.json now runs
+  `hooks/prompt-hook.js` on every prompt you type (and on every `<task-notification>` turn), `hooks/readonly-hook.js`
+  after every Agent / Task call and when a `spec-reviewer` or `spec-verifier` starts and stops, and
+  `hooks/autopilot-hook.js` before an `AskUserQuestion`. Each is a short `node` process in exec form (timeout 10 s); a
+  prompt with nothing to say loads none of the engine. Without an autopilot grant, the prompt, Stop and AskUserQuestion
+  hooks each make one more file check (one lstat in the OS temp folder) and load nothing more. A read-only review costs
+  one `git rev-parse` and one `git status` when it starts and the same when it stops (≈ 0.3–0.6 s on 40,000 files,
+  Windows). Like every dev-spec hook, they are user-wide: they run in every project, and stay silent outside a dev-spec
+  one.
+- **The autopilot needs Claude Code 2.1.163 or later** (the Stop hook's `additionalContext`). On an older one, the grant
+  says "on" but nothing ever pushes. Away mode needs `approvalGuard` deny: at `ask` it is refused with the line to run.
+- **A seventh plugin agent, listed in every Claude Code session.** `spec-e2e-tester` names the Playwright MCP's page
+  tools one by one under its two server names, and Claude Code prints those names in the agent listing of every session
+  — about 1.4 KB more per session (the six agents' listing was 1.9 KB). It is the price of a tester that cannot be given
+  more than those tools.
+- **The approval guard refuses more git restores (Security, above).** At `ask` and `deny`, a `git checkout`,
+  `git restore`, `git rm`, `git clean`, `git stash push` or `git checkout-index` whose pathspec may reach `.specs/`
+  without naming it is a guard-down, and so is one whose pathspec the guard cannot reduce to known paths in a known
+  folder. Pathspecs read from a file (`--pathspec-from-file`) ask at both levels, and so does a call that names more
+  folders than the approval hook reads. An everyday restore of your own files is unchanged (`git checkout -- src/a.ts`,
+  `git restore --staged .`, a branch switch — unless git's `-C` is a value the guard cannot read, such as a command's
+  output). Refused at `deny` too, on purpose: a restore of the whole folder from a subfolder, or in another repository or
+  worktree (git there may have your project as its work tree) — run it yourself with `!`, or name the files. An
+  exclusion of the project's own `.specs` counts in one command only, the redo from BASE's restore exactly as subagent
+  execution prints it — `git -C "<project>" restore --source=<BASE> --staged --worktree -- . ":(exclude).specs"`, run as
+  a command of its own; any other command holding an exclusion is read as if it had none.
+- **A reviewer or verifier that changes the repository is void (Claude Code).** A change you, your editor or another
+  session make while a review runs voids it too: Claude now writes nothing outside `.specs/<feature>/.execution/` while a
+  reviewer runs, and ticks a wave's tasks once every review is back. A repository git can't read when the review starts,
+  or that takes over 3.5 s to read, makes the review UNCHECKED — usable, said at the next checkpoint — never void and
+  never silent. After a good start, a repository the stop can't read (git failing, the folder gone, past 7 s) is VOID.
+- **ROADMAP.md / SPECS.md are not refreshed while an agent runs in the background.** The refresh waits for the next stop
+  that ends the turn with nothing running, for SessionStart, or for the pre-commit check: a tracked file rewritten under
+  a running review would have made that review read a moving tree.
+- **`done --run` refuses a red run the shell could not parse.** On an `_Expect: fail_` task run under a POSIX shell
+  (`/bin/sh` on Linux and macOS, `--shell bash` on Windows), a failing run whose line the shell itself cannot parse is no
+  red proof any more: `done --run` asks the same shell to parse the line without running it (`-n`), and when it refuses,
+  nothing on the line ran — the run is refused with `couldNotRun: "sh-parse"` (a new stable code) and nothing is
+  recorded; the task stays open. The commonest case is a `_Verify:_` copied with its placeholder (`node <the test file>`:
+  the shell reads `<` as a redirect), or an unclosed quote. Fix the `_Verify:_` line and run it again. A real failing
+  test, a real `< in.txt` redirect and a must-pass task are recorded as before. When the shell cannot give that verdict
+  (for example a `BASH_ENV` startup file that only parses once it runs), the run is recorded as in 1.44. A line that
+  parses only with an option your startup file sets (a `shopt` in `BASH_ENV`) is refused too, although it is valid:
+  report that run instead (`done <feature> <n> --evidence "<its failing output>" --cmd "<the line>" --exit <its exit
+  code>` — a reported run is not parsed).
+- **The deferral blocker needs dev-guardian 3.21 and a feature base** (Added, above): `finish --run` on the feature's
+  branch gives it one; a run reported over MCP has none, and says so in a warning.
+- **finish --run also measures the base.** Every `finish <feature> --run` now reads, before the checks, how the branch
+  stands against the branch it merges into: a few read-only git calls (`rev-list --count`, one `git config` read and,
+  when the branch is behind, `merge-tree --write-tree` — about 0.15 s on a 10k-file repository, plus the five reads of
+  the repository's facts that ran only with a guardian check before, about 0.2 s; Windows, measured), on every run, also
+  without a guardian check. The trial merge writes unreferenced objects git's own gc prunes, and runs the merge drivers
+  `.gitattributes` names, as a merge would (each driver's own run on each file both sides changed is its cost — with a
+  tracked `.specs/` and dev-spec's merge driver installed, one node process per state file both sides changed); no hook
+  runs, and git fetches nothing.
+- **Ledger each task's review rounds before its tick.** In subagent execution, write `Task N: review rounds R` in the
+  ledger (`.specs/<feature>/.execution/ledger.md`) right before `spec_complete_task` — R is the fix rounds the task took,
+  0 when its first review was clean (a ui fix round and a redo are rounds; a void review sent again and a finding parked
+  with a ruling are none). The tick reads that line and keeps the number with the run, so spec_metrics can show the
+  first-pass rate after the ledger is gone. A briefed task ticked without the line gets a `reviewNote` (the CLI's `done`
+  prints it) and reads "not stated" — never a first pass. The ledger header of a new feature lists the line; an older
+  ledger works as it is.
+- **`dev-spec metrics --json` now carries what git says about reverts**, and its project result has two more keys over
+  MCP too: `reverts: null` + `revertsNote` (the runnable CLI line). A script that compared the whole result of
+  `metrics --json` with `spec_metrics` will see them differ inside a git repository; outside one both answer the same
+  (`reverts: null` + "not a git repository").
+
+### Compatibility
+- **dev-guardian 3.21.0** is what the deferral blocker and its two warnings need: the blocker reads its `deferral-added`
+  findings (its `--compact` report keeps every one of them — its side of the contract), and a passing run of 3.21 or
+  later with no feature base, or a deferral pass that left changed files unread or could not read the change, is a
+  warning. With dev-guardian 3.20 or
+  older neither its deferral nor its personal-data pass runs: no blocker, no warning, nothing changes. Its merge-base
+  reading of the accepts and the reasoned findings the finish warning keeps come with 3.21 too (Security, above); every
+  dev-guardian name dev-spec cites is unchanged.
+- `spec_finish`'s result may hold `baseCheck`; its `suiteChecks[].guardian` may hold `deferrals` / `deferralsOutside` /
+  `deferralsNoted`. `spec_complete_task`'s may hold `review` / `reviewNote`; `spec_metrics`' holds `review` per feature,
+  `totals.reviewTasks` … `reviewUnreported`, `aggregates.firstPassRate`, and `reverts` / `revertsNote` (stable keys, all
+  additive). No tool argument, no new operation, command or MCP tool.
+
+### Tests
+- `mcp/tests/10-guards-guard-downs.js`: the approval guard's git pathspec rows (Bash and PowerShell quoting), the hook in
+  process and as a process, and a differential against `git ls-files` on the same pathspec lists, read as the platform's
+  git reads them and run on Linux git too; the uncertain ⇒ covering rows, each read with win32's and POSIX's reading; a
+  restore in another repository with real folders; the hook from a monorepo's root past each of its bounds; the redo's
+  own restore and its twins (alone: allowed; chained, piped, redirected, after a cd or assigned: refused); a pre-filter
+  property over every guard-test literal. `10-guards-hooks-cost.js`: the pathspec reader's count row and Bash's brace
+  expansion at its bound (both counts, never times).
+- `mcp/tests/10-guards-autopilot.js` (new): the grant and its refusals, the end and the carry-over across a background
+  report, the Stop's push and hold, the pause in every quoting, the endings (done, stopped, gone, stalled at the 3rd stop,
+  an untick and the same re-tick no progress), the grant file's shapes, the refresh held while an agent runs, and away in
+  EN / PT. `10-guards-hooks-cost.js`: without a grant, the prompt, Stop and AskUserQuestion processes touch the grant's
+  path with exactly one lstat and load no mcp/lib module for it.
+- `mcp/tests/10-guards-readonly.js` (new): every change shape git sees and what is no change, the second stop, the notes
+  and their bounds, the fail rule, the budgets on an injected clock, resume / parallel / sessions, worktrees and a
+  monorepo, git's own files, the record folder's sweep and POSIX owners, and a background review under the autopilot. The
+  read-only roles as a property (`09-evidence-agents.js`); the counts (`10-guards-hooks-cost.js`: 2 git calls per start
+  and stop, their arguments pinned, 0 mcp/lib modules and one stat on the fast paths). The hooks.json entries are found
+  by their hook file, never by their place, and the hooks that can block answer disjoint tools and agents per event.
+- `mcp/tests/17-docs.js`: the e2e tester's front matter (its exact tool set, no deny list, omitClaudeMd, sonnet), its
+  rules, the pass and every place it is reached; the redo and thrash bullets; `unwalked` pinned.
+  `10-guards-stop-gate.js`: every line prescribed for a closing or sign-off message (the ledger block, the `E2E:` lines,
+  the tester's head, the finish's edge-case line in every language) admits nothing and is sent back after a done claim
+  with an unverified tick; "Where autonomy stops" item by item. `06-gates.js` and `cli/tests/06-gates-sizes.js`: the
+  edge-case line.
+- `mcp/tests/12-lifecycle-branch.js` and `cli/tests/12-lifecycle-branch.js` (real git, isolated): the base check —
+  behind → merge → current → moved, the ref files as git leaves them, 22 conflicting files, a blobless clone and a full
+  clone that fetched with `--filter` (no fetch: the object count unchanged), the surface parity and the parity with
+  dev-guardian's `--diff-base`. `09-evidence-guardian.js` (both suites): the deferral blocker and its warnings, the
+  personal-data label in every language, the split on the base after a merge (`--no-ff`, a fast-forward, the feature's
+  own branch, full ref names), with a fake dev-guardian 3.21; the mcp one also the failed gate's hint by dev-guardian
+  version and `--fail-on`.
+- `mcp/tests/09-evidence-review.js` (new): the ledger line read at the tick and stored on its run, the first-pass totals
+  and median. `mcp/tests/12-lifecycle-reverts.js` (new, a fake git: the finishes a revert took away, counted once and
+  marked when finished again, the tracked denominator, the bounds, a shallow clone, the git calls as counts) and
+  `cli/tests/12-lifecycle-reverts.js` (new, real git, isolated).
+- `cli/tests/09-evidence-done-run-posix.js` (new): `done --run` under `--shell bash` on Windows and `/bin/sh` on Linux —
+  a line the shell cannot parse is refused (`sh-parse`) with nothing recorded; a real red, a real redirect, a must-pass
+  task's parse error and the placeholder followed by more words keep 1.44's answer. `09-evidence.js`: the execution gates
+  before the placeholder and vacuous-run refusals. `17-docs-shipped-texts.js`: the "never an exclusion of the spec's
+  language" guard gains a static half over every `.js` of `mcp/lib/i18n/` (text behind a message's 5th or later argument
+  is read now).
+- `node mcp/test.js` 3513 assertions (was 3407), `node cli/test-cli.js` 768 (was 746).
+
 ## [1.44.0] — 2026-12-02
 
 The follow-up round, shared with dev-guardian 3.20.0: the code-language convention reaches names and the text users see,

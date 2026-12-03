@@ -63,20 +63,55 @@ exports.run = async ({ all, eq, rpc, payload, skip, S, tmp, root, __dirname }) =
   { // the plugin's agents: AGENT_ROLES is the set of agents/*.md stems (a new agent, or one renamed, without its role fails here)
     const stems = fs.readdirSync(path.join(root, "agents")).filter((n) => n.endsWith(".md")).map((n) => n.slice(0, -3)).sort();
     eq(E.AGENT_ROLES.slice().sort(), stems, "1.42 (S9): AGENT_ROLES — the roles agents.jsonl takes — are exactly the plugin's agents (agents/*.md stems)");
-    // (S9-c) the recorder's hooks.json entry — SubagentStop, the observe hook, SECOND after the stop gate's (10-guards.js reads [0] as
-    // the gate's) — matches exactly those agents, plugin-scoped or copied: its alternation IS the stems, and no other name gets through
+    // (S9-c) the recorder's hooks.json entry — SubagentStop, the observe hook's, found by its hook file (1.45: never by its place —
+    // Claude Code runs an event's hooks in parallel) — matches exactly those agents, plugin-scoped or copied: its alternation IS the
+    // stems, and no other name gets through
     const subs = JSON.parse(fs.readFileSync(path.join(root, "hooks", "hooks.json"), "utf8")).hooks.SubagentStop || [];
     const at = subs.findIndex((e) => e.hooks.some((h) => (h.args || []).some((a) => /\/hooks\/observe-hook\.js$/.test(a))));
     const matcher = at >= 0 ? subs[at].matcher : "";
     const alt = (/^\^\(dev-spec-driven:\)\?spec-\(([\w|-]+)\)\$$/.exec(matcher) || [])[1];
     const re = new RegExp(matcher || "^$");
     const others = ["spec-writer", "dev-spec-driven:spec-writer", "spec-critic-x", "xspec-critic", "general-purpose", "Explore", "dev-spec-driven:spec-", "other:spec-reviewer"];
-    all("1.42 (S9-c): hooks.json's SubagentStop recorder (the observe hook, the second entry) matches exactly the plugin's agents — its alternation is the agents/*.md stems (= AGENT_ROLES), each plugin-scoped or copied, and no other name (got " +
+    all("1.42 (S9-c): hooks.json's SubagentStop recorder (the observe hook's entry, found by its hook file) matches exactly the plugin's agents — its alternation is the agents/*.md stems (= AGENT_ROLES), each plugin-scoped or copied, and no other name (got " +
       js({ at, matcher, others: others.filter((n) => re.test(n)) }) + ")", {
-      "the second entry": () => at === 1,
+      "the entry": () => at >= 0,
       "its alternation: the stems": () => !!alt && js(alt.split("|").map((x) => "spec-" + x).sort()) === js(stems) && js(stems) === js(E.AGENT_ROLES.slice().sort()),
       "each agent, plugin-scoped or copied": () => stems.every((s) => re.test(s) && re.test("dev-spec-driven:" + s)),
       "no other name": () => others.every((n) => !re.test(n)),
+    });
+  }
+
+  { // (1.45 RO, RS8) the read-only roles are a PROPERTY of the files the hooks already run on, never a list: the agents/*.md stems whose
+    // `tools:` hold a tool of the edit guard's matcher (hooks.json PreToolUse, guard-hook.js's entry — the tools that write the
+    // project's files) minus the evidence gate's roles (SubagentStop, stop-hook.js's entry — the writers) equal the read-only
+    // review's matcher (SubagentStart and SubagentStop, readonly-hook.js's entries, each found by its hook file) and the hook's own
+    // RO_ROLES. No description is read (a reword would drop an agent); an agent with no file tool (the critic, the ui-reviewer) is
+    // out by the same property; a new agent with a shell is in — the pin fails until the matcher names it.
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, "hooks", "hooks.json"), "utf8")).hooks;
+    const entry = (ev, file) => (cfg[ev] || []).find((e) => (e.hooks || []).some((h) => (h.args || []).some((a) => String(a).endsWith("/hooks/" + file)))) || {};
+    const altOf = (m) => (/^\^\(dev-spec-driven:\)\?spec-\(([\w|-]+)\)\$$/.exec(String(m || "")) || [])[1] || "";
+    const stemsOf = (m) => altOf(m).split("|").filter(Boolean).map((x) => "spec-" + x).sort();
+    const guardTools = String(entry("PreToolUse", "guard-hook.js").matcher || "").split("|").filter(Boolean);
+    const writers = stemsOf(entry("SubagentStop", "stop-hook.js").matcher);
+    const agents = Object.fromEntries(fs.readdirSync(path.join(root, "agents")).filter((n) => n.endsWith(".md")).map((n) => {
+      const front = (/^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(path.join(root, "agents", n), "utf8")) || ["", ""])[1];
+      const field = (k) => ((new RegExp("^" + k + ":[ \\t]*(.*)$", "m")).exec(front) || ["", ""])[1];
+      return [n.slice(0, -3), { tools: field("tools").split(",").map((t) => t.trim()).filter(Boolean), description: field("description") }];
+    }));
+    const roSet = (as) => Object.entries(as).filter(([stem, a]) => a.tools.some((t) => guardTools.includes(t)) && !writers.includes(stem)).map(([s]) => s).sort();
+    const RO = require(path.join(root, "hooks", "readonly-hook.js"));
+    const withMonitor = roSet({ ...agents, "spec-ui-reviewer": { ...agents["spec-ui-reviewer"], tools: [...((agents["spec-ui-reviewer"] || {}).tools || []), "Monitor"] } });
+    const reworded = roSet({ ...agents, "spec-reviewer": { ...agents["spec-reviewer"], description: "Reads the diff and reports what it finds." } });
+    const set = roSet(agents);
+    all("1.45 RO (RS8): the read-only roles — the agents whose tools hold one of the edit guard's (its hooks.json matcher) minus the evidence gate's roles — are exactly the read-only review's SubagentStart and SubagentStop matcher and the hook's RO_ROLES; Monitor given to the ui-reviewer grows the set, a reworded description leaves it (got " +
+      js({ guardTools, writers, set, start: entry("SubagentStart", "readonly-hook.js").matcher, stop: entry("SubagentStop", "readonly-hook.js").matcher, hook: RO.RO_ROLES && RO.RO_ROLES.source, withMonitor, reworded }) + ")", {
+      "the inputs read": () => guardTools.includes("Bash") && guardTools.includes("Monitor") && js(writers) === js(["spec-implementer", "spec-simplifier"]) && Object.keys(agents).length >= 6,
+      "the set: the reviewer and the verifier": () => js(set) === js(["spec-reviewer", "spec-verifier"]),
+      "== SubagentStart's matcher": () => js(stemsOf(entry("SubagentStart", "readonly-hook.js").matcher)) === js(set),
+      "== SubagentStop's matcher": () => js(stemsOf(entry("SubagentStop", "readonly-hook.js").matcher)) === js(set),
+      "== the hook's RO_ROLES, the same text": () => RO.RO_ROLES.source === entry("SubagentStop", "readonly-hook.js").matcher && RO.RO_ROLES.source === entry("SubagentStart", "readonly-hook.js").matcher,
+      "Monitor on the ui-reviewer: in": () => withMonitor.includes("spec-ui-reviewer") && withMonitor.length === set.length + 1,
+      "a reworded description: unchanged": () => js(reworded) === js(set),
     });
   }
 

@@ -82,6 +82,18 @@ const eventOf = (p) => p.hook_event_name || p.hookEventName || "";
 // use (a hook's runner and pre-filter need none of it).
 let PROBE = null;
 const probe = () => PROBE || (PROBE = require(path.join(__dirname, "..", "mcp", "lib", "probe.js")));
+// The approval hook's pre-check (approval-hook.js `candidate`, defined here so approvalProjects reads the unread tail past 64 KB with
+// the SAME predicate — 1.45 review 3, R3G-4) — the engine's approvalCandidate: ONE test, probe.js approvalMayBe on approvalPlain's
+// text (linear: the dot-glob regex this hook carried rescanned `=.=.…` from every start — 120 K characters ran it past its 10 s
+// timeout, and a timed-out hook lets the call through), a backtick beside a git writer on the raw text (gitTickWrite: approvalPlain
+// drops backticks). The WHOLE command: one past the engine's read limit that names dev-spec is refused / asked as unreadable (an
+// approval after the first 64 KB went through). A PowerShell -EncodedCommand value — base64 — is decoded by the engine: here any
+// encoded-looking pwsh call goes on to it (a superset).
+const candidate = (c) => {
+  const P = probe();
+  const t = P.approvalPlain(c);
+  return P.approvalMayBe(t) || P.gitTickWrite(c) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
+};
 const isNetwork = (p) => probe().isNetwork(p);
 const usable = (v) => probe().usable(v);
 const expandHome = (p) => probe().expandHome(p);
@@ -143,6 +155,9 @@ const RE_PROJECT_FLAG = /--project(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s;&|)]+))/
 // .guardian/ folder: `cp evil.cjs sub/.specs/guardian.cjs`, `echo x > sub/.guardian/baseline.json` act on sub/'s guarded files — sub/ is
 // a project the call may act on (review 9: a nested project's level and checks were never read). An `--opt=` prefix is no path.
 const RE_PATH_WORD = /"([^"]*)"|'([^']*)'|([^\s'"<>|;&()]+)/g;
+// (FX2, review 2 R2G-7) a folder option whose value is a PowerShell ( … ) expression — `git -C (Join-Path . app) …`: RE_PATH_WORD reads
+// no `(`, so its value is unread
+const RE_DIR_OPEN = /(?:^|[\s;&|{}])(?:-C|--work-tree|--chdir)[ \t]+\(/;
 const RE_GUARDED_SEG = /(?:^|[\\/])\.(?:specs|guardian)(?:[\\/]|$)/i;
 
 // The projects an approval-shaped tool call may act on, the session's own first-class: → [folders] (distinct: ≤ max the call names,
@@ -150,7 +165,7 @@ const RE_GUARDED_SEG = /(?:^|[\\/])\.(?:specs|guardian)(?:[\\/]|$)/i;
 // opts: { cwd (the payload's), env ({CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR}), named ([folders the call names: MCP projectDir, the edited
 // file's project]), command (a shell command: its --project values, SPEC_PROJECT_DIR= assignments — the folders themselves —, cd
 // targets — where the CLI acts from each: the probe's nearestProject, the CLI's own resolver walk — and the folder holding each
-// .specs/ / .guardian/ a word names: a nested project's guarded files), max }.
+// .specs/ / .guardian/ a word names: a nested project's guarded files —, and the folder git's -C / --work-tree or a --chdir names), max }.
 // The session's folders (the payload cwd — walked up like the CLI —, CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR) are Claude Code's / the
 // user's: read even on a network share. A network path the AGENT names is refused unless it lies on a share the session is on.
 function approvalProjects(opts = {}) {
@@ -175,17 +190,32 @@ function approvalProjects(opts = {}) {
   };
   const out = [];
   const add = (d) => { if (d) out.push(d); };
+  let truncated = false; // (FX1) a bound below left a folder the call names unread — the hook asks (fail closed)
   for (const d of Array.isArray(opts.named) ? opts.named : []) add(named(d, cwd));
-  const command = typeof opts.command === "string" ? opts.command.slice(0, 64 * 1024) : "";
+  // (FX2, review 2 R2G-2) past the 64 KB read, a folder the command names is unread too: truncated when the unread tail may matter to
+  // the guard — the hook's own pre-check, `candidate` (review 3, R3G-4: approvalMayBe alone missed its backtick writer test), on the
+  // tail the engine's too-long rule reads (guards.js approvalGuardDecision: the last 64 characters read, then the rest)
+  const full = typeof opts.command === "string" ? opts.command : "";
+  const command = full.slice(0, 64 * 1024);
+  if (full.length > command.length && candidate(full.slice(64 * 1024 - 64))) truncated = true;
+  // (FX2, R2G-7) a folder the reader cannot place — a -C / --work-tree / --chdir / GIT_WORK_TREE value or a cd target holding a variable,
+  // a substitution or a PowerShell ( … ) (`D=app; git -C $D checkout <old> -- .` from a monorepo's root): the project there is unread —
+  // `unplaced`: the approval hook then lets the ENGINE judge the call (at ask, at least) rather than return before it; the engine reads
+  // that folder as uncertain (a git pathspec then covers), and asks only where it finds a guard-down (a `cd "$TMP"` beside a harmless
+  // command stays silent)
+  let unplaced = false;
+  const unreadable = (t) => /[$`%]/.test(t) || t.startsWith("(");
+  if (RE_DIR_OPEN.test(command)) unplaced = true;
   if (command) {
     for (const m of command.matchAll(RE_PROJECT_FLAG)) add(named(m[1] || m[2] || m[3], cwd));
     for (const m of command.matchAll(RE_ENV_SET)) add(named(m[1] || m[2] || m[3], cwd));
     let base = cwd; // cd's chain: `cd a && cd b` ends in a/b (each also read from cwd)
     let n = 0;
     for (const m of command.matchAll(RE_CD)) {
-      if (++n > 16) break;
+      if (++n > 16) { truncated = true; break; }
       const t = m[1] || m[2] || m[3];
       if (!t || t === "-") continue;
+      if (unreadable(t)) { unplaced = true; continue; }
       for (const b of new Set([base, cwd])) {
         const d = named(t, b);
         if (d) add(P.nearestProject(d) || d);
@@ -193,15 +223,31 @@ function approvalProjects(opts = {}) {
       const next = named(t, base);
       if (next) base = next;
     }
-    // the folders holding a .specs/ / .guardian/ a word names (≤ 16), each from the session's folder and the last cd target
+    // the folders holding a .specs/ / .guardian/ a word names (≤ 16), each from the session's folder and the last cd target; (FX1,
+    // review 1 R1G-5) and the folder a word sets for the program after it — git's `-C <dir>` / `--work-tree[=]<dir>`, a GIT_WORK_TREE=
+    // assignment, a launcher's `--chdir` (≤ 16, each read as a cd target is: the project there is a candidate — `git -C app checkout
+    // <old> -- .` from a monorepo's root acts on app/'s files)
     const parents = new Set();
+    let prev = "";
+    const dirs = new Set(); // (distinct folder words: `git -C a …` ×20 names one)
     for (const m of command.matchAll(RE_PATH_WORD)) {
-      const w = (m[1] || m[2] || m[3] || "").replace(/^-[^=\\/]*=/, "");
+      const word = m[1] || m[2] || m[3] || "";
+      const set = /^(?:-C|--work-tree|--chdir)$/.test(prev) ? word : (/^(?:--work-tree|--chdir|GIT_WORK_TREE)=([\s\S]+)$/i.exec(word) || [])[1];
+      prev = word;
+      if (set && unreadable(set)) unplaced = true;
+      else if (set && !dirs.has(set) && dirs.size >= 16) truncated = true;
+      else if (set && !dirs.has(set)) {
+        dirs.add(set);
+        for (const b of new Set([base, cwd])) { const d = named(set, b); if (d) add(P.nearestProject(d) || d); }
+      }
+      const w = word.replace(/^-[^=\\/]*=/, "");
       // (or, on win32, an 8.3 alias of one: `cp evil sub/SPECS~1/guardian.cjs` acts on sub/ — specsParentOf reads it too)
       if (!RE_GUARDED_SEG.test(w) && !(process.platform === "win32" && P.shortDirAt(w) >= 0)) continue;
       const parent = P.specsParentOf(w);
       if (parent === "." || parents.has(parent)) continue;
-      if (parents.size >= 16) break;
+      // (FX2, R2G-2) the bound counts spellings: 16 of ONE folder (`src/.specs/x ./src/.specs/x …`) filled it — a new folder past it is
+      // unread, never dropped in silence
+      if (parents.size >= 16) { truncated = true; continue; }
       parents.add(parent);
       for (const b of new Set([cwd, base])) add(named(parent, b));
     }
@@ -209,9 +255,13 @@ function approvalProjects(opts = {}) {
   // the session's own folders always (≤ max of the call's — a command naming many folders never pushes them out), after the call's
   const key = (d) => (process.platform === "win32" || process.platform === "darwin" ? String(d).toLowerCase() : String(d));
   const distinct = (list, seen) => list.filter((d) => d && !seen.has(key(d)) && seen.add(key(d)));
-  const called = distinct(out, new Set()).slice(0, opts.max || 12);
+  const all = distinct(out, new Set());
+  const called = all.slice(0, opts.max || 12);
+  if (all.length > called.length) truncated = true;
   const own = [cwd && (P.nearestProject(cwd) || cwd), ...anchors.map((a) => (isNetwork(a) ? a : path.resolve(a)))];
-  return called.concat(distinct(own, new Set(called.map(key))));
+  // (FX1, review 1 R1G-5's class) `truncated`: past a bound, a folder the call names went unread — a decoy list before `git -C app …`
+  // pushed app/ out; the approval hook then asks whatever the read ones say (approval-hook.js decide)
+  return Object.defineProperties(called.concat(distinct(own, new Set(called.map(key)))), { truncated: { value: truncated }, unplaced: { value: unplaced } });
 }
 
 // A per-session marker file in the OS temp folder: dev-spec-<kind>-<sha1(session id), 16 hex>.flag (the session id is Claude Code's;
@@ -263,7 +313,7 @@ function claimMatch(message, f, scan) {
   return new RegExp(sc.source(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post), String(f.word.flags).replace("g", "")).test(sc.text);
 }
 
-module.exports = { runHook, finish, payloadOf, eventOf, probe, isNetwork, shareOf, approvalProjects, sessionFlagFile, claimProse, claimScan, claimMatch, unexpandedVar,
+module.exports = { runHook, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, claimProse, claimScan, claimMatch, unexpandedVar,
   RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

@@ -72,7 +72,25 @@ first; how they came to be — the releases and review findings — is in Histor
   next_action appends `branch.notOn` while HEAD is elsewhere and the phase is open — the step never changes. finish adds
   `branch.summary` and, ready, the two local options (`finishBranchLine`; a base no shell takes unquoted is left out); a spike's
   summary has no line. `finish --run` reads it for dev-guardian's diff base (1.33: `base`, else `commit` — tasks-and-evidence.md
-  → Project checks). Drift and the hooks never read the record.
+  → Project checks) and (1.45) for the base the checks ran on. Drift and the hooks never read the record.
+- **Two rules over the one reader (1.45).** `guardianDiffBase(state, git)` (guardian.js) picks the ref dev-guardian DIFFS from:
+  it may be a commit (the start commit when the base already contains HEAD), it follows origin/HEAD. `featureBase(state, facts)`
+  (state.js, pure, through the facade) picks the BRANCH the feature is merged into, which moves: the record's `base` as
+  `refs/heads/<base>` (a usable name, not the feature's own branch, git resolves it) — also while HEAD is on it, so a `finish --run`
+  on main after the merge reads `current` —; else, while HEAD is on another branch than the default (guardianDiffBase's
+  condition), the default — the LOCAL `refs/heads/<x>` when it resolves (spec-finish's option 1 is `git switch <base>`, then `git
+  merge`), else origin's remote-tracking ref; else null. Never a `gone` marker: a base that no longer resolves falls to the default.
+  Whenever guardianDiffBase answers `from: "base"`, featureBase names the same ref (12-lifecycle-branch E2 pins the parity). The
+  two can name different commits by design: a base containing HEAD (guardianDiffBase falls back to the start commit, featureBase
+  reads `current`), and no record on a non-default branch (origin's default vs the local one — a local main behind origin: `git
+  pull` it first).
+- **The base's tip from the files (1.45).** `gitRefSha(commonDir, ref)` (state.js) reads `refs/heads/*` and `refs/remotes/*` — the
+  LOOSE file first (git writes a moved ref loose and leaves the stale packed line), else its packed-refs line; a symbolic ref, a
+  ref holding `..` or any other shape reads null, so does a reftable repository (`gitRepoFacts().reftable`). `gitHeadsSha` is
+  `gitRefSha(…, "refs/heads/" + name)`. `gitRepoFacts()` also returns `{commonDir, reftable}`; finishFeature reads the facts once
+  (lazily: only a branch record or an onBase record needs them) and hands them to branchView and the base standing. The CLI's
+  differential (cli/tests/12-lifecycle-branch C9c) holds `gitRefSha === git rev-parse` for a loose ref, a packed-only one, a loose
+  ref over a stale packed one and a packed refs/remotes ref.
 - **The log range:** `dev-spec log` reads `git log <commit>..HEAD` (an unknown commit → the whole log; `since`,
   `branch.logSince`); `taskCommits` cuts a handed-in log (`spec_log`, `log -`) at the recorded commit when `opts.since` is
   undefined (the CLI passes its range, or `null`), so every surface gives the same result.
@@ -340,6 +358,57 @@ ONE read-only report of the whole project by priority (engine/garden.js, the laz
   absent); every display cut goes through `cutText()` (never half a surrogate pair). `spec_import` refreshes once, after its
   files (`createFeature` with `refresh: false`).
 
+## Reverts after a finish (1.45)
+spec_metrics' `reverts` (engine/metric.js `revertsBlock`, on the metrics blocks' ONE walk; a finished feature's own scope:
+`featureReverts`). The engine runs no git: the CLI's `metrics` hands `git` (cli/git.js `revertFacts` → `{log, show, stateFiles}` |
+null — operations.js `internal: {cli: ["git"]}`); over MCP the answer is `reverts: null` + `revertsNote` (the runnable CLI line), the
+`log` precedent (the CLI reads git where MCP can't). Keyed on inputs, never a name match (batuta's `Revert … <slug>` subject match
+hits `api` in "fix the api timeout"):
+- **A revert** = a commit of HEAD's history whose message holds git's own `This reverts commit <7–64 hex>` at a line start —
+  written by git's sequencer untranslated (no `_()`; this machine's git has no catalogs, so that rests on the source). The log is
+  ONE call, memoized: `LOG_ARGS` (the `log` command's list, moved to cli/git.js) + `-F --grep=This reverts commit ` + `HEAD` — git's
+  grep is the superset, the engine's line rule decides (a hand-typed `Revert …` subject is none). Read by THE one git-log reader,
+  `parseGitLog` (its 5,000 commits).
+- **α — a finish taken away (the rate).** For each revert R and each feature state file it changed (`featureOfStatePath`: the
+  layout's two levels with isFeatureFolder's own name rule, `featureNameRule` — factored, never copied; steering never, templates /
+  exports / tracks holding a state yes): the identities (createdAt, else the slug) whose state holds `finished` at `R^1`, minus those
+  holding it among R's state files at R (`show` = `cat-file blob <rev>:./<rel>`). A rename, an archive, a restore keep their
+  createdAt: not taken; a planning-only revert has no finish to take; a reverted re-finish (a change request) keeps the older
+  finish: not taken (stated). Each identity counts ONCE (the newest revert named); one finished in the tree now is marked
+  `finishedAgain` — a `Reapply`, a redo — and stays in the count (the design excluded it: a delivered-then-pulled feature vanished
+  from the rate — a reading that hides an event needs the user's choice).
+- **The denominator** = the walk's finished identities whose `.state.json` git tracks at HEAD (`stateFiles`: one `ls-files -z` with
+  two `:(glob)` pathspecs, relative to the project) ∪ the taken ones (from history — the revert's own diff saw their state). A team
+  that ignores `.specs/*/.state.json` can never have a finish taken away: no tracked state and none taken → `rate: null`, `reason:
+  "no-state"`, "no data", never "0 of N". (The design's `ls-files --error-unmatch -- .specs` read HEAD after the event: the only
+  feature reverted read "no data", and an ignored state with a tracked steering read "0 of 1" — CRITIQUE-TRUST c5 / c6.)
+- **β — still finished, a revert after it changed its files.** `revertsTouching(reverts, finished.at, files)` — ONE predicate: the
+  reverts whose author date (the medium format's `Date:`) is after `finished.at` and whose paths meet the feature's baseline keys
+  (`FOLD_CASE`). Listed per feature (project `touched` [{feature, archived, reverts, files}], a feature's own `reverts.touched`),
+  never counted: another feature's revert of a shared file is still a true line. No cancellation — a Revert and its `Reapply` are two
+  lines (git names the second itself).
+- **Bounds and limits, said where they bite:** `REVERT_SHOWS` 100 `show` calls (two per state file: 50 files) — a cost bar, not a
+  security read; past it `truncated` (the files not read) and the rate reads "at least" (so does parseGitLog's cap); a shallow clone
+  (`<commonDir>/shallow`, gitShallow — files only) says its older reverts are unread; only HEAD's history (the ref is named:
+  `gitRepoFacts().current`, else HEAD); a hand-made undo carries no git line (the drift item still shows it); a code-only revert
+  is β, never α (an ancestry read is backlog, C1); a cherry-picked revert keeping an older author date may be missed; a revert
+  that reaches the branch through a SQUASH merge is not read — git's squash message carries its line indented, and an indented
+  line has its own namesake (a squashed feature branch holding a work-in-progress revert); with no other finished feature
+  that project reads "no data", which is why the no-state line names both halves ("no finished feature's .state.json is
+  committed and no revert read took a finish away", R1-TRUST-01).
+- **Both surfaces where nothing can be read.** No repository by its files (`gitDirsOf`) → `reverts: null` + the no-repository note
+  on MCP AND the CLI (the 02-mcp-server-tools parity row holds there, git never asked); the CLI with git failing (`revertFacts`
+  null, `log()` / `stateFiles()` null) → null + the git note — a repository with no commit yet too (`git log HEAD` fails on an
+  unborn HEAD: there is no history to read; R1-TRUST-04, stated). In a repository the CLI's `--json` carries what MCP can't read.
+- **The CLI lines** (`revertsLines`): the rate on the ref, the features taken away (the finished-again mark), the still-finished ones
+  a later revert changed, the truncated / shallow notes — before the measured lines, which stay the last; a feature's: its touched
+  reverts or the none line. The retro (`metrics <f> --write`) never reads `reverts`: the same bytes with or without git
+  (cli/tests/12-lifecycle-reverts.js). The garden (`doctor --all`) does not read git: a revert of a finished feature's code is its
+  drift item there, on both surfaces (T3b, cut: one call must not answer twice).
+- **Cost** (Windows 11, git 2.56): the one log on 1,658 commits ≈ 160–180 ms; 5,000 commits 88 ms, 50,000 504 ms (the grep costs
+  the walk); `rev-parse` once per `metrics`; `show` ~40 ms each, 0–2 per state file a revert touched; MCP 0. Tests count calls
+  (mcp/tests/12-lifecycle-reverts.js's fake git), never a time.
+
 ## History
 How the rules above came to be, section by section — grep a release (`1.21.1`) or a finding id (`M8`, `r6 B3`) here.
 
@@ -382,6 +451,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.27** — the CLI became one command table (cli/main.js, cli/commands.js, cli/run.js) with one git runner, cli/git.js `gitRun`;
   the branch facts are its `branchFacts`. `createFeature` takes an options object (git's facts are `opts.git`).
 - **1.33** — a new reader: `finish --run` takes the recorded `base` (else `commit`) as dev-guardian's diff base.
+- **1.45** — the base the checks ran on (batuta's "integrate with today's base", the cut form): `featureBase` beside
+  guardianDiffBase (two rules over the one reader, the parity pinned), `gitRefSha` generalizing `gitHeadsSha` to refs/remotes, and
+  `gitRepoFacts` returning the common dir. The designed trial worktree (`finish --run --trial`) was deferred on evidence (no
+  ignored files → false fails, an editable install → false passes; a per-project preparation config to reopen it), and so were
+  `unchecked` for MCP-reported runs (a warning its own remedy could not clear), the upstream-ahead note, the `merged` status and
+  following a symbolic branch ref.
 
 ### Upgrade
 - **1.12** — a bugfix's design approval recorded no `file`; the migrations skip it as `untracked`.
@@ -539,3 +614,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   there (the gate's whole body inside one `try`, so a throw anywhere still refreshes). Rejected in design: an async refresh entry —
   its two premises were false (refreshes run outside every lock; a killed one leaves no stamp, `maybeRefreshRoadmap` clears it
   first) and it opened a lost-update race with the next turn's mutation.
+
+### Reverts after a finish
+- **1.45 (TRUST T3, batuta's revert rate)** — batuta counts subjects starting `Revert` that contain the feature's name over 90 days
+  (a namesake match: `api` hits "fix the api timeout"); dsd reads git's own revert line and the engine's own state files instead.
+  The critique cut three pieces of the design: the `reapplied` exclusion became a mark (a reverted-then-reapplied or redone feature
+  read "0 of 1"), the tracked check became per feature (`ls-files --error-unmatch -- .specs` read the tree the revert LEFT: the only
+  feature reverted read "no data", an ignored state file with a tracked steering read "0 of 1"), and β lost its active-revert
+  cancellation (a multi-commit `--no-commit` revert writes ONE `This reverts commit` line for two targets — its input was
+  incomplete). T3b — the garden naming the revert, CLI only — was cut by the owner: `doctor --all --json` would have answered
+  `spec_doctor {all: true}` differently for the same arguments, and the drift item already flags the feature. The new LAZY module
+  became functions in metric.js (the module of spec_metrics' blocks). No time window, no ancestry (C1 / C2: backlog).

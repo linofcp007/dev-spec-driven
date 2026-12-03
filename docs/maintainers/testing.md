@@ -92,8 +92,9 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   every chain weighed "never timed"; never export it in a shell: every checkout would share one file, the 1.30 problem; what the
   suites leave in the OS temp folder: `dev-spec-test-times-<mcp|cli>-<id>.json` — a run's order only — and the status line's
   `dev-spec-statusline-<16 hex>.json` cache entries — dead 10 s after their write; the runner's start-of-run sweep removes
-  every entry of the name untouched for 2 h, a real status line's too (rebuilt on its next render), 1.44 —, both safe to
-  delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
+  every entry of the name untouched for 2 h, a real status line's too (rebuilt on its next render), 1.44 —, and the
+  autopilot's session grants a killed hook row left, `dev-spec-autopilot-<16 hex>.flag` and its `.flag.<pid>.tmp` twin — the sweep removes
+  those untouched for 2 h too, 1.45: a live grant is rewritten at every stop it pushes or holds —, all safe to delete). The output comes file by file (a `# <file>` line before each), then `# N file(s) in M process(es), T s —
   slowest: …`, then the total: the LAST line is always `N passed, M failed` (scripts/test-docker.js reads it). A process
   that dies or never prints its total fails the suite, a file that throws is one FAIL (its chain goes on), a server that
   stops answering (15 s) fails the run — never a drain to exit 0. On a loaded machine (1.26): a chain whose process the OS
@@ -232,7 +233,7 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   is a slack, and a slack holds a regression of its size (review 2, DT2-1: a read once a row fit the root's on Windows; what
   the root's bound still holds, review 3: a root file stat'ed once a row anywhere, a root config read once a row on Windows)
   (15-quality-design-system-cost-deprecated.js); `fsCalls` counts a path as the engine spells it, so a call made through the
-  realpath of an aliased folder (Windows' 8.3 `ADMINI~1`) is not under it — assert no pinned difference that depends on one
+  realpath of an aliased folder (Windows' 8.3 `FIXTUR~1`) is not under it — assert no pinned difference that depends on one
   (1.41's are counts: spec_metrics' one walk — each `.state.json` and decisions.md opened once, a twin without lessons making
   the same calls —, finish's metric lookup — one more open per other folder, none without a reading —, Reference Examples'
   lstats per row, the friction verdict's bytes read, `read`). It times only what has no count (1.41: the METRIC reader's CPU
@@ -583,3 +584,13 @@ How the rules above came to be — grep a release here.
   the renumbering text is what rendered (the count clause, pt-BR derived and different from pt, `doctor: duplicate-tasks`),
   `clean` holding it to P7''s WIDE. Only fix 1's `arity` half and fix 2's `reach` half went with the machinery, no whole
   row; uiUnjudged's `alone` branch (a 6th argument) survives as the stated limit, as it did on review 1's tree.
+- **1.45 (DSDL-1)** — P7''s 5th-argument limit narrowed WITHOUT touching the dynamic reading: a new row after the naHeld row reads
+  every `.js` of `mcp/lib/i18n/` (readdir — a file added there is read the day it lands) as its literals render, pt through
+  toPtBr, held to P7''s own WIDE (one predicate, a second projection). Not a tokenizer: it reads comments too (louder only).
+  Halves: `source` (no hit), `read` (each of `BASE_LANGS` has its file — an exact presence check, never a size floor — and two
+  texts behind a 5th / 6th argument are in EN's), `shapes` (a concatenation over two lines, an escaped quote and an escaped
+  line break are read; an interpolation and a ternary split are not — `MISS`, so a reading that starts to see them is a
+  deliberate change). It cannot fail on 1.44 (nothing states an exclusion): its proof is the mutants — P1alone, PTalone, PB1,
+  P1aloneKeep (survive on 1.44.0's own suite), SM2, SM4–SM8 killed; SM1 / SM3 survive by design (the half / the pass is what
+  kills). Stated: a phrase split by any expression (an interpolation, a ternary, a variable, a call) or assembled from two
+  keys; a `\u` escape or a typographic ’. ≈ 0.2 s.

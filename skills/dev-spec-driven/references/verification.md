@@ -157,7 +157,10 @@ green (the fix), not to this one.
   assertion) keep that test's `[-] <test> 12ms` line in the `summary` you record — `done --run` keeps it. Whenever cmd.exe is the shell (the Windows default, or `--shell cmd`), a line
   cmd.exe itself could not run is refused by `done --run` with nothing recorded — and whenever PowerShell runs the line
   (`--shell pwsh` / `powershell`, or a `pwsh` program in it), so is PowerShell's own parse error (`couldNotRun: "pwsh"`:
-  Windows PowerShell 5.1 has no `&&`).
+  Windows PowerShell 5.1 has no `&&`) — and under a POSIX shell (`/bin/sh`, `--shell bash`), so is a line that shell
+  cannot parse, asked of the same shell with `-n` (`couldNotRun: "sh-parse"`: an unclosed quote, a `<…>` slot left in the
+  `_Verify:_` — the shell reads `<` as a redirect); fix the line. A red run you REPORT (`spec_complete_task`, `done --cmd`)
+  is not parsed: nothing runs it there.
 - A red-phase task that carries a must-pass `_Verify:_` and no `_Expect: fail_` gets `redPhaseVerify: true` and a note
   saying to mark it `_Expect: fail_` (or move the command to the task that makes it green).
 - `_Expect:` knows one value, `fail`. Any other (`failure`, `red`, `falha`) leaves a task whose run must PASS: `spec_doctor`
@@ -384,7 +387,11 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   says so): deleting it from the file leaves it in the history. To accept ONE reviewed finding the user suppresses it inline
   with a reason (`nosemgrep: <rule> -- <reason>`, `# nosec <id>  # <reason>`); a plain-text secret the repository keeps on
   purpose (dev-guardian 3.19 reports a file git-crypt keeps in plain text on every scan): an entry in `.gitleaksignore`; a generated bundle: its path in `.guardianignore` — never `baseline update`, which accepts every current
-  finding, the feature's own included (it belongs on the base commit, and it is the user's decision). An incomplete scan
+  finding, the feature's own included (it belongs on the base commit, and it is the user's decision). With dev-guardian 3.21
+  at `--fail-on medium` or lower each of those accepts is a medium of its own (`suppressed-finding-added`,
+  `scanner-config-changed`) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged
+  in (code the base already holds), or kept through the user's forced execution approval with its reason, the merge putting
+  it on the base; the blocked gate's hint says so, with the deferral markers' way out (below). An incomplete scan
   stays a failed check until its gaps are fixed — the blocker names how, by kind: install a missing scanner
   (dev-guardian's `/guardian-init`), commit a lockfile, a Semgrep per-file timeout → a larger `semgrep.timeout`, or the file
   under `semgrep.accept_timeouts` once the user has reviewed it, in the committed `.guardian/scan.yml` (a listed file that
@@ -411,6 +418,26 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   `finish <feature> --run` hands the launcher: a run of the check's command reported over MCP (`spec_finish {evidence}`)
   has no base, so it names none. A `--compact` report lists the blocking findings only, so none is named there; a
   dev-guardian before 3.17 has no suppressions check — its test findings only.
+- **Deferral markers the change adds** (dev-guardian 3.21+) — a new `TODO` / `FIXME` / `XXX` / `HACK` comment that names no task
+  or issue (`guardian-deferrals`, rule `deferral-added`, medium) is a **finish blocker** (`deferral-markers`) even below the
+  gate: name what tracks it right after the word — `TODO(T-<n>)` for one of this feature's test IDs, `TODO(#<issue>)` for an
+  issue (the id is not looked up) — or remove it, then run the check again; a marker the user keeps goes through a forced execution
+  approval with its reason. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way
+  out. dev-guardian looks for them only in a run with
+  the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
+  run whose deferral check left changed files unread, or read none of the change (a clone with no merge base: its note names
+  no file) — neither blocks. A `.guardianignore` line the change itself adds takes the files it lists out of dev-guardian's
+  diff, so a marker in them is no blocker: the edit shows only as dev-guardian's `scanner-config-changed` medium (the warning
+  above; at `--fail-on medium`, the gate's own blocker), for the user to confirm by hand — an ignore line already on the base
+  is the project's. On the branch the feature already merged into, checked
+  out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
+  since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
+  tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a
+  merge whichever git command made it (`git switch -C <base>` from the feature's branch too: it discards a diverged base's
+  commits — ask before it, as before any merge). Anywhere else (the feature's own branch, also once the base
+  holds it) every marker in the range blocks. dev-guardian 3.21's personal-data check (this machine's
+  home path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or
+  an invented one.
 - **Duplication budget:** when `.guardian/budgets.yml` sets `quality.duplication_pct`, `dev-spec dupes` (no feature) /
   `spec_scan {duplicates: true}` shows the project's duplicated share beside it (`budget`), and finish's duplicate warning
   says when the project is over it. dev-spec counts windows of code lines, dev-guardian measures with jscpd — close, not
@@ -555,6 +582,27 @@ green") — and, on +tdd, a **red-first check**: an implementation committed bef
 spec commit conventions and that history reads itself. An MCP-only client uses `spec_log {name, gitLog}`: it passes
 the text of `git log --name-only --relative` it ran itself — the MCP server never runs git (or any command).
 
+## The base the checks ran on
+
+Two features that passed alone can break together: `finish <feature> --run` also measures, before the checks run, how the
+branch stands against the branch it merges into (its recorded base, else the default branch) — how many of its commits the
+branch lacks and, with git's in-memory trial merge (`merge-tree`), which files a merge would conflict in. Every finish compares
+that record with the base's tip now: one warning when the checks ran without commits of the base (`behind`) or before it moved
+(`moved` — a merge of this branch into it moves it too), `baseCheck`, and a `Base:` line in the merge summary. The remedy is the
+user's choice: merge the base into the branch (`git merge <base>`; a conflict resolved on the branch is new code to show), then
+`finish --run` again — or go on as it is. `current` means the checks ran on a branch containing the base's tip: merging it
+is then a fast-forward, or a merge commit of the same tree.
+- The measure never merges, rebases, fetches or pushes, never touches the checkout, the index, a ref or a worktree, and runs no
+  hook; the trial merge writes unreferenced objects git's own gc prunes, and runs the merge drivers `.gitattributes` names, as a
+  merge would.
+- The checks never run on the merged code: that is the user's integration on the branch, then `finish --run` — nothing can
+  guarantee it. A break with no textual conflict shows only once the checks run on the integrated branch.
+- It compares with the LOCAL base (a main behind origin reads `current`: `git pull` it first). Runs reported over MCP carry no
+  base — `finish --run` measures it. A partial clone or unrelated histories: the count stands, the conflicts are not checked (the
+  warning says why). A shallow clone: the count may be short (the history is cut) and the merge needs that history — `git fetch
+  --unshallow` first. A reftable repository, or a base that is a symbolic ref (`master` → `main`), reads no
+  `moved`. Conflicts with uncommitted work are not seen (the trial merge reads commits). No project checks or a spike: nothing.
+
 ## The end-of-turn evidence gate (Claude Code)
 
 The plugin's **Stop** hook reads your closing message. When it **claims** the work is done or verified (EN/PT/ES:
@@ -562,9 +610,12 @@ The plugin's **Stop** hook reads your closing message. When it **claims** the wo
 tasks without verification evidence — or, every task done, project checks without a passing run — it sends the turn
 back with the reason: which feature, which tasks and why (`#3 (latest run failed)`), and what to do. It never fires on
 a question, a negated or conditional claim ("not verified yet", "once the tests pass"), quoted or code text, or an
-honest admission ("task 3 is not verified", "2 failing") — the right answer is to read the task's `_Verify:_` in
-tasks.md, run it if it is safe to run, record the evidence, or **say plainly what is not verified**; never reword a
-claim to slip past it. "Active" means activity the engine recorded (ticks, evidence, and a save of tasks.md / change.md
+honest admission ("task 3 is not verified", "2 failing"); a `Status: NEEDS_CONTEXT` / `Status: BLOCKED` line is no
+admission — a message that claims ticked work done is checked whatever Status line it ends with, unless the line's own
+words admit: an admission is read for the whole message, so "`_Verify:_` of task N can't run" (Where autonomy stops, item
+5) keeps it silent on every task the message names (the e2e score says `unwalked`, never "not tested", for that reason). The right answer is to
+read the task's `_Verify:_` in tasks.md, run it if it is safe to run, record the evidence, or **say plainly what is not
+verified**; never reword a claim to slip past it. "Active" means activity the engine recorded (ticks, evidence, and a save of tasks.md / change.md
 through the Write / Edit tool — `lastEditAt`, stamped by the plugin's PostToolUse hook) — never a file date, so a fresh
 clone of someone else's repo doesn't trip it — and the reason never hands you a `--run` command to execute blindly.
 

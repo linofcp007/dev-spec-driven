@@ -34,7 +34,7 @@ marketplaces → add `linofcp007/dev-spec-driven` → install). Enable it when p
 
 **Check it.** `/help` lists the `/dev-spec-driven:*` commands and `/mcp` the **spec-driven** server with its tools —
 all but `spec_stop_check` and `spec_log` (the plugin's Stop hook and CLI do their job; both stay callable). The skill,
-the 6 agents and the hooks load with it. New here? `/dev-spec-driven:spec-tour` takes one tiny real change on your
+the 7 agents and the hooks load with it. New here? `/dev-spec-driven:spec-tour` takes one tiny real change on your
 repository through every gate.
 
 ## Your plugin folder (`$plugin`)
@@ -81,7 +81,10 @@ so a tool call never points the server at another machine. It writes only under 
 file detected`): saving a `requirements.md` lints EARS and placeholders, a `tasks.md` checks traceability, a `design.md`
 the active tracks' mandatory sections; session start prints feature status, drift since `/spec-finish`, an outdated
 `.specs/` and features whose open tasks plan the same files. Each hook is `node` started directly (exec form): on Windows
-a shell-form hook cost +~40 ms (Git Bash) to +~300 ms (PowerShell) a call. Disable the plugin to turn them off.
+a shell-form hook cost +~40 ms (Git Bash) to +~300 ms (PowerShell) a call. Since 1.45, one more such process runs on every
+prompt you type and after every Agent call (a file check or two when it has nothing to say), and each read-only review
+(below) adds one `git rev-parse` and one `git status` when it starts and the same when it stops (≈ 0.3–0.6 s on 40,000
+files). Disable the plugin to turn them off.
 
 **Evidence gate at the end of a turn (on by default).** A Stop hook (`hooks/stop-hook.js`, also on SubagentStop for the
 `spec-implementer` and `spec-simplifier` agents, checked on their reports) sends Claude back to work — once — when its
@@ -110,6 +113,18 @@ A run Claude Code logged no exit code for (the PowerShell tool alone): record it
 plugin's agents (spec-implementer, spec-reviewer, spec-critic…) finishes: it reads that agent's own transcript and appends
 one line of counts — assistant turns, tool calls, tokens, the model — to the git-ignored `.specs/.execution/agents.jsonl`,
 never the transcript's text. `node "$plugin\cli\dev-spec.js" metrics` (`spec_metrics`) adds them up per agent.
+
+**Read-only reviews (always on, Claude Code).** When a `spec-reviewer` or `spec-verifier` starts and when it stops, a hook
+(`hooks/readonly-hook.js`) compares what git sees in the repository: HEAD, the branch, the index, the changed and untracked
+paths, the bytes of each modified tracked file and git's own config, info and hooks files. A change voids that review: the agent
+is sent back once to say so, you are told, and Claude is told not to use it (at the next prompt, for a review that ran in the
+background). A repository git can't read when the review starts, or that takes over 3.5 s to read, makes it unchecked instead,
+said at the next checkpoint. It can't see a write git ignores (the reviewers' scratch, `.specs/<feature>/.execution/`, is one),
+a write outside the repository, one undone before the agent stopped, an edit of an untracked file that already existed, refs
+other than HEAD, the global config, or who wrote: a change made by you, your editor or another session while a review runs
+voids it too. Claude is told to stop and ask you when the same paths void two reviews in a row. Its record lives in
+the OS temp folder (`dev-spec-readonly/` — on Linux and macOS `dev-spec-readonly-<your uid>/`, yours alone —, cleared after
+24 h), never in `.specs/`; a folder there that is not yours makes every review void, naming that folder.
 
 **dev-guardian's gate (opt-in).** With the dev-guardian plugin installed, `node "$plugin\cli\dev-spec.js" init --guardian`
 (`spec_init {guardian: true}`; `--guardian off` removes it) adds the project check `guardian`, which `/spec-finish` runs:

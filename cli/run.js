@@ -16,6 +16,8 @@
  *   preRunRefusal(checks, sh, M)     → a refusal | null — a project check the shell would misread (finish --run, done --run's fast check)
  *   runSummaries(parts)              → the evidence summary of several passing commands
  *   shellName(sh)                    → the shell a run uses, as a message names it
+ *   posixParseFailure(cmd, sh, opts) → Promise<{ text } | null> — a POSIX shell's own verdict that ONE line does not parse (done --run's
+ *                                      `_Expect: fail_` red run: no red test if nothing on the line ran)
  *
  * cli/tests/09-evidence-run-module.js tests them alone (a real child, its tree killed at --timeout, the output cap, a run held
  * open by a background process, every verdict).
@@ -168,6 +170,30 @@ async function runCommand(command, sh, M, opts) {
   return r;
 }
 
+// 1.45 (GLEFT B1): a POSIX shell's own verdict on ONE line without running it — never a second reader of shell syntax. A
+// `_Verify: node <the test file>_` under bash / dash is the shell's own parse error (exit 2): nothing on the line ran, so it is no red
+// test. `-n` (noexec) makes the shell parse the whole line and run none of it — measured on bash, dash, ash, zsh, mksh, fish (a
+// refusal there means nothing ran; their parse-error exits are 2, 1 or 127, so "nonzero", never one code). A CONTROL comes first:
+// `<sh> -n -c "exit 3"` must exit 0 — that proves `-n` is noexec there (a shell that ignores it runs `exit 3` → 3, and the user's
+// command never runs twice) and that the shell's own startup parses under noexec (a BASH_ENV that needs `shopt -s extglob` to
+// parse makes every `bash -n -c` exit 2); otherwise no verdict. Then `<sh> -n -c <cmd>`, through execCommand's `args` path (the
+// command one argument: no shell string, the process tree, a 10 s timeout).
+// → { text } (the shell's first output line, ≤ 200 characters) when the line alone does not parse; null when it parses, when the
+// shell is not POSIX (cmd.exe and PowerShell have their own twins; WSL's relay is skipped) or when the check gave no verdict (a
+// spawn error, a signal, its timeout): the run is then recorded as shipped — fail-open, never quieter than 1.44 (it can only
+// refuse a run 1.44 recorded; an evidence check, no security property). Cost: two spawns (26–44 ms each), on a FAILING
+// `_Expect: fail_` run only.
+async function posixParseFailure(command, sh, opts) {
+  if (!sh || !sh.posix || sh.wsl) return null;
+  const parse = (c) => execCommand(c, { shell: shellName(sh), args: ["-n", "-c"] }, { cwd: opts && opts.cwd, timeoutS: 10 });
+  const parsed = (x) => !x.error && !x.signal && x.status === 0;
+  if (!parsed(await parse("exit 3"))) return null;
+  const x = await parse(command);
+  if (x.error || x.signal || x.status == null || x.status === 0) return null;
+  const line = (x.stderr + "\n" + x.stdout).split(/\r?\n/).find((l) => l.trim());
+  return { text: (line || "exit " + x.status).trim().slice(0, 200) };
+}
+
 // done --run with several passing _Verify:_ commands: "$ <command>" and its summary per command, each re-summarized shorter when
 // together they'd pass EVIDENCE_SUMMARY_MAX. One command: its summary, as ever.
 function runSummaries(parts) {
@@ -205,7 +231,8 @@ function preRunRefusal(checks, sh, M, env) {
 // as `report` and stderr's last lines as the summary — what an agent reports over MCP.
 // deps: projectDir · resolveShell() (the CLI's: --shell / DEV_SPEC_SHELL, --timeout checked first) · say(line) (stdout, or stderr
 // under --json) · warn(line) (stderr) · gitState() · execOpts() (runCommand's opts — read once the shell is resolved) · diffBaseFacts()
-// (cli/git.js — 1.33: the feature's base dev-guardian's test-integrity check diffs against; absent: none).
+// (cli/git.js — 1.33: the feature's base dev-guardian's test-integrity check diffs against; absent: none) · baseCompare(facts, ref)
+// (cli/git.js — 1.45: how HEAD stands against the branch the feature merges into, engine featureBase's; absent: not measured).
 async function runChecks(feature, deps) {
   const spec = facade();
   const { projectDir } = deps;
@@ -229,15 +256,25 @@ async function runChecks(feature, deps) {
   if (!pre.ok) return { ok: false, code: pre.code, error: pre.error };
   if (pre.note) deps.say("  " + pre.note);
   const git = deps.gitState();
+  // the repository's facts, read ONCE for the run (1.45: on every run, no longer only with a guardian check) — and, before the first
+  // check runs (at gitState's moment: a check that moves the base reads `moved` later), how HEAD stands against the branch the feature
+  // merges into (featureBase → baseCompare): every evidence item carries it as `onBase` (the engine keeps it from a CLI run only)
+  const state = spec.readState(projectDir, fx.slug);
+  const facts = deps.diffBaseFacts ? deps.diffBaseFacts() : null;
+  const fb = facts ? spec.featureBase(state, facts) : null;
+  const cmp = fb && deps.baseCompare ? deps.baseCompare(facts, fb.ref) : null;
+  const onBase = cmp ? { onBase: { ref: fb.ref, ...cmp } } : {};
   const exec = deps.execOpts();
   // dev-guardian's test-integrity check (1.33): the feature's base, in DEV_SPEC_DIFF_BASE for the launcher — which appends --diff-base
   // <ref> only for a dev-guardian 3.8.0 or later. None decided: the variable is cleared for the run (finish --run alone sets it).
   const KEY = spec.GUARDIAN_DIFF_BASE_ENV;
-  const base = checks.some((c) => spec.isGuardianCheck(c.name, c.command)) && deps.diffBaseFacts
-    ? spec.guardianDiffBase(spec.readState(projectDir, fx.slug), deps.diffBaseFacts()) : null;
+  const base = checks.some((c) => spec.isGuardianCheck(c.name, c.command)) && facts ? spec.guardianDiffBase(state, facts) : null;
   const guardianEnv = () => { const e = { ...process.env }; delete e[KEY]; if (base) e[KEY] = base.ref; return e; };
   // a base that still contains HEAD: dev-guardian reads only the uncommitted work — the verdict says so, never "the change since main"
   const uncommitted = !!(base && base.uncommitted);
+  // (1.45 review 1, FIN-1) HEAD is on the base and its start commit went because the base holds HEAD (guardianDiffBase's `merged`) —
+  // the range may hold the base's other merges: the record blocks only on a deferral marker in the feature's own files
+  const merged = !!(base && base.merged);
   const evidence = [];
   let cmdFailed = false;
   for (const c of checks) {
@@ -259,10 +296,10 @@ async function runChecks(feature, deps) {
     // any other: its whole output as [stdout, stderr] (1.41 — the engine reads a passing run's METRIC lines from it, stderr's line of a
     // name winning; two texts, never joined end to end — 1.41.0 review 1; never stored)
     evidence.push({ name: c.name, command: c.command, exitCode: x.code, summary,
-      ...(guardian ? { report: x.stdout, stderr: x.stderr, ...(uncommitted ? { diffBaseUncommitted: true } : {}) } : { output: [x.stdout, x.stderr] }), ...git });
+      ...(guardian ? { report: x.stdout, stderr: x.stderr, ...(uncommitted ? { diffBaseUncommitted: true } : {}), ...(merged ? { diffBaseMerged: true } : {}) } : { output: [x.stdout, x.stderr] }), ...git, ...onBase });
   }
   if (cmdFailed) deps.warn(M.taskDone.shellHint);
   return { ok: true, evidence };
 }
 
-module.exports = { execCommand, runVerdict, runCommand, runChecks, preRunRefusal, runSummaries, shellName, RUN_DRAIN_MS, MAX_OUTPUT, EVIDENCE_SUMMARY_MAX, CRASH_SIGNALS };
+module.exports = { execCommand, runVerdict, runCommand, runChecks, preRunRefusal, runSummaries, shellName, posixParseFailure, RUN_DRAIN_MS, MAX_OUTPUT, EVIDENCE_SUMMARY_MAX, CRASH_SIGNALS };

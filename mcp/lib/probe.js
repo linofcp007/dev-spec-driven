@@ -43,6 +43,7 @@
  *   openRegular · readRegularText · readRegularJson   a regular file only (1.41.1, 1.42): never a link, a FIFO, a device, a folder
  *   the guards' shared readings (one copy for the hooks, before the engine loads, and the engine):
  *     trimSlashEnd · approvalPlain · approvalMayBe (APPROVAL_CANDIDATE_TESTS) · RE_APPROVAL_VERB   the approval guard's pre-filter
+ *     GIT_PATHSPEC_WRITERS · gitPathspecWrite   its git word (1.45): a work-tree write by a pathspec that may cover .specs/
  *     guardedFileOf · specsParentOf    the files the approval guard stands on, by path; the project a .specs/ path belongs to
  *     MCP_FILE_VERBS · isMcpFileTool · approvalHookMatcher · mcpPathArgs   another MCP server's file tools (hooks.json's matcher)
  *     observedNorm · observedBodies    the observe hook's pre-filter (evidence.js's observed runs)
@@ -470,9 +471,99 @@ function dotGlob(t) {
   for (let m; (m = re.exec(t));) if (RE_GLOB_CHAR.test(m[0])) return true;
   return false;
 }
+// (1.45 GUARD-CHECKOUT) git rewriting the work tree BY PATHSPEC (the engine's gitPathspecActions reads it as git does) — one of
+// GIT_PATHSPEC_WRITERS after a `git` word in a simple command (split at ; & | newlines and parentheses), and a word anywhere in the
+// command that may cover .specs/ without naming it (gitCoverWord: `.` / `..`-led — `.`, `./`, `..`, `../proj` —, absolute — `/…`, `\…`,
+// `C:…`, `~…` —, pathspec magic `:…`, a glob or brace character, `--pathspec-from-file`; an assignment's value too — `D=.; git … $D`,
+// the engine puts it in), or the subcommand is `clean` (bare: the whole folder). `git checkout HEAD~1 -- .` rewrote roadmap.json at
+// deny: no word named dev-spec, .specs or a guarded file. One pass over the text, each word read once.
+// (FX1, review 1 R1G-3 — the property: the pre-filter drops a command only when the engine would allow it — a test checks it on every
+// guard-test literal.) git is any word ENDING in `git` / `git.exe` (approvalPlain takes a Windows path's backslashes and quotes out:
+// `"C:\Program Files\Git\cmd\git.exe"` is `…Gitcmdgit.exe`); words split at blanks and commas too (PowerShell's `-ArgumentList
+// 'checkout','HEAD~1','--','.'`, `@('src','.')`); the subcommand is git's first word that is no option nor an option's value
+// (GIT_VALUE_OPTIONS) — a writer, or one git doesn't ship (GIT_COMMANDS: an alias, `-c alias.co=checkout co`); a writer word standing
+// first or second in a simple command stands for git run through a name (`g checkout`, `"$(which git)" checkout`) when the text holds a
+// git word at all, and through a variable (`$G checkout` — a `$` word first) whatever it holds. A covering word also holds `..` anywhere
+// (`src/..`; PowerShell's `src\..` is `src..` here), a `$` (a variable, a substitution, ANSI-C `$'.'`) or a `@` (a PowerShell splat /
+// array) — or an `xargs` / `parallel` word (the words it hands git are out of sight); checkout-index, like clean, needs none (`-a`).
+const GIT_PATHSPEC_WRITERS = new Set(["checkout", "restore", "rm", "clean", "stash", "checkout-index"]);
+// git's options that take the NEXT word (the engine's gitWriteTargets reads them too: one list)
+const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env"]);
+// The commands git ships (`git --list-cmds=main,builtins`, 2.56): an alias never shadows one, so a subcommand outside the list may be
+// an alias or an add-on of any kind (the engine reads its words as a writer's — fail closed). A command a later git adds is read so
+// too: stricter, never looser.
+const GIT_COMMANDS = new Set(("add am annotate apply archive backfill bisect blame branch bugreport bundle cat-file check-attr check-ignore " +
+  "check-mailmap check-ref-format checkout checkout--worker checkout-index cherry cherry-pick citool clean clone column commit commit-graph " +
+  "commit-tree config count-objects credential credential-cache credential-cache--daemon credential-store credential-wincred daemon describe " +
+  "diagnose diff diff-files diff-index diff-pairs diff-tree difftool difftool--helper fast-export fast-import fetch fetch-pack filter-branch " +
+  "fmt-merge-msg for-each-ref for-each-repo format-patch format-rev fsck fsck-objects fsmonitor--daemon gc get-tar-commit-id grep gui " +
+  "gui--askpass gui--askyesno hash-object help history hook http-backend http-fetch http-push imap-send index-pack init init-db " +
+  "instaweb interpret-trailers last-modified log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base merge-file " +
+  "merge-index merge-octopus merge-one-file merge-ours merge-recursive merge-recursive-ours merge-recursive-theirs merge-resolve " +
+  "merge-subtree merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes p4 pack-objects pack-redundant pack-refs patch-id " +
+  "pickaxe prune prune-packed pull push quiltimport range-diff read-tree rebase receive-pack reflog refs remote remote-ext remote-fd repack " +
+  "replace replay repo request-pull rerere reset restore rev-list rev-parse revert rm send-email send-pack sh-i18n--envsubst shortlog show " +
+  "show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule submodule--helper subtree survey svn switch " +
+  "symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info upload-archive upload-archive--writer upload-pack " +
+  "url-parse var verify-commit verify-pack verify-tag version web--browse whatchanged worktree write-tree").split(" "));
+// (a word ending in `git` / `git.exe` — any prefix: a Windows path approvalPlain took the backslashes of —, but a variable (`$o.git`) or
+// a name ending `.git` — a repository folder, `repo.git` — never)
+const isGitWord = (w) => { if (/^[$@%]/.test(w)) return false; const m = /git(?:\.exe)?$/i.exec(w); return !!m && (m.index === 0 || w[m.index - 1] !== "."); };
+const RE_ASSIGN_HEAD = /^\$?[A-Za-z_][\w:]*=/;
+function gitCoverWord(w0) {
+  const eq = RE_ASSIGN_HEAD.exec(w0);
+  const w = eq ? w0.slice(eq[0].length) : w0; // (one level: `A=B=.` gives A the text `B=.`)
+  if (!w) return false;
+  const c = w.charCodeAt(0);
+  if (c === 58 || c === 126 || isSlashCode(c) || /^[A-Za-z]:/.test(w) || w.startsWith("--pathspec-from-file") || RE_GLOB_CHAR.test(w)) return true;
+  if (w.includes("..") || w.includes("$") || w.includes("@")) return true;
+  if (c !== 46) return false;
+  const segs = w.split(/[\\/]+/).filter(Boolean);
+  let i = 0;
+  while (i < segs.length && segs[i] === ".") i++;
+  return i === segs.length || segs[i] === "..";
+}
+// (FX2, review 2 R2G-5) git held in a variable: a variable word (`$G`, `${G[@]}`, `%G%`) standing first or second in a simple command
+// when the text holds a git word at all (`G="env git"; $G $S -- .`, `G=(git checkout); "${G[@]}" HEAD~1 -- .`), or one standing anywhere
+// before a writer word (`env $G checkout -- .`, PowerShell's `& $g checkout` — the lexers drop the `&`) whatever it holds. (A
+// PowerShell assignment, `$x = …`, runs no variable.)
+const RE_VAR_WORD = /^(?:\$(?:\{[^{}]*\}|[A-Za-z_][\w:]*)|%\w+%)$/;
+function gitPathspecWrite(t) {
+  // (a ( … ) argument — PowerShell's `('.')`, `(Get-Location)` — ends the simple command where the engine reads it: what follows is
+  // unseen; a brace — Bash's expansion, cut into words below where the engine reads the whole word — covers as its glob character does)
+  let writer = false, clean = false, cover = /[(){}]/.test(String(t)), gitText = false, named = false, viaVar = false, varProg = false;
+  for (const cmd of String(t).split(/[;&|\r\n(){}]+/)) {
+    let git = false, sub = false, value = false, n = 0, dollar = false, varAt = 0;
+    for (const w of cmd.split(/[\s,]+/)) {
+      if (!w) continue;
+      ++n;
+      if (varAt && n === varAt + 1) { if (w !== "=") varProg = true; varAt = 0; }
+      if (!cover && gitCoverWord(w)) cover = true;
+      const lw = w.toLowerCase();
+      if (lw === "xargs" || lw === "parallel") cover = true; // (the words it hands git are out of sight)
+      if (GIT_PATHSPEC_WRITERS.has(lw)) { if (n <= 2) named = true; if (dollar) viaVar = true; }
+      if (RE_VAR_WORD.test(w)) { dollar = true; if (n <= 2) varAt = n; }
+      // (FX2: a PowerShell assignment's value may be git itself — `$x=git checkout …` runs it)
+      if (isGitWord(w) || (w[0] === "$" && RE_ASSIGN_HEAD.test(w) && isGitWord(w.replace(RE_ASSIGN_HEAD, "")))) { gitText = true; if (!git) { git = true; continue; } }
+      if (!git || sub) continue;
+      if (value) { value = false; continue; }
+      if (w.startsWith("-")) { value = GIT_VALUE_OPTIONS.has(w); continue; }
+      sub = true;
+      if (GIT_PATHSPEC_WRITERS.has(lw)) { writer = true; if (lw === "clean" || lw === "checkout-index") clean = true; }
+      else if (!GIT_COMMANDS.has(lw)) writer = true;
+    }
+  }
+  return (writer || viaVar || ((named || varProg) && gitText)) && (cover || clean);
+}
+// (FX2, review 2 R2G-8) a Bash backtick substitution is a covering word as `$( … )` is (`git checkout HEAD~1 -- \`pwd\`` restores the
+// whole project), but approvalPlain takes every backtick out (PowerShell's escape character): read on the RAW command — a backtick
+// anywhere and gitPathspecWrite's writer. The approval hook's pre-check and the engine's approvalCandidate both add it.
+const gitTickWrite = (raw) => String(raw).includes("`") && gitPathspecWrite(approvalPlain(raw) + "\n$");
 const APPROVAL_CANDIDATE_TESTS = [
   (t) => RE_APPROVAL_NAMES.test(t),
   (t) => RE_GLOB_CHAR.test(t) && (RE_APPROVAL_VERB.test(t) || dotGlob(t) || RE_APPROVAL_WRITE_WORD.test(t)),
+  // (1.45) a git pathspec that may cover .specs/ without naming it (gitPathspecWrite)
+  (t) => gitPathspecWrite(t),
   // dev-guardian's gate (1.30, engine/guardian.js): its launcher (.specs/guardian.cjs), its baseline, dev-guardian's `baseline update`
   (t) => /guardian/i.test(t),
   // (1.30.1, win32) an 8.3 alias of a guarded name — SPECS~1, GUARDI~1, BASELI~1.JSO, DEV-GU~1.MJS (mayShortName)
@@ -635,7 +726,9 @@ module.exports = {
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
   SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath,
   isDevSpecProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, sessionAnchors, sessionProjects,
-  trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, guardedFileOf, specsParentOf,
+  trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
+  GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
+  guardedFileOf, specsParentOf,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
 };

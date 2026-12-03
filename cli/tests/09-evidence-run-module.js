@@ -139,6 +139,29 @@ exports.run = async ({ ok, all, eq, tmp, __dirname }) => {
       noShell: noShell.ok === false && noShell.couldNotRun === "no-git-bash", cant: cant.ok === false && cant.couldNotRun === "shell-not-started" && cant.check,
       empty: empty.ok === false && /no project checks/i.test(empty.error), missing: missing.ok === false,
     });
+    // 1.45 BASE: the repository's facts are read ONCE per run — with or without a guardian check (its diff base reuses them) — and the
+    // base is measured once, before the checks; every evidence item carries the same onBase (featureBase's ref + baseCompare's facts)
+    const H = "e".repeat(40), TIP = "c".repeat(40);
+    const counted = () => {
+      const n = { facts: 0, compare: 0 };
+      const facts = { head: H, current: "feature/login", defaultBranch: "main", defaultRef: "refs/heads/main", resolve: (ref) => (ref === "refs/heads/main" ? TIP : null), ancestor: () => false };
+      return { n, over: { diffBaseFacts: () => { n.facts++; return facts; }, baseCompare: (f, ref) => { n.compare++; return f === facts && ref === "refs/heads/main" ? { tip: TIP, head: H, behind: 1 } : null; } } };
+    };
+    const plain = counted();
+    const rPlain = await RUN.runChecks("login", deps(plain.over));
+    const pg = path.join(tmp, "run-module-guardian");
+    S.initProject(pg, ["core"], "en", { checks: { ok: "node -e \"process.exit(0)\"", guardian: "node -e \"process.exit(0)\"" } });
+    S.createFeature(pg, "Login", ["core"], "", undefined, "en");
+    const withG = counted();
+    const rG = await RUN.runChecks("login", deps({ projectDir: pg, execOpts: () => ({ cwd: pg }), ...withG.over }));
+    const ON = JSON.stringify({ ref: "refs/heads/main", tip: TIP, head: H, behind: 1 });
+    all("1.45 run.js: runChecks reads the repository's facts once and measures the base once, before the checks — with or without a guardian check — and every evidence item carries that onBase (got " +
+      JSON.stringify({ plain: [plain.n, rPlain.ok && rPlain.evidence.map((e) => e.onBase)], withG: [withG.n, rG.ok && rG.evidence.map((e) => [e.name, e.onBase])] }).slice(0, 900) + ")", {
+      once: JSON.stringify(plain.n) === JSON.stringify({ facts: 1, compare: 1 }) && JSON.stringify(withG.n) === JSON.stringify({ facts: 1, compare: 1 }),
+      everyItem: rPlain.ok && rPlain.evidence.length === 2 && rPlain.evidence.every((e) => JSON.stringify(e.onBase) === ON) &&
+        rG.ok && rG.evidence.length === 2 && rG.evidence.every((e) => JSON.stringify(e.onBase) === ON),
+      unmeasured: r.ok && r.evidence.every((e) => !("onBase" in e)),
+    });
   }
 
   // 1.42: metric-bytes.v1.json's STREAM mode, the capture's half — a child writes each case's bytes on its two streams (fs.writeSync:

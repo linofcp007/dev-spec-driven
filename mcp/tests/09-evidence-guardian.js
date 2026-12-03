@@ -231,7 +231,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
     const st = stored(en);
     all("1.29 spec_finish reads the guardian check: no run → the blocker names how to run it (Claude Code: finish --run with a long timeout; elsewhere run the command and report it with its JSON stdout); exit 0 passes; exit 1 → 'the project check 'guardian' failed — dev-guardian: N new finding(s) at or above high', the feature's own file first, how to clear it (fix it; one reviewed finding suppressed inline — never `baseline update`, never forced); 2 → incomplete scan + install the scanner / --local-only; 3 → its own message, or not found; an unreadable report → the exit code alone; the verdict in suiteChecks[].guardian, finishChecks and recordedChecks; the report itself never stored (got " +
       js([suiteBlocker(noRun), g1, suiteBlocker(blocked).slice(0, 600), suiteBlocker(incomplete).slice(0, 300), suiteBlocker(config).slice(0, 300)]) + ")", {
-      noRun: /The 'guardian' check runs dev-guardian's scan \(minutes\)\. In Claude Code run node "[^"]*dev-spec\.js" finish login --run \(Bash timeout 600000, or in the background\): it runs the check and records its report itself\. Elsewhere run `node \.specs\/guardian\.cjs scan --project \. --fail-on high --format json` from the project root \(dev-guardian 3\.3\+: add --compact for a short report\) and report it with spec_finish \{evidence: \[\{name: "guardian", command, exitCode, summary: its stderr's last lines, report: its JSON stdout\}\]\} — a pass needs its report\. dev-guardian looks for its findings below the gate \(a weakened test, an added suppression\) only in a run with the feature's base, which only node "[^"]*dev-spec\.js" finish login --run hands its launcher: a run reported this way names none\./.test(suiteBlocker(noRun)),
+      noRun: /The 'guardian' check runs dev-guardian's scan \(minutes\)\. In Claude Code run node "[^"]*dev-spec\.js" finish login --run \(Bash timeout 600000, or in the background\): it runs the check and records its report itself\. Elsewhere run `node \.specs\/guardian\.cjs scan --project \. --fail-on high --format json` from the project root \(dev-guardian 3\.3\+: add --compact for a short report\) and report it with spec_finish \{evidence: \[\{name: "guardian", command, exitCode, summary: its stderr's last lines, report: its JSON stdout\}\]\} — a pass needs its report\. dev-guardian looks for its findings below the gate \(a weakened test, an added suppression\) only in a run with the feature's base, which only node "[^"]*dev-spec\.js" finish login --run hands its launcher: a run reported this way names none, and no deferral marker\./.test(suiteBlocker(noRun)),
       pass: pass.suiteChecks[0].status === "pass" && pass.suiteChecks[0].guardian.verdict === "pass" && pass.suiteChecks[0].guardian.newFindings === 1 && !suiteBlocker(pass) &&
         pass.suiteChecks[0].guardian.tool === "3.3.0" && !pass.suiteChecks[0].guardian.update && !(pass.warnings || []).some((w) => /update dev-guardian/.test(w)) &&
         /- guardian: `node \.specs\/guardian\.cjs scan[^`]*` → exit 0 · dev-guardian: pass — no new finding at or above high \(1 new below it\)/.test(pass.mergeSummary),
@@ -970,13 +970,29 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
     const SHA = "1df7dbf17a23f864afd4fc45a51cc99af05fc875", HEAD = "9".repeat(40), MAIN = "a".repeat(40), MERGE = "b".repeat(40);
     const rec = (base, commit) => ({ branch: { name: "feature/login", base, commit, at: "2026-10-01T00:00:00.000Z" } });
     // the CLI's facts, faked: `refs` maps the refs git resolves to their commits; HEAD is at `head`; `anc` lists "a>b" (a an ancestor of b)
-    const git = (refs, current, defaultBranch, defaultRef, anc = [], head = HEAD) => ({ head, current, defaultBranch, defaultRef,
+    // (currentRef: the full name HEAD points at — `refs/heads/<current>` unless given)
+    const git = (refs, current, defaultBranch, defaultRef, anc = [], head = HEAD, currentRef = current ? "refs/heads/" + current : null) => ({ head, current, currentRef, defaultBranch, defaultRef,
       resolve: (ref) => refs[ref] || null, ancestor: (a, b) => a === b || anc.includes(a + ">" + b) });
     const b = {
       base: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MAIN, [SHA]: SHA }, "feature/login", null, null, [SHA + ">" + HEAD, SHA + ">" + MAIN])),
       tagOnly: E.guardianDiffBase(rec("main", SHA), git({ main: HEAD, [SHA]: SHA }, "feature/login")), // a TAG main at HEAD is never read
       movedToHead: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "feature/login", null, null, [SHA + ">" + HEAD])),
       mergedNoFf: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MERGE, [SHA]: SHA }, "feature/login", null, null, [HEAD + ">" + MERGE, SHA + ">" + HEAD, SHA + ">" + MERGE])),
+      // (1.45 review 2, R2R-2: `merged` only while HEAD is ON the recorded base — after the merge, finish --run on main; the feature's own
+      // branch with main moved to it, another branch at its commit, a detached HEAD: the start commit unmarked)
+      movedToHeadOnBase: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "main", null, null, [SHA + ">" + HEAD])),
+      mergedNoFfOnBase: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MERGE, [SHA]: SHA }, "main", null, null, [SHA + ">" + MERGE], MERGE)),
+      movedToHeadOther: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "tmp", null, null, [SHA + ">" + HEAD])),
+      movedToHeadDetached: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, null, null, null, [SHA + ">" + HEAD])),
+      // (1.45 review 3, R3R-4: on the base by its FULL name — a tag `main` made since makes `--short` say `heads/main`; and a short name
+      // that reads `main` is no proof: the full one decides)
+      ambiguousTagOnBase: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MERGE, [SHA]: SHA }, "heads/main", null, null, [SHA + ">" + MERGE], MERGE, "refs/heads/main")),
+      shortSaysBase: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MERGE, [SHA]: SHA }, "main", null, null, [SHA + ">" + MERGE], MERGE, "refs/heads/heads/main")),
+      // (…the RECORDED base, never the default branch: a feature based on dev, finish --run on main while dev holds HEAD — review 3's
+      // M5 namesake, a row it had none of)
+      onDefaultNotBase: E.guardianDiffBase(rec("dev", SHA), git({ "refs/heads/dev": HEAD, [SHA]: SHA }, "main", "main", "refs/heads/main", [SHA + ">" + HEAD])),
+      // (…and a record whose base is the feature's own name — a hand edit; create --branch never writes one — is no base to be on)
+      selfBase: E.guardianDiffBase(rec("feature/login", SHA), git({ "refs/heads/feature/login": HEAD, [SHA]: SHA }, "feature/login", null, null, [SHA + ">" + HEAD])),
       startOffHead: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "feature/login")), // rebased: the start is no ancestor
       noAncestorFacts: E.guardianDiffBase(rec("main", SHA), { ...git({ "refs/heads/main": HEAD, [SHA]: SHA }, "feature/login"), ancestor: undefined }),
       bothHead: E.guardianDiffBase(rec("main", HEAD), git({ "refs/heads/main": HEAD, [HEAD]: HEAD }, "feature/login")),
@@ -992,10 +1008,17 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       noGit: E.guardianDiffBase(rec("main", SHA), null), headless: E.guardianDiffBase({}, git({ "refs/heads/main": MAIN }, null, "main", "refs/heads/main")),
     };
     // (review 7: a ref passed that still contains HEAD reads only the uncommitted work — `uncommitted: true`, the verdict says so)
-    const BASE = { ref: "refs/heads/main", from: "base" }, START = { ref: SHA, from: "commit" }, ONLY_WIP = { ...BASE, uncommitted: true };
-    all("1.33: finish --run's diff base — refs/heads/<recorded base> (never a tag); a base containing HEAD (moved to HEAD, a --no-ff merge) → the start commit when it is HEAD's proper ancestor, else the base still, marked uncommitted (only the uncommitted work is read); never skipped as empty (a base and start at HEAD: the base, uncommitted); the recorded commit when the base is gone or invalid ('-x'); no record: the default branch (origin's or local) while HEAD is elsewhere, even at HEAD's commit (uncommitted); facts that can't tell: no mark; on the default branch, detached without a record, or without git: none (got " + js(b) + ")", {
+    // (1.45 review 1, FIN-1: the start commit that goes because the base holds HEAD is `merged` — never the start of a base gone or invalid;
+    // review 2, R2R-2: and only while HEAD is on that base)
+    const BASE = { ref: "refs/heads/main", from: "base" }, START = { ref: SHA, from: "commit" }, ONLY_WIP = { ...BASE, uncommitted: true }, MERGED = { ...START, merged: true };
+    all("1.33: finish --run's diff base — refs/heads/<recorded base> (never a tag); a base containing HEAD (moved to HEAD, a --no-ff merge) → the start commit when it is HEAD's proper ancestor (1.45: marked merged only while HEAD is on that base — never on the feature's branch, another branch or a detached HEAD), else the base still, marked uncommitted (only the uncommitted work is read); never skipped as empty (a base and start at HEAD: the base, uncommitted); the recorded commit when the base is gone or invalid ('-x' — never merged); no record: the default branch (origin's or local) while HEAD is elsewhere, even at HEAD's commit (uncommitted); facts that can't tell: no mark; on the default branch, detached without a record, or without git: none (got " + js(b) + ")", {
       base: js(b.base) === js(BASE), tagOnly: js(b.tagOnly) === js(START),
       movedToHead: js(b.movedToHead) === js(START), mergedNoFf: js(b.mergedNoFf) === js(START),
+      movedToHeadOnBase: js(b.movedToHeadOnBase) === js(MERGED), mergedNoFfOnBase: js(b.mergedNoFfOnBase) === js(MERGED),
+      movedToHeadOther: js(b.movedToHeadOther) === js(START), movedToHeadDetached: js(b.movedToHeadDetached) === js(START),
+      ambiguousTagOnBase: js(b.ambiguousTagOnBase) === js(MERGED), shortSaysBase: js(b.shortSaysBase) === js(START),
+      onDefaultNotBase: js(b.onDefaultNotBase) === js(START),
+      selfBase: js(b.selfBase) === js({ ref: SHA, from: "commit" }),
       startOffHead: js(b.startOffHead) === js(ONLY_WIP), noAncestorFacts: js(b.noAncestorFacts) === js(BASE), bothHead: js(b.bothHead) === js(ONLY_WIP),
       gone: js(b.gone) === js(START), badBase: js(b.badBase) === js(START),
       detached: js(b.detached) === js(START), neither: b.neither === null,
@@ -1109,7 +1132,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
         compact: compact.testIntegrity, v316: v316.warnings.filter(isW), v33: [v33.suiteChecks[0].guardian.testIntegrity, v33.warnings], order: order.warnings, inert: inert.testIntegrity, cW, cSame }) + ")", {
       stored: js(w.suiteChecks[0].guardian.testIntegrity) === js({ count: 5, top: TOP5, kinds: ["test", "suppression"] }) && js(wSt.guardian.testIntegrity) === js({ count: 5, top: TOP5, kinds: ["test", "suppression"] }),
       warned: js(w.warnings.filter(isW)) === js([W5]) && W5.startsWith("dev-guardian: 5 new finding(s) of its test-integrity and suppression checks below --fail-on high — tests/b.test.js:9 weakened test: test-skipped (medium), ") &&
-        W5.endsWith(", +2 more. They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason; one a generated bundle copies from its dependencies: list the bundle in .guardianignore; otherwise fix it and run the check again."),
+        W5.endsWith(", +2 more. They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason — one that has a reason, or an ignore or scanner configuration file the change edits, stays here for the user to confirm; one a generated bundle copies from its dependencies: list the bundle in .guardianignore; personal data (this machine's home path, the git email, a term of the private list): replace it with a relative path, ~ or an invented value; otherwise fix it and run the check again."),
       neverBlocks: w.suiteChecks[0].status === "pass" && js(w.blockers) === js(plain.blockers) && !(w.blockers || []).some((b) => /weakened|suppression/.test(b)) &&
         js(w.warnings.filter((s) => !isW(s))) === js(plain.warnings) && w.suiteChecks[0].guardian.newFindings === 6,
       summary: js(w.mergeSummary.split("\n").filter((l) => /^- guardian: /.test(l))) === js(plain.mergeSummary.split("\n").filter((l) => /^- guardian: /.test(l)).map((l) => l.replace("(1 new below it)", "(6 new below it)"))),
@@ -1119,7 +1142,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       failOn: atMedium.verdict === "blocked" && js(atMedium.testIntegrity) === js({ count: 1, top: [{ severity: "low", rule: "test-skipped", file: "tests/h.test.js", line: 5, kind: "test" }], kinds: ["test"] }) &&
         atMedium.top[0].rule === "test-skipped" && atMedium.top[0].test === true,
       compact: compact.newFindings === 6 && !("testIntegrity" in compact),
-      older: js(v316.warnings.filter(isW)) === js([G.integrityWarn(1, "high", "tests/old.test.js weakened test: test-file-deleted (medium)", "test")]) &&
+      older: js(v316.warnings.filter(isW)) === js([G.integrityWarn(1, "high", "tests/old.test.js weakened test: test-file-deleted (medium)", ["test"])]) &&
         !/suppression/.test(v316.warnings.filter(isW).map((s) => s.split(" — ")[0]).join("\n")) && !/suppression added/.test(v316.warnings.join("\n")),
       v33: !("testIntegrity" in v33.suiteChecks[0].guardian) && !(v33.warnings || []).some(isW),
       order: order.warnings.findIndex((s) => /^update dev-guardian/.test(s)) >= 0 && order.warnings.findIndex((s) => /^update dev-guardian/.test(s)) < order.warnings.findIndex((s) => /stale accept_timeouts/.test(s)) &&
@@ -1169,7 +1192,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       SU("low", "s4", "src/4.ts", 4)]), "");
     const hand = (ti) => warnOf({ verdict: "pass", testIntegrity: ti });
     const T1 = [{ severity: "low", rule: "r", file: "f.js", line: 1, kind: "test" }];
-    const head = (l, only) => S.msg(l).guardian.integrityWarn(1, "high", "", only);
+    const head = (l, only) => S.msg(l).guardian.integrityWarn(1, "high", "", only ? [only] : only); // (1.45: the kinds are an array)
     // R1-PZ-6: an unknown severity (a number, "?") is under --fail-on info; an info one is at the bar
     const g6 = E.guardianRecord(x.p, null, CMD.replace("--fail-on high", "--fail-on info"), 0, r(0, [], [SU(3, "r-num", "src/n.js", 1), SU("?", "r-q", "src/q.js", 2),
       SU("info", "r-info", "src/i.js", 3)]), "");
@@ -1192,14 +1215,14 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       notBlocking: g4.failOn === "high" && g4.verdict === "blocked" && g4.top[0].rule === "test-skipped" && g4.top[0].file === "tests/a.test.js" && g4.top[0].line === 3 &&
         js(g4.testIntegrity) === js({ count: 2, top: [{ severity: "low", rule: "test-skipped", file: "tests/a.test.js", line: 4, kind: "test" },
           { severity: "low", rule: "test-skipped", file: "tests/b.test.js", line: 3, kind: "test" }], kinds: ["test"] }) && w4.length === 1 && !w4[0].includes("tests/a.test.js:3"),
-      testsOnly: js(gT.testIntegrity.kinds) === '["test"]' && js(warnOf(gT)) === js([G.integrityWarn(1, "high", "tests/b.test.js:9 weakened test: test-skipped (medium)", "test")]) &&
+      testsOnly: js(gT.testIntegrity.kinds) === '["test"]' && js(warnOf(gT)) === js([G.integrityWarn(1, "high", "tests/b.test.js:9 weakened test: test-skipped (medium)", ["test"])]) &&
         warnOf(gT)[0].startsWith("dev-guardian: 1 new finding(s) of its test-integrity check below --fail-on high — ") && !/suppression/.test(warnOf(gT)[0].split(" — ")[0]),
       suppressionsOnly: js(gS.testIntegrity.kinds) === '["suppression"]' && warnOf(gS)[0].startsWith("dev-guardian: 1 new finding(s) of its suppression check below --fail-on high — ") &&
         !/test/.test(warnOf(gS)[0].split(" — ")[0]),
       both: js(gB.testIntegrity.kinds) === '["test","suppression"]' && gB.testIntegrity.top.every((f) => f.kind === "test") &&
         warnOf(gB)[0].startsWith("dev-guardian: 4 new finding(s) of its test-integrity and suppression checks below --fail-on high — ") && /, \+1 more\. They do not block/.test(warnOf(gB)[0]),
       handEdited: js(hand({ count: 1, top: T1 })) === js([G.integrityWarn(1, "high", "f.js:1 weakened test: r (low)")]) && js(hand({ count: 1, top: T1, kinds: ["weird"] })) === js(hand({ count: 1, top: T1 })) &&
-        js(hand({ count: 1, top: T1, kinds: ["test"] })) === js([G.integrityWarn(1, "high", "f.js:1 weakened test: r (low)", "test")]) && /suppression checks below/.test(hand({ count: 1, top: T1 })[0]),
+        js(hand({ count: 1, top: T1, kinds: ["test"] })) === js([G.integrityWarn(1, "high", "f.js:1 weakened test: r (low)", ["test"])]) && /suppression checks below/.test(hand({ count: 1, top: T1 })[0]),
       localizedHeads: /^dev-guardian: 1 finding\(s\) novo\(s\) da sua verificação de integridade dos testes abaixo de --fail-on high\. /.test(head("pt", "test")) &&
         /^dev-guardian: 1 finding\(s\) novo\(s\) da sua verificação de supressões abaixo de --fail-on high\. /.test(head("pt", "suppression")) &&
         /^dev-guardian: 1 finding\(s\) nuevo\(s\) de su verificación de integridad de las pruebas por debajo de --fail-on high\. /.test(head("es", "test")) &&
@@ -1207,20 +1230,20 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
         /da sua verificação de integridade dos testes abaixo de/.test(head("pt-BR", "test")) && /das suas verificações de integridade dos testes e de supressões/.test(head("pt", null)),
       // (review 2, RX-1: a full report over MCP names none — both diff passes need --diff-base, which only finish --run hands the launcher)
       mcpRun: /\(dev-guardian 3\.3\+: add --compact for a short report\) and report it/.test(G.mcpRun("guardian", CMD, "login")) &&
-        /— a pass needs its report\. dev-guardian looks for its findings below the gate \(a weakened test, an added suppression\) only in a run with the feature's base, which only node "[^"]*dev-spec\.js" finish login --run hands its launcher: a run reported this way names none\.$/.test(G.mcpRun("guardian", CMD, "login")) &&
+        /— a pass needs its report\. dev-guardian looks for its findings below the gate \(a weakened test, an added suppression\) only in a run with the feature's base, which only node "[^"]*dev-spec\.js" finish login --run hands its launcher: a run reported this way names none, and no deferral marker\.$/.test(G.mcpRun("guardian", CMD, "login")) &&
         /\(dev-guardian 3\.3\+: junta --compact para um relatório curto\) e regista/.test(S.msg("pt").guardian.mcpRun("guardian", CMD, "login")) &&
-        /O dev-guardian só procura os seus findings abaixo do gate \(um teste enfraquecido, uma supressão adicionada\) numa execução com a base da feature, que só o node "[^"]*dev-spec\.js" finish login --run entrega ao seu launcher: uma execução registada assim não nomeia nenhum\.$/.test(S.msg("pt").guardian.mcpRun("guardian", CMD, "login")) &&
-        /uma execução registrada assim não nomeia nenhum\.$/.test(S.msg("pt-BR").guardian.mcpRun("guardian", CMD, "login")) &&
+        /O dev-guardian só procura os seus findings abaixo do gate \(um teste enfraquecido, uma supressão adicionada\) numa execução com a base da feature, que só o node "[^"]*dev-spec\.js" finish login --run entrega ao seu launcher: uma execução registada assim não nomeia nenhum, nem nenhum marcador de adiamento\.$/.test(S.msg("pt").guardian.mcpRun("guardian", CMD, "login")) &&
+        /uma execução registrada assim não nomeia nenhum, nem nenhum marcador de adiamento\.$/.test(S.msg("pt-BR").guardian.mcpRun("guardian", CMD, "login")) &&
         /\(dev-guardian 3\.3\+: añade --compact para un informe corto\) y regístralo/.test(S.msg("es").guardian.mcpRun("guardian", CMD, "login")) &&
-        /dev-guardian solo busca sus findings por debajo del gate \(una prueba debilitada, una supresión añadida\) en una ejecución con la base de la funcionalidad, que solo node "[^"]*dev-spec\.js" finish login --run entrega a su launcher: una ejecución registrada así no nombra ninguno\.$/.test(S.msg("es").guardian.mcpRun("guardian", CMD, "login")) &&
+        /dev-guardian solo busca sus findings por debajo del gate \(una prueba debilitada, una supresión añadida\) en una ejecución con la base de la funcionalidad, que solo node "[^"]*dev-spec\.js" finish login --run entrega a su launcher: una ejecución registrada así no nombra ninguno, ni ningún marcador de aplazamiento\.$/.test(S.msg("es").guardian.mcpRun("guardian", CMD, "login")) &&
         !/full report|relatório completo|informe completo/.test([G, S.msg("pt").guardian, S.msg("es").guardian].map((g) => g.mcpRun("guardian", CMD, "login")).join("\n")),
       // (review 2, RX-9: a reported suppression has no reason — the action is to give it one; RX2-2: naming its rule never clears
       // a whole-file one in dev-guardian 3.17, so the closing says "give it a reason" alone)
-      wTail: ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.integrityWarn(1, "high", "x", "test")).every((s, i) => [
-        /They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason; one a generated bundle copies from its dependencies: list the bundle in \.guardianignore; otherwise fix it and run the check again\.$/,
-        /Não bloqueiam: o utilizador decide cada um — uma remoção de teste que aprovou fica; acrescenta um motivo à supressão que quis; a que um bundle gerado copia das suas dependências: lista o bundle no \.guardianignore; senão, corrige-o e volta a correr a verificação\.$/,
-        /No bloquean: el usuario decide cada uno — una eliminación de prueba que aprobó se queda; a una supresión que quiso, dale un motivo; a la que un bundle generado copia de sus dependencias, añade el bundle a \.guardianignore; si no, corrígelo y vuelve a ejecutar la verificación\.$/,
-        /Não bloqueiam: o usuário decide cada um — uma remoção de teste que aprovou fica; acrescente um motivo à supressão que quis; a que um bundle gerado copia das suas dependências: liste o bundle no \.guardianignore; senão, corrija-o e volte a executar a verificação\.$/][i].test(s)) &&
+      wTail: ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.integrityWarn(1, "high", "x", ["test"])).every((s, i) => [
+        /They do not block: the user decides each — a test removal they approved stays; a suppression they intended: give it a reason — one that has a reason, or an ignore or scanner configuration file the change edits, stays here for the user to confirm; one a generated bundle copies from its dependencies: list the bundle in \.guardianignore; personal data \(this machine's home path, the git email, a term of the private list\): replace it with a relative path, ~ or an invented value; otherwise fix it and run the check again\.$/,
+        /Não bloqueiam: o utilizador decide cada um — uma remoção de teste que aprovou fica; acrescenta um motivo à supressão que quis — a que já tem um motivo, ou um ficheiro de ignore ou de configuração de um scanner que a alteração edita, fica aqui para o utilizador confirmar; a que um bundle gerado copia das suas dependências: lista o bundle no \.guardianignore; dados pessoais \(o caminho da pasta pessoal desta máquina, o email do git, um termo da lista privada\): substitui-os por um caminho relativo, ~ ou um valor inventado; senão, corrige-o e volta a correr a verificação\.$/,
+        /No bloquean: el usuario decide cada uno — una eliminación de prueba que aprobó se queda; a una supresión que quiso, dale un motivo — la que ya tiene un motivo, o un fichero de ignore o de configuración de un escáner que el cambio edita, se queda aquí para que el usuario la confirme; a la que un bundle generado copia de sus dependencias, añade el bundle a \.guardianignore; datos personales \(la ruta de la carpeta personal de esta máquina, el email de git, un término de la lista privada\): sustitúyelos por una ruta relativa, ~ o un valor inventado; si no, corrígelo y vuelve a ejecutar la verificación\.$/,
+        /Não bloqueiam: o usuário decide cada um — uma remoção de teste que aprovou fica; acrescente um motivo à supressão que quis — a que já tem um motivo, ou um arquivo de ignore ou de configuração de um scanner que a alteração edita, fica aqui para o usuário confirmar; a que um bundle gerado copia das suas dependências: liste o bundle no \.guardianignore; dados pessoais \(o caminho da pasta pessoal desta máquina, o email do git, um termo da lista privada\): substitua-os por um caminho relativo, ~ ou um valor inventado; senão, corrija-o e volte a executar a verificação\.$/][i].test(s)) &&
         !/name its rule|nome da regra|nombra su regla/.test(["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.integrityWarn(2, "high", "x", null)).join("\n")),
       // (RX2-3) a blocking test-integrity finding takes no inline suppression — the hint names the real choices, before "never force"
       fixHintTests: ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.fixHint("login")).every((s, i) => [
@@ -1354,6 +1377,279 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       neverUnqualified: heads.every((h) => ![h.en, h.pt, h.es].some((l) => /weakened tests and added suppressions|enfraquecidos e supressões|debilitadas y supresiones/.test(l))),
       suppressionsOnly: js(gSupp.testIntegrity && gSupp.testIntegrity.kinds) === '["suppression"]' && wSupp.length === 1 &&
         wSupp[0].startsWith("dev-guardian: 1 new finding(s) of its suppression check below --fail-on high — src/c.ts:2 suppression added: suppression-added (low)") && !/test/.test(wSupp[0].split(" — ")[0]),
+    });
+  }
+
+  // 1.45 (dev-guardian 3.21, the owner's "fails" — INTEGRATION §3.9): the deferral-markers blocker. guardianRecord reads the report's
+  // new findings of rule `deferral-added` (by rule id alone) that are not blocking; finish blocks on them right after suite-evidence,
+  // the execution gate too; --compact reads them (3.21 keeps them there); the same finding in blocking_findings is the suite
+  // blocker's alone. Two warnings name the blind spots: a passing 3.21+ run with no feature base (none from 3.20, none with a base,
+  // none for a command naming its own base, none for a failed gate), and the pass's coverage note. W never holds a deferral.
+  {
+    const x = project("g-fin-def", "en");
+    const F = (tool, severity, rule, file, line) => ({ fingerprint: rule + file + line, tool, severity, category: "quality", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
+    const D = (file, line) => F("guardian-deferrals", "medium", "deferral-added", file, line);
+    const rep = (exit, blocking, fresh, extra) => js({ exit_code: exit, tool_version: "3.21.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh,
+      blocking_findings: blocking, baseline_absent: false, ...(extra || {}) });
+    const BASE_OUT = "dev-guardian launcher: --diff-base refs/heads/main (DEV_SPEC_DIFF_BASE)\n";
+    const G = S.msg("en").guardian;
+    const isDef = (b) => /^dev-guardian: the change adds deferral markers that name no task or issue/.test(b);
+    const isUnchecked = (w) => w === G.deferralsUnchecked(x.slug), isPartial = (w) => w === G.deferralsPartial;
+    const isW = (s) => /^dev-guardian: \d+ new finding\(s\) of its /.test(s);
+    const ids = () => E.finishFeature(x.p, x.slug, { gateOnly: true }).checks.map((c) => c.id);
+    const four = [D("src/a.js", 3), D("src/b.py", 10), D("src/c.go", 1), D("src/d.rs", 7)];
+    const nonCompact = await fin(x, 0, rep(0, [], [finding("medium", "x.med", "src/z.js", 1), ...four]), BASE_OUT);
+    const ncIds = ids(), ncStored = stored(x).guardian;
+    const byRule = E.guardianRecord(x.p, null, CMD, 0, rep(0, [], [F("semgrep", "medium", "deferral-added", "src/e.js", 2), F("guardian-deferrals", "medium", "deferral-other", "src/f.js", 3)]), BASE_OUT);
+    const compact = E.guardianRecord(x.p, null, CMD + " --compact", 0, rep(0, [], [D("src/a.js", 3)], { compact: true, new_findings_count: 9 }), BASE_OUT);
+    const blockedSame = await fin(x, 1, rep(1, [D("src/a.js", 3)], [D("src/a.js", 3)]), BASE_OUT);
+    const bothBlock = await fin(x, 1, rep(1, [finding("high", "js.xss", "src/login.js", 2)], [finding("high", "js.xss", "src/login.js", 2), D("src/a.js", 3)]), BASE_OUT);
+    const bothIds = ids();
+    const clean = await fin(x, 0, rep(0, [], []), BASE_OUT);
+    const cleanIds = ids();
+    const unchecked = await fin(x, 0, rep(0, [], []), "");
+    const v320 = await fin(x, 0, rep(0, [], [], { tool_version: "3.20.0" }), "");
+    const failedNoBase = await fin(x, 1, rep(1, [finding("high", "js.xss", "src/login.js", 2)], [finding("high", "js.xss", "src/login.js", 2)]), "");
+    const g321 = E.guardianRecord(x.p, null, CMD, 0, rep(0, [], []), "");
+    const ownBase = E.guardianWarnings([{ name: "guardian", command: CMD + " --diff-base main", guardian: g321 }], "en", x.slug);
+    const noOwnBase = E.guardianWarnings([{ name: "guardian", command: CMD, guardian: g321 }], "en", x.slug);
+    const DEF_NOTE = "guardian-deferrals: 2 more changed file(s) with a deferral marker past the first 500 were not read";
+    const partial = await fin(x, 0, rep(0, [], [], { coverage_notes: [DEF_NOTE] }), BASE_OUT);
+    const otherNote = await fin(x, 0, rep(0, [], [], { coverage_notes: ["guardian-suppressions: 1 changed file could not be read"] }), BASE_OUT);
+    // (DGNEW DEF-5's row, as INTEGRATION §6.1 turned it: a deferrals note + a test-integrity finding → W names its one check, the note is
+    // the partial warning's) — and a deferral finding beside a W one is never W's
+    const noteAndTest = await fin(x, 0, rep(0, [], [F("guardian-test-integrity", "low", "test-skipped", "tests/b.test.js", 9), D("src/a.js", 3)], { coverage_notes: [DEF_NOTE] }), BASE_OUT);
+    all("1.45 the deferral-markers blocker (dev-guardian 3.21): deferral-added findings below the gate block right after suite-evidence — keyed on the rule id, --compact read, never doubled with a blocking one, never W's; deferralsUnchecked on a passing 3.21 run with no base (not 3.20, not with a base, not a command naming its own, not a failed gate); deferralsPartial on the pass's note (got " +
+      js({ nonCompact: [nonCompact.blockers, ncIds, ncStored.deferrals], byRule: byRule.deferrals, compact: compact.deferrals, blockedSame: [blockedSame.blockers.length, blockedSame.suiteChecks[0].guardian.deferrals],
+        bothIds, cleanIds, unchecked: unchecked.warnings, v320: v320.warnings, failedNoBase: failedNoBase.warnings, ownBase, noOwnBase, partial: partial.warnings, otherNote: otherNote.warnings, noteAndTest: [noteAndTest.warnings, noteAndTest.blockers] }) + ")", {
+      blocks: js(nonCompact.blockers.filter(isDef)) === js([G.deferralBlocker("src/a.js:3, src/b.py:10, src/c.go:1, +1 more", x.slug)]) && nonCompact.readyToFinish === false &&
+        js(ncStored.deferrals) === js({ count: 4, top: [{ file: "src/a.js", line: 3 }, { file: "src/b.py", line: 10 }, { file: "src/c.go", line: 1 }] }) && ncIds.includes("deferral-markers"),
+      gateOrder: bothIds.indexOf("deferral-markers") === bothIds.indexOf("suite-evidence") + 1 && bothIds.indexOf("suite-evidence") >= 0 && bothBlock.blockers.filter(isDef).length === 1,
+      byRuleId: js(byRule.deferrals) === js({ count: 1, top: [{ file: "src/e.js", line: 2 }] }),
+      compact: js(compact.deferrals) === js({ count: 1, top: [{ file: "src/a.js", line: 3 }] }),
+      blockingNotTwice: !("deferrals" in blockedSame.suiteChecks[0].guardian) && blockedSame.blockers.filter(isDef).length === 0 && blockedSame.blockers.filter((b) => /guardian/.test(b)).length === 1,
+      cleanNone: !clean.blockers.some(isDef) && !cleanIds.includes("deferral-markers"),
+      neverW: !("testIntegrity" in ncStored) && !nonCompact.warnings.some(isW),
+      unchecked: unchecked.warnings.filter(isUnchecked).length === 1 && !clean.warnings.some(isUnchecked) && !v320.warnings.some(isUnchecked) && !failedNoBase.warnings.some(isUnchecked),
+      ownBase: !ownBase.some((w) => w === G.deferralsUnchecked(x.slug)) && noOwnBase.includes(G.deferralsUnchecked(x.slug)),
+      partial: partial.warnings.filter(isPartial).length === 1 && !otherNote.warnings.some(isPartial) && !partial.blockers.some(isDef),
+      noteNotW: noteAndTest.warnings.some(isPartial) && noteAndTest.warnings.filter(isW).length === 1 &&
+        noteAndTest.warnings.filter(isW)[0].startsWith("dev-guardian: 1 new finding(s) of its test-integrity check below --fail-on high — tests/b.test.js:9 weakened test: test-skipped (low)") &&
+        noteAndTest.blockers.filter(isDef).length === 1,
+    });
+    // the way out, in every language: placeholders dev-guardian's rule still reports when copied as printed (never a filled id), the id
+    // not looked up, or remove it, a kept marker only through a forced approval; the warnings' texts
+    const outs = ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.deferralBlocker("src/a.js:3", "login"));
+    const [enB, ptB, esB, brB] = outs;
+    all("1.45 the deferral blocker's way out (en / pt / es / pt-BR): TODO(T-<n>) / TODO(#<issue>) placeholders, never a filled id; the id not looked up; or remove it; a kept marker through a forced execution approval (got " + js(outs) + ")", {
+      placeholders: outs.every((s) => s.includes("TODO(T-<n>)") && s.includes("TODO(#<issue>)") && !/TODO\((?:T-\d|#\d)/.test(s) && s.includes("src/a.js:3") && / finish login --run\./.test(s)),
+      en: /\(the id is not looked up\) — or remove it /.test(enB) && /passes only through a forced execution approval with its reason\.$/.test(enB),
+      pt: /\(o id não é verificado\) — ou remove-o /.test(ptB) && /só passa com uma aprovação forçada da execution, com o seu motivo\.$/.test(ptB),
+      es: /\(el id no se comprueba\) — o quítalo /.test(esB) && /solo pasa con una aprobación forzada de execution, con su motivo\.$/.test(esB),
+      ptBr: /\(o id não é verificado\) — ou remova-o /.test(brB) && /o usuário mantém/.test(brB),
+      warnings: ["en", "pt", "es"].every((l) => / finish login --run /.test(S.msg(l).guardian.deferralsUnchecked("login")) && /\.specs\/guardian\.cjs/.test(S.msg(l).guardian.deferralsUnchecked("login")) &&
+        /TODO \/ FIXME \/ XXX \/ HACK/.test(S.msg(l).guardian.deferralsPartial)),
+      // (1.45 review 1, FIN-6: T-<n> is a test ID of the feature's plan — a task is numbered N — never "a task of this feature")
+      testIds: enB.includes("— TODO(T-<n>) for one of this feature's test IDs, TODO(#<issue>) for an issue") && ptB.includes("— TODO(T-<n>) para um dos IDs de teste desta feature, TODO(#<issue>) para uma issue") &&
+        esB.includes("— TODO(T-<n>) para uno de los ID de prueba de esta funcionalidad, TODO(#<issue>) para una issue") && brB.includes("TODO(T-<n>) para um dos IDs de teste desta feature") &&
+        !outs.some((s) => /for a task of|para uma tarefa desta|para una tarea de esta/.test(s)),
+    });
+    // 1.45 amendment (the cross-plugin pass, XP-1): a blocked run of a dev-guardian 3.21+ at --fail-on medium or lower — where every
+    // accept the change adds is a medium of its own (a reasoned inline suppression: suppressed-finding-added; a .gitleaksignore /
+    // .guardianignore entry: scanner-config-changed) and a deferral marker blocks in the suite blocker — gets dev-guardian's remedy (an
+    // accept counts once it is on the base) and the deferral blocker's way out, never the inline route; 3.20 at medium, 3.21 at high
+    // (the reasoned route passes there, W lists it) and a record with no version keep the shipped hint, byte for byte. en / pt / es.
+    const MED = CMD.replace("--fail-on high", "--fail-on medium"), LOWC = CMD.replace("--fail-on high", "--fail-on low");
+    const SFA = F("guardian-suppressions", "medium", "suppressed-finding-added", "src/pay.js", 2), SCC = F("guardian-suppressions", "medium", "scanner-config-changed", ".gitleaksignore", null);
+    const XSS = finding("high", "js.xss", "src/login.js", 2), MEDF = finding("medium", "x.med", "src/z.js", 1);
+    const rec = (cmd, blocking, extra) => E.guardianRecord(x.p, null, cmd, 1, rep(1, blocking, blocking, extra), BASE_OUT);
+    const hint = (cmd, g, lng) => { const b = E.suiteBlocker([{ name: "guardian", command: cmd, status: "failed", guardian: g }], "login", lng || "en"); return b.slice(b.indexOf("— ") + 2); };
+    const tail = (cmd, g, lng) => { const h = hint(cmd, g, lng), at = h.search(/ (?:Fix the finding|Corrige o\(s\) finding|Corrige el\/los finding|Corrija o\(s\) finding)/); return at < 0 ? "" : h.slice(at + 1); };
+    const g321m = rec(MED, [SFA, SCC, D("src/a.js", 3)]), g320m = rec(MED, [MEDF], { tool_version: "3.20.0" }), g321h = rec(CMD, [XSS]);
+    const g321l = rec(LOWC, [SFA]), gNoTool = rec(MED, [MEDF], { tool_version: undefined }), g330m = rec(MED, [MEDF], { tool_version: "3.30.1" });
+    const shipped = (l) => S.msg(l).guardian.fixHint("login"), judged = (l, at) => S.msg(l).guardian.fixHint("login", at);
+    // the real path: a project whose check runs at --fail-on medium, through spec_finish
+    const xm = project("g-fin-xp1", "en");
+    const rmPath = path.join(xm.p, ".specs", "roadmap.json"), rm = JSON.parse(fs.readFileSync(rmPath, "utf8"));
+    rm.meta.checks.guardian = MED;
+    fs.writeFileSync(rmPath, JSON.stringify(rm, null, 2) + "\n");
+    const viaFinish = await fin(xm, 1, rep(1, [SFA, D("src/a.js", 3)], [SFA, D("src/a.js", 3)]), BASE_OUT, MED);
+    const finTail = (() => { const b = suiteBlocker(viaFinish), at = b.indexOf(" Fix the finding(s)"); return at < 0 ? "" : b.slice(at + 1); })();
+    const strings = ["en", "pt", "es", "pt-BR"].map((l) => judged(l, "medium"));
+    all("1.45 amendment XP-1: the failed gate's hint — dev-guardian 3.21+ at --fail-on medium or lower names the accept on the base and the deferral way out, never the inline route (it is a medium there); 3.20, 3.21 at high and no version keep the shipped hint (got " +
+      js({ g321m: [g321m.tool, g321m.failOn, tail(MED, g321m).slice(0, 260)], g320m: tail(MED, g320m).slice(0, 160), g321h: tail(CMD, g321h).slice(0, 160), viaFinish: finTail.slice(0, 200), blockers: viaFinish.blockers }) + ")", {
+      v321Medium: g321m.verdict === "blocked" && g321m.failOn === "medium" && g321m.tool === "3.21.0" && tail(MED, g321m) === judged("en", "medium") && judged("en", "medium") !== shipped("en"),
+      v321Low: tail(LOWC, g321l) === judged("en", "low") && /\. At --fail-on low, dev-guardian 3\.21 reads an accept this change adds as a finding of its own/.test(tail(LOWC, g321l)),
+      newer: tail(MED, g330m) === judged("en", "medium"),
+      v320Medium: tail(MED, g320m) === shipped("en"),
+      v321High: g321h.failOn === "high" && tail(CMD, g321h) === shipped("en"),
+      noTool: !("tool" in gNoTool) && tail(MED, gNoTool) === shipped("en"),
+      languages: tail(MED, g321m, "pt") === judged("pt", "medium") && tail(MED, g321m, "es") === judged("es", "medium") && tail(MED, g320m, "pt") === shipped("pt") && tail(MED, g320m, "es") === shipped("es"),
+      viaFinish: finTail === judged("en", "medium") && viaFinish.readyToFinish === false,
+      // the shipped hint unchanged when no threshold is passed (every caller before this one)
+      shippedSame: ["en", "pt", "es", "pt-BR"].every((l) => S.msg(l).guardian.fixHint("login", null) === shipped(l) && /nosemgrep: </.test(shipped(l))),
+      noInline: strings.every((s) => !/nosemgrep|# nosec|suppresses it inline with a reason|suprime-o na própria linha com um motivo|lo suprime en la propia línea con un motivo/.test(s)),
+      onBase: [0, 1, 2, 3].every((i) => [
+        / \(dev-guardian's own remedy\)\. So a finding the user keeps is accepted on the base branch, which is then merged in \(code the base already holds\), or passes only through a forced execution approval with its reason, its accept reaching the base with the merge — never `baseline update`/,
+        / \(como diz o dev-guardian\)\. Por isso, um finding que o utilizador mantém é aceite no ramo de base, que depois entra aqui por merge \(código que a base já contém\), ou só passa com uma aprovação forçada da execution, com o seu motivo, e a sua aceitação chega à base com o merge — nunca com `baseline update`/,
+        / \(como dice dev-guardian\)\. Así que un finding que el usuario mantiene se acepta en la rama base, que luego entra aquí por merge \(código que la base ya contiene\), o solo pasa con una aprobación forzada de execution, con su motivo, y su aceptación llega a la base con el merge — nunca con `baseline update`/,
+        / \(como diz o dev-guardian\)\. Por isso, um finding que o usuário mantém é aceito no ramo de base/][i].test(strings[i])) &&
+        strings.every((s) => /suppressed-finding-added/.test(s) && /scanner-config-changed/.test(s) && /\.gitleaksignore/.test(s) && /\.guardianignore/.test(s)),
+      // the deferral blocker's way out, as it prints it: placeholders dev-guardian's rule still reports when copied as printed
+      deferral: strings.every((s) => s.includes("TODO(T-<n>)") && s.includes("TODO(#<issue>)") && !/TODO\((?:T-\d|#\d)/.test(s) && /deferral-added/.test(s)) &&
+        strings[0].includes("A deferral marker (deferral-added): name what tracks it right after the word — TODO(T-<n>) for one of this feature's test IDs, TODO(#<issue>) for an issue (the id is not looked up) — or remove it.") &&
+        strings[1].includes("— TODO(T-<n>) para um dos IDs de teste desta feature, TODO(#<issue>) para uma issue (o id não é verificado) — ou remove-o.") &&
+        strings[2].includes("— TODO(T-<n>) para uno de los ID de prueba de esta funcionalidad, TODO(#<issue>) para una issue (el id no se comprueba) — o quítalo.") &&
+        strings[3].includes("(o id não é verificado) — ou remova-o."),
+      // the parts the two hints share stay: rotate a committed secret, a test-integrity finding takes no inline suppression, never force
+      shared: ["en", "pt", "es", "pt-BR"].every((l) => { const j = judged(l, "medium"), s = shipped(l), cut = (t) => t.slice(t.lastIndexOf(". ", t.search(/(?:A test-integrity|Um finding de integridade|Un finding de integridad)/)) + 2);
+        return j.slice(0, j.indexOf(" --run. ")) === s.slice(0, s.indexOf(" --run. ")) && cut(j) === cut(s) && cut(s).length > 80; }),
+    });
+    // XP-4: the partial warning never says the note names the files — a clone with no merge base reads none of the change, its note
+    // naming no file
+    const parts = ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.deferralsPartial);
+    all("1.45 amendment XP-4: deferralsPartial says the check may have read none of the change and its note may name no file (got " + js(parts) + ")", {
+      wording: parts[0] === "dev-guardian's deferral-marker check left changed files unread, or could not read the change at all (finish --run prints its note, which may name no file): review by hand the TODO / FIXME / XXX / HACK comments the change adds where it did not read — none of them blocks." &&
+        parts[1].includes(", ou não conseguiu ler nada da alteração (o finish --run mostra a sua nota, que pode não nomear nenhum ficheiro)") &&
+        parts[2].includes(", o no pudo leer nada del cambio (finish --run muestra su nota, que puede no nombrar ningún fichero)") &&
+        parts[3].includes("que pode não nomear nenhum arquivo"),
+      noClaim: !parts.some((s) => /naming them|que os nomeia|que los nombra|those files add|esses ficheiros acrescentam|añaden esos ficheros/.test(s)),
+    });
+  }
+
+  // 1.45 review 1 — FIN-1: finish --run on the base after the feature merged into it (the base holds HEAD, so its start commit went:
+  // the evidence item's diffBaseMerged — CLI runs only — with the launcher's announcement): a deferral marker in the feature's own
+  // _Implements:_ files blocks, the others are named in ONE warning; a finding with no file, or a file set the walk cut at its cap,
+  // blocks; the branch case, an engine call that is no CLI run and a run with no announcement unchanged. FIN-3: past 64 KB of stderr
+  // the launcher's own line is read from its head (nothing else of it). FIN-4: no "did not run" when the record shows the pass ran.
+  {
+    const x = project("g-fin-merged", "en");
+    const F = (tool, severity, rule, file, line) => ({ fingerprint: rule + file + line, tool, severity, category: "quality", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
+    const D = (file, line) => F("guardian-deferrals", "medium", "deferral-added", file, line);
+    const rep = (fresh, extra) => js({ exit_code: 0, tool_version: "3.21.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh, blocking_findings: [], baseline_absent: false, ...(extra || {}) });
+    const START = "dev-guardian launcher: --diff-base 0123456789abcdef0123456789abcdef01234567 (DEV_SPEC_DIFF_BASE)\n";
+    const BASE_OUT = "dev-guardian launcher: --diff-base refs/heads/main (DEV_SPEC_DIFF_BASE)\n";
+    const G = S.msg("en").guardian;
+    const OUT = (list) => (typeof G.deferralsOutside === "function" ? G.deferralsOutside(list) : null); // (none before the fix: the row fails by label)
+    const isDef = (b) => /^dev-guardian: the change adds deferral markers that name no task or issue/.test(b);
+    const isOut = (w) => /^dev-guardian: deferral markers outside this feature's _Implements:_ files/.test(w);
+    const isUnchecked = (w) => w === G.deferralsUnchecked(x.slug);
+    const ids = (y) => E.finishFeature(y.p, y.slug, { gateOnly: true }).checks.map((c) => c.id);
+    const run = (y, report, stderr, extra, code) => S.finishFeature(y.p, y.slug, { evidence: [{ name: "guardian", command: CMD, exitCode: code || 0, summary: "", report, stderr, ...(extra || {}) }], ranBy: "cli" });
+    const two = rep([D("src/login.js", 3), D("x.js", 1)]);
+    const merged = run(x, two, START, { diffBaseMerged: true });
+    const mStored = stored(x).guardian;
+    const branch = run(x, two, BASE_OUT);
+    const bStored = stored(x).guardian;
+    const notCli = S.finishFeature(x.p, x.slug, { evidence: [{ name: "guardian", command: CMD, exitCode: 0, summary: START, report: two, diffBaseMerged: true }] });
+    const noAnnounce = run(x, two, "", { diffBaseMerged: true });
+    const onlyOutside = run(x, rep([D("x.js", 1), D("lib/y.js", 2), D("lib/z.js", 3), D("w.go", 4)]), START, { diffBaseMerged: true });
+    const ooIds = ids(x), ooStored = stored(x).guardian;
+    const noFile = run(x, rep([D("", 0)]), START, { diffBaseMerged: true });
+    const nfStored = stored(x).guardian;
+    // a feature whose _Implements:_ folder holds 501 files: the walk stops at its cap (500) — the set is incomplete, so x.js blocks
+    const xc = project("g-fin-merged-cut", "en");
+    for (let i = 0; i <= 500; i++) write(xc.p, "src/many/f" + i + ".js", "x\n");
+    write(path.join(xc.p, ".specs", xc.slug), "tasks.md", "- [x] 1. Build it\n  _Implements: src/many/_\n");
+    const cut = run(xc, rep([D("x.js", 1)]), START, { diffBaseMerged: true });
+    const cutStored = stored(xc).guardian;
+    // FIN-3: 80 KB of progress after the launcher's line; a config verdict whose head holds an early error line; an override line that
+    // straddles the head's 4 KB (never read cut)
+    const filler = "progress line of the scanners ..............................................................\n".repeat(900);
+    const long = run(x, rep([]), BASE_OUT + filler);
+    const lStored = stored(x).guardian;
+    const headFilter = run(x, "", BASE_OUT + "error: head line\n" + filler + "error: tail line\n", {}, 3);
+    const hStored = stored(x).guardian;
+    const cutLine = run(x, rep([]), "w".repeat(4000) + "\ndev-guardian launcher: DEV_GUARDIAN_CLI=/fixture/" + "p".repeat(300) + "/dev-guardian.mjs\n" + filler);
+    const clStored = stored(x).guardian;
+    // FIN-4: no base, the record shows the pass ran — a deferral finding (the blocker), the pass's own note (partial), a stored outside record
+    const noBaseFinding = run(x, rep([D("b.js", 1)]), "");
+    const DEF_NOTE = "guardian-deferrals: 2 more changed file(s) with a deferral marker past the first 500 were not read";
+    const noBaseNote = run(x, rep([], { coverage_notes: [DEF_NOTE] }), "");
+    const noBaseClean = run(x, rep([]), "");
+    const g321 = E.guardianRecord(x.p, null, CMD, 0, rep([]), "");
+    const outsideRecord = E.guardianWarnings([{ name: "guardian", command: CMD, guardian: { ...g321, deferralsOutside: { count: 1, top: [{ file: "x.js", line: 1 }] } } }], "en", x.slug);
+    // (1.45 review 2, R2R-4) N16: past 64 KB the launcher's OTHER head line — the DEV_GUARDIAN_CLI override — is read too; N12: an
+    // _Implements:_ file named with capitals (a React component) is the feature's own on every platform (the set is folded, so is the
+    // finding — on win32 / darwin an unfolded compare read it outside)
+    const longOverride = run(x, rep([]), "dev-guardian launcher: DEV_GUARDIAN_CLI=/fixture/dg/cli/dev-guardian.mjs\n" + BASE_OUT + filler);
+    const loStored = stored(x).guardian;
+    const xk = project("g-fin-merged-caps", "en");
+    write(xk.p, "src/Pay.js", "module.exports = 1;\n");
+    write(path.join(xk.p, ".specs", xk.slug), "tasks.md", "- [x] 1. Build it\n  _Implements: src/Pay.js_\n");
+    const caps = run(xk, rep([D("src/Pay.js", 2)]), START, { diffBaseMerged: true });
+    const capsStored = stored(xk).guardian;
+    // R2R-2: the warning says what it knows — the range MAY hold other work (en / pt / es / pt-BR), never that it does
+    const outTexts = ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.deferralsOutside("x.js:1"));
+    all("1.45 review 1 (FIN-1 / FIN-3 / FIN-4): on the base after the feature merged (diffBaseMerged + the launcher's line), only a marker in the feature's own files blocks — the rest are ONE warning; no file or a cut file set blocks; the branch case, a non-CLI call and a run with no announcement unchanged; past 64 KB the launcher's line is read, nothing else of the head; no 'did not run' when the record shows the pass ran (got " +
+      js({ merged: [merged.blockers.filter(isDef), merged.warnings.filter(isOut), mStored.deferrals, mStored.deferralsOutside], branch: [branch.blockers.filter(isDef), bStored.deferralsOutside],
+        notCli: notCli.blockers.filter(isDef), noAnnounce: noAnnounce.blockers.filter(isDef), onlyOutside: [onlyOutside.blockers.filter(isDef), onlyOutside.warnings.filter(isOut), ooIds],
+        noFile: [nfStored.deferrals, nfStored.deferralsOutside], cut: [cutStored.deferrals, cutStored.deferralsOutside], long: [lStored.diffBase, long.warnings.filter(isUnchecked)],
+        headFilter: [hStored.verdict, hStored.message, hStored.diffBase], cutLine: clStored.override, noBaseFinding: [noBaseFinding.blockers.filter(isDef).length, noBaseFinding.warnings.filter(isUnchecked)],
+        noBaseNote: noBaseNote.warnings, noBaseClean: noBaseClean.warnings.filter(isUnchecked), outsideRecord,
+        longOverride: [loStored.override, loStored.diffBase], caps: [caps.blockers.filter(isDef), capsStored.deferrals, capsStored.deferralsOutside], outTexts }) + ")", {
+      merged: js(merged.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3", x.slug)]) && js(merged.warnings.filter(isOut)) === js([OUT("x.js:1")]) &&
+        js(mStored.deferrals) === js({ count: 1, top: [{ file: "src/login.js", line: 3 }] }) && js(mStored.deferralsOutside) === js({ count: 1, top: [{ file: "x.js", line: 1 }] }),
+      branch: js(branch.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3, x.js:1", x.slug)]) && !("deferralsOutside" in bStored) && !branch.warnings.some(isOut),
+      notCli: js(notCli.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3, x.js:1", x.slug)]) && !notCli.warnings.some(isOut),
+      noAnnounce: js(noAnnounce.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3, x.js:1", x.slug)]) && !noAnnounce.warnings.some(isOut),
+      onlyOutside: onlyOutside.blockers.filter(isDef).length === 0 && !ooIds.includes("deferral-markers") && !("deferrals" in ooStored) &&
+        js(onlyOutside.warnings.filter(isOut)) === js([OUT("x.js:1, lib/y.js:2, lib/z.js:3, +1 more")]),
+      noFile: !!nfStored.deferrals && nfStored.deferrals.count === 1 && !("deferralsOutside" in nfStored) && noFile.blockers.filter(isDef).length === 1,
+      cut: js(cutStored.deferrals) === js({ count: 1, top: [{ file: "x.js", line: 1 }] }) && !("deferralsOutside" in cutStored) && cut.blockers.filter(isDef).length === 1,
+      long: lStored.diffBase === "refs/heads/main" && !long.warnings.some(isUnchecked),
+      headFilter: hStored.verdict === "config" && hStored.message === "error: tail line" && hStored.diffBase === "refs/heads/main",
+      cutLine: !("override" in clStored),
+      noBaseFinding: noBaseFinding.blockers.filter(isDef).length === 1 && !noBaseFinding.warnings.some(isUnchecked),
+      noBaseNote: noBaseNote.warnings.includes(G.deferralsPartial) && !noBaseNote.warnings.some(isUnchecked) && noBaseClean.warnings.filter(isUnchecked).length === 1,
+      outsideRecord: !outsideRecord.some(isUnchecked) && js(outsideRecord.filter(isOut)) === js([OUT("x.js:1")]),
+      longOverride: loStored.override === "/fixture/dg/cli/dev-guardian.mjs" && loStored.diffBase === "refs/heads/main",
+      caps: js(caps.blockers.filter(isDef)) === js([G.deferralBlocker("src/Pay.js:2", xk.slug)]) && js(capsStored.deferrals) === js({ count: 1, top: [{ file: "src/Pay.js", line: 2 }] }) &&
+        !("deferralsOutside" in capsStored) && !caps.warnings.some(isOut),
+      sayWhatItKnows: outTexts[0].includes("This check ran on the branch the feature merges into, which already holds it, so it read from the feature's start commit — a range that may also hold other work merged since") &&
+        outTexts[1].includes("Esta verificação correu no branch em que a feature entra, que já a contém") && outTexts[1].includes("um intervalo que também pode conter outro trabalho") &&
+        outTexts[2].includes("Esta verificación se ejecutó en la rama en la que entra la funcionalidad, que ya la contiene") && outTexts[2].includes("un intervalo que también puede contener otro trabajo") &&
+        outTexts[3].includes("Esta verificação rodou no branch") && outTexts[3].includes("também pode conter") &&
+        !outTexts.some((t) => /a range holding other work|um intervalo com outro trabalho|un intervalo con otro trabajo/.test(t)),
+    });
+  }
+
+  // 1.45 W += dev-guardian 3.21's personal-data pass (labelled "personal data added"); RX-7 by the `<tool>: ` note prefix for every pass of W;
+  // integrityWarn's kinds an array — every check named, a list join per language; a kinds value that is no array (a hand edit) → the 1.41 head
+  {
+    const x = project("g-fin-pd", "en");
+    const F = (tool, severity, rule, file, line) => ({ fingerprint: rule + file + line, tool, severity, category: "privacy", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
+    const PD = (file, line) => F("guardian-personal-data", "medium", "personal-home-path", file, line);
+    const TI = (file, line) => F("guardian-test-integrity", "low", "test-skipped", file, line);
+    const rep = (fresh, notes) => js({ exit_code: 0, tool_version: "3.21.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh, blocking_findings: [],
+      baseline_absent: false, ...(notes ? { coverage_notes: notes } : {}) });
+    const BASE_OUT = "dev-guardian launcher: --diff-base refs/heads/main (DEV_SPEC_DIFF_BASE)\n";
+    const G = S.msg("en").guardian;
+    const isW = (s) => /^dev-guardian: \d+ new finding\(s\) of its /.test(s);
+    const pd = await fin(x, 0, rep([PD("src/cfg.json", 4)]), BASE_OUT);
+    const both = await fin(x, 0, rep([PD("src/cfg.json", 4), TI("tests/b.test.js", 9)]), BASE_OUT);
+    const PD_NOTE = "guardian-personal-data: 1 changed file could not be read";
+    const noted = E.guardianRecord(x.p, null, CMD, 0, rep([TI("tests/b.test.js", 9)], [PD_NOTE]), BASE_OUT);
+    const noteAlone = E.guardianRecord(x.p, null, CMD, 0, rep([], [PD_NOTE]), BASE_OUT);
+    const TI_NOTE = "guardian-test-integrity: the flags listing failed";
+    const tiNoted = E.guardianRecord(x.p, null, CMD, 0, rep([PD("src/cfg.json", 4)], [TI_NOTE]), BASE_OUT);
+    const head = (s) => s.split(" below")[0].split(" abaixo")[0].split(" por debajo")[0];
+    const heads = ["en", "pt", "es", "pt-BR"].map((l) => head(S.msg(l).guardian.integrityWarn(3, "high", "", ["test", "suppression", "personal"])));
+    const hand = ["test", { 0: "test" }, null, ["weird"]].map((k) => head(G.integrityWarn(1, "high", "", k)));
+    all("1.45 W: a personal-data finding below the gate is named and labelled, beside a test-integrity one both checks named; a `<tool>: ` note keeps that pass's check in the head (personal data, test integrity), a note alone no W; three kinds joined per language; a non-array kinds → the 1.41 head (got " +
+      js({ pd: [pd.suiteChecks[0].guardian.testIntegrity, pd.warnings.filter(isW)], both: both.warnings.filter(isW), noted: noted.testIntegrity, noteAlone: noteAlone.testIntegrity, tiNoted: tiNoted.testIntegrity, heads, hand }) + ")", {
+      named: js(pd.suiteChecks[0].guardian.testIntegrity) === js({ count: 1, top: [{ severity: "medium", rule: "personal-home-path", file: "src/cfg.json", line: 4, kind: "personal" }], kinds: ["personal"] }) &&
+        js(pd.warnings.filter(isW)) === js([G.integrityWarn(1, "high", "src/cfg.json:4 personal data added: personal-home-path (medium)", ["personal"])]) &&
+        pd.warnings.filter(isW)[0].startsWith("dev-guardian: 1 new finding(s) of its personal-data check below --fail-on high — src/cfg.json:4 personal data added: "),
+      both: both.warnings.filter(isW).length === 1 && both.warnings.filter(isW)[0].startsWith("dev-guardian: 2 new finding(s) of its test-integrity and personal-data checks below --fail-on high — "),
+      notePrefix: !!noted.testIntegrity && js(noted.testIntegrity.kinds) === '["test","personal"]' && !("testIntegrity" in noteAlone) && !!tiNoted.testIntegrity && js(tiNoted.testIntegrity.kinds) === '["test","personal"]',
+      joined: js(heads) === js(["dev-guardian: 3 new finding(s) of its test-integrity, suppression and personal-data checks",
+        "dev-guardian: 3 finding(s) novo(s) das suas verificações de integridade dos testes, de supressões e de dados pessoais",
+        "dev-guardian: 3 finding(s) nuevo(s) de sus verificaciones de integridad de las pruebas, de supresiones y de datos personales",
+        "dev-guardian: 3 finding(s) novo(s) das suas verificações de integridade dos testes, de supressões e de dados pessoais"]),
+      handEdited: hand.every((h) => h === "dev-guardian: 1 new finding(s) of its test-integrity and suppression checks"),
+      labels: S.msg("pt").guardian.finding("a.js:1", "r", "low", false, "personal") === "a.js:1 dados pessoais adicionados: r (low)" &&
+        S.msg("es").guardian.finding("a.js:1", "r", "low", false, "personal") === "a.js:1 datos personales añadidos: r (low)",
     });
   }
 

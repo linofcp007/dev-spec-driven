@@ -91,9 +91,14 @@ const RESERVED_SLUGS = new Set(["steering", "exports", "templates", "tracks"]); 
 // reachable, renameable) and is never read as templates (templateFileList), so an upgrade never turns a filled spec into
 // every new feature's scaffold.
 function reservedSlug(name, root) {
+  return reservedName(name, (s) => !!root && existsCached(statePath(path.join(root, s))));
+}
+// reservedSlug's rule over a name alone: hasState(lower-cased name) → does that folder hold a .state.json (asked only for
+// templates / exports / tracks). featureOfStatePath asks it of a path git names — that state file exists by definition.
+function reservedName(name, hasState) {
   const s = String(name).toLowerCase();
   if (!RESERVED_SLUGS.has(s)) return false;
-  return !((s === "templates" || s === "exports" || s === "tracks") && root && existsCached(statePath(path.join(root, s))));
+  return !((s === "templates" || s === "exports" || s === "tracks") && hasState(s));
 }
 
 // Every name-taking operation resolves its folder HERE. An empty slug ("日本語", "...", undefined) used to
@@ -142,14 +147,29 @@ function existingFeature(projectDir, name) {
 // ("Billing/") is addressable on a case-insensitive filesystem (Windows, macOS): 'billing' resolves to it, so
 // it stays listed — but only when it IS the folder that slug reaches (never beside a real "billing/").
 function isFeatureFolder(name, root) {
-  if (name.startsWith(".") || name.startsWith("_") || reservedSlug(name, root)) return false;
-  if (slugify(name) === name) return true;
+  const plain = featureNameRule(name, reservedSlug(name, root));
+  if (plain !== null) return plain;
   if (!root || slugify(name) !== name.toLowerCase()) return false;
   try {
     return fs.realpathSync.native(path.join(root, name.toLowerCase())) === fs.realpathSync.native(path.join(root, name));
   } catch {
     return false;
   }
+}
+// isFeatureFolder's part that reads no file system: a hidden (`.`), underscore (`_archive`) or reserved name is no feature; a
+// slug-clean one is → false · true · null (only isFeatureFolder's case-folding read of the folder can tell).
+function featureNameRule(name, reserved) {
+  if (name.startsWith(".") || name.startsWith("_") || reserved) return false;
+  return slugify(name) === name ? true : null;
+}
+// A project-relative path git names (`.specs/<slug>/.state.json`, `.specs/_archive/<slug>/.state.json`) → { slug, archived } of
+// the feature whose state it is, or null — featureDirs' two levels with isFeatureFolder's own name rule (featureNameRule; the state
+// file exists at that revision, so templates / exports / tracks holding it are features, as reservedSlug says; steering never). No
+// file is read: a case-folded name the folder check would accept is not one here.
+function featureOfStatePath(rel) {
+  const m = /^\.specs\/(?:(_archive)\/)?([^/]+)\/\.state\.json$/.exec(String(rel));
+  if (!m || featureNameRule(m[2], reservedName(m[2], () => true)) !== true) return null;
+  return { slug: m[2], archived: !!m[1] };
 }
 
 // ---------------------------------------------------------------------------
@@ -1597,21 +1617,36 @@ function gitDirsOf(projectDir) {
   }
   return null;
 }
-// refs/heads/<name>'s commit as the files hold it: the loose ref, else its packed-refs line → the sha | null (none, or unreadable).
-function gitHeadsSha(commonDir, name) {
+// A shallow clone (its common dir holds a `shallow` file — fs only): spec_metrics' reverts say older reverts are unread (1.45).
+function gitShallow(projectDir) {
+  const g = gitDirsOf(projectDir);
+  if (!g) return false;
+  try { return fs.statSync(path.join(g.commonDir, "shallow")).isFile(); } catch { return false; }
+}
+// A branch's or a remote-tracking ref's commit as the files hold it (refs/heads/<name>, refs/remotes/<remote>/<name> — the rest a
+// usable branch name: never `..`, so never a path out of the refs): the LOOSE ref first — git writes a moved ref loose and leaves the
+// stale packed line behind (`pack-refs --all`, then a commit) —, else its packed-refs line → the sha | null (none, unreadable, another
+// shape of ref, a symbolic ref — `ref: refs/heads/main`, not followed —, a reftable repository: no such files).
+const RE_REF_FILES = /^refs\/(?:heads|remotes)\/(.+)$/;
+function gitRefSha(commonDir, ref) {
+  const m = typeof ref === "string" ? RE_REF_FILES.exec(ref) : null;
+  if (!m || !branchNameOk(m[1]) || typeof commonDir !== "string" || !commonDir) return null;
   const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
-  const loose = read(path.join(commonDir, "refs", "heads", ...name.split("/")));
+  const loose = read(path.join(commonDir, ...ref.split("/")));
   if (loose != null) return RE_GIT_SHA.test(loose.trim()) ? loose.trim() : null;
-  const want = " refs/heads/" + name;
+  const want = " " + ref;
   for (const l of (read(path.join(commonDir, "packed-refs")) || "").split(/\r?\n/)) {
     if (l.endsWith(want) && RE_GIT_SHA.test(l.slice(0, l.length - want.length))) return l.slice(0, l.length - want.length);
   }
   return null;
 }
-// What the repository's FILES say (never git): null — no repository found — | { repo: true, base, commit, current, exists(name) }.
-// base / current: the branch HEAD names (null: a detached HEAD, or one these files can't tell — a reftable repository's HEAD reads
-// "refs/heads/.invalid"); commit: HEAD's (null: no commit yet, or unreadable); exists(name): refs/heads/<name> is there (null: can't
-// tell — reftable, or a name git would refuse).
+// refs/heads/<name>'s commit as the files hold it → the sha | null
+const gitHeadsSha = (commonDir, name) => gitRefSha(commonDir, "refs/heads/" + name);
+// What the repository's FILES say (never git): null — no repository found — | { repo: true, base, commit, current, exists(name),
+// commonDir, reftable }. base / current: the branch HEAD names (null: a detached HEAD, or one these files can't tell — a reftable
+// repository's HEAD reads "refs/heads/.invalid"); commit: HEAD's (null: no commit yet, or unreadable); exists(name): refs/heads/<name> is
+// there (null: can't tell — reftable, or a name git would refuse); commonDir: where the refs live (1.45: the base's tip now, gitRefSha);
+// reftable: no ref files to read.
 function gitRepoFacts(projectDir) {
   const g = gitDirsOf(projectDir);
   if (!g) return null;
@@ -1626,7 +1661,7 @@ function gitRepoFacts(projectDir) {
     try { if (fs.statSync(path.join(g.commonDir, "refs", "heads", ...name.split("/"))).isFile()) return true; } catch { /* not a loose ref */ }
     return gitHeadsSha(g.commonDir, name) != null;
   };
-  return { repo: true, base, commit, current: base, exists };
+  return { repo: true, base, commit, current: base, exists, commonDir: g.commonDir, reftable };
 }
 // .state.json → branch, sanitized: { name, base, commit, at } | null (absent, or not a usable record — a hand edit).
 function featureBranchRecord(state) {
@@ -1645,6 +1680,26 @@ function branchView(projectDir, state, facts) {
   const repo = !!(f && f.repo);
   return { ...rec, current: repo ? f.current || null : null, exists: repo && typeof f.exists === "function" ? f.exists(rec.name) : null };
 }
+// finish --run (1.45): the BRANCH the feature merges into — what "the checks ran on the current base" is measured against (that
+// branch's tip). A different rule from guardian.js guardianDiffBase's, over the same reader (featureBranchRecord): that one picks the
+// ref dev-guardian DIFFS from, which may be a commit (the start commit when the base already contains HEAD) and follows origin/HEAD;
+// this one names a branch, which moves, and prefers the LOCAL default (spec-finish's option 1 is `git switch <base>`, then `git merge`).
+// In order: the record's base (create --branch) — refs/heads/<base>: a usable name, not the feature's own branch, git resolves it —,
+// also while HEAD is on it (a finish --run on main after the merge reads `current`); else, while HEAD is on another branch than the
+// default (guardianDiffBase's condition), the default — the local refs/heads/<x> when it resolves, else origin's remote-tracking ref;
+// else null (no record and on the default, a detached HEAD with no record, no repository). Never a marker for a base that is gone: the
+// default answers then. facts: the CLI's diffBaseFacts (cli/git.js — the engine never runs git). → { ref } | null
+function featureBase(state, facts) {
+  if (!facts || typeof facts.resolve !== "function") return null;
+  const rec = featureBranchRecord(state);
+  if (rec && rec.base && branchNameOk(rec.base) && rec.base !== rec.name && facts.resolve("refs/heads/" + rec.base)) return { ref: "refs/heads/" + rec.base };
+  const def = facts.defaultBranch, defRef = facts.defaultRef, cur = facts.current;
+  if (!def || typeof defRef !== "string" || !cur || cur === def || "origin/" + cur === def) return null;
+  const remote = /^refs\/remotes\/[^/]+\/(.+)$/.exec(defRef);
+  if (remote && branchNameOk(remote[1]) && facts.resolve("refs/heads/" + remote[1])) return { ref: "refs/heads/" + remote[1] };
+  const m = RE_REF_FILES.exec(defRef);
+  return m && branchNameOk(m[1]) ? { ref: defRef } : null;
+}
 // A feature's branch by its name (the CLI's `log` reads the base commit from it) → branchView() | null.
 function featureBranch(projectDir, name) {
   const f = existingFeature(projectDir, name);
@@ -1652,7 +1707,7 @@ function featureBranch(projectDir, name) {
 }
 
 module.exports = { normalizeLang, projectLang, featureLang, enumArg, langOption, errs, slugify, slugifyFull, legacySlugify, RE_WIN_RESERVED,
-  reservedSlug, resolveFeature, existingFeature, isFeatureFolder, PHASES, statePath, readState, stateFromFile, PHASE_FILE,
+  reservedSlug, resolveFeature, existingFeature, isFeatureFolder, featureOfStatePath, PHASES, statePath, readState, stateFromFile, PHASE_FILE,
   textFingerprint, wsText, wsFingerprint, sha1Hex, fingerprintMatches, BOM_CHAR, uncheckTasks, phaseFile, FEATURE_SIZES,
   sizeInput, featureSize, isChangeDir, PHASE_PERCENT, featurePercent, roadmapPath, loadRoadmap, readRoadmap, roadmapError,
   writeRoadmap, findCycle, findCycles, setDependency, roadmap, flatText, specNameText, BACKLOG_ACTIONS, backlog,
@@ -1663,4 +1718,6 @@ module.exports = { normalizeLang, projectLang, featureLang, enumArg, langOption,
   // the installed driver still this clone's? (merge-state --check, the SessionStart hook)
   MERGE_DRIVER_KEY, gitConfigGet, mergeDriverScript, mergeDriverStatus,
   // a feature's own git branch (create --branch): its name, the repository read as files, the record
-  branchNameOk, defaultBranchName, gitDirsOf, gitRepoFacts, featureBranchRecord, branchView, featureBranch, __link };
+  branchNameOk, defaultBranchName, gitDirsOf, gitShallow, gitRepoFacts, featureBranchRecord, branchView, featureBranch,
+  // 1.45: the base the project checks ran on — the branch the feature merges into, a ref's commit as the files hold it
+  featureBase, gitRefSha, RE_GIT_SHA, __link };

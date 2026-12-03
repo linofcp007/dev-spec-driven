@@ -94,6 +94,16 @@ exports.run = async ({ ok, all, eq, remeasure, fsCalls, rpc, payload, S, tmp, ho
       specs: () => gSpecs.decision === "ask" && gSpecs.why === "protected-test", specsData: () => gSpecsData.decision === "allow" && gSpecsData.why === "specs",
       specsDir: () => gSpecsDir.decision === "ask",
     });
+    // FX2 (review 2 R2G-9, the owner's ruling: the same property): past Bash's brace bound (32 alternatives) the edit guard's reader
+    // reads the word with each group as a glob — a protected test named after the 32nd is reached (a glob target asks), never dropped
+    const alts = Array.from({ length: 32 }, (_, i) => "a" + i).concat("auth.test.js");
+    const past = S.shellWriteTargets("cp x test/{" + alts.join(",") + "}", "bash"), within = S.shellWriteTargets("cp x test/{" + alts.slice(30).join(",") + "}", "bash");
+    const pastAsks = past.map((t) => g(pD, t)).filter((r) => r.decision === "ask" && r.why === "protected-test").length;
+    all("FX2 R2G-9: past the brace bound the edit guard reads `cp x test/{a0,…,a31,auth.test.js}` with the group as a glob (test/*) and the protected test asks; within the bound the name itself is read (got " +
+      js({ globs: past.filter((t) => /\*/.test(t)), pastAsks, within }) + ")", {
+      glob: () => past.includes("test/*") && pastAsks > 0,
+      within: () => within.includes("test/auth.test.js") && !within.some((t) => /\*/.test(t)),
+    });
   }
   { // lifts: one allows; `protect <file>` ends it; another feature's lift counts whatever that feature's tasks — all ticked, or with an
     // open task again (1.36.0 review 3: a lift is in force until a protect <file> record, the 1.36 rule); the snapshot note

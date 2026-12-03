@@ -1118,6 +1118,7 @@ const COMMANDS = [
           if (r.redRecorded) log(spec.msg(spec.featureLang(projectDir, r.feature)).redGreen.redRecorded(r.completed, evidence.exitCode)); // _Expect: fail_
           if (r.note) log("  ⚠ " + r.note);
           if (r.planNote) log("  ⚠ " + r.planNote); // 1.42 (UX-02): ticked before the plan's approval (a bugfix's investigation tick: the next task's note) — its own line, never the note's
+          if (r.reviewNote) log("  ⚠ " + r.reviewNote); // 1.45 (TRUST T1): a briefed task ticked with no `Task N: review rounds R` ledger line
           metricRunLines(r, spec.msg(spec.featureLang(projectDir, r.feature)).metric, "").forEach((l) => log(l)); // 1.41: stored, never judged here
         });
       };
@@ -1218,6 +1219,11 @@ const COMMANDS = [
               // could-not-run output: a Pester test file that doesn't parse is named as such ("[-] Discovery in … failed").
               const parse = b.expect === "fail" && (sh.pwsh || spec.runsPwsh(cmd)) ? spec.pwshParseFailure(x.output) : null;
               if (parse) return fail({ ok: false, expected: "fail", couldNotRun: "pwsh", error: M.redGreen.pwshNotRed(cmd, parse.text) });
+              // …nor is a POSIX shell's own parse error (1.45, GLEFT B1: `node <the test file>` under bash / sh — the `<…>` read as a
+              // redirect, exit 2; an unclosed quote): the same shell asked to parse the line with `-n` refuses it, so nothing on it ran
+              // (RUN.posixParseFailure — a control first; no verdict → recorded as shipped). Refused, nothing recorded (`sh-parse`).
+              const shParse = b.expect === "fail" ? await RUN.posixParseFailure(cmd, sh, c.execOpts()) : null;
+              if (shParse) return fail({ ok: false, expected: "fail", couldNotRun: "sh-parse", error: M.redGreen.shParseNotRed(cmd, shParse.text, RUN.shellName(sh, c.env)) });
               evidence = { command: cmd, exitCode: code, summary: x.summary, ...git };
               // The cmd.exe / --shell bash hint only when cmd.exe itself failed (unknown command, its syntax error) — a check that ran
               // and failed (node tests/x.js → exit 1) needs a code fix, not another shell.
@@ -1314,7 +1320,7 @@ const COMMANDS = [
       if (!on("run")) return report(undefined, undefined);
       const runStart = spec.runStartStamp(projectDir, pos[0]); // `at` and the code stamp BEFORE the checks run
       return RUN.runChecks(pos[0], { projectDir, resolveShell: () => runShell(c), say: c.say, warn: err, gitState: () => GIT.gitState(projectDir), execOpts: () => c.execOpts(),
-        diffBaseFacts: () => GIT.diffBaseFacts(projectDir) })
+        diffBaseFacts: () => GIT.diffBaseFacts(projectDir), baseCompare: (facts, ref) => GIT.baseCompare(projectDir, facts, ref) })
         .then((rc) => (rc.ok ? report(rc.evidence, runStart) : fail(rc, rc.hint)));
     },
   },
@@ -1425,7 +1431,7 @@ const COMMANDS = [
     run(c) {
       // dev-spec metrics [feature] [--write] — one feature (+ retro.md with --write) or the whole project; = spec_metrics
       const { out, fail, log } = c;
-      const r = c.call("metrics");
+      const r = c.call("metrics", { git: GIT.revertFacts(c.projectDir) }); // 1.45: the reverts after a finish, read from git here (null: no work tree)
       if (!r.ok) return fail(r);
       return out(r, (r) => spec.metricsLines(r).forEach((l) => log(l)));
     },
@@ -1733,8 +1739,7 @@ const COMMANDS = [
         return out(r, (r) => r.lines.forEach((l) => log(l)));
       };
       if (pos[1] === "-") return c.readStdin((text) => report(text, {})); // --max: the window the piped log was read with (= spec_log {max})
-      const logArgs = ["-c", "core.quotePath=false", "-c", "log.showSignature=false", "log", "--no-color", "--no-decorate", "--no-abbrev-commit",
-        "--pretty=medium", "--date=iso-strict", "--name-only", "--relative", "--max-count=" + max];
+      const logArgs = [...GIT.LOG_ARGS, "--max-count=" + max]; // (cli/git.js: what parseGitLog reads)
       // a feature started on its own branch (create --branch) recorded the commit it started from — the log is read from there
       // (`<commit>..HEAD`: older commits are no work of this feature); a commit git no longer knows → the whole log, as before.
       const fb = spec.featureBranch(projectDir, fx.slug);

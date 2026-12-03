@@ -18,11 +18,15 @@
  *     project checks. (Plugin subagents ignore `hooks` in their frontmatter, so the plugin's hooks.json is where this
  *     lives.)
  * The decision is the engine's (spec.stopCheck — `dev-spec stop-check` prints the same one).
- * Then, unless the gate sends the turn back: ROADMAP.md / SPECS.md left stale by the turn's spec saves (the save hook's stamp)
- * are refreshed, once — the save hook no longer refreshes them on every Write / Edit. A turn sent back keeps the stamp (1.42): its
- * next stop refreshes (it carries stop_hook_active and is never sent back), as do SessionStart, the next mutation and the pre-commit check.
+ * Stop, 1.45: a session the user granted the autopilot (hooks/autopilot-hook.js — its typed `/executeTask <f> --autopilot`) gets a
+ * second branch, run only when the gate is silent and did not throw: the push (additionalContext) while the covered tasks are open,
+ * or the autopilot's end (a systemMessage).
+ * Then, unless the gate or the push sends the turn back: ROADMAP.md / SPECS.md left stale by the turn's spec saves (the save hook's
+ * stamp) are refreshed, once — the save hook no longer refreshes them on every Write / Edit — and (1.45) only while no agent runs in the
+ * background. A turn sent back keeps the stamp (1.42): its next stop refreshes, as do SessionStart, the next mutation and the pre-commit check.
  *
- * It never sends a stop back twice in a row (`stop_hook_active`), is silent (exit 0, no output) when there is nothing to
+ * The gate never sends a stop back twice in a row — `stop_hook_active`, or under a grant its own last answer (after the autopilot's
+ * push every stop of the turn carries stop_hook_active; a last answer it can't record leaves stop_hook_active deciding) —, is silent (exit 0, no output) when there is nothing to
  * say, when the project has no dev-spec .specs/ or when roadmap.json meta.stopCheck is false (spec_init {stopCheck: false} /
  * `dev-spec init --stop-check off`; while it is unset, the user's DEV_SPEC_STOP_CHECK=off), and NEVER blocks on its own trouble: a malformed payload, an unreadable file or any
  * internal error exits 0 silently. Bounded: the message's tail, each feature's .state.json / tasks.md, one report file.
@@ -35,6 +39,7 @@ const path = require("path");
 // or UTF-16 with a BOM), required once the event is a Stop / SubagentStop.
 const HU = require("./hook-utils.js");
 const { runHook, payloadOf, eventOf, probe } = HU;
+const AP = require("./autopilot-hook.js"); // 1.45 the autopilot's Stop branch: its grant and its push (no mcp/lib module without a grant)
 
 const TRANSCRIPT_TAIL = 512 * 1024; // bytes read from the end of a transcript when the payload carries no last message
 
@@ -177,10 +182,11 @@ function lastAssistantText(file) {
   return "";
 }
 
-// The hook's decision on one payload → {decision: "block", reason} or null (silent). The gate decides FIRST; a stale ROADMAP.md /
-// SPECS.md (the save hook's stamp) is refreshed only when the turn ends here — never before an answer that sends it back (1.42 perf-3:
-// the refresh, 1.2–2 s at 200 features, delayed the block and could push it past the hook's timeout). A turn sent back keeps its stamp:
-// its next stop (stop_hook_active — never sent back twice), SessionStart, the next engine mutation or the pre-commit check refreshes it.
+// The hook's decision on one payload → {decision: "block", reason}, the autopilot's push or end (Stop under a grant), or null (silent).
+// The gate decides FIRST; a stale ROADMAP.md / SPECS.md (the save hook's stamp) is refreshed only when the turn ends here — never before
+// an answer that sends it back (1.42 perf-3: the refresh, 1.2–2 s at 200 features, delayed the block and could push it past the hook's
+// timeout). A turn sent back keeps its stamp: its next stop that ends the turn, SessionStart, the next engine mutation or the pre-commit
+// check refreshes it.
 function decide(raw) {
   const payload = payloadOf(raw);
   if (!payload) return null;
@@ -193,11 +199,27 @@ function decide(raw) {
   const cwd = typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd : null;
   const anchors = probe().sessionAnchors();
   const projects = probe().sessionProjects({ cwd, anchors });
-  let answer = null;
-  try { answer = gate(payload, event, cwd, anchors, projects); } catch { answer = null; } // a gate in trouble never blocks — and still refreshes
-  if (!answer) refreshStale(projects); // the turn's spec saves → ROADMAP.md / SPECS.md, once
+  // 1.45 the autopilot's grant (Stop only — hooks/autopilot-hook.js): one sha1 and one lstat without one. After its own push every
+  // later stop of the turn carries stop_hook_active, so under a grant the gate's "never twice in a row" reads its OWN last answer:
+  // `last` "push" → the gate runs again; a block of the gate's is recorded first (`last: "gate"`), else it stays silent.
+  let grant = null;
+  try { grant = event === "Stop" ? AP.grantOf(payload) : null; } catch { grant = null; }
+  const seen = grant && grant.last === "push" ? { ...payload, stop_hook_active: false } : payload;
+  let answer = null, threw = false;
+  try { answer = gate(seen, event, cwd, anchors, projects); } catch { answer = null; threw = true; } // a gate in trouble never blocks — and still refreshes
+  // its block is recorded first; a record that can't be written leaves the SHIPPED reading — the block stands unless the payload's own
+  // stop_hook_active says this turn was already sent back: never quieter than without a grant, never twice in a row (lesson 3)
+  const shipped = (a) => (payload.stop_hook_active === true ? null : a);
+  try { if (answer && grant && !AP.noteGate(payload, grant)) answer = shipped(answer); } catch { answer = shipped(answer); }
+  // the push: only when the gate is silent AND did not throw — never on the hook's own trouble
+  if (!answer && grant && !threw) { try { answer = AP.stopAnswer(payload, grant); } catch { answer = null; } }
+  // the turn's spec saves → ROADMAP.md / SPECS.md, once: on a stop that ends the turn, and (1.45) with no agent running in the
+  // background — a tracked file rewritten under a running review voids it (the next such stop, SessionStart or the pre-commit check refreshes)
+  if (!continues(answer) && !AP.agentRuns(payload)) refreshStale(projects);
   return answer;
 }
+// Does this answer send the turn on — the gate's block, or the autopilot's push?
+const continues = (a) => !!a && (a.decision === "block" || !!(a.hookSpecificOutput && a.hookSpecificOutput.additionalContext));
 // The gate itself → the block, or null: everything after the projects are known (the pre-filters, the engine, its decision).
 function gate(payload, event, cwd, anchors, projects) {
   if (payload.stop_hook_active === true) return null; // already sent back once: never twice in a row

@@ -209,10 +209,18 @@ History at the end.
 - **`meta.fastCheck` (1.36) is a plain value** (a check's name): the default rule — two different names conflict. A tick's
   fast-check snapshot (`fast` {check, status, runs, clean}) is a RUN field (`runOf` keeps it): it travels with the run that wins
   `evidence[n]`, no rule of its own.
+- **A tick's `review` {rounds} (1.45, the first pass) is a RUN field too**, like `fast`: the rounds the ledger stated at the tick
+  (tasks-and-evidence.md → Review rounds), kept by `runOf`, carried by the run that wins `evidence[n]` while the history keeps the
+  loser's run (deduped, `EVIDENCE_HISTORY` 5) — no rule of its own (cli/tests/16-conventions-merge-state.js). The bound is a stated
+  silence: five re-runs after the tick push its run out of the history, and that task then reads "no data" in spec_metrics, never 0
+  (featureMetrics reads the latest record CARRYING `review`).
 - **`.specs/.execution/timings.jsonl` (1.41, the friction budget) is never merged:** git-ignored (`.execution/.gitignore`), one
   machine's measures — no state key, no run field `ms`, no rule (tasks-and-evidence.md → The friction budget).
 - **`metrics` (1.41) is a field of the LATEST run** (`evidence[n]`, `finishChecks[name]` — never in their history): it travels with
-  the record that wins (the later run), no rule of its own; the losing side's readings are dropped with its run.
+  the record that wins (the later run), no rule of its own; the losing side's readings are dropped with its run. So is
+  **`finishChecks[name].onBase`** (1.45, the base a `finish --run` measured): `mergeRunRecord` copies the winning record whole, and
+  every read validates it again (`onBaseOf` — a merged-in record holding anything else reads as unmeasured). No new key at the
+  state's top level, in roadmap.json or in the merge driver's list.
 - **`finished.metrics` (1.41) lives inside `finished`**, which merges as "the later" whole: the later finish's readings, never a
   union (cli/tests/16-conventions-merge-state.js holds both).
 - **`protectedTests` (1.36, guard tests) has its rule** (`mergeProtectedTests`): `files` file by file, 3-way (`mergeMapWith`) — a
@@ -546,6 +554,8 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (lifecycle.md → Decisions and spikes) are `_Kind: lesson_` entries of the committed decisions.md, which has the lock, the
   append, the supersession and the readers already; a `.state.json` key would need a writer and a merge-driver rule, a
   project-level file a conflict on every merge. decisions.md merges as text — its known limit.
+- **1.45** — one more field of the latest run and no merge rule: `finishChecks[name].onBase` (finish --run's measure of the
+  base) rides with the record `mergeRunRecord` picks, and `onBaseOf` validates it on every read.
 
 ### The locks
 - **1.13** — the cross-process feature lock: two MCP servers (or MCP + `dev-spec done`) on one feature lost ticks and evidence

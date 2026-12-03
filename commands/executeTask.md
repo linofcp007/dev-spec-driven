@@ -1,7 +1,7 @@
 ---
 description: Implement a feature's next task (or task N) with evidence; --subagents adds an implementer + reviewer per task.
 disable-model-invocation: true
-argument-hint: "[feature | task number] [--subagents] | commit [note]"
+argument-hint: "[feature | task number] [--subagents] [--autopilot [away]] | commit [note]"
 ---
 
 Use the **dev-spec-driven** skill, Phase 6 (Execute). Target: $ARGUMENTS
@@ -48,6 +48,14 @@ unit that is a duplicate in the existing codebase is Important) → `spec_comple
 plans parallel waves. The final review starts from `spec_scan {duplicates: true, name}`: its `existing` runs are the
 reviewer's candidate findings, verified like any other — and, on a +ui feature of a project with a design-system registry,
 from `spec_scan {designSystem: true, name}`: its `problems` and `raw` values are candidates too.
+
+**`--autopilot [away]`** (Claude Code 2.1.163 or later; the user's own typed line grants it — you never turn it on yourself; the
+feature is named: `/executeTask <feature> --autopilot`): a Stop hook sends you back while the approved tasks up to the next
+`**Checkpoint:**` are open — don't stop to ask whether to continue. End every stop the user must decide
+(`subagent-execution.md` → Where autonomy stops) with a line `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED —
+<why>`: the autopilot pauses on it. Only a ticked task counts as progress — 3 stops without one end it. `away` (the approval
+guard at deny): AskUserQuestion is refused — take the reversible path and record it with `spec_decide`. Any message of the
+user's ends it.
 
 **`commit [note]`** — draft a conventional commit (`type(scope): summary`) whose body cites the chain: `Part of
 .specs/<feature>/ task #N.`, `Makes T-xx green` (+tdd), the eval delta (+ai); Phase 4 tests and a red regression test in

@@ -1997,4 +1997,50 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
       langs: () => ["pt", "pt-BR", "es"].every((l) => { const t = PH(l, "<x>"); return t !== PH("en", "<x>") && t.includes("'<x>'"); }),
     });
   }
+
+  // 1.45 (R3-DSD-03): the execution gates answer BEFORE the placeholder and vacuous-run refusals — `done --run`'s order (b.gated first).
+  // On 1.44 a gated task's placeholder report got its runnable way out (`done <f> <n> --run`), which meets the gate as printed, and a
+  // vacuous pass got no-tests: the refusal never named the real blocker. Fails on 1.44.0: gatedFirst, portFirst, vacuousGated (the
+  // placeholder / no-tests message answered); ungatedKeeps is the parity half (an ungated task keeps 1.44's placeholder refusal and its
+  // `--run` line). vacuousGated is what kills a half revert (the gates moved between the placeholder and the vacuous-run refusals).
+  {
+    const js = JSON.stringify;
+    const p = path.join(tmp, "proj-g145-gates-first");
+    S.initProject(p, ["core"], "en");
+    const EV = S.msg("en").evidence, G = S.msg("en").gates;
+    const snap = (f) => fs.readFileSync(path.join(f.dir, ".state.json"), "utf8") + fs.readFileSync(path.join(f.dir, "tasks.md"), "utf8");
+    const PH = "<the command you ran>";
+    // an XS bugfix (task 1 the red test, task 2 the fix: _Makes green: T-01_), its fix given a runnable _Verify:_, Root Cause empty
+    const bug = S.createFeature(p, "Crash on save", undefined, "", undefined, "en", "bugfix", { size: "xs" });
+    const bt = path.join(bug.dir, "tasks.md");
+    fs.writeFileSync(bt, fs.readFileSync(bt, "utf8").replace("[full test suite command]", "npm test"));
+    const real = S.completeTask(p, bug.slug, 2, { command: "npm test", exitCode: 0, summary: "12 passing" }); // the gate, nothing recorded
+    const sb0 = snap(bug);
+    const gated = S.completeTask(p, bug.slug, 2, { command: PH, exitCode: 0 });
+    const vac = S.completeTask(p, bug.slug, 2, { command: "node --test", exitCode: 0, summary: "ℹ tests 0" });
+    const sb1 = snap(bug);
+    // +port: a task listed after the baseline anchor (not ticked) is held by the fence
+    const pf = S.createFeature(p, "Port gate first", ["port"], "", undefined, "en");
+    fs.writeFileSync(path.join(pf.dir, "tasks.md"), "# Tasks: Port gate first\n\n## Story US-1 — Behaviour Baseline (before the port)\n" +
+      "- [ ] 1. [US1] Record the baseline from the old importer\n  - _Verify: node verify-1.js_\n\n## Phase: Setup\n" +
+      "- [ ] 2. [shared] Set up the new module\n  - _Verify: node verify-2.js_\n");
+    const sp0 = snap(pf);
+    const port = S.completeTask(p, pf.slug, 2, { command: PH, exitCode: 0 });
+    const sp1 = snap(pf);
+    // ungated: a plain feature, a runnable _Verify:_ — 1.44's refusal and its `done --run` way out, unchanged
+    const uf = S.createFeature(p, "Ungated", ["core"], "", undefined, "en");
+    fs.writeFileSync(path.join(uf.dir, "tasks.md"), "# Tasks\n\n- [ ] 1. [US1] Build it\n  - _Verify: npm test_\n");
+    const su0 = snap(uf);
+    const ung = S.completeTask(p, uf.slug, 1, { command: PH, exitCode: 0 });
+    const su1 = snap(uf);
+    const runLine = (slug, n) => S.DEV_SPEC + " done " + slug + " " + n + " --run";
+    all("1.45 (R3-DSD-03): the execution gates answer before the placeholder and vacuous-run refusals — a gated bugfix fix task's placeholder report and its vacuous pass get the root-cause gate (no `done … --run` line), a task the +port fence holds gets the fence, nothing recorded; an ungated task keeps 1.44's placeholder refusal and its --run line (got " +
+      js({ real: [real.gated, real.error], gated: [gated.gated, gated.error], vac: [vac.gated, vac.couldNotRun, vac.error], port: [port.gated, port.error], ung: ung.error }) + ")", {
+      gatedFirst: () => real.ok === false && real.gated === "root-cause" && gated.ok === false && gated.gated === "root-cause" && gated.error === real.error &&
+        !gated.error.includes(runLine(bug.slug, 2)) && sb1 === sb0,
+      portFirst: () => port.ok === false && port.gated === "port-order" && js(port.heldBy) === "[1]" && port.error === G.portHeld(2, 1, pf.slug) && sp1 === sp0,
+      vacuousGated: () => vac.ok === false && vac.gated === "root-cause" && vac.couldNotRun === undefined && vac.error === real.error && sb1 === sb0,
+      ungatedKeeps: () => ung.ok === false && ung.gated === undefined && ung.error === EV.placeholderCmd(PH, uf.slug, 1, true) && ung.error.includes(runLine(uf.slug, 1)) && su1 === su0,
+    });
+  }
 };

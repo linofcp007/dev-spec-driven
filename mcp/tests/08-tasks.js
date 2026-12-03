@@ -1624,4 +1624,20 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, libSources, lis
       ptSlot: () => S.placeholderReport("  - _Implements: `" + I.change({ name: "x" }, "pt").match(/_Implements: (\[[^\]\n]+\])_/)[1] + "`_").length === 1,
     });
   }
+
+  // 1.45 the scanner's `section` (the autopilot covers ONE: engine/autopilot.js): counted by **Checkpoint:** lines only — two sections
+  // that share a checkpoint's TEXT under one heading stay two, a heading without a checkpoint is crossed, the tasks after the last
+  // checkpoint are their own, a checkpoint inside fenced code counts nothing.
+  {
+    const sec = (text) => S.taskBlocks(text).map((b) => [b.number, b.section]);
+    const same = sec(["## Phase 1", "- [ ] 1. a", "- [ ] 2. b", "**Checkpoint:** US-1 works.", "- [ ] 3. c", "**Checkpoint:** US-1 works.", "- [ ] 4. d", ""].join("\n"));
+    const crossed = sec(["## Phase 1", "- [ ] 1. a", "## Phase 2", "- [ ] 2. b", "**Checkpoint:** done.", "## Phase 3", "- [ ] 3. c", ""].join("\n"));
+    const fenced = sec(["- [ ] 1. a", "", "```", "**Checkpoint:** not one", "```", "", "- [ ] 2. b", "**Checkpoint:** one", "- [ ] 3. c", ""].join("\n"));
+    all("1.45 tasks: each block's `section` — counted by **Checkpoint:** lines only: the same checkpoint text twice under one heading → two sections, a heading without a checkpoint crossed, the tasks after the last checkpoint their own, a fenced checkpoint none (got " +
+      JSON.stringify({ same, crossed, fenced }) + ")", {
+      "the same text, two sections": () => JSON.stringify(same) === "[[1,0],[2,0],[3,1],[4,2]]",
+      "a heading crossed": () => JSON.stringify(crossed) === "[[1,0],[2,0],[3,1]]",
+      "a fenced checkpoint counts nothing": () => JSON.stringify(fenced) === "[[1,0],[2,0],[3,1]]",
+    });
+  }
 };

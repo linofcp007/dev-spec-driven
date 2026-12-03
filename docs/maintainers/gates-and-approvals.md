@@ -180,16 +180,20 @@ review findings — is in History at the end.
 - **finish blockers** (stable ids, in order — the `execution` approval refuses on exactly these): `state`, `roadmap` (never
   inside `doctor`), `doctor`, `root-cause`, `placeholders` (anywhere in the chain), `changed-since-approval` (by content),
   `tasks` (none), `open-tasks`, `verification`, `port-recheck` (1.36 — +port: the differential check not passed again since a task
-  listed after it was ticked or re-run), `suite-evidence` (`meta.checks`), `approval-gates` (a phase missing a role's
-  sign-off is pending); a spike: `spike`, `decision`, `open-tasks`. `warnings` never block (EC/NFR/SC,
+  listed after it was ticked or re-run), `suite-evidence` (`meta.checks`), `deferral-markers` (1.45 — dev-guardian 3.21's
+  deferral markers below the gate, right after suite-evidence; run ON a base that already holds HEAD, those in the feature's own
+  `_Implements:_` files only, the rest a warning: tasks-and-evidence.md → Project checks), `approval-gates` (a
+  phase missing a role's sign-off is pending); a spike: `spike`, `decision`, `open-tasks`. `warnings` never block (EC/NFR/SC,
   planned-not-in-code, legacy approvals missing a role, `outside-code-artifacts`, a file-date-only change, an expired
   waiver; 1.41: dev-guardian's own findings below the gate — W, one line, the last of dev-guardian's warnings
-  (tasks-and-evidence.md → Project checks, dev-guardian's gate) —, then a regressed or loosened METRIC reading and the
+  (tasks-and-evidence.md → Project checks, dev-guardian's gate) —, then (1.45) the base the checks ran on — ONE warning for
+  `behind` / `moved`, `baseCheck` — computed AFTER the gateOnly return (the execution gate reads no ref file; its blockers are
+  unchanged), then a regressed or loosened METRIC reading and the
   Silent Regressions names no passing check printed as a readable line (tasks-and-evidence.md → Metrics that regress
   silently), and the open lessons — ONE warning, always the LAST, the field `lessons` only when the feature has one
   (lifecycle.md → Decisions and
   spikes). The finish batch of commands/spec-finish.md asks ONE question for the warnings that need the user, in that order —
-  dev-guardian, test integrity, metrics, lessons —, then runs finish again; 12-lifecycle-lessons holds the engine's order
+  dev-guardian, test integrity, base, metrics, lessons —, then runs finish again; 12-lifecycle-lessons holds the engine's order
   and the prose's to each other). spec_metrics' `finished` = the earlier of the first execution approval and `state.finished.at`.
 - **Bugfix execution gate (`bugfixGate()`).** While bug.md → Root Cause is unfilled, no task after the one that writes it
   (`rootCauseTaskIndex()`: names bug.md + a Root Cause synonym, no `_Makes green:_` / `_Verify:_`) can be ticked or given
@@ -523,7 +527,14 @@ nothing new at any size.
   text ≥ 24, else the prefix + 24; `shortTitle()` cuts at the first sentence's last `,` `;` `—` `–` that fits (from a third
   of the budget), else at a word + `…` (the spike's `docs(<slug>): spike <outcome> — …` too); UTF-16 units, never a split
   surrogate pair (`cutAt()`). A green run is no `execution` sign-off: ask for an explicit yes. **No PRs:** local merge only —
-  never steer users to open a PR or run CI (a test checks the command / skill / agent text).
+  never steer users to open a PR or run CI (a test checks the command / skill / agent text). Its `checks` — what only a human
+  or a fresh run confirms, the merge summary's "Checks before merge" box: the suite line, a bugfix's reproduction line, then
+  (1.45 LOOP) **one case no test covers** (`finish.checkEdge`, ≤ 288 B: tried on the final code, the command and what it did
+  pasted; a crash, lost data or a result a criterion rules out is fixed before the sign-off, or ships on the user's word) for
+  every kind but a change (`kind: "change"` — xs; an xs BUGFIX keeps it beside its reproduction line) — a spike returns before
+  them —, then the tracks' lines. Never a recorded run: nothing ticks from it and no command is printed (lesson 11); nothing
+  checks that a case was tried — the unchecked box is in front of the user at the sign-off. `/spec-finish` step 2 runs it after
+  every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`.
 - **Global Constraints** heading synonyms: `RE_GLOBAL_CONSTRAINTS` (EN/PT/ES); placeholder bullets are skipped when inlined
   into briefs. **Plugin evals:** testing.md (local only, never CI).
 
@@ -665,6 +676,12 @@ here. "r5 review" is 1.23's fifth review.
   which the fence refused naming the same line: ONE writer, `heldNote`, its `shared` branch first; the fence's refusal
   `portHeldShared` (tasks-and-evidence.md → Duplicates and renumbering). Fix round 1 (R1-GLEFT-05): both state the count of
   tasks carrying the anchor's number ("3 tasks are numbered 1"; `shared` is `sharedTaskNumbers(dir).get(a)`).
+- **1.45** — two additions to finish, shared with dev-guardian 3.21. A blocker, `deferral-markers` (the owner's ruling: a new
+  deferral marker "fails" — dsd's half; dev-guardian's review_pr verdict the other), right after `suite-evidence` and before the
+  gateOnly return, so the execution gate refuses on it too; waived like any blocker. And a warning, the base the checks ran on
+  (`behind` / `moved`), between W and the metrics in the batch order, computed after the gateOnly return — a warning, not a
+  blocker: its record is CLI-only, so a blocker would be cleared by any MCP report of a pass without the user's act, and `moved`
+  would block every finish of a team repository each time main moves.
 
 ### Approval fingerprints and pending gates
 - **1.12 / 1.13** — approvals before 1.13 have no `.history/` snapshot (the fingerprint alone decides); an upgraded 1.12
@@ -843,3 +860,10 @@ here. "r5 review" is 1.23's fifth review.
   of the MCP prompt ran a complete command, the one without the pathspec: the command is on one line now (pinned). The run
   row read the developer's global git config (`grep.fullName`, `color.ui = always` changed the listed names): it isolates it
   as 09-evidence-guardian.js's git rows do — an empty `GIT_CONFIG_GLOBAL`, `HOME` and `XDG_CONFIG_HOME` in tmp.
+- **1.45 LOOP (the edge case)** — batuta's approve step asks the orchestrator for one case its tester did not cover (corrupt
+  data, an empty input, a narrow screen, a reload midway). Ported as ONE line of `spec_finish`'s `checks` (every surface and
+  the merge summary's box the user reads at the sign-off), not a reviewer's run: the critique cut L3r (the final reviewer
+  picking and running the case — +309 B of its last 468, and an untracked output it writes voids a read-only review). The
+  string was cut from the design's 380 B to 288 (a merge summary is usable as the merge commit message); 06-gates.js and
+  cli/tests/06-gates-sizes.js pin it (after the suite / reproduction line, the summary's box, PT / ES / pt-BR, none for an xs
+  change or a spike).

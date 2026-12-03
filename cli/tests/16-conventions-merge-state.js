@@ -103,6 +103,34 @@ exports.run = async ({ ok, all, run, runIn, spawnIn, runAsync, tmp, CLI }) => {
       runField: () => ms.code === 0 && s1 && js(s1.evidence["1"].fast) === js(fast) && s1.evidence["1"].history.some((h) => js(h.fast) === js(fast)),
     });
   }
+  // 1.45 (TRUST T1) the first pass: a tick's `review` {rounds} is a RUN field too — no rule of its own, it rides with its run: ours ticked
+  // with it, theirs a later re-run without it → the merged record is theirs, its history holds ours with `review` and spec_metrics reads
+  // it; both with one → the later run's
+  {
+    const pd = path.join(tmp, "ms-review");
+    runIn(["init", "core", "--project", pd]);
+    runIn(["create", "Invoices", "--project", pd]);
+    const fdir = path.join(pd, ".specs", "invoices");
+    fs.writeFileSync(path.join(fdir, "tasks.md"), "# Tasks\n\n- [x] 1. [US1] A\n  - _Verify: npm test_\n");
+    const rec = (at, extra) => { const r = { command: "npm test", exitCode: 0, at, cmdRule: 1, ...(extra || {}) }; return { ...r, task: "[US1] A", verify: "npm test", history: [r] }; };
+    const base = parse(path.join(fdir, ".state.json"));
+    const st = (ev) => ({ ...base, evidence: ev });
+    const merge = (n, ours, theirs) => {
+      const o = path.join(fdir, ".state.json");
+      fs.writeFileSync(o, js(st(ours), null, 2));
+      const m = runIn(["merge-state", put("b-rv" + n, st({})), o, put("t-rv" + n, st(theirs)), ".specs/invoices/.state.json"]);
+      const met = jsonOf(runIn(["metrics", "invoices", "--json", "--project", pd]));
+      return { code: m.code, s: parse(o), review: met && met.review };
+    };
+    const one = merge(1, { 1: rec(T(4), { review: { rounds: 1 } }) }, { 1: rec(T(6)) });
+    const both = merge(2, { 1: rec(T(4), { review: { rounds: 1 } }) }, { 1: rec(T(6), { review: { rounds: 2 } }) });
+    all("1.45 first pass: merge-state carries a tick's `review` with its run — ours ticked with it, theirs a later re-run without: the record is theirs, its history keeps ours with `review` and spec_metrics reads 1; both with one: the later run's (2) (got " +
+      js({ one: [one.code, one.s && one.s.evidence, one.review], both: [both.code, both.s && both.s.evidence["1"].review, both.review] }) + ")", {
+      oneSide: () => one.code === 0 && one.s.evidence["1"].at === T(6) && !("review" in one.s.evidence["1"]) &&
+        one.s.evidence["1"].history.some((h) => js(h.review) === js({ rounds: 1 })) && one.review && one.review.tasks === 1 && one.review.rounds === 1,
+      later: () => both.code === 0 && js(both.s.evidence["1"].review) === js({ rounds: 2 }) && both.review && both.review.rounds === 2,
+    });
+  }
   // 1.41 METRIC readings: `metrics` is a field of the LATEST run (evidence[n], finishChecks[name]) and `finished.metrics` lives inside
   // `finished` — no rule of their own: each travels with the record that wins (the later run · the later finish), the losing side's dropped
   {

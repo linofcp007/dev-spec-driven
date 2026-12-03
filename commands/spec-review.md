@@ -1,12 +1,12 @@
 ---
 description: Review a feature — its branch against the spec, a converge or simplification pass, review feedback, a prompt change.
 disable-model-invocation: true
-argument-hint: "[feature] [branch | converge | simplify [--subagents] | prune | feedback <comments> | prompt]"
+argument-hint: "[feature] [branch | converge | simplify [--subagents] | prune | e2e | feedback <comments> | prompt]"
 ---
 
 Use the **dev-spec-driven** skill, review loops. Args: $ARGUMENTS (default mode: `branch`). The protocols:
-`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/subagent-execution.md` (converge, verify, the simplification and
-pruning passes).
+`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/subagent-execution.md` (converge, verify, the simplification,
+pruning and e2e passes).
 
 **Duplicates first** (branch · converge · simplify): `spec_scan {duplicates: true, name}` — its `existing` runs go to the
 reviewer as candidate findings, its `within` runs to the simplifier; each is verified like any finding (a repeat the spec
@@ -79,6 +79,11 @@ criterion keeps a planned test; on a finished feature execution and a new finish
 changed protected test accepted (`feature protect <feature> <file> --accept --reason "pruned: …"` — the record
 dev-guardian's test-integrity finding is answered with; without guard tests that record is the test-plan re-approval),
 then the re-approvals.
+
+**e2e** — optional, every task done and every review back: each criterion of `trace_check {name, matrix: true}` walked
+in the running app by a fresh `dev-spec-driven:spec-e2e-tester` through a Playwright MCP the user added, a FAIL confirmed
+by a second tester before it costs a task (`subagent-execution.md` → The e2e pass). No such server, no running app or no
+subagent tool → say it was skipped, never a pass. It ticks no task and records no run.
 
 **feedback `<comments>`** — read them all, verify each against the code and the spec
 (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/review-feedback.md`): an AC violation → fix it, cite the AC ·

@@ -65,16 +65,9 @@ const RE_GUARDED_DIR = /(?:^|[\\/])\.(?:specs|guardian)(?:[\\/]|$)/i;
 // the guarded file names (a trailing dot or space too: Win32 drops it) — through a folder linked to .specs/ (`sx/roadmap.json`) only its
 // real path names .specs.
 const RE_EDIT_MAYBE = /\.specs|\.guardian|~\d|(?:^|[\\/])(?:roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|baseline\.json)[\s.]*$/i;
-// The engine's approvalCandidate — ONE test, probe.js approvalMayBe on approvalPlain's text (linear: the dot-glob regex this hook
-// carried rescanned `=.=.…` from every start — 120 K characters ran it past its 10 s timeout, and a timed-out hook lets the call
-// through). The WHOLE command: one past the engine's read limit that names dev-spec is refused / asked as unreadable (an approval after
-// the first 64 KB went through). A PowerShell -EncodedCommand value — base64 — is decoded by the engine: here any encoded-looking pwsh
-// call goes on to it (a superset).
-const candidate = (c) => {
-  const P = probe();
-  const t = P.approvalPlain(c);
-  return P.approvalMayBe(t) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
-};
+// The hook's pre-check — hook-utils.js candidate, ONE predicate: approvalProjects reads the unread tail past 64 KB with it too (1.45
+// review 3, R3G-4).
+const candidate = HU.candidate;
 // An MCP file tool's input may touch a guarded file only if its text names .specs (also %-encoded), a guarded name or a short name.
 const RE_MCP_MAYBE = /\.specs|%2especs|\.guardian|%2eguardian|roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|~\d/i;
 // A roadmap.json that doesn't parse: the strictest level its raw text names (fail closed) — the engine's rawApprovalGuard.
@@ -248,9 +241,13 @@ function decide(raw, opts = {}) {
       else if (pd.dir) named.push(pd.dir);
     }
   }
-  const levels = levelsOf(HU.approvalProjects({ cwd, env: sessionEnv(), named, command: command || "" }));
+  const cands = HU.approvalProjects({ cwd, env: sessionEnv(), named, command: command || "" });
+  const levels = levelsOf(cands);
   const s = strictest(levels);
-  if (unreadableProject && s.level < 1) s.level = 1;
+  // (FX1) a folder the call names past the candidates' bounds was not read (hook-utils approvalProjects' truncated): it may be a
+  // project at deny — ask, whatever the read ones answer; (FX2, R2G-7) a folder git runs in that the reader cannot place (unplaced):
+  // the engine judges the call at ask at least (it reads that folder as uncertain) — never a return before it
+  if ((unreadableProject || cands.truncated || cands.unplaced) && s.level < 1) s.level = 1;
   if (typeof opts.onLevel === "function") opts.onLevel(s);
   if (!s.level) return null;
 
@@ -268,12 +265,13 @@ function decide(raw, opts = {}) {
       // resolveFeature (as the MCP server): the prompt and the command name the feature the engine will act on
       // in that project — its slug — never the raw argument (slugify drops text in other scripts, which must not reach the prompt).
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
+      // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
       const one = spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject });
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir });
       if (!r || rank(one.decision) > rank(r.decision)) r = one;
       if (r.decision === "deny") break;
     }
-    if (r.decision !== "ask" && r.decision !== "deny") return null;
+    if (r.decision !== "ask" && r.decision !== "deny") return cands.truncated ? failClosed(s.meta, "projects") : null;
     const out = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: r.decision, permissionDecisionReason: r.reason } };
     if (r.userNote) out.systemMessage = r.userNote; // deny: the reason goes to the agent — the user sees the command to run
     return out;
