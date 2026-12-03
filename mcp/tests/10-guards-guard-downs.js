@@ -448,9 +448,10 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       // (13 decoys: past the 12 the call names; a named code file under -C — the read ones allow it, the unread one may be at deny)
       past12: hk5(Array.from({ length: 13 }, (_, i) => "cat p" + i + "/.specs/x").join("; ") + "; git -C app checkout HEAD~1 -- a.ts"),
       same: hk5(Array.from({ length: 20 }, () => "git -C app status").join("; ") + "; git -C app checkout HEAD~1 -- ."),
+      sameFile: hk5("cat app/.specs/README.md; " + Array.from({ length: 20 }, () => "git -C app status").join("; ") + "; git -C app checkout HEAD~1 -- a.ts"),
       many: hk5(Array.from({ length: 17 }, (_, i) => "cat p" + i + "/.specs/x").join("; ") + "; git -C app checkout HEAD~1 -- .") };
     all("FX1 R1G-5: the approval hook reads git's -C / --work-tree / GIT_WORK_TREE folder as a cd target — from a monorepo's root, `git -C app checkout <old> -- .` and C2's own command under -C are refused for the project in app/ at deny (after 10 decoy folders too; past the candidates' bounds the hook asks); a named code file stays silent (got " +
-      js(H5) + ")", { refused: H5.dot === "deny" && H5.named === "deny" && H5.tree === "deny" && H5.env === "deny" && H5.few === "deny" && H5.same === "deny", bound: H5.many === "ask" && H5.past12 === "ask", file: H5.file === "silent" });
+      js(H5) + ")", { refused: H5.dot === "deny" && H5.named === "deny" && H5.tree === "deny" && H5.env === "deny" && H5.few === "deny" && H5.same === "deny", bound: H5.many === "ask" && H5.past12 === "ask", file: H5.file === "silent" && H5.sameFile === "silent" });
     // the PRE-FILTER property (ruling item 3): over every guard-test literal and the review's shapes, the hook's pre-filter drops c ⇒ the
     // engine finds no guard-down in c (read with a leading `# .specs` comment line: the pre-filter then passes, the shell runs the same)
     const PR = require("./lib/probe.js");
