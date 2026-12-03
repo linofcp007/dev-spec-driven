@@ -900,7 +900,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `git restore … -- . ':(exclude).specs'`, `:!.specs`, `-C ..`, the redo after a `cd` or with anything else in the call — a restore
   of the whole folder from a subfolder, a git writer whose `-C` or pathspec is a value the reader cannot read (a substitution, a
   loop's variable, PowerShell's `$wt = Resolve-Path …; git -C $wt checkout …`), git held in a variable, an array, `$@` or a splat,
-  and `rm` / `cp` with more than 32 brace alternatives (each group past the bound is read as any text: `rm -rf build/{a,…,gg}`). The
+  and `rm` / `cp` / a git restore with more than 32 brace alternatives (each group past the bound is read as any text: `rm -rf
+  build/{a,…,gg}`, `git checkout HEAD -- src/{a,…,f}/{index,util,types}.{ts,js}` — none in the owner's 994 brace commands). The
   refusal tells the user to make the change themselves: they run it with `!` (it is their command, not the agent's) or name the
   files. Their cost, measured: of the 4,001 git commands harvested from the owner's sessions, only the loop variable (FX1) and the
   PowerShell `-C` above (FX2) are among them. Past ~12,000 brace groups in one word the brace reader's recursion
