@@ -25,7 +25,7 @@ const { fsTargetPath: guardTargetPath, editTargets: approvalEditTargets } = requ
 // file tools and their path arguments (isMcpFileTool, mcpPathArgs), a trailing-separator trim (trimSlashEnd), git's writers by
 // pathspec (GIT_PATHSPEC_WRITERS — the pre-filter's list, 1.45).
 const { approvalPlain, approvalMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFileTool, mcpPathArgs: approvalPathArgs, trimSlashEnd,
-  RE_APPROVAL_MCP, CLI_SWITCHES, GIT_PATHSPEC_WRITERS } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
+  RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
 // Windows' own readings of a path (1.30.1, probe.js — the edit tools' reading above walks the same way): an 8.3 alias of a guarded name
 // (mayShortName / shortNamesRead — the rule; longPath — through the file system), Win32's trailing dots and spaces (winPathTrim).
 const { mayShortName, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
