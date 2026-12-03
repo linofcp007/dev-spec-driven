@@ -351,7 +351,7 @@ characters (44,835 of 45,000), SKILL.md −4 bytes (15,328 of 15,360).
   before the placeholder and vacuous-run refusals. `17-docs-shipped-texts.js`: the "never an exclusion of the spec's
   language" guard gains a static half over every `.js` of `mcp/lib/i18n/` (text behind a message's 5th or later argument
   is read now).
-- `node mcp/test.js` 3511 assertions (was 3407), `node cli/test-cli.js` 768 (was 746).
+- `node mcp/test.js` 3513 assertions (was 3407), `node cli/test-cli.js` 768 (was 746).
 
 ## [1.44.0] — 2026-12-02
 
