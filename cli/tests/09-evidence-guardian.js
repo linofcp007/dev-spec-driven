@@ -491,12 +491,16 @@ process.stdout.write(JSON.stringify({ exit_code: 0, tool_version: "3.21.0", base
       git(b.p, "switch", "-q", "main");
       git(b.p, "merge", "-q", "--ff-only", "feature/pay");
       const bMain = await runIt(b);
-      all("1.45 review 1 (FIN-1): finish --run on main after the feature merged — the range from its start commit holds another branch's TODO (x.js): a warning names it, never the blocker; the feature's own unreferenced TODO still blocks; on the branch its own marker alone; the namesake (the feature merges main, main fast-forwards to it) the same (got " +
-        js({ aBranch, aMain, bBranch, bMain, start: [a.start, b.start] }) + ")", {
+      // … and back on the feature's branch, main at the same commit: the base still holds HEAD — the same range, the same split
+      git(b.p, "switch", "-q", "feature/pay");
+      const bOnBranch = await runIt(b);
+      all("1.45 review 1 (FIN-1): finish --run on main after the feature merged — the range from its start commit holds another branch's TODO (x.js): a warning names it, never the blocker; the feature's own unreferenced TODO still blocks; on the branch its own marker alone; the namesake (the feature merges main, main fast-forwards to it) the same, on main and on the feature's branch (got " +
+        js({ aBranch, aMain, bBranch, bMain, bOnBranch, start: [a.start, b.start] }) + ")", {
         branchOwn: js(aBranch.blockers) === js([G.deferralBlocker("src/pay.js:1", a.slug)]) && aBranch.out.length === 0 && aBranch.args.endsWith("--diff-base refs/heads/main"),
         onMainSplit: js(aMain.blockers) === js([G.deferralBlocker("src/pay.js:1", a.slug)]) && js(aMain.out) === js([OUT("x.js:1")]) && aMain.args.endsWith("--diff-base " + a.start),
         branchAfterMain: bBranch.blockers.length === 0 && bBranch.out.length === 0 && bBranch.args.endsWith("--diff-base refs/heads/main"),
         ffOnMain: bMain.blockers.length === 0 && js(bMain.out) === js([OUT("x.js:1")]) && bMain.args.endsWith("--diff-base " + b.start),
+        ffOnBranch: bOnBranch.blockers.length === 0 && js(bOnBranch.out) === js([OUT("x.js:1")]) && bOnBranch.args.endsWith("--diff-base " + b.start),
       });
     } else skip("1.45 review 1 (FIN-1): finish --run on main after the feature merged", "git is not available");
   }

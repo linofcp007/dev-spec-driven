@@ -282,7 +282,7 @@ async function runChecks(feature, deps) {
     const guardian = spec.isGuardianCheck(c.name, c.command);
     const x = await runCommand(c.command, sh, M, guardian ? { ...exec, env: guardianEnv() } : exec);
     const summary = guardian ? spec.summarizeRunOutput(x.stderr) : x.summary;
-    if (guardian && !x.cantRun) spec.guardianLines(spec.guardianRecord(projectDir, fx.dir, c.command, x.code, x.stdout, x.stderr, uncommitted, merged), lang).forEach((l) => deps.say("  " + l));
+    if (guardian && !x.cantRun) spec.guardianLines(spec.guardianRecord(projectDir, fx.dir, c.command, x.code, x.stdout, x.stderr, uncommitted), lang).forEach((l) => deps.say("  " + l));
     else if (x.summary) deps.say(x.summary.replace(/^/gm, "  "));
     if (x.heldOpen && !x.cantRun) deps.say("  " + M.cliOutput.runHeldOpen(x.code)); // settled at its exit
     // a check that could not run is refused and NOTHING is recorded (all-or-nothing, like
