@@ -35,7 +35,7 @@ let existsRaw, specsStat, entryAt, specsReadBlocked, projectFileReal, realRootOf
 let duplicationReport; // dupes.js — the duplicate-code detector (1.28: finish's warning)
 let designSystemFinish; // design-system.js — raw values in a +ui feature's view files, its New components into the registry (1.35), its UI checks (1.37)
 let DESIGN_SYSTEM_FILE; // quality.js — the registry's file name (a rename follows its `_From:_` rows)
-let suiteBlocker, guardianWarnings; // guardian.js — the suite blocker (with dev-guardian's gate: its verdict and what to do) · update dev-guardian, accepted gaps
+let suiteBlocker, guardianWarnings, deferralBlocker, shortRef; // guardian.js — the suite blocker (with dev-guardian's gate: its verdict and what to do) · update dev-guardian, accepted gaps · 1.45: the deferral-markers blocker, a ref as a line names it
 let today, dayOf; // core.js — the local calendar date (today / dayOf)
 let phaseFile; // state.js — the file a phase writes (tasks: an xs change's change.md)
 let protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines; // protect.js — 1.36 guard tests: protect / unprotect, finish's check
@@ -43,8 +43,9 @@ let portOn, portFinishRecheck, evidenceRule; // port.js — +port's re-check of 
 let frictionStatus, frictionLines; // friction.js — 1.41 the friction budget: spec_metrics' project `friction` and its CLI lines
 let agentCosts, agentLines; // agents.js — 1.42 the plugin subagents' cost: spec_metrics' project `agents` and its CLI lines
 let finishMetrics, walkFeatureStates, measuredBlock, measuredLines; // metric.js — 1.41: the METRIC readings at finish, spec_metrics' walk
+let baseStanding, gitRepoFacts, featureBranchRecord; // evidence.js · state.js — 1.45 the base the project checks ran on (finish's standing), the repository's files
 let lessonView, lessonCounts, lessonsBlock; // decisions.js — 1.41 the lessons (finish's `lessons`, spec_metrics' counts and project block)
-function __link(E) { ({ frictionStatus, frictionLines, agentCosts, agentLines, finishMetrics, walkFeatureStates, measuredBlock, measuredLines, lessonView, lessonCounts, lessonsBlock, protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, portOn, portFinishRecheck, evidenceRule,
+function __link(E) { ({ deferralBlocker, shortRef, baseStanding, gitRepoFacts, featureBranchRecord, frictionStatus, frictionLines, agentCosts, agentLines, finishMetrics, walkFeatureStates, measuredBlock, measuredLines, lessonView, lessonCounts, lessonsBlock, protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, portOn, portFinishRecheck, evidenceRule,
   phaseFile, duplicationReport, designSystemFinish, DESIGN_SYSTEM_FILE, suiteBlocker, guardianWarnings, today, dayOf, acIndex, activeDesign, activeTasks, artifactReport, bugSectionFilled, catalogDecisions,
   chainArtifacts, changedSinceApproval, clarificationMarkers, cleanTaskText, commitTag, criterionBlocks,
   crossFeatureAcs, DECISIONS_FILE, decisionSummaryLines, detectPhase, detectTracks, duplicateTaskNumbers, ensureDir,
@@ -164,8 +165,11 @@ function finishFeature(projectDir, name, opts = {}) {
   }
   const state = readState(projectDir, slug);
   const kind = state.kind || "feature";
+  // the repository's FILES, read once — by branchView and (1.45) the base standing — and only when one of them needs them
+  let repoFacts;
+  const repo = () => (repoFacts !== undefined ? repoFacts : (repoFacts = gitRepoFacts(projectDir)));
   // the feature's own git branch (create --branch) — named in the result (`branch`) and in the merge summary
-  const branch = opts.gateOnly ? null : branchView(projectDir, state);
+  const branch = opts.gateOnly || !featureBranchRecord(state) ? null : branchView(projectDir, state, repo());
   if (kind === "spike") { // ready once the decision is written
     const sr = spikeFinish(projectDir, f, opts, recordedChecks);
     if (branch && sr && sr.ok !== false) {
@@ -237,11 +241,25 @@ function finishFeature(projectDir, name, opts = {}) {
   const suite = suiteStatus(projectDir, state, dir);
   // (+ dev-guardian's gate: how to clear a failed one, or how to run and report it over MCP — 1.29)
   if (suite.missing.length) block("suite-evidence", suiteBlocker(suite.missing, slug, lng));
+  // 1.45 (dev-guardian 3.21): deferral markers the change adds that name no task or issue, below the gate — the owner's "fails", a
+  // blocker of its own right after suite-evidence (the execution gate refuses on it too); a marker the user keeps: a forced approval
+  const deferred = deferralBlocker(suite.items, slug, lng);
+  if (deferred) block("deferral-markers", deferred);
   if (suite.invalid.length) warnings.push(i18n.msg(lng).projectChecks.invalidStored(suite.invalid.join(", ")));
-  warnings.push(...guardianWarnings(suite.items, lng)); // 1.30: dev-guardian should be updated (older than 3.2.1, no version reported) · 1.30.2: a pass that left files the project accepted unread
+  warnings.push(...guardianWarnings(suite.items, lng, slug)); // 1.30: dev-guardian should be updated (older than 3.2.1, no version reported) · 1.30.2: a pass that left files the project accepted unread
   if (pendingGates.length) block("approval-gates", F.gates(pendingGates.map((p) => roleLabel(doc.pendingRoles, p, lng)).join(", "))); // + the roles a phase waits for
   if (opts.gateOnly) return { ok: true, checks: blocked };
   const blockers = blocked.map((b) => b.detail);
+  // 1.45 the base the project checks ran on: finish --run's onBase records (its passing runs) against the base's tip NOW, read from the
+  // refs files — ONE warning for behind / moved, the batch's order (dev-guardian, W, base, metrics, lessons), never a blocker
+  // (readyToFinish ignores it), `baseCheck` and a merge-summary line. After the gateOnly return: the execution gate reads no ref file.
+  const standing = baseStanding(suite.items, repo);
+  const B = i18n.msg(lng).branch;
+  const baseName = standing && branchNameOk(shortRef(standing.ref)) ? shortRef(standing.ref) : null;
+  const short = (sha) => (typeof sha === "string" ? sha.slice(0, 7) : null);
+  if (standing && standing.status === "behind") {
+    warnings.push(B.baseBehind(baseName, standing.behind, standing.conflicts, standing.conflictsMore, standing.unknown ? B.baseWhy[standing.unknown] : "", slug));
+  } else if (standing && standing.status === "moved") warnings.push(B.baseMoved(baseName, short(standing.runTip), short(standing.tip), slug));
   // 1.41 the METRIC readings (engine/metric.js): what the project checks' passing runs printed, each (check, name) against the latest
   // OTHER finish that recorded it — ONE warning for what got worse past a stated tolerance or loosened its terms, never a blocker
   // (readyToFinish ignores it); the design's Silent Regressions names no passing run printed, a warning too. Nothing printed: no walk.
@@ -316,6 +334,8 @@ function finishFeature(projectDir, name, opts = {}) {
     body.push("");
   }
   if (suite.items.length) body.push(...suiteSummaryLines(suite.items, lng), ""); // the project checks' recorded runs
+  // 1.45: which base the checks saw — the line the user reads before the sign-off, whatever the controller did with the warning
+  if (standing) body.push(B.baseSummary(standing.status, baseName, short(standing.tip || standing.runTip), standing.behind, short(standing.runTip)), "");
   if (fm.items.length) body.push(...fm.summaryLines, ""); // 1.41: ## Metrics — each reading against the last other finish that recorded it
   const testIds = [...testIndex(readIfExists(path.join(dir, "test-plan.md")) || "").keys()];
   if (testIds.length) body.push(F.prTests, testIds.join(", "), "");
@@ -348,7 +368,7 @@ function finishFeature(projectDir, name, opts = {}) {
   else if (unjudged) warnings.push(unjudged);
   // 1.41 the lessons (decisions.md's _Kind: lesson_ entries — why a confirmed review finding happened): the OPEN ones wait for the user's
   // decision — /spec-finish's ONE batched question, then one decision superseding them closes them. ONE warning, never a blocker, the
-  // LAST one (the batch's order: dev-guardian, test integrity, metrics, lessons); `lessons` only when the feature has one.
+  // LAST one (the batch's order: dev-guardian, test integrity, base — 1.45 —, metrics, lessons); `lessons` only when the feature has one.
   const lessons = lessonView(dir);
   if (lessons && lessons.open.length) warnings.push(i18n.msg(lng).decisions.finishOpen(lessons.open.map((x) => x.id), slug));
   // A written finish of a READY feature is the drift baseline: a hash of every _Implements:_ file (spec_drift).
@@ -387,6 +407,9 @@ function finishFeature(projectDir, name, opts = {}) {
   }
   if (lessons) res.lessons = lessons; // 1.41: {open: [{id, title, cause, target, affects}], closed: [{id, title, cause, target, closedBy}], unread: [D-n]}
   if (suite.items.length) res.suiteChecks = suite.items; // [{name, command, status, exitCode?, at?, …}] — status is a stable code
+  // 1.45 (stable keys): {status (behind · moved · current), ref, tip (the base's tip now, the refs files; null: unreadable), runTip (the one
+  // the run saw), behind (null: git could not count), conflicts, conflictsMore, unknown (null · partial · git)} — finish --run's measure
+  if (standing) res.baseCheck = standing;
   // 1.41 (stable): [{check, name, value, unit, better, tolerance, verdict (new · within · improved · regressed · unjudged), why, loosened,
   // delta, applied, reference: null | {feature, at (its finished.at), value, unit, better, tolerance}}] · the design's unmeasured names
   if (fm.items.length) res.metrics = fm.items;

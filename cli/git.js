@@ -5,7 +5,10 @@
  * the CLI reads what git says where a command needs it — the commit a `done --run` / `finish --run` is made on (`gitState`),
  * `log` (the commits citing a task), Git Bash's folder (`--exec-path`), a feature's own branch (`branchFacts`, then `git switch`)
  * — and writes only where the user asked it to: `merge-state --install / --uninstall` (git config), the switch to a feature's
- * branch, `git merge-file` for a hand-written overview.
+ * branch, `git merge-file` for a hand-written overview. One read writes git objects (1.45, `baseCompare`, finish --run): `merge-tree
+ * --write-tree` computes the trial merge with the feature's base in memory and stores its tree and blob objects — no ref, no index,
+ * no working-tree file, no hook; unreferenced, so git's own gc prunes them — and it runs the merge drivers the repository's
+ * .gitattributes name, as a merge would (dev-spec's own merge-state for `.state.json`).
  *
  * One environment for every call: GIT_OPTIONAL_LOCKS=0 (a read never takes the index lock a concurrent git needs — status
  * refreshes it otherwise; required locks, config / switch, are unaffected), GIT_TERMINAL_PROMPT=0 (never a credential prompt that
@@ -71,15 +74,17 @@ function branchFacts(cwd) {
 // ("origin/main", refs/remotes/origin/main) when it resolves to a commit (a remote default renamed leaves origin/HEAD dangling), else
 // a local main / master (refs/heads/…), else null —, resolve(ref) → its commit id | null, ancestor(a, b) → true (commit a is b or an
 // ancestor of it: `merge-base --is-ancestor`) | false | null (git could not tell; ids only) } — read only, no network.
+const isId = (s) => /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(s);
+// A ref's commit id (`rev-parse --verify --quiet <ref>^{commit}`) → the id | null (no such ref, not a commit, git can't run)
+function commitOf(cwd, ref) {
+  const r = gitRun(["rev-parse", "--verify", "--quiet", ref + "^{commit}"], { cwd });
+  const sha = r.ok ? r.stdout.trim() : "";
+  return isId(sha) ? sha : null;
+}
 function diffBaseFacts(cwd) {
   const inside = gitRun(["rev-parse", "--is-inside-work-tree"], { cwd });
   if (inside.error || inside.status !== 0 || inside.stdout.trim() !== "true") return null;
-  const isId = (s) => /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(s);
-  const resolve = (ref) => {
-    const r = gitRun(["rev-parse", "--verify", "--quiet", ref + "^{commit}"], { cwd });
-    const sha = r.ok ? r.stdout.trim() : "";
-    return isId(sha) ? sha : null;
-  };
+  const resolve = (ref) => commitOf(cwd, ref);
   const ancestor = (a, b) => {
     if (!isId(a) || !isId(b)) return null;
     const r = gitRun(["merge-base", "--is-ancestor", a, b], { cwd });
@@ -93,4 +98,32 @@ function diffBaseFacts(cwd) {
   return { head: resolve("HEAD"), current: sym.ok ? sym.stdout.trim() || null : null, defaultBranch: def ? def.name : null, defaultRef: def ? def.ref : null, resolve, ancestor };
 }
 
-module.exports = { gitRun, gitText, gitEnv, gitState, branchFacts, diffBaseFacts, GIT_MAX_BUFFER, GIT_TIMEOUT_MS };
+// finish --run (1.45): how the checked HEAD stands against the branch the feature merges into (engine featureBase's ref), measured
+// BEFORE the checks run → null (git can't run, no HEAD commit, the ref doesn't resolve) | { tip, head, behind, conflicts?,
+// conflictsMore?, unknown? } — raw facts, the engine judges them. In order: the base's tip (commitOf); behind = `rev-list --count
+// <head>..<tip>` (an integer, else null) — 0: the tip is HEAD or an ancestor of it, done; a repository that may fetch lazily (a partial
+// clone — `extensions.partialClone`, or a remote marked `promisor` by a later `fetch --filter`: both spellings, one config call) →
+// unknown "partial", nothing more (merge-tree would FETCH a missing blob from the network — dev-spec never fetches); else the trial
+// merge in memory, `merge-tree --write-tree --name-only -z --no-messages <head> <tip>` with GIT_NO_LAZY_FETCH=1 (git 2.44+: the second
+// line of defence): exit 0 clean, exit 1 the conflicting files (after the tree id; the first 20, `conflictsMore` the rest), any other
+// exit unknown "git" (a shallow clone, unrelated histories, a git older than 2.38). Commit ids only as arguments; never throws.
+const BASE_CONFLICTS_MAX = 20;
+function baseCompare(cwd, facts, ref) {
+  const head = facts && isId(String(facts.head || "")) ? facts.head : null;
+  if (!head || typeof ref !== "string" || !ref) return null;
+  const tip = commitOf(cwd, ref);
+  if (!tip) return null;
+  const count = gitRun(["rev-list", "--count", head + ".." + tip], { cwd });
+  const n = count.ok && /^\d+$/.test(count.stdout.trim()) ? parseInt(count.stdout.trim(), 10) : null;
+  const out = { tip, head, behind: Number.isSafeInteger(n) ? n : null };
+  if (out.behind === 0) return out;
+  const partial = gitRun(["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"], { cwd });
+  if (partial.ok) return { ...out, unknown: "partial" };
+  const mt = gitRun(["merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", head, tip], { cwd, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
+  if (!mt.error && mt.status === 0) return out;
+  if (mt.error || mt.status !== 1) return { ...out, unknown: "git" };
+  const files = mt.stdout.split("\0").slice(1).filter(Boolean);
+  return { ...out, conflicts: files.slice(0, BASE_CONFLICTS_MAX), ...(files.length > BASE_CONFLICTS_MAX ? { conflictsMore: files.length - BASE_CONFLICTS_MAX } : {}) };
+}
+
+module.exports = { gitRun, gitText, gitEnv, gitState, branchFacts, diffBaseFacts, commitOf, baseCompare, GIT_MAX_BUFFER, GIT_TIMEOUT_MS };

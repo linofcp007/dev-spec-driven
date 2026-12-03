@@ -317,8 +317,9 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     });
   }
 
-  // --- 1.41.0 merge: the finish batch's order — dev-guardian's warnings (W, test integrity, the last of them), then the metrics', then
-  // the lessons' LAST: the order /spec-finish's ONE batched question lists (commands/spec-finish.md — the prose and the engine agree) --
+  // --- 1.41.0 merge: the finish batch's order — dev-guardian's warnings (W, test integrity, the last of them), then (1.45) the base's,
+  // then the metrics', then the lessons' LAST: the order /spec-finish's ONE batched question lists (commands/spec-finish.md — the prose
+  // and the engine agree) --
   {
     const p = path.join(tmp, "proj-lessons-batch");
     const GCMD = "node .specs/guardian.cjs scan --project . --fail-on high --format json", SIZE = 'node -e "process.exit(0)"';
@@ -336,29 +337,33 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     const TI = (sev, rule, file, line) => ({ fingerprint: rule + file, tool: "guardian-test-integrity", severity: sev, category: "quality", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
     const report = (fresh) => js({ exit_code: 0, tool_version: "3.17.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh,
       blocking_findings: [], baseline_absent: false, unused_timeout_acceptances: ["src/gone.js"] });
-    const finish = (slug, metric, fresh, write) => S.finishFeature(p, slug, { ranBy: "cli", write, evidence: [
-      { name: "guardian", command: GCMD, exitCode: 0, summary: "", report: report(fresh) },
-      { name: "size", command: SIZE, exitCode: 0, summary: "ok", output: metric }] });
+    // (1.45: onBase — finish --run's measure of the base, on each of its evidence items — only on the subject's run)
+    const finish = (slug, metric, fresh, write, onBase) => S.finishFeature(p, slug, { ranBy: "cli", write, evidence: [
+      { name: "guardian", command: GCMD, exitCode: 0, summary: "", report: report(fresh), ...(onBase ? { onBase } : {}) },
+      { name: "size", command: SIZE, exitCode: 0, summary: "ok", output: metric, ...(onBase ? { onBase } : {}) }] });
     const base = change("Base line");
     const first = finish(base, "METRIC bundle=100 kB better=lower tolerance=1%\n", [], true);
     const subj = change("Subject");
     const le = S.decide(p, subj, { title: "Copied the float", decision: "Money is integer cents.", kind: "lesson", cause: "model-error" });
     const until = Date.now() + 3; while (Date.now() < until) { /* a later finished.at */ }
-    const r = finish(subj, "METRIC bundle=110 kB better=lower tolerance=1%\n", [TI("low", "test-skipped", "tests/b.test.js", 9)], false);
+    const ON_BASE = { ref: "refs/heads/main", tip: "c".repeat(40), head: "e".repeat(40), behind: 1 };
+    const r = finish(subj, "METRIC bundle=110 kB better=lower tolerance=1%\n", [TI("low", "test-skipped", "tests/b.test.js", 9)], false, ON_BASE);
     const w = r.warnings || [];
     const at = { stale: w.findIndex((s) => /stale accept_timeouts/.test(s)), integrity: w.findIndex((s) => /^dev-guardian: \d+ new finding\(s\) of its test-integrity (?:and suppression checks|check) below/.test(s)),
       metrics: w.indexOf(I.msg("en").metric.finishWarn(1, I.msg("en").metric.flagged("bundle", "size", "100 kB", "110 kB", "base-line", E.dayOf(r.metrics[0].reference.at), "+10", "1", "regressed"), 0)),
+      base: w.indexOf(I.msg("en").branch.baseBehind("main", 1, [], 0, "", subj)),
       lessons: w.indexOf(D().finishOpen(["D-1"], subj)) };
     // the prose: the batch paragraph names the four in this order
     const md = rd(__dirname, "..", "commands", "spec-finish.md").replace(/\s+/g, " ");
     const batch = md.slice(md.indexOf("**The finish batch — ONE question.**"));
-    const prose = ["dev-guardian's", "test integrity's (`testIntegrity`", "the metrics' (", "the lessons' (`lessons`"].map((s) => batch.indexOf(s));
-    all("1.41.0 merge: the finish batch's order — dev-guardian's warnings with W (test integrity) the last of them, then the METRIC warning, then the lessons' LAST — the order commands/spec-finish.md's batch paragraph lists (got " +
+    const prose = ["dev-guardian's", "test integrity's (`testIntegrity`", "the base's (`baseCheck`", "the metrics' (", "the lessons' (`lessons`"].map((s) => batch.indexOf(s));
+    all("1.41.0 merge: the finish batch's order — dev-guardian's warnings with W (test integrity) the last of them, then (1.45) the base warning, then the METRIC warning, then the lessons' LAST — the order commands/spec-finish.md's batch paragraph lists (got " +
       js({ at, n: w.length, prose, first: first.readyToFinish, warnings: w.map((s) => s.slice(0, 70)) }) + ")", {
       setup: first.readyToFinish && first.baseline && first.baseline.recorded && le.ok && r.readyToFinish,
       found: Object.values(at).every((i) => i >= 0),
       guardianThenW: at.stale + 1 === at.integrity,
-      wThenMetrics: at.integrity < at.metrics,
+      wThenBase: at.integrity + 1 === at.base,
+      baseThenMetrics: at.base < at.metrics,
       metricsThenLessons: at.metrics < at.lessons,
       lessonsLast: at.lessons === w.length - 1,
       prose: prose.every((i) => i >= 0) && prose.every((i, k) => k === 0 || prose[k - 1] < i),

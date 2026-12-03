@@ -12,8 +12,9 @@ before it.
 
 1. `spec_finish {name, write: true}` (CLI `dev-spec finish <feature> --write`). Not `readyToFinish` → show the
    **blockers** and stop: failing doctor checks, open or unverified tasks, project checks without a passing run on the
-   current code (`suite-evidence`), pending approvals, an artifact changed since its approval, placeholders, a bugfix's
-   root cause. Show the warnings too — each one deserves a decision (code the feature repeats from elsewhere: reuse it, or
+   current code (`suite-evidence`), deferral markers the change adds that name no task or issue (`deferral-markers`,
+   dev-guardian 3.21 — the blocker prints the way out), pending approvals, an artifact changed since its approval,
+   placeholders, a bugfix's root cause. Show the warnings too — each one deserves a decision (code the feature repeats from elsewhere: reuse it, or
    say why the copy is deliberate; raw colours or sizes where the design system has tokens: use the token, or say why not;
    a protected test changed with no recorded reason — guard tests: check the change is intended, a test made to pass is a
    weakened test; if it is, the user accepts it with the `feature protect <feature> <file> --accept --reason "…"` line the
@@ -22,8 +23,11 @@ before it.
    METRIC reading worse past its stated tolerance, or a loosened METRIC line: tell the user — the number holds every change
    merged since the earlier finish, not only this feature's — and never loosen the line to pass).
    **The finish batch — ONE question.** The warnings that need the user's decision come in this order: dev-guardian's,
-   test integrity's (`testIntegrity`: tests weakened, suppressions added), the metrics' (a regressed or loosened metric),
-   the lessons' (`lessons`: the open ones). Ask ONE question for all of them, never one per warning: per lesson the
+   test integrity's (`testIntegrity`: tests weakened, suppressions added, personal data added), the base's (`baseCheck`
+   behind or moved: the checks ran on a branch that lacks commits of the branch it merges into, or before that branch
+   moved — the user chooses: merge `<base>` into the branch now, only when no review is running (`git merge <base>`; a
+   conflict is resolved on the branch with the user — new code, show it), then step 2 again; or go on as it is), the
+   metrics' (a regressed or loosened metric), the lessons' (`lessons`: the open ones). Ask ONE question for all of them, never one per warning: per lesson the
    amendment, grouped by target (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/subagent-execution.md` → 7b — a
    target inside the feature's own folder is a spec change, never a steering line; the approved features a constitution or
    track-file edit flags, named); per platform item its backlog name — `friction-<check>` for an over-budget check or a
@@ -67,7 +71,8 @@ before it.
    changed it) —, then commit (a file the run wrote is added whole: an edit of the user's in it goes into the commit too; a
    path git ignores stays out: `git add` names it and adds the rest; a git-ignored `.specs/` has nothing to commit). Offer
    exactly two options: **1. merge into the base branch locally**
-   — `git switch <base>`, then `git merge <branch>`: the branch `spec_finish`'s merge line names (`feature/<slug>` by
+   — with a base warning, the merge of `<base>` into the branch (the batch above) comes first —
+   `git switch <base>`, then `git merge <branch>`: the branch `spec_finish`'s merge line names (`feature/<slug>` by
    default, `fix/<slug>` for a bugfix); without one, the branch you worked on, if it is not the base. A fast-forward when
    possible; a merge commit (`--no-ff`, or branches that diverged) takes the merge title and summary as its message
    **· 2. keep the branch as it is** (the residues stay on it). Run only the one the user picks; after a merge, the full

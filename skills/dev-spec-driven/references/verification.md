@@ -414,6 +414,15 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   `finish <feature> --run` hands the launcher: a run of the check's command reported over MCP (`spec_finish {evidence}`)
   has no base, so it names none. A `--compact` report lists the blocking findings only, so none is named there; a
   dev-guardian before 3.17 has no suppressions check — its test findings only.
+- **Deferral markers the change adds** (dev-guardian 3.21+) — a new `TODO` / `FIXME` / `XXX` / `HACK` comment that names no task
+  or issue (`guardian-deferrals`, rule `deferral-added`, medium) is a **finish blocker** (`deferral-markers`) even below the
+  gate: name what tracks it right after the word — `TODO(T-<n>)` for a task of this feature, `TODO(#<issue>)` for an issue (the
+  id is not looked up) — or remove it, then run the check again; a marker the user keeps goes through a forced execution
+  approval with its reason. At `--fail-on medium` it blocks as any medium finding. dev-guardian looks for them only in a run with
+  the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
+  run whose deferral check left changed files unread — neither blocks. dev-guardian 3.21's personal-data check (this machine's
+  home path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or
+  an invented one.
 - **Duplication budget:** when `.guardian/budgets.yml` sets `quality.duplication_pct`, `dev-spec dupes` (no feature) /
   `spec_scan {duplicates: true}` shows the project's duplicated share beside it (`budget`), and finish's duplicate warning
   says when the project is over it. dev-spec counts windows of code lines, dev-guardian measures with jscpd — close, not
@@ -557,6 +566,26 @@ the feature name, as the spec commit format (`/executeTask commit`) writes `Part
 green") — and, on +tdd, a **red-first check**: an implementation committed before its test. Commit with the
 spec commit conventions and that history reads itself. An MCP-only client uses `spec_log {name, gitLog}`: it passes
 the text of `git log --name-only --relative` it ran itself — the MCP server never runs git (or any command).
+
+## The base the checks ran on
+
+Two features that passed alone can break together: `finish <feature> --run` also measures, before the checks run, how the
+branch stands against the branch it merges into (its recorded base, else the default branch) — how many of its commits the
+branch lacks and, with git's in-memory trial merge (`merge-tree`), which files a merge would conflict in. Every finish compares
+that record with the base's tip now: one warning when the checks ran without commits of the base (`behind`) or before it moved
+(`moved` — a merge of this branch into it moves it too), `baseCheck`, and a `Base:` line in the merge summary. The remedy is the
+user's choice: merge the base into the branch (`git merge <base>`; a conflict resolved on the branch is new code to show), then
+`finish --run` again — or go on as it is. `current` means the checks ran on a branch containing the base's tip: merging it
+is then a fast-forward, or a merge commit of the same tree.
+- The measure never merges, rebases, fetches or pushes, never touches the checkout, the index, a ref or a worktree, and runs no
+  hook; the trial merge writes unreferenced objects git's own gc prunes, and runs the merge drivers `.gitattributes` names, as a
+  merge would.
+- The checks never run on the merged code: that is the user's integration on the branch, then `finish --run` — nothing can
+  guarantee it. A break with no textual conflict shows only once the checks run on the integrated branch.
+- It compares with the LOCAL base (a main behind origin reads `current`: `git pull` it first). Runs reported over MCP carry no
+  base — `finish --run` measures it. A partial clone, a shallow clone or unrelated histories: the count stands, the conflicts are
+  not checked (the warning says why). A reftable repository, or a base that is a symbolic ref (`master` → `main`), reads no
+  `moved`. Conflicts with uncommitted work are not seen (the trial merge reads commits). No project checks or a spike: nothing.
 
 ## The end-of-turn evidence gate (Claude Code)
 

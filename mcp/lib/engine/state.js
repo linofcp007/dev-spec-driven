@@ -1597,21 +1597,30 @@ function gitDirsOf(projectDir) {
   }
   return null;
 }
-// refs/heads/<name>'s commit as the files hold it: the loose ref, else its packed-refs line → the sha | null (none, or unreadable).
-function gitHeadsSha(commonDir, name) {
+// A branch's or a remote-tracking ref's commit as the files hold it (refs/heads/<name>, refs/remotes/<remote>/<name> — the rest a
+// usable branch name: never `..`, so never a path out of the refs): the LOOSE ref first — git writes a moved ref loose and leaves the
+// stale packed line behind (`pack-refs --all`, then a commit) —, else its packed-refs line → the sha | null (none, unreadable, another
+// shape of ref, a symbolic ref — `ref: refs/heads/main`, not followed —, a reftable repository: no such files).
+const RE_REF_FILES = /^refs\/(?:heads|remotes)\/(.+)$/;
+function gitRefSha(commonDir, ref) {
+  const m = typeof ref === "string" ? RE_REF_FILES.exec(ref) : null;
+  if (!m || !branchNameOk(m[1]) || typeof commonDir !== "string" || !commonDir) return null;
   const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
-  const loose = read(path.join(commonDir, "refs", "heads", ...name.split("/")));
+  const loose = read(path.join(commonDir, ...ref.split("/")));
   if (loose != null) return RE_GIT_SHA.test(loose.trim()) ? loose.trim() : null;
-  const want = " refs/heads/" + name;
+  const want = " " + ref;
   for (const l of (read(path.join(commonDir, "packed-refs")) || "").split(/\r?\n/)) {
     if (l.endsWith(want) && RE_GIT_SHA.test(l.slice(0, l.length - want.length))) return l.slice(0, l.length - want.length);
   }
   return null;
 }
-// What the repository's FILES say (never git): null — no repository found — | { repo: true, base, commit, current, exists(name) }.
-// base / current: the branch HEAD names (null: a detached HEAD, or one these files can't tell — a reftable repository's HEAD reads
-// "refs/heads/.invalid"); commit: HEAD's (null: no commit yet, or unreadable); exists(name): refs/heads/<name> is there (null: can't
-// tell — reftable, or a name git would refuse).
+// refs/heads/<name>'s commit as the files hold it → the sha | null
+const gitHeadsSha = (commonDir, name) => gitRefSha(commonDir, "refs/heads/" + name);
+// What the repository's FILES say (never git): null — no repository found — | { repo: true, base, commit, current, exists(name),
+// commonDir, reftable }. base / current: the branch HEAD names (null: a detached HEAD, or one these files can't tell — a reftable
+// repository's HEAD reads "refs/heads/.invalid"); commit: HEAD's (null: no commit yet, or unreadable); exists(name): refs/heads/<name> is
+// there (null: can't tell — reftable, or a name git would refuse); commonDir: where the refs live (1.45: the base's tip now, gitRefSha);
+// reftable: no ref files to read.
 function gitRepoFacts(projectDir) {
   const g = gitDirsOf(projectDir);
   if (!g) return null;
@@ -1626,7 +1635,7 @@ function gitRepoFacts(projectDir) {
     try { if (fs.statSync(path.join(g.commonDir, "refs", "heads", ...name.split("/"))).isFile()) return true; } catch { /* not a loose ref */ }
     return gitHeadsSha(g.commonDir, name) != null;
   };
-  return { repo: true, base, commit, current: base, exists };
+  return { repo: true, base, commit, current: base, exists, commonDir: g.commonDir, reftable };
 }
 // .state.json → branch, sanitized: { name, base, commit, at } | null (absent, or not a usable record — a hand edit).
 function featureBranchRecord(state) {
@@ -1644,6 +1653,26 @@ function branchView(projectDir, state, facts) {
   const f = facts !== undefined ? facts : gitRepoFacts(projectDir);
   const repo = !!(f && f.repo);
   return { ...rec, current: repo ? f.current || null : null, exists: repo && typeof f.exists === "function" ? f.exists(rec.name) : null };
+}
+// finish --run (1.45): the BRANCH the feature merges into — what "the checks ran on the current base" is measured against (that
+// branch's tip). A different rule from guardian.js guardianDiffBase's, over the same reader (featureBranchRecord): that one picks the
+// ref dev-guardian DIFFS from, which may be a commit (the start commit when the base already contains HEAD) and follows origin/HEAD;
+// this one names a branch, which moves, and prefers the LOCAL default (spec-finish's option 1 is `git switch <base>`, then `git merge`).
+// In order: the record's base (create --branch) — refs/heads/<base>: a usable name, not the feature's own branch, git resolves it —,
+// also while HEAD is on it (a finish --run on main after the merge reads `current`); else, while HEAD is on another branch than the
+// default (guardianDiffBase's condition), the default — the local refs/heads/<x> when it resolves, else origin's remote-tracking ref;
+// else null (no record and on the default, a detached HEAD with no record, no repository). Never a marker for a base that is gone: the
+// default answers then. facts: the CLI's diffBaseFacts (cli/git.js — the engine never runs git). → { ref } | null
+function featureBase(state, facts) {
+  if (!facts || typeof facts.resolve !== "function") return null;
+  const rec = featureBranchRecord(state);
+  if (rec && rec.base && branchNameOk(rec.base) && rec.base !== rec.name && facts.resolve("refs/heads/" + rec.base)) return { ref: "refs/heads/" + rec.base };
+  const def = facts.defaultBranch, defRef = facts.defaultRef, cur = facts.current;
+  if (!def || typeof defRef !== "string" || !cur || cur === def || "origin/" + cur === def) return null;
+  const remote = /^refs\/remotes\/[^/]+\/(.+)$/.exec(defRef);
+  if (remote && branchNameOk(remote[1]) && facts.resolve("refs/heads/" + remote[1])) return { ref: "refs/heads/" + remote[1] };
+  const m = RE_REF_FILES.exec(defRef);
+  return m && branchNameOk(m[1]) ? { ref: defRef } : null;
 }
 // A feature's branch by its name (the CLI's `log` reads the base commit from it) → branchView() | null.
 function featureBranch(projectDir, name) {
@@ -1663,4 +1692,6 @@ module.exports = { normalizeLang, projectLang, featureLang, enumArg, langOption,
   // the installed driver still this clone's? (merge-state --check, the SessionStart hook)
   MERGE_DRIVER_KEY, gitConfigGet, mergeDriverScript, mergeDriverStatus,
   // a feature's own git branch (create --branch): its name, the repository read as files, the record
-  branchNameOk, defaultBranchName, gitDirsOf, gitRepoFacts, featureBranchRecord, branchView, featureBranch, __link };
+  branchNameOk, defaultBranchName, gitDirsOf, gitRepoFacts, featureBranchRecord, branchView, featureBranch,
+  // 1.45: the base the project checks ran on — the branch the feature merges into, a ref's commit as the files hold it
+  featureBase, gitRefSha, RE_GIT_SHA, __link };
