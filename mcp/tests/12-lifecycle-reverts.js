@@ -167,6 +167,53 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, __dirname }) => {
     });
   }
 
+  // --- (1.45 review 1, R1-TRUST-03) documented properties the review's mutants showed unpinned: the NEWEST revert names a finish
+  // taken twice (revert / Reapply / revert); `_archive/` on an archived feature's taken and touched lines; a state committed with a
+  // BOM still reads; parseGitLog's cap reads "at least"; the feature scope with git's log failing → null + the git note
+  {
+    const PN = proj("newest");
+    feature(PN, "z", "Z9-created", at(3), ["src/z.js"]);
+    const arch = S.archiveFeature(PN, "z"); // finished, then archived: .specs/_archive/z — its state tracked
+    const BOM = String.fromCharCode(0xfeff);
+    const logN = [
+      commit(5, 12, "Revert \"chore(b9): finish\"", line(61), [".specs/b9/.state.json"]), // α: its parent's state carries a BOM
+      commit(4, 10, "Revert \"feat(z): tweak\"", line(60), ["src/z.js"]), // β: the archived z's file, after its finish
+      commit(6, 9, "Revert \"chore(y): finish and archive\"", line(62), [".specs/_archive/y/.state.json", ".specs/y/.state.json"]), // α: archived y
+      commit(3, 8, "Revert \"Reapply \"Merge feat/r\"\"", line(2), [".specs/r/.state.json"]), // α: r taken again — the newest
+      commit(2, 7, "Reapply \"Revert \"Merge feat/r\"\"", line(1), [".specs/r/.state.json"]), // finished again: takes nothing
+      commit(1, 6, "Revert \"Merge feat/r\"", line(50), [".specs/r/.state.json"]), // α: r taken — the oldest
+    ].join("\n");
+    const showsN = {
+      [H(5) + "^1:.specs/b9/.state.json"]: BOM + js(fin("B9-created")),
+      [H(6) + "^1:.specs/_archive/y/.state.json"]: fin("Y-created"), [H(6) + ":.specs/y/.state.json"]: { createdAt: "Y-created" },
+      [H(3) + "^1:.specs/r/.state.json"]: fin("R-created"),
+      [H(2) + "^1:.specs/r/.state.json"]: { createdAt: "R-created" }, [H(2) + ":.specs/r/.state.json"]: fin("R-created"),
+      [H(1) + "^1:.specs/r/.state.json"]: fin("R-created"),
+    };
+    const rn = S.metrics(PN, null, { git: fake(logN, showsN, [".specs/_archive/z/.state.json"]).git });
+    const vn = rn.reverts || {};
+    const linesN = S.metricsLines(rn);
+    // the cap: GITLOG_CAP commits git's grep listed (here none touches a state file) → the rate reads "at least"
+    const big = Array.from({ length: 5000 }, (_, k) => `commit ${(k + 1).toString(16).padStart(40, "0")}\nAuthor: Dev <dev@example.com>\nDate:   ${day(20)}\n\n` +
+      `    Revert "chore ${k}"\n\n    ${line(1)}\n\nsrc/other.js\n`).join("\n");
+    const rc = S.metrics(PN, null, { git: fake(big, {}, [".specs/_archive/z/.state.json"]).git });
+    feature(PN, "q", "Q-created", at(3), ["src/q.js"]); // finished, active, its state not tracked: out of the rate above
+    const Fl = fake(null, showsN, []);
+    const rl = S.metrics(PN, "q", { git: Fl.git });
+    all("1.45 review 1 (R1-TRUST-03): a finish taken twice names the NEWEST revert; an archived feature's taken and touched lines read `_archive/<slug>`; a state committed with a BOM still reads finished; parseGitLog's cap (5,000 commits) reads \"at least\"; a finished feature's scope with git's log failing → reverts null + the git note (got " +
+      js({ arch: arch.ok, rate: vn.rate, taken: (vn.taken || []).map((x) => [x.feature, x.archived, x.revert && x.revert.short]), touched: vn.touched,
+        cap: rc.reverts && [rc.reverts.rate, rc.reverts.read], feature: [rl.reverts, rl.revertsNote, Fl.n] }) + ")", {
+      taken: () => arch.ok && js(vn.rate) === js({ taken: 3, finished: 4, pct: 75, atLeast: false }) &&
+        js(vn.taken.map((x) => [x.feature, x.archived, x.revert.short])) === js([["b9", false, H(5).slice(0, 7)], ["y", true, H(6).slice(0, 7)], ["r", false, H(3).slice(0, 7)]]),
+      takenLine: () => linesN.includes(say("en", "revertsTaken", `b9 — ${H(5).slice(0, 7)}, ${d(12)}; _archive/y — ${H(6).slice(0, 7)}, ${d(9)}; r — ${H(3).slice(0, 7)}, ${d(8)}`)),
+      touchedArchived: () => js(vn.touched.map((x) => [x.feature, x.archived, x.reverts.map((r) => r.short), x.files])) === js([["z", true, [H(4).slice(0, 7)], 1]]) &&
+        linesN.includes(say("en", "revertsTouchedProject", `_archive/z — ${H(4).slice(0, 7)} ${d(10)} "Revert "feat(z): tweak""`)),
+      cap: () => js(rc.reverts.rate) === js({ taken: 0, finished: 1, pct: 0, atLeast: true }) && rc.reverts.read === 5000 &&
+        S.metricsLines(rc).includes(say("en", "revertsRate", 0, 1, 0, "main", true)),
+      featureLogFails: () => rl.ok && "reverts" in rl && rl.reverts === null && rl.revertsNote === (M().revertsUnread || {}).git && Fl.n.log === 1,
+    });
+  }
+
   // --- the rules alone: the state paths a revert names (the layout + isFeatureFolder's name rule), β's predicate (dates, case)
   {
     const paths = [".specs/a/.state.json", ".specs/_archive/a/.state.json", ".specs/steering/.state.json", ".specs/templates/.state.json",
@@ -174,10 +221,11 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, __dirname }) => {
       "x/.specs/a/.state.json", ".specs/_archive/.state.json", ".specs/a/.state.json.bak"];
     const read = typeof E.featureOfStatePath === "function" ? paths.map((p) => E.featureOfStatePath(p)) : "no featureOfStatePath";
     const c = (n, d2, files) => ({ hash: H(n), short: H(n).slice(0, 7), date: day(d2), subject: "s" + n, message: "", files });
-    const list = [c(1, 6, ["src/A.js"]), c(2, 4, ["src/a.js"]), c(3, 6, ["src/b.js"])];
+    // c(4): dated at the finish's own instant (day(5) = at(5)) — not after it (R1-TRUST-03's M24)
+    const list = [c(1, 6, ["src/A.js"]), c(2, 4, ["src/a.js"]), c(3, 6, ["src/b.js"]), c(4, 5, ["src/a.js"])];
     const hit = typeof E.revertsTouching === "function" ? E.revertsTouching(list, at(5), ["src/a.js"]) : [{ revert: { short: "no revertsTouching" } }];
     const fold = process.platform === "win32" || process.platform === "darwin";
-    all("1.45 reverts: a state path is a feature's only at .specs/<slug>/ or .specs/_archive/<slug>/ with isFeatureFolder's name rule (steering never; templates / tracks holding a state are features; hidden, underscore, nested, non-slug, outside .specs/ none); β keeps a revert dated after the finish that changed one of the files — case-folded where the file system folds (got " +
+    all("1.45 reverts: a state path is a feature's only at .specs/<slug>/ or .specs/_archive/<slug>/ with isFeatureFolder's name rule (steering never; templates / tracks holding a state are features; hidden, underscore, nested, non-slug, outside .specs/ none); β keeps a revert dated after the finish (one at its own instant is not) that changed one of the files — case-folded where the file system folds (got " +
       js({ read, hit: hit.map((h) => h.revert.short) }) + ")", {
       paths: () => js(read) === js([{ slug: "a", archived: false }, { slug: "a", archived: true }, null, { slug: "templates", archived: false }, { slug: "tracks", archived: true },
         null, null, null, null, null, null, null]),

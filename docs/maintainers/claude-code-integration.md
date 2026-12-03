@@ -38,11 +38,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   take a namesake server's tools (executeautomation's registers as `playwright`: a local file into a page, writes anywhere)
   and every node-side tool a later Playwright MCP adds, so each new page tool is a reviewed decision (17-docs.js pins the
   set). The price: the declared names print in every session's agent listing (≈ 1.4 KB). What the list cannot fence, said in
-  the pass: `browser_take_screenshot`'s `filename` writes wherever it points inside the workspace (the tester's rule:
-  `.specs/<feature>/.execution/e2e/<ID>.png`), `browser_evaluate` runs page JavaScript, and a server started with
-  `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins. None of the 13 matches a dsd PreToolUse /
-  PostToolUse matcher (no hook process per browser call). Not yet run against a real browser server: the plumbing was
-  proven on a fake one.
+  the pass's "What it can't see" (17-docs.js pins each): `browser_take_screenshot`'s `filename` can write anywhere in the
+  workspace the server allows (the tester's rule: `.specs/<feature>/.execution/e2e/<ID>.png`), `browser_evaluate`'s page
+  JavaScript reaches any origin the server allows (`--allowed-origins` is no security boundary; `--isolated` is the profile,
+  not an origin setting), and a server started with `--extension` or `--cdp-endpoint` drives the user's own browser and
+  sign-ins. None of the 13 matches a dsd PreToolUse / PostToolUse matcher (no hook process per browser call). Not yet run
+  against a real browser server — the plumbing was proven on a fake one; the pass says so, and words what that run must
+  show (where the screenshots land, the storage clearing, the permission prompts) as unverified.
 - **A model per dispatch — the review panel (1.36).** An agent's frontmatter `model:` is its default; the Agent tool's
   per-invocation `model` wins over it (then `CLAUDE_CODE_SUBAGENT_MODEL`, then the parent's) and takes an ALIAS only (`opus`,
   `sonnet`, `haiku`, `fable`). The review panel (`meta.reviewModels`, tasks-and-evidence.md → Subagent-driven execution) is
@@ -1074,7 +1076,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   name with file-upload and write-anywhere tools, and `Read` beside untrusted page text and off-origin navigation was an
   exfiltration path. A SubagentStop check "no PASS without its screenshot" (M4) is deferred to 1.46: it keys on the reply's
   table (an output) and reads another product's argument; 1.46 also gets ONE fail-closed PreToolUse hook on the tester's
-  browser inputs (the origin, the screenshot's folder), the one property that turns both prose rules into decisions.
+  browser inputs (the origin, the screenshot's folder), the one property that turns both prose rules into decisions. Review 1
+  (R1-PROSE-01 / -03 / -04 / -05): the critique asked for three unfenced limits in the pass and its cut text kept one — the
+  pass now names the screenshot's write reach and page JavaScript's origin reach, reads `--isolated` as the profile it is,
+  says it was not yet run against a real browser server, and 17-docs.js pins the tester's one-origin rule by its own words.
 - **1.45 (AUTO)** — the autopilot fills D0's placeholder. Its design keyed the stall limit on a signature of the feature's files
   (`.state.json`, tasks.md, `.execution/` entries); the critique found the observe hook appends every `_Verify:_` run there, so a
   failing loop never stalled — progress became a tick count with `best`. A real `claude -p` run showed `stop_hook_active` stays

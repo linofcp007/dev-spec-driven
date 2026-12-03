@@ -84,7 +84,10 @@ Phase 6, opt-in.
   `Task N:` line at all — 92.4 % of 1,119 reviewed tasks read "first pass"; `fix round <sha>` read 3,297 rounds. **What it still
   is:** the controller's word (`source: "ledger"`, the lines say "as the controller's ledger states it"): a controller that states
   0 and ledgers its rounds in another shape reads 0; five re-runs after the tick push the run out of the history (conventions.md →
-  Merging the spec state). Cost: one ledger read per tick with a run, the brief looked up only when no line is stated
+  Merging the spec state); the ledger is append-only and the last statement of the number is read WHENEVER it was written, so a
+  task reopened (undone, a change request) and re-ticked with no new statement reads its first attempt's rounds — the reference's
+  §8 has the controller state them again before the new tick (R1-TRUST-02, stated: counting statements against unticks would be a
+  new rule for a LOW). Cost: one ledger read per tick with a run, the brief looked up only when no line is stated
   (09-evidence-review.js pins both as counts). An OBSERVED signal (the read-only reviewers' records) is a later release's.
 - **`preflight` (1.31)** — a boolean on every brief of a task: true at size m / l or no size (`featureSize()`), false
   for an xs change (`isChangeDir()`), size s, a spike (its tasks exist to make the decision), an `inlineOnly` task and a
@@ -472,7 +475,9 @@ Engine: the `B5` block of `engine/evidence.js`.
   quieter than 1.44: it can only refuse a run 1.44 recorded (an evidence check, no security property). Cost: two spawns (Git Bash
   ≈ 44 ms, dash ≈ 26 ms each) on a failing `_Expect: fail_` run only. Multi-line `_Verify:_` never reaches it (`control-chars`).
   **Stated:** a REPORTED red run (spec_complete_task, `done --cmd`) showing a shell's parse error — the engine runs nothing; a
-  `_Verify:_` that relies on a parse option its startup file sets (`shopt` from BASH_ENV) is refused (louder); bash < 5.2's lazily
+  `_Verify:_` that relies on a parse option its startup file sets (`shopt` from BASH_ENV) is refused (louder) — the line is valid
+  there, so the message's "fix the `_Verify:_` line" has no fix: report that run instead (`done <f> <n> --evidence "<its
+  output>" --cmd "<the line>" --exit <its exit code>`, never parsed; R1-DSDL-01, stated in the CHANGELOG); bash < 5.2's lazily
   parsed `$( … )` / backticks; the slot followed by more words (`node --test <x> --x` parses — a run-time redirect failure: bash
   records it red, dash's "cannot open" is could-not-run `output`); ksh93 not run.
 - **Elsewhere.** Doctor `red-green` (warn, +tdd): T-IDs done tasks make green with no red run of an `_Expect: fail_` task citing them.

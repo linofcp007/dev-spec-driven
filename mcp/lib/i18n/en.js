@@ -2203,7 +2203,7 @@ const msg = {
       revertsNone: (ref) => `  reverts after its finish: none changed its files (${ref}, git)`,
       revertsTouched: (n, list, ref) => `  reverts after its finish (${ref}, git): ${list} — changed ${n} of its files`,
       revertsUnread: { "no-repo": "Reverts after a finish: not read — not a git repository.", git: "Reverts after a finish: not read — git could not read this repository's history." },
-      revertsNoState: (ref) => `  reverts on ${ref} (git): no data — no finished feature's .state.json is committed (a revert can't take a finish away)`,
+      revertsNoState: (ref) => `  reverts on ${ref} (git): no data — no finished feature's .state.json is committed and no revert read took a finish away`,
       revertsShallow: "    a shallow clone: reverts older than its history are not read",
       revertsTruncated: (n) => `    ${n} state file(s) a revert touched not read (the bound)`,
       noFeatures: (dir) => `No features yet under ${dir}`,

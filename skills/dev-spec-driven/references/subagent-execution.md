@@ -414,7 +414,8 @@ Clean review — no confirmed finding open (unconfirmed ones ledgered), or every
 ledger `Task N: review rounds R` — the fix rounds the task took (0 = its first review was clean; a ui fix round and a
 redo are rounds; a void review redispatched and a finding parked with a ruling are none) — then
 `spec_complete_task {name, number, evidence}` (the tick stores R on the run: spec_metrics' first pass, as your ledger
-states it; a briefed task ticked with no such line reads "not stated", never a first pass)
+states it; a briefed task ticked with no such line reads "not stated", never a first pass; a reopened task states its
+rounds again before its new tick — the last statement is read)
 with the evidence **from the implementer's report** — the task's `_Verify:_` command, its exit code and
 the output summary (`references/verification.md`) — + ledger `complete` line. A non-zero exit code is
 refused by the engine: that task is not done. Never tick a task with open Critical/Important findings, or with a
@@ -712,7 +713,7 @@ only the criteria and the screen (adapted from batuta's tester, MIT). Every task
    `mcp__playwright__browser_*` (a server the user added as `playwright`) and `mcp__plugin_playwright_playwright__browser_*`
    (the official `playwright` plugin). Neither in your session, or the dispatch refused ("spawned with zero tools") → ledger
    `E2E: skipped (no browser MCP)`, say so with the merge summary and stop: dev-spec installs nothing, and a skipped pass is
-   never a pass. Both → name one in the dispatch. Each browser call asks the user's permission unless they allow those
+   never a pass. Both → name one in the dispatch. Each browser call may ask the user's permission unless they allow those
    tools — say so before you dispatch. **The app runs locally:** the user's dev server, or one you start in the background
    with the project's own command — stop only a process you started. Its URL: `localhost`, `127.0.0.1`, `[::1]` or a local
    host the user names; not answering → `E2E: skipped (no running app — <url>)`.
@@ -741,9 +742,16 @@ only the criteria and the screen (adapted from batuta's tester, MIT). Every task
 
 **What it can't see:** a Playwright MCP under another name; another browser tool (Chrome DevTools MCP, Claude in Chrome, the
 desktop app's browser); a state the interface can't produce; whether a PASS was really walked — nothing checks it: open the
-screenshots. The origins the browser reaches are the user's server settings (`--allowed-origins`, `--isolated`): the
-tester's one-origin rule is a prompt rule, not a fence, and a server started with `--extension` or `--cdp-endpoint` drives
-the user's own browser and sign-ins — never run the pass on one. Without a subagent tool the pass is not run.
+screenshots. What the tool list can't fence: `browser_take_screenshot`'s `filename` can write anywhere in the workspace the
+browser server allows (the evidence folder is the tester's rule; step 5's `git status` names any other path git doesn't
+ignore), and page
+JavaScript (`browser_evaluate`) reaches any origin the server allows. Those origins are the user's server settings
+(`--allowed-origins`, which its README calls no security boundary; `--isolated` is the browser profile — no sign-in kept
+between runs —, not an origin setting): the tester's one-origin rule is a prompt rule, not a fence, and a server started
+with `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins — never run the pass on one. **Not yet
+run against a real browser server (1.45):** the tester's wiring was proven on a stand-in server; where the screenshots
+land, the storage clearing and the permission prompts are unverified — a row without its screenshot reads NOT TESTED; say
+so with the score. Without a subagent tool the pass is not run.
 
 ## Closing
 

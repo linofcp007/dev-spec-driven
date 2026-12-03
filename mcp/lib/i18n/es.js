@@ -2072,7 +2072,7 @@ const msg = {
       revertsNone: (ref) => `  reversiones después de su finish: ninguna cambió sus ficheros (${ref}, git)`,
       revertsTouched: (n, list, ref) => `  reversiones después de su finish (${ref}, git): ${list} — cambiaron ${n} de sus ficheros`,
       revertsUnread: { "no-repo": "Reversiones después de un finish: no leídas — no es un repositorio git.", git: "Reversiones después de un finish: no leídas — git no pudo leer el historial de este repositorio." },
-      revertsNoState: (ref) => `  reversiones en ${ref} (git): sin datos — el .state.json de ninguna función terminada está en un commit (una reversión no puede deshacer un finish)`,
+      revertsNoState: (ref) => `  reversiones en ${ref} (git): sin datos — el .state.json de ninguna función terminada está en un commit y ninguna reversión leída deshizo un finish`,
       revertsShallow: "    un clon shallow: las reversiones anteriores a su historial no se leen",
       revertsTruncated: (n) => `    ${n} fichero(s) de estado tocados por una reversión sin leer (el límite)`,
       noFeatures: (dir) => `Aún no hay funciones en ${dir}`,

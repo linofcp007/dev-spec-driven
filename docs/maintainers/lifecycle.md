@@ -391,10 +391,15 @@ hits `api` in "fix the api timeout"):
   security read; past it `truncated` (the files not read) and the rate reads "at least" (so does parseGitLog's cap); a shallow clone
   (`<commonDir>/shallow`, gitShallow — files only) says its older reverts are unread; only HEAD's history (the ref is named:
   `gitRepoFacts().current`, else HEAD); a hand-made undo carries no git line (the drift item still shows it); a code-only revert
-  is β, never α (an ancestry read is backlog, C1); a cherry-picked revert keeping an older author date may be missed.
+  is β, never α (an ancestry read is backlog, C1); a cherry-picked revert keeping an older author date may be missed; a revert
+  that reaches the branch through a SQUASH merge is not read — git's squash message carries its line indented, and an indented
+  line has its own namesake (a squashed feature branch holding a work-in-progress revert); with no other finished feature
+  that project reads "no data", which is why the no-state line names both halves ("no finished feature's .state.json is
+  committed and no revert read took a finish away", R1-TRUST-01).
 - **Both surfaces where nothing can be read.** No repository by its files (`gitDirsOf`) → `reverts: null` + the no-repository note
   on MCP AND the CLI (the 02-mcp-server-tools parity row holds there, git never asked); the CLI with git failing (`revertFacts`
-  null, `log()` / `stateFiles()` null) → null + the git note. In a repository the CLI's `--json` carries what MCP can't read.
+  null, `log()` / `stateFiles()` null) → null + the git note — a repository with no commit yet too (`git log HEAD` fails on an
+  unborn HEAD: there is no history to read; R1-TRUST-04, stated). In a repository the CLI's `--json` carries what MCP can't read.
 - **The CLI lines** (`revertsLines`): the rate on the ref, the features taken away (the finished-again mark), the still-finished ones
   a later revert changed, the truncated / shallow notes — before the measured lines, which stay the last; a feature's: its touched
   reverts or the none line. The retro (`metrics <f> --write`) never reads `reverts`: the same bytes with or without git
