@@ -1567,17 +1567,5 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
       "a malformed payload → null, never a throw": () => D.malformed.every((r) => js(r) === js({ out: null })),
       "the real modules are back": () => branchKeys.every((k) => !require.cache[k] || typeof require.cache[k].exports.decide === "function"),
     });
-
-    // (4) D0's placeholders — the AUTO and RO chains replace each file whole, and this row with their own: the four exports, each
-    // → null on any payload, and the dispatcher over the real files says nothing. (AUTO: hooks/autopilot-hook.js is no placeholder —
-    // its rows are mcp/tests/10-guards-autopilot.js; with no grant for the session the dispatcher still says nothing.)
-    const stubs = ["readonly-hook.js"].map((f) => { try { return [f, require(path.join(HOOKS, f))]; } catch (e) { return [f, { error: String(e.message || e) }]; } });
-    const shapes = [ups(), "{}", js({ hook_event_name: "Stop", session_id: "s" }), ""];
-    all("1.45 (D0): the placeholder hooks/readonly-hook.js exports onPrompt, decide, grantOf and stopAnswer, each → null on any payload; the dispatcher over it and the autopilot's branch (no grant) says nothing (got " +
-      js(stubs.map(([f, m]) => [f, Object.keys(m)])) + ")", {
-      "the four exports": () => stubs.every(([, m]) => ["onPrompt", "decide", "grantOf", "stopAnswer"].every((k) => typeof m[k] === "function")),
-      "each → null": () => stubs.every(([, m]) => ["onPrompt", "decide", "grantOf", "stopAnswer"].every((k) => shapes.every((raw) => { try { return m[k](k === "decide" ? raw : JSON.parse(raw || "{}")) === null; } catch { return false; } }))),
-      "the dispatcher over them → null": () => js(decideIn(ups())) === js({ out: null }),
-    });
   }
 };

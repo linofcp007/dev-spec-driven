@@ -109,7 +109,9 @@ hooks/*-hook.js                guard (opt-in guard mode) · approval (opt-in hum
                                check runs and a plugin agent's counts, prints nothing) · spec (save checks + SessionStart
                                lines) · stop (stale roadmap refresh, then the evidence gate) · plan (the plan-mode bridge) ·
                                prompt (UserPromptSubmit: ONE process asking the read-only and autopilot branches' onPrompt) ·
-                               autopilot · readonly (1.45 placeholders: silent until their features land) —
+                               autopilot (1.45: the autopilot — the user's grant, the Stop push, away's denied questions) ·
+                               readonly (1.45: the read-only review —
+                               a reviewer / verifier whose repository changed is VOID) —
                                each exports its decide(raw, opts), run as a process only as the main module (the tests call it
                                in-process: hookIn)
 hooks/hook-utils.js            what the hooks share before the engine loads (the runner — runHook / finish —, probe.js

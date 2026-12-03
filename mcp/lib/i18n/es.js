@@ -2236,6 +2236,33 @@ const msg = {
         (command ? `Detente y pide al usuario que lo ejecute él mismo, en su propio terminal: ${command}` : "Detente y pide al usuario que haga él mismo ese cambio, en su propio editor o terminal") +
         " — y espéralo. No lo reintentes por otra vía (la herramienta MCP, la CLI, un script o una edición de los ficheros de .specs/). (meta.approvalGuard: deny.)",
     },
+    readOnly: {
+      blockReason: (agent, changes) => `Comprobación de solo lectura de dev-spec: esta revisión es NULA (VOID) — el repositorio cambió durante la revisión: ${changes}. Un ${agent} nunca escribe, ni siquiera para deshacer un cambio. No ejecutes ni escribas nada más. Responde con exactamente dos líneas: \`VOID — el repositorio cambió durante esta revisión: ${changes}\` y \`Cause: <el comando que lo cambió, o: ninguno que yo sepa>\`.`,
+      userNote: (agent, changes) => `dev-spec: el repositorio cambió mientras ${agent} revisaba (${changes}) — esa revisión es nula.`,
+      controllerVoid: (agent, id, head, changes) => `Comprobación de solo lectura de dev-spec: la revisión de ${agent} (agente ${id}) es NULA (VOID) — el repositorio cambió mientras se ejecutaba: ${changes}. No uses su veredicto ni sus hallazgos. Si su respuesta nombra el comando que escribió, deja esas rutas como estaban cuando empezó (HEAD ${head}) — una ruta que ya estaba modificada entonces no se restaura desde git: pregunta al usuario; si el cambio puede ser de otra persona (un editor, otra sesión), pregunta antes al usuario. Después despacha un ${agent} nuevo. Si las mismas rutas anulan también la siguiente revisión → para y pregunta al usuario.`,
+      controllerUnchecked: (agent, id, why) => `Comprobación de solo lectura de dev-spec: la revisión de ${agent} (agente ${id}) NO SE COMPROBÓ (UNCHECKED) — ${why}. Puede usarse; di en el próximo checkpoint que no se comprobó.`,
+      moreReviews: (n, list) => `Comprobación de solo lectura de dev-spec: ${n} revisión(es) más de esta sesión fueron nulas o no comprobadas: ${list}. Trata cada una como arriba — una revisión nula no se usa: despáchala de nuevo.`,
+      why: {
+        slow: (s) => `git status tardó más de ${s} s cuando empezó (core.fsmonitor / core.untrackedCache aceleran git status)`,
+        noStart: "no se tomó la huella del repositorio cuando empezó",
+        noRecord: "falta el registro de su inicio (borrado, o su inicio nunca se ejecutó)",
+        stopUnfinished: "la comprobación al final de la revisión no terminó",
+        gitFailed: (code) => `git falló (${code})`,
+        gone: "el árbol de trabajo donde empezó ya no existe",
+      },
+      change: {
+        head: (a, b) => `HEAD ${a} → ${b}`,
+        branch: (a, b) => `rama ${a} → ${b}`,
+        changed: (p) => `${p} (cambiado)`,
+        again: (p) => `${p} (cambiado de nuevo — ya estaba modificado)`,
+        added: (p) => `${p} (nuevo, sin seguimiento de git)`,
+        gone: (p) => `${p} (fichero sin seguimiento desaparecido)`,
+        clean: (p) => `${p} (ahora como en HEAD)`,
+        git: (p) => `${p} (fichero propio de git)`,
+        unreadable: (why) => `no se pudo leer el repositorio al final de la revisión (${why}); al inicio sí`,
+        more: (n) => `y ${n} más`,
+      },
+    },
     fastCheck: {
       on: (name, cmd) => `Verificación rápida ACTIVADA (roadmap.json meta.fastCheck: ${name} — \`${cmd}\`): ejecútala sola después de cada pequeña edición y antes del _Verify:_ de una tarea — next_task y el brief de la tarea la nombran; ${DEV_SPEC} done <feature> <n> --run la ejecuta primero mientras el código haya cambiado desde su última ejecución, y una tarea de código marcada sin una ejecución limpia desde su última edición recibe una nota (nunca un rechazo). Como verificación del proyecto, spec_finish también la necesita pasando en el código final.`,
       off: "Verificación rápida DESACTIVADA (roadmap.json meta.fastCheck).",
