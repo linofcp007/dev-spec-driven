@@ -403,8 +403,9 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
     const ledgerOpen = SUBX.indexOf("```\n", ledgerAt) + 4;
     const ledgerLines = ledgerAt < 0 ? [] : SUBX.slice(ledgerOpen, SUBX.indexOf("\n```", ledgerOpen)).split("\n").filter(Boolean);
     const passAt = SUBX.indexOf("\n## The e2e pass"), passEnd = SUBX.indexOf("\n## Closing", passAt);
-    const passSpans = passAt < 0 || passEnd < 0 ? [] : [...SUBX.slice(passAt, passEnd).replace(/\s+/g, " ").matchAll(/`([^`]+)`/g)].map((m) => m[1])
-      .filter((x) => /^E2E:|unwalked/.test(x));
+    // (every backticked span of the pass — its score lines, the no-screenshot example, the tools and paths it names: any may be quoted
+    // with the score; filtering by a word let a reworded example out — the mutation pass's MR6)
+    const passSpans = passAt < 0 || passEnd < 0 ? [] : [...new Set([...SUBX.slice(passAt, passEnd).replace(/\s+/g, " ").matchAll(/`([^`]+)`/g)].map((m) => m[1]))];
     const TESTER = fs.readFileSync(path.join(__dirname, "..", "agents", "spec-e2e-tester.md"), "utf8").replace(/\r\n?/g, "\n");
     const head = (/^### E2E: .*$/m.exec(TESTER) || [""])[0];
     const headFilled = head.split("<feature>").join("billing").split("<P>").join("8").split("<N>").join("11").split("<F>").join("1").split("<T>").join("1").split("<B>").join("1");
