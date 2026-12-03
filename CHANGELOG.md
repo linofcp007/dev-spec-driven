@@ -49,7 +49,7 @@ the MCP tool list is unchanged.
   elicitation, at `ask` and `deny`, and the Claude Code shape unchanged. `10-guards-probe.js`: `notProjectFolder` (a root,
   the home folder, `%SystemRoot%` / `%windir%` and below, by real path and case-folded; never a sibling or an ordinary
   folder). Every new row fails on 1.45.0.
-- `node mcp/test.js` 3513 assertions (was 3513), `node cli/test-cli.js` 768 (was 768).
+- `node mcp/test.js` 3521 assertions (was 3513), `node cli/test-cli.js` 768 (was 768).
 
 ## [1.45.0] — 2026-12-03
 
