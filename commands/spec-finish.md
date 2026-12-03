@@ -50,7 +50,8 @@ before it.
    blocks until its gaps are fixed (the blocker says how). Never force the finish, or drop the check, without the user.
 3. Show the merge title and summary (`.specs/<feature>/.execution/merge-summary.md`), then ask the user **explicitly**
    whether they sign off the `execution` phase, and call `spec_approve {name, phase: "execution"}` only on their yes.
-   **A green run is evidence, not the sign-off:** after the run, show it and ask. A ready written finish also records
+   **A green run is evidence, not the sign-off:** after the run, show it and ask. The review ledger's `E2E:` line too, when
+   the e2e pass ran or was skipped — a browser walk, never the sign-off. A ready written finish also records
    the drift baseline — finish again after last-minute code changes — and, on a +ui feature of a project with a design-system
    registry, adds the design's New components to `.specs/steering/design-system.md` (`designSystem.registered`): a change to
    commit with the feature. Forced approvals appear under "Waived gates", a feature's protected tests (what changed, the

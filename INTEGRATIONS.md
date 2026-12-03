@@ -75,7 +75,7 @@ server entry (`"env": { "SPEC_MCP_PROMPTS": "off" }`) if you don't want them.
 
 ## Claude Code (CLI / IDE extension)
 
-Native — it's a plugin (Claude Code 2.1.139 or later: its hooks run in exec form). Skills, the 23 commands, the 6
+Native — it's a plugin (Claude Code 2.1.139 or later: its hooks run in exec form). Skills, the 23 commands, the 7
 agents, the hooks (PostToolUse + SessionStart, the Stop / SubagentStop evidence gate, the Bash / PowerShell
 observed-evidence log, the ExitPlanMode plan-mode bridge, plus the opt-in PreToolUse guard and approval guard) and the
 MCP server all load:

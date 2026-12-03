@@ -85,6 +85,10 @@ Task 3: complete (commits a1b2c3d..e4f5a6b, review clean)
 Task 4: redo from BASE a1b2c3d (round 3) — attempt discarded by f4e5d6c
 Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
+E2E: 9/11 pass · 1 fail (confirmed) · 1 not tested (NFR-1: a response time)
+E2E: unconfirmed — US-1.AC-2
+E2E: skipped (no browser MCP)
+E2E: skipped (no running app — <url>)
 Checkpoint US1: presented → approved
 Autonomy: through checkpoint US3 — granted by the user
 Checkpoint US2: summarized (autonomy) — not yet seen by the user
@@ -560,6 +564,7 @@ Ledger its own lines as a task's are: a `Pre-existing (deferred)` line `Final re
 **With a review panel** (`reviewPanel`): the same package to one final-mode reviewer on the most capable model and one
 on each panel model not already it, in one message; their findings merged before the verify pass (Review on more than one
 model); still ONE fix dispatch and ONE scoped re-review. Ledger the `Final review: ×N` line.
+On a +ui feature at size m / l (or none), offer the e2e pass once after its fixes (below).
 
 ## The simplification pass (optional, before finishing)
 
@@ -653,6 +658,51 @@ It never runs mid-task: an implementer who thinks a test worthless reports it as
    (`finish <feature> --run` names them in one warning); at
    `--fail-on medium` an approved pruning blocks like any medium finding (verification.md → dev-guardian's gate).
 
+## The e2e pass (optional, before finishing)
+
+The task loop proves each task with its tests; the visual review compares screens with the design. Neither walks the
+finished feature the way its user will. **The e2e pass** (the user's `/spec-review <feature> e2e`) does: a fresh
+`dev-spec-driven:spec-e2e-tester` walks each criterion in the running app through a Playwright MCP the user added, seeing
+only the criteria and the screen (adapted from batuta's tester, MIT). Every task done, and only after every review is back
+(the walk changes the app's data); offer it once on a +ui feature at size m / l (or none), after the final review's fixes.
+
+1. **Can it run?** The tester's only tools are the Playwright MCP's page tools under two server names:
+   `mcp__playwright__browser_*` (a server the user added as `playwright`) and `mcp__plugin_playwright_playwright__browser_*`
+   (the official `playwright` plugin). Neither in your session, or the dispatch refused ("spawned with zero tools") → ledger
+   `E2E: skipped (no browser MCP)`, say so with the merge summary and stop: dev-spec installs nothing, and a skipped pass is
+   never a pass. Both → name one in the dispatch. Each browser call asks the user's permission unless they allow those
+   tools — say so before you dispatch. **The app runs locally:** the user's dev server, or one you start in the background
+   with the project's own command — stop only a process you started. Its URL: `localhost`, `127.0.0.1`, `[::1]` or a local
+   host the user names; not answering → `E2E: skipped (no running app — <url>)`.
+2. **The criteria:** every row of `trace_check {name, matrix: true}` — its `id` and `text`, and the screen when the design's
+   `[UI]` sections name one — is one the tester reports: the score's denominator. One dispatch per user story's ACs, then
+   one for the EC / NFR / SC rows.
+3. **Accounts and data:** a criterion behind a login needs a test account from the project's own fixtures or seed (name it
+   in the dispatch); never a real credential, never one read from `.env` — none → those rows come back NOT TESTED. Between
+   dispatches, reset the data with the project's seed command when it has one.
+4. **Dispatch** in the foreground (`run_in_background: false`), **one at a time** — two testers would drive the same
+   browser: the URL, the criteria, the account (or none), the server. Never the code, the diff, the ledger or your view.
+5. **The evidence:** the tester saves each screenshot as `.specs/<feature>/.execution/e2e/<criterion ID>.png` (pass it that
+   folder, made before the dispatch — no `.execution/` yet? Create it with a `.gitignore` holding `*` first); a PASS or
+   FAIL row with no such file counts as NOT TESTED. Append the reply to `.specs/<feature>/.execution/e2e-report.md`.
+   `git status --porcelain` before and after the walk: name every path it changed to the user (the app's own data, or a
+   file the browser server wrote — never commit it). A criterion missing from the reply, or counts that don't add up:
+   resume the tester for it.
+6. **A FAIL is a claim:** confirm it with ONE fresh tester on the failed criteria alone (never the first report). Confirmed
+   → a converge gap (a task proposed with the repro steps, `spec_append_tasks` on the user's yes, the tasks re-approved — or
+   `/spec-change <feature> impact`); once fixed, walk those criteria again. Not confirmed → `E2E: unconfirmed — <ID>`. NOT
+   TESTED and BLOCKED rows keep their reasons — never passes.
+7. **Ledger** `E2E: 9/11 pass · 1 fail (confirmed) · 1 not tested (NFR-1: a response time)` and show it with the merge
+   summary at the `execution` sign-off. A walk is a review, never a task's evidence: it ticks nothing and records no run (a
+   Playwright test in the test plan is a `_Verify:_` command — that one does). A confirmed FAIL the user lets ship is a
+   residue (Closing).
+
+**What it can't see:** a Playwright MCP under another name; another browser tool (Chrome DevTools MCP, Claude in Chrome, the
+desktop app's browser); a state the interface can't produce; whether a PASS was really walked — nothing checks it: open the
+screenshots. The origins the browser reaches are the user's server settings (`--allowed-origins`, `--isolated`): the
+tester's one-origin rule is a prompt rule, not a fence, and a server started with `--extension` or `--cdp-endpoint` drives
+the user's own browser and sign-ins — never run the pass on one. Without a subagent tool the pass is not run.
+
 ## Closing
 
 Then close with **`spec_finish {name, write: true}`** (the user's `/spec-finish`): it lists any blocker (doctor
@@ -673,7 +723,7 @@ to approve `execution` (`spec_approve`, on their yes) — then, before the merge
 it are filed; no such line: every one). The ledger goes with `.execution/`, and only the tick reads it (the stated rounds). A residue is a defect
 that exists at HEAD and ships: a `pre-existing (deferred)` line, a refutation `real at HEAD` (§6: refuted as pre-existing or
 not in the diff with its `Exists at HEAD` line yes), a `parked (real)` one, an `unconfirmed (NN)` finding or a class place
-outside a task the final review let ship — never a `parked (contested)` one or another refutation (intended, disproved by a
+outside a task the final review let ship, and a confirmed e2e FAIL the user lets ship — never a `parked (contested)` one or another refutation (intended, disproved by a
 run, silenced on purpose, no rule says so, nitpick: no defect to file), never a `minor (deferred)` one (polish in the
 feature's own lines: the simplification pass's list). They go in ONE backlog entry for
 the feature, without a question: `spec_roadmap_edit {kind: "backlog", action: "add", name: "residue-<feature>", note:
@@ -799,6 +849,7 @@ declares `model: inherit`: one semantic review per gate, on the session's own mo
 | Redo (fix round 3) | one tier above the implementer that got stuck (the top tier stays); rounds 4–5 resume it |
 | Final review, architecture-level judgment | most capable (`opus`) |
 | Simplifier | standard (`sonnet`); its simplify-mode review standard too |
+| E2E tester (`spec-e2e-tester`) | standard (`sonnet`): a long tool loop; its confirm pass the same |
 | Review panel (`reviewPanel`) | adds its models to the final review, converge and the gate critics — one reviewer each, beside the row's own model (the gate critics': the session's), never in place of it |
 
 Turn count beats token price: the cheapest models take 2–3× the turns on multi-step work.

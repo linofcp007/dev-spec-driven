@@ -12,10 +12,11 @@ skills/dev-spec-driven/SKILL.md the workflow — the decision-time rules, ≤ 15
 skills/.../references/          read on demand — index.md lists every file; tool-catalog.md · track-checklists.md · workflows.md
                                hold what SKILL.md points to; tooling-reference.md every tool and doctor check id
 commands/*.md                  23 slash commands (only /spec and /spec-bugfix model-invocable) — also the MCP prompts
-agents/*.md                    6 subagents: `dev-spec-driven:spec-implementer` / `dev-spec-driven:spec-reviewer` (+ simplify
+agents/*.md                    7 subagents: `dev-spec-driven:spec-implementer` / `dev-spec-driven:spec-reviewer` (+ simplify
                                mode) / `dev-spec-driven:spec-verifier` (one finding) / `dev-spec-driven:spec-critic` (--deep:
                                gate / naive modes; a brief's pre-flight) /
-                               `dev-spec-driven:spec-simplifier` / `dev-spec-driven:spec-ui-reviewer` (a +ui task's visual review)
+                               `dev-spec-driven:spec-simplifier` / `dev-spec-driven:spec-ui-reviewer` (a +ui task's visual review) /
+                               `dev-spec-driven:spec-e2e-tester` (the e2e pass: each criterion walked in a browser)
 evals/                         plugin evals for `claude plugin eval` (maintainer-side): triggering / negative cases and behavioural
                                ones (<case>/case.yaml + fixture.sh, built from evals/fixtures/ with this plugin's CLI); evals/README.md
 mcp/server.js                  MCP stdio (JSON-RPC 2.0, newline-delimited), argument validation, every tools/call through the
@@ -101,7 +102,7 @@ hooks/hooks.json               UserPromptSubmit → prompt-hook.js · PreToolUse
                                PostToolUse → spec-hook.js (Write|Edit) + observe-hook.js (Bash|PowerShell, async) + plan-hook.js
                                (ExitPlanMode) + readonly-hook.js (Agent|Task) · PostToolUseFailure → observe-hook.js ·
                                SessionStart → spec-hook.js · Stop + SubagentStop (^(dev-spec-driven:)?spec-(implementer|
-                               simplifier)$) → stop-hook.js, then (the six plugin agents, async) → observe-hook.js, then
+                               simplifier)$) → stop-hook.js, then (the seven plugin agents, async) → observe-hook.js, then
                                (reviewer|verifier) → readonly-hook.js · SubagentStart (reviewer|verifier) → readonly-hook.js —
                                every entry found by its hook file, never its place (claude-code-integration.md)
 hooks/*-hook.js                guard (opt-in guard mode) · approval (opt-in human approval guard) · observe (logs _Verify:_ /

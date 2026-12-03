@@ -92,7 +92,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
 
   // Finding 3 — the observe hook prints nothing and decides nothing, yet ran synchronously after every Bash / PowerShell call: both of
   // its entries (PostToolUse, PostToolUseFailure — the docs exclude no event from `async`) run in the background now. Every other hook
-  // answers something (a decision, context) and stays synchronous. 1.42 (S9-c): its third entry, SubagentStop for the plugin's six
+  // answers something (a decision, context) and stays synchronous. 1.42 (S9-c): its third entry, SubagentStop for the plugin's seven
   // agents (the plugin agents' cost — counts only), is async too.
   {
     const cfg = JSON.parse(fs.readFileSync(path.join(HOOKS, "hooks.json"), "utf8")).hooks;
@@ -101,9 +101,9 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const asyncOthers = all.filter((x) => x.script !== "observe-hook.js" && x.async !== undefined);
     const src = fs.readFileSync(path.join(HOOKS, "observe-hook.js"), "utf8");
     ok(js(obs.map((x) => x.ev + "/" + x.matcher + "/" + x.async)) === js(["PostToolUse/^(Bash|PowerShell)$/true", "PostToolUseFailure/^(Bash|PowerShell)$/true",
-      "SubagentStop/^(dev-spec-driven:)?spec-(critic|implementer|reviewer|simplifier|ui-reviewer|verifier)$/true"]) && !asyncOthers.length &&
+      "SubagentStop/^(dev-spec-driven:)?spec-(critic|e2e-tester|implementer|reviewer|simplifier|ui-reviewer|verifier)$/true"]) && !asyncOthers.length &&
       !/process\.stdout\.write/.test(src),
-      "1.25.1 (r7 finding 3): every observe-hook entry is async (PostToolUse and PostToolUseFailure, Bash|PowerShell; 1.42 S9-c: SubagentStop, the plugin's six agents) — it writes nothing to stdout; no other hook is async (got " +
+      "1.25.1 (r7 finding 3): every observe-hook entry is async (PostToolUse and PostToolUseFailure, Bash|PowerShell; 1.42 S9-c: SubagentStop, the plugin's agents — seven since 1.45, the e2e tester) — it writes nothing to stdout; no other hook is async (got " +
       js({ obs, asyncOthers }) + ")");
   }
 

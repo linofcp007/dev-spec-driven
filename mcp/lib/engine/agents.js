@@ -28,7 +28,7 @@ let appendLog, isRecord, readLogTail, specsRoot, specsStat, toPosix, writeFileAt
 function __link(E) { ({ appendLog, isRecord, readLogTail, specsRoot, specsStat, toPosix, writeFileAtomic } = E); }
 
 // The plugin's agents — the stems of agents/*.md (09-evidence-agents.js pins the list equal to the folder, a property).
-const AGENT_ROLES = ["spec-critic", "spec-implementer", "spec-reviewer", "spec-simplifier", "spec-ui-reviewer", "spec-verifier"];
+const AGENT_ROLES = ["spec-critic", "spec-e2e-tester", "spec-implementer", "spec-reviewer", "spec-simplifier", "spec-ui-reviewer", "spec-verifier"];
 const AGENTS_LOG = "agents.jsonl";
 const AGENTS_MAX_BYTES = 256 * 1024; // past this the log keeps its newest lines, up to half of it (read: 2 × this at most)
 const PLUGIN_PREFIX = "dev-spec-driven:";

@@ -13,7 +13,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   unresolved `tools:` entry is dropped (only an all-unresolved list blocks the launch), so naming both is safe; the names are
   the exact strings of permission rules and hook matchers. spec-critic has no shell (read-only). spec-verifier reports no run,
   so the stop gate's SubagentStop matcher leaves it out (`^(dev-spec-driven:)?spec-(implementer|simplifier)$`); the second
-  SubagentStop entry, the observe hook's cost recorder (1.42), takes all six (its alternation is agents/*.md's stems — a property
+  SubagentStop entry, the observe hook's cost recorder (1.42), takes all seven (its alternation is agents/*.md's stems — a property
   in mcp/tests/09-evidence-agents.js, so a new agent fails there until the matcher names it). Descriptions stay ≤ ~250
   characters — what the agent does and when, never "see the agent body" (the dispatcher sees only the description). The critic
   runs on `model: inherit` (one judgment-heavy dispatch per gate), the agents dispatched in bulk on `sonnet` — but the UI
@@ -27,6 +27,22 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the files the brief names) with its Read tool. The
   implementer, the simplifier and the reviewer keep CLAUDE.md: they write or judge code against the project's
   conventions. mcp/tests/17-docs.js holds both sides.
+- **The e2e tester's tools: an exact list that fails closed (1.45).** spec-e2e-tester (`omitClaudeMd: true`, `model: sonnet`)
+  names the Playwright MCP's 13 page tools (navigate, navigate_back, snapshot, click, type, press_key, select_option, hover,
+  handle_dialog, wait_for, take_screenshot, console_messages, evaluate) under its two server names — `mcp__playwright__…` (a
+  server the user added as `playwright`) and `mcp__plugin_playwright_playwright__…` (the official plugin) — and nothing else:
+  no file tool, no shell, no server-level grant, no `disallowedTools`. A plugin agent cannot bring its own server (Claude
+  Code ignores a plugin agent's mcpServers key), so the browser is always the user's. An entry Claude Code can't resolve is
+  dropped and a list that resolves to nothing refuses the dispatch ("spawned with zero tools", probed on 2.1.292 with a fake
+  server): no browser server, no tester — never one that "tests" by reading code. A server-level `mcp__playwright` would also
+  take a namesake server's tools (executeautomation's registers as `playwright`: a local file into a page, writes anywhere)
+  and every node-side tool a later Playwright MCP adds, so each new page tool is a reviewed decision (17-docs.js pins the
+  set). The price: the declared names print in every session's agent listing (≈ 1.4 KB). What the list cannot fence, said in
+  the pass: `browser_take_screenshot`'s `filename` writes wherever it points inside the workspace (the tester's rule:
+  `.specs/<feature>/.execution/e2e/<ID>.png`), `browser_evaluate` runs page JavaScript, and a server started with
+  `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins. None of the 13 matches a dsd PreToolUse /
+  PostToolUse matcher (no hook process per browser call). Not yet run against a real browser server: the plumbing was
+  proven on a fake one.
 - **A model per dispatch — the review panel (1.36).** An agent's frontmatter `model:` is its default; the Agent tool's
   per-invocation `model` wins over it (then `CLAUDE_CODE_SUBAGENT_MODEL`, then the parent's) and takes an ALIAS only (`opus`,
   `sonnet`, `haiku`, `fable`). The review panel (`meta.reviewModels`, tasks-and-evidence.md → Subagent-driven execution) is
@@ -73,7 +89,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   permission decision, and only with `meta.approvalGuard` on.
 - **The observe hook's SubagentStop entry — the plugin agents' cost (1.42 S9-c).** hooks.json's SubagentStop entry for the observe
   hook (beside the stop gate's and, 1.45, the read-only review's — every test finds an entry by its hook file), matcher
-  `^(dev-spec-driven:)?spec-(critic|implementer|reviewer|simplifier|ui-reviewer|verifier)$`, exec form, `"async": true`. Its
+  `^(dev-spec-driven:)?spec-(critic|e2e-tester|implementer|reviewer|simplifier|ui-reviewer|verifier)$`, exec form, `"async": true`. Its
   branch in `decide` comes before the Bash test: `agent_type` and `agent_transcript_path` non-blank (an older payload records
   nothing; never `transcript_path` — the PARENT session's, which would credit the whole session to one agent), a dev-spec project
   (`probe.sessionProjects`, then `spec.sessionProject`: a worktree's copy maps to the checkout; ONE record per dispatch), then the
@@ -926,6 +942,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   wanted a UserPromptSubmit entry; the integration composed them in one neutral dispatcher (`prompt-hook.js`), not in either
   feature's file. The disjointness property was asked as "pairwise disjoint"; the shipped edit guard and approval hook overlap on
   every shell and edit tool by design, so it allows that one pair, with its reason, and fails a stale allowance.
+- **1.45 (E2E)** — a seventh agent, spec-e2e-tester (batuta's tester), and the e2e pass. The design gave it `Read, Glob`, the
+  server-level `mcp__playwright` and a deny list of three node-side tools; its critic cut that to the exact page-tool list: the
+  deny list was already stale (Microsoft's README names `browser_run_code_unsafe`), a namesake server registers under the same
+  name with file-upload and write-anywhere tools, and `Read` beside untrusted page text and off-origin navigation was an
+  exfiltration path. A SubagentStop check "no PASS without its screenshot" (M4) is deferred to 1.46: it keys on the reply's
+  table (an output) and reads another product's argument; 1.46 also gets ONE fail-closed PreToolUse hook on the tester's
+  browser inputs (the origin, the screenshot's folder), the one property that turns both prose rules into decisions.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.

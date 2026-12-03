@@ -29,7 +29,7 @@
  * never blocks, and exits 0 on any error, a malformed / empty / oversized payload, or an irrelevant event.
  * 1.41: a project check's run carrying the payload's `duration_ms` is also timed — one line in .specs/.execution/timings.jsonl (the
  * friction budget, engine/friction.js); the observed line stays as it was.
- * 1.42 (S9-c): also wired for SubagentStop — the plugin's six agents (agents/*.md), the entry after the stop gate's, `"async": true` —
+ * 1.42 (S9-c): also wired for SubagentStop — the plugin's seven agents (agents/*.md), the entry after the stop gate's, `"async": true` —
  * it reads the finished agent's OWN transcript (agent_transcript_path, a regular file only, bounded) and hands its COUNTS (assistant
  * turns, tool calls, tokens, the model) to spec.recordAgentRun: one line in the git-ignored .specs/.execution/agents.jsonl, never a
  * transcript's text (spec_metrics' project `agents`, engine/agents.js). Prints nothing, decides nothing, like the rest.
@@ -225,7 +225,7 @@ function agentRunOf(file, opts = {}) {
 
 // (1.42 S9-c) SubagentStop: one finished dispatch of a plugin agent → its counts in the session project's .specs/.execution/agents.jsonl
 // (spec.recordAgentRun — the engine judges the role and every count's shape, and writes through the write gate; a role it doesn't
-// know records nothing). hooks.json's matcher sends only the plugin's six agents here (a property test holds it equal to agents/*.md).
+// know records nothing). hooks.json's matcher sends only the plugin's seven agents here (a property test holds it equal to agents/*.md).
 // Read: the agent's OWN transcript, `agent_transcript_path` — never `transcript_path`, the PARENT session's, which would credit the
 // whole session to one agent; a payload without it or without `agent_type` (an older Claude Code) records nothing. The project: the
 // session's (probe.sessionProjects — none: the engine never loads —, then spec.sessionProject: a worktree's copy maps to the checkout
