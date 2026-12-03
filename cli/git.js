@@ -72,7 +72,8 @@ function branchFacts(cwd) {
 }
 
 // What finish --run needs to pick dev-guardian's diff base (1.33, engine guardianDiffBase) → null (git can't run here, or no work
-// tree) · { head — HEAD's commit —, current — the branch HEAD names (null: detached) —, defaultBranch / defaultRef — origin/HEAD's
+// tree) · { head — HEAD's commit —, current — the branch HEAD names (null: detached) —, currentRef — the same as its FULL name
+// (`refs/heads/main`: `--short` says `heads/main` when a tag `main` exists, 1.45 review 3 R3R-4) —, defaultBranch / defaultRef — origin/HEAD's
 // ("origin/main", refs/remotes/origin/main) when it resolves to a commit (a remote default renamed leaves origin/HEAD dangling), else
 // a local main / master (refs/heads/…), else null —, resolve(ref) → its commit id | null, ancestor(a, b) → true (commit a is b or an
 // ancestor of it: `merge-base --is-ancestor`) | false | null (git could not tell; ids only) } — read only, no network.
@@ -93,11 +94,13 @@ function diffBaseFacts(cwd) {
     return r.error ? null : r.status === 0 ? true : r.status === 1 ? false : null;
   };
   const sym = gitRun(["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd });
+  const full = gitRun(["symbolic-ref", "--quiet", "HEAD"], { cwd });
   const origin = gitRun(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], { cwd });
   const o = origin.ok ? origin.stdout.trim() : "";
   let def = o && resolve("refs/remotes/" + o) ? { name: o, ref: "refs/remotes/" + o } : null;
   if (!def) { const b = ["main", "master"].find((x) => resolve("refs/heads/" + x)); if (b) def = { name: b, ref: "refs/heads/" + b }; }
-  return { head: resolve("HEAD"), current: sym.ok ? sym.stdout.trim() || null : null, defaultBranch: def ? def.name : null, defaultRef: def ? def.ref : null, resolve, ancestor };
+  return { head: resolve("HEAD"), current: sym.ok ? sym.stdout.trim() || null : null, currentRef: full.ok ? full.stdout.trim() || null : null,
+    defaultBranch: def ? def.name : null, defaultRef: def ? def.ref : null, resolve, ancestor };
 }
 
 // finish --run (1.45): how the checked HEAD stands against the branch the feature merges into (engine featureBase's ref), measured
