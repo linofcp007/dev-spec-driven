@@ -77,8 +77,10 @@ server entry (`"env": { "SPEC_MCP_PROMPTS": "off" }`) if you don't want them.
 
 Native — it's a plugin (Claude Code 2.1.139 or later: its hooks run in exec form). Skills, the 23 commands, the 7
 agents, the hooks (PostToolUse + SessionStart, the Stop / SubagentStop evidence gate, the Bash / PowerShell
-observed-evidence log, the ExitPlanMode plan-mode bridge, plus the opt-in PreToolUse guard and approval guard) and the
-MCP server all load:
+observed-evidence log — PostToolUse and PostToolUseFailure —, the ExitPlanMode plan-mode bridge, the UserPromptSubmit
+prompt hook, the read-only review — SubagentStart / SubagentStop and PostToolUse on the Agent tool, always on —, the
+autopilot's PreToolUse AskUserQuestion hook — it acts only in a session you grant the autopilot —, plus the opt-in
+PreToolUse guard and approval guard) and the MCP server all load:
 
 ```bash
 claude --plugin-dir "<PLUGIN>"

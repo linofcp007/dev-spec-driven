@@ -2246,6 +2246,7 @@ const msg = {
         slow: (s) => `git status tardó más de ${s} s cuando empezó (core.fsmonitor / core.untrackedCache aceleran git status)`,
         noStart: "no se tomó la huella del repositorio cuando empezó",
         noRecord: "falta el registro de su inicio (borrado, o su inicio nunca se ejecutó)",
+        folder: (p) => `su carpeta de registro ${p} no es una carpeta tuya (es de otro usuario, un enlace o un fichero): no se puede comprobar nada hasta que se elimine`,
         stopUnfinished: "la comprobación al final de la revisión no terminó",
         gitFailed: (code) => `git falló (${code})`,
         gone: "el árbol de trabajo donde empezó ya no existe",
@@ -2596,7 +2597,7 @@ const msg = {
     // 1.45 el piloto automático — las claves de en.js (su comentario); `Status: BLOCKED`, `Status: NEEDS_CONTEXT`, `spec_decide`,
     // `spec_next_task` y `--autopilot` quedan en inglés.
     autopilot: {
-      stopsFor: () => "Detente solo por lo que el usuario debe decidir — la aprobación de una fase; un cambio en un AC, el diseño o una prueba planificada; un merge, un push u otro efecto fuera del árbol de trabajo; una acción destructiva; un plan sin salida; un _Verify:_ que no se puede ejecutar — y termina ese turno con una línea `Status: NEEDS_CONTEXT — <la pregunta>` o `Status: BLOCKED — <por qué>`.",
+      stopsFor: () => "Detente solo por lo que el usuario debe decidir — cada punto de subagent-execution.md → Where autonomy stops — y termina ese turno con la línea de ese punto, `Status: NEEDS_CONTEXT — <la pregunta>` o `Status: BLOCKED — <por qué>`.",
       on: (feature, tasks, away) => `dev-spec autopilot activado — ${feature}, tareas ${tasks} (hasta el próximo checkpoint)` +
         (away ? ". Ausente: las preguntas de Claude se rechazan — toma el camino reversible y lo registra con spec_decide; las aprobaciones siguen esperándote" : "") +
         ". Cualquier mensaje tuyo lo termina; Esc o un error de la API terminan su empuje (Claude Code puede reanudar tras un límite de uso — eso también lo termina); las solicitudes de permiso siguen esperándote. Requiere Claude Code 2.1.163 o posterior.",
@@ -2620,7 +2621,7 @@ const msg = {
       stalled: (feature, n, step) => `dev-spec autopilot detenido en ${feature}: ${n} paradas seguidas sin una tarea marcada — siguiente: ${step}. Vuelve a activarlo con --autopilot.`,
       stopped: (feature, step) => `dev-spec autopilot detenido en ${feature}: el siguiente paso es ${step} — te toca a ti.`,
       gone: (feature) => `dev-spec autopilot detenido: ${feature} ya no es una función activa.`,
-      awayDeny: () => "dev-spec autopilot (ausente): el usuario está ausente y no va a responder. Toma el camino seguro y reversible dentro de la spec aprobada y regístralo con spec_decide (qué, por qué, las alternativas). Si solo el usuario puede decidir — la aprobación de una fase; un cambio en un AC, el diseño o una prueba planificada; un merge, un push u otro efecto; una acción destructiva o irreversible — termina tu turno con `Status: NEEDS_CONTEXT — <la pregunta>`.",
+      awayDeny: () => "dev-spec autopilot (ausente): el usuario está ausente y no va a responder. Toma el camino seguro y reversible dentro de la spec aprobada y regístralo con spec_decide (qué, por qué, las alternativas) después de que vuelvan todas las revisiones. Si solo el usuario puede decidir — un punto de subagent-execution.md → Where autonomy stops —, termina en ese caso tu turno con la línea de ese punto, `Status: NEEDS_CONTEXT — <la pregunta>` o `Status: BLOCKED — <por qué>`.",
     },
 
     secPrivacy: {
@@ -3372,8 +3373,8 @@ const msg = {
       taskLine: (slug, list) => `  - ${slug}: ${list}`,
       suiteLine: (slug, list) => `  - ${slug}: verificaciones del proyecto sin una ejecución correcta desde la última actividad en las tareas: ${list}`,
       more: (n) => `+${n} más`,
-      todoTasks: (slug, n, file = "tasks.md") => `Registra la evidencia antes de afirmarlo: lee el comando _Verify:_ de cada tarea listada en .specs/${slug}/${file} (primero la tarea ${n}) — una tarea con varios: todos ellos, en UNA sola ejecución unidos con \` && \` —, ejecútalo sobre el código final solo si es seguro hacerlo y registra esa ejecución (el comando tal como está escrito) con spec_complete_task {name, number, evidence: {command, exitCode, summary}}.`,
-      todoSuite: (slug) => `Las verificaciones del proyecto de ${slug} no tienen ninguna ejecución que pase: léelas en .specs/roadmap.json (meta.checks), ejecútalas solo si es seguro hacerlo y registra las ejecuciones con spec_finish {evidence}.`,
+      todoTasks: (slug, n, file = "tasks.md") => `Registra la evidencia antes de afirmarlo: lee el comando _Verify:_ de cada tarea listada en .specs/${slug}/${file} (primero la tarea ${n}) — una tarea con varios: todos ellos, en UNA sola ejecución unidos con \` && \` —, ejecútalo sobre el código final solo si es seguro hacerlo y registra esa ejecución (el comando tal como está escrito) con spec_complete_task {name, number, evidence: {command, exitCode, summary}} después de que vuelvan todas las revisiones.`,
+      todoSuite: (slug) => `Las verificaciones del proyecto de ${slug} no tienen ninguna ejecución que pase: léelas en .specs/roadmap.json (meta.checks), ejecútalas solo si es seguro hacerlo y registra las ejecuciones con spec_finish {evidence} después de que vuelvan todas las revisiones.`,
       plainly: "O di claramente cuáles de ellas no están verificadas.",
       implementer: {
         head: (n, slug) => `dev-spec — gate de evidencia: informas la tarea ${n} de '${slug}' como DONE, pero`,

@@ -2394,6 +2394,8 @@ const msg = {
         slow: (s) => `git status took over ${s} s when it started (core.fsmonitor / core.untrackedCache speed git status up)`,
         noStart: "no fingerprint was taken when it started",
         noRecord: "the record of its start is missing (removed, or its start never ran)",
+        // the record folder the hook refused (on POSIX another user's; a link or a file) — so nobody wrote: the folder is the cause
+        folder: (p) => `its record folder ${p} is no folder of yours (another user's, a link or a file): nothing can be checked until it is removed`,
         stopUnfinished: "the check at its stop did not finish",
         gitFailed: (code) => `git failed (${code})`,
         gone: "the work tree it started in is gone",
@@ -2789,7 +2791,8 @@ const msg = {
     // `spec_decide`, `spec_next_task`, `--autopilot` stay English. `tasks` is "#4, #5" (engine/autopilot.js taskList); `step` the status
     // line's label (claudeCode.statusLine.steps). systemMessage: the user's; context / reason / awayDeny: the model's.
     autopilot: {
-      stopsFor: () => "Stop only for what the user must decide — a phase approval; a change to an AC, the design or a planned test; a merge, a push or another side effect outside the working tree; a destructive action; a plan with no way forward; a _Verify:_ that can't run — and end that turn with a line `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>`.",
+      // (fix round 1, R1-MERGE-01: never a closed list of the stops — the section's items are its own, and every one ends with its line)
+      stopsFor: () => "Stop only for what the user must decide — every item of subagent-execution.md → Where autonomy stops — and end that turn with the item's line, `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>`.",
       on: (feature, tasks, away) => `dev-spec autopilot on — ${feature}, tasks ${tasks} (up to the next checkpoint)` +
         (away ? ". Away: Claude's questions are refused — it takes the reversible path and records it with spec_decide; approvals still wait for you" : "") +
         ". Any message you send ends it; Esc or an API error ends its push (Claude Code may resume after a usage limit — that ends it too); permission prompts still wait for you. Needs Claude Code 2.1.163 or later.",
@@ -2813,7 +2816,7 @@ const msg = {
       stalled: (feature, n, step) => `dev-spec autopilot stopped on ${feature}: ${n} stops in a row without a task ticked — next: ${step}. Grant it again with --autopilot.`,
       stopped: (feature, step) => `dev-spec autopilot stopped on ${feature}: the next step is ${step} — yours.`,
       gone: (feature) => `dev-spec autopilot stopped: ${feature} is no longer an active feature.`,
-      awayDeny: () => "dev-spec autopilot (away): the user is away and will not answer. Take the safe, reversible path inside the approved spec and record it with spec_decide (what, why, the alternatives). If only the user may decide — a phase approval; a change to an AC, the design or a planned test; a merge, a push or another side effect; a destructive or irreversible action — end your turn with `Status: NEEDS_CONTEXT — <the question>`.",
+      awayDeny: () => "dev-spec autopilot (away): the user is away and will not answer. Take the safe, reversible path inside the approved spec and record it with spec_decide (what, why, the alternatives) after every review is back. If only the user may decide — an item of subagent-execution.md → Where autonomy stops — end your turn with that item's line instead, `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>`.",
     },
 
     // +sec / +privacy: what their tools report beyond the shared track messages.
@@ -3666,8 +3669,8 @@ const msg = {
       taskLine: (slug, list) => `  - ${slug}: ${list}`,
       suiteLine: (slug, list) => `  - ${slug}: project checks without a passing run since the last task activity: ${list}`,
       more: (n) => `+${n} more`,
-      todoTasks: (slug, n, file = "tasks.md") => `Record the evidence before claiming it: read each listed task's _Verify:_ command in .specs/${slug}/${file} (task ${n} first) — a task with several: all of them, in ONE run joined with \` && \` —, run it on the final code only if it is safe to run, and record that run (the command as written) with spec_complete_task {name, number, evidence: {command, exitCode, summary}}.`,
-      todoSuite: (slug) => `Project checks for ${slug} have no passing run: read them in .specs/roadmap.json (meta.checks), run them only if they are safe to run, and record the runs with spec_finish {evidence}.`,
+      todoTasks: (slug, n, file = "tasks.md") => `Record the evidence before claiming it: read each listed task's _Verify:_ command in .specs/${slug}/${file} (task ${n} first) — a task with several: all of them, in ONE run joined with \` && \` —, run it on the final code only if it is safe to run, and record that run (the command as written) with spec_complete_task {name, number, evidence: {command, exitCode, summary}} after every review is back.`,
+      todoSuite: (slug) => `Project checks for ${slug} have no passing run: read them in .specs/roadmap.json (meta.checks), run them only if they are safe to run, and record the runs with spec_finish {evidence} after every review is back.`,
       plainly: "Or say plainly which of these are not verified.",
       implementer: {
         head: (n, slug) => `dev-spec evidence gate: you report task ${n} of '${slug}' as DONE, but`,

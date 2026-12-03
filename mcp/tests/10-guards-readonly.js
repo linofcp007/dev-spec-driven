@@ -13,7 +13,9 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
   const HOOKS = path.join(__dirname, "..", "hooks");
   const RO = require(path.join(HOOKS, "readonly-hook.js"));
   const WIN = process.platform === "win32";
-  const OSTMP = path.join(tmp, "ro-ostmp"), HOME = path.join(tmp, "ro-home"), BASE = path.join(OSTMP, "dev-spec-readonly");
+  // the record's base: one per user on POSIX (its name carries the uid — a shared /tmp), the fixed name in Windows' per-user temp folder
+  const baseName = (uid) => (WIN && uid === undefined ? "dev-spec-readonly" : "dev-spec-readonly-" + (uid === undefined ? process.getuid() : uid));
+  const OSTMP = path.join(tmp, "ro-ostmp"), HOME = path.join(tmp, "ro-home"), BASE = path.join(OSTMP, baseName());
   fs.mkdirSync(OSTMP, { recursive: true });
   fs.mkdirSync(HOME, { recursive: true });
   const CFG = path.join(HOME, "none.gitconfig");
@@ -410,7 +412,8 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     start("ro-broken", "o3", broken); const brT = stop("ro-broken", "o3", broken); const brN = noteOf(post("ro-broken", "o3"));
     // a FILE where the record folder goes: no record can be written — the stop is VOID (fail closed), never silent
     const env2 = { ...ENV, TEMP: path.join(tmp, "ro-ostmp-file"), TMP: path.join(tmp, "ro-ostmp-file"), TMPDIR: path.join(tmp, "ro-ostmp-file") };
-    fs.mkdirSync(env2.TEMP, { recursive: true }); fs.writeFileSync(path.join(env2.TEMP, "dev-spec-readonly"), "a file");
+    const fileBase = path.join(env2.TEMP, baseName());
+    fs.mkdirSync(env2.TEMP, { recursive: true }); fs.writeFileSync(fileBase, "a file");
     const rb = fresh("rbase");
     const bS = start("ro-base", "o4", rb, undefined, env2), bT = stop("ro-base", "o4", rb, false, undefined, env2);
     // a LINK where the record folder goes (a junction on Windows, a symlink elsewhere) is never used: nothing written through it
@@ -418,7 +421,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     const target = path.join(tmp, "ro-link-target");
     fs.mkdirSync(env3.TEMP, { recursive: true }); fs.mkdirSync(target, { recursive: true });
     let linked = true;
-    try { fs.symlinkSync(target, path.join(env3.TEMP, "dev-spec-readonly"), "junction"); } catch { linked = false; }
+    try { fs.symlinkSync(target, path.join(env3.TEMP, baseName()), "junction"); } catch { linked = false; }
     const lS = linked ? start("ro-link", "o5", rb, undefined, env3) : null, lT = linked ? stop("ro-link", "o5", rb, false, undefined, env3) : null;
     const through = linked ? fs.readdirSync(target) : [];
     all("1.45 RO (R-OUT / R-NOGIT / R-BROKEN / R-BASE): no dev-spec project → silent, 0 git; a dev-spec project with no repository → silent; a repository whose git fails at the start → UNCHECKED (git failed), never silent; a record folder that can't be made → the stop is VOID (got " +
@@ -426,8 +429,10 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
       "no dev-spec project: silent, no git": () => outS === null && outT === null && outN === null && c1.calls.length === 0,
       "no repository: silent": () => ngS === null && ngT === null && ngN === null,
       "a broken repository: UNCHECKED": () => brT === null && /\(agent o3\) is UNCHECKED — git failed \(/.test(brN),
-      "a refused folder: VOID": () => bS === null && !!bT && bT.decision === "block" && bT.reason.includes("the record of its start is missing"),
-      "a linked folder: nothing through it, VOID": () => !linked || (lS === null && through.length === 0 && !!lT && lT.decision === "block"),
+      // (fix round 1, R1-HOOKS-2: a refused folder is said as such — its path — never "the record of its start is missing")
+      "a refused folder: VOID, naming it": () => bS === null && !!bT && bT.decision === "block" && bT.reason.includes("its record folder " + fileBase + " is no folder of yours") &&
+        !bT.reason.includes("the record of its start is missing"),
+      "a linked folder: nothing through it, VOID": () => !linked || (lS === null && through.length === 0 && !!lT && lT.decision === "block" && lT.reason.includes("its record folder " + path.join(env3.TEMP, baseName()) + " is no folder of yours")),
     });
   }
 
@@ -561,6 +566,75 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     });
   }
 
+  // R1-HOOKS-2 (fix round 1) — a POSIX temp folder is shared: one base per user (its name carries the uid), so another account's honest
+  // review never voids this user's; a folder of another owner at THIS user's name is still refused — VOID, naming that folder. POSIX
+  // owners simulated in-process (every platform): process.platform "linux", process.getuid(), and fs.lstatSync's uid for the folders
+  // the other user made (every other path: the current user's).
+  {
+    const asUser = (uid, owners, fn) => {
+      const realPlatform = Object.getOwnPropertyDescriptor(process, "platform"), hadGetuid = Object.prototype.hasOwnProperty.call(process, "getuid"), realGetuid = process.getuid, realLstat = fs.lstatSync;
+      Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+      process.getuid = () => uid;
+      fs.lstatSync = function (p, o) { const st = realLstat.call(fs, p, o); if (st) st.uid = owners.has(path.resolve(String(p))) ? owners.get(path.resolve(String(p))) : uid; return st; };
+      try { return fn(); } finally {
+        Object.defineProperty(process, "platform", realPlatform);
+        if (hadGetuid) process.getuid = realGetuid; else delete process.getuid;
+        fs.lstatSync = realLstat;
+      }
+    };
+    const simTmp = path.join(tmp, "ro-ostmp-posix");
+    fs.mkdirSync(simTmp, { recursive: true });
+    const envP = { ...ENV, TEMP: simTmp, TMP: simTmp, TMPDIR: simTmp };
+    const foldersUnder = (d) => { const out = []; const walk = (x) => { for (const e of fs.readdirSync(x, { withFileTypes: true })) if (e.isDirectory()) { out.push(path.join(x, e.name)); walk(path.join(x, e.name)); } }; walk(d); return out; };
+    const r = fresh("posix-users");
+    const owners = new Map();
+    // another user (uid 2002) reviews first, writes nothing: clean — its folders stay
+    const theirs = asUser(2002, owners, () => [start("ro-px-2002", "a1", r, undefined, envP), stop("ro-px-2002", "a1", r, false, undefined, envP)]);
+    for (const d of foldersUnder(simTmp)) owners.set(path.resolve(d), 2002);
+    // this user (uid 1001), another session: its review writes nothing either
+    const mine = asUser(1001, owners, () => [start("ro-px-1001", "b1", r, undefined, envP), stop("ro-px-1001", "b1", r, false, undefined, envP)]);
+    const names = fs.readdirSync(simTmp).sort();
+    // a folder of another owner planted at THIS user's name (uid 3003's base): refused — no record, the stop VOID naming the folder
+    const planted = path.join(simTmp, baseName(3003));
+    fs.mkdirSync(planted, { recursive: true });
+    owners.set(path.resolve(planted), 2002);
+    const p3 = asUser(3003, owners, () => [start("ro-px-3003", "c1", r, undefined, envP), stop("ro-px-3003", "c1", r, false, undefined, envP)]);
+    const p3rec = fs.readdirSync(planted).length;
+    // a stop whose session never started (this user's base is there and theirs): "the record of its start is missing", never the folder
+    const nostart = asUser(1001, owners, () => stop("ro-px-none", "d1", r, false, undefined, envP));
+    const clean = git(r, "status", "--porcelain").stdout === "";
+    all("1.45 RO (R1-HOOKS-2): POSIX — the record's base is one per user (dev-spec-readonly-<uid>): another account's review leaves this user's clean; a folder of another owner at this user's name is refused — the stop VOID, its reason and the user's line naming that folder, never \"the record of its start is missing\"; a session that never started still reads that (got " +
+      js({ theirs, mine, names, p3: p3.map((x) => x && { decision: x.decision, reason: String(x.reason || "").slice(70, 300) }), p3rec, nostart: nostart && String(nostart.reason || "").slice(70, 200), clean }) + ")", {
+      "the other user's review: clean": () => theirs[0] === null && theirs[1] === null,
+      "this user's review: clean": () => mine[0] === null && mine[1] === null && clean,
+      "one base per user": () => names.includes(baseName(2002)) && names.includes(baseName(1001)),
+      "a foreign folder at this user's name: no record": () => p3[0] === null && p3rec === 0,
+      "…its stop VOID, naming the folder": () => !!p3[1] && p3[1].decision === "block" && p3[1].reason.includes("its record folder " + planted + " is no folder of yours") &&
+        String(p3[1].systemMessage || "").includes(planted) && !p3[1].reason.includes("the record of its start is missing"),
+      "no start at all: the record missing": () => !!nostart && nostart.decision === "block" && nostart.reason.includes("the record of its start is missing") && !nostart.reason.includes("no folder of yours"),
+    });
+  }
+
+  // R1-HOOKS-3 (fix round 1) — an UNMERGED entry (porcelain v2 `u`): a merge left conflicted before the review's start; the reviewer
+  // resolves the markers in the work tree (nothing staged) → VOID naming it (changed again); `git add` of the resolution → VOID (changed)
+  {
+    const conflicted = (r) => {
+      git(r, "switch", "-q", "-c", "other"); put(path.join(r, "a.js"), "theirs\n"); git(r, "commit", "-qam", "theirs");
+      git(r, "switch", "-q", "main"); put(path.join(r, "a.js"), "ours\n"); git(r, "commit", "-qam", "ours");
+      const exit = git(r, "merge", "other").status;
+      return { exit, unmerged: /^u [^\n]* a\.js$/m.test(git(r, "status", "--porcelain=v2").stdout) };
+    };
+    const exits = [];
+    const u1 = review("u1", (r) => put(path.join(r, "a.js"), "resolved by the reviewer\n"), { setup: (r) => exits.push(conflicted(r)) });
+    const u2 = review("u2", (r) => { put(path.join(r, "a.js"), "resolved\n"); git(r, "add", "a.js"); }, { setup: (r) => exits.push(conflicted(r)) });
+    all("1.45 RO (R1-HOOKS-3): an unmerged path — its work tree edited during the review (no git add) voids it, naming it (changed again); git add of the resolution voids it (changed) (got " +
+      js({ exits, u1: [u1.block, u1.reason.slice(70, 170)], u2: [u2.block, u2.reason.slice(70, 170)] }) + ")", {
+      "the control: each merge left a.js unmerged before the start": () => exits.length === 2 && exits.every((e) => e.exit !== 0 && e.unmerged) && !!u1.taken && u1.taken.state === "fp" && !!u2.taken && u2.taken.state === "fp",
+      "the work tree edited: VOID, changed again": () => said(u1, "a.js (changed again"),
+      "git add: VOID, changed": () => said(u2, "a.js (changed)") && !u2.reason.includes("a.js (changed again"),
+    });
+  }
+
   // R15 — the words follow the project's language (VOID / UNCHECKED / Cause: stay English); EN's order is to run nothing
   {
     const pt = fresh("r15"); S.initProject(pt, ["core"], "pt"); git(pt, "add", "-A"); git(pt, "commit", "-qm", "pt");
@@ -577,12 +651,10 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
 
   // R-INT1 (the integration's §5.1) — a background review meets the round's own writers. The autopilot holds while the reviewer runs
   // (no push; its stop's roadmap refresh waits too: no tracked file written), a tick of a task during the review voids it, the
-  // notification turn carries the VOID note and the autopilot's carry-over in ONE answer, and the next stop pushes. The autopilot
-  // merges before RO: in a tree where it is still D0's placeholder (every export the same null function) the row is skipped.
+  // notification turn carries the VOID note and the autopilot's carry-over in ONE answer, and the next stop pushes. (Fix round 1,
+  // R1-MERGE-03: every chain is merged — the placeholder skip is gone; R1-HOOKS-5: the committed ROADMAP.md is one a refresh rewrites.)
   {
-    const AP = require(path.join(HOOKS, "autopilot-hook.js"));
-    if (AP.onPrompt === AP.decide && AP.decide === AP.grantOf) skip("1.45 RO (R-INT1): a background review under the autopilot", "the autopilot is D0's placeholder in this tree (it merges before RO)");
-    else {
+    {
       const PH = require(path.join(HOOKS, "prompt-hook.js")), STOP = require(path.join(HOOKS, "stop-hook.js")), HU = require(path.join(HOOKS, "hook-utils.js"));
       const RUN = 'node -e "process.exit(0)"';
       const p = path.join(tmp, "ro-int1");
@@ -603,6 +675,9 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
       w("tasks.md", ["# Tasks: Billing", "", "## Phase 1", "", "- [ ] 1. [US1] Charge the card", "  - _Requirements: US-1.AC-1_", "  - _Verify: " + RUN + "_",
         "- [ ] 2. [US1] Show the decline", "  - _Requirements: US-1.AC-2_", "  - _Verify: " + RUN + "_", "**Checkpoint:** US-1 works.", ""].join("\n"));
       S.approvePhase(p, "billing", null, "t", { through: "tasks" });
+      // a committed ROADMAP.md the refresh REWRITES (still generated: its marker heads it) — a refresh at the hold would change its bytes
+      const ROADMAP = path.join(p, ".specs", "ROADMAP.md");
+      fs.appendFileSync(ROADMAP, "\nA line the next refresh drops.\n");
       git(p, "add", "-A"); git(p, "commit", "-qm", "billing planned");
       const sid = "ro-int1", pid1 = "int1-p1", pid2 = "int1-p2";
       const grantOf = () => { try { return JSON.parse(fs.readFileSync(inCtx(ENV, () => HU.sessionFlagFile("autopilot", sid)), "utf8")); } catch { return null; } };
@@ -617,6 +692,9 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
       start(sid, "rev1", p);
       // 3 + 4. a Stop while it runs, with a save stamp pending: no push, the grant kept, no tracked file written
       S.markRoadmapStale(p);
+      const tracksRoadmap = git(p, "ls-files", ".specs/ROADMAP.md").stdout.trim() === ".specs/ROADMAP.md";
+      const would = S.staleGeneratedText(p, "ROADMAP.md"); // what a refresh would write now — never the committed bytes
+      const rewrites = typeof would === "string" && would !== "" && would !== fs.readFileSync(ROADMAP, "utf8");
       const before = tracked();
       const hold = stopAt(pid1, [{ id: "rev1", type: "subagent", status: "running", description: "review task 1", agent_type: AGENT }]);
       const after = tracked(), held = grantOf();
@@ -632,6 +710,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
           notified: notified && noteOf(notified).slice(0, 120), carried: carried && carried.prompt, push: push && Object.keys(push) }) + ")", {
         "the grant": () => !!grant1 && grant1.feature === "billing" && grant1.prompt === pid1,
         "the hold: no push, the grant kept": () => hold === null && !!held && held.prompt === pid1,
+        "the control: a refresh now would rewrite the tracked ROADMAP.md": () => tracksRoadmap && rewrites,
         "the hold: no tracked file written": () => before === after,
         "a tick during the review voids it": () => !!ticked && ticked.ok === true && !!voided && voided.decision === "block" && voided.reason.includes(".specs/billing/") && voided.reason.includes("(changed)"),
         "one answer: the VOID note and the carry-over": () => /\(agent rev1\) is VOID/.test(noteOf(notified)) && !!carried && carried.prompt === pid2,
@@ -641,25 +720,34 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
   }
 
   // The integration's grep row (§5.1): each writer this round adds to the controller's flow holds its "no review is running" clause —
-  // LG's redo bullet and finish step 2's edge case, FIN's base merge, E2E's pass — read where its own words are in this tree (a
-  // writer not merged here is skipped), and RO's own rule stays.
+  // LG's redo bullet and finish step 2's edge case, FIN's base merge, E2E's pass — read where its own words are, and RO's own rule
+  // stays. Every chain is merged (fix round 1, R1-MERGE-03): a missing anchor FAILS, as a missing clause does — never a skip. And the
+  // model-facing texts that tell the controller to write a tracked file (R1-HOOKS-4): the evidence gate's "record that run"
+  // (spec_complete_task) and its project checks' (spec_finish {evidence}), the away deny's spec_decide — each waits for every review.
   {
     const norm = (f) => { try { return fs.readFileSync(path.join(__dirname, "..", f), "utf8").replace(/\s+/g, " "); } catch { return ""; } };
     const SE = norm("skills/dev-spec-driven/references/subagent-execution.md"), FIN = norm("commands/spec-finish.md");
-    const near = (text, anchor, clause) => { const at = text.indexOf(anchor); return at < 0 ? null : text.slice(at, at + 700).includes(clause); };
+    const near = (text, anchor, clause) => { const at = text.indexOf(anchor); return at < 0 ? "anchor missing" : text.slice(at, at + 700).includes(clause); };
+    // the clause each language's texts carry (en / pt / es; pt-BR is derived from pt)
+    const BACK = { en: "after every review is back", pt: "depois de todas as revisões voltarem", "pt-BR": "depois de todas as revisões voltarem", es: "después de que vuelvan todas las revisiones" };
+    const texts = (l) => { try { const M = S.msg(l); return { tasks: M.stopGate.todoTasks("f", 1), suite: M.stopGate.todoSuite("f"), away: M.autopilot.awayDeny() }; } catch { return {}; } };
     const writers = {
       "LG's redo bullet": near(SE, "**Round 3 — redo from BASE", "only when no review is running"),
       "LG's edge case (spec-finish step 2)": near(FIN, "its edge case", "after every review is back"),
       "FIN's base merge (spec-finish step 1)": near(FIN, "merge `<base>` into the branch now", "only when no review is running"),
       "E2E's pass": near(SE, "**The e2e pass**", "after every review is back"),
     };
+    for (const l of Object.keys(BACK)) {
+      const t = texts(l);
+      writers["the evidence gate's spec_complete_task (" + l + ")"] = typeof t.tasks === "string" && t.tasks.includes("spec_complete_task") && t.tasks.includes(BACK[l]);
+      writers["the evidence gate's spec_finish {evidence} (" + l + ")"] = typeof t.suite === "string" && t.suite.includes("spec_finish {evidence}") && t.suite.includes(BACK[l]);
+      writers["the away deny's spec_decide (" + l + ")"] = typeof t.away === "string" && t.away.includes("spec_decide") && t.away.includes(BACK[l]);
+    }
     const own = SE.includes("While a reviewer or verifier you dispatched runs, write nothing outside `.specs/<feature>/.execution/`") && SE.includes("in a wave, tick after every running review is back");
-    const present = Object.entries(writers).filter(([, v]) => v !== null);
-    all("1.45 RO (§5.1 grep): every writer of the round present in this tree holds its \"no review is running\" clause; RO's own rule — write nothing outside .execution/ while one runs, tick after every running review is back — stays (got " +
+    all("1.45 RO (§5.1 grep): every writer of the round holds its \"no review is running\" clause — its anchor missing fails too —, the evidence gate's and the away deny's tracked writes wait for every review (en / pt / pt-BR / es); RO's own rule — write nothing outside .execution/ while one runs, tick after every running review is back — stays (got " +
       js({ writers, own }) + ")", {
       "RO's own rule": () => own,
-      "each present writer holds its clause": () => present.every(([, v]) => v === true),
+      "each writer holds its clause": () => Object.values(writers).every((v) => v === true),
     });
-    for (const [name, v] of Object.entries(writers)) if (v === null) skip("1.45 RO (§5.1 grep): " + name + " holds its clause", "that writer is not merged in this tree");
   }
 };
