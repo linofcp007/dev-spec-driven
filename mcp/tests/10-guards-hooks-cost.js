@@ -1175,4 +1175,26 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "past 4 MB: no note": () => big.status === 0 && big.stdout === "" && !!big.seen,
     });
   }
+  // 1.45 GUARD-CHECKOUT — git's pathspecs read as git reads them (guards.js gitPathspecActions) stay linear: on N and 2N pathspec words
+  // (magic includes, excludes, globs — a checkout without `--`, read both ways) the paths the shell reading reads grow by the same COUNT
+  // (shellPathFacts.reads — each word's magic path read once beside its shell reading; the covering and exclude rules read no path), and
+  // the decision is the same. A count, never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const words = (n) => Array.from({ length: n }, (_, i) => "'" + (i % 3 === 0 ? ":(literal)src/m" + i : i % 3 === 1 ? ":(exclude)lib/x" + i : "src/*.t" + i) + "'").join(" ");
+    const run = (n) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git checkout HEAD~1 . " + words(n) }, cwd: P }, "deny",
+        { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision };
+    };
+    const r0 = run(0), r1 = run(1500), r2 = run(3000);
+    all("1.45 GUARD-CHECKOUT: git's pathspecs read as git reads them stay linear — 1,500 and 3,000 more pathspec words add the same count of paths read (got " +
+      js({ r0, r1, r2 }) + ")", {
+      counted: () => r1.reads > r0.reads,
+      linear: () => r2.reads - r1.reads === r1.reads - r0.reads,
+      decided: () => r0.decision === "deny" && r1.decision === "deny" && r2.decision === "deny",
+    });
+  }
 };

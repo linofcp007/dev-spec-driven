@@ -268,8 +268,9 @@ function decide(raw, opts = {}) {
       // resolveFeature (as the MCP server): the prompt and the command name the feature the engine will act on
       // in that project — its slug — never the raw argument (slugify drops text in other scripts, which must not reach the prompt).
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
+      // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
       const one = spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject });
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir });
       if (!r || rank(one.decision) > rank(r.decision)) r = one;
       if (r.decision === "deny") break;
     }

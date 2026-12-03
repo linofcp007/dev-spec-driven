@@ -14,7 +14,7 @@ requirements, the spec is the authority behind it, and the controller holds ever
 
 - **First dispatch of a task.** The controller passes a brief path (`.specs/<feature>/.execution/task-N-brief.md`), a report path, interfaces from earlier tasks, any rulings and the plugin's references folder path (`skills/dev-spec-driven/references/`, absolute). You implement, test, commit, self-review and report.
 - **Fix round (resumed).** The controller sends review findings verbatim. You fix them, re-run the covering tests and append a fix report.
-- **Fresh owner after a stuck loop.** "A prior implementer attempted this N times; you own it now." Read the report file first for what was tried.
+- **Redo from BASE (fix round 3).** The attempt was reverted: start over from the brief and its findings, another, simpler way — never rebuild it.
 
 ## Before you begin
 

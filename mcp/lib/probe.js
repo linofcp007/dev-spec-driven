@@ -43,6 +43,7 @@
  *   openRegular · readRegularText · readRegularJson   a regular file only (1.41.1, 1.42): never a link, a FIFO, a device, a folder
  *   the guards' shared readings (one copy for the hooks, before the engine loads, and the engine):
  *     trimSlashEnd · approvalPlain · approvalMayBe (APPROVAL_CANDIDATE_TESTS) · RE_APPROVAL_VERB   the approval guard's pre-filter
+ *     GIT_PATHSPEC_WRITERS · gitPathspecWrite   its git word (1.45): a work-tree write by a pathspec that may cover .specs/
  *     guardedFileOf · specsParentOf    the files the approval guard stands on, by path; the project a .specs/ path belongs to
  *     MCP_FILE_VERBS · isMcpFileTool · approvalHookMatcher · mcpPathArgs   another MCP server's file tools (hooks.json's matcher)
  *     observedNorm · observedBodies    the observe hook's pre-filter (evidence.js's observed runs)
@@ -470,9 +471,46 @@ function dotGlob(t) {
   for (let m; (m = re.exec(t));) if (RE_GLOB_CHAR.test(m[0])) return true;
   return false;
 }
+// (1.45 GUARD-CHECKOUT) git rewriting the work tree BY PATHSPEC (the engine's gitPathspecActions reads it as git does) — one of
+// GIT_PATHSPEC_WRITERS after a `git` word in a simple command (split at ; & | newlines and parentheses), and a word anywhere in the
+// command that may cover .specs/ without naming it (gitCoverWord: `.` / `..`-led — `.`, `./`, `..`, `../proj` —, absolute — `/…`, `\…`,
+// `C:…`, `~…` —, pathspec magic `:…`, a glob or brace character, `--pathspec-from-file`; an assignment's value too — `D=.; git … $D`,
+// the engine puts it in), or the subcommand is `clean` (bare: the whole folder). `git checkout HEAD~1 -- .` rewrote roadmap.json at
+// deny: no word named dev-spec, .specs or a guarded file. One pass over the text, each word read once.
+const GIT_PATHSPEC_WRITERS = new Set(["checkout", "restore", "rm", "clean", "stash"]);
+const RE_GIT_WORD = /(?:^|[\\/])git(?:\.exe)?$/i;
+const RE_ASSIGN_HEAD = /^\$?[A-Za-z_][\w:]*=/;
+function gitCoverWord(w0) {
+  const eq = RE_ASSIGN_HEAD.exec(w0);
+  const w = eq ? w0.slice(eq[0].length) : w0; // (one level: `A=B=.` gives A the text `B=.`)
+  if (!w) return false;
+  const c = w.charCodeAt(0);
+  if (c === 58 || c === 126 || isSlashCode(c) || /^[A-Za-z]:/.test(w) || w.startsWith("--pathspec-from-file") || RE_GLOB_CHAR.test(w)) return true;
+  if (c !== 46) return false;
+  const segs = w.split(/[\\/]+/).filter(Boolean);
+  let i = 0;
+  while (i < segs.length && segs[i] === ".") i++;
+  return i === segs.length || segs[i] === "..";
+}
+function gitPathspecWrite(t) {
+  let writer = false, clean = false, cover = false;
+  for (const cmd of String(t).split(/[;&|\r\n()]+/)) {
+    let git = false;
+    for (const w of cmd.split(/\s+/)) {
+      if (!w) continue;
+      if (!git && RE_GIT_WORD.test(w)) { git = true; continue; }
+      if (!cover && gitCoverWord(w)) cover = true;
+      const sub = git ? w.toLowerCase() : "";
+      if (GIT_PATHSPEC_WRITERS.has(sub)) { writer = true; if (sub === "clean") clean = true; }
+    }
+  }
+  return writer && (cover || clean);
+}
 const APPROVAL_CANDIDATE_TESTS = [
   (t) => RE_APPROVAL_NAMES.test(t),
   (t) => RE_GLOB_CHAR.test(t) && (RE_APPROVAL_VERB.test(t) || dotGlob(t) || RE_APPROVAL_WRITE_WORD.test(t)),
+  // (1.45) a git pathspec that may cover .specs/ without naming it (gitPathspecWrite)
+  (t) => gitPathspecWrite(t),
   // dev-guardian's gate (1.30, engine/guardian.js): its launcher (.specs/guardian.cjs), its baseline, dev-guardian's `baseline update`
   (t) => /guardian/i.test(t),
   // (1.30.1, win32) an 8.3 alias of a guarded name — SPECS~1, GUARDI~1, BASELI~1.JSO, DEV-GU~1.MJS (mayShortName)
@@ -635,7 +673,8 @@ module.exports = {
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
   SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath,
   isDevSpecProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, sessionAnchors, sessionProjects,
-  trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, guardedFileOf, specsParentOf,
+  trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, gitPathspecWrite,
+  guardedFileOf, specsParentOf,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
 };

@@ -40,6 +40,14 @@ exports.run = async ({ ok, run, runIn, tmp, require, __dirname, runAsync }) => {
     "1.21 F5 (CLI): create --size xs / --kind change → ONE change.md; approve --through tasks approves its plan, a requirements approval is refused (exit 1); done --run ticks the task IN change.md; finish is ready; --size xl and a change with a track exit 1 (got " +
     JSON.stringify({ ch: ch.code, ap: ap.code, req: reqAp.code, done: [done.code, done.out.slice(0, 200)], fin: fin.code, bad: bad.code, tracked: tracked.code }) + ")");
 
+  // 1.45 LOOP (T-L3, CLI): `finish` prints the edge-case check among its `[ ]` lines — one case no test covers, tried on the final
+  // code — for a sized feature (here the s one above); an xs change prints none
+  const finS = runIn(["finish", "cli-small", "--project", p]);
+  const EDGE = MSG("en").finish.checkEdge;
+  ok(finS.out.includes("  [ ] " + EDGE) && /^One case no test covers/.test(EDGE) && !fin.out.includes(EDGE),
+    "1.45 LOOP (T-L3, CLI): `dev-spec finish` prints `  [ ] One case no test covers…` for a sized feature, none for an xs change (got " +
+    JSON.stringify({ s: finS.out.split("\n").filter((l) => /\[ \]/.test(l)), xs: fin.out.split("\n").filter((l) => /\[ \]/.test(l)) }) + ")");
+
   // the hooks know a change: saving change.md lints its criteria AND traces its tasks; the observe hook logs a run of its _Verify:_
   const { spawnSync } = require("child_process");
   const hookDir = path.join(__dirname, "..", "hooks");

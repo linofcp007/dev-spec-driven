@@ -1162,7 +1162,8 @@ exports.run = async ({
     const INLINE = "a task done inline writes no ledger line — if you did one after the review, run it again";
     const noHead = /^(?![\s\S]*(?:Final review: ×[\dN][^`]*@ |names the current HEAD|rev-parse --short HEAD))/;
     const d31 = [
-      ["subagent-execution: the ledger block's example", sub, /complete \(commits a1b2c3d\.\.e4f5a6b, review clean\) Final review: ×2 \(requested opus, sonnet\) — 1 agreed/],
+      // (1.45 LOOP: the example's Task 4 lines — a redo, a thrash stop — sit between the last task's complete and the final review)
+      ["subagent-execution: the ledger block's example", sub, /complete \(commits a1b2c3d\.\.e4f5a6b, review clean\) (?:Task 4: .*? )?Final review: ×2 \(requested opus, sonnet\) — 1 agreed/],
       ["subagent-execution § Final review: the line, ONE fix and ONE re-review", sub, /still ONE fix dispatch and ONE scoped re-review\. Ledger the `Final review: ×N` line\. ## The simplification pass/],
       ["subagent-execution: the Ledger bullet", sub, /\*\*Ledger\*\* `Final review: ×2 \(requested opus, sonnet\) — 1 agreed, 3 single, 2 minor` \(agreed = raised by two or more models\)\. Name the models you REQUESTED/],
       ["subagent-execution: Resume — since the last task, an inline task → again", sub, new RegExp("\\*\\*Resume:\\*\\* the ledger already has a `Final review: ×N` line since the last task \\(any of its forms, below too\\) → the panel review ran; don't dispatch it again\\. A " + INLINE.slice(2) + "\\.")],
@@ -2750,6 +2751,61 @@ exports.run = async ({
       implementer: /A class fix: first list every `file:line` in your task's `_Implements:_` files that holds the defect, then one fix for all; a place outside them you only name\./.test(IMPL),
       reviewer: /A class finding is ADDRESSED only when every place listed is fixed and a search of the task's `_Implements:_` files finds no other\./.test(REV),
       readWhole: /\*\*Read the package once\*\* — one too long for a single Read in parts \(`offset` \/ `limit`\) to its last line, never through the shell \(it cuts long output\)\./.test(REV),
+    });
+
+    // 1.45 LOOP (batuta's "throwing away is cheap"): two fix rounds in a row that did not hold → round 3 throws the attempt away and a
+    // fresh implementer one tier up starts again from BASE. The restore keeps `.specs/` by its command, never by prose: the project
+    // folder IN the command (`git -C "<P>"`) and `.` — never `":/"`, which rewrote `.specs/` from any other folder (the critique's
+    // probe: from src/, both lessons and the approval guard's level lost); three checks after the commit (a file outside the
+    // project folder, a submodule / a hook's rewrite, the feature's own tests folder kept with the spec state); a task merged from a
+    // wave asks (L1w cut: a sibling's hunk in a shared file was lost). Rounds 4–5 resume the redo's implementer.
+    const redoBullet = (fix.match(/- \*\*Round 3 — redo from BASE, when round 2 failed too\*\*(.*?)- \*\*Rounds 4–5:\*\*/) || [])[1] || "";
+    const restoreCmd = (redoBullet.match(/`(git -C "<P>" restore [^`]*)`/) || [])[1] || "";
+    const afterCommit = redoBullet.split("then three checks")[1] || "";
+    all("1.45 LOOP (T-L1): the redo from BASE — round 3 after two failed fix rounds, once per task, only when no review is running, none under the autopilot's away mode; nothing else goes with it (the porcelain, every commit this task's, a wave's merged task asks); the restore with the project folder in the command and `.`, a forward commit, three checks after it; the report moved aside, a fresh brief and implementer one tier up, a first review with the attempt's findings; rounds 4–5 resume it", {
+      rounds: fix.includes("- **Rounds 1–2:** resume the same implementer with the open findings verbatim") && fix.includes("- **Rounds 4–5:** resume the redo's implementer") &&
+        !fix.includes("a fresh implementer one model tier up:") && !/Rounds 1–3/.test(fix),
+      trigger: redoBullet.includes("(its re-review, or its visual verdict pass, left a confirmed finding open)") && redoBullet.includes("Once per task; subagent execution only;"),
+      noReviewRunning: redoBullet.includes("only when no review is running — a write voids it."),
+      away: redoBullet.includes("With nobody to ask (the autopilot's away mode): no redo, every file kept, recorded with `spec_decide`."),
+      pre: redoBullet.includes("`git -C \"<the project folder>\" status --porcelain -- . \":(exclude).specs\"` prints nothing") && redoBullet.includes("ask, never discard it"),
+      wave: redoBullet.includes("a task merged from a wave fails this (its siblings' merges are not its own): ask. The user's no → round 3 resumes the implementer"),
+      restore: restoreCmd === "git -C \"<P>\" restore --source=BASE --staged --worktree -- . \":(exclude).specs\"",
+      notTop: !!restoreCmd && !restoreCmd.includes("\":/\"") && !/git show --name-only/.test(fix),
+      checks: afterCommit.includes("`git -C \"<P>\" diff --quiet BASE HEAD -- \":/\" \":(exclude).specs\"` exits 0") &&
+        afterCommit.includes("`git -C \"<P>\" status --porcelain -- . \":(exclude).specs\"` prints nothing (a submodule's checkout, a hook's rewrite)") &&
+        afterCommit.includes("`git -C \"<P>\" diff --stat BASE HEAD -- \".specs/<feature>/tests\"` prints nothing") &&
+        afterCommit.includes("`! git restore --source=<BASE> --staged --worktree -- .specs/<feature>/tests`"),
+      noRewrite: !/reset --hard|reset --keep|--force(?!-)|git revert/.test(redoBullet) && redoBullet.includes("never `--no-verify`"),
+      subject: /`git -C "<P>" commit -m "chore\(<feature>\): redo task N from <BASE> — attempt 1 discarded"`/.test(redoBullet) && !/-m "Revert/.test(redoBullet),
+      report: redoBullet.includes("`task-N-report.md` → `task-N-attempt-1-report.md`"),
+      review: redoBullet.includes("each to verdict as Re-review mode does (ADDRESSED / NOT ADDRESSED in the new code)"),
+      implementer: IMPL.includes("- **Redo from BASE (fix round 3).** The attempt was reverted: start over from the brief and its findings, another, simpler way — never rebuild it.") &&
+        !IMPL.includes("Fresh owner after a stuck loop"),
+      model: SUBX.includes("| Redo (fix round 3) | one tier above the implementer that got stuck (the top tier stays); rounds 4–5 resume it |") && !SUBX.includes("| Fix rounds 4–5 |"),
+      ledger: ledger.includes("Task 4: redo from BASE a1b2c3d (round 3) — attempt discarded by f4e5d6c\n"),
+      rationalization: SUBX.includes("| \"A third patch will do it\" | Two patches in a row did not hold: the approach is the problem. Round 3 redoes the task from BASE — throwing it away is cheap. |"),
+      // (the round's other new writer in the controller's flow: /spec-finish step 2's edge case, never during a running review)
+      edgeClause: FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),
+    });
+    // 1.45 LOOP (T-L2): a finding the loop can't move stops the task — its own input, the re-review's verdict on a carried finding
+    // (NOT ADDRESSED twice in a row once the task had its redo), never a likeness between two findings (the class rule's, S6 above);
+    // the redo answers first at round 2; in the redo's review an attempt finding's defect is NOT ADDRESSED, never new breakage — one
+    // observation, one rule (the critique's §3). The breaker leaves that finding to the user.
+    const thrash = (fix.match(/- \*\*A finding the loop can't move stops the task\.\*\*(.*?)- Every round:/) || [])[1] || "";
+    const autonomy = ws(section(SUBX, "## Where autonomy stops"));
+    all("1.45 LOOP (T-L2): the thrash stop — NOT ADDRESSED for the second fix round in a row once the task had its redo → stop and ask (Where autonomy stops, item 6, its Status: line), never another round, never the breaker; the redo first at round 2; the redo's review reads an attempt finding as NOT ADDRESSED, never new breakage; before the class bullet", {
+      bullet: thrash.includes("One its re-review returns NOT ADDRESSED (a visual one: PARTIAL or OPEN) for the second fix round in a row") &&
+        thrash.includes("once the task had its redo (or the user declined it): stop and ask the user (Where autonomy stops, item 6) — never another round, never the breaker.") &&
+        thrash.includes("At round 2 the redo comes first."),
+      boundary: thrash.includes("In the redo's review an attempt finding's defect anywhere in the new code is that finding NOT ADDRESSED, never new breakage — the class rule counts from the redo's own findings."),
+      order: fix.indexOf("A finding the loop can't move stops the task") > 0 && fix.indexOf("A finding the loop can't move stops the task") < fix.indexOf("A defect that comes back at another place is a class"),
+      autonomy: autonomy.includes("6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo.") &&
+        autonomy.includes("End the message with the line `Status: BLOCKED — thrash on task N` (the autopilot ends on it).") && autonomy.includes("every item above but the first still stops you"),
+      breaker: fix.includes("**Breaker (after round 5):** adjudicate each open finding the thrash stop doesn't name (that one is the user's)") &&
+        fix.includes("Reviewer wrong/contestable → `parked (contested)` with a ruling"),
+      ledger: ledger.includes("Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3\n") && !/stopped \(thrash\)[^\n]*\(round \d/.test(ledger),
+      rationalization: SUBX.includes("| \"The redo hit the same finding — one more round\" | It survived a throw-away: the plan or the reviewer is wrong, not the code. Stop and ask (Where autonomy stops, item 6). |"),
     });
 
     // The critic's gate rows (GATES' SK-P2 / SK-P3 / S15 as prose, REVIEW's SK-P6) — one cell each, read from the table row.

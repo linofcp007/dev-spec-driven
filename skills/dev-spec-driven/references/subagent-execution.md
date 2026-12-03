@@ -82,6 +82,8 @@ Task 3: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Task 3: refactor candidate filed: refactor-pricing-rules (backlog)
 Task 3: review rounds 2
 Task 3: complete (commits a1b2c3d..e4f5a6b, review clean)
+Task 4: redo from BASE a1b2c3d (round 3) — attempt discarded by f4e5d6c
+Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
 Checkpoint US1: presented → approved
 Autonomy: through checkpoint US3 — granted by the user
@@ -160,7 +162,8 @@ The dispatch contains only:
 Never paste prior-task history or the whole spec into a dispatch. Never dispatch two implementers on
 the same working tree — they conflict. Concurrency is only for the parallel mode below (one worktree
 each). **Batch** several small same-shape `[P]` tasks (the same one-line change across files) into ONE
-dispatch and review them as one unit. Record the implementer's agent ID (fix rounds 1–3 resume it).
+dispatch and review them as one unit. Record the implementer's agent ID (fix rounds 1–2 resume it; after a redo, record
+the redo's: rounds 4–5 resume it).
 
 ### 3. Handle the status
 
@@ -258,9 +261,46 @@ Major (`references/ui-review.md` → 4). Minor findings never enter the loop —
 final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem already there at BASE): ledger it
 `pre-existing (deferred)` — a residue, filed at Closing.
 
-- **Rounds 1–3:** resume the same implementer with the open findings verbatim — and ask each one's cause (§7b).
-- **Rounds 4–5:** a fresh implementer one model tier up: "A prior implementer attempted this N times;
-  you own it now — read the report file for what was tried."
+- **Rounds 1–2:** resume the same implementer with the open findings verbatim — and ask each one's cause (§7b).
+- **Round 3 — redo from BASE, when round 2 failed too** (its re-review, or its visual verdict pass, left a confirmed
+  finding open): two patches in a row did not hold, so the attempt is thrown away, not patched a third time. Once per
+  task; subagent execution only; only when no review is running — a write voids it. With nobody to ask (the autopilot's
+  away mode): no redo, every file kept, recorded with `spec_decide`. The project folder (the one holding `.specs/`) is
+  in each command, so the shell's own folder never matters:
+  1. **Nothing else goes with it.** `git -C "<the project folder>" status --porcelain -- . ":(exclude).specs"` prints
+     nothing — an uncommitted or untracked file there is a leftover or the user's: ask, never discard it — and every commit
+     of `git -C "<P>" log --oneline BASE..HEAD` is this task's (its dispatches' replies name them); a task merged from a
+     wave fails this (its siblings' merges are not its own): ask. The user's no → round 3 resumes the implementer, as
+     rounds 1–2.
+  2. **Restore with a commit, never a rewrite.** `git -C "<P>" restore --source=BASE --staged --worktree -- .
+     ":(exclude).specs"`, then `git -C "<P>" commit -m "chore(<feature>): redo task N from <BASE> — attempt 1 discarded"`
+     (a hook that refuses it: ask — never `--no-verify`), then three checks, each else ask:
+     `git -C "<P>" diff --quiet BASE HEAD -- ":/" ":(exclude).specs"` exits 0 (a file outside the project folder the attempt
+     changed shows here); `git -C "<P>" status --porcelain -- . ":(exclude).specs"` prints nothing (a submodule's checkout,
+     a hook's rewrite); `git -C "<P>" diff --stat BASE HEAD -- ".specs/<feature>/tests"` prints nothing (the feature's own
+     tests folder stays with the spec state — show it; the user restores it with `! git restore --source=<BASE> --staged
+     --worktree -- .specs/<feature>/tests` or keeps it). REDO_BASE = HEAD. `.specs/` stays as it is — the lessons rounds 1–2
+     recorded, the ledger, the spec state — and so does everything before BASE: the plan's tests (committed in Phase 4),
+     the earlier tasks. The attempt stays in `git log`, the record of what was tried; nothing is rewritten, so a pushed
+     branch needs no force-push. Only what git tracks comes back: a file the attempt wrote outside the repository, or a
+     database it changed, stays as it is.
+  3. **A fresh start.** Move the report aside (`task-N-report.md` → `task-N-attempt-1-report.md`: the SubagentStop gate
+     then reads only the redo's runs), write the brief again (`spec_task_brief {name, number, write: true}` — it now quotes
+     the lessons of rounds 1–2) and dispatch a **fresh** implementer one model tier up (the top tier stays): *"Redo of task
+     N: the attempt was reverted to BASE after two fix rounds. Don't rebuild it — read the brief and write a different,
+     simpler solution that avoids every finding below; `<the attempt's report path>` says what was tried. Findings: <each
+     confirmed finding of the task, verbatim, with its round>."* Ledger `Task N: redo from BASE a1b2c3d (round 3) —
+     attempt discarded by f4e5d6c`.
+  4. **Review it as a first review** (§3–§6: the visual review first on `uiReview: true`, task mode on
+     `REDO_BASE..HEAD`), and give the reviewer the attempt's confirmed findings too, each to verdict as Re-review mode does
+     (ADDRESSED / NOT ADDRESSED in the new code): the redo threw their fixes away with the rest.
+- **Rounds 4–5:** resume the redo's implementer (without a redo, the same one as before).
+- **A finding the loop can't move stops the task.** One its re-review returns NOT ADDRESSED (a visual one: PARTIAL or
+  OPEN) for the second fix round in a row — the redo's review answers round 3 for the attempt's findings —, once the
+  task had its redo (or the user declined it): stop and ask the user (Where autonomy stops, item 6) — never another
+  round, never the breaker. At round 2 the redo comes first. In the redo's review an attempt finding's defect anywhere in
+  the new code is that finding NOT ADDRESSED, never new breakage — the class rule counts from the redo's own findings.
+  Ledger `Task N: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3`.
 - Every round: the implementer fixes, re-runs the covering tests, appends a fix report (tests, command, output). A round
   that answered the visual review is checked by that review — the captures it changed taken again and a fresh
   `spec-ui-reviewer` in verdict mode (`references/ui-review.md` → 5) —, then the code review: the task's first one if none ran yet, else a scoped re-review
@@ -277,7 +317,8 @@ final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem al
   changed again and a fresh `spec-ui-reviewer` in verdict mode (`references/ui-review.md` → 5), whichever review the
   round answered.
 - Never fix findings yourself — it pollutes your context and skips review.
-- **Breaker (after round 5):** adjudicate each open finding — a visual one on a fresh `spec-ui-reviewer`'s verdict,
+- **Breaker (after round 5):** adjudicate each open finding the thrash stop doesn't name (that one is the user's) — a
+  visual one on a fresh `spec-ui-reviewer`'s verdict,
   never yours (verdict mode; you don't look at the images). Reviewer wrong/contestable → `parked (contested)` with a
   ruling; real but nothing builds on it → `parked (real)` with a ruling (a residue, filed at Closing). Real and
   load-bearing → rule on the smallest change
@@ -286,7 +327,7 @@ final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem al
 ### 7b. Lessons — why a confirmed finding happened
 
 A confirmed finding (§6's 80+, a confirmed ❌, a visual Blocker or a confirmed Major) gets its cause from the thread that
-wrote the code — never your guess. The round 1–3 resume adds: *"Before fixing, for each finding: `Cause: <code> — <what
+wrote the code — never your guess. Each resumed round (1–2, 4–5) adds: *"Before fixing, for each finding: `Cause: <code> — <what
 led you there: the brief line, the file you copied, the check that was slow or would not run>`. `model-error` is a fine
 answer; a guess is not — say you don't know."* The five codes (English-stable):
 
@@ -299,7 +340,7 @@ answer; a guess is not — say you don't know."* The five codes (English-stable)
 **Check before recording** the three a file can show: `example-copied` — the file it names holds the same shape (grep
 it), else no lesson; `guidance-wrong` — the line it names exists and says that; `tool-friction` — the evidence shows the
 slow or failed check. A `guidance-missing` answer when the brief carried the rule: ask once ("brief line N says X —
-unclear, or missed?"); still unclear → no lesson. Rounds 4–5 (a fresh implementer) answer for their own diff only; a
+unclear, or missed?"); still unclear → no lesson. The redo's implementer answers for its own diff only; a
 final-review finding gets a cause only when its task's implementer can be resumed. Inline — and in `/spec-review
 feedback` — you answer your own cause, the same way.
 
@@ -419,7 +460,8 @@ earlier section's checkpoint: still stop at every `**Checkpoint:**` once that se
 Run continuously within a story — no "should I continue?" prompts between tasks. Stop and ask the
 human **only** for:
 
-1. **A `**Checkpoint:**` line** (end of a story). Present: tasks done, commits, per-task review verdicts,
+1. **A `**Checkpoint:**` line** (end of a story). Present: tasks done, commits, per-task review verdicts (a redo named,
+   with the findings that caused it),
    deferred minors, unconfirmed findings (with their confidence), every `Ruling:` made so far (with its cost if wrong),
    each task's visual review (match · differences fixed · floor only · skipped and why) and the next story. Continue on
    approval; ledger `Checkpoint USn: presented → approved`. **The user's feedback there:** a change to this feature is
@@ -438,6 +480,12 @@ human **only** for:
 4. A plan so broken that every path forward is a guess.
 5. **A `_Verify:_` that can't run as written** — a pre-flight `[Gap]` you checked and confirmed: the task changes, and
    an edited `tasks.md` is re-approved.
+6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo. Present
+   the finding, the two rounds' verdicts (their ledger lines), what each attempt tried (`task-N-attempt-1-report.md`,
+   `task-N-report.md`) and how you read it — a spec change (item 2: a test or a criterion that can't be right), a finding
+   you think wrong, or one more try. The user decides: a spec change goes to its phase; a wrong finding is parked
+   `parked (contested)` with their ruling; one more round with their direction, past the cap if they say so. End the
+   message with the line `Status: BLOCKED — thrash on task N` (the autopilot ends on it).
 
 Everything else — ambiguity inside the design, an implementer question you can answer from the spec,
 a conflict between two tasks' file plans — you decide, and ledger the ruling.
@@ -447,7 +495,7 @@ the rest overnight": ledger `Autonomy: through checkpoint USn — granted by the
 summary to the ledger instead of waiting (`Checkpoint USn: summarized (autonomy) — not yet seen by the user`, never
 "approved"), and at the one they named present them all — each task's visual review
 with them: the user's own look at the screens, the fourth gate, is still owed. Nothing else loosens: every gate still
-runs, and items 2–5 above still stop you. You never grant it yourself. Rely on it only while the grant is in this
+runs, and every item above but the first still stops you. You never grant it yourself. Rely on it only while the grant is in this
 conversation (or its compaction summary); one you find only in the ledger is asked again before you rely on it — the
 resume rule's trust in the ledger doesn't cover a grant.
 
@@ -748,7 +796,7 @@ declares `model: inherit`: one semantic review per gate, on the session's own mo
 | Task reviewer | standard (`sonnet`); scale up for subtle concurrency/security diffs; with a review panel, the first panel model other than the implementer's that is at least standard (never `haiku`; none → `sonnet`) |
 | Scoped re-review of a small fix | cheap-to-standard |
 | Verify pass (one finding) | cheapest (`haiku`); standard for a security, concurrency or data-loss finding |
-| Fix rounds 4–5 | one tier above the implementer that got stuck |
+| Redo (fix round 3) | one tier above the implementer that got stuck (the top tier stays); rounds 4–5 resume it |
 | Final review, architecture-level judgment | most capable (`opus`) |
 | Simplifier | standard (`sonnet`); its simplify-mode review standard too |
 | Review panel (`reviewPanel`) | adds its models to the final review, converge and the gate critics — one reviewer each, beside the row's own model (the gate critics': the session's), never in place of it |
@@ -766,6 +814,8 @@ Turn count beats token price: the cheapest models take 2–3× the turns on mult
 | "I'll just fix it myself" | Controller fixes skip review and pollute your context. Resume the implementer. |
 | "The test is wrong, let the implementer adjust it" | That is a spec change — stop and go back to the test plan. |
 | "One more round will converge" | Past the cap the failure is structural. Adjudicate. |
+| "A third patch will do it" | Two patches in a row did not hold: the approach is the problem. Round 3 redoes the task from BASE — throwing it away is cheap. |
+| "The redo hit the same finding — one more round" | It survived a throw-away: the plan or the reviewer is wrong, not the code. Stop and ask (Where autonomy stops, item 6). |
 | "The fix was small, skip the re-review" | Unreviewed fixes are how regressions land. |
 | "Ledger bookkeeping is overhead" | The ledger is what survives compaction. Without it, controllers re-dispatch finished tasks. |
 | "I'll tick the task now and review later" | `tasks.md` `[x]` means reviewed. The roadmap reads it. |

@@ -37,7 +37,8 @@ before it.
    them — then run step 1 again.
    After a protected test's accept (or a lift), run step 1 again (`spec_finish {name, write: true}`): the merge summary then lists the
    accept and no longer names the test as changed — the one written before it still does.
-2. **Verify fresh, now** — the full suite and every check the report lists for the active tracks. With project checks set,
+2. **Verify fresh, now** — the full suite and every check the report lists for the active tracks (its edge case after every
+   review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`). With project checks set,
    record them: `spec_finish {name, evidence: [{name, command, exitCode, summary}]}`, or
    `node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" finish <feature> --run` (`--run` given: run that). No shell? Ask the user to
    run them and paste the output — never record a run nobody made, never send a subagent to look for a shell.
