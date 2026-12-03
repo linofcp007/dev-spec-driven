@@ -249,6 +249,11 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
       ordinary: !P.notProjectFolder(plain, o()),
       posix: !P.notProjectFolder(S32, o({ win: false })),
       caseFold: P.notProjectFolder(path.join(S32, "NotMade").toUpperCase(), o({ env: { SystemRoot: W.toLowerCase() } })),
+      // a path nothing on disk answers (a drive letter that does not exist: no real path) is compared on its text, case-folded
+      caseFoldText: !WIN || (() => {
+        const L = "QRSTUVWXYZ".split("").find((c) => !fs.existsSync(c + ":" + BS));
+        return !L || P.notProjectFolder(L + ":" + BS + "WIN" + BS + "SYSTEM32", o({ env: { SystemRoot: L.toLowerCase() + ":" + BS + "win" } }));
+      })(),
       link: !linked || P.notProjectFolder(path.join(LW, "System32"), o()),
       // the engine's is the probe's (files.js takes it from PROBE; the facade exports the engine's) — and answers alike
       oneRule: /const \{[^}]*\bnotProjectFolder\b[^}]*\} = PROBE;/.test(fs.readFileSync(path.join(__dirname, "lib", "engine", "files.js"), "utf8")) &&

@@ -261,8 +261,10 @@ Two distribution targets, never conflated:
 - **In-repo dotfiles are committable and portable** — relative / workspace-relative, never a machine path:
   - `mcp/servers.json` (plugin.json → `mcpServers`) → `${CLAUDE_PLUGIN_ROOT}/mcp/server.js`, env `SPEC_PROJECT_DIR`,
     `SPEC_MCP_PROMPTS=off`, `SPEC_MCP_APPROVAL_HOOK=on`. Only `command` / `args` / `env`: Claude Code substitutes `${…}` there
-    only and documents no `cwd` (the server skips an unexpanded `${VAR}` — resolveProjectDir). NEVER a root `.mcp.json`: opened
-    as a normal project, this repo's root `.mcp.json` is a *project* server where `${CLAUDE_PLUGIN_ROOT}` is undefined.
+    only and documents no `cwd` (the server skips an unexpanded `${VAR}` — resolveProjectDir; since 1.45.1 a host that left it
+    unexpanded — Claude Desktop — named no project and gets no approval hand-off: mcp.md → projectDir and Human approvals). NEVER
+    a root `.mcp.json`: opened as a normal project, this repo's root `.mcp.json` is a *project* server where
+    `${CLAUDE_PLUGIN_ROOT}` is undefined.
   - `.vscode/mcp.json` → `${workspaceFolder}/mcp/server.js`; `.cursor/mcp.json`, `.gemini/settings.json` → `mcp/server.js`.
     `.vscode/mcp.json` is the one tracked file under `.vscode/` (`.vscode/*` then `!.vscode/mcp.json` — ignore by contents, not
     the dir, or git can't re-include it).

@@ -105,25 +105,31 @@ In Cursor / Codex / Gemini, where superpowers also ships, copy the same block in
 
 ## Claude Desktop
 
-Add the MCP server to `claude_desktop_config.json`
-(Settings → Developer → Edit Config):
+**As a plugin** (Desktop installs it from the plugin directory and keeps its own copy: update it in Desktop after a
+release). The `spec-driven` tools work, but Claude Desktop gives a plugin's MCP server no project: it leaves
+`${CLAUDE_PROJECT_DIR}` unexpanded, sends no MCP `roots`, and starts the server in its own folder (`C:\Windows\System32`
+on Windows, `/` on macOS). So each tool needs `projectDir`, an absolute path. Without one the server refuses
+(`code: "project-unknown"`) and the agent asks you for the folder. Name it at the start of a chat ("the project is in
+D:\work\shop"), or put that line in a Desktop Project's instructions. Skills, slash commands and hooks do not run in
+Desktop: for the workflow, paste the output of `node "<PLUGIN>/cli/dev-spec.js" rules agents` into the Project's
+instructions. With `meta.approvalGuard: ask`, an agent's approval there is refused with the command you run yourself
+(Desktop cannot ask you, and the plugin's approval hook runs only in Claude Code); `deny` refuses it as everywhere.
+
+**As a hand-written MCP server** (`claude_desktop_config.json`, Settings → Developer → Edit Config): name the project, since
+Desktop's folder is never one:
 
 ```json
 {
   "mcpServers": {
-    "spec-driven": { "command": "node", "args": ["<PLUGIN>/mcp/server.js"] }
+    "spec-driven": { "command": "node", "args": ["<PLUGIN>/mcp/server.js"],
+      "env": { "SPEC_PROJECT_DIR": "<your project folder>" } }
   }
 }
 ```
 
-Restart Claude Desktop. The `spec-driven` tools appear. The workflow itself: paste the output of
-`node "<PLUGIN>/cli/dev-spec.js" rules agents` into a Project's custom instructions (Claude Desktop has
-no skills/rules file convention).
-
-**Which project?** A global config names none, and the server's working directory is the app's. Add
-`"env": { "SPEC_PROJECT_DIR": "<your project folder>" }` next to `args`, or have the agent pass `projectDir` to every tool —
-otherwise `.specs/` is written in that working directory. (A client that reports its workspace as MCP `roots` — VS Code
-does — needs neither: the server uses its first local root.)
+Restart Claude Desktop. Without `SPEC_PROJECT_DIR`, the tools need `projectDir` as above: the server never makes a
+filesystem root, your home folder or the system folder its project. (A client that reports its workspace as MCP `roots`
+— VS Code does — needs neither: the server uses its first local root.)
 
 ## Claude CoWork
 
