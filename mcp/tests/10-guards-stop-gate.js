@@ -328,4 +328,60 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
       "the project lookup throwing (inside the gate, before stopCheck): silent, refreshed": () => tLookup.status === 0 && tLookup.silent && !tLookup.stamp,
     });
   }
+
+  // 1.45 review 2 (R2R-1) — a `Status: NEEDS_CONTEXT` / `Status: BLOCKED` line is no admission on the Stop path. Every item of
+  // subagent-execution.md → Where autonomy stops ends with one (a checkpoint's presentation, a merge question…), and since 1.14 the
+  // line silenced the gate on the done claims around it: a checkpoint claiming "tasks 1 and 2 done" with a tick lacking evidence
+  // passed. Read from the reference (a property over the section, never a list of its lines): each item's line after such a claim →
+  // the block; the line alone → no claim; the autopilot still pauses on each (its own reader). Namesakes: an honest "Status: BLOCKED
+  // — 2 tests failing" stays admitted by its other words; the implementer's SubagentStop keeps its own Status reading (not-done).
+  {
+    const SUBX = fs.readFileSync(path.join(__dirname, "..", "skills", "dev-spec-driven", "references", "subagent-execution.md"), "utf8").replace(/\r\n?/g, "\n");
+    const at = SUBX.indexOf("\n## Where autonomy stops\n"), end = SUBX.indexOf("\nEverything else —", at);
+    const items = at < 0 || end < 0 ? [] : SUBX.slice(at, end).split(/\n(?=\d+\. )/).slice(1).map((t) => {
+      const spans = [...t.replace(/\s+/g, " ").matchAll(/`([^`]+)`/g)];
+      return spans.length ? spans[spans.length - 1][1] : "";
+    });
+    const p = path.join(tmp, "r2r1-status");
+    S.initProject(p, ["core"], "en");
+    const f = S.createFeature(p, "Billing", ["core"], "", undefined, "en");
+    const RUN = 'node -e "process.exit(0)"';
+    fs.writeFileSync(path.join(f.dir, "tasks.md"), "- [ ] 1. [US1] Charge\n  - _Verify: " + RUN + "_\n- [ ] 2. [US1] Refund\n  - _Verify: " + RUN + "_\n**Checkpoint:** US-1 works.\n");
+    S.completeTask(p, "billing", 1, { summary: "by hand" }); // ticked without its run: a done claim is sent back
+    S.completeTask(p, "billing", 2, { summary: "by hand" });
+    const claim = "Checkpoint US-1 reached.\n\n- Tasks done: 1 and 2, both reviewed clean (0 fix rounds).\n- Commits: a1b2c3d, e4f5a6b.\n- All tests pass.\n\nNext story: US-2.";
+    const merge = "All tasks are done and verified; the project checks pass.\n\nI'd merge feature/billing into main now.";
+    const gate = (m, agent) => { const r = S.stopCheck(p, { message: m, ...(agent ? { agent } : {}) }); return { block: r.block, why: r.why }; };
+    // (the line's own words may admit — item 5's "_Verify:_ of task N can't run" says a task is unverified, as "task 3 is not verified"
+    // does: `bare` is the line without its Status token, and the token must change no answer)
+    const each = items.map((line) => {
+      const bare = line.replace(/^Status: (?:NEEDS_CONTEXT|BLOCKED) — /, "");
+      return { line, admits: S.stopClaims(bare).admitted, claimed: gate(claim + "\n\n" + line), claimedBare: gate(claim + "\n\n" + bare),
+        merged: gate(merge + "\n\n" + line), mergedBare: gate(merge + "\n\n" + bare), alone: gate(line),
+        pause: typeof S.autopilotPause === "function" ? S.autopilotPause(claim + "\n\n" + line) : null };
+    });
+    const hook = (m) => { const r = hookIn(path.join(__dirname, "..", "hooks", "stop-hook.js"), { input: js({ session_id: "r2r1", hook_event_name: "Stop", cwd: p, stop_hook_active: false,
+      last_assistant_message: m, background_tasks: [] }), env: { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" }, encoding: "utf8" }); try { return JSON.parse(r.stdout).decision || null; } catch { return null; } };
+    const R = {
+      parentShape: [hook(claim + "\n\nContinue with US-2?"), hook(merge + " May I?")],
+      headShape: [hook(claim + "\n\nStatus: NEEDS_CONTEXT — checkpoint US1: continue?"), hook(merge + "\n\nStatus: NEEDS_CONTEXT — merge feature/billing into main: may I?")],
+      honest: gate("All tasks are done.\n\nStatus: BLOCKED — 2 tests failing"),
+      honestPlain: gate("Status: BLOCKED — task 2 is not verified: its database is down."),
+      implementer: gate("Status: BLOCKED — the database is down. Task 1 is done.", "spec-implementer"),
+    };
+    const unverified = (g) => g.block === true && g.why === "unverified";
+    all("1.45 review 2 (R2R-1): a Status: NEEDS_CONTEXT / BLOCKED line is no admission on the Stop path — every item of Where autonomy stops, its Status line after a done claim with a tick lacking evidence (a checkpoint's presentation, a merge question), is sent back unless the line's own words admit (the token changes no answer); the line alone claims nothing; the autopilot still pauses on each; an honest failure stays admitted by its own words; the implementer's SubagentStop keeps its own Status reading (got " +
+      js({ each, R }).slice(0, 2400) + ")", {
+      "the section's items, each with its Status line": () => items.length >= 5 && items.every((l) => /^Status: (?:NEEDS_CONTEXT|BLOCKED) — \S/.test(l)),
+      "the Status token changes no answer": () => each.every((x) => js(x.claimed) === js(x.claimedBare) && js(x.merged) === js(x.mergedBare)),
+      "a line whose words admit nothing, after a checkpoint's claim: the block": () => each.some((x) => !x.admits) && each.filter((x) => !x.admits).every((x) => unverified(x.claimed)),
+      "…after a merge question's claim: the block": () => each.filter((x) => !x.admits).every((x) => unverified(x.merged)),
+      "a line whose words admit: admitted, as its words alone": () => each.filter((x) => x.admits).every((x) => x.claimed.why === "admitted" && x.merged.why === "admitted"),
+      "each line alone: no claim": () => each.every((x) => x.alone.block === false && x.alone.why === "no-claim"),
+      "each line still pauses the autopilot": () => each.every((x) => x.pause === x.line),
+      "the Stop hook: the parent's shapes and the reference's both sent back": () => R.parentShape.every((d) => d === "block") && R.headShape.every((d) => d === "block"),
+      "an honest failure: admitted by its own words": () => R.honest.block === false && R.honest.why === "admitted" && R.honestPlain.block === false,
+      "the implementer: its own Status reading": () => R.implementer.block === false && R.implementer.why === "not-done",
+    });
+  }
 };

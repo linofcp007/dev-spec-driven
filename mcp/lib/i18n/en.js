@@ -3652,14 +3652,16 @@ const msg = {
       negators: ["not", "never", "no", "nothing", "nor", "none", "without", "cannot", "will", "would", "should", "must", "need", "needs", "to",
         "going", "gonna", "can", "could", "may", "might", "until", "unless", "before", "once", "when", "whenever", "after", "if", "whether",
         "almost", "nearly", "partially", "partly", "yet", "how"],
-      // The message says plainly that something is NOT verified (or fails): never sent back.
+      // The message says plainly that something is NOT verified (or fails): never sent back. A `Status: BLOCKED` /
+      // `Status: NEEDS_CONTEXT` line is none (1.45 review 2, R2R-1): it ends a checkpoint, a merge question, any stop of
+      // subagent-execution.md → Where autonomy stops — it says the turn stops, never that a ticked task is unverified. (The
+      // implementer's and the simplifier's SubagentStop checks read their status line themselves: STATUS_NOT_DONE_RE.)
       admissions: [
         String.raw`(?:not|never|\p{L}+n['’]t)\s+(?:(?:been|yet|fully|actually|be|all|really)\s+){0,2}(?:verified|tested|run)`,
         String.raw`unverified|untested`,
         String.raw`(?:without|no)\s+(?:passing\s+)?evidence`,
         String.raw`[1-9]\d*\s+(?:tests?\s+|of\s+(?:them|the\s+tests)\s+)?(?:(?:are|is|still|remain)\s+)*(?:failing|failed|failures?)`,
         String.raw`tests?\s+(?:(?:are|is|still)\s+)*(?:failing|fail|fails|failed)`,
-        String.raw`status\W{0,8}(?:blocked|needs_context)`,
       ],
       // A failure named after (or before) one of these words is history, not an admission: "I fixed the 2 failing tests",
       // "Previously 4 tests failed", "the 3 failures from yesterday are fixed" (stopPastFailure — a negator before the word keeps it).
