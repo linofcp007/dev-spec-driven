@@ -743,7 +743,8 @@ only the criteria and the screen (adapted from batuta's tester, MIT). Every task
 **What it can't see:** a Playwright MCP under another name; another browser tool (Chrome DevTools MCP, Claude in Chrome, the
 desktop app's browser); a state the interface can't produce; whether a PASS was really walked — nothing checks it: open the
 screenshots. What the tool list can't fence: `browser_take_screenshot`'s `filename` can write anywhere in the workspace the
-browser server allows (the evidence folder is the tester's rule; step 5's `git status` names any other path), and page
+browser server allows (the evidence folder is the tester's rule; step 5's `git status` names any other path git doesn't
+ignore), and page
 JavaScript (`browser_evaluate`) reaches any origin the server allows. Those origins are the user's server settings
 (`--allowed-origins`, which its README calls no security boundary; `--isolated` is the browser profile — no sign-in kept
 between runs —, not an origin setting): the tester's one-origin rule is a prompt rule, not a fence, and a server started
