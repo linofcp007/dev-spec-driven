@@ -26,7 +26,7 @@
  * background. A turn sent back keeps the stamp (1.42): its next stop refreshes, as do SessionStart, the next mutation and the pre-commit check.
  *
  * The gate never sends a stop back twice in a row — `stop_hook_active`, or under a grant its own last answer (after the autopilot's
- * push every stop of the turn carries stop_hook_active) —, is silent (exit 0, no output) when there is nothing to
+ * push every stop of the turn carries stop_hook_active; a last answer it can't record leaves stop_hook_active deciding) —, is silent (exit 0, no output) when there is nothing to
  * say, when the project has no dev-spec .specs/ or when roadmap.json meta.stopCheck is false (spec_init {stopCheck: false} /
  * `dev-spec init --stop-check off`; while it is unset, the user's DEV_SPEC_STOP_CHECK=off), and NEVER blocks on its own trouble: a malformed payload, an unreadable file or any
  * internal error exits 0 silently. Bounded: the message's tail, each feature's .state.json / tasks.md, one report file.
@@ -207,7 +207,10 @@ function decide(raw) {
   const seen = grant && grant.last === "push" ? { ...payload, stop_hook_active: false } : payload;
   let answer = null, threw = false;
   try { answer = gate(seen, event, cwd, anchors, projects); } catch { answer = null; threw = true; } // a gate in trouble never blocks — and still refreshes
-  try { if (answer && grant && !AP.noteGate(payload, grant)) answer = null; } catch { answer = null; }
+  // its block is recorded first; a record that can't be written leaves the SHIPPED reading — the block stands unless the payload's own
+  // stop_hook_active says this turn was already sent back: never quieter than without a grant, never twice in a row (lesson 3)
+  const shipped = (a) => (payload.stop_hook_active === true ? null : a);
+  try { if (answer && grant && !AP.noteGate(payload, grant)) answer = shipped(answer); } catch { answer = shipped(answer); }
   // the push: only when the gate is silent AND did not throw — never on the hook's own trouble
   if (!answer && grant && !threw) { try { answer = AP.stopAnswer(payload, grant); } catch { answer = null; } }
   // the turn's spec saves → ROADMAP.md / SPECS.md, once: on a stop that ends the turn, and (1.45) with no agent running in the

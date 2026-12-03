@@ -147,7 +147,8 @@ function grantOf(p) {
   return g;
 }
 // The evidence gate sent this stop back under a grant: recorded FIRST (`last: "gate"` — the gate's next stop of this turn is then
-// silent, its "never twice in a row"), → true; not recorded → false: the gate stays silent (a gate in trouble never blocks).
+// silent, its "never twice in a row"), → true; not recorded → false: the Stop hook keeps the shipped reading (the block stands unless
+// the payload's stop_hook_active is true — never quieter than without a grant).
 const noteGate = (p, g) => writeGrant(grantFile(sessionOf(p)), { ...g, last: "gate" });
 // Stop, the gate silent (hooks/stop-hook.js) → the push { hookSpecificOutput: { additionalContext } }, the end { systemMessage }, or null.
 // In order: the pause (whatever runs in the background — the agent's question is never pushed over), what runs (the payload can't

@@ -358,6 +358,73 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       });
     }
 
+    // ---- R1-HOOKS-1 (fix round 1): the gate's record unwritable on a turn's FIRST stop → the shipped reading, never silent ----------
+    // The shipped gate blocks a claim with an unverified tick when the payload's stop_hook_active is false. Under a grant its block is
+    // recorded first; a record that can't be written (a folder at the grant's temp twin, the grant held open by another process, a
+    // noteGate that throws) keeps that reading: the block stands at stop_hook_active false, never twice in a row (R4 above: true → silent).
+    {
+      const x = project();
+      tick(x, 1, false);
+      const claim = "All tasks are done.";
+      const R = {};
+      const n = session();
+      R.noGrant = stop(x, stopPl(x, n, "p-" + n, claim)); // the control: no grant, the shipped block
+      const g = granted(x);
+      const unblock = blockWrites(g.sid);
+      try {
+        R.first = stop(x, stopPl(x, g.sid, g.pid, claim)); R.firstFile = grantIn(g.sid);
+        // the next stop of that turn (stop_hook_active, the grant's last answer unrecorded): silent, and no push (its counter unwritable)
+        R.second = stop(x, stopPl(x, g.sid, g.pid, claim, { stop_hook_active: true })); R.secondFile = grantIn(g.sid);
+      } finally { unblock(); }
+      const g2 = granted(x);
+      const realNote = AP.noteGate;
+      try { AP.noteGate = () => { throw new Error("record trouble"); }; R.threw = stop(x, stopPl(x, g2.sid, g2.pid, claim)); } finally { AP.noteGate = realNote; }
+      const blocked = (a) => !!a && a.decision === "block" && !!R.noGrant && a.reason === R.noGrant.reason;
+      all("1.45 autopilot (R1-HOOKS-1): under a grant whose record can't be written, the evidence gate keeps the shipped reading — a turn's FIRST stop (stop_hook_active false) claiming done with an unverified tick is sent back with the same reason as without a grant (a folder at the grant's temp twin; a noteGate that throws); the next stop of that turn is silent and pushes nothing (got " +
+        js(R).slice(0, 1400) + ")", {
+        "the control: no grant blocks": () => !!R.noGrant && R.noGrant.decision === "block" && typeof R.noGrant.reason === "string" && R.noGrant.reason !== "",
+        "the record unwritable: the block": () => blocked(R.first),
+        "…the grant untouched": () => !!R.firstFile && R.firstFile.last === null && R.firstFile.stops === 0,
+        "…its next stop silent, no push": () => R.second === null && !!R.secondFile && R.secondFile.last === null && R.secondFile.stops === 0,
+        "a noteGate that throws: the block": () => blocked(R.threw),
+      });
+
+      // the grant held open by another process with FileShare.Read (Windows: reads work, the rename over it fails — a background shell
+      // can do it), the Stop hook as a PROCESS
+      if (process.platform !== "win32") skip("1.45 autopilot (R1-HOOKS-1): the grant held open by another process (FileShare.Read) — the block stands", "a file held open blocks no rename on POSIX");
+      else {
+        const { spawn, spawnSync } = require("child_process");
+        const g3 = granted(x);
+        const ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+          "$f = [System.IO.File]::Open($env:DSD_TEST_HELD, 'Open', 'Read', 'Read'); [Console]::Out.WriteLine('HELD'); [Console]::Out.Flush(); [void][Console]::In.ReadLine(); $f.Close()"],
+          { env: { ...process.env, DSD_TEST_HELD: fileOf(g3.sid) }, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+        const held = await new Promise((resolve) => {
+          let buf = "";
+          const t = setTimeout(() => resolve(false), 30000);
+          ps.stdout.on("data", (c) => { buf += c; if (buf.includes("HELD")) { clearTimeout(t); resolve(true); } });
+          ps.on("error", () => { clearTimeout(t); resolve(false); });
+          ps.on("exit", () => { clearTimeout(t); resolve(buf.includes("HELD")); });
+        });
+        let proc = null, renamed = null;
+        if (held) {
+          const r = spawnSync(process.execPath, [STOP_FILE], { input: js(stopPl(x, g3.sid, g3.pid, claim)), env, cwd: x.p, encoding: "utf8", timeout: 60000, windowsHide: true });
+          try { proc = r.stdout ? JSON.parse(r.stdout) : null; } catch { proc = { raw: r.stdout }; }
+          // the lock really refuses the rename (non-vacuity: a write of the grant from here fails too)
+          const probe = fileOf(g3.sid) + ".probe.tmp";
+          try { fs.writeFileSync(probe, "{}"); fs.renameSync(probe, fileOf(g3.sid)); renamed = true; } catch { renamed = false; try { fs.unlinkSync(probe); } catch { /* none */ } }
+        }
+        try { ps.stdin.end("\n"); } catch { /* gone */ }
+        await new Promise((resolve) => {
+          if (ps.exitCode !== null || ps.signalCode !== null) return resolve();
+          const t = setTimeout(() => { try { ps.kill(); } catch { /* gone */ } resolve(); }, 15000);
+          ps.on("exit", () => { clearTimeout(t); resolve(); });
+        });
+        if (!held) skip("1.45 autopilot (R1-HOOKS-1): the grant held open by another process (FileShare.Read) — the block stands", "PowerShell could not hold the file here");
+        else ok(renamed === false && blocked(proc),
+          "1.45 autopilot (R1-HOOKS-1): the grant held open by another process with FileShare.Read (its rename refused) — the Stop hook as a process still sends the first stop's claim back, the shipped reason (got " + js({ renamed, proc }).slice(0, 600) + ")");
+      }
+    }
+
     // ---- a grant file that is none: silent, never a throw ----------------------------------------------------------------------
     {
       const x = project();
