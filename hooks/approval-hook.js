@@ -248,9 +248,12 @@ function decide(raw, opts = {}) {
       else if (pd.dir) named.push(pd.dir);
     }
   }
-  const levels = levelsOf(HU.approvalProjects({ cwd, env: sessionEnv(), named, command: command || "" }));
+  const cands = HU.approvalProjects({ cwd, env: sessionEnv(), named, command: command || "" });
+  const levels = levelsOf(cands);
   const s = strictest(levels);
-  if (unreadableProject && s.level < 1) s.level = 1;
+  // (FX1) a folder the call names past the candidates' bounds was not read (hook-utils approvalProjects' truncated): it may be a
+  // project at deny — ask, whatever the read ones answer
+  if ((unreadableProject || cands.truncated) && s.level < 1) s.level = 1;
   if (typeof opts.onLevel === "function") opts.onLevel(s);
   if (!s.level) return null;
 
@@ -274,7 +277,7 @@ function decide(raw, opts = {}) {
       if (!r || rank(one.decision) > rank(r.decision)) r = one;
       if (r.decision === "deny") break;
     }
-    if (r.decision !== "ask" && r.decision !== "deny") return null;
+    if (r.decision !== "ask" && r.decision !== "deny") return cands.truncated ? failClosed(s.meta, "projects") : null;
     const out = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: r.decision, permissionDecisionReason: r.reason } };
     if (r.userNote) out.systemMessage = r.userNote; // deny: the reason goes to the agent — the user sees the command to run
     return out;

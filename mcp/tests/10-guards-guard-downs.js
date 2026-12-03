@@ -386,6 +386,8 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       ["Bash", "git clean -fdx -e .specs", "allow"], ["Bash", "git clean -fdx --exclude=.specs/", "allow"],
       ["Bash", "git clean -fdx -e /.specs", "deny"], ["Bash", "git clean -fdx -e .spec", "deny"], ["Bash", "git clean -fdx -e .specs .", "deny"],
       ["Bash", "git restore -s X -W --pathspec-from-file=p.txt", "ask"],
+      // (the mutation pass) words xargs hands git are out of sight
+      ["Bash", "git ls-files -m | xargs git checkout HEAD~1 --", "deny"], ["Bash", "echo a.ts | xargs git checkout HEAD~1 -- src/b.ts", "deny"],
     ];
     const wrong = [];
     for (const [tool, command, want, cwd] of rows) for (const win of [false, true]) {
@@ -410,17 +412,20 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     for (const d of [path.join(wp, ".specs"), path.join(wp, "src"), wl, path.join(wt, ".specs")]) fs.mkdirSync(d, { recursive: true });
     let linked = false;
     try { fs.symlinkSync(wp, path.join(W, "alias"), WIN ? "junction" : "dir"); linked = true; } catch { linked = false; }
+    // (a link to the folder ABOVE the project: it holds no .specs/ of its own — only its real path says it is at the project's parent)
+    let upLinked = false;
+    try { fs.symlinkSync(W, path.join(W, "up"), WIN ? "junction" : "dir"); upLinked = true; } catch { upLinked = false; }
     const fwd = (p) => p.split(path.sep).join("/");
     const r9 = (command, cwd) => g("Bash", command, fwd(cwd || wp), WIN, fwd(wp));
     const R9 = {
       lib: r9("git -C ../lib checkout -- ."), cd: r9("cd ../lib && git restore ."), clean: r9("git -C ../lib clean -fd"), abs: r9("git -C \"" + fwd(wl) + "\" checkout -- '*.json'"),
-      wt: r9("git -C ../wt checkout -- ."), missing: r9("git -C ../missing checkout -- ."), alias: linked ? r9("git -C ../alias checkout -- .") : "skip",
+      wt: r9("git -C ../wt checkout -- ."), missing: r9("git -C ../missing checkout -- ."), alias: linked ? r9("git -C ../alias checkout -- .") : "skip", up: upLinked ? r9("git -C ../up checkout -- .") : "skip",
       ran: r9("mkdir -p x && git -C ../lib checkout -- ."), climb: r9("git -C ../lib checkout -- ../proj"), top: r9("git -C ../lib checkout -- ':/'"),
     };
     all("FX1 R1G-9: git's folder outside the project for certain (another repository, on the disk) restores no .specs/ of it — `git -C ../lib checkout -- .`, `cd ../lib && git restore .`, a clean and a glob there are allowed; a worktree holding .specs/, a folder that isn't there, a link to the project" + (linked ? "" : " (no links here: skipped)") + ", a command run before it, a climb back and the repository's top are guard-downs (got " +
       js(R9) + ")", {
       outside: R9.lib === "allow" && R9.cd === "allow" && R9.clean === "allow" && R9.abs === "allow",
-      refused: [R9.wt, R9.missing, R9.ran, R9.climb, R9.top].every((d) => /^deny:/.test(d)) && (!linked || /^deny:/.test(R9.alias)),
+      refused: [R9.wt, R9.missing, R9.ran, R9.climb, R9.top].every((d) => /^deny:/.test(d)) && (!linked || /^deny:/.test(R9.alias)) && (!upLinked || /^deny:/.test(R9.up)),
     });
     // R1G-5: through the hook, a session at a monorepo's root (no .specs/ there) and the project in app/ at deny: git -C app is the project's
     const mono = path.join(tmp, "fx1-mono");
@@ -430,9 +435,12 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     S.initProject(app, ["core"], "en", { approvalGuard: "deny" });
     const hk5 = (command) => decisionOf(hookOut("approval-hook", pre(mono, "Bash", { command }), { CLAUDE_PROJECT_DIR: mono }));
     const H5 = { dot: hk5("git -C app checkout HEAD~1 -- ."), named: hk5("git -C app checkout HEAD~1 -- .specs/roadmap.json"), tree: hk5("git --work-tree=app checkout HEAD~1 -- ."),
-      env: hk5("GIT_WORK_TREE=app git checkout HEAD~1 -- ."), file: hk5("git -C app checkout HEAD~1 -- src/a.ts") };
-    all("FX1 R1G-5: the approval hook reads git's -C / --work-tree / GIT_WORK_TREE folder as a cd target — from a monorepo's root, `git -C app checkout <old> -- .` and C2's own command under -C are refused for the project in app/ at deny; a named code file stays silent (got " +
-      js(H5) + ")", { refused: H5.dot === "deny" && H5.named === "deny" && H5.tree === "deny" && H5.env === "deny", file: H5.file === "silent" });
+      env: hk5("GIT_WORK_TREE=app git checkout HEAD~1 -- ."), file: hk5("git -C app checkout HEAD~1 -- src/a.ts"),
+      // (decoys: 10 folders named first leave app/ read — refused; 17 push it past the candidates' bounds — unread, so the hook asks)
+      few: hk5(Array.from({ length: 10 }, (_, i) => "cat p" + i + "/.specs/x").join("; ") + "; git -C app checkout HEAD~1 -- ."),
+      many: hk5(Array.from({ length: 17 }, (_, i) => "cat p" + i + "/.specs/x").join("; ") + "; git -C app checkout HEAD~1 -- .") };
+    all("FX1 R1G-5: the approval hook reads git's -C / --work-tree / GIT_WORK_TREE folder as a cd target — from a monorepo's root, `git -C app checkout <old> -- .` and C2's own command under -C are refused for the project in app/ at deny (after 10 decoy folders too; past the candidates' bounds the hook asks); a named code file stays silent (got " +
+      js(H5) + ")", { refused: H5.dot === "deny" && H5.named === "deny" && H5.tree === "deny" && H5.env === "deny" && H5.few === "deny", bound: H5.many === "ask", file: H5.file === "silent" });
     // the PRE-FILTER property (ruling item 3): over every guard-test literal and the review's shapes, the hook's pre-filter drops c ⇒ the
     // engine finds no guard-down in c (read with a leading `# .specs` comment line: the pre-filter then passes, the shell runs the same)
     const PR = require("./lib/probe.js");
@@ -450,8 +458,14 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: "# .specs\n" + c }, cwd: P }, "deny", { meta: {}, lang: "en", win, project: P });
       if ((d.actions || []).some((a) => a.kind === "guard-down")) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
     }
-    all("FX1 the pre-filter property: over " + lits.size + " guard-test literals and the review's shapes (Bash, PowerShell, this platform's reading), every command the pre-filter drops (" + dropped + ") is one the engine finds no guard-down in (leaks: " + js(leak.slice(0, 20)) + ")", {
+    const narrow = ["git add .", "git status .", "git diff -- .", "git -C src status .", "git log --oneline ../x", "git clone https://example.com/r.git .",
+      "mv repo.git ../backup", "$o.git = (& git --version)", "git checkout -- src/a.ts", "git commit -m \"$msg\"", "git stash list"];
+    const wide = narrow.filter((c) => candidate(c));
+    // (and it stays narrow: everyday git commands — no writer, a builtin reader, a variable or a repository's name ending .git — never
+    // reach the engine, so they read no file in the hook)
+    all("FX1 the pre-filter property: over " + lits.size + " guard-test literals and the review's shapes (Bash, PowerShell, this platform's reading), every command the pre-filter drops (" + dropped + ") is one the engine finds no guard-down in, and everyday git commands stay dropped (leaks: " + js(leak.slice(0, 20)) + "; let through: " + js(wide) + ")", {
       leaks: leak.length === 0, read: dropped > 1000,
+      narrow: wide.length === 0,
     });
   }
 

@@ -1262,7 +1262,6 @@ function gitOutside(g, R, ctx) {
   if (gitAtOrAbove(g, R) || gitAtOrAbove(R, g) || !ctx || ctx.ranBefore || isNetworkPath(g) || isNetworkPath(R)) return false;
   const disk = (p) => guardTargetPath(String(p), ctx.win).replace(/\//g, path.sep);
   try {
-    if (!fs.statSync(disk(g)).isDirectory()) return false;
     try { fs.lstatSync(path.join(disk(g), ".specs")); return false; } catch (e) { if (!e || e.code !== "ENOENT") return false; }
     const a = gitPosix(fs.realpathSync.native(disk(g)), ctx.win), b = gitPosix(fs.realpathSync.native(disk(R)), ctx.win);
     return !gitAtOrAbove(a, b) && !gitAtOrAbove(b, a);
@@ -2300,8 +2299,8 @@ function shellTrack(words, raw, mode, ctx) {
   if (k >= 0 && !/^(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)$/.test(p)) ctx.ran = true;
   // (FX1, review 1 R1G-1) where git runs must be certain for an exclude to count (gitRoots): ctx.moved — the command moved the shell's
   // folder at all (a cd may fail and the command go on); ctx.lost — to a folder this reading can't follow: eval / source / `.` / iex
-  // running text, popd, a cd to a variable, a substitution, `~`, `-`, nothing, a PowerShell ( … ) target, a physical `cd -P` or an
-  // option of Set-Location's other than -Path / -LiteralPath
+  // running text, popd, a cd to a variable, a substitution, `~`, `-`, nothing, a PowerShell ( … ) target or an option of
+  // Set-Location's other than -Path / -LiteralPath (`-StackName x ..`: the folder word is not the one read)
   const lose = () => { ctx.cwd = ""; ctx.moved = true; ctx.lost = true; };
   if (/^(?:eval|source|\.|iex|invoke-expression)$/.test(p) && k + 1 < words.length) { ctx.moved = true; ctx.lost = true; }
   if (/^(?:popd|pop-location)$/.test(p)) { lose(); return; }
@@ -2310,7 +2309,7 @@ function shellTrack(words, raw, mode, ctx) {
   const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^\/d$/i.test(w)); // past cmd's /d, PowerShell's -Path / -LiteralPath
   const t = ti >= 0 ? words[ti] : undefined;
   const dir = t === undefined ? "" : shellVarText(t, ctx.vars, ctx);
-  const odd = words.slice(k + 1).some((w) => (mode === "ps" ? /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w) : /^-[A-Za-z]*P/.test(w)));
+  const odd = words.slice(k + 1).some((w) => (mode === "ps" ? /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w) : false));
   if (!dir || dir === "-" || /^~/.test(dir) || dir.includes(SHELL_VAR) || words.openParen || (words.subst || []).includes(ti) || odd) { lose(); return; }
   const cwd = cdJoin(ctx.cwd, dir);
   if (shellBuilt(ctx, cwd.length)) ctx.cwd = cwd; else lose();

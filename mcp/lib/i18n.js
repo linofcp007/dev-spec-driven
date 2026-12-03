@@ -490,6 +490,7 @@ function approvalAction(X, a) {
     if (a.why === "error") return X.error;
     if (a.why === "timeout") return X.timeout(a.seconds);
     if (a.why === "project") return X.project;
+    if (a.why === "projects") return X.projects; // (FX1) the approval hook's candidates past their bounds
     return a.why === "too-long" ? (a.expanded ? X.tooLongExpanded(a.expanded, a.length) : X.tooLong(a.length)) : X.unreadable;
   }
   if (a.kind === "guard-down") {

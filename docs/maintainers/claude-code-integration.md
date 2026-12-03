@@ -531,7 +531,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `.guardian/` a command's word names (quoted or bare, an `--opt=` prefix off, ≤ 16 — `cp evil sub/.specs/guardian.cjs` from the
   folder above acts on `sub/`'s files: review 9), the folder a word sets for the program after it — git's `-C` / `--work-tree[=]`,
   a `GIT_WORK_TREE=` assignment, a launcher's `--chdir` (≤ 16, each read as a cd target: `git -C app checkout <old> -- .` from a
-  monorepo's root acts on app/'s files — 1.45 FX1, R1G-5) — and the payload `cwd` through `probe.nearestProject`, then the anchors — text
+  monorepo's root acts on app/'s files — 1.45 FX1, R1G-5; past any of these bounds, or the 12, a folder went unread: the list says so
+  — `truncated` — and the hook asks whatever the read ones answer, why `projects`: a decoy list before `git -C app` pushed app/ out) —
+  and the payload `cwd` through `probe.nearestProject`, then the anchors — text
   only, a superset (an extra candidate only makes the answer stricter). The session's own folders are read on a share too; a network path
   the AGENT names only on a share the session is on; none is walked up. An MCP `projectDir` goes through `parseProjectDir`
   (relative: from `CLAUDE_PROJECT_DIR`, `SPEC_PROJECT_DIR` and the cwd, each a candidate); a `file://` URI that is no local path
@@ -727,7 +729,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   an alias or an add-on); a writer word first or second in a simple command stands for git run through a name when the text holds a
   git word at all, and through a variable (`$G checkout`) whatever it holds. With it, anywhere in the command, a covering word:
   `.` / `..`-led, absolute, `:`-led, a glob or brace character, `--pathspec-from-file`, a `..` / `$` / `@` anywhere in it (an
-  assignment's value too), or a parenthesis in the text — or the subcommand is `clean` / `checkout-index`.
+  assignment's value too), an `xargs` / `parallel` word, or a parenthesis in the text — or the subcommand is `clean` / `checkout-index`.
   **Each pathspec as git receives it:** the command's variables put in; a word a command substitution built ends in `SHELL_VAR` (the
   lexer marks it: `seg.subst` — `"$(pwd)"` reads as "" and `.$(true)` as `.` otherwise); Bash's brace expansion (`{.,src}` is `.`
   and `src`; past `braceExpand`'s bound of 32 the list says so — `.over` — and the word covers: R1G-4; its search stops at the bound
@@ -745,7 +747,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the work tree's top when it runs outside it — `git --work-tree=.specs … -- roadmap.json` IS .specs/roadmap.json, read through the
   shell reading as each literal include's path from every root: R1G-8). UNCERTAIN — every include covers — when the shell's folder
   is lost (`ctx.lost`: a cd to a variable, a substitution, `~`, `-` or nothing, popd, eval / source / `.` / iex running text, a
-  PowerShell `( … )` target, `cd -P`, a Set-Location option other than -Path / -LiteralPath), a launcher moved it for this command
+  PowerShell `( … )` target, a Set-Location option other than -Path / -LiteralPath), a launcher moved it for this command
   (`env -C`, `sudo -D`, `wsl --cd`; Start-Process `-WorkingDirectory`, scoped to the line it starts), a `-C` or work tree holds a
   variable, or `--git-dir` / `GIT_DIR` is set (that repository's core.worktree may point anywhere). **Covering:** a path that is
   `.` / `./` / `:/` / `:(top)` or `..` segments only; an absolute path at or above the payload cwd; a glob whose literal head may lead
@@ -834,8 +836,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the command goes on (`;`) when it moves where a pathspec lands (the reader takes every cd it can follow as done — an exclusion is
   never honoured after one); a `CDPATH`, a work tree, a git dir, a function or an alias set in an earlier tool call or in the
   environment; a function or alias that runs git with its own subcommand (`co(){ git checkout "$@"; }; co <old> -- .`);
-  `find … -exec git … {}`; past 16 folders a call's words set (the cd / `-C` reading's bound, as the `.specs` path words'), a
-  further one is no candidate; a folder another process changes between the hook's read and git's run (gitOutside reads the disk
+  `find … -exec git … {}`; a folder another process changes between the hook's read and git's run (gitOutside reads the disk
   once — a link a background job makes; one the command itself makes first is refused: nothing but folder moves may run before
   it); and `.guardian/`
   reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive extracted into the project root without naming

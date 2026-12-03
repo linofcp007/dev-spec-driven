@@ -485,7 +485,7 @@ function dotGlob(t) {
 // first or second in a simple command stands for git run through a name (`g checkout`, `"$(which git)" checkout`) when the text holds a
 // git word at all, and through a variable (`$G checkout` — a `$` word first) whatever it holds. A covering word also holds `..` anywhere
 // (`src/..`; PowerShell's `src\..` is `src..` here), a `$` (a variable, a substitution, ANSI-C `$'.'`) or a `@` (a PowerShell splat /
-// array); checkout-index, like clean, needs none (`-a`).
+// array) — or an `xargs` / `parallel` word (the words it hands git are out of sight); checkout-index, like clean, needs none (`-a`).
 const GIT_PATHSPEC_WRITERS = new Set(["checkout", "restore", "rm", "clean", "stash", "checkout-index"]);
 // git's options that take the NEXT word (the engine's gitWriteTargets reads them too: one list)
 const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env"]);
@@ -533,6 +533,7 @@ function gitPathspecWrite(t) {
       if (++n === 1) first = w;
       if (!cover && gitCoverWord(w)) cover = true;
       const lw = w.toLowerCase();
+      if (lw === "xargs" || lw === "parallel") cover = true; // (the words it hands git are out of sight)
       if (n <= 2 && GIT_PATHSPEC_WRITERS.has(lw)) { named = true; if (n === 2 && first[0] === "$") viaVar = true; }
       if (isGitWord(w)) { gitText = true; if (!git) { git = true; continue; } }
       if (!git || sub) continue;

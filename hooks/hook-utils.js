@@ -175,6 +175,7 @@ function approvalProjects(opts = {}) {
   };
   const out = [];
   const add = (d) => { if (d) out.push(d); };
+  let truncated = false; // (FX1) a bound below left a folder the call names unread — the hook asks (fail closed)
   for (const d of Array.isArray(opts.named) ? opts.named : []) add(named(d, cwd));
   const command = typeof opts.command === "string" ? opts.command.slice(0, 64 * 1024) : "";
   if (command) {
@@ -183,7 +184,7 @@ function approvalProjects(opts = {}) {
     let base = cwd; // cd's chain: `cd a && cd b` ends in a/b (each also read from cwd)
     let n = 0;
     for (const m of command.matchAll(RE_CD)) {
-      if (++n > 16) break;
+      if (++n > 16) { truncated = true; break; }
       const t = m[1] || m[2] || m[3];
       if (!t || t === "-") continue;
       for (const b of new Set([base, cwd])) {
@@ -203,7 +204,8 @@ function approvalProjects(opts = {}) {
       const word = m[1] || m[2] || m[3] || "";
       const set = /^(?:-C|--work-tree|--chdir)$/.test(prev) ? word : (/^(?:--work-tree|--chdir|GIT_WORK_TREE)=([\s\S]+)$/i.exec(word) || [])[1];
       prev = word;
-      if (set && dirs < 16) {
+      if (set && dirs >= 16) truncated = true;
+      else if (set) {
         dirs++;
         for (const b of new Set([base, cwd])) { const d = named(set, b); if (d) add(P.nearestProject(d) || d); }
       }
@@ -212,7 +214,7 @@ function approvalProjects(opts = {}) {
       if (!RE_GUARDED_SEG.test(w) && !(process.platform === "win32" && P.shortDirAt(w) >= 0)) continue;
       const parent = P.specsParentOf(w);
       if (parent === "." || parents.has(parent)) continue;
-      if (parents.size >= 16) continue;
+      if (parents.size >= 16) { truncated = true; continue; }
       parents.add(parent);
       for (const b of new Set([cwd, base])) add(named(parent, b));
     }
@@ -220,9 +222,13 @@ function approvalProjects(opts = {}) {
   // the session's own folders always (≤ max of the call's — a command naming many folders never pushes them out), after the call's
   const key = (d) => (process.platform === "win32" || process.platform === "darwin" ? String(d).toLowerCase() : String(d));
   const distinct = (list, seen) => list.filter((d) => d && !seen.has(key(d)) && seen.add(key(d)));
-  const called = distinct(out, new Set()).slice(0, opts.max || 12);
+  const all = distinct(out, new Set());
+  const called = all.slice(0, opts.max || 12);
+  if (all.length > called.length) truncated = true;
   const own = [cwd && (P.nearestProject(cwd) || cwd), ...anchors.map((a) => (isNetwork(a) ? a : path.resolve(a)))];
-  return called.concat(distinct(own, new Set(called.map(key))));
+  // (FX1, review 1 R1G-5's class) `truncated`: past a bound, a folder the call names went unread — a decoy list before `git -C app …`
+  // pushed app/ out; the approval hook then asks whatever the read ones say (approval-hook.js decide)
+  return Object.defineProperty(called.concat(distinct(own, new Set(called.map(key)))), "truncated", { value: truncated });
 }
 
 // A per-session marker file in the OS temp folder: dev-spec-<kind>-<sha1(session id), 16 hex>.flag (the session id is Claude Code's;
