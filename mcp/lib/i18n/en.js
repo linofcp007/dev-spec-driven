@@ -3503,7 +3503,7 @@ const msg = {
       deferralsPartial: "dev-guardian's deferral-marker check left changed files unread (finish --run prints its note naming them): review by hand the TODO / FIXME / XXX / HACK comments those files add — none of them blocks.",
       // 1.45 review 1 (FIN-1): finish --run on the branch the feature merged into — the check read from the feature's start commit, a
       // range that holds the other work merged since: the markers outside the feature's own _Implements:_ files (list) block nothing
-      deferralsOutside: (list) => `dev-guardian: deferral markers outside this feature's _Implements:_ files — ${list}. The branch it merges into already holds this feature's branch, so the check read from the feature's start commit — a range holding other work merged since: they block nothing here — review each by hand (name what tracks it right after the word, or remove it).`,
+      deferralsOutside: (list) => `dev-guardian: deferral markers outside this feature's _Implements:_ files — ${list}. This check ran on the branch the feature merges into, which already holds it, so it read from the feature's start commit — a range that may also hold other work merged since: these block nothing here — review each by hand (name what tracks it right after the word, or remove it).`,
       blocker: (name, text) => `the project check '${name}' failed — ${text}.`,
       more: (n) => `+${n} more`,
       // review 8: never `baseline update` to accept ONE finding — it accepts every current finding, the feature's own included;
