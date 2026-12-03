@@ -468,6 +468,10 @@ const GUARDIAN_PERSONAL_DATA = "guardian-personal-data";
 const GUARDIAN_DEFERRALS = "guardian-deferrals";
 const GUARDIAN_DEFERRAL_RULE = "deferral-added";
 const GUARDIAN_DEFERRALS_MIN = "3.21.0"; // the first dev-guardian that runs the deferral-marker pass (a run of it with no base: deferralsUnchecked)
+// 1.45 (the cross-plugin pass, XP-1): the first dev-guardian whose diff gate judges an accept the change adds — a reasoned inline
+// suppression is a `suppressed-finding-added` medium, a .gitleaksignore / .guardianignore entry a `scanner-config-changed` one —
+// beside its `deferral-added` mediums: at --fail-on medium or lower each blocks as any medium (acceptsJudged)
+const GUARDIAN_ACCEPTS_JUDGED_MIN = "3.21.0";
 // W (1.41.0, CRIT_X D7): the passes whose new findings BELOW the gate finish names in ONE warning → the kind each is labelled as
 // (guardian.finding: "weakened test" · "suppression added" · "personal data added" — never one label for two); at most
 // GUARDIAN_INTEGRITY_TOP kept, the rest counted. A name list, stated: dev-spec names the passes it knows; a newer dev-guardian's pass
@@ -874,7 +878,11 @@ function incompleteHint(g, G) {
 // What to do about the guardian checks among a feature's checks still missing a pass (suiteStatus().missing): a failed one with
 // a summary → how to clear it (fix it, or the user suppresses one reviewed finding inline — never `baseline update`, never a forced
 // finish); one that needs a run → how to run it (Claude Code: finish --run) or report it over MCP (the server runs nothing).
-// → "" | " " + the sentences
+// → "" | " " + the sentences. A blocked run of a dev-guardian 3.21+ at --fail-on medium or lower (acceptsJudged — XP-1): the inline
+// route would block on its own medium there, so the hint names dev-guardian's remedy (an accept counts once it is on the base) and the
+// deferral blocker's way out instead; at high / critical, an older or unknown version: the shipped hint (the inline route passes).
+// An unknown --fail-on (a hand-edited record) reads as below high: the hint that offers no route that may block.
+const acceptsJudged = (g) => typeof g.tool === "string" && !versionBelow(g.tool, GUARDIAN_ACCEPTS_JUDGED_MIN) && severityRank(g.failOn) <= SEVERITY_RANK.medium;
 function suiteGuardianHint(items, slug, lng) {
   const G = i18n.msg(lng).guardian;
   const out = [];
@@ -882,7 +890,7 @@ function suiteGuardianHint(items, slug, lng) {
     if (!isGuardianCheck(i.name, i.command)) continue;
     const g = i.status === "failed" && isRecord(i.guardian) ? i.guardian : null;
     const v = g ? g.verdict : null;
-    if (v === "blocked") out.push(G.fixHint(slug) + (g.baseline === "absent" ? " " + G.baselineHint : ""));
+    if (v === "blocked") out.push(G.fixHint(slug, acceptsJudged(g) ? g.failOn : null) + (g.baseline === "absent" ? " " + G.baselineHint : ""));
     else if (v === "incomplete") out.push(incompleteHint(g, G));
     else if (v && v !== "pass") out.push(g.update ? G.updateHint(slug) : G.configHint(slug));
     else out.push(G.mcpRun(i.name, i.command, slug));

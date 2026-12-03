@@ -387,7 +387,11 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   says so): deleting it from the file leaves it in the history. To accept ONE reviewed finding the user suppresses it inline
   with a reason (`nosemgrep: <rule> -- <reason>`, `# nosec <id>  # <reason>`); a plain-text secret the repository keeps on
   purpose (dev-guardian 3.19 reports a file git-crypt keeps in plain text on every scan): an entry in `.gitleaksignore`; a generated bundle: its path in `.guardianignore` — never `baseline update`, which accepts every current
-  finding, the feature's own included (it belongs on the base commit, and it is the user's decision). An incomplete scan
+  finding, the feature's own included (it belongs on the base commit, and it is the user's decision). With dev-guardian 3.21
+  at `--fail-on medium` or lower each of those accepts is a medium of its own (`suppressed-finding-added`,
+  `scanner-config-changed`) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged
+  in (code the base already holds), or kept through the user's forced execution approval with its reason, the merge putting
+  it on the base; the blocked gate's hint says so, with the deferral markers' way out (below). An incomplete scan
   stays a failed check until its gaps are fixed — the blocker names how, by kind: install a missing scanner
   (dev-guardian's `/guardian-init`), commit a lockfile, a Semgrep per-file timeout → a larger `semgrep.timeout`, or the file
   under `semgrep.accept_timeouts` once the user has reviewed it, in the committed `.guardian/scan.yml` (a listed file that
@@ -418,9 +422,14 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   or issue (`guardian-deferrals`, rule `deferral-added`, medium) is a **finish blocker** (`deferral-markers`) even below the
   gate: name what tracks it right after the word — `TODO(T-<n>)` for one of this feature's test IDs, `TODO(#<issue>)` for an
   issue (the id is not looked up) — or remove it, then run the check again; a marker the user keeps goes through a forced execution
-  approval with its reason. At `--fail-on medium` it blocks as any medium finding. dev-guardian looks for them only in a run with
+  approval with its reason. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way
+  out. dev-guardian looks for them only in a run with
   the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
-  run whose deferral check left changed files unread — neither blocks. On the branch the feature already merged into, checked
+  run whose deferral check left changed files unread, or read none of the change (a clone with no merge base: its note names
+  no file) — neither blocks. A `.guardianignore` line the change itself adds takes the files it lists out of dev-guardian's
+  diff, so a marker in them is no blocker: the edit shows only as dev-guardian's `scanner-config-changed` medium (the warning
+  above; at `--fail-on medium`, the gate's own blocker), for the user to confirm by hand — an ignore line already on the base
+  is the project's. On the branch the feature already merged into, checked
   out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
   since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
   tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a

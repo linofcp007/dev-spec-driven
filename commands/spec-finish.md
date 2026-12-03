@@ -46,7 +46,8 @@ before it.
    run the CLI line above with the Bash tool's `timeout: 600000` (or in the background) — it records the report itself;
    only without it run the check's command and add its JSON stdout as `report`. A new finding at or above the threshold
    blocks — fix it; to accept ONE reviewed finding the user suppresses it inline with a reason (`nosemgrep: <rule> --
-   <reason>`), never with `baseline update` (it accepts every current finding, this feature's too). An incomplete scan
+   <reason>`), never with `baseline update` (it accepts every current finding, this feature's too) — with dev-guardian 3.21 at
+   `--fail-on medium` that suppression is a medium of its own: follow the blocker's hint. An incomplete scan
    blocks until its gaps are fixed (the blocker says how). Never force the finish, or drop the check, without the user.
 3. Show the merge title and summary (`.specs/<feature>/.execution/merge-summary.md`), then ask the user **explicitly**
    whether they sign off the `execution` phase, and call `spec_approve {name, phase: "execution"}` only on their yes.
