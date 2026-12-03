@@ -139,7 +139,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
         { meta: {}, lang: "en", win: false, project: project === undefined ? P : project || undefined });
       return d.decision === "allow" ? "allow" : d.decision + ":" + d.actions.map((a) => a.kind + "/" + (a.setting || a.why || "") + "/" + (a.feature || "")).join(",");
     };
-    const SP = "deny:guard-down/specs/", RM = "deny:guard-down/roadmap/", ARG = "ask:unreadable/specs-arg/", OK = "allow";
+    const SP = "deny:guard-down/specs/", RM = "deny:guard-down/roadmap/", ARG = "ask:unreadable/pathspec-file/", OK = "allow"; // (FX1 R1G-11: its own why)
     const rows = [
       // the silent rows: the covering pathspecs
       ["git checkout HEAD~1 -- .", SP], ["git checkout HEAD~1 .", SP], ["git checkout HEAD~1 -- ./", SP], ["git restore --source=HEAD~1 --worktree -- :/", SP],
@@ -158,15 +158,15 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       // the writers and their forms
       ["git checkout -- .", SP], ["git clean -fdx", SP], ["git rm -r -f .", SP], ["git stash push -- .", SP], ["git checkout HEAD~1 -- ':(foo)src'", SP],
       // a value the command itself assigns (the pre-filter reads an assignment's value), Bash's brace expansion (PowerShell has none)
-      // (PowerShell: `D=.` assigns nothing, `{,}` is a script block after a `.` word)
-      ["D=.; git checkout HEAD~1 -- $D", SP, P, P, OK], ["git checkout HEAD~1 -- {.,src}", SP, P, P, OK], ["git checkout HEAD~1 -- .{,}", SP],
+      // (PowerShell: `D=.` assigns nothing — `$D` is a variable out of sight, covering since FX1 —, `{,}` is a script block after a `.` word)
+      ["D=.; git checkout HEAD~1 -- $D", SP], ["git checkout HEAD~1 -- {.,src}", SP, P, P, OK], ["git checkout HEAD~1 -- .{,}", SP],
       ["git checkout HEAD~1 -- src/{a,b}.ts", OK],
       // C2's own command respelled with magic: the path it names
       ["git checkout HEAD~1 -- ':(literal).specs/roadmap.json'", RM], ["git checkout HEAD~1 -- ':(top).specs'", RM], ["git checkout HEAD~1 -- ':(icase).SPECS'", RM],
       ["git checkout HEAD~1 -- ':(top,literal).specs/roadmap.json'", RM], ["git checkout HEAD~1 -- ':(attr:-binary).specs'", RM], ["git checkout HEAD~1 -- ':/:.specs'", RM],
       ["git -C .specs checkout -- ':(literal)roadmap.json'", RM], ["git checkout HEAD~1 -- ':(literal).specs/alpha/.state.json'", "deny:guard-down/state/alpha"],
       ["git checkout HEAD~1 -- ':(glob).specs/**'", SP],
-      // --pathspec-from-file: its paths are out of sight — asked at both levels
+      // --pathspec-from-file: its paths are out of sight — asked at both levels (its own reason: git is known — FX1, R1G-11)
       ["echo .specs/roadmap.json | git restore -s HEAD~1 -W --pathspec-from-file=-", ARG], ["git restore -s HEAD~1 -W --pathspec-from-file=paths.txt", ARG],
       ["git checkout HEAD~1 --pathspec-from-file paths.txt", ARG],
       // an exclude that does NOT remove the project's .specs/ for certain: the include counts
