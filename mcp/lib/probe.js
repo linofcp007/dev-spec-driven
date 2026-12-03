@@ -481,10 +481,11 @@ function dotGlob(t) {
 // guard-test literal.) git is any word ENDING in `git` / `git.exe` (approvalPlain takes a Windows path's backslashes and quotes out:
 // `"C:\Program Files\Git\cmd\git.exe"` is `…Gitcmdgit.exe`); words split at blanks and commas too (PowerShell's `-ArgumentList
 // 'checkout','HEAD~1','--','.'`, `@('src','.')`); the subcommand is git's first word that is no option nor an option's value
-// (GIT_VALUE_OPTIONS) — a writer, or one git doesn't ship (GIT_COMMANDS: an alias, `-c alias.co=checkout co`); a writer word right after
-// a simple command's first word stands for git run through a variable or a function (`$G checkout`, `g checkout`) when the text
-// holds a git word at all. A covering word also holds `..` anywhere (`src/..`; PowerShell's `src\..` is `src..` here), a `$` (a
-// variable, a substitution, ANSI-C `$'.'`) or a `@` (a PowerShell splat / array); checkout-index, like clean, needs none (`-a`).
+// (GIT_VALUE_OPTIONS) — a writer, or one git doesn't ship (GIT_COMMANDS: an alias, `-c alias.co=checkout co`); a writer word standing
+// first or second in a simple command stands for git run through a name (`g checkout`, `"$(which git)" checkout`) when the text holds a
+// git word at all, and through a variable (`$G checkout` — a `$` word first) whatever it holds. A covering word also holds `..` anywhere
+// (`src/..`; PowerShell's `src\..` is `src..` here), a `$` (a variable, a substitution, ANSI-C `$'.'`) or a `@` (a PowerShell splat /
+// array); checkout-index, like clean, needs none (`-a`).
 const GIT_PATHSPEC_WRITERS = new Set(["checkout", "restore", "rm", "clean", "stash", "checkout-index"]);
 // git's options that take the NEXT word (the engine's gitWriteTargets reads them too: one list)
 const GIT_VALUE_OPTIONS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env"]);
@@ -505,7 +506,9 @@ const GIT_COMMANDS = new Set(("add am annotate apply archive backfill bisect bla
   "show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule submodule--helper subtree survey svn switch " +
   "symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info upload-archive upload-archive--writer upload-pack " +
   "url-parse var verify-commit verify-pack verify-tag version web--browse whatchanged worktree write-tree").split(" "));
-const RE_GIT_WORD = /git(?:\.exe)?$/i;
+// (a word ending in `git` / `git.exe` — any prefix: a Windows path approvalPlain took the backslashes of —, but a variable (`$o.git`) or
+// a name ending `.git` — a repository folder, `repo.git` — never)
+const isGitWord = (w) => { if (/^[$@%]/.test(w)) return false; const m = /git(?:\.exe)?$/i.exec(w); return !!m && (m.index === 0 || w[m.index - 1] !== "."); };
 const RE_ASSIGN_HEAD = /^\$?[A-Za-z_][\w:]*=/;
 function gitCoverWord(w0) {
   const eq = RE_ASSIGN_HEAD.exec(w0);
@@ -522,16 +525,16 @@ function gitCoverWord(w0) {
 }
 function gitPathspecWrite(t) {
   // (a ( … ) argument — PowerShell's `('.')`, `(Get-Location)` — ends the simple command where the engine reads it: what follows is unseen)
-  let writer = false, clean = false, cover = /[()]/.test(String(t)), gitText = false, second = false;
+  let writer = false, clean = false, cover = /[()]/.test(String(t)), gitText = false, named = false, viaVar = false;
   for (const cmd of String(t).split(/[;&|\r\n(){}]+/)) {
-    let git = false, sub = false, value = false, n = 0;
+    let git = false, sub = false, value = false, n = 0, first = "";
     for (const w of cmd.split(/[\s,]+/)) {
       if (!w) continue;
-      n++;
+      if (++n === 1) first = w;
       if (!cover && gitCoverWord(w)) cover = true;
       const lw = w.toLowerCase();
-      if (n === 2 && GIT_PATHSPEC_WRITERS.has(lw)) second = true;
-      if (RE_GIT_WORD.test(w)) { gitText = true; if (!git) { git = true; continue; } }
+      if (n <= 2 && GIT_PATHSPEC_WRITERS.has(lw)) { named = true; if (n === 2 && first[0] === "$") viaVar = true; }
+      if (isGitWord(w)) { gitText = true; if (!git) { git = true; continue; } }
       if (!git || sub) continue;
       if (value) { value = false; continue; }
       if (w.startsWith("-")) { value = GIT_VALUE_OPTIONS.has(w); continue; }
@@ -540,7 +543,7 @@ function gitPathspecWrite(t) {
       else if (!GIT_COMMANDS.has(lw)) writer = true;
     }
   }
-  return (writer || (second && gitText)) && (cover || clean);
+  return (writer || viaVar || (named && gitText)) && (cover || clean);
 }
 const APPROVAL_CANDIDATE_TESTS = [
   (t) => RE_APPROVAL_NAMES.test(t),

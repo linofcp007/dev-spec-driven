@@ -1223,6 +1223,7 @@ function gitCovers(s, root, ctx, mode) {
   if (s.unknown) return true;
   const p = s.path;
   if (p.includes(SHELL_VAR) || p.startsWith("~") || (mode === "ps" && p.startsWith("@")) || (p.includes("\\") && /[*?[]/.test(p))) return true;
+  if (p === "" && !s.magic) return false; // `""` — git refuses an empty pathspec (2.16: "use . instead"); a substitution's is SHELL_VAR above
   if (!root.roots) return true;
   return gitTexts(p).some((x) => gitCoversText(x, s, root, ctx));
 }
@@ -1426,6 +1427,7 @@ function braceExpand(s, cap = 32) {
   return out;
 }
 function braceInto(s, out, b) {
+  braceExpand.reads++; // (the calls, a count: mcp/tests/10-guards-hooks-cost.js — linear in the groups)
   let depth = 0, open = -1;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
@@ -1448,6 +1450,7 @@ function braceInto(s, out, b) {
 }
 // A word with each brace group (one braceExpand would expand) as any text — three SHELL_ANY segments (a group may hold separators:
 // `{…,.specs/roadmap.json}`; three reach the deepest guarded name, an observed log): the superset of its alternatives past the bound.
+countReads(braceExpand);
 function braceAny(s) {
   let out = "", depth = 0, open = -1, from = 0;
   for (let i = 0; i < s.length; i++) {

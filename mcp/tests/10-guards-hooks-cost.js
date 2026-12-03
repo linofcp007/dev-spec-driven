@@ -1197,6 +1197,19 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       decided: () => r0.decision === "deny" && r1.decision === "deny" && r2.decision === "deny",
     });
   }
+  // FX1 (review 1 R1G-4) — Bash's brace expansion past its bound (32 words): the search stops there — the calls grow with the groups
+  // (20 → 40 → 60 groups add the same COUNT), where every group's alternatives were built first (2^n calls: 22 groups took 5 s) — and the
+  // list says it was cut (.over: each reader then reads the word as uncertain), never silently. A count, never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const run = (n) => { E.braceExpand.reads = 0; const r = E.braceExpand("{a,b}".repeat(n)); return { calls: E.braceExpand.reads, words: r.length, over: !!r.over }; };
+    const b0 = run(20), b1 = run(40), b2 = run(60), small = E.braceExpand("{a,b}{c,d}");
+    all("FX1 R1G-4: Bash's brace expansion stops at its bound — 20, 40 and 60 groups cost the same count more each (got " + js({ b0, b1, b2, small: [small.length, !!small.over] }) + ")", {
+      linear: () => b2.calls - b1.calls === b1.calls - b0.calls && b2.calls < 4 * 60,
+      over: () => [b0, b1, b2].every((b) => b.words === 32 && b.over),
+      small: () => small.length === 4 && !small.over,
+    });
+  }
 
   // 1.45 the autopilot — what a session WITHOUT a grant pays, as counts (a fresh process, a preload): on every prompt, every Stop and
   // every AskUserQuestion, the grant's path is touched by exactly ONE lstat and nothing else, and no mcp/lib module loads for it — the

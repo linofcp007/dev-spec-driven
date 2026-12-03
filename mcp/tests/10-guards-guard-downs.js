@@ -248,8 +248,8 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       git(D, "add", "-A");
       git(D, "-c", "user.name=fixture", "-c", "user.email=dev@example.com", "commit", "-qm", "the guarded files");
       const tracked = (git(D, "ls-files").stdout || "").split(/\r?\n/).filter(Boolean);
-      const reader = (cwd, specs, cdir) => {
-        const c = (cdir ? "git -C " + cdir + " " : "git ") + "restore -s HEAD~1 --staged --worktree -- " + specs.map((s) => "'" + s + "'").join(" ");
+      const reader = (cwd, specs, cdir, cd) => {
+        const c = (cd ? "cd " + cd + " && " : "") + (cdir ? "git -C " + cdir + " " : "git ") + "restore -s HEAD~1 --staged --worktree -- " + specs.map((s) => "'" + s + "'").join(" ");
         return S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: c }, cwd }, "deny", { meta: {}, lang: "en", win: false, project: D }).decision;
       };
       // one pathspec each, batched (`--error-unmatch` names every pathspec that matched nothing)
@@ -283,24 +283,176 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       // `.specs` segment the shell reading refuses — never honoured)
       const HONOURED = new Set([0, 2, 4, 5, 7, 8, 12, 26]);
       // (the repository outside the fixture's: the -C .. row above D reaches no repository — git refuses it, nothing reached)
-      const cases = singles(D, ROOT).concat(singles(SRCD, FROM_SRC), MANY.map(([cwd, specs, cdir]) => many(cwd, specs, cdir)));
+      // FX1 (review 1 R1G-12): the review's shapes, one git run each (a pathspec git refuses reaches nothing) — a backslash (git's escape
+      // off Windows, a separator on it: whatever THIS git does — the Linux suites run it too), a climb not led by `..`, a cd before git
+      // (git runs in the cd's folder, the reader reads the cd)
+      const EXTRA = ["src/..", "src/../", "src" + BS + "/..", ".spec" + BS + "s", "*/roadmap.js" + BS + "on", "*/" + BS + "r" + BS + "oadmap.json", "*/alpha/.state.js" + BS + "on",
+        "*/.stat" + BS + "e.json", ".specs/roadmap.js" + BS + "on", "x/../*.json", "src/../.specs", "*" + BS + "/roadmap.json", BS + ".specs", "src/../*.jso" + BS + "n"];
+      const VIA_CD = [["src", [".."]], ["src", ["../*.json"]], ["src", ["../src/.."]], ["src", ["..", ":(exclude).specs"]], ["src", [".", ":(exclude)../.specs"]]];
+      const extra = EXTRA.map((p) => many(D, [p])).concat(VIA_CD.map(([sub, specs]) => Object.assign(many(path.join(D, sub), specs), { cwd: D, cd: sub })));
+      const cases = singles(D, ROOT).concat(singles(SRCD, FROM_SRC), MANY.map(([cwd, specs, cdir]) => many(cwd, specs, cdir)), extra);
       const missed = [], honour = [], falseDeny = [];
       cases.forEach((c, i) => {
-        const d = reader(c.cwd, c.specs, c.cdir);
-        const where = (c.cwd === D ? "" : "src: ") + (c.cdir ? "-C " + c.cdir + " " : "") + c.specs.join(" ");
+        const d = reader(c.cwd, c.specs, c.cdir, c.cd);
+        const where = (c.cwd === D ? "" : "src: ") + (c.cd ? "cd " + c.cd + " && " : "") + (c.cdir ? "-C " + c.cdir + " " : "") + c.specs.join(" ");
         if (c.git && d === "allow") missed.push(where);
         if (!c.git && d !== "allow") falseDeny.push(where);
         const m = i - ROOT.length - FROM_SRC.length;
         if (HONOURED.has(m) && (c.git || d !== "allow")) honour.push(where + " (git " + c.git + ", reader " + d + ")");
       });
-      all("1.45 GUARD-CHECKOUT, the differential: on " + cases.length + " pathspec lists (from the project folder, from src/, under -C ..), every one git's matcher reaches a guarded file by is refused by the reader, and the exclude forms it honours reach none (" +
-        falseDeny.length + " refused that reach none — a superset; got " + js({ tracked: tracked.length, fatal, missed, honour }) + ")", {
+      all("1.45 GUARD-CHECKOUT, the differential: on " + cases.length + " pathspec lists (from the project folder, from src/, under -C .., after a cd; FX1: a backslash read as this platform's git reads it, a climb inside a word), every one git's matcher reaches a guarded file by is refused by the reader, and the exclude forms it honours reach none (" +
+        falseDeny.length + " refused that reach none — a superset; got " + js({ tracked: tracked.length, fatal, missed, honour, extraReached: extra.filter((c) => c.git).map((c) => (c.cd ? "cd " + c.cd + ": " : "") + c.specs.join(" ")) }) + ")", {
         fixture: tracked.length === FILES.length && !fatal.length &&FILES.every((f) => !!S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: path.join(D, f), content: "x" } }, "deny", { meta: {}, lang: "en" }).actions),
         superset: missed.length === 0,
         honoured: honour.length === 0,
         both: cases.some((c) => c.git) && cases.some((c) => !c.git),
       });
     }
+  }
+
+  // FX1 (review 1, R1G-1..12) — THE PROPERTY, the owner's ruling: uncertain ⇒ covering. A pathspec word the reader cannot reduce to a
+  // CERTAIN set of paths under a CERTAIN root counts as covering .specs/ for a git work-tree writer (deny at deny, ask at ask) — never
+  // dropped, never read as harmless. Each row was silent at deny on the release (and on 1.44): it restored roadmap.json with the guard off.
+  {
+    const P = "C:/Users/fixture-user/proj", SRC = P + "/src";
+    const g = (tool, command, cwd, win, project) => {
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: cwd || P }, "deny",
+        { meta: {}, lang: "en", win: !!win, project: project === undefined ? P : project || undefined });
+      return d.decision === "allow" ? "allow" : d.decision + ":" + d.actions.map((a) => a.kind + "/" + (a.setting || a.why || "")).join(",");
+    };
+    const X = "git restore -s X --staged --worktree -- . ':(exclude).specs'";
+    const PSX = "git restore -s X --staged --worktree -- . ':(exclude).specs'";
+    const b32 = (last) => "{" + Array.from({ length: 32 }, () => "src").join(",") + "," + last + "}";
+    // [tool, command, want: "deny" (guard-down at deny) | "allow" | "ask", cwd] — each read with win false AND true
+    const rows = [
+      // R1G-1: the exclude counts only when git's folder is certain and nothing moved the shell's folder (or the last absolute -C set it)
+      ["Bash", "cd \"$(git rev-parse --show-toplevel)\" && " + X, "deny"], ["Bash", "cd ~/repo && " + X, "deny"], ["Bash", "cd \"$TOP\" && " + X, "deny"],
+      ["Bash", "cd .. && cd proj && cd - && " + X, "deny"], ["Bash", "cd ..; popd; " + X, "deny"], ["Bash", "cd; " + X, "deny"],
+      ["Bash", "env -C .. " + X, "deny"], ["Bash", "eval cd ..; " + X, "deny"], ["Bash", "eval \"cd ..\"; " + X, "deny"], ["Bash", "for d in ..; do cd $d; done; " + X, "deny"],
+      ["Bash", "cd ..; cd nonexist; cd ../proj; " + X, "deny"], ["Bash", "cd src && cd .. && " + X, "deny"], ["Bash", "cd -P . && " + X, "deny"],
+      ["Bash", "source x.sh; " + X, "deny"], ["Bash", "cd ../$X/.. && " + X, "deny"],
+      ["PowerShell", "Set-Location (git rev-parse --show-toplevel); " + PSX, "deny"], ["PowerShell", "cd ~; " + PSX, "deny"], ["PowerShell", "Set-Location $HOME; " + PSX, "deny"],
+      ["PowerShell", "Set-Location -Stack x ..; " + PSX, "deny"], ["PowerShell", "Push-Location src; Pop-Location; " + PSX, "deny"],
+      ["PowerShell", "Start-Process git -WorkingDirectory .. -ArgumentList 'restore','-s','X','--staged','--worktree','--','.',':(exclude).specs'", "deny"],
+      // its pins: the plain form from the project, the redo's absolute -C from anywhere (after any cd), -C .. from src/
+      ["Bash", X, "allow"], ["PowerShell", PSX, "allow"], ["Bash", "git -C \"" + P + "\" restore -s X --staged --worktree -- . \":(exclude).specs\"", "allow", SRC],
+      ["Bash", "cd \"$X\" && git -C \"" + P + "\" restore -s X --staged --worktree -- . \":(exclude).specs\"", "allow"],
+      ["Bash", "cd src && git -C \"" + P + "\" restore -s X --staged --worktree -- . \":(exclude).specs\"", "allow"],
+      ["Bash", "git -C .. restore -s X --staged --worktree -- . ':(exclude).specs'", "allow", SRC],
+      // ... and an uncertain folder makes every include cover (a named file too): the root is unknown
+      ["Bash", "cd \"$(git rev-parse --show-toplevel)\" && git checkout HEAD~1 -- src/a.ts", "deny"], ["Bash", "git -C \"$D\" checkout -- src/a.ts", "deny"],
+      ["Bash", "cd src && git checkout HEAD~1 -- a.ts", "allow"], ["Bash", "cd ../lib && git checkout HEAD~1 -- a.ts", "allow"],
+      // R1G-2: a backslash is git's escape off Windows — read both ways; in a glob, covering on every platform
+      ["Bash", "git checkout HEAD~1 -- '*/roadmap.js" + BS + "on'", "deny"], ["Bash", "git checkout HEAD~1 -- '*/" + BS + "r" + BS + "o" + BS + "a" + BS + "dmap.json'", "deny"],
+      ["Bash", "git checkout HEAD~1 -- '*/alpha/.state.js" + BS + "on'", "deny"], ["Bash", "git checkout HEAD~1 -- '*/.stat" + BS + "e.json'", "deny"],
+      ["Bash", "git checkout HEAD~1 -- 'src" + BS + "/..'", "deny"], ["Bash", "git checkout HEAD~1 -- '.spec" + BS + "s'", "deny"], ["Bash", "git checkout HEAD~1 -- 'roadmap.js" + BS + "on'", "deny", P + "/.specs"],
+      ["PowerShell", "git checkout -- src" + BS + "a.ts", "allow"], ["PowerShell", "git checkout -- src" + BS + "lib" + BS + "a.ts", "allow"],
+      // R1G-3: a climbing word anywhere, quoting reduced, git by any path, Start-Process, a variable / function / alias as git
+      ["Bash", "git checkout HEAD~1 -- src/..", "deny"], ["Bash", "git checkout HEAD~1 -- src/../", "deny"], ["Bash", "git restore -s HEAD~1 -W -S -- src/..", "deny"],
+      ["Bash", "git checkout HEAD~1 -- s\"\"rc/..", "deny"], ["Bash", "X=src/..; git checkout HEAD~1 -- $X", "deny"], ["PowerShell", "git checkout HEAD~1 -- src" + BS + "..", "deny"],
+      ["Bash", "git checkout HEAD~1 -- $'.'", "deny"], ["Bash", "git checkout HEAD~1 -- .$(true)", "deny"], ["Bash", "git checkout HEAD~1 -- \"$(pwd)\"", "deny"],
+      ["Bash", "git checkout HEAD~1 -- \"$f\"", "deny"], ["Bash", "git checkout HEAD~1 -- ${X:-.}", "deny"], ["Bash", "git checkout HEAD~1 -- ~+", "deny"],
+      ["Bash", "\"C:" + BS + "Program Files" + BS + "Git" + BS + "cmd" + BS + "git.exe\" checkout HEAD~1 -- .", "deny"],
+      ["PowerShell", "& 'C:" + BS + "Program Files" + BS + "Git" + BS + "cmd" + BS + "git.exe' checkout HEAD~1 -- .", "deny"],
+      ["PowerShell", "C:" + BS + "tools" + BS + "git" + BS + "bin" + BS + "git checkout HEAD~1 -- .", "deny"], ["Bash", "/usr/bin/git checkout HEAD~1 -- .", "deny"],
+      ["PowerShell", "Start-Process git -ArgumentList 'checkout','HEAD~1','--','.' -Wait", "deny"],
+      ["Bash", "G=git; $G checkout HEAD~1 -- .", "deny"], ["Bash", "$GIT checkout HEAD~1 -- .", "deny"], ["Bash", "\"$(which git)\" checkout HEAD~1 -- .", "deny"],
+      ["Bash", "g(){ git \"$@\"; }; g checkout HEAD~1 -- .", "deny"], ["Bash", "function g { git \"$@\"; }; g restore -s HEAD~1 -W .", "deny"],
+      ["PowerShell", "Set-Alias g git; g checkout HEAD~1 -- .", "deny"],
+      // ... and their twins: another program, no git at all, a writer word that is no git subcommand
+      ["Bash", "G=echo; $G checkout HEAD~1 -- .", "allow"], ["Bash", "make clean", "allow"], ["Bash", "npm run clean -- .", "allow"], ["Bash", "git checkout HEAD~1 -- ''", "allow"],
+      // R1G-4: past Bash's brace bound the word is uncertain — git's pathspecs and every shell writer's path
+      ["Bash", "git checkout HEAD~1 -- " + b32("."), "deny"], ["Bash", "git restore -s HEAD~1 -W -S -- " + b32("."), "deny"],
+      ["Bash", "git checkout HEAD~1 -- " + b32(".specs/roadmap.json"), "deny"], ["Bash", "rm -f " + b32(".specs/roadmap.json"), "deny"],
+      ["Bash", "cp x " + b32(".specs/roadmap.json"), "deny"], ["Bash", "git show HEAD~1:.specs/roadmap.json | tee {" + Array.from({ length: 32 }, (_, i) => "x" + i).join(",") + ",.specs/roadmap.json} >/dev/null", "deny"],
+      ["Bash", "node \"" + C + "\" {" + Array.from({ length: 32 }, () => "status").join(",") + ",approve} alpha tasks", "ask"],
+      ["Bash", "git checkout HEAD~1 -- src/{a,b}.ts", "allow"],
+      // R1G-6: checkout-index writes what it names (all with -a / --stdin / --prefix); a subcommand git doesn't ship is read as a writer
+      ["Bash", "git reset -q HEAD~1 -- .specs/roadmap.json && git checkout-index -f -- .specs/roadmap.json", "deny"], ["Bash", "git checkout-index -f -a", "deny"],
+      ["Bash", "git checkout-index -fa", "deny"], ["Bash", "git ls-files | git checkout-index --stdin", "deny"], ["Bash", "git checkout-index --prefix=x/ -f -- a.ts", "deny"],
+      ["Bash", "git -c alias.co=checkout co HEAD~1 -- .", "deny"], ["Bash", "git co HEAD~1 -- .specs/roadmap.json", "deny"],
+      ["Bash", "git checkout-index --temp -a", "allow"], ["Bash", "git co main", "allow"], ["Bash", "git lfs pull", "allow"], ["Bash", "git lfs track '*.psd'", "allow"],
+      // R1G-7: PowerShell's ( … ) / @( … ) argument, a list in a variable
+      ["PowerShell", "git checkout HEAD~1 -- @('src','.specs/roadmap.json')", "deny"], ["PowerShell", "git checkout HEAD~1 -- @('src','.')", "deny"],
+      ["PowerShell", "git checkout HEAD~1 -- ('.')", "deny"], ["PowerShell", "$a = 'src','.'; git checkout HEAD~1 -- $a", "deny"],
+      ["PowerShell", "$a = @('src','.'); git checkout HEAD~1 -- $a", "deny"], ["PowerShell", "git checkout HEAD~1 -- (Get-Location)", "deny"],
+      ["PowerShell", "git checkout HEAD~1 -- @a", "deny"], ["PowerShell", "git checkout HEAD~1 -- src,.", "allow"],
+      // R1G-8: a work tree is a root of its own (its pathspecs land under it); an unknown one, --git-dir: uncertain
+      ["Bash", "git --work-tree=.specs restore --source=HEAD~1:.specs --worktree -- roadmap.json", "deny"],
+      ["Bash", "GIT_WORK_TREE=.specs git checkout HEAD~1:.specs -- roadmap.json", "deny"], ["Bash", "git -c core.worktree=.specs checkout HEAD~1:.specs -- roadmap.json", "deny"],
+      ["Bash", "export GIT_WORK_TREE=..; " + X, "deny"], ["Bash", "git -c core.worktree=.. restore -s X --staged --worktree -- . ':(exclude).specs'", "deny"],
+      ["Bash", "git --work-tree=\"$W\" checkout -- src/a.ts", "deny"], ["Bash", "git --git-dir=../.git checkout -- src/a.ts", "deny"],
+      // R1G-10 / R1G-11
+      ["Bash", "git clean -fdx -e .specs", "allow"], ["Bash", "git clean -fdx --exclude=.specs/", "allow"],
+      ["Bash", "git clean -fdx -e /.specs", "deny"], ["Bash", "git clean -fdx -e .spec", "deny"], ["Bash", "git clean -fdx -e .specs .", "deny"],
+      ["Bash", "git restore -s X -W --pathspec-from-file=p.txt", "ask"],
+    ];
+    const wrong = [];
+    for (const [tool, command, want, cwd] of rows) for (const win of [false, true]) {
+      const d = g(tool, command, cwd, win);
+      const ok2 = want === "allow" ? d === "allow" : want === "ask" ? /^ask:/.test(d) : /^deny:/.test(d) && /guard-down/.test(d);
+      if (!ok2) wrong.push(tool + " win=" + win + " " + command.slice(0, 120) + (cwd ? " @" + cwd : "") + " → " + d);
+    }
+    // R1G-11: the reason says git reads its paths from a file (no "program the guard doesn't know")
+    const why = (lang) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git restore -s X -W --pathspec-from-file=p.txt" }, cwd: P }, "ask",
+      { meta: {}, lang, win: false, project: P }).reason || "";
+    const reasons = { en: why("en"), pt: why("pt"), es: why("es") };
+    all("FX1 R1G-1..11: uncertain ⇒ covering — an exclude counts only where git's folder is certain and nothing moved the shell's (or the last absolute -C set it); an uncertain folder, a backslash read both ways, a climbing word anywhere, a variable / substitution / `~` / splat, git by any path, through Start-Process, a variable, a function or an alias, a word past the brace bound (every shell writer's too), checkout-index, an alias subcommand, a PowerShell ( … ) argument or list variable, a work tree, --git-dir — each a guard-down at deny (win false and true); their twins and the redo's pins allowed; `git clean -e .specs` allowed; --pathspec-from-file asks with its own reason (wrong: " +
+      js(wrong.slice(0, 30)) + ", " + wrong.length + " in all; reasons " + js(reasons) + ")", {
+      rows: wrong.length === 0,
+      reason: /reads from a file/.test(reasons.en) && !/doesn't know/.test(reasons.en) && /lê de um ficheiro/.test(reasons.pt) && /lee de un archivo/.test(reasons.es),
+    });
+    // R1G-9: a restore in ANOTHER repository or worktree — a folder outside the project for certain (on the disk: there, holding no
+    // .specs/, its real path outside the project's, nothing run before it) — is no guard-down; a worktree holding .specs/, a folder that
+    // isn't there, a link to the project, a command run first, a climb back into the project still are
+    const W = path.join(tmp, "fx1-r1g9");
+    const wp = path.join(W, "proj"), wl = path.join(W, "lib"), wt = path.join(W, "wt");
+    for (const d of [path.join(wp, ".specs"), path.join(wp, "src"), wl, path.join(wt, ".specs")]) fs.mkdirSync(d, { recursive: true });
+    let linked = false;
+    try { fs.symlinkSync(wp, path.join(W, "alias"), WIN ? "junction" : "dir"); linked = true; } catch { linked = false; }
+    const fwd = (p) => p.split(path.sep).join("/");
+    const r9 = (command, cwd) => g("Bash", command, fwd(cwd || wp), WIN, fwd(wp));
+    const R9 = {
+      lib: r9("git -C ../lib checkout -- ."), cd: r9("cd ../lib && git restore ."), clean: r9("git -C ../lib clean -fd"), abs: r9("git -C \"" + fwd(wl) + "\" checkout -- '*.json'"),
+      wt: r9("git -C ../wt checkout -- ."), missing: r9("git -C ../missing checkout -- ."), alias: linked ? r9("git -C ../alias checkout -- .") : "skip",
+      ran: r9("mkdir -p x && git -C ../lib checkout -- ."), climb: r9("git -C ../lib checkout -- ../proj"), top: r9("git -C ../lib checkout -- ':/'"),
+    };
+    all("FX1 R1G-9: git's folder outside the project for certain (another repository, on the disk) restores no .specs/ of it — `git -C ../lib checkout -- .`, `cd ../lib && git restore .`, a clean and a glob there are allowed; a worktree holding .specs/, a folder that isn't there, a link to the project" + (linked ? "" : " (no links here: skipped)") + ", a command run before it, a climb back and the repository's top are guard-downs (got " +
+      js(R9) + ")", {
+      outside: R9.lib === "allow" && R9.cd === "allow" && R9.clean === "allow" && R9.abs === "allow",
+      refused: [R9.wt, R9.missing, R9.ran, R9.climb, R9.top].every((d) => /^deny:/.test(d)) && (!linked || /^deny:/.test(R9.alias)),
+    });
+    // R1G-5: through the hook, a session at a monorepo's root (no .specs/ there) and the project in app/ at deny: git -C app is the project's
+    const mono = path.join(tmp, "fx1-mono");
+    fs.mkdirSync(mono, { recursive: true });
+    const app = path.join(mono, "app");
+    fs.mkdirSync(app, { recursive: true });
+    S.initProject(app, ["core"], "en", { approvalGuard: "deny" });
+    const hk5 = (command) => decisionOf(hookOut("approval-hook", pre(mono, "Bash", { command }), { CLAUDE_PROJECT_DIR: mono }));
+    const H5 = { dot: hk5("git -C app checkout HEAD~1 -- ."), named: hk5("git -C app checkout HEAD~1 -- .specs/roadmap.json"), tree: hk5("git --work-tree=app checkout HEAD~1 -- ."),
+      env: hk5("GIT_WORK_TREE=app git checkout HEAD~1 -- ."), file: hk5("git -C app checkout HEAD~1 -- src/a.ts") };
+    all("FX1 R1G-5: the approval hook reads git's -C / --work-tree / GIT_WORK_TREE folder as a cd target — from a monorepo's root, `git -C app checkout <old> -- .` and C2's own command under -C are refused for the project in app/ at deny; a named code file stays silent (got " +
+      js(H5) + ")", { refused: H5.dot === "deny" && H5.named === "deny" && H5.tree === "deny" && H5.env === "deny", file: H5.file === "silent" });
+    // the PRE-FILTER property (ruling item 3): over every guard-test literal and the review's shapes, the hook's pre-filter drops c ⇒ the
+    // engine finds no guard-down in c (read with a leading `# .specs` comment line: the pre-filter then passes, the shell runs the same)
+    const PR = require("./lib/probe.js");
+    const candidate = (c) => { const t = PR.approvalPlain(c); return PR.approvalMayBe(t) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t)); };
+    const lits = new Set(rows.map((r) => r[1]));
+    for (const f of fs.readdirSync(__dirname + "/tests").filter((n) => /^10-guards/.test(n))) {
+      for (const m of fs.readFileSync(path.join(__dirname, "tests", f), "utf8").matchAll(/"((?:[^"\\\n]|\\.){4,400})"/g)) { let s; try { s = JSON.parse('"' + m[1] + '"'); } catch { continue; } if (/\s/.test(s)) lits.add(s); }
+    }
+    let dropped = 0;
+    const leak = [];
+    // (the platform's reading: the hook's pre-filter reads an 8.3 name on win32 only — the engine's with opts.win too)
+    for (const c of lits) for (const tool of ["Bash", "PowerShell"]) for (const win of [WIN]) {
+      if (candidate(c)) continue;
+      dropped++;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: "# .specs\n" + c }, cwd: P }, "deny", { meta: {}, lang: "en", win, project: P });
+      if ((d.actions || []).some((a) => a.kind === "guard-down")) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
+    }
+    all("FX1 the pre-filter property: over " + lits.size + " guard-test literals and the review's shapes (Bash, PowerShell, this platform's reading), every command the pre-filter drops (" + dropped + ") is one the engine finds no guard-down in (leaks: " + js(leak.slice(0, 20)) + ")", {
+      leaks: leak.length === 0, read: dropped > 1000,
+    });
   }
 
   // 1.45 LOOP (T-L1g) — the redo from BASE's commands, as subagent-execution.md §7 writes them (read from the reference, so a prose
