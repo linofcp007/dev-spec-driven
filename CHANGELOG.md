@@ -30,7 +30,9 @@ characters (44,835 of 45,000), SKILL.md −4 bytes (15,328 of 15,360).
   CHANGELOG has the details). dev-spec's side: finish's dev-guardian warning keeps a suppression that already has a
   reason, or an ignore or scanner configuration file the change edits (dev-guardian 3.21 reports both), "here for the
   user to confirm" — the reason is the change's own word, so the warning no longer asks for one again: you confirm it or
-  not. A `<check>: …` coverage note of any of its checks now keeps that check named in the warning's head (it was the
+  not. At `--fail-on medium` or lower dev-guardian 3.21 reports each such accept as a medium that blocks, so the failed
+  gate's hint no longer offers one there: it says an accept counts once it is on the base, and gives the deferral markers'
+  way out. A `<check>: …` coverage note of any of its checks now keeps that check named in the warning's head (it was the
   suppressions check alone).
 
 ### Added
@@ -113,7 +115,7 @@ characters (44,835 of 45,000), SKILL.md −4 bytes (15,328 of 15,360).
   the restore when a check finds something it could not bring back. The restore runs as a command of its own, exactly as
   printed (the approval guard honours its exclusion in that form only).
 - **A finding the loop can't move stops the task.** NOT ADDRESSED for a second fix round in a row once the task had its
-  redo → the controller stops and asks you ("Where autonomy stops", item 6: a spec change, a finding you think wrong, or
+  redo (or went without one) → the controller stops and asks you ("Where autonomy stops", item 6: a spec change, a finding you think wrong, or
   one more try with your direction), its message ending `Status: BLOCKED — thrash on task N` — never another round, never
   the breaker.
 - **One case no test covers, before the sign-off.** `spec_finish`'s checks — the CLI's `[ ]` lines and the merge
@@ -142,8 +144,8 @@ characters (44,835 of 45,000), SKILL.md −4 bytes (15,328 of 15,360).
   test IDs, `TODO(#<issue>)` for an issue (the id is not looked up) — or remove it, then run the check again; a marker you
   keep goes through a forced execution approval with its reason. dev-guardian's push gate keeps its own `--fail-on`. The
   blocker needs a run with the feature's base: a passing 3.21 run without one (reported over MCP, or work on main with no
-  branch record) says so in a warning instead, and so does a run whose deferral pass left changed files unread; neither
-  blocks. Run on the branch the feature already merged into, with that branch checked out (`finish --run` then reads
+  branch record) says so in a warning instead, and so does a run whose deferral pass left changed files unread or could
+  not read the change; neither blocks. Run on the branch the feature already merged into, with that branch checked out (`finish --run` then reads
   from the feature's start commit, a range that may also hold other work merged since), only a marker in the feature's
   own `_Implements:_` files blocks; the others are named in one warning (a feature whose tasks name no file: all of
   them). A fast-forward of that branch onto the feature is such a merge, whichever git command made it. Anywhere else,
@@ -297,7 +299,8 @@ characters (44,835 of 45,000), SKILL.md −4 bytes (15,328 of 15,360).
 ### Compatibility
 - **dev-guardian 3.21.0** is what the deferral blocker and its two warnings need: the blocker reads its `deferral-added`
   findings (its `--compact` report keeps every one of them — its side of the contract), and a passing run of 3.21 or
-  later with no feature base, or a deferral pass that left changed files unread, is a warning. With dev-guardian 3.20 or
+  later with no feature base, or a deferral pass that left changed files unread or could not read the change, is a
+  warning. With dev-guardian 3.20 or
   older neither its deferral nor its personal-data pass runs: no blocker, no warning, nothing changes. Its merge-base
   reading of the accepts and the reasoned findings the finish warning keeps come with 3.21 too (Security, above); every
   dev-guardian name dev-spec cites is unchanged.
@@ -336,7 +339,8 @@ characters (44,835 of 45,000), SKILL.md −4 bytes (15,328 of 15,360).
   clone that fetched with `--filter` (no fetch: the object count unchanged), the surface parity and the parity with
   dev-guardian's `--diff-base`. `09-evidence-guardian.js` (both suites): the deferral blocker and its warnings, the
   personal-data label in every language, the split on the base after a merge (`--no-ff`, a fast-forward, the feature's
-  own branch, full ref names), with a fake dev-guardian 3.21.
+  own branch, full ref names), with a fake dev-guardian 3.21; the mcp one also the failed gate's hint by dev-guardian
+  version and `--fail-on`.
 - `mcp/tests/09-evidence-review.js` (new): the ledger line read at the tick and stored on its run, the first-pass totals
   and median. `mcp/tests/12-lifecycle-reverts.js` (new, a fake git: the finishes a revert took away, counted once and
   marked when finished again, the tracked denominator, the bounds, a shallow clone, the git calls as counts) and
