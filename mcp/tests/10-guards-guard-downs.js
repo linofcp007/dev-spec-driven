@@ -537,11 +537,14 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       cSpell: hk5(spell(16, (s) => "git -C " + s + " status") + "; git -C app checkout HEAD~1 -- ."),
       cdMany: hk5(Array.from({ length: 16 }, () => "cd .").join("; ") + "; cd app && git checkout HEAD~1 -- ."),
       cdFew: hk5(Array.from({ length: 15 }, () => "cd .").join("; ") + "; cd app && git checkout HEAD~1 -- a.ts"),
+      // (an unreadable folder lets the ENGINE judge — it reads that folder as uncertain — never a blind ask: a branch made there, a
+      // listing of .specs/, stay silent)
+      cdVarQuiet: hk5("cd \"$WT\" && git checkout -b feat/x"), cdVarList: hk5("cd \"$C\" && ls .specs/roadmap.json"),
     };
     all("FX2 (R2G-2 / R2G-7 / R2G-8): from a monorepo's root, the approval hook asks past each bound of its reading — 16 spellings of one .specs folder, 64 KB, 16 -C folders, 16 cd targets — and on a cd / -C folder it cannot read (a variable, a substitution, a PowerShell ( … )); a long command naming nothing of the guard's and 15 cd targets before a named code file stay silent (got " +
       js(H6) + ")", {
       asks: [H6.specsSpell, H6.long, H6.cdVar, H6.cVar, H6.cSub, H6.cParen, H6.cSpell, H6.cdMany].every((d) => d === "ask"),
-      quiet: H6.longQuiet === "silent" && H6.cdFew === "silent",
+      quiet: H6.longQuiet === "silent" && H6.cdFew === "silent" && H6.cdVarQuiet === "silent" && H6.cdVarList === "silent",
     });
     // the PRE-FILTER property (ruling item 3): over every guard-test literal and the review's shapes, the hook's pre-filter drops c ⇒ the
     // engine finds no guard-down in c (read with a leading `# .specs` comment line: the pre-filter then passes, the shell runs the same)
