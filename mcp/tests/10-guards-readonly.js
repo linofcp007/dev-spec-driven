@@ -615,6 +615,30 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     });
   }
 
+  // R2R-4 (fix round 2, N5) — a record folder that is THERE but lstat can't read (EACCES — also ELOOP, ENOTDIR) is refused as such:
+  // the stop VOID naming that folder, never "the record of its start is missing" (only a folder that is absent, ENOENT, reads so).
+  // lstat stubbed in-process for the base alone (every platform).
+  {
+    const simTmp = path.join(tmp, "ro-ostmp-eacces");
+    fs.mkdirSync(simTmp, { recursive: true });
+    const envE = { ...ENV, TEMP: simTmp, TMP: simTmp, TMPDIR: simTmp };
+    const base = path.resolve(path.join(simTmp, baseName()));
+    const r = fresh("eacces");
+    const realLstat = fs.lstatSync;
+    let res;
+    fs.lstatSync = function (p, o) {
+      if (path.resolve(String(p)) === base) { const e = new Error("EACCES: permission denied, lstat '" + p + "'"); e.code = "EACCES"; throw e; }
+      return realLstat.call(fs, p, o);
+    };
+    try { res = [start("ro-eacces", "e1", r, undefined, envE), stop("ro-eacces", "e1", r, false, undefined, envE)]; } finally { fs.lstatSync = realLstat; }
+    all("1.45 RO (R2R-4, N5): a record folder lstat cannot read (EACCES) — the start writes no record, the stop is VOID naming that folder, never \"the record of its start is missing\" (got " +
+      js(res.map((x) => x && { decision: x.decision, reason: String(x.reason || "").slice(0, 400) })) + ")", {
+      "the start: no record": () => res[0] === null,
+      "the stop VOID, naming the folder": () => !!res[1] && res[1].decision === "block" && res[1].reason.includes("its record folder " + base + " is no folder of yours") &&
+        !res[1].reason.includes("the record of its start is missing"),
+    });
+  }
+
   // R1-HOOKS-3 (fix round 1) — an UNMERGED entry (porcelain v2 `u`): a merge left conflicted before the review's start; the reviewer
   // resolves the markers in the work tree (nothing staged) → VOID naming it (changed again); `git add` of the resolution → VOID (changed)
   {
