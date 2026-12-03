@@ -555,6 +555,10 @@ function gitPathspecWrite(t) {
   }
   return (writer || viaVar || ((named || varProg) && gitText)) && (cover || clean);
 }
+// (FX2, review 2 R2G-8) a Bash backtick substitution is a covering word as `$( … )` is (`git checkout HEAD~1 -- \`pwd\`` restores the
+// whole project), but approvalPlain takes every backtick out (PowerShell's escape character): read on the RAW command — a backtick
+// anywhere and gitPathspecWrite's writer. The approval hook's pre-check and the engine's approvalCandidate both add it.
+const gitTickWrite = (raw) => String(raw).includes("`") && gitPathspecWrite(approvalPlain(raw) + "\n$");
 const APPROVAL_CANDIDATE_TESTS = [
   (t) => RE_APPROVAL_NAMES.test(t),
   (t) => RE_GLOB_CHAR.test(t) && (RE_APPROVAL_VERB.test(t) || dotGlob(t) || RE_APPROVAL_WRITE_WORD.test(t)),
@@ -723,7 +727,7 @@ module.exports = {
   SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath,
   isDevSpecProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
-  GIT_COMMANDS, isGitWord, gitPathspecWrite,
+  GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,

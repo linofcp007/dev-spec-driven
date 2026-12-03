@@ -73,7 +73,7 @@ const RE_EDIT_MAYBE = /\.specs|\.guardian|~\d|(?:^|[\\/])(?:roadmap\.json|\.stat
 const candidate = (c) => {
   const P = probe();
   const t = P.approvalPlain(c);
-  return P.approvalMayBe(t) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
+  return P.approvalMayBe(t) || P.gitTickWrite(c) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
 };
 // An MCP file tool's input may touch a guarded file only if its text names .specs (also %-encoded), a guarded name or a short name.
 const RE_MCP_MAYBE = /\.specs|%2especs|\.guardian|%2eguardian|roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|~\d/i;

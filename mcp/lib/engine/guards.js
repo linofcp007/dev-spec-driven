@@ -26,7 +26,7 @@ const { fsTargetPath: guardTargetPath, editTargets: approvalEditTargets } = requ
 // pathspec (GIT_PATHSPEC_WRITERS — the pre-filter's list, 1.45), git's options that take a value and the commands git ships (FX1:
 // GIT_VALUE_OPTIONS, GIT_COMMANDS — one list each, the pre-filter's too).
 const { approvalPlain, approvalMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFileTool, mcpPathArgs: approvalPathArgs, trimSlashEnd,
-  RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, isGitWord, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
+  RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, isGitWord, gitTickWrite, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
 // Windows' own readings of a path (1.30.1, probe.js — the edit tools' reading above walks the same way): an 8.3 alias of a guarded name
 // (mayShortName / shortNamesRead — the rule; longPath — through the file system), Win32's trailing dots and spaces (winPathTrim).
 const { mayShortName, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
@@ -538,7 +538,7 @@ const RE_COMSPEC_WORD = /^(?:\$env:comspec|\$\{env:comspec\}|%comspec%)$/i;
 const RE_PWSH_ENCODED = /(?:^|\s)[-/]e[a-z]*\s+([A-Za-z0-9+/]{8,}={0,2})(?=\s|$)/gi;
 const approvalCandidate = (text) => {
   const t = approvalPlain(text);
-  if (approvalMayBe(t)) return true;
+  if (approvalMayBe(t) || gitTickWrite(text)) return true; // (FX2: a backtick substitution beside a git writer — on the raw text)
   if (!/powershell|pwsh/i.test(t)) return false;
   let n = 0;
   for (const m of t.matchAll(RE_PWSH_ENCODED)) {
@@ -1278,7 +1278,7 @@ function gitRedoExact(o, ctx, mode) {
     if (ctx.win) t = t.replace(/\\/g, "/");
     if (bashWin && ctx.win && /^\/[A-Za-z](?:\/|$)/.test(t)) t = t[1] + ":" + t.slice(2);
     t = t.replace(/\/+$/, ""); // (a root folder is no project's: it reads as no absolute path below)
-    if (!/^(?:[A-Za-z]:)?\//.test(t) || t.split("/").slice(1).some((x) => x === "" || x === "." || x === "..")) return null;
+    if (!/^(?:[A-Za-z]:[\\/]|\/)/.test(t) || t.split("/").slice(1).some((x) => x === "" || x === "." || x === "..")) return null;
     return ctx.win ? t.toLowerCase() : t;
   };
   const a = canon(o.exact, mode === "bash"), b = canon(ctx.project, false);
@@ -1820,12 +1820,13 @@ function shellSegOps(words, raw, mode, nextSeg) {
   // (a function, an alias, a PowerShell provider: `g(){ git "$@"; }; g checkout -- .` — ctx.defs) before a writer word; "args": a writer
   // word where the program stands in a command that names git (`& (Get-Command git) checkout HEAD~1 -- .` — the lexer ends the call at
   // the parenthesis: git's words are a simple command of their own).
-  let via = -1;
-  for (let i = k - 1; i >= 0 && via < 0; i--) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) via = i;
+  // (every variable / substitution word programAt read past — the first may be git, `$G $S -- .`; the last, `sudo -u $U $G checkout`)
+  const vias = [];
+  for (let i = 0; i < k; i++) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) vias.push({ via: words[i], subst: (words.subst || []).includes(i), rest: words.slice(i + 1) });
   const writerWord = (w) => GIT_PATHSPEC_WRITERS.has(String(w || "").toLowerCase());
   const known = shellKnownProgram(p, words[k], raw[k], mode);
   const gitOf = (from) => { const gw = ["git"].concat(words.slice(from)); return gitWriteTargets(gw, 0); };
-  if (via >= 0) ops.push({ op: "maybe-git", kind: "var", via: words[via], subst: (words.subst || []).includes(via), rest: words.slice(via + 1), writer: writerWord(p), targets: gitOf(k) });
+  if (vias.length) ops.push({ op: "maybe-git", kind: "var", vias, writer: writerWord(p), targets: gitOf(k) });
   else if (writerWord(p) && !known) ops.push({ op: "maybe-git", kind: "args", targets: gitOf(k) });
   else if (writerWord(words[k + 1]) && !known) ops.push({ op: "maybe-git", kind: "name", name: p, targets: gitOf(k + 1) });
   return ops;
@@ -1994,16 +1995,19 @@ function shellOpActions(o, mode, ctx) {
     if (o.kind === "name") git = !!(ctx && ctx.defs && ctx.defs.has(o.name));
     else if (o.kind === "args") git = !!(ctx && ctx.gitWord);
     else {
-      const nm = o.subst ? null : (/^(?:\$\{?(?:env:)?([A-Za-z_]\w*)(?:\[[^\]]*\])?\}?|%([A-Za-z_]\w*)%)$/i.exec(String(o.via)) || []).slice(1).find(Boolean);
-      const name = nm ? nm.toLowerCase() : null;
       const vars = (ctx && ctx.vars) || {}, arrays = (ctx && ctx.arrays) || {};
-      const value = !name || (ctx && ctx.workOut) ? null : own(arrays, name) ? String(arrays[name]) : own(vars, name) ? String(vars[name]) : null;
-      const vw = value === null ? [] : value.split(SHELL_VAR).join(" ").trim().split(/\s+/).filter(Boolean);
-      if (vw.some((w) => isGitWord(w))) {
-        const gw = vw.concat(o.rest);
-        const g = programAt(gw, gw);
-        git = g >= 0 && approvalProgram(gw[g]) === "git" && !!gitPathspecs(gw, g, mode);
-      } else git = (value === null || value.includes(SHELL_VAR) || !!(ctx && ctx.unseen && ctx.unseen.has(name))) && o.writer;
+      git = o.vias.some((v) => {
+        const nm = v.subst ? null : (/^(?:\$\{?(?:env:)?([A-Za-z_]\w*)(?:\[[^\]]*\])?\}?|%([A-Za-z_]\w*)%)$/i.exec(String(v.via)) || []).slice(1).find(Boolean);
+        const name = nm ? nm.toLowerCase() : null;
+        const value = !name || (ctx && ctx.workOut) ? null : own(arrays, name) ? String(arrays[name]) : own(vars, name) ? String(vars[name]) : null;
+        const vw = value === null ? [] : value.split(SHELL_VAR).join(" ").trim().split(/\s+/).filter(Boolean);
+        if (vw.some((w) => isGitWord(w))) {
+          const gw = vw.concat(v.rest);
+          const g = programAt(gw, gw);
+          return g >= 0 && approvalProgram(gw[g]) === "git" && !!gitPathspecs(gw, g, mode);
+        }
+        return (value === null || value.includes(SHELL_VAR) || !!(ctx && ctx.unseen && ctx.unseen.has(name))) && o.writer;
+      });
     }
     if (!git) return out;
     return shellOpActions({ op: "git", paths: o.targets.map((t) => [t, t]) }, mode, ctx).concat([shellDown("specs")]);
