@@ -252,8 +252,9 @@ function decide(raw, opts = {}) {
   const levels = levelsOf(cands);
   const s = strictest(levels);
   // (FX1) a folder the call names past the candidates' bounds was not read (hook-utils approvalProjects' truncated): it may be a
-  // project at deny — ask, whatever the read ones answer
-  if ((unreadableProject || cands.truncated) && s.level < 1) s.level = 1;
+  // project at deny — ask, whatever the read ones answer; (FX2, R2G-7) a folder git runs in that the reader cannot place (unplaced):
+  // the engine judges the call at ask at least (it reads that folder as uncertain) — never a return before it
+  if ((unreadableProject || cands.truncated || cands.unplaced) && s.level < 1) s.level = 1;
   if (typeof opts.onLevel === "function") opts.onLevel(s);
   if (!s.level) return null;
 

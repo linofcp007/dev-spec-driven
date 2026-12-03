@@ -186,10 +186,14 @@ function approvalProjects(opts = {}) {
   const full = typeof opts.command === "string" ? opts.command : "";
   const command = full.slice(0, 64 * 1024);
   if (full.length > command.length && P.approvalMayBe(P.approvalPlain(full.slice(64 * 1024 - 64)))) truncated = true;
-  // (FX2, R2G-7) a folder the reader cannot read — a cd target, a -C / --work-tree / --chdir / GIT_WORK_TREE value holding a variable,
-  // a substitution or a PowerShell ( … ) (`D=app; git -C $D checkout <old> -- .` from a monorepo's root): the project there is unread
+  // (FX2, R2G-7) a folder the reader cannot place — a -C / --work-tree / --chdir / GIT_WORK_TREE value or a cd target holding a variable,
+  // a substitution or a PowerShell ( … ) (`D=app; git -C $D checkout <old> -- .` from a monorepo's root): the project there is unread —
+  // `unplaced`: the approval hook then lets the ENGINE judge the call (at ask, at least) rather than return before it; the engine reads
+  // that folder as uncertain (a git pathspec then covers), and asks only where it finds a guard-down (a `cd "$TMP"` beside a harmless
+  // command stays silent)
+  let unplaced = false;
   const unreadable = (t) => /[$`%]/.test(t) || t.startsWith("(");
-  if (RE_DIR_OPEN.test(command)) truncated = true;
+  if (RE_DIR_OPEN.test(command)) unplaced = true;
   if (command) {
     for (const m of command.matchAll(RE_PROJECT_FLAG)) add(named(m[1] || m[2] || m[3], cwd));
     for (const m of command.matchAll(RE_ENV_SET)) add(named(m[1] || m[2] || m[3], cwd));
@@ -199,7 +203,7 @@ function approvalProjects(opts = {}) {
       if (++n > 16) { truncated = true; break; }
       const t = m[1] || m[2] || m[3];
       if (!t || t === "-") continue;
-      if (unreadable(t)) { truncated = true; continue; }
+      if (unreadable(t)) { unplaced = true; continue; }
       for (const b of new Set([base, cwd])) {
         const d = named(t, b);
         if (d) add(P.nearestProject(d) || d);
@@ -218,7 +222,7 @@ function approvalProjects(opts = {}) {
       const word = m[1] || m[2] || m[3] || "";
       const set = /^(?:-C|--work-tree|--chdir)$/.test(prev) ? word : (/^(?:--work-tree|--chdir|GIT_WORK_TREE)=([\s\S]+)$/i.exec(word) || [])[1];
       prev = word;
-      if (set && unreadable(set)) truncated = true;
+      if (set && unreadable(set)) unplaced = true;
       else if (set && !dirs.has(set) && dirs.size >= 16) truncated = true;
       else if (set && !dirs.has(set)) {
         dirs.add(set);
@@ -245,7 +249,7 @@ function approvalProjects(opts = {}) {
   const own = [cwd && (P.nearestProject(cwd) || cwd), ...anchors.map((a) => (isNetwork(a) ? a : path.resolve(a)))];
   // (FX1, review 1 R1G-5's class) `truncated`: past a bound, a folder the call names went unread — a decoy list before `git -C app …`
   // pushed app/ out; the approval hook then asks whatever the read ones say (approval-hook.js decide)
-  return Object.defineProperty(called.concat(distinct(own, new Set(called.map(key)))), "truncated", { value: truncated });
+  return Object.defineProperties(called.concat(distinct(own, new Set(called.map(key)))), { truncated: { value: truncated }, unplaced: { value: unplaced } });
 }
 
 // A per-session marker file in the OS temp folder: dev-spec-<kind>-<sha1(session id), 16 hex>.flag (the session id is Claude Code's;

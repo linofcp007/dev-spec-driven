@@ -1820,9 +1820,11 @@ function shellSegOps(words, raw, mode, nextSeg) {
   // (a function, an alias, a PowerShell provider: `g(){ git "$@"; }; g checkout -- .` — ctx.defs) before a writer word; "args": a writer
   // word where the program stands in a command that names git (`& (Get-Command git) checkout HEAD~1 -- .` — the lexer ends the call at
   // the parenthesis: git's words are a simple command of their own).
-  // (every variable / substitution word programAt read past — the first may be git, `$G $S -- .`; the last, `sudo -u $U $G checkout`)
+  // (every variable / substitution word programAt read past — the first may be git, `$G $S -- .`; the last, `sudo -u $U $G checkout`;
+  // a PowerShell assignment, `$x = git show …`, runs no variable)
   const vias = [];
-  for (let i = 0; i < k; i++) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) vias.push({ via: words[i], subst: (words.subst || []).includes(i), rest: words.slice(i + 1) });
+  const psAssign = mode === "ps" && (/^[-+*/%]?=$/.test(String(words[1] || "")) || /^\$[\w:]+[-+*/%]?=/.test(String(words[0] || "")));
+  if (!psAssign) for (let i = 0; i < k; i++) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) vias.push({ via: words[i], subst: (words.subst || []).includes(i), rest: words.slice(i + 1) });
   const writerWord = (w) => GIT_PATHSPEC_WRITERS.has(String(w || "").toLowerCase());
   const known = shellKnownProgram(p, words[k], raw[k], mode);
   const gitOf = (from) => { const gw = ["git"].concat(words.slice(from)); return gitWriteTargets(gw, 0); };
@@ -2317,7 +2319,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
       set(m[1], v || "", v === undefined || subst.includes(i) || words.length > i + 1 || !lit(i, v));
     } else if ((m = /^\$([A-Za-z_][\w:]*)$/.exec(words[0])) && words[1] === "=") {
       set(m[1], words[2] || "", words.length !== 3 || subst.includes(2) || !lit(2, words[2]));
-    } else if ((m = /^\$([A-Za-z_]\w*)$/.exec(words[0])) && /^in$/i.test(words[1] || "")) set(m[1], "", true); // foreach ($x in …)
+    } else if ((m = /^\$([A-Za-z_]\w*)$/.exec(words[0])) && /^in$/i.test(words[1] || "")) unseen.add(m[1].toLowerCase()); // foreach ($x in …)
   } else {
     const lead = /^(?:export|declare|local|readonly|typeset|set)$/i.test(words[0]) ? 1 : 0;
     if (lead || /^[A-Za-z_]\w*=/.test(words[0])) {
@@ -2329,10 +2331,11 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
         set(m[1], m[2], subst.includes(i) || array);
       });
     }
-    // a loop's variable, `read`'s, getopts' (`for X in . ; do git checkout -- "$X"; done` after `X=src`): the value is out of sight
-    if (/^(?:for|select)$/.test(words[0]) && /^[A-Za-z_]\w*$/.test(words[1] || "")) set(words[1], "", true);
-    else if (/^(?:read|mapfile|readarray)$/.test(words[0])) for (const w of words.slice(1)) { if (/^[A-Za-z_]\w*$/.test(w)) set(w, "", true); }
-    else if (words[0] === "getopts" && /^[A-Za-z_]\w*$/.test(words[2] || "")) set(words[2], "", true);
+    // a loop's variable, `read`'s, getopts' (`for X in . ; do git checkout -- "$X"; done` after `X=src`): the value is out of sight —
+    // unseen only (the text tracked so far, or none, stays what every other reading reads)
+    if (/^(?:for|select)$/.test(words[0]) && /^[A-Za-z_]\w*$/.test(words[1] || "")) unseen.add(words[1].toLowerCase());
+    else if (/^(?:read|mapfile|readarray)$/.test(words[0])) for (const w of words.slice(1)) { if (/^[A-Za-z_]\w*$/.test(w)) unseen.add(w.toLowerCase()); }
+    else if (words[0] === "getopts" && /^[A-Za-z_]\w*$/.test(words[2] || "")) unseen.add(words[2].toLowerCase());
   }
   // (FX1, R1G-3) the names the command defines — a function (`g() { … }`, `function g`) or an alias (`alias g=git`, PowerShell's
   // Set-Alias / New-Alias; FX2, R2G-5: PowerShell's providers, `${function:g} = { … }`, `New-Item -Path function:g …`, `alias:g`): a
