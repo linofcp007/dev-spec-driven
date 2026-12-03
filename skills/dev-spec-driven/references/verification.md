@@ -423,7 +423,9 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   run whose deferral check left changed files unread — neither blocks. On the branch the feature already merged into, checked
   out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
   since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
-  tasks name no file has none of its own there, so all of them are. Anywhere else (the feature's own branch, also once the base
+  tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a
+  merge whichever git command made it (`git switch -C <base>` from the feature's branch too: it discards a diverged base's
+  commits — ask before it, as before any merge). Anywhere else (the feature's own branch, also once the base
   holds it) every marker in the range blocks. dev-guardian 3.21's personal-data check (this machine's
   home path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or
   an invented one.
