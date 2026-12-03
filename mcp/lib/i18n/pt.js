@@ -1016,6 +1016,8 @@ const msg = {
     },
     evidence: {
       failed: (n, code) => `Tarefa ${n}: a verificação falhou (exit ${code}) — não a marco como feita.`,
+      // 1.45 (TRUST T1)
+      reviewNotStated: (n) => `As rondas de revisão da tarefa ${n} não ficaram registadas: escreve no ledger \`Task ${n}: review rounds <R>\` (as rondas de correção que levou; 0 = a primeira revisão saiu limpa) antes de a marcar — o spec_metrics conta-a como não declarada, nunca como uma primeira passagem.`,
       missing: (n, slug) => `A tarefa ${n} tem um comando _Verify:_ mas não foi registada evidência — passa a evidência (comando, exit code, resumo) ou corre: ${DEV_SPEC} done ${slug} ${n} --run`,
       ran: (cmd, code) => `corrido: ${cmd} → exit ${code}`,
       failedTicked: (n, code) => `A tarefa ${n} já está marcada, mas a nova verificação falhou (exit ${code}) — ficou registado; passa a contar como não verificada até se registar uma execução com sucesso.`,
@@ -2055,6 +2057,23 @@ const msg = {
       evidence: (rate, pass, runs) => `  evidência: ${rate}% das execuções com sucesso (${pass}/${runs})`,
       noRuns: "  evidência: nenhuma execução registada",
       tasks: (done, total, clar) => `  tarefas: ${done}/${total} · marcadores de clarificação por resolver: ${clar}`,
+      // 1.45 (TRUST T1) a primeira passagem — as rondas de revisão que o ledger de cada tarefa marcada DECLARA (`Task N: review rounds R`)
+      review: (first, tasks, rate, perTask, unstated) => `  primeira passagem: ${first} de ${tasks} tarefa(s) revista(s) (${rate}%) · ${perTask} ronda(s) de correção por tarefa — como o ledger do controlador a declara${unstated ? `; ${unstated} não declarada(s)` : ""}`,
+      noReview: (unstated) => `  primeira passagem: sem dados — ${unstated ? `${unstated} tarefa(s) marcada(s) com brief não declararam as suas rondas de revisão` : "o ledger de nenhuma tarefa marcada declara as suas rondas de revisão"} (\`Task N: review rounds R\` antes de a marcar)`,
+      reviewTotals: (first, tasks, rate, perTask, unstated) => `  primeira passagem: ${first} de ${tasks} tarefa(s) revista(s) (${rate}%) · ${perTask} ronda(s) de correção por tarefa — como os ledgers a declaram${unstated ? `; ${unstated} não declarada(s)` : ""}`,
+      noReviewTotals: (unstated) => `  primeira passagem: sem dados${unstated ? ` — ${unstated} tarefa(s) marcada(s) não declararam as suas rondas de revisão` : ""}`,
+      // 1.45 (TRUST T3) reversões depois de um finish — lidas do git só pela CLI
+      revertsNote: "As reversões depois de um finish são lidas do git — só pela CLI: " + DEV_SPEC + " metrics",
+      revertsRate: (k, n, pct, ref, atLeast) => `  reversões em ${ref} (git): ${atLeast ? "pelo menos " : ""}${k} de ${n} finish(es) desfeito(s) por uma reversão (${pct}%)`,
+      revertsTaken: (list) => `    desfeitos: ${list}`,
+      finishedAgain: "terminada de novo",
+      revertsTouchedProject: (list) => `    ainda terminadas, mas uma reversão depois do finish mudou ficheiros seus: ${list}`,
+      revertsNone: (ref) => `  reversões depois do seu finish: nenhuma mudou os seus ficheiros (${ref}, git)`,
+      revertsTouched: (n, list, ref) => `  reversões depois do seu finish (${ref}, git): ${list} — mudaram ${n} dos seus ficheiros`,
+      revertsUnread: { "no-repo": "Reversões depois de um finish: não lidas — não é um repositório git.", git: "Reversões depois de um finish: não lidas — o git não conseguiu ler o histórico deste repositório." },
+      revertsNoState: (ref) => `  reversões em ${ref} (git): sem dados — o .state.json de nenhuma feature terminada está num commit (uma reversão não pode desfazer um finish)`,
+      revertsShallow: "    um clone shallow: as reversões anteriores ao seu histórico não são lidas",
+      revertsTruncated: (n) => `    ${n} ficheiro(s) de estado tocados por uma reversão não lidos (o limite)`,
       noFeatures: (dir) => `Ainda não há features em ${dir}`,
       projectHead: (n) => `Métricas — ${n} feature(s)`,
       row: (created, complete, rework, forced, changes, pass, tasks) => [created ? `criada ${created}` : null, `concluída ${complete}`, `retrabalho ${rework}`,
@@ -3868,7 +3887,7 @@ const brief = {
     checkpoint: "Quando a última tarefa desta história estiver feita, o controlador pára para revisão humana no checkpoint:",
     report: "## Relatório",
     reportTo: (p) => `Escreve o relatório completo em \`${p}\` e responde só com a linha de estado (DONE / DONE_WITH_CONCERNS / NEEDS_CONTEXT / BLOCKED), os teus commits, um resumo de uma linha dos testes, eventuais preocupações e o caminho do relatório escrito por extenso (\`${p}\`) — é por esse caminho que o gate de evidência e o controlador chegam ao relatório.`,
-    ledgerHeader: (feature) => `# Ledger de execução — feature: ${feature}\n\n<!-- Uma linha por evento, acrescentada pelo controlador (nunca reescrita):\n     Preflight: … · Ruling: <o quê> — <porquê> — <custo se estiver errado> · Task N: dispatched (base <sha>, model <m>)\n     Task N: fix round R/5 (…) · Task N: minor (deferred): … · Task N: parked — … · Task N: complete (commits a..b, review clean)\n     Checkpoint USn: presented → approved -->\n`,
+    ledgerHeader: (feature) => `# Ledger de execução — feature: ${feature}\n\n<!-- Uma linha por evento, acrescentada pelo controlador (nunca reescrita):\n     Preflight: … · Ruling: <o quê> — <porquê> — <custo se estiver errado> · Task N: dispatched (base <sha>, model <m>)\n     Task N: fix round R/5 (…) · Task N: minor (deferred): … · Task N: parked — …\n     Task N: review rounds R (as rondas de correção que levou, 0 = primeira revisão limpa — antes de a marcar) · Task N: complete (commits a..b, review clean)\n     Checkpoint USn: presented → approved -->\n`,
     allDone: "Todas as tarefas estão feitas — não há nada para o brief.",
     alreadyDone: (n) => `A tarefa ${n} já está marcada como feita.`,
   };

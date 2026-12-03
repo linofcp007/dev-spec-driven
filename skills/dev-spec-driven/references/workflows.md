@@ -55,7 +55,8 @@ code), the exact command.
   archived-only project gets none; `/spec-adopt code-language`), a lesson repeated in two features, dev-guardian's gate and
   the fast check offered. `doFirst`: the first five outside advice. A tech.md whose only template line left is the
   code-language slot shows two items — the steering check (hygiene) and the code-language advice: `/spec-adopt
-  code-language` clears both.
+  code-language` clears both. A revert after a finish shows as that feature's drift (the garden reads no git); `dev-spec
+  metrics` names the revert.
 - **The bound.** At most 120 items: past it the cut takes only what a feature's own command names again — the feature doctor
   items first, then the next steps from the bottom of the list (the features not started first) — never a trust or blocked
   item, never a project item; `more` names how many, by code, and the features (`doctor <f>` / `next-action <f>` list each).
@@ -117,7 +118,9 @@ code), the exact command.
   `spec_drift` (and a session-start line) reports what changed since. Decide with the user: update the spec
   (`spec_impact`, or a new feature with `_Supersedes:_`), fix the code, or accept and re-baseline.
 - **Metrics & retro (`spec_metrics`).** Lead times, rework, forced approvals, change requests, evidence pass rate,
-  velocity, the fast check's clean runs and ticks (`meta.fastCheck`); `--write` drafts `retro.md` after finish — its steering/constitution amendments are proposals, never applied.
+  velocity, the fast check's clean runs and ticks (`meta.fastCheck`), the first-pass rate (as the controller's ledger states
+  it — `Task N: review rounds R` before each tick), the reverts after a finish (the CLI reads git: the finishes a revert took
+  away, the finished features a later revert changed); `--write` drafts `retro.md` after finish — its steering/constitution amendments are proposals, never applied.
 - **Stakeholders.** `spec_export` — an offline, printable HTML/md document (`--gherkin`: `.feature` files, steps = the
   EARS clauses; `--tracker jira|linear`: an import CSV; `--adr`: the decision log as MADR files, ADR number = D-n);
   `spec_export {format: "changelog"}` — release notes (Added · Changed · Fixed), `--milestone`.

@@ -66,7 +66,26 @@ Phase 6, opt-in.
 - **`write: true`** writes `.specs/<f>/.execution/` (self-ignoring: `.gitignore` = `*`): the brief regenerated, `ledger.md` created
   once and only ever appended by the controller. The result keeps identifiers (`refs`, `loop`, `inlineOnly`, `verify`, gate —
   `gated` / `gateError` / `heldBy` —, `portRole` / `differential`, `dependsOn`, `preflight`), the quoted spec text only with `includeBrief`. The PostToolUse hook exits early on
-  `/.execution/` paths.
+  `/.execution/` paths. The paths come from ONE place, `executionPaths(dir, n)` (tasks.js) — the brief writer's and the tick's.
+- **Review rounds — the first pass (1.45, TRUST T1).** The controller STATES each task's fix rounds in its ledger before the tick —
+  `Task N: review rounds R` (subagent-execution.md §8; English-stable in every language, listed in the ledger header) — and the
+  tick reads it: `ledgerReview(dir, n)` (tasks.js), called by completeTask on a tick with a run (not a re-check of a done task, not a
+  failure, a number no other task shares), the LAST such line of that exact number (an optional list marker), R 0–99 with nothing
+  glued after it (`(?!\w)`). The reference's shapes on the task's other `Task N:` lines — `fix round R`, `(round R)` (a ui
+  re-review, a class fix, a redo) — can only RAISE it (a union with the stated number), never stand in for it: a ledger with no
+  stated line reads `{rounds: null}` when the engine wrote the task's brief (unreported: a review loop was expected) and no record
+  at all otherwise (inline work). Stored as the run's `review` {rounds} (`runOf` keeps it, as `fast`; normalizeEvidence never takes
+  a caller's); the result's `review` {rounds} | null + `reviewNote` (its own key, the CLI's `done` prints it). spec_metrics: per
+  feature `review` {source: "ledger", tasks, firstPass, rate, rounds, perTask, unreported} | null over the tasks ticked NOW, each
+  one's latest record carrying `review` (a count that is no safe integer 0–99 reads unreported, never 0 — no `nat()`), rate /
+  perTask null at 0 stated tasks; the project's `totals` (reviewTasks, firstPassTasks, firstPassRate, reviewRounds, roundsPerTask,
+  reviewUnreported — sums) and `aggregates.firstPassRate`; the CLI lines say "no data" when nothing was stated. **Why stated, not
+  inferred:** the design read a first pass from the ABSENCE of round lines, and on the 115 real ledgers on this machine 69 % hold no
+  `Task N:` line at all — 92.4 % of 1,119 reviewed tasks read "first pass"; `fix round <sha>` read 3,297 rounds. **What it still
+  is:** the controller's word (`source: "ledger"`, the lines say "as the controller's ledger states it"): a controller that states
+  0 and ledgers its rounds in another shape reads 0; five re-runs after the tick push the run out of the history (conventions.md →
+  Merging the spec state). Cost: one ledger read per tick with a run, the brief looked up only when no line is stated
+  (09-evidence-review.js pins both as counts). An OBSERVED signal (the read-only reviewers' records) is a later release's.
 - **`preflight` (1.31)** — a boolean on every brief of a task: true at size m / l or no size (`featureSize()`), false
   for an xs change (`isChangeDir()`), size s, a spike (its tasks exist to make the decision), an `inlineOnly` task and a
   done one. On true the controller dispatches the critic in brief mode over `paths.brief` before the implementer
@@ -867,7 +886,10 @@ Engine: the `B5` block of `engine/evidence.js`.
   `measuredLines`, the last of `metricsLines`. The lessons' is `lessonsBlock` (decisions.js) → `lessons` (lifecycle.md →
   spec_metrics' lessons); the walk runs before the features' own metrics, so the block's read of an active folder is handed on
   (`viewOf`). The project's `friction` is no block (it reads the timings log, never a feature folder). With no active feature
-  the CLI still prints the project's lessons, friction and measured lines (`metricsLines`' no-features branch).
+  the CLI still prints the project's lessons, friction and measured lines (`metricsLines`' no-features branch). 1.45: the third
+  block is `revertsBlock` (metric.js) → `reverts` + `revertsNote` — a `fields` block: both keys set whatever they hold (null + a note
+  is an answer) — from git, the CLI's only (operations.js `internal: {cli: ["git"]}`, cli/git.js `revertFacts`); its lines come
+  before measured's, which stay the last (lifecycle.md → Reverts after a finish).
 
 ## Task dependencies and execution waves
 - **`_Depends: 3, 5_`** — an English-stable task marker (the task line or a sub-line, never fenced code: `taskMarkers(b).depends`).
@@ -1491,6 +1513,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   untracked change … ask the user" sentence went: the remainder carries it. (c) commands/approve.md's first step names each
   gate up to `--through`'s phase (gates-and-approvals.md). 17-docs: COMMIT re-pinned, `offersBeforeCommit`,
   `remainderBeforeCommit`, `remainderAsks`; 17-docs-shipped-texts pins approve.md's clause.
+- **1.45 (TRUST T1, batuta's first-pass metric)** — the first pass from a STATED ledger line (`Task N: review rounds R`), read at
+  the tick (Review rounds, above). The design read it from what the ledger did NOT hold — the highest `fix round R` / `(round R)` on
+  a task's lines, 0 when none — and the critique measured that over every ticked task with a brief on this machine: 1,119 tasks,
+  1,034 read "first pass" (92.4 %), 658 of them from ledgers with no `Task N:` line at all (69 % of the 115 ledgers; the newest
+  ones all), 209 with a round signal in a shape the rule could not read (`round two`, `ronda 2`, `re-review 2`); `fix round
+  <sha>` read 3,297 rounds (no boundary after the digits). Cut to the stated line — absent = no data —, the shapes kept as a raise
+  only, `(?!\w)` after R. The owner's alternative, a `spec_complete_task` argument (`done --rounds`), costs 40–103 B of the
+  tools/list budget: backlog. T2 (execution time) was cut — `leadTime.tasks` and `leadTime.finished` already ship.
 
 ### Evidence
 - **v1.12** — `_Verify:_` and the evidence verdict. A bare `{exitCode: 0}` was a valid record then — kept since as a legacy claim.

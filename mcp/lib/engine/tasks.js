@@ -599,6 +599,34 @@ function checkboxBytes(file, text, boxes, ch) {
   return buf;
 }
 
+// A task's .execution/ files — ONE place: spec_task_brief {write} writes the brief and the ledger's header, the tick reads the ledger.
+function executionPaths(dir, n) {
+  const exDir = path.join(dir, ".execution");
+  return { dir: exDir, brief: path.join(exDir, `task-${n}-brief.md`), report: path.join(exDir, `task-${n}-report.md`), ledger: path.join(exDir, "ledger.md") };
+}
+// 1.45 (TRUST T1) the first pass, as the controller's ledger STATES it — read at the tick (completeTask), never inferred from what a
+// model did not write. A ledger line `Task <n>: review rounds <R>` (an optional list marker; R 0–99 = the fix rounds the task took, 0:
+// its first review was clean) — the LAST one of that exact number wins — gives { rounds: R }, raised (never lowered) to the highest
+// round the task's other `Task <n>:` lines name in the reference's shapes (`fix round R`, `(round R)` — a redo is a round). Digits
+// glued to a word read nothing (`fix round 3297e1f`, a sha). No statement: { rounds: null } when the engine wrote this task's brief
+// (a review loop was expected — unreported, never 0), else null (inline work: no record). English-stable shapes in every language.
+const RE_LEDGER_TASK = /^[ \t]*(?:[-*+][ \t]+)?Task (\d+): (.*)$/gm;
+const RE_STATED_ROUNDS = /^review rounds (\d{1,2})(?!\w)/;
+const RE_NAMED_ROUND = /\bfix round (\d{1,2})(?!\w)|\(round (\d{1,2})\)/g;
+function ledgerReview(dir, n) {
+  const p = executionPaths(dir, n);
+  const text = readIfExists(p.ledger); // through the read gate (.execution/ is under .specs/)
+  let stated = null, named = 0;
+  for (const m of text == null ? [] : String(text).matchAll(RE_LEDGER_TASK)) {
+    if (Number(m[1]) !== n) continue;
+    const s = RE_STATED_ROUNDS.exec(m[2]);
+    if (s) stated = Number(s[1]);
+    for (const r of m[2].matchAll(RE_NAMED_ROUND)) named = Math.max(named, Number(r[1] || r[2]));
+  }
+  if (stated !== null) return { rounds: Math.max(stated, named) };
+  return existsRaw(p.brief) ? { rounds: null } : null;
+}
+
 // opts.ranBy "cli": the CLI's `done --run` ran the command itself — the record's observed stamp is "cli". The MCP
 // server never passes it (and normalizeEvidence keeps no caller-given `observed`): a reported run is looked up in the
 // harness's log (observedRun).
@@ -692,6 +720,10 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   // (its window ends at the previous tick: lastTickAt is stamped below). A tick with a run carries it on that run (`fast`: metrics).
   const fast = !alreadyDone && !failed ? fastCheckStatus(projectDir, f.dir, task, state) : null;
   if (fast && ev && ev.exitCode != null) ev.fast = { check: fast.check, status: fast.status, runs: fast.runs, clean: fast.clean };
+  // 1.45 (TRUST T1) the review rounds the ledger states (ledgerReview), on the run that ticks it — a run, not a re-check of a done
+  // task, not a failure, a number no other task shares (`review`: a run field, as `fast`; spec_metrics' first pass)
+  const review = !alreadyDone && !failed && !dup && ev && ev.exitCode != null ? ledgerReview(f.dir, n) : null;
+  if (review) ev.review = review;
   // 1.41: `done --run` (ranBy "cli") hands the WHOLE output of its passing commands (`evidence.output` — normalizeEvidence never takes
   // it, MCP can't pass it): their METRIC lines go on the run (`ev.metrics`, the latest run only) and into the result. Report-only:
   // the tick never compares them — only spec_finish does.
@@ -815,6 +847,12 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
   if (fast) {
     res.fastCheck = { check: fast.check, status: fast.status, runs: fast.runs, clean: fast.clean, ...(fast.partial ? { partial: true } : {}) };
     if (["stale", "failed", "missing"].includes(fast.status)) res.note = [res.note, i18n.msg(lng).fastCheck.tickNote(n, fast.check, fast.command, fast.status, !!fast.pwsh)].filter(Boolean).join(" ");
+  }
+  // 1.45 (stable): review {rounds} — the rounds this tick stored from the ledger; null + reviewNote (its own key, never `note`) when a
+  // brief was written for the task but the ledger states no `Task N: review rounds R` line (unreported: spec_metrics says so)
+  if (review) {
+    res.review = review.rounds === null ? null : { rounds: review.rounds };
+    if (review.rounds === null) res.reviewNote = EV.reviewNotStated(n);
   }
   // 1.41 (stable): metrics [{name, value, unit, better, tolerance}] · metricsMalformed / metricsLastMalformed · metricsDropped
   if (metricRead) Object.assign(res, metricResultFields(metricRead.read, false));
@@ -1778,7 +1816,6 @@ function taskBrief(projectDir, name, number, opts = {}) {
   const tracks = detectTracks(dir);
   const blocks = taskBlocks(tasksText);
   const rel = (p) => path.relative(projectDir, p).split(path.sep).join("/");
-  const exDir = path.join(dir, ".execution");
 
   let block;
   const activeBlocks = taskBlocks(activeTasks(tasksText, tracks) || "");
@@ -1925,12 +1962,7 @@ function taskBrief(projectDir, name, number, opts = {}) {
   const steer = briefSteering(root, tracks, mk.implements);
   const steering = steer.included.map((s) => rel(path.join(steer.dir, s.name)));
 
-  const paths = {
-    dir: exDir,
-    brief: path.join(exDir, `task-${block.number}-brief.md`),
-    report: path.join(exDir, `task-${block.number}-report.md`),
-    ledger: path.join(exDir, "ledger.md"),
-  };
+  const paths = executionPaths(dir, block.number);
   // The runnable _Verify:_ commands that pipe into another one: their exit code is the pipeline's LAST command's.
   const pipes = verifyPipes(block);
   const expectFail = expectsFail(block); // _Expect: fail_ — the brief's Verification section says the run must fail
@@ -1989,8 +2021,8 @@ function taskBrief(projectDir, name, number, opts = {}) {
 
   const write = !!opts.write;
   if (write) {
-    ensureDir(exDir);
-    writeIfAbsent(path.join(exDir, ".gitignore"), "*\n"); // self-ignoring scratch: no repo config needed
+    ensureDir(paths.dir);
+    writeIfAbsent(path.join(paths.dir, ".gitignore"), "*\n"); // self-ignoring scratch: no repo config needed
     writeIfAbsent(paths.ledger, t.ledgerHeader(slug));    // the ledger is appended by the controller, never reset
     writeFileAtomic(paths.brief, md);                     // derived artifact: regenerated on every call (through the write gate)
   }
@@ -2428,6 +2460,7 @@ module.exports = { parseTasks, taskDescription, nextTask, taskDependsSpec, taskS
   changeViews, criteriaText, tasksIdText, TASK_MARKER_LABELS, taskMarkerSpans, labelMarkerSpans, taskMarkerValues, withoutTaskMarkers,
   taskMarkers, malformedMarkers, suspiciousVerify, RE_DEFINES_AC, acIndex, storyContext, testIndex, designSections,
   taskBrief, RE_THEMATIC_BREAK, appendTasks,
+  executionPaths, ledgerReview, // 1.45 (TRUST T1): a task's .execution/ paths, the review rounds its ledger states
   planGateFields, // 1.42 (UX-02): spec_status's tasks (doctor.js statusFeature) — the plan-approval fields next_task / the brief carry
   readyTasks, // 1.36 guard tests (protect.js): the tasks that can start now — their exact _Implements:_ files unlock a protected test
   __link };

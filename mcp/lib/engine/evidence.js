@@ -529,7 +529,8 @@ function runOf(e) {
   // harness — or the CLI itself — saw the run); absent on older records. cmdRule (recorded under the command
   // rule — never grandfathered by redProof) and root (the project folder its absolute `cd`s are read against — runRootStamp).
   // fast (1.36): the fast check at a code task's tick {check, status, runs, clean} — completeTask's, never a caller's (metrics).
-  for (const k of ["command", "exitCode", "summary", "at", "expected", "commit", "dirty", "observed", "cmdRule", "root", "fast"]) if (e[k] != null) r[k] = e[k];
+  // review (1.45): the review rounds the ledger states at the tick {rounds} — completeTask's too (ledgerReview; spec_metrics' first pass).
+  for (const k of ["command", "exitCode", "summary", "at", "expected", "commit", "dirty", "observed", "cmdRule", "root", "fast", "review"]) if (e[k] != null) r[k] = e[k];
   return r;
 }
 function stateEvidence(projectDir, slug) {

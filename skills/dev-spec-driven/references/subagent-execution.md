@@ -80,6 +80,7 @@ Task 3: lesson D-4 (example-copied → src/lib/price.js)
 Task 3: parked (real) — <finding> — Ruling: <why it ships>
 Task 3: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Task 3: refactor candidate filed: refactor-pricing-rules (backlog)
+Task 3: review rounds 2
 Task 3: complete (commits a1b2c3d..e4f5a6b, review clean)
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
 Checkpoint US1: presented → approved
@@ -340,7 +341,10 @@ lesson: applied → file, or declined → why>", supersedes: [...]}` (a closing 
 ### 8. Complete
 
 Clean review — no confirmed finding open (unconfirmed ones ledgered), or every open one parked with a ruling →
-`spec_complete_task {name, number, evidence}`
+ledger `Task N: review rounds R` — the fix rounds the task took (0 = its first review was clean; a ui fix round and a
+redo are rounds; a void review redispatched and a finding parked with a ruling are none) — then
+`spec_complete_task {name, number, evidence}` (the tick stores R on the run: spec_metrics' first pass, as your ledger
+states it; a briefed task ticked with no such line reads "not stated", never a first pass)
 with the evidence **from the implementer's report** — the task's `_Verify:_` command, its exit code and
 the output summary (`references/verification.md`) — + ledger `complete` line. A non-zero exit code is
 refused by the engine: that task is not done. Never tick a task with open Critical/Important findings, or with a
@@ -618,7 +622,7 @@ the merge. Ask the human
 to approve `execution` (`spec_approve`, on their yes) — then, before the merge:
 
 **File the residues before the merge** — the residue lines after the ledger's last `Residues filed:` line (the ones above
-it are filed; no such line: every one). The ledger goes with `.execution/` and nothing else reads it. A residue is a defect
+it are filed; no such line: every one). The ledger goes with `.execution/`, and only the tick reads it (the stated rounds). A residue is a defect
 that exists at HEAD and ships: a `pre-existing (deferred)` line, a refutation `real at HEAD` (§6: refuted as pre-existing or
 not in the diff with its `Exists at HEAD` line yes), a `parked (real)` one, an `unconfirmed (NN)` finding or a class place
 outside a task the final review let ship — never a `parked (contested)` one or another refutation (intended, disproved by a
