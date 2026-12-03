@@ -1205,7 +1205,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const run = (n) => { E.braceExpand.reads = 0; const r = E.braceExpand("{a,b}".repeat(n)); return { calls: E.braceExpand.reads, words: r.length, over: !!r.over }; };
     const b0 = run(20), b1 = run(40), b2 = run(60), small = E.braceExpand("{a,b}{c,d}");
     all("FX1 R1G-4: Bash's brace expansion stops at its bound — 20, 40 and 60 groups cost the same count more each (got " + js({ b0, b1, b2, small: [small.length, !!small.over] }) + ")", {
-      linear: () => b2.calls - b1.calls === b1.calls - b0.calls && b2.calls < 4 * 60,
+      linear: () => b0.calls > 20 && b2.calls - b1.calls === b1.calls - b0.calls && b2.calls < 4 * 60,
       over: () => [b0, b1, b2].every((b) => b.words === 32 && b.over),
       small: () => small.length === 4 && !small.over,
     });

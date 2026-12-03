@@ -406,7 +406,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     all("FX1 R1G-1..11: uncertain ⇒ covering — an exclude counts only where git's folder is certain and nothing moved the shell's (or the last absolute -C set it); an uncertain folder, a backslash read both ways, a climbing word anywhere, a variable / substitution / `~` / splat, git by any path, through Start-Process, a variable, a function or an alias, a word past the brace bound (every shell writer's too), checkout-index, an alias subcommand, a PowerShell ( … ) argument or list variable, a work tree, --git-dir — each a guard-down at deny (win false and true); their twins and the redo's pins allowed; `git clean -e .specs` allowed; --pathspec-from-file asks with its own reason (wrong: " +
       js(wrong.slice(0, 30)) + ", " + wrong.length + " in all; reasons " + js(reasons) + ")", {
       rows: wrong.length === 0,
-      reason: /reads from a file/.test(reasons.en) && !/doesn't know/.test(reasons.en) && /lê de um ficheiro/.test(reasons.pt) && /lee de un archivo/.test(reasons.es),
+      reason: /reads from a file/.test(reasons.en) && !/doesn't know/.test(reasons.en) && /lê de um ficheiro/.test(reasons.pt) && /lee de un fichero/.test(reasons.es),
     });
     // R1G-9: a restore in ANOTHER repository or worktree — a folder outside the project for certain (on the disk: there, holding no
     // .specs/, its real path outside the project's, nothing run before it) — is no guard-down; a worktree holding .specs/, a folder that
