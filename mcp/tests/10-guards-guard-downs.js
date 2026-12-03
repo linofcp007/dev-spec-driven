@@ -384,7 +384,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       ["Bash", "git --work-tree=\"$W\" checkout -- src/a.ts", "deny"], ["Bash", "git --git-dir=../.git checkout -- src/a.ts", "deny"],
       // R1G-10 / R1G-11
       ["Bash", "git clean -fdx -e .specs", "allow"], ["Bash", "git clean -fdx --exclude=.specs/", "allow"],
-      ["Bash", "git clean -fdx -e /.specs", "deny"], ["Bash", "git clean -fdx -e .spec", "deny"], ["Bash", "git clean -fdx -e .specs .", "deny"],
+      ["Bash", "git clean -fdx -e /.specs", "deny"], ["Bash", "git clean -fdX -e .specs", "deny"], ["Bash", "git clean -X -f -e .specs", "deny"], ["Bash", "git clean -fdx -e .spec", "deny"], ["Bash", "git clean -fdx -e .specs .", "deny"],
       ["Bash", "git restore -s X -W --pathspec-from-file=p.txt", "ask"],
       // (the mutation pass) words xargs hands git are out of sight
       ["Bash", "git ls-files -m | xargs git checkout HEAD~1 --", "deny"], ["Bash", "echo a.ts | xargs git checkout HEAD~1 -- src/b.ts", "deny"],
@@ -418,14 +418,17 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     const fwd = (p) => p.split(path.sep).join("/");
     const r9 = (command, cwd) => g("Bash", command, fwd(cwd || wp), WIN, fwd(wp));
     const R9 = {
-      lib: r9("git -C ../lib checkout -- ."), cd: r9("cd ../lib && git restore ."), clean: r9("git -C ../lib clean -fd"), abs: r9("git -C \"" + fwd(wl) + "\" checkout -- '*.json'"),
+      lib: r9("git -C ../lib checkout -- ."), cd: r9("cd ../lib && git restore ."), clean: r9("git -C ../lib clean -fd"),
+      // (a TRACKED cd may run in a subshell, a substitution, a function body, a nested script — the shell stays where it was)
+      sub: r9("$(cd ../lib); git checkout HEAD~1 -- ."), sh: r9("(cd ../lib); git checkout HEAD~1 -- ."), fn: r9("f(){ cd ../lib; }; git checkout HEAD~1 -- ."),
+      nested: r9("bash -c \"cd ../lib\"; git checkout HEAD~1 -- ."), tree: r9("git --work-tree=../lib checkout -- ."), abs: r9("git -C \"" + fwd(wl) + "\" checkout -- '*.json'"),
       wt: r9("git -C ../wt checkout -- ."), missing: r9("git -C ../missing checkout -- ."), alias: linked ? r9("git -C ../alias checkout -- .") : "skip", up: upLinked ? r9("git -C ../up checkout -- .") : "skip",
       ran: r9("mkdir -p x && git -C ../lib checkout -- ."), climb: r9("git -C ../lib checkout -- ../proj"), top: r9("git -C ../lib checkout -- ':/'"),
     };
-    all("FX1 R1G-9: git's folder outside the project for certain (another repository, on the disk) restores no .specs/ of it — `git -C ../lib checkout -- .`, `cd ../lib && git restore .`, a clean and a glob there are allowed; a worktree holding .specs/, a folder that isn't there, a link to the project" + (linked ? "" : " (no links here: skipped)") + ", a command run before it, a climb back and the repository's top are guard-downs (got " +
+    all("FX1 R1G-9: git's folder outside the project for certain (another repository, on the disk) restores no .specs/ of it — `git -C ../lib checkout -- .`, a clean and a glob there are allowed; a cd to it (a tracked cd may be a subshell's, a substitution's, a function body's: the shell stays put), a work tree with the project's own folder, a worktree holding .specs/, a folder that isn't there, a link to the project" + (linked ? "" : " (no links here: skipped)") + ", a command run before it, a climb back and the repository's top are guard-downs (got " +
       js(R9) + ")", {
-      outside: R9.lib === "allow" && R9.cd === "allow" && R9.clean === "allow" && R9.abs === "allow",
-      refused: [R9.wt, R9.missing, R9.ran, R9.climb, R9.top].every((d) => /^deny:/.test(d)) && (!linked || /^deny:/.test(R9.alias)) && (!upLinked || /^deny:/.test(R9.up)),
+      outside: R9.lib === "allow" && R9.clean === "allow" && R9.abs === "allow",
+      refused: [R9.wt, R9.missing, R9.ran, R9.climb, R9.top, R9.cd, R9.sub, R9.sh, R9.fn, R9.nested, R9.tree].every((d) => /^deny:/.test(d)) && (!linked || /^deny:/.test(R9.alias)) && (!upLinked || /^deny:/.test(R9.up)),
     });
     // R1G-5: through the hook, a session at a monorepo's root (no .specs/ there) and the project in app/ at deny: git -C app is the project's
     const mono = path.join(tmp, "fx1-mono");

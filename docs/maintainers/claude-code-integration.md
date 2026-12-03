@@ -757,14 +757,19 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   project folder or one above it (`git -C .. checkout <old> -- proj`, `-- ../proj`), a top path that is a run of the project
   folder's segments, a glob head leading to its `.specs/` (`'proj/*.json'` from above). Only excludes cover as the whole tree does
   (from git's top); a bare clean as `.` from where it runs — unless `-e .specs` / `--exclude=.specs[/]` keeps every `.specs/` (an
-  ignore pattern with no slash matches at every depth — R1G-10); checkout-index's `-a` / `--stdin` / `--prefix`, words xargs hands
+  ignore pattern with no slash matches at every depth — R1G-10; never with `-X`, which removes ONLY the ignored files: `-e` adds to them); checkout-index's `-a` / `--stdin` / `--prefix`, words xargs hands
   in, a subcommand git doesn't ship with a covering word (its words also read as a writer's: R1G-6) cover. **Outside for certain**
-  (`gitOutside`, R1G-9): when every root is neither at, above nor below the project by its text AND on the disk — the folder is
+  (`gitOutside`, R1G-9): when the root is sure (`gitRoots`' `sure`: set by an absolute `-C`, or with nothing in the command moving
+  the shell's folder — a TRACKED cd may be one in a subshell, a substitution, a function body or a nested script, which leaves the
+  shell where it was: `$(cd /tmp); git checkout <old> -- .` read /tmp as git's folder) and every root is neither at, above nor
+  below the project by its text AND on the disk — the folder is
   there now, holds no `.specs/` of its own, its real path is neither at, above nor below the project's (a link, a junction, an 8.3
   name or Git Bash's `/c/` spelling of the project or of a folder above it is no other folder) — AND nothing but folder moves and
   assignments ran before git in the call (`ctx.ranBefore`: `ln -s ../proj lib && git -C lib checkout -- .` would make the link after
-  this reading), never on a network path, the reading as from the project's folder is dropped: `git -C ../lib checkout -- .`,
-  `cd ../lib && git restore .` in another repository pass again; a worktree of the project (it holds `.specs/`) does not.
+  this reading), never on a network path, the reading as from the project's folder is dropped: `git -C ../lib checkout -- .` in
+  another repository passes again; `cd ../lib && git restore .` does not (the cd is uncertain: run `git -C ../lib restore .`), nor
+  does a worktree of the project (it holds `.specs/`). A bind mount of a folder above the project (Linux, root) is no link its real
+  path reads — Known limits.
   **An exclude is honoured** (`gitExcludesSpecs`: the covering includes don't count) only when `gitRoots` says `honour` — git's folder
   is the payload's cwd and NOTHING in the command moved the shell's folder (`ctx.moved`: a cd may fail and the command go on — `cd
   ..; cd x; cd ../proj` is the project's folder to a text reader and its parent to the shell), or the last absolute `-C` set it;
@@ -836,7 +841,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the command goes on (`;`) when it moves where a pathspec lands (the reader takes every cd it can follow as done — an exclusion is
   never honoured after one); a `CDPATH`, a work tree, a git dir, a function or an alias set in an earlier tool call or in the
   environment; a function or alias that runs git with its own subcommand (`co(){ git checkout "$@"; }; co <old> -- .`);
-  `find … -exec git … {}`; a folder another process changes between the hook's read and git's run (gitOutside reads the disk
+  `find … -exec git … {}`; a bind mount (Linux) of a folder above the project, named by `-C` (gitOutside's real path doesn't
+  see through it); a folder another process changes between the hook's read and git's run (gitOutside reads the disk
   once — a link a background job makes; one the command itself makes first is refused: nothing but folder moves may run before
   it); and `.guardian/`
   reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive extracted into the project root without naming

@@ -1089,7 +1089,7 @@ function gitWriteTargets(words, k, form) {
 // `sudo -D`, `wsl --cd`); fed — xargs / parallel hand it words; openArg — PowerShell: an argument that is a ( … ) expression (the lexer
 // ends the simple command there, so what follows is out of sight too); whole — checkout-index's -a / --stdin / --prefix (every file of
 // the index, paths read from stdin, a prefix put before each); keepSpecs — a clean's `-e .specs` (R1G-10: an ignore pattern with no
-// slash matches `.specs` at every depth).
+// slash matches `.specs` at every depth; never with -X, which removes the ignored files only).
 function gitPathspecs(words, k, mode) {
   const form = {};
   const marked = (words.subst || []).length ? words.map((w, i) => (words.subst.includes(i) ? String(w) + SHELL_VAR : w)) : words;
@@ -1122,6 +1122,8 @@ function gitPathspecs(words, k, mode) {
       const v = a === "--exclude" || /^-[A-Za-z]*e$/.test(a) ? args[j + 1] : a.startsWith("--exclude=") ? a.slice(10) : null;
       if (v === ".specs" || v === ".specs/") keepSpecs = true;
     }
+    // (-X removes ONLY the ignored files — what -e adds to them: `git clean -fdX -e .specs` empties .specs/ of its untracked files)
+    if (has(/^-[A-Za-z]*X/)) keepSpecs = false;
   }
   const chdir = before.some((w) => /^(?:-C|-D|--chdir|--cd|--cwd)(?:=|$)/.test(w));
   const fed = before.some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)));
@@ -1171,12 +1173,14 @@ const gitSpecText = (p) => { const t = approvalPathText(p); return t === "./" ? 
 // A pathspec's texts as git may read them (R1G-2): a backslash is a separator to Git for Windows (the text as written — the readings
 // above turn it into `/`) and git's escape everywhere else (each `\c` is `c`: `'*/roadmap.js\on'` is `*/roadmap.json` on Linux).
 const gitTexts = (p) => (p.includes("\\") ? [p, p.replace(/\\([\s\S])/g, (m, c) => c)] : [p]);
-// Where git resolves the pathspecs (R1G-1 / -5 / -8 / -9) → { roots, honour }: roots — the folders it resolves them from, absolute and
+// Where git resolves the pathspecs (R1G-1 / -5 / -8 / -9) → { roots, honour, sure }: roots — the folders it resolves them from, absolute and
 // CERTAIN ([] when the payload names no absolute cwd: no root reading, the reading as from the project's folder only), or null when
 // one is uncertain — every include then covers; honour — may an exclude count (gitExcludesSpecs): git's folder is the payload's cwd
 // and nothing in the command moved the shell's folder (ctx.moved — a cd may fail and the command go on: `cd ..; cd x; cd ../proj` is
 // the project's folder to a text reader and its parent to the shell), or the last absolute `-C` set it (the redo from BASE's
-// `git -C "<project>" …`); never under a work tree. Uncertain: a cd the tracker could not follow (ctx.lost — a variable, a
+// `git -C "<project>" …`); never under a work tree; sure — the same certainty, a work tree allowed: what "outside for certain" needs
+// (gitOutside — a TRACKED cd may be one in a subshell, a substitution, a function body or a nested script, which leaves the shell where it
+// was: `$(cd /tmp); git checkout <old> -- .`). Uncertain: a cd the tracker could not follow (ctx.lost — a variable, a
 // substitution, `~`, `-`, popd, eval / source, a PowerShell ( … ) target), a launcher's folder option (o.chdir), a -C or a work tree
 // holding a variable, --git-dir / GIT_DIR (that repository's core.worktree may point anywhere). A work tree adds its own root (from
 // outside it git reads the pathspecs from its top; from inside, from the folder it runs in — both are read).
@@ -1200,9 +1204,9 @@ function gitRoots(o, ctx) {
   const tree = o.tree !== null && o.tree !== undefined ? o.tree : own(vars, "git_work_tree") ? vars.git_work_tree : null;
   if (tree !== null) {
     const t = shellVarText(String(tree), vars, ctx);
-    return known(t) ? { roots: [g, gitJoin(g, t, ctx.win)], honour: false } : none;
+    return known(t) ? { roots: [g, gitJoin(g, t, ctx.win)], honour: false, sure: anchored || !ctx.moved } : none;
   }
-  return { roots: [g], honour: anchored || !ctx.moved };
+  return { roots: [g], honour: anchored || !ctx.moved, sure: anchored || !ctx.moved };
 }
 // The guarded files' paths below a project folder r ("" — the folder the command runs in — or an absolute project folder + "/"): may a
 // glob of literal head `head` and literal tail `tail` (git's `*`, `?` and sets match a leading dot and cross folders) match one?
@@ -1233,7 +1237,7 @@ function gitCoversText(p, s, root, ctx) {
   const R = ctx && typeof ctx.project === "string" && ctx.project ? gitPosix(ctx.project, ctx.win) : null;
   const roots = root.roots;
   // every root certain and outside the project for certain (gitOutside): the reading as from the project's folder is no reading
-  if (root.outside === undefined) root.outside = !!R && roots.length > 0 && roots.every((g) => gitOutside(g, R, ctx));
+  if (root.outside === undefined) root.outside = !!R && !!root.sure && roots.length > 0 && roots.every((g) => gitOutside(g, R, ctx));
   const outside = root.outside;
   const glob = !s.literal ? t.search(/[*?[]/) : -1;
   if (glob < 0) {
