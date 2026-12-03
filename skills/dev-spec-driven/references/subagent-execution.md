@@ -302,7 +302,9 @@ final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem al
      wave fails this (its siblings' merges are not its own): ask. The user's no → round 3 resumes the implementer, as
      rounds 1–2.
   2. **Restore with a commit, never a rewrite.** `git -C "<P>" restore --source=BASE --staged --worktree -- .
-     ":(exclude).specs"`, then `git -C "<P>" commit -m "chore(<feature>): redo task N from <BASE> — attempt 1 discarded"`
+     ":(exclude).specs"` — run it ALONE, as its own tool call, exactly as written: nothing before or after it, no `&&`, `;`,
+     pipe or redirect (`2>&1`), no `cd` first; the approval guard honours its exclusion in that form only and refuses any
+     other —, then, as the next call, `git -C "<P>" commit -m "chore(<feature>): redo task N from <BASE> — attempt 1 discarded"`
      (a hook that refuses it: ask — never `--no-verify`), then three checks, each else ask:
      `git -C "<P>" diff --quiet BASE HEAD -- ":/" ":(exclude).specs"` exits 0 (a file outside the project folder the attempt
      changed shows here); `git -C "<P>" status --porcelain -- . ":(exclude).specs"` prints nothing (a submodule's checkout,

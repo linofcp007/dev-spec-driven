@@ -2872,6 +2872,9 @@ exports.run = async ({
       pre: redoBullet.includes("`git -C \"<the project folder>\" status --porcelain -- . \":(exclude).specs\"` prints nothing") && redoBullet.includes("ask, never discard it"),
       wave: redoBullet.includes("a task merged from a wave fails this (its siblings' merges are not its own): ask. The user's no → round 3 resumes the implementer"),
       restore: restoreCmd === "git -C \"<P>\" restore --source=BASE --staged --worktree -- . \":(exclude).specs\"",
+      // (1.45 review 3, R3G-1) the approval guard honours the exclusion only in the restore's own command (gitRedoExact): the reference
+      // says so where the controller reads it — 10-guards-guard-downs.js T-L1g pins both halves (alone: allowed; chained: refused)
+      alone: redoBullet.includes("\":(exclude).specs\"` — run it ALONE, as its own tool call, exactly as written: nothing before or after it, no `&&`, `;`, pipe or redirect (`2>&1`), no `cd` first; the approval guard honours its exclusion in that form only and refuses any other —, then, as the next call, `git -C \"<P>\" commit -m"),
       notTop: !!restoreCmd && !restoreCmd.includes("\":/\"") && !/git show --name-only/.test(fix),
       checks: afterCommit.includes("`git -C \"<P>\" diff --quiet BASE HEAD -- \":/\" \":(exclude).specs\"` exits 0") &&
         afterCommit.includes("`git -C \"<P>\" status --porcelain -- . \":(exclude).specs\"` prints nothing (a submodule's checkout, a hook's rewrite)") &&

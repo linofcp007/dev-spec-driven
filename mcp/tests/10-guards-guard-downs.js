@@ -609,10 +609,19 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     const top = decide("Bash", "git restore --source=a1b2c3d --staged --worktree -- \":/\" \":(exclude).specs\"", SRC);
     const userLine = (bullet.match(/`! (git restore [^`]*)`/) || [])[1] || "";
     const userByAgent = decide("Bash", fill(userLine), P);
-    all("1.45 LOOP (T-L1g): the redo from BASE's commands as the reference writes them (" + cmds.length + " git lines, the report's move) are allowed at deny — Bash and PowerShell quoting, from the project folder and from src/ — while the design's `\":/\"` restore from src/ and the user's own tests-folder restore run by the agent are refused (got " +
-      js({ wrong, top, userByAgent, cmds: cmds.map((c) => c.slice(0, 60)) }) + ")", {
+    // (1.45 review 3, R3G-1) the reference says the restore runs ALONE — its own tool call, nothing before or after it — and that the
+    // guard refuses any other form: true both ways (gitRedoExact). The printed restore chained with the printed commit, piped,
+    // redirected, after a cd, or assigned in PowerShell is a guard-down at deny.
+    const restore = cmds.find((c) => / restore --source=/.test(c)) || "", commitCmd = cmds.find((c) => / commit -m /.test(c)) || "";
+    const twins = [["Bash", restore + " && " + commitCmd], ["Bash", restore + "; " + commitCmd], ["Bash", restore + " 2>&1"], ["Bash", restore + " 2>&1 | tail -3"],
+      ["Bash", "cd \"" + P + "\" && " + restore], ["PowerShell", restore.split("\"").join("'") + "; " + commitCmd.split("\"").join("'")], ["PowerShell", "$null = " + restore.split("\"").join("'")]];
+    const chained = twins.map(([tool, text]) => tool + ": " + decide(tool, text, P));
+    const aloneSaid = bullet.includes("— run it ALONE, as its own tool call, exactly as written: nothing before or after it");
+    all("1.45 LOOP (T-L1g): the redo from BASE's commands as the reference writes them (" + cmds.length + " git lines, the report's move) are allowed at deny — Bash and PowerShell quoting, from the project folder and from src/ — while the design's `\":/\"` restore from src/ and the user's own tests-folder restore run by the agent are refused; the restore runs alone, as the reference says (review 3, R3G-1: chained with the commit, piped, redirected, after a cd or assigned — refused) (got " +
+      js({ wrong, top, userByAgent, chained, cmds: cmds.map((c) => c.slice(0, 60)) }) + ")", {
       extracted: cmds.length === 7 && cmds.some((c) => /^git -C "[^"]+" restore --source=a1b2c3d --staged --worktree -- \. ":\(exclude\)\.specs"$/.test(c)),
       allowed: wrong.length === 0,
+      aloneOnly: aloneSaid && !!restore && !!commitCmd && chained.length === 7 && chained.every((d) => /: deny$/.test(d)),
       twin: top === "deny",
       userLine: /^git restore --source=<BASE> --staged --worktree -- \.specs\/<feature>\/tests$/.test(userLine) && userByAgent === "deny",
     });
