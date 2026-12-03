@@ -170,7 +170,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `Status: BLOCKED | NEEDS_CONTEXT` line pauses it FIRST, whatever runs (`autopilotPause`: `STATUS_NOT_DONE_RE` on the raw tail OR
   on `statusProse` of it — a union broader than the gates' reading: a code span, a quote and a comment-split token pause, wrong
   only toward the human; the implementer and simplifier gates keep their own predicate, which a broader reading would make
-  QUIETER); no `last_assistant_message` or `background_tasks` not an array → silent; an agent running (`type === "subagent"` or
+  QUIETER — and the evidence gate reads the line as no admission, 1.45 review 2, R2R-1: a done claim with a tick lacking evidence
+  that ends with its Status line is sent back first, `last: "gate"`, and the pause comes at the next stop); no
+  `last_assistant_message` or `background_tasks` not an array → silent; an agent running (`type === "subagent"` or
   a non-blank `agent_type` — a property, never a type list; a shell or a monitor never holds) → silent, its id recorded; then
   `spec.autopilotStep`: a covered task next → the push (`hookSpecificOutput.additionalContext`, never a block — a version that
   ignores it just ends the turn), else the end (`done` · `stopped` · `gone`, a systemMessage). **Progress is a COUNT**: a

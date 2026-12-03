@@ -420,9 +420,11 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   issue (the id is not looked up) — or remove it, then run the check again; a marker the user keeps goes through a forced execution
   approval with its reason. At `--fail-on medium` it blocks as any medium finding. dev-guardian looks for them only in a run with
   the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
-  run whose deferral check left changed files unread — neither blocks. On the branch the feature already merged into (`finish
-  --run` there: the check reads from the feature's start commit, a range that also holds the other work merged since), only a
-  marker in the feature's own `_Implements:_` files blocks; the others are named in one warning. dev-guardian 3.21's personal-data check (this machine's
+  run whose deferral check left changed files unread — neither blocks. On the branch the feature already merged into, checked
+  out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
+  since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
+  tasks name no file has none of its own there, so all of them are. Anywhere else (the feature's own branch, also once the base
+  holds it) every marker in the range blocks. dev-guardian 3.21's personal-data check (this machine's
   home path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or
   an invented one.
 - **Duplication budget:** when `.guardian/budgets.yml` sets `quality.duplication_pct`, `dev-spec dupes` (no feature) /
@@ -597,9 +599,10 @@ The plugin's **Stop** hook reads your closing message. When it **claims** the wo
 tasks without verification evidence — or, every task done, project checks without a passing run — it sends the turn
 back with the reason: which feature, which tasks and why (`#3 (latest run failed)`), and what to do. It never fires on
 a question, a negated or conditional claim ("not verified yet", "once the tests pass"), quoted or code text, or an
-honest admission ("task 3 is not verified", "2 failing") — the right answer is to read the task's `_Verify:_` in
-tasks.md, run it if it is safe to run, record the evidence, or **say plainly what is not verified**; never reword a
-claim to slip past it. "Active" means activity the engine recorded (ticks, evidence, and a save of tasks.md / change.md
+honest admission ("task 3 is not verified", "2 failing"); a `Status: NEEDS_CONTEXT` / `Status: BLOCKED` line is no
+admission — a message that claims ticked work done is checked whatever Status line it ends with. The right answer is to
+read the task's `_Verify:_` in tasks.md, run it if it is safe to run, record the evidence, or **say plainly what is not
+verified**; never reword a claim to slip past it. "Active" means activity the engine recorded (ticks, evidence, and a save of tasks.md / change.md
 through the Write / Edit tool — `lastEditAt`, stamped by the plugin's PostToolUse hook) — never a file date, so a fresh
 clone of someone else's repo doesn't trip it — and the reason never hands you a `--run` command to execute blindly.
 
