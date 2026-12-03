@@ -136,7 +136,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   property fails closed on a deadline.
   - guard-hook (PreToolUse) — enforces the edit guard: Guard mode.
   - approval-hook (PreToolUse) — enforces human approvals: fails CLOSED on its deadline (Human approval guard → The deadline).
-  - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open).
+  - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open); under an autopilot grant
+    a record of its answer that can't be written leaves the shipped reading (`stop_hook_active`), never silence.
   - stop-hook's push (Stop, the autopilot) — sends the turn on: never on its own trouble (a gate that threw, a counter not
     written → no push).
   - autopilot-hook (PreToolUse AskUserQuestion) and the dispatcher's autopilot branch — remove a human question, enforce
@@ -177,8 +178,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   WRITTEN before the push is sent: unwritten → no push. **The gate under a grant (F1, measured on a real Claude Code):** after a
   Stop-hook continuation every later stop of the turn carries `stop_hook_active: true`, so the gate's "never twice in a row"
   would silence it for the rest of an autopilot run. Under a grant it reads its OWN last answer (`last`): after `push` it runs
-  again; its block is recorded first (`last: "gate"`), and a record that fails leaves it silent (the shipped "a gate in trouble
-  never blocks"). Without a grant nothing changes. **Away** (`decide`, PreToolUse `^AskUserQuestion$`): a deny with the reason in
+  again; its block is recorded first (`last: "gate"`), and a record that fails (a folder at the temp twin, the grant held open
+  by another process — a background shell can — or a throw) leaves the SHIPPED reading: the block stands unless the payload's
+  own `stop_hook_active` is true. So the gate is never quieter than without a grant (lesson 3, by construction: the shipped
+  answer is still there to fall back on — the gate's answer was computed fine, only its record failed) and never sends a stop
+  back twice in a row (the next stop carries `stop_hook_active`; its push can't write its counter either). Without a grant
+  nothing changes. **The stops are the reference's, never a list** (fix round 1): `stopsFor` (in the grant's context and every
+  push) and `awayDeny` name `subagent-execution.md` → Where autonomy stops and its `Status:` line, and every item of that
+  section ends with its own (17-docs.js: a property over the section — each item's line pauses the autopilot — and no count or
+  list in the texts); AUTO's six-kind list had left out the round's thrash and void-twice stops. **Away** (`decide`, PreToolUse `^AskUserQuestion$`): a deny with the reason in
   the grant's language, only for an away grant of this turn; i18n.js alone, no engine. It removes a human question and enforces
   nothing: it fails open. **The refresh** of stale roadmap files waits while an agent runs (`agentRuns(payload)`, the same
   property): a tracked ROADMAP.md rewritten under a background review voids it. **The cost** (every session of every project:
@@ -219,8 +227,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     guard's matcher (PreToolUse, guard-hook.js's entry — dsd's definition of "a tool that writes the project's files", Monitor
     included) minus the evidence gate's roles (SubagentStop, stop-hook.js's entry) == the SubagentStart / SubagentStop matcher
     == the hook's `RO_ROLES` (re-checked on every payload). No description is read (a reword would drop an agent). An agent with
-    no file tool (the critic, the ui-reviewer, the e2e tester) is out; a new agent with a shell fails the pin until the matcher
-    names it; a new writer role joins the evidence gate first. Limit: an MCP file-writing tool given to a reviewer is not counted.
+    no tool the edit guard watches (the critic, the ui-reviewer, the e2e tester) is out; a new agent with a shell fails the pin
+    until the matcher names it; a new writer role joins the evidence gate first. Limit: an MCP file-writing tool given to a reviewer is not counted.
   - **The fingerprint**, all in the hook (the format's only reader): `rev-parse --show-toplevel` with `--git-path` config,
     config.worktree, info and hooks (2 s), then `status --porcelain=v2 -z -uall --branch --no-ahead-behind` in that root with the
     time left; GIT_OPTIONAL_LOCKS=0 (cli/git.js gitEnv: the hook never writes the index); cli/git.js `gitRun` with its
@@ -240,7 +248,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     above the cwd, no GIT_DIR — read only on a failed start, to keep "not ours" silent) → `out`. The record is written FIRST
     (`pending`), so a start killed past that reads UNCHECKED. The STOP's trouble after a good start is the review's: any git
     failure, the tree gone, past `STOP_MS` (7 s) → VOID (`unreadable`); no record → VOID (a reviewer deleting its record, or a
-    refused folder: fail closed); `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
+    refused folder: fail closed — a refused one is named, `why.folder` with its path, so the user can act: nobody wrote);
+    `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
     one at the stop leaves no verdict, which a note reads as VOID. The block fires once: the first VOID stop answers `{decision:
     "block", reason, systemMessage}`; any later stop (`stop_hook_active`, or a void record) never blocks and stores the END
     state's changes; void is sticky (a reviewer "restoring" in between judged changed code). A resume's SubagentStart replaces the
@@ -249,22 +258,27 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **The record** — `os.tmpdir()/dev-spec-readonly/<sha1(session_id), 16 hex>/<agent_id>.json` (its state) and
     `<agent_id>.fp.json` (the start's fingerprint), hook-owned raw fs (as `sessionFlagFile` and the status-line cache), never
     under `.specs/`: a committed `.specs/.execution` file or link would refuse it, and it would sit in the scratch the
-    fingerprint ignores. POSIX: the folders 0700 and this user's (`lstat().uid === getuid()`; a refused folder → no record →
-    VOID). Each start sweeps the session folders older than 24 h — one readdir of `dev-spec-readonly/`, never of the temp folder
-    itself. No engine module, no facade export; the facade loads only to word a void / unchecked note in the project's language
+    fingerprint ignores. POSIX: the base is `dev-spec-readonly-<uid>/` — one per user (fix round 1: a POSIX temp folder is
+    shared, so ONE fixed name let another account's folder — another user's, or this one's under sudo — void every review of
+    this user's, honest or planted); the folders 0700 and this user's (`lstat().uid === getuid()`; a refused folder → no record
+    → VOID naming it). Windows' temp folder is per user: the fixed name. Each start sweeps the session folders older than 24 h —
+    one readdir of the base, never of the temp folder itself. No engine module, no facade export; the facade loads only to word a void / unchecked note in the project's language
     (i18n `readOnly`; `VOID —`, `UNCHECKED`, `Cause:` English-stable). The notes word at most 10 changes then count the rest
     (every one compared), and a prompt's note words 3 reviews then names the rest by id — every record read and removed.
   - **What is scratch is git's own ignore rules** — `.specs/<feature>/.execution/` ignores itself — never a name list here;
     `.specs/` is NOT excluded (a reviewer editing tasks.md voids its review): cli/git.js `gitState`'s `:(exclude).specs` is the
     evidence rule's, and one predicate never serves two rules. So the controller's own writes during a review void it (a tick,
     a spec save, the Stop hook's roadmap refresh): `references/subagent-execution.md` → "A void review is no review" makes
-    writing nothing while one runs the controller's rule — a false void costs one redispatch, never a clean read. A rare one
+    writing nothing while one runs the controller's rule — a false void costs one redispatch, never a clean read. The texts the
+    plugin itself sends that tell the controller to write a tracked file say so too (fix round 1): the evidence gate's "record
+    that run with spec_complete_task" and its project checks' `spec_finish {evidence}`, and the away deny's `spec_decide` — each
+    "after every review is back" (the §5.1 grep row of 10-guards-readonly.js reads them in every language). A rare one
     stays: the observe hook recreating a feature's `.execution/.gitignore` a user had deleted, mid-review. RO does not follow
     `meta.stopCheck` (one switch, one rule) and has no switch (C4 cut: a recurring false void goes to the user — the
     repeated-void stop).
-  - **Cost** (per dispatch, never a test time): 2 git at the start and 2 at the stop (~0.3–0.6 s on 40,000 files, the subagent's
-    start and end wait for them); one hook process per Agent call of ANY subagent type (its pre-filter: one stat of the record,
-    0 mcp/lib modules); one stat per prompt in the dispatcher. tools/list, SKILL.md, the agent caps and `rules agents`: 0 bytes.
+  - **Cost** (per dispatch, never a test time): 2 git at the start — one `rev-parse`, one `status` — and the same 2 at the stop
+    (~0.3–0.6 s on 40,000 files, the subagent's start and end wait for them); one hook process per Agent call of ANY subagent
+    type (its pre-filter: one stat of the record, 0 mcp/lib modules); one stat per prompt in the dispatcher. tools/list, SKILL.md, the agent caps and `rules agents`: 0 bytes.
   - **It cannot see** a write git ignores (the scratch by design, but also `.env`, `node_modules/`, build output) or outside the
     start tree (another worktree, another repository, the home folder, the temp folder); a change undone before the stop; a
     write git calls no change (`touch`, assume-unchanged / skip-worktree files, inside an already-dirty submodule); an edit of an
@@ -1083,6 +1097,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   round), `off`, the `commit` refusal, the feature inferred from the status line, the per-Stop permission-mode check (away with
   `ask` outside bypass mode), and one shared status-token reader for the gates and the pause — one predicate for two rules whose safe
   sides are opposite.
+- **1.45 fix round 1 (the hooks)** — R1-HOOKS-1 (HIGH): under a grant, a gate's record that could not be written silenced the
+  gate on a turn's FIRST stop — the stop where the shipped gate blocks a false "done" (a model's background shell holding the
+  grant open with FileShare.Read was enough on Windows): the design had read "a gate in trouble never blocks" onto a gate whose
+  answer was fine, so it now keeps the shipped reading. R1-HOOKS-2: one fixed read-only base name in a shared POSIX /tmp let
+  another account's folder void every review of this user's — the base carries the uid, a refused folder is named. R1-MERGE-01:
+  the autopilot's stop list, written before LG's and RO's stops existed, missed both — the texts now name the section, never a list.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.
