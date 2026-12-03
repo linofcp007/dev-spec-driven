@@ -1104,6 +1104,13 @@ Engine: the `B5` block of `engine/evidence.js`.
   folder `.state.json` is skipped unopened, and a roadmap.json that is no regular file is the user's option, as the engine's read
   gate reads both). CLI: `dev-spec stop-check [--message
   "<text>"|-] [--agent <type>]` (exit 1 = would block).
+- **The second branch (1.45, Stop only): the autopilot** — claude-code-integration.md → The autopilot. Its order in `decide`: the
+  grant (`grantOf`: one sha1 and one lstat without one — a grant of another prompt_id is removed), then the gate, then the push —
+  only when the gate is silent AND did not throw. The gate's "never twice in a row" reads `stop_hook_active` — but under a grant
+  its OWN last answer, the grant's `last`: after a continuation every stop of the turn carries `stop_hook_active` (measured), so
+  after the autopilot's push (`last: "push"`) the gate runs again, and its block is recorded first (`last: "gate"`; unrecorded →
+  silent). A gate/push alternation is bounded by the stall counter (push stops only). Then the refresh, on a stop that neither
+  blocks nor pushes and with no agent running in the background (`agentRuns`: a tracked file rewritten under a review voids it).
 - **The claim pre-filter (Stop only).** `hooks/stop-claims.generated.json` — COMMITTED, from `npm run build` (guards.js
   `stopClaimFilter()`): the claim patterns (`stopClaimSources()`), `STOP_WORD`, stopProse's regexes (`RE_STOP_FENCE` /
   `RE_STOP_CODE` / `RE_STOP_QUOTE`), the `triggers` groups; stamped with each `STOP_FILTER_SOURCES` file's size, no version. Used
@@ -2051,6 +2058,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   or `.state.json` held the hook to its timeout, a LINKED `.state.json` was followed (the engine then loaded only to read it as
   absent). gateOff's no-file answer stays the user's option; the pre-filter stays a superset (the engine's read gate reads all three
   absent).
+- **1.45 (AUTO)** — the Stop hook's second branch, the autopilot's push. `stop_hook_active` had been the gate's "never twice in a
+  row" alone; with a push that continues the turn it became one predicate for two rules (a real run: it stays true for the rest of
+  the turn) — under a grant the gate now keys on its own last answer. The refresh also waits while an agent runs: under the
+  autopilot the stop that ends the turn is often the one waiting for a background reviewer.
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before

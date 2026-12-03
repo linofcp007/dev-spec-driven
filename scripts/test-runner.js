@@ -55,7 +55,11 @@ function rmTmpDir(dir) {
 // STATUS_CACHE_TTL_MS (10 s) after its render, so one untouched for 2 h is no one's — the suites' or a real status line's. A
 // regular file (lstat: never a link, never a folder), unlinked (never rm: it does not follow a link; another account's in a
 // sticky /tmp is EPERM, kept). cli/tests/16-conventions-runner.js holds the name against statusCacheFile's own output.
+// 1.45: and, by the same rule, the autopilot's session grants a killed run's hook rows leave (hooks/autopilot-hook.js — hook-utils
+// sessionFlagFile("autopilot", …): dev-spec-autopilot-<16 hex>.flag — and its write's twin, .flag.<pid>.tmp): a live grant is rewritten
+// at every stop it pushes or holds, so one untouched for 2 h ended long ago (removed, the autopilot ends silently — the safe side).
 const RE_STATUS_CACHE_LEFTOVER = /^dev-spec-statusline-[0-9a-f]{16}\.json(?:\.\d+\.tmp)?$/;
+const RE_AUTOPILOT_LEFTOVER = /^dev-spec-autopilot-[0-9a-f]{16}\.flag(?:\.\d+\.tmp)?$/;
 function sweepStaleTmp(prefix, dir) {
   const base = dir || os.tmpdir();
   let names = [];
@@ -64,7 +68,7 @@ function sweepStaleTmp(prefix, dir) {
   const shape = new RegExp("^" + prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[A-Za-z0-9]{6}$");
   for (const n of names) {
     const p = path.join(base, n);
-    if (RE_STATUS_CACHE_LEFTOVER.test(n)) {
+    if (RE_STATUS_CACHE_LEFTOVER.test(n) || RE_AUTOPILOT_LEFTOVER.test(n)) {
       try { const st = fs.lstatSync(p); if (st.isFile() && st.mtimeMs < cutoff) fs.unlinkSync(p); } catch {}
       continue;
     }
@@ -649,6 +653,6 @@ function main(opts) {
   return runParent(opts);
 }
 
-module.exports = { main, exitFlushed, rmTmpDir, sweepStaleTmp, RE_STATUS_CACHE_LEFTOVER, loadFiles, selectFiles, buildChains, matchesToken, isolate, hermeticEnv,
+module.exports = { main, exitFlushed, rmTmpDir, sweepStaleTmp, RE_STATUS_CACHE_LEFTOVER, RE_AUTOPILOT_LEFTOVER, loadFiles, selectFiles, buildChains, matchesToken, isolate, hermeticEnv,
   assertHelpers, firstDiff, remeasure, neutralTmpBase, tmpBaseProblem, CHAIN_ENV, CWD_ENV, RE_HOST_ENV, RE_NODE_ENV, RE_GIT_ENV, KEEP_NODE_ENV, RE_TEST_FILE, RE_TOTAL, CHAIN_TIMEOUT_MS,
   timesFile, TIMES_ROOT_ENV };

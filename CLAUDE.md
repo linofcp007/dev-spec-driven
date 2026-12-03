@@ -116,7 +116,7 @@ codes (`step`, `code`, `unverifiedReason`, check ids) never change, while messag
 **The module rule (1.18), in short:** a name an engine module needs at LOAD time comes from a destructured `require()`
 marked `// load time` (an acyclic graph); every other one is a bare `let` bound by `__link(E)`; shared mutable state is
 `CTX` (`engine/ctx.js`). A new module goes into `engine/index.js` `MODULES` (`LAZY`: the tier loaded on first use —
-dupes.js, design-values.js, design-system.js, ui-checks.js, breakpoints.js, garden.js, import/) — details: architecture.md → The module rule.
+dupes.js, design-values.js, design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js, import/) — details: architecture.md → The module rule.
 
 **i18n:** every user-facing string lives in `mcp/lib/i18n/*` — `en.js` · `pt.js` · `es.js` hold the same keys (EN is the
 reference), assembled by the `mcp/lib/i18n.js` facade; pt-BR is DERIVED from pt (`i18n/pt-br.js`, `toPtBr`), never

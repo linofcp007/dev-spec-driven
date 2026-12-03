@@ -3448,4 +3448,6 @@ module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, AP
   guardTargetPath, SESSION_MAX_UP, worktreeProject, sessionProject, sessionPath, readStopReport, approvalEditTargets,
   approvalCommand, // 1.36 guard tests: the lift line a protected test's ask names (protect.js) — the approval guard's own builder
   // the shell's file operations, fed scripts, MCP file tools, the edit guard on the shell
-  APPROVAL_WRITERS_OTHER, braceExpand, PS_FILE_ALIASES, PS_FILE_CMDLETS, shellWriteTargets, __link };
+  APPROVAL_WRITERS_OTHER, braceExpand, PS_FILE_ALIASES, PS_FILE_CMDLETS, shellWriteTargets,
+  statusProse, STATUS_NOT_DONE_RE, STOP_MESSAGE_MAX, // 1.45 the autopilot's pause (engine/autopilot.js) — a broader reading of these, never the gates'
+  __link };

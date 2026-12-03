@@ -2566,6 +2566,36 @@ const msg = {
       },
     },
 
+    // 1.45 o piloto automático — as chaves de en.js (o comentário de lá); `Status: BLOCKED`, `Status: NEEDS_CONTEXT`, `spec_decide`,
+    // `spec_next_task` e `--autopilot` ficam em inglês.
+    autopilot: {
+      stopsFor: () => "Pára só no que o utilizador tem de decidir — a aprovação de uma fase; uma alteração a um AC, ao design ou a um teste planeado; um merge, um push ou outro efeito fora da árvore de trabalho; uma ação destrutiva; um plano sem caminho possível; um _Verify:_ que não pode ser executado — e termina esse turno com uma linha `Status: NEEDS_CONTEXT — <a pergunta>` ou `Status: BLOCKED — <porquê>`.",
+      on: (feature, tasks, away) => `dev-spec autopilot ligado — ${feature}, tarefas ${tasks} (até ao próximo checkpoint)` +
+        (away ? ". Ausente: as perguntas do Claude são recusadas — o Claude segue o caminho reversível e regista-o com spec_decide; as aprovações continuam à tua espera" : "") +
+        ". Qualquer mensagem tua termina-o; o Esc ou um erro da API termina o seu empurrão (o Claude Code pode retomar depois de um limite de utilização — isso também o termina); os pedidos de permissão continuam à tua espera. Requer o Claude Code 2.1.163 ou mais recente.",
+      onContext: (feature, tasks, away) => `O dev-spec autopilot está LIGADO para ${feature} (tarefas ${tasks}), por comando do próprio utilizador. Sem perguntar se deves continuar: um hook de Stop retoma o turno enquanto estas tarefas estiverem abertas. Todos os gates continuam a valer. ` +
+        MSG.pt.autopilot.stopsFor() + (away ? " O utilizador está ausente: o AskUserQuestion é recusado — segue o caminho seguro e reversível dentro da spec aprovada e regista-o com spec_decide." : "") +
+        " Quando estas tarefas estiverem feitas, o empurrão para: é a vez de apresentar o checkpoint.",
+      refused: (why, toModel) => "dev-spec autopilot NÃO ligado" + (toModel ? " — avisa o utilizador" : "") + ": " + why,
+      noProject: () => "não há aqui um projeto dev-spec.",
+      noFeature: (slug) => (slug ? `não há uma feature ativa chamada "${slug}".` : "indica a feature: /executeTask <feature> --autopilot."),
+      notTasks: (feature, step) => `o próximo passo de ${feature} é ${step} — o piloto automático só executa tarefas aprovadas.`,
+      awayGuard: () => `o modo ausente requer o guarda de aprovações em deny, para que as aprovações continuem tuas enquanto ninguém vê — com ${DEV_SPEC} init --approval-guard deny (no teu terminal, ou no Claude Code com o prefixo !); depois volta a ligá-lo.`,
+      noPromptId: () => "este Claude Code não diz aos hooks que prompt está a correr (prompt_id), por isso o piloto automático não distingue a tua próxima mensagem do seu próprio trabalho — atualiza o Claude Code.",
+      noWrite: () => "o ficheiro da sessão não pode ser escrito na pasta temporária do sistema.",
+      off: () => "dev-spec autopilot desligado.",
+      offContext: () => "dev-spec autopilot terminado: o utilizador escreveu — volta a perguntar-lhe como de costume.",
+      push: (feature, step, open, note) => `dev-spec autopilot (${feature}): o próximo passo é ${step} (spec_next_task)${open ? ` — as tarefas aprovadas ${open} continuam abertas` : ""}: avança, sem perguntar se deves continuar. Uma mensagem do utilizador entretanto tem prioridade: responde-lhe e termina o turno com \`Status: NEEDS_CONTEXT — <o que pediu>\`. ` +
+        MSG.pt.autopilot.stopsFor() + (note ? " " + note : ""),
+      stallNote: (k, n) => `${k} de ${n} fins de turno sem uma tarefa marcada — ao fim de ${n}, o piloto automático termina.`,
+      done: (feature, tasks, step) => `dev-spec autopilot concluído em ${feature}: as tarefas ${tasks} estão feitas — a seguir: ${step}.`,
+      paused: (feature, line) => `dev-spec autopilot em pausa em ${feature} — ${line}`,
+      stalled: (feature, n, step) => `dev-spec autopilot parado em ${feature}: ${n} fins de turno seguidos sem uma tarefa marcada — a seguir: ${step}. Volta a ligá-lo com --autopilot.`,
+      stopped: (feature, step) => `dev-spec autopilot parado em ${feature}: o próximo passo é ${step} — é contigo.`,
+      gone: (feature) => `dev-spec autopilot parado: ${feature} já não é uma feature ativa.`,
+      awayDeny: () => "dev-spec autopilot (ausente): o utilizador está ausente e não vai responder. Segue o caminho seguro e reversível dentro da spec aprovada e regista-o com spec_decide (o quê, porquê, as alternativas). Se só o utilizador puder decidir — a aprovação de uma fase; uma alteração a um AC, ao design ou a um teste planeado; um merge, um push ou outro efeito; uma ação destrutiva ou irreversível — termina o turno com `Status: NEEDS_CONTEXT — <a pergunta>`.",
+    },
+
     secPrivacy: {
       sectionNames: {
         "Threat Model": "Modelo de Ameaças", "Security Requirements": "Requisitos de Segurança", "Authentication & Authorization": "Autenticação e Autorização",

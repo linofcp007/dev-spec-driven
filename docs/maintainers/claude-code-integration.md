@@ -130,12 +130,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   integration's prototype of it (the branches' one lstat and one stat included; Windows 11, Node 26, 21 interleaved runs)
   measured 52.7 ms median against `node -e 0`'s 41.5 — the price of each hook a Bash call already pays. `autopilot-hook.js`
   stays a process of its own for PreToolUse AskUserQuestion (the autopilot's Stop hook branch asks its `grantOf` / `stopAnswer`);
-  `readonly-hook.js` is the process for SubagentStart, its SubagentStop entry and PostToolUse (Agent|Task). Both are
-  placeholders in this build — each export (`onPrompt`, `decide`, `grantOf`, `stopAnswer`) answers null — until their features
-  replace them whole; nobody else edits the dispatcher.
+  `readonly-hook.js` is the process for SubagentStart, its SubagentStop entry and PostToolUse (Agent|Task) — a placeholder in this
+  build (each export answers null) until its feature replaces it whole; nobody else edits the dispatcher.
 - **Each hook's fail mode, stated once (1.45).** A hook that can block never blocks on its own trouble; one that ENFORCES a
-  property fails closed on a deadline. (The autopilot's and the read-only review's lines are the rules their features build to;
-  their placeholders are silent.)
+  property fails closed on a deadline. (The read-only review's line is the rule its feature builds to; its placeholder is silent.)
   - guard-hook (PreToolUse) — enforces the edit guard: Guard mode.
   - approval-hook (PreToolUse) — enforces human approvals: fails CLOSED on its deadline (Human approval guard → The deadline).
   - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open).
@@ -149,6 +147,56 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     silent; its block fires once (`stop_hook_active`).
   - prompt-hook (UserPromptSubmit) — never blocks a prompt; a branch's trouble is its silence.
   - observe-hook (async), spec-hook, plan-hook — record or note; never block.
+- **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
+  continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
+  `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
+  no flag and no number — none: refused). The model cannot type a user prompt and the command is user-only, so the grant is the
+  user's act by construction. **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
+  next step is task work (implement or verify a task: `statusLine {feature}`, that feature's row — the step is the status line's
+  reading, never a copy, never the line's pick), the covered set ONE section (tasks.js `section`: counted by `**Checkpoint:**`
+  lines, so two sections that share a checkpoint's text stay two), away only with `approvalGuardLevel === "deny"` (a deny holds
+  in every mode; an `ask` can be answered by a PermissionRequest hook, `--permission-prompt-tool` or an SDK host's permission callback) —
+  then a session file, `sessionFlagFile("autopilot", session_id)` in the OS temp folder (never `.specs/`, roadmap.json or a
+  commit: no teammate, clone or other session sees it), written whole (an exclusive `.<pid>.tmp` twin renamed over it), holding
+  `{v: 1, project, feature, away, tasks, prompt (the turn's prompt_id), bg, best, stops, last, lang, at}`; read back only as this
+  account's (POSIX), ≤ 64 KB, through the probe's regular-file reader. A grant line ends the old grant first. **The end**: any
+  other prompt removes it (`off` to the user and the model) — but a `<task-notification>` whose FIRST `<task-id>` is an agent a
+  hold stop recorded (`bg`, that Stop's `background_tasks` ids), which carries it over (`prompt` = the new prompt_id); and a
+  Stop or PreToolUse payload of another prompt_id removes it too (`grantOf`): the end holds twice, without the prompt hook.
+  **The push** (stop-hook.js, Stop only, after the gate — only when the gate is silent and did not throw): the agent's
+  `Status: BLOCKED | NEEDS_CONTEXT` line pauses it FIRST, whatever runs (`autopilotPause`: `STATUS_NOT_DONE_RE` on the raw tail OR
+  on `statusProse` of it — a union broader than the gates' reading: a code span, a quote and a comment-split token pause, wrong
+  only toward the human; the implementer and simplifier gates keep their own predicate, which a broader reading would make
+  QUIETER); no `last_assistant_message` or `background_tasks` not an array → silent; an agent running (`type === "subagent"` or
+  a non-blank `agent_type` — a property, never a type list; a shell or a monitor never holds) → silent, its id recorded; then
+  `spec.autopilotStep`: a covered task next → the push (`hookSpecificOutput.additionalContext`, never a block — a version that
+  ignores it just ends the turn), else the end (`done` · `stopped` · `gone`, a systemMessage). **Progress is a COUNT**: a
+  covered task ticked past the most ever ticked (`best` — an untick and the same re-tick is none); 3 push stops without one →
+  `stalled` (`AUTOPILOT_STALL_STOPS`; Claude Code's own cap, 8, resets on every tool call). Never a file signature: the observe
+  hook logs every `_Verify:_` run, failed ones too, so a failing-verify loop would look like progress forever. The counter is
+  WRITTEN before the push is sent: unwritten → no push. **The gate under a grant (F1, measured on a real Claude Code):** after a
+  Stop-hook continuation every later stop of the turn carries `stop_hook_active: true`, so the gate's "never twice in a row"
+  would silence it for the rest of an autopilot run. Under a grant it reads its OWN last answer (`last`): after `push` it runs
+  again; its block is recorded first (`last: "gate"`), and a record that fails leaves it silent (the shipped "a gate in trouble
+  never blocks"). Without a grant nothing changes. **Away** (`decide`, PreToolUse `^AskUserQuestion$`): a deny with the reason in
+  the grant's language, only for an away grant of this turn; i18n.js alone, no engine. It removes a human question and enforces
+  nothing: it fails open. **The refresh** of stale roadmap files waits while an agent runs (`agentRuns(payload)`, the same
+  property): a tracked ROADMAP.md rewritten under a background review voids it. **The cost** (every session of every project:
+  the plugin is user-wide): without a grant the prompt, the Stop and the AskUserQuestion processes touch the grant's path with
+  ONE lstat (after one sha1) and load no mcp/lib module for it (10-guards-hooks-cost.js counts both); a granted session's stops
+  load the engine and the lazy tier. **Limits, stated:** Claude Code 2.1.163 or later (Stop `additionalContext`;
+  `background_tasks` 2.1.145) — below it the grant says "on" and nothing pushes; it never restarts a turn (Esc fires no Stop;
+  an API error fires StopFailure, which no hook continues; "Continue automatically at usage limit" may resume the session, and
+  that prompt ends the grant); it answers no permission prompt; only ticks count as progress (code-only work stalls after 3
+  stops); an agent that finishes before any Stop lists it ends the grant at its notification; a bare `/executeTask` that Claude
+  Code resolves to another plugin's command of that name still grants (the line is read as typed); the agent sees
+  the session id in its shell's environment and could forge a grant, which gains it nothing (no gate is loosened). Unverified in `-p`, owed in an
+  interactive session: whether a compaction keeps `prompt_id` (if not, the push ends: the safe side), whether a message typed
+  mid-turn fires UserPromptSubmit (the push text tells the agent a user message outranks it), AskUserQuestion's PreToolUse
+  payload. **`/goal`** (Claude Code 2.1.139) is the general form; dsd's adds the engine's condition (the status line's step, not
+  a model judging the transcript), the agent's `Status:` pause, the tick-keyed stall limit and away mode — don't run both (two
+  pushers), and the push's wording stays unlike a goal's (2.1.328 fixed a goal ending early on another hook's same-worded
+  result). Rows: mcp/tests/10-guards-autopilot.js.
 - **The claim scan runs on a one-byte text** (mcp/lib/latin1-scan.js, loaded only for a prose past U+00FF; guards.js
   `stopScan`, hook-utils `claimScan`): V8 compiles a regex for one-byte and two-byte subjects apart, and the two-byte code of
   the patterns' `[\p{L}\p{N}_]` boundaries is large. `latin1Text` projects the prose to one Latin-1 character per code point (an
@@ -949,6 +997,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   exfiltration path. A SubagentStop check "no PASS without its screenshot" (M4) is deferred to 1.46: it keys on the reply's
   table (an output) and reads another product's argument; 1.46 also gets ONE fail-closed PreToolUse hook on the tester's
   browser inputs (the origin, the screenshot's folder), the one property that turns both prose rules into decisions.
+- **1.45 (AUTO)** — the autopilot fills D0's placeholder. Its design keyed the stall limit on a signature of the feature's files
+  (`.state.json`, tasks.md, `.execution/` entries); the critique found the observe hook appends every `_Verify:_` run there, so a
+  failing loop never stalled — progress became a tick count with `best`. A real `claude -p` run showed `stop_hook_active` stays
+  true for the rest of a turn after one continuation, tool calls included: the gate keyed on it would have gone silent after the
+  first push (F1) — under a grant it reads its own last answer. Cut from the design: `all` (crossing checkpoints, to the operator
+  round), `off`, the `commit` refusal, the feature inferred from the status line, the per-Stop permission-mode check (away with
+  `ask` outside bypass mode), and one shared status-token reader for the gates and the pause — one predicate for two rules whose safe
+  sides are opposite.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.

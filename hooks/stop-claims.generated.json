@@ -3,11 +3,11 @@
  "sources": {
   "mcp/lib/i18n.js": 45676,
   "mcp/lib/i18n/common.js": 18570,
-  "mcp/lib/i18n/en.js": 468972,
-  "mcp/lib/i18n/es.js": 480180,
+  "mcp/lib/i18n/en.js": 473562,
+  "mcp/lib/i18n/es.js": 484908,
   "mcp/lib/i18n/pt-br.js": 55361,
-  "mcp/lib/i18n/pt.js": 477038,
-  "mcp/lib/engine/guards.js": 248710
+  "mcp/lib/i18n/pt.js": 481834,
+  "mcp/lib/engine/guards.js": 248866
  },
  "word": {
   "pre": "(?<![\\p{L}\\p{N}_])(?:",

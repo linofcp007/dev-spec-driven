@@ -1227,6 +1227,8 @@ function scanTaskBlocks(tasksText, ownLines) {
   let cur = null;
   let curInd = 0; // the current task line's indentation (columns): a checkbox item at it or less is a sibling, not its body
   let open = []; // tasks of the current section still waiting for their checkpoint
+  let section = 0; // 1.45: the section's index, counted by `**Checkpoint:**` lines only (a heading without one is crossed) — two
+  // sections that share a checkpoint's TEXT stay two (the autopilot covers ONE: engine/autopilot.js)
   let prevBlank = false;
   let owner = null; // the task a fenced block belongs to (null = a free-standing block)
   const hold = (i) => { if (ownLines) ownLines[i] = true; };
@@ -1256,6 +1258,7 @@ function scanTaskBlocks(tasksText, ownLines) {
       open.forEach((b) => { b.checkpoint = cp; });
       cur = null;
       open = [];
+      section++;
     } else if (ln.task) {
       const text = ln.task.text;
       // Leading tag run — only known tags: [US1] [US2] [shared] [P]. (A description that happens to
@@ -1271,6 +1274,7 @@ function scanTaskBlocks(tasksText, ownLines) {
         bodyCode: [], // indices into body of the lines that are fenced code
         phase,
         checkpoint: null,
+        section,
         line: i, // source line index + checkbox column: completeTask ticks exactly this task
         col: ln.task.col,
       };

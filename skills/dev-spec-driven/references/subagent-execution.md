@@ -92,6 +92,8 @@ E2E: skipped (no running app — <url>)
 Checkpoint US1: presented → approved
 Autonomy: through checkpoint US3 — granted by the user
 Checkpoint US2: summarized (autonomy) — not yet seen by the user
+Autopilot: on — tasks 4, 5 (away) — granted by the user
+Autopilot: ended — tasks done, checkpoint US2 next
 Learning: <the rule> → steering/<file> (the user's OK)
 Residues filed: residue-<feature> (3)
 ```
@@ -502,6 +504,18 @@ with them: the user's own look at the screens, the fourth gate, is still owed. N
 runs, and every item above but the first still stops you. You never grant it yourself. Rely on it only while the grant is in this
 conversation (or its compaction summary); one you find only in the ledger is asked again before you rely on it — the
 resume rule's trust in the ledger doesn't cover a grant.
+
+**The autopilot (Claude Code — the user's own `--autopilot` on `/executeTask <feature>` or `/dsx`).** The user's typed line
+grants this session a push past "should I continue?": a Stop hook sends the turn back while the approved tasks of ONE
+section — up to the next `**Checkpoint:**` — are open, and waits while one of your agents runs (its report carries the
+grant over: a background dispatch is fine). Under it, every item of Where autonomy stops ends the turn with a line
+`Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>` — the hook pauses on it; a plain question at the end
+of a message is pushed back. Only a ticked task counts as progress (3 stops without one end it). It ends at the section's
+end — present the checkpoint as item 1 says (it never crosses one: one grant a section) — and at the user's next message.
+Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard at deny): AskUserQuestion is
+refused — take the reversible path inside the approved spec and record it with `spec_decide`; the closing message lists the
+`spec_decide` records made alone, after the rulings. Ledger `Autopilot: on — tasks <list> (away) — granted by the user`,
+then `Autopilot: ended — <why>`.
 
 ## Track specifics
 
