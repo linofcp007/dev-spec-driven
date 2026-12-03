@@ -147,6 +147,26 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, handRo
     });
   }
 
+  // --- (1.45 review 1, R1-TRUST-03's M18) the aggregate's "no data, never 0": a feature whose every task is unreported has a
+  // `review` with rate null — out of aggregates.firstPassRate, never a 0 % beside the stated one
+  {
+    const G = proj("agg-unreported", task(1), "Stated");
+    briefs(G, [1]);
+    led(G, ["Task 1: review rounds 0"]);
+    tick(G, 1);
+    const un = S.createFeature(G.p, { name: "Unstated", tracks: ["core"] });
+    fs.writeFileSync(path.join(un.dir, "tasks.md"), "# Tasks\n\n" + task(1));
+    S.taskBrief(G.p, un.slug, 1, { write: true });
+    S.completeTask(G.p, un.slug, 1, PASS); // briefed, no statement: unreported
+    const pg = S.metrics(G.p);
+    const byName = Object.fromEntries((pg.features || []).map((f) => [f.feature || f.slug || f.name, f.review]));
+    all("1.45 review 1: aggregates.firstPassRate leaves out a feature whose every task is unreported (its review rate null) — never a 0 % beside the stated one (got " +
+      js({ agg: pg.aggregates && pg.aggregates.firstPassRate, reviews: byName }) + ")", {
+      unreportedFeature: () => (pg.features || []).some((f) => f.review && f.review.rate === null && f.review.unreported === 1 && f.review.tasks === 0),
+      aggregate: () => js(pg.aggregates.firstPassRate) === js({ n: 1, avg: 100, median: 100 }),
+    });
+  }
+
   // --- parity (lesson 7): the reference's own ledger block, read by the rule — task 3 states 2 (its ui review and ui re-review name
   // rounds 1 and 2); the header the brief writes, in every language, holds no task line and lists the stated one
   {

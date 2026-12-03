@@ -123,6 +123,19 @@ exports.run = ({ ok, all, skip, spawnIn, tmp }) => {
     });
   }
 
+  { // (1.45 review 1, R1-TRUST-03's M9) only HEAD's history: a revert on a branch never merged into main takes nothing on main
+    const G = shipped("side");
+    git(G.repo, "switch", "-q", "-c", "wip/undo");
+    git(G.repo, "revert", "--no-edit", "-m", "1", G.merge);
+    git(G.repo, "switch", "-q", "main");
+    const r = jsonOf(cli(["metrics", "--json"], G.p).stdout) || {};
+    all("1.45 review 1 (real git): a revert on a side branch never merged is not in main's history — main reads 0 of 1 with nothing read (got " + js(r.reverts) + ")", {
+      premise: git(G.repo, "log", "--format=%s", "-1", "wip/undo").out.trim() === "Revert \"Merge feat/alpha\"",
+      main: !!r.reverts && r.reverts.ref === "main" && r.reverts.read === 0 && js(r.reverts.rate) === js({ taken: 0, finished: 1, pct: 0, atLeast: false }) &&
+        r.reverts.taken.length === 0,
+    });
+  }
+
   { // outside a repository: null + the no-repository note (the same as over MCP); a PT project's lines in PT
     const N = path.join(tmp, "rvt-norepo");
     cli(["init", "core"], N);
