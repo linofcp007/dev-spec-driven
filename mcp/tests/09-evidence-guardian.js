@@ -992,10 +992,11 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       noGit: E.guardianDiffBase(rec("main", SHA), null), headless: E.guardianDiffBase({}, git({ "refs/heads/main": MAIN }, null, "main", "refs/heads/main")),
     };
     // (review 7: a ref passed that still contains HEAD reads only the uncommitted work — `uncommitted: true`, the verdict says so)
-    const BASE = { ref: "refs/heads/main", from: "base" }, START = { ref: SHA, from: "commit" }, ONLY_WIP = { ...BASE, uncommitted: true };
-    all("1.33: finish --run's diff base — refs/heads/<recorded base> (never a tag); a base containing HEAD (moved to HEAD, a --no-ff merge) → the start commit when it is HEAD's proper ancestor, else the base still, marked uncommitted (only the uncommitted work is read); never skipped as empty (a base and start at HEAD: the base, uncommitted); the recorded commit when the base is gone or invalid ('-x'); no record: the default branch (origin's or local) while HEAD is elsewhere, even at HEAD's commit (uncommitted); facts that can't tell: no mark; on the default branch, detached without a record, or without git: none (got " + js(b) + ")", {
+    // (1.45 review 1, FIN-1: the start commit that goes because the base holds HEAD is `merged` — never the start of a base gone or invalid)
+    const BASE = { ref: "refs/heads/main", from: "base" }, START = { ref: SHA, from: "commit" }, ONLY_WIP = { ...BASE, uncommitted: true }, MERGED = { ...START, merged: true };
+    all("1.33: finish --run's diff base — refs/heads/<recorded base> (never a tag); a base containing HEAD (moved to HEAD, a --no-ff merge) → the start commit when it is HEAD's proper ancestor (1.45: marked merged), else the base still, marked uncommitted (only the uncommitted work is read); never skipped as empty (a base and start at HEAD: the base, uncommitted); the recorded commit when the base is gone or invalid ('-x' — never merged); no record: the default branch (origin's or local) while HEAD is elsewhere, even at HEAD's commit (uncommitted); facts that can't tell: no mark; on the default branch, detached without a record, or without git: none (got " + js(b) + ")", {
       base: js(b.base) === js(BASE), tagOnly: js(b.tagOnly) === js(START),
-      movedToHead: js(b.movedToHead) === js(START), mergedNoFf: js(b.mergedNoFf) === js(START),
+      movedToHead: js(b.movedToHead) === js(MERGED), mergedNoFf: js(b.mergedNoFf) === js(MERGED),
       startOffHead: js(b.startOffHead) === js(ONLY_WIP), noAncestorFacts: js(b.noAncestorFacts) === js(BASE), bothHead: js(b.bothHead) === js(ONLY_WIP),
       gone: js(b.gone) === js(START), badBase: js(b.badBase) === js(START),
       detached: js(b.detached) === js(START), neither: b.neither === null,
