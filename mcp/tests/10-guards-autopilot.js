@@ -379,7 +379,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         "the control pushes": () => !!ctxOf(R.valid),
         "each other shape is silent": () => ["folder", "big", "badJson", "v2", "noTasks"].every((k) => R[k] === null),
       });
-      if (linked) ok(R.link === null, "1.45 autopilot: a grant file that is a LINK is no grant — never read through it (got " + js(R.link) + ")");
+      if (linked) ok(R.link === null && !!ctxOf(R.valid), "1.45 autopilot: a grant file that is a LINK is no grant — never read through it, while the same grant as a regular file pushes (got " + js([R.link, !!ctxOf(R.valid)]) + ")");
       else skip("1.45 autopilot: a grant file that is a link is no grant", "no file link could be made here");
     }
 

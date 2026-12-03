@@ -521,7 +521,7 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
     const at = (n) => path.join(sw, n);
     const stale = (n) => { fs.writeFileSync(at(n), "{}"); fs.utimesSync(at(n), old, old); return n; };
     const HU = require(path.join(__dirname, "..", "hooks", "hook-utils.js")), AP = require(path.join(__dirname, "..", "hooks", "autopilot-hook.js"));
-    const file = path.basename(HU.sessionFlagFile("autopilot", "sweep-session")), twin = path.basename(AP.grantTmpFile(HU.sessionFlagFile("autopilot", "sweep-session")));
+    const file = path.basename(HU.sessionFlagFile("autopilot", "sweep-session")), twin = path.basename(typeof AP.grantTmpFile === "function" ? AP.grantTmpFile(HU.sessionFlagFile("autopilot", "sweep-session")) : HU.sessionFlagFile("autopilot", "sweep-session") + ".4242.tmp"); // (no grantTmpFile: a tree without the autopilot fails by label)
     const gone = [stale(file), stale(twin)];
     const fresh = path.basename(HU.sessionFlagFile("autopilot", "sweep-fresh"));
     fs.writeFileSync(at(fresh), "{}");
