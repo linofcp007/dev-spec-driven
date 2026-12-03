@@ -199,14 +199,15 @@ function approvalProjects(opts = {}) {
     // assignment, a launcher's `--chdir` (≤ 16, each read as a cd target is: the project there is a candidate — `git -C app checkout
     // <old> -- .` from a monorepo's root acts on app/'s files)
     const parents = new Set();
-    let prev = "", dirs = 0;
+    let prev = "";
+    const dirs = new Set(); // (distinct folder words: `git -C a …` ×20 names one)
     for (const m of command.matchAll(RE_PATH_WORD)) {
       const word = m[1] || m[2] || m[3] || "";
       const set = /^(?:-C|--work-tree|--chdir)$/.test(prev) ? word : (/^(?:--work-tree|--chdir|GIT_WORK_TREE)=([\s\S]+)$/i.exec(word) || [])[1];
       prev = word;
-      if (set && dirs >= 16) truncated = true;
-      else if (set) {
-        dirs++;
+      if (set && !dirs.has(set) && dirs.size >= 16) truncated = true;
+      else if (set && !dirs.has(set)) {
+        dirs.add(set);
         for (const b of new Set([base, cwd])) { const d = named(set, b); if (d) add(P.nearestProject(d) || d); }
       }
       const w = word.replace(/^-[^=\\/]*=/, "");
@@ -214,7 +215,7 @@ function approvalProjects(opts = {}) {
       if (!RE_GUARDED_SEG.test(w) && !(process.platform === "win32" && P.shortDirAt(w) >= 0)) continue;
       const parent = P.specsParentOf(w);
       if (parent === "." || parents.has(parent)) continue;
-      if (parents.size >= 16) { truncated = true; continue; }
+      if (parents.size >= 16) continue;
       parents.add(parent);
       for (const b of new Set([cwd, base])) add(named(parent, b));
     }

@@ -729,7 +729,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   an alias or an add-on); a writer word first or second in a simple command stands for git run through a name when the text holds a
   git word at all, and through a variable (`$G checkout`) whatever it holds. With it, anywhere in the command, a covering word:
   `.` / `..`-led, absolute, `:`-led, a glob or brace character, `--pathspec-from-file`, a `..` / `$` / `@` anywhere in it (an
-  assignment's value too), an `xargs` / `parallel` word, or a parenthesis in the text — or the subcommand is `clean` / `checkout-index`.
+  assignment's value too), an `xargs` / `parallel` word, or a parenthesis or brace in the text — or the subcommand is `clean` / `checkout-index`.
   **Each pathspec as git receives it:** the command's variables put in; a word a command substitution built ends in `SHELL_VAR` (the
   lexer marks it: `seg.subst` — `"$(pwd)"` reads as "" and `.$(true)` as `.` otherwise); Bash's brace expansion (`{.,src}` is `.`
   and `src`; past `braceExpand`'s bound of 32 the list says so — `.over` — and the word covers: R1G-4; its search stops at the bound

@@ -524,8 +524,9 @@ function gitCoverWord(w0) {
   return i === segs.length || segs[i] === "..";
 }
 function gitPathspecWrite(t) {
-  // (a ( … ) argument — PowerShell's `('.')`, `(Get-Location)` — ends the simple command where the engine reads it: what follows is unseen)
-  let writer = false, clean = false, cover = /[()]/.test(String(t)), gitText = false, named = false, viaVar = false;
+  // (a ( … ) argument — PowerShell's `('.')`, `(Get-Location)` — ends the simple command where the engine reads it: what follows is
+  // unseen; a brace — Bash's expansion, cut into words below where the engine reads the whole word — covers as its glob character does)
+  let writer = false, clean = false, cover = /[(){}]/.test(String(t)), gitText = false, named = false, viaVar = false;
   for (const cmd of String(t).split(/[;&|\r\n(){}]+/)) {
     let git = false, sub = false, value = false, n = 0, first = "";
     for (const w of cmd.split(/[\s,]+/)) {

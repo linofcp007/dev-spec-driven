@@ -333,7 +333,11 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       ["Bash", "source x.sh; " + X, "deny"], ["Bash", "cd ../$X/.. && " + X, "deny"],
       ["PowerShell", "Set-Location (git rev-parse --show-toplevel); " + PSX, "deny"], ["PowerShell", "cd ~; " + PSX, "deny"], ["PowerShell", "Set-Location $HOME; " + PSX, "deny"],
       ["PowerShell", "Set-Location -Stack x ..; " + PSX, "deny"], ["PowerShell", "Push-Location src; Pop-Location; " + PSX, "deny"],
+      // (the mutation pass) a cd whose folder word may not be the one read, or that a substitution built, loses the folder: a named file covers
+      ["PowerShell", "Set-Location -StackName s ..; git checkout HEAD~1 -- a.ts", "deny"], ["Bash", "cd \"$(pwd)/src\" && git checkout HEAD~1 -- a.ts", "deny"],
       ["PowerShell", "Start-Process git -WorkingDirectory .. -ArgumentList 'restore','-s','X','--staged','--worktree','--','.',':(exclude).specs'", "deny"],
+      ["PowerShell", "Start-Process git -WorkingDirectory .. -ArgumentList 'restore','-s','X','--staged','--worktree','--','.',':!.specs'", "deny"],
+      ["PowerShell", "Start-Process git -ArgumentList 'restore','-s','X','--staged','--worktree','--','.',':!.specs'", "allow"],
       // its pins: the plain form from the project, the redo's absolute -C from anywhere (after any cd), -C .. from src/
       ["Bash", X, "allow"], ["PowerShell", PSX, "allow"], ["Bash", "git -C \"" + P + "\" restore -s X --staged --worktree -- . \":(exclude).specs\"", "allow", SRC],
       ["Bash", "cd \"$X\" && git -C \"" + P + "\" restore -s X --staged --worktree -- . \":(exclude).specs\"", "allow"],
@@ -345,7 +349,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       // R1G-2: a backslash is git's escape off Windows — read both ways; in a glob, covering on every platform
       ["Bash", "git checkout HEAD~1 -- '*/roadmap.js" + BS + "on'", "deny"], ["Bash", "git checkout HEAD~1 -- '*/" + BS + "r" + BS + "o" + BS + "a" + BS + "dmap.json'", "deny"],
       ["Bash", "git checkout HEAD~1 -- '*/alpha/.state.js" + BS + "on'", "deny"], ["Bash", "git checkout HEAD~1 -- '*/.stat" + BS + "e.json'", "deny"],
-      ["Bash", "git checkout HEAD~1 -- 'src" + BS + "/..'", "deny"], ["Bash", "git checkout HEAD~1 -- '.spec" + BS + "s'", "deny"], ["Bash", "git checkout HEAD~1 -- 'roadmap.js" + BS + "on'", "deny", P + "/.specs"],
+      ["Bash", "git checkout HEAD~1 -- 'src" + BS + "/..'", "deny"], ["Bash", "git checkout HEAD~1 -- 'src/*" + BS + ".ts'", "deny"], // (a backslash in a glob: the ruling's uncertain) ["Bash", "git checkout HEAD~1 -- '.spec" + BS + "s'", "deny"], ["Bash", "git checkout HEAD~1 -- 'roadmap.js" + BS + "on'", "deny", P + "/.specs"],
       ["PowerShell", "git checkout -- src" + BS + "a.ts", "allow"], ["PowerShell", "git checkout -- src" + BS + "lib" + BS + "a.ts", "allow"],
       // R1G-3: a climbing word anywhere, quoting reduced, git by any path, Start-Process, a variable / function / alias as git
       ["Bash", "git checkout HEAD~1 -- src/..", "deny"], ["Bash", "git checkout HEAD~1 -- src/../", "deny"], ["Bash", "git restore -s HEAD~1 -W -S -- src/..", "deny"],
@@ -366,7 +370,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       ["Bash", "git checkout HEAD~1 -- " + b32(".specs/roadmap.json"), "deny"], ["Bash", "rm -f " + b32(".specs/roadmap.json"), "deny"],
       ["Bash", "cp x " + b32(".specs/roadmap.json"), "deny"], ["Bash", "git show HEAD~1:.specs/roadmap.json | tee {" + Array.from({ length: 32 }, (_, i) => "x" + i).join(",") + ",.specs/roadmap.json} >/dev/null", "deny"],
       ["Bash", "node \"" + C + "\" {" + Array.from({ length: 32 }, () => "status").join(",") + ",approve} alpha tasks", "ask"],
-      ["Bash", "git checkout HEAD~1 -- src/{a,b}.ts", "allow"],
+      ["Bash", "git checkout HEAD~1 -- src/{a,b}.ts", "allow"], ["Bash", "git checkout HEAD~1 -- src/x" + b32("b") + ".ts", "deny"], // (past the bound: uncertain)
       // R1G-6: checkout-index writes what it names (all with -a / --stdin / --prefix); a subcommand git doesn't ship is read as a writer
       ["Bash", "git reset -q HEAD~1 -- .specs/roadmap.json && git checkout-index -f -- .specs/roadmap.json", "deny"], ["Bash", "git checkout-index -f -a", "deny"],
       ["Bash", "git checkout-index -fa", "deny"], ["Bash", "git ls-files | git checkout-index --stdin", "deny"], ["Bash", "git checkout-index --prefix=x/ -f -- a.ts", "deny"],
@@ -441,9 +445,12 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       env: hk5("GIT_WORK_TREE=app git checkout HEAD~1 -- ."), file: hk5("git -C app checkout HEAD~1 -- src/a.ts"),
       // (decoys: 10 folders named first leave app/ read — refused; 17 push it past the candidates' bounds — unread, so the hook asks)
       few: hk5(Array.from({ length: 10 }, (_, i) => "cat p" + i + "/.specs/x").join("; ") + "; git -C app checkout HEAD~1 -- ."),
+      // (13 decoys: past the 12 the call names; a named code file under -C — the read ones allow it, the unread one may be at deny)
+      past12: hk5(Array.from({ length: 13 }, (_, i) => "cat p" + i + "/.specs/x").join("; ") + "; git -C app checkout HEAD~1 -- a.ts"),
+      same: hk5(Array.from({ length: 20 }, () => "git -C app status").join("; ") + "; git -C app checkout HEAD~1 -- ."),
       many: hk5(Array.from({ length: 17 }, (_, i) => "cat p" + i + "/.specs/x").join("; ") + "; git -C app checkout HEAD~1 -- .") };
     all("FX1 R1G-5: the approval hook reads git's -C / --work-tree / GIT_WORK_TREE folder as a cd target — from a monorepo's root, `git -C app checkout <old> -- .` and C2's own command under -C are refused for the project in app/ at deny (after 10 decoy folders too; past the candidates' bounds the hook asks); a named code file stays silent (got " +
-      js(H5) + ")", { refused: H5.dot === "deny" && H5.named === "deny" && H5.tree === "deny" && H5.env === "deny" && H5.few === "deny", bound: H5.many === "ask", file: H5.file === "silent" });
+      js(H5) + ")", { refused: H5.dot === "deny" && H5.named === "deny" && H5.tree === "deny" && H5.env === "deny" && H5.few === "deny" && H5.same === "deny", bound: H5.many === "ask" && H5.past12 === "ask", file: H5.file === "silent" });
     // the PRE-FILTER property (ruling item 3): over every guard-test literal and the review's shapes, the hook's pre-filter drops c ⇒ the
     // engine finds no guard-down in c (read with a leading `# .specs` comment line: the pre-filter then passes, the shell runs the same)
     const PR = require("./lib/probe.js");
@@ -462,7 +469,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       if ((d.actions || []).some((a) => a.kind === "guard-down")) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
     }
     const narrow = ["git add .", "git status .", "git diff -- .", "git -C src status .", "git log --oneline ../x", "git clone https://example.com/r.git .",
-      "mv repo.git ../backup", "$o.git = (& git --version)", "git checkout -- src/a.ts", "git commit -m \"$msg\"", "git stash list"];
+      "mv repo.git ../backup", "$o.git = (& git --version)", "$legit = $true", "git checkout -- src/a.ts", "git commit -m \"$msg\"", "git stash list"];
     const wide = narrow.filter((c) => candidate(c));
     // (and it stays narrow: everyday git commands — no writer, a builtin reader, a variable or a repository's name ending .git — never
     // reach the engine, so they read no file in the hook)
