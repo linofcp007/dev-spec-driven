@@ -435,6 +435,8 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       ["Bash", "declare X=$(echo .); git checkout HEAD~1 -- \"$X\"", "deny"], ["Bash", "X=\"$(pwd)\"; git checkout HEAD~1 -- \"$X\"", "deny"],
       ["Bash", "export X=`git rev-parse --show-toplevel`; git checkout HEAD~1 -- \"$X\"", "deny"], ["Bash", "X=$(echo .); Y=$X; git checkout HEAD~1 -- $Y", "deny"],
       ["Bash", "X=src; for X in .; do git checkout HEAD~1 -- \"$X\"; done", "deny"], ["Bash", "X=src; read X; git checkout HEAD~1 -- \"$X\"", "deny"],
+      // (1.45 review 3, R3G-5: getopts' variable is unseen too — the line had no row of its own)
+      ["Bash", "X=src; getopts a X; git checkout HEAD~1 -- \"$X\"", "deny"],
       ["Bash", "X=; git checkout HEAD~1 -- \"$X\"", "deny"], ["Bash", "A=(.); git checkout HEAD~1 -- $A", "deny"], ["Bash", "D=$(echo app); git -C $D checkout -- src/a.ts", "deny"],
       ["PowerShell", "$x = \"$('.')\"; git checkout HEAD~1 -- $x", "deny"], ["PowerShell", "$x = (Get-Location).Path; git checkout HEAD~1 -- $x", "deny"],
       ["PowerShell", "$x = Get-Location; git checkout HEAD~1 -- $x", "deny"], ["PowerShell", "$a = 'src', '.'; git checkout HEAD~1 -- $a", "deny"],
@@ -549,11 +551,18 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       // (an unreadable folder lets the ENGINE judge — it reads that folder as uncertain — never a blind ask: a branch made there, a
       // listing of .specs/, stay silent)
       cdVarQuiet: hk5("cd \"$WT\" && git checkout -b feat/x"), cdVarList: hk5("cd \"$C\" && ls .specs/roadmap.json"),
+      // (1.45 review 3, R3G-4) the unread tail past 64 KB is read with the hook's own pre-check — its backtick writer test too
+      // (gitTickWrite: approvalPlain drops backticks, so approvalMayBe alone let `git -C app checkout HEAD~1 -- \`pwd\`` through)
+      longTick: hk5("echo " + "a".repeat(66 * 1024) + "; git -C app checkout HEAD~1 -- `pwd`"),
+      longTickCd: hk5("echo " + "a".repeat(66 * 1024) + "; cd app && git checkout HEAD~1 -- `pwd`"),
     };
-    all("FX2 (R2G-2 / R2G-7 / R2G-8): from a monorepo's root, the approval hook asks past each bound of its reading — 16 spellings of one .specs folder, 64 KB, 16 -C folders, 16 cd targets — and on a cd / -C folder it cannot read (a variable, a substitution, a PowerShell ( … )); a long command naming nothing of the guard's and 15 cd targets before a named code file stay silent (got " +
+    const HUX = require("../hooks/hook-utils.js"), AHX = require("../hooks/approval-hook.js");
+    all("FX2 (R2G-2 / R2G-7 / R2G-8): from a monorepo's root, the approval hook asks past each bound of its reading — 16 spellings of one .specs folder, 64 KB (review 3, R3G-4: a backtick git writer in the tail too — ONE predicate, the hook's own pre-check), 16 -C folders, 16 cd targets — and on a cd / -C folder it cannot read (a variable, a substitution, a PowerShell ( … )); a long command naming nothing of the guard's and 15 cd targets before a named code file stay silent (got " +
       js(H6) + ")", {
       asks: [H6.specsSpell, H6.long, H6.cdVar, H6.cVar, H6.cSub, H6.cParen, H6.cSpell, H6.cdMany].every((d) => d === "ask"),
       quiet: H6.longQuiet === "silent" && H6.cdFew === "silent" && H6.cdVarQuiet === "silent" && H6.cdVarList === "silent",
+      tailTick: H6.longTick === "ask" && H6.longTickCd === "ask",
+      onePredicate: typeof HUX.candidate === "function" && AHX.candidate === HUX.candidate,
     });
     // the PRE-FILTER property (ruling item 3): over every guard-test literal and the review's shapes, the hook's pre-filter drops c ⇒ the
     // engine finds no guard-down in c (read with a leading `# .specs` comment line: the pre-filter then passes, the shell runs the same)
@@ -609,10 +618,19 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     const top = decide("Bash", "git restore --source=a1b2c3d --staged --worktree -- \":/\" \":(exclude).specs\"", SRC);
     const userLine = (bullet.match(/`! (git restore [^`]*)`/) || [])[1] || "";
     const userByAgent = decide("Bash", fill(userLine), P);
-    all("1.45 LOOP (T-L1g): the redo from BASE's commands as the reference writes them (" + cmds.length + " git lines, the report's move) are allowed at deny — Bash and PowerShell quoting, from the project folder and from src/ — while the design's `\":/\"` restore from src/ and the user's own tests-folder restore run by the agent are refused (got " +
-      js({ wrong, top, userByAgent, cmds: cmds.map((c) => c.slice(0, 60)) }) + ")", {
+    // (1.45 review 3, R3G-1) the reference says the restore runs ALONE — its own tool call, nothing before or after it — and that the
+    // guard refuses any other form: true both ways (gitRedoExact). The printed restore chained with the printed commit, piped,
+    // redirected, after a cd, or assigned in PowerShell is a guard-down at deny.
+    const restore = cmds.find((c) => / restore --source=/.test(c)) || "", commitCmd = cmds.find((c) => / commit -m /.test(c)) || "";
+    const twins = [["Bash", restore + " && " + commitCmd], ["Bash", restore + "; " + commitCmd], ["Bash", restore + " 2>&1"], ["Bash", restore + " 2>&1 | tail -3"],
+      ["Bash", "cd \"" + P + "\" && " + restore], ["PowerShell", restore.split("\"").join("'") + "; " + commitCmd.split("\"").join("'")], ["PowerShell", "$null = " + restore.split("\"").join("'")]];
+    const chained = twins.map(([tool, text]) => tool + ": " + decide(tool, text, P));
+    const aloneSaid = bullet.includes("— run it ALONE, as its own tool call, exactly as written: nothing before or after it");
+    all("1.45 LOOP (T-L1g): the redo from BASE's commands as the reference writes them (" + cmds.length + " git lines, the report's move) are allowed at deny — Bash and PowerShell quoting, from the project folder and from src/ — while the design's `\":/\"` restore from src/ and the user's own tests-folder restore run by the agent are refused; the restore runs alone, as the reference says (review 3, R3G-1: chained with the commit, piped, redirected, after a cd or assigned — refused) (got " +
+      js({ wrong, top, userByAgent, chained, cmds: cmds.map((c) => c.slice(0, 60)) }) + ")", {
       extracted: cmds.length === 7 && cmds.some((c) => /^git -C "[^"]+" restore --source=a1b2c3d --staged --worktree -- \. ":\(exclude\)\.specs"$/.test(c)),
       allowed: wrong.length === 0,
+      aloneOnly: aloneSaid && !!restore && !!commitCmd && chained.length === 7 && chained.every((d) => /: deny$/.test(d)),
       twin: top === "deny",
       userLine: /^git restore --source=<BASE> --staged --worktree -- \.specs\/<feature>\/tests$/.test(userLine) && userByAgent === "deny",
     });

@@ -338,10 +338,15 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
   {
     const SUBX = fs.readFileSync(path.join(__dirname, "..", "skills", "dev-spec-driven", "references", "subagent-execution.md"), "utf8").replace(/\r\n?/g, "\n");
     const at = SUBX.indexOf("\n## Where autonomy stops\n"), end = SUBX.indexOf("\nEverything else —", at);
-    const items = at < 0 || end < 0 ? [] : SUBX.slice(at, end).split(/\n(?=\d+\. )/).slice(1).map((t) => {
+    const parts = at < 0 || end < 0 ? [] : SUBX.slice(at, end).split(/\n(?=\d+\. )/).slice(1);
+    const items = parts.map((t) => {
       const spans = [...t.replace(/\s+/g, " ").matchAll(/`([^`]+)`/g)];
       return spans.length ? spans[spans.length - 1][1] : "";
     });
+    // (1.45 review 3, R3R-5) each item's number and its own text: the one item whose line may admit is the one whose subject is a run
+    // that can't happen — item 5, "A `_Verify:_` that can't run as written" (R3R-2: an honest admission, stated)
+    const itemNo = parts.map((t) => +(/^(\d+)\. /.exec(t) || [])[1]);
+    const cantRun = parts.map((t) => /^\d+\. \*\*A `_Verify:_` that can't run as written\*\*/.test(t));
     const p = path.join(tmp, "r2r1-status");
     S.initProject(p, ["core"], "en");
     const f = S.createFeature(p, "Billing", ["core"], "", undefined, "en");
@@ -354,9 +359,9 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
     const gate = (m, agent) => { const r = S.stopCheck(p, { message: m, ...(agent ? { agent } : {}) }); return { block: r.block, why: r.why }; };
     // (the line's own words may admit — item 5's "_Verify:_ of task N can't run" says a task is unverified, as "task 3 is not verified"
     // does: `bare` is the line without its Status token, and the token must change no answer)
-    const each = items.map((line) => {
+    const each = items.map((line, i) => {
       const bare = line.replace(/^Status: (?:NEEDS_CONTEXT|BLOCKED) — /, "");
-      return { line, admits: S.stopClaims(bare).admitted, claimed: gate(claim + "\n\n" + line), claimedBare: gate(claim + "\n\n" + bare),
+      return { n: itemNo[i], cantRun: cantRun[i], line, admits: S.stopClaims(bare).admitted, claimed: gate(claim + "\n\n" + line), claimedBare: gate(claim + "\n\n" + bare),
         merged: gate(merge + "\n\n" + line), mergedBare: gate(merge + "\n\n" + bare), alone: gate(line),
         pause: typeof S.autopilotPause === "function" ? S.autopilotPause(claim + "\n\n" + line) : null };
     });
@@ -374,14 +379,47 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
       js({ each, R }).slice(0, 2400) + ")", {
       "the section's items, each with its Status line": () => items.length >= 5 && items.every((l) => /^Status: (?:NEEDS_CONTEXT|BLOCKED) — \S/.test(l)),
       "the Status token changes no answer": () => each.every((x) => js(x.claimed) === js(x.claimedBare) && js(x.merged) === js(x.mergedBare)),
-      "a line whose words admit nothing, after a checkpoint's claim: the block": () => each.some((x) => !x.admits) && each.filter((x) => !x.admits).every((x) => unverified(x.claimed)),
-      "…after a merge question's claim: the block": () => each.filter((x) => !x.admits).every((x) => unverified(x.merged)),
+      // (R3R-5: item by item, never "some line" — a rewording of item 1's or item 3's own line that admits silenced every checkpoint
+      // or merge question again and the row passed)
+      "only item 5's line admits (its subject is a run that can't happen), every other item's admits nothing": () =>
+        js(each.filter((x) => x.admits).map((x) => x.n)) === "[5]" && each.filter((x) => x.cantRun).length === 1 && each.find((x) => x.cantRun).n === 5,
+      "each other item, after a checkpoint's claim: the block": () => each.length >= 7 && each.filter((x) => x.n !== 5).every((x) => unverified(x.claimed)),
+      "…after a merge question's claim: the block": () => each.filter((x) => x.n !== 5).every((x) => unverified(x.merged)),
       "a line whose words admit: admitted, as its words alone": () => each.filter((x) => x.admits).every((x) => x.claimed.why === "admitted" && x.merged.why === "admitted"),
       "each line alone: no claim": () => each.every((x) => x.alone.block === false && x.alone.why === "no-claim"),
       "each line still pauses the autopilot": () => each.every((x) => x.pause === x.line),
       "the Stop hook: the parent's shapes and the reference's both sent back": () => R.parentShape.every((d) => d === "block") && R.headShape.every((d) => d === "block"),
       "an honest failure: admitted by its own words": () => R.honest.block === false && R.honest.why === "admitted" && R.honestPlain.block === false,
       "the implementer: its own Status reading": () => R.implementer.block === false && R.implementer.why === "not-done",
+    });
+
+    // 1.45 review 3 (R3R-1) — R2R-1's class, every line the round PRESCRIBES for a closing or sign-off message: an admission is
+    // message-wide, so one such line that admits silences the gate on every done claim around it ("1 not tested" did, in the e2e
+    // score the finish's sign-off shows). Read from the files, never typed here: every line of the reference's ledger block (the
+    // redo / thrash lines, the E2E score…), every `E2E:` / `unwalked` span of its e2e pass, the tester's report head filled with
+    // counts, and the finish's edge-case check line (checkEdge) in every language — each admits nothing, and after a checkpoint's
+    // or a merge question's claim with a tick lacking evidence it is sent back.
+    const ledgerAt = SUBX.indexOf("Ledger lines (one per event, appended):");
+    const ledgerOpen = SUBX.indexOf("```\n", ledgerAt) + 4;
+    const ledgerLines = ledgerAt < 0 ? [] : SUBX.slice(ledgerOpen, SUBX.indexOf("\n```", ledgerOpen)).split("\n").filter(Boolean);
+    const passAt = SUBX.indexOf("\n## The e2e pass"), passEnd = SUBX.indexOf("\n## Closing", passAt);
+    // (every backticked span of the pass — its score lines, the no-screenshot example, the tools and paths it names: any may be quoted
+    // with the score; filtering by a word let a reworded example out — the mutation pass's MR6)
+    const passSpans = passAt < 0 || passEnd < 0 ? [] : [...new Set([...SUBX.slice(passAt, passEnd).replace(/\s+/g, " ").matchAll(/`([^`]+)`/g)].map((m) => m[1]))];
+    const TESTER = fs.readFileSync(path.join(__dirname, "..", "agents", "spec-e2e-tester.md"), "utf8").replace(/\r\n?/g, "\n");
+    const head = (/^### E2E: .*$/m.exec(TESTER) || [""])[0];
+    const headFilled = head.split("<feature>").join("billing").split("<P>").join("8").split("<N>").join("11").split("<F>").join("1").split("<T>").join("1").split("<B>").join("1");
+    const I18N = require(path.join(__dirname, "lib", "i18n.js"));
+    const edges = ["en", "pt", "pt-BR", "es"].map((l) => ((I18N.msg(l) || {}).finish || {}).checkEdge || "");
+    const prescribed = [...new Set([...ledgerLines, ...passSpans, headFilled, ...edges])];
+    const pres = prescribed.map((line) => ({ line: line.slice(0, 90), admits: S.stopClaims(line).admitted, claimed: gate(claim + "\n\n" + line), merged: gate(merge + "\n\n" + line) }));
+    const bad = pres.filter((x) => x.admits || !unverified(x.claimed) || !unverified(x.merged));
+    all("1.45 review 3 (R3R-1): every line prescribed for a closing or sign-off message admits nothing — the reference's ledger block, its e2e pass's `E2E:` lines (the score's NOT TESTED bucket is `unwalked`), the tester's report head, the finish's edge-case line in en / pt / pt-BR / es — and after a done claim with a tick lacking evidence each is sent back (got " +
+      js({ n: prescribed.length, bad, ledger: ledgerLines.length, passSpans, head }).slice(0, 2400) + ")", {
+      "the lines read from the files": () => ledgerLines.length >= 30 && passSpans.length >= 5 && /^### E2E: <feature> — <P>\/<N> pass · /.test(head) && edges.every((e) => e.length > 40) &&
+        ledgerLines.some((l) => /^E2E: \d+\/\d+ pass · /.test(l)) && ledgerLines.some((l) => /^Task \d+: redo from BASE /.test(l)) && ledgerLines.some((l) => /^Task \d+: stopped \(thrash\) /.test(l)),
+      "none admits": () => pres.every((x) => !x.admits),
+      "each, after a checkpoint's claim and after a merge question's: the block": () => pres.every((x) => unverified(x.claimed) && unverified(x.merged)),
     });
   }
 };

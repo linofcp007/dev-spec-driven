@@ -525,6 +525,10 @@ process.stdout.write(JSON.stringify({ exit_code: 0, tool_version: "3.21.0", base
       C.detached = await runIt(c);
       git(c.p, "switch", "-q", "main");
       C.onMain = await runIt(c);
+      // (1.45 review 3, R3R-4) …and once a tag named like the base exists (`git tag main`, made after the branch): `symbolic-ref --short`
+      // says `heads/main` on main — the full name decides, the split stays
+      git(c.p, "tag", "main", c.start);
+      C.onMainTagged = await runIt(c);
       // no _Implements:_ at all: the tasks name no file
       const d = setup("dg-merged-noimpl", "// TODO the retry");
       write(path.join(d.p, ".specs", d.slug), "tasks.md", "- [x] 1. Build it\n");
@@ -533,7 +537,7 @@ process.stdout.write(JSON.stringify({ exit_code: 0, tool_version: "3.21.0", base
       git(d.p, "switch", "-q", "main");
       C.noImplMain = await runIt(d);
       const blocksAll = (r, ref) => js(r.blockers) === js([both]) && r.out.length === 0 && r.args.endsWith("--diff-base " + ref);
-      all("1.45 review 2 (R2R-2 / R2R-3): finish --run on the feature's own branch with main moved to it (git branch -f / update-ref), on another branch at its commit or detached — every deferral marker in the range blocks (the feature's own and a helper its tasks never name); the plain branch case too; on main the split (the helper a warning); a feature with no _Implements:_ file: everything blocks on its branch, everything is the warning on main (got " +
+      all("1.45 review 2 (R2R-2 / R2R-3): finish --run on the feature's own branch with main moved to it (git branch -f / update-ref), on another branch at its commit or detached — every deferral marker in the range blocks (the feature's own and a helper its tasks never name); the plain branch case too; on main the split (the helper a warning) — also with a tag named like the base (review 3, R3R-4: full ref names); a feature with no _Implements:_ file: everything blocks on its branch, everything is the warning on main (got " +
         js({ C, start: c.start }) + ")", {
         branch: blocksAll(C.branch, "refs/heads/main"),
         branchF: blocksAll(C.branchF, c.start),
@@ -541,6 +545,7 @@ process.stdout.write(JSON.stringify({ exit_code: 0, tool_version: "3.21.0", base
         otherBranch: blocksAll(C.other, c.start),
         detached: blocksAll(C.detached, c.start),
         onMain: js(C.onMain.blockers) === js([G.deferralBlocker("src/pay.js:1", c.slug)]) && js(C.onMain.out) === js([OUT("lib/helper.js:1")]) && C.onMain.args.endsWith("--diff-base " + c.start),
+        onMainTagged: js(C.onMainTagged.blockers) === js([G.deferralBlocker("src/pay.js:1", c.slug)]) && js(C.onMainTagged.out) === js([OUT("lib/helper.js:1")]) && C.onMainTagged.args.endsWith("--diff-base " + c.start),
         noImplBranch: js(C.noImplBranch.blockers) === js([G.deferralBlocker("src/pay.js:1", d.slug)]) && C.noImplBranch.out.length === 0,
         noImplMain: C.noImplMain.blockers.length === 0 && js(C.noImplMain.out) === js([OUT("src/pay.js:1")]),
       });

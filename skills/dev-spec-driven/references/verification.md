@@ -423,7 +423,9 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   run whose deferral check left changed files unread — neither blocks. On the branch the feature already merged into, checked
   out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
   since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
-  tasks name no file has none of its own there, so all of them are. Anywhere else (the feature's own branch, also once the base
+  tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a
+  merge whichever git command made it (`git switch -C <base>` from the feature's branch too: it discards a diverged base's
+  commits — ask before it, as before any merge). Anywhere else (the feature's own branch, also once the base
   holds it) every marker in the range blocks. dev-guardian 3.21's personal-data check (this machine's
   home path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or
   an invented one.
@@ -600,7 +602,9 @@ tasks without verification evidence — or, every task done, project checks with
 back with the reason: which feature, which tasks and why (`#3 (latest run failed)`), and what to do. It never fires on
 a question, a negated or conditional claim ("not verified yet", "once the tests pass"), quoted or code text, or an
 honest admission ("task 3 is not verified", "2 failing"); a `Status: NEEDS_CONTEXT` / `Status: BLOCKED` line is no
-admission — a message that claims ticked work done is checked whatever Status line it ends with. The right answer is to
+admission — a message that claims ticked work done is checked whatever Status line it ends with, unless the line's own
+words admit: an admission is read for the whole message, so "`_Verify:_` of task N can't run" (Where autonomy stops, item
+5) keeps it silent on every task the message names (the e2e score says `unwalked`, never "not tested", for that reason). The right answer is to
 read the task's `_Verify:_` in tasks.md, run it if it is safe to run, record the evidence, or **say plainly what is not
 verified**; never reword a claim to slip past it. "Active" means activity the engine recorded (ticks, evidence, and a save of tasks.md / change.md
 through the Write / Edit tool — `lastEditAt`, stamped by the plugin's PostToolUse hook) — never a file date, so a fresh

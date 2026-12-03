@@ -362,7 +362,7 @@ exports.run = async ({
       ["BLOCKED with the error", "every row BLOCKED with the exact error"], ["no file tool", "you have no tool that reads a file"],
       ["the screenshot's one name", "its `filename` `<evidence folder>/<criterion ID>.png`. A file name goes nowhere else"],
       ["no invented cases", "Never invent other cases"], ["no FAIL without steps", "No steps and no \"seen\", no FAIL"],
-      ["the report's head", "### E2E: <feature> — <P>/<N> pass · <F> fail · <T> not tested · <B> blocked"], ["the sum", "P + F + T + B = N"],
+      ["the report's head", "### E2E: <feature> — <P>/<N> pass · <F> fail · <T> unwalked · <B> blocked"], ["the sum", "P + F + T + B = N (T: the NOT TESTED rows)."],
     ].map(([k, s]) => [k, tBody.includes(s)])));
     // The pass (subagent-execution.md → The e2e pass) and where it is reached: the Final review's offer, the ledger, Model
     // selection, Closing's residues, /spec-review's mode, /spec-finish's step 3, the reference rows
@@ -396,14 +396,19 @@ exports.run = async ({
       isolated: has(pass, "`--isolated` is the browser profile — no sign-in kept between runs —, not an origin setting") && !pass.includes("(`--allowed-origins`, `--isolated`)"),
       unverified: has(pass, "**Not yet run against a real browser server (1.45):**", "where the screenshots land, the storage clearing and the permission prompts are unverified"),
       offer: has(finalRev, "On a +ui feature at size m / l (or none), offer the e2e pass once after its fixes (below)."),
-      ledgerBlock: has(ledgerBlock, "\nE2E: 9/11 pass · 1 fail (confirmed) · 1 not tested (NFR-1: a response time)\n", "\nE2E: unconfirmed — US-1.AC-2\n",
+      ledgerBlock: has(ledgerBlock, "\nE2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)\n", "\nE2E: unconfirmed — US-1.AC-2\n",
         "\nE2E: skipped (no browser MCP)\n", "\nE2E: skipped (no running app — <url>)\n"),
       model: has(subRaw, "\n| E2E tester (`spec-e2e-tester`) | standard (`sonnet`): a long tool loop; its confirm pass the same |\n"),
       residue: has(closing, "the final review let ship, and a confirmed e2e FAIL the user lets ship — never"),
       command: has(reviewCmd, "(converge, verify, the simplification, pruning and e2e passes)",
         "**e2e** — optional, every task done and every review back: each criterion of `trace_check {name, matrix: true}` walked in the running app by a fresh `dev-spec-driven:spec-e2e-tester` through a Playwright MCP the user added, a FAIL confirmed by a second tester before it costs a task",
         "No such server, no running app or no subagent tool → say it was skipped, never a pass. It ticks no task and records no run."),
-      finish: has(finishCmd, "show it and ask. The review ledger's `E2E:` line too, when the e2e pass ran or was skipped — a browser walk, never the sign-off."),
+      finish: has(finishCmd, "show it and ask. The review ledger's `E2E:` line too, as ledgered (its `unwalked` count, never reworded), when the e2e pass ran or was skipped — a browser walk, never the sign-off."),
+      // (1.45 review 3, R3R-1) the score's NOT TESTED bucket is `unwalked`: "not tested" in a closing message is an admission that
+      // silenced the evidence gate on every claim around it (10-guards-stop-gate.js reads every prescribed line through the gate)
+      unwalked: has(pass, "show it with the merge summary at the `execution` sign-off, as ledgered — `unwalked` counts the NOT TESTED rows",
+        "a row without its screenshot reads NOT TESTED, and the score names it (`1 unwalked (US-1.AC-2: no screenshot)`)") &&
+        !/\d not tested/i.test(pass + ledgerBlock) && !/<T> not tested/.test(tBody),
       rows: has(refW("tooling-reference.md"), "· `e2e`: optional — every criterion walked in the running app by a fresh tester through a Playwright MCP the user added, a FAIL confirmed by a second tester before it costs a task; it ticks nothing and records no run ·") &&
         has(refW("workflows.md"), "| `/spec-review e2e` | Optional, every task done, after every review is back:", "No such server, no running app or no subagent tool → skipped, never a pass. It ticks nothing and records no run. | `references/subagent-execution.md` |"),
       index: has(refW("index.md"), "the e2e pass (every criterion walked in a browser)"),
@@ -2867,6 +2872,9 @@ exports.run = async ({
       pre: redoBullet.includes("`git -C \"<the project folder>\" status --porcelain -- . \":(exclude).specs\"` prints nothing") && redoBullet.includes("ask, never discard it"),
       wave: redoBullet.includes("a task merged from a wave fails this (its siblings' merges are not its own): ask. The user's no → round 3 resumes the implementer"),
       restore: restoreCmd === "git -C \"<P>\" restore --source=BASE --staged --worktree -- . \":(exclude).specs\"",
+      // (1.45 review 3, R3G-1) the approval guard honours the exclusion only in the restore's own command (gitRedoExact): the reference
+      // says so where the controller reads it — 10-guards-guard-downs.js T-L1g pins both halves (alone: allowed; chained: refused)
+      alone: redoBullet.includes("\":(exclude).specs\"` — run it ALONE, as its own tool call, exactly as written: nothing before or after it, no `&&`, `;`, pipe or redirect (`2>&1`), no `cd` first; the approval guard honours its exclusion in that form only and refuses any other —, then, as the next call, `git -C \"<P>\" commit -m"),
       notTop: !!restoreCmd && !restoreCmd.includes("\":/\"") && !/git show --name-only/.test(fix),
       checks: afterCommit.includes("`git -C \"<P>\" diff --quiet BASE HEAD -- \":/\" \":(exclude).specs\"` exits 0") &&
         afterCommit.includes("`git -C \"<P>\" status --porcelain -- . \":(exclude).specs\"` prints nothing (a submodule's checkout, a hook's rewrite)") &&
