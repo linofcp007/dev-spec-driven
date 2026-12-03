@@ -93,6 +93,9 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     i: review("i", (r) => fs.unlinkSync(path.join(r, "a.js"))),
     j: review("j", (r) => git(r, "checkout", "--", "a.js"), { setup: (r) => put(path.join(r, "a.js"), "dirty\n") }),
     k: review("k", (r) => git(r, "mv", "a.js", "moved.js")),
+    // k2: a staged rename whose ORIGIN changes, the two origins of one content — only the line's origin path differs
+    k2: review("k2", (r) => { git(r, "mv", "same.js", "x.js"); git(r, "mv", "y.js", "same.js"); },
+      { setup: (r) => { put(path.join(r, "x.js"), "twin\n"); put(path.join(r, "y.js"), "twin\n"); git(r, "add", "-A"); git(r, "commit", "-qm", "twins"); git(r, "mv", "x.js", "same.js"); } }),
     l: review("l", (r) => git(r, "stash", "-q"), { setup: (r) => put(path.join(r, "a.js"), "dirty\n") }),
     m: review("m", (r) => fs.appendFileSync(path.join(r, ".specs", "roadmap.json"), "\n")),
     v: review("v", (r) => put(path.join(r, "a.js"), "a\r\n")),
@@ -114,6 +117,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     "i. a tracked file deleted": () => said(shapes.i, "a.js (changed)"),
     "j. a dirty file reverted": () => said(shapes.j, "a.js (now as in HEAD)"),
     "k. git mv": () => said(shapes.k, "moved.js (changed)"),
+    "k2. a rename's origin": () => said(shapes.k2, "same.js (changed)"),
     "l. git stash": () => said(shapes.l, "a.js (now as in HEAD)"),
     "m. a tracked .specs/ file (.specs/ is never excluded)": () => said(shapes.m, ".specs/roadmap.json (changed)"),
     "v. a CRLF-only rewrite": () => said(shapes.v, "a.js (changed)"),
@@ -534,18 +538,24 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
   if (WIN) skip("1.45 RO (RS13): a record folder owned by another user is refused (POSIX)", "no POSIX owners on win32");
   else {
     const r = fresh("rs13"), real = process.getuid;
-    let refused, mode;
+    let refused, mode, tightened;
     try {
       start("ro-rs13-own", "p0", r);
       try { mode = fs.statSync(sessionDir("ro-rs13-own")).mode & 0o777; } catch { mode = null; }
+      // a session folder of ours left wider (0755) is tightened before a record goes in it
+      const wide = sessionDir("ro-rs13-wide");
+      fs.mkdirSync(wide, { recursive: true }); fs.chmodSync(wide, 0o755);
+      start("ro-rs13-wide", "p2", r);
+      try { tightened = fs.statSync(wide).mode & 0o777; } catch { tightened = null; }
       process.getuid = () => real.call(process) + 1; // every folder is now "someone else's"
       const s = start("ro-rs13", "p1", r);
       const written = fs.existsSync(path.join(sessionDir("ro-rs13"), "p1.json"));
       const t = stop("ro-rs13", "p1", r);
       refused = { s, written, t: t && t.decision };
     } finally { process.getuid = real; }
-    all("1.45 RO (RS13): the record folders are 0700; one owned by another uid is never used — no record, the stop VOID (got " + js({ mode, refused }) + ")", {
+    all("1.45 RO (RS13): the record folders are 0700 (one of ours left wider is tightened); one owned by another uid is never used — no record, the stop VOID (got " + js({ mode, tightened, refused }) + ")", {
       "0700": () => mode === 0o700,
+      "a wider one of ours tightened": () => tightened === 0o700,
       "another uid: no record": () => refused.s === null && refused.written === false,
       "its stop VOID": () => refused.t === "block",
     });
