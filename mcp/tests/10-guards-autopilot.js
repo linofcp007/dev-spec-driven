@@ -358,6 +358,30 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       });
     }
 
+    // ---- R2R-1 (fix round 2): a stop's Status line under a grant — the gate first, then the pause ---------------------------------
+    // A checkpoint's presentation claiming its tasks done, a tick lacking evidence, ending with its `Status: NEEDS_CONTEXT — …` line: the
+    // gate sends it back first (the line is no admission — it was, since 1.14, and the autopilot paused on a done claim the gate never
+    // read); its next stop (stop_hook_active, last "gate") is silent and the pause follows. A BLOCKED line that claims nothing pauses
+    // at once (the gate has nothing to say).
+    {
+      const x = project();
+      tick(x, 1, false);
+      const R = {};
+      const cp = "Checkpoint US-1 reached.\n\n- Tasks done: 1 and 2, both reviewed clean.\n- All tests pass.\n\nStatus: NEEDS_CONTEXT — checkpoint US1: continue?";
+      const g = granted(x);
+      R.first = stop(x, stopPl(x, g.sid, g.pid, cp)); R.firstFile = grantIn(g.sid);
+      R.second = stop(x, stopPl(x, g.sid, g.pid, cp, { stop_hook_active: true })); R.secondFile = fs.existsSync(fileOf(g.sid));
+      const g2 = granted(x);
+      R.blocked = stop(x, stopPl(x, g2.sid, g2.pid, "Status: BLOCKED — the payment API is down")); R.blockedFile = fs.existsSync(fileOf(g2.sid));
+      const en = A("en");
+      all("1.45 autopilot (R2R-1): under a grant a done claim with an unverified tick that ends with its Status: line is sent back by the gate first (recorded last: gate), its next stop is silent and the autopilot pauses on the line; a Status: BLOCKED line that claims nothing pauses at once (got " +
+        js(R).slice(0, 1400) + ")", {
+        "the gate first": () => !!R.first && R.first.decision === "block" && typeof R.first.reason === "string" && !!R.firstFile && R.firstFile.last === "gate",
+        "then the pause": () => js(R.second) === js({ systemMessage: en.paused("billing", "Status: NEEDS_CONTEXT — checkpoint US1: continue?") }) && R.secondFile === false,
+        "no claim: the pause at once": () => js(R.blocked) === js({ systemMessage: en.paused("billing", "Status: BLOCKED — the payment API is down") }) && R.blockedFile === false,
+      });
+    }
+
     // ---- R1-HOOKS-1 (fix round 1): the gate's record unwritable on a turn's FIRST stop → the shipped reading, never silent ----------
     // The shipped gate blocks a claim with an unverified tick when the payload's stop_hook_active is false. Under a grant its block is
     // recorded first; a record that can't be written (a folder at the grant's temp twin, the grant held open by another process, a

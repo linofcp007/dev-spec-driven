@@ -181,7 +181,7 @@ review findings — is in History at the end.
   inside `doctor`), `doctor`, `root-cause`, `placeholders` (anywhere in the chain), `changed-since-approval` (by content),
   `tasks` (none), `open-tasks`, `verification`, `port-recheck` (1.36 — +port: the differential check not passed again since a task
   listed after it was ticked or re-run), `suite-evidence` (`meta.checks`), `deferral-markers` (1.45 — dev-guardian 3.21's
-  deferral markers below the gate, right after suite-evidence; on a base that already holds HEAD, those in the feature's own
+  deferral markers below the gate, right after suite-evidence; run ON a base that already holds HEAD, those in the feature's own
   `_Implements:_` files only, the rest a warning: tasks-and-evidence.md → Project checks), `approval-gates` (a
   phase missing a role's sign-off is pending); a spike: `spike`, `decision`, `open-tasks`. `warnings` never block (EC/NFR/SC,
   planned-not-in-code, legacy approvals missing a role, `outside-code-artifacts`, a file-date-only change, an expired

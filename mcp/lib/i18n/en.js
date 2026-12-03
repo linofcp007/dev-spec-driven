@@ -3503,7 +3503,7 @@ const msg = {
       deferralsPartial: "dev-guardian's deferral-marker check left changed files unread (finish --run prints its note naming them): review by hand the TODO / FIXME / XXX / HACK comments those files add — none of them blocks.",
       // 1.45 review 1 (FIN-1): finish --run on the branch the feature merged into — the check read from the feature's start commit, a
       // range that holds the other work merged since: the markers outside the feature's own _Implements:_ files (list) block nothing
-      deferralsOutside: (list) => `dev-guardian: deferral markers outside this feature's _Implements:_ files — ${list}. The branch it merges into already holds this feature's branch, so the check read from the feature's start commit — a range holding other work merged since: they block nothing here — review each by hand (name what tracks it right after the word, or remove it).`,
+      deferralsOutside: (list) => `dev-guardian: deferral markers outside this feature's _Implements:_ files — ${list}. This check ran on the branch the feature merges into, which already holds it, so it read from the feature's start commit — a range that may also hold other work merged since: these block nothing here — review each by hand (name what tracks it right after the word, or remove it).`,
       blocker: (name, text) => `the project check '${name}' failed — ${text}.`,
       more: (n) => `+${n} more`,
       // review 8: never `baseline update` to accept ONE finding — it accepts every current finding, the feature's own included;
@@ -3652,14 +3652,16 @@ const msg = {
       negators: ["not", "never", "no", "nothing", "nor", "none", "without", "cannot", "will", "would", "should", "must", "need", "needs", "to",
         "going", "gonna", "can", "could", "may", "might", "until", "unless", "before", "once", "when", "whenever", "after", "if", "whether",
         "almost", "nearly", "partially", "partly", "yet", "how"],
-      // The message says plainly that something is NOT verified (or fails): never sent back.
+      // The message says plainly that something is NOT verified (or fails): never sent back. A `Status: BLOCKED` /
+      // `Status: NEEDS_CONTEXT` line is none (1.45 review 2, R2R-1): it ends a checkpoint, a merge question, any stop of
+      // subagent-execution.md → Where autonomy stops — it says the turn stops, never that a ticked task is unverified. (The
+      // implementer's and the simplifier's SubagentStop checks read their status line themselves: STATUS_NOT_DONE_RE.)
       admissions: [
         String.raw`(?:not|never|\p{L}+n['’]t)\s+(?:(?:been|yet|fully|actually|be|all|really)\s+){0,2}(?:verified|tested|run)`,
         String.raw`unverified|untested`,
         String.raw`(?:without|no)\s+(?:passing\s+)?evidence`,
         String.raw`[1-9]\d*\s+(?:tests?\s+|of\s+(?:them|the\s+tests)\s+)?(?:(?:are|is|still|remain)\s+)*(?:failing|failed|failures?)`,
         String.raw`tests?\s+(?:(?:are|is|still)\s+)*(?:failing|fail|fails|failed)`,
-        String.raw`status\W{0,8}(?:blocked|needs_context)`,
       ],
       // A failure named after (or before) one of these words is history, not an admission: "I fixed the 2 failing tests",
       // "Previously 4 tests failed", "the 3 failures from yesterday are fixed" (stopPastFailure — a negator before the word keeps it).

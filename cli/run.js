@@ -272,8 +272,8 @@ async function runChecks(feature, deps) {
   const guardianEnv = () => { const e = { ...process.env }; delete e[KEY]; if (base) e[KEY] = base.ref; return e; };
   // a base that still contains HEAD: dev-guardian reads only the uncommitted work — the verdict says so, never "the change since main"
   const uncommitted = !!(base && base.uncommitted);
-  // (1.45 review 1, FIN-1) its start commit went because the base holds HEAD — the range holds the base's other merges: the record
-  // blocks only on a deferral marker in the feature's own files
+  // (1.45 review 1, FIN-1) HEAD is on the base and its start commit went because the base holds HEAD (guardianDiffBase's `merged`) —
+  // the range may hold the base's other merges: the record blocks only on a deferral marker in the feature's own files
   const merged = !!(base && base.merged);
   const evidence = [];
   let cmdFailed = false;

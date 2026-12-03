@@ -677,12 +677,17 @@ Engine: the `B5` block of `engine/evidence.js`.
     feature's test IDs — a task is numbered N, never T-<n>) / `TODO(#<issue>)`, placeholders dev-guardian's rule still reports
     when copied as printed (lesson 11), "the id is not looked up" — or remove it; a marker the user keeps goes through a forced
     execution approval with its reason. **On the base after the feature merged (1.45 review 1, FIN-1):** `guardianDiffBase`'s
-    start commit that goes because the recorded base already holds HEAD is `merged: true`; finish --run hands it on (the evidence
+    start commit that goes because the recorded base already holds HEAD is `merged: true` — only while HEAD is ON that base
+    (`current` is the recorded base; review 2, R2R-2: the feature's own branch with the base moved to it — `git branch -f main HEAD`,
+    one agent command —, another branch at its commit or a detached HEAD leave it unmarked: every marker in the range blocks, as
+    before the split); finish --run hands it on (the evidence
     item's `diffBaseMerged`, CLI runs only — guardianRecord's 8th argument) and, with the launcher's announcement (`diffBase`),
     the record splits the deferral findings by the feature's own `_Implements:_` files (`mine()`, as `own`): those stay
-    `deferrals` (the blocker), the rest are `deferralsOutside` (same shape) — ONE warning (`guardian.deferralsOutside`), since
-    that range holds every other merge into the base since the start. Uncertain is the feature's: a finding with no file, or a
-    file set the walk cut at its cap (`baselineFiles().truncated`), blocks. Every other base (the branch, a base gone — the start
+    `deferrals` (the blocker), the rest are `deferralsOutside` (same shape) — ONE warning (`guardian.deferralsOutside`: the check
+    ran on the base, and the range MAY hold other merges into it since the start — the warning claims no more). Uncertain is the
+    feature's: a finding with no file, or a file set the walk cut at its cap (`baselineFiles().truncated`), blocks. Stated: a
+    feature whose tasks name no file has no own file there — every marker is the warning (finish's `noImplements` warns too).
+    Every other base (the branch, a base gone — the start
     commit unmarked —, uncommitted, the default, an MCP run, a command naming its own base) reads as before. **Its blind spots, two
     warnings (never blockers), right after "update dev-guardian":** `deferralsUnchecked` — a PASSING record of a dev-guardian ≥
     3.21.0 (`GUARDIAN_DEFERRALS_MIN`) with no `diffBase` (the launcher announced none: an MCP-reported run, or `finish --run` with
@@ -1068,7 +1073,10 @@ Engine: the `B5` block of `engine/evidence.js`.
   unicode word boundaries — `\b` never matches "concluído") over the last 20 000 characters of prose (`stopProse`: no code, HTML
   comments or `>` quotes). A negator or condition up to 3 words before a claim in its clause (`n't` / `'ll`, the claim's own first
   word — "Nothing is done"), or a question, cancels it; the window stops at `:` and dashes; "no" / "se" are read by language
-  (`stopNegates()`). An ADMISSION ("2 failing") means the honest answer is never sent back — unless a `fixed` word (a fixing verb,
+  (`stopNegates()`). An ADMISSION ("2 failing") means the honest answer is never sent back — a `Status: BLOCKED` / `NEEDS_CONTEXT`
+  line is none (1.45 review 2, R2R-1: it ends every stop of subagent-execution.md → Where autonomy stops, a checkpoint's
+  presentation and a merge question too — it says the turn stops, never that a tick is unverified; the implementer's and the
+  simplifier's gates read their status themselves, `STATUS_NOT_DONE_RE`, and the autopilot's pause its own reader) — unless a `fixed` word (a fixing verb,
   "previously"; never an auxiliary) sits within 4 words of it with no negator (`stopPastFailure()`), a `passNow` phrase follows it,
   or a ZERO count precedes it (`stopZeroCount()`, `stopGate.zeroes`: "0 tests failing"). The look-back is capped
   (`STOP_CLAUSE_SPAN`) — per-hit slicing is quadratic.
@@ -1968,6 +1976,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   stderr tail: the record said the check had no base — `guardianStderr` reads its lines from the first 4 KB), FIN-4 (no "did not
   run" when the record holds the pass's findings or note), FIN-6 (T-<n> named a test ID: tasks are numbered N). Rows: mcp 09's
   FIN row, cli 09's real-git row (a fake dev-guardian 3.21 reading `git diff -U0 <merge-base>` as dev-guardian does).
+- **1.45 review 2 (R2R-2)** — FIN-1's condition, "the base holds HEAD", is a git state an agent makes on the feature's OWN branch
+  with one command (`git branch -f main HEAD`, `git update-ref`): the range then holds only the feature's commits, yet a TODO in a
+  helper its tasks never name became a warning. The split now needs HEAD ON the recorded base (`current === rec.base`), a subset
+  of the owner's "HEAD not on the feature's branch": that wider form's namesakes — `git switch -c x` or `--detach` at the same
+  commit — are the same agent-made state. The one shape it re-opens (back on the feature's branch after main fast-forwarded to it:
+  another branch's TODO blocks) fails closed and loud. The warning says the range MAY hold other work. Also R2R-4's survivors
+  pinned: the override line past 64 KB (N16), a capitalized `_Implements:_` file (N12 — not equivalent on win32 / darwin: the
+  finding is folded too), a record folder lstat can't read (N5).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
@@ -2089,6 +2105,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   row" alone; with a push that continues the turn it became one predicate for two rules (a real run: it stays true for the rest of
   the turn) — under a grant the gate now keys on its own last answer. The refresh also waits while an agent runs: under the
   autopilot the stop that ends the turn is often the one waiting for a background reviewer.
+- **1.45 review 2 (R2R-1)** — `status\W{0,8}(?:blocked|needs_context)` left `stopGate.admissions` (en.js, pooled for every
+  language; there since 1.14). The fix round had put a `Status:` line at the end of every item of Where autonomy stops, so every
+  checkpoint presentation and merge question ended with one, and the gate read it as an honest admission: "tasks 1 and 2 done" with
+  a tick lacking evidence passed silently (the parent asked for no such line, so it blocked). The gate only gets louder: a done
+  claim is checked whatever Status line it carries. Rows: 10-guards-stop-gate (each item's line read from the reference — the token
+  changes no answer), 10-guards-autopilot (under a grant the block first, then the pause).
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before

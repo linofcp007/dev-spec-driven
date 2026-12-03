@@ -977,6 +977,14 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       tagOnly: E.guardianDiffBase(rec("main", SHA), git({ main: HEAD, [SHA]: SHA }, "feature/login")), // a TAG main at HEAD is never read
       movedToHead: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "feature/login", null, null, [SHA + ">" + HEAD])),
       mergedNoFf: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MERGE, [SHA]: SHA }, "feature/login", null, null, [HEAD + ">" + MERGE, SHA + ">" + HEAD, SHA + ">" + MERGE])),
+      // (1.45 review 2, R2R-2: `merged` only while HEAD is ON the recorded base — after the merge, finish --run on main; the feature's own
+      // branch with main moved to it, another branch at its commit, a detached HEAD: the start commit unmarked)
+      movedToHeadOnBase: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "main", null, null, [SHA + ">" + HEAD])),
+      mergedNoFfOnBase: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MERGE, [SHA]: SHA }, "main", null, null, [SHA + ">" + MERGE], MERGE)),
+      movedToHeadOther: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "tmp", null, null, [SHA + ">" + HEAD])),
+      movedToHeadDetached: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, null, null, null, [SHA + ">" + HEAD])),
+      // (…and a record whose base is the feature's own name — a hand edit; create --branch never writes one — is no base to be on)
+      selfBase: E.guardianDiffBase(rec("feature/login", SHA), git({ "refs/heads/feature/login": HEAD, [SHA]: SHA }, "feature/login", null, null, [SHA + ">" + HEAD])),
       startOffHead: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "feature/login")), // rebased: the start is no ancestor
       noAncestorFacts: E.guardianDiffBase(rec("main", SHA), { ...git({ "refs/heads/main": HEAD, [SHA]: SHA }, "feature/login"), ancestor: undefined }),
       bothHead: E.guardianDiffBase(rec("main", HEAD), git({ "refs/heads/main": HEAD, [HEAD]: HEAD }, "feature/login")),
@@ -992,11 +1000,15 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       noGit: E.guardianDiffBase(rec("main", SHA), null), headless: E.guardianDiffBase({}, git({ "refs/heads/main": MAIN }, null, "main", "refs/heads/main")),
     };
     // (review 7: a ref passed that still contains HEAD reads only the uncommitted work — `uncommitted: true`, the verdict says so)
-    // (1.45 review 1, FIN-1: the start commit that goes because the base holds HEAD is `merged` — never the start of a base gone or invalid)
+    // (1.45 review 1, FIN-1: the start commit that goes because the base holds HEAD is `merged` — never the start of a base gone or invalid;
+    // review 2, R2R-2: and only while HEAD is on that base)
     const BASE = { ref: "refs/heads/main", from: "base" }, START = { ref: SHA, from: "commit" }, ONLY_WIP = { ...BASE, uncommitted: true }, MERGED = { ...START, merged: true };
-    all("1.33: finish --run's diff base — refs/heads/<recorded base> (never a tag); a base containing HEAD (moved to HEAD, a --no-ff merge) → the start commit when it is HEAD's proper ancestor (1.45: marked merged), else the base still, marked uncommitted (only the uncommitted work is read); never skipped as empty (a base and start at HEAD: the base, uncommitted); the recorded commit when the base is gone or invalid ('-x' — never merged); no record: the default branch (origin's or local) while HEAD is elsewhere, even at HEAD's commit (uncommitted); facts that can't tell: no mark; on the default branch, detached without a record, or without git: none (got " + js(b) + ")", {
+    all("1.33: finish --run's diff base — refs/heads/<recorded base> (never a tag); a base containing HEAD (moved to HEAD, a --no-ff merge) → the start commit when it is HEAD's proper ancestor (1.45: marked merged only while HEAD is on that base — never on the feature's branch, another branch or a detached HEAD), else the base still, marked uncommitted (only the uncommitted work is read); never skipped as empty (a base and start at HEAD: the base, uncommitted); the recorded commit when the base is gone or invalid ('-x' — never merged); no record: the default branch (origin's or local) while HEAD is elsewhere, even at HEAD's commit (uncommitted); facts that can't tell: no mark; on the default branch, detached without a record, or without git: none (got " + js(b) + ")", {
       base: js(b.base) === js(BASE), tagOnly: js(b.tagOnly) === js(START),
-      movedToHead: js(b.movedToHead) === js(MERGED), mergedNoFf: js(b.mergedNoFf) === js(MERGED),
+      movedToHead: js(b.movedToHead) === js(START), mergedNoFf: js(b.mergedNoFf) === js(START),
+      movedToHeadOnBase: js(b.movedToHeadOnBase) === js(MERGED), mergedNoFfOnBase: js(b.mergedNoFfOnBase) === js(MERGED),
+      movedToHeadOther: js(b.movedToHeadOther) === js(START), movedToHeadDetached: js(b.movedToHeadDetached) === js(START),
+      selfBase: js(b.selfBase) === js({ ref: SHA, from: "commit" }),
       startOffHead: js(b.startOffHead) === js(ONLY_WIP), noAncestorFacts: js(b.noAncestorFacts) === js(BASE), bothHead: js(b.bothHead) === js(ONLY_WIP),
       gone: js(b.gone) === js(START), badBase: js(b.badBase) === js(START),
       detached: js(b.detached) === js(START), neither: b.neither === null,
@@ -1486,12 +1498,25 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
     const noBaseClean = run(x, rep([]), "");
     const g321 = E.guardianRecord(x.p, null, CMD, 0, rep([]), "");
     const outsideRecord = E.guardianWarnings([{ name: "guardian", command: CMD, guardian: { ...g321, deferralsOutside: { count: 1, top: [{ file: "x.js", line: 1 }] } } }], "en", x.slug);
+    // (1.45 review 2, R2R-4) N16: past 64 KB the launcher's OTHER head line — the DEV_GUARDIAN_CLI override — is read too; N12: an
+    // _Implements:_ file named with capitals (a React component) is the feature's own on every platform (the set is folded, so is the
+    // finding — on win32 / darwin an unfolded compare read it outside)
+    const longOverride = run(x, rep([]), "dev-guardian launcher: DEV_GUARDIAN_CLI=/fixture/dg/cli/dev-guardian.mjs\n" + BASE_OUT + filler);
+    const loStored = stored(x).guardian;
+    const xk = project("g-fin-merged-caps", "en");
+    write(xk.p, "src/Pay.js", "module.exports = 1;\n");
+    write(path.join(xk.p, ".specs", xk.slug), "tasks.md", "- [x] 1. Build it\n  _Implements: src/Pay.js_\n");
+    const caps = run(xk, rep([D("src/Pay.js", 2)]), START, { diffBaseMerged: true });
+    const capsStored = stored(xk).guardian;
+    // R2R-2: the warning says what it knows — the range MAY hold other work (en / pt / es / pt-BR), never that it does
+    const outTexts = ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.deferralsOutside("x.js:1"));
     all("1.45 review 1 (FIN-1 / FIN-3 / FIN-4): on the base after the feature merged (diffBaseMerged + the launcher's line), only a marker in the feature's own files blocks — the rest are ONE warning; no file or a cut file set blocks; the branch case, a non-CLI call and a run with no announcement unchanged; past 64 KB the launcher's line is read, nothing else of the head; no 'did not run' when the record shows the pass ran (got " +
       js({ merged: [merged.blockers.filter(isDef), merged.warnings.filter(isOut), mStored.deferrals, mStored.deferralsOutside], branch: [branch.blockers.filter(isDef), bStored.deferralsOutside],
         notCli: notCli.blockers.filter(isDef), noAnnounce: noAnnounce.blockers.filter(isDef), onlyOutside: [onlyOutside.blockers.filter(isDef), onlyOutside.warnings.filter(isOut), ooIds],
         noFile: [nfStored.deferrals, nfStored.deferralsOutside], cut: [cutStored.deferrals, cutStored.deferralsOutside], long: [lStored.diffBase, long.warnings.filter(isUnchecked)],
         headFilter: [hStored.verdict, hStored.message, hStored.diffBase], cutLine: clStored.override, noBaseFinding: [noBaseFinding.blockers.filter(isDef).length, noBaseFinding.warnings.filter(isUnchecked)],
-        noBaseNote: noBaseNote.warnings, noBaseClean: noBaseClean.warnings.filter(isUnchecked), outsideRecord }) + ")", {
+        noBaseNote: noBaseNote.warnings, noBaseClean: noBaseClean.warnings.filter(isUnchecked), outsideRecord,
+        longOverride: [loStored.override, loStored.diffBase], caps: [caps.blockers.filter(isDef), capsStored.deferrals, capsStored.deferralsOutside], outTexts }) + ")", {
       merged: js(merged.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3", x.slug)]) && js(merged.warnings.filter(isOut)) === js([OUT("x.js:1")]) &&
         js(mStored.deferrals) === js({ count: 1, top: [{ file: "src/login.js", line: 3 }] }) && js(mStored.deferralsOutside) === js({ count: 1, top: [{ file: "x.js", line: 1 }] }),
       branch: js(branch.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3, x.js:1", x.slug)]) && !("deferralsOutside" in bStored) && !branch.warnings.some(isOut),
@@ -1507,6 +1532,14 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       noBaseFinding: noBaseFinding.blockers.filter(isDef).length === 1 && !noBaseFinding.warnings.some(isUnchecked),
       noBaseNote: noBaseNote.warnings.includes(G.deferralsPartial) && !noBaseNote.warnings.some(isUnchecked) && noBaseClean.warnings.filter(isUnchecked).length === 1,
       outsideRecord: !outsideRecord.some(isUnchecked) && js(outsideRecord.filter(isOut)) === js([OUT("x.js:1")]),
+      longOverride: loStored.override === "/fixture/dg/cli/dev-guardian.mjs" && loStored.diffBase === "refs/heads/main",
+      caps: js(caps.blockers.filter(isDef)) === js([G.deferralBlocker("src/Pay.js:2", xk.slug)]) && js(capsStored.deferrals) === js({ count: 1, top: [{ file: "src/Pay.js", line: 2 }] }) &&
+        !("deferralsOutside" in capsStored) && !caps.warnings.some(isOut),
+      sayWhatItKnows: outTexts[0].includes("This check ran on the branch the feature merges into, which already holds it, so it read from the feature's start commit — a range that may also hold other work merged since") &&
+        outTexts[1].includes("Esta verificação correu no branch em que a feature entra, que já a contém") && outTexts[1].includes("um intervalo que também pode conter outro trabalho") &&
+        outTexts[2].includes("Esta verificación se ejecutó en la rama en la que entra la funcionalidad, que ya la contiene") && outTexts[2].includes("un intervalo que también puede contener otro trabajo") &&
+        outTexts[3].includes("Esta verificação rodou no branch") && outTexts[3].includes("também pode conter") &&
+        !outTexts.some((t) => /a range holding other work|um intervalo com outro trabalho|un intervalo con otro trabajo/.test(t)),
     });
   }
 

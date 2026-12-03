@@ -301,10 +301,14 @@ function guardianLauncherAudit(projectDir, lng, fix) {
 // feature's commits, so the recorded start commit goes instead when it is a proper ancestor of HEAD. When the ref passed still
 // contains HEAD (no record, no usable start commit, a branch with no commit of its own) only the uncommitted work is read:
 // `uncommitted: true`, and the verdict says so (guardian.diffBaseUncommitted — never "the change since main"). The start commit that
-// goes because the base already holds HEAD is `merged: true` (1.45 review 1, FIN-1 — the feature merged into it: the range from that
-// commit holds every other merge into the base since, so only a deferral marker in the feature's own files blocks). → { ref, from,
-// uncommitted?, merged? } | null. git: the CLI's { head, current, defaultBranch, defaultRef, resolve(ref) → a commit id | null, ancestor(a, b)
-// → true when commit a is b or an ancestor of it, false, null (can't tell) } (the engine never runs git).
+// goes because the base already holds HEAD is `merged: true` (1.45 review 1, FIN-1) only while HEAD is ON that base branch (`current`
+// is the recorded base, never the feature's own name — a record create --branch never writes —; finish --run on the base after the
+// feature merged into it: the range from that commit may hold other merges
+// into the base since, so only a deferral marker in the feature's own files blocks). Anywhere else — the feature's own branch with
+// the base moved to it (`git branch -f main HEAD`, 1.45 review 2, R2R-2), another branch at its commit, a detached HEAD — the start
+// commit goes unmarked and every marker in the range blocks. → { ref, from, uncommitted?, merged? } | null. git: the CLI's { head,
+// current, defaultBranch, defaultRef, resolve(ref) → a commit id | null, ancestor(a, b) → true when commit a is b or an ancestor of it,
+// false, null (can't tell) } (the engine never runs git).
 function guardianDiffBase(state, git) {
   if (!git || typeof git.resolve !== "function" || !git.head) return null;
   const rec = featureBranchRecord(state);
@@ -318,7 +322,7 @@ function guardianDiffBase(state, git) {
     if (!ancestor(git.head, sha)) return { ref, from };
     if (from === "base") {
       const start = plainRefOk(rec.commit) ? git.resolve(rec.commit) : null;
-      if (start && start !== git.head && ancestor(start, git.head)) return { ref: rec.commit, from: "commit", merged: true };
+      if (start && start !== git.head && ancestor(start, git.head)) return { ref: rec.commit, from: "commit", ...(cur && cur === rec.base && cur !== rec.name ? { merged: true } : {}) };
     }
     return { ref, from, uncommitted: true };
   }
@@ -735,10 +739,10 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
   const blockedOne = blockedFacts(facts);
   const integrity = integrityFindings(fresh, g.failOn, rel, blockedOne, noted);
   if (integrity) g.testIntegrity = integrity;
-  // 1.45 review 1 (FIN-1): finish --run passed the start commit because the base already holds HEAD (`merged` — the launcher announced
-  // it: db) — the range dev-guardian read holds every other merge into the base since, so only a marker in the feature's own
-  // _Implements:_ files blocks; the rest are named in a warning. Uncertain is the feature's: a finding with no file, or a file set the
-  // walk cut at its cap, blocks.
+  // 1.45 review 1 (FIN-1): finish --run ran ON the base and passed the start commit because the base already holds HEAD (`merged` —
+  // guardianDiffBase's; the launcher announced it: db) — the range dev-guardian read may hold other merges into the base since, so only
+  // a marker in the feature's own _Implements:_ files blocks; the rest are named in a warning. Uncertain is the feature's: a finding
+  // with no file, or a file set the walk cut at its cap, blocks. (A feature whose tasks name no file: every marker is outside — stated.)
   const wide = merged === true && !!db;
   const ownFile = (x) => { const set = mine(); return mineCut || !x.file || set.has(fold(x.file)); };
   const deferred = deferralFindings(fresh, rel, blockedOne, wide ? ownFile : null);
@@ -899,7 +903,7 @@ function suiteBlocker(missing, slug, lng) {
 // weakened test or an added suppression below the gate (testIntegrity — whatever the verdict, LAST: the finish batch's order is
 // dev-guardian, W, …); 1.45, right after "update": the deferral-marker check's two blind spots (deferralsUnchecked — a passing run of
 // a dev-guardian 3.21 or later with no feature base: the pass did not run; deferralsPartial — its coverage note: it left changed files
-// unread; 1.45 review 1, FIN-1: deferralsOutside — on the base after the feature merged, the markers outside its own files). Warnings,
+// unread; 1.45 review 1, FIN-1: deferralsOutside — run on the base after the feature merged, the markers outside its own files). Warnings,
 // never blockers. slug: the feature (the runnable line). → the localized lines
 function guardianWarnings(items, lng, slug) {
   const G = i18n.msg(lng).guardian;
