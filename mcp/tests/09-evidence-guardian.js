@@ -1454,6 +1454,67 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
         esB.includes("— TODO(T-<n>) para uno de los ID de prueba de esta funcionalidad, TODO(#<issue>) para una issue") && brB.includes("TODO(T-<n>) para um dos IDs de teste desta feature") &&
         !outs.some((s) => /for a task of|para uma tarefa desta|para una tarea de esta/.test(s)),
     });
+    // 1.45 amendment (the cross-plugin pass, XP-1): a blocked run of a dev-guardian 3.21+ at --fail-on medium or lower — where every
+    // accept the change adds is a medium of its own (a reasoned inline suppression: suppressed-finding-added; a .gitleaksignore /
+    // .guardianignore entry: scanner-config-changed) and a deferral marker blocks in the suite blocker — gets dev-guardian's remedy (an
+    // accept counts once it is on the base) and the deferral blocker's way out, never the inline route; 3.20 at medium, 3.21 at high
+    // (the reasoned route passes there, W lists it) and a record with no version keep the shipped hint, byte for byte. en / pt / es.
+    const MED = CMD.replace("--fail-on high", "--fail-on medium"), LOWC = CMD.replace("--fail-on high", "--fail-on low");
+    const SFA = F("guardian-suppressions", "medium", "suppressed-finding-added", "src/pay.js", 2), SCC = F("guardian-suppressions", "medium", "scanner-config-changed", ".gitleaksignore", null);
+    const XSS = finding("high", "js.xss", "src/login.js", 2), MEDF = finding("medium", "x.med", "src/z.js", 1);
+    const rec = (cmd, blocking, extra) => E.guardianRecord(x.p, null, cmd, 1, rep(1, blocking, blocking, extra), BASE_OUT);
+    const hint = (cmd, g, lng) => { const b = E.suiteBlocker([{ name: "guardian", command: cmd, status: "failed", guardian: g }], "login", lng || "en"); return b.slice(b.indexOf("— ") + 2); };
+    const tail = (cmd, g, lng) => { const h = hint(cmd, g, lng), at = h.search(/ (?:Fix the finding|Corrige o\(s\) finding|Corrige el\/los finding|Corrija o\(s\) finding)/); return at < 0 ? "" : h.slice(at + 1); };
+    const g321m = rec(MED, [SFA, SCC, D("src/a.js", 3)]), g320m = rec(MED, [MEDF], { tool_version: "3.20.0" }), g321h = rec(CMD, [XSS]);
+    const g321l = rec(LOWC, [SFA]), gNoTool = rec(MED, [MEDF], { tool_version: undefined }), g330m = rec(MED, [MEDF], { tool_version: "3.30.1" });
+    const shipped = (l) => S.msg(l).guardian.fixHint("login"), judged = (l, at) => S.msg(l).guardian.fixHint("login", at);
+    // the real path: a project whose check runs at --fail-on medium, through spec_finish
+    const xm = project("g-fin-xp1", "en");
+    const rmPath = path.join(xm.p, ".specs", "roadmap.json"), rm = JSON.parse(fs.readFileSync(rmPath, "utf8"));
+    rm.meta.checks.guardian = MED;
+    fs.writeFileSync(rmPath, JSON.stringify(rm, null, 2) + "\n");
+    const viaFinish = await fin(xm, 1, rep(1, [SFA, D("src/a.js", 3)], [SFA, D("src/a.js", 3)]), BASE_OUT, MED);
+    const finTail = (() => { const b = suiteBlocker(viaFinish), at = b.indexOf(" Fix the finding(s)"); return at < 0 ? "" : b.slice(at + 1); })();
+    const strings = ["en", "pt", "es", "pt-BR"].map((l) => judged(l, "medium"));
+    all("1.45 amendment XP-1: the failed gate's hint — dev-guardian 3.21+ at --fail-on medium or lower names the accept on the base and the deferral way out, never the inline route (it is a medium there); 3.20, 3.21 at high and no version keep the shipped hint (got " +
+      js({ g321m: [g321m.tool, g321m.failOn, tail(MED, g321m).slice(0, 260)], g320m: tail(MED, g320m).slice(0, 160), g321h: tail(CMD, g321h).slice(0, 160), viaFinish: finTail.slice(0, 200), blockers: viaFinish.blockers }) + ")", {
+      v321Medium: g321m.verdict === "blocked" && g321m.failOn === "medium" && g321m.tool === "3.21.0" && tail(MED, g321m) === judged("en", "medium") && judged("en", "medium") !== shipped("en"),
+      v321Low: tail(LOWC, g321l) === judged("en", "low") && /\. At --fail-on low, dev-guardian 3\.21 reads an accept this change adds as a finding of its own/.test(tail(LOWC, g321l)),
+      newer: tail(MED, g330m) === judged("en", "medium"),
+      v320Medium: tail(MED, g320m) === shipped("en"),
+      v321High: g321h.failOn === "high" && tail(CMD, g321h) === shipped("en"),
+      noTool: !("tool" in gNoTool) && tail(MED, gNoTool) === shipped("en"),
+      languages: tail(MED, g321m, "pt") === judged("pt", "medium") && tail(MED, g321m, "es") === judged("es", "medium") && tail(MED, g320m, "pt") === shipped("pt") && tail(MED, g320m, "es") === shipped("es"),
+      viaFinish: finTail === judged("en", "medium") && viaFinish.readyToFinish === false,
+      // the shipped hint unchanged when no threshold is passed (every caller before this one)
+      shippedSame: ["en", "pt", "es", "pt-BR"].every((l) => S.msg(l).guardian.fixHint("login", null) === shipped(l) && /nosemgrep: </.test(shipped(l))),
+      noInline: strings.every((s) => !/nosemgrep|# nosec|suppresses it inline with a reason|suprime-o na própria linha com um motivo|lo suprime en la propia línea con un motivo/.test(s)),
+      onBase: [0, 1, 2, 3].every((i) => [
+        / \(dev-guardian's own remedy\)\. So a finding the user keeps is accepted on the base branch, which is then merged in \(code the base already holds\), or passes only through a forced execution approval with its reason, its accept reaching the base with the merge — never `baseline update`/,
+        / \(como diz o dev-guardian\)\. Por isso, um finding que o utilizador mantém é aceite no ramo de base, que depois entra aqui por merge \(código que a base já contém\), ou só passa com uma aprovação forçada da execution, com o seu motivo, e a sua aceitação chega à base com o merge — nunca com `baseline update`/,
+        / \(como dice dev-guardian\)\. Así que un finding que el usuario mantiene se acepta en la rama base, que luego entra aquí por merge \(código que la base ya contiene\), o solo pasa con una aprobación forzada de execution, con su motivo, y su aceptación llega a la base con el merge — nunca con `baseline update`/,
+        / \(como diz o dev-guardian\)\. Por isso, um finding que o usuário mantém é aceito no ramo de base/][i].test(strings[i])) &&
+        strings.every((s) => /suppressed-finding-added/.test(s) && /scanner-config-changed/.test(s) && /\.gitleaksignore/.test(s) && /\.guardianignore/.test(s)),
+      // the deferral blocker's way out, as it prints it: placeholders dev-guardian's rule still reports when copied as printed
+      deferral: strings.every((s) => s.includes("TODO(T-<n>)") && s.includes("TODO(#<issue>)") && !/TODO\((?:T-\d|#\d)/.test(s) && /deferral-added/.test(s)) &&
+        strings[0].includes("A deferral marker (deferral-added): name what tracks it right after the word — TODO(T-<n>) for one of this feature's test IDs, TODO(#<issue>) for an issue (the id is not looked up) — or remove it.") &&
+        strings[1].includes("— TODO(T-<n>) para um dos IDs de teste desta feature, TODO(#<issue>) para uma issue (o id não é verificado) — ou remove-o.") &&
+        strings[2].includes("— TODO(T-<n>) para uno de los ID de prueba de esta funcionalidad, TODO(#<issue>) para una issue (el id no se comprueba) — o quítalo.") &&
+        strings[3].includes("(o id não é verificado) — ou remova-o."),
+      // the parts the two hints share stay: rotate a committed secret, a test-integrity finding takes no inline suppression, never force
+      shared: ["en", "pt", "es", "pt-BR"].every((l) => { const j = judged(l, "medium"), s = shipped(l), cut = (t) => t.slice(t.lastIndexOf(". ", t.search(/(?:A test-integrity|Um finding de integridade|Un finding de integridad)/)) + 2);
+        return j.slice(0, j.indexOf(" --run. ")) === s.slice(0, s.indexOf(" --run. ")) && cut(j) === cut(s) && cut(s).length > 80; }),
+    });
+    // XP-4: the partial warning never says the note names the files — a clone with no merge base reads none of the change, its note
+    // naming no file
+    const parts = ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).guardian.deferralsPartial);
+    all("1.45 amendment XP-4: deferralsPartial says the check may have read none of the change and its note may name no file (got " + js(parts) + ")", {
+      wording: parts[0] === "dev-guardian's deferral-marker check left changed files unread, or could not read the change at all (finish --run prints its note, which may name no file): review by hand the TODO / FIXME / XXX / HACK comments the change adds where it did not read — none of them blocks." &&
+        parts[1].includes(", ou não conseguiu ler nada da alteração (o finish --run mostra a sua nota, que pode não nomear nenhum ficheiro)") &&
+        parts[2].includes(", o no pudo leer nada del cambio (finish --run muestra su nota, que puede no nombrar ningún fichero)") &&
+        parts[3].includes("que pode não nomear nenhum arquivo"),
+      noClaim: !parts.some((s) => /naming them|que os nomeia|que los nombra|those files add|esses ficheiros acrescentam|añaden esos ficheros/.test(s)),
+    });
   }
 
   // 1.45 review 1 — FIN-1: finish --run on the base after the feature merged into it (the base holds HEAD, so its start commit went:
