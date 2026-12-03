@@ -36,7 +36,7 @@ exports.run = ({ ok, all, skip, spawnIn, tmp }) => {
   const shipped = (name, { sub = "", lang = "en", ignoreState = false } = {}) => {
     const repo = path.join(tmp, "rvt-" + name);
     fs.mkdirSync(repo, { recursive: true });
-    git(repo, "init", "-q", "-b", "main");
+    git(repo, "-c", "init.defaultBranch=main", "init", "-q");
     const p = sub ? path.join(repo, sub) : repo;
     cli(["init", "core", "--lang", lang], p);
     if (ignoreState) W(repo, ".gitignore", ".specs/*/.state.json\n" + (sub ? sub + "/.specs/*/.state.json\n" : ""));
@@ -60,14 +60,22 @@ exports.run = ({ ok, all, skip, spawnIn, tmp }) => {
     git(A.repo, "revert", "--no-edit", "-m", "1", A.merge);
     const r = jsonOf(cli(["metrics", "--json"], A.p).stdout) || {};
     const B = shipped("sub", { sub: "app" });
+    // + an ARCHIVED finished feature, committed: its state (.specs/_archive/beta/.state.json) is tracked — in the denominator
+    cli(["create", "Beta"], B.p);
+    const bsp = path.join(B.p, ".specs", "beta", ".state.json");
+    const bst = JSON.parse(fs.readFileSync(bsp, "utf8"));
+    bst.finished = { at: new Date(clock).toISOString(), files: {} };
+    fs.writeFileSync(bsp, js(bst, null, 2));
+    cli(["feature", "archive", "beta"], B.p);
+    git(B.repo, "add", "-A"); git(B.repo, "commit", "-q", "-m", "chore(beta): finished and archived");
     git(B.repo, "revert", "--no-edit", "-m", "1", B.merge);
     const rb = jsonOf(cli(["metrics", "--json"], B.p).stdout) || {};
     const lines = cli(["metrics"], A.p).out;
-    all("1.45 reverts (real git): a finished feature merged --no-ff then reverted (-m 1) — its folder gone — is 1 of 1 taken away on main, from the repository's root and from a project in its subfolder; the CLI line names the rate and the feature (got " +
+    all("1.45 reverts (real git): a finished feature merged --no-ff then reverted (-m 1) — its folder gone — is 1 of 1 taken away on main, from the repository's root and from a project in its subfolder (there with an archived finished feature committed beside it: 1 of 2); the CLI line names the rate and the feature (got " +
       js({ a: r.reverts && [r.reverts.rate, r.reverts.taken], b: rb.reverts && rb.reverts.rate, lines }) + ")", {
       root: js(r.reverts && r.reverts.rate) === js({ taken: 1, finished: 1, pct: 100, atLeast: false }) && r.reverts.ref === "main" &&
         js(r.reverts.taken.map((x) => [x.feature, x.finishedAgain, /^Revert "Merge feat\/alpha"$/.test(x.revert.subject)])) === js([["alpha", false, true]]),
-      sub: js(rb.reverts && rb.reverts.rate) === js({ taken: 1, finished: 1, pct: 100, atLeast: false }),
+      sub: js(rb.reverts && rb.reverts.rate) === js({ taken: 1, finished: 2, pct: 50, atLeast: false }) && fs.existsSync(path.join(B.p, ".specs", "_archive", "beta", ".state.json")),
       line: lines.includes(say("en", "revertsRate", 1, 1, 100, "main", false)) && /taken away: alpha — [0-9a-f]{7}, /.test(lines),
     });
   }
