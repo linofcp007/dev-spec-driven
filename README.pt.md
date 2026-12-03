@@ -154,7 +154,19 @@ Um track pode ser acrescentado ou desligado mais tarde (`/spec-change <feature> 
 aberto pelo `/spec-spike` (uma investigação com prazo que termina numa decisão). Numa funcionalidade com muitas tarefas
 independentes, o `/executeTask --subagents` põe um implementador e um revisor em cada tarefa e verifica cada problema
 apontado antes de ele custar uma ronda de correções (cerca de 2–3× os tokens; adaptado do
-[obra/superpowers](https://github.com/obra/superpowers), MIT).
+[obra/superpowers](https://github.com/obra/superpowers), MIT). Um revisor ou verificador que altere o repositório fica
+anulado: um hook compara o que o git vê quando ele arranca e quando termina. Com todas as tarefas feitas, o
+`/spec-review <feature> e2e` percorre cada critério na tua aplicação a correr através de um MCP do Playwright que tu
+acrescentas (o agente `spec-e2e-tester`; ainda não corrido contra um servidor de browser real).
+
+**O autopilot.** O `/executeTask <feature> --autopilot` (Claude Code 2.1.163 ou posterior) deixa a sessão seguir sem
+perguntar "continuo?" até ao próximo `**Checkpoint:**`: quando um turno acaba com tarefas dessa secção ainda abertas, um
+hook Stop manda o Claude continuar. Todos os gates continuam a correr; as aprovações, os pedidos de permissão e cada
+paragem que és tu a decidir continuam teus. Qualquer mensagem tua termina-o, só uma tarefa marcada conta como progresso
+(3 paragens sem nenhuma terminam-no) e nunca recomeça um turno sozinho (o Esc e um erro da API param-no aí; a retoma
+depois de um limite de utilização termina-o). O `--autopilot away` recusa as perguntas do Claude — ele segue o caminho
+reversível e regista-o — e precisa da guarda de aprovações em deny. O `/goal` do próprio Claude Code é a forma geral;
+este segue a leitura que o motor faz das tarefas. Não uses os dois.
 
 ## Comandos por atividade
 
@@ -172,7 +184,7 @@ namespace (`/dev-spec-driven:spec`); noutros clientes MCP são os prompts do ser
 | aprovar | `/approve [fase \| --through f]` | Regista a tua aprovação de uma fase (`--role`, `--force`, `--revoke`) |
 | | `/spec-doctor [--deep]` | Pronta para avançar? `--deep` junta revisores sem contexto: o crítico da spec e, nos tamanhos m / l ou sem tamanho, uma leitura a frio |
 | | `/spec-change [impact \| decide \| track ±x]` | Depois de uma aprovação: o que uma edição afeta, uma entrada no registo de decisões, um track ligado ou desligado |
-| executar | `/executeTask [--subagents] \| commit` | A tarefa seguinte (ou a tarefa N) com evidência; `commit` escreve um commit que cita a spec |
+| executar | `/executeTask [--subagents] [--autopilot [away]] \| commit` | A tarefa seguinte (ou a tarefa N) com evidência; `--autopilot` segue até ao próximo checkpoint; `commit` escreve um commit que cita a spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) O harness de evals local com a tua chave de API; uma migração de modelo condicionada por ele |
 | rever | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação, de poda ou e2e, comentários de revisão, uma alteração de prompt |
 | fechar | `/spec-finish` | Verifica que está mesmo feito, escreve o resumo de merge e depois faz o merge localmente ou mantém o branch |
@@ -223,7 +235,7 @@ cliente MCP — chamam o mesmo motor:
 | `spec_drift` | Os ficheiros de funcionalidades fechadas alterados, em falta ou novos desde o `spec_finish` |
 | `spec_stop_check` | O gate de evidência do fim do turno para clientes só MCP: esta mensagem de "feito" seria devolvida? |
 | `spec_log` | Os commits que citam cada tarefa (+ a verificação red-first do +tdd) a partir do texto de `git log` que passas — o servidor nunca corre o git |
-| `spec_metrics` | Lead times, retrabalho, aprovações forçadas, pedidos de alteração, taxa de sucesso da evidência; `write` um `retro.md` pré-preenchido |
+| `spec_metrics` | Lead times, retrabalho, aprovações forçadas, pedidos de alteração, taxa de sucesso da evidência, taxa de primeira passagem (como o ledger do controlador a declara); reversões depois de um finish (CLI, git); `write` um `retro.md` pré-preenchido |
 | `spec_roadmap` | Progresso, dependências, ETAs a partir da velocidade das tarefas marcadas, marcos, funcionalidades que se sobrepõem; `write` → `.specs/ROADMAP.md` (+ `html`) |
 | `spec_roadmap_edit` | `kind`: `depend` (deteta ciclos) · `backlog` (planeadas, ainda sem spec) · `milestone` (uma data-alvo para um conjunto de funcionalidades) |
 | `spec_export` | `format`: html / md para stakeholders, csv (matriz de rastreabilidade), gherkin, jira / linear, adr, `catalog` (`.specs/SPECS.md`), `changelog` (notas de versão) |
@@ -342,7 +354,7 @@ dev-spec-driven/                      ← raiz do plugin
 │   ├── evals/run-evals.js            ← harness de evals local (a tua chave de API; --dry-run offline)
 │   └── test.js · tests/              ← a suite MCP, um ficheiro por área (cli/test-cli.js + cli/tests/: a suite da CLI)
 ├── scripts/                          ← build.js · test-runner.js (o runner das duas suites) · test-docker.js (contentores Linux)
-├── hooks/                            ← verificações ao gravar, estado no SessionStart, gate de evidência Stop / SubagentStop, registo da evidência observada, guardas opcionais, pre-commit
+├── hooks/                            ← verificações ao gravar, estado no SessionStart, gate de evidência Stop / SubagentStop, registo da evidência observada, o hook do prompt, o autopilot, revisões só de leitura, guardas opcionais, pre-commit
 ├── AGENTS.md                         ← fluxo portável (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← regras por ferramenta
 ├── integrations/                     ← templates de configuração MCP por ferramenta (o `mcp-config` preenche o caminho)

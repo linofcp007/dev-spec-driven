@@ -81,7 +81,10 @@ so a tool call never points the server at another machine. It writes only under 
 file detected`): saving a `requirements.md` lints EARS and placeholders, a `tasks.md` checks traceability, a `design.md`
 the active tracks' mandatory sections; session start prints feature status, drift since `/spec-finish`, an outdated
 `.specs/` and features whose open tasks plan the same files. Each hook is `node` started directly (exec form): on Windows
-a shell-form hook cost +~40 ms (Git Bash) to +~300 ms (PowerShell) a call. Disable the plugin to turn them off.
+a shell-form hook cost +~40 ms (Git Bash) to +~300 ms (PowerShell) a call. Since 1.45, one more such process runs on every
+prompt you type and after every Agent call (a file check or two when it has nothing to say), and each read-only review
+(below) adds one `git rev-parse` and one `git status` when it starts and the same when it stops (≈ 0.3–0.6 s on 40,000
+files). Disable the plugin to turn them off.
 
 **Evidence gate at the end of a turn (on by default).** A Stop hook (`hooks/stop-hook.js`, also on SubagentStop for the
 `spec-implementer` and `spec-simplifier` agents, checked on their reports) sends Claude back to work — once — when its
@@ -119,8 +122,7 @@ background). A repository git can't read when the review starts, or that takes o
 said at the next checkpoint. It can't see a write git ignores (the reviewers' scratch, `.specs/<feature>/.execution/`, is one),
 a write outside the repository, one undone before the agent stopped, an edit of an untracked file that already existed, refs
 other than HEAD, the global config, or who wrote: a change made by you, your editor or another session while a review runs
-voids it too. Claude is told to stop and ask you when the same paths void two reviews in a row. Each review costs one `git
-rev-parse` and one `git status` when it starts and the same when it stops (≈ 0.3–0.6 s on 40,000 files). Its record lives in
+voids it too. Claude is told to stop and ask you when the same paths void two reviews in a row. Its record lives in
 the OS temp folder (`dev-spec-readonly/` — on Linux and macOS `dev-spec-readonly-<your uid>/`, yours alone —, cleared after
 24 h), never in `.specs/`; a folder there that is not yours makes every review void, naming that folder.
 
