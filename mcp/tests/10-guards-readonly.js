@@ -473,6 +473,28 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     });
   }
 
+  // R-TMP — the record's temp twin: a leftover of this pid (a killed process's) never stops the write, and a link planted there is
+  // never written through (the hook runs in this process here: its pid is this one's)
+  {
+    const r = fresh("rtmp"), sid = "ro-rtmp", dir = sessionDir(sid);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "t1.json." + process.pid + ".tmp"), "a leftover");
+    start(sid, "t1", r);
+    const left = recordOf(sid, "t1");
+    const target = path.join(tmp, "ro-rtmp-target.txt");
+    fs.writeFileSync(target, "untouched");
+    let linked = true;
+    try { fs.symlinkSync(target, path.join(dir, "t2.json." + process.pid + ".tmp"), "file"); } catch { linked = false; }
+    start(sid, "t2", r);
+    const through = fs.readFileSync(target, "utf8"), viaLink = recordOf(sid, "t2");
+    all("1.45 RO (R-TMP): the record is written through a temp twin of its own — a leftover of this pid is no refusal, a link planted there is never written through (got " +
+      js({ left: left && left.state, linked, through, viaLink: viaLink && viaLink.state }) + ")", {
+      "a leftover: the record written": () => !!left && left.state === "fp",
+      "a planted link: its target untouched, the record written": () => !linked || (through === "untouched" && !!viaLink && viaLink.state === "fp"),
+    });
+    if (!linked) skip("1.45 RO (R-TMP): a link planted at the temp twin", "file links not creatable here");
+  }
+
   // RS10 / RS11 / R20 — the display bound (every change compared, 10 worded), a path git would C-quote without -z, the index untouched
   {
     const many = review("rs10", (r) => { for (let k = 0; k < 12; k++) put(path.join(r, "n" + String(k).padStart(2, "0") + ".txt"), "x"); });
