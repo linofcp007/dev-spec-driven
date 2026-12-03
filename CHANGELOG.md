@@ -21,8 +21,9 @@ characters (44,835 of 45,000), SKILL.md −4 bytes (15,328 of 15,360).
   — and it could put `roadmap.json` (the guard itself) and every feature's `.state.json` (approvals, evidence, history)
   back to an older commit's. The guard now reads git's pathspecs as git does and refuses where it cannot tell what a
   pathspec reaches or from which folder — on top of its earlier reading, so nothing it refused before is allowed. A test
-  runs git's own matcher on the same pathspecs, on Windows and on Linux. The cost is paid only by a git restore holding
-  such a word (about 0.1 s more at `deny`, measured). What it now refuses, and the way out: Upgrading, below.
+  runs git's own matcher on the same pathspecs, on Windows and on Linux. The cost is paid only by a git restore whose
+  pathspecs the guard reads this way (about 0.1 s more at `deny`, measured). What it now refuses, and the way out:
+  Upgrading, below.
 - **With dev-guardian 3.21, a change no longer accepts its own findings at finish's gate.** `finish --run`'s `guardian`
   check runs dev-guardian's `scan --diff-base`; dev-guardian 3.21 judges what the scanned tree accepts against the
   change's merge base, so an accept the change itself adds no longer hides that change's findings (dev-guardian's
