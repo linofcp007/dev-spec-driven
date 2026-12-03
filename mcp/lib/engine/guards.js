@@ -26,7 +26,7 @@ const { fsTargetPath: guardTargetPath, editTargets: approvalEditTargets } = requ
 // pathspec (GIT_PATHSPEC_WRITERS — the pre-filter's list, 1.45), git's options that take a value and the commands git ships (FX1:
 // GIT_VALUE_OPTIONS, GIT_COMMANDS — one list each, the pre-filter's too).
 const { approvalPlain, approvalMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFileTool, mcpPathArgs: approvalPathArgs, trimSlashEnd,
-  RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
+  RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, isGitWord, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
 // Windows' own readings of a path (1.30.1, probe.js — the edit tools' reading above walks the same way): an 8.3 alias of a guarded name
 // (mayShortName / shortNamesRead — the rule; longPath — through the file system), Win32's trailing dots and spaces (winPathTrim).
 const { mayShortName, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
@@ -716,8 +716,9 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   let words = [], raws = [], redirs = [], herestrings = [], segDocs = [], writes = [], procs = [], stdinRedir = false;
   let cur = "", raw = "", has = false, quoted = false, redir = null, paren = 0, arith = 0; // arith: the paren level inside (( … ))
   // (FX1) subIn: the word being read holds a command substitution — $( … ), `…`, <( … ) — whose output is out of sight (its text is
-  // left out of the word); substAt: the indexes of such words in this simple command (seg.subst — git's pathspec reading)
-  let subIn = false, substAt = [];
+  // left out of the word); substAt: the indexes of such words in this simple command (seg.subst — git's pathspec reading); (FX2)
+  // quotedAt: the words with a quoted part (seg.quoted — PowerShell: an unquoted value after `$x =` is a command, its output unseen)
+  let subIn = false, substAt = [], quotedAt = [];
   // the pipeline — the simple command a `|` feeds (pipeIn: the one before it, lastSeg: the last one this list ended)
   let pipeIn = null, lastSeg = null;
   const heredocs = []; // bash: bodies waiting for the next newline — { delim, strip, quoted, shell, body }
@@ -732,7 +733,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
         if (redir.includes(">")) { if (!(/&$/.test(redir) && /^(?:\d+|-)?$/.test(cur))) writes.push(cur, raw); }
         else stdinRedir = true; // `< file`: the command reads its stdin from a file
       }
-      else { words.push(cur); raws.push(raw); if (subIn) substAt.push(words.length - 1); }
+      else { words.push(cur); raws.push(raw); if (subIn) substAt.push(words.length - 1); if (quoted) quotedAt.push(words.length - 1); }
       redir = null;
     }
     cur = ""; raw = ""; has = false; quoted = false; subIn = false;
@@ -755,12 +756,13 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       seg.procs = procs;
       seg.stdinRedir = stdinRedir;
       seg.subst = substAt;
+      seg.quoted = quotedAt;
       seg.pipeFrom = pipeIn;
       pipeIn = null;
       lastSeg = seg;
       segs.push(seg);
     }
-    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = [];
+    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = []; quotedAt = [];
     return segs.length ? segs[segs.length - 1] : null;
   };
   // A `$(` whose text starts at `from` → its nested command list; returns the index of its `)` (or the end), -1 past the depth bound.
@@ -1078,18 +1080,25 @@ function gitWriteTargets(words, k, form) {
 // THE PROPERTY (FX1, review 1 — the owner's ruling): uncertain ⇒ covering. A word this reading cannot reduce to a CERTAIN set of paths
 // under a CERTAIN root counts as covering .specs/ — never dropped, never read as harmless: a variable or substitution it can't put in,
 // `~`, a PowerShell splat / array / ( … ) argument, a backslash in a glob (git's escape on POSIX, a separator to Git for Windows), a word
-// past Bash's brace bound, the words xargs hands it, a subcommand git doesn't ship; and EVERY include when git's folder is uncertain
-// (gitRoots: a cd / popd / eval / source / env -C the tracker could not follow, a -C or work tree it can't put in, --git-dir / GIT_DIR).
+// past Bash's brace bound, the words xargs hands it, a subcommand git doesn't ship or one held in a variable / `$@` / a splat (FX2,
+// R2G-5); and EVERY include when git's folder is uncertain (gitRoots: a cd / popd / eval / source / env -C the tracker could not follow, a
+// -C or work tree it can't put in, --git-dir / GIT_DIR). An exclude counts in ONE command only (FX2, the owner's ruling: gitRedoExact).
 // A git writer BY PATHSPEC (probe.js GIT_PATHSPEC_WRITERS — checkout, restore, rm, clean, stash push, checkout-index; or a subcommand git
 // doesn't ship; the forms gitWriteTargets reads as no work-tree write stay none) → { op: "pathspec", sub, readings, fromFile, dirs, tree,
-// gitDir, chdir, fed, openArg, whole, keepSpecs } | null: readings — the pathspec lists git may read (a checkout without `--`: its first
-// operand as the tree-ish, and as a pathspec too — both are read; a word a substitution built ends in SHELL_VAR — seg.subst);
+// gitDir, chdir, fed, openArg, whole, subHeld, exact } | null: readings — the pathspec lists git may read (a checkout without `--`: its
+// first operand as the tree-ish, and as a pathspec too — both are read; a word a substitution built ends in SHELL_VAR — seg.subst);
 // fromFile — `--pathspec-from-file`; dirs — the -C folders, in order; tree — the work tree (`--work-tree`, `-c core.worktree=`, a
 // GIT_WORK_TREE assignment before git); gitDir — `--git-dir` / GIT_DIR; chdir — a launcher's folder option before git (`env -C`,
 // `sudo -D`, `wsl --cd`); fed — xargs / parallel hand it words; openArg — PowerShell: an argument that is a ( … ) expression (the lexer
 // ends the simple command there, so what follows is out of sight too); whole — checkout-index's -a / --stdin / --prefix (every file of
-// the index, paths read from stdin, a prefix put before each); keepSpecs — a clean's `-e .specs` (R1G-10: an ignore pattern with no
-// slash matches `.specs` at every depth; never with -X, which removes the ignored files only).
+// the index, paths read from stdin, a prefix put before each); subHeld — the subcommand word is a variable, a substitution, `$@` or a
+// PowerShell splat (`git "$@"`, `git "${A[@]}"`, `git @a`: git's words are out of sight); exact — the -C folder when the WHOLE command is
+// LOOP's printed redo restore, word for word (seg.single: one simple command, nothing before or around it — shellApprovalActions).
+// LOOP's printed redo restore (subagent-execution.md §7, round 3) after `git -C <the project folder>`: the one command whose exclude
+// counts — `git -C "<P>" restore --source=BASE --staged --worktree -- . ":(exclude).specs"` (mcp/tests/10-guards-guard-downs.js T-L1g
+// reads it from the reference). null: the -C folder (gitRedoExact compares it with the project's); BASE: a revision — no `:` (a tree
+// path), nothing out of sight.
+const REDO_RESTORE_WORDS = [null, "restore", /^--source=[^\s:\u0001\u0002]+$/, "--staged", "--worktree", "--", ".", ":(exclude).specs"];
 function gitPathspecs(words, k, mode) {
   const form = {};
   const marked = (words.subst || []).length ? words.map((w, i) => (words.subst.includes(i) ? String(w) + SHELL_VAR : w)) : words;
@@ -1115,20 +1124,16 @@ function gitPathspecs(words, k, mode) {
   const readings = form.sub !== "checkout" ? [operands] : dd >= 0 ? [args.slice(dd + 1)] : [operands.slice(1), operands];
   const fromFile = has(/^--pathspec-from-file(?:=|$)/);
   const whole = form.sub === "checkout-index" && has(/^(?:--all|-[A-Za-z]*a[A-Za-z]*|--stdin|--prefix(?:=[\s\S]*)?)$/);
-  let keepSpecs = false;
-  if (form.sub === "clean") {
-    for (let j = 0; j < args.length; j++) {
-      const a = args[j];
-      const v = a === "--exclude" || /^-[A-Za-z]*e$/.test(a) ? args[j + 1] : a.startsWith("--exclude=") ? a.slice(10) : null;
-      if (v === ".specs" || v === ".specs/") keepSpecs = true;
-    }
-    // (-X removes ONLY the ignored files — what -e adds to them: `git clean -fdX -e .specs` empties .specs/ of its untracked files)
-    if (has(/^-[A-Za-z]*X/)) keepSpecs = false;
-  }
   const chdir = before.some((w) => /^(?:-C|-D|--chdir|--cd|--cwd)(?:=|$)/.test(w));
   const fed = before.some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)));
   const openArg = mode === "ps" && !!words.openParen;
-  return { op: "pathspec", sub: form.sub, readings, fromFile, dirs, tree, gitDir, chdir, fed, openArg, whole, keepSpecs };
+  const subHeld = /[$%\u0001]/.test(form.sub) || (mode === "ps" && form.sub.startsWith("@"));
+  const W = REDO_RESTORE_WORDS;
+  const exact = words.single === true && k === 0 && words.length === W.length + 2 && words[0] === "git" && words[1] === "-C" &&
+    W.every((x, i) => x === null || (x instanceof RegExp ? x.test(words[i + 2]) : words[i + 2] === x)) &&
+    !(words.subst || []).length && !(words.writes || []).length && !(words.redirs || []).length && !(words.herestrings || []).length &&
+    !(words.procs || []).length && !words.pipeFrom && !words.openParen ? words[2] : null;
+  return { op: "pathspec", sub: form.sub, readings, fromFile, dirs, tree, gitDir, chdir, fed, openArg, whole, subHeld, exact };
 }
 // One pathspec word → { path, magic (it carried any), exclude, top, literal, glob, icase, attr, unknown }: the long form
 // `:(<magic>,…)<path>` (git's names, exactly — any other, or no closing parenthesis, is `unknown`) and the short one `:<signature>[:]<path>`
@@ -1164,7 +1169,7 @@ function gitPathspecMagic(w) {
 const gitPosix = (s, win) => { const n = path.posix.normalize(guardTargetPath(String(s), win).replace(/\\/g, "/")); return n.length > 1 && n.endsWith("/") && !/^[A-Za-z]:\/$/.test(n) ? n.slice(0, -1) : n; };
 const gitAbs = (t) => /^(?:[A-Za-z]:)?\//.test(t);
 const gitJoin = (g, t, win) => gitPosix(gitAbs(gitPosix(t, win)) ? t : g + "/" + t, win);
-// a is b or a folder above it (case folded: a false match only makes a path cover — never an exclude honoured, see gitExcludesSpecs)
+// a is b or a folder above it (case folded: a false match only makes a path cover — an exclude counts by gitRedoExact's text alone)
 const gitAtOrAbove = (a, b) => { const x = a.toLowerCase().replace(/\/$/, ""), y = b.toLowerCase(); return y === x || y.startsWith(x + "/"); };
 const gitDotDots = (t) => t !== "" && t.split("/").every((x) => x === "..");
 // A pathspec's path as the shell reading reads it (approvalPathText: `.` / `..` folded, `\` as `/`), its trailing `/` taken off (a root
@@ -1173,40 +1178,38 @@ const gitSpecText = (p) => { const t = approvalPathText(p); return t === "./" ? 
 // A pathspec's texts as git may read them (R1G-2): a backslash is a separator to Git for Windows (the text as written — the readings
 // above turn it into `/`) and git's escape everywhere else (each `\c` is `c`: `'*/roadmap.js\on'` is `*/roadmap.json` on Linux).
 const gitTexts = (p) => (p.includes("\\") ? [p, p.replace(/\\([\s\S])/g, (m, c) => c)] : [p]);
-// Where git resolves the pathspecs (R1G-1 / -5 / -8 / -9) → { roots, honour, sure }: roots — the folders it resolves them from, absolute and
-// CERTAIN ([] when the payload names no absolute cwd: no root reading, the reading as from the project's folder only), or null when
-// one is uncertain — every include then covers; honour — may an exclude count (gitExcludesSpecs): git's folder is the payload's cwd
-// and nothing in the command moved the shell's folder (ctx.moved — a cd may fail and the command go on: `cd ..; cd x; cd ../proj` is
-// the project's folder to a text reader and its parent to the shell), or the last absolute `-C` set it (the redo from BASE's
-// `git -C "<project>" …`); never under a work tree; sure — the same certainty, a work tree allowed: what "outside for certain" needs
-// (gitOutside — a TRACKED cd may be one in a subshell, a substitution, a function body or a nested script, which leaves the shell where it
-// was: `$(cd /tmp); git checkout <old> -- .`). Uncertain: a cd the tracker could not follow (ctx.lost — a variable, a
-// substitution, `~`, `-`, popd, eval / source, a PowerShell ( … ) target), a launcher's folder option (o.chdir), a -C or a work tree
-// holding a variable, --git-dir / GIT_DIR (that repository's core.worktree may point anywhere). A work tree adds its own root (from
-// outside it git reads the pathspecs from its top; from inside, from the folder it runs in — both are read).
+// Where git resolves the pathspecs (R1G-1 / -5 / -8) → { roots }: the folders it resolves them from, absolute and CERTAIN ([] when the
+// payload names no absolute cwd: no root reading, the reading as from the project's folder only), or null when one is uncertain — every
+// include then covers. Uncertain: a cd the tracker could not follow (ctx.lost — a variable, a substitution, `~`, `-`, popd, eval /
+// source, a PowerShell ( … ) target), a launcher's folder option (o.chdir), a -C or a work tree holding a variable, --git-dir / GIT_DIR
+// (that repository's core.worktree may point anywhere); the last absolute `-C` makes it certain again. A work tree adds its own root
+// (from outside it git reads the pathspecs from its top; from inside, from the folder it runs in — both are read). (FX2, the owner's
+// ruling: no root is "outside the project for certain" — `.` covers from any folder, as from the project's: R2G-1.)
 function gitRoots(o, ctx) {
-  const none = { roots: null, honour: false };
+  const none = { roots: null };
   const known = (s) => typeof s === "string" && !!s && !s.includes(SHELL_VAR) && !s.startsWith("~");
-  if (!ctx || typeof ctx.base !== "string" || !ctx.base.trim()) return { roots: [], honour: false };
+  if (!ctx || typeof ctx.base !== "string" || !ctx.base.trim()) return { roots: [] };
   if (!known(ctx.base)) return none;
   let g = gitPosix(ctx.base, ctx.win);
-  if (!gitAbs(g)) return { roots: [], honour: false };
-  let certain = !ctx.lost && !o.chdir, anchored = false;
+  if (!gitAbs(g)) return { roots: [] };
+  let certain = !ctx.lost && !o.chdir;
   if (ctx.cwd) g = gitJoin(g, ctx.cwd, ctx.win);
   for (const d of o.dirs) {
-    const t = shellVarText(d, ctx.vars, ctx);
-    if (!known(t)) { certain = false; anchored = false; continue; }
-    if (gitAbs(gitPosix(t, ctx.win))) { certain = true; anchored = true; }
+    const t = shellVarText(d, ctx.vars, ctx, false, true);
+    if (!known(t)) { certain = false; continue; }
+    if (gitAbs(gitPosix(t, ctx.win))) certain = true;
     g = gitJoin(g, t, ctx.win);
   }
   const vars = ctx.vars || {};
   if (!certain || o.gitDir || own(vars, "git_dir")) return none;
   const tree = o.tree !== null && o.tree !== undefined ? o.tree : own(vars, "git_work_tree") ? vars.git_work_tree : null;
   if (tree !== null) {
-    const t = shellVarText(String(tree), vars, ctx);
-    return known(t) ? { roots: [g, gitJoin(g, t, ctx.win)], honour: false, sure: anchored || !ctx.moved } : none;
+    // (an exported GIT_WORK_TREE is its value itself: unseen when the reading could not read it)
+    const fromVar = o.tree === null || o.tree === undefined;
+    const t = shellVarText(String(tree), vars, ctx, false, true) + (fromVar && ctx.unseen && ctx.unseen.has("git_work_tree") ? SHELL_VAR : "");
+    return known(t) ? { roots: [g, gitJoin(g, t, ctx.win)] } : none;
   }
-  return { roots: [g], honour: anchored || !ctx.moved, sure: anchored || !ctx.moved };
+  return { roots: [g] };
 }
 // The guarded files' paths below a project folder r ("" — the folder the command runs in — or an absolute project folder + "/"): may a
 // glob of literal head `head` and literal tail `tail` (git's `*`, `?` and sets match a leading dot and cross folders) match one?
@@ -1220,14 +1223,14 @@ function gitGlobMayGuard(head, tail, r) {
 }
 // May this include (a non-exclude pathspec) reach .specs/? An uncertain word (the property above) or an uncertain root: yes. Else each
 // text git may read (gitTexts) — from the folder the command runs in (the critic's reading — every cwd a project folder, a superset:
-// `.` covers from a subfolder too — unless git runs for certain in a folder neither at, above nor below the project: R1G-9, a restore in
-// another repository or worktree) and, with the project known (opts.project), from each root (`git -C .. checkout <old> -- proj`,
-// `cd .. && … -- proj`, `-- /abs/proj`, `-- 'pkg/*.json'` above it, a work tree). An unknown magic word covers (fail closed).
+// `.` covers from a subfolder and from another repository too: FX2, R2G-1 — git there may be the project's own work tree) and, with the
+// project known (opts.project), from each root (`git -C .. checkout <old> -- proj`, `cd .. && … -- proj`, `-- /abs/proj`,
+// `-- 'pkg/*.json'` above it, a work tree). An unknown magic word covers (fail closed), and so does `""` (git refuses an empty pathspec
+// — FX2, R2G-4: never read as no path).
 function gitCovers(s, root, ctx, mode) {
   if (s.unknown) return true;
   const p = s.path;
   if (p.includes(SHELL_VAR) || p.startsWith("~") || (mode === "ps" && p.startsWith("@")) || (p.includes("\\") && /[*?[]/.test(p))) return true;
-  if (p === "" && !s.magic) return false; // `""` — git refuses an empty pathspec (2.16: "use . instead"); a substitution's is SHELL_VAR above
   if (!root.roots) return true;
   return gitTexts(p).some((x) => gitCoversText(x, s, root, ctx));
 }
@@ -1236,15 +1239,12 @@ function gitCoversText(p, s, root, ctx) {
   const base = ctx && typeof ctx.base === "string" && ctx.base && !ctx.base.includes(SHELL_VAR) ? gitPosix(ctx.base, ctx.win) : null;
   const R = ctx && typeof ctx.project === "string" && ctx.project ? gitPosix(ctx.project, ctx.win) : null;
   const roots = root.roots;
-  // every root certain and outside the project for certain (gitOutside): the reading as from the project's folder is no reading
-  if (root.outside === undefined) root.outside = !!R && !!root.sure && roots.length > 0 && roots.every((g) => gitOutside(g, R, ctx));
-  const outside = root.outside;
   const glob = !s.literal ? t.search(/[*?[]/) : -1;
   if (glob < 0) {
-    // from the repository's top, which may be any folder at or above the project (or above a folder outside it): the whole tree, or
-    // segments that are a run of the project folder's
+    // from the repository's top, which may be any folder at or above the project: the whole tree, or segments that are a run of the
+    // project folder's
     if (s.top) return t === "" || gitDotDots(t) || (!!R && ("/" + R.toLowerCase() + "/").includes("/" + t.toLowerCase() + "/"));
-    if ((t === "" || gitDotDots(t)) && !outside) return true; // `.`, `./`, `:/`, `:(top)`, `..`, `../..`
+    if (t === "" || gitDotDots(t)) return true; // `.`, `./`, `:/`, `:(top)`, `..`, `../..`, `""`
     if (gitAbs(t) && base && gitAtOrAbove(t, base)) return true; // the cwd or a folder above it
     return !!R && roots.some((g) => gitAtOrAbove(gitJoin(g, t, ctx.win), R));
   }
@@ -1252,26 +1252,9 @@ function gitCoversText(p, s, root, ctx) {
   const head = t.slice(0, glob), tail = t.slice(last + 1);
   // from an unknown top, a head that climbs (`../*.json` from a subfolder), an absolute one without the cwd: the tail alone
   if (s.top || /^\.\.(?:\/|$)/.test(head) || (gitAbs(head) && !base)) return gitGlobMayGuard("", tail, "");
-  if (!outside && gitGlobMayGuard(head, tail, "")) return true; // as from the project's folder
+  if (gitGlobMayGuard(head, tail, "")) return true; // as from the project's folder
   if (gitAbs(head)) { const a = gitHeadAbs("", head, ctx.win); return gitGlobMayGuard(a, tail, gitSlash(base)) || (!!R && gitGlobMayGuard(a, tail, gitSlash(R))); }
   return !!R && roots.some((g) => gitGlobMayGuard(gitHeadAbs(g, head, ctx.win), tail, gitSlash(R)));
-}
-// Is git's folder g outside the project R FOR CERTAIN (R1G-9: a restore in another repository or worktree is no guard-down)? Neither at,
-// above nor below it by its text, AND on the disk: g is there now, holds no .specs/ of its own, and its real path is neither at, above nor
-// below R's (a link, a junction, an 8.3 name or Git Bash's /c/ spelling of the project — or of a folder above it — is no other folder),
-// AND nothing ran before this command in the same call but folder moves and assignments (ctx.ranBefore: a command could make the
-// folder, or a link there, between this reading and git — `ln -s ../proj lib && git -C lib checkout -- .`). A network path: never
-// (its real path is not read). A project nested below g that the command doesn't name is no candidate (Known limits).
-function gitOutside(g, R, ctx) {
-  if (gitAtOrAbove(g, R) || gitAtOrAbove(R, g) || !ctx || ctx.ranBefore || isNetworkPath(g) || isNetworkPath(R)) return false;
-  const disk = (p) => guardTargetPath(String(p), ctx.win).replace(/\//g, path.sep);
-  try {
-    try { fs.lstatSync(path.join(disk(g), ".specs")); return false; } catch (e) { if (!e || e.code !== "ENOENT") return false; }
-    const a = gitPosix(fs.realpathSync.native(disk(g)), ctx.win), b = gitPosix(fs.realpathSync.native(disk(R)), ctx.win);
-    return !gitAtOrAbove(a, b) && !gitAtOrAbove(b, a);
-  } catch {
-    return false;
-  }
 }
 // A glob's literal head from git's folder g ("" — the head is absolute): its folders resolved, the partial name after them kept as written.
 const gitSlash = (x) => (x.endsWith("/") ? x : x + "/");
@@ -1280,50 +1263,51 @@ function gitHeadAbs(g, head, win) {
   const dir = head.slice(0, cut);
   return gitSlash(dir ? gitJoin(g, dir, win) : g) + head.slice(cut);
 }
-// An exclude that removes the project's .specs/ for certain, so the command's covering includes don't count (`git -C "<project>"
-// restore --source=<BASE> --staged --worktree -- . ":(exclude).specs"` — the redo from BASE): the project known (opts.project — the
-// approval hook passes each candidate's), git's folder certain and the exclude honourable (gitRoots' honour: G is its one root); every
-// covering include relative to git's folder (not top, not absolute, no `..` — implicit includes never qualify); and an exclude — no top,
-// attr or unknown magic — whose path, resolved from git's folder, IS the project's .specs: `.specs`, `.specs/` (literal or icase magic
-// too), glob magic `.specs/**`. The name exactly: git compares a pathspec with case — `:(exclude).SPECS` removes nothing (probed:
-// core.ignorecase changes nothing) — unless icase magic. A form this misses is denied, never allowed; one whose text holds a `.specs`
-// segment (`:^./.specs`, `**/.specs/**`) the shell reading above refuses anyway. (It removes the project's own .specs/ only: a dev-spec
-// project nested below git's folder is no candidate of the hook's unless the command names it — Known limits.)
-function gitExcludesSpecs(specs, covering, G, ctx) {
-  const R = ctx && typeof ctx.project === "string" && ctx.project ? gitPosix(ctx.project, ctx.win) : null;
-  if (!G || !R) return false;
-  if (covering.some((s) => s.unknown || s.top || gitAbs(gitSpecText(s.path)) || /^\.\.(?:\/|$)/.test(gitSpecText(s.path)))) return false;
-  const fold = (x) => x.toLowerCase();
-  const isSpecs = (abs, icase) => { const cut = abs.lastIndexOf("/"); const name = abs.slice(cut + 1); return fold(abs.slice(0, cut)) === fold(R) && (icase ? fold(name) === ".specs" : name === ".specs"); };
-  return specs.some((s) => {
-    if (!s.exclude || s.top || s.attr || s.unknown || s.path.includes(SHELL_VAR)) return false;
-    const p = s.path.replace(/\/+$/, "");
-    const lit = s.glob ? p.replace(/\/\*\*$/, "") : p;
-    // (a backslash: a separator to Git for Windows, an escape elsewhere — never honoured; a glob character leaves no `.specs` name)
-    if (lit.includes("\\")) return false;
-    return isSpecs(gitJoin(G, lit, ctx.win), s.icase);
-  });
+// THE ONE COMMAND WHOSE EXCLUDE COUNTS (FX2, the owner's ruling — review 2's R2G-3: every reading of "where git runs" that let an
+// exclude count was defeated by a folder move it did not see): LOOP's printed redo restore, `git -C "<the project folder>" restore
+// --source=BASE --staged --worktree -- . ":(exclude).specs"`, as the WHOLE command (gitPathspecs' exact: one simple command, those words,
+// nothing out of sight) and its -C the project's absolute path — the same text (both separators and the case folded on Windows; Git
+// Bash's `/c/…` read as `C:/…` in Bash only — PowerShell hands git `/c/…` as written), no `.` / `..` / empty segment, no variable,
+// glob, brace or leading `~`. Any other command holding an exclude reads as if the exclude were absent: denied at deny, the user runs it
+// (`!`). (An 8.3 name, a link or another spelling of the project is another text: refused — never another folder accepted.)
+function gitRedoExact(o, ctx, mode) {
+  if (!o.exact || !ctx || typeof ctx.project !== "string" || !ctx.project) return false;
+  const canon = (s, bashWin) => {
+    let t = String(s);
+    if (/[\u0001\u0002$`*?[\]{}%]/.test(t) || t.startsWith("~")) return null; // (an 8.3 name's `~1` inside is the folder's own)
+    if (ctx.win) t = t.replace(/\\/g, "/");
+    if (bashWin && ctx.win && /^\/[A-Za-z](?:\/|$)/.test(t)) t = t[1] + ":" + t.slice(2);
+    t = t.replace(/\/+$/, ""); // (a root folder is no project's: it reads as no absolute path below)
+    if (!/^(?:[A-Za-z]:)?\//.test(t) || t.split("/").slice(1).some((x) => x === "" || x === "." || x === "..")) return null;
+    return ctx.win ? t.toLowerCase() : t;
+  };
+  const a = canon(o.exact, mode === "bash"), b = canon(ctx.project, false);
+  return a !== null && a === b;
 }
 // The "pathspec" operation's actions (shellOpActions): `--pathspec-from-file` → unreadable (pathspec-file: asks at both levels — R1G-11);
 // each include's magic path read as the shell path it names (`:(literal).specs/roadmap.json` IS .specs/roadmap.json — the git reading of
 // shellOpActions, under each -C too), and each literal include as the path it is from every root (a work tree's: `git --work-tree=.specs
-// … -- roadmap.json` IS .specs/roadmap.json — R1G-8); words handed to git out of sight (o.fed, o.openArg, o.whole), a word past the brace
-// bound (R1G-4), a reading whose includes may cover .specs/ (gitCovers), that holds only excludes (git adds the whole tree, from its top)
-// or a bare `git clean` (the folder it runs in — unless `-e .specs` keeps every .specs/) → `specs` — unless an exclude removes the
-// project's .specs/ for certain (gitExcludesSpecs).
+// … -- roadmap.json` IS .specs/roadmap.json — R1G-8); words handed to git out of sight (o.fed, o.openArg, o.whole, o.subHeld), a word past
+// the brace bound (R1G-4), a reading whose includes may cover .specs/ (gitCovers), that holds only excludes (git adds the whole tree, from
+// its top) or a bare `git clean` (the folder it runs in, whatever `-e` keeps: FX2, R2G-6) → `specs` — unless the command is the redo's
+// restore (gitRedoExact).
 function gitPathspecActions(o, mode, ctx) {
   const out = [];
   if (o.fromFile) out.push({ kind: "unreadable", why: "pathspec-file", source: "shell" });
   const root = gitRoots(o, ctx);
   const cdir = o.dirs.length ? o.dirs.reduce((a, d) => cdJoin(a, d), "") : null;
-  let cover = !!(o.fed || o.openArg || o.whole);
+  const redo = gitRedoExact(o, ctx, mode);
+  let cover = !!(o.fed || o.openArg || o.whole || o.subHeld);
   for (const reading of o.readings) {
     // each word as git receives it: the command's variables put in, Bash's brace expansion (`{.,src}` is `.` and `src`; past its bound
     // the word is uncertain), a PowerShell variable holding a list (`$a = 'src','.'` — each element is an argument; a literal `src,.`
     // or `'a,b'` is one: probed with pwsh 7 — the value as written is read too)
+    // (FX2) a variable whose value the reading could not read is put in as uncertain (shellVarText's unseen: it covers); a LITERAL empty
+    // word (`''`, `""` — no variable, no substitution) is no path: git refuses an empty pathspec
     const words = [];
     for (const w of reading) {
-      const t = shellVarText(w, ctx && ctx.vars, ctx, true);
+      if (w === "") continue;
+      const t = shellVarText(w, ctx && ctx.vars, ctx, true, true);
       const list = mode === "bash" ? braceExpand(t) : mode === "ps" && String(w).includes("$") && t.includes(",") ? [t].concat(t.split(",").filter(Boolean)) : [t];
       if (list.over) cover = true;
       words.push(...list);
@@ -1341,9 +1325,9 @@ function gitPathspecActions(o, mode, ctx) {
       if (abs.length) out.push(...shellOpActions({ op: "git", paths: [...new Set(abs)].map((p) => [p, p]) }, mode, ctx));
     }
     const onlyExcludes = specs.length > 0 && !inc.length;
-    const incs = o.sub === "clean" && !specs.length ? (o.keepSpecs ? [] : [gitPathspecMagic(".")]) : inc;
+    const incs = o.sub === "clean" && !specs.length ? [gitPathspecMagic(".")] : inc;
     const covering = incs.filter((s) => gitCovers(s, root, ctx, mode));
-    if (onlyExcludes || (covering.length && !(root.honour && gitExcludesSpecs(specs, covering, root.roots[0], ctx)))) cover = true;
+    if (onlyExcludes || (covering.length && !redo)) cover = true;
   }
   if (cover) out.push(shellDown("specs"));
   return out;
@@ -1389,19 +1373,23 @@ const RE_SHELL_WILD = /[*?[\u0001\u0002]/;
 // approval guard): ~0.3 µs a character through the path readers on Windows 11 — 2 M is ≤ 1 s at the bound, under the hook's deadline.
 const APPROVAL_TRACK_WORK = 2 * 1024 * 1024;
 // A word with the variables the same command assigned put in (`D=.specs; … $D/roadmap.json`), any other one marked SHELL_VAR. inPath:
-// a path word (the work budget too).
-function shellVarText(w, vars, ctx, inPath) {
+// a path word (the work budget too). unseen (FX2, git's pathspec and root readings): a variable whose value the reading could not
+// read (ctx.unseen — shellTrack) is put in followed by SHELL_VAR — uncertain, it covers.
+const RE_SHELL_VAR_REF = /\$\{(?:env:)?([A-Za-z_]\w*)\}|\$\{[^{}]*\}|\$(?:env:)?([A-Za-z_]\w*)|\$[0-9@*#?$!]|%([A-Za-z_]\w*)%/gi;
+function shellVarText(w, vars, ctx, inPath, unseen) {
   const s = String(w);
   let size = s.length;
-  return s.replace(/\$\{(?:env:)?([A-Za-z_]\w*)\}|\$\{[^{}]*\}|\$(?:env:)?([A-Za-z_]\w*)|\$[0-9@*#?$!]|%([A-Za-z_]\w*)%/gi, (m, a, b, c) => {
+  return s.replace(RE_SHELL_VAR_REF, (m, a, b, c) => {
     const k = String(a || b || c || "").toLowerCase();
     if (!(k && vars && own(vars, k)) || (ctx && ctx.workOut)) return SHELL_VAR;
     const v = vars[k];
     size += v.length - m.length;
     if (!shellBuilt(ctx, size) || (inPath && !shellWork(ctx, v.length))) return SHELL_VAR;
-    return v;
+    return unseen && ctx && ctx.unseen && ctx.unseen.has(k) ? v + SHELL_VAR : v;
   });
 }
+// The variable names a text refers to (lowercased; shellVarText's references — one pass).
+const shellVarNames = (s) => [...String(s).matchAll(RE_SHELL_VAR_REF)].map((m) => String(m[1] || m[2] || m[3] || "").toLowerCase()).filter(Boolean);
 // ctx's bounds: a text of `size` characters built → may it be? n more characters for the path readers → may they be? (no ctx: no
 // bound — a reading without tracking builds nothing)
 function shellBuilt(ctx, size) {
@@ -1420,7 +1408,7 @@ function shellWork(ctx, n) {
 // Bash's brace expansion of a word (`{.specs,x}/roadmap.json`, `roadmap.json{,}`, `appro{v,}e`) → its words (at most `cap`); a group
 // without a comma — or after a `$` — stays as it is. (FX1, review 1 R1G-4) Past the bound the rest is NEVER dropped in silence: the list
 // says so (`.over`) and each reader reads the word as uncertain — git's pathspecs as covering, a shell path also with every group as any
-// text (braceAny), a CLI subcommand as a guarded one. One budget for the whole expansion: the search stops at the bound (it built every
+// text (braceAny), a CLI subcommand as a guarded one, the edit guard's target also with every group as a glob (FX2, R2G-9). One budget for the whole expansion: the search stops at the bound (it built every
 // group's alternatives first — 2^n calls: 22 groups took 5 s).
 function braceExpand(s, cap = 32) {
   const out = [];
@@ -1825,21 +1813,21 @@ function shellSegOps(words, raw, mode, nextSeg) {
     if (words.openParen && nextSeg) for (const x of nextSeg.join(" ").split(",")) { const w = x.trim(); if (w && !/\s/.test(w)) args.push([w, w]); }
     if (args.length) ops.push({ op: "unknown", paths: args });
   }
-  // (FX1, R1G-3) git run through a name this reading can't see as git: a variable or substitution where the program stands — programAt
-  // reads past it, so the writer is the "program" (`G=git; $G checkout -- .`, `$(which git) restore .`) — or a name the command
-  // defines (a function, an alias: `g(){ git "$@"; }; g checkout -- .` — shellOpActions asks ctx.defs). Read as git's when it may be git.
+  // (FX1, R1G-3; FX2, R2G-5) git run through something this reading can't see as git — git or its words held in what the command
+  // defines is UNCERTAIN: a git writer read so covers (shellOpActions' maybe-git). "var": a variable or substitution where the program
+  // stands (programAt reads past it: `G=git; $G checkout -- .`, `"$(which git)" restore .`, `G="env git"; $G checkout …`,
+  // `G=(git checkout); "${G[@]}" HEAD~1 -- .`, PowerShell's `& $g checkout …`) — its value decides; "name": a name the command defines
+  // (a function, an alias, a PowerShell provider: `g(){ git "$@"; }; g checkout -- .` — ctx.defs) before a writer word; "args": a writer
+  // word where the program stands in a command that names git (`& (Get-Command git) checkout HEAD~1 -- .` — the lexer ends the call at
+  // the parenthesis: git's words are a simple command of their own).
   let via = -1;
   for (let i = k - 1; i >= 0 && via < 0; i--) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) via = i;
-  const viaVar = via >= 0 && GIT_PATHSPEC_WRITERS.has(p);
-  const named = !viaVar && GIT_PATHSPEC_WRITERS.has(String(words[k + 1] || "").toLowerCase()) && !shellKnownProgram(p, words[k], raw[k], mode);
-  if (viaVar || named) {
-    const from = viaVar ? k : k + 1;
-    const gw = ["git"].concat(words.slice(from));
-    gw.subst = (words.subst || []).filter((i) => i >= from).map((i) => i - from + 1);
-    gw.openParen = words.openParen;
-    const ps = gitPathspecs(gw, 0, mode);
-    if (ps) ops.push({ op: "maybe-git", via: viaVar ? words[via] : null, name: named ? p : null, ps, targets: gitWriteTargets(gw, 0) });
-  }
+  const writerWord = (w) => GIT_PATHSPEC_WRITERS.has(String(w || "").toLowerCase());
+  const known = shellKnownProgram(p, words[k], raw[k], mode);
+  const gitOf = (from) => { const gw = ["git"].concat(words.slice(from)); return gitWriteTargets(gw, 0); };
+  if (via >= 0) ops.push({ op: "maybe-git", kind: "var", via: words[via], subst: (words.subst || []).includes(via), rest: words.slice(via + 1), writer: writerWord(p), targets: gitOf(k) });
+  else if (writerWord(p) && !known) ops.push({ op: "maybe-git", kind: "args", targets: gitOf(k) });
+  else if (writerWord(words[k + 1]) && !known) ops.push({ op: "maybe-git", kind: "name", name: p, targets: gitOf(k + 1) });
   return ops;
 }
 // A program the approval guard knows what it does with the files it names (a reader, a writer read above, a shell, a launcher, the CLI).
@@ -1997,10 +1985,28 @@ function shellOpActions(o, mode, ctx) {
   const out = [];
   if (o.op === "pathspec") return gitPathspecActions(o, mode, ctx); // (1.45) git's pathspecs, as git reads them
   if (o.op === "maybe-git") {
-    // (FX1) a name the command defines (ctx.defs), or a variable whose value is git or out of sight — else it runs another program
-    if (o.name !== null) { if (!(ctx && ctx.defs && ctx.defs.has(o.name))) return out; }
-    else { const v = shellVarText(String(o.via), ctx && ctx.vars, ctx).trim(); if (v && !v.includes(SHELL_VAR) && approvalProgram(v.split(/\s+/)[0]) !== "git") return out; }
-    return shellOpActions({ op: "git", paths: o.targets.map((t) => [t, t]) }, mode, ctx).concat(gitPathspecActions(o.ps, mode, ctx));
+    // (FX1; FX2, R2G-5) git held in what the command defines: a git writer read so is uncertain — it covers (its -C, its options, its
+    // pathspecs may be anywhere in the value: `G="git -C .."; $G restore …`). name: a name the command defines (ctx.defs); args: the
+    // command names git; var: the variable's value (a scalar, an array's elements — `${G[@]}`) holds a git word and, with the words after
+    // it, makes a git writer — or it is out of sight (unassigned, a substitution, marked unseen) and a writer word follows it. A value
+    // that is another program (`G=echo`) runs no git.
+    let git = false;
+    if (o.kind === "name") git = !!(ctx && ctx.defs && ctx.defs.has(o.name));
+    else if (o.kind === "args") git = !!(ctx && ctx.gitWord);
+    else {
+      const nm = o.subst ? null : (/^(?:\$\{?(?:env:)?([A-Za-z_]\w*)(?:\[[^\]]*\])?\}?|%([A-Za-z_]\w*)%)$/i.exec(String(o.via)) || []).slice(1).find(Boolean);
+      const name = nm ? nm.toLowerCase() : null;
+      const vars = (ctx && ctx.vars) || {}, arrays = (ctx && ctx.arrays) || {};
+      const value = !name || (ctx && ctx.workOut) ? null : own(arrays, name) ? String(arrays[name]) : own(vars, name) ? String(vars[name]) : null;
+      const vw = value === null ? [] : value.split(SHELL_VAR).join(" ").trim().split(/\s+/).filter(Boolean);
+      if (vw.some((w) => isGitWord(w))) {
+        const gw = vw.concat(o.rest);
+        const g = programAt(gw, gw);
+        git = g >= 0 && approvalProgram(gw[g]) === "git" && !!gitPathspecs(gw, g, mode);
+      } else git = (value === null || value.includes(SHELL_VAR) || !!(ctx && ctx.unseen && ctx.unseen.has(name))) && o.writer;
+    }
+    if (!git) return out;
+    return shellOpActions({ op: "git", paths: o.targets.map((t) => [t, t]) }, mode, ctx).concat([shellDown("specs")]);
   }
   if (o.op === "piped") {
     for (const t of shellProducedPaths(o.producer)) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
@@ -2060,7 +2066,10 @@ function shellOpPaths(o, mode, ctx) {
   const out = [];
   const read = (t) => {
     const v = shellVarText(t, ctx && ctx.vars, ctx, true);
-    for (const a of mode === "bash" ? braceExpand(v) : [v]) {
+    // (FX2, review 2 R2G-9) past Bash's brace bound the word is uncertain: also read with each group as a glob (`*` — a target with a
+    // glob reaches every protected test it may match, guardCheck), never its alternatives past the bound dropped
+    const alts = mode === "bash" ? braceExpand(v) : [v];
+    for (const a of alts.over ? alts.concat(braceAny(v).split(SHELL_ANY + "/" + SHELL_ANY + "/" + SHELL_ANY).join("*")) : alts) {
       if (!a || a.startsWith(SHELL_VAR) || /^(?:\/dev\/|\$null$|nul$|con$)/i.test(a)) continue;
       const h0 = (/^~(?=$|[\\/])/.test(a) ? os.homedir() + a.slice(1) : a).split(SHELL_VAR).join("_").split(SHELL_ANY).join("_");
       // (1.30.1, win32 — ctx.win) also as Win32 reads it: PowerShell's `Set-Content src\a.ts. x` writes src\a.ts (the 8.3 short names:
@@ -2216,10 +2225,13 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const namesCli = /dev-?spec/i.test(approvalPlain(command));
   const c = ctx || { vars: Object.create(null), cwd: "" };
   const want = (script) => !!script && (c.collect ? true : approvalCandidateOn(script, c.win));
+  // (FX2) the tool's whole command is ONE simple command starting with `git` — no other statement, pipeline, subshell or group around
+  // it (gitPathspecs' exact: the redo's restore); and whether the command names git anywhere (shellOpActions' maybe-git "args")
+  if (depth === 0 && segs.length === 1 && /^git[ \t]/.test(String(command).trim())) segs[0].single = true;
+  if (!c.gitWord) c.gitWord = segs.some((s) => s.some((w) => isGitWord(String(w))));
   segs.forEach((words, si) => {
     const raw = words.raw || words;
-    c.ranBefore = !!c.ran; // (FX1) a command other than a folder move ran before this one (gitOutside)
-    shellTrack(words, raw, mode, c);
+    shellTrack(words, raw, mode, c, segs[si + 1]);
     const at = devSpecWordAt(words, raw);
     for (const read of approvalShellReaders()) out.push(...read(words, programAt(words, raw), at, c)); // another concern's (dev-guardian's, 1.30)
     if (at >= 0) {
@@ -2261,10 +2273,10 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       if (APPROVAL_START_PROCESS.has(p) && (p !== "start" || mode === "ps")) {
         // (FX1) -WorkingDirectory: the started line runs in a folder this reading doesn't follow (scoped to that line)
         const away = words.slice(j + 1).some((w) => /^-(?:wo[a-z]*|wd):?$/i.test(w));
-        const was = [c.lost, c.moved];
-        if (away) { c.lost = true; c.moved = true; }
+        const was = c.lost;
+        if (away) c.lost = true;
         lex(startProcessLine(words, raw, j, segs[si + 1]), "cmd");
-        if (away) [c.lost, c.moved] = was;
+        if (away) c.lost = was;
       }
     }
     add(findExecActions(words, raw, level, meta));
@@ -2275,21 +2287,52 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
 }
 // What a simple command sets for the ones after it (ctx): a variable (`D=.specs`, `export D=…`, `set D=…` — cmd.exe, `$d = '.specs'` —
 // PowerShell; its value with the variables known so far put in) and the folder a `cd` / `pushd` / `Set-Location` moves to (relative to
-// the previous one; `cd` alone, `cd -`, `popd`: forgotten). Text only, nothing evaluated.
-function shellTrack(words, raw, mode, ctx) {
+// the previous one; `cd` alone, `cd -`, `popd`: forgotten). Text only, nothing evaluated. nextSeg: the lexer's next simple command (a
+// Bash array's elements: `A=(git checkout)`).
+function shellTrack(words, raw, mode, ctx, nextSeg) {
   if (!ctx || !words.length) return;
-  // (a value put in counts toward the command's read — shellVarText's ctx: `A=$A$A` doubles)
-  const set = (name, value) => { ctx.vars[String(name).replace(/^env:/i, "").toLowerCase()] = shellVarText(String(value), ctx.vars, ctx); };
+  // (a value put in counts toward the command's read — shellVarText's ctx: `A=$A$A` doubles) — (FX2, review 2 R2G-4) a value the
+  // reading cannot read is UNSEEN (ctx.unseen — git's pathspec reading puts it in followed by SHELL_VAR: it covers): a command
+  // substitution's output (its text is left out of the word — `X=$(echo .)` read as "" made `-- $X` no path), a Bash array (its elements:
+  // ctx.arrays — maybe-git reads them), a loop's or `read`'s variable, PowerShell's `$x = (…)`, `$x = <a command>` (an unquoted word: a
+  // command's output), a value of several words, one built from an unseen one. The value's text is kept as it was read (every other
+  // reading — the shell paths, the edit guard — reads it as before).
+  const unseen = ctx.unseen || (ctx.unseen = new Set());
+  const set = (name, value, hidden) => {
+    const k = String(name).replace(/^env:/i, "").toLowerCase();
+    ctx.vars[k] = shellVarText(String(value), ctx.vars, ctx);
+    if (hidden || shellVarNames(String(value)).some((n) => unseen.has(n))) unseen.add(k); else unseen.delete(k);
+  };
+  const subst = words.subst || [], quoted = words.quoted || [];
   let m;
   if (mode === "ps") {
-    if ((m = /^\$([A-Za-z_][\w:]*)=([\s\S]*)$/.exec(words[0]))) set(m[1], m[2] !== "" ? m[2] : words[1] || "");
-    else if ((m = /^\$([A-Za-z_][\w:]*)$/.exec(words[0])) && words[1] === "=") set(m[1], words[2] || "");
+    // the value word's index (0: glued to the name, `$x='.'`); a literal: quoted, a number, a variable — anything else runs (a command)
+    const lit = (i, v) => quoted.includes(i) || /^[\d.]+$/.test(v) || /^\$/.test(v);
+    if ((m = /^\$([A-Za-z_][\w:]*)=([\s\S]*)$/.exec(words[0]))) {
+      const i = m[2] !== "" ? 0 : 1, v = m[2] !== "" ? m[2] : words[1];
+      set(m[1], v || "", v === undefined || subst.includes(i) || words.length > i + 1 || !lit(i, v));
+    } else if ((m = /^\$([A-Za-z_][\w:]*)$/.exec(words[0])) && words[1] === "=") {
+      set(m[1], words[2] || "", words.length !== 3 || subst.includes(2) || !lit(2, words[2]));
+    } else if ((m = /^\$([A-Za-z_]\w*)$/.exec(words[0])) && /^in$/i.test(words[1] || "")) set(m[1], "", true); // foreach ($x in …)
   } else {
     const lead = /^(?:export|declare|local|readonly|typeset|set)$/i.test(words[0]) ? 1 : 0;
-    if (lead || /^[A-Za-z_]\w*=/.test(words[0])) for (const w of words.slice(lead)) if ((m = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(w))) set(m[1], m[2]);
+    if (lead || /^[A-Za-z_]\w*=/.test(words[0])) {
+      words.forEach((w, i) => {
+        if (i < lead || !(m = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(w))) return;
+        // (a Bash array, `A=(git checkout)`: the lexer ends the word at `(` — its elements are the next simple command)
+        const array = m[2] === "" && i === words.length - 1 && !!words.openParen;
+        if (array) (ctx.arrays || (ctx.arrays = Object.create(null)))[m[1].toLowerCase()] = nextSeg ? nextSeg.join(" ") : "";
+        set(m[1], m[2], subst.includes(i) || array);
+      });
+    }
+    // a loop's variable, `read`'s, getopts' (`for X in . ; do git checkout -- "$X"; done` after `X=src`): the value is out of sight
+    if (/^(?:for|select)$/.test(words[0]) && /^[A-Za-z_]\w*$/.test(words[1] || "")) set(words[1], "", true);
+    else if (/^(?:read|mapfile|readarray)$/.test(words[0])) for (const w of words.slice(1)) { if (/^[A-Za-z_]\w*$/.test(w)) set(w, "", true); }
+    else if (words[0] === "getopts" && /^[A-Za-z_]\w*$/.test(words[2] || "")) set(words[2], "", true);
   }
   // (FX1, R1G-3) the names the command defines — a function (`g() { … }`, `function g`) or an alias (`alias g=git`, PowerShell's
-  // Set-Alias / New-Alias): a call of one may run git (shellOpActions' maybe-git)
+  // Set-Alias / New-Alias; FX2, R2G-5: PowerShell's providers, `${function:g} = { … }`, `New-Item -Path function:g …`, `alias:g`): a
+  // call of one may run git (shellOpActions' maybe-git)
   const def = (n) => { if (n) (ctx.defs || (ctx.defs = new Set())).add(String(n).replace(/\(\)$/, "").toLowerCase()); };
   if (words.length === 1 && words.openParen && /^[A-Za-z_][\w.:-]*$/.test(words[0])) def(words[0]);
   else if (/^function$/i.test(words[0])) def(words[1]);
@@ -2298,18 +2341,17 @@ function shellTrack(words, raw, mode, ctx) {
     const ps = psParams(words, 1);
     def(ps.named.name && ps.named.name.i !== undefined ? words[ps.named.name.i] : ps.named.name && ps.named.name.text || words[ps.pos[0]]);
   }
+  if (mode === "ps") for (const w of words) { const f = /^(?:function|alias):([^\s\\/:]+)$/i.exec(String(w)); if (f) def(f[1]); }
   const k = programAt(words, raw);
   const p = k >= 0 ? approvalProgram(words[k]) : "";
-  if (k >= 0 && !/^(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)$/.test(p)) ctx.ran = true;
-  // (FX1, review 1 R1G-1) where git runs must be certain for an exclude to count (gitRoots): ctx.moved — the command moved the shell's
-  // folder at all (a cd may fail and the command go on); ctx.lost — to a folder this reading can't follow: eval / source / `.` / iex
-  // running text, popd, a cd to a variable, a substitution, `~`, `-`, nothing (a PowerShell ( … ) target: the lexer cuts it off), or an option of
-  // Set-Location's other than -Path / -LiteralPath (`-StackName x ..`: the folder word is not the one read)
-  const lose = () => { ctx.cwd = ""; ctx.moved = true; ctx.lost = true; };
-  if (/^(?:eval|source|\.|iex|invoke-expression)$/.test(p) && k + 1 < words.length) { ctx.moved = true; ctx.lost = true; }
+  // (FX1, review 1 R1G-1) where git runs must be certain for a root to count (gitRoots): ctx.lost — the command moved the shell's folder
+  // to one this reading can't follow: eval / source / `.` / iex running text, popd, a cd to a variable, a substitution, `~`, `-`,
+  // nothing (a PowerShell ( … ) target: the lexer cuts it off), or an option of Set-Location's other than -Path / -LiteralPath
+  // (`-StackName x ..`: the folder word is not the one read)
+  const lose = () => { ctx.cwd = ""; ctx.lost = true; };
+  if (/^(?:eval|source|\.|iex|invoke-expression)$/.test(p) && k + 1 < words.length) ctx.lost = true;
   if (/^(?:popd|pop-location)$/.test(p)) { lose(); return; }
   if (!/^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p)) return;
-  ctx.moved = true;
   const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^\/d$/i.test(w)); // past cmd's /d, PowerShell's -Path / -LiteralPath
   const t = ti >= 0 ? words[ti] : undefined;
   const dir = t === undefined ? "" : shellVarText(t, ctx.vars, ctx);
@@ -2702,7 +2744,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
     } else if (approvalCandidateOn(head, win)) {
       // ctx: the payload's cwd (a relative path's folder for Windows' reading of it) and that reading's disk budget
       // (1.45) project: the folder whose guard judges the call (opts.project — the approval hook's candidate): where a git pathspec
-      // resolves to, and the one .specs/ an exclude may remove for certain (gitCovers, gitExcludesSpecs)
+      // resolves to, and the -C folder of the one command whose exclude counts (gitCovers, gitRedoExact)
       const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS },
         project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null };
       actions = keep(shellApprovalActions(head, lvl, 0, mode, meta, ctx));

@@ -523,19 +523,26 @@ function gitCoverWord(w0) {
   while (i < segs.length && segs[i] === ".") i++;
   return i === segs.length || segs[i] === "..";
 }
+// (FX2, review 2 R2G-5) git held in a variable: a variable word (`$G`, `${G[@]}`, `%G%`) standing first or second in a simple command
+// when the text holds a git word at all (`G="env git"; $G $S -- .`, `G=(git checkout); "${G[@]}" HEAD~1 -- .`), or one standing anywhere
+// before a writer word (`env $G checkout -- .`, PowerShell's `& $g checkout` — the lexers drop the `&`) whatever it holds. (A
+// PowerShell assignment, `$x = …`, runs no variable.)
+const RE_VAR_WORD = /^(?:\$(?:\{[^{}]*\}|[A-Za-z_][\w:]*)|%\w+%)$/;
 function gitPathspecWrite(t) {
   // (a ( … ) argument — PowerShell's `('.')`, `(Get-Location)` — ends the simple command where the engine reads it: what follows is
   // unseen; a brace — Bash's expansion, cut into words below where the engine reads the whole word — covers as its glob character does)
-  let writer = false, clean = false, cover = /[(){}]/.test(String(t)), gitText = false, named = false, viaVar = false;
+  let writer = false, clean = false, cover = /[(){}]/.test(String(t)), gitText = false, named = false, viaVar = false, varProg = false;
   for (const cmd of String(t).split(/[;&|\r\n(){}]+/)) {
-    let git = false, sub = false, value = false, n = 0, first = "";
+    let git = false, sub = false, value = false, n = 0, dollar = false, varAt = 0;
     for (const w of cmd.split(/[\s,]+/)) {
       if (!w) continue;
-      if (++n === 1) first = w;
+      ++n;
+      if (varAt && n === varAt + 1) { if (w !== "=") varProg = true; varAt = 0; }
       if (!cover && gitCoverWord(w)) cover = true;
       const lw = w.toLowerCase();
       if (lw === "xargs" || lw === "parallel") cover = true; // (the words it hands git are out of sight)
-      if (n <= 2 && GIT_PATHSPEC_WRITERS.has(lw)) { named = true; if (n === 2 && first[0] === "$") viaVar = true; }
+      if (GIT_PATHSPEC_WRITERS.has(lw)) { if (n <= 2) named = true; if (dollar) viaVar = true; }
+      if (RE_VAR_WORD.test(w)) { dollar = true; if (n <= 2) varAt = n; }
       if (isGitWord(w)) { gitText = true; if (!git) { git = true; continue; } }
       if (!git || sub) continue;
       if (value) { value = false; continue; }
@@ -544,8 +551,9 @@ function gitPathspecWrite(t) {
       if (GIT_PATHSPEC_WRITERS.has(lw)) { writer = true; if (lw === "clean" || lw === "checkout-index") clean = true; }
       else if (!GIT_COMMANDS.has(lw)) writer = true;
     }
+    if (varAt) varProg = true; // (the variable is the simple command's last word)
   }
-  return (writer || viaVar || (named && gitText)) && (cover || clean);
+  return (writer || viaVar || ((named || varProg) && gitText)) && (cover || clean);
 }
 const APPROVAL_CANDIDATE_TESTS = [
   (t) => RE_APPROVAL_NAMES.test(t),
@@ -715,7 +723,7 @@ module.exports = {
   SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath,
   isDevSpecProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
-  GIT_COMMANDS, gitPathspecWrite,
+  GIT_COMMANDS, isGitWord, gitPathspecWrite,
   guardedFileOf, specsParentOf,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
