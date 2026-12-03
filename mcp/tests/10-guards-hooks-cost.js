@@ -1302,7 +1302,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       // (written out, never read from the hook: a mutated constant must fail here)
       const WANT = ["rev-parse --show-toplevel --git-path config --git-path config.worktree --git-path info --git-path hooks", "status --porcelain=v2 -z -uall --branch --no-ahead-behind"];
       // in-process: the record folder's fs calls of the two fast paths (a session with no folder, an agent with no record)
-      const base = path.join(ostmp, "dev-spec-readonly");
+      const base = path.join(ostmp, process.platform === "win32" ? "dev-spec-readonly" : "dev-spec-readonly-" + process.getuid()); // one per user on POSIX
       const restore = { ...process.env };
       let upsCalls, postCalls, upsOut, postOut;
       try {

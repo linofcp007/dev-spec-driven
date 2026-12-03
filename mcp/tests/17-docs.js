@@ -2904,6 +2904,60 @@ exports.run = async ({
       rationalization: SUBX.includes("| \"The redo hit the same finding — one more round\" | It survived a throw-away: the plan or the reviewer is wrong, not the code. Stop and ask (Where autonomy stops, item 6). |"),
     });
 
+    // 1.45 fix round 1 (R1-MERGE-01): the autopilot's model-facing texts carry NO closed list of the stops (AUTO's list left out the round's
+    // items 6 and 7) — they name Where autonomy stops and its Status: line; and every numbered item of that section ends with its own
+    // `Status: NEEDS_CONTEXT — …` / `Status: BLOCKED — …` line, which pauses the autopilot (a property over the reference, never a list).
+    const autoItems = (section(SUBX, "## Where autonomy stops").split("\nEverything else —")[0].split(/\n(?=\d+\. )/).slice(1))
+      .map((t, i) => { const text = ws(t).trim(), spans = [...text.matchAll(/`([^`]+)`/g)], last = spans.length ? spans[spans.length - 1] : null;
+        return { at: i + 1, n: Number((text.match(/^(\d+)\./) || [])[1]), status: last ? last[1] : "", after: last ? text.slice(last.index + last[0].length) : text }; });
+    const apTexts = ["en", "pt", "pt-BR", "es"].map((l) => { try { const A = S.msg(l).autopilot; return [l, A.stopsFor(), A.awayDeny()]; } catch { return [l, "", ""]; } });
+    all("1.45 fix round 1 (R1-MERGE-01): every numbered item of Where autonomy stops ends with its own Status: line (NEEDS_CONTEXT / BLOCKED), which the autopilot pauses on; the autopilot's stopsFor and awayDeny (en / pt / pt-BR / es) name that section and its Status: line and enumerate none of its items — no count, no list (got " +
+      JSON.stringify({ items: autoItems.map((x) => [x.n, x.status, x.after]), apTexts: apTexts.map(([l, a, b]) => [l, a.slice(0, 90), b.slice(-120)]) }).slice(0, 1600) + ")", {
+      "the items, numbered in order": () => autoItems.length > 0 && autoItems.every((x) => x.n === x.at),
+      "each ends with its Status: line": () => autoItems.every((x) => /^Status: (?:NEEDS_CONTEXT|BLOCKED) — \S/.test(x.status) && /^\s*(?:\([^()`]*\))?\.$/.test(x.after)),
+      "each Status: line pauses the autopilot": () => autoItems.every((x) => typeof S.autopilotPause === "function" && S.autopilotPause(x.status) === x.status),
+      "the texts name the section and its line": () => apTexts.every(([, a, b]) => [a, b].every((t) => t.includes("subagent-execution.md → Where autonomy stops") && t.includes("`Status: NEEDS_CONTEXT — ") && t.includes("`Status: BLOCKED — "))),
+      "…and enumerate nothing (no count, no list)": () => apTexts.every(([, a, b]) => [a, b].every((t) => t !== "" && !/[;\d]/.test(t))),
+    });
+    // (R1-MERGE-02) item 7 — the RO merge kept it beside LG's item 6 by hand — pinned as T-L2 pins item 6: its number, its trigger, the
+    // user's word, its exact Status: line, §5's pointer to it; and AUTO's "every item of Where autonomy stops", never a count of them.
+    all("1.45 fix round 1 (R1-MERGE-02): Where autonomy stops item 7 — a review void twice: its number, trigger (the same paths, two reviews of one task in a row), the user's word and its exact Status: line; §5 points at item 7; the autopilot paragraph says every item of the section ends the turn (got " +
+      JSON.stringify(autonomy.slice(autonomy.indexOf("7. "), autonomy.indexOf("7. ") + 420)) + ")", {
+      item: autonomy.includes("7. **A review void twice** — the same paths voided two reviews of one task in a row (§5, A void review is no review): something writes while reviews run"),
+      word: autonomy.includes("the user decides — what writes is stopped, or a void review is used on their explicit word."),
+      status: autonomy.includes("End the message with the line `Status: NEEDS_CONTEXT — review void twice on task N (<paths>)`."),
+      pointer: SUB.includes("- **The same paths voiding the next review too** → stop: \"Where autonomy stops\", item 7."),
+      every: SUB.includes("Under it, every item of Where autonomy stops ends the turn with a line") && !/items? \d+\s*[–-]\s*\d+ of Where autonomy stops/.test(SUB),
+    });
+
+    // 1.45 fix round 1 (R1-MERGE-04 / -05): the hook rows the RO merge resolved by hand, read as a PROPERTY of hooks.json (never a list of
+    // hooks): every hook file it names has a tooling-reference.md row naming each event it is wired to, no hook row and no line of
+    // claude-code-integration.md's "Hooks and commands" calls a hook a placeholder, its fail-mode list names every hook file, and
+    // INTEGRATIONS.md's Claude Code paragraph names every event hooks.json wires.
+    {
+      const wired = {};
+      for (const [ev, list] of Object.entries(JSON.parse(raw("hooks", "hooks.json")).hooks)) for (const e of list) for (const h of e.hooks || []) {
+        const f = String((h.args || [])[0] || "").split("/").pop();
+        (wired[f] = wired[f] || new Set()).add(ev);
+      }
+      const word = (t, w) => new RegExp("(?:^|[^\\w-])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:[^\\w-]|$)").test(t);
+      const rows = raw("skills", "dev-spec-driven", "references", "tooling-reference.md").split("\n").map((l) => l.match(/^\| `hooks\/([\w-]+\.js)` \| (.*?) \| (.*) \|$/)).filter(Boolean);
+      const unlisted = Object.entries(wired).flatMap(([f, evs]) => [...evs].filter((ev) => !rows.some((m) => m[1] === f && word(m[2], ev))).map((ev) => f + " " + ev));
+      const CCI = raw("docs", "maintainers", "claude-code-integration.md");
+      const hooksSec = (CCI.split("\n## Hooks and commands\n")[1] || "").split("\n## ")[0];
+      const failList = (hooksSec.split("**Each hook's fail mode, stated once (1.45).**")[1] || "").split("\n- **")[0];
+      const integ = (raw("INTEGRATIONS.md").split("\n## Claude Code (CLI / IDE extension)\n")[1] || "").split("```")[0];
+      const events = [...new Set(Object.values(wired).flatMap((s) => [...s]))];
+      all("1.45 fix round 1 (R1-MERGE-04 / -05): over hooks.json — every hook file has a tooling-reference.md row for each event it is wired to; no hook row and no line of the maintainer notes' Hooks and commands calls a hook a placeholder; the fail-mode list names every hook file; INTEGRATIONS.md's Claude Code paragraph names every wired event (got " +
+        JSON.stringify({ files: Object.keys(wired), unlisted, events }) + ")", {
+        "the control: hooks.json read": () => Object.keys(wired).length > 0 && events.length > 0 && rows.length > 0 && hooksSec !== "" && failList !== "" && integ !== "",
+        "every wired event has its row": () => unlisted.length === 0,
+        "no placeholder row or sentence": () => rows.every((m) => !/\ba placeholder\b/i.test(m[0])) && !/\ba placeholder\b/i.test(hooksSec),
+        "the fail-mode list names every hook": () => Object.keys(wired).every((f) => word(failList, f.replace(/\.js$/, ""))),
+        "INTEGRATIONS.md names every event": () => events.every((ev) => word(integ, ev)),
+      });
+    }
+
     // The critic's gate rows (GATES' SK-P2 / SK-P3 / S15 as prose, REVIEW's SK-P6) — one cell each, read from the table row.
     // SK-P6 is a PROPERTY (would a user or caller notice the swap?), never a track list (L1); its exemptions are what the critic
     // can check — the feature's own story / summary, the steering (Grep), an approved artifact — never "the user's request" it

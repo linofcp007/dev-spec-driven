@@ -502,15 +502,17 @@ human **only** for:
    a UI taste under `ui.md`'s `## Taste`, `references/review-feedback.md` → A UI taste) and write it on the user's
    OK, so every later brief carries it; ledger `Learning: <rule> → steering/<file>` — no lesson: that amendment is the record (§7b). An amendment to `constitution.md`
    or a track's file (`ui.md`…) makes the approved requirements / design warn `steering-changed-since-approval`: review
-   them with the user.
+   them with the user. End the presentation with the line `Status: NEEDS_CONTEXT — checkpoint USn: continue?`.
 2. **A spec change.** Any finding or blocker that requires changing an AC, a design decision, or a
    planned test's expectation. Go back to that phase (requirements, design or test plan) — never
-   rule on it, never let an implementer "fix" a test to pass.
+   rule on it, never let an implementer "fix" a test to pass. End the message with the line
+   `Status: NEEDS_CONTEXT — spec change: <the AC, decision or test>`.
 3. An irreversible or destructive operation, a security-sensitive action, or a side effect outside the
-   working tree that norms say to ask about (merge, push to a shared branch, publish, deploy).
-4. A plan so broken that every path forward is a guess.
+   working tree that norms say to ask about (merge, push to a shared branch, publish, deploy). End the message with the
+   line `Status: NEEDS_CONTEXT — <the operation>: may I?`.
+4. A plan so broken that every path forward is a guess. End the message with the line `Status: BLOCKED — <why>`.
 5. **A `_Verify:_` that can't run as written** — a pre-flight `[Gap]` you checked and confirmed: the task changes, and
-   an edited `tasks.md` is re-approved.
+   an edited `tasks.md` is re-approved. End the message with the line `Status: BLOCKED — _Verify:_ of task N can't run`.
 6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo. Present
    the finding, the two rounds' verdicts (their ledger lines), what each attempt tried (`task-N-attempt-1-report.md`,
    `task-N-report.md`) and how you read it — a spec change (item 2: a test or a criterion that can't be right), a finding

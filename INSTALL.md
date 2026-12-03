@@ -117,9 +117,12 @@ paths, the bytes of each modified tracked file and git's own config, info and ho
 is sent back once to say so, you are told, and Claude is told not to use it (at the next prompt, for a review that ran in the
 background). A repository git can't read when the review starts, or that takes over 3.5 s to read, makes it unchecked instead,
 said at the next checkpoint. It can't see a write git ignores (the reviewers' scratch, `.specs/<feature>/.execution/`, is one),
-a write outside the repository, one undone before the agent stopped, or who wrote: a change made by you, your editor or another
-session while a review runs voids it too. The same paths voiding two reviews in a row stop the run and ask you. Its record
-lives in the OS temp folder (`dev-spec-readonly/`, cleared after 24 h), never in `.specs/`.
+a write outside the repository, one undone before the agent stopped, an edit of an untracked file that already existed, refs
+other than HEAD, the global config, or who wrote: a change made by you, your editor or another session while a review runs
+voids it too. Claude is told to stop and ask you when the same paths void two reviews in a row. Each review costs one `git
+rev-parse` and one `git status` when it starts and the same when it stops (≈ 0.3–0.6 s on 40,000 files). Its record lives in
+the OS temp folder (`dev-spec-readonly/` — on Linux and macOS `dev-spec-readonly-<your uid>/`, yours alone —, cleared after
+24 h), never in `.specs/`; a folder there that is not yours makes every review void, naming that folder.
 
 **dev-guardian's gate (opt-in).** With the dev-guardian plugin installed, `node "$plugin\cli\dev-spec.js" init --guardian`
 (`spec_init {guardian: true}`; `--guardian off` removes it) adds the project check `guardian`, which `/spec-finish` runs:

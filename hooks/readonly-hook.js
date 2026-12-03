@@ -34,9 +34,10 @@
  * What decides scratch is git's own ignore rules (.specs/<feature>/.execution/ ignores itself) — never a name list here.
  *
  * The record: os.tmpdir()/dev-spec-readonly/<sha1(session_id), 16 hex>/<agent_id>.json (its state) and <agent_id>.fp.json (the
- * start's fingerprint) — hook-owned raw fs, never under .specs/ (a committed .specs/.execution would refuse it, and it would sit in
- * the scratch the fingerprint ignores). The folders are 0700 and, on POSIX, this user's (a refused folder: no record → its stop is
- * VOID). Session folders older than 24 h are swept at each start (one readdir of dev-spec-readonly/). The engine (the facade) loads
+ * start's fingerprint) — on POSIX dev-spec-readonly-<uid>/, one per user (a shared /tmp) — hook-owned raw fs, never under .specs/ (a
+ * committed .specs/.execution would refuse it, and it would sit in the scratch the fingerprint ignores). The folders are 0700 and, on
+ * POSIX, this user's (a refused folder: no record → its stop is VOID, naming that folder). Session folders older than 24 h are swept
+ * at each start (one readdir of the base). The engine (the facade) loads
  * only to word a void / unchecked note or reason in the project's language.
  *
  * Fail mode (claude-code-integration.md → Each hook's fail mode): it ENFORCES "the review read a fixed tree". The start's trouble is
@@ -78,7 +79,9 @@ const posix = () => process.platform !== "win32" && typeof process.getuid === "f
 const projectOf = (cwd) => HU.probe().sessionProjects({ cwd })[0] || null;
 
 // ---- the record's folders and files --------------------------------------------------------------------------------------------
-const baseDir = () => path.join(os.tmpdir(), "dev-spec-readonly");
+// one base per user: a POSIX temp folder is shared (/tmp), so another account's folder (another user, or this one under sudo) never
+// stands in the way — its name carries the uid; Windows' temp folder is the user's own
+const baseDir = () => path.join(os.tmpdir(), posix() ? "dev-spec-readonly-" + process.getuid() : "dev-spec-readonly");
 const sessionDir = (sid) => path.join(baseDir(), crypto.createHash("sha1").update(String(sid)).digest("hex").slice(0, 16));
 // a folder of ours, as it is: a real folder (never a link), on POSIX this user's and 0700 (tightened when it is ours)
 function isOwnDir(d) {
@@ -93,6 +96,14 @@ function isOwnDir(d) {
 function ownDir(d) {
   try { fs.mkdirSync(d, { mode: 0o700 }); } catch (e) { if (!e || e.code !== "EEXIST") return false; }
   return isOwnDir(d);
+}
+// the record folder the hook refused — the base, then the session's: there (or unreadable) but no folder of ours → its path; absent → null
+function refusedDir(dir) {
+  for (const d of [baseDir(), dir]) {
+    try { fs.lstatSync(d); } catch (e) { return e && e.code === "ENOENT" ? null : d; }
+    if (!isOwnDir(d)) return d;
+  }
+  return null;
 }
 const files = (dir, id) => ({ state: path.join(dir, id + ".json"), fp: path.join(dir, id + ".fp.json") });
 function readJson(file, max) {
@@ -118,7 +129,7 @@ function writeJson(file, value) {
 }
 const unlink = (f) => { try { fs.unlinkSync(f); } catch { /* gone */ } };
 const removeRecord = (f) => { unlink(f.fp); unlink(f.state); };
-// the session folders older than SWEEP_MS but this session's — one readdir of dev-spec-readonly/, never of the temp folder itself
+// the session folders older than SWEEP_MS but this session's — one readdir of the base, never of the temp folder itself
 function sweep(base, keep, nowMs) {
   let names;
   try { names = fs.readdirSync(base); } catch { return; }
@@ -367,7 +378,7 @@ function onStop(p, o) {
     return null;
   }
   let changes;
-  if (!usable) changes = [["noRecord"]]; // no record, or none of its start: removed, or the start never ran
+  if (!usable) { const bad = refusedDir(dir); changes = [bad ? ["folder", bad] : ["noRecord"]]; } // a refused folder said as such; else removed, or the start never ran
   else {
     let gone;
     try { gone = !fs.statSync(rec.root).isDirectory(); } catch { gone = true; }
