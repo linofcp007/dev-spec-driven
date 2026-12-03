@@ -302,7 +302,8 @@ function guardianLauncherAudit(projectDir, lng, fix) {
 // contains HEAD (no record, no usable start commit, a branch with no commit of its own) only the uncommitted work is read:
 // `uncommitted: true`, and the verdict says so (guardian.diffBaseUncommitted — never "the change since main"). The start commit that
 // goes because the base already holds HEAD is `merged: true` (1.45 review 1, FIN-1) only while HEAD is ON that base branch (`current`
-// is the recorded base — finish --run on the base after the feature merged into it: the range from that commit may hold other merges
+// is the recorded base, never the feature's own name — a record create --branch never writes —; finish --run on the base after the
+// feature merged into it: the range from that commit may hold other merges
 // into the base since, so only a deferral marker in the feature's own files blocks). Anywhere else — the feature's own branch with
 // the base moved to it (`git branch -f main HEAD`, 1.45 review 2, R2R-2), another branch at its commit, a detached HEAD — the start
 // commit goes unmarked and every marker in the range blocks. → { ref, from, uncommitted?, merged? } | null. git: the CLI's { head,
@@ -321,7 +322,7 @@ function guardianDiffBase(state, git) {
     if (!ancestor(git.head, sha)) return { ref, from };
     if (from === "base") {
       const start = plainRefOk(rec.commit) ? git.resolve(rec.commit) : null;
-      if (start && start !== git.head && ancestor(start, git.head)) return { ref: rec.commit, from: "commit", ...(cur && cur === rec.base ? { merged: true } : {}) };
+      if (start && start !== git.head && ancestor(start, git.head)) return { ref: rec.commit, from: "commit", ...(cur && cur === rec.base && cur !== rec.name ? { merged: true } : {}) };
     }
     return { ref, from, uncommitted: true };
   }
