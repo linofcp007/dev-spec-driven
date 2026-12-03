@@ -86,7 +86,7 @@ Task 3: complete (commits a1b2c3d..e4f5a6b, review clean)
 Task 4: redo from BASE a1b2c3d (round 3) — attempt discarded by f4e5d6c
 Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
-E2E: 9/11 pass · 1 fail (confirmed) · 1 not tested (NFR-1: a response time)
+E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)
 E2E: unconfirmed — US-1.AC-2
 E2E: skipped (no browser MCP)
 E2E: skipped (no running app — <url>)
@@ -737,8 +737,9 @@ only the criteria and the screen (adapted from batuta's tester, MIT). Every task
    → a converge gap (a task proposed with the repro steps, `spec_append_tasks` on the user's yes, the tasks re-approved — or
    `/spec-change <feature> impact`); once fixed, walk those criteria again. Not confirmed → `E2E: unconfirmed — <ID>`. NOT
    TESTED and BLOCKED rows keep their reasons — never passes.
-7. **Ledger** `E2E: 9/11 pass · 1 fail (confirmed) · 1 not tested (NFR-1: a response time)` and show it with the merge
-   summary at the `execution` sign-off. A walk is a review, never a task's evidence: it ticks nothing and records no run (a
+7. **Ledger** `E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)` and show it with the merge
+   summary at the `execution` sign-off, as ledgered — `unwalked` counts the NOT TESTED rows: "not tested" in a closing
+   message reads as an admission and silences the evidence gate on every claim around it. A walk is a review, never a task's evidence: it ticks nothing and records no run (a
    Playwright test in the test plan is a `_Verify:_` command — that one does). A confirmed FAIL the user lets ship is a
    residue (Closing).
 
@@ -752,8 +753,8 @@ JavaScript (`browser_evaluate`) reaches any origin the server allows. Those orig
 between runs —, not an origin setting): the tester's one-origin rule is a prompt rule, not a fence, and a server started
 with `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins — never run the pass on one. **Not yet
 run against a real browser server (1.45):** the tester's wiring was proven on a stand-in server; where the screenshots
-land, the storage clearing and the permission prompts are unverified — a row without its screenshot reads NOT TESTED; say
-so with the score. Without a subagent tool the pass is not run.
+land, the storage clearing and the permission prompts are unverified — a row without its screenshot reads NOT TESTED, and
+the score names it (`1 unwalked (US-1.AC-2: no screenshot)`). Without a subagent tool the pass is not run.
 
 ## Closing
 

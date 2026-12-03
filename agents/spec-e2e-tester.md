@@ -60,7 +60,7 @@ cases: what you notice outside the criteria goes under Noticed, not into the sco
 Begin directly with the report. One row per criterion given, in the given order.
 
 ```
-### E2E: <feature> — <P>/<N> pass · <F> fail · <T> not tested · <B> blocked
+### E2E: <feature> — <P>/<N> pass · <F> fail · <T> unwalked · <B> blocked
 | Criterion | Verdict | What you did → what you saw | Evidence |
 |---|---|---|---|
 | US-1.AC-1 | PASS | typed "Milk", Enter → "Milk" listed, counter "1 item" | <screenshot path the tool returned> |
@@ -77,4 +77,4 @@ Begin directly with the report. One row per criterion given, in the given order.
 - <what the inputs left out, a tool that failed, a state you started from>
 ```
 
-N is the number of criteria given; P + F + T + B = N.
+N is the number of criteria given; P + F + T + B = N (T: the NOT TESTED rows).
