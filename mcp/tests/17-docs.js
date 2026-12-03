@@ -2725,8 +2725,10 @@ exports.run = async ({
     all("1.42 (S1 + UX-11, fix rounds 1-3; 1.43 B3, B7): the residues — a defect that exists at HEAD and ships: pre-existing (deferred), a refutation real at HEAD (refuted as pre-existing or not in the diff AND its Exists at HEAD line yes — one predicate in §6, Closing and /spec-review branch), parked (real), an unconfirmed (NN) or a class place outside a task the final review let ship — the ones after the last `Residues filed:` line filed as ONE residue-<feature> backlog entry, the defect in the controller's own words, the note split at 2,000 characters; ONE closing order in Closing and /spec-finish (finish, the execution sign-off asked in one sentence, the residues, the retro / catalog offers, then the commit of what the run and the closing wrote, a file staged before it and what git status --porcelain still lists after the add shown to the user, who decides — the same words in both, no sweeping add —, then the merge; the verifier names the first reason that applies); /spec-finish step 4 merges the branch spec_finish's merge line names", {
       reviewerLabel: /one "Pre-existing \(deferred\)" line at most/.test(REV) && !/one "Out of scope \(deferred\)" line at most/.test(REV) &&
         /outside the fix diff → "Out of scope \(deferred\)", one line each — it never reopens the loop/.test(REV),
-      ledgerKinds: ["Task 3: pre-existing (deferred): <one-liner>", "Task 3: parked (real) — ", "Task 3: parked (contested) — ", "Residues filed: residue-<feature> (3)"].every((l) => ledger.includes(l)) &&
-        !/Task 3: parked — /.test(ledger),
+      // (1.45 amendment, the end-to-end read: the parked lines are a task's past the breaker — Task 5 —, never task 3's, which states
+      // `review rounds 2`; the property: LedgerCoherent, 1.45 LOOP's row below)
+      ledgerKinds: ["Task 3: pre-existing (deferred): <one-liner>", "Task 5: parked (real) — ", "Task 5: parked (contested) — ", "Residues filed: residue-<feature> (3)"].every((l) => ledger.includes(l)) &&
+        !/Task \d+: parked — /.test(ledger),
       fixLoopRoutes: /Nor does a reviewer's `Pre-existing \(deferred\)` line \(a problem already there at BASE\): ledger it `pre-existing \(deferred\)` — a residue, filed at Closing\./.test(fix) &&
         /out-of-scope observations become deferred minors\./.test(fix) && !/out-of-scope observations[^.]*residue/.test(fix),
       breaker: /Reviewer wrong\/contestable → `parked \(contested\)` with a ruling; real but nothing builds on it → `parked \(real\)` with a ruling \(a residue, filed at Closing\)\./.test(fix),
@@ -2909,12 +2911,22 @@ exports.run = async ({
     const autonomy = ws(section(SUBX, "## Where autonomy stops"));
     all("1.45 LOOP (T-L2): the thrash stop — NOT ADDRESSED for the second fix round in a row once the task had its redo → stop and ask (Where autonomy stops, item 6, its Status: line), never another round, never the breaker; the redo first at round 2; the redo's review reads an attempt finding as NOT ADDRESSED, never new breakage; before the class bullet", {
       bullet: thrash.includes("One its re-review returns NOT ADDRESSED (a visual one: PARTIAL or OPEN) for the second fix round in a row") &&
-        thrash.includes("once the task had its redo (or the user declined it): stop and ask the user (Where autonomy stops, item 6) — never another round, never the breaker.") &&
+        thrash.includes("once the task had its redo (or went without one: the user declined it, or away's no redo): stop and ask the user (Where autonomy stops, item 6) — never another round, never the breaker.") &&
         thrash.includes("At round 2 the redo comes first."),
       boundary: thrash.includes("In the redo's review an attempt finding's defect anywhere in the new code is that finding NOT ADDRESSED, never new breakage — the class rule counts from the redo's own findings."),
       order: fix.indexOf("A finding the loop can't move stops the task") > 0 && fix.indexOf("A finding the loop can't move stops the task") < fix.indexOf("A defect that comes back at another place is a class"),
-      autonomy: autonomy.includes("6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo.") &&
-        autonomy.includes("End the message with the line `Status: BLOCKED — thrash on task N` (the autopilot ends on it).") && autonomy.includes("every item above but the first still stops you"),
+      // (1.45 amendment, the end-to-end read: item 6 holds §7's no-redo cases — the user's no, away's — and names the attempt's
+      // report only after a redo; the autopilot's checkpoint under a More-autonomy grant is that grant's summary, never a stop)
+      autonomy: autonomy.includes("6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo (or with none: §7).") &&
+        autonomy.includes("(`task-N-attempt-1-report.md` after a redo, `task-N-report.md`)") &&
+        autonomy.includes("End the message with the line `Status: BLOCKED — thrash on task N` (the autopilot ends on it).") && autonomy.includes("every item above but the first still stops you") &&
+        autonomy.includes("It ends at the section's end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (it never crosses one: one grant a section)"),
+      // a task's ledger lines tell one story: a parked line only on a task past the breaker or stopped by the thrash rule — never on
+      // one whose stated rounds stay under 5 with no stop
+      ledgerCoherent: (() => { const by = new Map(); for (const l of ledger.split("\n")) { const m = /^Task (\d+): (.*)$/.exec(l); if (m) by.set(m[1], [...(by.get(m[1]) || []), m[2]]); }
+        return by.size >= 3 && [...by.values()].every((ls) => { const r = ls.map((l) => /^review rounds (\d+)$/.exec(l)).find(Boolean);
+          return !ls.some((l) => /^parked /.test(l)) || ls.some((l) => /^stopped \(thrash\)/.test(l)) || !r || Number(r[1]) >= 5; }) &&
+          (by.get("5") || []).some((l) => /^parked \(real\)/.test(l)); })(),
       breaker: fix.includes("**Breaker (after round 5):** adjudicate each open finding the thrash stop doesn't name (that one is the user's)") &&
         fix.includes("Reviewer wrong/contestable → `parked (contested)` with a ruling"),
       ledger: ledger.includes("Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3\n") && !/stopped \(thrash\)[^\n]*\(round \d/.test(ledger),

@@ -1616,6 +1616,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   clauses in the round-3 bullet, and `/spec-finish` step 2's clause. The thrash bullet's "Its own predicate" sentence went: the
   boundary sentence and the three predicates here carry it. TRUST counts redos from the ledger's `(round 3)` line, its own
   call — the commit subject keys nothing. The edge case: gates-and-approvals.md → Bugfix and finish.
+- **1.45 the end-to-end read** (INTEGRATION §4.3, after the docs pass) — subagent-execution.md read once as the controller reads it;
+  three places the chains had written apart disagreed, each fixed in the fewest words: item 6 said "after the task's redo"
+  where §7's thrash stop also holds with none (the user's no, and away's no redo — under away the task went to the breaker,
+  which leaves that finding to the user), and named the attempt's report a declined redo never writes; the ledger block parked
+  two findings on task 3, whose stated `review rounds 2` no breaker (round 5) or thrash stop can follow — moved to Task 5
+  (17-docs `ledgerCoherent`, a property over the block); the autopilot said to present the checkpoint where a More-autonomy
+  grant writes its summary instead. Read and coherent: the redo's "only when no review is running", the void rule's "write
+  nothing", the parallel tick "after every running review", the e2e pass's "after every review is back", every item's
+  `Status:` line, the redo restore's "run it ALONE".
 
 ### Evidence
 - **v1.12** — `_Verify:_` and the evidence verdict. A bare `{exitCode: 0}` was a valid record then — kept since as a legacy claim.

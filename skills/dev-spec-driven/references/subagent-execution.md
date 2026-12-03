@@ -78,13 +78,13 @@ Task 3: fix round 1/5 (2 addressed, 0 open — <one-liners>; commits a1b2c3d..e4
 Task 3: class fix (round 2) — <the defect>, 3 places
 Task 3: class outside the task — <place>
 Task 3: lesson D-4 (example-copied → src/lib/price.js)
-Task 3: parked (real) — <finding> — Ruling: <why it ships>
-Task 3: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Task 3: refactor candidate filed: refactor-pricing-rules (backlog)
 Task 3: review rounds 2
 Task 3: complete (commits a1b2c3d..e4f5a6b, review clean)
 Task 4: redo from BASE a1b2c3d (round 3) — attempt discarded by f4e5d6c
 Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
+Task 5: parked (real) — <finding> — Ruling: <why it ships>
+Task 5: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
 E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)
 E2E: unconfirmed — US-1.AC-2
@@ -328,8 +328,8 @@ final review. Nor does a reviewer's `Pre-existing (deferred)` line (a problem al
 - **Rounds 4–5:** resume the redo's implementer (without a redo, the same one as before).
 - **A finding the loop can't move stops the task.** One its re-review returns NOT ADDRESSED (a visual one: PARTIAL or
   OPEN) for the second fix round in a row — the redo's review answers round 3 for the attempt's findings —, once the
-  task had its redo (or the user declined it): stop and ask the user (Where autonomy stops, item 6) — never another
-  round, never the breaker. At round 2 the redo comes first. In the redo's review an attempt finding's defect anywhere in
+  task had its redo (or went without one: the user declined it, or away's no redo): stop and ask the user (Where autonomy
+  stops, item 6) — never another round, never the breaker. At round 2 the redo comes first. In the redo's review an attempt finding's defect anywhere in
   the new code is that finding NOT ADDRESSED, never new breakage — the class rule counts from the redo's own findings.
   Ledger `Task N: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3`.
 - Every round: the implementer fixes, re-runs the covering tests, appends a fix report (tests, command, output). A round
@@ -515,9 +515,9 @@ human **only** for:
 4. A plan so broken that every path forward is a guess. End the message with the line `Status: BLOCKED — <why>`.
 5. **A `_Verify:_` that can't run as written** — a pre-flight `[Gap]` you checked and confirmed: the task changes, and
    an edited `tasks.md` is re-approved. End the message with the line `Status: BLOCKED — _Verify:_ of task N can't run`.
-6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo. Present
-   the finding, the two rounds' verdicts (their ledger lines), what each attempt tried (`task-N-attempt-1-report.md`,
-   `task-N-report.md`) and how you read it — a spec change (item 2: a test or a criterion that can't be right), a finding
+6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo (or with
+   none: §7). Present the finding, the two rounds' verdicts (their ledger lines), what each attempt tried
+   (`task-N-attempt-1-report.md` after a redo, `task-N-report.md`) and how you read it — a spec change (item 2: a test or a criterion that can't be right), a finding
    you think wrong, or one more try. The user decides: a spec change goes to its phase; a wrong finding is parked
    `parked (contested)` with their ruling; one more round with their direction, past the cap if they say so. End the
    message with the line `Status: BLOCKED — thrash on task N` (the autopilot ends on it).
@@ -544,7 +544,8 @@ section — up to the next `**Checkpoint:**` — are open, and waits while one o
 grant over: a background dispatch is fine). Under it, every item of Where autonomy stops ends the turn with a line
 `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>` — the hook pauses on it; a plain question at the end
 of a message is pushed back. Only a ticked task counts as progress (3 stops without one end it). It ends at the section's
-end — present the checkpoint as item 1 says (it never crosses one: one grant a section) — and at the user's next message.
+end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (it never crosses one:
+one grant a section) — and at the user's next message.
 Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard at deny): AskUserQuestion is
 refused — take the reversible path inside the approved spec and record it with `spec_decide`; the closing message lists the
 `spec_decide` records made alone, after the rulings. Ledger `Autopilot: on — tasks <list> (away) — granted by the user`,
