@@ -1399,5 +1399,138 @@ exports.run = async ({
         prompts: named.length >= 3 && named.every((n) => prompts.has(n)),
       });
     }
+
+    { // 1.45.1 — Claude Desktop starts a plugin's server in its own folder (C:\Windows\System32 for the MSIX app, / on macOS), leaves the
+      // plugin's SPEC_PROJECT_DIR = ${CLAUDE_PROJECT_DIR} unexpanded and sends no roots: spec_init / spec_create without a projectDir
+      // scaffolded .specs/ there. No default project now → project-unknown (nothing runs, nothing written), the model told to ask the
+      // user for the folder; an absolute projectDir works. Rows: the Desktop shape, roots, a cwd inside a project, no env with a root /
+      // home / system-folder cwd (a project already there included), resources / completions / prompts in that state.
+      const D = path.join(tmp, "p1451");
+      const desk = { SPEC_PROJECT_DIR: "${CLAUDE_PROJECT_DIR}", CLAUDE_PROJECT_DIR: null, SPEC_MCP_APPROVAL_HOOK: "on" };
+      const noEnv = { SPEC_PROJECT_DIR: null, CLAUDE_PROJECT_DIR: null };
+      const bare = path.join(D, "desk-cwd"), proj = path.join(D, "desk-proj"), dhome = path.join(D, "desk-home"), rootR = path.join(D, "desk-root");
+      for (const d of [bare, proj, path.join(dhome, "hp"), rootR]) fs.mkdirSync(d, { recursive: true });
+      const unknownOf = (r) => !!r && r.ok === false && r.code === "project-unknown";
+      const holds = (r, ...parts) => typeof (r && r.error) === "string" && parts.every((p) => r.error.includes(p));
+      // (a) the Desktop shape: no roots, no elicitation, an ordinary cwd that holds no project
+      const s1 = srv({ ...desk, USERPROFILE: dhome, HOME: dhome }, bare);
+      const i1 = (await s1.init({})).result || {};
+      const st1 = await s1.call("spec_status", {});
+      const ini1 = await s1.call("spec_init", {});
+      const cre1 = await s1.call("spec_create", { name: "desk-demo", summary: "made without a projectDir" });
+      const rel1 = await s1.call("spec_init", { projectDir: "rel" });
+      const absI = await s1.call("spec_init", { projectDir: proj });
+      const absC = await s1.call("spec_create", { name: "desk-demo", projectDir: proj });
+      const tilde = await s1.call("spec_status", { projectDir: "~/hp" });
+      await s1.stop();
+      all("1.45.1: the Desktop shape (SPEC_PROJECT_DIR left as ${CLAUDE_PROJECT_DIR}, no roots) — spec_status / spec_init / spec_create {} and a relative projectDir are project-unknown naming the server's folder and telling the model to ask the user (nothing written there); an absolute projectDir (and ~/…) works; initialize's instructions say it up front (got " +
+        js([st1, rel1.code, absI.specsDir, absC.dir, tilde.specsDir, (i1.instructions || "").slice(-160)]) + ")", {
+        refused: () => [st1, ini1, cre1, rel1].every(unknownOf) && holds(st1, "desk-cwd", "Ask the user", "projectDir", "unexpanded") && holds(rel1, "desk-cwd"),
+        nothingWritten: () => fs.readdirSync(bare).length === 0,
+        absolute: () => absI.ok !== false && same(absI.specsDir, path.join(proj, ".specs")) && absC.ok === true && same(absC.dir, path.join(proj, ".specs", "desk-demo")),
+        tilde: () => !unknownOf(tilde) && same(tilde.specsDir, path.join(dhome, "hp", ".specs")),
+        instructions: () => /This host names no project folder: ask the user which folder the project is in and pass it as projectDir/.test(i1.instructions || ""),
+      });
+      // (b) the same env, roots declared: the first root is the project (asked once) — no refusal, no sentence
+      const s2 = srv(desk, bare, (m) => (m.method === "roots/list" ? { result: { roots: [{ uri: fileUri(rootR) }] } } : null));
+      const i2 = (await s2.init({ roots: { listChanged: true } })).result || {};
+      const ini2 = await s2.call("spec_init", {});
+      const asked2 = s2.asked.filter((m) => m.method === "roots/list").length;
+      await s2.stop();
+      // (c) the same env, the cwd inside a dev-spec project: that project is the default
+      const inProj = path.join(D, "desk-inproj");
+      S.initProject(inProj, ["core"], "en");
+      fs.mkdirSync(path.join(inProj, "src"), { recursive: true });
+      const s3 = srv(desk, path.join(inProj, "src"));
+      await s3.init({});
+      const st3 = await s3.call("spec_status", {});
+      await s3.stop();
+      // (d) a usable SPEC_PROJECT_DIR with the home folder as the cwd: the env's project, as ever
+      const h4 = path.join(D, "home4");
+      fs.mkdirSync(h4, { recursive: true });
+      const s4 = srv({ SPEC_PROJECT_DIR: proj, CLAUDE_PROJECT_DIR: null, USERPROFILE: h4, HOME: h4 }, h4);
+      await s4.init({});
+      const st4 = await s4.call("spec_status", {});
+      await s4.stop();
+      // (e) no env (a hand-written config), the home folder as the cwd: refused ("folder")
+      const s5 = srv({ ...noEnv, USERPROFILE: h4, HOME: h4 }, h4);
+      const i5 = (await s5.init({})).result || {};
+      const ini5 = await s5.call("spec_init", {});
+      await s5.stop();
+      ok(!unknownOf(ini2) && same(ini2.specsDir, path.join(rootR, ".specs")) && asked2 === 1 && !/names no project folder/.test(i2.instructions || "") &&
+        !unknownOf(st3) && same(st3.specsDir, path.join(inProj, ".specs")) &&
+        !unknownOf(st4) && same(st4.specsDir, path.join(proj, ".specs")) &&
+        unknownOf(ini5) && holds(ini5, "home4", "the home folder", "SPEC_PROJECT_DIR") && !fs.existsSync(path.join(h4, ".specs")) && /names no project folder/.test(i5.instructions || ""),
+        "1.45.1: the Desktop env with roots → the root (asked once, no refusal); with the cwd inside a dev-spec project → that project; a usable SPEC_PROJECT_DIR beside a home cwd → the env's project; no env with the home folder as the cwd → project-unknown, nothing written (got " +
+        js([ini2.specsDir, asked2, st3.specsDir, st4.specsDir, ini5]) + ")");
+      // (f) no env, the home folder as the cwd holding a dev-spec project (in pt, a feature) — one an older version scaffolded there is
+      // never worked on silently: tools refused, resources/read / completions say so (-32602, data.code project-unknown), resources/list
+      // is empty (review R5: a client lists on its own — Claude Desktop marks a server whose listing errs stale), another refusal and
+      // the templates / prompts read no language from it (English), and nothing of it changes
+      const h6 = path.join(D, "home6");
+      S.initProject(h6, ["core"], "pt");
+      S.createFeature(h6, "stale-feature", ["core"]);
+      const before6 = fs.readFileSync(path.join(h6, ".specs", "roadmap.json"), "utf8");
+      const s6 = srv({ ...noEnv, USERPROFILE: h6, HOME: h6 }, h6);
+      await s6.init({});
+      const st6 = await s6.call("spec_status", {});
+      const typo6 = await s6.call("spec_status", { nmae: "x" });
+      const rl6 = await s6.req("resources/list", {});
+      const rr6 = await s6.req("resources/read", { uri: "specs://roadmap" });
+      const cc6 = await s6.req("completion/complete", { ref: { type: "ref/resource", uri: "specs://feature/{slug}/{artifact}" }, argument: { name: "slug", value: "" } });
+      const tl6 = await s6.req("resources/templates/list", {});
+      const pl6 = await s6.req("prompts/list", {});
+      await s6.stop();
+      const errOf = (r) => (r && r.error) || {};
+      const EN = I.msg("en").promptsResources;
+      const tplSteer = ((tl6.result && tl6.result.resourceTemplates) || []).find((t) => t.uriTemplate === "specs://steering/{file}") || {};
+      const argDescs = ((pl6.result && pl6.result.prompts) || []).map((p) => ((p.arguments || [])[0] || {}).description);
+      all("1.45.1: no env and a dev-spec project AT the home folder (the cwd) → tools project-unknown; resources/read and completion/complete answer -32602 with data.code project-unknown and name nothing of it, resources/list is empty (review R5); an unknown argument is refused in English and the resource templates / prompts answer in English (no language read from it); its roadmap.json unchanged (got " +
+        js([st6.code, typo6.error, rl6.result || errOf(rl6), errOf(rr6).data, errOf(cc6).data, tplSteer.description, argDescs.slice(0, 2)]) + ")", {
+        tool: () => unknownOf(st6) && holds(st6, "home6"),
+        typoEnglish: () => typo6.code === "unknown-argument" && /^Unknown argument for spec_status: nmae/.test(typo6.error || ""),
+        resources: () => [rr6, cc6].every((r) => !r.result && errOf(r).code === -32602 && !!errOf(r).data && errOf(r).data.code === "project-unknown" &&
+          /Ask the user/.test(errOf(r).message || "") && !/stale-feature/.test(js(r))) && errOf(rr6).data.uri === "specs://roadmap",
+        listEmpty: () => !rl6.error && !!rl6.result && Array.isArray(rl6.result.resources) && rl6.result.resources.length === 0 && !rl6.result.nextCursor,
+        english: () => tplSteer.description === EN.res.tplSteering && argDescs.length > 3 &&
+          argDescs.every((d) => d === EN.argDesc(undefined) || (typeof d === "string" && d.startsWith(EN.argDesc("x").slice(0, -1)))),
+        unchanged: () => fs.readFileSync(path.join(h6, ".specs", "roadmap.json"), "utf8") === before6,
+      });
+      // (g) a filesystem root as the cwd (read-only: spec_status only) → project-unknown
+      const s7 = srv(noEnv, path.parse(tmp).root);
+      await s7.init({});
+      const st7 = await s7.call("spec_status", {});
+      await s7.stop();
+      ok(unknownOf(st7) && holds(st7, "a filesystem root"), "1.45.1: no env and a filesystem root as the server's folder (macOS Desktop's /) → spec_status {} is project-unknown (got " + js(st7) + ")");
+      // (g2) review R4: a BLANK project variable ("" or whitespace — a user's config that writes it empty) is not set, never "the host
+      // named none": with no roots and an ordinary cwd that holds no project, the cwd is the default, as before 1.45.1
+      const blankCwd = path.join(D, "blank-cwd");
+      fs.mkdirSync(blankCwd, { recursive: true });
+      const blanks = [];
+      for (const v of ["", "   "]) {
+        const sb = srv({ SPEC_PROJECT_DIR: v, CLAUDE_PROJECT_DIR: null }, blankCwd);
+        await sb.init({});
+        blanks.push(await sb.call("spec_status", {}));
+        await sb.stop();
+      }
+      ok(blanks.every((r) => !unknownOf(r) && r.ok !== false && same(r.specsDir, path.join(blankCwd, ".specs"))),
+        "1.45.1 review R4: SPEC_PROJECT_DIR \"\" / \"   \" with no roots and an ordinary cwd → spec_status {} answers in the cwd (a blank variable is not set — no project-unknown) (got " + js(blanks) + ")");
+      // (h) win32: a stand-in for C:\Windows\System32 — the child's SystemRoot = <tmp>/Win — with no env → project-unknown, nothing written
+      if (process.platform === "win32") {
+        const W = path.join(D, "Win"), S32 = path.join(W, "System32");
+        fs.mkdirSync(S32, { recursive: true });
+        const sysEnv = Object.fromEntries(Object.keys(process.env).filter((k) => /^systemroot$/i.test(k)).map((k) => [k, null]));
+        const s8 = srv({ ...noEnv, ...sysEnv, SystemRoot: W }, S32);
+        await s8.init({});
+        const ini8 = await s8.call("spec_init", {});
+        await s8.stop();
+        ok(unknownOf(ini8) && holds(ini8, "System32", "the system folder") && !fs.existsSync(path.join(S32, ".specs")),
+          "1.45.1: no env and a cwd below %SystemRoot% (a stand-in System32) → spec_init {} is project-unknown, no .specs/ made there (got " + js(ini8) + ")");
+      } else skip("1.45.1: a cwd below %SystemRoot% → project-unknown", "win32 only — elsewhere the OS folder is no rule of notProjectFolder");
+      // (i) the message in every language: both reasons name the folder and tell the model to pass projectDir
+      const texts = ["en", "pt", "es", "pt-BR"].flatMap((l) => ["host", "folder"].map((w) => txt(() => I.msg(l).args.projectUnknown("C:/Zx/System32", w))));
+      ok(texts.every((t) => t.includes("C:/Zx/System32") && /projectDir/.test(t) && !/THREW/.test(t)) && new Set(texts).size === texts.length,
+        "1.45.1: args.projectUnknown in EN / PT / ES / pt-BR — the host and the folder reasons each name the folder and projectDir, eight distinct texts (got " + js(texts.map((t) => t.slice(0, 60))) + ")");
+    }
   }
 };

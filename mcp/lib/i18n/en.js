@@ -1468,6 +1468,14 @@ const msg = {
       projectNotDir: (dir) => `projectDir ${dir} is a file, not a folder.`,
       // spec_import reads (and, dry, returns) the files its path names — only in the default project or a dev-spec one
       projectNoSpecs: (dir) => `projectDir ${dir} holds no dev-spec project (a .specs/ with roadmap.json, steering/ or a feature) — spec_import reads files only in the default project or one spec_init set up: run spec_init with this projectDir first.`,
+      // (1.45.1) no default project (code project-unknown): why "host" — the server's project variable came unexpanded (Claude
+      // Desktop leaves the plugin's ${CLAUDE_PROJECT_DIR} as written) and its folder holds no project to use; "folder" — the default
+      // would be a filesystem root, the home folder or the system folder. dir: the server's folder (host) / that default (folder).
+      projectUnknown: (dir, why) => (why === "host"
+        ? `No project folder to work in: the MCP client started this server without naming one (its project variable came unexpanded — Claude Desktop leaves the plugin's \${CLAUDE_PROJECT_DIR} as written), in its own folder ${dir}, where it finds no project to use.`
+        : `No project folder to work in: without a projectDir this server would use ${dir}, a filesystem root, the home folder or the system folder — never a project's.`) +
+        " Ask the user which folder the project is in, then pass it as projectDir — an absolute path (a relative one has no folder to start from) — on every call; spec_init {projectDir} sets up a new one." +
+        (why === "host" ? "" : " Or set SPEC_PROJECT_DIR in the server's config.") + " Nothing was done.",
       projectUri: (uri) => `projectDir ${uri} is not a local file:// URI of a folder (file:///C:/path on Windows, file:///path elsewhere).`,
       // tools/call naming no tool of tools/list (JSON-RPC -32602 Invalid params).
       unknownTool: (name) => `Unknown tool: ${name} — tools/list lists the tools this server provides.`,
@@ -2380,6 +2388,11 @@ const msg = {
       denyMcp: (list, command) => `dev-spec approval guard: refused — approvals are the human's, and an agent may not ${list}. ` +
         (command ? `Stop and ask the user to run it themselves, in their own terminal: ${command}` : "Stop and ask the user to make that change themselves, in their own editor or terminal") +
         " — then wait for them. Do not retry it by another route (the MCP tool, the CLI, a script or an edit of .specs/ files). (meta.approvalGuard: deny.)",
+      // (1.45.1) the MCP server's refusal at `ask` where the plugin's approval hook cannot run (its host left the plugin's
+      // ${CLAUDE_PROJECT_DIR} unexpanded — Claude Desktop) and the client offers no elicitation: nobody can ask the user
+      askNoHook: (list, command) => `dev-spec approval guard: refused — approvals are the human's, and nobody can ask the user here: the plugin's approval hook runs only in Claude Code, and this MCP client offers no elicitation. An agent may not ${list} here. ` +
+        (command ? `Stop and ask the user to run it themselves, in their own terminal: ${command}` : "Stop and ask the user to make that change themselves, in their own editor or terminal") +
+        " — then wait for them. Do not retry it by another route (the MCP tool, the CLI, a script or an edit of .specs/ files). (meta.approvalGuard: ask.)",
     },
     // 1.45 the read-only review (hooks/readonly-hook.js: SubagentStart / SubagentStop of spec-reviewer and spec-verifier, PostToolUse
     // Agent, the UserPromptSubmit catch-up) — what git sees in the repository at the review's start and at its stop. `VOID —`,

@@ -111,7 +111,12 @@ sets it for the plugin, whose slash commands are the same files (Claude Code wou
   junction out of `.specs/` (lstat + realpath).
 - **Completions**: feature slugs for a prompt's one-word feature `args`; the values of `{slug}`, `{artifact}`, `{file}`.
 - **Errors**: a bad prompt, URI or completion ref → -32602; a well-formed URI naming nothing → -32002 (`data.uri`). No
-  projectDir in these requests: the default project (Protocol → the default project from roots), in its language.
+  projectDir in these requests: the default project (Protocol → the default project from roots), in its language. With NO
+  default project (1.45.1 — Argument validation → projectDir) nothing of the server's folder is read: `resources/list` is
+  EMPTY (review R5: clients list on their own, and Claude Desktop marks a server whose listing errs stale and reconnects it);
+  `resources/read` and `completion/complete`, which name something of the project, answer -32602 with the `project-unknown`
+  message (`data.code`, + `data.uri` for a read); prompts and the resource templates — the plugin's own text — answer in
+  English, no project's language read.
 
 ## Human approvals over MCP elicitation
 A guardrail on the approve paths, like the approval hook — not a sandbox.
@@ -125,6 +130,18 @@ A guardrail on the approve paths, like the approval hook — not a sandbox.
   `SPEC_MCP_APPROVAL_HOOK=on` (the plugin's hook asks — never twice); `deny` holds even there (a call that reaches the server
   got past no hook). Without elicitation `ask` runs and `deny` refuses (`humanRequired: true`; `command`, with `{plain:
   true}`, is the runnable line WITHOUT Claude Code's `! ` prefix).
+- **The hand-off holds only where the hook can run (1.45.1, security).** Claude Code fills the plugin's `SPEC_PROJECT_DIR`
+  (`${CLAUDE_PROJECT_DIR}`) with the session's folder, an absolute path (observed: claude 2.1.335, `C:/…/proj`, and
+  `CLAUDE_PROJECT_DIR` the same folder); a host that leaves it — or `CLAUDE_PROJECT_DIR` — as anything that is no absolute
+  path (`HOOK_ABSENT`: present and, trimmed, not `path.isAbsolute` — blank, a variable reference such as `${CLAUDE_PROJECT_DIR}` /
+  `$NAME` / `%NAME%`, "undefined", "null", a relative or `~` path) is not Claude Code and runs none of the plugin's hooks
+  (Claude Desktop leaves it unexpanded: the agent's approval at `ask` ran unasked). An absolute folder whose name holds `${` or
+  `%…%` (`C:\work\50%off%sale`) is a folder: the hand-off holds (review R2 — 1.45.1's first form read any such substring as
+  unexpanded and asked twice in Claude Code). There `approvalPolicy()` takes the server's own
+  path: elicitation when the client has it; without it `ask` is refused like `deny` — `approvalGuard: "ask"`, `humanRequired`,
+  the plain `command`, `approvalGuard.askNoHook` (nobody can ask the user here). An ABSENT variable is not this shape: a
+  config the user wrote with `SPEC_MCP_APPROVAL_HOOK=on` and no `SPEC_PROJECT_DIR` keeps the hand-off (the 1.21 / 1.22 rows).
+  `HOOK_ABSENT` is its own predicate, never the default-project rule's (`noDefaultProject`).
 - **The question** (`msg.elicit`, the feature's language): the action `summary`, naming the slug the engine resolves
   (`opts.resolveFeature`), never the raw argument, plus the gate from a **dry run** (`spec.approvePhase(…, {dryRun: true})` —
   gates-and-approvals.md → the dry run); a remove's says how much it deletes (`elicit.removeSize`). A gate that refuses
@@ -146,9 +163,13 @@ A guardrail on the approve paths, like the approval hook — not a sandbox.
 - **Cancellation**: the waiting call is an `inflight` entry; the client's `notifications/cancelled` withdraws its question,
   records nothing and gets NO reply (MCP). **Progress**: a call with `_meta.progressToken` gets `notifications/progress`
   (`elicit.waiting`) every `PROGRESS_EVERY_MS` (10 s) while it waits.
-- **Known limit — `SPEC_MCP_APPROVAL_HOOK=on` at `ask`** (documented, not changed): if the hook doesn't run
+- **Known limit — `SPEC_MCP_APPROVAL_HOOK=on` at `ask`** (documented, not changed): if the hook doesn't run IN Claude Code
   (`disableAllHooks`, a managed policy, a hook that failed open) the call runs unasked — eliciting would ask twice where it
-  did (no hook→server stamp tells them apart). For a guard that holds with hooks disabled: `approvalGuard: deny`.
+  did (no hook→server stamp tells them apart). For a guard that holds with hooks disabled: `approvalGuard: deny`. The
+  hand-off holds only where the project variable came as an absolute folder (above); a host that leaves it unexpanded, empty
+  or as other text is no longer this limit. A hookless host that fills it with an absolute folder still is — a hand-written
+  config copying the plugin's `SPEC_MCP_APPROVAL_HOOK=on` beside a real `SPEC_PROJECT_DIR`, or a future Claude Desktop that
+  resolves `${CLAUDE_PROJECT_DIR}` per chat without running hooks (its log says the desktop bridge has no project yet).
 
 ## Argument validation
 `tools/call` arguments are checked against the tool's advertised `inputSchema` (an alias: its old one) before anything runs —
@@ -178,13 +199,27 @@ over the SCHEMA's keys, never the caller's (`__proto__` is ignored); an absent o
 `projectDirArg` reads it with no fs call first (`parseProjectDir`, over `HOOK_UTILS.parseProjectDir` / `fileUriToPath` of
 hooks/hook-utils.js — the approval hook's own parser):
 - **Not given** — absent, blank, an unexpanded variable (`spec.unexpandedVar`: any `${`, a leading `$NAME`, `%NAME%`) → the
-  client's root when roots gave the default project, else left out.
+  client's root when roots gave the default project, else left out — unless there is NO default project (1.45.1,
+  `noDefaultProject()`): refused `project-unknown` before anything runs (the message, in English — no project, no language —,
+  tells the model to ask the user for the folder and pass it as an absolute projectDir on every call). No default project:
+  no usable SPEC_PROJECT_DIR / CLAUDE_PROJECT_DIR, no root, and the folder the engine resolves from the cwd (the nearest
+  dev-spec project at or above it, else the cwd) is no dev-spec project that is no filesystem root / home / system folder
+  (`spec.notProjectFolder`, probe.js) — while (`host`) a project variable came unexpanded (Claude Desktop leaves the plugin's
+  `${CLAUDE_PROJECT_DIR}` as written and starts the server in its own folder: `C:\Windows\System32`, `/` on macOS) or
+  (`folder`) that folder is a root, the home or the system folder (a hand-written config without the env; a project an
+  older version scaffolded there is never worked on silently). An ordinary cwd with no variable left unexpanded is the default,
+  as before — a BLANK variable is not set, never `host` (a config that writes `"SPEC_PROJECT_DIR": ""`; review R4's row).
+  `initialize` says it once in its instructions (only then — no roots declared). The system folder is `%SystemRoot%` /
+  `%windir%` from the server's env; with neither (a host that scrubs the env) it is `C:\Windows` (review R6 — a Windows
+  installed on another drive is then not seen). Not an app's install folder (no property tells one apart): the plugin is
+  covered by `host` wherever its host starts it.
 - **Refused before ANY fs call**: a `..` segment (`project-dotdot`); a network or device path (`isNetworkPath`:
   `\\host\share`, `//host/share`, `\\?\UNC\…`, `\\.\UNC\…`) or a `file://` URI naming a host (`project-network`) — no SMB
   connection to a host a call names; `\\?\C:\…` and `\\wsl$` / `\\wsl.localhost` are local; a `file://` URI that is no local
   folder (`project-uri`).
 - A local `file://` URI is its path; a relative path resolves from the client's root (when roots chose the default) or the
-  server's folder. The folder must EXIST, like the CLI's `--project`: `project-missing` (only `spec_init` creates one),
+  server's folder — with no default project and no root, it has nothing to resolve from: `project-unknown` (1.45.1; `~/…` is
+  absolute). The folder must EXIST, like the CLI's `--project`: `project-missing` (only `spec_init` creates one),
   `project-not-dir`. The default projectDir and the CLI are not restricted.
 - **spec_import** returns what it reads, so an explicit projectDir that isn't the default project (`sameFolder`) must hold a
   dev-spec `.specs/` (`spec.isDevSpecDir`, `SPECS_REQUIRED`), else `project-no-specs` (templates-imports-exports.md →
@@ -195,7 +230,7 @@ hooks/hook-utils.js — the approval hook's own parser):
 An argument error is the tool's JSON `{ok: false, error, code, …}` (`argError`, `isError: true`): `unknown-argument`
 (+ `unknown` [{argument, didYouMean?}]) · `missing-arguments` (+ `missing`) · `invalid-arguments` (+ `invalid`, the paths) ·
 `inapplicable-arguments` · `project-dotdot` · `project-network` · `project-uri` · `project-missing` · `project-not-dir` ·
-`project-no-specs`. Callers branch on the code (English); the message is in the project language. The feature resolver's
+`project-no-specs` · `project-unknown` (1.45.1). Callers branch on the code (English); the message is in the project language. The feature resolver's
 refusals carry `feature-not-found` · `feature-name-invalid` · `feature-name-reserved` · `feature-linked` (1.41.1: the
 name reaches a feature folder that is a link — `linked: true`, `path`), on every tool and the CLI's `--json`.
 An argument the ENGINE refuses (the CLI hands it the raw word the schema would have refused over MCP — depend's order, a
@@ -232,7 +267,8 @@ backlog action, impact's phase, a task number) answers in the validator's words 
   `rootsDir`: the projectDir of a call without one, the base of a relative one, the project of resources / prompts /
   completions (`defaultProjectDir()`). No usable root, an error or no answer within `ROOTS_TIMEOUT_MS` (5 s;
   `DEV_SPEC_ROOTS_TIMEOUT_MS`, ≤ 60 s) → the cwd until `roots/list_changed`, though a later answer still counts unless another
-  ask started since (`rootsGen`). The engine's `resolveProjectDir` is untouched.
+  ask started since (`rootsGen`) — unless that cwd gives no default project (1.45.1: Argument validation → projectDir,
+  `project-unknown`). The engine's `resolveProjectDir` is untouched.
 - **The feature-lock wait.** The engine is synchronous, so a call waiting for a lock another LIVE process holds
   (conventions.md → the locks) freezes the whole server: the server sets `DEV_SPEC_LOCK_WAIT_MS` to `MCP_LOCK_WAIT_MS` (2 s)
   unless the user set it (the engine reads it per acquisition, `lockWaitMs`), then answers the usual busy refusal (`busy:
@@ -334,6 +370,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   asked the same way — the dry run first, `elicit.accept`.
 - **1.36.0 review 4** — the accept recorded the test's content at the answer, not the one the question was about: its dry run's
   hash is the `preview` now (changed-since-preview, as approve and remove).
+- **1.45.1 (security, the Claude Desktop report)** — `SPEC_MCP_APPROVAL_HOOK=on` handed `ask` to Claude Code's approval hook in
+  every host: Claude Desktop installs the plugin, runs none of its hooks, offers no elicitation and leaves `${CLAUDE_PROJECT_DIR}`
+  unexpanded — an agent's approval at `ask` ran unasked there. `HOOK_ABSENT` (the project variable present and no absolute
+  path) takes the server's own path; `ask` without elicitation is refused (`askNoHook`). The listing (`PLUGIN_UNLISTED`)
+  is unchanged: Desktop still lists 30 tools. Review 1: the first form (blank, or any `${` / `%NAME%` substring) asked twice in
+  Claude Code for a real folder named `50%off%sale` (R2) and kept the hand-off for "undefined" / "null" / relative text (R3) —
+  now "not an absolute path", one property for both.
 
 ### Argument validation
 - **1.12** — the MCP accepted `Design` / `PT`; `foldEnumArgs` keeps it so.
@@ -372,6 +415,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (`feature-name-invalid`) where spec_status listed; `ears login --text ""` answered "No text provided." where ears_validate
   linted the feature; `depend --order abc` / `1.5`, `backlog frobnicate` and `impact --phase nope` refused with no code (impact
   in words of its own); `approve login` was `usage` on the CLI and code-less over MCP.
+- **1.45.1 (the Claude Desktop report)** — `project-unknown`: Desktop starts a plugin's server in its own folder
+  (`C:\Windows\System32` for the MSIX app — elevated under the built-in Administrator, so the writes succeeded —, `/` on
+  macOS), sends no roots and leaves `${CLAUDE_PROJECT_DIR}` unexpanded: `spec_init` / `spec_create` without a projectDir
+  scaffolded `.specs/` in System32, and a relative projectDir resolved there. The report's rule took a dev-spec project at
+  the cwd as the default whatever its folder; 1.45.1 also refuses one at a root / home / system folder (one an older version
+  scaffolded in System32 would have been worked on silently). resources/read and completions answer the same refusal;
+  resources/list is empty (review R5: an error there made Desktop mark the server stale). Review R6: with no SystemRoot /
+  windir in the env, the system folder is C:\Windows. Not changed: the CLI (user-driven), the hooks, the tool list and its
+  descriptions (the refusal and the instructions' one conditional sentence carry it).
 
 ### Protocol
 - **1.21 F1b** — the first server-initiated request (`elicitation/create`): the server answers other requests while one
@@ -389,3 +441,6 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   execution", skipping the approval loop a skill-less client never reads elsewhere, and named `spec-impact`, a prompt folded
   into `spec-change` in 1.26. The loop in its tightened form (+120 characters per session: spec_approve's description already
   carries the consent rule) and the spec_status pointer; llms-install.md's rule-file step is no longer "(Optional)".
+- **1.45.1** — with no default project and no roots declared (Claude Desktop), `initialize`'s instructions end with one
+  sentence: ask the user for the folder and pass it as projectDir on every call. Paid only in that host; Claude Code's
+  instructions are unchanged.

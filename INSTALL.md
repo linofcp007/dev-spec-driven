@@ -70,8 +70,11 @@ the first pull) and exits 0 / 1 on a failure / 2 without Docker.
 
 In this order: `SPEC_PROJECT_DIR` (the plugin's `mcp/servers.json` sets it to `${CLAUDE_PROJECT_DIR}`) ·
 `CLAUDE_PROJECT_DIR` · the client's first local workspace root (MCP `roots` — VS Code reports them) · the nearest folder at
-or above the working directory that holds a dev-spec `.specs/` · the working directory. A variable the client left
-unexpanded (`${workspaceFolder}`, `%CD%`) counts as not set. Every tool also takes an explicit `projectDir` — an existing
+or above the working directory that holds a dev-spec `.specs/` · the working directory. There is no default project when a
+project variable came unexpanded (`${CLAUDE_PROJECT_DIR}` in Claude Desktop, `${workspaceFolder}`, `%CD%`) and no root names
+one, or when the folder it would use is a filesystem root, your home folder or the system folder — unless the working
+directory sits in a dev-spec project elsewhere: then every call needs an absolute `projectDir` (`code: "project-unknown"`; the agent
+asks you for the folder). An empty variable counts as not set. Every tool also takes an explicit `projectDir` — an existing
 local folder (only `spec_init` creates one), a path or a local `file://` URI; a network path (`\\host\share`) is refused,
 so a tool call never points the server at another machine. It writes only under `.specs/` and **never overwrites** a file.
 

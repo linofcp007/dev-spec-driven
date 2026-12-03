@@ -1365,6 +1365,84 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, libSources, list, __dirnam
       rHookAsked.ok === false && rHookAsked.declined === true && hookAskedAtDeny === 1 && !stateOf(pHookDeny, "asked").approvals.classification,
       "1.22 review: SPEC_MCP_APPROVAL_HOOK=on no longer waves a deny-level approval through — one that reaches the server got past no hook: refused without elicitation (humanRequired), asked with it (declined → nothing recorded) (got " +
       js([rHookDeny, rHookAsked, hookAskedAtDeny]) + ")");
+    { // 1.45.1 (security) — SPEC_MCP_APPROVAL_HOOK=on hands `ask` to Claude Code's approval hook, and Claude Desktop runs no hook: it
+      // leaves the plugin's ${CLAUDE_PROJECT_DIR} unexpanded and the agent's approval ran unasked. The Desktop shape (the project
+      // variable unexpanded — SPEC_PROJECT_DIR or CLAUDE_PROJECT_DIR — or expanded to nothing) takes the server's own path: refused
+      // without elicitation (the human runs the command), asked with it; deny as before. The Claude Code shape (SPEC_PROJECT_DIR the
+      // session's folder) is unchanged: nobody asked by the server, the call runs (the hook asks there).
+      const pDesk = project("desk-ask", "en", "ask", ["dk1", "dk2", "dk3", "dk4", "dk5", "dk6"]);
+      const pDeskDeny = project("desk-deny", "en", "deny", ["dd1"]);
+      const deskEnv = { SPEC_MCP_APPROVAL_HOOK: "on", SPEC_PROJECT_DIR: "${CLAUDE_PROJECT_DIR}" };
+      const D1 = client({}, deskEnv);
+      await D1.init();
+      const rD1 = await D1.call("spec_approve", { name: "dk1", phase: "classification", projectDir: pDesk });
+      const rDD = await D1.call("spec_approve", { name: "dd1", phase: "classification", projectDir: pDeskDeny });
+      await D1.stop();
+      const D2 = client({}, { SPEC_MCP_APPROVAL_HOOK: "on", SPEC_PROJECT_DIR: "" }); // a host that expanded the variable to nothing
+      await D2.init();
+      const rD2 = await D2.call("spec_approve", { name: "dk2", phase: "classification", projectDir: pDesk });
+      await D2.stop();
+      const D6 = client({}, { SPEC_MCP_APPROVAL_HOOK: "on", CLAUDE_PROJECT_DIR: "${CLAUDE_PROJECT_DIR}" });
+      await D6.init();
+      const rD6 = await D6.call("spec_approve", { name: "dk6", phase: "classification", projectDir: pDesk });
+      await D6.stop();
+      const D3 = client({ elicitation: {} }, deskEnv);
+      await D3.init();
+      D3.setAnswer(decline);
+      const rD3 = await D3.call("spec_approve", { name: "dk3", phase: "classification", projectDir: pDesk });
+      const askedD3 = D3.asked.length;
+      await D3.stop();
+      const CC = client({}, { SPEC_MCP_APPROVAL_HOOK: "on", SPEC_PROJECT_DIR: pDesk }); // Claude Code: the variable expanded
+      await CC.init();
+      const rCC = await CC.call("spec_approve", { name: "dk4", phase: "classification", projectDir: pDesk });
+      await CC.stop();
+      const CE = client({ elicitation: {} }, { SPEC_MCP_APPROVAL_HOOK: "on", SPEC_PROJECT_DIR: pDesk });
+      await CE.init();
+      const rCE = await CE.call("spec_approve", { name: "dk5", phase: "classification", projectDir: pDesk });
+      const askedCE = CE.asked.length;
+      await CE.stop();
+      const refusedAsk = (r, slug) => r.ok === false && r.refused === true && r.humanRequired === true && r.approvalGuard === "ask" &&
+        typeof r.command === "string" && r.command.startsWith(S.DEV_SPEC + " approve " + slug + " classification") && !/^!/.test(r.command) &&
+        /^dev-spec approval guard: refused — approvals are the human's, and nobody can ask the user here: the plugin's approval hook runs only in Claude Code/.test(r.error || "") &&
+        (r.error || "").includes(r.command) && /\(meta\.approvalGuard: ask\.\)$/.test(r.error || "") && !stateOf(pDesk, slug).approvals.classification;
+      const I145 = require(path.join(__dirname, "lib", "i18n.js"));
+      all("1.45.1 (security): the Desktop shape at ask (the project variable unexpanded — SPEC_PROJECT_DIR or CLAUDE_PROJECT_DIR — or empty), no elicitation → refused with the command the human runs, nothing recorded; with elicitation → asked (declined → nothing); deny as before; the Claude Code shape unchanged — the call runs, the server asks nobody (got " +
+        js([rD1, rD2.error, rD6.error, rDD.approvalGuard, rD3, askedD3, rCC.approved, rCE.approved, askedCE]) + ")", {
+        desktopAsk: () => refusedAsk(rD1, "dk1"), emptyVariable: () => refusedAsk(rD2, "dk2"), claudeProjectDir: () => refusedAsk(rD6, "dk6"),
+        elicited: () => rD3.ok === false && rD3.declined === true && askedD3 === 1 && !stateOf(pDesk, "dk3").approvals.classification,
+        deny: () => rDD.ok === false && rDD.humanRequired === true && rDD.approvalGuard === "deny" && /and an agent may not/.test(rDD.error || "") && !stateOf(pDeskDeny, "dd1").approvals.classification,
+        claudeCode: () => rCC.ok === true && rCC.approved === "classification" && rCE.ok === true && rCE.approved === "classification" && askedCE === 0,
+        i18n: () => ["en", "pt", "es", "pt-BR"].every((l) => { try { const t = I145.msg(l).approvalGuard.askNoHook("approve zz classification", "CMD-LINE"); return t.includes("CMD-LINE") && t.includes("approve zz classification") && /meta\.approvalGuard: ask/.test(t); } catch { return false; } }),
+      });
+      // review R2 / R3 / R4 — HOOK_ABSENT reads the variable's VALUE. Claude Code's own expansion is an absolute folder, kept even when
+      // its name holds `%…%` or `${` (C:/work/50%off%sale — a real folder: the hand-off stays, the server asks nobody); a host's other
+      // leftovers — whitespace only, "undefined", "null", a relative path — name no folder: refused like the unexpanded variable.
+      const odd = path.join(fbRoot, "odd-names");
+      const pct = path.join(odd, "50%off%sale"), dol = path.join(odd, "price${x}");
+      for (const d of [pct, dol]) fs.mkdirSync(d, { recursive: true });
+      const pOdd = project("desk-odd", "en", "ask", ["ok1", "ok2", "nf1", "nf2", "nf3", "nf4"]);
+      const ccOdd = [];
+      for (const [slug, dir] of [["ok1", pct], ["ok2", dol]]) {
+        const c = client({ elicitation: {} }, { SPEC_MCP_APPROVAL_HOOK: "on", SPEC_PROJECT_DIR: dir.split(path.sep).join("/"), CLAUDE_PROJECT_DIR: dir });
+        await c.init();
+        c.setAnswer(decline);
+        ccOdd.push({ r: await c.call("spec_approve", { name: slug, phase: "classification", projectDir: pOdd }), asked: c.asked.length });
+        await c.stop();
+      }
+      const leftovers = [];
+      for (const [slug, v] of [["nf1", "   "], ["nf2", "undefined"], ["nf3", "null"], ["nf4", "rel/dir"]]) {
+        const c = client({}, { SPEC_MCP_APPROVAL_HOOK: "on", SPEC_PROJECT_DIR: v });
+        await c.init();
+        leftovers.push([slug, await c.call("spec_approve", { name: slug, phase: "classification", projectDir: pOdd })]);
+        await c.stop();
+      }
+      all("1.45.1 review R2 / R3 / R4: Claude Code's absolute project folder named with `%…%` or `${…}` keeps the hand-off (nobody asked by the server, the call runs); a project variable that is whitespace only, \"undefined\", \"null\" or a relative path names no folder: ask refused (askNoHook), nothing recorded (got " +
+        js([ccOdd.map((x) => [x.r.approved || x.r.error, x.asked]), leftovers.map(([s, r]) => [s, r.approvalGuard, r.refused])]) + ")", {
+        absoluteOddNames: () => ccOdd.length === 2 && ccOdd.every((x) => x.r.ok === true && x.r.approved === "classification" && x.asked === 0),
+        leftovers: () => leftovers.length === 4 && leftovers.every(([slug, r]) => r.ok === false && r.refused === true && r.humanRequired === true && r.approvalGuard === "ask" &&
+          /nobody can ask the user here/.test(r.error || "") && !stateOf(pOdd, slug).approvals.classification),
+      });
+    }
     // 1.21 review A4 — over MCP (a client outside Claude Code) the refusal's command is the plain runnable line — no `!` (Claude
     // Code's prefix: PowerShell can't run `! node …`) — and its text never tells the user to type `!`; the Claude Code hook's own
     // decision keeps the `!` form. EN here; PT / ES from the same engine call.

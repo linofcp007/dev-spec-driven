@@ -3,6 +3,59 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.45.1] — 2026-12-03
+
+A patch for the plugin in Claude Desktop. Desktop starts a plugin's MCP server in its own folder (`C:\Windows\System32` on
+Windows, `/` on macOS), sends no MCP roots, cannot ask you through the client, leaves `${CLAUDE_PROJECT_DIR}` unexpanded
+and runs none of the plugin's hooks. The server now refuses to work on that folder and tells the agent to ask you for the
+project, and it no longer leaves an approval to a hook that is not there. No new tool, command, operation or dependency;
+the MCP tool list is unchanged.
+
+### Security
+- **An agent's approval at `meta.approvalGuard: ask` no longer runs unasked where the plugin's approval hook cannot run.**
+  The plugin's server left `ask`-level approvals (`spec_approve`, a feature removal, lowering a protection) to Claude
+  Code's approval hook in every host, so in Claude Desktop, which runs no hook and offers no elicitation, they ran without
+  a question. Where the plugin's `${CLAUDE_PROJECT_DIR}` arrives as anything but an absolute folder — unexpanded, empty, or
+  text such as `undefined` (a host that is not Claude Code) —, the server now asks you through the client when it can, and
+  otherwise refuses with the command you run yourself; `deny` refuses as before. In Claude Code nothing changes: the hook
+  asks, even for a project folder whose name holds `%` or `${`.
+
+### Fixed
+- **Claude Desktop no longer scaffolds `.specs/` in its own folder.** `spec_init` / `spec_create` without a `projectDir`
+  wrote `.specs/` into `C:\Windows\System32` (Desktop runs elevated under the built-in Administrator account; a standard
+  account got `EPERM`), and a relative `projectDir` resolved there too. With no project known — the plugin's
+  `${CLAUDE_PROJECT_DIR}` left unexpanded and no roots, or, without that variable, a server folder that is a filesystem
+  root, your home folder or the system folder — a call without an absolute `projectDir` is refused (`code:
+  "project-unknown"`), nothing runs, and the message tells the agent to ask you which folder the project is in and to pass
+  it on every call. A `.specs/` already in such a folder is not used either. Reading a resource or a completion answers the
+  same refusal, the resource list is empty, and prompts and the resource templates read nothing from that folder. A client
+  that sends roots, a `SPEC_PROJECT_DIR` that names a folder (an empty one counts as not set), and a working folder inside a
+  dev-spec project work as before; so does the CLI. On Windows the system folder is the one `SystemRoot` / `windir` name,
+  else `C:\Windows`.
+
+### Upgrading from 1.45.0
+- **In Claude Desktop, name the project.** Each tool needs `projectDir`, an absolute path: tell the agent the folder at the
+  start of a chat, or put that line in a Desktop Project's instructions. A hand-written `claude_desktop_config.json` can set
+  `SPEC_PROJECT_DIR` in the server's `env` instead (INTEGRATIONS.md → Claude Desktop). Desktop keeps its own copy of the
+  plugin: update it there to get this release.
+- **At `approvalGuard: ask`, an agent's approval in Claude Desktop is refused** with the command to run in your own
+  terminal (Security, above); in a client that offers elicitation you are asked instead.
+- **A `.specs/` an earlier version wrote into Desktop's folder** (`C:\Windows\System32\.specs`) is never read or written
+  again; nothing removes it — delete it yourself if it is there.
+
+### Tests
+- `mcp/tests/02-mcp-server.js`: the Desktop shape through a real stdio session (each tool call without, or with a relative,
+  `projectDir` refused, nothing written; an absolute and a `~/…` one working; the instructions' sentence), the same env
+  with roots and with the cwd inside a project, no env with a home, a root and a stand-in System32 cwd, a project already at
+  the home folder (tools, resources, completions, prompts and templates), the message in EN / PT / ES / pt-BR.
+  `07-approvals.js`: the hand-off rows — the project variable unexpanded (either one), empty, whitespace, `undefined`,
+  `null` or relative, with and without elicitation, at `ask` and `deny`, and the Claude Code shape unchanged, a project
+  folder named with `%…%` or `${…}` included. `10-guards-probe.js`: `notProjectFolder` (a root, the home folder,
+  `%SystemRoot%` / `%windir%` and below — `C:\Windows` without either —, by real path and case-folded; never a sibling or
+  an ordinary folder). An empty or whitespace `SPEC_PROJECT_DIR` with an ordinary working folder answers there. Every new row
+  that pins a fix fails on 1.45.0.
+- `node mcp/test.js` 3523 assertions (was 3513), `node cli/test-cli.js` 768 (was 768).
+
 ## [1.45.0] — 2026-12-03
 
 The batuta round, shared with dev-guardian 3.21.0 — ideas from [batuta](https://github.com/giovani-junior-dev/batuta)

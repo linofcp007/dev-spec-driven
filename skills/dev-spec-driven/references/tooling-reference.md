@@ -198,8 +198,11 @@ and can read the specs:
   other schemes and links out of `.specs/` are refused.
 - **The project** — `SPEC_PROJECT_DIR`, else `CLAUDE_PROJECT_DIR`; else, when the client declares MCP `roots` (VS Code
   does), its first local `file://` root; else the server's working directory. A tool's own `projectDir` always wins.
-  In a client with a global config and no roots (Claude Desktop), set `SPEC_PROJECT_DIR` in the server's `env` or pass
-  `projectDir` — otherwise `.specs/` lands in the app's working directory.
+  No default project (1.45.1) when the host left the plugin's `${CLAUDE_PROJECT_DIR}` unexpanded (Claude Desktop) or that
+  folder is a filesystem root, the home or the system folder — unless the working directory sits in a dev-spec project
+  elsewhere: a call without an absolute `projectDir` is then refused `project-unknown` (ask the user for the folder), a
+  resource read and a completion answer the same, and the resource list is empty. In Claude Desktop pass `projectDir` on
+  every call, or set `SPEC_PROJECT_DIR` in a hand-written config's `env`.
 - **Completions** (`completion/complete`, 1.16) — a prompt whose argument names a feature (`[feature name]`, `[feature] …`)
   completes its first word to the active features' slugs; `specs://feature/{slug}/{artifact}` completes `{slug}` and
   `{artifact}` (the artifacts the feature in `context.arguments.slug` has, else every allowlisted one) and
@@ -330,7 +333,9 @@ a gate failing more checks) → `changedSincePreview: true`, nothing recorded: a
 5 min (`DEV_SPEC_ELICIT_TIMEOUT_MS`) → `declined: true`, nothing recorded. Without elicitation `ask` runs as before and `deny`
 is refused (`humanRequired: true` + the `command`). The Claude Code plugin's server leaves `ask` to the approval hook
 (`SPEC_MCP_APPROVAL_HOOK=on` in `mcp/servers.json`); a `deny`-level call that still reaches it got past no hook and is
-guarded as above.
+guarded as above. Where the plugin runs outside Claude Code (its `${CLAUDE_PROJECT_DIR}` arrives as anything but an absolute
+folder — unexpanded in Claude Desktop, empty, other text) there is no hook: `ask` is asked through elicitation, or without it
+refused with the `command` (1.45.1).
 
 `done --run` runs the task's own `_Verify:_` command(s) from the project root and records the evidence (with the git
 commit and whether the tree was dirty, when git is available) — on a code task with a fast check (`meta.fastCheck`), that project check

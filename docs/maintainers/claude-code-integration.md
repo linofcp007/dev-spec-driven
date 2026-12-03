@@ -866,7 +866,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 - **Outside Claude Code the MCP server enforces it** (mcp.md → Human approvals over MCP elicitation): the same
   `approvalGuardDecision()` runs in server.js for spec_approve / spec_feature / spec_init — with elicitation the client asks
   (only an explicit approve records it, as `confirmed`); without, `ask` runs and `deny` is refused with the command (`{plain:
-  true}`: no `!`). `mcp/servers.json` sets `SPEC_MCP_APPROVAL_HOOK=on`: in Claude Code the hook is the only gate.
+  true}`: no `!`). `mcp/servers.json` sets `SPEC_MCP_APPROVAL_HOOK=on`: in Claude Code the hook is the only gate. (1.45.1,
+  security) Only where the hook can run: a host that leaves the plugin's `${CLAUDE_PROJECT_DIR}` as anything but an absolute
+  folder — unexpanded (Claude Desktop: it installs the plugin but runs none of its hooks), empty, other text — gets the
+  server's own path, and `ask` without elicitation is
+  refused there with the command (mcp.md → Human approvals over MCP elicitation, `HOOK_ABSENT`).
 - **The threat model — say it as it is, in every doc:** the approval and edit guards stop ACCIDENTS and CASUAL WORKAROUNDS, not
   a determined agent with a shell. They read each tool call as text — nothing runs — and ask whenever a command names dev-spec,
   `.specs/` or a guarded file in a form they can't follow; `deny` refuses in auto mode too, but a session with hooks disabled (or
@@ -1435,6 +1439,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   backtick writer test included. R3G-5: getopts' row. R3G-6: a duplicated fragment. Stated (older): R3G-2 (a variable re-assigned
   in a form shellTrack does not follow keeps its stale value — Known limits names the forms; "within one command it is read" came
   out) and R3G-3 (`unreadable()`'s spellings are the limit of `unplaced`).
+- **1.45.1 (security)** — Claude Desktop installs the plugin and runs none of its hooks: `SPEC_MCP_APPROVAL_HOOK=on` handed an
+  agent's `ask`-level approval to a hook that was not there, and with no elicitation the call ran unasked. The server keeps the
+  hand-off only where the plugin's `${CLAUDE_PROJECT_DIR}` came expanded (mcp.md → `HOOK_ABSENT`).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
