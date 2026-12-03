@@ -103,10 +103,12 @@ function readJson(file, max) {
     return v && typeof v === "object" && !Array.isArray(v) ? v : null;
   } catch { return null; }
 }
+// written whole or not at all: an exclusive temp twin (a leftover of this pid removed first, never written through) renamed over it
 function writeJson(file, value) {
   const tmp = file + "." + process.pid + ".tmp";
   try {
-    fs.writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 });
+    try { fs.unlinkSync(tmp); } catch { /* none */ }
+    fs.writeFileSync(tmp, JSON.stringify(value), { flag: "wx", mode: 0o600 });
     fs.renameSync(tmp, file);
     return true;
   } catch {
