@@ -228,4 +228,32 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
       unexpanded: () => ["${X}", "$HOME/x", "%APPDATA%", "a/${B}/c", "plain", "~/x"].every((v) => P.unexpandedVar(v) === S.unexpandedVar(v) && HU.unexpandedVar(v) === S.unexpandedVar(v)),
     });
   }
+
+  // (f) 1.45.1 notProjectFolder — never the MCP server's default project when its host named none: a filesystem root, the home folder,
+  // the OS's own folder (win32: %SystemRoot% / %windir% and below — Claude Desktop starts a plugin's server in C:\Windows\System32).
+  // By real path (a link to the system folder is it), case-folded on Windows; a sibling sharing the name's prefix is not it. The
+  // facade's function is the probe's (one rule).
+  {
+    const nb = path.join(tmp, "probe-npf");
+    const W = path.join(nb, "Win"), S32 = path.join(W, "System32"), WX = path.join(nb, "WinX"), H = path.join(nb, "home"), plain = path.join(nb, "work", "proj");
+    for (const d of [S32, WX, path.join(H, "sub"), plain]) dir(d);
+    const o = (extra) => Object.assign({ env: { SystemRoot: W }, home: H, win: true }, extra);
+    const LW = path.join(nb, "win-link");
+    const linked = LINKS && (() => { try { fs.symlinkSync(W, LW, "junction"); return true; } catch { return false; } })();
+    const v = {
+      root: P.notProjectFolder(path.parse(nb).root, o()),
+      home: P.notProjectFolder(H, o()) && !P.notProjectFolder(path.join(H, "sub"), o()),
+      system: P.notProjectFolder(W, o()) && P.notProjectFolder(S32, o()) && P.notProjectFolder(path.join(S32, "not-made", "deeper"), o()),
+      windir: P.notProjectFolder(S32, o({ env: { windir: W } })) && !P.notProjectFolder(S32, o({ env: {} })),
+      sibling: !P.notProjectFolder(WX, o()),
+      ordinary: !P.notProjectFolder(plain, o()),
+      posix: !P.notProjectFolder(S32, o({ win: false })),
+      caseFold: P.notProjectFolder(path.join(S32, "NotMade").toUpperCase(), o({ env: { SystemRoot: W.toLowerCase() } })),
+      link: !linked || P.notProjectFolder(path.join(LW, "System32"), o()),
+      // the engine's is the probe's (files.js takes it from PROBE; the facade exports the engine's) — and answers alike
+      oneRule: /const \{[^}]*\bnotProjectFolder\b[^}]*\} = PROBE;/.test(fs.readFileSync(path.join(__dirname, "lib", "engine", "files.js"), "utf8")) &&
+        [path.parse(nb).root, H, S32, WX, plain].every((d) => S.notProjectFolder(d, o()) === P.notProjectFolder(d, o())),
+    };
+    all("1.45.1: notProjectFolder — a filesystem root, the home folder (not below it), %SystemRoot% / %windir% and every folder below them (win32 reading; none on a POSIX reading), case-folded, through a link — and never a sibling sharing the prefix nor an ordinary folder; the facade's is the probe's (got " + js(v) + (linked ? "" : "; no link made here") + ")", v);
+  }
 };

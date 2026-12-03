@@ -415,8 +415,9 @@ function resolveProjectDir(arg, opts = {}) {
 // (1.45.1) A folder no project lives in — never the MCP server's default project when its host named none: a filesystem root, the
 // home folder, or the operating system's own folder (win32: %SystemRoot% / %windir% and every folder below it). Claude Desktop starts
 // a plugin's MCP server in its own working folder — C:\Windows\System32 (the MSIX app), / on macOS —, and spec_init scaffolded .specs/
-// there. Compared by real path (an 8.3 name, a link), case-folded on Windows and macOS; a network path is read on its text only (never
-// a disk call). opts: { env (SystemRoot / windir; default process.env), home (default os.homedir()), win (default the platform) }.
+// there. Compared by real path (an 8.3 name, a link — of the deepest existing folder: realPathLoose), case-folded on Windows and macOS; a
+// network path is read on its text only (never a disk call). opts: { env (SystemRoot / windir; default process.env), home (default
+// os.homedir()), win (default the platform) }.
 // Not an app's install folder (no property tells one apart): the server's other rule — a host that left the plugin's
 // ${CLAUDE_PROJECT_DIR} unexpanded named no project — covers the plugin wherever its host starts it.
 function notProjectFolder(dir, opts = {}) {
@@ -424,9 +425,9 @@ function notProjectFolder(dir, opts = {}) {
   const win = opts.win === undefined ? WIN : opts.win === true;
   const fold = win || FOLD_CASE;
   const key = (p) => {
-    let r = path.resolve(p);
-    if (!isNetwork(r)) { try { r = fs.realpathSync.native(r); } catch { /* not there: its text */ } }
-    return fold ? r.toLowerCase() : r;
+    const r = path.resolve(p);
+    const real = isNetwork(r) ? null : realPathLoose(r); // nothing resolved (no answer): its text
+    return fold ? (real || r).toLowerCase() : real || r;
   };
   const isRoot = (p) => path.parse(p).root === p;
   const d = path.resolve(String(dir));
