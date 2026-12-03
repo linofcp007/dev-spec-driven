@@ -988,6 +988,9 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       // that reads `main` is no proof: the full one decides)
       ambiguousTagOnBase: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MERGE, [SHA]: SHA }, "heads/main", null, null, [SHA + ">" + MERGE], MERGE, "refs/heads/main")),
       shortSaysBase: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": MERGE, [SHA]: SHA }, "main", null, null, [SHA + ">" + MERGE], MERGE, "refs/heads/heads/main")),
+      // (…the RECORDED base, never the default branch: a feature based on dev, finish --run on main while dev holds HEAD — review 3's
+      // M5 namesake, a row it had none of)
+      onDefaultNotBase: E.guardianDiffBase(rec("dev", SHA), git({ "refs/heads/dev": HEAD, [SHA]: SHA }, "main", "main", "refs/heads/main", [SHA + ">" + HEAD])),
       // (…and a record whose base is the feature's own name — a hand edit; create --branch never writes one — is no base to be on)
       selfBase: E.guardianDiffBase(rec("feature/login", SHA), git({ "refs/heads/feature/login": HEAD, [SHA]: SHA }, "feature/login", null, null, [SHA + ">" + HEAD])),
       startOffHead: E.guardianDiffBase(rec("main", SHA), git({ "refs/heads/main": HEAD, [SHA]: SHA }, "feature/login")), // rebased: the start is no ancestor
@@ -1014,6 +1017,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       movedToHeadOnBase: js(b.movedToHeadOnBase) === js(MERGED), mergedNoFfOnBase: js(b.mergedNoFfOnBase) === js(MERGED),
       movedToHeadOther: js(b.movedToHeadOther) === js(START), movedToHeadDetached: js(b.movedToHeadDetached) === js(START),
       ambiguousTagOnBase: js(b.ambiguousTagOnBase) === js(MERGED), shortSaysBase: js(b.shortSaysBase) === js(START),
+      onDefaultNotBase: js(b.onDefaultNotBase) === js(START),
       selfBase: js(b.selfBase) === js({ ref: SHA, from: "commit" }),
       startOffHead: js(b.startOffHead) === js(ONLY_WIP), noAncestorFacts: js(b.noAncestorFacts) === js(BASE), bothHead: js(b.bothHead) === js(ONLY_WIP),
       gone: js(b.gone) === js(START), badBase: js(b.badBase) === js(START),
