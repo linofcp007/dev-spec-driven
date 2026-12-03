@@ -1414,6 +1414,34 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, libSources, list, __dirnam
         claudeCode: () => rCC.ok === true && rCC.approved === "classification" && rCE.ok === true && rCE.approved === "classification" && askedCE === 0,
         i18n: () => ["en", "pt", "es", "pt-BR"].every((l) => { try { const t = I145.msg(l).approvalGuard.askNoHook("approve zz classification", "CMD-LINE"); return t.includes("CMD-LINE") && t.includes("approve zz classification") && /meta\.approvalGuard: ask/.test(t); } catch { return false; } }),
       });
+      // review R2 / R3 / R4 — HOOK_ABSENT reads the variable's VALUE. Claude Code's own expansion is an absolute folder, kept even when
+      // its name holds `%…%` or `${` (C:/work/50%off%sale — a real folder: the hand-off stays, the server asks nobody); a host's other
+      // leftovers — whitespace only, "undefined", "null", a relative path — name no folder: refused like the unexpanded variable.
+      const odd = path.join(fbRoot, "odd-names");
+      const pct = path.join(odd, "50%off%sale"), dol = path.join(odd, "price${x}");
+      for (const d of [pct, dol]) fs.mkdirSync(d, { recursive: true });
+      const pOdd = project("desk-odd", "en", "ask", ["ok1", "ok2", "nf1", "nf2", "nf3", "nf4"]);
+      const ccOdd = [];
+      for (const [slug, dir] of [["ok1", pct], ["ok2", dol]]) {
+        const c = client({ elicitation: {} }, { SPEC_MCP_APPROVAL_HOOK: "on", SPEC_PROJECT_DIR: dir.split(path.sep).join("/"), CLAUDE_PROJECT_DIR: dir });
+        await c.init();
+        c.setAnswer(decline);
+        ccOdd.push({ r: await c.call("spec_approve", { name: slug, phase: "classification", projectDir: pOdd }), asked: c.asked.length });
+        await c.stop();
+      }
+      const leftovers = [];
+      for (const [slug, v] of [["nf1", "   "], ["nf2", "undefined"], ["nf3", "null"], ["nf4", "rel/dir"]]) {
+        const c = client({}, { SPEC_MCP_APPROVAL_HOOK: "on", SPEC_PROJECT_DIR: v });
+        await c.init();
+        leftovers.push([slug, await c.call("spec_approve", { name: slug, phase: "classification", projectDir: pOdd })]);
+        await c.stop();
+      }
+      all("1.45.1 review R2 / R3 / R4: Claude Code's absolute project folder named with `%…%` or `${…}` keeps the hand-off (nobody asked by the server, the call runs); a project variable that is whitespace only, \"undefined\", \"null\" or a relative path names no folder: ask refused (askNoHook), nothing recorded (got " +
+        js([ccOdd.map((x) => [x.r.approved || x.r.error, x.asked]), leftovers.map(([s, r]) => [s, r.approvalGuard, r.refused])]) + ")", {
+        absoluteOddNames: () => ccOdd.length === 2 && ccOdd.every((x) => x.r.ok === true && x.r.approved === "classification" && x.asked === 0),
+        leftovers: () => leftovers.length === 4 && leftovers.every(([slug, r]) => r.ok === false && r.refused === true && r.humanRequired === true && r.approvalGuard === "ask" &&
+          /nobody can ask the user here/.test(r.error || "") && !stateOf(pOdd, slug).approvals.classification),
+      });
     }
     // 1.21 review A4 — over MCP (a client outside Claude Code) the refusal's command is the plain runnable line — no `!` (Claude
     // Code's prefix: PowerShell can't run `! node …`) — and its text never tells the user to type `!`; the Claude Code hook's own

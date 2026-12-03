@@ -38,9 +38,11 @@ machine when this repo is the open project — no editing needed.
 ## Notes
 
 - Forward slashes are valid in JSON and accepted by Node on Windows — no `\\` escaping needed.
-- The server writes specs to `.specs/` in the directory the client launches it from (your project).
-  To pin a project explicitly, add `"env": { "SPEC_PROJECT_DIR": "/path/to/your/project" }` to the
-  server entry.
+- The server writes specs to `.specs/` in the directory the client launches it from (your project), or
+  in the client's first workspace root when it reports MCP `roots`. Launched in a filesystem root, your
+  home folder or the system folder with no project named (Claude Desktop starts it in `C:\Windows\System32`,
+  `/` on macOS), every tool needs an absolute `projectDir` (`project-unknown`). To pin a project
+  explicitly, add `"env": { "SPEC_PROJECT_DIR": "/path/to/your/project" }` to the server entry.
 - After editing a config, restart the tool (or restart the MCP server from its UI). Verify the
   `spec-driven` tools appear (32 of them). Full per-tool walkthrough: [`../INTEGRATIONS.md`](../INTEGRATIONS.md).
 - Every tool works the same in any MCP client. The server also offers prompts (the plugin's commands) and read-only

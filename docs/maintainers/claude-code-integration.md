@@ -867,8 +867,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `approvalGuardDecision()` runs in server.js for spec_approve / spec_feature / spec_init — with elicitation the client asks
   (only an explicit approve records it, as `confirmed`); without, `ask` runs and `deny` is refused with the command (`{plain:
   true}`: no `!`). `mcp/servers.json` sets `SPEC_MCP_APPROVAL_HOOK=on`: in Claude Code the hook is the only gate. (1.45.1,
-  security) Only where the hook can run: a host that leaves the plugin's `${CLAUDE_PROJECT_DIR}` unexpanded or empty (Claude
-  Desktop — it installs the plugin but runs none of its hooks) gets the server's own path, and `ask` without elicitation is
+  security) Only where the hook can run: a host that leaves the plugin's `${CLAUDE_PROJECT_DIR}` as anything but an absolute
+  folder — unexpanded (Claude Desktop: it installs the plugin but runs none of its hooks), empty, other text — gets the
+  server's own path, and `ask` without elicitation is
   refused there with the command (mcp.md → Human approvals over MCP elicitation, `HOOK_ABSENT`).
 - **The threat model — say it as it is, in every doc:** the approval and edit guards stop ACCIDENTS and CASUAL WORKAROUNDS, not
   a determined agent with a shell. They read each tool call as text — nothing runs — and ask whenever a command names dev-spec,

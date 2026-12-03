@@ -628,13 +628,16 @@ function sendTo(sink, msg) {
 const APPROVAL_TOOLS = new Set(["spec_approve", "spec_feature", "spec_init", "spec_add_track"]);
 const APPROVAL_HOOK = /^(?:on|1|true|yes)$/i.test(String(process.env.SPEC_MCP_APPROVAL_HOOK || "").trim());
 // (1.45.1, security) The hand-off holds only where the hook can exist. Claude Code fills the plugin's SPEC_PROJECT_DIR
-// (${CLAUDE_PROJECT_DIR} in mcp/servers.json) with the session's folder; a host that left it — or CLAUDE_PROJECT_DIR — unexpanded, or
-// expanded it to nothing, is not Claude Code and runs none of the plugin's hooks (Claude Desktop: the agent's approval at `ask` ran
-// unasked). There the server takes the approval itself, as with the hook off — the client's elicitation when it has it — and, with
-// none, refuses `ask` as it refuses `deny` (the human runs the command). An absent variable is not this shape (a config the user
-// wrote with SPEC_MCP_APPROVAL_HOOK=on: unchanged). Its own predicate — never the default-project rule's (noDefaultProject).
+// (${CLAUDE_PROJECT_DIR} in mcp/servers.json) with the session's folder, an absolute path; a host that left it — or CLAUDE_PROJECT_DIR —
+// as anything else is not Claude Code and runs none of the plugin's hooks (Claude Desktop leaves it unexpanded: the agent's approval at
+// `ask` ran unasked): blank, a variable reference (`${NAME}`, `$NAME`, `%NAME%` — never absolute) or other text that names no absolute
+// folder ("undefined", "null", a relative path, a ~ path). An absolute folder is a folder even when its name
+// holds `${` or `%…%` (C:\work\50%off%sale — Claude Code's own expansion). There the server takes the approval itself, as with the
+// hook off — the client's elicitation when it has it — and, with none, refuses `ask` as it refuses `deny` (the human runs the command).
+// An absent variable is not this shape (a config the user wrote with SPEC_MCP_APPROVAL_HOOK=on: unchanged); a hookless host that fills
+// the variable with an absolute folder is the known limit (mcp.md). Its own predicate — never the default-project rule's.
 const HOOK_ABSENT = APPROVAL_HOOK && [process.env.SPEC_PROJECT_DIR, process.env.CLAUDE_PROJECT_DIR]
-  .some((v) => v != null && (!String(v).trim() || spec.unexpandedVar(String(v).trim())));
+  .some((v) => v != null && !path.isAbsolute(String(v).trim()));
 const ELICIT_TIMEOUT_MS = (() => {
   const n = Number(String(process.env.DEV_SPEC_ELICIT_TIMEOUT_MS || "").trim());
   return Number.isSafeInteger(n) && n >= 1 ? Math.min(n, 60 * 60 * 1000) : 5 * 60 * 1000;
@@ -1222,9 +1225,12 @@ function handleContent(id, method, params) {
   if (method.startsWith("prompts/") && !PROMPTS_ON) return error(id, -32601, "Method not found: " + method);
   const p = TYPE_CHECK.object(params) ? params : {};
   // (1.45.1) no default project (noDefaultProject): nothing of the server's folder is read — the prompts and the resource templates
-  // (the plugin's own text) answer in English; a request that reads the project says why it can't (-32602, data.code project-unknown)
+  // (the plugin's own text) answer in English; resources/list is empty (clients list on their own: Claude Desktop marks a server
+  // whose listing errs stale and reconnects it); a request that names something of the project says why it can't (-32602, data.code
+  // project-unknown) — resources/read, completion/complete
   const unknown = noDefaultProject();
-  if (unknown && (method === "resources/list" || method === "resources/read" || method === "completion/complete")) {
+  if (unknown && method === "resources/list") return result(id, { resources: [] });
+  if (unknown && (method === "resources/read" || method === "completion/complete")) {
     const u = projectUnknown(unknown);
     return error(id, -32602, u.error, method === "resources/read" ? { code: u.code, uri: typeof p.uri === "string" ? p.uri : null } : { code: u.code });
   }

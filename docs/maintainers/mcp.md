@@ -112,9 +112,11 @@ sets it for the plugin, whose slash commands are the same files (Claude Code wou
 - **Completions**: feature slugs for a prompt's one-word feature `args`; the values of `{slug}`, `{artifact}`, `{file}`.
 - **Errors**: a bad prompt, URI or completion ref → -32602; a well-formed URI naming nothing → -32002 (`data.uri`). No
   projectDir in these requests: the default project (Protocol → the default project from roots), in its language. With NO
-  default project (1.45.1 — Argument validation → projectDir) `resources/list`, `resources/read` and `completion/complete`
-  answer -32602 with the `project-unknown` message (`data.code`, + `data.uri` for a read) and read nothing; prompts and the
-  resource templates — the plugin's own text — answer in English, no project's language read.
+  default project (1.45.1 — Argument validation → projectDir) nothing of the server's folder is read: `resources/list` is
+  EMPTY (review R5: clients list on their own, and Claude Desktop marks a server whose listing errs stale and reconnects it);
+  `resources/read` and `completion/complete`, which name something of the project, answer -32602 with the `project-unknown`
+  message (`data.code`, + `data.uri` for a read); prompts and the resource templates — the plugin's own text — answer in
+  English, no project's language read.
 
 ## Human approvals over MCP elicitation
 A guardrail on the approve paths, like the approval hook — not a sandbox.
@@ -129,9 +131,13 @@ A guardrail on the approve paths, like the approval hook — not a sandbox.
   got past no hook). Without elicitation `ask` runs and `deny` refuses (`humanRequired: true`; `command`, with `{plain:
   true}`, is the runnable line WITHOUT Claude Code's `! ` prefix).
 - **The hand-off holds only where the hook can run (1.45.1, security).** Claude Code fills the plugin's `SPEC_PROJECT_DIR`
-  (`${CLAUDE_PROJECT_DIR}`) with the session's folder; a host that leaves it — or `CLAUDE_PROJECT_DIR` — unexpanded, or
-  expands it to nothing (`HOOK_ABSENT`: present, and blank or `spec.unexpandedVar`), is not Claude Code and runs none of the
-  plugin's hooks (Claude Desktop: the agent's approval at `ask` ran unasked). There `approvalPolicy()` takes the server's own
+  (`${CLAUDE_PROJECT_DIR}`) with the session's folder, an absolute path (observed: claude 2.1.335, `C:/…/proj`, and
+  `CLAUDE_PROJECT_DIR` the same folder); a host that leaves it — or `CLAUDE_PROJECT_DIR` — as anything that is no absolute
+  path (`HOOK_ABSENT`: present and, trimmed, not `path.isAbsolute` — blank, a variable reference such as `${CLAUDE_PROJECT_DIR}` /
+  `$NAME` / `%NAME%`, "undefined", "null", a relative or `~` path) is not Claude Code and runs none of the plugin's hooks
+  (Claude Desktop leaves it unexpanded: the agent's approval at `ask` ran unasked). An absolute folder whose name holds `${` or
+  `%…%` (`C:\work\50%off%sale`) is a folder: the hand-off holds (review R2 — 1.45.1's first form read any such substring as
+  unexpanded and asked twice in Claude Code). There `approvalPolicy()` takes the server's own
   path: elicitation when the client has it; without it `ask` is refused like `deny` — `approvalGuard: "ask"`, `humanRequired`,
   the plain `command`, `approvalGuard.askNoHook` (nobody can ask the user here). An ABSENT variable is not this shape: a
   config the user wrote with `SPEC_MCP_APPROVAL_HOOK=on` and no `SPEC_PROJECT_DIR` keeps the hand-off (the 1.21 / 1.22 rows).
@@ -159,9 +165,11 @@ A guardrail on the approve paths, like the approval hook — not a sandbox.
   (`elicit.waiting`) every `PROGRESS_EVERY_MS` (10 s) while it waits.
 - **Known limit — `SPEC_MCP_APPROVAL_HOOK=on` at `ask`** (documented, not changed): if the hook doesn't run IN Claude Code
   (`disableAllHooks`, a managed policy, a hook that failed open) the call runs unasked — eliciting would ask twice where it
-  did (no hook→server stamp tells them apart). For a guard that holds with hooks disabled: `approvalGuard: deny`. A host
-  that is not Claude Code is no longer this limit (the hand-off above); one that fills `SPEC_PROJECT_DIR` with a real folder
-  and runs no hook (a hand-written config copying the plugin's `SPEC_MCP_APPROVAL_HOOK=on`) still is.
+  did (no hook→server stamp tells them apart). For a guard that holds with hooks disabled: `approvalGuard: deny`. The
+  hand-off holds only where the project variable came as an absolute folder (above); a host that leaves it unexpanded, empty
+  or as other text is no longer this limit. A hookless host that fills it with an absolute folder still is — a hand-written
+  config copying the plugin's `SPEC_MCP_APPROVAL_HOOK=on` beside a real `SPEC_PROJECT_DIR`, or a future Claude Desktop that
+  resolves `${CLAUDE_PROJECT_DIR}` per chat without running hooks (its log says the desktop bridge has no project yet).
 
 ## Argument validation
 `tools/call` arguments are checked against the tool's advertised `inputSchema` (an alias: its old one) before anything runs —
@@ -200,8 +208,11 @@ hooks/hook-utils.js — the approval hook's own parser):
   `${CLAUDE_PROJECT_DIR}` as written and starts the server in its own folder: `C:\Windows\System32`, `/` on macOS) or
   (`folder`) that folder is a root, the home or the system folder (a hand-written config without the env; a project an
   older version scaffolded there is never worked on silently). An ordinary cwd with no variable left unexpanded is the default,
-  as before. `initialize` says it once in its instructions (only then — no roots declared). Not an app's install folder (no
-  property tells one apart): the plugin is covered by `host` wherever its host starts it.
+  as before — a BLANK variable is not set, never `host` (a config that writes `"SPEC_PROJECT_DIR": ""`; review R4's row).
+  `initialize` says it once in its instructions (only then — no roots declared). The system folder is `%SystemRoot%` /
+  `%windir%` from the server's env; with neither (a host that scrubs the env) it is `C:\Windows` (review R6 — a Windows
+  installed on another drive is then not seen). Not an app's install folder (no property tells one apart): the plugin is
+  covered by `host` wherever its host starts it.
 - **Refused before ANY fs call**: a `..` segment (`project-dotdot`); a network or device path (`isNetworkPath`:
   `\\host\share`, `//host/share`, `\\?\UNC\…`, `\\.\UNC\…`) or a `file://` URI naming a host (`project-network`) — no SMB
   connection to a host a call names; `\\?\C:\…` and `\\wsl$` / `\\wsl.localhost` are local; a `file://` URI that is no local
@@ -361,9 +372,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   hash is the `preview` now (changed-since-preview, as approve and remove).
 - **1.45.1 (security, the Claude Desktop report)** — `SPEC_MCP_APPROVAL_HOOK=on` handed `ask` to Claude Code's approval hook in
   every host: Claude Desktop installs the plugin, runs none of its hooks, offers no elicitation and leaves `${CLAUDE_PROJECT_DIR}`
-  unexpanded — an agent's approval at `ask` ran unasked there. `HOOK_ABSENT` (the project variable present and blank or
-  unexpanded) takes the server's own path; `ask` without elicitation is refused (`askNoHook`). The listing (`PLUGIN_UNLISTED`)
-  is unchanged: Desktop still lists 30 tools.
+  unexpanded — an agent's approval at `ask` ran unasked there. `HOOK_ABSENT` (the project variable present and no absolute
+  path) takes the server's own path; `ask` without elicitation is refused (`askNoHook`). The listing (`PLUGIN_UNLISTED`)
+  is unchanged: Desktop still lists 30 tools. Review 1: the first form (blank, or any `${` / `%NAME%` substring) asked twice in
+  Claude Code for a real folder named `50%off%sale` (R2) and kept the hand-off for "undefined" / "null" / relative text (R3) —
+  now "not an absolute path", one property for both.
 
 ### Argument validation
 - **1.12** — the MCP accepted `Design` / `PT`; `foldEnumArgs` keeps it so.
@@ -407,9 +420,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   macOS), sends no roots and leaves `${CLAUDE_PROJECT_DIR}` unexpanded: `spec_init` / `spec_create` without a projectDir
   scaffolded `.specs/` in System32, and a relative projectDir resolved there. The report's rule took a dev-spec project at
   the cwd as the default whatever its folder; 1.45.1 also refuses one at a root / home / system folder (one an older version
-  scaffolded in System32 would have been worked on silently). Resources / completions read the project too: they answer the
-  same refusal. Not changed: the CLI (user-driven), the hooks, the tool list and its descriptions (the refusal and the
-  instructions' one conditional sentence carry it).
+  scaffolded in System32 would have been worked on silently). resources/read and completions answer the same refusal;
+  resources/list is empty (review R5: an error there made Desktop mark the server stale). Review R6: with no SystemRoot /
+  windir in the env, the system folder is C:\Windows. Not changed: the CLI (user-driven), the hooks, the tool list and its
+  descriptions (the refusal and the instructions' one conditional sentence carry it).
 
 ### Protocol
 - **1.21 F1b** — the first server-initiated request (`elicitation/create`): the server answers other requests while one

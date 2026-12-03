@@ -417,9 +417,11 @@ function resolveProjectDir(arg, opts = {}) {
 // a plugin's MCP server in its own working folder — C:\Windows\System32 (the MSIX app), / on macOS —, and spec_init scaffolded .specs/
 // there. Compared by real path (an 8.3 name, a link — of the deepest existing folder: realPathLoose), case-folded on Windows and macOS; a
 // network path is read on its text only (never a disk call). opts: { env (SystemRoot / windir; default process.env), home (default
-// os.homedir()), win (default the platform) }.
+// os.homedir()), win (default the platform) }. With neither SystemRoot nor windir usable in the env (a host that scrubs it), the system
+// folder is C:\Windows — Windows' default; one installed on another drive is then not seen.
 // Not an app's install folder (no property tells one apart): the server's other rule — a host that left the plugin's
 // ${CLAUDE_PROJECT_DIR} unexpanded named no project — covers the plugin wherever its host starts it.
+const WIN_DEFAULT_SYSTEM_ROOT = "C:\\Windows";
 function notProjectFolder(dir, opts = {}) {
   const env = opts.env || process.env;
   const win = opts.win === undefined ? WIN : opts.win === true;
@@ -436,9 +438,9 @@ function notProjectFolder(dir, opts = {}) {
   const home = opts.home === undefined ? require("os").homedir() : opts.home;
   if (typeof home === "string" && home.trim() && k === key(home.trim())) return true;
   if (!win) return false;
-  for (const v of [env.SystemRoot, env.windir, env.SYSTEMROOT, env.WINDIR]) {
-    const sys = typeof v === "string" ? v.trim() : "";
-    if (!sys || !path.isAbsolute(sys) || isNetwork(sys)) continue;
+  const named = [env.SystemRoot, env.windir, env.SYSTEMROOT, env.WINDIR].map((v) => (typeof v === "string" ? v.trim() : ""))
+    .filter((sys) => sys && path.isAbsolute(sys) && !isNetwork(sys));
+  for (const sys of named.length ? named : [WIN_DEFAULT_SYSTEM_ROOT]) {
     const s = key(sys);
     if (k === s || k.startsWith(s.endsWith(path.sep) ? s : s + path.sep)) return true;
   }

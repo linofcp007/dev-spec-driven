@@ -1464,7 +1464,8 @@ exports.run = async ({
         "1.45.1: the Desktop env with roots → the root (asked once, no refusal); with the cwd inside a dev-spec project → that project; a usable SPEC_PROJECT_DIR beside a home cwd → the env's project; no env with the home folder as the cwd → project-unknown, nothing written (got " +
         js([ini2.specsDir, asked2, st3.specsDir, st4.specsDir, ini5]) + ")");
       // (f) no env, the home folder as the cwd holding a dev-spec project (in pt, a feature) — one an older version scaffolded there is
-      // never worked on silently: tools refused, resources / completions say so (-32602, data.code project-unknown), another refusal and
+      // never worked on silently: tools refused, resources/read / completions say so (-32602, data.code project-unknown), resources/list
+      // is empty (review R5: a client lists on its own — Claude Desktop marks a server whose listing errs stale), another refusal and
       // the templates / prompts read no language from it (English), and nothing of it changes
       const h6 = path.join(D, "home6");
       S.initProject(h6, ["core"], "pt");
@@ -1484,12 +1485,13 @@ exports.run = async ({
       const EN = I.msg("en").promptsResources;
       const tplSteer = ((tl6.result && tl6.result.resourceTemplates) || []).find((t) => t.uriTemplate === "specs://steering/{file}") || {};
       const argDescs = ((pl6.result && pl6.result.prompts) || []).map((p) => ((p.arguments || [])[0] || {}).description);
-      all("1.45.1: no env and a dev-spec project AT the home folder (the cwd) → tools project-unknown; resources/list, resources/read and completion/complete answer -32602 with data.code project-unknown and name nothing of it; an unknown argument is refused in English and the resource templates / prompts answer in English (no language read from it); its roadmap.json unchanged (got " +
-        js([st6.code, typo6.error, errOf(rl6), errOf(rr6).data, errOf(cc6).data, tplSteer.description, argDescs.slice(0, 2)]) + ")", {
+      all("1.45.1: no env and a dev-spec project AT the home folder (the cwd) → tools project-unknown; resources/read and completion/complete answer -32602 with data.code project-unknown and name nothing of it, resources/list is empty (review R5); an unknown argument is refused in English and the resource templates / prompts answer in English (no language read from it); its roadmap.json unchanged (got " +
+        js([st6.code, typo6.error, rl6.result || errOf(rl6), errOf(rr6).data, errOf(cc6).data, tplSteer.description, argDescs.slice(0, 2)]) + ")", {
         tool: () => unknownOf(st6) && holds(st6, "home6"),
         typoEnglish: () => typo6.code === "unknown-argument" && /^Unknown argument for spec_status: nmae/.test(typo6.error || ""),
-        resources: () => [rl6, rr6, cc6].every((r) => !r.result && errOf(r).code === -32602 && !!errOf(r).data && errOf(r).data.code === "project-unknown" &&
+        resources: () => [rr6, cc6].every((r) => !r.result && errOf(r).code === -32602 && !!errOf(r).data && errOf(r).data.code === "project-unknown" &&
           /Ask the user/.test(errOf(r).message || "") && !/stale-feature/.test(js(r))) && errOf(rr6).data.uri === "specs://roadmap",
+        listEmpty: () => !rl6.error && !!rl6.result && Array.isArray(rl6.result.resources) && rl6.result.resources.length === 0 && !rl6.result.nextCursor,
         english: () => tplSteer.description === EN.res.tplSteering && argDescs.length > 3 &&
           argDescs.every((d) => d === EN.argDesc(undefined) || (typeof d === "string" && d.startsWith(EN.argDesc("x").slice(0, -1)))),
         unchanged: () => fs.readFileSync(path.join(h6, ".specs", "roadmap.json"), "utf8") === before6,
@@ -1500,6 +1502,19 @@ exports.run = async ({
       const st7 = await s7.call("spec_status", {});
       await s7.stop();
       ok(unknownOf(st7) && holds(st7, "a filesystem root"), "1.45.1: no env and a filesystem root as the server's folder (macOS Desktop's /) → spec_status {} is project-unknown (got " + js(st7) + ")");
+      // (g2) review R4: a BLANK project variable ("" or whitespace — a user's config that writes it empty) is not set, never "the host
+      // named none": with no roots and an ordinary cwd that holds no project, the cwd is the default, as before 1.45.1
+      const blankCwd = path.join(D, "blank-cwd");
+      fs.mkdirSync(blankCwd, { recursive: true });
+      const blanks = [];
+      for (const v of ["", "   "]) {
+        const sb = srv({ SPEC_PROJECT_DIR: v, CLAUDE_PROJECT_DIR: null }, blankCwd);
+        await sb.init({});
+        blanks.push(await sb.call("spec_status", {}));
+        await sb.stop();
+      }
+      ok(blanks.every((r) => !unknownOf(r) && r.ok !== false && same(r.specsDir, path.join(blankCwd, ".specs"))),
+        "1.45.1 review R4: SPEC_PROJECT_DIR \"\" / \"   \" with no roots and an ordinary cwd → spec_status {} answers in the cwd (a blank variable is not set — no project-unknown) (got " + js(blanks) + ")");
       // (h) win32: a stand-in for C:\Windows\System32 — the child's SystemRoot = <tmp>/Win — with no env → project-unknown, nothing written
       if (process.platform === "win32") {
         const W = path.join(D, "Win"), S32 = path.join(W, "System32");

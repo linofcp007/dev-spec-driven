@@ -255,6 +255,10 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
         return !L || P.notProjectFolder(L + ":" + BS + "WIN" + BS + "SYSTEM32", o({ env: { SystemRoot: L.toLowerCase() + ":" + BS + "win" } }));
       })(),
       link: !linked || P.notProjectFolder(path.join(LW, "System32"), o()),
+      // review R6: with neither SystemRoot nor windir in the env (a host that scrubs it) the system folder is C:\Windows — only then
+      // (a SystemRoot that names another folder is that reading's whole rule). Windows' own paths: win32 only.
+      defaultWindows: !WIN || (P.notProjectFolder("C:" + BS + "Windows" + BS + "System32", o({ env: {} })) && P.notProjectFolder("C:" + BS + "Windows", o({ env: { SystemRoot: "  " } })) &&
+        !P.notProjectFolder("C:" + BS + "Windows" + BS + "System32", o())),
       // the engine's is the probe's (files.js takes it from PROBE; the facade exports the engine's) — and answers alike
       oneRule: /const \{[^}]*\bnotProjectFolder\b[^}]*\} = PROBE;/.test(fs.readFileSync(path.join(__dirname, "lib", "engine", "files.js"), "utf8")) &&
         [path.parse(nb).root, H, S32, WX, plain].every((d) => S.notProjectFolder(d, o()) === P.notProjectFolder(d, o())),
