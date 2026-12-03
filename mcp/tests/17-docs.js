@@ -863,6 +863,15 @@ exports.run = async ({
       // did not run OR a step that could not read the whole change (finish's fixHint / incomplete say the same: 09-evidence-guardian)
       rotate: /- \*\*A blocking finding is fixed\*\*, then the check runs again — a secret a commit holds by rotating it \(dev-guardian's finding says so\): deleting it from the file leaves it in the history\. To accept ONE reviewed finding/.test(ver),
       exit2: /· \*\*2\*\* an incomplete scan \(an expected scanner did not run, or a step could not read every change\) · \*\*3\*\*/.test(ver),
+      // 1.45 amendment (the cross-plugin pass): XP-1 — with dev-guardian 3.21 at --fail-on medium each accept route is a medium of its
+      // own, so the doc names the accept on the base (finish's fixHint says the same: 09-evidence-guardian) and spec-finish.md defers
+      // to the hint; XP-3 — a .guardianignore line the change adds hides its own files from the deferral blocker (stated); XP-4 — the
+      // partial deferral check may have read none of the change
+      xp1Doc: /With dev-guardian 3\.21 at `--fail-on medium` or lower each of those accepts is a medium of its own \(`suppressed-finding-added`, `scanner-config-changed`\) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged in \(code the base already holds\), or kept through the user's forced execution approval with its reason, the merge putting it on the base; the blocked gate's hint says so, with the deferral markers' way out \(below\)\./.test(ver) &&
+        /At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way out\./.test(ver) &&
+        /never with `baseline update` \(it accepts every current finding, this feature's too\) — with dev-guardian 3\.21 at `--fail-on medium` that suppression is a medium of its own: follow the blocker's hint\./.test(rd("commands", "spec-finish.md")),
+      xp3Doc: /A `\.guardianignore` line the change itself adds takes the files it lists out of dev-guardian's diff, so a marker in them is no blocker: the edit shows only as dev-guardian's `scanner-config-changed` medium \(the warning above; at `--fail-on medium`, the gate's own blocker\), for the user to confirm by hand/.test(ver),
+      xp4Doc: /left changed files unread, or read none of the change \(a clone with no merge base: its note names no file\) — neither blocks\./.test(ver),
     });
   }
 

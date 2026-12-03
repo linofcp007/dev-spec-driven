@@ -640,7 +640,14 @@ Engine: the `B5` block of `engine/evidence.js`.
     repository keeps on purpose (git-crypt) by `.gitleaksignore`, a generated bundle by `.guardianignore` — never `baseline update`,
     which accepts every current finding, the feature's own included; a test-integrity finding takes no inline suppression —
     restore the test, or the user decides, an approved pruning blocking at `--fail-on medium` by design (RX2-3); never
-    forced · + `baselineHint` with no baseline · an incomplete scan (`guardian.incomplete`: a scanner that did not run or a
+    forced. 1.45 (XP-1): a record of a dev-guardian ≥ 3.21.0 (`GUARDIAN_ACCEPTS_JUDGED_MIN`, read off `tool` as deferralsUnchecked
+    reads it) at `--fail-on` medium or lower (`acceptsJudged`; an unknown threshold reads as one) gets `fixHint(slug, failOn)`
+    — there each accept the change adds is a medium of its own (a reasoned inline suppression `suppressed-finding-added`, a
+    `.gitleaksignore` / `.guardianignore` entry `scanner-config-changed`) and a `deferral-added` marker blocks in this blocker,
+    so the inline route would block on itself: dev-guardian's remedy instead (an accept counts once it is on the base —
+    recorded on the base branch and merged in, or the user's forced execution approval with its reason, the merge putting it
+    there) and the deferral blocker's way out; at high / critical (the reasoned route passes, W lists it), an older or no
+    version: the shipped text, byte for byte · + `baselineHint` with no baseline · an incomplete scan (`guardian.incomplete`: a scanner that did not run or a
     step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05) by
     its gaps' kinds — `incompleteHint(g)`: install only a `missing_tool`, a lockfile for `no_lockfile`, a Semgrep `file_timeout`
     → `gap.timeout` (dev-guardian's own remedy, localized: a larger `semgrep.timeout`, or the reviewed file under
@@ -698,7 +705,12 @@ Engine: the `B5` block of `engine/evidence.js`.
     no feature base — work on main without a record) and no sign of the pass in the record itself (FIN-4: no `deferrals`,
     `deferralsOutside` or `deferralsNoted`), unless the check's command names its own `--diff-base` / `--baseline-ref` /
     `--rules-ref` (`namesOwnBase`: the launcher's own `guardianDiffBaseArgs` decides — a warning its remedy could not clear
-    otherwise); `deferralsPartial` — a `guardian-deferrals: ` coverage note (`deferralsNoted`: the pass left changed files unread).
+    otherwise); `deferralsPartial` — a `guardian-deferrals: ` coverage note (`deferralsNoted`: the pass left changed files unread,
+    or — no merge base in the clone, a base that names no commit — read none of the change, its note naming no file: the
+    warning says so, XP-4). Stated (XP-3): a `.guardianignore` line the change itself adds takes the files it lists out of
+    dev-guardian's diff — a marker there is no blocker, the edit only dev-guardian's `scanner-config-changed` medium (W, or the
+    gate's own blocker at `--fail-on medium`); dev-guardian names that edit and never undoes it (its docs/ci.md, "A diff cannot
+    gate itself"), and dev-spec reads no ignore file (one reader).
     The launcher's announcement is read past the stderr bound too (FIN-3, `guardianStderr`): beyond the last 64 KB the record
     reads first the lines of stderr's first 4 KB that are one of the launcher's two announcements — nothing else of the head
     (dev-guardian's own message stays the tail's); an announcement past those 4 KB is not looked for (the launcher prints first).
@@ -1994,6 +2006,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   read-only git call) and the split compares `refs/heads/<base>` with it; `current` keeps its other readers. Rows: mcp 09
   ambiguousTagOnBase / shortSaysBase, cli 09's real-git `git tag main`. Stated (R3R-3): an agent's one-command ref move onto the
   base (`git switch -C main`, `git branch -M`) is a local fast-forward merge — the split applies, as FIN-1 rules.
+- **1.45 the cross-plugin pass (XP-1 / XP-3 / XP-4)** — through the real pair (dsd + dev-guardian 3.21, real Semgrep and
+  gitleaks), at `--fail-on medium` the failed gate's hint printed three accept routes that dev-guardian 3.21 judges as mediums
+  of their own, so following it blocked on the new medium and printed the same hint; the deferral markers that blocker carries
+  there got the inline route too. Keyed on the record's inputs (its `tool` ≥ 3.21.0 AND its `--fail-on` at medium or lower —
+  3.20 at medium and 3.21 at high are true with the shipped text, which stays byte for byte): dev-guardian's own remedy (an
+  accept counts once it is on the base) and the deferral way out. No new stored key: the deferral sentence is in the variant
+  unconditionally, like the test-integrity one (a deferral at medium is exactly that variant's case). XP-4: deferralsPartial
+  claimed the note names the files; a shallow clone's names none. XP-3 stated (above), the cut HD-2 not reopened.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
