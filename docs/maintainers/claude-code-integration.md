@@ -798,7 +798,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `-e '!.specs'` re-includes it); checkout-index's `-a` / `--stdin` / `--prefix`, words xargs hands in, a subcommand git doesn't ship
   with a covering word (its words also read as a writer's: R1G-6), a subcommand held in a variable, `$@` or a splat (`git "$@"`, `git
   "${A[@]}"`, `git @a`: `subHeld`, FX2 — R2G-5) cover. **No folder is "outside for certain"** (FX2, the owner's ruling — R2G-1: FX1's
-  on-disk `gitOutside` read the folder, never the repository git discovers from it): `git -C ../lib checkout -- .` in another
+  on-disk "outside" check, removed, read the folder, never the repository git discovers from it): `git -C ../lib checkout -- .` in another
   repository or worktree reads as from the project's folder (R1's reading) — refused at deny; the user runs it (`!`).
   **An exclude counts in ONE command** (`gitRedoExact` — FX2, the owner's ruling; review 2's R2G-3: every reading of "nothing moved the
   shell" lost to a move it did not see — PowerShell's `cd..` function, `$null = Set-Location ..`, `$ExecutionContext…SetLocation`, a
@@ -822,11 +822,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `sudo -u $U $G checkout`: the last) — a value holding a git word (a launcher before it too: `G="env git"`, `G="git -C .."`, an
   array's elements — `G=(git checkout); "${G[@]}" HEAD~1 -- .`) is read with the words after it, and covers when that makes a git
   writer; a value out of sight (unassigned, a substitution, unseen) covers before a writer word; a value that is another program
-  (`G=echo`) runs no git. **`--pathspec-from-file`** on a git writer is `unreadable` why `pathspec-file` (asks at
+  (`G=echo`) runs no git; a PowerShell assignment, `$x = …`, runs no variable — but it RUNS its right side: `$null = git restore -s
+  <old> -W -S -- .`, `$out = git checkout <old> -- .` (and `$x=git …` glued) restored roadmap.json at deny on every tree, so its
+  command is read as a simple command of its own, ADDED to the reading of the whole (FX2: the namesake of that exclusion; the
+  pre-filter reads a `$x=` value as a git word too). **`--pathspec-from-file`** on a git writer is `unreadable` why `pathspec-file` (asks at
   both levels: its paths are out of sight; its own sentence — R1G-11, `approvalAction`). The other actions reuse `specs` / `roadmap` /
   `state`. Its cost (measured, the hook as a process, Windows 11): a git command the pre-filter used to drop, 58 ms p50; made a
   candidate, 84 ms with the guard off, 176 ms at deny — paid only by a git writer with a covering-shaped word (FX2 reads no file:
-  gitOutside's stat, lstat and realpaths are gone). mcp/tests/10-guards-guard-downs.js holds the rows (Bash
+  FX1's on-disk outside check — a stat, an lstat, two realpaths — is gone). mcp/tests/10-guards-guard-downs.js holds the rows (Bash
   and PowerShell quoting, each FX1 row read with win false and true), the hook in process and as a process, the pre-filter
   property, and a **differential against git** (lesson 7): `git ls-files` (the pathspec machinery checkout and restore use) on 122
   pathspec lists in a repository holding only guarded files — from the project, from src/, under `-C ..`, after a cd, the review's
@@ -1388,7 +1391,7 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   git command shapes from the owner's session logs, judged with every candidate at deny. Built: the folder's certainty (`ctx.lost`,
   `ctx.moved`), an exclude only from an unmoved folder or an absolute last `-C` (stricter than the ruling's "a cd it could not
   follow": a FOLLOWED cd may fail — `cd ..; cd x; cd ../proj` — so none counts), the work tree as a root, the backslash read both
-  ways, the lexer's substitution marks, braceExpand's `.over` and its linear search, the pre-filter property row, `gitOutside` on the
+  ways, the lexer's substitution marks, braceExpand's `.over` and its linear search, the pre-filter property row, an on-disk "outside" check (gone in FX2) on the
   disk for R1G-9 (a text-only "outside" would take a link to the project for another folder), `pathspec-file`. Stated, not built:
   projects below git's folder that no candidate names (R1G-1's nested shape, R1G-5's root), a failing followed cd, loops, functions
   with their own subcommand, `archive | tar`, the ref movers (R1G-13). The legit cost, measured: none of the guard tests' 496 literals
@@ -1405,7 +1408,8 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (maybe-git covers), the hook past each of its bounds (`truncated`) and on a folder it cannot place (`unplaced`: the engine judges —
   a blind ask, the first try, asked about 150 of the owner's 4,001 legit git commands). Found on the way: the pre-filter lost every
   backtick (`git checkout HEAD~1 -- \`pwd\`` passed at deny on every tree — `gitTickWrite`), and the property row read a copy of the
-  hook's pre-check (it reads the hook's own now). Kept, a departure: a LITERAL empty pathspec is no path (git refuses it; the text
+  hook's pre-check (it reads the hook's own now), and a PowerShell assignment's right side was never read as a command (`$null = git
+  restore … -- .` passed at deny on every tree — the namesake of FX2's own "an assignment runs no variable"). Kept, a departure: a LITERAL empty pathspec is no path (git refuses it; the text
   pre-filter cannot see it); every `""` a variable or substitution gives covers. The legit oracle, both readings: the guard tests' 992
   literal rows and the 4,001 harvested commands — 0 looser than the parent; newly refused vs the parent: the FX1 loop variable and
   one PowerShell `git -C $wt checkout --detach …` whose `$wt` is `Resolve-Path`'s output (uncertain on purpose).

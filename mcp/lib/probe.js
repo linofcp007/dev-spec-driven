@@ -543,7 +543,8 @@ function gitPathspecWrite(t) {
       if (lw === "xargs" || lw === "parallel") cover = true; // (the words it hands git are out of sight)
       if (GIT_PATHSPEC_WRITERS.has(lw)) { if (n <= 2) named = true; if (dollar) viaVar = true; }
       if (RE_VAR_WORD.test(w)) { dollar = true; if (n <= 2) varAt = n; }
-      if (isGitWord(w)) { gitText = true; if (!git) { git = true; continue; } }
+      // (FX2: a PowerShell assignment's value may be git itself — `$x=git checkout …` runs it)
+      if (isGitWord(w) || (w[0] === "$" && RE_ASSIGN_HEAD.test(w) && isGitWord(w.replace(RE_ASSIGN_HEAD, "")))) { gitText = true; if (!git) { git = true; continue; } }
       if (!git || sub) continue;
       if (value) { value = false; continue; }
       if (w.startsWith("-")) { value = GIT_VALUE_OPTIONS.has(w); continue; }
@@ -551,7 +552,6 @@ function gitPathspecWrite(t) {
       if (GIT_PATHSPEC_WRITERS.has(lw)) { writer = true; if (lw === "clean" || lw === "checkout-index") clean = true; }
       else if (!GIT_COMMANDS.has(lw)) writer = true;
     }
-    if (varAt) varProg = true; // (the variable is the simple command's last word)
   }
   return (writer || viaVar || ((named || varProg) && gitText)) && (cover || clean);
 }

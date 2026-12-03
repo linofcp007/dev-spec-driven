@@ -1278,7 +1278,8 @@ function gitRedoExact(o, ctx, mode) {
     if (ctx.win) t = t.replace(/\\/g, "/");
     if (bashWin && ctx.win && /^\/[A-Za-z](?:\/|$)/.test(t)) t = t[1] + ":" + t.slice(2);
     t = t.replace(/\/+$/, ""); // (a root folder is no project's: it reads as no absolute path below)
-    if (!/^(?:[A-Za-z]:[\\/]|\/)/.test(t) || t.split("/").slice(1).some((x) => x === "" || x === "." || x === "..")) return null;
+    // (a `.` / `..` / empty segment needs no refusal of its own: the project's path is resolved, so a text holding one is never its)
+    if (!/^(?:[A-Za-z]:[\\/]|\/)/.test(t)) return null;
     return ctx.win ? t.toLowerCase() : t;
   };
   const a = canon(o.exact, mode === "bash"), b = canon(ctx.project, false);
@@ -1650,6 +1651,20 @@ function shellSegOps(words, raw, mode, nextSeg) {
   for (let i = 0; i < W.length; i += 2) ops.push({ op: "write", paths: [[W[i], W[i + 1]]] });
   const net = mode === "ps" ? words.findIndex((w) => RE_NET_FILE.test(w)) : -1;
   if (net >= 0) return ops.concat(netFileOps(RE_NET_FILE.exec(words[net]), nextSeg));
+  // (FX2 — the namesake of maybe-git's psAssign below: a PowerShell assignment RUNS its right side — `$null = git restore -s <old> -W
+  // -S -- .`, `$out = git checkout <old> -- .` restored roadmap.json at deny on every tree) its command, read as a simple command of
+  // its own, is ADDED to this reading (`$x = <value>` glued too: `$x=git …`)
+  if (mode === "ps") {
+    const g = /^\$[\w:]+[-+*/%]?=([\s\S]+)$/.exec(String(words[0] || ""));
+    const from = g ? 0 : RE_APPROVAL_VAR_WORD.test(String(words[0] || "")) && /^[-+*/%]?=$/.test(String(words[1] || "")) && words.length > 2 ? 2 : -1;
+    if (from >= 0) {
+      const shift = (list) => (list || []).filter((i) => i >= from).map((i) => i - from);
+      const rhs = (g ? [g[1]] : []).concat(words.slice(g ? 1 : from));
+      rhs.raw = (g ? [g[1]] : []).concat((raw || words).slice(g ? 1 : from));
+      rhs.subst = shift(words.subst); rhs.quoted = shift(words.quoted); rhs.openParen = words.openParen;
+      ops.push(...shellSegOps(rhs, rhs.raw, mode, nextSeg));
+    }
+  }
   const k = programAt(words, raw);
   if (k < 0) return ops;
   let p = approvalProgram(words[k]);

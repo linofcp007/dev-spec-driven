@@ -451,6 +451,12 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       ["PowerShell", "$g = Get-Command git; & $g checkout HEAD~1 -- .", "deny"], ["PowerShell", "${function:g} = { git @args }; g checkout HEAD~1 -- .", "deny"],
       ["PowerShell", "New-Item -Path function:g -Value { git @args }; g checkout HEAD~1 -- .", "deny"], ["PowerShell", "Set-Item alias:g git; g checkout HEAD~1 -- .", "deny"],
       ["Bash", "G=git; $G status .", "allow"], ["Bash", "G=\"git log\"; $G -- .", "allow"], ["Bash", "restore -rf dump .", "allow"], ["PowerShell", "$g = 'echo'; & $g checkout HEAD~1 -- .", "allow"],
+      // (the mutation pass) an unseen value built on (`Y=$X`), kept text before the mark (`D=app$(true)` as -C), a ( … ) value
+      ["Bash", "X=src$(echo /..); Y=$X; git checkout HEAD~1 -- $Y", "deny"], ["Bash", "D=app$(true); git -C $D checkout -- src/a.ts", "deny"],
+      ["PowerShell", "$g = (Get-Command git); & $g checkout HEAD~1 -- .", "deny"], ["Bash", "X=src; Y=$X; git checkout HEAD~1 -- $Y", "allow"],
+      // a PowerShell assignment RUNS its right side (the namesake of "an assignment runs no variable": every tree let these through)
+      ["PowerShell", "$out = git checkout HEAD~1 -- .", "deny"], ["PowerShell", "$null = git restore -s HEAD~1 -W -S -- .", "deny"],
+      ["PowerShell", "$x=git checkout HEAD~1 -- .", "deny"], ["PowerShell", "$s = git status --short; $s", "allow"], ["PowerShell", "$l = git log --oneline -1; $l", "allow"],
     ];
     const wrong = [];
     for (const [tool, command, want, cwd] of rows) for (const win of [false, true]) {
@@ -462,10 +468,13 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     // is `C:/…` in Bash only (PowerShell hands git `/c/…` as written: another folder); a POSIX reading folds nothing
     const LOW = REDO.split(P).join(P.toLowerCase()), SLASH = REDO.split(P).join(P.split("/").join(BS)), GB = REDO.split(P).join("/c/Users/fixture-user/proj");
     const byWin = { lowWin: g("Bash", LOW, null, true), lowPosix: g("Bash", LOW, null, false), slashWin: g("Bash", SLASH, null, true), gbBash: g("Bash", GB, null, true),
-      gbPs: g("PowerShell", GB.split("\"").join("'"), null, true), gbPosix: g("Bash", GB, null, false) };
+      gbPs: g("PowerShell", GB.split("\"").join("'"), null, true), gbPosix: g("Bash", GB, null, false),
+      // (a project whose path holds what the shell expands — `$j`, a glob: the -C text git receives is another; never honoured)
+      dollar: g("Bash", REDO.split(P).join("C:/Users/fixture-user/pro$j"), "C:/Users/fixture-user/pro$j", true, "C:/Users/fixture-user/pro$j"),
+      glob: g("Bash", REDO.split(P).join("C:/Users/fixture-user/p*"), "C:/Users/fixture-user/p*", true, "C:/Users/fixture-user/p*") };
     all("FX2: the redo's -C folder compared as this platform reads the project's path — Windows folds case and separators (allowed), Git Bash's /c/ is C:/ in Bash only; a POSIX reading and PowerShell's /c/ are another folder (refused) (got " + js(byWin) + ")", {
       win: byWin.lowWin === "allow" && byWin.slashWin === "allow" && byWin.gbBash === "allow",
-      other: [byWin.lowPosix, byWin.gbPs, byWin.gbPosix].every((d) => /^deny:/.test(d)),
+      other: [byWin.lowPosix, byWin.gbPs, byWin.gbPosix, byWin.dollar, byWin.glob].every((d) => /^deny:/.test(d)),
     });
     // R1G-11: the reason says git reads its paths from a file (no "program the guard doesn't know")
     const why = (lang) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git restore -s X -W --pathspec-from-file=p.txt" }, cwd: P }, "ask",
@@ -563,7 +572,8 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       if ((d.actions || []).some((a) => a.kind === "guard-down")) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
     }
     const narrow = ["git add .", "git status .", "git diff -- .", "git -C src status .", "git log --oneline ../x", "git clone https://example.com/r.git .",
-      "mv repo.git ../backup", "$o.git = (& git --version)", "$legit = $true", "git checkout -- src/a.ts", "git commit -m \"$msg\"", "git stash list"];
+      "mv repo.git ../backup", "$o.git = (& git --version)", "$legit = $true", "git checkout -- src/a.ts", "git commit -m \"$msg\"", "git stash list",
+      "$v = git --version", "$branch = git branch --show-current"]; // (FX2: a PowerShell assignment runs no variable)
     const wide = narrow.filter((c) => candidate(c));
     // (and it stays narrow: everyday git commands — no writer, a builtin reader, a variable or a repository's name ending .git — never
     // reach the engine, so they read no file in the hook)
