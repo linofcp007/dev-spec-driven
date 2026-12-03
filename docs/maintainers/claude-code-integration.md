@@ -492,7 +492,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   (`[Ww][Rr][Ii][Tt][Ee]` — a matcher is a regex without flags) — dev-spec's own excluded by
   `(?!spec_|steering_scaffold|ears_validate|trace_check)`; the engine and the hook test `isMcpFileTool`; mcp/tests/10-guards.js checks
   hooks.json holds the built matcher). Monitor runs its command in the Bash tool's shell. A call that can't be an approval exits
-  before any file read (the hook's `candidate()` is the probe's `approvalMayBe` — the engine's `approvalCandidate`, a superset: a
+  before any file read (the hook's `candidate()` — hook-utils.js's, which approvalProjects also runs on the unread tail past 64 KB:
+  one predicate, 1.45 review 3 R3G-4 — is the probe's `approvalMayBe` + `gitTickWrite` — the engine's `approvalCandidate`, a superset: a
   command naming `dev-spec`, `.specs` or a guarded file; a path naming `.specs`, a `~N` short name or a guarded file —
   `RE_EDIT_MAYBE`); else ONE raw roadmap.json read per candidate project, and only then the engine — EACH candidate with the
   guard on judges the call with its own level and meta (its checks: dev-guardian's files are guarded only where a check runs the
@@ -552,14 +553,17 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   monorepo's root acts on app/'s files — 1.45 FX1, R1G-5; past any of these bounds, or the 12, a folder went unread: the list says so
   — `truncated` — and the hook asks whatever the read ones answer, why `projects`: a decoy list before `git -C app` pushed app/ out;
   FX2, review 2 R2G-2: the `.specs/` bound counts spellings — 16 of ONE folder fill it, so a new folder past it is `truncated` too —
-  and so is a command longer than the 64 KB read whose unread tail the pre-filter passes, the tail the engine's too-long rule reads) —
+  and so is a command longer than the 64 KB read whose unread tail the hook's own pre-check passes — `candidate()`, its backtick
+  writer test included: review 3, R3G-4 —, the tail the engine's too-long rule reads) —
   and the payload `cwd` through `probe.nearestProject`, then the anchors — text
   only, a superset (an extra candidate only makes the answer stricter). (FX2, R2G-7) A cd target or a `-C` / `--work-tree` / `--chdir`
   / `GIT_WORK_TREE` value the reader cannot place — a variable, a substitution, a backtick, `%X%`, a PowerShell `( … )` — is
   `unplaced`: the hook runs the engine at `ask` at least instead of returning before it (`D=app; git -C $D checkout <old> -- .` from a
   monorepo's root, no project there), and the engine — which reads that folder as uncertain — asks only where it finds a guard-down
   (never a blind ask: one asked about 150 of the 4,001 legit git commands harvested from the owner's sessions, `cd "$X"` mostly).
-  only, a superset (an extra candidate only makes the answer stricter). The session's own folders are read on a share too; a network path
+  `unplaced` is those spellings only (`unreadable()`): a folder word the SHELL joins from quoted pieces or expands from a brace —
+  `git -C ap"p" …`, `a''pp`, `{app,}`, PowerShell `@('app')` — is read as the literal text (another, nonexistent folder: no project,
+  not unplaced) — Known limits (review 3, R3G-3, older than the round). The session's own folders are read on a share too; a network path
   the AGENT names only on a share the session is on; none is walked up. An MCP `projectDir` goes through `parseProjectDir`
   (relative: from `CLAUDE_PROJECT_DIR`, `SPEC_PROJECT_DIR` and the cwd, each a candidate); a `file://` URI that is no local path
   asks at least (`opts.projectUnreadable`, why `project`); `..` and network values still go to `approvalProjects` (the server
@@ -868,8 +872,16 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `.specs/` or a guarded file in a form they can't follow; `deny` refuses in auto mode too, but a session with hooks disabled (or
   bypass-permissions, for `ask`) runs no gate. Docs never say a guard "holds in every mode" / "can't be bypassed".
 - **Known limits — the honest list:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
-  readers here), a shell variable / alias / function DEFINED in an earlier tool call (within one command it is read; a path
-  starting with an unknown variable is not judged — but a git pathspec holding one covers, FX1), encoded or downloaded text fed to
+  readers here), a shell variable / alias / function DEFINED in an earlier tool call (a path starting with an unknown variable is
+  not judged — but a git pathspec holding one covers, FX1), and within one command a variable RE-ASSIGNED in a form the tracker
+  (`shellTrack`) does not follow: it keeps the earlier value, and both the git pathspec reading and the shell path reading read that
+  stale text — an assignment after a reserved word (`X=src; if true; then X=.specs; fi; rm -rf "$X"`, `while X=…; do`), `X+=…`,
+  `printf -v X`, a nameref (`declare -n` / `typeset -n`), `${X:=…}` after `unset X`; PowerShell's `Set-Variable` / `sv` /
+  `New-Variable -Force` / `Set-Item variable:x`, `${x} = …`, `$script:x =` / `$global:x =`, `[string]$x = …`, `$x += …`, `$x, $y = …`,
+  `$x = $x.Replace(…)`, `[ref]` (review 3, R3G-2 — older than the round: the parent reads them the same; the plain `X=…` / `export` /
+  `declare X=` / `$x = …` forms, `{ X=.; }`, `true && X=.`, `case`, `${X/src/.}`, `eval`, `source` are read or refused); a folder word
+  the shell joins from quoted pieces or a brace expands (`git -C ap"p" …`, `cd {app,} && …`: read as its literal text, so no project
+  is found there and it is not `unplaced` — R3G-3, older); encoded or downloaded text fed to
   a shell when the command names nothing of dev-spec's (`… | base64 -d | bash`), splatting the CLI's own path (`& node @a`), `git -c
   alias.x='!…'`, a copy of the CLI under another name, git forms whose files can't be known from the command (`git apply` /
   `am`, `git stash pop`, `git reset --hard`, a branch switch), and git's other work-tree writers that move a REF rather than name

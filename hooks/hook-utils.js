@@ -82,6 +82,18 @@ const eventOf = (p) => p.hook_event_name || p.hookEventName || "";
 // use (a hook's runner and pre-filter need none of it).
 let PROBE = null;
 const probe = () => PROBE || (PROBE = require(path.join(__dirname, "..", "mcp", "lib", "probe.js")));
+// The approval hook's pre-check (approval-hook.js `candidate`, defined here so approvalProjects reads the unread tail past 64 KB with
+// the SAME predicate — 1.45 review 3, R3G-4) — the engine's approvalCandidate: ONE test, probe.js approvalMayBe on approvalPlain's
+// text (linear: the dot-glob regex this hook carried rescanned `=.=.…` from every start — 120 K characters ran it past its 10 s
+// timeout, and a timed-out hook lets the call through), a backtick beside a git writer on the raw text (gitTickWrite: approvalPlain
+// drops backticks). The WHOLE command: one past the engine's read limit that names dev-spec is refused / asked as unreadable (an
+// approval after the first 64 KB went through). A PowerShell -EncodedCommand value — base64 — is decoded by the engine: here any
+// encoded-looking pwsh call goes on to it (a superset).
+const candidate = (c) => {
+  const P = probe();
+  const t = P.approvalPlain(c);
+  return P.approvalMayBe(t) || P.gitTickWrite(c) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
+};
 const isNetwork = (p) => probe().isNetwork(p);
 const usable = (v) => probe().usable(v);
 const expandHome = (p) => probe().expandHome(p);
@@ -181,11 +193,11 @@ function approvalProjects(opts = {}) {
   let truncated = false; // (FX1) a bound below left a folder the call names unread — the hook asks (fail closed)
   for (const d of Array.isArray(opts.named) ? opts.named : []) add(named(d, cwd));
   // (FX2, review 2 R2G-2) past the 64 KB read, a folder the command names is unread too: truncated when the unread tail may matter to
-  // the guard — the pre-filter's test, on the tail the engine's too-long rule reads (guards.js approvalGuardDecision: the last 64
-  // characters read, then the rest)
+  // the guard — the hook's own pre-check, `candidate` (review 3, R3G-4: approvalMayBe alone missed its backtick writer test), on the
+  // tail the engine's too-long rule reads (guards.js approvalGuardDecision: the last 64 characters read, then the rest)
   const full = typeof opts.command === "string" ? opts.command : "";
   const command = full.slice(0, 64 * 1024);
-  if (full.length > command.length && P.approvalMayBe(P.approvalPlain(full.slice(64 * 1024 - 64)))) truncated = true;
+  if (full.length > command.length && candidate(full.slice(64 * 1024 - 64))) truncated = true;
   // (FX2, R2G-7) a folder the reader cannot place — a -C / --work-tree / --chdir / GIT_WORK_TREE value or a cd target holding a variable,
   // a substitution or a PowerShell ( … ) (`D=app; git -C $D checkout <old> -- .` from a monorepo's root): the project there is unread —
   // `unplaced`: the approval hook then lets the ENGINE judge the call (at ask, at least) rather than return before it; the engine reads
@@ -301,7 +313,7 @@ function claimMatch(message, f, scan) {
   return new RegExp(sc.source(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post), String(f.word.flags).replace("g", "")).test(sc.text);
 }
 
-module.exports = { runHook, finish, payloadOf, eventOf, probe, isNetwork, shareOf, approvalProjects, sessionFlagFile, claimProse, claimScan, claimMatch, unexpandedVar,
+module.exports = { runHook, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, claimProse, claimScan, claimMatch, unexpandedVar,
   RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

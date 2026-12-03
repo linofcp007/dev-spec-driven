@@ -131,9 +131,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
   }
 
   // The hook's pre-check and the engine's approvalCandidate agree (the hook's is a superset: an encoded-looking pwsh call goes on).
-  // (review 8: ONE test — the probe's approvalMayBe — no copy of its patterns in the hook; the hook exports its candidate.)
+  // (review 8: ONE test — the probe's approvalMayBe — no copy of its patterns in the hook; the hook exports its candidate. 1.45 review 3,
+  // R3G-4: it lives in hook-utils.js, which reads the unread tail past 64 KB with it too — both files read.)
   {
-    const src = fs.readFileSync(path.join(__dirname, "..", "hooks", "approval-hook.js"), "utf8");
+    const src = ["approval-hook.js", "hook-utils.js"].map((f) => fs.readFileSync(path.join(__dirname, "..", "hooks", f), "utf8")).join("\n");
     const hookCand = require("../hooks/approval-hook.js").candidate;
     const enc = Buffer.from("node cli/dev-spec.js approve a b", "utf16le").toString("base64");
     const texts = ["node cli/dev-spec.js approve a b", "node (\"cli/dev\" + \"-spec.js\") approve a b", "node cli/dev-sp?c.js approve a b", "ls *.md",
