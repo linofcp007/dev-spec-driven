@@ -529,7 +529,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   where the CLI acts: the folders the call names (MCP `projectDir`, the edited file's project, `--project`, `SPEC_PROJECT_DIR=` /
   `$env:` assignments), each `cd` / `Set-Location` target (chained and from cwd alone), the folder holding each `.specs/` /
   `.guardian/` a command's word names (quoted or bare, an `--opt=` prefix off, ≤ 16 — `cp evil sub/.specs/guardian.cjs` from the
-  folder above acts on `sub/`'s files: review 9), and the payload `cwd` through `probe.nearestProject`, then the anchors — text
+  folder above acts on `sub/`'s files: review 9), the folder a word sets for the program after it — git's `-C` / `--work-tree[=]`,
+  a `GIT_WORK_TREE=` assignment, a launcher's `--chdir` (≤ 16, each read as a cd target: `git -C app checkout <old> -- .` from a
+  monorepo's root acts on app/'s files — 1.45 FX1, R1G-5) — and the payload `cwd` through `probe.nearestProject`, then the anchors — text
   only, a superset (an extra candidate only makes the answer stricter). The session's own folders are read on a share too; a network path
   the AGENT names only on a share the session is on; none is walked up. An MCP `projectDir` goes through `parseProjectDir`
   (relative: from `CLAUDE_PROJECT_DIR`, `SPEC_PROJECT_DIR` and the cwd, each a candidate); a `file://` URI that is no local path
@@ -704,51 +706,95 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `.specs/` or a guarded file is `unreadable` why `specs-arg` (`npx prettier --write .specs/roadmap.json`).
   mcp/tests/10-guards-shell-writes.js holds 33 legitimate commands that stay allowed; mcp/tests/10-guards-hooks.js checks the hook's
   `candidate()` constants match the engine's.
-- **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT).** The `git` op above reads each operand as a SHELL path, and a
-  pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's `*` matches a leading dot and
-  crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`, pathspec magic
-  (`:(literal).specs/roadmap.json` is no `.specs` segment) — and rewrote roadmap.json and every `.state.json` to an older commit's.
-  A second operation, `pathspec` (`gitPathspecs()` → `gitPathspecActions()`), reads the same writers (probe.js
-  `GIT_PATHSPEC_WRITERS`: checkout, restore, rm, clean, stash push — the forms `gitWriteTargets()` reads as no work-tree write stay
-  none; `gitWriteTargets(words, k, form)` fills `form` for it) and is ADDED to the shell reading, never in its place: nothing denied
-  before is allowed (an exclude word holding a `.specs` segment — `:^./.specs` — or PowerShell's wildcard reading of `**` still
-  refuses). **The pre-filter** (`gitPathspecWrite`, one more `APPROVAL_CANDIDATE_TESTS` entry — the hook's and the engine's gate):
-  a git writer word after `git` in a simple command and, anywhere in the command, a word that is `.` / `..`-led, absolute, `:`-led,
-  holds a glob or brace character or `--pathspec-from-file` (an assignment's value too: `D=.; git checkout <old> -- $D`) — or the
-  subcommand is `clean`; each word read once. Each pathspec is read as git receives it: the command's variables put in, Bash's
-  brace expansion (`{.,src}` is `.` and `src`). **The magic**
-  (`gitPathspecMagic`): the long form `:(top,literal,glob,icase,exclude,attr:…)` by git's names exactly — any other word, or no `)`,
-  is `unknown` and covers (fail closed) — and the short one (`/` top, `!` / `^` exclude, an optional `:`); an include's magic path
-  is also read as the shell path it names (under each `-C` too). **Covering** (`gitCovers`): a path that is `.` / `./` / `:/` /
-  `:(top)` or `..` segments only; an absolute path at or above the payload cwd; a glob whose literal head may lead to `.specs/`
-  (or climbs with `..`) and whose literal tail may end roadmap.json, a `.state.json` at any depth or an observed log
+- **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13).** The `git` op above reads each
+  operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
+  `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
+  pathspec magic (`:(literal).specs/roadmap.json` is no `.specs` segment) — and rewrote roadmap.json and every `.state.json` to an
+  older commit's. A second operation, `pathspec` (`gitPathspecs()` → `gitPathspecActions()`), reads the same writers (probe.js
+  `GIT_PATHSPEC_WRITERS`: checkout, restore, rm, clean, stash push, checkout-index — and a subcommand git doesn't ship, below; the
+  forms `gitWriteTargets()` reads as no work-tree write stay none; `gitWriteTargets(words, k, form)` fills `form` for it) and is
+  ADDED to the shell reading, never in its place: nothing denied before is allowed (an exclude word holding a `.specs` segment —
+  `:^./.specs` — or PowerShell's wildcard reading of `**` still refuses). **THE PROPERTY (FX1, the owner's ruling): uncertain ⇒
+  covering** — a word the reader cannot reduce to a CERTAIN set of paths under a CERTAIN root counts as covering `.specs/` (deny at
+  deny, ask at ask), never dropped, never read as harmless. Review 1 found the first reader claiming more than it held: an exclude
+  honoured after a cd it could not follow, a backslash read as a separator where git reads an escape, a pre-filter that dropped
+  covering words the engine refused, words past the brace bound dropped, `-C` not read by the hook.
+  **The pre-filter** (`gitPathspecWrite`, one more `APPROVAL_CANDIDATE_TESTS` entry — the hook's and the engine's gate; its property,
+  pinned by a row over every guard-test literal: a command it drops holds no guard-down for the engine): git is a word ENDING in
+  `git` / `git.exe` (approvalPlain takes a Windows path's backslashes out) but no variable and no `….git` name; words split at blanks
+  and commas (PowerShell's `-ArgumentList` lists); the subcommand is git's first word that is no option nor a `GIT_VALUE_OPTIONS`
+  value — a writer, or one outside `GIT_COMMANDS` (the commands git 2.56 ships: an alias never shadows one, so anything else may be
+  an alias or an add-on); a writer word first or second in a simple command stands for git run through a name when the text holds a
+  git word at all, and through a variable (`$G checkout`) whatever it holds. With it, anywhere in the command, a covering word:
+  `.` / `..`-led, absolute, `:`-led, a glob or brace character, `--pathspec-from-file`, a `..` / `$` / `@` anywhere in it (an
+  assignment's value too), or a parenthesis in the text — or the subcommand is `clean` / `checkout-index`.
+  **Each pathspec as git receives it:** the command's variables put in; a word a command substitution built ends in `SHELL_VAR` (the
+  lexer marks it: `seg.subst` — `"$(pwd)"` reads as "" and `.$(true)` as `.` otherwise); Bash's brace expansion (`{.,src}` is `.`
+  and `src`; past `braceExpand`'s bound of 32 the list says so — `.over` — and the word covers: R1G-4; its search stops at the bound
+  — it built every group's alternatives first, 2^n calls); a PowerShell variable holding a list (`$a = 'src','.'`) as its elements
+  (a literal `src,.` or `'a,b'` is ONE argument — probed with pwsh 7); a PowerShell `( … )` / `@( … )` argument ends the lexer's
+  simple command there, so what follows is unseen: covering (R1G-7). **The magic** (`gitPathspecMagic`): the long form
+  `:(top,literal,glob,icase,exclude,attr:…)` by git's names exactly — any other word, or no `)`, is `unknown` and covers — and the
+  short one (`/` top, `!` / `^` exclude, an optional `:`); an include's magic path is also read as the shell path it names (under
+  each `-C` too). **Uncertain words** (`gitCovers`) cover: a variable or substitution the command doesn't assign (a loop's `"$f"`
+  too — the reader doesn't read loops), `~`, a PowerShell splat `@a`, a backslash in a glob; a literal `""` does not (git 2.16+
+  refuses an empty pathspec). A backslash is read both ways (`gitTexts`): a separator (Git for Windows) and git's escape elsewhere
+  (`'*/roadmap.js\on'` is `*/roadmap.json` on Linux — R1G-2). **Where git resolves them** (`gitRoots` → `{ roots, honour }`): the
+  payload cwd, the command's tracked `cd`, each `-C` (the last absolute one resets it), a work tree (`--work-tree`, `-c
+  core.worktree=`, a `GIT_WORK_TREE` assignment — before git or exported earlier) as a root of its own (both read: git resolves from
+  the work tree's top when it runs outside it — `git --work-tree=.specs … -- roadmap.json` IS .specs/roadmap.json, read through the
+  shell reading as each literal include's path from every root: R1G-8). UNCERTAIN — every include covers — when the shell's folder
+  is lost (`ctx.lost`: a cd to a variable, a substitution, `~`, `-` or nothing, popd, eval / source / `.` / iex running text, a
+  PowerShell `( … )` target, `cd -P`, a Set-Location option other than -Path / -LiteralPath), a launcher moved it for this command
+  (`env -C`, `sudo -D`, `wsl --cd`; Start-Process `-WorkingDirectory`, scoped to the line it starts), a `-C` or work tree holds a
+  variable, or `--git-dir` / `GIT_DIR` is set (that repository's core.worktree may point anywhere). **Covering:** a path that is
+  `.` / `./` / `:/` / `:(top)` or `..` segments only; an absolute path at or above the payload cwd; a glob whose literal head may lead
+  to `.specs/` (or climbs with `..`) and whose literal tail may end roadmap.json, a `.state.json` at any depth or an observed log
   (`gitGlobMayGuard`, case folded) — each read as from the folder the command runs in, a superset (`.` covers from `src/` too);
-  and, with the project known (`approvalGuardDecision`'s `opts.project` — the hook passes each candidate's), where git resolves it
-  (`gitBase`: the payload cwd, the command's `cd`, each `-C`; unknown under a variable, `~`, `--work-tree`, `--git-dir` or a
-  `GIT_WORK_TREE` / `GIT_DIR` assignment): the project folder or one above it (`git -C .. checkout <old> -- proj`, `-- ../proj`),
-  a top path that is a run of the project folder's segments, a glob head leading to its `.specs/` (`'proj/*.json'` from above).
-  Only excludes, and a bare clean, cover as the whole tree does. **An exclude is honoured** (`gitExcludesSpecs`: the covering
-  includes don't count) only with the project and git's folder known, every covering include relative to git's folder (not top,
-  not absolute, no `..`; an implicit one never), and an exclude without top / attr / unknown magic whose path, resolved from git's
-  folder, IS the project's `.specs` — `.specs`, `.specs/`, `literal` / `icase` magic, `glob` magic `.specs/**`; the name exactly
-  (git compares a pathspec with case: `:(exclude).SPECS` removes nothing, core.ignorecase or not — probed), no backslash. So the
-  redo from BASE's `git -C "<project>" restore --source=<BASE> --staged --worktree -- . ":(exclude).specs"` stays allowed from the
-  project and from `src/`, while `-- ":/" ":(exclude).specs"`, `-C .. … -- . ":(exclude).specs"` and `cd src && … -- ..
-  ":(exclude).specs"` (each reaches `.specs/` — probed) are refused; a form the list misses is denied, never allowed.
-  **`--pathspec-from-file`** on a git writer is `unreadable` why `specs-arg` (asks at both levels: its paths are out of sight).
-  The actions reuse `specs` / `roadmap` / `state` (no new string). Its cost (measured, the hook as a process, Windows 11): a git
-  command the pre-filter used to drop, 58 ms p50; made a candidate, 84 ms with the guard off, 176 ms at deny — paid only by a git
-  writer with a covering-shaped word. mcp/tests/10-guards-guard-downs.js holds the rows (Bash and PowerShell quoting), the hook
-  in process and as a process, and a **differential against git** (lesson 7): `git ls-files` (the pathspec machinery checkout and
-  restore use) on 103 pathspec lists in a repository holding only guarded files — whatever git reaches, the reader refuses; the
-  honoured exclude forms reach nothing; 10-guards-hooks-cost.js counts the paths read on N and 2N pathspec words (linear).
+  and, with the project known (`approvalGuardDecision`'s `opts.project` — the hook passes each candidate's), from each root: the
+  project folder or one above it (`git -C .. checkout <old> -- proj`, `-- ../proj`), a top path that is a run of the project
+  folder's segments, a glob head leading to its `.specs/` (`'proj/*.json'` from above). Only excludes cover as the whole tree does
+  (from git's top); a bare clean as `.` from where it runs — unless `-e .specs` / `--exclude=.specs[/]` keeps every `.specs/` (an
+  ignore pattern with no slash matches at every depth — R1G-10); checkout-index's `-a` / `--stdin` / `--prefix`, words xargs hands
+  in, a subcommand git doesn't ship with a covering word (its words also read as a writer's: R1G-6) cover. **Outside for certain**
+  (`gitOutside`, R1G-9): when every root is neither at, above nor below the project by its text AND on the disk — the folder is
+  there now, holds no `.specs/` of its own, its real path is neither at, above nor below the project's (a link, a junction, an 8.3
+  name or Git Bash's `/c/` spelling of the project or of a folder above it is no other folder) — AND nothing but folder moves and
+  assignments ran before git in the call (`ctx.ranBefore`: `ln -s ../proj lib && git -C lib checkout -- .` would make the link after
+  this reading), never on a network path, the reading as from the project's folder is dropped: `git -C ../lib checkout -- .`,
+  `cd ../lib && git restore .` in another repository pass again; a worktree of the project (it holds `.specs/`) does not.
+  **An exclude is honoured** (`gitExcludesSpecs`: the covering includes don't count) only when `gitRoots` says `honour` — git's folder
+  is the payload's cwd and NOTHING in the command moved the shell's folder (`ctx.moved`: a cd may fail and the command go on — `cd
+  ..; cd x; cd ../proj` is the project's folder to a text reader and its parent to the shell), or the last absolute `-C` set it;
+  never under a work tree — and with every covering include relative to git's folder (not top, not absolute, no `..`; an implicit
+  one never) and an exclude without top / attr / unknown magic whose path, resolved from git's folder, IS the project's `.specs` —
+  `.specs`, `.specs/`, `literal` / `icase` magic, `glob` magic `.specs/**`; the name exactly (git compares a pathspec with case:
+  `:(exclude).SPECS` removes nothing, core.ignorecase or not — probed), no backslash. So the redo from BASE's `git -C "<project>"
+  restore --source=<BASE> --staged --worktree -- . ":(exclude).specs"` stays allowed from the project and from `src/` (after any cd),
+  and the plain form from the project folder with no cd, while `-- ":/" ":(exclude).specs"`, `-C .. … -- . ":(exclude).specs"`,
+  `cd src && … -- .. ":(exclude).specs"` and any untracked or tracked folder move before it are refused; a form the list misses is
+  denied, never allowed. **Git through another name** (R1G-3, shellSegOps' `maybe-git`): a variable or substitution where the
+  program stands (programAt reads past it: `G=git; $G checkout -- .`, `"$(which git)" restore .` — read as git unless its value is
+  another program), a function or alias the command defines (`ctx.defs`: `g() {…}`, `function g`, `alias g=git`, Set-Alias /
+  New-Alias) called with a writer subcommand. **`--pathspec-from-file`** on a git writer is `unreadable` why `pathspec-file` (asks at
+  both levels: its paths are out of sight; its own sentence — R1G-11, `approvalAction`). The other actions reuse `specs` / `roadmap` /
+  `state`. Its cost (measured, the hook as a process, Windows 11): a git command the pre-filter used to drop, 58 ms p50; made a
+  candidate, 84 ms with the guard off, 176 ms at deny — paid only by a git writer with a covering-shaped word; gitOutside adds a
+  stat, an lstat and two realpaths for a root that is outside by its text. mcp/tests/10-guards-guard-downs.js holds the rows (Bash
+  and PowerShell quoting, each FX1 row read with win false and true), the hook in process and as a process, the pre-filter
+  property, and a **differential against git** (lesson 7): `git ls-files` (the pathspec machinery checkout and restore use) on 122
+  pathspec lists in a repository holding only guarded files — from the project, from src/, under `-C ..`, after a cd, the review's
+  backslash and climbing shapes as THIS platform's git reads them (the Linux suites run it on POSIX git; FX1 ran it on git 2.39 in
+  WSL: every backslash shape reached a guarded file there and was refused) — whatever git reaches, the reader refuses; the honoured
+  exclude forms reach nothing; 10-guards-hooks-cost.js counts the paths read on N and 2N pathspec words and braceExpand's calls on
+  20 / 40 / 60 groups (linear).
 - **MCP file tools** (`approvalEditActions()` / `approvalPathArgs()` — probe.js `mcpPathArgs`, the hook's reading too): string
   values of path-named keys (3 levels, ≤ 32; a
   `file://` URI via `fileUriToPath`) are read as an Edit's path; a move / delete tool also on `.specs/` or under it. Content keys
   are never read.
 - **Unreadable actions** (`kind: "unreadable"`, no command). `too-long` — past `APPROVAL_COMMAND_MAX`, its unread tail naming
   dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg,
-  error, project) ASKS at both levels — it may be no approval: never refused, never allowed. `unparsed` (`approvalUnparsed()`):
+  pathspec-file, error, project) ASKS at both levels — it may be no approval: never refused, never allowed. `unparsed` (`approvalUnparsed()`):
   no action found, yet the plain text (`approvalPlain()`) holds an approval word (`RE_APPROVAL_VERB`) and a command names the CLI
   under a program that is not text-only (`APPROVAL_TEXT_PROGRAMS`) or runs it through a variable / substitution / alias; the CLI
   with an unreadable subcommand (`cliSubcommandUnread()`) beside an approval word; `--%` right after the CLI
@@ -772,17 +818,26 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   bypass-permissions, for `ask`) runs no gate. Docs never say a guard "holds in every mode" / "can't be bypassed".
 - **Known limits — the honest list:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
   readers here), a shell variable / alias / function DEFINED in an earlier tool call (within one command it is read; a path
-  starting with an unknown variable is not judged), encoded or downloaded text fed to a shell
-  when the command names nothing of dev-spec's (`… | base64 -d | bash`), splatting the CLI's own path (`& node @a`), `git -c
+  starting with an unknown variable is not judged — but a git pathspec holding one covers, FX1), encoded or downloaded text fed to
+  a shell when the command names nothing of dev-spec's (`… | base64 -d | bash`), splatting the CLI's own path (`& node @a`), `git -c
   alias.x='!…'`, a copy of the CLI under another name, git forms whose files can't be known from the command (`git apply` /
   `am`, `git stash pop`, `git reset --hard`, a branch switch), and git's other work-tree writers that move a REF rather than name
-  a pathspec (1.45, Git's pathspecs: `reset --hard|--merge|--keep`, `switch` / `checkout <branch>`, `merge`, `rebase`, `pull`,
-  `am`, `apply`, a bare `git stash`, `sparse-checkout set|add|reapply` — it drops `.specs/` from the work tree —, `checkout-index
-  -a`, `read-tree -u`); for the pathspec writers: a `--work-tree` / `GIT_WORK_TREE` that points elsewhere (no exclude is honoured
-  under it, a covering include still counts), top magic read as from the cwd, pathspecs fed by `xargs`, a pathspec held in a
-  variable or a substitution the command does not assign (as any path starting with one — `"$PWD"`, `` `pwd` ``, a loop's
-  `"$f"`), a folder holding the project named by a relative name from outside it with no other
-  covering word in the command (`git checkout <old> -- proj` run from its parent: the pre-filter is text only), and `.guardian/`
+  a pathspec (1.45, Git's pathspecs: `reset --hard|--merge|--keep`, `switch` / `checkout <branch>`, `checkout -f`, `merge`,
+  `rebase`, `pull`, `revert`, `cherry-pick`, `am`, `apply`, a bare `git stash` — `-u` / `push --include-untracked` too —,
+  `sparse-checkout set|add|reapply` — it drops `.specs/` from the work tree —, `read-tree -u`, history rewriters such as
+  `filter-branch`) and `git archive … | tar -x` (an extraction that names nothing); for the pathspec writers (FX1, review 1 — what the
+  reading still cannot see): a dev-spec project BELOW the folder git runs in that the command neither names nor runs in — a
+  monorepo's root holding `app/.specs/` and none of its own, `git checkout <old> -- .` there; a project nested in the one judged,
+  which the redo from BASE's exclusion leaves in (it removes the judged project's own `.specs`, R1G-1's second shape) — such a
+  project is no candidate of the hook's; a folder holding the project named by a relative name from outside it with no other
+  covering word in the command (`git checkout <old> -- proj` run from its parent: the pre-filter is text only); a cd that FAILS while
+  the command goes on (`;`) when it moves where a pathspec lands (the reader takes every cd it can follow as done — an exclusion is
+  never honoured after one); a `CDPATH`, a work tree, a git dir, a function or an alias set in an earlier tool call or in the
+  environment; a function or alias that runs git with its own subcommand (`co(){ git checkout "$@"; }; co <old> -- .`);
+  `find … -exec git … {}`; past 16 folders a call's words set (the cd / `-C` reading's bound, as the `.specs` path words'), a
+  further one is no candidate; a folder another process changes between the hook's read and git's run (gitOutside reads the disk
+  once — a link a background job makes; one the command itself makes first is refused: nothing but folder moves may run before
+  it); and `.guardian/`
   reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive extracted into the project root without naming
   `.specs/`, `patch` without a file operand, a link to a guarded FILE (not a folder) made by one of those routes and then
   edited through (only its folder's real path is read), and an 8.3 short name SET by hand (`fsutil file setshortname .specs ZZZ` —
@@ -1257,6 +1312,22 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   and `[.]specs` stays allowed (git's wildcard pathspecs match whole paths: it reaches no file — `[.]specs/*` covers). The honour
   rule keys on the project (`opts.project`) as well as the critique's include condition: `git -C .. restore … -- .
   ":(exclude).specs"` matched the critique's wording and reaches `.specs/`.
+- **1.45 FX1 (review 1, R1G-1..13)** — the first reader claimed more than it held (never looser than 1.44: the parent read no
+  pathspec): seven HIGH shapes each restored roadmap.json at deny, end to end — an exclude honoured after a cd the tracker could not
+  follow (it reset the folder to the payload cwd), a backslash read as a separator where Linux git reads an escape, a pre-filter that
+  dropped `src/..`, `$'.'`, a Windows path to git, Start-Process and PowerShell arrays, the brace bound dropping the rest of a word
+  (since 1.25.1 for every shell writer), `-C` unread by the hook, checkout-index and git aliases. The owner's ruling made one
+  property of it — uncertain ⇒ covering — and a legit oracle came first (1.41.1's lesson): the guard tests' literals and 4,001 real
+  git command shapes from the owner's session logs, judged with every candidate at deny. Built: the folder's certainty (`ctx.lost`,
+  `ctx.moved`), an exclude only from an unmoved folder or an absolute last `-C` (stricter than the ruling's "a cd it could not
+  follow": a FOLLOWED cd may fail — `cd ..; cd x; cd ../proj` — so none counts), the work tree as a root, the backslash read both
+  ways, the lexer's substitution marks, braceExpand's `.over` and its linear search, the pre-filter property row, `gitOutside` on the
+  disk for R1G-9 (a text-only "outside" would take a link to the project for another folder), `pathspec-file`. Stated, not built:
+  projects below git's folder that no candidate names (R1G-1's nested shape, R1G-5's root), a failing followed cd, loops, functions
+  with their own subcommand, `archive | tar`, the ref movers (R1G-13). The legit cost, measured: none of the guard tests' 496 literals
+  (each in Bash and PowerShell, both readings) the parent allows is refused; of the 4,001 harvested commands one more is (`for f in a b; do git checkout --conflict=diff3 --
+  "$f"`: a loop's variable the reader does not reduce). Backlog (the owner, 1.46): a ratchet — an approval-guard level a file
+  rollback cannot lower, recorded outside the project's tracked files — would end the git-restore class for good.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
