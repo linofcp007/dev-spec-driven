@@ -80,10 +80,10 @@ changed protected test accepted (`feature protect <feature> <file> --accept --re
 dev-guardian's test-integrity finding is answered with; without guard tests that record is the test-plan re-approval),
 then the re-approvals.
 
-**e2e** — optional, every task done: each criterion of `trace_check {name, matrix: true}` walked in the running app by a
-fresh `dev-spec-driven:spec-e2e-tester` through a Playwright MCP the user added, a FAIL confirmed by a second tester before
-it costs a task (`subagent-execution.md` → The e2e pass). No such server, no running app or no subagent tool → say it was
-skipped, never a pass. It ticks no task and records no run.
+**e2e** — optional, every task done and every review back: each criterion of `trace_check {name, matrix: true}` walked
+in the running app by a fresh `dev-spec-driven:spec-e2e-tester` through a Playwright MCP the user added, a FAIL confirmed
+by a second tester before it costs a task (`subagent-execution.md` → The e2e pass). No such server, no running app or no
+subagent tool → say it was skipped, never a pass. It ticks no task and records no run.
 
 **feedback `<comments>`** — read them all, verify each against the code and the spec
 (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/review-feedback.md`): an AC violation → fix it, cite the AC ·
