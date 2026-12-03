@@ -54,7 +54,7 @@ the MCP tool list is unchanged.
   `%SystemRoot%` / `%windir%` and below — `C:\Windows` without either —, by real path and case-folded; never a sibling or
   an ordinary folder). An empty or whitespace `SPEC_PROJECT_DIR` with an ordinary working folder answers there. Every new row
   that pins a fix fails on 1.45.0.
-- `node mcp/test.js` 3521 assertions (was 3513), `node cli/test-cli.js` 768 (was 768).
+- `node mcp/test.js` 3523 assertions (was 3513), `node cli/test-cli.js` 768 (was 768).
 
 ## [1.45.0] — 2026-12-03
 
