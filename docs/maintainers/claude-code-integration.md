@@ -1427,6 +1427,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   pre-filter cannot see it); every `""` a variable or substitution gives covers. The legit oracle, both readings: the guard tests' 992
   literal rows and the 4,001 harvested commands — 0 looser than the parent; newly refused vs the parent: the FX1 loop variable and
   one PowerShell `git -C $wt checkout --detach …` whose `$wt` is `Resolve-Path`'s output (uncertain on purpose).
+- **1.45 FX3 (review 3, R3G-1..7)** — the owner's stopping rule: a finding older than the round is stated, one the round made is fixed
+  with the smallest change. R3G-1: the redo's restore is honoured only as a command of its own, and subagent-execution.md §7 now
+  says so where the controller reads it ("run it ALONE, as its own tool call…"; T-L1 pins the clause, T-L1g both halves: the printed
+  restore alone is allowed, chained with the commit / piped / redirected / after a cd / assigned it is refused). R3G-4: the 64 KB
+  tail check reads with the hook's own `candidate()` (moved into hook-utils.js; approval-hook.js uses it) — one predicate, its
+  backtick writer test included. R3G-5: getopts' row. R3G-6: a duplicated fragment. Stated (older): R3G-2 (a variable re-assigned
+  in a form shellTrack does not follow keeps its stale value — Known limits names the forms; "within one command it is read" came
+  out) and R3G-3 (`unreadable()`'s spellings are the limit of `unplaced`).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

@@ -600,7 +600,9 @@ tasks without verification evidence — or, every task done, project checks with
 back with the reason: which feature, which tasks and why (`#3 (latest run failed)`), and what to do. It never fires on
 a question, a negated or conditional claim ("not verified yet", "once the tests pass"), quoted or code text, or an
 honest admission ("task 3 is not verified", "2 failing"); a `Status: NEEDS_CONTEXT` / `Status: BLOCKED` line is no
-admission — a message that claims ticked work done is checked whatever Status line it ends with. The right answer is to
+admission — a message that claims ticked work done is checked whatever Status line it ends with, unless the line's own
+words admit: an admission is read for the whole message, so "`_Verify:_` of task N can't run" (Where autonomy stops, item
+5) keeps it silent on every task the message names (the e2e score says `unwalked`, never "not tested", for that reason). The right answer is to
 read the task's `_Verify:_` in tasks.md, run it if it is safe to run, record the evidence, or **say plainly what is not
 verified**; never reword a claim to slip past it. "Active" means activity the engine recorded (ticks, evidence, and a save of tasks.md / change.md
 through the Write / Edit tool — `lastEditAt`, stamped by the plugin's PostToolUse hook) — never a file date, so a fresh

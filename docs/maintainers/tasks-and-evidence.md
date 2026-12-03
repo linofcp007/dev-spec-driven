@@ -678,9 +678,13 @@ Engine: the `B5` block of `engine/evidence.js`.
     when copied as printed (lesson 11), "the id is not looked up" — or remove it; a marker the user keeps goes through a forced
     execution approval with its reason. **On the base after the feature merged (1.45 review 1, FIN-1):** `guardianDiffBase`'s
     start commit that goes because the recorded base already holds HEAD is `merged: true` — only while HEAD is ON that base
-    (`current` is the recorded base; review 2, R2R-2: the feature's own branch with the base moved to it — `git branch -f main HEAD`,
+    (`currentRef` — HEAD's FULL ref name, review 3 R3R-4: `--short` reads `heads/main` once a tag `main` exists — is
+    `refs/heads/<the recorded base>`; review 2, R2R-2: the feature's own branch with the base moved to it — `git branch -f main HEAD`,
     one agent command —, another branch at its commit or a detached HEAD leave it unmarked: every marker in the range blocks, as
-    before the split); finish --run hands it on (the evidence
+    before the split). Stated (review 3, R3R-3): on the base itself the split cannot tell a real merge from an agent's ref move onto
+    it — `git switch -C <base>`, `git branch -M <feature> <base>`, `git branch -f <base> HEAD && git switch <base>` — each IS a local
+    fast-forward merge of the feature (a diverged base's commits are discarded), Where autonomy stops item 3's to ask; FIN-1 splits
+    it on purpose. finish --run hands it on (the evidence
     item's `diffBaseMerged`, CLI runs only — guardianRecord's 8th argument) and, with the launcher's announcement (`diffBase`),
     the record splits the deferral findings by the feature's own `_Implements:_` files (`mine()`, as `own`): those stay
     `deferrals` (the blocker), the rest are `deferralsOutside` (same shape) — ONE warning (`guardian.deferralsOutside`: the check
@@ -1984,6 +1988,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   another branch's TODO blocks) fails closed and loud. The warning says the range MAY hold other work. Also R2R-4's survivors
   pinned: the override line past 64 KB (N16), a capitalized `_Implements:_` file (N12 — not equivalent on win32 / darwin: the
   finding is folded too), a record folder lstat can't read (N5).
+- **1.45 review 3 (R3R-4 / R3R-3)** — `current` was `symbolic-ref --short HEAD`, which disambiguates: with a tag named like the
+  base (`git tag main`, after the branch) HEAD on main read `heads/main`, so after a real merge the split never applied and another
+  branch's TODO blocked the feature's finish (fail closed, loud, rare). diffBaseFacts reads `currentRef` (the full name, one more
+  read-only git call) and the split compares `refs/heads/<base>` with it; `current` keeps its other readers. Rows: mcp 09
+  ambiguousTagOnBase / shortSaysBase, cli 09's real-git `git tag main`. Stated (R3R-3): an agent's one-command ref move onto the
+  base (`git switch -C main`, `git branch -M`) is a local fast-forward merge — the split applies, as FIN-1 rules.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
@@ -2111,6 +2121,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   a tick lacking evidence passed silently (the parent asked for no such line, so it blocked). The gate only gets louder: a done
   claim is checked whatever Status line it carries. Rows: 10-guards-stop-gate (each item's line read from the reference — the token
   changes no answer), 10-guards-autopilot (under a grant the block first, then the pause).
+- **1.45 review 3 (R3R-1 / R3R-2 / R3R-5)** — R2R-1's class, a second line: the e2e score the finish's sign-off shows read "1 not
+  tested", an admission ("not tested") that silenced the gate on every done claim around it. The bucket is `unwalked` (the
+  reference's step 7 and ledger example, the tester's head — the row verdict NOT TESTED stays inside the report file); no engine
+  change. The property row reads EVERY line the round prescribes for a closing or sign-off message from the files (the ledger
+  block's every line, the e2e pass's `E2E:` spans, the tester's head, finish's checkEdge in every language): none admits, each is
+  sent back after a done claim with an unverified tick. Where autonomy stops is checked item by item (R3R-5): only item 5's line
+  admits. Stated (R3R-2, older — an admission is message-wide since 1.14): item 5's own words, "`_Verify:_` of task N can't run",
+  admit, so a message ending with it is silent on every tick of it (in PT / ES its words admit nothing); the older prescribed
+  wordings too — Model selection's "the panel was not run" (1.36), a residue's `unverified` label in the final message's list.
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before
