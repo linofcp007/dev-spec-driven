@@ -416,11 +416,13 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   dev-guardian before 3.17 has no suppressions check — its test findings only.
 - **Deferral markers the change adds** (dev-guardian 3.21+) — a new `TODO` / `FIXME` / `XXX` / `HACK` comment that names no task
   or issue (`guardian-deferrals`, rule `deferral-added`, medium) is a **finish blocker** (`deferral-markers`) even below the
-  gate: name what tracks it right after the word — `TODO(T-<n>)` for a task of this feature, `TODO(#<issue>)` for an issue (the
-  id is not looked up) — or remove it, then run the check again; a marker the user keeps goes through a forced execution
+  gate: name what tracks it right after the word — `TODO(T-<n>)` for one of this feature's test IDs, `TODO(#<issue>)` for an
+  issue (the id is not looked up) — or remove it, then run the check again; a marker the user keeps goes through a forced execution
   approval with its reason. At `--fail-on medium` it blocks as any medium finding. dev-guardian looks for them only in a run with
   the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
-  run whose deferral check left changed files unread — neither blocks. dev-guardian 3.21's personal-data check (this machine's
+  run whose deferral check left changed files unread — neither blocks. On the branch the feature already merged into (`finish
+  --run` there: the check reads from the feature's start commit, a range that also holds the other work merged since), only a
+  marker in the feature's own `_Implements:_` files blocks; the others are named in one warning. dev-guardian 3.21's personal-data check (this machine's
   home path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or
   an invented one.
 - **Duplication budget:** when `.guardian/budgets.yml` sets `quality.duplication_pct`, `dev-spec dupes` (no feature) /
@@ -583,8 +585,9 @@ is then a fast-forward, or a merge commit of the same tree.
 - The checks never run on the merged code: that is the user's integration on the branch, then `finish --run` — nothing can
   guarantee it. A break with no textual conflict shows only once the checks run on the integrated branch.
 - It compares with the LOCAL base (a main behind origin reads `current`: `git pull` it first). Runs reported over MCP carry no
-  base — `finish --run` measures it. A partial clone, a shallow clone or unrelated histories: the count stands, the conflicts are
-  not checked (the warning says why). A reftable repository, or a base that is a symbolic ref (`master` → `main`), reads no
+  base — `finish --run` measures it. A partial clone or unrelated histories: the count stands, the conflicts are not checked (the
+  warning says why). A shallow clone: the count may be short (the history is cut) and the merge needs that history — `git fetch
+  --unshallow` first. A reftable repository, or a base that is a symbolic ref (`master` → `main`), reads no
   `moved`. Conflicts with uncommitted work are not seen (the trial merge reads commits). No project checks or a spike: nothing.
 
 ## The end-of-turn evidence gate (Claude Code)

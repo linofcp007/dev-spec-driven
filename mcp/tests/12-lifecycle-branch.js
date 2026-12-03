@@ -337,6 +337,15 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
       behindFirst: (firstBehind.baseCheck || {}).status === "behind" && (firstBehind.baseCheck || {}).behind === 1,
     });
 
+    // 1.45 review 1 (FIN-5): git's reason names a shallow clone's way out — its count may be short and `git merge` needs the history
+    // (`git fetch --unshallow` first) — in every language, inside the behind warning
+    const whys = ["en", "pt", "es", "pt-BR"].map((l) => S.msg(l).branch.baseWhy.git);
+    all("1.45 review 1 (FIN-5): baseWhy.git says a shallow clone may count short and needs git fetch --unshallow first, in every language and in the behind warning (got " + js(whys) + ")", {
+      unshallow: whys.every((w) => w.includes("git fetch --unshallow")),
+      short: /count may be short/.test(whys[0]) && /contagem pode ficar curta/.test(whys[1]) && /recuento puede quedarse corto/.test(whys[2]),
+      warned: behindNull.warnings.some((w) => isBase(w) && w.includes("(conflicts not checked: " + B.baseWhy.git + ")") && w.includes("git fetch --unshallow")),
+    });
+
     // E4: onBase is kept from a CLI run only — the same evidence without ranBy "cli" stores none (the MCP schema refuses the key too)
     const stored = (y) => (state(y.p, y.slug).finishChecks || {}).test;
     const mcpLike = fin(x, [item("test", CHECK, base({ behind: 2 }))], null);

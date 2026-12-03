@@ -19,12 +19,12 @@ let featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, c
   readState, roadmapPath, specsRoot, statePath, stripEnds, taskBlocks, taskMarkers, taskProse, timeOf, tKey, toPosix,
   traceTestCode, withRoadmapLock, writeFileAtomic, writeIfAbsent, writeRoadmap, taskPeerStamps, gitDirsOf, specsReadBlocked, specsStat;
 let dayOf; // core.js — the local calendar date (today / dayOf)
-let isGuardianCheck, guardianRecord, guardianText, guardianRefusal, guardianStored, guardianCompact; // guardian.js — dev-guardian's gate: which check runs it, its run read, its verdict, what is refused / stored, --compact
+let isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact; // guardian.js — dev-guardian's gate: which check runs it, its run read (finish --run's stderr as it reads it), its verdict, what is refused / stored, --compact
 let fastCheckCandidates; // scan.js — 1.36: what the root manifests suggest as the fast check (fastCheckOffer)
 let recordTiming; // friction.js — 1.41: a measured run of a project check → its timings line (observeRun forwards a run's ms)
 let runMetricsOf, metricResultFields; // metric.js — 1.41: the METRIC lines of a CLI run's output, and what a result says of them
 let branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine; // state.js / guardian.js — 1.45: a run's onBase validated, the base's tip now (baseStanding)
-function __link(E) { ({ branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
+function __link(E) { ({ branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
   existingFeature, extractAcIds, extractTestIds, featureDirs, featureLang, fileHash, FOLD_CASE, headRest,
   isBacktickUnit, isDirSafe, isNetworkPath, isObj, loadRoadmap, normalizeLang, oneLine, planIdText, projectLang, PROTO_KEYS, realPathLoose,
   readIfExists, readRoadmap, readState, roadmapPath, specsRoot, statePath, stripEnds, taskBlocks, taskMarkers,
@@ -1947,10 +1947,11 @@ function recordFinishChecks(projectDir, slug, dir, evidence, lng, ranBy, runStar
     // node's "Cannot find module" and dev-guardian's "error: …"), else the summary (stderr's last lines, over MCP).
     // 1.30: a run it must not vouch for is refused, all-or-nothing (guardianRefusal: launcher-changed · no-launcher ·
     // report-mismatch · report-missing) — nothing is recorded.
-    const output = ranBy === "cli" && typeof it.stderr === "string" ? it.stderr.slice(-GUARDIAN_STDERR_MAX) : typeof it.summary === "string" ? it.summary : "";
+    // (1.45 review 1, FIN-3: past the bound, the launcher's announcements from stderr's first lines first — guardianStderr)
+    const output = ranBy === "cli" && typeof it.stderr === "string" ? guardianStderr(it.stderr, GUARDIAN_STDERR_MAX) : typeof it.summary === "string" ? it.summary : "";
     const guardian = isGuardianCheck(it.name, byName.get(it.name))
       ? guardianRecord(projectDir, dir, byName.get(it.name), run.exitCode, typeof it.report === "string" ? it.report : null, output,
-        ranBy === "cli" && it.diffBaseUncommitted === true) : null; // (1.33: finish --run's own word — the base it passed contains HEAD)
+        ranBy === "cli" && it.diffBaseUncommitted === true, ranBy === "cli" && it.diffBaseMerged === true) : null; // (1.33: finish --run's own word — the base it passed contains HEAD; FIN-1: its start commit went because the base holds HEAD)
     const refused = guardian ? guardianRefusal(guardian, lng) : null;
     if (refused) return { error: P.evidenceItem(i, refused.why), code: refused.code };
     // 1.41: the METRIC lines of a PASSING run's whole output — `finish --run` only (ranBy "cli": `output`, never stored; MCP can't pass

@@ -529,7 +529,8 @@ Engine: the `B5` block of `engine/evidence.js`.
   exit 0 → `unknown: "partial"`, stop (both spellings: a full clone that later ran `fetch --filter` has only the promisor key —
   merge-tree would FETCH a missing blob; GIT_NO_LAZY_FETCH, git 2.44+, is the second line) → `merge-tree --write-tree --name-only -z
   --no-messages <head> <tip>`: exit 0 clean, exit 1 the files after the tree id (the first 20 + `conflictsMore`), any other exit
-  `unknown: "git"` (a shallow clone, unrelated histories, git < 2.38 — one string, no taxonomy). merge-tree writes unreferenced
+  `unknown: "git"` (a shallow clone, unrelated histories, git < 2.38 — one string, no taxonomy; `branch.baseWhy.git` says a shallow
+  clone may count short and needs `git fetch --unshallow` before the merge — 1.45 review 1, FIN-5). merge-tree writes unreferenced
   tree / blob objects and runs the configured merge drivers (the header of cli/git.js says so); no ref, index, worktree file or
   hook. Each evidence item carries `onBase: {ref, tip, head, behind, conflicts?, conflictsMore?, unknown?}`; `recordFinishChecks`
   keeps it (`finishChecks[name].onBase`, the latest run's only, beside `guardian`) from `ranBy: "cli"` only — the MCP schema
@@ -672,14 +673,26 @@ Engine: the `B5` block of `engine/evidence.js`.
     (`deferralBlocker`, the first guardian item that has one, whatever its verdict) right after `suite-evidence`, before the gateOnly
     return. dev-guardian 3.21's `--compact` keeps every `deferral-added` finding in `new_findings` (its side of the contract), so a
     compact report is read too; at `--fail-on medium` the finding blocks in the suite blocker and is not counted twice. The way out
-    it prints (`guardian.deferralBlocker`, en / pt / es): name the task / issue right after the word — `TODO(T-<n>)` /
-    `TODO(#<issue>)`, placeholders dev-guardian's rule still reports when copied as printed (lesson 11), "the id is not looked up"
-    — or remove it; a marker the user keeps goes through a forced execution approval with its reason. **Its blind spots, two
+    it prints (`guardian.deferralBlocker`, en / pt / es): name what tracks it right after the word — `TODO(T-<n>)` (one of the
+    feature's test IDs — a task is numbered N, never T-<n>) / `TODO(#<issue>)`, placeholders dev-guardian's rule still reports
+    when copied as printed (lesson 11), "the id is not looked up" — or remove it; a marker the user keeps goes through a forced
+    execution approval with its reason. **On the base after the feature merged (1.45 review 1, FIN-1):** `guardianDiffBase`'s
+    start commit that goes because the recorded base already holds HEAD is `merged: true`; finish --run hands it on (the evidence
+    item's `diffBaseMerged`, CLI runs only — guardianRecord's 8th argument) and, with the launcher's announcement (`diffBase`),
+    the record splits the deferral findings by the feature's own `_Implements:_` files (`mine()`, as `own`): those stay
+    `deferrals` (the blocker), the rest are `deferralsOutside` (same shape) — ONE warning (`guardian.deferralsOutside`), since
+    that range holds every other merge into the base since the start. Uncertain is the feature's: a finding with no file, or a
+    file set the walk cut at its cap (`baselineFiles().truncated`), blocks. Every other base (the branch, a base gone — the start
+    commit unmarked —, uncommitted, the default, an MCP run, a command naming its own base) reads as before. **Its blind spots, two
     warnings (never blockers), right after "update dev-guardian":** `deferralsUnchecked` — a PASSING record of a dev-guardian ≥
     3.21.0 (`GUARDIAN_DEFERRALS_MIN`) with no `diffBase` (the launcher announced none: an MCP-reported run, or `finish --run` with
-    no feature base — work on main without a record), unless the check's command names its own `--diff-base` / `--baseline-ref` /
+    no feature base — work on main without a record) and no sign of the pass in the record itself (FIN-4: no `deferrals`,
+    `deferralsOutside` or `deferralsNoted`), unless the check's command names its own `--diff-base` / `--baseline-ref` /
     `--rules-ref` (`namesOwnBase`: the launcher's own `guardianDiffBaseArgs` decides — a warning its remedy could not clear
     otherwise); `deferralsPartial` — a `guardian-deferrals: ` coverage note (`deferralsNoted`: the pass left changed files unread).
+    The launcher's announcement is read past the stderr bound too (FIN-3, `guardianStderr`): beyond the last 64 KB the record
+    reads first the lines of stderr's first 4 KB that are one of the launcher's two announcements — nothing else of the head
+    (dev-guardian's own message stays the tail's); an announcement past those 4 KB is not looked for (the launcher prints first).
     `guardian.mcpRun` says a run reported over MCP names no deferral marker either. **W:** `GUARDIAN_INTEGRITY_KINDS` += 
     `guardian-personal-data → personal` (labelled `personal data added`; the deferral kind is NOT W's — one finding, one rule);
     RX-7 by property: a `<tool>: ` coverage note of ANY pass of W keeps that kind in `kinds` (`noted`); `integrityWarn`'s 4th
@@ -1946,6 +1959,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   kinds as an array (the 1.41 rows pass `[kind]` now — their meaning unchanged); DGPOL's clause for dev-guardian 3.21's reasoned
   suppression and edited scanner configuration (W's "give it a reason" would loop on them). The W advice carries no deferral
   clause: no deferral finding can reach W.
+- **1.45 review 1 (FIN-1, the owner's ruling)** — `finish --run` on main after the feature merged into it blamed the feature for
+  another branch's TODO: the base held HEAD, so the start commit went, and that range holds every merge into main since. On that
+  base only (guardianDiffBase's `merged`, with the launcher's announcement) a marker outside the feature's own `_Implements:_`
+  files is a warning naming it; inside them, or uncertain (no file, a cut file set), it blocks; the branch case unchanged. The
+  namesake — the feature merges main, then main fast-forwards to it — is the same base-holds-HEAD case; a recorded base that is
+  gone (the start commit unmarked) still blocks on every marker. Also FIN-3 (the launcher's announcement lost past the 64 KB
+  stderr tail: the record said the check had no base — `guardianStderr` reads its lines from the first 4 KB), FIN-4 (no "did not
+  run" when the record holds the pass's findings or note), FIN-6 (T-<n> named a test ID: tasks are numbered N). Rows: mcp 09's
+  FIN row, cli 09's real-git row (a fake dev-guardian 3.21 reading `git diff -U0 <merge-base>` as dev-guardian does).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

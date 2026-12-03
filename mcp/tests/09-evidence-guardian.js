@@ -992,10 +992,11 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       noGit: E.guardianDiffBase(rec("main", SHA), null), headless: E.guardianDiffBase({}, git({ "refs/heads/main": MAIN }, null, "main", "refs/heads/main")),
     };
     // (review 7: a ref passed that still contains HEAD reads only the uncommitted work — `uncommitted: true`, the verdict says so)
-    const BASE = { ref: "refs/heads/main", from: "base" }, START = { ref: SHA, from: "commit" }, ONLY_WIP = { ...BASE, uncommitted: true };
-    all("1.33: finish --run's diff base — refs/heads/<recorded base> (never a tag); a base containing HEAD (moved to HEAD, a --no-ff merge) → the start commit when it is HEAD's proper ancestor, else the base still, marked uncommitted (only the uncommitted work is read); never skipped as empty (a base and start at HEAD: the base, uncommitted); the recorded commit when the base is gone or invalid ('-x'); no record: the default branch (origin's or local) while HEAD is elsewhere, even at HEAD's commit (uncommitted); facts that can't tell: no mark; on the default branch, detached without a record, or without git: none (got " + js(b) + ")", {
+    // (1.45 review 1, FIN-1: the start commit that goes because the base holds HEAD is `merged` — never the start of a base gone or invalid)
+    const BASE = { ref: "refs/heads/main", from: "base" }, START = { ref: SHA, from: "commit" }, ONLY_WIP = { ...BASE, uncommitted: true }, MERGED = { ...START, merged: true };
+    all("1.33: finish --run's diff base — refs/heads/<recorded base> (never a tag); a base containing HEAD (moved to HEAD, a --no-ff merge) → the start commit when it is HEAD's proper ancestor (1.45: marked merged), else the base still, marked uncommitted (only the uncommitted work is read); never skipped as empty (a base and start at HEAD: the base, uncommitted); the recorded commit when the base is gone or invalid ('-x' — never merged); no record: the default branch (origin's or local) while HEAD is elsewhere, even at HEAD's commit (uncommitted); facts that can't tell: no mark; on the default branch, detached without a record, or without git: none (got " + js(b) + ")", {
       base: js(b.base) === js(BASE), tagOnly: js(b.tagOnly) === js(START),
-      movedToHead: js(b.movedToHead) === js(START), mergedNoFf: js(b.mergedNoFf) === js(START),
+      movedToHead: js(b.movedToHead) === js(MERGED), mergedNoFf: js(b.mergedNoFf) === js(MERGED),
       startOffHead: js(b.startOffHead) === js(ONLY_WIP), noAncestorFacts: js(b.noAncestorFacts) === js(BASE), bothHead: js(b.bothHead) === js(ONLY_WIP),
       gone: js(b.gone) === js(START), badBase: js(b.badBase) === js(START),
       detached: js(b.detached) === js(START), neither: b.neither === null,
@@ -1426,6 +1427,86 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       ptBr: /\(o id não é verificado\) — ou remova-o /.test(brB) && /o usuário mantém/.test(brB),
       warnings: ["en", "pt", "es"].every((l) => / finish login --run /.test(S.msg(l).guardian.deferralsUnchecked("login")) && /\.specs\/guardian\.cjs/.test(S.msg(l).guardian.deferralsUnchecked("login")) &&
         /TODO \/ FIXME \/ XXX \/ HACK/.test(S.msg(l).guardian.deferralsPartial)),
+      // (1.45 review 1, FIN-6: T-<n> is a test ID of the feature's plan — a task is numbered N — never "a task of this feature")
+      testIds: enB.includes("— TODO(T-<n>) for one of this feature's test IDs, TODO(#<issue>) for an issue") && ptB.includes("— TODO(T-<n>) para um dos IDs de teste desta feature, TODO(#<issue>) para uma issue") &&
+        esB.includes("— TODO(T-<n>) para uno de los ID de prueba de esta funcionalidad, TODO(#<issue>) para una issue") && brB.includes("TODO(T-<n>) para um dos IDs de teste desta feature") &&
+        !outs.some((s) => /for a task of|para uma tarefa desta|para una tarea de esta/.test(s)),
+    });
+  }
+
+  // 1.45 review 1 — FIN-1: finish --run on the base after the feature merged into it (the base holds HEAD, so its start commit went:
+  // the evidence item's diffBaseMerged — CLI runs only — with the launcher's announcement): a deferral marker in the feature's own
+  // _Implements:_ files blocks, the others are named in ONE warning; a finding with no file, or a file set the walk cut at its cap,
+  // blocks; the branch case, an engine call that is no CLI run and a run with no announcement unchanged. FIN-3: past 64 KB of stderr
+  // the launcher's own line is read from its head (nothing else of it). FIN-4: no "did not run" when the record shows the pass ran.
+  {
+    const x = project("g-fin-merged", "en");
+    const F = (tool, severity, rule, file, line) => ({ fingerprint: rule + file + line, tool, severity, category: "quality", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
+    const D = (file, line) => F("guardian-deferrals", "medium", "deferral-added", file, line);
+    const rep = (fresh, extra) => js({ exit_code: 0, tool_version: "3.21.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh, blocking_findings: [], baseline_absent: false, ...(extra || {}) });
+    const START = "dev-guardian launcher: --diff-base 0123456789abcdef0123456789abcdef01234567 (DEV_SPEC_DIFF_BASE)\n";
+    const BASE_OUT = "dev-guardian launcher: --diff-base refs/heads/main (DEV_SPEC_DIFF_BASE)\n";
+    const G = S.msg("en").guardian;
+    const OUT = (list) => (typeof G.deferralsOutside === "function" ? G.deferralsOutside(list) : null); // (none before the fix: the row fails by label)
+    const isDef = (b) => /^dev-guardian: the change adds deferral markers that name no task or issue/.test(b);
+    const isOut = (w) => /^dev-guardian: deferral markers outside this feature's _Implements:_ files/.test(w);
+    const isUnchecked = (w) => w === G.deferralsUnchecked(x.slug);
+    const ids = (y) => E.finishFeature(y.p, y.slug, { gateOnly: true }).checks.map((c) => c.id);
+    const run = (y, report, stderr, extra, code) => S.finishFeature(y.p, y.slug, { evidence: [{ name: "guardian", command: CMD, exitCode: code || 0, summary: "", report, stderr, ...(extra || {}) }], ranBy: "cli" });
+    const two = rep([D("src/login.js", 3), D("x.js", 1)]);
+    const merged = run(x, two, START, { diffBaseMerged: true });
+    const mStored = stored(x).guardian;
+    const branch = run(x, two, BASE_OUT);
+    const bStored = stored(x).guardian;
+    const notCli = S.finishFeature(x.p, x.slug, { evidence: [{ name: "guardian", command: CMD, exitCode: 0, summary: START, report: two, diffBaseMerged: true }] });
+    const noAnnounce = run(x, two, "", { diffBaseMerged: true });
+    const onlyOutside = run(x, rep([D("x.js", 1), D("lib/y.js", 2), D("lib/z.js", 3), D("w.go", 4)]), START, { diffBaseMerged: true });
+    const ooIds = ids(x), ooStored = stored(x).guardian;
+    const noFile = run(x, rep([D("", 0)]), START, { diffBaseMerged: true });
+    const nfStored = stored(x).guardian;
+    // a feature whose _Implements:_ folder holds 501 files: the walk stops at its cap (500) — the set is incomplete, so x.js blocks
+    const xc = project("g-fin-merged-cut", "en");
+    for (let i = 0; i <= 500; i++) write(xc.p, "src/many/f" + i + ".js", "x\n");
+    write(path.join(xc.p, ".specs", xc.slug), "tasks.md", "- [x] 1. Build it\n  _Implements: src/many/_\n");
+    const cut = run(xc, rep([D("x.js", 1)]), START, { diffBaseMerged: true });
+    const cutStored = stored(xc).guardian;
+    // FIN-3: 80 KB of progress after the launcher's line; a config verdict whose head holds an early error line; an override line that
+    // straddles the head's 4 KB (never read cut)
+    const filler = "progress line of the scanners ..............................................................\n".repeat(900);
+    const long = run(x, rep([]), BASE_OUT + filler);
+    const lStored = stored(x).guardian;
+    const headFilter = run(x, "", BASE_OUT + "error: head line\n" + filler + "error: tail line\n", {}, 3);
+    const hStored = stored(x).guardian;
+    const cutLine = run(x, rep([]), "w".repeat(4000) + "\ndev-guardian launcher: DEV_GUARDIAN_CLI=/fixture/" + "p".repeat(300) + "/dev-guardian.mjs\n" + filler);
+    const clStored = stored(x).guardian;
+    // FIN-4: no base, the record shows the pass ran — a deferral finding (the blocker), the pass's own note (partial), a stored outside record
+    const noBaseFinding = run(x, rep([D("b.js", 1)]), "");
+    const DEF_NOTE = "guardian-deferrals: 2 more changed file(s) with a deferral marker past the first 500 were not read";
+    const noBaseNote = run(x, rep([], { coverage_notes: [DEF_NOTE] }), "");
+    const noBaseClean = run(x, rep([]), "");
+    const g321 = E.guardianRecord(x.p, null, CMD, 0, rep([]), "");
+    const outsideRecord = E.guardianWarnings([{ name: "guardian", command: CMD, guardian: { ...g321, deferralsOutside: { count: 1, top: [{ file: "x.js", line: 1 }] } } }], "en", x.slug);
+    all("1.45 review 1 (FIN-1 / FIN-3 / FIN-4): on the base after the feature merged (diffBaseMerged + the launcher's line), only a marker in the feature's own files blocks — the rest are ONE warning; no file or a cut file set blocks; the branch case, a non-CLI call and a run with no announcement unchanged; past 64 KB the launcher's line is read, nothing else of the head; no 'did not run' when the record shows the pass ran (got " +
+      js({ merged: [merged.blockers.filter(isDef), merged.warnings.filter(isOut), mStored.deferrals, mStored.deferralsOutside], branch: [branch.blockers.filter(isDef), bStored.deferralsOutside],
+        notCli: notCli.blockers.filter(isDef), noAnnounce: noAnnounce.blockers.filter(isDef), onlyOutside: [onlyOutside.blockers.filter(isDef), onlyOutside.warnings.filter(isOut), ooIds],
+        noFile: [nfStored.deferrals, nfStored.deferralsOutside], cut: [cutStored.deferrals, cutStored.deferralsOutside], long: [lStored.diffBase, long.warnings.filter(isUnchecked)],
+        headFilter: [hStored.verdict, hStored.message, hStored.diffBase], cutLine: clStored.override, noBaseFinding: [noBaseFinding.blockers.filter(isDef).length, noBaseFinding.warnings.filter(isUnchecked)],
+        noBaseNote: noBaseNote.warnings, noBaseClean: noBaseClean.warnings.filter(isUnchecked), outsideRecord }) + ")", {
+      merged: js(merged.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3", x.slug)]) && js(merged.warnings.filter(isOut)) === js([OUT("x.js:1")]) &&
+        js(mStored.deferrals) === js({ count: 1, top: [{ file: "src/login.js", line: 3 }] }) && js(mStored.deferralsOutside) === js({ count: 1, top: [{ file: "x.js", line: 1 }] }),
+      branch: js(branch.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3, x.js:1", x.slug)]) && !("deferralsOutside" in bStored) && !branch.warnings.some(isOut),
+      notCli: js(notCli.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3, x.js:1", x.slug)]) && !notCli.warnings.some(isOut),
+      noAnnounce: js(noAnnounce.blockers.filter(isDef)) === js([G.deferralBlocker("src/login.js:3, x.js:1", x.slug)]) && !noAnnounce.warnings.some(isOut),
+      onlyOutside: onlyOutside.blockers.filter(isDef).length === 0 && !ooIds.includes("deferral-markers") && !("deferrals" in ooStored) &&
+        js(onlyOutside.warnings.filter(isOut)) === js([OUT("x.js:1, lib/y.js:2, lib/z.js:3, +1 more")]),
+      noFile: !!nfStored.deferrals && nfStored.deferrals.count === 1 && !("deferralsOutside" in nfStored) && noFile.blockers.filter(isDef).length === 1,
+      cut: js(cutStored.deferrals) === js({ count: 1, top: [{ file: "x.js", line: 1 }] }) && !("deferralsOutside" in cutStored) && cut.blockers.filter(isDef).length === 1,
+      long: lStored.diffBase === "refs/heads/main" && !long.warnings.some(isUnchecked),
+      headFilter: hStored.verdict === "config" && hStored.message === "error: tail line" && hStored.diffBase === "refs/heads/main",
+      cutLine: !("override" in clStored),
+      noBaseFinding: noBaseFinding.blockers.filter(isDef).length === 1 && !noBaseFinding.warnings.some(isUnchecked),
+      noBaseNote: noBaseNote.warnings.includes(G.deferralsPartial) && !noBaseNote.warnings.some(isUnchecked) && noBaseClean.warnings.filter(isUnchecked).length === 1,
+      outsideRecord: !outsideRecord.some(isUnchecked) && js(outsideRecord.filter(isOut)) === js([OUT("x.js:1")]),
     });
   }
 

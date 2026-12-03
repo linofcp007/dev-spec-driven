@@ -3491,11 +3491,14 @@ const msg = {
       },
       // 1.45 (dev-guardian 3.21's deferral-marker pass, read by its rule id): finish's deferral-markers blocker — the way out printed as
       // placeholders dev-guardian's rule still reports when copied as they are (never a filled id that would pass it)
-      deferralBlocker: (list, slug) => `dev-guardian: the change adds deferral markers that name no task or issue${list ? " — " + list : ""}. A TODO / FIXME / XXX / HACK comment the change adds is work left for later: name the task or the issue right after the word — TODO(T-<n>) for a task of this feature, TODO(#<issue>) for an issue (the id is not looked up) — or remove it (do the work now, or drop a note nothing is left for); then run the check again: ${DEV_SPEC} finish ${slug} --run. A marker the user keeps as it is passes only through a forced execution approval with its reason.`,
+      deferralBlocker: (list, slug) => `dev-guardian: the change adds deferral markers that name no task or issue${list ? " — " + list : ""}. A TODO / FIXME / XXX / HACK comment the change adds is work left for later: name what tracks it right after the word — TODO(T-<n>) for one of this feature's test IDs, TODO(#<issue>) for an issue (the id is not looked up) — or remove it (do the work now, or drop a note nothing is left for); then run the check again: ${DEV_SPEC} finish ${slug} --run. A marker the user keeps as it is passes only through a forced execution approval with its reason.`,
       // its two blind spots, said where the user reads them — warnings, never blockers: a passing run of dev-guardian 3.21+ with no
       // feature base (the pass did not run) · its coverage note (it left changed files unread)
       deferralsUnchecked: (slug) => `dev-guardian's deferral-marker check did not run: the run had no feature base, so a TODO / FIXME / XXX / HACK this change adds blocks nothing — ${DEV_SPEC} finish ${slug} --run on the feature's branch hands it one (through .specs/guardian.cjs).`,
       deferralsPartial: "dev-guardian's deferral-marker check left changed files unread (finish --run prints its note naming them): review by hand the TODO / FIXME / XXX / HACK comments those files add — none of them blocks.",
+      // 1.45 review 1 (FIN-1): finish --run on the branch the feature merged into — the check read from the feature's start commit, a
+      // range that holds the other work merged since: the markers outside the feature's own _Implements:_ files (list) block nothing
+      deferralsOutside: (list) => `dev-guardian: deferral markers outside this feature's _Implements:_ files — ${list}. The branch it merges into already holds this feature's branch, so the check read from the feature's start commit — a range holding other work merged since: they block nothing here — review each by hand (name what tracks it right after the word, or remove it).`,
       blocker: (name, text) => `the project check '${name}' failed — ${text}.`,
       more: (n) => `+${n} more`,
       // review 8: never `baseline update` to accept ONE finding — it accepts every current finding, the feature's own included;
@@ -3948,7 +3951,7 @@ _Outcome: [go | no-go | pivot]_
       // base's tip now, read from the refs files): ONE finish warning for behind / moved — never a blocker — and one merge-summary line.
       // base: the branch as a line names it (main, origin/main — a name every shell takes unquoted); null: the generic phrase, no
       // command. n: the commits the branch lacks (null: git could not count); why: baseWhy's reason the conflicts were not checked.
-      baseWhy: { partial: "a partial clone lacks objects, and dev-spec never fetches", git: "git could not compute the merge — a shallow clone, unrelated histories or a git older than 2.38" },
+      baseWhy: { partial: "a partial clone lacks objects, and dev-spec never fetches", git: "git could not compute the merge — a shallow clone (its count may be short too, and the merge needs the history: git fetch --unshallow first), unrelated histories or a git older than 2.38" },
       baseBehind: (base, n, conflicts, more, why, slug) => `The project checks ran on a branch that lacks ${n == null ? "commits" : n + " commit(s)"} of ${base || "the branch it merges into"}` +
         (conflicts && conflicts.length ? ` — merging it conflicts in ${conflicts.join(", ")}${more ? ` and ${more} more` : ""}` : why ? ` (conflicts not checked: ${why})` : " (merging it: no conflict)") +
         `: what you would merge was never checked. Merge ${base ? `${base} into the branch (git merge ${base})` : "it into the branch"}, then run the checks again: ${DEV_SPEC} finish ${slug} --run.`,

@@ -272,6 +272,9 @@ async function runChecks(feature, deps) {
   const guardianEnv = () => { const e = { ...process.env }; delete e[KEY]; if (base) e[KEY] = base.ref; return e; };
   // a base that still contains HEAD: dev-guardian reads only the uncommitted work — the verdict says so, never "the change since main"
   const uncommitted = !!(base && base.uncommitted);
+  // (1.45 review 1, FIN-1) its start commit went because the base holds HEAD — the range holds the base's other merges: the record
+  // blocks only on a deferral marker in the feature's own files
+  const merged = !!(base && base.merged);
   const evidence = [];
   let cmdFailed = false;
   for (const c of checks) {
@@ -293,7 +296,7 @@ async function runChecks(feature, deps) {
     // any other: its whole output as [stdout, stderr] (1.41 — the engine reads a passing run's METRIC lines from it, stderr's line of a
     // name winning; two texts, never joined end to end — 1.41.0 review 1; never stored)
     evidence.push({ name: c.name, command: c.command, exitCode: x.code, summary,
-      ...(guardian ? { report: x.stdout, stderr: x.stderr, ...(uncommitted ? { diffBaseUncommitted: true } : {}) } : { output: [x.stdout, x.stderr] }), ...git, ...onBase });
+      ...(guardian ? { report: x.stdout, stderr: x.stderr, ...(uncommitted ? { diffBaseUncommitted: true } : {}), ...(merged ? { diffBaseMerged: true } : {}) } : { output: [x.stdout, x.stderr] }), ...git, ...onBase });
   }
   if (cmdFailed) deps.warn(M.taskDone.shellHint);
   return { ok: true, evidence };
