@@ -346,24 +346,27 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     const subj = change("Subject");
     const le = S.decide(p, subj, { title: "Copied the float", decision: "Money is integer cents.", kind: "lesson", cause: "model-error" });
     const until = Date.now() + 3; while (Date.now() < until) { /* a later finished.at */ }
-    const ON_BASE = { ref: "refs/heads/main", tip: "c".repeat(40), head: "e".repeat(40), behind: 1 };
+    // (1.46 BASE-U: the base's upstream with 2 commits neither has — its warning right after the base's, before the metrics')
+    const ON_BASE = { ref: "refs/heads/main", tip: "c".repeat(40), head: "e".repeat(40), behind: 1, upstream: { ref: "refs/remotes/origin/main", beyond: 2 } };
     const r = finish(subj, "METRIC bundle=110 kB better=lower tolerance=1%\n", [TI("low", "test-skipped", "tests/b.test.js", 9)], false, ON_BASE);
     const w = r.warnings || [];
     const at = { stale: w.findIndex((s) => /stale accept_timeouts/.test(s)), integrity: w.findIndex((s) => /^dev-guardian: \d+ new finding\(s\) of its test-integrity (?:and suppression checks|check) below/.test(s)),
       metrics: w.indexOf(I.msg("en").metric.finishWarn(1, I.msg("en").metric.flagged("bundle", "size", "100 kB", "110 kB", "base-line", E.dayOf(r.metrics[0].reference.at), "+10", "1", "regressed"), 0)),
       base: w.indexOf(I.msg("en").branch.baseBehind("main", 1, [], 0, "", subj)),
+      upstream: typeof I.msg("en").branch.baseUpstream === "function" ? w.indexOf(I.msg("en").branch.baseUpstream("origin/main", 2, "main", subj)) : -1,
       lessons: w.indexOf(D().finishOpen(["D-1"], subj)) };
     // the prose: the batch paragraph names the four in this order
     const md = rd(__dirname, "..", "commands", "spec-finish.md").replace(/\s+/g, " ");
     const batch = md.slice(md.indexOf("**The finish batch — ONE question.**"));
-    const prose = ["dev-guardian's", "test integrity's (`testIntegrity`", "the base's (`baseCheck`", "the metrics' (", "the lessons' (`lessons`"].map((s) => batch.indexOf(s));
-    all("1.41.0 merge: the finish batch's order — dev-guardian's warnings with W (test integrity) the last of them, then (1.45) the base warning, then the METRIC warning, then the lessons' LAST — the order commands/spec-finish.md's batch paragraph lists (got " +
+    const prose = ["dev-guardian's", "test integrity's (`testIntegrity`", "the base's (`baseCheck`", "`baseCheck.upstream`", "the metrics' (", "the lessons' (`lessons`"].map((s) => batch.indexOf(s));
+    all("1.41.0 merge: the finish batch's order — dev-guardian's warnings with W (test integrity) the last of them, then (1.45) the base warning, (1.46) its upstream's right after it, then the METRIC warning, then the lessons' LAST — the order commands/spec-finish.md's batch paragraph lists (got " +
       js({ at, n: w.length, prose, first: first.readyToFinish, warnings: w.map((s) => s.slice(0, 70)) }) + ")", {
       setup: first.readyToFinish && first.baseline && first.baseline.recorded && le.ok && r.readyToFinish,
       found: Object.values(at).every((i) => i >= 0),
       guardianThenW: at.stale + 1 === at.integrity,
       wThenBase: at.integrity + 1 === at.base,
-      baseThenMetrics: at.base < at.metrics,
+      baseThenUpstream: at.base + 1 === at.upstream,
+      baseThenMetrics: at.upstream < at.metrics,
       metricsThenLessons: at.metrics < at.lessons,
       lessonsLast: at.lessons === w.length - 1,
       prose: prose.every((i) => i >= 0) && prose.every((i, k) => k === 0 || prose[k - 1] < i),

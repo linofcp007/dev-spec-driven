@@ -2062,6 +2062,8 @@ const msg = {
       head: (slug, tracks, created, approx) => `Métricas: ${slug} [${tracks}] — creada el ${created}${approx ? ` (${approx})` : ""}`,
       leadTimes: (list) => `  tiempo desde la creación: ${list}`,
       noLeadTimes: "  tiempo desde la creación: aún no hay nada aprobado",
+      execution: (d, approx) => `  ejecución: ${d} de la aprobación de las tareas al cierre${approx ? " (aproximado)" : ""}`,
+      executionLabel: "tareas → cerrada",
       rework: (total, n, list, forced) => `  aprobaciones: ${total} · retrabajo: ${n}${list ? ` (${list})` : ""} · forzadas: ${forced}`,
       reworkUnknown: (forced) => `  retrabajo: desconocido (aprobaciones anteriores al historial de cambios) · forzadas: ${forced}`,
       reworkPartial: (total, n, list, forced, legacy) => `  aprobaciones: ${total} · retrabajo: al menos ${n}${list ? ` (${list})` : ""} · forzadas: ${forced} — retrabajo desconocido en ${legacy} (aprobaciones anteriores al historial de cambios)`,
@@ -2111,6 +2113,7 @@ const msg = {
         approximate: "aproximado",
         unknown: "desconocida",
         lead: (ph) => `Tiempo hasta ${ph}`,
+        execution: "Ejecución (aprobación de las tareas → cerrada)",
         rework: "Retrabajo (nuevas aprobaciones)",
         reworkUnknown: "desconocido — las aprobaciones son anteriores al historial de cambios",
         reworkPartial: (value, legacy) => `al menos ${value} — desconocido en ${legacy} (aprobaciones anteriores al historial de cambios)`,
@@ -3663,12 +3666,16 @@ _Outcome: [go | no-go | pivot]_
       cliTrackWord: (word) => `--branch ${word}: '${word}' es un track — pon los tracks antes de --branch (create "<nombre>" ${word} --branch), o escribe --branch=${word} para una rama con ese nombre.`,
       baseWhy: { partial: "un clon parcial no tiene todos los objetos, y dev-spec nunca hace fetch", git: "git no pudo calcular el merge — un clon superficial (shallow: el recuento puede quedarse corto, y el merge necesita el historial — primero git fetch --unshallow), historiales sin relación o un git anterior a 2.38" },
       baseBehind: (base, n, conflicts, more, why, slug) => `Las verificaciones del proyecto se ejecutaron en una rama a la que le faltan ${n == null ? "commits" : n + " commit(s)"} ${base ? "de " + base : "de la rama en la que va a entrar"}` +
-        (conflicts && conflicts.length ? ` — hacer el merge da conflictos en ${conflicts.join(", ")}${more ? ` y ${more} más` : ""}` : why ? ` (conflictos no verificados: ${why})` : " (el merge: sin conflictos)") +
-        `: lo que ibas a integrar nunca se verificó. Haz merge ${base ? `de ${base} en la rama (git merge ${base})` : "de ella en la rama"} y vuelve a ejecutar las verificaciones: ${DEV_SPEC} finish ${slug} --run.`,
-      baseMoved: (base, from, to, slug) => `${base || "La rama en la que va a entrar"} se movió desde que se ejecutaron las verificaciones del proyecto (${from} → ${to}; un merge de esta rama en ella también la mueve): sus commits nuevos nunca se verificaron con esta rama. ` +
+        (conflicts && conflicts.length ? ` — hacer el merge da conflictos en ${conflicts.join(", ")}${more ? ` y ${more} más` : ""}` : why ? ` (conflictos sin comprobar: ${why})` : " (el merge: sin conflictos)") +
+        `: lo que ibas a integrar aún no ha pasado por las verificaciones. Haz merge ${base ? `de ${base} en la rama (git merge ${base})` : "de ella en la rama"} y vuelve a ejecutar las verificaciones: ${DEV_SPEC} finish ${slug} --run.`,
+      baseMoved: (base, from, to, slug) => `${base || "La rama en la que va a entrar"} se movió desde que se ejecutaron las verificaciones del proyecto (${from} → ${to}; un merge de esta rama en ella también la mueve): sus commits nuevos aún no han pasado por las verificaciones con esta rama. ` +
         `Haz merge ${base ? `de ${base} en la rama otra vez (git merge ${base})` : "de ella en la rama otra vez"} y ejecuta las verificaciones: ${DEV_SPEC} finish ${slug} --run.`,
       baseSummary: (status, base, tip, n, runTip) => `Base: \`${base || "?"}\`${tip ? ` @${tip}` : ""} — ` + (status === "behind" ? `las verificaciones del proyecto se ejecutaron sin ${n == null ? "algunos" : n} de sus commits`
-        : status === "moved" ? `se movió desde que se ejecutaron las verificaciones del proyecto (vieron @${runTip})` : "las verificaciones del proyecto se ejecutaron en una rama que la contiene"),
+        : status === "moved" ? `se movió desde que se ejecutaron las verificaciones del proyecto (vieron @${runTip})` : status === "same-tree" ? "su punta tiene el árbol del commit en el que se ejecutaron las verificaciones"
+          : "las verificaciones del proyecto se ejecutaron en una rama que la contiene"),
+      baseUpstream: (up, n, base, slug) => `${up} — el upstream ${base ? "de " + base : "de la rama en la que va a entrar"}, según el último fetch antes de las verificaciones — tiene ${n} commit(s) que no tienen ni ${base || "esa rama"} ni la rama verificada: lo que entra después de un pull aún no ha pasado por las verificaciones. ` +
+        `Pon ${base || "esa rama"} al día (git pull en ella), haz merge de ella en la rama y vuelve a ejecutar las verificaciones: ${DEV_SPEC} finish ${slug} --run.`,
+      baseSummaryUpstream: (up, n) => `; ${up}, su upstream, tiene ${n} commit(s) más (según el último fetch antes de las verificaciones)`,
     },
     importPlans: {
       plansDir: "El plan mode de Claude Code guarda los planes en plansDirectory (por defecto ~/.claude/plans — fuera del proyecto): copia primero el plan dentro del proyecto, o apunta plansDirectory a una carpeta dentro de él.",

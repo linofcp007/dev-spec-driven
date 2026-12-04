@@ -25,8 +25,10 @@ before it.
    **The finish batch — ONE question.** The warnings that need the user's decision come in this order: dev-guardian's,
    test integrity's (`testIntegrity`: tests weakened, suppressions added, personal data added), the base's (`baseCheck`
    behind or moved: the checks ran on a branch that lacks commits of the branch it merges into, or before that branch
-   moved — the user chooses: merge `<base>` into the branch now, only when no review is running (`git merge <base>`; a
-   conflict is resolved on the branch with the user — new code, show it), then step 2 again; or go on as it is), the
+   moved; or `baseCheck.upstream` with commits neither has — the user chooses: merge `<base>` into the branch now, only
+   when no review is running (`git merge <base>`; a conflict is resolved on the branch with the user — new code, show it;
+   for the upstream's commits, bring `<base>` up to date first — `git pull` on it — then merge it in), then step 2 again;
+   or go on as it is), the
    metrics' (a regressed or loosened metric), the lessons' (`lessons`: the open ones). Ask ONE question for all of them, never one per warning: per lesson the
    amendment, grouped by target (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/subagent-execution.md` → 7b — a
    target inside the feature's own folder is a spec change, never a steering line; the approved features a constitution or
@@ -38,7 +40,8 @@ before it.
    After a protected test's accept (or a lift), run step 1 again (`spec_finish {name, write: true}`): the merge summary then lists the
    accept and no longer names the test as changed — the one written before it still does.
 2. **Verify fresh, now** — the full suite and every check the report lists for the active tracks (its edge case after every
-   review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`). With project checks set,
+   review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`). The final review's `### Edge case`
+   (one per panel model — try each) is the case to try. With project checks set,
    record them: `spec_finish {name, evidence: [{name, command, exitCode, summary}]}`, or
    `node "${CLAUDE_PLUGIN_ROOT}/cli/dev-spec.js" finish <feature> --run` (`--run` given: run that). No shell? Ask the user to
    run them and paste the output — never record a run nobody made, never send a subagent to look for a shell.

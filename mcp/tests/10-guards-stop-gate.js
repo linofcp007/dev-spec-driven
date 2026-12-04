@@ -411,11 +411,37 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
     const headFilled = head.split("<feature>").join("billing").split("<P>").join("8").split("<N>").join("11").split("<F>").join("1").split("<T>").join("1").split("<B>").join("1");
     const I18N = require(path.join(__dirname, "lib", "i18n.js"));
     const edges = ["en", "pt", "pt-BR", "es"].map((l) => ((I18N.msg(l) || {}).finish || {}).checkEdge || "");
-    const prescribed = [...new Set([...ledgerLines, ...passSpans, headFilled, ...edges])];
+    // (1.46 BASE-L16) the finish's base lines and T2's execution lines may be quoted in a sign-off too: every `/^base/` key of `branch`
+    // — found by its prefix, in every language — through this argument table, and a key with no tuple fails the row (baseWhy's values
+    // go through baseBehind); the summary's base line with its upstream clause; metrics.execution in both forms, the retro's label.
+    const BASE_ARGS = {
+      baseBehind: (B) => [["main", 2, [], 0, "", "billing"], ["main", 1, ["a.js", "b.js"], 3, "", "billing"], ["main", null, [], 0, "", "billing"],
+        [null, 1, [], 0, "", "billing"], ...Object.values(B.baseWhy || {}).map((why) => ["main", 1, [], 0, why, "billing"])],
+      baseMoved: () => [["main", "a1b2c3d", "e4f5a6b", "billing"], [null, "a1b2c3d", "e4f5a6b", "billing"]],
+      baseSummary: () => [...["behind", "moved", "same-tree", "current"].map((s) => [s, "main", "a1b2c3d", 2, "e4f5a6b"]), ["behind", null, "a1b2c3d", null, "a1b2c3d"]],
+      baseUpstream: () => [["origin/main", 2, "main", "billing"], ["origin/main", 2, null, "billing"]],
+      baseSummaryUpstream: () => [["origin/main", 2]],
+    };
+    const LANGS = ["en", "pt", "pt-BR", "es"];
+    const baseKeys = LANGS.map((l) => Object.keys(((I18N.msg(l) || {}).branch) || {}).filter((k) => /^base/.test(k) && k !== "baseWhy"));
+    const untabled = [...new Set(baseKeys.flat())].filter((k) => !BASE_ARGS[k]);
+    const baseLines = LANGS.flatMap((l) => {
+      const B = I18N.msg(l).branch || {};
+      const own = Object.keys(BASE_ARGS).flatMap((k) => (typeof B[k] === "function" ? BASE_ARGS[k](B).map((a) => B[k](...a)) : []));
+      return typeof B.baseSummaryUpstream === "function" ? [...own, B.baseSummary("current", "main", "a1b2c3d", 0, "a1b2c3d") + B.baseSummaryUpstream("origin/main", 2)] : own;
+    });
+    const execLines = LANGS.flatMap((l) => {
+      const M = I18N.msg(l).metrics || {};
+      return typeof M.execution === "function" ? [M.execution("3h", false), M.execution("3h", true), "| " + M.retroText.execution + " | 3h |"] : [];
+    });
+    const prescribed = [...new Set([...ledgerLines, ...passSpans, headFilled, ...edges, ...baseLines, ...execLines])];
     const pres = prescribed.map((line) => ({ line: line.slice(0, 90), admits: S.stopClaims(line).admitted, claimed: gate(claim + "\n\n" + line), merged: gate(merge + "\n\n" + line) }));
     const bad = pres.filter((x) => x.admits || !unverified(x.claimed) || !unverified(x.merged));
-    all("1.45 review 3 (R3R-1): every line prescribed for a closing or sign-off message admits nothing — the reference's ledger block, its e2e pass's `E2E:` lines (the score's NOT TESTED bucket is `unwalked`), the tester's report head, the finish's edge-case line in en / pt / pt-BR / es — and after a done claim with a tick lacking evidence each is sent back (got " +
-      js({ n: prescribed.length, bad, ledger: ledgerLines.length, passSpans, head }).slice(0, 2400) + ")", {
+    all("1.45 review 3 (R3R-1): every line prescribed for a closing or sign-off message admits nothing — the reference's ledger block, its e2e pass's `E2E:` lines (the score's NOT TESTED bucket is `unwalked`), the tester's report head, the finish's edge-case line in en / pt / pt-BR / es; 1.46: every `/^base/` line of the finish (found by prefix, each key through the argument table) and T2's execution lines — and after a done claim with a tick lacking evidence each is sent back (got " +
+      js({ n: prescribed.length, bad, ledger: ledgerLines.length, passSpans, head, untabled, base: baseLines.length, exec: execLines.length }).slice(0, 2400) + ")", {
+      "every /^base/ key of branch has a tuple, in every language; the execution lines": () => untabled.length === 0 && baseKeys.every((ks) => ks.length === 5) &&
+        baseLines.length === LANGS.length * (Object.values(BASE_ARGS).reduce((n, f) => n + f(I18N.msg("en").branch).length, 0) + 1) && baseLines.every((t) => typeof t === "string" && t.length > 20) && execLines.length === LANGS.length * 3 &&
+        ledgerLines.includes("Final review: edge case — <the input or state> (<AC>)"),
       "the lines read from the files": () => ledgerLines.length >= 30 && passSpans.length >= 5 && /^### E2E: <feature> — <P>\/<N> pass · /.test(head) && edges.every((e) => e.length > 40) &&
         ledgerLines.some((l) => /^E2E: \d+\/\d+ pass · /.test(l)) && ledgerLines.some((l) => /^Task \d+: redo from BASE /.test(l)) && ledgerLines.some((l) => /^Task \d+: stopped \(thrash\) /.test(l)),
       "none admits": () => pres.every((x) => !x.admits),

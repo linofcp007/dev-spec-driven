@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const MSG = require(path.join(__dirname, "..", "..", "mcp", "lib", "i18n.js")).msg; // a message checked against its i18n entry, not a pinned sentence (1.30)
 
-exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
+exports.run = ({ ok, all, run, runIn, tmp, CLI, require, __dirname }) => {
   const S8 = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const w8 = path.join(tmp, "wp8-proj");
   runIn(["init", "tdd", "--project", w8]);
@@ -112,4 +112,29 @@ exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
   const reopenDoc8 = (t) => { const i = t.indexOf("impact <feature>"); return t.slice(i, t.indexOf("metrics [feature]", i)).replace(/\s+/g, " "); };
   ok([help8, doc8].every((t) => /--reopen unticks the affected done tasks.*never a removed criterion's.*retire`? lists/.test(reopenDoc8(t))),
     "help and the command table: --reopen never unticks a removed criterion's tasks — retire lists them");
+
+  // 1.46 (TRUST T2-7) the execution time on the CLI: the feature's `execution:` line after the lead times, the project's median lead
+  // time line ending with `tasks → finished` (the median of each feature's duration), `--json` = spec_metrics
+  const t2p = path.join(tmp, "t2-cli");
+  runIn(["init", "core", "--project", t2p]);
+  const T0 = Date.parse("2026-03-01T00:00:00.000Z"), at = (h) => new Date(T0 + h * 3600000).toISOString();
+  for (const [name, tasks, fin] of [["Exec a", 0.5, 1], ["Exec b", 1, 10], ["Exec c", 2, 3]]) {
+    runIn(["create", name, "core", "--project", t2p]);
+    const slug = name.toLowerCase().replace(" ", "-");
+    fs.writeFileSync(path.join(t2p, ".specs", slug, ".state.json"), JSON.stringify({ lang: "en", tracks: ["core"], createdAt: at(0),
+      approvals: { tasks: { at: at(tasks), by: "a" }, execution: { at: at(fin), by: "a" } },
+      approvalHistory: [{ phase: "tasks", at: at(tasks), by: "a" }, { phase: "execution", at: at(fin), by: "a" }] }));
+  }
+  const t2f = runIn(["metrics", "exec-b", "--project", t2p]);
+  const t2all = runIn(["metrics", "--project", t2p]);
+  let t2j = null;
+  try { t2j = JSON.parse(runIn(["metrics", "--json", "--project", t2p]).out); } catch { /* invalid JSON */ }
+  const fLines = t2f.out.split(/\r?\n/);
+  // (functions: on a tree without the strings or the key each fails here, never the file)
+  all("1.46 TRUST T2-7: metrics <feature> prints the execution line after the lead times; metrics (project) ends the median lead time line with `tasks → finished` — the median of each duration (1h, never 3h − 1h); --json = spec_metrics (got " +
+    JSON.stringify([t2f.out.slice(0, 300), t2all.out.slice(0, 600)]) + ")", {
+    featureLine: () => t2f.code === 0 && fLines[fLines.findIndex((l) => /^ {2}lead time from creation: /.test(l)) + 1] === MSG("en").metrics.execution("9h", false),
+    medians: () => t2all.code === 0 && t2all.out.split(/\r?\n/).includes(MSG("en").metrics.medianLeads("tasks 1h · tasks → finished 1h")),
+    json: () => !!t2j && t2j.aggregates.executionHours.median === 1 && JSON.stringify(t2j) === JSON.stringify(S8.metrics(t2p)),
+  });
 };
