@@ -146,8 +146,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     nothing: fail OPEN (any trouble → silent, the question reaches the human; no grant → no autopilot).
   - readonly-hook (SubagentStart, SubagentStop, PostToolUse, the dispatcher's read-only branch) — enforces "the review read a
     fixed tree": the start's trouble is the repository's (unchecked, never a block); the stop's trouble after a good start is
-    the review's (void — closed on the verdict; a missing record is void); a malformed payload or a throw at the start is
-    silent; its block fires once (`stop_hook_active`).
+    the review's (void — closed on the verdict; a missing record is void; 1.46 F5: a record folder removed mid-review is
+    re-created at the stop to leave its VOID); untracked files' bytes the start can't read within its budget → their names
+    only (1.46 RU: the degrade, as 1.45 — never unchecked); a malformed payload or a throw at the start is silent; its block
+    fires once (`stop_hook_active`).
   - prompt-hook (UserPromptSubmit) — never blocks a prompt; a branch's trouble is its silence.
   - observe-hook (async), spec-hook, plan-hook — record or note; never block.
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
@@ -223,7 +225,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     never `tool_input.subagent_type` — the model's text, matched case- and separator-insensitively since 2.1.140) and the
     dispatcher's `onPrompt` branch (every verdict of the session not yet said, plus each `<task-id>` of the prompt's first 64 KB
     whose record has none: its stop never finished → VOID). Never "dispatch reviewers in the foreground" — unfollowable in an SDK
-    host, and a hook denying a background dispatch would lock reviews out there.
+    host, and a hook denying a background dispatch would lock reviews out there. A background review's `<task-notification>`
+    delivered MID-TURN fires its own UserPromptSubmit with the running `prompt_id` (observed in `claude -p` on 2.1.335, at the
+    next tool result's boundary — its note reached the model then; interactive unmeasured), so the note is said with the
+    notification, whenever Claude Code delivers it; until the main thread's current tool calls return, it waits (a running
+    `npm test` delays it: the reference's "in a wave, tick after every running review is back" covers that window).
   - **The key is `agent_id`**, the one key all three events share (SubagentStart has no transcript path). The observe hook's
     "the payload's agent_id is never read" is about ITS record (keyed by the transcript's name, so a dispatch is never counted
     twice); the transcript is `agent-<agent_id>.jsonl`, so the two agree. `^[\w-]{1,64}$` (it names a file), else nothing.
@@ -242,9 +248,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     → `dir`, past 32 MB → size + mtime + ctime), and git's own files — `config`, `config.worktree` (what `git sparse-checkout`
     enables: `git config --worktree core.fsmonitor …` changes no byte of `.git/config`), every entry of `info/` and of the hooks
     folder (core.hooksPath followed), and where each resolves (a --git-path is relative to the folder git ran in: resolved
-    against its real path, so an 8.3 or linked cwd at the start names each file as git's root does at the stop). Never compared:
-    `branch.upstream` / `branch.ab` (a fetch is someone else's state). Maps are null-prototype (a path named `__proto__` is a
-    path). No count bound (lesson 9) — a time budget instead.
+    against its real path, so an 8.3 or linked cwd at the start names each file as git's root does at the stop). LAST (1.46 RU),
+    the same content key of each untracked file (the `?` entries: what git ignores is never listed, never read), in the time
+    the start's budget has left — all or nothing: past it the start keeps names only (no `untracked` key, never UNCHECKED: a
+    degraded start is 1.45's, and adds no note — the owner's ruling); the stop reads the start's set alone (a new untracked path
+    is `added` already; after a degraded start it reads none) and, past `STOP_MS`, is unfinished → VOID. A start's untracked
+    file whose bytes differ at the stop → `edited` (`readOnly.change.edited`). A partial map was cut: every stop after a
+    degraded start would re-hash its prefix (~3.4 s at 7,000 files). Never compared: `branch.upstream` / `branch.ab` (a fetch is
+    someone else's state). Maps are null-prototype (a path named `__proto__` is a path). No count bound (lesson 9) — a time
+    budget instead.
   - **The fail rule** (lesson 13, both halves). The START's trouble is the repository's: git failing in a repository →
     `unchecked: gitFailed`; past `START_MS` (3.5 s, half the stop's) → `unchecked: slow` (its remedy named: core.fsmonitor /
     core.untrackedCache) — what that bound hides: a repository whose fingerprint takes longer is never checked (measured: 40,000
@@ -252,8 +264,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     above the cwd, no GIT_DIR — read only on a failed start, to keep "not ours" silent) → `out`. The record is written FIRST
     (`pending`), so a start killed past that reads UNCHECKED. The STOP's trouble after a good start is the review's: any git
     failure, the tree gone, past `STOP_MS` (7 s) → VOID (`unreadable`); no record → VOID (a reviewer deleting its record, or a
-    refused folder: fail closed — a refused one is named, `why.folder` with its path, so the user can act: nobody wrote);
-    `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
+    refused folder: fail closed — a refused one is named, `why.folder` with its path, so the user can act: nobody wrote; 1.46
+    F5: a record folder removed mid-review — a temp cleaner, a reviewer's `rm` — is re-created at the stop with the start's
+    own checks, never through a link, so its VOID record is there for the controller's note: 1.45 blocked and the note said
+    nothing); `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
     one at the stop leaves no verdict, which a note reads as VOID. The block fires once: the first VOID stop answers `{decision:
     "block", reason, systemMessage}`; any later stop (`stop_hook_active`, or a void record) never blocks and stores the END
     state's changes; void is sticky (a reviewer "restoring" in between judged changed code). A resume's SubagentStart replaces the
@@ -283,16 +297,31 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **Cost** (per dispatch, never a test time): 2 git at the start — one `rev-parse`, one `status` — and the same 2 at the stop
     (~0.3–0.6 s on 40,000 files, the subagent's start and end wait for them); one hook process per Agent call of ANY subagent
     type (its pre-filter: one stat of the record, 0 mcp/lib modules); one stat per prompt in the dispatcher. tools/list, SKILL.md, the agent caps and `rules agents`: 0 bytes.
+    1.46 RU adds one sha1 per untracked file at each end (the stop: the start's set), ≈ 0.45 ms per file per end (the hook
+    process, Windows 11 with Defender on, ~2 KB files): 240 untracked files → +0.1 s, 2,000 → +0.9 s, 5,000 → +2.4 s; from
+    ~7,000 the start spends its whole 3.5 s and keeps names only — at that edge the outcome flips between runs with the
+    machine's load (what the bound hides, said once). 23 of 32 surveyed repositories hold no untracked file (0 reads).
   - **It cannot see** a write git ignores (the scratch by design, but also `.env`, `node_modules/`, build output) or outside the
     start tree (another worktree, another repository, the home folder, the temp folder); a change undone before the stop; a
-    write git calls no change (`touch`, assume-unchanged / skip-worktree files, inside an already-dirty submodule); an edit of an
-    untracked file that existed at the start (names only); refs other than HEAD (C3), the global and system config, an include
-    target outside `.git`, `.git/modules/*`; a path that is not valid UTF-8 (POSIX: compared by its line only); who wrote
-    (parallel reviews all void, so does a concurrent user or controller write); a reviewer rewriting its own record (no secret
-    survives between two hook processes); a background report delivered mid-turn — said at the next prompt, not before; a
-    background review whose stop hook was killed and whose id never reaches a prompt; an inline review or another MCP client
-    (no subagent, no hook). The stop's own `git status` runs what git's config says (a planted `core.fsmonitor` runs once more
-    before the VOID) — with the reviewer's own privileges, which its shell already had.
+    write git calls no change (`touch`, assume-unchanged / skip-worktree files, inside an already-dirty submodule); untracked
+    files' bytes past the start's 3.5 s (names only — `untracked` absent from the fp); a nested repository (one untracked folder
+    entry: an edit inside it); a file locked against reading at both ends (Windows: it compares as `unreadable`, so an edit by
+    its lock holder is unseen — a lock taken or released mid-review voids); refs other than HEAD (C3), the global and system
+    config, an include target outside `.git`, `.git/modules/*`; a path that is not valid UTF-8 (POSIX: compared by its line
+    only); who wrote (parallel reviews all void, so does a concurrent user or controller write — and, 1.46, a program that keeps
+    rewriting an untracked file: an IDE's workspace file, a swap file, a dev server's log or database voids every review it
+    overlaps, where 1.45 read it clean; the remedy said to users is git's ignore rules); a reviewer rewriting its own record —
+    one JSON write (`state: "out"`), or removing it and replaying its start through the hook, reads clean (no secret survives
+    between two hook processes; a removed FOLDER is re-created at the stop and reads VOID, 1.46); a background review whose
+    stop hook was killed and whose id never reaches a prompt; an inline review or another MCP client (no subagent, no hook).
+    Windows: git lists the files behind an untracked junction, so their bytes are compared — and read — wherever they live (a
+    retarget is judged by those bytes); a POSIX link is `link:<target>`. The fp holds a sha1 of each untracked file (an
+    unignored `.env` too) in the user's 0700 temp folder, the exposure 1.45's tracked hashes had; a cloud placeholder (OneDrive
+    Files On-Demand) among them is downloaded by the start's read — a sync read no deadline cuts; past the hook's 10 s the start
+    is killed after `pending` → UNCHECKED, never clean (unmeasured). Older, the louder side: a `<task-id>` quoted anywhere in a
+    prompt's first 64 KB (another agent's report, a paste) reads a still-running review as "its stop never finished" → VOID.
+    The stop's own `git status` runs what git's config says (a planted `core.fsmonitor` runs once more before the VOID) — with
+    the reviewer's own privileges, which its shell already had.
 - **The claim scan runs on a one-byte text** (mcp/lib/latin1-scan.js, loaded only for a prose past U+00FF; guards.js
   `stopScan`, hook-utils `claimScan`): V8 compiles a regex for one-byte and two-byte subjects apart, and the two-byte code of
   the patterns' `[\p{L}\p{N}_]` boundaries is large. `latin1Text` projects the prose to one Latin-1 character per code point (an
@@ -1310,6 +1339,18 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   answer was fine, so it now keeps the shipped reading. R1-HOOKS-2: one fixed read-only base name in a shared POSIX /tmp let
   another account's folder void every review of this user's — the base carries the uid, a refused folder is named. R1-MERGE-01:
   the autopilot's stop list, written before LG's and RO's stops existed, missed both — the texts now name the section, never a list.
+- **1.46 (RO)** — 1.45 kept untracked files by name only, so a reviewer's formatter over a feature's still-untracked files read
+  clean: the fingerprint now hashes them last, all or nothing inside the start's 3.5 s (a partial map would cost every stop
+  after a degraded start its prefix again; an early-exit predictor would be a new bound that hides), and the stop reads the
+  start's set alone. F5: a record folder removed mid-review lost the controller's note (`mine` was false) — the stop re-creates
+  it. The critique's changes: the controllerVoid clause (an untracked path, like an already modified one, can't be restored from
+  git — "as at HEAD" read as "delete it"), the prose remedy for programs that rewrite untracked files (git-ignore them),
+  event-keyed test clocks (a per-call clock depended on how many hook samples `git init` writes: 14 on Windows / trixie, 13 on
+  bookworm / alpine), RU4 counted under the folder's real path (an 8.3 alias counts 0 on both sides), the link-retarget row, and
+  two guards with no effect deleted (`only.filter` at the stop, `a.untracked &&` in compare) — with a third the same way (b's
+  untracked keys are a's by construction). "Mid-turn too" stayed out of the user-facing prose (one `-p` run); the tamper-proof
+  record, the first-pass signal from RO's records, C1 / C2 / C4 / C6 / C7 / C8 / C8′ were cut again, C3 stated, C5 waits for a
+  real void whose `Cause:` names a probe or scratch write.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.
