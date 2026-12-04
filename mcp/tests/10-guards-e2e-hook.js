@@ -221,7 +221,8 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
   const got = cases.map(([name, payload, want]) => {
     const r = run(payload);
     const fn = payload && typeof payload === "object" && payload.tool_input && typeof payload.tool_input.filename === "string" ? payload.tool_input.filename : null;
-    if (r.d === "allow" && fn) allowedFiles.push(fn);
+    // the files the FENCE allowed: the tester's screenshots (a call R-pre lets through — the main session's — is not the fence's)
+    if (r.d === "allow" && fn && payload.agent_type === base.agent_type && payload.tool_name === "mcp__playwright__browser_take_screenshot") allowedFiles.push(fn);
     return { name, want, got: r.code, ok: r.code === want };
   });
   all("1.46 (E2E) the fence's case table — " + cases.length + " rows, each by its decision AND its reason's code (R-pre: the tester's calls only, a cut payload naming it denied; R-origin: loopback by the parsed host, or an origin a feature's evidence folder's `origin` file holds — one token, ≤ 4 KB, a regular file, by origin; R-file: a filename on browser_take_screenshot alone, an image name by its absolute local path straight into an existing .specs/<feature>/.execution/e2e/ by its REAL path, no link) (junction " +
@@ -392,6 +393,49 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
   ok(allowedFiles.length >= 11 && !guardedHits.length,
     "1.46 (E2E) no screenshot the fence allows has a guardedFileOf reading (an image in .specs/<feature>/.execution/e2e/ is no roadmap.json, .state.json, observed.jsonl, guardian.cjs or baseline.json) — a tester's screenshot never meets an approval ask (got " +
     js({ allowed: allowedFiles.length, guardedHits }) + ")");
+
+  // ---- 11b. composed with the approval guard (1.46 X-1 reads every other MCP server's tool: the 26 names reach BOTH hooks — D0's
+  // ALLOWED pair in 10-guards.js). One call through both, as Claude Code runs them, in a project at approvalGuard ask and at deny:
+  // neither hook ever ALLOWS (an allow would let a call skip the user's permission prompt), so the combined answer is the stricter
+  // one — the fence's allowed screenshots meet no approval ask, a screenshot at a guarded file is refused by both, and the main
+  // session's (no fence) still meets the approval guard.
+  const APPROVAL_FILE = path.join(ROOT, "hooks", "approval-hook.js");
+  const decisionOf = (r) => { let j = null; try { j = r && r.stdout ? JSON.parse(r.stdout) : null; } catch { return "unparsed"; } return j && j.hookSpecificOutput ? j.hookSpecificOutput.permissionDecision : "silent"; };
+  const RANK = { silent: 0, allow: 1, ask: 2, deny: 3 };
+  const composed = [];
+  for (const level of ["ask", "deny"]) {
+    const Q = path.join(T, "ag-" + level);
+    S.initProject(Q, ["core"], "en", { approvalGuard: level });
+    S.createFeature(Q, "f", ["core"]);
+    mk(e2eOf(Q, "f"), e2eOf(Q, "todo-list"));
+    put(path.join(Q, ".specs", "f", ".execution", ".gitignore"), "*\n");
+    put(path.join(Q, ".specs", "todo-list", ".execution", ".gitignore"), "*\n");
+    const both = (payload) => {
+      const p = Object.assign({}, payload, { cwd: Q });
+      const e = hookIn(E2E_FILE, { input: js(p), env, cwd: Q });
+      const a = hookIn(APPROVAL_FILE, { input: js(p), env: { ...env, CLAUDE_PROJECT_DIR: Q, DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT: "" }, cwd: Q });
+      const d = [decisionOf(e), decisionOf(a)];
+      return { e2e: d[0], approval: d[1], combined: d.slice().sort((x, y) => (RANK[y] || 0) - (RANK[x] || 0))[0] };
+    };
+    // the case table's screenshots are under P (feature f), the real run's under R (todo-list): both re-based into Q
+    const rebase = (fn) => [[fwd(P), fwd(Q)], [P, Q], [fwd(R), fwd(Q)], [R, Q]].reduce((s, [a, b]) => s.split(a).join(b), fn);
+    const guarded = fwd(path.join(Q, ".specs", "roadmap.json"));
+    const rows = [
+      ...allowedFiles.map((fn, i) => ["allowed screenshot #" + i, shot(rebase(fn)), { e2e: "silent", approval: "silent" }]),
+      ["a screenshot at roadmap.json", shot(guarded), { e2e: "deny", approval: level, combined: "deny" }],
+      ["a screenshot at the feature's .state.json", shot(fwd(path.join(Q, ".specs", "f", ".state.json"))), { e2e: "deny", approval: level, combined: "deny" }],
+      ["a relative screenshot at .specs/roadmap.json", shot(".specs/roadmap.json"), { e2e: "deny", approval: level, combined: "deny" }],
+      ["the main session's screenshot at roadmap.json (no fence)", shot(guarded, null, { agent_type: undefined, agent_id: undefined }), { e2e: "silent", approval: level, combined: level }],
+      ["a loopback navigation", nav("http://127.0.0.1:47146/"), { e2e: "silent", approval: "silent" }],
+      ["an off-origin navigation", nav("https://example.com/help"), { e2e: "deny", approval: "silent", combined: "deny" }],
+    ];
+    for (const [name, payload, want] of rows) {
+      const got = both(payload);
+      composed.push({ level, name, got, ok: got.e2e === want.e2e && got.approval === want.approval && got.combined === (want.combined || "silent") && got.e2e !== "allow" && got.approval !== "allow" });
+    }
+  }
+  all("1.46 (E2E) composed with the approval guard (D0's approval × e2e pair): one call through both hooks at approvalGuard ask and deny — neither ever allows; the fence's allowed screenshots (the case table's and the real run's, re-based) meet no approval ask; a screenshot at roadmap.json / a .state.json, absolute or relative, is refused by the fence whatever the guard asks; the main session's (no fence) still meets the approval guard; an off-origin navigation is the fence's alone (got " +
+    js(composed.filter((x) => !x.ok).slice(0, 6)) + ")", Object.fromEntries(composed.map((x) => [x.level + ": " + x.name, x.ok]).concat([["≥ 11 allowed screenshots, both levels", composed.filter((x) => /^allowed/.test(x.name)).length >= 22]])));
 
   // ---- 12. the recorded schemas (@playwright/mcp 0.0.86 = Playwright 1.66.0-alpha-2026-11-18, recorded 2026-12-04) ------------
   // The maintainer's tripwire, never a rule of the hook: re-record a newer server's keys here and this row fails until each new key

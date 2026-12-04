@@ -161,9 +161,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   matches (a matcher of letters, digits, `_`, `-` and `|` is a list of exact names, any other a regex, none takes every name)
   over the names the event's matchers spell out. So no agent gets both the evidence gate (implementer | simplifier) and the
   read-only review (reviewer | verifier), and AskUserQuestion reaches neither the edit guard nor the approval hook; a new
-  blocking SubagentStop hook on the e2e tester passes, one on the reviewer fails. The one overlap kept on purpose, with its
-  reason in the test: the edit guard × the approval hook on the shell and edit tools — both ask the human, and Claude Code
-  answers the call with the stricter decision (deny over ask over allow), so they never contradict.
+  blocking SubagentStop hook on the e2e tester passes, one on the reviewer fails. The overlaps kept on purpose, each with its
+  reason and a witness name in the test (the pair must still answer that name): the edit guard × the approval hook on the shell
+  and edit tools (witness `Bash`) — both ask the human; and, 1.46, the approval hook × the e2e fence on the tester's 26 browser
+  tools (witness `mcp__playwright__browser_take_screenshot`: X-1 sends every other MCP server's tool to the approval hook) — the
+  fence denies, the approval guard asks or denies. Claude Code answers the call with the stricter decision (deny over ask over
+  allow), and no hook of either pair ever allows, so they never contradict; 10-guards-e2e-hook.js runs one call through both at
+  `ask` and `deny` (a screenshot the fence allows meets no approval ask, one at a guarded file is refused).
 - **One UserPromptSubmit process — `hooks/prompt-hook.js` (1.45).** The autopilot (the grant, its end, the carry-over at a
   `<task-notification>`) and the read-only review (a void review's note, the catch-up at every prompt) both read the user's
   prompt: one entry, one process, a neutral dispatcher, each feature's code in its own file. Each branch exports
@@ -1397,7 +1401,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   and allowed `blob:`, the closed list breaks on the server's cadence, a timer can't preempt a synchronous read, and the network
   filename the design realpathed opened an SMB connection. The integration left `onFailure` out (the floor not proven to strip
   it). The `filename` rule's absolute-only form costs run 1's four relative screenshots: the dispatch names the folder's absolute
-  path.
+  path. Once GUARD's X-1 sent every other MCP server's tool to the approval hook, D0 met the approval × e2e overlap: kept, with
+  a witness per pair (the 1.45 row checked `Bash` for every pair, which the browser names never hold). The mutation pass found
+  one gap the list had called equivalent: WHATWG gives a `blob:` URL its inner origin, so the scheme check stays in the hook.
 - **1.46 (RO)** — 1.45 kept untracked files by name only, so a reviewer's formatter over a feature's still-untracked files read
   clean: the fingerprint now hashes them last, all or nothing inside the start's 3.5 s (a partial map would cost every stop
   after a degraded start its prefix again; an early-exit predictor would be a new bound that hides), and the stop reads the
