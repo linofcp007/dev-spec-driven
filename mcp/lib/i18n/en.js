@@ -2416,8 +2416,12 @@ const msg = {
         busy: "its lock stayed busy — run the same init again",
         error: (detail) => `the write failed (${detail})`,
         lockBusy: "its lock stayed busy", // a revocation's busy (init's own says to run the same init again)
+        // (1.46 R1-RAT-02) a revocation never rewrites a record it can't read whole
+        unparsed: "it can't be read as this version's record (a hand edit, or another version's) — left as it was; spec_doctor names the init line that rewrites it",
       },
       revocationNotKept: (why, cmd) => `This revocation is not kept in this repository's guard record (.git/.specs/roadmap.json): ${why}. A .state.json restored from before it would bring the approval back — once the record can be written, run ${cmd} (it records the revocations .state.json holds).`,
+      // (1.46 R1-RAT-04) doctor's guard-floor: a reading's raise the record could not take (its lock held past every reading, a write error)
+      recordNotSeen: (why) => `What this checkout's .specs/roadmap.json sets is not in this repository's guard record (.git/.specs/roadmap.json): ${why}. Until it is, a .specs/roadmap.json restored from an older commit can lower the guards — every dev-spec reading tries again.`,
     },
     // 1.45 the read-only review (hooks/readonly-hook.js: SubagentStart / SubagentStop of spec-reviewer and spec-verifier, PostToolUse
     // Agent, the UserPromptSubmit catch-up) — what git sees in the repository at the review's start and at its stop. `VOID —`,

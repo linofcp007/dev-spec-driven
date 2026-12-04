@@ -173,7 +173,7 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
   });
 
   // ---- T7 (M9 · S3): a record that can't be read fails closed — garbage naming deny reads deny; a folder in its place, ask; doctor says
-  // so (guard-floor: S3, with the init line that rewrites it)
+  // so (guard-floor: S3, with the init line that rewrites it — at the level the guards act on, deny, never the tracked off: R1-RAT-03)
   const r7 = repo("t7");
   put(recFile(path.join(r7.top, ".git")), '{"meta": {"approvalGuard": "deny"}, oops');
   const lv7a = S.approvalGuardState(r7.p);
@@ -194,13 +194,13 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
   const kept7 = fs.readFileSync(recFile(path.join(r7.top, ".git")), "utf8") === GARBAGE7;
   rollback(r7);
   const lv7d = S.approvalGuardLevel(r7.p);
-  all("1.46 RATCHET (T7, M9): a record that does not parse but names deny → deny (the hook too); a folder in its place → ask; the floor says broken and doctor's guard-floor warns with the init line (got " +
+  all("1.46 RATCHET (T7, M9, R1-RAT-03): a record that does not parse but names deny → deny (the hook too); a folder in its place → ask; the floor says broken and doctor's guard-floor warns with the init line that rewrites it at the level the guards act on — deny, never the tracked off (got " +
     js({ lv7a, hk7: hk7.d, lv7b, f7b, d7 }) + ")", {
     "garbage naming deny: deny": () => lv7a.level === "deny" && lv7a.held === true,
     "the hook: deny": () => hk7.d === "deny",
     "a folder: ask": () => lv7b.level === "ask",
     "broken": () => !!f7b && f7b.broken === true && f7b.approvalGuard === "ask",
-    "doctor's guard-floor (S3)": () => !!d7 && d7.status === "warn" && /can't be read/.test(d7.detail) && d7.detail.includes(" init --approval-guard off"),
+    "doctor's guard-floor (S3): the effective level, never lower": () => !!d7 && d7.status === "warn" && /can't be read/.test(d7.detail) && d7.detail.endsWith(" init --approval-guard deny") && !d7.detail.includes(" init --approval-guard off"),
   });
   all("1.46 RATCHET (T7, M34): a reading never rewrites a record it can't parse — with roadmap.json at deny the level is deny, the garbage stays as it was (no raise into it), and after the rollback the level is the garbage's ask (got " +
     js({ lv7c, kept7, lv7d }) + ")", {
@@ -658,6 +658,68 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "the note": () => !!errs3 && errs3.some((e) => e.feature === "alpha" && e.error === NOTKEPT(AGEN.recordWhy.notFolder).trim()),
   });
 
+  // ---- RV (R1-RAT-02, MF1–MF4): a revocation never rewrites a record it can't read whole — text that doesn't parse, another version's
+  // shape, another project's entry that is no object: the revoke stands and says "not kept" (why: unparsed), the record is left byte for
+  // byte, and after a rollback the level is what the record's text says (garbage: ask at least; another version's naming deny: deny) —
+  // never off. The namesake that must stay kept: a record that reads whole with a prototype-named key ("__proto__") beside the project's.
+  const UNPARSED = (AGEN.recordWhy && AGEN.recordWhy.unparsed) || "(no recordWhy.unparsed on this tree)";
+  const rvRow = (name, text) => {
+    const r = repo(name);
+    guardUp(r, { approvalGuard: "deny" });
+    approveBefore(r.p, "alpha", "requirements");
+    S.approvePhase(r.p, "alpha", "requirements", "t", { force: true });
+    put(recFile(path.join(r.top, ".git")), text);
+    const res = S.approvePhase(r.p, "alpha", "requirements", "t", { revoke: true });
+    const after = fs.readFileSync(recFile(path.join(r.top, ".git")), "utf8");
+    rollback(r);
+    return { stands: res.ok === true && !!res.approvals && !res.approvals.requirements, said: typeof res.message === "string" && res.message.endsWith(NOTKEPT(UNPARSED)),
+      left: after === text, after: after.slice(0, 160), lvl: S.approvalGuardLevel(r.p), tail: String(res.message || "").slice(-160) };
+  };
+  const RV = {
+    garbage: rvRow("rv-garbage", "{ not json"),
+    otherShape: rvRow("rv-shape", js({ meta: { approvalGuard: "deny" }, ratchet: { v: 2, projects: [] } })),
+    otherEntry: rvRow("rv-entry", js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny", by: "set" }, web: "deny" } } })),
+  };
+  const PROTO = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny", by: "set" }, ["__proto__"]: { approvalGuard: "ask", by: "set" } } } });
+  const rvp = repo("rv-proto");
+  guardUp(rvp, { approvalGuard: "deny" });
+  approveBefore(rvp.p, "alpha", "requirements");
+  S.approvePhase(rvp.p, "alpha", "requirements", "t", { force: true });
+  put(recFile(path.join(rvp.top, ".git")), PROTO);
+  const rvProto = S.approvePhase(rvp.p, "alpha", "requirements", "t", { revoke: true });
+  const eProto = entry(path.join(rvp.top, ".git"), "."), pProto = P.ratchetEntryOf(fs.readFileSync(recFile(path.join(rvp.top, ".git")), "utf8"), "__proto__");
+  all("1.46 RATCHET (RV, R1-RAT-02, MF1–MF4): a revocation over a record it can't read whole (garbage, another version's shape, another project's entry that is no object) stands, says it is not kept (unparsed), leaves the record byte for byte, and a rollback then reads the record's level (ask / deny), never off; a record that reads whole with a \"__proto__\" project beside it is kept as ever (got " +
+    js({ RV, proto: { message: String(rvProto.message || "").slice(-120), eProto, pProto } }) + ")", {
+    "the revoke stands, each": () => Object.values(RV).every((x) => x.stands),
+    "said: not kept, unparsed": () => Object.values(RV).every((x) => x.said),
+    "the record left byte for byte": () => Object.values(RV).every((x) => x.left),
+    "after the rollback: the record's level, never off": () => RV.garbage.lvl === "ask" && RV.otherShape.lvl === "deny" && RV.otherEntry.lvl === "deny",
+    "the namesake: a whole record with a __proto__ project is kept": () => rvProto.ok === true && !String(rvProto.message || "").includes(".git/.specs/roadmap.json") &&
+      !!eProto && !!eProto.revoked && !!eProto.revoked.alpha && typeof eProto.revoked.alpha.requirements === "string" && !!pProto && pProto.approvalGuard === "ask" && !pProto.broken,
+  });
+
+  // ---- LK1 (R1-RAT-04, MF5–MF10): a record lock held past every reading (planted, naming a live pid) keeps a project guarded before 1.46
+  // unrecorded — the raise tries the lock once and goes on; doctor's guard-floor says so (W2's reporter: the lock, never init's "run the
+  // same init again"). Freed, the same reading records it and doctor is silent.
+  const rlk = repo("lk1");
+  preGuard(rlk);
+  fs.mkdirSync(path.join(rlk.top, ".git", ".specs"), { recursive: true });
+  const lockLk = path.join(rlk.top, ".git", ".specs", ".roadmap.lock");
+  fs.writeFileSync(lockLk, hostNote(process.pid));
+  const dLk = doctorCheck(rlk.p, "guard-floor");
+  const noneLk = !fs.existsSync(recFile(path.join(rlk.top, ".git")));
+  fs.rmSync(lockLk, { force: true });
+  const dLk2 = doctorCheck(rlk.p, "guard-floor");
+  const eLk = entry(path.join(rlk.top, ".git"), ".");
+  const SEEN = (why) => (typeof AGEN.recordNotSeen === "function" ? AGEN.recordNotSeen(why) : "(no recordNotSeen on this tree)");
+  all("1.46 RATCHET (LK1, R1-RAT-04, MF5–MF10): a project guarded before 1.46 whose record lock is held by a live process — doctor's guard-floor warns that the record does not hold it (its lock stayed busy, never init's remedy) and nothing is recorded; the lock freed, the reading records deny and doctor is silent (got " +
+    js({ dLk, noneLk, dLk2, eLk }) + ")", {
+    "a warn: not in the record, the lock": () => !!dLk && dLk.status === "warn" && dLk.detail === SEEN(AGEN.recordWhy.lockBusy),
+    "never init's remedy": () => !!dLk && !dLk.detail.includes(AGEN.recordWhy.busy),
+    "nothing recorded while held": () => noneLk,
+    "freed: recorded, doctor silent": () => dLk2 === null && !!eLk && eLk.approvalGuard === "deny" && eLk.by === "seen",
+  });
+
   // ---- T22 (M26): the walk and the record are read once per engine call — the fs calls under the repository's git dir for one call that
   // reads every feature's .state.json are the same with 1 feature and with 10
   const r22a = repo("t22a");
@@ -715,7 +777,8 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
   });
 
   // ---- §3.9 the round's admission table: every string this chain adds (S1 held · S2 guardFloor / guardFloorRow · S3 guardRecordBroken ·
-  // S4 recordLowered / recordFailed / recordWhy · S5 revokedRestored · a revocation not kept: revocationNotKept / recordWhy.lockBusy), in
+  // S4 recordLowered / recordFailed / recordWhy · S5 revokedRestored · a revocation not kept: revocationNotKept / recordWhy.lockBusy /
+  // recordWhy.unparsed · a reading's raise not recorded: recordNotSeen), in
   // every language, each argument in place — admits nothing on the stop gate, and after a done claim with a tick lacking evidence each is
   // still sent back
   const LANGS = ["en", "pt", "pt-BR", "es"];
@@ -738,7 +801,9 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "approvalGuard.recordWhy.busy": null,
     "approvalGuard.recordWhy.error": () => ["EIO-detail"],
     "approvalGuard.recordWhy.lockBusy": null,
+    "approvalGuard.recordWhy.unparsed": null, // (fix round 1: R1-RAT-02)
     "approvalGuard.revocationNotKept": () => ["its-why", "dev-spec upgrade --apply"],
+    "approvalGuard.recordNotSeen": () => ["its-why"], // (fix round 1: R1-RAT-04)
     "doctor.guardFloor": () => ["approvalGuard deny (roadmap.json: off)", "dev-spec init --approval-guard off"],
     "doctor.guardFloorRow": () => ["approvalGuard", "deny", "off"],
     "doctor.guardRecordBroken": () => ["dev-spec init --approval-guard ask"],

@@ -625,14 +625,16 @@ function approvalGuardTracked(projectDir) {
 function approvalGuardLevel(projectDir) {
   return approvalGuardState(projectDir).level;
 }
-// → { level, tracked, held } — held: the repository's record is what keeps the level above the tracked one (the reason says so, S1).
+// → { level, tracked, held, raised } — held: the repository's record is what keeps the level above the tracked one (the reason says so,
+// S1); raised: this reading's raise (raiseFloor's answer — undefined when it had nothing to record; { ok: false, why } a write that failed,
+// doctor's guard-floor says it).
 function approvalGuardState(projectDir) {
   const tracked = approvalGuardTracked(projectDir);
-  raiseFloor(projectDir);
+  const raised = raiseFloor(projectDir);
   const f = guardFloor(projectDir);
   const fr = f ? ladderRank("approvalGuard", f.approvalGuard) : -1;
   const level = fr > APPROVAL_GUARD_LEVELS.indexOf(tracked) ? APPROVAL_GUARD_LEVELS[fr] : tracked;
-  return { level, tracked, held: level !== tracked };
+  return { level, tracked, held: level !== tracked, raised };
 }
 // a .specs/ holding features (a feature folder with its .state.json) but no roadmap.json — every engine write that
 // makes a feature writes roadmap.json, so it was deleted (a route the guard didn't see, or by hand): the approval guard's level is
@@ -714,15 +716,17 @@ function trackedLadder(projectDir) {
 // A reading records what it sees: each tracked value stricter than the floor raises the project's entry at the NEAREST repository (by
 // "seen"). Best effort and never in the way: the record's lock is tried without waiting (busy: the next reading does it), a broken record
 // is never rewritten, a value at the bottom of its ladder is never recorded (a project that never turned a guard on has no record).
+// → writeFloor's answer (undefined: nothing to record) — approvalGuardState hands it to doctor's guard-floor (a lock held past every
+// reading — planted — keeps the record unwritten: said there, never silent).
 function raiseFloor(projectDir) {
-  if (CTX.DRY_RUN) return;
+  if (CTX.DRY_RUN) return undefined;
   const t = trackedLadder(projectDir);
   const keys = Object.keys(t);
-  if (!keys.length) return;
+  if (!keys.length) return undefined;
   const f = guardFloor(projectDir);
   const patch = {};
   for (const k of keys) if (ladderRank(k, t[k]) > 0 && ladderRank(k, t[k]) > ladderRank(k, f ? f[k] : undefined)) patch[k] = t[k];
-  if (Object.keys(patch).length) writeFloor(projectDir, patch, "raise");
+  return Object.keys(patch).length ? writeFloor(projectDir, patch, "raise") : undefined;
 }
 // init's settings (setApprovalGuard, setGuard, evidence.js setEvidenceMode): the values as given — lower or higher — at every repository
 // holding an entry for the project plus the nearest, the record's lock WAITED for (inside the project's roadmap lock: the order is
@@ -739,15 +743,16 @@ function recordRevocation(projectDir, slug, phase, at) {
   if (approvalGuardLevel(projectDir) === "off") return undefined;
   return writeFloor(projectDir, {}, "set", { slug, phase, at });
 }
-// W2's reporter — ONE rule for both of the record's writes: setFloor's or recordRevocation's answer → "" | " " + its note in lng. A write
-// that failed is said with why (init's S4 notes; a revocation not kept — a .state.json restored later would bring the approval back,
-// so it is never silent); init's lowering is said too. revocation: the answer is a revocation's.
-function floorRecordNote(r, lng, revocation) {
+// W2's reporter — ONE rule for the record's writes: setFloor's, recordRevocation's or raiseFloor's answer → "" | " " + its note in lng. A
+// write that failed is said with why (init's S4 notes; a revocation not kept — a .state.json restored later would bring the approval back,
+// so it is never silent; a reading's raise not recorded — doctor's guard-floor); init's lowering is said too. kind: true — the answer is a
+// revocation's; "raise" — a reading's (busy: the lock, never init's "run the same init again").
+function floorRecordNote(r, lng, kind) {
   if (!r) return "";
   const AG = i18n.msg(lng).approvalGuard;
   if (r.ok !== false) return r.lowered ? " " + AG.recordLowered : "";
-  const why = r.why === "error" ? AG.recordWhy.error(r.detail || "") : revocation && r.why === "busy" ? AG.recordWhy.lockBusy : AG.recordWhy[r.why] || r.why;
-  return " " + (revocation ? AG.revocationNotKept(why, i18n.DEV_SPEC + " upgrade --apply") : AG.recordFailed(why));
+  const why = r.why === "error" ? AG.recordWhy.error(r.detail || "") : kind && r.why === "busy" ? AG.recordWhy.lockBusy : AG.recordWhy[r.why] || r.why;
+  return " " + (kind === "raise" ? AG.recordNotSeen(why) : kind ? AG.revocationNotKept(why, i18n.DEV_SPEC + " upgrade --apply") : AG.recordFailed(why));
 }
 // mode "raise" (the nearest site, each value only up, the lock tried once) | "set" (the sites holding an entry plus the nearest, the
 // values as given, the lock waited for); revoke: { slug, phase, at } merged into the entry's revoked map (a later time kept).
@@ -774,6 +779,16 @@ function writeFloor(projectDir, patch, mode, revoke) {
   forgetFloor();
   return res;
 }
+// A record's text THE parse (probe.js ratchetEntryOf) reads WHOLE — the project's own key and every entry it holds, none broken (text
+// that doesn't parse, another version's shape, an entry that is no object or holds an approvalGuard off its ladder) → what a revocation
+// may rewrite (1.46 R1-RAT-02: a rewrite from {} dropped the broken text's deny and every other project's entry). Each entry is read on
+// its own text: one pass over the record.
+function recordWhole(text, key) {
+  const mine = ratchetEntryOf(text, key);
+  if (mine && mine.broken) return false;
+  const j = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); // (parses: ratchetEntryOf read its shape)
+  return Object.keys(j.ratchet.projects).every((k) => { const e = ratchetEntryOf(JSON.stringify({ ratchet: { projects: { [k]: j.ratchet.projects[k] } } }), k); return !(e && e.broken); });
+}
 // The site's record holds an entry for the project (or can't be read: a broken record is one a set rewrites).
 function siteHoldsEntry(s) {
   const r = siteRecordRead(s.commonDir);
@@ -781,7 +796,7 @@ function siteHoldsEntry(s) {
 }
 // The record of one site ← the project's entry changed. → { ok: true, changed?, lowered? } | { ok: false, why: "notFolder" (its .specs
 // is no plain folder) | "unreadable" (its roadmap.json is no regular file or can't be read) | "broken" (a raise met a record that doesn't
-// parse) | "busy" (its lock) | "error", detail? }
+// parse) | "unparsed" (a revocation met one it can't read whole — recordWhole) | "busy" (its lock) | "error", detail? }
 function writeSite(s, patch, mode, revoke) {
   const raise = mode === "raise";
   const specs = path.join(s.commonDir, ".specs");
@@ -798,9 +813,11 @@ function writeSite(s, patch, mode, revoke) {
     if (r !== "none") {
       const e = ratchetEntryOf(r.text, s.key);
       if (e && e.broken && raise) return { ok: false, why: "broken" }; // a raise never rewrites a broken record
+      // (1.46 R1-RAT-02) nor a revocation one it can't read whole — left byte for byte; the revoke stands, said "not kept"
+      if (revoke && !recordWhole(r.text, s.key)) return { ok: false, why: "unparsed" };
       try { rec = JSON.parse(r.text.charCodeAt(0) === 0xfeff ? r.text.slice(1) : r.text); } catch { rec = null; }
     }
-    // a set rewrites a broken record, keeping what parses: the other projects' entries that are objects
+    // a set (init's, the user's own) rewrites a broken record, keeping what parses: the other projects' entries that are objects
     rec = isObj(rec) ? rec : {};
     const ratchet = isObj(rec.ratchet) ? rec.ratchet : {};
     const projects = Object.create(null);
@@ -2961,10 +2978,15 @@ function approvalGuardDecision(payload, level, opts = {}) {
   const keep = (list) => approvalActionFilters().reduce((l, filter) => filter(l, meta), list);
   let actions = [];
   const m = RE_APPROVAL_MCP.exec(tool);
+  // 1.46 (AUTO) opts.away === true: the approval hook RAISED this level from ask to deny (the user's away grant — its fact, never read
+  // back from a level). The actions are read at the level the project HAS (ask — R1-HOOKS-01: an `init --approval-guard ask` there is a
+  // no-op, never "a lowering from deny"), the decision taken at the raised one.
+  const raised = opts.away === true && lvl === "deny";
+  const readLvl = raised ? "ask" : lvl;
   // the approval hook got the payload only in part (stdin still open at its 2 s safety net) and that part names
   // dev-spec, .specs/ or an approval tool — what the call does can't be read: ask (never allowed, never refused).
   if (opts.partial === true) actions = [{ kind: "unreadable", why: "partial", source: "hook" }];
-  else if (m) actions = mcpApprovalAction(m[1], ti, lvl, meta);
+  else if (m) actions = mcpApprovalAction(m[1], ti, readLvl, meta);
   else if (APPROVAL_SHELL_TOOLS.has(tool) && typeof ti.command === "string") {
     const mode = tool === "PowerShell" ? "ps" : "bash"; // Monitor runs its command in the Bash tool's shell
     const head = ti.command.slice(0, APPROVAL_COMMAND_MAX);
@@ -2979,7 +3001,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // resolves to, and the -C folder of the one command whose exclude counts (gitCovers, gitRedoExact)
       const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS },
         project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null };
-      actions = keep(shellApprovalActions(head, lvl, 0, mode, meta, ctx));
+      actions = keep(shellApprovalActions(head, readLvl, 0, mode, meta, ctx));
       // (1.41.1, review 1 S1-F3 / review 2 R2H-F2) what its tracking builds passed the read limit, or what its paths are read with passed
       // the work bound (shellBuilt / shellWork — `A=$A$A`, `sh -c '$1'…`): too long to read, as a command past the limit is — refused
       // at deny; every variable after it was read as unknown. `expanded` names which, `length` the bound it passed (the reason says it).
@@ -3030,10 +3052,8 @@ function approvalGuardDecision(payload, level, opts = {}) {
   // (a script fed to a shell out of sight, an unknown program run on .specs/ files, the hook's own failure — the same)
   const decision = actions.every((a) => a.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(a.why)) ? "ask" : lvl;
   // 1.46 opts.held = { level, tracked }: the repository's record is what holds the level — the reason's closing parenthesis says so (S1)
-  // 1.46 (AUTO) opts.away === true: the approval hook RAISED this level from ask to deny (the user's away grant — its fact, never read
-  // back from a level). The reason then says what the guard is (ask, the record's clause for it) and why it refused (awayRaised), never
-  // "meta.approvalGuard: deny"; an ask (a command it can't read) reads as at ask.
-  const raised = opts.away === true && lvl === "deny";
+  // 1.46 (AUTO) raised (above): the reason then says what the guard is (ask, the record's clause for it) and why it refused (awayRaised),
+  // never "meta.approvalGuard: deny"; an ask (a command it can't read) reads as at ask.
   const held = approvalHeldText(A, opts.held, raised ? "ask" : lvl);
   const closing = raised ? A.awayRaised(held) : held;
   const res = { decision, why: "approval", level: lvl, tool, actions, force, command, summary: text,
