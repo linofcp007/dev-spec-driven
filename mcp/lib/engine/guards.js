@@ -227,7 +227,8 @@ function sessionSame(a, b) {
 }
 // The git checkout holding dir — the nearest .git at or above it → { top, commonDir, linked } (linked: a `git worktree add`
 // checkout: a .git FILE whose git dir has a commondir; a submodule's .git file has none — no worktree), or null (no git, a network
-// path — never stat'ed, a .git that can't be read). At most ~2 small reads.
+// path — never stat'ed, a .git that can't be read). At most ~2 small reads. An older walk than probe.js gitSites (the floor's): the .git
+// file and commondir read with a plain readFileSync, 64 levels (R1-RAT-06).
 function gitCheckoutOf(dir) {
   if (!sessionUsable(dir) || isNetworkPath(dir)) return null;
   let d = path.resolve(dir);
@@ -664,8 +665,9 @@ const lowersApprovalGuard = (to, level) => APPROVAL_GUARD_LEVELS.indexOf(to) < A
 // 1.46 the guards' floor. A .specs/roadmap.json rolled back by git (a reset, a branch switch, a stash, an older commit checked out) or
 // restored by hand lowered the guards: each repository now keeps, per project, the strictest approvalGuard / guard / evidence it has
 // seen, and the full revocations made at ask / deny, in a record git never writes — <its common git dir>/.specs/roadmap.json (probe.js
-// gitSites / ratchetEntryOf: the walk and THE parse, the hooks' too). The guards act on the stricter of the tracked value and the floor;
-// only the user's own `init` lowers it (setFloor), per clone. Readers: approvalGuardLevel (above), guardLevel, evidence.js evidenceMode,
+// gitSites / ratchetEntryOf: the floor's walk and THE parse, the hooks' too). The guards act on the stricter of the tracked value and the
+// floor; with the approval guard on (ask / deny) only the user's own `init` lowers it (setFloor), per clone — at off nothing judges an
+// agent's init (R1-RAT-07). Readers: approvalGuardLevel (above), guardLevel, evidence.js evidenceMode,
 // state.js stateData (the revocations). Writers: raiseFloor (a reading records what it sees), setFloor (init's settings), recordRevocation
 // (gates.js revoke). docs/maintainers/claude-code-integration.md → The floor.
 // ---------------------------------------------------------------------------

@@ -13,7 +13,8 @@
 const fs = require("fs");
 const path = require("path");
 const i18n = require("../i18n.js");
-// (1.46) the one walk to the repositories a folder lies in (gitDirsOf: the nearest) — the project probe's, the hooks' too
+// (1.46) probe.js's walk to the repositories a folder lies in (gitDirsOf: the nearest) — the guards' floor's, the hooks' floor reading
+// too (guards.js gitCheckoutOf, the session / worktree lookups', is an older walk of its own)
 const { gitSites } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let guardFloor; // guards.js — 1.46 the guards' floor: the revocations the repository's record keeps (stateData)
@@ -1630,7 +1631,7 @@ const RE_GIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 // The repository a project folder lies in (fs only): the nearest repository of probe.js gitSites — a `.git` folder, or a worktree's /
 // submodule's `.git` FILE (`gitdir: <path>`, relative to its folder) — and its common dir (`<gitdir>/commondir`: a linked worktree's
 // branches live there, its HEAD in its own gitdir). → { gitDir, commonDir } | null (none; or the nearest `.git` leads to no repository,
-// which git refuses too). (1.46) THE walk moved to probe.js — the guards' floor reads every repository up from a project with it: no
+// which git refuses too). (1.46) The walk moved to probe.js — the guards' floor reads every repository up from a project with it: no
 // count bound, the gitfile and commondir read as regular files only (a FIFO there hung the read), a `.git` folder without HEAD skipped
 // as git skips it, real paths. repoGitConfigText, gitRepoFacts, gitShallow, evidence.js gitCommonDir and the reverts read it.
 function gitDirsOf(projectDir) {
