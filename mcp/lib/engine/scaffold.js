@@ -37,8 +37,8 @@ let fastCheckInput, fastPlan, setFastCheck, fastCheckOf, fastCheckOffer; // evid
 let splitLeadSection, beforeFirstTaskSection; // templates.js — 1.36 review 3: add_track puts +port's baseline before the first task section
 let existsRaw, entryAt; // files.js — the read gate (1.41.1)
 let labelMarkerSpans; // tasks.js — 1.43 the `_Code language:_` marker read by the task markers' span reader (codeLanguageOf)
-let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
-function __link(E) { ({ stateData, labelMarkerSpans, existsRaw, entryAt, splitLeadSection, beforeFirstTaskSection, activeTasks, allTracks, approvalGuardInput, approvalGuardLevel, approvalRolesOf, artifactState,
+let stateData, floorRecordNote; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps) · guards.js W2's reporter
+function __link(E) { ({ stateData, floorRecordNote, labelMarkerSpans, existsRaw, entryAt, splitLeadSection, beforeFirstTaskSection, activeTasks, allTracks, approvalGuardInput, approvalGuardLevel, approvalRolesOf, artifactState,
   checksInput, checksPlanError, classify, createFlow, dayOf, detectTracks, ensureDir, ensureLockIgnore, enumArg, errs,
   evidenceMode, evidenceModeInput, existingFeature, featureDirs, featureLang, fingerprintMatches, flowOrderText,
   guardInput, guardLevel, headingHasMarker, headRest, implementsRel, isInsideDir, isObj, isPackTrack, isRecord,
@@ -239,9 +239,8 @@ function initProject(projectDir, tracks, lang, opts = {}) {
   if (setsStop) res.stopCheckNote = i18n.msg(lng).stopGate[res.stopCheck ? "on" : "off"];
   if (approvalGuard) res.approvalGuardNote = res.approvalGuard === "off" ? i18n.msg(lng).approvalGuard.off : i18n.msg(lng).approvalGuard.on[res.approvalGuard];
   if (evMode) res.evidenceNote = i18n.msg(lng).observed[res.evidence === "observed" ? "on" : "off"];
-  // 1.46 (S4): what the repository's record did with each of them — lowered there too (per clone), or not recorded, and why
-  const AG = i18n.msg(lng).approvalGuard;
-  const recNote = (r) => !r ? "" : r.ok === false ? " " + AG.recordFailed(r.why === "error" ? AG.recordWhy.error(r.detail || "") : AG.recordWhy[r.why] || r.why) : r.lowered ? " " + AG.recordLowered : "";
+  // 1.46 (S4): what the repository's record did with each of them — lowered there too (per clone), or not recorded, and why (W2's reporter)
+  const recNote = (r) => floorRecordNote(r, lng);
   if (setsGuard) res.guardNote += recNote(rec.guard);
   if (approvalGuard) res.approvalGuardNote += recNote(rec.approvalGuard);
   if (evMode) res.evidenceNote += recNote(rec.evidence);

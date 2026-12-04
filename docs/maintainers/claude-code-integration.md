@@ -674,7 +674,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the record did (S4: lowered there too — each clone keeps its own — or not recorded, and why). `recordRevocation` — gates.js
     revoke of a full approval at an effective ask / deny (never at off, never a partial sign-off withdrawal), the lock waited for,
     the later time kept; spec_upgrade `{apply}` seeds the latest full revocation per phase from each feature's `approvalHistory`
-    (`migrations.revocationsKept`) — never a read path. A dry run writes no record. Lock order: the project's roadmap lock, then the
+    (`migrations.revocationsKept`) — never a read path. A revocation write that fails is said like init's (W2's reporter,
+    `floorRecordNote` — one rule for both of the record's writes): the revoke stands and its message ends with
+    `revocationNotKept` (why, and `upgrade --apply`); a failed seed is an apply error of its feature. A dry run writes no record. Lock order: the project's roadmap lock, then the
     record's (`.git/.specs/.roadmap.lock`, conventions.md → The locks).
   - *Revocations* (state.js `stateData(dir)`, THE read of a feature's `.state.json` — every engine reader goes through it, a source
     guard in 16-conventions.js refuses a raw `readJson(statePath(…))` elsewhere): an approval of a phase a revocation the record

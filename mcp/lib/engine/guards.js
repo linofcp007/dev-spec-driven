@@ -739,6 +739,16 @@ function recordRevocation(projectDir, slug, phase, at) {
   if (approvalGuardLevel(projectDir) === "off") return undefined;
   return writeFloor(projectDir, {}, "set", { slug, phase, at });
 }
+// W2's reporter — ONE rule for both of the record's writes: setFloor's or recordRevocation's answer → "" | " " + its note in lng. A write
+// that failed is said with why (init's S4 notes; a revocation not kept — a .state.json restored later would bring the approval back,
+// so it is never silent); init's lowering is said too. revocation: the answer is a revocation's.
+function floorRecordNote(r, lng, revocation) {
+  if (!r) return "";
+  const AG = i18n.msg(lng).approvalGuard;
+  if (r.ok !== false) return r.lowered ? " " + AG.recordLowered : "";
+  const why = r.why === "error" ? AG.recordWhy.error(r.detail || "") : revocation && r.why === "busy" ? AG.recordWhy.lockBusy : AG.recordWhy[r.why] || r.why;
+  return " " + (revocation ? AG.revocationNotKept(why, i18n.DEV_SPEC + " upgrade --apply") : AG.recordFailed(why));
+}
 // mode "raise" (the nearest site, each value only up, the lock tried once) | "set" (the sites holding an entry plus the nearest, the
 // values as given, the lock waited for); revoke: { slug, phase, at } merged into the entry's revoked map (a later time kept).
 function writeFloor(projectDir, patch, mode, revoke) {
@@ -3918,7 +3928,7 @@ function scopeGuardDecision(pdir, abs, features, blocksOf, allow, extra, level) 
 module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, APPROVAL_SHELL_TOOLS, CLI_SWITCHES,
   approvalCandidate, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, approvalGuardInput, rawApprovalGuard, approvalGuardLevel, setApprovalGuard, shellCommandWords,
-  approvalGuardState, guardTracked, guardFloor, setFloor, recordRevocation, ratchetedMeta, // 1.46 the guards' floor
+  approvalGuardState, guardTracked, guardFloor, setFloor, recordRevocation, floorRecordNote, ratchetedMeta, // 1.46 the guards' floor
   approvalGuardDecision, STOP_RECENT_HOURS, guardLevel, guardInput, stopCheckEnabled, setStopCheck, stopProse,
   reviewModelsInput, reviewModelsSetting, setReviewModels, // 1.36 the review panel (meta.reviewModels)
   stopClaimSources, STOP_FILTER_SOURCES, stopClaimFilter, stopClaims, stopActivity, recordSpecEdit, stopCheck, devSpecGlob, shellGlob,

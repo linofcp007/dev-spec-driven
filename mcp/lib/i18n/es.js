@@ -2260,7 +2260,9 @@ const msg = {
         unreadable: "su roadmap.json no es un fichero normal o no se puede leer",
         busy: "su lock siguió ocupado — ejecuta de nuevo el mismo init",
         error: (detail) => `la escritura falló (${detail})`,
+        lockBusy: "su lock siguió ocupado",
       },
+      revocationNotKept: (why, cmd) => `Esta revocación no quedó en el registro de los guardias de este repositorio (.git/.specs/roadmap.json): ${why}. Un .state.json restaurado de antes de ella traería la aprobación de vuelta — cuando el registro pueda escribirse, ejecuta ${cmd} (registra las revocaciones que tiene el .state.json).`,
     },
     readOnly: {
       blockReason: (agent, changes) => `Comprobación de solo lectura de dev-spec: esta revisión es NULA (VOID) — el repositorio cambió durante la revisión: ${changes}. Un ${agent} nunca escribe, ni siquiera para deshacer un cambio. No ejecutes ni escribas nada más. Responde con exactamente dos líneas: \`VOID — el repositorio cambió durante esta revisión: ${changes}\` y \`Cause: <el comando que lo cambió, o: ninguno que yo sepa>\`.`,
