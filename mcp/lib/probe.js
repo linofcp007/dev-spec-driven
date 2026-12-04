@@ -40,7 +40,8 @@
  *                                    approvalEditTargets ARE them; hooks/hook-utils.js re-exports them)
  *   shortNameOf · mayShortName · shortNamesRead · shortDirAt · winPathTrim · realPrefix · realPathLoose · longPath   Windows' own
  *                                    readings of a path (1.30.1): an 8.3 alias of a guarded name, Win32's trailing dots and spaces, the
- *                                    real path of the deepest existing folder (files.js realPathLoose IS this one)
+ *                                    real path of the deepest existing folder (files.js realPathLoose IS this one); withFsMemo — one
+ *                                    decision's memo of editTargets' readings and fs calls (the approval hook on an MCP call)
  *   utf16OrUtf8 · textOf · jsonOf · readText · readJsonFile · isUtf16   a file as the engine reads it (files.js decodeText)
  *   openRegular · readRegularText · readRegularJson   a regular file only (1.41.1, 1.42): never a link, a FIFO, a device, a folder
  *   the guards' shared readings (one copy for the hooks, before the engine loads, and the engine):
@@ -49,7 +50,7 @@
  *     guardedFileOf · specsParentOf    the files the approval guard stands on, by path; the project a .specs/ path belongs to
  *     RATCHET_LADDERS · ladderRank · gitSites · siteRecordRead · ratchetEntryOf · ratchetFloorOf · ratchetFloorRaw · userGuardDefault ·
  *     ratchetMeta   the guards' floor (1.46): every repository a project lies in, the record in each common git dir, ONE parse of it
- *     OWN_MCP_PREFIX · approvalHookMatcher · mcpPathArgs   every other MCP server's tool and its path arguments (hooks.json's
+ *     OWN_MCP_PREFIX · approvalHookMatcher · mcpPathArgs · nodeFileUrlPath   every other MCP server's tool and its path arguments (hooks.json's
  *                                    matcher, 1.46 X-1); MCP_FILE_VERBS · isMcpFileTool   which of them also cover .specs/ as a folder
  *     observedNorm · observedBodies    the observe hook's pre-filter (evidence.js's observed runs)
  *   the CLI's flags before the engine loads (1.30): CLI_SWITCHES (the boolean switches — the CLI's BOOL_FLAGS and the approval guard's
@@ -125,8 +126,13 @@ function fsTargetPath(p, win = process.platform === "win32") {
 // to a feature folder (`ln -s .specs sx` → `sx/roadmap.json` IS .specs/roadmap.json); on win32 also Win32's reading of a trailing dot /
 // space (winPathTrim — Node keeps `roadmap.json.`, another MCP server's file tool in Python or .NET writes roadmap.json: fail closed).
 // Never a disk call on a network path: a relative path under a network cwd, and a network path, are read as text (the 8.3 rule).
+// Inside withFsMemo (below) a target's readings are kept per (fp, cwd, win) — an identical string is read once — and its fs work goes
+// through the memo.
 const EDIT_MAX_UP = 16;
 function editTargets(fp, cwd, win = process.platform === "win32") {
+  const M = FS_MEMO;
+  const key = M ? (win ? "1" : "0") + "\u0000" + String(cwd) + "\u0000" + String(fp) : null;
+  if (M && M.targets.has(key)) return M.targets.get(key).slice();
   const s = fsTargetPath(String(fp).trim(), win);
   const c = usable(cwd);
   const text = isNetwork(s) ? s : c && isNetwork(c) && !path.isAbsolute(s) && !/^[A-Za-z]:/.test(s) ? trimSlashEnd(c) + "/" + s : null;
@@ -135,13 +141,16 @@ function editTargets(fp, cwd, win = process.platform === "win32") {
   if (text !== null) { // a network path, or relative to a network cwd: text only
     add(text);
     if (win) { const t = winPathTrim(text); add(t); add(shortNamesRead(t)); }
-    return out;
+  } else {
+    const base = c && !isNetwork(c) ? path.resolve(fsTargetPath(c, win)) : process.cwd();
+    let abs = null;
+    try { abs = path.resolve(base, s); } catch { add(s); }
+    if (abs !== null) {
+      add(abs);
+      for (const t of win ? [abs, winPathTrim(abs)] : [abs]) { add(t); for (const l of [].concat(longPath(t, win, EDIT_MAX_UP, M))) add(l); }
+    }
   }
-  const base = c && !isNetwork(c) ? path.resolve(fsTargetPath(c, win)) : process.cwd();
-  let abs;
-  try { abs = path.resolve(base, s); } catch { return [s]; }
-  add(abs);
-  for (const t of win ? [abs, winPathTrim(abs)] : [abs]) { add(t); add(longPath(t, win, EDIT_MAX_UP)); }
+  if (M) M.targets.set(key, out.slice());
   return out;
 }
 
@@ -227,17 +236,27 @@ function winPathTrim(p) {
 // The real path of an absolute local path even when it doesn't exist (yet): fs.realpathSync.native — 8.3 short names, junctions and
 // symlinks resolved — of its deepest existing ancestor, at most maxUp levels up (default 256), → { real, rest: [the segments below it] },
 // or null (nothing resolved within maxUp; an answer other than "not there" — EACCES, ELOOP: no answer). files.js realPathLoose IS
-// realPathLoose here.
-function realPrefix(p, maxUp = 256) {
+// realPathLoose here. M: one decision's memo (withFsMemo, below — editTargets' callers only): each realpath read once, and a name in a
+// folder the memo reads as composable answered by the folder's real path + the name (`composed`), no call of its own.
+function realPrefix(p, maxUp = 256, M = null) {
   let cur = path.resolve(p);
   const rest = [];
   for (let i = 0; i <= maxUp; i++) {
-    try {
-      return { real: fs.realpathSync.native(cur), rest };
-    } catch (e) {
-      if (!e || (e.code !== "ENOENT" && e.code !== "ENOTDIR")) return null;
-    }
     const up = path.dirname(cur);
+    if (M) {
+      const how = up === cur ? "own" : nameIn(up, path.basename(cur), M);
+      const real = how === "compose" ? memoReal(up, M) : undefined;
+      if (typeof real === "string") return { real, rest: [path.basename(cur), ...rest], composed: true };
+      const r = how === "missing" ? null : memoReal(cur, M);
+      if (typeof r === "string") return { real: r, rest };
+      if (r === false) return null;
+    } else {
+      try {
+        return { real: fs.realpathSync.native(cur), rest };
+      } catch (e) {
+        if (!e || (e.code !== "ENOENT" && e.code !== "ENOTDIR")) return null;
+      }
+    }
     if (up === cur) return null;
     rest.unshift(path.basename(cur));
     cur = up;
@@ -247,11 +266,75 @@ function realPrefix(p, maxUp = 256) {
 const realPathLoose = (p, maxUp) => { const r = realPrefix(p, maxUp); return r ? path.join(r.real, ...r.rest) : null; };
 // An absolute path as the file system reads it, beyond its text: the real path of its deepest existing ancestor (realPrefix, ≤ maxUp
 // levels) and the segments below it — on win32 each 8.3 alias among them read by the rule (shortNameOf: a missing SPECS~1 may be made for
-// .specs — fail closed); nothing resolved: the text by that rule (win32), else null. Never a disk call on a network path.
-function longPath(abs, win = process.platform === "win32", maxUp) {
-  const r = isNetwork(abs) ? null : realPrefix(abs, maxUp);
+// .specs — fail closed); nothing resolved: the text by that rule (win32), else null. Never a disk call on a network path. M (editTargets
+// inside withFsMemo): a name the memo composed also reads, on win32, as its text by that rule — what the name's own call read when it
+// failed — so the memo's reading is never quieter than the call it saves ([the real reading, the text's]).
+function longPath(abs, win = process.platform === "win32", maxUp, M = null) {
+  const r = isNetwork(abs) ? null : realPrefix(abs, maxUp, M);
   if (!r) return win ? shortNamesRead(abs) : null;
-  return r.rest.length ? path.join(r.real, ...r.rest.map((x) => (win && shortNameOf(x)) || x)) : r.real;
+  const long = r.rest.length ? path.join(r.real, ...r.rest.map((x) => (win && shortNameOf(x)) || x)) : r.real;
+  return r.composed && win ? [long, shortNamesRead(abs)] : long;
+}
+
+// ---- one decision's file-system memo (FX1-X1, review 1 R1-MCPX1-01) -------------------------------------------------------------
+// X-1 reads EVERY string of another MCP server's input as a path, with no bound (lesson 9): a sheet's 10,000 cells cost ~4 fs calls each
+// (each cell's realpath and its folder's, twice on win32) and the approval hook passed its deadline — an ask, whatever the level, with no
+// dev-spec project at all. Inside withFsMemo (the approval hook's decision on an MCP call: its walk and the engine's), editTargets keeps
+// each string's readings, every realpath is made once, and a folder asked about a SECOND distinct name is listed once (folderState):
+//   - a folder that isn't there (ENOENT / ENOTDIR): no name in it is — no call of its own ("missing");
+//   - a "clean" folder: no name in it leads anywhere guarded, so a name there reads as the folder's real path + the name ("compose") —
+//     the entry it names (by its spelling, in another case: every guarded reading is case-blind) or none (realPrefix's own reading).
+//     Clean: every entry a plain file or folder, or (≤ FOLDER_ODD_MAX of them) a link / junction / other entry whose real path names
+//     neither .specs nor .guardian; and, for a name that may be an 8.3 short name (RE_MAY_83 — a hand-set one may be any such name, on
+//     NTFS and on FAT), neither the folder's real path nor any entry names .specs or .guardian (an alias of one would read as the plain
+//     name). Anything else — a folder listed with an error, more odd entries, a link into .specs — is "own": the name's own call.
+// So N strings under one folder cost O(N) string work and a few fs calls (its listing and realpath); a name the memo can't settle costs
+// its own call, once. Outside withFsMemo nothing is kept: the MCP server and the CLI read the disk on every call.
+const FOLDER_ODD_MAX = 32;
+const RE_MAY_83 = /^[^.]{1,8}(?:\.[^.]{1,3})?$/;
+const RE_GUARDED_TEXT = /\.(?:specs|guardian)/i;
+let FS_MEMO = null;
+function withFsMemo(fn) {
+  if (FS_MEMO) return fn();
+  FS_MEMO = { targets: new Map(), real: new Map(), names: new Map(), folders: new Map() };
+  try { return fn(); } finally { FS_MEMO = null; }
+}
+// fs.realpathSync.native(p) once per memo → the real path, null (ENOENT / ENOTDIR: not there) or false (any other answer).
+function memoReal(p, M) {
+  if (M.real.has(p)) return M.real.get(p);
+  let r;
+  try { r = fs.realpathSync.native(p); } catch (e) { r = e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? null : false; }
+  M.real.set(p, r);
+  return r;
+}
+// A name asked about in a folder → "compose" | "missing" | "own" (above). The first distinct name in a folder is always "own": a path
+// argument alone costs what it cost without the memo, and only a folder named twice is listed.
+function nameIn(dir, name, M) {
+  const first = M.names.get(dir);
+  if (first === undefined) { M.names.set(dir, name); return "own"; }
+  if (first !== true && first === name) return "own";
+  M.names.set(dir, true);
+  let st = M.folders.get(dir);
+  if (st === undefined) M.folders.set(dir, (st = folderState(dir, M)));
+  if (st === "missing" || st === "clean") return st === "clean" ? "compose" : "missing";
+  return st === "clean-long" && !RE_MAY_83.test(name) ? "compose" : "own";
+}
+// A folder → "missing" | "clean" | "clean-long" (clean, but it or an entry names .specs / .guardian: only a name no 8.3 alias can be
+// composes) | "own".
+function folderState(dir, M) {
+  let ents;
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? "missing" : "own"; }
+  const real = memoReal(dir, M);
+  if (typeof real !== "string") return "own";
+  let st = RE_GUARDED_TEXT.test(real) ? "clean-long" : "clean", odd = 0;
+  for (const d of ents) {
+    if (RE_GUARDED_TEXT.test(d.name)) st = "clean-long";
+    if (d.isFile() || d.isDirectory()) continue;
+    if (++odd > FOLDER_ODD_MAX) return "own";
+    const t = memoReal(path.join(dir, d.name), M);
+    if (typeof t === "string" && RE_GUARDED_TEXT.test(t)) return "own";
+  }
+  return st;
 }
 // The first segment of a path that is an 8.3 alias of .specs or .guardian → its index in the text, else -1 (specsParentOf, the approval
 // hook's candidate projects).
@@ -834,13 +917,25 @@ const OWN_MCP_PREFIX = "mcp__plugin_dev-spec-driven_spec-driven__";
 function approvalHookMatcher() {
   return "^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(" + APPROVAL_TOOLS.join("|") + ")|mcp__(?!" + OWN_MCP_PREFIX.slice(5) + ").+)$";
 }
+// (FX1-X1, review 1 R1-MCPX1-02) A string the WHATWG URL parser reads as a file: URL → the path Node's url.fileURLToPath gives it — what
+// a Node MCP server writing such an argument opens — else null (no file: URL, or one fileURLToPath refuses: a throw adds nothing). The
+// hook's own reading (hooks/hook-utils.js fileUriToPath) took `file://` URIs only, without a query or a fragment; the parser also reads
+// a query, a fragment, any %-encoded name, `%2e%2e`, `file:/C:/…`, `file:C:/…`, a `C|` drive, a tab or line break anywhere and leading
+// control characters — the scheme test is the parser's: its leading C0 controls and spaces dropped, tabs and line breaks anywhere.
+const RE_FILE_URL_SCHEME = /^[\x00-\x20]*f[\t\n\r]*i[\t\n\r]*l[\t\n\r]*e[\t\n\r]*:/i;
+function nodeFileUrlPath(s) {
+  if (typeof s !== "string" || !RE_FILE_URL_SCHEME.test(s)) return null;
+  try { return require("url").fileURLToPath(s); } catch { return null; }
+}
 // An MCP tool's arguments → the strings that may be paths: (1.46 X-1) EVERY string value at any key and depth, and every key (a tool
 // may take a map of path → content), trimmed, blank ones dropped; a file:// URI read as its path (uriPath — hooks/hook-utils.js
 // fileUriToPath, the hook's and the MCP server's one reading; none: as written). No key-name list (a key no list knew — `out`,
 // `filename` nested five deep — wrote roadmap.json unseen), no count, depth, length or line-break bound (lesson 9: a bound on a security
 // read is a hole — a 4,583-character `x/../`… path and one holding a line break both wrote roadmap.json: Node resolves them lexically).
 // The payload's own bound (the approval hook holds ≤ 64 M characters) and the hook's deadline bound the cost. Walked with a stack of
-// its own (no recursion: a payload nested past the call stack's depth is read whole), in the input's order.
+// its own (no recursion: a payload nested past the call stack's depth is read whole), in the input's order. (FX1-X1, review 1
+// R1-MCPX1-02) A string that is a file: URL to the WHATWG parser is ALSO read as Node's url.fileURLToPath reads it (nodeFileUrlPath) —
+// a union: never quieter than either reading.
 function mcpPathArgs(ti, uriPath) {
   const out = [];
   const push = (v) => {
@@ -848,6 +943,8 @@ function mcpPathArgs(ti, uriPath) {
     if (!s) return;
     const u = /^file:\/\//i.test(s) && typeof uriPath === "function" ? uriPath(s) : null;
     out.push(u || s);
+    const n = nodeFileUrlPath(v);
+    if (n && n !== (u || s)) out.push(n);
   };
   const stack = [ti];
   while (stack.length) {
@@ -962,13 +1059,13 @@ function isLoopbackUrl(u) {
 module.exports = {
   SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
-  SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath,
+  SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
   RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
-  MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
+  MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, nodeFileUrlPath, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
   E2E_PAGE_TOOLS, E2E_SERVERS, e2eHookMatcher, RE_E2E_TESTER, E2E_ORIGIN_FILE, isLoopbackUrl,
 };
