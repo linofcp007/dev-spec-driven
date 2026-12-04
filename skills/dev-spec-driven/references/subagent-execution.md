@@ -546,9 +546,10 @@ grant over: a background dispatch is fine). Under it, every item of Where autono
 of a message is pushed back. Only a ticked task counts as progress (3 stops without one end it). It ends at the section's
 end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (it never crosses one:
 one grant a section) — and at the user's next message.
-Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard at deny): AskUserQuestion is
-refused — take the reversible path inside the approved spec and record it with `spec_decide`; the closing message lists the
-`spec_decide` records made alone, after the rulings. Ledger `Autopilot: on — tasks <list> (away) — granted by the user`,
+Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard on — at ask an approval is
+refused, as at deny): AskUserQuestion is refused — take the reversible path inside the approved spec and record it with
+`spec_decide`; the closing message lists the `spec_decide` records made alone, after the rulings.
+Ledger `Autopilot: on — tasks <list> (away) — granted by the user`,
 then `Autopilot: ended — <why>`.
 
 ## Track specifics

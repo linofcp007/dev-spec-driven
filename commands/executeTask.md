@@ -54,8 +54,8 @@ feature is named: `/executeTask <feature> --autopilot`): a Stop hook sends you b
 `**Checkpoint:**` are open — don't stop to ask whether to continue. End every stop the user must decide
 (`subagent-execution.md` → Where autonomy stops) with a line `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED —
 <why>`: the autopilot pauses on it. Only a ticked task counts as progress — 3 stops without one end it. `away` (the approval
-guard at deny): AskUserQuestion is refused — take the reversible path and record it with `spec_decide`. Any message of the
-user's ends it.
+guard on; at ask it refuses approvals): AskUserQuestion is refused — take the reversible path and record it with `spec_decide`.
+Any message of the user's ends it.
 
 **`commit [note]`** — draft a conventional commit (`type(scope): summary`) whose body cites the chain: `Part of
 .specs/<feature>/ task #N.`, `Makes T-xx green` (+tdd), the eval delta (+ai); Phase 4 tests and a red regression test in

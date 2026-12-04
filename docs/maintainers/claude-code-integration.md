@@ -157,15 +157,22 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   user's act by construction. **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
   next step is task work (implement or verify a task: `statusLine {feature}`, that feature's row — the step is the status line's
   reading, never a copy, never the line's pick), the covered set ONE section (tasks.js `section`: counted by `**Checkpoint:**`
-  lines, so two sections that share a checkpoint's text stay two), away only with `approvalGuardLevel === "deny"` (a deny holds
-  in every mode; an `ask` can be answered by a PermissionRequest hook, `--permission-prompt-tool` or an SDK host's permission callback) —
-  then a session file, `sessionFlagFile("autopilot", session_id)` in the OS temp folder (never `.specs/`, roadmap.json or a
+  lines, so two sections that share a checkpoint's text stay two), away only with the approval guard on (1.46: refused only when
+  `approvalGuardLevel` — the effective level, the one reader — is `off`; at `ask` the approval hook raises the away session's asks
+  to deny, The raise below: a deny holds in every mode, while an `ask` can be answered by a PermissionRequest hook,
+  `--permission-prompt-tool` or an SDK host's permission callback with nobody watching) — then a session file, `sessionFlagFile("autopilot", session_id)` in the OS temp folder (never `.specs/`, roadmap.json or a
   commit: no teammate, clone or other session sees it), written whole (an exclusive `.<pid>.tmp` twin renamed over it), holding
   `{v: 1, project, feature, away, tasks, prompt (the turn's prompt_id), bg, best, stops, last, lang, at}`; read back only as this
   account's (POSIX), ≤ 64 KB, through the probe's regular-file reader. A grant line ends the old grant first. **The end**: any
   other prompt removes it (`off` to the user and the model) — but a `<task-notification>` whose FIRST `<task-id>` is an agent a
-  hold stop recorded (`bg`, that Stop's `background_tasks` ids), which carries it over (`prompt` = the new prompt_id); and a
-  Stop or PreToolUse payload of another prompt_id removes it too (`grantOf`): the end holds twice, without the prompt hook.
+  hold stop recorded (`bg`, that Stop's `background_tasks` ids), which carries it over (`prompt` = the new prompt_id), and (1.46,
+  A1) a `<task-notification>` carrying the grant's OWN prompt_id — a background agent that finishes while the turn runs reports
+  mid-turn with that turn's prompt_id (measured below) —, a report, not the human: kept, nothing written. `carriedOver` keys on two
+  inputs, the prompt's start and its prompt_id, so the human's end holds twice: a message typed mid-turn has the same prompt_id but
+  no notification at the start; a notification of an agent no hold recorded, under a new prompt_id, starts a turn no Stop listed
+  (ended). The model's context at an end (`offContext`) is true for both: a message it was not waiting for — the user's, or a
+  report it did not track (1.45 said "the user wrote"). And a Stop or PreToolUse payload of another prompt_id removes it too
+  (`grantOf`): the end holds twice, without the prompt hook.
   **The push** (stop-hook.js, Stop only, after the gate — only when the gate is silent and did not throw): the agent's
   `Status: BLOCKED | NEEDS_CONTEXT` line pauses it FIRST, whatever runs (`autopilotPause`: `STATUS_NOT_DONE_RE` on the raw tail OR
   on `statusProse` of it — a union broader than the gates' reading: a code span, a quote and a comment-split token pause, wrong
@@ -192,20 +199,41 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   section ends with its own (17-docs.js: a property over the section — each item's line pauses the autopilot — and no count or
   list in the texts); AUTO's six-kind list had left out the round's thrash and void-twice stops. **Away** (`decide`, PreToolUse `^AskUserQuestion$`): a deny with the reason in
   the grant's language, only for an away grant of this turn; i18n.js alone, no engine. It removes a human question and enforces
-  nothing: it fails open. **The refresh** of stale roadmap files waits while an agent runs (`agentRuns(payload)`, the same
+  nothing: it fails open. **The raise** (1.46, B1 — `awayRaise(payload)`, exported for hooks/approval-hook.js): is an away grant
+  on in this SESSION? No prompt_id compare and never a removal: the approval hook ENFORCES (it fails closed), so it never reads the
+  grant through `grantOf`, the fail-open reader whose mismatch removes it — the design did, and a background agent of the launch
+  turn, still carrying that turn's prompt_id after a carry-over, ended the autopilot without a word at a plain `.specs` read and
+  got `ask` where the raise was due. One owner of the format (`readGrant`), two predicates for two rules whose safe sides are
+  opposite: the question's deny errs toward the human (held to the turn, `decide` unchanged), the raise toward strict (by the
+  session: a human prompt a hook missed raises one turn more; the Stop's `grantOf` then removes it). What the approval hook does
+  with it: Human approval guard → Away at ask. **The refresh** of stale roadmap files waits while an agent runs (`agentRuns(payload)`, the same
   property): a tracked ROADMAP.md rewritten under a background review voids it. **The cost** (every session of every project:
   the plugin is user-wide): without a grant the prompt, the Stop and the AskUserQuestion processes touch the grant's path with
   ONE lstat (after one sha1) and load no mcp/lib module for it (10-guards-hooks-cost.js counts both); a granted session's stops
-  load the engine and the lazy tier. **Limits, stated:** Claude Code 2.1.163 or later (Stop `additionalContext`;
-  `background_tasks` 2.1.145) — below it the grant says "on" and nothing pushes; it never restarts a turn (Esc fires no Stop;
+  load the engine and the lazy tier; `awayRaise` without a grant is the same one lstat. **Limits, stated:** Claude Code 2.1.163
+  or later (Stop `additionalContext`; `background_tasks` 2.1.145) — below it the grant says "on" and nothing pushes; it never
+  restarts a turn (Esc fires no Stop;
   an API error fires StopFailure, which no hook continues; "Continue automatically at usage limit" may resume the session, and
   that prompt ends the grant); it answers no permission prompt; only ticks count as progress (code-only work stalls after 3
-  stops); an agent that finishes before any Stop lists it ends the grant at its notification; a bare `/executeTask` that Claude
-  Code resolves to another plugin's command of that name still grants (the line is read as typed); the agent sees
-  the session id in its shell's environment and could forge a grant, which gains it nothing (no gate is loosened). Unverified in `-p`, owed in an
-  interactive session: whether a compaction keeps `prompt_id` (if not, the push ends: the safe side), whether a message typed
-  mid-turn fires UserPromptSubmit (the push text tells the agent a user message outranks it), AskUserQuestion's PreToolUse
-  payload. **`/goal`** (Claude Code 2.1.139) is the general form; dsd's adds the engine's condition (the status line's step, not
+  stops); a report that starts a new turn no Stop listed — an agent that finished while the turn's last message was written (no
+  tool boundary left), a scheduled task — ends the grant (A3's launch record, the one way to keep it, is cut: a new mechanism for a
+  rare end toward the human); a user who types or pastes text starting with `<task-notification>` mid-turn (a report followed by
+  their own words too — Claude Code joins only one sender's queued messages) keeps the grant, their own act, which loosens no
+  gate; a message from another of the user's sessions (a peer's SendMessage is framed as a task-notification origin; whether its
+  text starts with the tag is unmeasured) is kept or ends it — both safe; two plugins' same-named command: in `-p` (2.1.335) the bare name resolves to neither, and the typed line still grants (read
+  as typed — UserPromptExpansion, which names the plugin-scoped command, is not used: it runs after UserPromptSubmit since 2.1.299
+  and its version floor is unknown); the agent sees the session id in its shell's environment and could forge a grant, which
+  gains it nothing (no gate is loosened), or delete or rewrite its session's grant file, which gives the approval guard's `ask`
+  back for that session (stated: a guardrail, not a sandbox); under away the approval hook's deadline still asks, and so does
+  whatever the engine answers `ask` at deny too; every candidate project at ask the call may act on is raised. **Measured on
+  Claude Code 2.1.335** (round 1.46, stream-json, an SDK host — the 1.45 checks owed in an interactive session): a message sent
+  while a tool runs fires UserPromptSubmit at the next tool boundary with the running turn's `prompt_id` — it ends the grant; a
+  background agent that finishes while the turn runs reports through UserPromptSubmit with that same `prompt_id` — a report, the
+  grant kept (1.46); an auto-compaction keeps the `prompt_id` and fires no UserPromptSubmit — the grant survives it; a manual
+  `/compact` fires no UserPromptSubmit and no Stop — it neither ends nor touches a grant; AskUserQuestion exists only where a host
+  answers questions, and its PreToolUse payload carries the turn's `prompt_id`; a subagent's calls carry its parent turn's
+  `prompt_id` while that turn runs (after it ended: unmeasured — nothing depends on it, the raise reads the session's grant).
+  Unmeasured: the terminal UI's own queue (the CHANGELOG's `mid_turn` OpenTelemetry event says the same). **`/goal`** (Claude Code 2.1.139) is the general form; dsd's adds the engine's condition (the status line's step, not
   a model judging the transcript), the agent's `Status:` pause, the tick-keyed stall limit and away mode — don't run both (two
   pushers), and the push's wording stays unlike a goal's (2.1.328 fixed a goal ending early on another hook's same-worded
   result). Rows: mcp/tests/10-guards-autopilot.js.
@@ -1226,6 +1254,18 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   answer was fine, so it now keeps the shipped reading. R1-HOOKS-2: one fixed read-only base name in a shared POSIX /tmp let
   another account's folder void every review of this user's — the base carries the uid, a refused folder is named. R1-MERGE-01:
   the autopilot's stop list, written before LG's and RO's stops existed, missed both — the texts now name the section, never a list.
+- **1.46 (AUTO)** — the checks 1.45 owed in an interactive session, measured on Claude Code 2.1.335 (three stream-json runs, an SDK
+  host): each 1.45 assumption held or erred toward the human, but one fact was worse than stated — a background agent that
+  finishes while the turn runs reports MID-TURN with the running turn's prompt_id, and 1.45 ended the grant there telling the model
+  "the user wrote" (reproduced on 1.45.1: the autopilot died at the first agent that finished mid-turn). A1 keys the report on its
+  two inputs. Cut from the design: a second end message for an untracked report (A2) — its branch reused the carry-over's
+  predicate to pick a message (one predicate for two rules) and its text was false for a verifier the grant saw start and for a
+  pasted notification; one reworded `offContext` true for every end replaced it. A3 (a launch record for the last-message window)
+  cut by the owner; UserPromptExpansion cut a second time (it runs after UserPromptSubmit, floor unknown, and the namesake it
+  would close does not arise in `-p`). Away at `ask` (B1): the design read the grant for the approval hook through `grantOf`,
+  whose prompt_id mismatch REMOVES it — an enforcing, fail-closed hook reading through the fail-open, destructive reader; its
+  critique replayed a parallel wave on the prototype (the second agent's approval after the first one's carry-over got `ask` and
+  ended the autopilot silently) and cut the reader to `awayRaise` (by session, never removing).
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.
