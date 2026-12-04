@@ -1,12 +1,12 @@
 "use strict";
-// Guards and hooks — the autopilot (1.45): the grant from the user's typed `--autopilot` line, its end and carry-over, the Stop push and its endings, the gate under a grant, the away deny, the refresh while an agent runs.
+// Guards and hooks — the autopilot (1.45): the grant from the user's typed `--autopilot` line, its end and carry-over (1.46: a report of the granted turn keeps it), the Stop push and its endings, the gate under a grant, the away deny (1.46: at ask too) and awayRaise, the refresh while an agent runs.
 // (10-guards-hooks-cost.js holds the autopilot's fast-path counts; 08-tasks.js the scanner's `section`; 11-claude-code.js statusLine {feature}.)
 
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
+exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
   const js = JSON.stringify;
   const HOOKS = path.join(__dirname, "..", "hooks");
   const AP_FILE = path.join(HOOKS, "autopilot-hook.js"), STOP_FILE = path.join(HOOKS, "stop-hook.js");
@@ -216,6 +216,52 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         "a quoted task id ends it": () => js(quoted) === js(off) && !fs.existsSync(fileOf(q.sid)),
         "a human message ends it": () => js(human) === js(off) && !fs.existsSync(fileOf(h.sid)),
         "the grant's own prompt_id, another text, ends it": () => js(mid) === js(off) && !fs.existsSync(fileOf(same.sid)),
+      });
+    }
+
+    // ---- 1.46 (AUTO, A1): a report of the granted turn itself keeps the grant -------------------------------------------------------
+    // Measured on Claude Code 2.1.335 (round 1.46, stream-json): a background agent that finishes while the turn runs reports MID-TURN
+    // through UserPromptSubmit with the RUNNING turn's prompt_id, and no Stop ever listed it. 1.45 ended the grant there and told the
+    // model "the user wrote". Keyed on two inputs — the text STARTS with <task-notification>, the prompt_id is the grant's — so the
+    // human's end holds twice: a human message mid-turn has the same prompt_id but no notification at the start; a notification of an
+    // agent no hold recorded, under a NEW prompt_id, starts a turn no Stop listed (ended). The report rewrites nothing (the grant
+    // already holds that prompt_id): no write, rename or removal over it.
+    {
+      const x = project();
+      const en = A("en");
+      const off = { systemMessage: en.off(), additionalContext: en.offContext() };
+      // the measured text's shape (its paths invented)
+      const NOTE = ["<task-notification>", "<task-id>a7da49337ae041e78</task-id>", "<tool-use-id>toolu_fixture01</tool-use-id>",
+        "<output-file>/tmp/claude-fixture/tasks/a7da49337ae041e78.output</output-file>", "<status>completed</status>",
+        "<summary>Agent \"ping\" finished</summary>", "<note>The same task-id may notify more than once.</note>", "<result>PONG</result>",
+        "</task-notification>"].join("\n");
+      const g = granted(x);
+      const before = grantIn(g.sid);
+      let mid = "not run";
+      const calls = fsCalls(fileOf(g.sid), () => { mid = onPrompt(ups(x, g.sid, g.pid, NOTE)); });
+      const kept = grantIn(g.sid);
+      const after = stop(x, stopPl(x, g.sid, g.pid, "Task 1 is in."));
+      const n = granted(x);
+      const fresh = onPrompt(ups(x, n.sid, "p2-" + n.sid, NOTE));
+      const q = granted(x);
+      const quoting = onPrompt(ups(x, q.sid, q.pid, "the agent said:\n" + NOTE));
+      all("1.46 autopilot (A1): a <task-notification> carrying the grant's own prompt_id — a background agent's report delivered mid-turn — keeps the grant, writes nothing over it, and the turn's Stop still pushes; the same report under a new prompt_id (an agent no hold recorded), or a notification that doesn't start the prompt under the grant's prompt_id, still ends it (got " +
+        js({ mid, calls, kept: !!kept && kept.prompt, after: ctxOf(after) ? "push" : after, fresh, quoting }).slice(0, 1400) + ")", {
+        "the report of the granted turn: silent": () => mid === null,
+        "…the grant kept as it was": () => !!kept && !!before && kept.prompt === g.pid && js(kept) === js(before),
+        "…nothing written, renamed or removed over it": () => !calls.writeFileSync && !calls.renameSync && !calls.unlinkSync && !calls.rmSync && calls.lstatSync >= 1, // (the count saw the grant's path)
+        "…and the turn's Stop pushes": () => !!ctxOf(after),
+        "a new prompt_id, an agent no hold recorded: ended": () => js(fresh) === js(off) && !fs.existsSync(fileOf(n.sid)),
+        "the grant's prompt_id, the notification not at the start: ended": () => js(quoting) === js(off) && !fs.existsSync(fileOf(q.sid)),
+      });
+      // the end's context is true for every end (1.46): a report it did not track ends it too, so it never says the user wrote
+      const said = { en: /the user wrote/i, pt: /utilizador escreveu/i, "pt-BR": /usuário escreveu/i, es: /usuario escribió/i };
+      const names = { en: [/the user's/, /report/], pt: [/do utilizador/, /relatório/], "pt-BR": [/do usuário/, /relatório/], es: [/del usuario/, /informe/] };
+      const ends = Object.keys(said).map((l) => ({ l, ctx: A(l).offContext(), user: A(l).off() }));
+      all("1.46 autopilot: the end's context (offContext) is true for every end — it names the user's message and a report it did not track, and never says the user wrote — in en / pt / pt-BR / es; the user's line (off) unchanged (got " + js(ends) + ")", {
+        "never 'the user wrote'": () => ends.every((e) => !said[e.l].test(e.ctx)),
+        "names both": () => ends.every((e) => names[e.l].every((re) => re.test(e.ctx))),
+        "off unchanged": () => js(ends.map((e) => e.user)) === js(["dev-spec autopilot off.", "dev-spec autopilot desligado.", "dev-spec autopilot desligado.", "dev-spec autopilot desactivado."]),
       });
     }
 
@@ -495,9 +541,10 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       });
     }
 
-    // ---- away: the AskUserQuestion deny needs an away grant of this turn, and the approval guard at deny ------------------------------
+    // ---- away: the AskUserQuestion deny needs an away grant of this turn, and the approval guard on (1.45: at deny; 1.46: ask too) ---
+    // 1.46 (B1): away is refused only at off — at ask the approval hook raises the away turn's asks to deny (awayRaise, below).
     {
-      const xd = project({ guard: "deny" }), xa = project({ guard: "ask" }), xp = project({ guard: "deny", lang: "pt" });
+      const xd = project({ guard: "deny" }), xa = project({ guard: "ask" }), xp = project({ guard: "deny", lang: "pt" }), xo = project();
       const R = {};
       const aw = granted(xd, "/executeTask billing --autopilot away");
       R.grant = { out: aw.out, file: grantIn(aw.sid) };
@@ -510,11 +557,15 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       const nobody = session();
       R.noGrant = askOut(ask(nobody, "p-" + nobody));
       const atAsk = granted(xa, "/executeTask billing --autopilot away");
-      R.atAsk = { out: atAsk.out, file: fs.existsSync(fileOf(atAsk.sid)) };
+      R.atAsk = { out: atAsk.out, file: grantIn(atAsk.sid) };
+      R.atAskDeny = askOut(ask(atAsk.sid, atAsk.pid));
+      const atOff = granted(xo, "/executeTask billing --autopilot away");
+      R.atOff = { out: atOff.out, file: fs.existsSync(fileOf(atOff.sid)) };
       const pt = granted(xp, "/executeTask billing --autopilot away");
       R.pt = askOut(ask(pt.sid, pt.pid));
       const deny = (lang) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: A(lang).awayDeny() } });
-      all("1.45 autopilot (away): with the approval guard at deny, `--autopilot away` grants away mode and AskUserQuestion is refused in this turn (the reason in the feature's language) — never without away, in another turn (that removes the grant), without a grant, for another tool or a malformed payload; with the guard at ask, away is refused (got " +
+      const awayGuards = ["en", "pt", "pt-BR", "es"].map((l) => A(l).awayGuard());
+      all("1.45 / 1.46 autopilot (away): with the approval guard on — at deny, and (1.46) at ask — `--autopilot away` grants away mode and AskUserQuestion is refused in this turn (the reason in the feature's language) — never without away, in another turn (that removes the grant), without a grant, for another tool or a malformed payload; with the guard off, away is refused, and the refusal runs `init --approval-guard ask` (got " +
         js(R).slice(0, 1500) + ")", {
         "the away grant": () => !!R.grant.file && R.grant.file.away === true && R.grant.out.systemMessage === A("en").on("billing", "#1, #2", true),
         "the deny": () => js(R.deny) === js(deny("en")),
@@ -522,7 +573,86 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         "another tool, malformed: silent": () => R.otherTool === null && R.malformed.every((r) => r === null),
         "another turn: silent, removed": () => R.foreign === null && R.foreignFile === false,
         "no away, no grant: silent": () => R.notAway === null && R.noGrant === null,
-        "the guard at ask: refused": () => js(R.atAsk.out) === js({ systemMessage: A("en").refused(A("en").awayGuard(), false), additionalContext: A("en").refused(A("en").awayGuard(), true) }) && R.atAsk.file === false,
+        "1.46 the guard at ask: granted, away": () => !!R.atAsk.file && R.atAsk.file.away === true && !!R.atAsk.out && R.atAsk.out.systemMessage === A("en").on("billing", "#1, #2", true),
+        "1.46 …and its question refused": () => js(R.atAskDeny) === js(deny("en")),
+        "the guard off: refused, no grant": () => js(R.atOff.out) === js({ systemMessage: A("en").refused(A("en").awayGuard(), false), additionalContext: A("en").refused(A("en").awayGuard(), true) }) && R.atOff.file === false,
+        "1.46 the refusal runs init --approval-guard ask (en / pt / pt-BR / es)": () => awayGuards.every((t) => /init --approval-guard ask \(/.test(t) && !/--approval-guard deny/.test(t)),
+      });
+    }
+
+    // ---- 1.46 (AUTO, B1): awayRaise — the approval hook's reading of an away grant (CRITIQUE-AUTO §5) -----------------------------
+    // The approval hook ENFORCES (it fails closed), so it never reads the grant through grantOf — the autopilot's fail-open reader,
+    // whose prompt_id compare REMOVES a grant of another turn (a background agent of the launch turn after a carry-over would have
+    // ended the autopilot without a word, and got ask instead of the raise). awayRaise reads the SESSION's grant alone: an away grant →
+    // true whatever the payload's prompt_id, and never removed; no away, no grant, another session, no session, a grant file that is
+    // none → false, never a throw. Without a grant: ONE lstat on its path, nothing else.
+    {
+      const xa = project({ guard: "ask" });
+      const R = {};
+      const raise = (pl) => { try { return typeof AP.awayRaise === "function" ? AP.awayRaise(pl) : "no awayRaise"; } catch (e) { return { threw: String(e && e.message) }; } };
+      const aw = granted(xa, "/executeTask billing --autopilot away");
+      const awGrant = grantIn(aw.sid);
+      R.same = raise({ session_id: aw.sid, prompt_id: aw.pid, hook_event_name: "PreToolUse", tool_name: "Bash" });
+      R.sub = raise({ session_id: aw.sid, prompt_id: aw.pid, agent_id: "a-1", agent_type: "dev-spec-driven:spec-implementer" });
+      R.other = raise({ session_id: aw.sid, prompt_id: "another-prompt", agent_id: "a-2", agent_type: "dev-spec-driven:spec-implementer" });
+      R.otherKept = grantIn(aw.sid);
+      R.noPid = raise({ session_id: aw.sid });
+      const plain = granted(xa);
+      R.notAway = raise({ session_id: plain.sid, prompt_id: plain.pid });
+      const nobody = session();
+      R.none = raise({ session_id: nobody, prompt_id: "p" });
+      R.otherSession = raise({ session_id: session(), prompt_id: aw.pid });
+      // no session id: an away grant planted where a missing id would hash ("null", "undefined") is never read
+      for (const s of ["null", "undefined"]) { sids.push(s); fs.writeFileSync(fileOf(s), js({ ...awGrant, prompt: "p" })); }
+      R.noSession = [raise({ prompt_id: "p" }), raise({ session_id: null }), raise({ session_id: "" }), raise({ session_id: "  " }), raise({ session_id: 7 })];
+      R.planted = raise({ session_id: "null", prompt_id: "p" }); // the control: the planted grant reads as one under its own id
+      // a grant file that is none
+      const bad = (write) => { const sid = session(); write(fileOf(sid)); return raise({ session_id: sid, prompt_id: "p-" + sid }); };
+      R.badJson = bad((f) => fs.writeFileSync(f, "{"));
+      R.folder = bad((f) => fs.mkdirSync(f));
+      R.v2 = bad((f) => fs.writeFileSync(f, js({ ...awGrant, v: 2 })));
+      R.awayText = bad((f) => fs.writeFileSync(f, js({ ...awGrant, away: "true" })));
+      R.big = bad((f) => fs.writeFileSync(f, js({ ...awGrant, pad: "x".repeat(64 * 1024) })));
+      const cs = session();
+      R.calls = fsCalls(fileOf(cs), () => { R.countAnswer = raise({ session_id: cs, prompt_id: "p" }); });
+      all("1.46 autopilot (awayRaise): the approval hook's reading of an away grant — the session's grant alone: true for this turn, a subagent, another prompt_id (never removing it) or none; false without away, without a grant, for another session, without a session id (a grant planted where a missing id would hash is never read) or for a grant file that is none, never a throw; without a grant ONE lstat on its path, nothing else (got " +
+        js(R).slice(0, 1500) + ")", {
+        "exported": () => typeof AP.awayRaise === "function",
+        "an away grant of this session: true — this turn, a subagent, another prompt_id, none": () => [R.same, R.sub, R.other, R.noPid].every((v) => v === true),
+        "…another prompt_id never removes it": () => !!R.otherKept && R.otherKept.prompt === aw.pid && R.otherKept.away === true,
+        "no away, no grant, another session: false": () => R.notAway === false && R.none === false && R.otherSession === false,
+        "no session id: false, never a throw": () => R.noSession.every((v) => v === false) && R.planted === true,
+        "a grant file that is none: false": () => [R.badJson, R.folder, R.v2, R.awayText, R.big].every((v) => v === false),
+        "without a grant: one lstat, nothing else": () => R.countAnswer === false && js(R.calls) === js({ lstatSync: 1 }),
+      });
+    }
+
+    // ---- 1.46 (AUTO, lesson 16): the chain's new model-facing texts admit nothing --------------------------------------------------
+    // awayGuard (the refusal the model relays — refused(why, true) ends "Tell the user.") and offContext (the model's context at an end)
+    // reach the model, which may quote them in its closing message: an admission is message-wide, so one that admitted would silence the
+    // evidence gate on every done claim around it. The table is every key the chain changed × en / pt / pt-BR / es, each a text of its
+    // own and the round's own wording; each alone is no claim and no admission, and after a done claim with a tick lacking evidence the
+    // gate still sends the message back.
+    {
+      const x = project();
+      tick(x, 1, false);
+      const LANGS = ["en", "pt", "pt-BR", "es"];
+      const TABLE = { awayGuard: (T) => T.refused(T.awayGuard(), true), offContext: (T) => T.offContext() };
+      const REPORT = { en: /report/, pt: /relatório/, "pt-BR": /relatório/, es: /informe/ };
+      const rows = [];
+      for (const l of LANGS) for (const [k, f] of Object.entries(TABLE)) { let line = ""; try { line = f(A(l)); } catch { line = ""; } rows.push({ l, k, line }); }
+      const claim = "All tasks are done.";
+      const gate = (m) => { const r = S.stopCheck(x.p, { message: m }); return { block: r.block, why: r.why }; };
+      const control = gate(claim);
+      const res = rows.map((r) => ({ l: r.l, k: r.k, alone: S.stopClaims(r.line), withClaim: gate(claim + "\n\n" + r.line), after: gate(r.line + "\n\n" + claim) }));
+      const sentBack = (g) => g.block === true && g.why === "unverified";
+      all("1.46 autopilot (lesson 16): every model-facing text the chain changed — awayGuard as the model relays it, offContext — in en / pt / pt-BR / es admits nothing and claims nothing; beside a done claim with a tick lacking evidence (before it or after it) the evidence gate still sends the message back (got " +
+        js({ control, res: res.filter((r) => r.alone.claim || r.alone.admitted || !sentBack(r.withClaim) || !sentBack(r.after)), rows: rows.map((r) => [r.l, r.k, r.line.slice(0, 60)]) }).slice(0, 1800) + ")", {
+        "the table: every changed key × every language, each its own text": () => rows.length === Object.keys(TABLE).length * LANGS.length && rows.every((r) => r.line.length > 40) && new Set(rows.map((r) => r.line)).size === rows.length,
+        "the round's wording": () => rows.every((r) => (r.k === "awayGuard" ? /init --approval-guard ask \(/.test(r.line) : REPORT[r.l].test(r.line))),
+        "the control: the claim alone is sent back": () => sentBack(control),
+        "alone: no claim, no admission": () => res.every((r) => !r.alone.claim && !r.alone.admitted),
+        "beside a done claim: sent back": () => res.every((r) => sentBack(r.withClaim) && sentBack(r.after)),
       });
     }
   } finally {
