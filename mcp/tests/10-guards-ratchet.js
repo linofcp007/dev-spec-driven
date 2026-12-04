@@ -4,15 +4,15 @@
 // the strictest settings it has seen — and the full revocations made at ask / deny — in a record git never writes, <its common git
 // dir>/.specs/roadmap.json (mcp/lib/probe.js gitSites · siteRecordRead · ratchetEntryOf — the hooks' reading and the engine's; engine/
 // guards.js guardFloor, raiseFloor, setFloor, recordRevocation; state.js stateData's revocationCut). Only the user's own `init` lowers
-// it, per clone. Each row names the mutation of the chain's list it kills (M1–M33); docs/maintainers/claude-code-integration.md → The
-// floor. Every repository here is a throwaway one under tmp, git's global / system config isolated.
+// it, per clone. Each row names the mutation of the chain's list it kills (M1–M36; M18 POSIX only); docs/maintainers/
+// claude-code-integration.md → The floor. Every repository here is a throwaway one under tmp, git's global / system config isolated.
 
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
-exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, approveBefore, handRoadmap, libSources, __dirname, require }) => {
+exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, approveBefore, handRoadmap, __dirname, require }) => {
   const js = JSON.stringify;
   const P = require("./lib/probe.js");
   const I18N = require("./lib/i18n.js");
@@ -520,19 +520,7 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "approved and revoked differ": () => js(g19a) !== js(g19b),
     "restored = revoked": () => g19c.d === g19b.d && g19c.why === g19b.why,
   });
-  // …and every reader of a feature's .state.json goes through state.js stateData (the cut): no source but state.js reads one raw
-  {
-    const RAW = /\breadJson\(\s*statePath\(|\breadJson\([^)\n]*["'`]\.state\.json["'`]/;
-    const files = [...libSources(), path.join(__dirname, "server.js"), ...fs.readdirSync(HOOKS).filter((f) => f.endsWith(".js")).map((f) => path.join(HOOKS, f))];
-    const own = path.join(__dirname, "lib", "engine", "state.js");
-    const bad = [];
-    for (const f of files) {
-      if (path.resolve(f) === path.resolve(own)) continue;
-      fs.readFileSync(f, "utf8").split("\n").forEach((l, i) => { if (RAW.test(l) && !/^\s*(\/\/|\*)/.test(l)) bad.push(path.basename(f) + ":" + (i + 1)); });
-    }
-    ok(files.length > 20 && bad.length === 0,
-      "1.46 RATCHET (M25): no source but engine/state.js reads a feature's .state.json raw (readJson(statePath(…))) — every reader gets stateData's cut (got " + js(bad) + ")");
-  }
+  // (…and no source but state.js reads a .state.json raw: the R1 source guard, mcp/tests/16-conventions.js)
 
   // ---- T20 (M27): a revocation at off is not kept — no record is made
   const r20 = repo("t20");
@@ -547,6 +535,26 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
   all("1.46 RATCHET (T20, M27): a revocation with the approval guard off writes no record; the same at ask is kept (got " + js({ ok: rv20.ok, none20, e20 }) + ")", {
     "off: no record": () => rv20.ok === true && none20,
     "ask: kept": () => !!e20 && !!e20.revoked && !!e20.revoked.alpha && typeof e20.revoked.alpha.requirements === "string",
+  });
+
+  // ---- T25 (M36): a reading never records a value at the bottom of its ladder — explicit approvalGuard off, guard false, evidence
+  // reported in a roadmap.json that parses start no record (a project that never turned a guard on has none: `.git` stays no dev-spec
+  // project); raised to ask, the reading records ask alone (the bottom guard / evidence values not written beside it)
+  const r25 = repo("t25");
+  const meta25 = (m) => { const j = JSON.parse(fs.readFileSync(r25.roadmap, "utf8")); j.meta = Object.assign(j.meta || {}, m); fs.writeFileSync(r25.roadmap, js(j, null, 2) + "\n"); };
+  meta25({ approvalGuard: "off", guard: false, evidence: "reported" });
+  const lv25a = S.approvalGuardLevel(r25.p);
+  const hk25 = decision(bash(r25.p, "dev-spec approve alpha requirements"));
+  const none25 = !fs.existsSync(path.join(r25.top, ".git", ".specs"));
+  meta25({ approvalGuard: "ask" });
+  const lv25b = S.approvalGuardLevel(r25.p);
+  const e25 = entry(path.join(r25.top, ".git"), ".");
+  all("1.46 RATCHET (T25, M36): explicit bottom values (approvalGuard off, guard false, evidence reported) read by the engine and the approval hook start no record; raised to ask, the reading records ask alone (got " +
+    js({ lv25a, hk25: hk25.d, none25, lv25b, e25 }) + ")", {
+    "off: read off": () => lv25a === "off" && hk25.d === null,
+    "off: no record": () => none25,
+    "ask: recorded by seen": () => lv25b === "ask" && !!e25 && e25.approvalGuard === "ask" && e25.by === "seen",
+    "ask: no bottom value beside it": () => !!e25 && !Object.prototype.hasOwnProperty.call(e25, "guard") && !Object.prototype.hasOwnProperty.call(e25, "evidence"),
   });
 
   // ---- M20: a reading never waits for the record's lock — held by another live process, the raise is skipped (busy: the next reading

@@ -608,6 +608,23 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, libSource
       "1.17: no regex literal in the engine, server, CLI or hooks looks backslash-stripped (got " + JSON.stringify(bad) + ")");
   }
 
+  // 1.46 RATCHET (R1, M25): every reader of a feature's .state.json goes through engine/state.js stateData — the cut of an approval
+  // older than a revocation the repository's record keeps (a restored .state.json): no other source reads one raw
+  {
+    const RAW = /\breadJson\(\s*statePath\(|\breadJson\([^)\n]*["'`]\.state\.json["'`]/;
+    const hooksDir = path.join(root, "hooks");
+    const files = [...libSources(), path.join(root, "mcp", "server.js"),
+      ...fs.readdirSync(hooksDir).filter((f) => f.endsWith(".js")).map((f) => path.join(hooksDir, f))];
+    const own = path.join(root, "mcp", "lib", "engine", "state.js");
+    const bad = [];
+    for (const f of files) {
+      if (path.resolve(f) === path.resolve(own)) continue;
+      fs.readFileSync(f, "utf8").split("\n").forEach((l, i) => { if (RAW.test(l) && !/^\s*(\/\/|\*)/.test(l)) bad.push(path.basename(f) + ":" + (i + 1)); });
+    }
+    ok(files.length > 20 && bad.length === 0,
+      "1.46 RATCHET (R1, M25): no source but engine/state.js reads a feature's .state.json raw (readJson(statePath(…))) — every reader gets stateData's cut (got " + JSON.stringify(bad) + ")");
+  }
+
   // engine/index.js's lists, read from its source: MODULES (loaded with the engine), LAZY (1.30.1: the lazy tier, loaded on the
   // first call of one of LAZY_ENTRIES) — module paths relative to engine/ ("import/kiro.js") — and LAZY_ENTRIES.
   const indexLists = () => {
