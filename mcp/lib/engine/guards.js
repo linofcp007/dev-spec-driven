@@ -819,11 +819,13 @@ function writeSite(s, patch, mode, revoke) {
       if (revoke && !recordWhole(r.text, s.key)) return { ok: false, why: "unparsed" };
       try { rec = JSON.parse(r.text.charCodeAt(0) === 0xfeff ? r.text.slice(1) : r.text); } catch { rec = null; }
     }
-    // a set (init's, the user's own) rewrites a broken record, keeping what parses: the other projects' entries that are objects
+    // a set (init's, the user's own) rewrites a broken record, keeping what parses: the other projects' entries that are objects; a raise
+    // writes the project's own entry and carries every other one as it is, whatever its shape (1.46 fix round 1: dropping another
+    // project's broken entry made its reading quieter after a rollback — broken → none)
     rec = isObj(rec) ? rec : {};
     const ratchet = isObj(rec.ratchet) ? rec.ratchet : {};
     const projects = Object.create(null);
-    if (isObj(ratchet.projects)) for (const k of Object.keys(ratchet.projects)) if (isObj(ratchet.projects[k])) projects[k] = ratchet.projects[k];
+    if (isObj(ratchet.projects)) for (const k of Object.keys(ratchet.projects)) if (raise || isObj(ratchet.projects[k])) projects[k] = ratchet.projects[k];
     const cur = own(projects, s.key) ? projects[s.key] : {};
     const next = Object.assign({}, cur);
     let changed = false, lowered = false, levels = false;
@@ -849,9 +851,10 @@ function writeSite(s, patch, mode, revoke) {
     next.at = new Date().toISOString();
     if (levels) next.by = raise ? "seen" : "set";
     projects[s.key] = next;
-    // the record's own meta.approvalGuard: the strictest of its entries — what judges a command aimed at the record itself
-    let top = 0;
-    for (const k of Object.keys(projects)) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
+    // the record's own meta.approvalGuard: the strictest of its entries — what judges a command aimed at the record itself; a raise never
+    // lowers it (a broken entry reads as the strictest level the whole text names, this meta included)
+    let top = raise && isObj(rec.meta) ? Math.max(0, ladderRank("approvalGuard", rec.meta.approvalGuard)) : 0;
+    for (const k of Object.keys(projects)) if (isObj(projects[k])) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
     rec.meta = Object.assign(isObj(rec.meta) ? rec.meta : {}, { approvalGuard: APPROVAL_GUARD_LEVELS[top] });
     rec.ratchet = Object.assign(ratchet, { v: 1, projects });
     try { writeFileAtomic(path.join(specs, "roadmap.json"), JSON.stringify(rec, null, 2) + "\n"); } catch (e) {

@@ -755,7 +755,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - *Writers:* `raiseFloor` — every `approvalGuardLevel` reading records what it sees (by `"seen"`): only EXPLICIT values of a
     roadmap.json that parses (W3: a fail-closed reading — deleted: ask, conflicted text naming deny — is no level anyone set), only
     up, at the NEAREST site, the record's lock tried once (busy: the next reading does it), a record that doesn't parse never
-    rewritten, a value at the bottom of its ladder never recorded (a project that never turned a guard on has no record). SessionStart
+    rewritten — one that does: the project's own entry written, every other entry carried as it is whatever its shape, the record's
+    meta never lowered (a broken entry reads as the strictest level the whole text names) —, a value at the bottom of its ladder never
+    recorded (a project that never turned a guard on has no record). SessionStart
     is such a reading (spec-hook.js). Its answer is `approvalGuardState`'s `raised`: a write that failed (the lock held past every
     reading — planted —, a write error) is said by doctor's `guard-floor` (W2's reporter, kind `"raise"`: `recordNotSeen` — the lock
     busy, never init's "run the same init again"). `setFloor` — init's settings (`setApprovalGuard`, `setGuard`, `setEvidenceMode`), lower or
@@ -1747,6 +1749,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   nothing said — doctor's guard-floor says it (the raise's answer through W2's reporter; no new guard rule); and under the away grant
   the actions read at the raised level (a no-op `init --approval-guard ask` refused as "from deny to ask") — read at ask, decided at
   deny. Stated, not built: a sub-project renamed or moved (any command) starts a new key ((g) widened; no refusal of `mv`, Q2).
+  Then (the coordinator's ruling on FX1-RAT's namesake): a READING's raise in one project dropped another project's entry that is no
+  object, and recomputed the record's meta from the valid entries alone — that project's reading went broken → none (off after a
+  rollback). A raise now carries every entry it does not own as it is and never lowers the record's meta (RB rows; a set — init — still
+  rewrites keeping the entries that are objects, by design).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

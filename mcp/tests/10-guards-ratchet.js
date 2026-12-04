@@ -698,6 +698,53 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
       !!eProto && !!eProto.revoked && !!eProto.revoked.alpha && typeof eProto.revoked.alpha.requirements === "string" && !!pProto && pProto.approvalGuard === "ask" && !pProto.broken,
   });
 
+  // ---- RB (fix round 1, the coordinator's ruling; MG1–MG4 — MG5, a set's meta held up too, is T4's): a RAISE carries every entry it
+  // does not own as it is — another project's broken entry (no object: a string, null) stays byte-equal in value and the raise is
+  // recorded; the record's meta never goes lower on a raise (a broken entry reads as the strictest level the whole text names, meta
+  // included). After B's roadmap.json is rolled back, B reads what THE parse (probe.js ratchetEntryOf) read of the record before A's
+  // raise — never none (dropped: broken → none, off). B's own init (the remedy doctor prints, a set) then rewrites its entry clean.
+  const setMetaOf = (file, m) => { const j = JSON.parse(fs.readFileSync(file, "utf8")); j.meta = Object.assign(j.meta || {}, m); fs.writeFileSync(file, JSON.stringify(j, null, 2)); };
+  const rbRow = (name, webEntry, aMeta) => {
+    const r = repo(name, { sub: ["app"], feature: false });
+    const web = path.join(r.top, "web");
+    S.initProject(web, ["core"], "en");
+    handRoadmap(web);
+    git(r.top, "add", "-A");
+    git(r.top, "commit", "-qm", "web");
+    setMetaOf(path.join(web, ".specs", "roadmap.json"), { approvalGuard: "deny" }); // B guarded by hand; its record entry is broken
+    const cd = path.join(r.top, ".git");
+    const text = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { app: { approvalGuard: "ask", by: "set" }, web: webEntry } } });
+    put(recFile(cd), text);
+    const before = P.ratchetEntryOf(text, "web");
+    setMetaOf(r.roadmap, aMeta); // A's level raised by hand: its next reading records it
+    let threw = null;
+    try { S.approvalGuardLevel(r.p); } catch (e) { threw = String((e && e.message) || e).slice(0, 120); }
+    const rec = readRec(cd);
+    const pj = rec && rec.ratchet && rec.ratchet.projects;
+    const keptB = !!pj && Object.prototype.hasOwnProperty.call(pj, "web") && JSON.stringify(pj.web) === JSON.stringify(webEntry);
+    git(r.top, "checkout", "--", "web/.specs/roadmap.json");
+    const lvlB = S.approvalGuardLevel(web);
+    // the remedy doctor prints — B's own init (a set) — rewrites B's entry as a clean object (MG4: never a copy of the broken value)
+    S.initProject(web, ["core"], "en", { approvalGuard: "deny" });
+    const eB = entry(cd, "web"), pB = P.ratchetEntryOf(fs.readFileSync(recFile(cd), "utf8"), "web");
+    const cleanB = !!eB && typeof eB === "object" && !Array.isArray(eB) && Object.keys(eB).every((k) => ["approvalGuard", "at", "by"].includes(k)) && eB.by === "set" && !!pB && !pB.broken && pB.approvalGuard === "deny";
+    return { threw, eA: entry(cd, "app"), keptB, meta: rec && rec.meta, before, lvlB, cleanB, eB };
+  };
+  const RB = {
+    raiseAG: rbRow("rb-ag", "deny", { approvalGuard: "deny" }),
+    raiseGuard: rbRow("rb-guard", "deny", { approvalGuard: "ask", guard: "tests" }),
+    nullEntry: rbRow("rb-null", null, { approvalGuard: "deny" }),
+  };
+  all("1.46 RATCHET (RB, fix round 1, MG1–MG4): a reading's raise in project A over a record whose project B entry is no object (a string, null) records A's raise and carries B's entry as it is; the record's meta stays deny (A raising only its edit guard); B's roadmap.json rolled back, B reads what the record read before A's raise (deny), never off; B's own init then rewrites its entry clean (got " +
+    js(RB) + ")", {
+    "A's raise recorded, nothing thrown": () => Object.values(RB).every((x) => x.threw === null && !!x.eA && x.eA.by === "seen") &&
+      RB.raiseAG.eA.approvalGuard === "deny" && RB.raiseGuard.eA.guard === "tests" && RB.raiseGuard.eA.approvalGuard === "ask" && RB.nullEntry.eA.approvalGuard === "deny",
+    "B's entry carried as it is": () => Object.values(RB).every((x) => x.keptB),
+    "the record's meta not lowered by a raise": () => Object.values(RB).every((x) => !!x.meta && x.meta.approvalGuard === "deny"),
+    "B after the rollback: the record's reading before the raise": () => Object.values(RB).every((x) => !!x.before && x.before.broken === true && x.before.approvalGuard === "deny" && x.lvlB === "deny"),
+    "B's own init (a set) rewrites its entry clean": () => Object.values(RB).every((x) => x.cleanB),
+  });
+
   // ---- LK1 (R1-RAT-04, MF5–MF10): a record lock held past every reading (planted, naming a live pid) keeps a project guarded before 1.46
   // unrecorded — the raise tries the lock once and goes on; doctor's guard-floor says so (W2's reporter: the lock, never init's "run the
   // same init again"). Freed, the same reading records it and doctor is silent.
