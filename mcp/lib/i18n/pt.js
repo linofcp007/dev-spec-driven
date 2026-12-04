@@ -2262,8 +2262,10 @@ const msg = {
         busy: "o lock dele continuou ocupado — volta a correr o mesmo init",
         error: (detail) => `a escrita falhou (${detail})`,
         lockBusy: "o lock dele continuou ocupado",
+        unparsed: "não se consegue ler como registo desta versão (uma edição à mão, ou de outra versão) — ficou como estava; o spec_doctor indica a linha do init que o reescreve",
       },
       revocationNotKept: (why, cmd) => `Esta revogação não ficou no registo dos guardas deste repositório (.git/.specs/roadmap.json): ${why}. Um .state.json reposto de antes dela traria a aprovação de volta — quando o registo puder ser escrito, corre ${cmd} (esse comando passa para o registo as revogações que o .state.json tem).`,
+      recordNotSeen: (why) => `O que o .specs/roadmap.json deste checkout define não está no registo dos guardas deste repositório (.git/.specs/roadmap.json): ${why}. Até estar, um .specs/roadmap.json reposto de um commit antigo pode baixar os guardas — cada leitura do dev-spec tenta de novo.`,
     },
     readOnly: {
       blockReason: (agent, changes) => `Verificação só de leitura do dev-spec: esta revisão é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. Um ${agent} nunca escreve, nem para desfazer uma mudança. Não corras nem escrevas mais nada. Responde com exatamente duas linhas: \`VOID — o repositório mudou durante esta revisão: ${changes}\` e \`Cause: <o comando que o mudou, ou: nenhum que eu saiba>\`.`,

@@ -821,6 +821,31 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
       });
     }
 
+    // R1-HOOKS-01 (fix round 1; MF12–MF15): under the away grant the actions are read at the level the project HAS — ask — and the
+    // decision taken at the raised one. A no-op `init --approval-guard ask` / spec_init {approvalGuard: "ask"} at ask is silent (it was
+    // refused as "a lowering from deny to ask"); a real lowering (ask → off) is still refused, worded from ask to off. The controls: no
+    // grant at ask — silent; at meta deny (no grant) the same `init --approval-guard ask` is a lowering from deny, refused.
+    {
+      const xa = project({ guard: "ask" }), xd = project({ guard: "deny" }), sa = session(), nobody = session();
+      handAway(xa, sa, "p-" + sa);
+      const INIT_ASK = `node "${CLI}" init --approval-guard ask`, SPEC_INIT = "mcp__plugin_dev-spec-driven_spec-driven__spec_init";
+      const R = {
+        noopCli: said(xa, preTool(xa, sa, "p-" + sa, "Bash", { command: INIT_ASK })),
+        noopMcp: said(xa, preTool(xa, sa, "p-" + sa, SPEC_INIT, { projectDir: xa.p, approvalGuard: "ask" })),
+        lowerCli: said(xa, preTool(xa, sa, "p-" + sa, "Bash", { command: GUARD_OFF })),
+        lowerMcp: said(xa, preTool(xa, sa, "p-" + sa, SPEC_INIT, { projectDir: xa.p, approvalGuard: "off" })),
+        noGrant: said(xa, preTool(xa, nobody, "p-" + nobody, "Bash", { command: INIT_ASK })),
+        atDeny: said(xd, preTool(xd, nobody, "p-" + nobody, "Bash", { command: INIT_ASK })),
+      };
+      const fromAsk = (o) => o.d === "deny" && o.r.includes("from ask to off") && !o.r.includes("from deny");
+      all("1.46 autopilot (R1-HOOKS-01): under the away grant at ask a no-op init --approval-guard ask (the CLI, spec_init) is silent — the actions read at ask, never \"a lowering from deny\"; a real lowering to off is refused, from ask to off; without a grant the no-op is silent, at meta deny it is a lowering from deny, refused (got " +
+        js(Object.fromEntries(Object.entries(R).map(([k, v]) => [k, { d: v.d, r: v.r.slice(0, 140) }]))) + ")", {
+        "away at ask: the no-op, CLI and MCP, silent": () => R.noopCli.d === "silent" && R.noopMcp.d === "silent",
+        "away at ask: a lowering to off refused, from ask to off": () => fromAsk(R.lowerCli) && fromAsk(R.lowerMcp),
+        "the controls: no grant silent; meta deny refused, from deny to ask": () => R.noGrant.d === "silent" && R.atDeny.d === "deny" && R.atDeny.r.includes("from deny to ask"),
+      });
+    }
+
     // B1-floor / B1-off (INTEGRATION §3.1): the level the grant and the raise read is the EFFECTIVE one — the tracked roadmap.json and the
     // repository's record (RATCHET's floor), max. A project tracked off whose record holds ask: away is granted and the approval is refused
     // under it (asked without away, the record's clause); a project off on both: away refused. And the order in the hook's source: the floor

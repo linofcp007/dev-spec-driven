@@ -730,8 +730,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `<its common git dir>/.specs/roadmap.json` = `{ meta: { approvalGuard: <the strictest of its entries> }, ratchet: { v: 1, projects:
   { <key>: { approvalGuard, guard, evidence, at, by: "seen" | "set", revoked: { <feature>: { <phase>: <at> } } } } } }`; key: the
   project's REAL path relative to its work tree's top (`"."` at the top). Every guard acts on the stricter of the tracked value and
-  the floor; only the user's own `init` lowers it, per clone (a lowering pulled from a teammate holds until each clone's init).
-  - *The walk* (probe.js `gitSites`, THE one — state.js `gitDirsOf` is its nearest site): from the folder's real path to the root
+  the floor; with the approval guard on (ask / deny) only the user's own `init` lowers it, per clone (a lowering pulled from a teammate
+  holds until each clone's init). At `off` nothing judges an agent's `init`: it lowers the edit guard and the evidence mode the
+  record holds, as it lowered roadmap.json before (the guards are only as strong as the approval guard).
+  - *The walk* (probe.js `gitSites` — the floor's, and state.js `gitDirsOf`'s: its nearest site; guards.js `gitCheckoutOf`, the
+    older walk of `sessionProject` / `worktreeProject` / `stopReportFile`, is another — a plain read of the `.git` file and
+    `commondir`, 64 levels): from the folder's real path to the root
     with NO count bound; a `.git` folder holding HEAD is a site (one without HEAD is skipped, as git skips it); a `.git` FILE is read
     as a regular file only for its `gitdir:` (a folder holding HEAD), then that gitdir's `commondir` (regular file; absent → the
     gitdir) — a linked worktree's and a submodule's record is its common dir's. A `.git` that is there and leads to no repository (a
@@ -752,15 +756,20 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     roadmap.json that parses (W3: a fail-closed reading — deleted: ask, conflicted text naming deny — is no level anyone set), only
     up, at the NEAREST site, the record's lock tried once (busy: the next reading does it), a record that doesn't parse never
     rewritten, a value at the bottom of its ladder never recorded (a project that never turned a guard on has no record). SessionStart
-    is such a reading (spec-hook.js). `setFloor` — init's settings (`setApprovalGuard`, `setGuard`, `setEvidenceMode`), lower or
+    is such a reading (spec-hook.js). Its answer is `approvalGuardState`'s `raised`: a write that failed (the lock held past every
+    reading — planted —, a write error) is said by doctor's `guard-floor` (W2's reporter, kind `"raise"`: `recordNotSeen` — the lock
+    busy, never init's "run the same init again"). `setFloor` — init's settings (`setApprovalGuard`, `setGuard`, `setEvidenceMode`), lower or
     higher, by `"set"`, at every site holding an entry for the project plus the nearest; the lock WAITED for; a broken record
     rewritten keeping the other projects' entries that are objects; no record started for a bottom value. The init note says what
     the record did (S4: lowered there too — each clone keeps its own — or not recorded, and why). `recordRevocation` — gates.js
     revoke of a full approval at an effective ask / deny (never at off, never a partial sign-off withdrawal), the lock waited for,
-    the later time kept; spec_upgrade `{apply}` seeds the latest full revocation per phase from each feature's `approvalHistory`
-    (`migrations.revocationsKept`) — never a read path. A revocation write that fails is said like init's (W2's reporter,
-    `floorRecordNote` — one rule for both of the record's writes): the revoke stands and its message ends with
-    `revocationNotKept` (why, and `upgrade --apply`); a failed seed is an apply error of its feature. A dry run writes no record. Lock order: the project's roadmap lock, then the
+    the later time kept, a record it can't read WHOLE never rewritten (`recordWhole`: THE parse reads the project's own key and
+    every entry, none broken — text that doesn't parse, another version's shape, an entry that is no object: `unparsed`, the record
+    left byte for byte; a rewrite from `{}` dropped the broken text's deny and every other project's entry — R1-RAT-02); spec_upgrade
+    `{apply}` seeds the latest full revocation per phase from each feature's `approvalHistory` (`migrations.revocationsKept`) —
+    never a read path. A revocation write that fails is said like init's (W2's reporter, `floorRecordNote` — one rule for the
+    record's writes): the revoke stands and its message ends with `revocationNotKept` (why, and `upgrade --apply`); a failed seed is
+    an apply error of its feature. A dry run writes no record. Lock order: the project's roadmap lock, then the
     record's (`.git/.specs/.roadmap.lock`, conventions.md → The locks).
   - *Revocations* (state.js `stateData(dir)`, THE read of a feature's `.state.json` — every engine reader goes through it, a source
     guard in 16-conventions.js refuses a raw `readJson(statePath(…))` elsewhere): an approval of a phase a revocation the record
@@ -769,19 +778,25 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - *What says it:* the approval reasons close with `held` (S1: `(meta.approvalGuard: deny — held by this repository's record, …;
     this checkout's .specs/roadmap.json says off.)`) when the record is what raised the level the call is judged at; doctor's
     `guard-floor` (S2: each setting held above the tracked one with the `init` line that lowers it, the user's own; S3: a record
-    that can't be read); the server's instructions name `.git/.specs/`. The record IS a `.specs/roadmap.json`: every reading of the
+    that can't be read, with the `init` line that rewrites it at the level the guards act on — never the tracked one a rollback left
+    lower, R1-RAT-03; a reading's raise the record could not take, `recordNotSeen`); the server's instructions name
+    `.git/.specs/`. The record IS a `.specs/roadmap.json`: every reading of the
     guarded name covers it, judged at its own `meta.approvalGuard` (a session elsewhere running `rm -f <abs>/.git/.specs/roadmap.json`
     is refused at deny).
   - *Stated (claude-code-integration's honest list, INSTALL.md):* (a) the record removed through a reader hole the list below
     states (an inline script, a variable set earlier), then a rollback; (b) the git dir — or the `.git` file / `commondir` pointing
     to it — removed or replaced, then a rollback (the record goes with it; a `.git` file rewritten to name nothing reads broken: ask);
     (c) no git, no record (a network path is never walked either); (d) the first-run window — a project guarded before 1.46 that no
-    engine reading or SessionStart has seen since the update (its roadmap.json's level is recorded by its first reading), and a
-    `.git/.specs` planted before the first record write (ask, not deny; init says "not recorded"); (e) per clone; (f) other spec
-    state rolled back at the same level: ticks, evidence, the protected-test list and its lifts, partial sign-off withdrawals,
-    `checks` / `approvalRoles` / `stopCheck` (not ratcheted); (g) a sub-project renamed or moved through a reader hole (its key
-    moves with its path); (h) X-1's list over other servers' tools (below). `GIT_DIR` / `core.worktree` from the environment are not
-    read (files only, no git).
+    engine reading or SessionStart has seen since the update (its roadmap.json's level is recorded by its first reading), a
+    `.git/.specs` planted before the first record write (ask, not deny; init says "not recorded"), and the record's lock held past
+    every reading (planted — R1-RAT-04): every reading tries it once and records nothing — doctor's `guard-floor` says so
+    (`recordNotSeen`), init and a revocation say "not recorded" / "not kept" (the lock busy), SessionStart's context says nothing
+    (no new guard rule: the hook still judges only the record itself there); (e) per clone; (f) other
+    spec state rolled back at the same level: ticks, evidence, the protected-test list and its lifts, partial sign-off withdrawals,
+    `checks` / `approvalRoles` / `stopCheck` (not ratcheted); (g) a sub-project folder renamed or moved (a case-only rename too):
+    its key is its path, so its entry stays under the old one and the folder's `.specs/roadmap.json` is read afresh — one rolled
+    back before or with the rename lowers the guards (R1-RAT-01; Q2: no refusal of `mv`); (h) X-1's list over other servers' tools (below). `GIT_DIR` / `core.worktree` from the environment are not read (files only, no git). At `off`
+    revocations are not recorded and an agent's `init` is not judged (above).
 - **Away at ask (1.46 AUTO, B1).** In a session the user granted `/executeTask <feature> --autopilot away` (hooks/autopilot-hook.js),
   every ask this hook would give is raised to deny: an ask can be answered while nobody watches — a PermissionRequest hook,
   `--permission-prompt-tool`, an SDK host's callback — and a PreToolUse deny ends the call before any of them. ONE block in `decide`,
@@ -1725,6 +1740,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (`stateData`: 24 raw reads in 12 files converted, a source guard). Every new row fails on the parent; the mutation list's 41
   mutants are all killed (M36 — a raise recording a bottom value — once T25 was added for it; M18, the FIFO commondir, in a Linux
   container).
+- **1.46 fix round 1 (RATCHET, R1-HOOKS-01)** — review 1 found a revocation rewriting a record it couldn't parse from `{}` (the broken
+  text's deny and every other entry dropped: a rollback then read off) — a revocation now leaves such a record byte for byte and says
+  "not kept" (`recordWhole`, `unparsed`); doctor's S3 printing the TRACKED level as its rewrite (after a rollback: `off`, a lowering)
+  — it names the level the guards act on; a lock planted in the record's folder keeping a project guarded before 1.46 unrecorded with
+  nothing said — doctor's guard-floor says it (the raise's answer through W2's reporter; no new guard rule); and under the away grant
+  the actions read at the raised level (a no-op `init --approval-guard ask` refused as "from deny to ask") — read at ask, decided at
+  deny. Stated, not built: a sub-project renamed or moved (any command) starts a new key ((g) widened; no refusal of `mv`, Q2).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

@@ -363,10 +363,13 @@ review findings — is in History at the end.
 - **A revocation outlives a restore (1.46 RATCHET).** A FULL revoke (never a role's partial one) at `ask` / `deny` calls
   `recordRevocation(projectDir, slug, phase, at)` (guards.js; at `off` it writes nothing): the repository's record,
   `<git common dir>/.specs/roadmap.json` → `ratchet.projects[<key>].revoked[slug][phase]` = the later of the kept time and
-  `at`, under the record's lock (waited for, `DEV_SPEC_LOCK_WAIT_MS`). A write that fails is SAID, never silent: the revoke
-  itself stands and its `message` ends with `approvalGuard.revocationNotKept` — why (`recordWhy`: notFolder / unreadable /
-  `lockBusy` / error) and the remedy, `upgrade --apply` — through W2's reporter, guards.js `floorRecordNote` (init's S4 notes
-  use it too: one rule for both of the record's writes).
+  `at`, under the record's lock (waited for, `DEV_SPEC_LOCK_WAIT_MS`). A record it can't read whole (guards.js `recordWhole` —
+  text that doesn't parse, another version's shape, an entry that is no object) is never rewritten: left byte for byte, the write
+  fails as `unparsed` (fix round 1, R1-RAT-02 — a rewrite from `{}` dropped the broken text's deny). A write that fails is SAID,
+  never silent: the revoke itself stands and its `message` ends with `approvalGuard.revocationNotKept` — why (`recordWhy`:
+  notFolder / unreadable / unparsed / `lockBusy` / error) and the remedy, `upgrade --apply` — through W2's reporter, guards.js
+  `floorRecordNote` (init's S4 notes and doctor's guard-floor — a reading's raise not recorded — use it too: one rule for the
+  record's writes).
   `stateData(dir)` (state.js — THE read of a `.state.json`; a source guard in 16-conventions.js keeps every other raw reader
   out) cuts each approval older than a kept revocation (`revokedLater` — the merge driver's predicate, `>`: an approval at
   the same millisecond is kept) and lists the cut in the non-enumerable `data.revocationCut` [{phase, at, revokedAt}]: every
@@ -895,8 +898,11 @@ here. "r5 review" is 1.23's fifth review.
   approval back; the merge driver already let a revocation win by time, but only inside a merge. The repository's record now
   keeps each full revocation made at ask / deny, and `stateData` (the one reader every raw `JSON.parse` of a `.state.json`
   was converted to) cuts with the merge driver's own predicate. `>` rather than `>=`: an approval and a revocation stamped in
-  the same millisecond keep the approval, as the merge driver does (a row pins it). At off nothing is recorded (nothing guards the
+  the same millisecond keep the approval, as the merge driver does (a row pins it). At off no revocation is recorded (nothing guards the
   `.state.json` there either). Doctor's `guard-floor` joins the project-level entries. A revocation the record could not keep
   (its lock busy, a `.git/.specs` that is no folder, a write error) was first left silent — the revoke stands; the owner's
   ruling: a new protection never fails silently (a later rollback would bring the approval back with nothing said), and the
   record's two writes follow ONE rule — so it goes through init's W2 reporter (`floorRecordNote`) with its own text and remedy.
+  Fix round 1 (R1-RAT-02): a revocation over a record that didn't parse (a hand edit, another version's shape) rewrote it from
+  `{}` — the broken text's deny and every other project's entry gone, a rollback then read off; it now leaves a record it can't
+  read whole as it was and says "not kept" (`unparsed`).

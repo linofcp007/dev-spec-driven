@@ -609,7 +609,10 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, libSource
   }
 
   // 1.46 RATCHET (R1, M25): every reader of a feature's .state.json goes through engine/state.js stateData — the cut of an approval
-  // older than a revocation the repository's record keeps (a restored .state.json): no other source reads one raw
+  // older than a revocation the repository's record keeps (a restored .state.json): no other source reads one raw. It matches
+  // SPELLINGS (readJson(statePath( / readJson(…".state.json")) and approximates that property: a path bound to a variable first, a
+  // readRaw / readIfExists + JSON.parse, or a cli/*.js reader passes it (review 1, R1-RAT-05 — none exists today; 10-guards-ratchet's
+  // T19 checks the property itself for the guard hook's reader).
   {
     const RAW = /\breadJson\(\s*statePath\(|\breadJson\([^)\n]*["'`]\.state\.json["'`]/;
     const hooksDir = path.join(root, "hooks");
