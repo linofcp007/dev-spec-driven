@@ -182,6 +182,7 @@ exports.run = async ({ ok, all, eq, skip, rpc, S, tmp, hookIn, __dirname, requir
       ["file:/ (one slash)", "file:" + (WIN ? "/" : "") + rm],
       ["file: with no slash", "file:" + (WIN ? rm : rm.slice(1))],
       ["a tab inside the scheme, %-encoded names", "fi\tle://" + (WIN ? "/" : "") + enc],
+      ["a tab and a line break inside the names (the parser drops them)", urlOf(A.slice(0, -2) + "\tcs/roadmap.js\non")],
       ["a leading control character, a query", "\u0001" + urlOf(rm) + "?x"],
       ["upper case FILE:, a query", "FILE://" + (WIN ? "/" : "") + rm + "?x"],
       ["a .state.json with a fragment", urlOf(A + "/alpha/.state.json") + "#x"],
@@ -197,7 +198,7 @@ exports.run = async ({ ok, all, eq, skip, rpc, S, tmp, hookIn, __dirname, requir
       for (const [tool, ti] of tools) got.push([what + " — " + tool.split("__").pop(), [hook(pDeny, tool, ti(u)), hook(pAsk, tool, ti(sA[i][1])), engine(pDeny, tool, ti(u), "deny"), hook(pOff, tool, ti(sO[i][1]))]]);
     });
     const want = js(["deny", "ask", "deny", "silent"]);
-    all("1.46 X-1 (FX1-X1 R1-MCPX1-02): a file: URL on a guarded file — a query, a fragment, %-encoded names, %2e%2e, %2especs, file:/, file: with no slash, a tab inside the scheme, a leading control character, FILE:, a .state.json" + (WIN ? ", a C| drive" : "") +
+    all("1.46 X-1 (FX1-X1 R1-MCPX1-02): a file: URL on a guarded file — a query, a fragment, %-encoded names, %2e%2e, %2especs, file:/, file: with no slash, a tab inside the scheme, a tab and a line break inside the names, a leading control character, FILE:, a .state.json" + (WIN ? ", a C| drive" : "") +
       " — read as Node's fileURLToPath reads it too: refused at deny and asked at ask by the hook, refused by the engine, silent at off, through a tool without a file verb and one with it (wrong: " + js(got.filter((r) => js(r[1]) !== want)) + ")",
       Object.fromEntries(got.map(([k, v]) => [k, js(v) === want])));
   }

@@ -1453,6 +1453,26 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     });
   }
 
+  // FX1-X1 — the main thread never parses a URL (a fail-OPEN cost: its deadline's timer can't fire while it is busy, and Claude Code's
+  // 10 s timeout lets the call through): the pre-check reads a file: URL's names on the JSON text (approval-hook.js fileUrlText — linear,
+  // no throw). 2,000 strings `file:a<i>` (Node's reader throws on each on win32: 1,000,000 cost ~12 s) — url.fileURLToPath called 0
+  // times, silent; a %-encoded roadmap URL, and one with a tab and a line break inside its names, still go on to the worker. A count.
+  {
+    const AH = require(path.join(HOOKS, "approval-hook.js"));
+    const U = require("url"), orig = U.fileURLToPath;
+    let parses = 0;
+    const got = {};
+    U.fileURLToPath = function (...a) { parses++; return orig.apply(this, a); };
+    try {
+      const mk = (ti) => js({ hook_event_name: "PreToolUse", cwd: tmp, tool_name: "mcp__x__job", tool_input: ti });
+      got.quiet = AH.needsDecision(mk({ v: Array.from({ length: 2000 }, (_, i) => "file:a" + i) }));
+      got.enc = AH.needsDecision(mk({ u: "file:///C:/p/.spec%73/roadmap%2Ejson" }));
+      got.tnr = AH.needsDecision(mk({ u: "file:///C:/p/.spe\tcs/roadmap.js\non" }));
+    } finally { U.fileURLToPath = orig; }
+    ok(got.quiet === false && got.enc === true && got.tnr === true && parses === 0,
+      "1.46 X-1 (FX1-X1): the approval hook's main thread parses no URL — 2,000 file: strings naming nothing guarded: silent with url.fileURLToPath called 0 times; a %-encoded roadmap URL and one with a tab and a line break inside its names go on to the worker (got " + js(Object.assign({ parses }, got)) + ")");
+  }
+
   // FX1-X1 (review 1 R1-MCPX1-01) — every string of an MCP call is read (no count bound: a bound on a security read is a hole), inside ONE
   // file-system memo for the decision (probe.js withFsMemo): the strings once each, a folder's realpath and listing once, a name in a
   // folder already asked about another composed from the folder's real path. N strings under one folder cost O(N) string work and

@@ -69,11 +69,16 @@ const RE_EDIT_MAYBE = /\.specs|\.guardian|~\d|(?:^|[\\/])(?:roadmap\.json|\.stat
 // review 3, R3G-4).
 const candidate = HU.candidate;
 // An MCP file tool's input may touch a guarded file only if its text names .specs (also %-encoded), a guarded name or a short name —
-// or (FX1-X1, review 1 R1-MCPX1-02) a string of it is a file: URL whose path, as either reader decodes it (probe.js mcpPathArgs: the
-// hook's fileUriToPath and Node's fileURLToPath), names one: RE_FILE_URL_TEXT finds a file: scheme in the input's JSON text (its tabs and
-// line breaks — which the URL parser drops — written \t \n \r there), and only then are the strings read.
+// or (FX1-X1, review 1 R1-MCPX1-02) it holds a file: URL whose path, as either reader decodes it (probe.js mcpPathArgs, in the worker:
+// the hook's fileUriToPath and Node's fileURLToPath), may name one. RE_FILE_URL_TEXT finds a file: scheme in the input's JSON text (its
+// tabs and line breaks — which the URL parser drops anywhere — written \t \n \r there); then fileUrlText reads the whole text as the
+// readers decode a path: those escapes dropped, each %-escape of an ASCII character decoded (the guarded names are ASCII; the readers
+// change a path's characters in no other way a name could come from) — a superset of their names, linear, no throw. The main thread
+// never parses a URL: 1,000,000 strings `file:a` cost Node's reader ~12 s of throws — past Claude Code's 10 s timeout, which lets the
+// call through (10-guards-hooks-cost.js pins the main thread's cost on such a payload as a count of parses: none).
 const RE_MCP_MAYBE = /\.specs|%2especs|\.guardian|%2eguardian|roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|~\d/i;
 const RE_FILE_URL_TEXT = /f(?:\\[tnr])*i(?:\\[tnr])*l(?:\\[tnr])*e(?:\\[tnr])*:/i;
+const fileUrlText = (text) => text.replace(/\\[tnr]/g, "").replace(/%([0-7][0-9a-f])/gi, (m, h) => String.fromCharCode(parseInt(h, 16)));
 // A roadmap.json that doesn't parse: the strictest level its raw text names (fail closed) — the engine's rawApprovalGuard.
 const RE_RAW_GUARD = /"approvalGuard"\s*:\s*"\s*(ask|deny)\s*"/gi;
 // a payload cut short — what it may be about (dev-spec, .specs/, an approval-shaped MCP tool, dev-guardian's gate: `dev-guardian
@@ -224,7 +229,7 @@ function preCheck(payload) {
   if (other && !approvalTool) {
     try {
       const text = JSON.stringify(ti);
-      mcpFile = RE_MCP_MAYBE.test(text) || (RE_FILE_URL_TEXT.test(text) && probe().mcpPathArgs(ti, HU.fileUriToPath).some((p) => RE_MCP_MAYBE.test(p)));
+      mcpFile = RE_MCP_MAYBE.test(text) || (RE_FILE_URL_TEXT.test(text) && RE_MCP_MAYBE.test(fileUrlText(text)));
     } catch { mcpFile = true; }
   }
   if (!approvalTool && !(command && candidate(command)) && !fp && !mcpFile) return null;
