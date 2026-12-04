@@ -22,8 +22,8 @@ let fastCheckOffer; // evidence.js — 1.36: the fast check the root manifests s
 let UI_STATES_CHECK, REF_EXAMPLES_CHECK; // quality.js — 1.38: doctor's ui-states, an advisory warn · 1.41: reference-examples, the project's table
 let specsReadBlocked; // files.js — the read gate (1.41.1)
 let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
-let approvalGuardLevel, recordRevocation; // guards.js — 1.46 the guards' floor: the audit's reading records it; apply seeds the revocations
-function __link(E) { ({ approvalGuardLevel, recordRevocation, stateData, specsReadBlocked, activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, criteriaText, cutText, DESIGN_WEIGH_IDS, CRITICAL_FLOW_IDS, designReuseGated, detectTracks, ensureLockIgnore, featureSize,
+let approvalGuardLevel, recordRevocation, floorRecordNote; // guards.js — 1.46 the guards' floor: the audit's reading records it; apply seeds the revocations
+function __link(E) { ({ approvalGuardLevel, recordRevocation, floorRecordNote, stateData, specsReadBlocked, activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, criteriaText, cutText, DESIGN_WEIGH_IDS, CRITICAL_FLOW_IDS, designReuseGated, detectTracks, ensureLockIgnore, featureSize,
   errs, existsCached, featureBusyResult, featureDirs, fingerprintMatches, flowOfState, isApprovalRecord, isChangeDir,
   isGeneratedOrAbsent, isObj, isRecord, latestSnapshot, legacyPackName, legacyPackMarkerTrack, packReservedSince, legacyRecord, LOCK_IGNORE_LINES,
   maybeRefreshRoadmap, missingPackTracks, nextAction, normalizeLang, parseTasks, PHASE_FILE, phaseActive, phaseFile,
@@ -335,7 +335,9 @@ function specUpgrade(projectDir, opts = {}) {
         if (!h || h.revoked !== true || h.partial === true || h.roleOnly === true || typeof h.phase !== "string" || typeof h.at !== "string") continue;
         if (!(h.phase in last) || Date.parse(h.at) > Date.parse(last[h.phase])) last[h.phase] = h.at;
       }
-      for (const ph of Object.keys(last)) { const r = recordRevocation(projectDir, s.slug, ph, last[ph]); if (r && r.changed) kept++; }
+      let failed = null; // one not kept is an apply error of its feature (W2's reporter): said, and the stamp waits for a re-run
+      for (const ph of Object.keys(last)) { const r = recordRevocation(projectDir, s.slug, ph, last[ph]); if (r && r.changed) kept++; else if (r && r.ok === false && !failed) failed = r; }
+      if (failed) migrations.errors.push({ feature: s.slug, error: floorRecordNote(failed, lang, true).trim() });
     }
     if (kept) migrations.revocationsKept = kept;
     ensureLockIgnore(root); // (every lock above ensured it too)

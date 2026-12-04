@@ -598,6 +598,66 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "recorded": () => !!e21 && !!e21.revoked && !!e21.revoked.alpha && typeof e21.revoked.alpha.requirements === "string",
   });
 
+  // ---- RN1–RN3 (MR1–MR7, departure 8 overruled): a revocation the record could not keep is SAID — W2's reporter (the note init's
+  // settings get), its own text: a .state.json restored later would bring the approval back, and the remedy (upgrade --apply). One rule
+  // for both of the record's writes; never silent.
+  const AGEN = I18N.msg("en").approvalGuard;
+  const NOTKEPT = (why) => " " + AGEN.revocationNotKept(why, I18N.DEV_SPEC + " upgrade --apply");
+  const plantSpecsFile = (r) => { const d = path.join(r.top, ".git", ".specs"); fs.rmSync(d, { recursive: true, force: true }); fs.writeFileSync(d, "planted"); };
+  // RN1: notFolder — a .git/.specs planted as a file; the control: a revocation kept says nothing more
+  const rn1 = repo("rn1");
+  guardUp(rn1, { approvalGuard: "deny" });
+  approveBefore(rn1.p, "alpha", "requirements");
+  S.approvePhase(rn1.p, "alpha", "requirements", "t", { force: true });
+  const rvKept = S.approvePhase(rn1.p, "alpha", "requirements", "t", { revoke: true });
+  S.approvePhase(rn1.p, "alpha", "requirements", "t", { force: true });
+  plantSpecsFile(rn1);
+  const rvLost = S.approvePhase(rn1.p, "alpha", "requirements", "t", { revoke: true });
+  all("1.46 RATCHET (RN1, MR1 MR2 MR4): a revocation the record could not keep (.git/.specs planted as a file) stands and says so — the revoke's message ends with the note naming why and `upgrade --apply`; one the record kept says nothing more (got " +
+    js({ kept: rvKept.message, lost: rvLost.message }) + ")", {
+    "kept: no note": () => rvKept.ok === true && typeof rvKept.message === "string" && !rvKept.message.includes(".git/.specs/roadmap.json"),
+    "not kept: the revoke stands": () => rvLost.ok === true && rvLost.revokedApproval === true && !!rvLost.approvals && !rvLost.approvals.requirements,
+    "not kept: said, with why": () => typeof rvLost.message === "string" && rvLost.message.endsWith(NOTKEPT(AGEN.recordWhy.notFolder)),
+  });
+  // RN2: busy — the record's lock held by a live process past the wait: the note says the lock stayed busy, never init's remedy
+  const rn2 = repo("rn2");
+  guardUp(rn2, { approvalGuard: "ask" });
+  approveBefore(rn2.p, "alpha", "requirements");
+  S.approvePhase(rn2.p, "alpha", "requirements", "t", { force: true });
+  const lockRn2 = path.join(rn2.top, ".git", ".specs", ".roadmap.lock");
+  const holderRn2 = spawn(process.execPath, ["-e",
+    "const fs = require('fs'); const os = require('os'); fs.writeFileSync(process.argv[1], JSON.stringify({ pid: process.pid, host: os.hostname(), at: new Date().toISOString() })); process.stdout.write('held'); setTimeout(() => { fs.unlinkSync(process.argv[1]); }, 4000);",
+    lockRn2], { env: ENV, stdio: ["ignore", "pipe", "ignore"] });
+  const heldRn2 = await new Promise((res) => { holderRn2.stdout.once("data", () => res(true)); holderRn2.once("exit", () => res(false)); });
+  const waitWas = process.env.DEV_SPEC_LOCK_WAIT_MS;
+  process.env.DEV_SPEC_LOCK_WAIT_MS = "300";
+  let rvBusy;
+  try { rvBusy = S.approvePhase(rn2.p, "alpha", "requirements", "t", { revoke: true }); } finally {
+    if (waitWas === undefined) delete process.env.DEV_SPEC_LOCK_WAIT_MS; else process.env.DEV_SPEC_LOCK_WAIT_MS = waitWas;
+  }
+  await new Promise((res) => (holderRn2.exitCode !== null ? res() : holderRn2.once("exit", res)));
+  all("1.46 RATCHET (RN2, MR3): a revocation whose record lock stays busy past the wait stands and says so — the lock stayed busy, never init's 'run the same init again' (got " +
+    js({ heldRn2, ok: rvBusy && rvBusy.ok, message: rvBusy && rvBusy.message }) + ")", {
+    "the lock was held": () => heldRn2 === true,
+    "the revoke stands": () => !!rvBusy && rvBusy.ok === true && !!rvBusy.approvals && !rvBusy.approvals.requirements,
+    "said: the lock stayed busy": () => !!rvBusy && typeof rvBusy.message === "string" && rvBusy.message.endsWith(NOTKEPT(AGEN.recordWhy.lockBusy)),
+    "not init's remedy": () => !!rvBusy && typeof rvBusy.message === "string" && !rvBusy.message.includes(AGEN.recordWhy.busy),
+  });
+  // RN3: spec_upgrade {apply} seeding a revocation the record can't take — an apply error of its feature, with the same note
+  const rn3 = repo("rn3");
+  guardUp(rn3, { approvalGuard: "ask" });
+  approveBefore(rn3.p, "alpha", "requirements");
+  S.approvePhase(rn3.p, "alpha", "requirements", "t", { force: true });
+  S.approvePhase(rn3.p, "alpha", "requirements", "t", { revoke: true });
+  plantSpecsFile(rn3);
+  const up3 = S.specUpgrade(rn3.p, { apply: true });
+  const errs3 = up3 && up3.migrations && Array.isArray(up3.migrations.errors) ? up3.migrations.errors : null;
+  all("1.46 RATCHET (RN3, MR6 MR7): spec_upgrade {apply} whose revocation seed the record can't take (.git/.specs a file) reports it as an apply error of its feature, with the revocation's note (got " +
+    js({ errs3 }) + ")", {
+    "one error, its feature's": () => !!errs3 && errs3.filter((e) => e.feature === "alpha").length === 1,
+    "the note": () => !!errs3 && errs3.some((e) => e.feature === "alpha" && e.error === NOTKEPT(AGEN.recordWhy.notFolder).trim()),
+  });
+
   // ---- T22 (M26): the walk and the record are read once per engine call — the fs calls under the repository's git dir for one call that
   // reads every feature's .state.json are the same with 1 feature and with 10
   const r22a = repo("t22a");
@@ -655,8 +715,9 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
   });
 
   // ---- §3.9 the round's admission table: every string this chain adds (S1 held · S2 guardFloor / guardFloorRow · S3 guardRecordBroken ·
-  // S4 recordLowered / recordFailed / recordWhy · S5 revokedRestored), in every language, each argument in place — admits nothing on the
-  // stop gate, and after a done claim with a tick lacking evidence each is still sent back
+  // S4 recordLowered / recordFailed / recordWhy · S5 revokedRestored · a revocation not kept: revocationNotKept / recordWhy.lockBusy), in
+  // every language, each argument in place — admits nothing on the stop gate, and after a done claim with a tick lacking evidence each is
+  // still sent back
   const LANGS = ["en", "pt", "pt-BR", "es"];
   const pa = path.join(BASE, "admit");
   S.initProject(pa, ["core"], "en");
@@ -676,6 +737,8 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "approvalGuard.recordWhy.unreadable": null,
     "approvalGuard.recordWhy.busy": null,
     "approvalGuard.recordWhy.error": () => ["EIO-detail"],
+    "approvalGuard.recordWhy.lockBusy": null,
+    "approvalGuard.revocationNotKept": () => ["its-why", "dev-spec upgrade --apply"],
     "doctor.guardFloor": () => ["approvalGuard deny (roadmap.json: off)", "dev-spec init --approval-guard off"],
     "doctor.guardFloorRow": () => ["approvalGuard", "deny", "off"],
     "doctor.guardRecordBroken": () => ["dev-spec init --approval-guard ask"],

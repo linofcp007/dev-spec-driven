@@ -64,4 +64,25 @@ exports.run = ({ ok, all, skip, runIn, tmp }) => {
   const lowPt = runIn(["init", "--approval-guard", "off", "--project", pt.p]);
   ok(lowPt.code === 0 && lowPt.out.includes(MSG("pt").approvalGuard.recordLowered) && !lowPt.out.includes(LOWERED),
     "1.46 RATCHET (CLI): the record note in the project's language (PT) (got " + js(lowPt.out.trim().split(/\r?\n/).slice(-2)) + ")");
+
+  // A revocation the record could not keep (.git/.specs planted as a file) is said by `approve --revoke` — W2's reporter, the revocation's
+  // own note: why, and `upgrade --apply` (departure 8 overruled: never silent)
+  const rv = path.join(BASE, "revoke");
+  fs.mkdirSync(rv, { recursive: true });
+  git(rv, "init", "-q");
+  runIn(["init", "core", "--lang", "en", "--approval-guard", "deny", "--project", rv]);
+  runIn(["create", "Alpha", "core", "--project", rv]);
+  const appr = runIn(["approve", "alpha", "requirements", "--force", "--project", rv]);
+  const specsDir = path.join(rv, ".git", ".specs");
+  fs.rmSync(specsDir, { recursive: true, force: true });
+  fs.writeFileSync(specsDir, "planted");
+  const rev = runIn(["approve", "alpha", "requirements", "--revoke", "--project", rv]);
+  const AG = MSG("en").approvalGuard;
+  const head = AG.revocationNotKept(AG.recordWhy.notFolder, "\u0000").split("\u0000")[0];
+  all("1.46 RATCHET (CLI): `approve --revoke` whose revocation the record could not keep (.git/.specs a file) prints the revocation's note — why, and upgrade --apply (got " +
+    js({ appr: appr.code, rev: rev.code, out: rev.out.trim().split(/\r?\n/).slice(-2) }) + ")", {
+    "the approval": () => appr.code === 0,
+    "the revoke stands": () => rev.code === 0,
+    "said, with why and the remedy": () => rev.out.includes(head) && /upgrade --apply/.test(rev.out),
+  });
 };

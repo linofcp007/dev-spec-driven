@@ -2412,7 +2412,9 @@ const msg = {
         unreadable: "its roadmap.json is no regular file or can't be read",
         busy: "its lock stayed busy — run the same init again",
         error: (detail) => `the write failed (${detail})`,
+        lockBusy: "its lock stayed busy", // a revocation's busy (init's own says to run the same init again)
       },
+      revocationNotKept: (why, cmd) => `This revocation is not kept in this repository's guard record (.git/.specs/roadmap.json): ${why}. A .state.json restored from before it would bring the approval back — once the record can be written, run ${cmd} (it records the revocations .state.json holds).`,
     },
     // 1.45 the read-only review (hooks/readonly-hook.js: SubagentStart / SubagentStop of spec-reviewer and spec-verifier, PostToolUse
     // Agent, the UserPromptSubmit catch-up) — what git sees in the repository at the review's start and at its stop. `VOID —`,

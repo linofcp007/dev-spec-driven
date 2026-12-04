@@ -31,8 +31,8 @@ let acIndex, activeDesign, activeTasks, artifactReport, artifactState,
 let protectOnApproval, protectApprovalNote; // protect.js — 1.36 guard tests: the first complete tasks approval's snapshot
 let existsRaw, entryAt, specsStat; // files.js — the read gate (1.41.1)
 let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
-let recordRevocation; // guards.js — 1.46 a full revocation kept by the repository's record
-function __link(E) { ({ recordRevocation, stateData, existsRaw, entryAt, specsStat, protectOnApproval, protectApprovalNote, acIndex, activeDesign, activeTasks, artifactReport,
+let recordRevocation, floorRecordNote; // guards.js — 1.46 a full revocation kept by the repository's record; W2's reporter
+function __link(E) { ({ recordRevocation, floorRecordNote, stateData, existsRaw, entryAt, specsStat, protectOnApproval, protectApprovalNote, acIndex, activeDesign, activeTasks, artifactReport,
   artifactState, bugPlaceholders, criterionBlocks, designSections, detectTracks,
   duplicateTaskNumbers, enumArg, errs, evidenceRule, existingFeature, existsCached, extractSection,
   extractTestIds, featureLang, fingerprintMatches, hasProseOutsideBrackets, headingsOnly,
@@ -531,12 +531,12 @@ function revokeApproval(projectDir, name, phase, by, opts) {
   }
   writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
   // 1.46 a FULL revocation at ask / deny is kept by the repository's record (guards.js recordRevocation, the record's lock waited for): a
-  // .state.json restored from before it reads the phase as revoked (state.js revocationCut)
-  if (appr) recordRevocation(projectDir, f.slug, p, record.at);
+  // .state.json restored from before it reads the phase as revoked (state.js revocationCut); one not kept is said (W2's reporter)
+  const kept = appr ? recordRevocation(projectDir, f.slug, p, record.at) : undefined;
   maybeRefreshRoadmap(projectDir);
   const order = phaseOrder(featureFlow(f.dir, state.kind || "feature"));
   const later = order.slice(order.indexOf(p) + 1).filter((ph) => isRecord(state.approvals[ph]));
-  const message = appr ? [R.revoked(p, f.slug), waiting.length ? R.signOffsToo(waiting.join(", ")) : null, later.length ? R.laterStay(later.join(", "), p) : null].filter(Boolean).join(" ")
+  const message = appr ? [R.revoked(p, f.slug), waiting.length ? R.signOffsToo(waiting.join(", ")) : null, later.length ? R.laterStay(later.join(", "), p) : null].filter(Boolean).join(" ") + floorRecordNote(kept, lng, true)
     : R.withdrawn(p, f.slug, waiting.join(", "));
   const res = { ok: true, feature: f.slug, revoked: p, revokedApproval: !!appr, withdrawnSignOffs: waiting, laterApproved: later, approvals: state.approvals, message };
   if (reason.value) res.reason = reason.value;
