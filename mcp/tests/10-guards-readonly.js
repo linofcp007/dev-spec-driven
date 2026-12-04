@@ -986,5 +986,32 @@ exports.run = async ({ ok, skip, all, fsCalls, S, tmp, __dirname, require }) => 
       "RS2d: a linked folder → refused (VOID naming it), the victim untouched": () => !linkedD || (!!rs2d && rs2d.decision === "block" && rs2d.reason.includes("is no folder of yours") && inVictim.length === 0),
     });
     if (!linkedD) skip("1.46 RO (RS2d): a session folder replaced by a link is never written through", "no folder link can be made here");
+
+    // 1.46 fix round 1 (R1-HOOKS-02): the VOID note gives the restore advice — and the HEAD the paths go back to — only when it names
+    // what moved. F5's note (the record missing: no HEAD to name, no path) and a stop that could not read the repository (RU5) name
+    // nothing to put back: no "(HEAD ?)", no "put those paths back"; a note naming a path (RU1) keeps both. The words in every
+    // language, and the short form through the stop gate's admission reader (lesson 16).
+    const RESTORE = { en: "put those paths back", pt: "repõe esses caminhos", "pt-BR": "repõe esses caminhos", es: "deja esas rutas" };
+    RESTORE["pt-BR"] = (() => { try { return I18N.toPtBr(RESTORE.pt); } catch { return RESTORE.pt; } })();
+    const SHORT = { en: "Dispatch a fresh spec-reviewer; the same voiding the next review too → stop and ask the user.",
+      pt: "Volta a despachar um spec-reviewer novo; se a revisão seguinte também for anulada, pára e pede ao utilizador que decida.",
+      es: "Despacha un spec-reviewer nuevo; si la siguiente revisión también se anula → para y pregunta al usuario." };
+    SHORT["pt-BR"] = (() => { try { return I18N.toPtBr(SHORT.pt); } catch { return SHORT.pt; } })();
+    const noPath = LANGS.map((l) => {
+      const M = I18N.msg(l).readOnly;
+      let line = "";
+      try { line = M.controllerVoid("spec-reviewer", "ag-f5", null, M.why.noRecord); } catch { line = ""; }
+      return { l, line, short: line.endsWith(" " + SHORT[l]), noHead: line.length > 0 && !/HEAD/.test(line), noRestore: !line.includes(RESTORE[l]) && !line.includes(CLAUSE[l]),
+        admits: S.stopClaims(line).admitted, sent: sentBack(claim + "\n\n" + line) };
+    });
+    const ru1Note = ru1.a.note;
+    all("1.46 fix round 1 (R1-HOOKS-02): the VOID note's restore advice and its HEAD only when the note names what moved — F5's (the record missing) and an unfinished stop's say neither, never \"(HEAD ?)\"; a note naming a path keeps both; the short form in en / pt / pt-BR / es admits nothing, and after a done claim with a tick lacking evidence it is still sent back (got " +
+      js({ rs2bNote: rs2bNote.slice(0, 400), n5: n5.slice(0, 400), ru1Note: ru1Note.slice(0, 300), noPath: noPath.filter((x) => !x.short || !x.noHead || !x.noRestore || x.admits || !x.sent) }) + ")", {
+      "F5 (RS2b / RS2c): VOID, no HEAD, no restore advice, a fresh review": () => [rs2bNote, rs2cNote].every((n) => /is VOID/.test(n) && !/HEAD/.test(n) && !n.includes(RESTORE.en) && n.endsWith(" " + SHORT.en)),
+      "an unfinished stop (RU5): VOID, no restore advice": () => /is VOID/.test(n5) && !n5.includes(RESTORE.en) && n5.endsWith(" " + SHORT.en),
+      "a note naming a path (RU1): its HEAD and the restore advice": () => /is VOID/.test(ru1Note) && /\(HEAD [0-9a-f]{7}\)/.test(ru1Note) && ru1Note.includes(RESTORE.en) && ru1Note.includes(CLAUSE.en),
+      "every language: the short form, no HEAD, no restore advice": () => noPath.length === 4 && noPath.every((x) => x.short && x.noHead && x.noRestore),
+      "none admits; each, after the claim, still sent back": () => noPath.every((x) => x.admits === false && x.sent),
+    });
   }
 };

@@ -261,6 +261,15 @@ exports.run = ({ ok, skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
       write(common, "refs/heads/sp" + i, text);
       symSame(label, "refs/heads/sp" + i);
     }
+    // (1.46 fix round 1, R1-FINISH-04) the spellings git does NOT read as written: a blank before `ref:` — git refuses the ref
+    // ("ignoring broken ref"), and the reading must be null, never main's sha (a trim() of the file's head followed it) —; and
+    // `ref:` then a newline — git follows it (isspace), the reading null: equal to git, or null, never another sha
+    const odd = {};
+    for (const [i, label, text] of [[4, "a blank before ref:", " ref: refs/heads/main\n"], [5, "ref: then a newline", "ref:\nrefs/heads/main\n"]]) {
+      write(common, "refs/heads/sp" + i, text);
+      odd[label] = [E.gitRefSha(common, "refs/heads/sp" + i), gv(p9, "refs/heads/sp" + i)];
+      fs.rmSync(path.join(common, "refs", "heads", "sp" + i), { force: true }); // (a broken ref left behind warns in every later git call)
+    }
     g(p9, "tag", "v1", "main");
     g(p9, "symbolic-ref", "refs/heads/to-tag", "refs/tags/v1");
     const toTag = [E.gitRefSha(common, "refs/heads/to-tag"), gv(p9, "refs/heads/to-tag")];
@@ -291,8 +300,10 @@ exports.run = ({ ok, skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
     const rs2 = fin(ps, false);
     const isSha = (s) => /^[0-9a-f]{40}$/.test(s || "");
     all("1.46 BASE-S: gitRefSha follows a loose `ref:` symref as git does — a symbolic branch, a 2-hop chain, a symref to a packed-only ref, `ref:` with no blank / a tab / CRLF; null for a refs/tags target and past git's depth (4 symrefs read, 5 refused by git too); a linked worktree through its commondir; S1: the default main a symref to master, master moves → finish reads moved (got " +
-      js({ sym, mainPacked, toTag, depth4, depth5, linked, s1: [bc(rs1), bc(rs2), baseWarn(rs2)] }) + ")", {
+      js({ sym, odd, mainPacked, toTag, depth4, depth5, linked, s1: [bc(rs1), bc(rs2), baseWarn(rs2)] }) + ")", {
       followed: mainPacked && Object.keys(sym).length === 6 && Object.values(sym).every(([mine, git]) => isSha(git) && mine === git),
+      "a spelling git refuses (a blank before ref:) → null, as git": () => odd["a blank before ref:"][1] === null && odd["a blank before ref:"][0] === null,
+      "ref: then a newline → equal to git, or null": () => Object.keys(odd).length === 2 && Object.values(odd).every(([mine, git]) => mine === null || mine === git),
       tagNull: isSha(toTag[1]) && toTag[0] === null,
       depth: isSha(depth4[1]) && depth4[0] === depth4[1] && depth5[1] === null && depth5[0] === null,
       linked: isSha(linked.main[1]) && linked.main[0] === linked.main[1] && isSha(linked.trunk[1]) && linked.trunk[0] === linked.trunk[1],

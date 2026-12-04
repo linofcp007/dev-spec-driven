@@ -2199,7 +2199,7 @@ const msg = {
       noLeadTimes: "  lead time from creation: nothing approved yet",
       // 1.46 (TRUST T2) the execution time — the tasks approval to the finish, each feature's own duration (the project's: its median)
       execution: (d, approx) => `  execution: ${d} from the tasks approval to finished${approx ? " (approximate)" : ""}`,
-      executionLabel: "tasks → finished",
+      medianExecution: (d) => `  median execution time: ${d} from the tasks approval to finished`,
       rework: (total, n, list, forced) => `  approvals: ${total} · rework: ${n}${list ? ` (${list})` : ""} · forced: ${forced}`,
       reworkUnknown: (forced) => `  rework: unknown (approvals made before the change history) · forced: ${forced}`,
       reworkPartial: (total, n, list, forced, legacy) => `  approvals: ${total} · rework: at least ${n}${list ? ` (${list})` : ""} · forced: ${forced} — rework unknown for ${legacy} (approved before the change history)`,
@@ -2426,7 +2426,10 @@ const msg = {
     readOnly: {
       blockReason: (agent, changes) => `dev-spec read-only check: this review is VOID — the repository changed while you ran: ${changes}. A ${agent} never writes, not even to undo a change. Run nothing and write nothing more. Reply with exactly two lines: \`VOID — the repository changed during this review: ${changes}\` and \`Cause: <the command you ran that changed it, or: none that I know of>\`.`,
       userNote: (agent, changes) => `dev-spec: the repository changed while ${agent} was reviewing (${changes}) — that review is void.`,
-      controllerVoid: (agent, id, head, changes) => `dev-spec read-only check: the ${agent} review (agent ${id}) is VOID — the repository changed while it ran: ${changes}. Don't use its verdict or its findings. If its reply names the command that wrote, put those paths back as they were when it started (HEAD ${head}) — a path that was already modified, or untracked, then can't be restored from git: ask the user; if the change may be someone else's (an editor, another session), ask the user first. Then dispatch a fresh ${agent}. The same paths voiding the next review too → stop and ask the user.`,
+      // (head null: the note names no path — a missing record, a refused folder, a stop that could not read —: no restore advice)
+      controllerVoid: (agent, id, head, changes) => `dev-spec read-only check: the ${agent} review (agent ${id}) is VOID — the repository changed while it ran: ${changes}. Don't use its verdict or its findings. ` + (head == null
+        ? `Dispatch a fresh ${agent}; the same voiding the next review too → stop and ask the user.`
+        : `If its reply names the command that wrote, put those paths back as they were when it started (HEAD ${head}) — a path that was already modified, or untracked, then can't be restored from git: ask the user; if the change may be someone else's (an editor, another session), ask the user first. Then dispatch a fresh ${agent}. The same paths voiding the next review too → stop and ask the user.`),
       controllerUnchecked: (agent, id, why) => `dev-spec read-only check: the ${agent} review (agent ${id}) is UNCHECKED — ${why}. It may be used; say at the next checkpoint that it was not checked.`,
       // the note's bound: the reviews past the first ones it names, counted — {list}: "<agent> <id> (VOID | UNCHECKED)", comma-joined
       moreReviews: (n, list) => `dev-spec read-only check: ${n} more review(s) of this session were void or unchecked: ${list}. Treat each as above — a void review is not used: dispatch it again.`,
@@ -2844,7 +2847,7 @@ const msg = {
       noProject: () => "no dev-spec project here.",
       noFeature: (slug) => (slug ? `no active feature named "${slug}".` : "name the feature: /executeTask <feature> --autopilot."),
       notTasks: (feature, step) => `${feature}'s next step is ${step} — the autopilot runs approved tasks only.`,
-      awayGuard: () => `away needs the approval guard on (ask or deny — while you're away an ask is refused), so approvals stay yours while nobody watches: run ${DEV_SPEC} init --approval-guard ask (in your terminal, or in Claude Code with the ! prefix), then grant it again.`,
+      awayGuard: () => `away needs the approval guard on (ask or deny — while you're away, every approval it would ask you about is refused as at deny; the hook's own deadline and a command it can't read still ask, and the session waits for you), so approvals stay yours while nobody watches: run ${DEV_SPEC} init --approval-guard ask (in your terminal, or in Claude Code with the ! prefix), then grant it again.`,
       noPromptId: () => "this Claude Code doesn't tell hooks which prompt is running (prompt_id), so the autopilot can't tell your next message from its own work — update Claude Code.",
       noWrite: () => "its session file can't be written in the OS temp folder.",
       off: () => "dev-spec autopilot off.",
@@ -2866,7 +2869,7 @@ const msg = {
     // English. Every string admits nothing and claims nothing (the stop gate's reader — mcp/tests/10-guards-e2e-hook.js).
     e2eHook: {
       writeArg: (tool) => `dev-spec's e2e hook refused this call: ${tool}'s \`filename\` writes a file, and the e2e tester saves only its screenshots. Call it again without \`filename\`.`,
-      fileOutside: (file) => `dev-spec's e2e hook refused this screenshot: ${file} is not an image name, by its absolute path, in an evidence folder of this project (.specs/<feature>/.execution/e2e/, as the dispatch names it). Save it there as <criterion ID>.png — never a screenshot of a later state: if the moment has passed, say so in the row.`,
+      fileOutside: (file) => `dev-spec's e2e hook refused this screenshot: ${file} is not an image name, by its absolute path, in an evidence folder — a folder whose real path ends in .specs/<feature>/.execution/e2e/ (the dispatch names it). Save it there as <criterion ID>.png — never a screenshot of a later state: if the moment has passed, say so in the row.`,
       noFolder: (folder) => `dev-spec's e2e hook refused this screenshot: ${folder} doesn't exist — the controller makes the evidence folder, with its .gitignore, before the dispatch. Go on without the screenshot and name it under Not walked.`,
       fileLinked: (file) => `dev-spec's e2e hook refused this screenshot: ${file} is a link to another file. Save it under another name in the same folder.`,
       offOrigin: (url) => `dev-spec's e2e hook refused this navigation: ${url} is neither on this machine (localhost, 127.0.0.1, [::1]) nor an origin the controller wrote into the evidence folder's origin file. A step that leaves the app's origin ends that criterion: say where it went.`,

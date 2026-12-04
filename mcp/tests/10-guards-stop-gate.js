@@ -432,7 +432,9 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
     });
     const execLines = LANGS.flatMap((l) => {
       const M = I18N.msg(l).metrics || {};
-      return typeof M.execution === "function" ? [M.execution("3h", false), M.execution("3h", true), "| " + M.retroText.execution + " | 3h |"] : [];
+      // (fix round 1, R1-FINISH-05: + the project's median execution line, its own line now)
+      return typeof M.execution === "function" ? [M.execution("3h", false), M.execution("3h", true), "| " + M.retroText.execution + " | 3h |",
+        typeof M.medianExecution === "function" ? M.medianExecution("3h") : ""] : [];
     });
     const prescribed = [...new Set([...ledgerLines, ...passSpans, headFilled, ...edges, ...baseLines, ...execLines])];
     const pres = prescribed.map((line) => ({ line: line.slice(0, 90), admits: S.stopClaims(line).admitted, claimed: gate(claim + "\n\n" + line), merged: gate(merge + "\n\n" + line) }));
@@ -440,12 +442,36 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
     all("1.45 review 3 (R3R-1): every line prescribed for a closing or sign-off message admits nothing — the reference's ledger block, its e2e pass's `E2E:` lines (the score's NOT TESTED bucket is `unwalked`), the tester's report head, the finish's edge-case line in en / pt / pt-BR / es; 1.46: every `/^base/` line of the finish (found by prefix, each key through the argument table) and T2's execution lines — and after a done claim with a tick lacking evidence each is sent back (got " +
       js({ n: prescribed.length, bad, ledger: ledgerLines.length, passSpans, head, untabled, base: baseLines.length, exec: execLines.length }).slice(0, 2400) + ")", {
       "every /^base/ key of branch has a tuple, in every language; the execution lines": () => untabled.length === 0 && baseKeys.every((ks) => ks.length === 5) &&
-        baseLines.length === LANGS.length * (Object.values(BASE_ARGS).reduce((n, f) => n + f(I18N.msg("en").branch).length, 0) + 1) && baseLines.every((t) => typeof t === "string" && t.length > 20) && execLines.length === LANGS.length * 3 &&
-        ledgerLines.includes("Final review: edge case — <the input or state> (<AC>)"),
+        baseLines.length === LANGS.length * (Object.values(BASE_ARGS).reduce((n, f) => n + f(I18N.msg("en").branch).length, 0) + 1) && baseLines.every((t) => typeof t === "string" && t.length > 20) && execLines.length === LANGS.length * 4 && execLines.every((t) => t.length > 20) &&
+        ledgerLines.includes("Final review: edge case — `<the input or state>` (<AC>)"),
       "the lines read from the files": () => ledgerLines.length >= 30 && passSpans.length >= 5 && /^### E2E: <feature> — <P>\/<N> pass · /.test(head) && edges.every((e) => e.length > 40) &&
         ledgerLines.some((l) => /^E2E: \d+\/\d+ pass · /.test(l)) && ledgerLines.some((l) => /^Task \d+: redo from BASE /.test(l)) && ledgerLines.some((l) => /^Task \d+: stopped \(thrash\) /.test(l)),
       "none admits": () => pres.every((x) => !x.admits),
       "each, after a checkpoint's claim and after a merge question's: the block": () => pres.every((x) => unverified(x.claimed) && unverified(x.merged)),
+    });
+
+    // 1.46 fix round 1 (R1-PROSE-01): the edge-case line is prescribed with a FREE-TEXT slot — the template above admits nothing, but
+    // the controller fills it with a real case, and a real case often reads as an admission bare ("an unverified email at sign-up").
+    // The line, read from the ledger block (never typed here), filled with such picks in en / pt / pt-BR / es: each filled line
+    // admits nothing and is sent back after a done claim; the control — each pick put in the line bare (no code span) admits, so
+    // the picks are admission shapes and the row can fail.
+    const edgeLine = ledgerLines.find((l) => l.startsWith("Final review: edge case — ")) || "";
+    const slot = (/`<the input or state>`|<the input or state>/.exec(edgeLine) || [""])[0];
+    const PICKS = { en: ["an unverified email at sign-up", "an untested locale (fr-CA)"], pt: ["um email não verificado no registo", "um reembolso não testado sobre uma cobrança parcial"],
+      "pt-BR": ["um e-mail não verificado no cadastro", "um cupom ainda não verificado pelo servidor"], es: ["un email sin verificar en el registro", "un reembolso no probado sobre un cobro parcial"] };
+    const fill = (pick, asCode) => edgeLine.split(slot).join(asCode ? "`" + pick + "`" : pick).split("<AC>").join("US-6.AC-1");
+    const filled = Object.entries(PICKS).flatMap(([l, list]) => list.map((pick) => {
+      const line = fill(pick, slot.startsWith("`")), bare = fill(pick, false);
+      return { l, line, holds: !!slot && line.includes(pick) && !line.includes("<"), admits: S.stopClaims(line).admitted, bareAdmits: S.stopClaims(bare).admitted,
+        claimed: gate(claim + "\n\n" + line), merged: gate(merge + "\n\n" + line) };
+    }));
+    all("1.46 fix round 1 (R1-PROSE-01): the ledger's `Final review: edge case` line puts its free-text slot in a code span — filled with real picks that read as an admission bare (en / pt / pt-BR / es), the line admits nothing and after a checkpoint's or a merge question's claim with a tick lacking evidence it is sent back (got " +
+      js({ edgeLine, slot, bad: filled.filter((x) => !x.holds || x.admits || !x.bareAdmits || !unverified(x.claimed) || !unverified(x.merged)) }).slice(0, 2400) + ")", {
+      "the line read from the ledger block, its slot a code span": () => edgeLine.length > 0 && slot === "`<the input or state>`",
+      "each pick in place, every language": () => filled.length === 8 && filled.every((x) => x.holds),
+      "the control: each pick, bare, admits": () => filled.every((x) => x.bareAdmits),
+      "filled: none admits": () => filled.every((x) => !x.admits),
+      "filled, after a checkpoint's claim and after a merge question's: the block": () => filled.every((x) => unverified(x.claimed) && unverified(x.merged)),
     });
   }
 };

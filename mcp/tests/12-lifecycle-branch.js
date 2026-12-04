@@ -469,13 +469,18 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
     fs.mkdirSync(path.join(x.g, "refs", "tags"), { recursive: true });
     fs.writeFileSync(path.join(x.g, "refs", "tags", "v1"), TIP + "\n");
     fs.writeFileSync(path.join(x.g, "refs", "heads", "to-remote"), "ref:\trefs/remotes/origin/main\r\n"); // origin/main: packed only (E8)
+    // (1.46 fix round 1, R1-FINISH-04: a blank BEFORE `ref:` is a spelling git refuses — "ignoring broken ref" — never followed to
+    // main's sha; its twin without the blank, E8's `sym`, reads TIP)
+    fs.writeFileSync(path.join(x.g, "refs", "heads", "blank-sym"), " ref: refs/heads/main\n");
     const child = require("child_process").spawnSync(process.execPath, ["-e",
       "const E = require(" + js(require.resolve("./lib/engine/index.js")) + "); process.stdout.write(JSON.stringify(E.gitRefSha(" + js(x.g) + ", \"refs/heads/cyc-a\")));"],
       { encoding: "utf8", timeout: 20000 });
     const es = { cycle: child.status === 0 && !child.error ? child.stdout : "no answer: " + (child.error ? child.error.code : child.status) + " " + String(child.stderr || "").slice(0, 300),
-      escape: E.gitRefSha(x.g, "refs/heads/escape"), tag: E.gitRefSha(x.g, "refs/heads/to-tag"), remote: E.gitRefSha(x.g, "refs/heads/to-remote") };
-    all("1.46 BASE-S E-S1 / E-S2: gitRefSha follows a symbolic ref through its own rule — a cycle returns null (and returns), a target with .. or under refs/tags → null, a tab-spelled CRLF symref to a packed-only refs/remotes ref → its sha (got " + js(es) + ")", {
+      escape: E.gitRefSha(x.g, "refs/heads/escape"), tag: E.gitRefSha(x.g, "refs/heads/to-tag"), remote: E.gitRefSha(x.g, "refs/heads/to-remote"),
+      blank: E.gitRefSha(x.g, "refs/heads/blank-sym"), unblanked: E.gitRefSha(x.g, "refs/heads/sym") };
+    all("1.46 BASE-S E-S1 / E-S2: gitRefSha follows a symbolic ref through its own rule — a cycle returns null (and returns), a target with .. or under refs/tags → null, a tab-spelled CRLF symref to a packed-only refs/remotes ref → its sha; (fix round 1) a blank before `ref:`, a spelling git refuses → null (got " + js(es) + ")", {
       "E-S1 a cycle → null, returned": es.cycle === "null",
+      "a blank before ref: → null (its twin without the blank → its sha)": es.blank === null && es.unblanked === TIP,
       "E-S2 a target out of the refs → null": es.escape === null,
       "a tag target → null": es.tag === null,
       "a packed target, git's spellings": es.remote === TIP,

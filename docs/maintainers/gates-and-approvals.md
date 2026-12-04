@@ -555,8 +555,9 @@ nothing new at any size.
   final review's: the final-mode reviewer NAMES one input or state the ACs imply that no test exercises (`### Edge case`: it, its
   AC, how to try it) and never runs it — its read-only shell rule unchanged (17-docs.js L3P-2 pins it), so the read-only
   fingerprint and the scratch folder need nothing; with a review panel, one per model, each tried. The controller ledgers
-  `Final review: edge case — <the input or state> (<AC>)` (the pick, never a status word: "…, untested" would admit, R3R-1
-  reads the ledger block). The `### Edge case` section is none of the Output rule's three line kinds (a verdict, a finding with
+  ``Final review: edge case — `<the input or state>` (<AC>)`` (the pick, never a status word: "…, untested" would admit, R3R-1
+  reads the ledger block; the pick in a code span — the admission reader skips code spans, and a real pick worded "an
+  unverified email at sign-up" admits bare: R3R-1 fills the slot with such picks in en / pt / pt-BR / es, 1.46 fix round 1). The `### Edge case` section is none of the Output rule's three line kinds (a verdict, a finding with
   file:line, a check run) — Final mode asks for it by name; stated, no bytes spent. The run form (the reviewer tries it) is cut:
   the app decides where it writes.
 - **Global Constraints** heading synonyms: `RE_GLOBAL_CONSTRAINTS` (EN/PT/ES); placeholder bullets are skipped when inlined

@@ -772,10 +772,11 @@ function metricsLines(r) {
       num(A.changeRequests[k]), num(A.evidencePassRate[k], "%"), null));
   }
   const reqLead = A.leadTimeHours.requirements, desLead = A.leadTimeHours.design, taskLead = A.leadTimeHours.tasks;
-  // (1.46 T2: + the execution time's median, the median of each feature's own duration — its own label, never a phase)
   const leadList = [["requirements", reqLead], ["design", desLead], ["tasks", taskLead]].filter(([, s]) => s.n).map(([ph, s]) => `${M.phase[ph]} ${fmtHours(s.median)}`);
-  if (A.executionHours && A.executionHours.n) leadList.push(`${M.executionLabel} ${fmtHours(A.executionHours.median)}`);
   if (leadList.length) out.push(M.medianLeads(leadList.join(" · ")));
+  // (1.46 T2: the execution time's median — the median of each feature's own duration, from the tasks approval: a line of its own,
+  // never under the lead times' "from creation" head — fix round 1, R1-FINISH-05)
+  if (A.executionHours && A.executionHours.n) out.push(M.medianExecution(fmtHours(A.executionHours.median)));
   out.push(M.totals(r.totals.tasksDone, r.totals.tasksTotal, r.totals.evidenceRuns ? `${r.totals.evidencePassRate}%` : "—", r.totals.evidenceRuns, r.totals.changeRequests, r.totals.reopenedTasks));
   if (r.totals.fastTicks) out.push(i18n.msg(r.lang).fastCheck.metricsTotals(r.totals.fastTicks, r.totals.fastTicksClean)); // 1.36
   const T = r.totals; // 1.45 the first pass over every feature's stated tasks
