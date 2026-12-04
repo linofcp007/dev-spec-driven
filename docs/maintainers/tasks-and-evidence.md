@@ -200,7 +200,9 @@ Phase 6, opt-in.
   standard, else `sonnet`; every path ledgers a `Final review: ×N` line — the finish sentence's exit; a task done inline
   writes no ledger line: after one, run the review again — and the branch review reads `merge-base..HEAD`: the feature's
   work committed first), `references/critic-review.md` §1 / §3 (the gate critics: the size table's on the session's model plus one per other panel model; their merged findings go
-  to the user — gates have no verifier). mcp/tests/17-docs.js pins each file's wording of these rules.
+  to the user — gates have no verifier). mcp/tests/17-docs.js pins each file's wording of these rules. 1.46: each final
+  reviewer also names one `### Edge case` and runs nothing — ledgered `Final review: edge case — <the input or state> (<AC>)`,
+  tried at /spec-finish step 2 (gates-and-approvals.md → Bugfix and finish).
 - **Subagent cost (1.42 S9, report only — never a gate, a warning, a doctor entry or a blocker)** — engine/agents.js: what the
   plugin's own agents (`AGENT_ROLES` = agents/*.md, a property test) cost, per role: dispatches, assistant turns, tool calls and
   tokens (in, out, cache read, cache write). The log is `.specs/.execution/agents.jsonl` (git-ignored, beside timings.jsonl),
@@ -525,29 +527,44 @@ Engine: the `B5` block of `engine/evidence.js`.
   feature's own git branch: the branch the feature merges into) and, at `gitState()`'s moment BEFORE the first check (a check that
   moves the base reads `moved` afterwards), cli/git.js `baseCompare(cwd, facts, ref)` — read only, every call through `gitRun`,
   commit ids as arguments, never throws: the tip (`commitOf`, the helper diffBaseFacts.resolve shares) → `rev-list --count
-  <head>..<tip>` (an integer, else null; 0 stops there) → `config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$'`
+  <head>..<tip>` (an integer, else null) → (1.46 BASE-U, a `refs/heads/` base only) `for-each-ref --format=%(upstream) <ref>`; a
+  `refs/remotes/…` answer → `rev-list --count <up> --not <head> <tip>` (GIT_NO_LAZY_FETCH=1; a count reads commits only, so it may
+  run before the partial check) → `upstream: {ref, beyond}`, a failure (a gone upstream) → no key → 0 behind stops there →
+  `config --get-regexp '^(extensions\.partialclone|remote\..*\.promisor)$'`
   exit 0 → `unknown: "partial"`, stop (both spellings: a full clone that later ran `fetch --filter` has only the promisor key —
-  merge-tree would FETCH a missing blob; GIT_NO_LAZY_FETCH, git 2.44+, is the second line) → `merge-tree --write-tree --name-only -z
+  merge-tree would FETCH a missing blob; GIT_NO_LAZY_FETCH, git 2.44+, is the second line) → (1.46 BASE-M, AFTER the partial
+  check: a treeless clone would fetch the tip's tree on git < 2.44, which ignores the variable) `rev-parse <tip>^{tree}
+  <head>^{tree}`: two equal ids → `sameTree: true`, stop (equal trees merge to themselves) → `merge-tree --write-tree --name-only -z
   --no-messages <head> <tip>`: exit 0 clean, exit 1 the files after the tree id (the first 20 + `conflictsMore`), any other exit
   `unknown: "git"` (a shallow clone, unrelated histories, git < 2.38 — one string, no taxonomy; `branch.baseWhy.git` says a shallow
   clone may count short and needs `git fetch --unshallow` before the merge — 1.45 review 1, FIN-5). merge-tree writes unreferenced
   tree / blob objects and runs the configured merge drivers (the header of cli/git.js says so); no ref, index, worktree file or
-  hook. Each evidence item carries `onBase: {ref, tip, head, behind, conflicts?, conflictsMore?, unknown?}`; `recordFinishChecks`
+  hook. Each evidence item carries `onBase: {ref, tip, head, behind, conflicts?, conflictsMore?, unknown?, upstream?, sameTree?}`; `recordFinishChecks`
   keeps it (`finishChecks[name].onBase`, the latest run's only, beside `guardian`) from `ranBy: "cli"` only — the MCP schema
   refuses the key anyway — through `onBaseOf` (evidence.js), the ONE validator, again on every `suiteStatus` read: the ref under
   refs/heads|remotes with a `branchNameOk` rest, full commit ids, `behind` a count ≥ 0 or null, conflicts strings each
-  `cleanLine`d (≤ 300; past 20 counted into `conflictsMore`), `unknown` partial | git; anything else → none. `baseStanding(items,
-  repoFacts)` reads the PASSING items' records against the base's tip now (`gitRefSha` in the common dir; null on reftable or an
-  unreadable ref) → `behind` (a record behind > 0 or null: the largest known count, its conflicts and unknown) · else `moved` (the
-  tip now readable and neither a record's tip nor its head — the feature's own fast-forward into the base is no move) · else
-  `current`. finishFeature computes it AFTER the gateOnly return: ONE warning for behind / moved (`branch.baseBehind` /
-  `baseMoved` — the remedy `git merge <base>` only, never "or rebase"), `res.baseCheck` (stable keys: status, ref, tip, runTip,
-  behind, conflicts, conflictsMore, unknown) and a merge-summary line after the Project checks section (`branch.baseSummary`);
-  `readyToFinish` ignores it. Every surface reads the same record and the same files (CLI `finish --json` = `spec_finish`, pinned);
-  only `finish --run` measures. The merge driver copies the record WHOLE (`mergeRunRecord`): no new merge rule. Known limits
-  (verification.md → The base the checks ran on): the local base (a main behind origin reads current: `git pull` it first), runs
-  reported over MCP carry no base, a symbolic branch ref reads null (no moved), a reftable repository says no moved, the checks
-  themselves never ran on the merged code — the integration on the branch is the user's act, then `finish --run`.
+  `cleanLine`d (≤ 300; past 20 counted into `conflictsMore`), `unknown` partial | git; anything else → none. `upstream` kept only as
+  `{ref: refs/remotes/<branchNameOk>, beyond: a safe integer ≥ 0}` and `sameTree` only as `true` — a bad one drops THAT FIELD, the
+  record stays (never quieter than the record without it). `baseStanding(items,
+  repoFacts)` reads the PASSING items' records against the base's tip now (`gitRefSha` in the common dir, following `ref:` symrefs
+  as git does — lifecycle.md; null on reftable or an
+  unreadable ref) → `behind` (a record behind > 0 or null and not `sameTree`: the largest known count, its conflicts and unknown) ·
+  else `moved` (over EVERY record: the tip now readable and neither a record's tip nor its head — the feature's own fast-forward
+  into the base is no move) · else `same-tree` (a record has `sameTree`) · else `current` — the statuses (stable): `behind · moved
+  · same-tree · current`. `same-tree` is not guardianDiffBase's `merged` (HEAD ON the base, its start commit passed — where the run
+  ran); this one is the base tip's CONTENT — true in the complementary case, so two predicates, a comment beside each.
+  finishFeature computes it AFTER the gateOnly return: ONE warning for behind / moved (`branch.baseBehind` /
+  `baseMoved` — the remedy `git merge <base>` only, never "or rebase"), then (1.46) the upstream's (`branch.baseUpstream`) when
+  `upstream.beyond > 0` and the status is not `moved` (the record's count is stale once the base moved — U8), `res.baseCheck`
+  (stable keys: status, ref, tip, runTip, behind, conflicts, conflictsMore, unknown, upstream — null or the record's `{ref,
+  beyond}`) and a merge-summary line after the Project checks section (`branch.baseSummary` + `baseSummaryUpstream` under the
+  warning's condition); `readyToFinish` ignores both. Every surface reads the same record and the same files (CLI `finish --json` =
+  `spec_finish`, pinned); only `finish --run` measures. The merge driver copies the record WHOLE (`mergeRunRecord`): no new merge
+  rule. Known limits (verification.md → The base the checks ran on): the local base (its upstream counted as of the last fetch
+  before the run — never fetched; a local upstream, a symref base's upstream and a pull's merge result are not read; the feature
+  already merged upstream by someone still reads the upstream note until the pull), runs reported over MCP carry no base, a
+  partial clone never reads a tree (a same-tree merge there reads `behind` + partial), a reftable repository says no moved, the
+  checks themselves never ran on the merged code — the integration on the branch is the user's act, then `finish --run`.
 - **dev-guardian's gate — the check `guardian` (1.29; engine/guardian.js since 1.30).** `spec_init {guardian: true}` / `init
   --guardian [on|off]` (an optional-value CLI flag, bare = on) folds `{guardian: GUARDIAN_COMMAND | ""}` into the checks input
   (`guardianChecks()`) — the meta.checks rules unchanged (merged, validated, ≤ 20, the control-character refusal). On: the

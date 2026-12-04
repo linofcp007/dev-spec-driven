@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
+exports.run = async ({ ok, skip, all, fsCalls, S, tmp, __dirname, require }) => {
   const js = JSON.stringify;
   const HOOKS = path.join(__dirname, "..", "hooks");
   const RO = require(path.join(HOOKS, "readonly-hook.js"));
@@ -67,6 +67,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
   const noteOf = (r) => (r && r.hookSpecificOutput && r.hookSpecificOutput.additionalContext) || (r && r.additionalContext) || "";
   const sessionDir = (sid) => path.join(BASE, require("crypto").createHash("sha1").update(sid).digest("hex").slice(0, 16));
   const recordOf = (sid, id) => { try { return JSON.parse(fs.readFileSync(path.join(sessionDir(sid), id + ".json"), "utf8")); } catch { return null; } };
+  const fpOf = (sid, id) => { try { return JSON.parse(fs.readFileSync(path.join(sessionDir(sid), id + ".fp.json"), "utf8")); } catch { return null; } };
   const counting = () => { const G = require("../cli/git.js"); const calls = []; return { calls, gitRun: (args, o) => { calls.push(args[0]); return G.gitRun(args, o); } }; };
   // one review: setup before its start, change during it, then its stop and the controller's note (PostToolUse)
   const review = (name, change, o = {}) => {
@@ -74,11 +75,11 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     if (o.setup) o.setup(r);
     const sid = "ro-" + name, id = "ag-" + name;
     const s = start(sid, id, o.cwd || r);
-    const taken = recordOf(sid, id); // the record its start wrote (non-vacuity: a silent hook writes none)
+    const taken = recordOf(sid, id), takenFp = fpOf(sid, id); // what its start wrote (non-vacuity: a silent hook writes none)
     if (change) change(r);
     const t = stop(sid, id, o.stopCwd || o.cwd || r);
     const note = noteOf(post(sid, id));
-    return { repo: r, start: s, taken, stop: t, block: !!t && t.decision === "block", reason: (t && t.reason) || "", user: (t && t.systemMessage) || "", note };
+    return { repo: r, start: s, taken, takenFp, stop: t, block: !!t && t.decision === "block", reason: (t && t.reason) || "", user: (t && t.systemMessage) || "", note };
   };
 
   // R4 — every shape git sees voids the review, naming what changed (the change kind of each in its words)
@@ -307,7 +308,7 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
     const after = prompt(sid, "go on");
     const runUStop = stop(sid, "runU", r);
     const runUNote = noteOf(prompt(sid, "and now?"));
-    // RS6 — an unread void and a plain prompt (a report delivered mid-turn): said at the next prompt
+    // RS6 — an unread void and a plain prompt: said then (a background report delivered mid-turn arrives as its own UserPromptSubmit)
     const r6 = fresh("rs6"), sid6 = "ro-rs6";
     start(sid6, "mid", r6); put(path.join(r6, "a.js"), "x\n"); stop(sid6, "mid", r6);
     const mid = noteOf(prompt(sid6, "what next?"));
@@ -773,5 +774,217 @@ exports.run = async ({ ok, skip, all, S, tmp, __dirname, require }) => {
       "RO's own rule": () => own,
       "each writer holds its clause": () => Object.values(writers).every((v) => v === true),
     });
+  }
+
+  // ---- 1.46 RO: RU (the bytes of the untracked files that existed at the start), F5 (a removed record folder keeps its VOID), the
+  // controllerVoid clause (RU8) and this chain's admission table (INTEGRATION §3.9). The files the clocks and the counts key on live
+  // in UDIR. The clocks are EVENT-keyed — the hook's clock jumps once it READS a file of UDIR — never a count of its clock calls
+  // (that count moves with the hook samples `git init` writes: 14 on Windows / trixie, 13 on bookworm / alpine). The reads are
+  // counted with fsCalls under UDIR's REAL path: the hook joins onto git's toplevel, the long spelling (an 8.3 alias counts 0).
+  {
+    const UDIR = "ru-untracked";
+    const uPut = (r, names) => names.forEach((nm) => put(path.join(r, UDIR, nm), "u " + nm + "\n"));
+    const readsUnder = (r, fn) => { let out; const c = fsCalls(fs.realpathSync.native(path.join(r, UDIR)) + path.sep, () => { out = fn(); }); return { out, reads: c.readFileSync || 0 }; };
+    const jumpAtFirstRead = (jump) => {
+      let seen = false;
+      return {
+        seen: () => seen,
+        run: (fn) => {
+          const real = fs.readFileSync;
+          fs.readFileSync = function (p, ...rest) { if (typeof p === "string" && p.includes(path.sep + UDIR + path.sep)) seen = true; return real.call(this, p, ...rest); };
+          try { return fn(() => (seen ? jump : 0)); } finally { fs.readFileSync = real; }
+        },
+      };
+    };
+    const hasKey = (fp, k) => !!fp && !!fp.untracked && typeof fp.untracked === "object" && Object.prototype.hasOwnProperty.call(fp.untracked, k);
+    const wip = (r, text) => put(path.join(r, "wip.js"), text);
+    const W1 = "export const x = 1;\n";
+    // RU1 — an untracked file of the start, its bytes changed: other bytes, appended, truncated, other bytes with the mtime put back,
+    // a file inside an untracked folder. RU2 — same bytes, a touch: clean. RU6 — an ignored file: clean, never in the map.
+    const ru1 = {
+      a: review("ru1a", (r) => wip(r, "export const x = 2;\n"), { setup: (r) => wip(r, W1) }),
+      b: review("ru1b", (r) => fs.appendFileSync(path.join(r, "wip.js"), "// more\n"), { setup: (r) => wip(r, W1) }),
+      c: review("ru1c", (r) => fs.writeFileSync(path.join(r, "wip.js"), ""), { setup: (r) => wip(r, W1) }),
+      d: review("ru1d", (r) => { const f = path.join(r, "wip.js"), st = fs.statSync(f); fs.writeFileSync(f, "export const x = 9;\n"); fs.utimesSync(f, st.atime, st.mtime); }, { setup: (r) => wip(r, W1) }),
+      e: review("ru1e", (r) => put(path.join(r, "junk", "one.txt"), "edited"), { setup: (r) => put(path.join(r, "junk", "one.txt"), "1") }),
+    };
+    const pathOf = { a: "wip.js", b: "wip.js", c: "wip.js", d: "wip.js", e: "junk/one.txt" };
+    const ru2 = {
+      same: review("ru2a", (r) => wip(r, W1), { setup: (r) => wip(r, W1) }),
+      touch: review("ru2b", (r) => touchAt(path.join(r, "wip.js")), { setup: (r) => wip(r, W1) }),
+    };
+    const ru6 = review("ru6", (r) => put(path.join(r, "ignored", "cache.bin"), "y"), { setup: (r) => { put(path.join(r, "ignored", "cache.bin"), "x"); wip(r, W1); } });
+    all("1.46 RO (RU1 / RU2 / RU6): an untracked file that existed at the start, its bytes changed during the review — other bytes, appended, truncated, other bytes with the mtime put back, a file in an untracked folder — voids it, naming it (untracked file changed); the same bytes or a touch is no change; an ignored file is never read nor compared (got " +
+      js({ ru1: Object.fromEntries(Object.entries(ru1).map(([k, x]) => [k, [x.block, x.reason.slice(70, 150), x.takenFp && Object.keys(x.takenFp.untracked || {})]])),
+        ru2: Object.fromEntries(Object.entries(ru2).map(([k, x]) => [k, [x.stop, x.note.slice(0, 60)]])), ru6: [ru6.stop, ru6.takenFp && ru6.takenFp.untracked] }) + ")", {
+      "RU1: each edit → VOID naming it, in the reason and the note": () => Object.entries(ru1).every(([k, x]) => x.block && x.reason.includes(pathOf[k] + " (untracked file changed)") &&
+        x.note.includes(pathOf[k] + " (untracked file changed)") && /is VOID/.test(x.note)),
+      "RU1: the start took the fingerprint with that file's bytes": () => Object.entries(ru1).every(([k, x]) => !!x.taken && x.taken.state === "fp" && hasKey(x.takenFp, pathOf[k])),
+      "RU2: the same bytes, a touch → silent, no note, the record gone": () => Object.entries(ru2).every(([k, x]) => x.stop === null && x.note === "" && hasKey(x.takenFp, "wip.js") &&
+        recordOf("ro-" + (k === "same" ? "ru2a" : "ru2b"), "ag-" + (k === "same" ? "ru2a" : "ru2b")) === null),
+      "RU6: an ignored file edited → silent, and never in the map": () => ru6.stop === null && ru6.note === "" && hasKey(ru6.takenFp, "wip.js") &&
+        !Object.keys(ru6.takenFp.untracked).some((k) => k.startsWith("ignored/")),
+    });
+
+    // RU3 / RU4c — a start whose budget runs out INSIDE the untracked files (the clock jumps past START_MS at its first untracked read)
+    // keeps names only: state fp (never unchecked), no `untracked` key; an edit of one then reads clean (the stated degrade, 1.45's
+    // reading), its stop reads none of them; a new file still voids (added)
+    const degraded = (name, change) => {
+      const r = fresh(name), sid = "ro-" + name, id = "ag-" + name;
+      uPut(r, ["a.txt", "b.txt", "c.txt"]);
+      const clk = jumpAtFirstRead(RO.START_MS + 1);
+      const s = clk.run((clock) => start(sid, id, r, { clock }));
+      const taken = recordOf(sid, id), fp = fpOf(sid, id);
+      change(r);
+      const { out: t, reads } = readsUnder(r, () => stop(sid, id, r));
+      return { s, seen: clk.seen(), taken, fp, t, reads, note: noteOf(post(sid, id)) };
+    };
+    const d1 = degraded("ru3-edit", (r) => put(path.join(r, UDIR, "b.txt"), "edited\n"));
+    const d2 = degraded("ru3-new", (r) => put(path.join(r, UDIR, "new.txt"), "n\n"));
+    all("1.46 RO (RU3 / RU4c): a start that runs out of budget inside the untracked files keeps their names only — state fp, never UNCHECKED, no `untracked` key —; an edit of one then reads clean (the degrade, as 1.45) and that stop reads none of them; a new untracked file still voids (got " +
+      js({ d1: { s: d1.s, seen: d1.seen, state: d1.taken && d1.taken.state, keys: d1.fp && Object.keys(d1.fp), t: d1.t, reads: d1.reads, note: d1.note.slice(0, 80) }, d2: { seen: d2.seen, t: d2.t && d2.t.decision, reason: d2.t && String(d2.t.reason).slice(70, 160) } }) + ")", {
+      "the clock jumped inside the untracked files (the start read one)": () => d1.seen && d2.seen,
+      "the start: silent, state fp, never unchecked": () => d1.s === null && !!d1.taken && d1.taken.state === "fp" && !!d2.taken && d2.taken.state === "fp",
+      "the fingerprint holds no untracked key (names only)": () => !!d1.fp && !!d1.fp.entries && !("untracked" in d1.fp) && !!d2.fp && !("untracked" in d2.fp),
+      "an edit of one reads clean (the degrade)": () => d1.t === null && d1.note === "",
+      "RU4c: that stop reads none of them": () => d1.reads === 0,
+      "a new untracked file still voids": () => !!d2.t && d2.t.decision === "block" && d2.t.reason.includes(UDIR + "/new.txt (new, untracked)"),
+    });
+
+    // RU4 — a COUNT, never a time: the start reads each untracked file once; a first stop after 20 new untracked files reads the
+    // start's 3, never the 20; the later stop (sent back once) the start's 3 again
+    const r4 = fresh("ru4");
+    uPut(r4, ["a.txt", "b.txt", "c.txt"]);
+    const s4 = readsUnder(r4, () => start("ro-ru4", "c1", r4));
+    uPut(r4, Array.from({ length: 20 }, (_, k) => "n" + String(k).padStart(2, "0") + ".txt"));
+    const t4 = readsUnder(r4, () => stop("ro-ru4", "c1", r4));
+    const t4b = readsUnder(r4, () => stop("ro-ru4", "c1", r4, true));
+    post("ro-ru4", "c1");
+    all("1.46 RO (RU4): the reads, counted under the untracked folder's real path — the start reads each of its 3 untracked files once; a stop after 20 new untracked files reads the start's 3, never the 20 (they void as added); the later stop reads the same 3 (got " +
+      js({ start: s4.reads, stop: t4.reads, later: t4b.reads, first: t4.out && t4.out.decision, laterOut: t4b.out }) + ")", {
+      "the start: 3": () => s4.out === null && s4.reads === 3,
+      "the first stop: 3, the 20 new ones voiding as added": () => t4.reads === 3 && !!t4.out && t4.out.decision === "block" && t4.out.reason.includes(UDIR + "/n00.txt (new, untracked)"),
+      "the later stop: 3, never a block": () => t4b.reads === 3 && t4b.out === null,
+    });
+
+    // RU5 — a good start (3 untracked files read), then a stop whose budget runs out INSIDE them (the clock jumps past STOP_MS at its
+    // first untracked read): unfinished → VOID, never a clean read
+    const r5 = fresh("ru5");
+    uPut(r5, ["a.txt", "b.txt", "c.txt"]);
+    start("ro-ru5", "t1", r5);
+    const fp5 = fpOf("ro-ru5", "t1");
+    const clk5 = jumpAtFirstRead(RO.STOP_MS + 1);
+    const t5 = clk5.run((clock) => stop("ro-ru5", "t1", r5, false, { clock }));
+    const n5 = noteOf(post("ro-ru5", "t1"));
+    all("1.46 RO (RU5): a stop that runs out of its 7 s inside the untracked files is unfinished — VOID (the check at its stop did not finish), never clean (got " +
+      js({ keys: fp5 && fp5.untracked && Object.keys(fp5.untracked), seen: clk5.seen(), t5: t5 && [t5.decision, String(t5.reason).slice(70, 200)], n5: n5.slice(0, 120) }) + ")", {
+      "the start read the 3": () => !!fp5 && !!fp5.untracked && Object.keys(fp5.untracked).length === 3,
+      "the clock jumped inside the untracked files (the stop read one)": () => clk5.seen(),
+      "VOID, unfinished": () => !!t5 && t5.decision === "block" && t5.reason.includes("the check at its stop did not finish") && /is VOID/.test(n5),
+    });
+
+    // RU7 — an untracked link to a folder outside the tree, retargeted to another folder with other bytes behind it → VOID (POSIX:
+    // `link:<target>` changes; Windows: git lists the files behind a junction, and their bytes change)
+    const A7 = path.join(tmp, "ru7-A"), B7 = path.join(tmp, "ru7-B");
+    put(path.join(A7, "x.txt"), "A\n"); put(path.join(B7, "x.txt"), "B\n");
+    const link = (target, at) => fs.symlinkSync(target, at, WIN ? "junction" : "dir");
+    const unlinkDir = (at) => { try { fs.unlinkSync(at); } catch { fs.rmdirSync(at); } };
+    let linkable = true;
+    try { const at = path.join(tmp, "ru7-probe"); link(A7, at); unlinkDir(at); } catch { linkable = false; }
+    if (!linkable) skip("1.46 RO (RU7): an untracked link retargeted voids the review", "no folder link can be made here");
+    else {
+      const x = review("ru7", (r) => { unlinkDir(path.join(r, "jn")); link(B7, path.join(r, "jn")); }, { setup: (r) => link(A7, path.join(r, "jn")) });
+      const keys = x.takenFp && x.takenFp.untracked ? Object.keys(x.takenFp.untracked) : [];
+      all("1.46 RO (RU7): an untracked link to a folder outside the tree, retargeted to one with other bytes behind it, voids the review — POSIX by the link's target, Windows by the files git lists behind the junction (got " +
+        js({ keys, block: x.block, reason: x.reason.slice(70, 170) }) + ")", {
+        "the start took the link (or what git lists behind it)": () => keys.some((k) => k === "jn" || k.startsWith("jn/")),
+        "the retarget → VOID naming it": () => x.block && /jn(\/x\.txt)? \(untracked file changed\)/.test(x.reason) && /is VOID/.test(x.note),
+      });
+    }
+
+    // RU8 + the round's admission table (INTEGRATION §3.9, lesson 16) — the controllerVoid clause in every language: a path untracked at
+    // the start can't be restored from git either ("as at HEAD" would read "delete it"); the new words (change.edited) and the note
+    // that carries them admit nothing on the stop gate, and after a done claim with a tick lacking evidence each is still sent back
+    const I18N = require("./lib/i18n.js");
+    const CLAUSE = { en: "a path that was already modified, or untracked, then can't be restored from git: ask the user",
+      pt: "um caminho que já estava modificado, ou não seguido, então não se repõe a partir do git", es: "una ruta que ya estaba modificada, o sin seguimiento, entonces no se restaura desde git" };
+    CLAUSE["pt-BR"] = CLAUSE.pt;
+    const EDITED = { en: "wip.js (untracked file changed)", pt: "wip.js (ficheiro não seguido alterado)", "pt-BR": "wip.js (arquivo não seguido alterado)", es: "wip.js (fichero sin seguimiento cambiado)" };
+    const LANGS = ["en", "pt", "pt-BR", "es"];
+    // the argument table: every string this chain adds or changes, with the arguments it takes (completeness: arity = the table's)
+    // (a missing key fails its row by its label, never the file by a throw)
+    const editedOf = (M) => { try { return M.change.edited("wip.js"); } catch { return "wip.js"; } };
+    const ARGS = { "change.edited": () => ["wip.js"], controllerVoid: (M) => ["spec-reviewer", "ag-ru", "abc1234", editedOf(M)] };
+    const fnOf = (M, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), M);
+    const pa = path.join(tmp, "ro-admit");
+    S.initProject(pa, ["core"], "en");
+    const fa = S.createFeature(pa, "Billing", ["core"], "", undefined, "en");
+    const RUN = 'node -e "process.exit(0)"';
+    fs.writeFileSync(path.join(fa.dir, "tasks.md"), "- [ ] 1. [US1] Charge\n  - _Verify: " + RUN + "_\n- [ ] 2. [US1] Refund\n  - _Verify: " + RUN + "_\n**Checkpoint:** US-1 works.\n");
+    S.completeTask(pa, "billing", 1, { summary: "by hand" }); // ticked without its run: a done claim is sent back
+    S.completeTask(pa, "billing", 2, { summary: "by hand" });
+    const claim = "Checkpoint US-1 reached.\n\n- Tasks done: 1 and 2, both reviewed clean (0 fix rounds).\n- All tests pass.";
+    const sentBack = (m) => { const r = S.stopCheck(pa, { message: m }); return r.block === true && r.why === "unverified"; };
+    const rows = [];
+    for (const l of LANGS) {
+      // (the arity is read on the written file: pt-BR's functions are pt's, wrapped by the derivation — `(...a)`, arity 0)
+      const M = I18N.msg(l).readOnly, written = I18N.msg(l === "pt-BR" ? "pt" : l).readOnly;
+      for (const [key, argsOf] of Object.entries(ARGS)) {
+        const fn = fnOf(M, key), args = argsOf(M), wfn = fnOf(written, key);
+        let line = "";
+        try { line = fn(...args); } catch { line = ""; }
+        rows.push({ l, key, arity: typeof wfn === "function" ? wfn.length : -1, args: args.length, holds: args.every((a) => line.includes(a)), line,
+          admits: S.stopClaims(line).admitted, sent: sentBack(claim + "\n\n" + line) });
+      }
+    }
+    const voidOf = (l) => (rows.find((x) => x.l === l && x.key === "controllerVoid") || {}).line || "";
+    all("1.46 RO (RU8 + §3.9): controllerVoid says an untracked path can't be restored from git either (en / pt / pt-BR / es), change.edited words the new kind; every string of this chain's argument table — each language, each argument in place — admits nothing, and after a done claim with a tick lacking evidence each is still sent back (got " +
+      js({ bad: rows.filter((x) => x.admits || !x.sent || !x.holds || x.arity !== x.args).map((x) => [x.l, x.key, x.arity, x.admits, x.sent, x.holds]), clauses: LANGS.map((l) => voidOf(l).includes(CLAUSE[l])) }) + ")", {
+      "RU8: the clause in every language": () => LANGS.every((l) => voidOf(l).includes(CLAUSE[l])),
+      "change.edited's words in every language": () => LANGS.every((l) => (rows.find((x) => x.l === l && x.key === "change.edited") || {}).line === EDITED[l]),
+      "the table is complete: every language, every key, its arity and each argument in place": () => rows.length === LANGS.length * Object.keys(ARGS).length && rows.every((x) => x.arity === x.args && x.holds),
+      "the control: the claim alone is sent back": () => sentBack(claim),
+      "none admits": () => rows.every((x) => x.admits === false),
+      "each, after the claim: still sent back": () => rows.every((x) => x.sent),
+    });
+
+    // RS2b / RS2c / RS2d (F5) — the record folder removed during a review: the stop re-creates it to leave its VOID, so the
+    // controller's note says VOID (1.45 blocked and the note said nothing). A folder replaced by a link is never written through.
+    const rb = fresh("rs2b");
+    start("ro-rs2b", "f1", rb);
+    const tookB = recordOf("ro-rs2b", "f1");
+    fs.rmSync(sessionDir("ro-rs2b"), { recursive: true, force: true });
+    const rs2b = stop("ro-rs2b", "f1", rb);
+    const rs2bNote = noteOf(post("ro-rs2b", "f1"));
+    // (the whole base: its own OS temp folder, so the file's other records stay)
+    const tmpC = path.join(tmp, "ro-ostmp-rs2c");
+    fs.mkdirSync(tmpC, { recursive: true });
+    const envC = { ...ENV, TEMP: tmpC, TMP: tmpC, TMPDIR: tmpC };
+    const rc = fresh("rs2c");
+    start("ro-rs2c", "f2", rc, undefined, envC);
+    const baseC = path.join(tmpC, baseName()), tookC = fs.existsSync(baseC);
+    fs.rmSync(baseC, { recursive: true, force: true });
+    const rs2c = stop("ro-rs2c", "f2", rc, false, undefined, envC);
+    const rs2cNote = noteOf(decideIn(js({ session_id: "ro-rs2c", hook_event_name: "PostToolUse", tool_name: "Agent", tool_input: { subagent_type: "spec-reviewer" },
+      tool_response: { status: "completed", agentId: "f2", agentType: AGENT } }), undefined, envC));
+    // (the session folder replaced by a link to a victim folder)
+    const rd = fresh("rs2d"), victim = path.join(tmp, "ro-rs2d-victim");
+    fs.mkdirSync(victim, { recursive: true });
+    start("ro-rs2d", "f3", rd);
+    fs.rmSync(sessionDir("ro-rs2d"), { recursive: true, force: true });
+    let linkedD = true;
+    try { link(victim, sessionDir("ro-rs2d")); } catch { linkedD = false; }
+    const rs2d = linkedD ? stop("ro-rs2d", "f3", rd) : null;
+    const inVictim = fs.readdirSync(victim);
+    if (linkedD) { try { unlinkDir(sessionDir("ro-rs2d")); } catch { /* the suite's tmp goes anyway */ } }
+    const missing = "the record of its start is missing";
+    all("1.46 RO (RS2b / RS2c / RS2d, F5): the session folder or the whole base removed during a review — the stop blocks (as 1.45) AND re-creates the folder to leave its VOID, so the controller's note says it; a session folder replaced by a link is refused, nothing written through it (got " +
+      js({ rs2b: rs2b && rs2b.decision, rs2bNote: rs2bNote.slice(0, 160), tookC, rs2c: rs2c && rs2c.decision, rs2cNote: rs2cNote.slice(0, 160), linkedD, rs2d: rs2d && [rs2d.decision, String(rs2d.reason).slice(70, 200)], inVictim }) + ")", {
+      "the controls: each start wrote its record": () => !!tookB && tookB.state === "fp" && tookC,
+      "RS2b: the session folder removed → block, and the note VOID": () => !!rs2b && rs2b.decision === "block" && rs2b.reason.includes(missing) && /is VOID/.test(rs2bNote) && rs2bNote.includes(missing),
+      "RS2c: the base removed → block, and the note VOID": () => !!rs2c && rs2c.decision === "block" && rs2c.reason.includes(missing) && /is VOID/.test(rs2cNote) && rs2cNote.includes(missing),
+      "RS2d: a linked folder → refused (VOID naming it), the victim untouched": () => !linkedD || (!!rs2d && rs2d.decision === "block" && rs2d.reason.includes("is no folder of yours") && inVictim.length === 0),
+    });
+    if (!linkedD) skip("1.46 RO (RS2d): a session folder replaced by a link is never written through", "no folder link can be made here");
   }
 };

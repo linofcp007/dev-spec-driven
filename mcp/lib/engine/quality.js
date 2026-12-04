@@ -17,7 +17,7 @@ let acIndex, acOneLine, activeDesign, artifactReport, bracketPlaceholders, clari
   headingEntries, headingLeadRe, inactiveMarkerLines, isGenericSlot, genericAnswer, isObj, isRecord, markerTracks, normalizeLang,
   OPTIONAL_TRACKS, packDesignBlock, packOf, packRegistry, packRequirementsBlock, packTracks, placeholderReport,
   projectLang, RE_EDGE_CASES, RE_INDEPENDENT_TEST, RE_LIST_ITEM, RE_NFR, RE_OUT_OF_SCOPE, RE_SUCCESS_CRITERIA,
-  RE_TODO_SENTINEL, readCacheKey, readContained, readIfExists, readJson, readTemplateFile, blankHtmlComments,
+  RE_TODO_SENTINEL, readCacheKey, readContained, readIfExists, readTemplateFile, blankHtmlComments,
   savedTracks, scanTaskLines, specsRoot, stateFromFile, statePath, steeringFrontMatter, stripEnds,
   stripFencedCode, stripHtmlComments, stripStart, stripSupersedes, supersededByIndex, templateFileList,
   templateOverride, trackLabel, trackMarker, unitIn,
@@ -28,12 +28,13 @@ let acIndex, acOneLine, activeDesign, artifactReport, bracketPlaceholders, clari
 let builtinGlossLines, glossVisibleLines; // markdown.js — 1.42 the glossary check's template lines (the corpus), the one visible-lines rule
 let stripEnd, steeringGlobMatch; // core.js — 1.41 the Reference Examples table (a header cell's colon; an Applies-to glob)
 let RE_IMPL_ANNOTATED; // core.js — 1.41.0 review 2: a Copy cell in implementsPath's annotated single-path form is no list
-function __link(E) { ({ acIndex, acOneLine, activeDesign, artifactReport, bracketPlaceholders,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+function __link(E) { ({ stateData, acIndex, acOneLine, activeDesign, artifactReport, bracketPlaceholders,
   clarificationMarkers, criterionBlocks, detectTracks, dirKey, earsValidate, errs, existingFeature, featureDirs,
   featureLang, ghostMarkers, headingEntries, headingLeadRe, inactiveMarkerLines, isGenericSlot, genericAnswer, isObj, isRecord,
   markerTracks, normalizeLang, OPTIONAL_TRACKS, packDesignBlock, packOf, packRegistry, packRequirementsBlock,
   packTracks, placeholderReport, projectLang, RE_EDGE_CASES, RE_INDEPENDENT_TEST, RE_LIST_ITEM, RE_NFR, RE_OUT_OF_SCOPE,
-  RE_SUCCESS_CRITERIA, RE_TODO_SENTINEL, readCacheKey, readContained, readIfExists, readJson, readTemplateFile,
+  RE_SUCCESS_CRITERIA, RE_TODO_SENTINEL, readCacheKey, readContained, readIfExists, readTemplateFile,
   blankHtmlComments, savedTracks, scanTaskLines, specsRoot, stateFromFile, statePath, steeringFrontMatter,
   stripEnds, stripFencedCode, stripHtmlComments, stripStart, stripSupersedes, supersededByIndex,
   templateFileList, templateOverride, trackLabel, trackMarker, unitIn,
@@ -3220,7 +3221,7 @@ function clarify(projectDir, name) {
   // criteria view (changeViews — the task blocks out; lines still point into change.md) and asked only about its own sections,
   // its EARS and its markers; a size s feature (one story — "a second story, edge cases or NFRs mean size m") is not asked for
   // edge cases or NFRs. It looped needs-clarification on a change doctor passed (/grill confirms with spec_clarify).
-  const st = readJson(statePath(dir)).data || {};
+  const st = stateData(dir).data || {};
   const kind = typeof st.kind === "string" ? st.kind : "feature";
   const change = kind === "change";
   const size = featureSize(dir);
@@ -3296,7 +3297,7 @@ function clarify(projectDir, name) {
   // the constraint nudge (one question, bounded): the user's text of the spec names queues / events / concurrency /
   // transactions (two concepts, or one strong phrase), and neither requirements.md nor design.md states a consistency model,
   // a delivery guarantee or idempotency (A review 1 / 2 / 7).
-  const nudge = constraintNudge(projectDir, dir, reqs, tracks, (readJson(statePath(dir)).data || {}).kind || "feature", featureLang(projectDir, name));
+  const nudge = constraintNudge(projectDir, dir, reqs, tracks, (stateData(dir).data || {}).kind || "feature", featureLang(projectDir, name));
   if (nudge) add(fm.designWeigh.clarifyConsistency(nudge.signals.map((w) => `'${w}'`).join(", ")));
   // 1.33: a critical flow (stock, a coupon, a balance, a booking, an invite, a quota, a payment) with no database-level answer to two
   // identical requests at once — one question of its own, beside the consistency one (both may be asked)

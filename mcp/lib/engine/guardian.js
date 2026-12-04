@@ -324,6 +324,8 @@ function guardianDiffBase(state, git) {
       const start = plainRefOk(rec.commit) ? git.resolve(rec.commit) : null;
       // (1.45 review 3, R3R-4: the FULL names — `--short` reads `heads/main` when a tag `main` exists)
       const on = typeof git.currentRef === "string" && git.currentRef === "refs/heads/" + rec.base && rec.base !== rec.name;
+      // (`merged` says WHERE the run was — HEAD on a base that holds it; never baseCheck's `same-tree`, evidence.js baseStanding: the
+      // base's tip had the checked HEAD's tree, a statement about CONTENT, true in the complementary case — two rules, no shared helper)
       if (start && start !== git.head && ancestor(start, git.head)) return { ref: rec.commit, from: "commit", ...(on ? { merged: true } : {}) };
     }
     return { ref, from, uncommitted: true };

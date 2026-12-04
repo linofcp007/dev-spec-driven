@@ -2930,6 +2930,20 @@ exports.run = async ({
       // (the round's other new writer in the controller's flow: /spec-finish step 2's edge case, never during a running review)
       edgeClause: FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),
     });
+    // 1.46 L3r (the pick): the final reviewer NAMES one case no test exercises and runs nothing; the controller tries it at /spec-finish
+    // step 2 (the 1.45 box). L3P-2 is a pin — the reviewer's read-only shell rule is not widened for it — paired with L3P-1 here.
+    const finalReview = ws(section(SUBX, "## Final review"));
+    const readOnlyRule = (REV.match(/- \*\*Read-only:\*\*(.*?)\*\*Never dispatch/) || [])[1] || "";
+    all("1.46 L3r (L3P-1…4): the final reviewer names one edge case (`### Edge case`: it, its AC, how to try it) and never runs it — its read-only shell rule unchanged; §Final review: each final reviewer names one, runs nothing, the ledger line records the pick (never a status word); /spec-finish step 2 tries it, one per panel model, the 1.45 clause kept whole", {
+      l3p1: REV.includes("which must be fixed before merge, which can ship. Name one input or state the ACs imply that no test exercises — `### Edge case`: it, its AC, how to try it. Never run it."),
+      l3p2: readOnlyRule.includes("The shell (Bash or PowerShell) only runs a focused test or a read-only git command (`git log`, `git diff`, `git show`), never one that writes.") &&
+        !/edge case/i.test(readOnlyRule),
+      l3p3: finalReview.includes("Each final reviewer names one case no test exercises (`### Edge case`: the input or state, its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries") &&
+        finalReview.includes("Ledger it `Final review: edge case — <the input or state> (<AC>)`: the input or state and its AC, never a status word") &&
+        ledger.includes("\nFinal review: edge case — <the input or state> (<AC>)\n"),
+      l3p4: FIN.includes("`.specs/<feature>/.execution/`). The final review's `### Edge case` (one per panel model — try each) is the case to try.") &&
+        FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),
+    });
     // 1.45 LOOP (T-L2): a finding the loop can't move stops the task — its own input, the re-review's verdict on a carried finding
     // (NOT ADDRESSED twice in a row once the task had its redo), never a likeness between two findings (the class rule's, S6 above);
     // the redo answers first at round 2; in the redo's review an attempt finding's defect is NOT ADDRESSED, never new breakage — one
@@ -3109,6 +3123,44 @@ exports.run = async ({
       "1.43 code language P6: /spec-adopt's argument-hint offers `code-language` (≤ 130 characters — got " + hintA.length + ") and its mode points at steering-templates.md → Code language, a report first, nothing changed without the user's yes");
     // (P7 — no shipped text or message states the spec's language as an exclusion — moved in 1.44 to 17-docs-shipped-texts.js,
     // over that file's shippedTexts() walker and every RENDERED message leaf)
+  }
+
+  { // --- 1.46 RO (RD1): the read-only review's prose after RU and the mid-turn finding — the retired limits are gone from every place
+    // that stated them (an edit of an existing untracked file is seen now; a background review's note comes with its
+    // <task-notification>), the user-facing prose never says "mid-turn too" (one `claude -p` run: the maintainer note keeps that
+    // observation with its scope), and each place names what replaced them — one exact substring per file (whitespace and a
+    // comment's leading `*` folded)
+    const flat = (rel) => {
+      let t = "";
+      try { t = fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n?/g, "\n"); } catch { return ""; }
+      return (rel.endsWith(".js") ? t.replace(/\n[ \t]*\*(?!\/)[ \t]?/g, "\n") : t).replace(/\s+/g, " ");
+    };
+    const FILES = { install: "INSTALL.md", sub: "skills/dev-spec-driven/references/subagent-execution.md", tool: "skills/dev-spec-driven/references/tooling-reference.md",
+      notes: "docs/maintainers/claude-code-integration.md", header: "hooks/readonly-hook.js" };
+    const T = Object.fromEntries(Object.entries(FILES).map(([k, f]) => [k, flat(f)]));
+    const RETIRED = ["an edit of an untracked file that", "existed at the start (names only)", "at the next prompt for a background one",
+      "at the next prompt, for a review that ran in the background", "A background review's note comes at the next prompt", "a background report delivered mid-turn — said at the next prompt"];
+    const NOW = {
+      install: ["the bytes of each modified tracked file and of each untracked one", "for a review that ran in the background, with its `<task-notification>`",
+        "Untracked files' bytes are compared only when the start reads them all within its 3.5 s", "git-ignore such files, what git ignores is never compared"],
+      sub: ["the bytes of each modified tracked file and each untracked one", "with its `<task-notification>` for a background one",
+        "a path that was already modified, or untracked, then can't be restored from git: ask the user", "git-ignore such files: what git ignores is never compared",
+        "A background review's note comes with its `<task-notification>`"],
+      tool: ["the bytes of each modified tracked file and each untracked one", "or with a background one's `<task-notification>`"],
+      notes: ["fires its own UserPromptSubmit with the running `prompt_id` (observed in `claude -p` on 2.1.335", "interactive unmeasured",
+        "until the main thread's current tool calls return, it waits", "the same content key of each untracked file", "is re-created at the stop"],
+      header: ["the bytes of untracked files past the start's budget (names only then)", "re-created at the stop to leave its VOID"],
+    };
+    const stale = Object.entries(T).flatMap(([k, t]) => RETIRED.filter((p) => t.includes(p)).map((p) => k + ": " + p));
+    const absent = Object.entries(NOW).flatMap(([k, list]) => list.filter((p) => !T[k].includes(p)).map((p) => k + ": " + p));
+    const midTurn = ["install", "sub", "tool"].filter((k) => /mid-turn too/i.test(T[k]));
+    all("1.46 RO (RD1): the read-only review's prose — the retired limits gone from INSTALL.md, subagent-execution.md, tooling-reference.md, the maintainer note and the hook's header; no user-facing \"mid-turn too\"; each place names untracked files' bytes and the note with its <task-notification> (got " +
+      JSON.stringify({ stale, absent, midTurn }) + ")", {
+      "every file read": () => Object.values(T).every((t) => t.length > 1000),
+      "no retired sentence left": () => stale.length === 0,
+      "each place names what replaced it": () => absent.length === 0,
+      "no user-facing \"mid-turn too\"": () => midTurn.length === 0,
+    });
   }
 
   // Release hygiene: the three version fields agree.

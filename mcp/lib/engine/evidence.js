@@ -24,7 +24,8 @@ let fastCheckCandidates; // scan.js — 1.36: what the root manifests suggest as
 let recordTiming; // friction.js — 1.41: a measured run of a project check → its timings line (observeRun forwards a run's ms)
 let runMetricsOf, metricResultFields; // metric.js — 1.41: the METRIC lines of a CLI run's output, and what a result says of them
 let branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine; // state.js / guardian.js — 1.45: a run's onBase validated, the base's tip now (baseStanding)
-function __link(E) { ({ branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
+let guardFloor, setFloor; // guards.js — 1.46 the guards' floor: evidence observed kept by the repository's record
+function __link(E) { ({ guardFloor, setFloor, branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
   existingFeature, extractAcIds, extractTestIds, featureDirs, featureLang, fileHash, FOLD_CASE, headRest,
   isBacktickUnit, isDirSafe, isNetworkPath, isObj, loadRoadmap, normalizeLang, oneLine, planIdText, projectLang, PROTO_KEYS, realPathLoose,
   readIfExists, readRoadmap, readState, roadmapPath, specsRoot, statePath, stripEnds, taskBlocks, taskMarkers,
@@ -1366,6 +1367,10 @@ const EVIDENCE_MODES = ["reported", "observed"];
 // Fails CLOSED: a roadmap.json that doesn't parse (one stray byte appended) keeps "observed" when its raw text says so — it
 // used to read as "reported", and a single write switched the rule off (feature review R1).
 function evidenceMode(projectDir) {
+  const f = guardFloor(projectDir); // 1.46: observed kept by the repository's record (a restored roadmap.json can't lower it)
+  return f && f.evidence === "observed" ? "observed" : evidenceTracked(projectDir);
+}
+function evidenceTracked(projectDir) {
   const l = loadRoadmap(projectDir);
   if (l.parseError) return /"evidence"\s*:\s*"observed"/.test(readIfExists(roadmapPath(projectDir)) || "") ? "observed" : "reported";
   return isObj(l.rm.meta) && l.rm.meta.evidence === "observed" ? "observed" : "reported";
@@ -1387,15 +1392,18 @@ function evidenceModeInput(v) {
   const s = typeof v === "string" ? v.trim().toLowerCase() : "";
   return EVIDENCE_MODES.includes(s) ? s : undefined;
 }
-// Inside initProject's roadmap lock: no write when the effective mode doesn't change.
+// Inside initProject's roadmap lock: no write of roadmap.json when the tracked mode doesn't change; 1.46 the repository's record set
+// to it too (guards.js setFloor — a lowering included: the user's own init) → setFloor's answer (init's note).
 function setEvidenceMode(projectDir, mode) {
   const rm = readRoadmap(projectDir);
   rm.meta = isObj(rm.meta) ? rm.meta : {};
-  if (rm.meta.evidence === mode || (mode === "reported" && rm.meta.evidence === undefined)) return;
-  rm.meta.evidence = mode;
-  if (mode === "observed") rm.meta.evidenceSince = new Date().toISOString(); // the switch — red proofs before it are grandfathered
-  else delete rm.meta.evidenceSince;
-  writeRoadmap(projectDir, rm);
+  if (!(rm.meta.evidence === mode || (mode === "reported" && rm.meta.evidence === undefined))) {
+    rm.meta.evidence = mode;
+    if (mode === "observed") rm.meta.evidenceSince = new Date().toISOString(); // the switch — red proofs before it are grandfathered
+    else delete rm.meta.evidenceSince;
+    writeRoadmap(projectDir, rm);
+  }
+  return setFloor(projectDir, { evidence: mode });
 }
 // The log a feature's task runs (slug) or the project checks' runs (slug null) go to — null when the feature doesn't exist.
 function observedLogFile(projectDir, slug) {
@@ -2027,10 +2035,13 @@ function suiteStatus(projectDir, state, dir) {
 // branch name (no `..`: never a path out of the refs) · tip, head: full commit ids · behind: an integer ≥ 0, or null (git could not
 // count) · conflicts?: strings, each one inert line (guardian.js cleanLine, ≤ 300 characters) — past BASE_CONFLICTS_MAX the rest are
 // counted · conflictsMore?: an integer ≥ 0 · unknown?: "partial" (a clone that may fetch lazily: no trial merge) | "git" (git could not
-// compute it). Anything else → null: the run reads as measured nowhere.
+// compute it). Anything else → null: the run reads as measured nowhere. 1.46, two optional fields whose bad value drops the FIELD and
+// keeps the record (never quieter than the same record without it): upstream?: {ref: refs/remotes/<x> (x a usable branch name),
+// beyond: an integer ≥ 0} (BASE-U) · sameTree?: true only (BASE-M — the base's tip had the checked HEAD's tree).
 const BASE_CONFLICTS_MAX = 20;
 const BASE_UNKNOWN = ["partial", "git"];
 const RE_BASE_REF = /^refs\/(?:heads|remotes)\/(.+)$/;
+const RE_UPSTREAM_REF = /^refs\/remotes\/(.+)$/;
 function onBaseOf(v) {
   if (!isRecord(v)) return null;
   const m = typeof v.ref === "string" ? RE_BASE_REF.exec(v.ref) : null;
@@ -2046,15 +2057,21 @@ function onBaseOf(v) {
   if (names.length) out.conflicts = names.slice(0, BASE_CONFLICTS_MAX);
   if (more) out.conflictsMore = more;
   if (v.unknown !== undefined) out.unknown = v.unknown;
+  const up = isRecord(v.upstream) && typeof v.upstream.ref === "string" ? RE_UPSTREAM_REF.exec(v.upstream.ref) : null;
+  if (up && branchNameOk(up[1]) && Number.isSafeInteger(v.upstream.beyond) && v.upstream.beyond >= 0) out.upstream = { ref: v.upstream.ref, beyond: v.upstream.beyond };
+  if (v.sameTree === true) out.sameTree = true;
   return out;
 }
 // finish's base standing (1.45): the PASSING items' onBase records (a failing check is the suite-evidence blocker already) against the
 // base's tip NOW, read from the refs files (state.js gitRefSha in the common dir finish's one walk found — repoFacts, a value or a
 // function giving it, read only when a record exists; null on a reftable repository or an unreadable ref). → null (no such record) |
-// { status, ref, tip, runTip, behind, conflicts, conflictsMore, unknown } — status (stable): behind (a record has behind > 0 or null:
-// the largest known count is kept, with its conflicts and its unknown) · moved (else: the tip now is readable and is neither a record's
-// tip nor that record's head — the feature's own fast-forward into its base makes the tip the checked head: not moved) · current
-// (else). tip: the base's tip now (null: unreadable), runTip: the one the run saw.
+// { status, ref, tip, runTip, behind, conflicts, conflictsMore, unknown, upstream } — status (stable): behind (a record has behind > 0
+// or null and no sameTree: the largest known count is kept, with its conflicts and its unknown) · moved (else: the tip now is readable
+// and is neither a record's tip nor that record's head — the feature's own fast-forward into its base makes the tip the checked head:
+// not moved; over EVERY record, a sameTree one too) · same-tree (1.46 BASE-M, else: a record whose base tip had the checked HEAD's
+// tree — what lands is the checked tree; quiet like current) · current (else). tip: the base's tip now (null: unreadable), runTip:
+// the one the run saw; upstream (1.46 BASE-U): the record's {ref, beyond} | null. (`same-tree` is a statement about CONTENT; the
+// namesake guardian.js guardianDiffBase's `merged` — HEAD on a base that holds it — is about WHERE the run was: another rule, kept apart.)
 function baseStanding(items, repoFacts) {
   const recs = (items || []).filter((i) => i && i.status === "pass" && isRecord(i.onBase)).map((i) => i.onBase);
   if (!recs.length) return null;
@@ -2063,14 +2080,16 @@ function baseStanding(items, repoFacts) {
   const seen = new Map();
   const now = (ref) => { if (!seen.has(ref)) seen.set(ref, dir ? gitRefSha(dir, ref) : null); return seen.get(ref); };
   const view = (r, status) => ({ status, ref: r.ref, tip: now(r.ref), runTip: r.tip, behind: r.behind, conflicts: r.conflicts || [],
-    conflictsMore: r.conflictsMore || 0, unknown: r.unknown || null });
-  const behind = recs.filter((r) => r.behind === null || r.behind > 0);
+    conflictsMore: r.conflictsMore || 0, unknown: r.unknown || null, upstream: r.upstream || null });
+  const behind = recs.filter((r) => !r.sameTree && (r.behind === null || r.behind > 0));
   if (behind.length) {
     const known = behind.filter((r) => r.behind !== null);
     return view(known.length ? known.reduce((a, b) => (b.behind > a.behind ? b : a)) : behind[0], "behind");
   }
   const moved = recs.find((r) => { const t = now(r.ref); return t != null && t !== r.tip && t !== r.head; });
-  return view(moved || recs[0], moved ? "moved" : "current");
+  if (moved) return view(moved, "moved");
+  const same = recs.find((r) => r.sameTree);
+  return view(same || recs[0], same ? "same-tree" : "current");
 }
 // The code a project check run tested: one sha1 over the feature's implementing files — the ACTIVE tasks'
 // _Implements:_ set the finish baseline records (baselineFiles: files, folders expanded, globs, inside the project, bounded),
@@ -2323,7 +2342,7 @@ module.exports = { normalizeEvidence, placeholderCommand, taskStamp, isRecord, e
   posixPwshScript, verifyPipeMasked, commandHasControl, controlVisible, verifyControls, verifyPipes, expectsFail,
   unknownExpectValues, CANT_RUN_OUTPUT, RE_ASSERTION_RAN, RE_PESTER_FAILED, RE_PESTER_NOT_RUN, pesterRan, couldNotRunOutput,
   vacuousRun, RE_PWSH_PARSE_FAILURE, pwshParseFailure, runsPwsh, crashExit, isRedRun, redProof, expectFailRun,
-  expectFailRefusal, expectFailResult, gitEvidence, OBSERVED_MAX_BYTES, evidenceMode, evidenceRule, evidenceModeInput,
+  expectFailRefusal, expectFailResult, gitEvidence, OBSERVED_MAX_BYTES, evidenceMode, evidenceTracked, evidenceRule, evidenceModeInput,
   setEvidenceMode, observedRun, observedAny, observedStamp, stripCdPrefix, runRootStamp, proofIncomplete, runProvesVerify,
   observeRun, observedNorm, observedBodies, projectChecks, checksInput, checksPlanError, writeChecks, recordFinishChecks,
   appendLog, readLogTail, validCheckName, // 1.41 friction.js: the one appender and tail reader of the .execution/ logs, a check-shaped name

@@ -5,8 +5,8 @@
  * dev-spec-driven — human approval guard (opt-in, zero-dependency).
  *
  * Wired from hooks/hooks.json as PreToolUse, matcher
- * ^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)|mcp__.+__…<file verb>…)$
- * (NotebookEdit and another MCP server's file tools — write / edit / move / delete / create… by the tool name's verb).
+ * ^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)|mcp__(?!plugin_dev-spec-driven_spec-driven__).+)$
+ * (NotebookEdit, and — 1.46 X-1 — every MCP tool of a server but dev-spec's own: a path argument of any key, at any depth).
  * An approval is the human's act, but an agent can call spec_approve (force: true included) or run `dev-spec approve` itself.
  * This hook does NOTHING unless the project opted in (`.specs/roadmap.json` meta.approvalGuard "ask" | "deny" —
  * spec_init {approvalGuard} / `dev-spec init --approval-guard ask|deny`). Then an agent's approval — spec_approve under any MCP
@@ -55,9 +55,9 @@ const SHELLS = new Set(["Bash", "PowerShell", "Monitor"]);
 // the file-editing tools, on .specs/roadmap.json, a feature's .state.json or a harness-observed log only.
 // NotebookEdit (its notebook_path): 1.25.1.
 const EDITS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
-// (dev-spec's approval-shaped tools under any prefix — probe.js RE_APPROVAL_MCP; another MCP server's file tools by the verb in the
-// tool's name — probe.js isMcpFileTool, the engine's test and hooks.json's matcher built from the same list; the guarded files by path —
-// probe.js guardedFileOf, the engine's approvalGuardedFile. The probe loads only once the call may be one of them.)
+// (dev-spec's approval-shaped tools under any prefix — probe.js RE_APPROVAL_MCP; every other MCP server's tool by the strings of its
+// input — probe.js mcpPathArgs, hooks.json's matcher approvalHookMatcher; the guarded files by path — probe.js guardedFileOf, the
+// engine's approvalGuardedFile. The probe loads only once the call may be one of them.)
 // A path under .specs/ or .guardian/ — where the guarded files live (.guardian/baseline.json and .specs/guardian.cjs: dev-guardian's
 // gate, 1.30 — the engine counts them only while a check runs it).
 const RE_GUARDED_DIR = /(?:^|[\\/])\.(?:specs|guardian)(?:[\\/]|$)/i;
@@ -77,11 +77,29 @@ const RE_RAW_GUARD = /"approvalGuard"\s*:\s*"\s*(ask|deny)\s*"/gi;
 const RE_PARTIAL = /dev-?spec|\.specs|guardian|spec_(?:approve|feature|init|add_track)/i;
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// (1.46 X-1, tests only) DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT=1 takes decide's early exit for a non-verb MCP tool out, so a test compares
+// the answers with and without it (the equivalence row). Off, the call only goes on to the engine, which answers the same: never looser.
+const earlyExitOff = () => process.env.DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT === "1";
 
-// meta.approvalGuard, read raw (the engine is loaded only for a guarded project) → { level: 0 off · 1 ask · 2 deny, meta }.
-// meta = the parsed roadmap.json meta (what a spec_init / `init` change is compared with), undefined when the file is broken.
-// UTF-8 or UTF-16 with a BOM (Windows PowerShell 5.1's Out-File: read as UTF-8 it was "off").
+// meta.approvalGuard, read raw (the engine is loaded only for a guarded project) → { level: 0 off · 1 ask · 2 deny, meta, held? }:
+// 1.46 the stricter of the tracked level (trackedLevel) and the guards' floor — the repository's record, every repository the folder
+// lies in (probe.js ratchetFloorRaw; a record that can't be read: ask at least) —, the meta's guard settings lifted the same way
+// (ratchetMeta, against the EFFECTIVE tracked guard: what a spec_init / `init` change is compared with). held: { level, tracked } when the
+// record is what raised the level (the reason says so). The engine's approvalGuardLevel / ratchetedMeta read the same.
 function rawLevel(dir) {
+  const t = trackedLevel(dir);
+  const P = probe();
+  const f = P.ratchetFloorRaw(dir);
+  if (!f) return t;
+  const fr = Math.max(0, P.ladderRank("approvalGuard", f.approvalGuard));
+  const out = { level: Math.max(t.level, fr) };
+  if ("meta" in t) out.meta = P.ratchetMeta(t.meta, f, P.userGuardDefault());
+  if (fr > t.level) out.held = { level: LEVELS[fr], tracked: LEVELS[t.level] };
+  return out;
+}
+// the tracked level and meta: this checkout's .specs/roadmap.json → { level, meta } (meta = the parsed roadmap.json meta, undefined when
+// the file is broken). UTF-8 or UTF-16 with a BOM (Windows PowerShell 5.1's Out-File: read as UTF-8 it was "off").
+function trackedLevel(dir) {
   const file = path.join(dir, ".specs", "roadmap.json");
   // (1.41.1) a roadmap.json that is a LINK reads as gone — the engine's read gate never reads through it (approvalRoadmapGone): fail
   // closed at ask while the .specs/ holds features, as for a deleted one (its target's meta is never read). So does anything else that
@@ -115,9 +133,9 @@ function rawLevel(dir) {
 // The candidate folders' levels ([{ dir, level, meta }] — rawLevel each) → the first of the strictest: { level, dir, meta }.
 const levelsOf = (dirs) => dirs.map((d) => Object.assign({ dir: d }, rawLevel(d)));
 function strictest(levels) {
-  let level = 0, dir = null, meta;
-  for (const l of levels) if (l.level > level) ({ level, dir, meta } = l);
-  return { level, dir, meta };
+  let level = 0, dir = null, meta, held;
+  for (const l of levels) if (l.level > level) ({ level, dir, meta, held } = l);
+  return { level, dir, meta, held };
 }
 const sessionEnv = () => ({ CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR: process.env.SPEC_PROJECT_DIR });
 
@@ -193,13 +211,15 @@ function preCheck(payload) {
   const command = SHELLS.has(tool) && typeof ti.command === "string" ? ti.command : null;
   const fpRaw = EDITS.has(tool) ? (typeof ti.file_path === "string" ? ti.file_path : typeof ti.notebook_path === "string" ? ti.notebook_path : null) : null;
   const fp = fpRaw && RE_EDIT_MAYBE.test(fpRaw) ? fpRaw.trim() : null;
-  // the shell and edit tools are known by name; any other tool here is an MCP one — dev-spec's approval-shaped tool, or another server's
-  // file tool whose input names .specs or a guarded file at all (no engine load else)
+  // the shell and edit tools are known by name; any other tool here is an MCP one — dev-spec's approval-shaped tool, or (1.46 X-1) ANY
+  // other server's tool whose input names .specs or a guarded file at all, whatever the tool's name says (no engine load else). Its
+  // text: JSON.stringify of the input — one that throws (nested past this Node's stack) goes on to the worker, never silent.
   const other = command === null && !EDITS.has(tool) && !SHELLS.has(tool);
   const approvalTool = other && probe().RE_APPROVAL_MCP.test(tool);
-  const mcpFile = other && !approvalTool && probe().isMcpFileTool(tool) && RE_MCP_MAYBE.test(JSON.stringify(ti));
+  let mcpFile = false;
+  if (other && !approvalTool) { try { mcpFile = RE_MCP_MAYBE.test(JSON.stringify(ti)); } catch { mcpFile = true; } }
   if (!approvalTool && !(command && candidate(command)) && !fp && !mcpFile) return null;
-  return { ti, command, fp, mcpFile };
+  return { ti, command, fp, mcpFile, tool };
 }
 // The hook's decision on one payload → the object it prints (ask / deny) or null (silent). opts.timedOut: the stdin safety net fired —
 // a payload that doesn't parse is a partial one. opts.onLevel(s) (the process's worker, 1.41.1): called once the candidate projects'
@@ -213,7 +233,7 @@ function decide(raw, opts = {}) {
   }
   const pre = preCheck(payload);
   if (!pre) return null;
-  const { ti, command, fp, mcpFile } = pre;
+  const { ti, command, fp, mcpFile, tool } = pre;
   const cwd = typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd.trim() : null;
   // the edited path as the file system reads it — `./`, `..`, an NTFS stream, an 8.3 short name and a folder linked
   // to .specs/ (hook-utils editTargets, the engine's approvalEditTargets).
@@ -222,6 +242,11 @@ function decide(raw, opts = {}) {
   const edited = touched.find((t) => probe().guardedFileOf(t)) || null;
   if (fp && !edited) return null;
   if (mcpFile && !touched.length) return null;
+  // (1.46 X-1) an MCP tool without a file verb names no guarded FILE: the engine reads such a tool's arguments as guarded files only
+  // (approvalGuardDecision's covering split, probe.js isMcpFileTool), so its answer is null at every level — return before the
+  // candidates' levels and the engine (an e2e walk's screenshot per criterion into .specs/<F>/.execution/e2e/ would load the engine
+  // each time, and under load meet the deadline's ask). mcp/tests/10-guards-mcp-args.js pins the equivalence (this exit on and off).
+  if (mcpFile && !edited && !probe().isMcpFileTool(tool) && !earlyExitOff()) return null;
 
   // The projects this call may act on: the one it names (MCP projectDir, CLI --project, the edited file's, a cd target, a
   // SPEC_PROJECT_DIR= assignment), then the session's (its cwd and the nearest .specs/ above it, the exported anchors).
@@ -267,7 +292,7 @@ function decide(raw, opts = {}) {
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
       // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
       const one = spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir });
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held });
       if (!r || rank(one.decision) > rank(r.decision)) r = one;
       if (r.decision === "deny") break;
     }

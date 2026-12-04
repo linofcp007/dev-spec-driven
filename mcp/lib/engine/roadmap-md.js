@@ -13,18 +13,18 @@ const i18n = require("../i18n.js");
 let activeDesign, activeTasks, chainPlaceholders, changedSinceApproval, clarificationMarkers,
   detectTracks, duplicateTaskNumbers, flatText, FOLD_CASE, globMatcher, implementsRel, isImplementsGlob, isObj,
   isRecord, MILESTONE_ICON, milestoneAttention, milestoneInvalidInfo, milestoneLine, milestoneStatuses, normalizeLang,
-  ownRecord, parseTasks, PHASE_PERCENT, phaseActive, PHASES, readContained, readIfExists, readJson, readRoadmap, roadmap, roleWaitList,
-  round1, round2, specsRoot, SPIKE_FILE, spikeInfo, statePath, stats, supersedesTrace, taskBlocks,
+  ownRecord, parseTasks, PHASE_PERCENT, phaseActive, PHASES, readContained, readIfExists, readRoadmap, roadmap, roleWaitList,
+  round1, round2, specsRoot, SPIKE_FILE, spikeInfo, stats, supersedesTrace, taskBlocks,
   taskDepsWaitList, taskMarkers, taskMarkerSpans, taskProse, taskSchedule, timeOf, unverifiedLabel, verificationStatus,
   waiverView,
   featureSize, trackSectionReport, sectionVerdict, featureDirs, findCycles, isSpikeDir, spikePhase;
 let today; // core.js — the local calendar date (today / dayOf)
 let specsStat, specsReadBlocked; // files.js — the read gate (1.41.1)
-function __link(E) { ({ specsStat, specsReadBlocked, today, activeDesign, activeTasks, chainPlaceholders, changedSinceApproval,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+function __link(E) { ({ stateData, specsStat, specsReadBlocked, today, activeDesign, activeTasks, chainPlaceholders, changedSinceApproval,
   clarificationMarkers, detectTracks, duplicateTaskNumbers, flatText, FOLD_CASE, globMatcher, implementsRel,
   isImplementsGlob, isObj, isRecord, MILESTONE_ICON, milestoneAttention, milestoneInvalidInfo, milestoneLine,
-  milestoneStatuses, normalizeLang, ownRecord, parseTasks, PHASE_PERCENT, phaseActive, PHASES, readContained, readIfExists, readJson,
-  readRoadmap, roadmap, roleWaitList, round1, round2, specsRoot, SPIKE_FILE, spikeInfo, statePath, stats,
+  milestoneStatuses, normalizeLang, ownRecord, parseTasks, PHASE_PERCENT, phaseActive, PHASES, readContained, readIfExists, readRoadmap, roadmap, roleWaitList, round1, round2, specsRoot, SPIKE_FILE, spikeInfo, stats,
   supersedesTrace, taskBlocks, taskDepsWaitList, taskMarkers, taskMarkerSpans, taskProse, taskSchedule, timeOf,
   unverifiedLabel, verificationStatus, waiverView,
   featureSize, trackSectionReport, sectionVerdict, featureDirs, findCycles, isSpikeDir, spikePhase } = E); }
@@ -194,7 +194,7 @@ function roadmapRow(projectDir, dir, f, rmv) {
     const unverified = unverifiedDetail.length;
     // What the gates flag, per feature: missing/unfilled mandatory sections, artifacts edited after their approval,
     // the current phase's template placeholders, approvals recorded with --force.
-    const st = readJson(statePath(dir)).data; // read-only here: no resolver pass (it re-reads roadmap.json per call)
+    const st = stateData(dir).data; // read-only here: no resolver pass (it re-reads roadmap.json per call)
     const approvals = isObj(st) && isObj(st.approvals) ? st.approvals : {};
     // the size's rules and the stricter filled rule (a guidance-only section on an approved design is flagged too — a warn)
     const size = featureSize(dir);
@@ -554,7 +554,7 @@ function archivedCompletions(projectDir, now, fixedNow) {
 }
 function forecastInputAt(dir) {
   const blocks = taskBlocks(activeTasks(readIfExists(path.join(dir, "tasks.md")) || "", detectTracks(dir)) || "");
-  const st = readJson(statePath(dir)).data;
+  const st = stateData(dir).data;
   const state = isObj(st) ? st : {};
   const med = stats(blocks.map(taskSize).filter(Boolean).map((s) => SIZE_POINTS[s])).median;
   const dflt = med != null ? med : SIZE_POINTS.M;
@@ -736,7 +736,7 @@ function featureOverlaps(projectDir, feats, opts = {}) {
       (glob ? s.globs : s.lit).push({ key, rel, glob });
     };
     if (s.kind === "finished") { // complete: only its drift baseline counts (none recorded → nothing to collide with)
-      const st = readJson(statePath(dir)).data;
+      const st = stateData(dir).data;
       if (isObj(st) && isObj(st.finished) && isObj(st.finished.files)) for (const rel of Object.keys(st.finished.files)) push(String(rel).replace(/\\/g, "/"), false);
     } else {
       for (const b of taskBlocks(activeTasks(readIfExists(path.join(dir, "tasks.md")) || "", detectTracks(dir)) || "")) {

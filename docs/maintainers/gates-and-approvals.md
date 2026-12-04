@@ -15,8 +15,8 @@ review findings — is in History at the end.
   approval refuses: success-criteria, priorities, reproduction, constitution-check = `STATUS_DOCTOR_WARNS` — a forced
   approval failing only these is no `fix` step) · `project` (1.43 — its `applies` / `run` read no feature input, only
   projectDir, root, lang, fm, m, lean, checks: the garden runs it ONCE over a project context, `projectChecksReport()` — a
-  project without a feature still reports it; the doctor never reads the field. Today roadmap, observed-unguarded, fast-check,
-  steering, reference-examples; mcp/tests/12-lifecycle-garden.js holds the property both ways over a throwing Proxy). **A new check = one entry** (+ its probe and its place in `GATES` when an
+  project without a feature still reports it; the doctor never reads the field. Today roadmap, guard-floor (1.46),
+  observed-unguarded, fast-check, steering, reference-examples; mcp/tests/12-lifecycle-garden.js holds the property both ways over a throwing Proxy). **A new check = one entry** (+ its probe and its place in `GATES` when an
   approval requires it). mcp/tests/06-gates-registry.js: every id doctor emits and `approvalChecks` refuses on is
   registered, once (`phase-order` is approvePhase's own).
 - **One context per call.** `specDoctor` (`doctorRun`) runs the entries over ONE `checkContext` (feature, tracks, kind,
@@ -360,6 +360,18 @@ review findings — is in History at the end.
   stale (drift `stale`, `revoke.driftWhy`; `revokedSinceList()` drops a phase re-approved since). The catalog's `finished`
   needs no pending gate
   (`pendingGateList`): SPECS.md reads ☑ complete.
+- **A revocation outlives a restore (1.46 RATCHET).** A FULL revoke (never a role's partial one) at `ask` / `deny` calls
+  `recordRevocation(projectDir, slug, phase, at)` (guards.js; at `off` it writes nothing): the repository's record,
+  `<git common dir>/.specs/roadmap.json` → `ratchet.projects[<key>].revoked[slug][phase]` = the later of the kept time and
+  `at`, under the record's lock (waited for, `DEV_SPEC_LOCK_WAIT_MS`; a write that fails is silent — the revoke itself stands).
+  `stateData(dir)` (state.js — THE read of a `.state.json`; a source guard in 16-conventions.js keeps every other raw reader
+  out) cuts each approval older than a kept revocation (`revokedLater` — the merge driver's predicate, `>`: an approval at
+  the same millisecond is kept) and lists the cut in the non-enumerable `data.revocationCut` [{phase, at, revokedAt}]: every
+  gate, the guards and next_action read the phase as revoked, and a writer that persists the state drops the approval for
+  good. Doctor's `revoked-restored` (warn) names each cut. `spec_upgrade` apply seeds the record from the full revocations
+  `approvalHistory` already holds (the latest per phase; `revocationsKept`) — only apply writes it, never an audit.
+  Re-approving the phase is the way back (its time is later than the kept one). The floor's walk, parse and writers:
+  claude-code-integration.md → Human approval guard (The floor).
 - **Waivers** — `force` + `reason` / `expires` (`waiverInput()`: `YYYY-MM-DD` from today in UTC — `waiver.badExpires` says
   so — up to `WAIVER_MAX_DAYS` (3650), or `Nd`) → `waiver {reason?, expires?}` on the approval, its record and role
   sign-offs; either without force is refused; a passing gate → `waiverIgnored`. Read via `waiverView` /
@@ -534,7 +546,14 @@ nothing new at any size.
   every kind but a change (`kind: "change"` — xs; an xs BUGFIX keeps it beside its reproduction line) — a spike returns before
   them —, then the tracks' lines. Never a recorded run: nothing ticks from it and no command is printed (lesson 11); nothing
   checks that a case was tried — the unchecked box is in front of the user at the sign-off. `/spec-finish` step 2 runs it after
-  every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`.
+  every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`. (1.46 L3r, the pick) The case is the
+  final review's: the final-mode reviewer NAMES one input or state the ACs imply that no test exercises (`### Edge case`: it, its
+  AC, how to try it) and never runs it — its read-only shell rule unchanged (17-docs.js L3P-2 pins it), so the read-only
+  fingerprint and the scratch folder need nothing; with a review panel, one per model, each tried. The controller ledgers
+  `Final review: edge case — <the input or state> (<AC>)` (the pick, never a status word: "…, untested" would admit, R3R-1
+  reads the ledger block). The `### Edge case` section is none of the Output rule's three line kinds (a verdict, a finding with
+  file:line, a check run) — Final mode asks for it by name; stated, no bytes spent. The run form (the reviewer tries it) is cut:
+  the app decides where it writes.
 - **Global Constraints** heading synonyms: `RE_GLOBAL_CONSTRAINTS` (EN/PT/ES); placeholder bullets are skipped when inlined
   into briefs. **Plugin evals:** testing.md (local only, never CI).
 
@@ -867,3 +886,9 @@ here. "r5 review" is 1.23's fifth review.
   string was cut from the design's 380 B to 288 (a merge summary is usable as the merge commit message); 06-gates.js and
   cli/tests/06-gates-sizes.js pin it (after the suite / reproduction line, the summary's box, PT / ES / pt-BR, none for an xs
   change or a spike).
+- **1.46 RATCHET (revocations)** — a `.state.json` restored from before a revoke (a reset, a stash, a hand copy) brought the
+  approval back; the merge driver already let a revocation win by time, but only inside a merge. The repository's record now
+  keeps each full revocation made at ask / deny, and `stateData` (the one reader every raw `JSON.parse` of a `.state.json`
+  was converted to) cuts with the merge driver's own predicate. `>` rather than `>=`: an approval and a revocation stamped in
+  the same millisecond keep the approval, as the merge driver does (a row pins it). At off nothing is recorded (nothing guards the
+  `.state.json` there either). Doctor's `guard-floor` joins the project-level entries.

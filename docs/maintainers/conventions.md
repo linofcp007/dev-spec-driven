@@ -277,6 +277,15 @@ History at the end.
 - **`roadmap.json` read-modify-writes** (depend, backlog, restore, init / roadmap settings, changelog `--write`…) hold
   `.specs/.roadmap.lock` (`withRoadmapLock`). **Lock order:** feature, then roadmap — never the reverse; the ROADMAP.md refresh
   runs after both. Internal calls use the unwrapped functions.
+- **The guards' floor's record (1.46 RATCHET)** — `<git common dir>/.specs/roadmap.json`, the repository's own, never the
+  project's file: written only by guards.js `writeSite` (raiseFloor / setFloor / recordRevocation — claude-code-integration.md
+  → The floor), under `<git common dir>/.specs/.roadmap.lock` (`withLockFile` + `ROADMAP_LOCK_FILE`, exported by files.js for
+  it), re-read under the lock and written with `writeFileAtomic`. **Lock order:** the project's roadmap lock (init's settings)
+  or feature lock (a revoke), THEN the record's — never the reverse. A reading's raise tries it once (`waitMs: 0`: busy → the
+  next reading records it); a set or a revocation waits like any waiter. A `.specs` there that is no plain folder (a link, a
+  junction, a file) is never written through (`notFolder`). Not tracked (git never writes inside its own dir) — so no key of it
+  reaches the merge driver, and none is added to it. The lock's `ensureLockIgnore()` leaves a `.specs/.gitignore` beside the
+  record (harmless: nothing there is a work tree).
 - **The lock files are git-ignored:** `ensureLockIgnore()` keeps the lock names, killed processes' temp files
   (`*.[0-9]*.[0-9]*.tmp`) and `.removing-*/` in `.specs/.gitignore` before any lock is taken (missing lines only; it never
   creates `.specs/`).
