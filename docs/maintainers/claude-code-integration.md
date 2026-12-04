@@ -1541,7 +1541,8 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   Its critique (W1–W3, R1) made the walk go on to the root (a decoy `.git` only adds a site), refused a `.specs` there that is no
   plain folder, recorded only explicit values of a parsed roadmap.json, and put the revocation cut in ONE `.state.json` reader
   (`stateData`: 24 raw reads in 12 files converted, a source guard). Every new row fails on the parent; the mutation list's 41
-  mutants are killed@@MUTDOC@@ (M18, the FIFO commondir, in a Linux container).
+  mutants are all killed (M36 — a raise recording a bottom value — once T25 was added for it; M18, the FIFO commondir, in a Linux
+  container).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
