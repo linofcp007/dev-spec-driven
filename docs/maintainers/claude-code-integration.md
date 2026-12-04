@@ -1050,9 +1050,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   path — a `file:` URL twice (FX1-X1, R1-MCPX1-02), a union never quieter than either: as the hook reads it (`fileUriToPath`:
   `file://`, no query, no fragment) and as Node's `url.fileURLToPath` reads it (`nodeFileUrlPath` — what a Node MCP server writing the
   argument opens: a query, a fragment, any %-encoding, `%2e%2e`, `file:/C:/…`, `file:C:/…`, a `C|` drive, a tab or line break anywhere,
-  leading control characters; a URL it refuses adds nothing). The main thread's pre-check decodes too: a JSON text holding a `file:`
-  scheme (`RE_FILE_URL_TEXT`, its escaped tabs / line breaks allowed) goes on when either reading names .specs / .guardian / a guarded
-  name. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
+  leading control characters; a URL it refuses adds nothing). The main thread's pre-check never parses a URL (Node's reader throws on
+  `file:a` on win32: a million such strings kept it 12.7 s, past Claude Code's 10 s timeout — a fail-open): a JSON text holding a
+  `file:` scheme (`RE_FILE_URL_TEXT`, its escaped tabs / line breaks allowed) is read as the readers decode a path (`fileUrlText`:
+  those escapes dropped, each %-escape of an ASCII character decoded — a superset of the names they can give, linear) and goes on to
+  the worker when that names .specs / .guardian / a guarded name. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
   list knew, a value nested five deep, a 4,583-character `x/../` path and one holding a line break each wrote roadmap.json — Node
   resolves them lexically); walked with a stack of its own (a payload nested past the call stack is read whole). Its cost
   (FX1-X1, R1-MCPX1-01): the decision runs inside ONE file-system memo (probe.js `withFsMemo` — the hook's walk and the engine's):
