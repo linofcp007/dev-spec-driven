@@ -511,6 +511,13 @@ function featureMetrics(projectDir, slug, dir, lv) {
   const finishes = [first.execution ? first.execution.t : null, isRecord(state.finished) ? timeOf(state.finished.at) : null, timeOf(state.finishedAt)].filter((t) => t != null);
   const fin = finishes.length ? Math.min(...finishes) : null;
   leadTime.finished = fin != null ? { at: isoOf(fin), hours: hoursFrom(created, fin) } : null;
+  // 1.46 (TRUST T2) the execution time: the tasks phase's first approval to the finish — its own duration per feature, so the project
+  // takes the median of the durations (never the difference of two lead times' medians). null when either end is missing or the
+  // finish precedes the tasks approval (a legacy / imported state: never a 0); approximate when either end is — a legacy tasks
+  // approval, or a finish read only from an approximate execution approval.
+  const finExact = [first.execution && !first.execution.approximate ? first.execution.t : null, isRecord(state.finished) ? timeOf(state.finished.at) : null, timeOf(state.finishedAt)];
+  const executionTime = first.tasks && fin != null && fin >= first.tasks.t
+    ? { hours: hoursFrom(first.tasks.t, fin), ...(first.tasks.approximate || !finExact.includes(fin) ? { approximate: true } : {}) } : null;
   // Rework: approvals of a phase beyond its first (history only — a pre-1.13 approval replaced its predecessor).
   // Nothing but legacy approvals (none made under the history): unknown, not 0.
   const known = history && (history.some((h) => h.legacy !== true) || !legacyPhases.length);
@@ -579,6 +586,7 @@ function featureMetrics(projectDir, slug, dir, lv) {
     feature: slug, kind, tracks: trackLabel(tracks), phase: detectPhase(dir, tracks),
     createdAt: isoOf(created), createdAtApproximate: createdSource !== "state", createdAtSource: createdSource,
     leadTime,
+    executionTime, // 1.46 (stable): {hours, approximate?} | null
     approvalsTotal: history ? history.length + unseeded.length : null,
     rework, reworkByPhase, reworkLowerBound: rework != null && legacyPhases.length > 0, legacyPhases, forcedApprovals,
     batchApprovals: history ? history.filter((h) => h.batch === true).length : null, // approvals made by a fast-forward
@@ -648,6 +656,7 @@ function metrics(projectDir, name, opts = {}) {
   const col = (fn) => features.map(fn);
   const aggregates = {
     leadTimeHours: Object.fromEntries([...METRIC_PHASES, "complete", "finished"].map((ph) => [ph, stats(col((m) => (m.leadTime[ph] ? m.leadTime[ph].hours : null)))])),
+    executionHours: stats(col((m) => (m.executionTime ? m.executionTime.hours : null))), // 1.46 T2: over the durations
     rework: stats(col((m) => m.rework)),
     forcedApprovals: stats(col((m) => m.forcedApprovals)),
     changeRequests: stats(col((m) => m.changeRequests)),
@@ -721,6 +730,7 @@ function metricsLines(r) {
     const out = [M.head(r.feature, r.tracks, dayOf(r.createdAt) || M.unknown, r.createdAtApproximate ? M.source[r.createdAtSource] || M.unknown : null)];
     const l = leads(r);
     out.push(l.length ? M.leadTimes(l.join(" · ")) : M.noLeadTimes);
+    if (r.executionTime) out.push(M.execution(fmtHours(r.executionTime.hours), !!r.executionTime.approximate)); // 1.46 T2
     const byPhase = r.reworkByPhase ? Object.entries(r.reworkByPhase).map(([ph, n]) => `${M.phase[ph] || ph} ${n}`).join(", ") : "";
     out.push(r.rework == null ? M.reworkUnknown(r.forcedApprovals)
       : r.reworkLowerBound ? M.reworkPartial(r.approvalsTotal, r.rework, byPhase, r.forcedApprovals, r.legacyPhases.map((ph) => M.phase[ph] || ph).join(", "))
@@ -755,9 +765,10 @@ function metricsLines(r) {
       num(A.changeRequests[k]), num(A.evidencePassRate[k], "%"), null));
   }
   const reqLead = A.leadTimeHours.requirements, desLead = A.leadTimeHours.design, taskLead = A.leadTimeHours.tasks;
-  if (reqLead.n || desLead.n || taskLead.n) {
-    out.push(M.medianLeads([["requirements", reqLead], ["design", desLead], ["tasks", taskLead]].filter(([, s]) => s.n).map(([ph, s]) => `${M.phase[ph]} ${fmtHours(s.median)}`).join(" · ")));
-  }
+  // (1.46 T2: + the execution time's median, the median of each feature's own duration — its own label, never a phase)
+  const leadList = [["requirements", reqLead], ["design", desLead], ["tasks", taskLead]].filter(([, s]) => s.n).map(([ph, s]) => `${M.phase[ph]} ${fmtHours(s.median)}`);
+  if (A.executionHours && A.executionHours.n) leadList.push(`${M.executionLabel} ${fmtHours(A.executionHours.median)}`);
+  if (leadList.length) out.push(M.medianLeads(leadList.join(" · ")));
   out.push(M.totals(r.totals.tasksDone, r.totals.tasksTotal, r.totals.evidenceRuns ? `${r.totals.evidencePassRate}%` : "—", r.totals.evidenceRuns, r.totals.changeRequests, r.totals.reopenedTasks));
   if (r.totals.fastTicks) out.push(i18n.msg(r.lang).fastCheck.metricsTotals(r.totals.fastTicks, r.totals.fastTicksClean)); // 1.36
   const T = r.totals; // 1.45 the first pass over every feature's stated tasks

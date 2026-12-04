@@ -2192,6 +2192,9 @@ const msg = {
       head: (slug, tracks, created, approx) => `Metrics: ${slug} [${tracks}] — created ${created}${approx ? ` (${approx})` : ""}`,
       leadTimes: (list) => `  lead time from creation: ${list}`,
       noLeadTimes: "  lead time from creation: nothing approved yet",
+      // 1.46 (TRUST T2) the execution time — the tasks approval to the finish, each feature's own duration (the project's: its median)
+      execution: (d, approx) => `  execution: ${d} from the tasks approval to finished${approx ? " (approximate)" : ""}`,
+      executionLabel: "tasks → finished",
       rework: (total, n, list, forced) => `  approvals: ${total} · rework: ${n}${list ? ` (${list})` : ""} · forced: ${forced}`,
       reworkUnknown: (forced) => `  rework: unknown (approvals made before the change history) · forced: ${forced}`,
       reworkPartial: (total, n, list, forced, legacy) => `  approvals: ${total} · rework: at least ${n}${list ? ` (${list})` : ""} · forced: ${forced} — rework unknown for ${legacy} (approved before the change history)`,
@@ -2241,6 +2244,7 @@ const msg = {
         approximate: "approximate",
         unknown: "unknown",
         lead: (ph) => `Lead time → ${ph}`,
+        execution: "Execution (tasks approval → finished)", // 1.46 TRUST T2
         rework: "Rework (re-approvals)",
         reworkUnknown: "unknown — the approvals predate the change history",
         reworkPartial: (value, legacy) => `at least ${value} — unknown for ${legacy} (approved before the change history)`,

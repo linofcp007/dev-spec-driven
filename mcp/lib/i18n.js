@@ -263,6 +263,8 @@ function renderRetro(T, P, m, fmt) {
   for (const ph of ["classification", "requirements", "design", "test-plan", "eval-plan", "tests", "tasks", "complete", "finished"]) {
     if (lt[ph]) rows.push([T.lead(P[ph] || ph), fmt.dur(lt[ph].hours) + (lt[ph].approximate ? ` (${T.approximate})` : "")]);
   }
+  // 1.46 (TRUST T2) the execution time, its own row — engine data on every surface (the retro reads no git)
+  if (m.executionTime) rows.push([T.execution, fmt.dur(m.executionTime.hours) + (m.executionTime.approximate ? ` (${T.approximate})` : "")]);
   const by = m.reworkByPhase ? Object.entries(m.reworkByPhase).map(([ph, n]) => `${P[ph] || ph} ${n}`).join(", ") : "";
   const reworkValue = m.rework == null ? null : m.rework + (by ? ` (${by})` : "");
   rows.push([T.rework, reworkValue == null ? T.reworkUnknown
