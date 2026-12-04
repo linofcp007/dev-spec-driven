@@ -2841,11 +2841,12 @@ const msg = {
       noProject: () => "no dev-spec project here.",
       noFeature: (slug) => (slug ? `no active feature named "${slug}".` : "name the feature: /executeTask <feature> --autopilot."),
       notTasks: (feature, step) => `${feature}'s next step is ${step} — the autopilot runs approved tasks only.`,
-      awayGuard: () => `away needs the approval guard at deny, so approvals stay yours while nobody watches: run ${DEV_SPEC} init --approval-guard deny (in your terminal, or in Claude Code with the ! prefix), then grant it again.`,
+      awayGuard: () => `away needs the approval guard on (ask or deny — while you're away an ask is refused), so approvals stay yours while nobody watches: run ${DEV_SPEC} init --approval-guard ask (in your terminal, or in Claude Code with the ! prefix), then grant it again.`,
       noPromptId: () => "this Claude Code doesn't tell hooks which prompt is running (prompt_id), so the autopilot can't tell your next message from its own work — update Claude Code.",
       noWrite: () => "its session file can't be written in the OS temp folder.",
       off: () => "dev-spec autopilot off.",
-      offContext: () => "dev-spec autopilot ended: the user wrote — ask them as usual.",
+      // (1.46) true for every end: the user's message, or a report the grant did not track (one that starts a new turn no Stop listed)
+      offContext: () => "dev-spec autopilot ended: a message arrived that it was not waiting for (the user's, or a report it did not track) — handle it, and ask the user as usual.",
       push: (feature, step, open, note) => `dev-spec autopilot (${feature}): the next step is ${step} (spec_next_task)${open ? ` — approved tasks ${open} are still open` : ""}: go on, don't ask whether to continue. A message from the user since outranks this: answer it and end your turn with \`Status: NEEDS_CONTEXT — <what they asked>\`. ` +
         MSG.en.autopilot.stopsFor() + (note ? " " + note : ""),
       stallNote: (k, n) => `${k} of ${n} stops without a task ticked — at ${n} the autopilot ends.`,

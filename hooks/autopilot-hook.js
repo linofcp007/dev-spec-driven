@@ -9,7 +9,8 @@
  *   - UserPromptSubmit — `onPrompt`, asked by hooks/prompt-hook.js (the one UserPromptSubmit process): a grant line → the engine
  *     (spec.autopilotGrant) → the grant, a session file in the OS temp folder (hook-utils sessionFlagFile("autopilot", session_id) —
  *     never under .specs/, never committed, no other session sees it), tied to the turn's prompt_id; any other prompt ends it — but a
- *     `<task-notification>` of an agent the grant saw running, which carries it over to that turn.
+ *     `<task-notification>` of the granted turn itself (1.46: a background agent that finishes mid-turn reports with that turn's
+ *     prompt_id) or of an agent the grant saw running, which carries it over to that turn.
  *   - Stop — `grantOf` / `stopAnswer`, asked by hooks/stop-hook.js once its evidence gate is silent and did not throw: the agent's
  *     `Status: BLOCKED | NEEDS_CONTEXT` line pauses it; an agent still running holds it (silent: its report starts the next turn);
  *     else the engine's step (spec.autopilotStep) pushes the turn on (additionalContext) or ends it with a systemMessage.
@@ -19,6 +20,8 @@
  * never runs on its own trouble (a grant it can't write → no push). A payload of another prompt (the human moved on: a hook that
  * missed it, an older Claude Code) removes the grant: the end holds twice. Cheap without a grant: one sha1, ONE lstat, no mcp/lib
  * module (mcp/tests/10-guards-hooks-cost.js counts them).
+ * Its grant is also read by hooks/approval-hook.js (`awayRaise`, 1.46), only to make the guard stricter: an away grant raises the
+ * approval guard's ask to deny — read by the session alone, never removed there.
  */
 
 const fs = require("fs");
@@ -109,9 +112,13 @@ function grant(p, file, line) {
   if (!writeGrant(file, g)) { const A = texts(r.lang); return refusal(A, A.noWrite()); }
   return { systemMessage: r.message, additionalContext: r.context };
 }
-// A <task-notification> turn of an agent the grant recorded running (its FIRST <task-id>) — that agent's report, not the human.
-function carriedOver(prompt, g) {
+// A <task-notification> that is a report, not the human: one of the granted turn itself (1.46, measured on Claude Code 2.1.335: a
+// background agent that finishes while the turn runs reports MID-TURN through UserPromptSubmit with that turn's own prompt_id), or one
+// of an agent the grant recorded running (its FIRST <task-id>), which starts a new turn. Keyed on two inputs: the text's start and the
+// prompt_id — a human's message mid-turn carries the same prompt_id but no notification, and still ends it.
+function carriedOver(prompt, g, pid) {
   if (!RE_NOTIFICATION.test(prompt)) return false;
+  if (pid === g.prompt) return true;
   const a = prompt.indexOf("<task-id>");
   const b = a === -1 ? -1 : prompt.indexOf("</task-id>", a);
   return b !== -1 && g.bg.includes(prompt.slice(a + "<task-id>".length, b).trim());
@@ -126,8 +133,10 @@ function onPrompt(p) {
   if (line) return grant(p, file, line);
   const g = readGrant(file);
   if (!g) return null;
-  if (carriedOver(prompt, g)) {
-    if (idOf(p)) writeGrant(file, { ...g, prompt: idOf(p) }); // unwritten: the old prompt_id, so this turn's Stop ends it
+  if (carriedOver(prompt, g, idOf(p))) {
+    // a new turn: its prompt_id written (unwritten: the old one, so this turn's Stop ends it); the granted turn's own report writes
+    // nothing — the grant already holds that prompt_id
+    if (idOf(p) && idOf(p) !== g.prompt) writeGrant(file, { ...g, prompt: idOf(p) });
     return null;
   }
   removeGrant(file);
@@ -145,6 +154,16 @@ function grantOf(p) {
   if (!g) return null;
   if (idOf(p) !== g.prompt) { removeGrant(file); return null; }
   return g;
+}
+// The approval hook's reading (1.46): is an away grant on in this SESSION? → true / false. Not grantOf: the raise only ever makes the
+// guard stricter, so it errs toward the grant — no prompt_id compare (a background agent keeps its launch turn's prompt_id after a
+// carry-over; a human prompt a hook missed raises one turn more) and it never removes the grant (the enforcing hook writes nothing).
+// ONE lstat without a grant.
+function awayRaise(p) {
+  const sid = sessionOf(p);
+  if (!sid) return false;
+  const g = readGrant(grantFile(sid));
+  return !!g && g.away === true;
 }
 // The evidence gate sent this stop back under a grant: recorded FIRST (`last: "gate"` — the gate's next stop of this turn is then
 // silent, its "never twice in a row"), → true; not recorded → false: the Stop hook keeps the shipped reading (the block stands unless
@@ -177,7 +196,7 @@ function decide(raw) {
   return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: texts(g.lang).awayDeny() } };
 }
 
-module.exports = { onPrompt, decide, grantOf, stopAnswer, noteGate, agentRuns, grantLine, grantTmpFile };
+module.exports = { onPrompt, decide, grantOf, awayRaise, stopAnswer, noteGate, agentRuns, grantLine, grantTmpFile };
 // As a process (hooks/hooks.json): the payload from stdin (past MAX_INPUT: "" — silent), decide run once; any unexpected error is a
 // silent no-op (never a block, never a deny).
 if (require.main === module) HU.runHook(decide, { maxInput: MAX_INPUT });
