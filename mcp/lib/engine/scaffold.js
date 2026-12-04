@@ -19,7 +19,7 @@ let activeTasks, allTracks, approvalGuardInput, approvalGuardLevel, approvalRole
   learnSignalOverrides, legacyPackName, legacyPackMarkerTrack, maybeRefreshRoadmap, missingPackTracks, newProjectLang, normalizeLang, normalizeTracks,
   optionalTracks, own, packDesignBlock, packMarkersFor, packOf, packTaskBlock, parseTracks, nextTaskNumber,
   placeholderReport, projectChecks, projectLang, quotedValue, RE_ACTIVE_TRACKS, RE_TESTABILITY, RE_WIN_RESERVED,
-  readIfExists, readJson, readRoadmap, readState, requirementAcIds, resolveFeature, roadmapError, rolesSummary,
+  readIfExists, readRoadmap, readState, requirementAcIds, resolveFeature, roadmapError, rolesSummary,
   safeReaddir, safeSpecText, scaffoldText, scanTaskLines, seedProjectLang, setApprovalGuard, setApprovalRoles,
   setEvidenceMode, setGuard, setRoadmapLang, setStopCheck, signalLearnNote, slugify, specsRoot, SPIKE_FILE, spikeCreateInput,
   stampSpecVersion, stateFromFile, statePath, steeringGlobMatch, steeringScaffold, stopCheckEnabled, storeCreateFlow,
@@ -37,14 +37,15 @@ let fastCheckInput, fastPlan, setFastCheck, fastCheckOf, fastCheckOffer; // evid
 let splitLeadSection, beforeFirstTaskSection; // templates.js — 1.36 review 3: add_track puts +port's baseline before the first task section
 let existsRaw, entryAt; // files.js — the read gate (1.41.1)
 let labelMarkerSpans; // tasks.js — 1.43 the `_Code language:_` marker read by the task markers' span reader (codeLanguageOf)
-function __link(E) { ({ labelMarkerSpans, existsRaw, entryAt, splitLeadSection, beforeFirstTaskSection, activeTasks, allTracks, approvalGuardInput, approvalGuardLevel, approvalRolesOf, artifactState,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+function __link(E) { ({ stateData, labelMarkerSpans, existsRaw, entryAt, splitLeadSection, beforeFirstTaskSection, activeTasks, allTracks, approvalGuardInput, approvalGuardLevel, approvalRolesOf, artifactState,
   checksInput, checksPlanError, classify, createFlow, dayOf, detectTracks, ensureDir, ensureLockIgnore, enumArg, errs,
   evidenceMode, evidenceModeInput, existingFeature, featureDirs, featureLang, fingerprintMatches, flowOrderText,
   guardInput, guardLevel, headingHasMarker, headRest, implementsRel, isInsideDir, isObj, isPackTrack, isRecord,
   isSpikeDir, learnSignalOverrides, legacyPackName, legacyPackMarkerTrack, maybeRefreshRoadmap, missingPackTracks, newProjectLang, normalizeLang, normalizeTracks,
   optionalTracks, own, packDesignBlock, packMarkersFor, packOf, packTaskBlock, parseTracks, nextTaskNumber,
   placeholderReport, projectChecks, projectLang, quotedValue, RE_ACTIVE_TRACKS, RE_TESTABILITY, RE_WIN_RESERVED,
-  readIfExists, readJson, readRoadmap, readState, requirementAcIds, resolveFeature, roadmapError, rolesSummary,
+  readIfExists, readRoadmap, readState, requirementAcIds, resolveFeature, roadmapError, rolesSummary,
   safeReaddir, safeSpecText, scaffoldText, scanTaskLines, seedProjectLang, setApprovalGuard, setApprovalRoles,
   setEvidenceMode, setGuard, setRoadmapLang, setStopCheck, signalLearnNote, slugify, specsRoot, SPIKE_FILE, spikeCreateInput,
   stampSpecVersion, stateFromFile, statePath, steeringGlobMatch, steeringScaffold, stopCheckEnabled, storeCreateFlow,
@@ -162,6 +163,7 @@ function initProject(projectDir, tracks, lang, opts = {}) {
   const launcher = opts.guardian === true ? guardianLauncherOn(projectDir, normalizeLang(lang || projectLang(projectDir))) : {};
   if (launcher.refusal) return launcher.refusal;
   let fast = { write: undefined }; // what this call did to meta.fastCheck (fastPlan's answer)
+  const rec = {}; // 1.46 the repository's record's answer to each guard setting this call made (guards.js setFloor) — the S4 notes
   if (lang || setsGuard || nc || setsRoles || setsStop || approvalGuard || evMode || fcIn || rmIn) {
     const meta = withRoadmapLock(projectDir, () => {
       const bad = roadmapError(projectDir) || (nc ? checksPlanError(projectDir, nc) : null);
@@ -173,12 +175,12 @@ function initProject(projectDir, tracks, lang, opts = {}) {
       // Seed/refresh the project language (single source of truth) if one was requested.
       if (lang) setRoadmapLang(projectDir, lang);
       // Guard mode (opt-in, roadmap.json meta.guard): independent of the tracks; idempotent.
-      if (setsGuard) setGuard(projectDir, guardValue);
+      if (setsGuard) rec.guard = setGuard(projectDir, guardValue).record;
       if (setsStop) setStopCheck(projectDir, opts.stopCheck);
-      if (evMode) setEvidenceMode(projectDir, evMode);
+      if (evMode) rec.evidence = setEvidenceMode(projectDir, evMode);
       if (nc) writeChecks(projectDir, nc);
       if (setsRoles) setApprovalRoles(projectDir, roles.map);
-      if (approvalGuard) setApprovalGuard(projectDir, approvalGuard);
+      if (approvalGuard) rec.approvalGuard = setApprovalGuard(projectDir, approvalGuard);
       if (fast.write !== undefined) setFastCheck(projectDir, fast.write);
       if (rmIn) setReviewModels(projectDir, rmIn);
       return { ok: true };
@@ -237,6 +239,12 @@ function initProject(projectDir, tracks, lang, opts = {}) {
   if (setsStop) res.stopCheckNote = i18n.msg(lng).stopGate[res.stopCheck ? "on" : "off"];
   if (approvalGuard) res.approvalGuardNote = res.approvalGuard === "off" ? i18n.msg(lng).approvalGuard.off : i18n.msg(lng).approvalGuard.on[res.approvalGuard];
   if (evMode) res.evidenceNote = i18n.msg(lng).observed[res.evidence === "observed" ? "on" : "off"];
+  // 1.46 (S4): what the repository's record did with each of them — lowered there too (per clone), or not recorded, and why
+  const AG = i18n.msg(lng).approvalGuard;
+  const recNote = (r) => !r ? "" : r.ok === false ? " " + AG.recordFailed(r.why === "error" ? AG.recordWhy.error(r.detail || "") : AG.recordWhy[r.why] || r.why) : r.lowered ? " " + AG.recordLowered : "";
+  if (setsGuard) res.guardNote += recNote(rec.guard);
+  if (approvalGuard) res.approvalGuardNote += recNote(rec.approvalGuard);
+  if (evMode) res.evidenceNote += recNote(rec.evidence);
   // observed evidence is only as strong as the approval guard — with it off, one line appended to an
   // .execution/observed.jsonl forges an observed run (the guard refuses / asks that write): said whenever both hold
   if (res.evidence === "observed" && res.approvalGuard === "off") res.observedWarning = i18n.msg(lng).observed.unguarded;
@@ -777,7 +785,7 @@ function planBranch(projectDir, ask, rec, facts) {
 }
 // .state.json → branch of an EXISTING feature (a re-run that asks for one it lacks), like storeCreateFlow.
 function storeFeatureBranch(dir, record) {
-  const j = readJson(statePath(dir));
+  const j = stateData(dir);
   if (!isObj(j.data)) return;
   j.data.branch = record;
   writeFileAtomic(statePath(dir), JSON.stringify(j.data, null, 2));
@@ -1576,7 +1584,7 @@ function addTrack(projectDir, name, track, opts = {}) {
   const msg = i18n.msg(lng);
   // --remove of a pre-1.17 pack whose name is reserved now ('kafka', or 'dist' while the feature's record says it
   // was a pack): that feature's missing pack, by name — never an unknown track, never the built-in one.
-  const st0 = opts.remove ? readJson(statePath(dir)).data : null;
+  const st0 = opts.remove ? stateData(dir).data : null;
   // (and a pack whose marker is a built-in track's now — 'webui' with [UI] — by its name)
   const legacy = opts.remove ? [...new Set(trackTokens(track).filter((t) => legacyPackName(st0, t) || legacyPackMarkerTrack(st0, t)))] : [];
   const pt = parseTracks(legacy.length ? trackTokens(track).filter((t) => !legacy.includes(t)) : track);

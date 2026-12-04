@@ -81,10 +81,25 @@ const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 // the answers with and without it (the equivalence row). Off, the call only goes on to the engine, which answers the same: never looser.
 const earlyExitOff = () => process.env.DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT === "1";
 
-// meta.approvalGuard, read raw (the engine is loaded only for a guarded project) → { level: 0 off · 1 ask · 2 deny, meta }.
-// meta = the parsed roadmap.json meta (what a spec_init / `init` change is compared with), undefined when the file is broken.
-// UTF-8 or UTF-16 with a BOM (Windows PowerShell 5.1's Out-File: read as UTF-8 it was "off").
+// meta.approvalGuard, read raw (the engine is loaded only for a guarded project) → { level: 0 off · 1 ask · 2 deny, meta, held? }:
+// 1.46 the stricter of the tracked level (trackedLevel) and the guards' floor — the repository's record, every repository the folder
+// lies in (probe.js ratchetFloorRaw; a record that can't be read: ask at least) —, the meta's guard settings lifted the same way
+// (ratchetMeta, against the EFFECTIVE tracked guard: what a spec_init / `init` change is compared with). held: { level, tracked } when the
+// record is what raised the level (the reason says so). The engine's approvalGuardLevel / ratchetedMeta read the same.
 function rawLevel(dir) {
+  const t = trackedLevel(dir);
+  const P = probe();
+  const f = P.ratchetFloorRaw(dir);
+  if (!f) return t;
+  const fr = Math.max(0, P.ladderRank("approvalGuard", f.approvalGuard));
+  const out = { level: Math.max(t.level, fr) };
+  if ("meta" in t) out.meta = P.ratchetMeta(t.meta, f, P.userGuardDefault());
+  if (fr > t.level) out.held = { level: LEVELS[fr], tracked: LEVELS[t.level] };
+  return out;
+}
+// the tracked level and meta: this checkout's .specs/roadmap.json → { level, meta } (meta = the parsed roadmap.json meta, undefined when
+// the file is broken). UTF-8 or UTF-16 with a BOM (Windows PowerShell 5.1's Out-File: read as UTF-8 it was "off").
+function trackedLevel(dir) {
   const file = path.join(dir, ".specs", "roadmap.json");
   // (1.41.1) a roadmap.json that is a LINK reads as gone — the engine's read gate never reads through it (approvalRoadmapGone): fail
   // closed at ask while the .specs/ holds features, as for a deleted one (its target's meta is never read). So does anything else that
@@ -118,9 +133,9 @@ function rawLevel(dir) {
 // The candidate folders' levels ([{ dir, level, meta }] — rawLevel each) → the first of the strictest: { level, dir, meta }.
 const levelsOf = (dirs) => dirs.map((d) => Object.assign({ dir: d }, rawLevel(d)));
 function strictest(levels) {
-  let level = 0, dir = null, meta;
-  for (const l of levels) if (l.level > level) ({ level, dir, meta } = l);
-  return { level, dir, meta };
+  let level = 0, dir = null, meta, held;
+  for (const l of levels) if (l.level > level) ({ level, dir, meta, held } = l);
+  return { level, dir, meta, held };
 }
 const sessionEnv = () => ({ CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR: process.env.SPEC_PROJECT_DIR });
 
@@ -277,7 +292,7 @@ function decide(raw, opts = {}) {
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
       // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
       const one = spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir });
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held });
       if (!r || rank(one.decision) > rank(r.decision)) r = one;
       if (r.decision === "deny") break;
     }

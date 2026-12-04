@@ -24,7 +24,8 @@ let fastCheckCandidates; // scan.js — 1.36: what the root manifests suggest as
 let recordTiming; // friction.js — 1.41: a measured run of a project check → its timings line (observeRun forwards a run's ms)
 let runMetricsOf, metricResultFields; // metric.js — 1.41: the METRIC lines of a CLI run's output, and what a result says of them
 let branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine; // state.js / guardian.js — 1.45: a run's onBase validated, the base's tip now (baseStanding)
-function __link(E) { ({ branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
+let guardFloor, setFloor; // guards.js — 1.46 the guards' floor: evidence observed kept by the repository's record
+function __link(E) { ({ guardFloor, setFloor, branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
   existingFeature, extractAcIds, extractTestIds, featureDirs, featureLang, fileHash, FOLD_CASE, headRest,
   isBacktickUnit, isDirSafe, isNetworkPath, isObj, loadRoadmap, normalizeLang, oneLine, planIdText, projectLang, PROTO_KEYS, realPathLoose,
   readIfExists, readRoadmap, readState, roadmapPath, specsRoot, statePath, stripEnds, taskBlocks, taskMarkers,
@@ -1366,6 +1367,10 @@ const EVIDENCE_MODES = ["reported", "observed"];
 // Fails CLOSED: a roadmap.json that doesn't parse (one stray byte appended) keeps "observed" when its raw text says so — it
 // used to read as "reported", and a single write switched the rule off (feature review R1).
 function evidenceMode(projectDir) {
+  const f = guardFloor(projectDir); // 1.46: observed kept by the repository's record (a restored roadmap.json can't lower it)
+  return f && f.evidence === "observed" ? "observed" : evidenceTracked(projectDir);
+}
+function evidenceTracked(projectDir) {
   const l = loadRoadmap(projectDir);
   if (l.parseError) return /"evidence"\s*:\s*"observed"/.test(readIfExists(roadmapPath(projectDir)) || "") ? "observed" : "reported";
   return isObj(l.rm.meta) && l.rm.meta.evidence === "observed" ? "observed" : "reported";
@@ -1387,15 +1392,18 @@ function evidenceModeInput(v) {
   const s = typeof v === "string" ? v.trim().toLowerCase() : "";
   return EVIDENCE_MODES.includes(s) ? s : undefined;
 }
-// Inside initProject's roadmap lock: no write when the effective mode doesn't change.
+// Inside initProject's roadmap lock: no write of roadmap.json when the tracked mode doesn't change; 1.46 the repository's record set
+// to it too (guards.js setFloor — a lowering included: the user's own init) → setFloor's answer (init's note).
 function setEvidenceMode(projectDir, mode) {
   const rm = readRoadmap(projectDir);
   rm.meta = isObj(rm.meta) ? rm.meta : {};
-  if (rm.meta.evidence === mode || (mode === "reported" && rm.meta.evidence === undefined)) return;
-  rm.meta.evidence = mode;
-  if (mode === "observed") rm.meta.evidenceSince = new Date().toISOString(); // the switch — red proofs before it are grandfathered
-  else delete rm.meta.evidenceSince;
-  writeRoadmap(projectDir, rm);
+  if (!(rm.meta.evidence === mode || (mode === "reported" && rm.meta.evidence === undefined))) {
+    rm.meta.evidence = mode;
+    if (mode === "observed") rm.meta.evidenceSince = new Date().toISOString(); // the switch — red proofs before it are grandfathered
+    else delete rm.meta.evidenceSince;
+    writeRoadmap(projectDir, rm);
+  }
+  return setFloor(projectDir, { evidence: mode });
 }
 // The log a feature's task runs (slug) or the project checks' runs (slug null) go to — null when the feature doesn't exist.
 function observedLogFile(projectDir, slug) {
@@ -2323,7 +2331,7 @@ module.exports = { normalizeEvidence, placeholderCommand, taskStamp, isRecord, e
   posixPwshScript, verifyPipeMasked, commandHasControl, controlVisible, verifyControls, verifyPipes, expectsFail,
   unknownExpectValues, CANT_RUN_OUTPUT, RE_ASSERTION_RAN, RE_PESTER_FAILED, RE_PESTER_NOT_RUN, pesterRan, couldNotRunOutput,
   vacuousRun, RE_PWSH_PARSE_FAILURE, pwshParseFailure, runsPwsh, crashExit, isRedRun, redProof, expectFailRun,
-  expectFailRefusal, expectFailResult, gitEvidence, OBSERVED_MAX_BYTES, evidenceMode, evidenceRule, evidenceModeInput,
+  expectFailRefusal, expectFailResult, gitEvidence, OBSERVED_MAX_BYTES, evidenceMode, evidenceTracked, evidenceRule, evidenceModeInput,
   setEvidenceMode, observedRun, observedAny, observedStamp, stripCdPrefix, runRootStamp, proofIncomplete, runProvesVerify,
   observeRun, observedNorm, observedBodies, projectChecks, checksInput, checksPlanError, writeChecks, recordFinishChecks,
   appendLog, readLogTail, validCheckName, // 1.41 friction.js: the one appender and tail reader of the .execution/ logs, a check-shaped name

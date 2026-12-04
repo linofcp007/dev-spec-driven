@@ -15,14 +15,14 @@ const { CTX } = require("./ctx.js"); // the shared per-call state (mutated in pl
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let acIndex, allTracks, commentLines, earsValidate, enumArg, existsCached, extractAcIds, extractTestIds, headingIndex,
   gateRefusal, isInsideDir, isObj, MARKER_TRACKS, normalizeLang, planIdText, langOption, PROTO_KEYS, RE_CUSTOM_STEERING,
-  RE_HEADING_LEAD, RE_TEMPLATE_VAR, RE_WIN_RESERVED, readCacheKey, readDirCached, readIfExists, readJson,
-  requirementAcIds, signalOverrides, specsRoot, statePath, stripFencedCode, synonymsOverlap, stripHtmlComments, taskDescription, templateBracketKeys,
+  RE_HEADING_LEAD, RE_TEMPLATE_VAR, RE_WIN_RESERVED, readCacheKey, readDirCached, readIfExists, requirementAcIds, signalOverrides, specsRoot, statePath, stripFencedCode, synonymsOverlap, stripHtmlComments, taskDescription, templateBracketKeys,
   templateLangChain, testIndex, TRACK_ALIASES, TRACK_MARKER, TRACK_SECTIONS, TRACK_STEERING, trackAcIds, trackMarker,
   trackTaskHeading, VALID_TRACKS, writeIfAbsent, nextTaskNumber;
-function __link(E) { ({ acIndex, allTracks, commentLines, earsValidate, enumArg, existsCached, extractAcIds, extractTestIds,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+function __link(E) { ({ stateData, acIndex, allTracks, commentLines, earsValidate, enumArg, existsCached, extractAcIds, extractTestIds,
   headingIndex, gateRefusal, isInsideDir, isObj, MARKER_TRACKS, normalizeLang, planIdText, langOption, PROTO_KEYS,
   RE_CUSTOM_STEERING, RE_HEADING_LEAD, RE_TEMPLATE_VAR, RE_WIN_RESERVED, readCacheKey, readDirCached, readIfExists,
-  readJson, requirementAcIds, signalOverrides, specsRoot, statePath, stripFencedCode, synonymsOverlap, stripHtmlComments, taskDescription,
+  requirementAcIds, signalOverrides, specsRoot, statePath, stripFencedCode, synonymsOverlap, stripHtmlComments, taskDescription,
   templateBracketKeys, templateLangChain, testIndex, TRACK_ALIASES, TRACK_MARKER, TRACK_SECTIONS, TRACK_STEERING,
   trackAcIds, trackMarker, trackTaskHeading, VALID_TRACKS, writeIfAbsent, nextTaskNumber } = E); }
 
@@ -612,7 +612,7 @@ function packReservedSince(n) {
 // A feature's saved tracks naming a pack the project no longer has (deleted, now invalid, or — its name reserved since):
 // inactive, kept in .state.json.
 function missingPackTracks(dir) {
-  const st = readJson(statePath(dir)).data;
+  const st = stateData(dir).data;
   const saved = isObj(st) && Array.isArray(st.tracks) ? st.tracks : [];
   const valid = allTracks();
   return [...new Set(saved.filter((x) => typeof x === "string").map((x) => x.toLowerCase())

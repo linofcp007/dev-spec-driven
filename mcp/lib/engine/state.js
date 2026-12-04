@@ -13,11 +13,14 @@
 const fs = require("fs");
 const path = require("path");
 const i18n = require("../i18n.js");
+// (1.46) the one walk to the repositories a folder lies in (gitDirsOf: the nearest) — the project probe's, the hooks' too
+const { gitSites } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
+let guardFloor; // guards.js — 1.46 the guards' floor: the revocations the repository's record keeps (stateData)
 let catalogData, compareSemver, EVIDENCE_HISTORY, EVIDENCE_OTHERS, existsCached, isDirSafe, isObj, jsonRel, listFeatures, maybeRefreshCatalog, own,
   positionPhase, readIfExists, readJson, removeSpecFile, renderRoadmapHtml, renderRoadmapMd, roadmapData, roadmapExtras, safeReaddir,
   shapeError, specsRoot, withRoadmapLock, writeFileAtomic, writeIfAbsent, specsReadBlocked, existsRaw, specsStat, readDirCached, seedParts;
-function __link(E) { ({ catalogData, compareSemver, EVIDENCE_HISTORY, EVIDENCE_OTHERS, existsCached, isDirSafe, isObj, jsonRel, listFeatures,
+function __link(E) { ({ guardFloor, catalogData, compareSemver, EVIDENCE_HISTORY, EVIDENCE_OTHERS, existsCached, isDirSafe, isObj, jsonRel, listFeatures,
   maybeRefreshCatalog, own, positionPhase, readIfExists, readJson, removeSpecFile, renderRoadmapHtml, renderRoadmapMd, roadmapData,
   roadmapExtras, safeReaddir, shapeError, specsRoot, withRoadmapLock, writeFileAtomic, writeIfAbsent, specsReadBlocked, existsRaw, specsStat,
   readDirCached, seedParts } = E); }
@@ -187,9 +190,41 @@ function readState(projectDir, name) {
   if (!f.ok) return { approvals: {} };
   return stateFromFile(projectDir, statePath(f.dir));
 }
+// (1.46 RATCHET) THE read of a feature's .state.json — every engine reader goes through it (mcp/tests/16-conventions.js: no raw
+// readJson(statePath(…)) outside this file): readJson's answer, its approvals cut by the revocations the repository's record keeps
+// (revocationCut). dir: the feature folder.
+function stateData(dir) {
+  const j = readJson(statePath(dir));
+  if (j.exists && !j.error && isObj(j.data)) revocationCut(dir, j.data);
+  return j;
+}
+// A revocation the repository's record keeps (guards.js recordRevocation — a full revocation at ask / deny) outlives a .state.json
+// restored from an older commit: an approval of that phase the revocation is later than (revokedLater — the merge driver's rule, ONE
+// predicate) is dropped from data.approvals (readJson's own fresh copy) and named in data.revocationCut ([{ phase, at, revokedAt }],
+// never enumerable: a writer that persists the state drops the approval for good, never the list — doctor's revoked-restored reads it).
+// Active features only (<project>/.specs/<slug>/ — archived history is read as it is). → the cut ([] none)
+function revocationCut(dir, data) {
+  const specs = path.dirname(dir);
+  if (path.basename(specs) !== ".specs" || !isObj(data.approvals)) return [];
+  const f = guardFloor(path.dirname(specs));
+  if (!f || !f.revoked.length) return [];
+  const slug = path.basename(dir);
+  const at = Object.create(null); // phase → the latest revocation the records keep (as written)
+  for (const m of f.revoked) {
+    const r = own(m, slug) && isObj(m[slug]) ? m[slug] : null;
+    if (r) for (const ph of Object.keys(r)) if (!(ph in at) || mergeTime(r[ph]) > mergeTime(at[ph])) at[ph] = r[ph];
+  }
+  const cut = [];
+  for (const ph of Object.keys(data.approvals)) {
+    const a = data.approvals[ph];
+    if (ph in at && isObj(a) && revokedLater(mergeTime(at[ph]), a.at)) { delete data.approvals[ph]; cut.push({ phase: ph, at: a.at, revokedAt: at[ph] }); }
+  }
+  if (cut.length) Object.defineProperty(data, "revocationCut", { value: cut, enumerable: false, configurable: true, writable: true });
+  return cut;
+}
 // The same read + shape check for a state file at a known path (an archived feature's .state.json too).
 function stateFromFile(projectDir, file) {
-  const j = readJson(file);
+  const j = stateData(path.dirname(file));
   if (j.error) return { approvals: {}, invalid: i18n.msg(projectLang(projectDir)).err.invalidJson(j.errorRel, j.errorDetail) };
   // Valid JSON of the wrong shape is refused like unparseable JSON — an `approvals` ARRAY silently dropped
   // every approval on the next write. Readers get the valid parts (lang kept); mutators check `invalid`.
@@ -280,10 +315,10 @@ function sizeInput(v, lng) {
 }
 // A feature folder's size (its .state.json `size`, read-cached) → "xs" | "s" | "m" | "l" | null.
 function featureSize(dir) {
-  const st = readJson(statePath(dir)).data;
+  const st = stateData(dir).data;
   return isObj(st) && typeof st.size === "string" && FEATURE_SIZES.includes(st.size) ? st.size : null;
 }
-const isChangeDir = (dir) => { const st = readJson(statePath(dir)).data; return isObj(st) && st.kind === "change"; };
+const isChangeDir = (dir) => { const st = stateData(dir).data; return isObj(st) && st.kind === "change"; };
 
 // ---------------------------------------------------------------------------
 // Roadmap & feature dependencies (.specs/roadmap.json)
@@ -916,6 +951,9 @@ function copyOwn(x) {
   return out;
 }
 const mergeTime = (v) => { const t = typeof v === "string" ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : -Infinity; };
+// A revocation (its time, ms — mergeTime) outlives an approval recorded at `at` only when it is LATER: the merge driver's rule (a
+// revocation wins by time), and (1.46) the one the repository's record of revocations is read by (revocationCut) — ONE predicate.
+const revokedLater = (revokedAt, at) => revokedAt > mergeTime(at);
 const mergeKeys = (o, t) => Object.keys(o).concat(Object.keys(t).filter((k) => !own(o, k)));
 const ownVal = (x, k) => (isObj(x) && own(x, k) ? x[k] : undefined);
 const mergePathText = (p) => p.map((k, i) => (/^[A-Za-z_$][\w$-]*$|^\d+$/.test(k) ? (i ? "." : "") + k : "[" + JSON.stringify(k) + "]")).join("");
@@ -1146,7 +1184,7 @@ function mergeApprovals(hist) {
       const bv = ownVal(b, ph), ov = ownVal(o, ph), tv = ownVal(t, ph);
       let v = mergeThree(bv, ov, tv, () => (ov === undefined || tv === undefined ? mergeEither(ctx, p.concat(ph), bv, ov, tv)
         : isObj(ov) && isObj(tv) ? laterAt(ov, tv) : mergeConflict(ctx, p.concat(ph), bv, ov, tv)));
-      if (isObj(v) && ph in revokedAt && revokedAt[ph] > mergeTime(v.at)) v = undefined;
+      if (isObj(v) && ph in revokedAt && revokedLater(revokedAt[ph], v.at)) v = undefined;
       if (v !== undefined) setOwn(out, ph, v);
     }
     return out;
@@ -1159,7 +1197,7 @@ function pruneRevokedApprovals(a, hist) {
   const out = {};
   let dropped = false;
   for (const ph of Object.keys(a)) {
-    if (isObj(a[ph]) && ph in revokedAt && revokedAt[ph] > mergeTime(a[ph].at)) { dropped = true; continue; }
+    if (isObj(a[ph]) && ph in revokedAt && revokedLater(revokedAt[ph], a[ph].at)) { dropped = true; continue; }
     setOwn(out, ph, a[ph]);
   }
   return dropped ? out : a;
@@ -1589,33 +1627,15 @@ function branchNameOk(name) {
 }
 const defaultBranchName = (kind, slug) => (own(BRANCH_PREFIX, kind) ? BRANCH_PREFIX[kind] : "feature") + "/" + slug;
 const RE_GIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
-// The repository a project folder lies in (fs only): the nearest `.git` up from it — a folder, or a worktree's / submodule's `.git`
-// FILE (`gitdir: <path>`, relative to its folder) — and its common dir (`<gitdir>/commondir`: a linked worktree's branches live
-// there, its HEAD in its own gitdir). → { gitDir, commonDir } | null. The one walk to a repository: repoGitConfigText, gitRepoFacts
-// and evidence.js gitCommonDir read it.
+// The repository a project folder lies in (fs only): the nearest repository of probe.js gitSites — a `.git` folder, or a worktree's /
+// submodule's `.git` FILE (`gitdir: <path>`, relative to its folder) — and its common dir (`<gitdir>/commondir`: a linked worktree's
+// branches live there, its HEAD in its own gitdir). → { gitDir, commonDir } | null (none; or the nearest `.git` leads to no repository,
+// which git refuses too). (1.46) THE walk moved to probe.js — the guards' floor reads every repository up from a project with it: no
+// count bound, the gitfile and commondir read as regular files only (a FIFO there hung the read), a `.git` folder without HEAD skipped
+// as git skips it, real paths. repoGitConfigText, gitRepoFacts, gitShallow, evidence.js gitCommonDir and the reverts read it.
 function gitDirsOf(projectDir) {
-  let dir = path.resolve(String(projectDir || "."));
-  for (let k = 0; k < 64; k++) {
-    const dotGit = path.join(dir, ".git");
-    let st = null;
-    try { st = fs.statSync(dotGit); } catch { st = null; }
-    if (st) {
-      let gitDir = dotGit;
-      if (st.isFile()) {
-        let m = null;
-        try { m = /^gitdir:[ \t]*(.+?)[ \t]*$/m.exec(fs.readFileSync(dotGit, "utf8").slice(0, 4096)); } catch { m = null; }
-        if (!m) return null;
-        gitDir = path.resolve(dir, m[1]);
-      }
-      let commonDir = gitDir;
-      try { commonDir = path.resolve(gitDir, fs.readFileSync(path.join(gitDir, "commondir"), "utf8").trim()); } catch { commonDir = gitDir; }
-      return { gitDir, commonDir };
-    }
-    const up = path.dirname(dir);
-    if (up === dir) break;
-    dir = up;
-  }
-  return null;
+  const S = gitSites(String(projectDir || "."));
+  return S.nearestBroken || !S.sites.length ? null : { gitDir: S.sites[0].gitDir, commonDir: S.sites[0].commonDir };
 }
 // A shallow clone (its common dir holds a `shallow` file — fs only): spec_metrics' reverts say older reverts are unread (1.45).
 function gitShallow(projectDir) {
@@ -1707,14 +1727,14 @@ function featureBranch(projectDir, name) {
 }
 
 module.exports = { normalizeLang, projectLang, featureLang, enumArg, langOption, errs, slugify, slugifyFull, legacySlugify, RE_WIN_RESERVED,
-  reservedSlug, resolveFeature, existingFeature, isFeatureFolder, featureOfStatePath, PHASES, statePath, readState, stateFromFile, PHASE_FILE,
+  reservedSlug, resolveFeature, existingFeature, isFeatureFolder, featureOfStatePath, PHASES, statePath, readState, stateData, stateFromFile, PHASE_FILE,
   textFingerprint, wsText, wsFingerprint, sha1Hex, fingerprintMatches, BOM_CHAR, uncheckTasks, phaseFile, FEATURE_SIZES,
   sizeInput, featureSize, isChangeDir, PHASE_PERCENT, featurePercent, roadmapPath, loadRoadmap, readRoadmap, roadmapError,
   writeRoadmap, findCycle, findCycles, setDependency, roadmap, flatText, specNameText, BACKLOG_ACTIONS, backlog,
   setRoadmapLang, isGeneratedOrAbsent, writeRoadmapMd, writeRoadmapHtml, maybeRefreshRoadmap, ROADMAP_STALE_FILE,
   markRoadmapStale, roadmapStale, refreshStaleRoadmap, staleGeneratedText, roadmapReport, featureDirs, locateFeatures,
   // the spec state's git merge driver
-  MERGE_DRIVER, MERGE_ATTRIBUTE_LINES, mergeStateJson, mergeStateText, mergeKindOfPath, mergeAttributes, mergeConflictsCheck,
+  MERGE_DRIVER, MERGE_ATTRIBUTE_LINES, mergeTime, mergeStateJson, mergeStateText, mergeKindOfPath, mergeAttributes, mergeConflictsCheck,
   // the installed driver still this clone's? (merge-state --check, the SessionStart hook)
   MERGE_DRIVER_KEY, gitConfigGet, mergeDriverScript, mergeDriverStatus,
   // a feature's own git branch (create --branch): its name, the repository read as files, the record

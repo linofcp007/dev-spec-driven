@@ -1174,6 +1174,9 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, libSource
     // A repository laid out by hand (no git needed): .git/config + a linked worktree whose .git FILE points at gitdir → commondir.
     const repo = path.join(tmp, "rev-a3-repo");
     fs.mkdirSync(path.join(repo, ".git", "worktrees", "wt"), { recursive: true });
+    // (1.46) a HEAD in each git dir: git reads a .git without one as no repository, and so does the walk (probe.js gitSites)
+    fs.writeFileSync(path.join(repo, ".git", "HEAD"), "ref: refs/heads/main\n");
+    fs.writeFileSync(path.join(repo, ".git", "worktrees", "wt", "HEAD"), "ref: refs/heads/wt\n");
     const cliHere = path.resolve(__dirname, "..", "cli", "dev-spec.js").replace(/\\/g, "/");
     const setDriver = (script) => fs.writeFileSync(path.join(repo, ".git", "config"), '[core]\n\tbare = false\n[merge "dev-spec-state"]\n\tdriver = node \'' + script + '\' merge-state %O %A %B %P\n');
     S.initProject(repo, ["core"], "en");

@@ -94,7 +94,11 @@ refuses `phase-order`: an earlier phase changed since its approval).
   spec_finish blocks on `roadmap` and next_action's one step is to repair it — every doctor reports it).
 - **Warn:** `port-recheck` (1.36, +port: the differential check last passed before a task listed after it was ticked — run it
   again, `done <f> <n> --run`; spec_finish blocks on it) · `port-fence` (1.36: a task ticked before the [PORT] task it waits for had
-  passed — a task moved, +port off and on, a checkbox edited by hand) · `observed-unguarded` (1.25.1 — `meta.evidence` is `observed` while `meta.approvalGuard` is off: one line appended to an
+  passed — a task moved, +port off and on, a checkbox edited by hand) · `guard-floor` (1.46 — the repository's record,
+  `.git/.specs/roadmap.json`, holds a guard setting stricter than `.specs/roadmap.json` — a restored or edited file: the guards act on
+  the record's; each row names the `init` line that lowers it, the user's own — or the record can't be read: the approval guard reads
+  ask at least) · `revoked-restored` (1.46 — `.state.json` holds an approval older than a revocation the record kept: an older file
+  restored; the phase reads as revoked — approve it again if it still holds) · `observed-unguarded` (1.25.1 — `meta.evidence` is `observed` while `meta.approvalGuard` is off: one line appended to an
   `.execution/observed.jsonl` forges an observed run, which only the approval guard asks about or refuses) · `fast-check` (1.36 —
   `meta.fastCheck` names no project check, dev-guardian's gate or a command that rewrites files: no fast check runs) ·
   `protected-tests` (1.36 — guard tests, a feature with approved, open tasks: no protected-tests snapshot — its tasks were approved

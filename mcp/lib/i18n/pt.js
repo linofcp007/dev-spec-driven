@@ -1234,6 +1234,10 @@ const msg = {
     doctor: {
       steeringMissing: (list) => `em falta: ${list}`,
       steeringOk: "steering essencial presente (incl. constituição)",
+      guardFloor: (rows, cmds) => `O registo deste repositório (.git/.specs/roadmap.json) guarda a definição de guarda mais estrita que viu, por isso um .specs/roadmap.json reposto ou editado não a baixa: ${rows}. Para baixar uma aqui, corre-o tu próprio: ${cmds}`,
+      guardFloorRow: (setting, held, tracked) => `${setting} ${held} (roadmap.json: ${tracked})`,
+      guardRecordBroken: (cmd) => `O registo dos guardas deste repositório (.git/.specs/roadmap.json) não se consegue ler — o guarda de aprovações lê-o como ask, pelo menos. Reescreve-o definindo tu próprio o nível: ${cmd}`,
+      revokedRestored: (phase, at, revokedAt) => `${phase}: o .state.json tem uma aprovação de ${at}, anterior à revogação de ${revokedAt} que este repositório registou — lida como revogada (um .state.json antigo reposto?). Aprova-a de novo se ainda for válida.`,
       specsLinks: (list, more) => `ligações em .specs/ através das quais o dev-spec nunca lê nem escreve — são lidas como ausentes: ${list}${more ? ` e mais ${more}` : ""}. Substitui cada uma por uma pasta ou um ficheiro normal (copia o conteúdo para lá).`,
       requirementsMissing: "requirements.md em falta",
       clarificationsOpen: (n) => `${n} [NEEDS CLARIFICATION] por resolver — resolve antes do design`,
@@ -2231,20 +2235,29 @@ const msg = {
       },
       off: "O guarda de aprovações está DESLIGADO — as aprovações pedidas por um agente não são controladas (roadmap.json meta.approvalGuard).",
       badValue: (v) => `--approval-guard aceita off, ask ou deny (recebido '${v}').`,
-      ask: (list, force, level) => `dev-spec approval guard: o agente quer ${list}.` + (force ? " ⚠ FORCE: as verificações da fase são ignoradas — um gate que falha ficaria registado como aprovado mesmo assim." : "") +
+      ask: (list, force, level, held) => `dev-spec approval guard: o agente quer ${list}.` + (force ? " ⚠ FORCE: as verificações da fase são ignoradas — um gate que falha ficaria registado como aprovado mesmo assim." : "") +
         " As aprovações são tuas — confirma só se aprovares isto." + (level === "deny"
-          ? " (meta.approvalGuard: deny — o guarda não consegue ler este comando: em vez de recusar, pede confirmação.)"
-          : " (meta.approvalGuard: ask — " + DEV_SPEC + " init --approval-guard deny recusa de vez as aprovações dos agentes.)"),
-      deny: (list, command) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
+          ? " (meta.approvalGuard: deny — o guarda não consegue ler este comando: em vez de recusar, pede confirmação.)" + (held ? " " + held : "")
+          : (held ? " " + held : " (meta.approvalGuard: ask — " + DEV_SPEC + " init --approval-guard deny recusa de vez as aprovações dos agentes.)")),
+      deny: (list, command, held) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal ou no Claude Code com o prefixo ! (o comando é executado como o utilizador, não pela tua chamada de ferramenta): ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
-        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/). (meta.approvalGuard: deny.)",
+        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/)." + (held ? " " + held : " (meta.approvalGuard: deny.)"),
       denyUser: (list, command) => `dev-spec approval guard recusou o pedido de um agente para ${list}.` + (command ? ` Para aprovar: ${command}` : " Se a quiseres, faz tu essa alteração."),
-      denyMcp: (list, command) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
+      denyMcp: (list, command, held) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal: ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
-        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/). (meta.approvalGuard: deny.)",
-      askNoHook: (list, command) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e aqui não há como lhe perguntar: o hook de aprovação do plugin só corre no Claude Code, e este cliente MCP não oferece elicitation. Um agente não pode ${list} aqui. ` +
+        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/)." + (held ? " " + held : " (meta.approvalGuard: deny.)"),
+      askNoHook: (list, command, held) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e aqui não há como lhe perguntar: o hook de aprovação do plugin só corre no Claude Code, e este cliente MCP não oferece elicitation. Um agente não pode ${list} aqui. ` +
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal: ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
-        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/). (meta.approvalGuard: ask.)",
+        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/)." + (held ? " " + held : " (meta.approvalGuard: ask.)"),
+      held: (level, tracked) => `(meta.approvalGuard: ${level} — mantido pelo registo deste repositório, .git/.specs/roadmap.json; o .specs/roadmap.json desta cópia diz ${tracked}.)`,
+      recordLowered: "Baixado também no registo deste repositório (.git/.specs/roadmap.json) — cada clone mantém o seu.",
+      recordFailed: (why) => `Não ficou no registo dos guardas deste repositório (.git/.specs/roadmap.json): ${why}. Os guardas seguem o mais estrito dele e do .specs/roadmap.json — o spec_doctor diz o que cada um tem.`,
+      recordWhy: {
+        notFolder: "o .specs dele não é uma pasta normal (um link simbólico, uma junction ou um ficheiro)",
+        unreadable: "o roadmap.json dele não é um ficheiro normal ou não se consegue ler",
+        busy: "o lock dele continuou ocupado — volta a correr o mesmo init",
+        error: (detail) => `a escrita falhou (${detail})`,
+      },
     },
     readOnly: {
       blockReason: (agent, changes) => `Verificação só de leitura do dev-spec: esta revisão é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. Um ${agent} nunca escreve, nem para desfazer uma mudança. Não corras nem escrevas mais nada. Responde com exatamente duas linhas: \`VOID — o repositório mudou durante esta revisão: ${changes}\` e \`Cause: <o comando que o mudou, ou: nenhum que eu saiba>\`.`,
