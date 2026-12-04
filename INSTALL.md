@@ -119,13 +119,17 @@ never the transcript's text. `node "$plugin\cli\dev-spec.js" metrics` (`spec_met
 
 **Read-only reviews (always on, Claude Code).** When a `spec-reviewer` or `spec-verifier` starts and when it stops, a hook
 (`hooks/readonly-hook.js`) compares what git sees in the repository: HEAD, the branch, the index, the changed and untracked
-paths, the bytes of each modified tracked file and git's own config, info and hooks files. A change voids that review: the agent
-is sent back once to say so, you are told, and Claude is told not to use it (at the next prompt, for a review that ran in the
-background). A repository git can't read when the review starts, or that takes over 3.5 s to read, makes it unchecked instead,
-said at the next checkpoint. It can't see a write git ignores (the reviewers' scratch, `.specs/<feature>/.execution/`, is one),
-a write outside the repository, one undone before the agent stopped, an edit of an untracked file that already existed, refs
-other than HEAD, the global config, or who wrote: a change made by you, your editor or another session while a review runs
-voids it too. Claude is told to stop and ask you when the same paths void two reviews in a row. Its record lives in
+paths, the bytes of each modified tracked file and of each untracked one, and git's own config, info and hooks files. A change
+voids that review: the agent is sent back once to say so, you are told, and Claude is told not to use it (for a review that ran
+in the background, with its `<task-notification>`). A repository git can't read when the review starts, or that takes over
+3.5 s to read, makes it unchecked instead, said at the next checkpoint. Untracked files' bytes are compared only when the start
+reads them all within its 3.5 s (a few thousand files; past that, their names only). It can't see a write git ignores (the
+reviewers' scratch, `.specs/<feature>/.execution/`, is one), a write outside the repository, one undone before the agent
+stopped, refs other than HEAD, the global config, or who wrote: a change made by you, your editor or another session while a
+review runs voids it too — and so does a program that keeps rewriting an untracked file in the repository while a review runs
+(an IDE's workspace file, an editor's swap file, a dev server's log or database): git-ignore such files, what git ignores is
+never compared. Nor does it see a reviewer rewriting its own record in the temp folder (one write there reads clean). Claude is
+told to stop and ask you when the same paths void two reviews in a row. Its record lives in
 the OS temp folder (`dev-spec-readonly/` — on Linux and macOS `dev-spec-readonly-<your uid>/`, yours alone —, cleared after
 24 h), never in `.specs/`; a folder there that is not yours makes every review void, naming that folder.
 

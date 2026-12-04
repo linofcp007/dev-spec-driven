@@ -261,7 +261,8 @@ function compare(a, b) {
     const x = own(a.entries, k), y = own(b.entries, k);
     if (x === y) {
       if (own(a.hashes, k) !== own(b.hashes, k)) out.push(["again", k]);
-      else if (own(a.untracked, k) !== undefined && own(a.untracked, k) !== own(b.untracked, k)) out.push(["edited", k]); // 1.46 RU
+      // 1.46 RU: an untracked file of the start whose bytes changed (the stop reads the start's set alone, so b's keys are a's)
+      else if (own(a.untracked, k) !== own(b.untracked, k)) out.push(["edited", k]);
       continue;
     }
     if (x === undefined) out.push([typeof y === "string" && y[0] === "?" ? "added" : "changed", k]);
