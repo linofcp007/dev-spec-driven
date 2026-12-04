@@ -912,7 +912,9 @@ exports.run = async ({ ok, skip, all, fsCalls, S, tmp, __dirname, require }) => 
     const EDITED = { en: "wip.js (untracked file changed)", pt: "wip.js (ficheiro não seguido alterado)", "pt-BR": "wip.js (arquivo não seguido alterado)", es: "wip.js (fichero sin seguimiento cambiado)" };
     const LANGS = ["en", "pt", "pt-BR", "es"];
     // the argument table: every string this chain adds or changes, with the arguments it takes (completeness: arity = the table's)
-    const ARGS = { "change.edited": (M) => ["wip.js"], controllerVoid: (M) => ["spec-reviewer", "ag-ru", "abc1234", M.change.edited("wip.js")] };
+    // (a missing key fails its row by its label, never the file by a throw)
+    const editedOf = (M) => { try { return M.change.edited("wip.js"); } catch { return "wip.js"; } };
+    const ARGS = { "change.edited": () => ["wip.js"], controllerVoid: (M) => ["spec-reviewer", "ag-ru", "abc1234", editedOf(M)] };
     const fnOf = (M, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), M);
     const pa = path.join(tmp, "ro-admit");
     S.initProject(pa, ["core"], "en");
