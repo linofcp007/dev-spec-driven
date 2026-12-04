@@ -138,6 +138,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   property fails closed on a deadline.
   - guard-hook (PreToolUse) — enforces the edit guard: Guard mode.
   - approval-hook (PreToolUse) — enforces human approvals: fails CLOSED on its deadline (Human approval guard → The deadline).
+    Its away raise (1.46): any trouble reading the grant → no raise, the levels as read — never looser than without it (Human
+    approval guard → Away at ask).
   - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open); under an autopilot grant
     a record of its answer that can't be written leaves the shipped reading (`stop_hook_active`), never silence.
   - stop-hook's push (Stop, the autopilot) — sends the turn on: never on its own trouble (a gate that threw, a counter not
@@ -724,6 +726,27 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `checks` / `approvalRoles` / `stopCheck` (not ratcheted); (g) a sub-project renamed or moved through a reader hole (its key
     moves with its path); (h) X-1's list over other servers' tools (below). `GIT_DIR` / `core.worktree` from the environment are not
     read (files only, no git).
+- **Away at ask (1.46 AUTO, B1).** In a session the user granted `/executeTask <feature> --autopilot away` (hooks/autopilot-hook.js),
+  every ask this hook would give is raised to deny: an ask can be answered while nobody watches — a PermissionRequest hook,
+  `--permission-prompt-tool`, an SDK host's callback — and a PreToolUse deny ends the call before any of them. ONE block in `decide`,
+  after FX1 / FX2's line and before `onLevel`: while some candidate's level (or `s.level`) is ask, `awayRaise(payload)` — the
+  session's grant, no prompt_id compare, never removed (Hooks and commands → the autopilot, The raise) — and, if on, every level at
+  ask → deny, `s.level` too. The order is the one reader of the effective level: `rawLevel` (the tracked level and the floor, max)
+  → `levelsOf` → `strictest` → FX1 / FX2 (≥ ask) → the raise → `onLevel` (the worker reports the raised level: the deadline's ask
+  names deny) → the engine, judging at deny (its shipped deny reason and user note — whose closing parenthesis names the level the
+  call is judged at, `meta.approvalGuard: deny.`, not the roadmap's ask; `held`'s clause names the record only when the record's
+  level is that one). Stricter only: an off stays off (an off candidate beside an ask one is never judged), a deny stays deny;
+  FX1 / FX2's ask is raised too; every candidate project at ask is raised, not only the strictest (each judges with its own meta) —
+  no path compare between the grant's project and the candidates (a namesake-prone compare avoided). In memory, per call: nothing
+  is written. Away itself is granted at ask or deny and refused only at the EFFECTIVE off (engine/autopilot.js reads
+  `approvalGuardLevel`, the floor included: a project tracked off whose record holds ask can go away, and is raised). The cost:
+  read only past the pre-check and while some level is ask — without a grant ONE lstat on its path, nothing else; none at off, at
+  deny alone or for a call the pre-check drops (10-guards-hooks-cost.js, both threads counted); +1 module, hooks/autopilot-hook.js
+  (no mcp/lib module). Its fail mode: any throw → no raise — the levels as read, never looser than without it. Stated: deleting
+  or rewriting the session's grant file gives `ask` back for that session (the agent sees the session id in its environment — a
+  guardrail, not a sandbox); a forged away grant only makes the guard stricter; the deadline still asks; whatever the engine
+  answers ask at deny too (a command it can't read, a payload cut short) still asks. Rows: 10-guards-autopilot.js (B1, H1 — a
+  parallel wave after a carry-over —, two projects / FX2, B1-floor / B1-off, B1-order).
 - **`approvalGuardDecision(payload, level, {lang, cli?})`** — PURE → `{decision: allow | ask | deny, why, level, …}`; `why`
   (stable): `off` · `no-payload` · `not-pre-tool-use` · `not-an-approval` · `approval`. An approval adds `actions` (`kind`:
   approve | remove | guard-down | unreadable, with `source`, `feature`, `phase`, `role`, `by`, `force`, `project` …), `force`,
@@ -1378,7 +1401,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   would close does not arise in `-p`). Away at `ask` (B1): the design read the grant for the approval hook through `grantOf`,
   whose prompt_id mismatch REMOVES it — an enforcing, fail-closed hook reading through the fail-open, destructive reader; its
   critique replayed a parallel wave on the prototype (the second agent's approval after the first one's carry-over got `ask` and
-  ended the autopilot silently) and cut the reader to `awayRaise` (by session, never removing).
+  ended the autopilot silently) and cut the reader to `awayRaise` (by session, never removing). The raise landed after GUARD's
+  floor, in the one order of the effective level (the floor in `rawLevel` → FX1 / FX2 → the raise → `onLevel`); its read gated on
+  "some level is ask" (the integration text had it ungated; the critique's cost row needs none at off, at deny alone, for a dropped
+  call — the same decisions, only ask levels are raised). The mutation pass found the mixed sets the single-project rows missed:
+  an off candidate beside an ask one (raising from 0 judged it at deny) and FX2's ask with no project at ask (the gate's `s.level`
+  half) — each has its row.
 - **1.46 (RO)** — 1.45 kept untracked files by name only, so a reviewer's formatter over a feature's still-untracked files read
   clean: the fingerprint now hashes them last, all or nothing inside the start's 3.5 s (a partial map would cost every stop
   after a degraded start its prefix again; an early-exit predictor would be a new bound that hides), and the stop reads the
