@@ -277,10 +277,11 @@ function decide(raw, opts = {}) {
   // by a PermissionRequest hook, --permission-prompt-tool or an SDK host's callback. hooks/autopilot-hook.js awayRaise — the SESSION's
   // grant, never removed here (not grantOf: its prompt_id compare removes a grant, and this hook enforces). Stricter only: an off stays
   // off, a deny stays deny; read only while some level is ask (no lstat otherwise); any throw → no raise. The floor (rawLevel) and FX1 /
-  // FX2's ask are already in: both are raised. In memory, for this call — nothing is written.
+  // FX2's ask are already in: both are raised. In memory, for this call — nothing is written. Each level raised is marked (`away`): the
+  // engine's reason says ask, raised while away — never "meta.approvalGuard: deny" — and so does the deadline's ask (knownOf).
   let away = false;
   try { away = (s.level === 1 || levels.some((l) => l.level === 1)) && require("./autopilot-hook.js").awayRaise(payload) === true; } catch { away = false; }
-  if (away) { for (const l of levels) if (l.level === 1) l.level = 2; if (s.level === 1) s.level = 2; }
+  if (away) { for (const l of levels) if (l.level === 1) { l.level = 2; l.away = true; } if (s.level === 1) { s.level = 2; s.away = true; } }
   if (typeof opts.onLevel === "function") opts.onLevel(s);
   if (!s.level) return null;
 
@@ -300,7 +301,7 @@ function decide(raw, opts = {}) {
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
       // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
       const one = spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held });
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true });
       if (!r || rank(one.decision) > rank(r.decision)) r = one;
       if (r.decision === "deny") break;
     }
@@ -382,15 +383,18 @@ function runAsProcess() {
     });
   }, { maxInput: MAX_PAYLOAD });
 }
+// What the worker tells the main thread once the strictest level is known (s = decide's): the level (0: silent on a failure) and the
+// meta the deadline's ask is worded from — at ask when the user's away grant raised it (s.away, 1.46: the ask never says deny).
+const knownOf = (s) => ({ level: s.level, meta: { lang: s.meta && typeof s.meta.lang === "string" ? s.meta.lang : undefined, approvalGuard: s.away === true ? "ask" : LEVELS[s.level] } });
 // The worker: decide on the payload the main thread handed it (whole — parsed here when it was past MAX_INPUT), the strictest level
 // told as soon as it is known.
 function runAsWorker() {
   const { parentPort, workerData } = require("worker_threads");
-  const onLevel = (s) => parentPort.postMessage({ known: { level: s.level, meta: { lang: s.meta && typeof s.meta.lang === "string" ? s.meta.lang : undefined, approvalGuard: LEVELS[s.level] } } });
+  const onLevel = (s) => parentPort.postMessage({ known: knownOf(s) });
   parentPort.postMessage({ out: decide(workerData.raw, { timedOut: workerData.timedOut, onLevel }) });
 }
 
-module.exports = { decide, candidate, needsDecision, deadlineMs, DEADLINE_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS };
+module.exports = { decide, candidate, needsDecision, deadlineMs, knownOf, DEADLINE_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS };
 // As a process: the main thread (runAsProcess), or the worker it starts (the same file, its workerData marked — whatever require.main
 // says there).
 {

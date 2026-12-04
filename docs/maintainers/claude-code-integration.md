@@ -787,11 +787,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `--permission-prompt-tool`, an SDK host's callback — and a PreToolUse deny ends the call before any of them. ONE block in `decide`,
   after FX1 / FX2's line and before `onLevel`: while some candidate's level (or `s.level`) is ask, `awayRaise(payload)` — the
   session's grant, no prompt_id compare, never removed (Hooks and commands → the autopilot, The raise) — and, if on, every level at
-  ask → deny, `s.level` too. The order is the one reader of the effective level: `rawLevel` (the tracked level and the floor, max)
-  → `levelsOf` → `strictest` → FX1 / FX2 (≥ ask) → the raise → `onLevel` (the worker reports the raised level: the deadline's ask
-  names deny) → the engine, judging at deny (its shipped deny reason and user note — whose closing parenthesis names the level the
-  call is judged at, `meta.approvalGuard: deny.`, not the roadmap's ask; `held`'s clause names the record only when the record's
-  level is that one). Stricter only: an off stays off (an off candidate beside an ask one is never judged), a deny stays deny;
+  ask → deny, `s.level` too, each raised level marked `away`. The order is the one reader of the effective level: `rawLevel` (the
+  tracked level and the floor, max) → `levelsOf` → `strictest` → FX1 / FX2 (≥ ask) → the raise → `onLevel` (the worker reports
+  the raised level; `knownOf` words the deadline's ask at ask when it was raised) → the engine, judging at deny with `away: true`
+  (the hook's FACT, item 8 — never read back from a level: a deny at meta deny says deny, an away grant or not). A raised deny's
+  reason never closes with `(meta.approvalGuard: deny.)` — false for a user who checks the roadmap —: `awayRaised(held)` says the
+  guard is ask (`held`'s record clause for ask when the record holds it, else `(meta.approvalGuard: ask.)`), refused as at deny
+  because of the user's away grant, and that any message from the user ends it (the grant line's own words) — one i18n key, en /
+  pt / es (pt-BR derived), in the lesson-16 admission table (the model reads that reason). An ask under away (a command the
+  guard can't read) reads as at ask; the user note is unchanged. Stricter only: an off stays off (an off candidate beside an ask one is never judged), a deny stays deny;
   FX1 / FX2's ask is raised too; every candidate project at ask is raised, not only the strictest (each judges with its own meta) —
   no path compare between the grant's project and the candidates (a namesake-prone compare avoided). In memory, per call: nothing
   is written. Away itself is granted at ask or deny and refused only at the EFFECTIVE off (engine/autopilot.js reads
@@ -802,7 +806,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   or rewriting the session's grant file gives `ask` back for that session (the agent sees the session id in its environment — a
   guardrail, not a sandbox); a forged away grant only makes the guard stricter; the deadline still asks; whatever the engine
   answers ask at deny too (a command it can't read, a payload cut short) still asks. Rows: 10-guards-autopilot.js (B1, H1 — a
-  parallel wave after a carry-over —, two projects / FX2, B1-floor / B1-off, B1-order).
+  parallel wave after a carry-over —, two projects / FX2, the raised reason, B1-floor / B1-off, B1-order).
 - **`approvalGuardDecision(payload, level, {lang, cli?})`** — PURE → `{decision: allow | ask | deny, why, level, …}`; `why`
   (stable): `off` · `no-payload` · `not-pre-tool-use` · `not-an-approval` · `approval`. An approval adds `actions` (`kind`:
   approve | remove | guard-down | unreadable, with `source`, `feature`, `phase`, `role`, `by`, `force`, `project` …), `force`,
@@ -1462,7 +1466,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   "some level is ask" (the integration text had it ungated; the critique's cost row needs none at off, at deny alone, for a dropped
   call — the same decisions, only ask levels are raised). The mutation pass found the mixed sets the single-project rows missed:
   an off candidate beside an ask one (raising from 0 judged it at deny) and FX2's ask with no project at ask (the gate's `s.level`
-  half) — each has its row.
+  half) — each has its row. The raised deny first shipped the deny reason as is, closing `(meta.approvalGuard: deny.)` while the
+  roadmap said ask; the owner ruled it false for a user who checks (item 8): the hook passes the raise as a fact (`away`) and the
+  reason closes with one clause, `awayRaised` — the deny at meta deny unchanged.
 - **1.46 (E2E)** — the e2e pass's first run against a real browser server (@playwright/mcp 0.0.86, three `claude -p` walks): run 1's
   dispatch said "measure via browser_evaluate" and the tester passed a response time (the tester's rule now holds "whatever the
   dispatch says", and the dispatch never says how to check); run 1's relative folder made the server create `.execution/` with no

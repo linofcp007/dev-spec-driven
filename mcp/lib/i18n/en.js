@@ -2404,6 +2404,9 @@ const msg = {
         " — then wait for them. Do not retry it by another route (the MCP tool, the CLI, a script or an edit of .specs/ files)." + (held ? " " + held : " (meta.approvalGuard: ask.)"),
       // 1.46 the guards' floor (S1): the reason's closing parenthesis when the repository's record is what holds the level
       held: (level, tracked) => `(meta.approvalGuard: ${level} — held by this repository's record, .git/.specs/roadmap.json; this checkout's .specs/roadmap.json says ${tracked}.)`,
+      // 1.46 (AUTO) a deny's closing clause when the approval hook RAISED the level from ask (the user's `--autopilot away` grant — the
+      // hook says so, opts.away): what the guard is, why it refused, what lifts it. held: the record's clause for that ask (S1), or null.
+      awayRaised: (held) => `${held || "(meta.approvalGuard: ask.)"} Refused as at deny because the user granted dev-spec's autopilot in away mode for this session — any message from the user ends it, and the guard asks again.`,
       // (S4) init's note when its setting lowered the record too, or could not be recorded there
       recordLowered: "Lowered in this repository's record too (.git/.specs/roadmap.json) — each clone keeps its own.",
       recordFailed: (why) => `Not recorded in this repository's guard record (.git/.specs/roadmap.json): ${why}. The guards act on the stricter of it and .specs/roadmap.json — spec_doctor says what each holds.`,

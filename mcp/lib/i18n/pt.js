@@ -2253,6 +2253,7 @@ const msg = {
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal: ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
         " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/)." + (held ? " " + held : " (meta.approvalGuard: ask.)"),
       held: (level, tracked) => `(meta.approvalGuard: ${level} — mantido pelo registo deste repositório, .git/.specs/roadmap.json; o .specs/roadmap.json desta cópia diz ${tracked}.)`,
+      awayRaised: (held) => `${held || "(meta.approvalGuard: ask.)"} Recusado como em deny porque o utilizador ligou o autopilot do dev-spec em modo ausente nesta sessão — qualquer mensagem do utilizador termina o autopilot, e o guarda volta a perguntar.`,
       recordLowered: "Baixado também no registo deste repositório (.git/.specs/roadmap.json) — cada clone mantém o seu.",
       recordFailed: (why) => `Não ficou no registo dos guardas deste repositório (.git/.specs/roadmap.json): ${why}. Os guardas seguem o mais estrito dele e do .specs/roadmap.json — o spec_doctor diz o que cada um tem.`,
       recordWhy: {
