@@ -1,5 +1,5 @@
 "use strict";
-// Guards and hooks — the autopilot (1.45): the grant from the user's typed `--autopilot` line, its end and carry-over (1.46: a report of the granted turn keeps it), the Stop push and its endings, the gate under a grant, the away deny (1.46: at ask too), awayRaise and the approval hook's raise (B1: ask → deny under away, H1, the effective level), the refresh while an agent runs.
+// Guards and hooks — the autopilot (1.45): the grant from the user's typed `--autopilot` line, its end and carry-over (1.46: a report of the granted turn keeps it), the Stop push and its endings, the gate under a grant, the away deny (1.46: at ask too), awayRaise and the approval hook's raise (B1: ask → deny under away, its reason saying ask raised while away, H1, the effective level), the refresh while an agent runs.
 // (10-guards-hooks-cost.js holds the autopilot's fast-path counts and the raise's (B1-5); 08-tasks.js the scanner's `section`; 11-claude-code.js statusLine {feature}.)
 
 const fs = require("fs");
@@ -646,6 +646,10 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
     const preTool = (x, sid, pid, tool, ti, extra) => js({ session_id: sid, hook_event_name: "PreToolUse", cwd: x.p, prompt_id: pid, tool_name: tool, tool_input: ti, ...(extra || {}) });
     const verdict = (x, input, cwd) => { const r = hookIn(APPROVAL_FILE, { input, env, cwd: cwd || x.p }); try { return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "silent"; } catch { return "unparsed"; } };
     const bash = (x, sid, pid, command, extra) => verdict(x, preTool(x, sid, pid, "Bash", { command }, extra));
+    // the decision with its reason (the text the model reads for a deny, the user for an ask)
+    const said = (x, input) => { const r = hookIn(APPROVAL_FILE, { input, env, cwd: x.p }); try { const o = JSON.parse(r.stdout).hookSpecificOutput; return { d: o.permissionDecision, r: o.permissionDecisionReason || "" }; } catch { return { d: "silent", r: "" }; } };
+    // the raised deny's closing clause (1.46, item 8); a tree without it reads one sentinel string, so its rows fail by label
+    const raisedText = (l, held) => { try { return S.msg(l).approvalGuard.awayRaised(held); } catch { return "(no awayRaised on this tree)"; } };
     // every kind of call the guard asks about at ask: an approval (the main agent, a subagent, the MCP tool), a guard-down, a hand edit
     const calls = (x, sid, pid) => ({
       main: bash(x, sid, pid, APPROVE),
@@ -729,18 +733,21 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
         S.initProject(outer, [], "en", outerGuard ? { approvalGuard: outerGuard } : {});
         S.initProject(inner, [], "en", innerGuard ? { guardian: true, approvalGuard: innerGuard } : { guardian: true });
         const xo = { p: outer }, file = path.join(inner, ".guardian", "baseline.json");
-        const write = (sid) => verdict(xo, preTool(xo, sid, "p-" + sid, "Write", { file_path: file, content: "{}" }));
+        const write = (sid) => said(xo, preTool(xo, sid, "p-" + sid, "Write", { file_path: file, content: "{}" }));
         const nobody = session(), sa = session();
         handAway(xo, sa, "p-" + sa);
-        return { noGrant: write(nobody), away: write(sa) };
+        const n = write(nobody), a = write(sa);
+        // (item 8) the inner's refusal is judged from its own level (not the strictest's): it says ask, raised while away
+        return { noGrant: n.d, away: a.d, raisedWhy: a.r.endsWith(" " + raisedText("en", null)) && !a.r.includes("(meta.approvalGuard: deny.)") };
       };
       const R = { innerAsk: nest("deny", "ask"), innerOff: nest("ask", null) };
       const xo = project(), nobody = session(), sa = session();
       handAway(xo, sa, "p-" + sa);
       const UNPLACED = 'git -C "$D" checkout -- .specs/billing/.state.json';
       R.fx2 = { noGrant: bash(xo, nobody, "p-" + nobody, UNPLACED), away: bash(xo, sa, "p-" + sa, UNPLACED) };
-      all("1.46 autopilot (B1, two projects; FX2): every level at ask is raised, not only the strictest — an inner project at ask (with dev-guardian's check) beside an outer one at deny (without it): the agent's write of the inner .guardian/baseline.json asks without away, refused under it; an inner project at OFF beside an outer one at ask: silent under away too; FX2's ask (git in a folder the reader can't place) from a project at off: refused under away (got " + js(R) + ")", {
+      all("1.46 autopilot (B1, two projects; FX2): every level at ask is raised, not only the strictest — an inner project at ask (with dev-guardian's check) beside an outer one at deny (without it): the agent's write of the inner .guardian/baseline.json asks without away, refused under it (its reason: ask, raised while away — never the outer's deny); an inner project at OFF beside an outer one at ask: silent under away too; FX2's ask (git in a folder the reader can't place) from a project at off: refused under away (got " + js(R) + ")", {
         "the inner at ask: ask, then deny": () => R.innerAsk.noGrant === "ask" && R.innerAsk.away === "deny",
+        "…its refusal says ask, raised while away (item 8)": () => R.innerAsk.raisedWhy === true,
         "the inner at off: silent, then silent": () => R.innerOff.noGrant === "silent" && R.innerOff.away === "silent",
         "FX2's ask: ask, then deny": () => R.fx2.noGrant === "ask" && R.fx2.away === "deny",
       });
@@ -759,6 +766,59 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
       R.control = bash(xa, sa, "p-" + sa, APPROVE);
       ok(R.ask === "ask" && R.deny === "deny" && R.control === "deny",
         "1.46 autopilot (B1, fail mode): an away reader that throws gives no raise — the levels as read (at ask: ask, at deny: deny), never a crash's answer; the real reader raises the same call (got " + js(R) + ")");
+    }
+
+    // The raised reason (the owner's ruling on item 8): a deny the away grant raised from ask says what happened — the guard is ask (what
+    // the roadmap says), refused as at deny while the user's away grant holds, and what lifts it (any message from the user, as the grant
+    // line says) — never "(meta.approvalGuard: deny.)", which a user who checks the roadmap finds false. The hook passes the FACT (away);
+    // the engine never reads it back from a level: a plain deny at meta deny, with an away grant too, still says deny. An ask under away
+    // (a command the guard can't read) reads as at ask, and so does the deadline's ask (knownOf: what the worker tells the main thread).
+    {
+      const PLAIN = " (meta.approvalGuard: deny.)";
+      const R = {};
+      for (const l of ["en", "pt"]) {
+        const xl = project({ guard: "ask", lang: l }), sl = session();
+        handAway(xl, sl, "p-" + sl);
+        const cli = said(xl, preTool(xl, sl, "p-" + sl, "Bash", { command: APPROVE }));
+        const mcp = said(xl, preTool(xl, sl, "p-" + sl, MCP_APPROVE, { name: "billing", phase: "tasks", projectDir: xl.p }));
+        const tail = " " + raisedText(l, null);
+        R[l] = { d: [cli.d, mcp.d], raised: cli.r.endsWith(tail) && mcp.r.endsWith(tail), plain: cli.r.includes(PLAIN) || mcp.r.includes(PLAIN) };
+      }
+      const xd = project({ guard: "deny" }), nobody = session(), sd = session();
+      handAway(xd, sd, "p-" + sd);
+      const plainOf = (o) => ({ d: o.d, plain: o.r.endsWith(PLAIN), raised: o.r.includes(raisedText("en", null)) });
+      R.denyNoGrant = plainOf(said(xd, preTool(xd, nobody, "p-" + nobody, "Bash", { command: APPROVE })));
+      R.denyAway = plainOf(said(xd, preTool(xd, sd, "p-" + sd, "Bash", { command: APPROVE })));
+      const xa = project({ guard: "ask" }), sa = session();
+      handAway(xa, sa, "p-" + sa);
+      // a command the guard can't read (an unknown program runs the CLI): asked, never refused — at ask's wording under away
+      const unread = said(xa, preTool(xa, sa, "p-" + sa, "Bash", { command: "foo-runner " + APPROVE }));
+      R.unread = { d: unread.d, ask: unread.r.includes("(meta.approvalGuard: ask —"), deny: unread.r.includes("meta.approvalGuard: deny") };
+      // the engine alone: the MCP server's wording (opts.plain) raised says the same; away at a level that is no deny changes nothing
+      const payload = { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: APPROVE } };
+      const eng = (level, o) => S.approvalGuardDecision(payload, level, { lang: "en", ...o });
+      R.enginePlain = eng("deny", { plain: true, away: true }).reason.endsWith(" " + raisedText("en", null));
+      R.engineAsk = eng("ask", { away: true }).decision === "ask" && eng("ask", { away: true }).reason === eng("ask", {}).reason;
+      // the deadline's ask: the worker's message once the level is known (decide's onLevel), under away and without it
+      const AH = require(APPROVAL_FILE);
+      const knownAt = (x, sid) => {
+        let k = null;
+        const keep = { CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR: process.env.SPEC_PROJECT_DIR };
+        delete process.env.CLAUDE_PROJECT_DIR; delete process.env.SPEC_PROJECT_DIR;
+        try { AH.decide(preTool(x, sid, "p-" + sid, "Bash", { command: APPROVE }), { onLevel: (s) => { k = typeof AH.knownOf === "function" ? AH.knownOf(s) : "no knownOf"; } }); } catch (e) { k = "threw: " + String(e && e.message); }
+        finally { for (const [n, v] of Object.entries(keep)) if (v !== undefined) process.env[n] = v; }
+        return k;
+      };
+      R.known = { away: knownAt(xa, sa), noGrant: knownAt(xa, nobody), deny: knownAt(xd, sd) };
+      const lv = (k, level, guard) => !!k && typeof k === "object" && k.level === level && !!k.meta && k.meta.approvalGuard === guard;
+      all("1.46 autopilot (B1, the raised reason — item 8): under the away grant at ask the refusal of an approval (Bash, the MCP tool; en, pt) ends with the guard's level as the roadmap says it, ask, then why it refused — the away grant — and what lifts it, never \"(meta.approvalGuard: deny.)\"; at meta deny the refusal still says deny, with an away grant too; a command the guard can't read is asked at ask's wording; the engine's plain wording raised says the same; the deadline's ask is told ask under away, deny at deny (got " +
+        js(R) + ")", {
+        "raised, en / pt: deny, ask then the away clause, no deny parenthesis": () => ["en", "pt"].every((l) => js(R[l].d) === js(["deny", "deny"]) && R[l].raised === true && R[l].plain === false),
+        "meta deny: still deny, with or without the grant": () => [R.denyNoGrant, R.denyAway].every((o) => o.d === "deny" && o.plain === true && o.raised === false),
+        "unreadable under away: asked at ask's wording": () => R.unread.d === "ask" && R.unread.ask === true && R.unread.deny === false,
+        "the engine: plain raised, an ask unchanged": () => R.enginePlain === true && R.engineAsk === true,
+        "the deadline's ask: ask under away, deny at deny": () => lv(R.known.away, 2, "ask") && lv(R.known.noGrant, 1, "ask") && lv(R.known.deny, 2, "deny"),
+      });
     }
 
     // B1-floor / B1-off (INTEGRATION §3.1): the level the grant and the raise read is the EFFECTIVE one — the tracked roadmap.json and the
@@ -783,16 +843,20 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
         const R = { state: S.approvalGuardState(xf.p) };
         const g = granted(xf, "/executeTask billing --autopilot away");
         R.granted = (grantIn(g.sid) || {}).away === true;
-        R.away = bash(xf, g.sid, g.pid, APPROVE);
+        const raisedFloor = said(xf, preTool(xf, g.sid, g.pid, "Bash", { command: APPROVE }));
+        R.away = raisedFloor.d;
+        // (item 8) the raised deny names what holds the ask: the record's clause, then why it refused
+        R.awayHeld = raisedFloor.r.endsWith(" " + raisedText("en", S.msg("en").approvalGuard.held("ask", "off")));
         const nobody = session();
         const r = hookIn(APPROVAL_FILE, { input: preTool(xf, nobody, "p-" + nobody, "Bash", { command: APPROVE }), env, cwd: xf.p });
         try { const o = JSON.parse(r.stdout).hookSpecificOutput; R.noGrant = o.permissionDecision; R.held = /held by this repository's record/.test(o.permissionDecisionReason); } catch { R.noGrant = "silent"; }
         const off = granted(xn, "/executeTask billing --autopilot away");
         R.offRefused = !fs.existsSync(fileOf(off.sid)) && !!off.out && off.out.systemMessage === A("en").refused(A("en").awayGuard(), false);
-        all("1.46 autopilot (B1-floor / B1-off): a project tracked off whose repository's record holds ask (RATCHET's floor) — away granted, an approval under it refused, asked without away (the record's clause); a project off on both — away refused (got " + js(R) + ")", {
+        all("1.46 autopilot (B1-floor / B1-off): a project tracked off whose repository's record holds ask (RATCHET's floor) — away granted, an approval under it refused (its reason: the record's clause for ask, then why it refused), asked without away (the record's clause); a project off on both — away refused (got " + js(R) + ")", {
           "the effective level: ask, held, tracked off": () => R.state.level === "ask" && R.state.tracked === "off" && R.state.held === true,
           "away granted on the floor": () => R.granted === true,
           "the raise: deny; no grant: ask, the record's clause": () => R.away === "deny" && R.noGrant === "ask" && R.held === true,
+        "…the raised deny: the record's clause for ask, then why it refused (item 8)": () => R.awayHeld === true,
           "off on both: away refused": () => R.offRefused === true,
         });
       }
@@ -808,8 +872,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
     }
 
     // ---- 1.46 (AUTO, lesson 16): the chain's new model-facing texts admit nothing --------------------------------------------------
-    // awayGuard (the refusal the model relays — refused(why, true) ends "Tell the user.") and offContext (the model's context at an end)
-    // reach the model, which may quote them in its closing message: an admission is message-wide, so one that admitted would silence the
+    // awayGuard (the refusal the model relays — refused(why, true) ends "Tell the user."), offContext (the model's context at an end) and
+    // awayRaised (item 8: the close of the approval hook's deny the away grant raised — the model reads that reason) reach the model, which may quote them in its closing message: an admission is message-wide, so one that admitted would silence the
     // evidence gate on every done claim around it. The table is every key the chain changed × en / pt / pt-BR / es, each a text of its
     // own and the round's own wording; each alone is no claim and no admission, and after a done claim with a tick lacking evidence the
     // gate still sends the message back.
@@ -817,19 +881,25 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
       const x = project();
       tick(x, 1, false);
       const LANGS = ["en", "pt", "pt-BR", "es"];
-      const TABLE = { awayGuard: (T) => T.refused(T.awayGuard(), true), offContext: (T) => T.offContext() };
+      const RAISED = { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: APPROVE } };
+      const TABLE = { awayGuard: (T) => T.refused(T.awayGuard(), true), offContext: (T) => T.offContext(),
+        awayRaised: (T, l) => S.approvalGuardDecision(RAISED, "deny", { lang: l, away: true }).reason };
       const REPORT = { en: /report/, pt: /relatório/, "pt-BR": /relatório/, es: /informe/ };
+      // the raised deny's close (item 8), read against the ruling itself, never only against the key it comes from: the guard is ask,
+      // never the deny parenthesis, and what lifts it — any message from the user
+      const LIFT = { en: /any message from the user ends it/, pt: /qualquer mensagem do utilizador termina/, "pt-BR": /qualquer mensagem do usuário termina/, es: /cualquier mensaje del usuario termina/ };
+      const raisedRight = (r) => r.line.endsWith(" " + raisedText(r.l, null)) && r.line.includes(" (meta.approvalGuard: ask.) ") && !r.line.includes("(meta.approvalGuard: deny.)") && LIFT[r.l].test(r.line);
       const rows = [];
-      for (const l of LANGS) for (const [k, f] of Object.entries(TABLE)) { let line = ""; try { line = f(A(l)); } catch { line = ""; } rows.push({ l, k, line }); }
+      for (const l of LANGS) for (const [k, f] of Object.entries(TABLE)) { let line = ""; try { line = f(A(l), l); } catch { line = ""; } rows.push({ l, k, line }); }
       const claim = "All tasks are done.";
       const gate = (m) => { const r = S.stopCheck(x.p, { message: m }); return { block: r.block, why: r.why }; };
       const control = gate(claim);
       const res = rows.map((r) => ({ l: r.l, k: r.k, alone: S.stopClaims(r.line), withClaim: gate(claim + "\n\n" + r.line), after: gate(r.line + "\n\n" + claim) }));
       const sentBack = (g) => g.block === true && g.why === "unverified";
-      all("1.46 autopilot (lesson 16): every model-facing text the chain changed — awayGuard as the model relays it, offContext — in en / pt / pt-BR / es admits nothing and claims nothing; beside a done claim with a tick lacking evidence (before it or after it) the evidence gate still sends the message back (got " +
+      all("1.46 autopilot (lesson 16): every model-facing text the chain changed — awayGuard as the model relays it, offContext, the raised deny's reason (awayRaised) — in en / pt / pt-BR / es admits nothing and claims nothing; beside a done claim with a tick lacking evidence (before it or after it) the evidence gate still sends the message back (got " +
         js({ control, res: res.filter((r) => r.alone.claim || r.alone.admitted || !sentBack(r.withClaim) || !sentBack(r.after)), rows: rows.map((r) => [r.l, r.k, r.line.slice(0, 60)]) }).slice(0, 1800) + ")", {
         "the table: every changed key × every language, each its own text": () => rows.length === Object.keys(TABLE).length * LANGS.length && rows.every((r) => r.line.length > 40) && new Set(rows.map((r) => r.line)).size === rows.length,
-        "the round's wording": () => rows.every((r) => (r.k === "awayGuard" ? /init --approval-guard ask \(/.test(r.line) : REPORT[r.l].test(r.line))),
+        "the round's wording": () => rows.every((r) => (r.k === "awayGuard" ? /init --approval-guard ask \(/.test(r.line) : r.k === "awayRaised" ? raisedRight(r) : REPORT[r.l].test(r.line))),
         "the control: the claim alone is sent back": () => sentBack(control),
         "alone: no claim, no admission": () => res.every((r) => !r.alone.claim && !r.alone.admitted),
         "beside a done claim: sent back": () => res.every((r) => sentBack(r.withClaim) && sentBack(r.after)),

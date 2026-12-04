@@ -2930,6 +2930,8 @@ function approvalCommand(a, cli) {
 // runs, `!`-prefixed — opts.plain: without the `!`, for the MCP server; null when there is none), `reason` (localized — opts.lang:
 // the user reads it for ask, the agent for deny) and, for deny, `userNote` (the line the user sees). opts.cli: the CLI path shown (default: this clone's cli/dev-spec.js);
 // opts.meta: the project's roadmap.json meta (what a spec_init / `init` change is compared with — absent: unknown, fail closed).
+// opts.held / opts.away (1.46, the approval hook's facts about the level): the repository's record holds it; the user's away grant
+// raised it from ask to deny — each only changes the reason's closing words.
 // opts.resolveFeature (the MCP server): name → the slug the engine resolves it to, or null; a resolved action shows (and
 // its command names) that slug, never the raw argument — slugify drops text in other scripts, which must not reach the question.
 // Another concern's guard-down rules — the hook points, each list naming the readers its owner exports (linked; dev-guardian's gate,
@@ -3028,9 +3030,14 @@ function approvalGuardDecision(payload, level, opts = {}) {
   // (a script fed to a shell out of sight, an unknown program run on .specs/ files, the hook's own failure — the same)
   const decision = actions.every((a) => a.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(a.why)) ? "ask" : lvl;
   // 1.46 opts.held = { level, tracked }: the repository's record is what holds the level — the reason's closing parenthesis says so (S1)
-  const held = approvalHeldText(A, opts.held, lvl);
+  // 1.46 (AUTO) opts.away === true: the approval hook RAISED this level from ask to deny (the user's away grant — its fact, never read
+  // back from a level). The reason then says what the guard is (ask, the record's clause for it) and why it refused (awayRaised), never
+  // "meta.approvalGuard: deny"; an ask (a command it can't read) reads as at ask.
+  const raised = opts.away === true && lvl === "deny";
+  const held = approvalHeldText(A, opts.held, raised ? "ask" : lvl);
+  const closing = raised ? A.awayRaised(held) : held;
   const res = { decision, why: "approval", level: lvl, tool, actions, force, command, summary: text,
-    reason: decision === "deny" ? (plain ? A.denyMcp(text, command, held) : A.deny(text, command, held)) : A.ask(text, force, lvl, held) };
+    reason: decision === "deny" ? (plain ? A.denyMcp(text, command, closing) : A.deny(text, command, closing)) : A.ask(text, force, raised ? "ask" : lvl, held) };
   if (decision === "deny") res.userNote = A.denyUser(text, command);
   return res;
 }
