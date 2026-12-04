@@ -641,7 +641,7 @@ const wholeLine = (v) => {
 // dev-guardian's test-integrity and suppression passes below --fail-on that are not among the report's blocking_findings,
 // integrityFindings: {count, top ≤ 3, kinds — the passes among all of them, which W's head names, and a pass of W while a `<its tool>: `
 // coverage note says it left changed files unread — RX-7}; 1.45: + its personal-data pass; 1.46, W-P: + every pass the verdict's
-// diff_passes lists — a finding of the deferral rule never), deferrals? (1.45 — dev-guardian 3.21's
+// diff_passes lists — a finding of the deferral rule from such a pass never), deferrals? (1.45 — dev-guardian 3.21's
 // deferral markers below the gate, by rule id: deferralFindings {count, top ≤ 3 [{file, line}]} — finish's deferral-markers
 // blocker; FIN-1: with `merged`, only those in the feature's own _Implements:_ files), deferralsOutside? (FIN-1: with `merged`, the
 // others — the same shape, a warning), deferralsNoted? (true: a `guardian-deferrals: ` coverage note — that pass left changed files unread), message? (config: dev-guardian's own),
