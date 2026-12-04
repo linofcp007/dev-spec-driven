@@ -212,7 +212,8 @@ exports.run = async ({ ok, all, eq, skip, rpc, S, tmp, hookIn, __dirname, requir
       process.env.CLAUDE_PROJECT_DIR = pDeny;
       AH.decide(js({ hook_event_name: "PreToolUse", cwd: pDeny, tool_name: "mcp__filesystem__write_file", tool_input: { path: urlOf(fwd(path.join(fs.realpathSync.native(pDeny), "notes", "report.txt"))) + "?v=2", content: "x" } }), { onLevel: () => n++ });
     } finally { if (saved === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = saved; }
-    const got = { reader: PR.nodeFileUrlPath(bad), beside: hook(pDeny, "mcp__filesystem__write_file", { a: bad, path: ".specs/roadmap.json", content: "{}" }), levels: n };
+    // (a tree without the reader fails this row by its label, never by a throw)
+    const got = { reader: typeof PR.nodeFileUrlPath === "function" ? PR.nodeFileUrlPath(bad) : "(no nodeFileUrlPath on this tree)", beside: hook(pDeny, "mcp__filesystem__write_file", { a: bad, path: ".specs/roadmap.json", content: "{}" }), levels: n };
     all("1.46 X-1 (FX1-X1 R1-MCPX1-02): a file: URL Node's reader refuses (%2F) adds nothing — its reading is null and the call is judged by its other strings (deny beside .specs/roadmap.json, not a throw); a file: URL naming nothing guarded stops at the pre-check (no level read) (got " + js(got) + ")", {
       "the reader's answer: null": got.reader === null,
       "beside roadmap.json: deny": got.beside === "deny",
