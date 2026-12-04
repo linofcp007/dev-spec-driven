@@ -62,7 +62,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     127.x.y.z by the PARSED host — WHATWG reads `127.1` and `2130706433` as 127.0.0.1) or to an origin the controller wrote:
     every `<project>/.specs/<feature>/.execution/e2e/origin` of `sessionProjects` (no dot folder; a regular file by lstat, ≤ 4
     KB, its trimmed text ONE http(s) URL; every feature read — 98 ms at 1,000 —, only off loopback). With no absolute cwd off
-    loopback: `trouble`.
+    loopback: `trouble`. The scheme is checked on both sides, never left to the origin match: WHATWG gives a `blob:` URL its
+    inner origin, so `blob:https://<written origin>/…` would match one (a row each, in the case table).
   - **Fail mode:** it denies, never asks or allows (Claude Code takes the stricter answer beside the approval guard's).
     Everything past R-pre runs in ONE try that denies (`trouble`, its code quoted): load-bearing, because runHook turns a throw
     into an ALLOW (hook-utils.js) — 10-guards-e2e-hook.js injects one. A hook that cannot start, exits with an error, or runs

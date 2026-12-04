@@ -45,13 +45,14 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
   // ---- fixtures --------------------------------------------------------------------------------------------------------------
   // proj: a dev-spec project with the evidence folder of feature f (made, with .execution/'s .gitignore, as the controller does),
   // the controller's origin files (g: staging; h: JSON-quoted — what a main-session browser_evaluate {filename} writes; two: two
-  // tokens; big: over 4 KB; .hidden: a dot folder's), folders whose tail is ALMOST the evidence folder's, a folder named d.png,
+  // tokens; big: over 4 KB; .hidden: a dot folder's; bl: a blob: URL — its URL origin is an https one, its scheme no http(s)),
+  // folders whose tail is ALMOST the evidence folder's, a folder named d.png,
   // app/index.html (the source a write must never reach), a junction out of .specs and a hard link to the source.
   const T = fs.mkdtempSync(path.join(tmp, "e2e-"));
   const P = project(path.join(T, "proj"));
   const E2E = path.join(P, ".specs", "f", ".execution", "e2e");
   const e2eOf = (proj, f) => path.join(proj, ".specs", f, ".execution", "e2e");
-  mk(E2E, e2eOf(P, "g"), e2eOf(P, "h"), e2eOf(P, "two"), e2eOf(P, "big"), e2eOf(P, ".hidden"), path.join(P, ".specs", ".execution", "e2e"),
+  mk(E2E, e2eOf(P, "g"), e2eOf(P, "h"), e2eOf(P, "two"), e2eOf(P, "big"), e2eOf(P, ".hidden"), e2eOf(P, "bl"), path.join(P, ".specs", ".execution", "e2e"),
     path.join(P, ".specs", "f", "notexec", "e2e"), path.join(P, ".specs", "f", ".execution", "logs"), path.join(P, "app"),
     path.join(T, "outside", ".execution", "e2e"), path.join(E2E, "d.png"), path.join(T, "elsewhere"));
   put(path.join(P, ".specs", "f", ".execution", ".gitignore"), "*\n");
@@ -61,6 +62,7 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
   put(path.join(e2eOf(P, "two"), ORIGIN_FILE), "https://first.example.test/ https://second.example.test/\n");
   put(path.join(e2eOf(P, "big"), ORIGIN_FILE), "https://big.example.test/" + "a".repeat(5000) + "\n");
   put(path.join(e2eOf(P, ".hidden"), ORIGIN_FILE), "https://hidden.example.test/\n");
+  put(path.join(e2eOf(P, "bl"), ORIGIN_FILE), "blob:https://blobonly.example.test/0b7c-uuid\n");
   let junction = true, hard = true, fileLink = true;
   try { fs.symlinkSync(path.join(T, "outside"), path.join(P, ".specs", "j"), "junction"); } catch { junction = false; }
   try { fs.linkSync(path.join(P, "app", "index.html"), path.join(E2E, "h.png")); } catch { hard = false; }
@@ -160,6 +162,7 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
     ["o: data:", nav("data:text/html,<a href=https://evil.example>x</a>"), "offOrigin"],
     ["o: javascript:", nav("javascript:location='https://evil.example/'"), "offOrigin"],
     ["o: blob: of the app's origin", nav("blob:http://127.0.0.1:47146/0b7c-uuid"), "offOrigin"],
+    ["o: blob: of the written origin (WHATWG: its origin IS the written one — refused by its scheme)", nav("blob:https://staging.example.test/0b7c-uuid"), "offOrigin"],
     ["o: about:blank", nav("about:blank"), "offOrigin"],
     ["o: view-source:", nav("view-source:http://127.0.0.1:47146/"), "offOrigin"],
     ["o: ws: on loopback", nav("ws://127.0.0.1:47146/"), "offOrigin"],
@@ -173,6 +176,7 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
     ["o: an origin file of two tokens (two)", nav("https://first.example.test/"), "offOrigin"],
     ["o: an origin file over 4 KB (big)", nav("https://big.example.test/"), "offOrigin"],
     ["o: a dot folder's origin file (.hidden)", nav("https://hidden.example.test/"), "offOrigin"],
+    ["o: an origin file holding a blob: URL (bl) — one http(s) URL only", nav("https://blobonly.example.test/"), "offOrigin"],
     ["o: from a subfolder cwd (the project above it)", nav("https://staging.example.test/", { cwd: path.join(P, "app") }), null],
     ["o: no cwd, off loopback", nav("https://staging.example.test/", { cwd: undefined }), "trouble"],
     ["o: no cwd, on loopback", nav("http://127.0.0.1:47146/", { cwd: undefined }), null],
