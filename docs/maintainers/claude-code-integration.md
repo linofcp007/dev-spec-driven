@@ -1046,18 +1046,37 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the reader refuses; the one honoured exclude form, read as the redo's whole command, reaches nothing; 10-guards-hooks-cost.js counts the paths read on N and 2N pathspec words and braceExpand's calls on
   20 / 40 / 60 groups (linear).
 - **MCP tools' path arguments** (1.46 X-1 — `approvalEditActions()` / `approvalPathArgs()` = probe.js `mcpPathArgs`, the hook's
-  reading too): EVERY string of the input at any key and depth, and every key (a map of path → content), trimmed — a `file://` URI
-  via `fileUriToPath` — is read as an Edit's path. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
+  reading too): EVERY string of the input at any key and depth, and every key (a map of path → content), trimmed, is read as an Edit's
+  path — a `file:` URL twice (FX1-X1, R1-MCPX1-02), a union never quieter than either: as the hook reads it (`fileUriToPath`:
+  `file://`, no query, no fragment) and as Node's `url.fileURLToPath` reads it (`nodeFileUrlPath` — what a Node MCP server writing the
+  argument opens: a query, a fragment, any %-encoding, `%2e%2e`, `file:/C:/…`, `file:C:/…`, a `C|` drive, a tab or line break anywhere,
+  leading control characters; a URL it refuses adds nothing). The main thread's pre-check decodes too: a JSON text holding a `file:`
+  scheme (`RE_FILE_URL_TEXT`, its escaped tabs / line breaks allowed) goes on when either reading names .specs / .guardian / a guarded
+  name. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
   list knew, a value nested five deep, a 4,583-character `x/../` path and one holding a line break each wrote roadmap.json — Node
-  resolves them lexically); walked with a stack of its own (a payload nested past the call stack is read whole); the payload's own
-  bound and the deadline bound the cost. Files only for a tool whose name holds no file verb (a folder it names, prose naming
+  resolves them lexically); walked with a stack of its own (a payload nested past the call stack is read whole). Its cost
+  (FX1-X1, R1-MCPX1-01): the decision runs inside ONE file-system memo (probe.js `withFsMemo` — the hook's walk and the engine's):
+  the strings once each, a string's readings kept, every realpath made once, and a folder asked about a SECOND distinct name listed
+  once (`folderState`). A name in a folder that isn't there costs nothing more; a name in a folder whose real path and entries name
+  neither .specs nor .guardian, and whose links (≤ `FOLDER_ODD_MAX` = 32 entries neither file nor folder) lead nowhere guarded, is
+  composed from the folder's real path with no call of its own (on win32 its text by the 8.3 rule beside it). A name keeps its own
+  call when it may be an 8.3 alias (`RE_MAY_83`: ≤ 8 + 3 characters — a hand-set alias may be any such name) in a folder that is or
+  holds .specs / .guardian, or sits in a folder with a link into them, with more than 32 links, or that the hook can't list. So N
+  strings under one folder cost O(N) string work and O(distinct folders) fs calls (10,000 sheet cells: 12 calls, were 40,018 —
+  10-guards-hooks-cost.js counts them; 10-guards-mcp-args.js holds every hostile shape to the same answer with each folder of its path
+  listed first). The links' bound is a cost guard: past it the names get their own calls (the parent's read), never a skipped one.
+  What still costs: N short names (`1234`, `Q3.TXT`) in a folder holding `.specs/` keep one realpath each (30,000: 2.2 s here); a
+  payload past the 6 s deadline is ASKED whatever the level — with no dev-spec project too (the worker posts the level only after
+  its walk). Files only for a tool whose name holds no file verb (a folder it names, prose naming
   `.specs/` paths: nothing); a tool named with a file verb (`isMcpFileTool`, from `MCP_FILE_VERBS` — never a dev-spec-named tool
   under any prefix) that moves / renames / deletes / removes / unlinks is also judged on `.specs/` itself or a folder under it.
   There is no verb test: a read tool naming a guarded file is refused at deny like a write (the stated friction). A tool without a
   file verb naming no guarded file returns at the hook's early exit, before any level or the engine (the e2e walk's screenshots into
-  `.specs/<F>/.execution/e2e/`): 10-guards-mcp-args.js proves it answers as the engine does (`DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT=1`,
-  tests only, takes it out), 10-guards-hooks-cost.js counts what such calls cost (naming nothing: no worker; the screenshot: one
-  worker, no engine module). The pre-check's `JSON.stringify` of the input throws past ~10,000 levels on Node 22: the call goes on to
+  `.specs/<F>/.execution/e2e/`): 10-guards-mcp-args.js holds it to the answers the hook gives without it (`DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT=1`,
+  tests only, takes it out) over 31 shapes, and pins its one difference (FX1-X1, R1-MCPX1-04): the exit also skips FX1's ask for a
+  call naming more project folders than `approvalProjects` reads (12, `truncated`) — 13 projects' evidence folders and no guarded
+  file are silent with the exit, asked without it. 10-guards-hooks-cost.js counts what such calls cost (naming nothing, a `file:`
+  URL naming nothing guarded too: no worker; the screenshot: one worker, no engine module). The pre-check's `JSON.stringify` of the input throws past ~10,000 levels on Node 22: the call goes on to
   the worker, never silent.
 - **Unreadable actions** (`kind: "unreadable"`, no command). `too-long` — past `APPROVAL_COMMAND_MAX`, its unread tail naming
   dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg,
@@ -1135,7 +1154,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the approval hook's fail-closed process was ruled out); `.git/hooks` / `.git/config` named by a path argument (the shell guard
   guards neither); a tool that runs code (`browser_run_code_unsafe`: a shell by another name); a relative argument the client
   re-bases on a `_meta.cwd`; a path the server computes, assembles from several arguments or resolves against its first root; a
-  folder removed by a tool with no file verb in its name; a payload past the hook's 64 M characters asks whatever the level. Their
+  folder removed by a tool with no file verb in its name; a payload past the hook's 64 M characters asks whatever the level, and so
+  does one whose strings take the walk past the 6 s deadline — tens of thousands of short names (an 8.3 alias may be any of them)
+  in a folder holding `.specs/` (MCP tools' path arguments, above; FX1-X1). Their
   namesakes: a project server NAMED `plugin_dev-spec-driven_spec-driven` is left out like the plugin's own (Claude Code gives the
   `plugin_` namespace to plugins), and another server's tool named `spec_*` is read for files only, never the covering reading.
   **Refused on purpose — the explicit user action is the way out** (FX2, the owner's ruling: a reading that cannot be made certain is
@@ -1715,7 +1736,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   server's (a cost choice: 85 % of the MCP calls in the owner's sessions); every string is read, unbounded; files only without a
   verb (covering for every tool refused 35 of the owner's 228 real MCP calls, files only 0); the hook's early exit keeps the e2e
   screenshots off the engine. The legit oracle (4,001 harvested and 1,686 literal commands, both sides) refused the same rows on the
-  parent and with X-1.
+  parent and with X-1. Its review 1 (FX1-X1): R1-MCPX1-02 (HIGH, older than X-1) — the hook read a `file://` URI only without a
+  query or a fragment, Node's `fileURLToPath` reads both, any %-encoding, `%2e%2e`, `file:/C:`, `C|`: a screenshot named
+  `file:///…/.specs/roadmap.json?v=1` was silent at deny; both readings now, the pre-check's too. R1-MCPX1-01 — every
+  string read cost ~4 fs calls: a 50,000-cell sheet passed the deadline (an ask with no project at all); the decision's memo
+  (above) makes it O(distinct folders) with no count bound. R1-MCPX1-04: "answers exactly as the engine does" was not true of the
+  `truncated` ask — stated and pinned. R1-MCPX1-05 / -06: rows that kill the pre-check's `~\d` and `%2e` mutants (the `%2e` one is
+  now equivalent: a `%2e` means `.` only inside a `file:` URL, which both readers decode) and the e2e fence's one-project and
+  no-`path.resolve` mutants (the latter on POSIX).
 - **1.46 RATCHET** — the guards lived in a tracked file: `git reset --hard`, a branch switch, `git stash`, an archive or an older
   `.specs/roadmap.json` put back lowered the approval guard, the edit guard and the evidence mode, and a restored `.state.json`
   revived a revoked approval — the 1.45 readers refused the forms they could see, never the ones that move a ref. The guards' floor
