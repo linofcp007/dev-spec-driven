@@ -590,18 +590,30 @@ branch lacks and, with git's in-memory trial merge (`merge-tree`), which files a
 that record with the base's tip now: one warning when the checks ran without commits of the base (`behind`) or before it moved
 (`moved` — a merge of this branch into it moves it too), `baseCheck`, and a `Base:` line in the merge summary. The remedy is the
 user's choice: merge the base into the branch (`git merge <base>`; a conflict resolved on the branch is new code to show), then
-`finish --run` again — or go on as it is. `current` means the checks ran on a branch containing the base's tip: merging it
-is then a fast-forward, or a merge commit of the same tree.
+`finish --run` again — or go on as it is. The statuses (stable): `behind` · `moved` · `same-tree` · `current`. `current`
+means the checks ran on a branch containing the base's tip: merging it is then a fast-forward, or a merge commit of the same
+tree. `same-tree` means the base's tip has the tree of the commit the checks ran on — this branch merged into an unmoved
+base (`--no-ff`, a squash, its commits cherry-picked): what lands is the checked code, so it is quiet as `current` is.
 - The measure never merges, rebases, fetches or pushes, never touches the checkout, the index, a ref or a worktree, and runs no
   hook; the trial merge writes unreferenced objects git's own gc prunes, and runs the merge drivers `.gitattributes` names, as a
   merge would.
 - The checks never run on the merged code: that is the user's integration on the branch, then `finish --run` — nothing can
   guarantee it. A break with no textual conflict shows only once the checks run on the integrated branch.
-- It compares with the LOCAL base (a main behind origin reads `current`: `git pull` it first). Runs reported over MCP carry no
-  base — `finish --run` measures it. A partial clone or unrelated histories: the count stands, the conflicts are not checked (the
-  warning says why). A shallow clone: the count may be short (the history is cut) and the merge needs that history — `git fetch
-  --unshallow` first. A reftable repository, or a base that is a symbolic ref (`master` → `main`), reads no
-  `moved`. Conflicts with uncommitted work are not seen (the trial merge reads commits). No project checks or a spike: nothing.
+- It compares with the LOCAL base. When that base has an upstream (`origin/main` for `main`), `finish --run` also counts the
+  upstream's commits neither the base nor the branch has, as of the last fetch before the checks ran (dev-spec never fetches):
+  one more warning, right after the base's, and a clause in the `Base:` line (`baseCheck.upstream`). The remedy: bring the base
+  up to date (`git pull` on it), merge it into the branch, `finish --run` — never `origin/main` merged into the branch alone,
+  which keeps dev-guardian's diff base (the local base) stale. Not said while the base `moved` (the record's count is stale
+  then; the moved warning carries the remedy and the next run reads the upstream again). Not read: an upstream that is another
+  local branch, a base named by a symbolic ref (`master` → `main` — git gives it no upstream), the result a pull's merge would
+  have (the count only). The feature already merged into the upstream by someone else (a merge or a squash, pushed) still
+  reads the note until the base is pulled — then `finish --run` reads `same-tree`.
+- Runs reported over MCP carry no base — `finish --run` measures it. A partial clone or unrelated histories: the count stands,
+  the conflicts are not checked (the warning says why); a partial clone reads no tree either (a tree read there may fetch), so a
+  merge of the same tree reads `behind` + "partial", never `same-tree`. A shallow clone: the count may be short (the history is
+  cut) and the merge needs that history — `git fetch --unshallow` first. A reftable repository reads no `moved`; a base that is
+  a symbolic ref is followed as git follows it. Conflicts with uncommitted work are not seen (the trial merge reads commits). No
+  project checks or a spike: nothing.
 
 ## The end-of-turn evidence gate (Claude Code)
 

@@ -86,6 +86,7 @@ Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
 Task 5: parked (real) — <finding> — Ruling: <why it ships>
 Task 5: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
+Final review: edge case — <the input or state> (<AC>)
 E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)
 E2E: unconfirmed — US-1.AC-2
 E2E: skipped (no browser MCP)
@@ -236,24 +237,27 @@ dispatch (Claude Code: an alias), → `sonnet`, as without a panel.
 
 **A void review is no review (Claude Code).** When a `spec-reviewer` or `spec-verifier` starts and when it stops, the plugin's
 hooks compare what git sees in the repository it started in: HEAD, the branch, the index, every changed or untracked path, the
-bytes of each modified tracked file, git's own config / info / hooks files. A change in between voids that review, whoever made
-it: the agent is sent back once to reply `VOID — …` and `Cause: …`, and you get a `dev-spec read-only check: … is VOID` note — in
-the dispatch's result for one you waited on, at the next prompt for a background one (the `<task-notification>` turn).
+bytes of each modified tracked file and each untracked one, git's own config / info / hooks files. A change in between voids
+that review, whoever made it: the agent is sent back once to reply `VOID — …` and `Cause: …`, and you get a `dev-spec read-only
+check: … is VOID` note — in the dispatch's result for one you waited on, with its `<task-notification>` for a background one.
 - **While a reviewer or verifier you dispatched runs, write nothing outside `.specs/<feature>/.execution/`** — no tick, no spec
   save, no fix dispatch, no merge in this work tree; in a wave, tick after every running review is back. Only what git ignores
   is scratch (`.execution/` ignores itself); a probe file belongs there or in the OS temp folder.
 - **On VOID:** don't use its verdict or its findings. Ledger `Task N: review void (<what changed>) → redispatched`. Put back
-  what its reply says it wrote (as it was at its start's HEAD); a change that may be someone else's (the user's editor, another
-  session) — ask the user first. Then dispatch a fresh one.
+  what its reply says it wrote (as it was at its start's HEAD — a path that was already modified, or untracked, then can't be
+  restored from git: ask the user); a change that may be someone else's (the user's editor, another session) — ask the user
+  first. Then dispatch a fresh one.
 - **On UNCHECKED** (git couldn't read the repository when it started, or took over 3.5 s): the review may be used — say so at
   the next checkpoint, ledger `Task N: review unchecked (<why>)`.
 - **The same paths voiding the next review too** → stop: "Where autonomy stops", item 7. This is its own rule (the same changed
   paths), not the fix loop's thrash (the same finding) nor §7's class (the same defect elsewhere). A void review is used only on
   the user's explicit word: ledger `Task N: review void (<paths>) — used on the user's word`.
-- **What it can't see:** a write git ignores or outside the repository, a change undone before the agent stopped, an edit of an
-  untracked file that already existed, refs other than HEAD — and who wrote: your own tick during a review voids it as surely
-  as the reviewer's. A background review's note comes at the next prompt; an inline review (no subagent) has no hook — only
-  this rule.
+- **What it can't see:** a write git ignores or outside the repository, a change undone before the agent stopped, untracked
+  files' bytes unless the start reads them all within 3.5 s (a few thousand files; past that, their names only), refs other
+  than HEAD — and who wrote: your own tick during a review voids it as surely as the reviewer's, and so does a program that
+  keeps rewriting an untracked file in the repository while a review runs (an IDE's workspace file, an editor's swap file, a
+  dev server's log or database) — git-ignore such files: what git ignores is never compared. A background review's note comes
+  with its `<task-notification>`; an inline review (no subagent) has no hook — only this rule.
 
 ### 6. Verify the findings
 
@@ -605,7 +609,10 @@ references folder path and, on +tdd, the `spec_log {name, gitLog}` output (you r
 runs the branch-review checklist
 (track-aware: spec compliance, red-first evidence, tenant isolation, eval deltas, security, the project's written rules
 and the history of rewritten lines) and triages the ledger's deferred minors, unconfirmed and parked findings and the
-class places outside a task. If it
+class places outside a task. Each final reviewer names one case no test exercises (`### Edge case`: the input or state,
+its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries — yours, on the final code. Ledger
+it `Final review: edge case — <the input or state> (<AC>)`: the input or state and its AC, never a status word (the line
+records the pick; the result is step 2's). If the review
 returns findings: verify each Critical / Important one (§6), then ONE fix dispatch with the confirmed list, ONE scoped
 re-review, then adjudicate residuals as in the breaker. No second wave — residual load-bearing findings go to the human.
 Ledger its own lines as a task's are: a `Pre-existing (deferred)` line `Final review: pre-existing (deferred): …`, a verified

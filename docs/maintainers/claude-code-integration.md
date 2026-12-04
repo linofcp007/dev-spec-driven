@@ -146,8 +146,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     nothing: fail OPEN (any trouble → silent, the question reaches the human; no grant → no autopilot).
   - readonly-hook (SubagentStart, SubagentStop, PostToolUse, the dispatcher's read-only branch) — enforces "the review read a
     fixed tree": the start's trouble is the repository's (unchecked, never a block); the stop's trouble after a good start is
-    the review's (void — closed on the verdict; a missing record is void); a malformed payload or a throw at the start is
-    silent; its block fires once (`stop_hook_active`).
+    the review's (void — closed on the verdict; a missing record is void; 1.46 F5: a record folder removed mid-review is
+    re-created at the stop to leave its VOID); untracked files' bytes the start can't read within its budget → their names
+    only (1.46 RU: the degrade, as 1.45 — never unchecked); a malformed payload or a throw at the start is silent; its block
+    fires once (`stop_hook_active`).
   - prompt-hook (UserPromptSubmit) — never blocks a prompt; a branch's trouble is its silence.
   - observe-hook (async), spec-hook, plan-hook — record or note; never block.
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
@@ -251,7 +253,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     never `tool_input.subagent_type` — the model's text, matched case- and separator-insensitively since 2.1.140) and the
     dispatcher's `onPrompt` branch (every verdict of the session not yet said, plus each `<task-id>` of the prompt's first 64 KB
     whose record has none: its stop never finished → VOID). Never "dispatch reviewers in the foreground" — unfollowable in an SDK
-    host, and a hook denying a background dispatch would lock reviews out there.
+    host, and a hook denying a background dispatch would lock reviews out there. A background review's `<task-notification>`
+    delivered MID-TURN fires its own UserPromptSubmit with the running `prompt_id` (observed in `claude -p` on 2.1.335, at the
+    next tool result's boundary — its note reached the model then; interactive unmeasured), so the note is said with the
+    notification, whenever Claude Code delivers it; until the main thread's current tool calls return, it waits (a running
+    `npm test` delays it: the reference's "in a wave, tick after every running review is back" covers that window).
   - **The key is `agent_id`**, the one key all three events share (SubagentStart has no transcript path). The observe hook's
     "the payload's agent_id is never read" is about ITS record (keyed by the transcript's name, so a dispatch is never counted
     twice); the transcript is `agent-<agent_id>.jsonl`, so the two agree. `^[\w-]{1,64}$` (it names a file), else nothing.
@@ -270,9 +276,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     → `dir`, past 32 MB → size + mtime + ctime), and git's own files — `config`, `config.worktree` (what `git sparse-checkout`
     enables: `git config --worktree core.fsmonitor …` changes no byte of `.git/config`), every entry of `info/` and of the hooks
     folder (core.hooksPath followed), and where each resolves (a --git-path is relative to the folder git ran in: resolved
-    against its real path, so an 8.3 or linked cwd at the start names each file as git's root does at the stop). Never compared:
-    `branch.upstream` / `branch.ab` (a fetch is someone else's state). Maps are null-prototype (a path named `__proto__` is a
-    path). No count bound (lesson 9) — a time budget instead.
+    against its real path, so an 8.3 or linked cwd at the start names each file as git's root does at the stop). LAST (1.46 RU),
+    the same content key of each untracked file (the `?` entries: what git ignores is never listed, never read), in the time
+    the start's budget has left — all or nothing: past it the start keeps names only (no `untracked` key, never UNCHECKED: a
+    degraded start is 1.45's, and adds no note — the owner's ruling); the stop reads the start's set alone (a new untracked path
+    is `added` already; after a degraded start it reads none) and, past `STOP_MS`, is unfinished → VOID. A start's untracked
+    file whose bytes differ at the stop → `edited` (`readOnly.change.edited`). A partial map was cut: every stop after a
+    degraded start would re-hash its prefix (~3.4 s at 7,000 files). Never compared: `branch.upstream` / `branch.ab` (a fetch is
+    someone else's state). Maps are null-prototype (a path named `__proto__` is a path). No count bound (lesson 9) — a time
+    budget instead.
   - **The fail rule** (lesson 13, both halves). The START's trouble is the repository's: git failing in a repository →
     `unchecked: gitFailed`; past `START_MS` (3.5 s, half the stop's) → `unchecked: slow` (its remedy named: core.fsmonitor /
     core.untrackedCache) — what that bound hides: a repository whose fingerprint takes longer is never checked (measured: 40,000
@@ -280,8 +292,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     above the cwd, no GIT_DIR — read only on a failed start, to keep "not ours" silent) → `out`. The record is written FIRST
     (`pending`), so a start killed past that reads UNCHECKED. The STOP's trouble after a good start is the review's: any git
     failure, the tree gone, past `STOP_MS` (7 s) → VOID (`unreadable`); no record → VOID (a reviewer deleting its record, or a
-    refused folder: fail closed — a refused one is named, `why.folder` with its path, so the user can act: nobody wrote);
-    `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
+    refused folder: fail closed — a refused one is named, `why.folder` with its path, so the user can act: nobody wrote; 1.46
+    F5: a record folder removed mid-review — a temp cleaner, a reviewer's `rm` — is re-created at the stop with the start's
+    own checks, never through a link, so its VOID record is there for the controller's note: 1.45 blocked and the note said
+    nothing); `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
     one at the stop leaves no verdict, which a note reads as VOID. The block fires once: the first VOID stop answers `{decision:
     "block", reason, systemMessage}`; any later stop (`stop_hook_active`, or a void record) never blocks and stores the END
     state's changes; void is sticky (a reviewer "restoring" in between judged changed code). A resume's SubagentStart replaces the
@@ -311,16 +325,31 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **Cost** (per dispatch, never a test time): 2 git at the start — one `rev-parse`, one `status` — and the same 2 at the stop
     (~0.3–0.6 s on 40,000 files, the subagent's start and end wait for them); one hook process per Agent call of ANY subagent
     type (its pre-filter: one stat of the record, 0 mcp/lib modules); one stat per prompt in the dispatcher. tools/list, SKILL.md, the agent caps and `rules agents`: 0 bytes.
+    1.46 RU adds one sha1 per untracked file at each end (the stop: the start's set), ≈ 0.45 ms per file per end (the hook
+    process, Windows 11 with Defender on, ~2 KB files): 240 untracked files → +0.1 s, 2,000 → +0.9 s, 5,000 → +2.4 s; from
+    ~7,000 the start spends its whole 3.5 s and keeps names only — at that edge the outcome flips between runs with the
+    machine's load (what the bound hides, said once). 23 of 32 surveyed repositories hold no untracked file (0 reads).
   - **It cannot see** a write git ignores (the scratch by design, but also `.env`, `node_modules/`, build output) or outside the
     start tree (another worktree, another repository, the home folder, the temp folder); a change undone before the stop; a
-    write git calls no change (`touch`, assume-unchanged / skip-worktree files, inside an already-dirty submodule); an edit of an
-    untracked file that existed at the start (names only); refs other than HEAD (C3), the global and system config, an include
-    target outside `.git`, `.git/modules/*`; a path that is not valid UTF-8 (POSIX: compared by its line only); who wrote
-    (parallel reviews all void, so does a concurrent user or controller write); a reviewer rewriting its own record (no secret
-    survives between two hook processes); a background report delivered mid-turn — said at the next prompt, not before; a
-    background review whose stop hook was killed and whose id never reaches a prompt; an inline review or another MCP client
-    (no subagent, no hook). The stop's own `git status` runs what git's config says (a planted `core.fsmonitor` runs once more
-    before the VOID) — with the reviewer's own privileges, which its shell already had.
+    write git calls no change (`touch`, assume-unchanged / skip-worktree files, inside an already-dirty submodule); untracked
+    files' bytes past the start's 3.5 s (names only — `untracked` absent from the fp); a nested repository (one untracked folder
+    entry: an edit inside it); a file locked against reading at both ends (Windows: it compares as `unreadable`, so an edit by
+    its lock holder is unseen — a lock taken or released mid-review voids); refs other than HEAD (C3), the global and system
+    config, an include target outside `.git`, `.git/modules/*`; a path that is not valid UTF-8 (POSIX: compared by its line
+    only); who wrote (parallel reviews all void, so does a concurrent user or controller write — and, 1.46, a program that keeps
+    rewriting an untracked file: an IDE's workspace file, a swap file, a dev server's log or database voids every review it
+    overlaps, where 1.45 read it clean; the remedy said to users is git's ignore rules); a reviewer rewriting its own record —
+    one JSON write (`state: "out"`), or removing it and replaying its start through the hook, reads clean (no secret survives
+    between two hook processes; a removed FOLDER is re-created at the stop and reads VOID, 1.46); a background review whose
+    stop hook was killed and whose id never reaches a prompt; an inline review or another MCP client (no subagent, no hook).
+    Windows: git lists the files behind an untracked junction, so their bytes are compared — and read — wherever they live (a
+    retarget is judged by those bytes); a POSIX link is `link:<target>`. The fp holds a sha1 of each untracked file (an
+    unignored `.env` too) in the user's 0700 temp folder, the exposure 1.45's tracked hashes had; a cloud placeholder (OneDrive
+    Files On-Demand) among them is downloaded by the start's read — a sync read no deadline cuts; past the hook's 10 s the start
+    is killed after `pending` → UNCHECKED, never clean (unmeasured). Older, the louder side: a `<task-id>` quoted anywhere in a
+    prompt's first 64 KB (another agent's report, a paste) reads a still-running review as "its stop never finished" → VOID.
+    The stop's own `git status` runs what git's config says (a planted `core.fsmonitor` runs once more before the VOID) — with
+    the reviewer's own privileges, which its shell already had.
 - **The claim scan runs on a one-byte text** (mcp/lib/latin1-scan.js, loaded only for a prose past U+00FF; guards.js
   `stopScan`, hook-utils `claimScan`): V8 compiles a regex for one-byte and two-byte subjects apart, and the two-byte code of
   the patterns' `[\p{L}\p{N}_]` boundaries is large. `latin1Text` projects the prose to one Latin-1 character per code point (an
@@ -399,8 +428,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   guard can't see one — review 8): the approval pre-filter (`approvalPlain`, `approvalMayBe` over `APPROVAL_CANDIDATE_TESTS`,
   `RE_APPROVAL_VERB` — the engine's `approvalCandidate` adds a PowerShell `-EncodedCommand`'s decoded script, the hook passes any
   encoded-looking call on), the guarded files by path (`guardedFileOf`, `specsParentOf`), dev-spec's approval-shaped tools
-  (`RE_APPROVAL_MCP`) and other servers' file tools (`MCP_FILE_VERBS` → `isMcpFileTool`, `approvalHookMatcher()` — hooks.json's
-  matcher, each verb spelled case-blind — and `mcpPathArgs`), and the observe pre-filter (`observedNorm` / `observedBodies`). guards.js
+  (`RE_APPROVAL_MCP`), every other MCP server's tool (`approvalHookMatcher()` — hooks.json's matcher: every `mcp__` tool but those of
+  `OWN_MCP_PREFIX`, 1.46 X-1 — and `mcpPathArgs`, its input's strings), the file tools by their verb (`MCP_FILE_VERBS` →
+  `isMcpFileTool`: the engine's covering split and the hook's early exit), the observe pre-filter (`observedNorm` / `observedBodies`),
+  and (1.46) the guards' floor (`RATCHET_LADDERS`, `ladderRank`, `gitSites`, `siteRecordRead`, `ratchetEntryOf`, `ratchetFloorOf`,
+  `ratchetFloorRaw`, `userGuardDefault`, `ratchetMeta` — Human approval guard → The floor). guards.js
   and evidence.js require them at load, the hooks through `probe()`. A guard-down another module reads in a command it names
   (dev-guardian's, engine/guardian.js) adds its test to `APPROVAL_CANDIDATE_TESTS` and its file to `guardedFileOf`: the hook's pre-filter
   and the engine's stay one.
@@ -515,10 +547,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   undefined leaves it unchanged); written under the roadmap lock, never when unchanged; the result reports `approvalGuard` (+
   `approvalGuardNote`).
 - **The hook** `hooks/approval-hook.js` (PreToolUse, anchored matcher = probe.js `approvalHookMatcher()`:
-  `Bash|PowerShell|Monitor|Write|Edit|NotebookEdit`, `(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)`, and other
-  MCP servers' file tools by the verb in the name — `MCP_FILE_VERBS`: write, edit, move, delete…, each spelled case-blind
-  (`[Ww][Rr][Ii][Tt][Ee]` — a matcher is a regex without flags) — dev-spec's own excluded by
-  `(?!spec_|steering_scaffold|ears_validate|trace_check)`; the engine and the hook test `isMcpFileTool`; mcp/tests/10-guards.js checks
+  `Bash|PowerShell|Monitor|Write|Edit|NotebookEdit`, `(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)`, and (1.46
+  X-1) EVERY other MCP tool, `mcp__(?!plugin_dev-spec-driven_spec-driven__).+` — any server's, whatever its name says: a tool with no
+  file verb in its name wrote roadmap.json through a path argument (Playwright's `browser_take_screenshot {filename:
+  ".specs/roadmap.json"}`), and the verb list let another server's `spec_write_file` through by its `spec_` head. dev-spec's own
+  server is left out for its cost, not because it is trusted: its writes go through the engine's write gate (`steering_scaffold
+  {file: "../roadmap.json"}` is refused); a dev-spec server you register by hand pays the cost. `OWN_MCP_PREFIX` is pinned against
+  plugin.json's name and mcp/servers.json's key (a rename can only make the exclusion stop excluding); mcp/tests/10-guards.js checks
   hooks.json holds the built matcher). Monitor runs its command in the Bash tool's shell. A call that can't be an approval exits
   before any file read (the hook's `candidate()` — hook-utils.js's, which approvalProjects also runs on the unread tail past 64 KB:
   one predicate, 1.45 review 3 R3G-4 — is the probe's `approvalMayBe` + `gitTickWrite` — the engine's `approvalCandidate`, a superset: a
@@ -633,6 +668,62 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `approvalRoadmapGone` reads roadmap.json and each feature's `.state.json` through `existsRaw`, the hook's `rawLevel` lstats it and
   its `roadmapGone` counts no linked `.state.json` — ask on both sides, never its target's off. A roadmap.json
   that doesn't parse keeps the strictest `"approvalGuard"` its raw text names (NULs taken out: a BOM-less UTF-16 file).
+- **The floor (1.46 RATCHET).** A `.specs/roadmap.json` restored by git (a reset, a branch switch, a stash, `git apply`, an archive,
+  an older commit checked out) or by hand lowered the guards with the file. Each repository now keeps, per project, the strictest
+  `approvalGuard` / `guard` / `evidence` it has seen — and the FULL revocations made at ask / deny — in a record git never writes,
+  `<its common git dir>/.specs/roadmap.json` = `{ meta: { approvalGuard: <the strictest of its entries> }, ratchet: { v: 1, projects:
+  { <key>: { approvalGuard, guard, evidence, at, by: "seen" | "set", revoked: { <feature>: { <phase>: <at> } } } } } }`; key: the
+  project's REAL path relative to its work tree's top (`"."` at the top). Every guard acts on the stricter of the tracked value and
+  the floor; only the user's own `init` lowers it, per clone (a lowering pulled from a teammate holds until each clone's init).
+  - *The walk* (probe.js `gitSites`, THE one — state.js `gitDirsOf` is its nearest site): from the folder's real path to the root
+    with NO count bound; a `.git` folder holding HEAD is a site (one without HEAD is skipped, as git skips it); a `.git` FILE is read
+    as a regular file only for its `gitdir:` (a folder holding HEAD), then that gitdir's `commondir` (regular file; absent → the
+    gitdir) — a linked worktree's and a submodule's record is its common dir's. A `.git` that is there and leads to no repository (a
+    gitfile naming nothing, a commondir naming no folder, a FIFO) sets `broken`. Every site counts: a decoy `.git` made between a
+    project and its top only ADDS a site (W1); `nearestBroken` makes `gitDirsOf` answer none, as git refuses that folder.
+  - *THE parse* (probe.js `siteRecordRead` → `ratchetEntryOf`; the hooks' `ratchetFloorRaw` and the engine's `guardFloor` both run
+    `ratchetFloorOf` over them): a `.specs` there that is no plain folder (a link, a junction, a file — W2), a record that is no
+    regular file, can't be read, doesn't parse or holds an entry of another shape → broken: the approval guard reads ask at least,
+    the strictest level its text names (`"approvalGuard": "deny"` in garbage → deny); the edit guard and the evidence mode keep
+    what the valid sites hold (a broken site never drops another's values). Entries are read as OWN keys (a project in a folder
+    named `constructor`). The values are read as the engine reads them (`ladderRank`: approvalGuard trimmed, any case).
+  - *Readers:* `approvalGuardLevel` / `approvalGuardState` (`{ level, tracked, held }`), `guardLevel`, evidence.js `evidenceMode`,
+    the approval hook's `rawLevel` and the meta a change is judged against (`ratchetMeta` — against the EFFECTIVE tracked guard: a
+    floor of scope never replaces a `DEV_SPEC_GUARD_DEFAULT` of tests), the guard hook's `guardOn`, the server's `approvalPolicy` /
+    `approvalMeta`, state.js `stateData` (below). The engine's floor is memoized per read scope (`floorMemo`: one walk, one read of
+    each record and one floor per engine call — 10-guards-ratchet.js counts it); a record write forgets the scope's floors.
+  - *Writers:* `raiseFloor` — every `approvalGuardLevel` reading records what it sees (by `"seen"`): only EXPLICIT values of a
+    roadmap.json that parses (W3: a fail-closed reading — deleted: ask, conflicted text naming deny — is no level anyone set), only
+    up, at the NEAREST site, the record's lock tried once (busy: the next reading does it), a record that doesn't parse never
+    rewritten, a value at the bottom of its ladder never recorded (a project that never turned a guard on has no record). SessionStart
+    is such a reading (spec-hook.js). `setFloor` — init's settings (`setApprovalGuard`, `setGuard`, `setEvidenceMode`), lower or
+    higher, by `"set"`, at every site holding an entry for the project plus the nearest; the lock WAITED for; a broken record
+    rewritten keeping the other projects' entries that are objects; no record started for a bottom value. The init note says what
+    the record did (S4: lowered there too — each clone keeps its own — or not recorded, and why). `recordRevocation` — gates.js
+    revoke of a full approval at an effective ask / deny (never at off, never a partial sign-off withdrawal), the lock waited for,
+    the later time kept; spec_upgrade `{apply}` seeds the latest full revocation per phase from each feature's `approvalHistory`
+    (`migrations.revocationsKept`) — never a read path. A dry run writes no record. Lock order: the project's roadmap lock, then the
+    record's (`.git/.specs/.roadmap.lock`, conventions.md → The locks).
+  - *Revocations* (state.js `stateData(dir)`, THE read of a feature's `.state.json` — every engine reader goes through it, a source
+    guard in 16-conventions.js refuses a raw `readJson(statePath(…))` elsewhere): an approval of a phase a revocation the record
+    keeps is LATER than (`revokedLater`, the merge driver's own predicate — the same millisecond keeps it) is cut from `approvals`
+    and named in the non-enumerable `revocationCut` (doctor's `revoked-restored`, S5). Active features only.
+  - *What says it:* the approval reasons close with `held` (S1: `(meta.approvalGuard: deny — held by this repository's record, …;
+    this checkout's .specs/roadmap.json says off.)`) when the record is what raised the level the call is judged at; doctor's
+    `guard-floor` (S2: each setting held above the tracked one with the `init` line that lowers it, the user's own; S3: a record
+    that can't be read); the server's instructions name `.git/.specs/`. The record IS a `.specs/roadmap.json`: every reading of the
+    guarded name covers it, judged at its own `meta.approvalGuard` (a session elsewhere running `rm -f <abs>/.git/.specs/roadmap.json`
+    is refused at deny).
+  - *Stated (claude-code-integration's honest list, INSTALL.md):* (a) the record removed through a reader hole the list below
+    states (an inline script, a variable set earlier), then a rollback; (b) the git dir — or the `.git` file / `commondir` pointing
+    to it — removed or replaced, then a rollback (the record goes with it; a `.git` file rewritten to name nothing reads broken: ask);
+    (c) no git, no record (a network path is never walked either); (d) the first-run window — a project guarded before 1.46 that no
+    engine reading or SessionStart has seen since the update (its roadmap.json's level is recorded by its first reading), and a
+    `.git/.specs` planted before the first record write (ask, not deny; init says "not recorded"); (e) per clone; (f) other spec
+    state rolled back at the same level: ticks, evidence, the protected-test list and its lifts, partial sign-off withdrawals,
+    `checks` / `approvalRoles` / `stopCheck` (not ratcheted); (g) a sub-project renamed or moved through a reader hole (its key
+    moves with its path); (h) X-1's list over other servers' tools (below). `GIT_DIR` / `core.worktree` from the environment are not
+    read (files only, no git).
 - **`approvalGuardDecision(payload, level, {lang, cli?})`** — PURE → `{decision: allow | ask | deny, why, level, …}`; `why`
   (stable): `off` · `no-payload` · `not-pre-tool-use` · `not-an-approval` · `approval`. An approval adds `actions` (`kind`:
   approve | remove | guard-down | unreadable, with `source`, `feature`, `phase`, `role`, `by`, `force`, `project` …), `force`,
@@ -871,10 +962,20 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   WSL: every backslash shape reached a guarded file there and was refused; FX2 added `.spec\s/roadmap.json`) — whatever git reaches,
   the reader refuses; the one honoured exclude form, read as the redo's whole command, reaches nothing; 10-guards-hooks-cost.js counts the paths read on N and 2N pathspec words and braceExpand's calls on
   20 / 40 / 60 groups (linear).
-- **MCP file tools** (`approvalEditActions()` / `approvalPathArgs()` — probe.js `mcpPathArgs`, the hook's reading too): string
-  values of path-named keys (3 levels, ≤ 32; a
-  `file://` URI via `fileUriToPath`) are read as an Edit's path; a move / delete tool also on `.specs/` or under it. Content keys
-  are never read.
+- **MCP tools' path arguments** (1.46 X-1 — `approvalEditActions()` / `approvalPathArgs()` = probe.js `mcpPathArgs`, the hook's
+  reading too): EVERY string of the input at any key and depth, and every key (a map of path → content), trimmed — a `file://` URI
+  via `fileUriToPath` — is read as an Edit's path. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
+  list knew, a value nested five deep, a 4,583-character `x/../` path and one holding a line break each wrote roadmap.json — Node
+  resolves them lexically); walked with a stack of its own (a payload nested past the call stack is read whole); the payload's own
+  bound and the deadline bound the cost. Files only for a tool whose name holds no file verb (a folder it names, prose naming
+  `.specs/` paths: nothing); a tool named with a file verb (`isMcpFileTool`, from `MCP_FILE_VERBS` — never a dev-spec-named tool
+  under any prefix) that moves / renames / deletes / removes / unlinks is also judged on `.specs/` itself or a folder under it.
+  There is no verb test: a read tool naming a guarded file is refused at deny like a write (the stated friction). A tool without a
+  file verb naming no guarded file returns at the hook's early exit, before any level or the engine (the e2e walk's screenshots into
+  `.specs/<F>/.execution/e2e/`): 10-guards-mcp-args.js proves it answers as the engine does (`DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT=1`,
+  tests only, takes it out), 10-guards-hooks-cost.js counts what such calls cost (naming nothing: no worker; the screenshot: one
+  worker, no engine module). The pre-check's `JSON.stringify` of the input throws past ~10,000 levels on Node 22: the call goes on to
+  the worker, never silent.
 - **Unreadable actions** (`kind: "unreadable"`, no command). `too-long` — past `APPROVAL_COMMAND_MAX`, its unread tail naming
   dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg,
   pathspec-file, error, project) ASKS at both levels — it may be no approval: never refused, never allowed. `unparsed` (`approvalUnparsed()`):
@@ -942,6 +1043,18 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   exit, and Claude Code's timeout lets the call through (Human approval guard → The deadline); and a command built to be slow for the
   guard's readers (brace expansions over a long tracked value, very long `cd` folds): the approval hook answers `ask` at the deadline
   instead of `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
+  Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
+  below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval
+  revoked at ask / deny: what they still roll back is the rest of the spec state (ticks, evidence records, the protected-test list),
+  and the floor keeps its own stated list (a)–(h).
+  Over another MCP server's tools (1.46 X-1, stated): the edit guard reads Write / Edit / NotebookEdit / the shell — another MCP
+  server's tool that writes a protected test is not guarded (its approval-guarded files are; folding a second, fail-open rule into
+  the approval hook's fail-closed process was ruled out); `.git/hooks` / `.git/config` named by a path argument (the shell guard
+  guards neither); a tool that runs code (`browser_run_code_unsafe`: a shell by another name); a relative argument the client
+  re-bases on a `_meta.cwd`; a path the server computes, assembles from several arguments or resolves against its first root; a
+  folder removed by a tool with no file verb in its name; a payload past the hook's 64 M characters asks whatever the level. Their
+  namesakes: a project server NAMED `plugin_dev-spec-driven_spec-driven` is left out like the plugin's own (Claude Code gives the
+  `plugin_` namespace to plugins), and another server's tool named `spec_*` is read for files only, never the covering reading.
   **Refused on purpose — the explicit user action is the way out** (FX2, the owner's ruling: a reading that cannot be made certain is
   no accept): at deny the approval guard refuses a git restore / clean run in ANOTHER repository or worktree (`git -C ../lib checkout
   -- .`, `cd ../lib && git restore .`: read as from the project's folder — git there may have the project as its work tree), `git clean
@@ -1266,6 +1379,18 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   whose prompt_id mismatch REMOVES it — an enforcing, fail-closed hook reading through the fail-open, destructive reader; its
   critique replayed a parallel wave on the prototype (the second agent's approval after the first one's carry-over got `ask` and
   ended the autopilot silently) and cut the reader to `awayRaise` (by session, never removing).
+- **1.46 (RO)** — 1.45 kept untracked files by name only, so a reviewer's formatter over a feature's still-untracked files read
+  clean: the fingerprint now hashes them last, all or nothing inside the start's 3.5 s (a partial map would cost every stop
+  after a degraded start its prefix again; an early-exit predictor would be a new bound that hides), and the stop reads the
+  start's set alone. F5: a record folder removed mid-review lost the controller's note (`mine` was false) — the stop re-creates
+  it. The critique's changes: the controllerVoid clause (an untracked path, like an already modified one, can't be restored from
+  git — "as at HEAD" read as "delete it"), the prose remedy for programs that rewrite untracked files (git-ignore them),
+  event-keyed test clocks (a per-call clock depended on how many hook samples `git init` writes: 14 on Windows / trixie, 13 on
+  bookworm / alpine), RU4 counted under the folder's real path (an 8.3 alias counts 0 on both sides), the link-retarget row, and
+  two guards with no effect deleted (`only.filter` at the stop, `a.untracked &&` in compare) — with a third the same way (b's
+  untracked keys are a's by construction). "Mid-turn too" stayed out of the user-facing prose (one `-p` run); the tamper-proof
+  record, the first-pass signal from RO's records, C1 / C2 / C4 / C6 / C7 / C8 / C8′ were cut again, C3 stated, C5 waits for a
+  real void whose `Cause:` names a probe or scratch write.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.
@@ -1482,6 +1607,23 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.45.1 (security)** — Claude Desktop installs the plugin and runs none of its hooks: `SPEC_MCP_APPROVAL_HOOK=on` handed an
   agent's `ask`-level approval to a hook that was not there, and with no elicitation the call ran unasked. The server keeps the
   hand-off only where the plugin's `${CLAUDE_PROJECT_DIR}` came expanded (mcp.md → `HOOK_ABSENT`).
+- **1.46 X-1** — the approval guard judged another MCP server's tool only by a file verb in its name and its path-named keys (3
+  levels, ≤ 32 values): Playwright's `browser_take_screenshot {filename: ".specs/roadmap.json"}` wrote roadmap.json at deny, and so did
+  a key no list knew (`out`), a value five deep, a 4,583-character path, a path holding a line break, and another server's
+  `spec_write_file` (the matcher's dev-spec heads let it through). The matcher takes every MCP tool but dev-spec's own plugin
+  server's (a cost choice: 85 % of the MCP calls in the owner's sessions); every string is read, unbounded; files only without a
+  verb (covering for every tool refused 35 of the owner's 228 real MCP calls, files only 0); the hook's early exit keeps the e2e
+  screenshots off the engine. The legit oracle (4,001 harvested and 1,686 literal commands, both sides) refused the same rows on the
+  parent and with X-1.
+- **1.46 RATCHET** — the guards lived in a tracked file: `git reset --hard`, a branch switch, `git stash`, an archive or an older
+  `.specs/roadmap.json` put back lowered the approval guard, the edit guard and the evidence mode, and a restored `.state.json`
+  revived a revoked approval — the 1.45 readers refused the forms they could see, never the ones that move a ref. The guards' floor
+  (The floor, above) keeps the strictest settings each repository has seen, and the full revocations, in its common git dir.
+  Its critique (W1–W3, R1) made the walk go on to the root (a decoy `.git` only adds a site), refused a `.specs` there that is no
+  plain folder, recorded only explicit values of a parsed roadmap.json, and put the revocation cut in ONE `.state.json` reader
+  (`stateData`: 24 raw reads in 12 files converted, a source guard). Every new row fails on the parent; the mutation list's 41
+  mutants are all killed (M36 — a raise recording a bottom value — once T25 was added for it; M18, the FIFO commondir, in a Linux
+  container).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

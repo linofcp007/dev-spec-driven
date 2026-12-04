@@ -112,7 +112,16 @@ function diffBaseFacts(cwd) {
 // merge in memory, `merge-tree --write-tree --name-only -z --no-messages <head> <tip>` with GIT_NO_LAZY_FETCH=1 (git 2.44+: the second
 // line of defence): exit 0 clean, exit 1 the conflicting files (after the tree id; the first 20, `conflictsMore` the rest), any other
 // exit unknown "git" (a shallow clone, unrelated histories, a git older than 2.38). Commit ids only as arguments; never throws.
+// 1.46: two more reads. BASE-U, before the `behind` return (a stale local base reads behind 0): a `refs/heads/` base's upstream
+// (`for-each-ref --format=%(upstream)` — a remote-tracking ref, else none: no upstream, a local one) → `upstream: {ref, beyond}`,
+// beyond = `rev-list --count <up> --not <head> <tip>` (the upstream's commits neither the checked HEAD nor the base has — what a pull
+// would bring that `behind` does not already name; as of the last fetch: dev-spec never fetches); a failure (a gone upstream) → no key.
+// BASE-M, AFTER the partial check (a tree read in a treeless clone FETCHES on a git older than 2.44, which ignores GIT_NO_LAZY_FETCH):
+// behind > 0 and the base's tip has the checked HEAD's tree (`rev-parse <tip>^{tree} <head>^{tree}` — a merge, a squash or a
+// cherry-pick of this branch into an unmoved base) → `sameTree: true`, no trial merge (equal trees merge to themselves). The counts
+// read commits only (no fetch in any partial clone); anything that reads a tree or a blob comes after the partial check.
 const BASE_CONFLICTS_MAX = 20;
+const LAZY_OFF = () => ({ ...process.env, GIT_NO_LAZY_FETCH: "1" });
 function baseCompare(cwd, facts, ref) {
   const head = facts && isId(String(facts.head || "")) ? facts.head : null;
   if (!head || typeof ref !== "string" || !ref) return null;
@@ -121,9 +130,21 @@ function baseCompare(cwd, facts, ref) {
   const count = gitRun(["rev-list", "--count", head + ".." + tip], { cwd });
   const n = count.ok && /^\d+$/.test(count.stdout.trim()) ? parseInt(count.stdout.trim(), 10) : null;
   const out = { tip, head, behind: Number.isSafeInteger(n) ? n : null };
+  if (ref.startsWith("refs/heads/")) {
+    const up = String(gitText(["for-each-ref", "--format=%(upstream)", ref], { cwd }) || "").trim();
+    if (/^refs\/remotes\/\S+$/.test(up)) {
+      const r = gitRun(["rev-list", "--count", up, "--not", head, tip], { cwd, env: LAZY_OFF() });
+      const k = r.ok && /^\d+$/.test(r.stdout.trim()) ? parseInt(r.stdout.trim(), 10) : null;
+      if (Number.isSafeInteger(k)) out.upstream = { ref: up, beyond: k };
+    }
+  }
   if (out.behind === 0) return out;
   const partial = gitRun(["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"], { cwd });
   if (partial.ok) return { ...out, unknown: "partial" };
+  if (out.behind > 0) {
+    const trees = String(gitText(["rev-parse", tip + "^{tree}", head + "^{tree}"], { cwd, env: LAZY_OFF() }) || "").trim().split(/\r?\n/);
+    if (trees.length === 2 && isId(trees[0]) && trees[0] === trees[1]) return { ...out, sameTree: true };
+  }
   const mt = gitRun(["merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", head, tip], { cwd, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
   if (!mt.error && mt.status === 0) return out;
   if (mt.error || mt.status !== 1) return { ...out, unknown: "git" };

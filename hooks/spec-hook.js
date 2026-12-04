@@ -110,6 +110,9 @@ function handle(payload, event) {
       if (!isDevSpecProject(pdir)) return null;
       // saves the last session made after its last Stop hook left ROADMAP.md / SPECS.md stale — refreshed once, here.
       try { spec.refreshStaleRoadmap(pdir); } catch { /* best-effort */ }
+      // 1.46 the guards' floor: the session's first reading records what this checkout's roadmap.json holds in the repository's record —
+      // a restore later in the session can't lower it (best-effort: a failure leaves the guards on the tracked file)
+      try { spec.approvalGuardLevel(pdir); } catch { /* best-effort */ }
       const list = spec.listFeatures(pdir);
       if (!list.exists || !list.features.length) return null;
       const m = spec.msg(spec.projectLang(pdir));

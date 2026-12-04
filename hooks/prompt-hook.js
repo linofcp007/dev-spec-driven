@@ -4,12 +4,13 @@
 /**
  * dev-spec-driven — UserPromptSubmit: ONE process for the features that read the user's prompt (zero-dependency).
  *
- * Wired from hooks/hooks.json as UserPromptSubmit (no matcher: every typed prompt and every `<task-notification>` turn —
- * https://code.claude.com/docs/en/hooks). A neutral dispatcher: each feature keeps its code in its own file and exports
+ * Wired from hooks/hooks.json as UserPromptSubmit (no matcher: every typed prompt and every `<task-notification>`, its own turn or
+ * mid-turn — https://code.claude.com/docs/en/hooks). A neutral dispatcher: each feature keeps its code in its own file and exports
  * `onPrompt(payload)` → `{ systemMessage?, additionalContext? }` or null; this file asks each branch in a fixed order —
  * hooks/readonly-hook.js first (a void review's note outranks), then hooks/autopilot-hook.js — and joins what they say into the
  * ONE object the process prints. One process rather than one entry each: the same wall time (Claude Code runs an event's hooks
- * in parallel) at half the process starts, and a payload a `<task-notification>` turn can make MB-sized is read once.
+ * in parallel) at half the process starts, and a payload a `<task-notification>` (its own turn, or mid-turn) can make MB-sized
+ * is read once.
  *
  * It NEVER blocks a prompt (a UserPromptSubmit block would refuse the user's own prompt): no branch answers `decision`, and only
  * their notes are read. Each branch is isolated — a branch that throws is silent, the other's answer is kept. Each branch runs its

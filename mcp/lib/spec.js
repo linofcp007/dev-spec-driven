@@ -65,6 +65,7 @@ function loadEngine() {
   return { i18n: require("./i18n.js"), engine: require("./engine/index.js") };
 }
 const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVELS, approvalGuardDecision, approvalGuardLevel,
+  approvalGuardState, ratchetedMeta, guardFloor,
   approvalRolesOf, approvePhase, archiveFeature, artifactState, autopilotGrant, autopilotPause, autopilotStep, backlog, BACKLOG_ACTIONS, catalog, changelog,
   clarify, classify, CLI_SWITCHES, compareSemver, completeTask, couldNotRunOutput, vacuousRun, coverage, crashExit, createFeature,
   crossFeatureAcs, csvCell, decide, decisionLog, duplicateRuns, duplicationReport, designSaveCheck, designSystemReport, detectPhase, detectTracks, drift, earsFeature,
@@ -327,7 +328,10 @@ module.exports = {
   recordSpecEdit, // (projectDir, feature) — stamp .state.json lastEditAt (a tasks.md / change.md saved by hand; the PostToolUse spec-hook) under the feature lock
   guardLevel, // roadmap.json meta.guard → false | true | "scope"
   approvalGuardDecision, // the human approval guard's decision for one PreToolUse payload (hooks/approval-hook.js) — pure
-  approvalGuardLevel, // roadmap.json meta.approvalGuard → "off" | "ask" | "deny"
+  approvalGuardLevel, // roadmap.json meta.approvalGuard → "off" | "ask" | "deny" — 1.46: the stricter of it and the repository's record
+  approvalGuardState, // 1.46 → { level, tracked, held } — held: the record (.git/.specs/roadmap.json) keeps the level above the tracked one
+  ratchetedMeta, // 1.46 (projectDir, meta) → the meta with each guard setting at the stricter of it and the record (the server's guard-down reading)
+  guardFloor, // 1.46 (projectDir) → the project's floor in its repositories' records, or null
   APPROVAL_GUARD_LEVELS: Object.freeze(APPROVAL_GUARD_LEVELS.slice()), // in order, a later one stricter
   STOP_RECENT_HOURS, // the gate's "recently active" window, in hours
   // 1.45 the autopilot (hooks/autopilot-hook.js; engine/autopilot.js, the lazy tier) — hook-only, read-only

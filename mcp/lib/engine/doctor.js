@@ -46,6 +46,7 @@ let portOn, portPlanCheck, portPlanProbe, portRunChecks, portSchedule, portReche
 let dayOf; // core.js — the local calendar date (today / dayOf)
 let reviewModelsSetting; // guards.js — the review panel's models (1.36, meta.reviewModels)
 let fastCheckOf; // evidence.js — the fast check (1.36, meta.fastCheck): doctor's fast-check warn
+let approvalGuardState, guardTracked, guardFloor, evidenceTracked; // guards.js · evidence.js — 1.46 the guards' floor (guard-floor)
 let guardLevel, protectedTestsDoctor; // guards.js · protect.js — 1.36 guard tests: doctor's protected-tests warn
 let PROBE_IO; // files.js — the engine's view of the disk for the project probe (isDevSpecDir)
 let frictionHint; // friction.js — 1.41 the friction budget: next_action's finish-step hint (a platform item for a check over its budget)
@@ -53,7 +54,8 @@ let existsRaw, entryAt, specsStat; // files.js — the read gate (1.41.1)
 let projectFileReal; // files.js — R3 (1.41.1): a project file by its real path
 let readDirCached, specsReadBlocked, seedParts; // files.js — the read gate (1.41.1): specs-links, the listing's seed
 let planGateFields; // tasks.js — 1.42 (UX-02): spec_status's tasks.planApproved / planNote, next_task's own fields
-function __link(E) { ({ planGateFields, readDirCached, specsReadBlocked, seedParts, projectFileReal, existsRaw, entryAt, specsStat, frictionHint, referenceExamplesCheck, dayOf, PROBE_IO, expandHome, projectChecks, verifyControls, controlVisible, acDuplicates, activeDesign, activeTasks,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+function __link(E) { ({ approvalGuardState, guardTracked, guardFloor, evidenceTracked, stateData, planGateFields, readDirCached, specsReadBlocked, seedParts, projectFileReal, existsRaw, entryAt, specsStat, frictionHint, referenceExamplesCheck, dayOf, PROBE_IO, expandHome, projectChecks, verifyControls, controlVisible, acDuplicates, activeDesign, activeTasks,
   approvalRolesOf, approveStepExtras, artifactReport, artifactState, b5DoctorChecks, baselineDrift, bugSectionFilled,
   chainPlaceholders, changedSinceApproval, checkPhaseIndex, clarificationMarkers, cleanTaskText, CONSTITUTION_SYN,
   crossAcDoctorDetail, crossFeatureAcs, decisionDoctorChecks, designReuseGated, designWeighChecks, detectPhase,
@@ -968,6 +970,22 @@ function specsLinks(root, dir) {
   return [...out].sort();
 }
 
+// 1.46 guard-floor's verdict: the settings the record holds above the tracked ones (each with the init line that lowers it, the user's
+// own), else a record that can't be read, else nothing.
+function guardFloorDoctor(projectDir, M) {
+  const st = approvalGuardState(projectDir);
+  const f = guardFloor(projectDir);
+  if (!f) return null;
+  if (f.broken) return { status: "warn", detail: M.guardRecordBroken(i18n.DEV_SPEC + " init --approval-guard " + st.tracked) };
+  const gName = (g) => (g === true ? "on" : g === false ? "off" : g);
+  const rows = [], cmds = [];
+  if (st.held) { rows.push(M.guardFloorRow("approvalGuard", st.level, st.tracked)); cmds.push(i18n.DEV_SPEC + " init --approval-guard " + st.tracked); }
+  const gt = guardTracked(projectDir);
+  if (f.guard !== undefined && PROBE.ladderRank("guard", f.guard) > PROBE.ladderRank("guard", gt)) { rows.push(M.guardFloorRow("guard", gName(f.guard), gName(gt))); cmds.push(i18n.DEV_SPEC + " init --guard " + gName(gt)); }
+  const et = evidenceTracked(projectDir);
+  if (f.evidence === "observed" && et !== "observed") { rows.push(M.guardFloorRow("evidence", "observed", et)); cmds.push(i18n.DEV_SPEC + " init --evidence " + et); }
+  return rows.length ? { status: "warn", detail: M.guardFloor(rows.join(", "), cmds.join(" · ")) } : null;
+}
 // DOCTOR_CHECKS — every check spec_doctor runs and every check a phase's approval runs, ONE entry each, in the doctor's order:
 //   id         its stable id (an entry emitting several lists them in `emits`; `family` matches a family — a track pack's
 //              <name>-sections);
@@ -994,6 +1012,14 @@ const DOCTOR_CHECKS = [
   { id: "roadmap", project: true, run: (c) => roadmapGovernanceCheck(c.projectDir, c.lang) },
   // observed evidence (meta.evidence) is only as strong as the approval guard — with it off, one line appended to
   // an .execution/observed.jsonl forges an observed run: a warn naming the fix
+  // 1.46 the guards' floor (S2 / S3): a setting this repository's record (.git/.specs/roadmap.json) holds above what .specs/roadmap.json
+  // tracks — a restore, a pulled or hand-edited lowering: held, per clone, until the user's own init lowers it — or a record that can't
+  // be read (the approval guard reads it as ask at least). The reading itself records what it sees (approvalGuardState raises).
+  { id: "guard-floor", project: true, run: (c) => guardFloorDoctor(c.projectDir, c.m) },
+  // 1.46 (S5): an approval .state.json holds that a revocation this repository recorded is later than — read as revoked (state.js
+  // stateData → revocationCut): an older .state.json restored
+  { id: "revoked-restored", applies: (c) => isObj(c.state) && Array.isArray(c.state.revocationCut) && c.state.revocationCut.length > 0,
+    run: (c) => ({ status: "warn", detail: c.state.revocationCut.map((r) => c.m.revokedRestored(r.phase, r.at, r.revokedAt)).join(" ") }) },
   { id: "observed-unguarded", project: true, applies: (c) => evidenceMode(c.projectDir) === "observed" && approvalGuardLevel(c.projectDir) === "off",
     run: (c) => ({ status: "warn", detail: c.fm.observed.unguarded }) },
   // 1.36: meta.fastCheck names no valid check (a hand edit, its check renamed), dev-guardian's gate or a command that rewrites files —
@@ -1225,7 +1251,7 @@ const DOCTOR_CHECKS = [
     run: (c) => portRunChecks(c.blocks, c.reqs, c.vs.evidence, c.state.ticks, evidenceRule(c.projectDir), c.lang, c.slug) },
   // a saved track pack the project no longer has (its folder deleted, or the pack now invalid) — the track is inactive.
   { id: "track-pack-missing", applies: (c) => c.missingPacks.length > 0, run: (c) => {
-    const reg = packRegistry(), st = readJson(statePath(c.dir)).data, K = c.fm.trackPacks;
+    const reg = packRegistry(), st = stateData(c.dir).data, K = c.fm.trackPacks;
     return { status: "warn", detail: K.missing(c.missingPacks.map((n) => {
       // a pre-1.17 pack whose name is reserved now — why, and the way out (for 'dist': the built-in track is NOT on)
       if (legacyPackName(st, n)) return K.missingReserved(n, c.slug, VALID_TRACKS.includes(n), packReservedSince(n));

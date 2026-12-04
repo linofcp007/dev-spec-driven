@@ -1234,6 +1234,10 @@ const msg = {
     doctor: {
       steeringMissing: (list) => `em falta: ${list}`,
       steeringOk: "steering essencial presente (incl. constituição)",
+      guardFloor: (rows, cmds) => `O registo deste repositório (.git/.specs/roadmap.json) guarda a definição de guarda mais estrita que viu, por isso um .specs/roadmap.json reposto ou editado não a baixa: ${rows}. Para baixar uma aqui, corre-o tu próprio: ${cmds}`,
+      guardFloorRow: (setting, held, tracked) => `${setting} ${held} (roadmap.json: ${tracked})`,
+      guardRecordBroken: (cmd) => `O registo dos guardas deste repositório (.git/.specs/roadmap.json) não se consegue ler — o guarda de aprovações lê-o como ask, pelo menos. Reescreve-o definindo tu próprio o nível: ${cmd}`,
+      revokedRestored: (phase, at, revokedAt) => `${phase}: o .state.json tem uma aprovação de ${at}, anterior à revogação de ${revokedAt} que este repositório registou — lida como revogada (um .state.json antigo reposto?). Aprova-a de novo se ainda for válida.`,
       specsLinks: (list, more) => `ligações em .specs/ através das quais o dev-spec nunca lê nem escreve — são lidas como ausentes: ${list}${more ? ` e mais ${more}` : ""}. Substitui cada uma por uma pasta ou um ficheiro normal (copia o conteúdo para lá).`,
       requirementsMissing: "requirements.md em falta",
       clarificationsOpen: (n) => `${n} [NEEDS CLARIFICATION] por resolver — resolve antes do design`,
@@ -2058,6 +2062,8 @@ const msg = {
       head: (slug, tracks, created, approx) => `Métricas: ${slug} [${tracks}] — criada a ${created}${approx ? ` (${approx})` : ""}`,
       leadTimes: (list) => `  tempo desde a criação: ${list}`,
       noLeadTimes: "  tempo desde a criação: ainda nada aprovado",
+      execution: (d, approx) => `  execução: ${d} da aprovação das tarefas ao fecho${approx ? " (aproximado)" : ""}`,
+      executionLabel: "tarefas → fechada",
       rework: (total, n, list, forced) => `  aprovações: ${total} · retrabalho: ${n}${list ? ` (${list})` : ""} · forçadas: ${forced}`,
       reworkUnknown: (forced) => `  retrabalho: desconhecido (aprovações anteriores ao histórico de alterações) · forçadas: ${forced}`,
       reworkPartial: (total, n, list, forced, legacy) => `  aprovações: ${total} · retrabalho: pelo menos ${n}${list ? ` (${list})` : ""} · forçadas: ${forced} — retrabalho desconhecido em ${legacy} (aprovações anteriores ao histórico de alterações)`,
@@ -2107,6 +2113,7 @@ const msg = {
         approximate: "aproximado",
         unknown: "desconhecida",
         lead: (ph) => `Tempo até ${ph}`,
+        execution: "Execução (aprovação das tarefas → fechada)",
         rework: "Retrabalho (novas aprovações)",
         reworkUnknown: "desconhecido — as aprovações são anteriores ao histórico de alterações",
         reworkPartial: (value, legacy) => `pelo menos ${value} — desconhecido em ${legacy} (aprovações anteriores ao histórico de alterações)`,
@@ -2231,25 +2238,34 @@ const msg = {
       },
       off: "O guarda de aprovações está DESLIGADO — as aprovações pedidas por um agente não são controladas (roadmap.json meta.approvalGuard).",
       badValue: (v) => `--approval-guard aceita off, ask ou deny (recebido '${v}').`,
-      ask: (list, force, level) => `dev-spec approval guard: o agente quer ${list}.` + (force ? " ⚠ FORCE: as verificações da fase são ignoradas — um gate que falha ficaria registado como aprovado mesmo assim." : "") +
+      ask: (list, force, level, held) => `dev-spec approval guard: o agente quer ${list}.` + (force ? " ⚠ FORCE: as verificações da fase são ignoradas — um gate que falha ficaria registado como aprovado mesmo assim." : "") +
         " As aprovações são tuas — confirma só se aprovares isto." + (level === "deny"
-          ? " (meta.approvalGuard: deny — o guarda não consegue ler este comando: em vez de recusar, pede confirmação.)"
-          : " (meta.approvalGuard: ask — " + DEV_SPEC + " init --approval-guard deny recusa de vez as aprovações dos agentes.)"),
-      deny: (list, command) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
+          ? " (meta.approvalGuard: deny — o guarda não consegue ler este comando: em vez de recusar, pede confirmação.)" + (held ? " " + held : "")
+          : (held ? " " + held : " (meta.approvalGuard: ask — " + DEV_SPEC + " init --approval-guard deny recusa de vez as aprovações dos agentes.)")),
+      deny: (list, command, held) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal ou no Claude Code com o prefixo ! (o comando é executado como o utilizador, não pela tua chamada de ferramenta): ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
-        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/). (meta.approvalGuard: deny.)",
+        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/)." + (held ? " " + held : " (meta.approvalGuard: deny.)"),
       denyUser: (list, command) => `dev-spec approval guard recusou o pedido de um agente para ${list}.` + (command ? ` Para aprovar: ${command}` : " Se a quiseres, faz tu essa alteração."),
-      denyMcp: (list, command) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
+      denyMcp: (list, command, held) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e um agente não pode ${list}. ` +
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal: ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
-        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/). (meta.approvalGuard: deny.)",
-      askNoHook: (list, command) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e aqui não há como lhe perguntar: o hook de aprovação do plugin só corre no Claude Code, e este cliente MCP não oferece elicitation. Um agente não pode ${list} aqui. ` +
+        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/)." + (held ? " " + held : " (meta.approvalGuard: deny.)"),
+      askNoHook: (list, command, held) => `dev-spec approval guard: recusado — as aprovações são da pessoa, e aqui não há como lhe perguntar: o hook de aprovação do plugin só corre no Claude Code, e este cliente MCP não oferece elicitation. Um agente não pode ${list} aqui. ` +
         (command ? `Pede ao utilizador que o execute ele próprio, no seu terminal: ${command}` : "Pede ao utilizador que faça ele próprio essa alteração, no seu editor ou terminal") +
-        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/). (meta.approvalGuard: ask.)",
+        " — e espera por ele. Não tentes outra via (a ferramenta MCP, a CLI, um script ou uma edição dos ficheiros de .specs/)." + (held ? " " + held : " (meta.approvalGuard: ask.)"),
+      held: (level, tracked) => `(meta.approvalGuard: ${level} — mantido pelo registo deste repositório, .git/.specs/roadmap.json; o .specs/roadmap.json desta cópia diz ${tracked}.)`,
+      recordLowered: "Baixado também no registo deste repositório (.git/.specs/roadmap.json) — cada clone mantém o seu.",
+      recordFailed: (why) => `Não ficou no registo dos guardas deste repositório (.git/.specs/roadmap.json): ${why}. Os guardas seguem o mais estrito dele e do .specs/roadmap.json — o spec_doctor diz o que cada um tem.`,
+      recordWhy: {
+        notFolder: "o .specs dele não é uma pasta normal (um link simbólico, uma junction ou um ficheiro)",
+        unreadable: "o roadmap.json dele não é um ficheiro normal ou não se consegue ler",
+        busy: "o lock dele continuou ocupado — volta a correr o mesmo init",
+        error: (detail) => `a escrita falhou (${detail})`,
+      },
     },
     readOnly: {
       blockReason: (agent, changes) => `Verificação só de leitura do dev-spec: esta revisão é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. Um ${agent} nunca escreve, nem para desfazer uma mudança. Não corras nem escrevas mais nada. Responde com exatamente duas linhas: \`VOID — o repositório mudou durante esta revisão: ${changes}\` e \`Cause: <o comando que o mudou, ou: nenhum que eu saiba>\`.`,
       userNote: (agent, changes) => `dev-spec: o repositório mudou enquanto o ${agent} revia (${changes}) — essa revisão é nula.`,
-      controllerVoid: (agent, id, head, changes) => `Verificação só de leitura do dev-spec: a revisão do ${agent} (agente ${id}) é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. O veredicto e os achados dela não se usam. Se a resposta dele nomear o comando que escreveu, repõe esses caminhos como estavam quando começou (HEAD ${head}) — um caminho que já estava modificado então não se repõe a partir do git: pede ao utilizador que decida; se a mudança puder ser de outra pessoa (um editor ou outra sessão), pede primeiro ao utilizador que decida. Depois volta a despachar um ${agent} novo. Se os mesmos caminhos anularem também a revisão seguinte, pára e pede ao utilizador que decida.`,
+      controllerVoid: (agent, id, head, changes) => `Verificação só de leitura do dev-spec: a revisão do ${agent} (agente ${id}) é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. O veredicto e os achados dela não se usam. Se a resposta dele nomear o comando que escreveu, repõe esses caminhos como estavam quando começou (HEAD ${head}) — um caminho que já estava modificado, ou não seguido, então não se repõe a partir do git: pede ao utilizador que decida; se a mudança puder ser de outra pessoa (um editor ou outra sessão), pede primeiro ao utilizador que decida. Depois volta a despachar um ${agent} novo. Se os mesmos caminhos anularem também a revisão seguinte, pára e pede ao utilizador que decida.`,
       controllerUnchecked: (agent, id, why) => `Verificação só de leitura do dev-spec: a revisão do ${agent} (agente ${id}) NÃO FOI VERIFICADA (UNCHECKED) — ${why}. Pode ser usada; diz no próximo checkpoint que não foi verificada.`,
       moreReviews: (n, list) => `Verificação só de leitura do dev-spec: mais ${n} revisão(ões) desta sessão foram nulas ou não verificadas: ${list}. Trata cada uma como acima — uma revisão nula não se usa: volta a despachá-la.`,
       why: {
@@ -2268,6 +2284,7 @@ const msg = {
         again: (p) => `${p} (alterado de novo — já estava modificado)`,
         added: (p) => `${p} (novo, não seguido pelo git)`,
         gone: (p) => `${p} (ficheiro não seguido desapareceu)`,
+        edited: (p) => `${p} (ficheiro não seguido alterado)`,
         clean: (p) => `${p} (agora como no HEAD)`,
         git: (p) => `${p} (ficheiro do próprio git)`,
         unreadable: (why) => `não foi possível ler o repositório no fim da revisão (${why}); no início foi`,
@@ -3650,12 +3667,16 @@ _Outcome: [go | no-go | pivot]_
       cliTrackWord: (word) => `--branch ${word}: '${word}' é um track — põe os tracks antes de --branch (create "<nome>" ${word} --branch), ou escreve --branch=${word} para um branch com esse nome.`,
       baseWhy: { partial: "um clone parcial não tem todos os objetos, e o dev-spec nunca faz fetch", git: "o git não conseguiu calcular o merge — um clone superficial (shallow: a contagem pode ficar curta, e o merge precisa do histórico — primeiro git fetch --unshallow), históricos sem relação ou um git anterior ao 2.38" },
       baseBehind: (base, n, conflicts, more, why, slug) => `As verificações do projeto correram num branch a que faltam ${n == null ? "commits" : n + " commit(s)"} ${base ? "de " + base : "do branch em que vai entrar"}` +
-        (conflicts && conflicts.length ? ` — fazer o merge dá conflitos em ${conflicts.join(", ")}${more ? ` e mais ${more}` : ""}` : why ? ` (conflitos não verificados: ${why})` : " (o merge: sem conflitos)") +
-        `: o que vai ser integrado nunca foi verificado. Faz merge ${base ? `de ${base} no branch (git merge ${base})` : "dele no branch"} e corre as verificações outra vez: ${DEV_SPEC} finish ${slug} --run.`,
-      baseMoved: (base, from, to, slug) => `${base || "O branch em que vai entrar"} mudou desde que as verificações do projeto correram (${from} → ${to}; um merge deste branch nele também o faz mudar): os seus commits novos nunca foram verificados com este branch. ` +
+        (conflicts && conflicts.length ? ` — fazer o merge dá conflitos em ${conflicts.join(", ")}${more ? ` e mais ${more}` : ""}` : why ? ` (conflitos por confirmar: ${why})` : " (o merge: sem conflitos)") +
+        `: o que vai ser integrado ainda não passou pelas verificações. Faz merge ${base ? `de ${base} no branch (git merge ${base})` : "dele no branch"} e corre as verificações outra vez: ${DEV_SPEC} finish ${slug} --run.`,
+      baseMoved: (base, from, to, slug) => `${base || "O branch em que vai entrar"} mudou desde que as verificações do projeto correram (${from} → ${to}; um merge deste branch nele também o faz mudar): os seus commits novos ainda não passaram pelas verificações com este branch. ` +
         `Faz merge ${base ? `de ${base} no branch outra vez (git merge ${base})` : "dele no branch outra vez"} e corre as verificações: ${DEV_SPEC} finish ${slug} --run.`,
       baseSummary: (status, base, tip, n, runTip) => `Base: \`${base || "?"}\`${tip ? ` @${tip}` : ""} — ` + (status === "behind" ? `as verificações do projeto correram sem ${n == null ? "alguns" : n} dos seus commits`
-        : status === "moved" ? `mudou desde que as verificações do projeto correram (viram @${runTip})` : "as verificações do projeto correram num branch que a contém"),
+        : status === "moved" ? `mudou desde que as verificações do projeto correram (viram @${runTip})` : status === "same-tree" ? "a sua ponta tem a árvore do commit em que as verificações correram"
+          : "as verificações do projeto correram num branch que a contém"),
+      baseUpstream: (up, n, base, slug) => `${up} — o upstream ${base ? "de " + base : "do branch em que vai entrar"}, segundo o último fetch antes das verificações — tem ${n} commit(s) que nem ${base || "esse branch"} nem o branch onde as verificações correram têm: o que um pull traz ainda não passou pelas verificações deste branch. ` +
+        `Atualiza ${base || "esse branch"} (git pull nele), faz merge dele no branch e corre as verificações: ${DEV_SPEC} finish ${slug} --run.`,
+      baseSummaryUpstream: (up, n) => `; ${up}, o seu upstream, tem mais ${n} commit(s) (segundo o último fetch antes das verificações)`,
     },
     importPlans: {
       plansDir: "O plan mode do Claude Code guarda os planos em plansDirectory (por omissão ~/.claude/plans — fora do projeto): copia primeiro o plano para dentro do projeto, ou aponta plansDirectory para uma pasta dentro dele.",

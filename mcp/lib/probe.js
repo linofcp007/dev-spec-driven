@@ -47,7 +47,10 @@
  *     trimSlashEnd · approvalPlain · approvalMayBe (APPROVAL_CANDIDATE_TESTS) · RE_APPROVAL_VERB   the approval guard's pre-filter
  *     GIT_PATHSPEC_WRITERS · gitPathspecWrite   its git word (1.45): a work-tree write by a pathspec that may cover .specs/
  *     guardedFileOf · specsParentOf    the files the approval guard stands on, by path; the project a .specs/ path belongs to
- *     MCP_FILE_VERBS · isMcpFileTool · approvalHookMatcher · mcpPathArgs   another MCP server's file tools (hooks.json's matcher)
+ *     RATCHET_LADDERS · ladderRank · gitSites · siteRecordRead · ratchetEntryOf · ratchetFloorOf · ratchetFloorRaw · userGuardDefault ·
+ *     ratchetMeta   the guards' floor (1.46): every repository a project lies in, the record in each common git dir, ONE parse of it
+ *     OWN_MCP_PREFIX · approvalHookMatcher · mcpPathArgs   every other MCP server's tool and its path arguments (hooks.json's
+ *                                    matcher, 1.46 X-1); MCP_FILE_VERBS · isMcpFileTool   which of them also cover .specs/ as a folder
  *     observedNorm · observedBodies    the observe hook's pre-filter (evidence.js's observed runs)
  *   the CLI's flags before the engine loads (1.30): CLI_SWITCHES (the boolean switches — the CLI's BOOL_FLAGS and the approval guard's
  *     lexer) · closestName (the did-you-mean; the engine's IS it)
@@ -643,46 +646,217 @@ function specsParentOf(p, win = process.platform === "win32") {
   return at >= 0 ? trimSlashEnd(t.slice(0, at)) || "." : t;
 }
 
+// ---- the guards' floor (1.46 RATCHET) ---------------------------------------------------------------------------------------
+// A .specs/roadmap.json rolled back (a git reset, a branch switch, a stash, an older commit checked out) lowered the guards. Each
+// repository now keeps, per project, the strictest guard settings it has seen in a record git never writes — inside its COMMON git
+// dir, as a roadmap.json of its own: <common dir>/.specs/roadmap.json =
+//   { meta: { approvalGuard: <the record's strictest> }, ratchet: { v: 1, projects: { <key>: { approvalGuard, guard, evidence, at,
+//     by: "seen" | "set", revoked: { <feature>: { <phase>: <at> } } } } } }
+// key: the project's real path relative to its work tree's top ("." at the top). The record IS a .specs/roadmap.json: every reading
+// of the guarded name covers it, and its meta.approvalGuard judges a command aimed at it at the repository's strictest level. The
+// hooks read it here (ratchetFloorRaw); the engine (guards.js guardFloor) reads it with the same functions, memoized per call.
+// Each setting's ladder, weakest first — the floor of a setting is the stricter of the tracked value and the record's.
+const RATCHET_LADDERS = { approvalGuard: ["off", "ask", "deny"], guard: [false, true, "scope", "tests"], evidence: ["reported", "observed"] };
+// A value as the engine reads it → its rank on the setting's ladder, -1 when it is none of it: approvalGuard trimmed and in any case
+// (approvalGuardInput), guard and evidence exactly (guardLevel, evidenceMode).
+function ladderRank(k, v) {
+  return RATCHET_LADDERS[k].indexOf(k === "approvalGuard" && typeof v === "string" ? v.trim().toLowerCase() : v);
+}
+// Every repository the folder lies in, NEAREST first (files only, never git) → { sites: [{ gitDir, commonDir, top, key }], broken }.
+// From the folder's real path up to the root, with no count bound (a decoy `.git` made between a project and its repository's top
+// only ADDS a site — 1.46 W1): a `.git` folder (a link to one followed, as git does) holding a HEAD file is a site; a `.git` FILE is
+// read (a regular file only) for its `gitdir:` — a folder holding HEAD — and that gitdir's `commondir` (absent: the gitdir itself), a
+// linked worktree's or a submodule's layout. A `.git` that is there but leads to no repository — a `.git` file naming no git dir, one
+// that can't be read or is no regular file, a commondir that names no folder, a `.git` that is neither a folder nor a file (a FIFO) —
+// sets `broken` (the approval guard then reads the floor as ask at least); a `.git` folder without HEAD is skipped, as git skips it,
+// and a `.git` that can't be stat'ed is none. top: the folder holding that `.git`; key: the folder's real path relative to it,
+// "/"-separated ("." at the top). nearestBroken: the nearest `.git` that is there leads to no repository (git refuses that folder:
+// state.js gitDirsOf, its nearest site, reads none then). A network path is never walked (the rule above): no site.
+function gitSites(dir) {
+  const out = { sites: [], broken: false, nearestBroken: false };
+  if (typeof dir !== "string" || !dir.trim() || isNetwork(dir)) return out;
+  let real;
+  try { real = fs.realpathSync.native(path.resolve(dir)); } catch { real = path.resolve(dir); }
+  const holdsHead = (d) => { try { return fs.statSync(path.join(d, "HEAD")).isFile(); } catch { return false; } };
+  let met = false; // a `.git` that is there (a HEAD-less folder aside) was met already
+  for (let d = real; ;) {
+    const dotGit = path.join(d, ".git");
+    let st = null, gitDir = null, bad = false;
+    try { st = fs.statSync(dotGit); } catch { st = null; }
+    if (st && st.isDirectory()) { if (holdsHead(dotGit)) gitDir = dotGit; }
+    else if (st && st.isFile()) {
+      let text = null;
+      try { text = readRegularText(dotGit); } catch { text = null; }
+      const m = text === null ? null : /^gitdir:[ \t]*(.+?)[ \t]*$/m.exec(text);
+      const g = m ? path.resolve(d, m[1]) : null;
+      if (g && holdsHead(g)) gitDir = g;
+      else bad = true;
+    } else if (st) bad = true;
+    if (gitDir) {
+      let commonDir = gitDir;
+      try {
+        const c = readRegularText(path.join(gitDir, "commondir"));
+        commonDir = c === null ? null : path.resolve(gitDir, c.trim());
+      } catch (e) { if (!(e && e.code === "ENOENT")) commonDir = null; }
+      if (commonDir !== null && !isDir(commonDir)) commonDir = null;
+      if (commonDir === null) bad = true;
+      else out.sites.push({ gitDir, commonDir, top: d, key: path.relative(d, real).split(path.sep).join("/") || "." });
+    }
+    if (bad) { out.broken = true; if (!met) out.nearestBroken = true; }
+    if (bad || gitDir) met = true;
+    const up = path.dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  return out;
+}
+// One site's record → { text } | "none" (no record) | "broken": <common dir>/.specs that is there and is no plain folder (a link, a
+// junction, a file — 1.46 W2: the record would live where the agent pointed it, or never be written), a record that is no regular
+// file, or one that can't be read.
+function siteRecordRead(commonDir) {
+  const specs = path.join(commonDir, ".specs");
+  let st;
+  try { st = fs.lstatSync(specs); } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? "none" : "broken"; }
+  if (st.isSymbolicLink() || !st.isDirectory()) return "broken";
+  const file = path.join(specs, "roadmap.json");
+  try { st = fs.lstatSync(file); } catch (e) { return e && e.code === "ENOENT" ? "none" : "broken"; }
+  if (!st.isFile()) return "broken";
+  let text = null;
+  try { text = readRegularText(file); } catch (e) { return e && e.code === "ENOENT" ? "none" : "broken"; }
+  return text === null ? "broken" : { text };
+}
+// THE reading of a record's text for one project (the hooks' and the engine's) → null (no entry for the key) | { approvalGuard?,
+// guard?, evidence?, revoked?, broken? }. Text that does not parse, valid JSON of another shape (no ratchet.projects object, an entry
+// that is no object) or an approvalGuard off its ladder → broken: the strictest level the text names, ask at least (the approval
+// guard fails closed; the edit guard and the evidence mode keep the tracked value). The entries are read as OWN keys.
+const RE_RECORD_GUARD = /"approvalGuard"\s*:\s*"\s*(ask|deny)\s*"/gi;
+function ratchetEntryOf(text, key) {
+  const s = String(text == null ? "" : text);
+  const broken = () => {
+    let lvl = 1;
+    for (const m of s.replace(/\0/g, "").matchAll(RE_RECORD_GUARD)) lvl = Math.max(lvl, RATCHET_LADDERS.approvalGuard.indexOf(m[1].toLowerCase()));
+    return { approvalGuard: RATCHET_LADDERS.approvalGuard[lvl], broken: true };
+  };
+  const obj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  let j;
+  try { j = JSON.parse(s.charCodeAt(0) === 0xfeff ? s.slice(1) : s); } catch { return broken(); }
+  if (!obj(j) || !obj(j.ratchet) || !obj(j.ratchet.projects)) return broken();
+  if (!has(j.ratchet.projects, key)) return null;
+  const e = j.ratchet.projects[key];
+  if (!obj(e)) return broken();
+  const out = {};
+  if (has(e, "approvalGuard") && e.approvalGuard !== undefined) {
+    const r = ladderRank("approvalGuard", e.approvalGuard);
+    if (r < 0) return broken();
+    out.approvalGuard = RATCHET_LADDERS.approvalGuard[r];
+  }
+  if (has(e, "guard") && ladderRank("guard", e.guard) >= 0) out.guard = e.guard;
+  if (has(e, "evidence") && ladderRank("evidence", e.evidence) >= 0) out.evidence = e.evidence;
+  if (has(e, "revoked") && obj(e.revoked)) out.revoked = e.revoked;
+  return out;
+}
+// A project's floor — every repository it lies in (S: gitSites' answer), each site's entry for it (read: a site's record reader,
+// siteRecordRead — the engine's memoized) → null (no entry, nothing broken) | { approvalGuard?, guard?, evidence?, revoked: [each
+// entry's map], broken? }, each setting at its strictest over the sites. A broken walk or site adds ask at least and never drops another
+// site's values (the edit guard keeps a valid site's guard — 1.46 F9).
+function ratchetFloorOf(S, read) {
+  let f = null;
+  const lift = (e) => {
+    f = f || { revoked: [] };
+    for (const k of Object.keys(RATCHET_LADDERS)) if (e[k] !== undefined && ladderRank(k, e[k]) > ladderRank(k, f[k])) f[k] = e[k];
+    if (e.broken) f.broken = true;
+    if (e.revoked) f.revoked.push(e.revoked);
+  };
+  if (S.broken) lift({ approvalGuard: "ask", broken: true });
+  for (const s of S.sites) {
+    const r = read(s.commonDir);
+    if (r === "none") continue;
+    const e = r === "broken" ? { approvalGuard: "ask", broken: true } : ratchetEntryOf(r.text, s.key);
+    if (e) lift(e);
+  }
+  return f;
+}
+// The hooks' reading of a project's floor (no memo: one call per candidate project). A network path has none (gitSites).
+const ratchetFloorRaw = (dir) => ratchetFloorOf(gitSites(dir), siteRecordRead);
+// The user's DEV_SPEC_GUARD_DEFAULT (the edit guard's level where roadmap.json sets none) → true | false | "scope" | "tests" |
+// undefined (unset, an unexpanded ${…}, or no word of the ladder) — the engine's userDefaults().guard reads it here.
+function userGuardDefault(env = process.env) {
+  const v = typeof env.DEV_SPEC_GUARD_DEFAULT === "string" ? env.DEV_SPEC_GUARD_DEFAULT.trim() : "";
+  if (!v || /^\$\{[^}]*\}$/.test(v)) return undefined;
+  if (/^(?:true|on|yes|1)$/i.test(v)) return true;
+  if (/^(?:false|off|no|0)$/i.test(v)) return false;
+  const s = v.toLowerCase();
+  return s === "scope" || s === "tests" ? s : undefined;
+}
+// A tracked meta and a floor → a NEW meta, each setting at the stricter of the two, the tracked side read as its EFFECTIVE value (the
+// user's DEV_SPEC_GUARD_DEFAULT where meta.guard is unset — guardDefault: a floor of scope never replaces a default of tests, 1.46
+// T12). An unknown meta (undefined: roadmap.json can't be read) stays unknown — every change that could weaken counts.
+function ratchetMeta(meta, floor, guardDefault) {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return meta;
+  const m = Object.assign({}, meta);
+  if (!floor) return m;
+  if (floor.approvalGuard !== undefined && ladderRank("approvalGuard", floor.approvalGuard) > Math.max(0, ladderRank("approvalGuard", m.approvalGuard))) m.approvalGuard = floor.approvalGuard;
+  const effGuard = m.guard === undefined ? (guardDefault === undefined ? false : guardDefault) : m.guard;
+  if (floor.guard !== undefined && ladderRank("guard", floor.guard) > Math.max(0, ladderRank("guard", effGuard))) m.guard = floor.guard;
+  if (floor.evidence === "observed" && m.evidence !== "observed") m.evidence = "observed";
+  return m;
+}
+
 // Another MCP server's file tools — filesystem's write_file / edit_file / move_file, Desktop Commander's write_file / edit_block, … —
 // by the verb in the tool's name, never by the server; dev-spec's own tools (spec_*, steering_scaffold, ears_validate, trace_check) are
-// never one. MCP_FILE_VERBS is the ONE list: the engine's and the approval hook's test (isMcpFileTool) and hooks/hooks.json's matcher
-// (approvalHookMatcher — a matcher is a regex without flags, so each verb is spelled case-blind there, [Ww][Rr]…: `mcp__x__FILE_WRITE`
-// never reached the hook) are built from it. mcp/tests/10-guards.js checks hooks.json holds approvalHookMatcher().
+// never one. (1.46 X-1) The verb no longer decides WHETHER a call is judged — every MCP tool of a server but dev-spec's own is
+// (approvalHookMatcher, mcpPathArgs below) —, only HOW: isMcpFileTool is the engine's covering split (approvalGuardDecision — a verb
+// tool's path argument also covers .specs/ as a folder: a move / delete of it; any other tool's reads guarded FILES only).
+// MCP_FILE_VERBS is the ONE list of verbs (isMcpFileTool, the engine's whole-folder verbs beside it).
 const MCP_FILE_VERBS = ["write", "edit", "create", "move", "rename", "delete", "remove", "copy", "append", "patch", "replace", "save", "put",
   "upload", "mkdir", "touch", "truncate", "unlink", "insert"];
 const RE_MCP_FILE_TOOL = new RegExp("^mcp__.+__[\\w-]*?(?:" + MCP_FILE_VERBS.join("|") + ")", "i");
-const DEVSPEC_TOOL_HEADS = ["spec_", "steering_scaffold", "ears_validate", "trace_check"];
 const RE_DEVSPEC_MCP_TOOL = /__(?:spec_[a-z_]+|steering_scaffold|ears_validate|trace_check)$/;
 const isMcpFileTool = (tool) => RE_MCP_FILE_TOOL.test(tool) && !RE_DEVSPEC_MCP_TOOL.test(tool);
 // The approval-shaped dev-spec tools, under any MCP server prefix (Claude Code: mcp__plugin_dev-spec-driven_spec-driven__spec_approve;
 // a project server: mcp__spec-driven__spec_approve; any name a user registered the server under) or bare — m[1] the tool.
 const APPROVAL_TOOLS = ["spec_approve", "spec_feature", "spec_init", "spec_add_track"];
 const RE_APPROVAL_MCP = new RegExp("^(?:mcp__.+__)?(" + APPROVAL_TOOLS.join("|") + ")$");
+// (1.46 X-1) dev-spec's OWN MCP server as Claude Code names a plugin's server — `mcp__plugin_<plugin.json name>_<mcp/servers.json key>__` (a
+// test pins it against both files: a rename can only make the exclusion stop excluding, a cost, never widen it). Its tools are the one
+// server the approval hook's matcher leaves out — for its COST (85 % of the MCP calls in the owner's sessions), not because it is
+// trusted: its writes go through the engine's write gate, and its approval-shaped tools stay matched under any prefix, this one
+// included. A dev-spec server registered by hand (`mcp__spec-driven__…`) pays the cost. Letters, digits, `_` and `-` only (no regex
+// character: the matcher holds it as written).
+const OWN_MCP_PREFIX = "mcp__plugin_dev-spec-driven_spec-driven__";
 // hooks/hooks.json's matcher for the approval hook: the shell and edit tools, dev-spec's approval-shaped tools under any prefix, and
-// another server's file tools by their verb.
+// (1.46 X-1) EVERY other MCP tool — any server's, whatever its name holds: a tool whose name names no file verb wrote a guarded file
+// through a path argument (Playwright's `browser_take_screenshot {filename: ".specs/roadmap.json"}`), and the verb list let another
+// server's `spec_write_file` through by its head. A call that names nothing guarded exits at the hook's text pre-check.
 function approvalHookMatcher() {
-  const blind = (w) => w.replace(/[a-z]/g, (c) => "[" + c.toUpperCase() + c + "]");
-  return "^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(" + APPROVAL_TOOLS.join("|") + ")|mcp__.+__(?!" + DEVSPEC_TOOL_HEADS.join("|") +
-    ")[\\w-]*?(" + MCP_FILE_VERBS.map(blind).join("|") + ")[\\w-]*)$";
+  return "^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(" + APPROVAL_TOOLS.join("|") + ")|mcp__(?!" + OWN_MCP_PREFIX.slice(5) + ").+)$";
 }
-// An MCP file tool's path-named keys.
-const RE_MCP_PATH_KEY = /path|file|source|src|dest|target|from|^to$|dir|folder|name|uri|location/i;
-// An MCP file tool's arguments → the strings that may be paths: the values (strings, or arrays / objects of them, 3 levels deep) of
-// keys named like one (path, file, source, destination, target, from, to, dir…), one line each, at most 32; a file:// URI read as its
-// path (uriPath — hooks/hook-utils.js fileUriToPath, the hook's and the MCP server's one reading; none: as written).
+// An MCP tool's arguments → the strings that may be paths: (1.46 X-1) EVERY string value at any key and depth, and every key (a tool
+// may take a map of path → content), trimmed, blank ones dropped; a file:// URI read as its path (uriPath — hooks/hook-utils.js
+// fileUriToPath, the hook's and the MCP server's one reading; none: as written). No key-name list (a key no list knew — `out`,
+// `filename` nested five deep — wrote roadmap.json unseen), no count, depth, length or line-break bound (lesson 9: a bound on a security
+// read is a hole — a 4,583-character `x/../`… path and one holding a line break both wrote roadmap.json: Node resolves them lexically).
+// The payload's own bound (the approval hook holds ≤ 64 M characters) and the hook's deadline bound the cost. Walked with a stack of
+// its own (no recursion: a payload nested past the call stack's depth is read whole), in the input's order.
 function mcpPathArgs(ti, uriPath) {
   const out = [];
-  const walk = (v, keyed, depth) => {
-    if (out.length >= 32 || depth > 3) return;
-    if (typeof v === "string") {
-      if (!keyed || !v.trim() || v.length > 4096 || /[\r\n]/.test(v)) return;
-      const s = v.trim();
-      const u = /^file:\/\//i.test(s) && typeof uriPath === "function" ? uriPath(s) : null;
-      out.push(u || s);
-    } else if (Array.isArray(v)) v.forEach((x) => walk(x, keyed, depth + 1));
-    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, keyed || RE_MCP_PATH_KEY.test(k), depth + 1);
+  const push = (v) => {
+    const s = v.trim();
+    if (!s) return;
+    const u = /^file:\/\//i.test(s) && typeof uriPath === "function" ? uriPath(s) : null;
+    out.push(u || s);
   };
-  walk(ti, false, 0);
+  const stack = [ti];
+  while (stack.length) {
+    const v = stack.pop();
+    if (typeof v === "string") push(v);
+    else if (Array.isArray(v)) for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
+    else if (v && typeof v === "object") {
+      const keys = Object.keys(v);
+      for (let i = keys.length - 1; i >= 0; i--) { stack.push(v[keys[i]]); stack.push(keys[i]); }
+    }
+  }
   return out;
 }
 
@@ -765,6 +939,7 @@ module.exports = {
   trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
-  MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
+  RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
+  MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
 };
