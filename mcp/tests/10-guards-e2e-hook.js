@@ -31,12 +31,16 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
   for (const lang of LANGS) for (const [k, f] of Object.entries(HOOKTEXT(lang))) { try { const [pre, post] = f(SENT).split(SENT); shapes.push({ k, lang, pre, post }); } catch { /* none */ } }
   const codeOf = (reason) => { const m = shapes.find((s) => reason.startsWith(s.pre) && reason.endsWith(s.post) && reason.length >= s.pre.length + s.post.length); return m ? m.k : "?"; };
   const langOfReason = (reason) => { const m = shapes.find((s) => reason.startsWith(s.pre) && reason.endsWith(s.post)); return m ? m.lang : "?"; };
-  // One hook decision, in this process: { d: allow | deny, code, reason }
+  // One hook decision, in this process: { d: allow (silent) | deny | "explicit <decision>" (an ask or an ALLOW the fence must never
+  // print), code, reason } — any output but a deny with a reason fails a row by its code, never by a throw.
   const run = (payload, o = {}) => {
     const r = hookIn(E2E_FILE, { input: typeof payload === "string" ? payload : js(payload), env: o.env || env, cwd: o.cwd });
-    let reason = null;
-    try { reason = r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null; } catch { reason = "UNPARSABLE " + r.stdout; }
-    return { d: reason === null ? "allow" : "deny", code: reason === null ? null : codeOf(reason), reason };
+    let out = null;
+    try { out = r && r.stdout ? JSON.parse(r.stdout).hookSpecificOutput || {} : null; } catch { out = { permissionDecision: "unparsed" }; }
+    if (!out) return { d: "allow", code: null, reason: null };
+    const reason = typeof out.permissionDecisionReason === "string" ? out.permissionDecisionReason : "(no reason) " + js(out);
+    if (out.permissionDecision !== "deny") return { d: "explicit " + out.permissionDecision, code: "explicit " + out.permissionDecision, reason };
+    return { d: "deny", code: codeOf(reason), reason };
   };
   const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
   const mk = (...ds) => ds.forEach((d) => fs.mkdirSync(d, { recursive: true }));
