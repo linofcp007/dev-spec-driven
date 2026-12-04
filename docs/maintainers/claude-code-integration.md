@@ -371,8 +371,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   guard can't see one — review 8): the approval pre-filter (`approvalPlain`, `approvalMayBe` over `APPROVAL_CANDIDATE_TESTS`,
   `RE_APPROVAL_VERB` — the engine's `approvalCandidate` adds a PowerShell `-EncodedCommand`'s decoded script, the hook passes any
   encoded-looking call on), the guarded files by path (`guardedFileOf`, `specsParentOf`), dev-spec's approval-shaped tools
-  (`RE_APPROVAL_MCP`) and other servers' file tools (`MCP_FILE_VERBS` → `isMcpFileTool`, `approvalHookMatcher()` — hooks.json's
-  matcher, each verb spelled case-blind — and `mcpPathArgs`), and the observe pre-filter (`observedNorm` / `observedBodies`). guards.js
+  (`RE_APPROVAL_MCP`), every other MCP server's tool (`approvalHookMatcher()` — hooks.json's matcher: every `mcp__` tool but those of
+  `OWN_MCP_PREFIX`, 1.46 X-1 — and `mcpPathArgs`, its input's strings), the file tools by their verb (`MCP_FILE_VERBS` →
+  `isMcpFileTool`: the engine's covering split and the hook's early exit), and the observe pre-filter (`observedNorm` / `observedBodies`). guards.js
   and evidence.js require them at load, the hooks through `probe()`. A guard-down another module reads in a command it names
   (dev-guardian's, engine/guardian.js) adds its test to `APPROVAL_CANDIDATE_TESTS` and its file to `guardedFileOf`: the hook's pre-filter
   and the engine's stay one.
@@ -487,10 +488,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   undefined leaves it unchanged); written under the roadmap lock, never when unchanged; the result reports `approvalGuard` (+
   `approvalGuardNote`).
 - **The hook** `hooks/approval-hook.js` (PreToolUse, anchored matcher = probe.js `approvalHookMatcher()`:
-  `Bash|PowerShell|Monitor|Write|Edit|NotebookEdit`, `(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)`, and other
-  MCP servers' file tools by the verb in the name — `MCP_FILE_VERBS`: write, edit, move, delete…, each spelled case-blind
-  (`[Ww][Rr][Ii][Tt][Ee]` — a matcher is a regex without flags) — dev-spec's own excluded by
-  `(?!spec_|steering_scaffold|ears_validate|trace_check)`; the engine and the hook test `isMcpFileTool`; mcp/tests/10-guards.js checks
+  `Bash|PowerShell|Monitor|Write|Edit|NotebookEdit`, `(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)`, and (1.46
+  X-1) EVERY other MCP tool, `mcp__(?!plugin_dev-spec-driven_spec-driven__).+` — any server's, whatever its name says: a tool with no
+  file verb in its name wrote roadmap.json through a path argument (Playwright's `browser_take_screenshot {filename:
+  ".specs/roadmap.json"}`), and the verb list let another server's `spec_write_file` through by its `spec_` head. dev-spec's own
+  server is left out for its cost, not because it is trusted: its writes go through the engine's write gate (`steering_scaffold
+  {file: "../roadmap.json"}` is refused); a dev-spec server you register by hand pays the cost. `OWN_MCP_PREFIX` is pinned against
+  plugin.json's name and mcp/servers.json's key (a rename can only make the exclusion stop excluding); mcp/tests/10-guards.js checks
   hooks.json holds the built matcher). Monitor runs its command in the Bash tool's shell. A call that can't be an approval exits
   before any file read (the hook's `candidate()` — hook-utils.js's, which approvalProjects also runs on the unread tail past 64 KB:
   one predicate, 1.45 review 3 R3G-4 — is the probe's `approvalMayBe` + `gitTickWrite` — the engine's `approvalCandidate`, a superset: a
@@ -843,10 +847,20 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   WSL: every backslash shape reached a guarded file there and was refused; FX2 added `.spec\s/roadmap.json`) — whatever git reaches,
   the reader refuses; the one honoured exclude form, read as the redo's whole command, reaches nothing; 10-guards-hooks-cost.js counts the paths read on N and 2N pathspec words and braceExpand's calls on
   20 / 40 / 60 groups (linear).
-- **MCP file tools** (`approvalEditActions()` / `approvalPathArgs()` — probe.js `mcpPathArgs`, the hook's reading too): string
-  values of path-named keys (3 levels, ≤ 32; a
-  `file://` URI via `fileUriToPath`) are read as an Edit's path; a move / delete tool also on `.specs/` or under it. Content keys
-  are never read.
+- **MCP tools' path arguments** (1.46 X-1 — `approvalEditActions()` / `approvalPathArgs()` = probe.js `mcpPathArgs`, the hook's
+  reading too): EVERY string of the input at any key and depth, and every key (a map of path → content), trimmed — a `file://` URI
+  via `fileUriToPath` — is read as an Edit's path. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
+  list knew, a value nested five deep, a 4,583-character `x/../` path and one holding a line break each wrote roadmap.json — Node
+  resolves them lexically); walked with a stack of its own (a payload nested past the call stack is read whole); the payload's own
+  bound and the deadline bound the cost. Files only for a tool whose name holds no file verb (a folder it names, prose naming
+  `.specs/` paths: nothing); a tool named with a file verb (`isMcpFileTool`, from `MCP_FILE_VERBS` — never a dev-spec-named tool
+  under any prefix) that moves / renames / deletes / removes / unlinks is also judged on `.specs/` itself or a folder under it.
+  There is no verb test: a read tool naming a guarded file is refused at deny like a write (the stated friction). A tool without a
+  file verb naming no guarded file returns at the hook's early exit, before any level or the engine (the e2e walk's screenshots into
+  `.specs/<F>/.execution/e2e/`): 10-guards-mcp-args.js proves it answers as the engine does (`DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT=1`,
+  tests only, takes it out), 10-guards-hooks-cost.js counts what such calls cost (naming nothing: no worker; the screenshot: one
+  worker, no engine module). The pre-check's `JSON.stringify` of the input throws past ~10,000 levels on Node 22: the call goes on to
+  the worker, never silent.
 - **Unreadable actions** (`kind: "unreadable"`, no command). `too-long` — past `APPROVAL_COMMAND_MAX`, its unread tail naming
   dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg,
   pathspec-file, error, project) ASKS at both levels — it may be no approval: never refused, never allowed. `unparsed` (`approvalUnparsed()`):
@@ -914,6 +928,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   exit, and Claude Code's timeout lets the call through (Human approval guard → The deadline); and a command built to be slow for the
   guard's readers (brace expansions over a long tracked value, very long `cd` folds): the approval hook answers `ask` at the deadline
   instead of `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
+  Over another MCP server's tools (1.46 X-1, stated): the edit guard reads Write / Edit / NotebookEdit / the shell — another MCP
+  server's tool that writes a protected test is not guarded (its approval-guarded files are; folding a second, fail-open rule into
+  the approval hook's fail-closed process was ruled out); `.git/hooks` / `.git/config` named by a path argument (the shell guard
+  guards neither); a tool that runs code (`browser_run_code_unsafe`: a shell by another name); a relative argument the client
+  re-bases on a `_meta.cwd`; a path the server computes, assembles from several arguments or resolves against its first root; a
+  folder removed by a tool with no file verb in its name; a payload past the hook's 64 M characters asks whatever the level. Their
+  namesakes: a project server NAMED `plugin_dev-spec-driven_spec-driven` is left out like the plugin's own (Claude Code gives the
+  `plugin_` namespace to plugins), and another server's tool named `spec_*` is read for files only, never the covering reading.
   **Refused on purpose — the explicit user action is the way out** (FX2, the owner's ruling: a reading that cannot be made certain is
   no accept): at deny the approval guard refuses a git restore / clean run in ANOTHER repository or worktree (`git -C ../lib checkout
   -- .`, `cd ../lib && git restore .`: read as from the project's folder — git there may have the project as its work tree), `git clean
@@ -1442,6 +1464,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.45.1 (security)** — Claude Desktop installs the plugin and runs none of its hooks: `SPEC_MCP_APPROVAL_HOOK=on` handed an
   agent's `ask`-level approval to a hook that was not there, and with no elicitation the call ran unasked. The server keeps the
   hand-off only where the plugin's `${CLAUDE_PROJECT_DIR}` came expanded (mcp.md → `HOOK_ABSENT`).
+- **1.46 X-1** — the approval guard judged another MCP server's tool only by a file verb in its name and its path-named keys (3
+  levels, ≤ 32 values): Playwright's `browser_take_screenshot {filename: ".specs/roadmap.json"}` wrote roadmap.json at deny, and so did
+  a key no list knew (`out`), a value five deep, a 4,583-character path, a path holding a line break, and another server's
+  `spec_write_file` (the matcher's dev-spec heads let it through). The matcher takes every MCP tool but dev-spec's own plugin
+  server's (a cost choice: 85 % of the MCP calls in the owner's sessions); every string is read, unbounded; files only without a
+  verb (covering for every tool refused 35 of the owner's 228 real MCP calls, files only 0); the hook's early exit keeps the e2e
+  screenshots off the engine. The legit oracle (4,001 harvested and 1,686 literal commands, both sides) refused the same rows on the
+  parent and with X-1.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

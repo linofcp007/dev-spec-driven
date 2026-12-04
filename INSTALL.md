@@ -142,7 +142,7 @@ it, never sets it.
 **Human approval guard (opt-in, off by default).** A PreToolUse hook (`hooks/approval-hook.js`) that makes approvals a
 human act: when Claude calls `spec_approve` (even with force), runs `dev-spec approve` / `feature remove --yes`, tries
 to lower the guard, or writes the spec state itself (`.specs/roadmap.json`, a feature's `.state.json`, the observed log —
-through Write / Edit, another MCP server's file tools, or a shell command: a redirect, a writer, a glob, a link to
+through Write / Edit, another MCP server's tool (a path in any of its arguments — a screenshot's `filename` too), or a shell command: a redirect, a writer, a glob, a link to
 `.specs/`), you are asked (`ask`) or the call is refused (`deny` — you approve yourself, in your terminal or with Claude
 Code's `!` prefix):
 
