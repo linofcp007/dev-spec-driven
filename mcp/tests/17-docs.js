@@ -2963,6 +2963,16 @@ exports.run = async ({
       l3p4: FIN.includes("`.specs/<feature>/.execution/`). The final review's `### Edge case` (one per panel model — try each) is the case to try.") &&
         FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),
     });
+    // 1.46 fix round 1 (R1-FINISH-02, R1-PROSE-02): the words say what the code does — after the pull `same-tree` only when nothing
+    // else landed upstream (else `behind`, its warning); away refuses what the guard would ask about, while the approval hook's own
+    // deadline and a command it can't read still ask (no behaviour change: the raise is the release's)
+    const verW = ws(raw("skills", "dev-spec-driven", "references", "verification.md")), toolW = ws(raw("skills", "dev-spec-driven", "references", "tooling-reference.md"));
+    all("1.46 fix round 1 (R1-FINISH-02 / R1-PROSE-02): verification.md — same-tree after the pull only when nothing else landed upstream, else behind; tooling-reference's approval row — away refuses what the guard would ask about, the deadline and an unreadable command still ask", {
+      sameTree: verW.includes("still reads the note until the base is pulled — then `finish --run` reads `same-tree` when nothing else landed upstream, else `behind` with its warning (those commits were never checked).") &&
+        !verW.includes("then `finish --run` reads `same-tree`. "),
+      away: toolW.includes("In a session the user granted `--autopilot away` (1.46), every approval the guard would ask about is refused as at `deny` — nobody is there to answer it; the hook's own deadline and a command it can't read still ask, and the session waits for the user.") &&
+        !toolW.includes("every ask is refused as at `deny`"),
+    });
     // 1.45 LOOP (T-L2): a finding the loop can't move stops the task — its own input, the re-review's verdict on a carried finding
     // (NOT ADDRESSED twice in a row once the task had its redo), never a likeness between two findings (the class rule's, S6 above);
     // the redo answers first at round 2; in the redo's review an attempt finding's defect is NOT ADDRESSED, never new breakage — one
