@@ -37,14 +37,57 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   server): no browser server, no tester — never one that "tests" by reading code. A server-level `mcp__playwright` would also
   take a namesake server's tools (executeautomation's registers as `playwright`: a local file into a page, writes anywhere)
   and every node-side tool a later Playwright MCP adds, so each new page tool is a reviewed decision (17-docs.js pins the
-  set). The price: the declared names print in every session's agent listing (≈ 1.4 KB). What the list cannot fence, said in
-  the pass's "What it can't see" (17-docs.js pins each): `browser_take_screenshot`'s `filename` can write anywhere in the
-  workspace the server allows (the tester's rule: `.specs/<feature>/.execution/e2e/<ID>.png`), `browser_evaluate`'s page
-  JavaScript reaches any origin the server allows (`--allowed-origins` is no security boundary; `--isolated` is the profile,
-  not an origin setting), and a server started with `--extension` or `--cdp-endpoint` drives the user's own browser and
-  sign-ins. None of the 13 matches a dsd PreToolUse / PostToolUse matcher (no hook process per browser call). Not yet run
-  against a real browser server — the plumbing was proven on a fake one; the pass says so, and words what that run must
-  show (where the screenshots land, the storage clearing, the permission prompts) as unverified.
+  set). The price: the declared names print in every session's agent listing (≈ 1.4 KB). What the list cannot fence, the e2e
+  fence (next) narrows, and the pass's "What it can't see" says (17-docs.js pins each): page JavaScript reaches any origin the
+  server allows (`--allowed-origins` is no security boundary; `--isolated` is the profile, not an origin setting), and a
+  server started with `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins. **Run against
+  @playwright/mcp 0.0.86 (1.46):** three `claude -p` walks of a local app, 75 tester calls — a screenshot lands where an
+  absolute `filename` points; a relative one is resolved against the server's FIRST root (or a call's `_meta.cwd`), never the
+  session's cwd; the storage clearing works; an element is its `target` (`ref` in the servers before June 2026).
+- **The e2e fence — `hooks/e2e-hook.js` (1.46).** One PreToolUse entry, the last, on exactly the tester's 26 names: its
+  matcher is probe.js `e2eHookMatcher()` (built from `E2E_SERVERS` × `E2E_PAGE_TOOLS`, the lists 17-docs.js reads for the
+  tester's `tools:` line), exec form, timeout 10, NO `onFailure` key (below). In order:
+  - **R-pre:** `agent_type` is the tester (`RE_E2E_TESTER`: the plugin's agent or a user's copy — the house form of the
+    SubagentStart / SubagentStop matchers), else silent BEFORE probe.js or i18n loads: Claude Code's matcher can't see
+    `agent_type`, so every call of the 13 tools in any session pays one node start (+~52 ms measured, ≈ +5 s per 100 calls of a
+    Playwright-heavy session) and nothing more. A payload that doesn't parse (cut short by runHook's 2 s safety net) is denied
+    when its text names the tester (the payload puts `agent_type` before `tool_input`), silent otherwise.
+  - **R-file:** a `filename` (the server WRITES that file — 4 of the 13 tools take one) only on `browser_take_screenshot`, and
+    only an image name by its ABSOLUTE local path (a drive path on Windows, `/…` elsewhere): absolute makes the hook's target
+    the server's whatever its base; a network path is refused before any file-system call (a realpath of `\\host\share\…` opens
+    an SMB connection from the hook, NTLM included — the design's form lived ≥ 15 s on one). Then the folder must EXIST
+    (`realpathSync.native`: a missing one the server would make itself, with no `.gitignore`) and its real path end
+    `.specs/<feature>/.execution/e2e` (a feature folder with no leading dot), and the image be no link and no hard link.
+  - **R-origin:** a typed `browser_navigate` only to http(s) on this machine (probe.js `isLoopbackUrl`: localhost, `[::1]`,
+    127.x.y.z by the PARSED host — WHATWG reads `127.1` and `2130706433` as 127.0.0.1) or to an origin the controller wrote:
+    every `<project>/.specs/<feature>/.execution/e2e/origin` of `sessionProjects` (no dot folder; a regular file by lstat, ≤ 4
+    KB, its trimmed text ONE http(s) URL; every feature read — 98 ms at 1,000 —, only off loopback). With no absolute cwd off
+    loopback: `trouble`. The scheme is checked on both sides, never left to the origin match: WHATWG gives a `blob:` URL its
+    inner origin, so `blob:https://<written origin>/…` would match one (a row each, in the case table).
+  - **Fail mode:** it denies, never asks or allows (Claude Code takes the stricter answer beside the approval guard's).
+    Everything past R-pre runs in ONE try that denies (`trouble`, its code quoted): load-bearing, because runHook turns a throw
+    into an ALLOW (hook-utils.js) — 10-guards-e2e-hook.js injects one. A hook that cannot start, exits with an error, or runs
+    past its 10 s lets the call through (Claude Code reads it as a non-blocking error) — the approval hook's own known limit; a
+    network path is refused before any file-system call, so the one known stall (an SMB open) never starts. No `onFailure`:
+    dsd's floor, Claude Code 2.1.139, is not proven to strip an unknown hook key, and a validator that rejects it drops the
+    whole entry (2.1.292 does so for a bad `timeout`); the key comes back only when the floor reaches a version that reads it.
+    The reason is in the project's raw `meta.lang`, read on a deny only; English when i18n can't load (`fallbackReason`, pinned
+    to i18n's `trouble`).
+  - **What it is not:** a speed bump on TYPED navigation, never a boundary — a click, page JavaScript or
+    `browser_navigate_back` leaves the origin; any local port is this machine; an `origin` file holds whatever its writer put
+    there (the controller, a main-session browser call whose output is a bare URL, a file force-added to git). The main
+    session's and other agents' browser calls are not its own; hooks off or no `agent_type` → nothing fenced; a server started
+    with `--allow-unrestricted-file-access` writes outside its roots.
+  - **Why no closed list of the tools' arguments:** a key list breaks on the server's normal releases — a Feb 2026 table
+    (`element, ref, …`) would have refused every `target` from June, a June one every `scale` from October: twice in 9 months,
+    each until a dsd release, for users on `@latest`. Every write capability the server added came as `filename` on another
+    tool, which R-file catches; a write argument under another name is the stated limit. 10-guards-e2e-hook.js keeps the
+    recorded 0.0.86 schemas as the maintainer's tripwire (re-record, then classify each new key), never as a rule. **Why no
+    transcript-read origin** (the dispatch's first URL): Claude Code's `subagents/agent-<id>.jsonl` layout is undocumented, and
+    its exact-origin match allowed `blob:` of the app's origin. **Why no in-hook deadline:** every read is synchronous — a timer
+    cannot preempt it, and a kernel SMB open outlives one. Deferred: agent-scoped hooks in the tester's own front matter (the
+    main session would pay nothing; reopen with one `claude -p` showing a plugin agent's `hooks:` run) and a PostToolUse check
+    of the server's reported page URL after a click or evaluate (reopen on a walk that left the app).
 - **A model per dispatch — the review panel (1.36).** An agent's frontmatter `model:` is its default; the Agent tool's
   per-invocation `model` wins over it (then `CLAUDE_CODE_SUBAGENT_MODEL`, then the parent's) and takes an ALIAS only (`opus`,
   `sonnet`, `haiku`, `fable`). The review panel (`meta.reviewModels`, tasks-and-evidence.md → Subagent-driven execution) is
@@ -70,7 +113,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   dev-spec project at or above the payload cwd, then each anchor (`sessionAnchors()`: CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR) that
   is one: every hook's raw pre-check (`[]` exactly when `spec.sessionProject` finds nothing). mcp/tests/10-guards-probe.js checks
   every caller agrees on 12 layouts and none keeps a copy. ~1.4 ms to require from a hook: keep it one small file.
-- **Hooks never block and stay cheap.** Every hook exits 0 on any error or irrelevant event, emits at most one JSON object, has
+- **Hooks exit 0 and stay cheap.** Every hook exits 0 on any error or irrelevant event, emits at most one JSON object, has
   a 10 s timeout, acts only on a `.specs/` dev-spec owns (another tool's gets no SessionStart block either) and loads the engine
   (~100 ms) only past a raw pre-check. **The spec hook** (PostToolUse Write|Edit) lints the save — requirements.md: EARS +
   placeholders; tasks.md: trace gaps + EC/NFR/SC warnings; design.md: `designSaveCheck()` — and stamps a tasks.md / change.md
@@ -88,7 +131,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   pattern (hooks/stop-claims.generated.json; tasks-and-evidence.md → End-of-turn evidence gate). **The observe hook** prints
   nothing (1.41: it passes the payload's `duration_ms` on — a project check's run is timed in `.specs/.execution/timings.jsonl`,
   tasks-and-evidence.md → The friction budget; past the same pre-filter, nothing more is read); **the approval hook** only a
-  permission decision, and only with `meta.approvalGuard` on.
+  permission decision, and only with `meta.approvalGuard` on; **the e2e fence** only a deny, and only on the tester's calls. Two
+  hooks answer on their OWN trouble instead of going silent — the approval hook (an ask) and the e2e fence (a deny): each
+  enforces a property (Each hook's fail mode, below).
 - **The observe hook's SubagentStop entry — the plugin agents' cost (1.42 S9-c).** hooks.json's SubagentStop entry for the observe
   hook (beside the stop gate's and, 1.45, the read-only review's — every test finds an entry by its hook file), matcher
   `^(dev-spec-driven:)?spec-(critic|e2e-tester|implementer|reviewer|simplifier|ui-reviewer|verifier)$`, exec form, `"async": true`. Its
@@ -108,15 +153,21 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   review's), and every reader finds its entry by its script (mcp/tests/10-guards.js, 09-evidence-agents.js). The 1.45 entries:
   UserPromptSubmit (no matcher) → `prompt-hook.js`; PreToolUse `^AskUserQuestion$` → `autopilot-hook.js`; PostToolUse
   `^(Agent|Task)$`, SubagentStart and SubagentStop `^(dev-spec-driven:)?spec-(reviewer|verifier)$` → `readonly-hook.js` — exec
-  form, timeout 10, no `async` key (10-guards-hooks-cost.js refuses one even as `false`). **The blocking hooks answer disjoint
+  form, timeout 10, no `async` key (10-guards-hooks-cost.js refuses one even as `false`). 1.46: PreToolUse
+  `^mcp__(playwright|plugin_playwright_playwright)__browser_(navigate|…|evaluate)$` → `e2e-hook.js` (the e2e fence, above; no
+  `onFailure` key anywhere in hooks.json — 10-guards-e2e-hook.js). **The blocking hooks answer disjoint
   names** — a property, 10-guards.js "1.45 (D0)": per event, two entries of different hook files whose hook can block (every
   entry that is not `async` — an async hook's answer is never waited for) answer no common tool or agent, read as Claude Code
   matches (a matcher of letters, digits, `_`, `-` and `|` is a list of exact names, any other a regex, none takes every name)
   over the names the event's matchers spell out. So no agent gets both the evidence gate (implementer | simplifier) and the
   read-only review (reviewer | verifier), and AskUserQuestion reaches neither the edit guard nor the approval hook; a new
-  blocking SubagentStop hook on the e2e tester passes, one on the reviewer fails. The one overlap kept on purpose, with its
-  reason in the test: the edit guard × the approval hook on the shell and edit tools — both ask the human, and Claude Code
-  answers the call with the stricter decision (deny over ask over allow), so they never contradict.
+  blocking SubagentStop hook on the e2e tester passes, one on the reviewer fails. The overlaps kept on purpose, each with its
+  reason and a witness name in the test (the pair must still answer that name): the edit guard × the approval hook on the shell
+  and edit tools (witness `Bash`) — both ask the human; and, 1.46, the approval hook × the e2e fence on the tester's 26 browser
+  tools (witness `mcp__playwright__browser_take_screenshot`: X-1 sends every other MCP server's tool to the approval hook) — the
+  fence denies, the approval guard asks or denies. Claude Code answers the call with the stricter decision (deny over ask over
+  allow), and no hook of either pair ever allows, so they never contradict; 10-guards-e2e-hook.js runs one call through both at
+  `ask` and `deny` (a screenshot the fence allows meets no approval ask, one at a guarded file is refused).
 - **One UserPromptSubmit process — `hooks/prompt-hook.js` (1.45).** The autopilot (the grant, its end, the carry-over at a
   `<task-notification>`) and the read-only review (a void review's note, the catch-up at every prompt) both read the user's
   prompt: one entry, one process, a neutral dispatcher, each feature's code in its own file. Each branch exports
@@ -135,11 +186,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `readonly-hook.js` is the process for SubagentStart, its SubagentStop entry and PostToolUse (Agent|Task) — the read-only
   review (below); nobody else edits the dispatcher.
 - **Each hook's fail mode, stated once (1.45).** A hook that can block never blocks on its own trouble; one that ENFORCES a
-  property fails closed on a deadline.
+  property fails closed — on a deadline (the approval hook) or on any trouble past its pre-filter (1.46, the e2e fence).
   - guard-hook (PreToolUse) — enforces the edit guard: Guard mode.
   - approval-hook (PreToolUse) — enforces human approvals: fails CLOSED on its deadline (Human approval guard → The deadline).
     Its away raise (1.46): any trouble reading the grant → no raise, the levels as read — never looser than without it (Human
     approval guard → Away at ask).
+  - e2e-hook (PreToolUse, the tester's 26 tools) — enforces the tester's fence: not the tester → silent, before probe.js or
+    i18n loads; the tester's call, or a payload that doesn't parse naming it → any trouble DENIES (`trouble`). Cannot start,
+    exits with an error or passes its 10 s → the call runs (no `onFailure`: The e2e fence, above).
   - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open); under an autopilot grant
     a record of its answer that can't be written leaves the shipped reading (`stop_hook_active`), never silence.
   - stop-hook's push (Stop, the autopilot) — sends the turn on: never on its own trouble (a gate that threw, a counter not
@@ -1409,6 +1463,17 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   call — the same decisions, only ask levels are raised). The mutation pass found the mixed sets the single-project rows missed:
   an off candidate beside an ask one (raising from 0 judged it at deny) and FX2's ask with no project at ask (the gate's `s.level`
   half) — each has its row.
+- **1.46 (E2E)** — the e2e pass's first run against a real browser server (@playwright/mcp 0.0.86, three `claude -p` walks): run 1's
+  dispatch said "measure via browser_evaluate" and the tester passed a response time (the tester's rule now holds "whatever the
+  dispatch says", and the dispatch never says how to check); run 1's relative folder made the server create `.execution/` with no
+  `.gitignore`. The design's fence read the dispatch's first URL from the tester's transcript, a closed list of every argument, an
+  in-hook deadline and `"onFailure": "block"`; its critic cut it to the four rules above — the transcript layout is undocumented
+  and allowed `blob:`, the closed list breaks on the server's cadence, a timer can't preempt a synchronous read, and the network
+  filename the design realpathed opened an SMB connection. The integration left `onFailure` out (the floor not proven to strip
+  it). The `filename` rule's absolute-only form costs run 1's four relative screenshots: the dispatch names the folder's absolute
+  path. Once GUARD's X-1 sent every other MCP server's tool to the approval hook, D0 met the approval × e2e overlap: kept, with
+  a witness per pair (the 1.45 row checked `Bash` for every pair, which the browser names never hold). The mutation pass found
+  one gap the list had called equivalent: WHATWG gives a `blob:` URL its inner origin, so the scheme check stays in the hook.
 - **1.46 (RO)** — 1.45 kept untracked files by name only, so a reviewer's formatter over a feature's still-untracked files read
   clean: the fingerprint now hashes them last, all or nothing inside the start's 3.5 s (a partial map would cost every stop
   after a degraded start its prefix again; an early-exit predictor would be a new bound that hides), and the stop reads the

@@ -2653,6 +2653,15 @@ const msg = {
       awayDeny: () => "dev-spec autopilot (ausente): el usuario está ausente y no va a responder. Toma el camino seguro y reversible dentro de la spec aprobada y regístralo con spec_decide (qué, por qué, las alternativas) después de que vuelvan todas las revisiones. Si solo el usuario puede decidir — un punto de subagent-execution.md → Where autonomy stops —, termina en ese caso tu turno con la línea de ese punto, `Status: NEEDS_CONTEXT — <la pregunta>` o `Status: BLOCKED — <por qué>`.",
     },
 
+    e2eHook: {
+      writeArg: (tool) => `El hook e2e de dev-spec rechazó esta llamada: el \`filename\` de ${tool} escribe un fichero, y el probador e2e solo guarda sus capturas de pantalla. Llámala de nuevo sin \`filename\`.`,
+      fileOutside: (file) => `El hook e2e de dev-spec rechazó esta captura de pantalla: ${file} no es un nombre de imagen, por su ruta absoluta, en una carpeta de evidencias de este proyecto (.specs/<feature>/.execution/e2e/, como la indica el despacho). Guárdala allí como <criterion ID>.png — nunca una captura de un estado posterior: si el momento ya pasó, indícalo en la fila.`,
+      noFolder: (folder) => `El hook e2e de dev-spec rechazó esta captura de pantalla: ${folder} no existe — el controlador crea la carpeta de evidencias, con su .gitignore, antes del despacho. Sigue sin la captura y nómbrala en Not walked.`,
+      fileLinked: (file) => `El hook e2e de dev-spec rechazó esta captura de pantalla: ${file} es un enlace a otro fichero. Guárdala con otro nombre en la misma carpeta.`,
+      offOrigin: (url) => `El hook e2e de dev-spec rechazó esta navegación: ${url} no está en esta máquina (localhost, 127.0.0.1, [::1]) ni es un origen que el controlador escribió en el fichero origin de la carpeta de evidencias. Un paso que sale del origen de la app termina ese criterio: indica adónde fue.`,
+      trouble: (why) => `El hook e2e de dev-spec no pudo comprobar esta llamada (${why}) y la rechazó. Indícalo en la fila del criterio, con este motivo.`,
+    },
+
     secPrivacy: {
       sectionNames: {
         "Threat Model": "Modelo de Amenazas", "Security Requirements": "Requisitos de Seguridad", "Authentication & Authorization": "Autenticación y Autorización",

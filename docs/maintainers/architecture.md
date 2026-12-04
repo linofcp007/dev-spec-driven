@@ -19,6 +19,8 @@ agents/*.md                    7 subagents: `dev-spec-driven:spec-implementer` /
                                `dev-spec-driven:spec-e2e-tester` (the e2e pass: each criterion walked in a browser)
 evals/                         plugin evals for `claude plugin eval` (maintainer-side): triggering / negative cases and behavioural
                                ones (<case>/case.yaml + fixture.sh, built from evals/fixtures/ with this plugin's CLI); evals/README.md
+                               · evals/e2e-real/ (1.46, no case): the kit that runs the e2e pass against a real Playwright MCP
+                               and replays the shipped hooks/e2e-hook.js on what it logged — its README
 mcp/server.js                  MCP stdio (JSON-RPC 2.0, newline-delimited), argument validation, every tools/call through the
                                operations table (`runTool`), the approval guard over MCP elicitation (its one async path)
 mcp/lib/spec.js                the engine's FACADE — every surface requires it; each operation in ONE read-cache scope, the
@@ -101,7 +103,8 @@ scripts/                       build.js (npm run build; --check; --bundle) · te
                                release-counts.js (npm run release:counts — the test totals CLAUDE.md and the CHANGELOG state)
 hooks/hooks.json               UserPromptSubmit → prompt-hook.js · PreToolUse → guard-hook.js
                                (Write|Edit|NotebookEdit|Bash|PowerShell|Monitor) + approval-hook.js (approval tools, shells,
-                               Write / Edit / NotebookEdit, other MCP servers' file tools) + autopilot-hook.js (AskUserQuestion) ·
+                               Write / Edit / NotebookEdit, other MCP servers' file tools) + autopilot-hook.js (AskUserQuestion) +
+                               e2e-hook.js (the e2e tester's 26 browser tools — probe.js e2eHookMatcher) ·
                                PostToolUse → spec-hook.js (Write|Edit) + observe-hook.js (Bash|PowerShell, async) + plan-hook.js
                                (ExitPlanMode) + readonly-hook.js (Agent|Task) · PostToolUseFailure → observe-hook.js ·
                                SessionStart → spec-hook.js · Stop + SubagentStop (^(dev-spec-driven:)?spec-(implementer|
@@ -114,7 +117,8 @@ hooks/*-hook.js                guard (opt-in guard mode) · approval (opt-in hum
                                prompt (UserPromptSubmit: ONE process asking the read-only and autopilot branches' onPrompt) ·
                                autopilot (1.45: the autopilot — the user's grant, the Stop push, away's denied questions) ·
                                readonly (1.45: the read-only review —
-                               a reviewer / verifier whose repository changed is VOID) —
+                               a reviewer / verifier whose repository changed is VOID) · e2e (1.46: the e2e fence — the
+                               tester's screenshot folder and typed navigation; denies on its own trouble) —
                                each exports its decide(raw, opts), run as a process only as the main module (the tests call it
                                in-process: hookIn)
 hooks/hook-utils.js            what the hooks share before the engine loads (the runner — runHook / finish —, probe.js

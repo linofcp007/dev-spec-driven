@@ -92,7 +92,10 @@ how they came to be — the releases and review findings — is in History at th
   a plain value needs nothing (3-way per key: both sides changed it differently = a conflict the user resolves).
 - **New hook** → `hooks/hooks.json` (never `plugin.json`), silent and exit 0 on any error, the engine loaded only after a cheap
   raw pre-check, a row in `references/tooling-reference.md`; its process I/O per conventions.md → Flush stdout before exiting
-  (claude-code-integration.md → Hooks and commands has the rest).
+  (claude-code-integration.md → Hooks and commands has the rest). An ENFORCING PreToolUse hook is the exception to "exit 0 on
+  any error" (1.46, the e2e fence): it denies on its own trouble — one try past its pre-filter, because runHook turns a throw
+  into an allow — and refuses a network path before any file-system call; it carries no `onFailure` (dsd's floor, 2.1.139, is
+  not proven to strip an unknown hook key: one that rejects it drops every hook).
 - **Any user-facing text** → the same key in `mcp/lib/i18n/en.js`, `pt.js` and `es.js` (a scaffold's structure in the
   `i18n.js` layouts — languages.md → Languages), the lang from `featureLang()` / `projectLang()`, IDs and markers
   English-stable. A line telling someone to RUN the CLI is `${DEV_SPEC} <command> …`, never a bare `dev-spec <command>`; text

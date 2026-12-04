@@ -45,6 +45,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "^mcp__(playwright|plugin_playwright_playwright)__browser_(navigate|navigate_back|snapshot|click|type|press_key|select_option|hover|handle_dialog|wait_for|take_screenshot|console_messages|evaluate)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/e2e-hook.js"],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [

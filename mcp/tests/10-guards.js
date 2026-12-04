@@ -1508,21 +1508,27 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
       }
       return out;
     };
-    // The one overlap kept on purpose, with its reason (a stale one fails): both hooks ask the human before the same edits and shell
-    // calls — the edit guard for code outside an approved task, the approval guard for an approval or a guarded file — and Claude
-    // Code answers the call with the stricter of their two decisions (deny over ask over allow): they never contradict each other.
-    const ALLOWED = [{ key: "PreToolUse: hooks/approval-hook.js × hooks/guard-hook.js", why: "both ask the human; the stricter answer wins" }];
+    // The overlaps kept on purpose, each with its reason and a WITNESS — one name both hooks answer (a stale one fails). Claude Code
+    // answers a call with the stricter of the decisions (deny over ask over allow), so a pair whose hooks never ALLOW never
+    // contradicts: (a) the edit guard and the approval guard both ask the human before the same edits and shell calls — code outside
+    // an approved task, an approval or a guarded file; (b) 1.46: the approval guard reads every other MCP server's tool (X-1) and the
+    // e2e fence the tester's 26 browser tools — the fence denies, the approval guard asks or denies, and neither allows
+    // (10-guards-e2e-hook.js runs both on one call: a screenshot the fence allows is no guarded file, one at a guarded file is refused).
+    const ALLOWED = [
+      { key: "PreToolUse: hooks/approval-hook.js × hooks/guard-hook.js", why: "both ask the human; the stricter answer wins", witness: "Bash" },
+      { key: "PreToolUse: hooks/approval-hook.js × hooks/e2e-hook.js", why: "neither allows: the fence denies, the approval guard asks or denies — the stricter answer wins", witness: "mcp__playwright__browser_take_screenshot" },
+    ];
     const overlaps = overlapsOf(entries);
     const one = (ev, f) => entryOf(ev, f)[0] || {};
     const planted = (stem) => overlapsOf(entries.concat([{ ev: "SubagentStop", matcher: "^(dev-spec-driven:)?spec-(" + stem + ")$", file: "hooks/planted-hook.js", h: { timeout: 10 } }]))
       .filter((o) => o.key.includes("planted-hook.js")).map((o) => o.key);
-    all("1.45 (D0): per event, the hooks that can block (every entry not async) answer disjoint tools and agents — SubagentStop: the evidence gate (implementer | simplifier) and the read-only review (reviewer | verifier); PreToolUse: AskUserQuestion reaches neither the edit guard nor the approval hook — the one overlap kept on purpose is the guard × approval pair (both ask the human, the stricter answer wins); every script exists (got " +
+    all("1.45 (D0): per event, the hooks that can block (every entry not async) answer disjoint tools and agents — SubagentStop: the evidence gate (implementer | simplifier) and the read-only review (reviewer | verifier); PreToolUse: AskUserQuestion reaches neither the edit guard nor the approval hook — the overlaps kept on purpose are the guard × approval pair (both ask the human) and, 1.46, the approval × e2e pair (the fence denies, the approval guard asks or denies: neither allows), each held on its witness name — the stricter answer wins; every script exists (got " +
       js({ overlaps, roNames: spelled(one("SubagentStop", "hooks/readonly-hook.js").matcher), planted: [planted("e2e-tester"), planted("reviewer")] }) + ")", {
-      "every script exists": () => entries.length >= 15 && entries.every((x) => x.file && fs.existsSync(path.join(__dirname, "..", x.file))),
+      "every script exists": () => entries.length >= 16 && entries.every((x) => x.file && fs.existsSync(path.join(__dirname, "..", x.file))),
       "each blocking matcher spells its names": () => entries.filter((x) => x.h.async !== true && !everyName(x.matcher)).every((x) => spelled(x.matcher).length > 0) &&
         js(spelled(RO_AGENTS).sort()) === js(["dev-spec-driven:spec-reviewer", "dev-spec-driven:spec-verifier", "spec-reviewer", "spec-verifier"]),
       "no other overlap": () => js(overlaps.map((o) => o.key).sort()) === js(ALLOWED.map((a) => a.key).sort()),
-      "the stated overlap still holds": () => ALLOWED.every((a) => a.why && overlaps.some((o) => o.key === a.key && o.names.includes("Bash"))),
+      "the stated overlap still holds": () => ALLOWED.every((a) => a.why && a.witness && overlaps.some((o) => o.key === a.key && o.names.includes(a.witness))),
       "SubagentStop: no agent gets the gate and the read-only review": () => [one("SubagentStop", "hooks/stop-hook.js").matcher, one("SubagentStop", "hooks/readonly-hook.js").matcher].every((m) => typeof m === "string") &&
         ["spec-implementer", "spec-simplifier", "dev-spec-driven:spec-implementer"].every((n) => takes(one("SubagentStop", "hooks/stop-hook.js").matcher, n) && !takes(one("SubagentStop", "hooks/readonly-hook.js").matcher, n)) &&
         ["spec-reviewer", "dev-spec-driven:spec-verifier"].every((n) => takes(one("SubagentStop", "hooks/readonly-hook.js").matcher, n) && !takes(one("SubagentStop", "hooks/stop-hook.js").matcher, n)),
