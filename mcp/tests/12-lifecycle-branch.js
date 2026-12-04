@@ -322,7 +322,7 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
     all("1.45 BASE E3: finish's standing — behind (largest count, its conflicts), behind null with its reason, moved, current, the tip now = the checked head → current; behind before moved; ONE warning, never a blocker; the merge-summary base line (got " +
       js({ behind: [behind.baseCheck, behind.warnings.filter(isBase), baseLine(behind), behind.readyToFinish], behindNull: behindNull.baseCheck, moved: [moved.baseCheck, moved.warnings.filter(isBase)],
         current: [current.baseCheck, current.warnings.filter(isBase), baseLine(current)], tipIsHead: tipIsHead.baseCheck, largest: largest.baseCheck, firstBehind: firstBehind.baseCheck }) + ")", {
-      behind: js(behind.baseCheck) === js({ status: "behind", ref: "refs/heads/main", tip: TIP, runTip: TIP, behind: 2, conflicts: ["a.js", "b.js"], conflictsMore: 1, unknown: null }) &&
+      behind: js(behind.baseCheck) === js({ status: "behind", ref: "refs/heads/main", tip: TIP, runTip: TIP, behind: 2, conflicts: ["a.js", "b.js"], conflictsMore: 1, unknown: null, upstream: null }) &&
         js(behind.warnings.filter(isBase)) === js([B.baseBehind("main", 2, ["a.js", "b.js"], 1, "", x.slug)]) &&
         /merging it conflicts in a\.js, b\.js and 1 more: what you would merge was never checked\. Merge main into the branch \(git merge main\), then run the checks again: /.test(behind.warnings.filter(isBase)[0] || ""),
       neverBlocks: behind.readyToFinish === true && js(behind.blockers) === "[]" && js(baseLine(behind)) === js(["Base: `main` @ccccccc — the project checks ran without 2 of its commits"]),
@@ -401,13 +401,83 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
     fs.writeFileSync(path.join(x.g, "outside"), TIP + "\n"); // a sha a `..` ref would reach — never read
     const files = { dotdot: E.gitRefSha(x.g, "refs/heads/../../outside"), tag: E.gitRefSha(x.g, "refs/tags/main"), symbolic: E.gitRefSha(x.g, "refs/heads/sym"),
       packedRemote: E.gitRefSha(x.g, "refs/remotes/origin/main"), loose: E.gitRefSha(x.g, "refs/heads/main"), noDir: E.gitRefSha("", "refs/heads/main") };
-    all("1.45 BASE E6 / E7 / E8: a failing check → the suite blocker only; the tip unreadable (no ref file, reftable) → no moved; a loose ref over a stale packed one and a packed refs/remotes ref are read as git reads them; gitRefSha refuses a ref out of heads / remotes, a symbolic ref, no folder (got " +
+    all("1.45 BASE E6 / E7 / E8: a failing check → the suite blocker only; the tip unreadable (no ref file, reftable) → no moved; a loose ref over a stale packed one and a packed refs/remotes ref are read as git reads them; gitRefSha refuses a ref out of heads / remotes, no folder — and (1.46 BASE-S) follows a symbolic ref to the loose ref git reads (got " +
       js({ failing: [failing.baseCheck, failing.warnings.filter(isBase), failing.blockers.length], ghost: ghost.baseCheck, reftable: reftable.baseCheck, looseOver: looseOver.baseCheck, remote: remote.baseCheck, files }) + ")", {
       failing: !("baseCheck" in failing) && failing.warnings.filter(isBase).length === 0 && failing.blockers.some((b) => /project checks|test/.test(b)) && failing.readyToFinish === false,
       unreadable: (ghost.baseCheck || {}).status === "current" && (ghost.baseCheck || {}).tip === null && (reftable.baseCheck || {}).status === "current" && (reftable.baseCheck || {}).tip === null,
       looseFirst: (looseOver.baseCheck || {}).status === "moved" && (looseOver.baseCheck || {}).tip === TIP,
       remotes: (remote.baseCheck || {}).status === "moved" && (remote.baseCheck || {}).tip === TIP,
-      files: files.dotdot === null && files.tag === null && files.symbolic === null && files.packedRemote === TIP && files.loose === TIP && files.noDir === null,
+      files: files.dotdot === null && files.tag === null && files.symbolic === TIP && files.packedRemote === TIP && files.loose === TIP && files.noDir === null,
+    });
+
+    // 1.46 BASE-U (E-U1 / E-U2): the record's `upstream` — kept by onBaseOf only as {ref: refs/remotes/<a usable name>, beyond: an
+    // integer ≥ 0}; anything else drops the FIELD and keeps the record (its behind 1 still warns: never quieter than the record without
+    // it). finish: the upstream warning right after the base's while the status is current, behind or same-tree — never while moved
+    // (the record's reading went stale with the base) —, and a clause at the end of the summary's Base line; beyond 0 says nothing.
+    const UP = { ref: "refs/remotes/origin/main", beyond: 2 };
+    const isUp = (w) => /upstream, as of the last fetch before the checks ran/.test(w);
+    const upBad = { heads: { ref: "refs/heads/x", beyond: 2 }, dotdot: { ref: "refs/remotes/../x", beyond: 2 }, negative: { ...UP, beyond: -1 }, text: { ...UP, beyond: "2" },
+      fraction: { ...UP, beyond: 1.5 }, notRecord: "refs/remotes/origin/main", noRef: { beyond: 2 } };
+    const eu1 = Object.fromEntries(Object.entries(upBad).map(([k, u]) => { const r = fin(x, [item("test", CHECK, base({ behind: 1, upstream: u }))]); return [k, [r.baseCheck, r.warnings.filter(isBase).length, r.warnings.filter(isUp).length, (stored(x).onBase || {}).upstream]]; }));
+    const upCur = fin(x, [item("test", CHECK, base({ upstream: UP }))]);
+    const upStored = stored(x).onBase;
+    const upBehind = fin(x, [item("test", CHECK, base({ behind: 1, upstream: UP }))]);
+    const upMoved = fin(x, [item("test", CHECK, base({ tip: OLD, upstream: UP }))]);
+    const upZero = fin(x, [item("test", CHECK, base({ upstream: { ...UP, beyond: 0 } }))]);
+    const upSame = fin(x, [item("test", CHECK, base({ behind: 1, sameTree: true, upstream: UP }))]);
+    const warnAt = (r) => { const w = r.warnings; return [w.findIndex(isBase), w.findIndex(isUp)]; };
+    all("1.46 BASE-U E-U1 / E-U2: onBaseOf keeps a valid upstream and drops a bad one (refs/heads, .., a negative, text or fraction count, no record) keeping the rest of the record — its behind warning still fires; finish warns right after the base warning under current / behind / same-tree, never while moved, never at 0; the summary line's clause; baseCheck.upstream (got " +
+      js({ eu1, upCur: [upCur.baseCheck, upCur.warnings.filter(isUp), baseLine(upCur)], upBehind: warnAt(upBehind), upMoved: [upMoved.baseCheck && upMoved.baseCheck.status, upMoved.warnings.filter(isUp), baseLine(upMoved)], upZero: upZero.warnings.filter(isUp), upSame: [upSame.baseCheck, upSame.warnings.filter(isUp)] }) + ")", {
+      "E-U1 bad upstreams: the field dropped, the record kept (behind 1 warns, no upstream warning)": Object.values(eu1).every(([bc, nBase, nUp, st]) => !!bc && bc.status === "behind" && bc.behind === 1 && bc.upstream === null && nBase === 1 && nUp === 0 && st === undefined),
+      "E-U1 kept": js(upStored.upstream) === js(UP) && js((upCur.baseCheck || {}).upstream) === js(UP),
+      "E-U2 current: the warning, the summary clause": (upCur.baseCheck || {}).status === "current" && js(upCur.warnings.filter(isUp)) === js([B.baseUpstream("origin/main", 2, "main", x.slug)]) &&
+        js(baseLine(upCur)) === js(["Base: `main` @ccccccc — the project checks ran on a branch containing it" + B.baseSummaryUpstream("origin/main", 2)]) &&
+        /; origin\/main, its upstream, has 2 commit\(s\) more \(as of the last fetch before the checks ran\)$/.test(baseLine(upCur)[0] || ""),
+      "…behind: right after the base warning": warnAt(upBehind)[0] >= 0 && warnAt(upBehind)[1] === warnAt(upBehind)[0] + 1,
+      "…same-tree: the warning too": (upSame.baseCheck || {}).status === "same-tree" && upSame.warnings.filter(isUp).length === 1 && upSame.warnings.filter(isBase).length === 0,
+      "U8 (engine) moved: no upstream warning, no clause, the record's upstream kept": (upMoved.baseCheck || {}).status === "moved" && upMoved.warnings.filter(isUp).length === 0 &&
+        !/upstream/.test(baseLine(upMoved)[0] || "x upstream") && js(upMoved.baseCheck.upstream) === js(UP) && upMoved.warnings.filter(isBase).length === 1,
+      "beyond 0: nothing": upZero.warnings.filter(isUp).length === 0 && !/upstream/.test(baseLine(upZero)[0] || "x upstream"),
+      readyToFinish: upCur.readyToFinish === true && upBehind.readyToFinish === true,
+    });
+
+    // 1.46 BASE-M (E-M1…E-M3): `sameTree` — the base's tip had the checked HEAD's tree — kept only as `true` (anything else: the field
+    // dropped, the record reads behind, louder); status `same-tree`, quiet, its summary clause; `moved` still tested over every record (a
+    // sameTree record whose base then moved reads moved); a sameTree record beside another check's behind 2 record reads behind.
+    const emSame = fin(x, [item("test", CHECK, base({ behind: 1, sameTree: true }))]);
+    const emStored = stored(x).onBase;
+    const em1 =["true", 1, false, null].map((v) => (fin(x, [item("test", CHECK, base({ behind: 1, sameTree: v }))]).baseCheck || {}).status);
+    const em2 = fin(x, [item("test", CHECK, base({ behind: 1, sameTree: true, tip: OLD }))]);
+    const em3 = fin(x2, [item("test", CHECK, base({ behind: 1, sameTree: true })), item("lint", LINT, base({ behind: 2 }))]);
+    all("1.46 BASE-M E-M1…E-M3: sameTree is kept only as true (else dropped → behind); a same-tree record reads same-tree, quiet, with its summary clause; its base moved since → moved; beside another check's behind record → behind (got " +
+      js({ emSame: [emSame.baseCheck, emSame.warnings.filter(isBase), baseLine(emSame)], em1, em2: em2.baseCheck && em2.baseCheck.status, em3: em3.baseCheck && [em3.baseCheck.status, em3.baseCheck.behind] }) + ")", {
+      sameTree: (emSame.baseCheck || {}).status === "same-tree" && emSame.baseCheck.behind === 1 && emSame.warnings.filter(isBase).length === 0 && emSame.readyToFinish === true &&
+        js(baseLine(emSame)) === js(["Base: `main` @ccccccc — its tip has the tree of the commit the checks ran on"]) && !!emStored && emStored.sameTree === true,
+      "E-M1 only true": js(em1) === js(["behind", "behind", "behind", "behind"]),
+      "E-M2 moved over every record": (em2.baseCheck || {}).status === "moved",
+      "E-M3 behind beats same-tree": (em3.baseCheck || {}).status === "behind" && em3.baseCheck.behind === 2,
+    });
+
+    // 1.46 BASE-S (E-S1 / E-S2): a symbolic ref is followed through the same rule — a cycle (a → b → a) returns null and RETURNS (a
+    // child with a deadline: the bound is what ends it); a target holding `..` (a sha file outside the refs) → null; a target under
+    // refs/tags → null (git follows it: "equal or null, never another sha"); a symref to a packed-only ref → its packed line
+    fs.writeFileSync(path.join(x.g, "refs", "heads", "cyc-a"), "ref: refs/heads/cyc-b\n");
+    fs.writeFileSync(path.join(x.g, "refs", "heads", "cyc-b"), "ref: refs/heads/cyc-a\n");
+    fs.writeFileSync(path.join(x.g, "refs", "heads", "escape"), "ref: refs/heads/../../outside\n");
+    fs.writeFileSync(path.join(x.g, "refs", "heads", "to-tag"), "ref: refs/tags/v1\n");
+    fs.mkdirSync(path.join(x.g, "refs", "tags"), { recursive: true });
+    fs.writeFileSync(path.join(x.g, "refs", "tags", "v1"), TIP + "\n");
+    fs.writeFileSync(path.join(x.g, "refs", "heads", "to-remote"), "ref:\trefs/remotes/origin/main\r\n"); // origin/main: packed only (E8)
+    const child = require("child_process").spawnSync(process.execPath, ["-e",
+      "const E = require(" + js(require.resolve("./lib/engine/index.js")) + "); process.stdout.write(JSON.stringify(E.gitRefSha(" + js(x.g) + ", \"refs/heads/cyc-a\")));"],
+      { encoding: "utf8", timeout: 20000 });
+    const es = { cycle: child.status === 0 && !child.error ? child.stdout : "no answer: " + (child.error ? child.error.code : child.status) + " " + String(child.stderr || "").slice(0, 300),
+      escape: E.gitRefSha(x.g, "refs/heads/escape"), tag: E.gitRefSha(x.g, "refs/heads/to-tag"), remote: E.gitRefSha(x.g, "refs/heads/to-remote") };
+    all("1.46 BASE-S E-S1 / E-S2: gitRefSha follows a symbolic ref through its own rule — a cycle returns null (and returns), a target with .. or under refs/tags → null, a tab-spelled CRLF symref to a packed-only refs/remotes ref → its sha (got " + js(es) + ")", {
+      "E-S1 a cycle → null, returned": es.cycle === "null",
+      "E-S2 a target out of the refs → null": es.escape === null,
+      "a tag target → null": es.tag === null,
+      "a packed target, git's spellings": es.remote === TIP,
     });
 
     // the standing sits AFTER the gateOnly return: the execution gate (doctor's, the approval's) reads no file of the repository; the

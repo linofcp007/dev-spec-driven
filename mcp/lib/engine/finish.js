@@ -252,7 +252,7 @@ function finishFeature(projectDir, name, opts = {}) {
   if (opts.gateOnly) return { ok: true, checks: blocked };
   const blockers = blocked.map((b) => b.detail);
   // 1.45 the base the project checks ran on: finish --run's onBase records (its passing runs) against the base's tip NOW, read from the
-  // refs files — ONE warning for behind / moved, the batch's order (dev-guardian, W, base, metrics, lessons), never a blocker
+  // refs files — ONE warning for behind / moved, the batch's order (dev-guardian, W, base, upstream — 1.46 —, metrics, lessons), never a blocker
   // (readyToFinish ignores it), `baseCheck` and a merge-summary line. After the gateOnly return: the execution gate reads no ref file.
   const standing = baseStanding(suite.items, repo);
   const B = i18n.msg(lng).branch;
@@ -261,6 +261,11 @@ function finishFeature(projectDir, name, opts = {}) {
   if (standing && standing.status === "behind") {
     warnings.push(B.baseBehind(baseName, standing.behind, standing.conflicts, standing.conflictsMore, standing.unknown ? B.baseWhy[standing.unknown] : "", slug));
   } else if (standing && standing.status === "moved") warnings.push(B.baseMoved(baseName, short(standing.runTip), short(standing.tip), slug));
+  // 1.46 BASE-U: the base's upstream has commits neither the base nor the checked branch had (as of the last fetch before the run) —
+  // its own warning right after the base's, never a blocker. Not while `moved`: the record's upstream reading went stale with the base
+  // (the user's own pull moves it), and the moved warning carries the remedy; the next finish --run reads the upstream again.
+  const upstream = standing && standing.status !== "moved" && standing.upstream && standing.upstream.beyond > 0 ? standing.upstream : null;
+  if (upstream) warnings.push(B.baseUpstream(shortRef(upstream.ref), upstream.beyond, baseName, slug));
   // 1.41 the METRIC readings (engine/metric.js): what the project checks' passing runs printed, each (check, name) against the latest
   // OTHER finish that recorded it — ONE warning for what got worse past a stated tolerance or loosened its terms, never a blocker
   // (readyToFinish ignores it); the design's Silent Regressions names no passing run printed, a warning too. Nothing printed: no walk.
@@ -338,7 +343,8 @@ function finishFeature(projectDir, name, opts = {}) {
   }
   if (suite.items.length) body.push(...suiteSummaryLines(suite.items, lng), ""); // the project checks' recorded runs
   // 1.45: which base the checks saw — the line the user reads before the sign-off, whatever the controller did with the warning
-  if (standing) body.push(B.baseSummary(standing.status, baseName, short(standing.tip || standing.runTip), standing.behind, short(standing.runTip)), "");
+  if (standing) body.push(B.baseSummary(standing.status, baseName, short(standing.tip || standing.runTip), standing.behind, short(standing.runTip)) +
+    (upstream ? B.baseSummaryUpstream(shortRef(upstream.ref), upstream.beyond) : ""), ""); // (1.46 BASE-U: the warning's condition)
   if (fm.items.length) body.push(...fm.summaryLines, ""); // 1.41: ## Metrics — each reading against the last other finish that recorded it
   const testIds = [...testIndex(readIfExists(path.join(dir, "test-plan.md")) || "").keys()];
   if (testIds.length) body.push(F.prTests, testIds.join(", "), "");
@@ -410,8 +416,9 @@ function finishFeature(projectDir, name, opts = {}) {
   }
   if (lessons) res.lessons = lessons; // 1.41: {open: [{id, title, cause, target, affects}], closed: [{id, title, cause, target, closedBy}], unread: [D-n]}
   if (suite.items.length) res.suiteChecks = suite.items; // [{name, command, status, exitCode?, at?, …}] — status is a stable code
-  // 1.45 (stable keys): {status (behind · moved · current), ref, tip (the base's tip now, the refs files; null: unreadable), runTip (the one
-  // the run saw), behind (null: git could not count), conflicts, conflictsMore, unknown (null · partial · git)} — finish --run's measure
+  // 1.45 (stable keys): {status (behind · moved · same-tree — 1.46 — · current), ref, tip (the base's tip now, the refs files; null:
+  // unreadable), runTip (the one the run saw), behind (null: git could not count), conflicts, conflictsMore, unknown (null · partial · git),
+  // upstream (1.46: null · {ref, beyond} — the record's)} — finish --run's measure
   if (standing) res.baseCheck = standing;
   // 1.41 (stable): [{check, name, value, unit, better, tolerance, verdict (new · within · improved · regressed · unjudged), why, loosened,
   // delta, applied, reference: null | {feature, at (its finished.at), value, unit, better, tolerance}}] · the design's unmeasured names

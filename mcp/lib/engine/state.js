@@ -1626,17 +1626,33 @@ function gitShallow(projectDir) {
 // A branch's or a remote-tracking ref's commit as the files hold it (refs/heads/<name>, refs/remotes/<remote>/<name> — the rest a
 // usable branch name: never `..`, so never a path out of the refs): the LOOSE ref first — git writes a moved ref loose and leaves the
 // stale packed line behind (`pack-refs --all`, then a commit) —, else its packed-refs line → the sha | null (none, unreadable, another
-// shape of ref, a symbolic ref — `ref: refs/heads/main`, not followed —, a reftable repository: no such files).
+// shape of ref, a reftable repository: no such files). A loose SYMBOLIC ref (1.46 BASE-S: `ref: refs/heads/main` — git's spellings
+// too: no blank or a tab after `ref:`, a CRLF ending) is followed, its target through this same rule (never a path out of the refs,
+// never a tag), at most SYMREF_READS ref files deep as git's own resolver (a cycle, deeper, an invalid or missing target → null) —
+// a base renamed `main` → `master` reads `moved` again. packed-refs never holds a symbolic ref.
 const RE_REF_FILES = /^refs\/(?:heads|remotes)\/(.+)$/;
+const RE_SYMREF = /^ref:[ \t]*(refs\/\S+)$/;
+const SYMREF_READS = 5; // git's SYMREF_MAXDEPTH: the ref files one resolution reads
 function gitRefSha(commonDir, ref) {
-  const m = typeof ref === "string" ? RE_REF_FILES.exec(ref) : null;
-  if (!m || !branchNameOk(m[1]) || typeof commonDir !== "string" || !commonDir) return null;
+  if (typeof commonDir !== "string" || !commonDir) return null;
   const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
-  const loose = read(path.join(commonDir, ...ref.split("/")));
-  if (loose != null) return RE_GIT_SHA.test(loose.trim()) ? loose.trim() : null;
-  const want = " " + ref;
-  for (const l of (read(path.join(commonDir, "packed-refs")) || "").split(/\r?\n/)) {
-    if (l.endsWith(want) && RE_GIT_SHA.test(l.slice(0, l.length - want.length))) return l.slice(0, l.length - want.length);
+  let name = ref;
+  for (let reads = 0; reads < SYMREF_READS; reads++) {
+    const m = typeof name === "string" ? RE_REF_FILES.exec(name) : null;
+    if (!m || !branchNameOk(m[1])) return null;
+    const loose = read(path.join(commonDir, ...name.split("/")));
+    if (loose != null) {
+      if (RE_GIT_SHA.test(loose.trim())) return loose.trim();
+      const sym = RE_SYMREF.exec(loose.replace(/[ \t\r\n]+$/, ""));
+      if (!sym) return null;
+      name = sym[1];
+      continue;
+    }
+    const want = " " + name;
+    for (const l of (read(path.join(commonDir, "packed-refs")) || "").split(/\r?\n/)) {
+      if (l.endsWith(want) && RE_GIT_SHA.test(l.slice(0, l.length - want.length))) return l.slice(0, l.length - want.length);
+    }
+    return null;
   }
   return null;
 }

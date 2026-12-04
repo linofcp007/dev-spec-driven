@@ -3653,12 +3653,16 @@ _Outcome: [go | no-go | pivot]_
       cliTrackWord: (word) => `--branch ${word}: '${word}' é um track — põe os tracks antes de --branch (create "<nome>" ${word} --branch), ou escreve --branch=${word} para um branch com esse nome.`,
       baseWhy: { partial: "um clone parcial não tem todos os objetos, e o dev-spec nunca faz fetch", git: "o git não conseguiu calcular o merge — um clone superficial (shallow: a contagem pode ficar curta, e o merge precisa do histórico — primeiro git fetch --unshallow), históricos sem relação ou um git anterior ao 2.38" },
       baseBehind: (base, n, conflicts, more, why, slug) => `As verificações do projeto correram num branch a que faltam ${n == null ? "commits" : n + " commit(s)"} ${base ? "de " + base : "do branch em que vai entrar"}` +
-        (conflicts && conflicts.length ? ` — fazer o merge dá conflitos em ${conflicts.join(", ")}${more ? ` e mais ${more}` : ""}` : why ? ` (conflitos não verificados: ${why})` : " (o merge: sem conflitos)") +
-        `: o que vai ser integrado nunca foi verificado. Faz merge ${base ? `de ${base} no branch (git merge ${base})` : "dele no branch"} e corre as verificações outra vez: ${DEV_SPEC} finish ${slug} --run.`,
-      baseMoved: (base, from, to, slug) => `${base || "O branch em que vai entrar"} mudou desde que as verificações do projeto correram (${from} → ${to}; um merge deste branch nele também o faz mudar): os seus commits novos nunca foram verificados com este branch. ` +
+        (conflicts && conflicts.length ? ` — fazer o merge dá conflitos em ${conflicts.join(", ")}${more ? ` e mais ${more}` : ""}` : why ? ` (conflitos por confirmar: ${why})` : " (o merge: sem conflitos)") +
+        `: o que vai ser integrado ainda não passou pelas verificações. Faz merge ${base ? `de ${base} no branch (git merge ${base})` : "dele no branch"} e corre as verificações outra vez: ${DEV_SPEC} finish ${slug} --run.`,
+      baseMoved: (base, from, to, slug) => `${base || "O branch em que vai entrar"} mudou desde que as verificações do projeto correram (${from} → ${to}; um merge deste branch nele também o faz mudar): os seus commits novos ainda não passaram pelas verificações com este branch. ` +
         `Faz merge ${base ? `de ${base} no branch outra vez (git merge ${base})` : "dele no branch outra vez"} e corre as verificações: ${DEV_SPEC} finish ${slug} --run.`,
       baseSummary: (status, base, tip, n, runTip) => `Base: \`${base || "?"}\`${tip ? ` @${tip}` : ""} — ` + (status === "behind" ? `as verificações do projeto correram sem ${n == null ? "alguns" : n} dos seus commits`
-        : status === "moved" ? `mudou desde que as verificações do projeto correram (viram @${runTip})` : "as verificações do projeto correram num branch que a contém"),
+        : status === "moved" ? `mudou desde que as verificações do projeto correram (viram @${runTip})` : status === "same-tree" ? "a sua ponta tem a árvore do commit em que as verificações correram"
+          : "as verificações do projeto correram num branch que a contém"),
+      baseUpstream: (up, n, base, slug) => `${up} — o upstream ${base ? "de " + base : "do branch em que vai entrar"}, segundo o último fetch antes das verificações — tem ${n} commit(s) que nem ${base || "esse branch"} nem o branch onde as verificações correram têm: o que um pull traz ainda não passou pelas verificações deste branch. ` +
+        `Atualiza ${base || "esse branch"} (git pull nele), faz merge dele no branch e corre as verificações: ${DEV_SPEC} finish ${slug} --run.`,
+      baseSummaryUpstream: (up, n) => `; ${up}, o seu upstream, tem mais ${n} commit(s) (segundo o último fetch antes das verificações)`,
     },
     importPlans: {
       plansDir: "O plan mode do Claude Code guarda os planos em plansDirectory (por omissão ~/.claude/plans — fora do projeto): copia primeiro o plano para dentro do projeto, ou aponta plansDirectory para uma pasta dentro dele.",

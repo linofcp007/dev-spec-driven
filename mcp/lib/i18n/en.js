@@ -3986,7 +3986,14 @@ _Outcome: [go | no-go | pivot]_
       baseMoved: (base, from, to, slug) => `${base || "The branch it merges into"} moved since the project checks ran (${from} → ${to}; a merge of this branch into it moves it too): its new commits were never checked with this branch. ` +
         `Merge ${base ? `${base} into the branch again (git merge ${base})` : "it into the branch again"}, then run the checks: ${DEV_SPEC} finish ${slug} --run.`,
       baseSummary: (status, base, tip, n, runTip) => `Base: \`${base || "?"}\`${tip ? ` @${tip}` : ""} — ` + (status === "behind" ? `the project checks ran without ${n == null ? "some" : n} of its commits`
-        : status === "moved" ? `it moved since the project checks ran (they saw @${runTip})` : "the project checks ran on a branch containing it"),
+        : status === "moved" ? `it moved since the project checks ran (they saw @${runTip})` : status === "same-tree" ? "its tip has the tree of the commit the checks ran on"
+          : "the project checks ran on a branch containing it"),
+      // 1.46 BASE-U: the base's upstream had commits neither the base nor the checked branch had, as of the last fetch before the run
+      // (dev-spec never fetches) — a warning of its own right after the base's, and a clause at the end of the summary line. up: the
+      // upstream as a line names it (origin/main); n: those commits. The remedy keeps dev-guardian's diff base and this one on one base.
+      baseUpstream: (up, n, base, slug) => `${up} — ${base ? base + "'s" : "the base's"} upstream, as of the last fetch before the checks ran — has ${n} commit(s) neither ${base || "the base"} nor the checked branch has: what lands after a pull was never checked. ` +
+        `Bring ${base || "the base"} up to date (git pull on it), merge it into the branch, then run the checks: ${DEV_SPEC} finish ${slug} --run.`,
+      baseSummaryUpstream: (up, n) => `; ${up}, its upstream, has ${n} commit(s) more (as of the last fetch before the checks ran)`,
     },
     // spec_import plan · execplan · bmad. Headings in the feature's language; IDs and markers stay English-stable.
     importPlans: {
