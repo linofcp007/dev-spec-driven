@@ -1,6 +1,6 @@
 "use strict";
-// Guards and hooks — the autopilot (1.45): the grant from the user's typed `--autopilot` line, its end and carry-over (1.46: a report of the granted turn keeps it), the Stop push and its endings, the gate under a grant, the away deny (1.46: at ask too) and awayRaise, the refresh while an agent runs.
-// (10-guards-hooks-cost.js holds the autopilot's fast-path counts; 08-tasks.js the scanner's `section`; 11-claude-code.js statusLine {feature}.)
+// Guards and hooks — the autopilot (1.45): the grant from the user's typed `--autopilot` line, its end and carry-over (1.46: a report of the granted turn keeps it), the Stop push and its endings, the gate under a grant, the away deny (1.46: at ask too), awayRaise and the approval hook's raise (B1: ask → deny under away, H1, the effective level), the refresh while an agent runs.
+// (10-guards-hooks-cost.js holds the autopilot's fast-path counts and the raise's (B1-5); 08-tasks.js the scanner's `section`; 11-claude-code.js statusLine {feature}.)
 
 const fs = require("fs");
 const os = require("os");
@@ -74,8 +74,11 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
   const stopPl = (x, sid, pid, message, extra) => ({ session_id: sid, hook_event_name: "Stop", cwd: x.p, prompt_id: pid, stop_hook_active: false,
     last_assistant_message: message, background_tasks: [], ...(extra || {}) });
   const stop = (x, payload) => { const r = hookIn(STOP_FILE, { input: js(payload), env, cwd: x.p }); try { return r.stdout ? JSON.parse(r.stdout) : null; } catch { return { raw: r.stdout }; } };
-  const ask = (sid, pid, extra) => ({ session_id: sid, hook_event_name: "PreToolUse", cwd: tmp, prompt_id: pid, tool_name: "AskUserQuestion",
-    tool_input: { questions: [{ question: "ISO or locale dates?", options: [{ label: "ISO" }, { label: "locale" }] }] }, ...(extra || {}) });
+  // AskUserQuestion's PreToolUse payload as Claude Code 2.1.335 sends it (measured, 1.46: its keys and shapes; the values invented)
+  const ask = (sid, pid, extra) => ({ session_id: sid, transcript_path: path.join(tmp, sid + ".jsonl"), cwd: tmp, prompt_id: pid, permission_mode: "default",
+    effort: { level: "medium" }, hook_event_name: "PreToolUse", tool_name: "AskUserQuestion",
+    tool_input: { questions: [{ question: "ISO or locale dates?", header: "Dates", options: [{ label: "ISO", description: "2026-12-04" }, { label: "locale", description: "4/12/2026" }], multiSelect: false }] },
+    tool_use_id: "toolu_01askfixture", ...(extra || {}) });
   const askOut = (payload) => { const r = hookIn(AP_FILE, { input: typeof payload === "string" ? payload : js(payload), env, cwd: tmp }); try { return r.stdout ? JSON.parse(r.stdout) : null; } catch { return { raw: r.stdout }; } };
   const ctxOf = (a) => (a && a.hookSpecificOutput && a.hookSpecificOutput.additionalContext) || null;
   // a granted session on x: → { sid, pid, out }
@@ -624,6 +627,157 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
         "no session id: false, never a throw": () => R.noSession.every((v) => v === false) && R.planted === true,
         "a grant file that is none: false": () => [R.badJson, R.folder, R.v2, R.awayText, R.big].every((v) => v === false),
         "without a grant: one lstat, nothing else": () => R.countAnswer === false && js(R.calls) === js({ lstatSync: 1 }),
+      });
+    }
+
+    // ---- 1.46 (AUTO, B1): the raise — an away grant turns the approval hook's ask into deny (CRITIQUE-AUTO DECISIONS 3 / 6) -----------
+    // The approval hook in this process (hookIn: decide, the worker's share). An ask can be answered while nobody watches (a
+    // PermissionRequest hook, --permission-prompt-tool, an SDK host's callback); a PreToolUse deny ends the call before any of them. The
+    // raise reads the SESSION's grant (awayRaise): this turn, a subagent of it, a background agent still stamped with the launch turn
+    // after a carry-over (H1) — deny, and the grant kept. Stricter only: no away → ask, off → silent, deny → deny, a call no approval →
+    // silent. Grants written by hand (as the grant line writes them) where a row reads the hook alone.
+    const APPROVAL_FILE = path.join(HOOKS, "approval-hook.js");
+    const CLI = path.join(__dirname, "..", "cli", "dev-spec.js").split(path.sep).join("/");
+    const APPROVE = `node "${CLI}" approve billing tasks`, GUARD_OFF = `node "${CLI}" init --approval-guard off`;
+    const MCP_APPROVE = "mcp__plugin_dev-spec-driven_spec-driven__spec_approve";
+    const SUB = { agent_id: "a-c", agent_type: "dev-spec-driven:spec-implementer" };
+    const handAway = (x, sid, pid, o) => fs.writeFileSync(fileOf(sid), js({ v: 1, project: x.p, feature: "billing", away: true, tasks: [1, 2], prompt: pid, bg: [],
+      best: 0, stops: 0, last: null, lang: "en", at: "2026-12-04T00:00:00.000Z", ...(o || {}) }));
+    const preTool = (x, sid, pid, tool, ti, extra) => js({ session_id: sid, hook_event_name: "PreToolUse", cwd: x.p, prompt_id: pid, tool_name: tool, tool_input: ti, ...(extra || {}) });
+    const verdict = (x, input, cwd) => { const r = hookIn(APPROVAL_FILE, { input, env, cwd: cwd || x.p }); try { return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "silent"; } catch { return "unparsed"; } };
+    const bash = (x, sid, pid, command, extra) => verdict(x, preTool(x, sid, pid, "Bash", { command }, extra));
+    // every kind of call the guard asks about at ask: an approval (the main agent, a subagent, the MCP tool), a guard-down, a hand edit
+    const calls = (x, sid, pid) => ({
+      main: bash(x, sid, pid, APPROVE),
+      sub: bash(x, sid, pid, APPROVE, SUB),
+      mcp: verdict(x, preTool(x, sid, pid, MCP_APPROVE, { name: "billing", phase: "tasks", projectDir: x.p })),
+      guardDown: bash(x, sid, pid, GUARD_OFF),
+      edit: verdict(x, preTool(x, sid, pid, "Edit", { file_path: path.join(x.p, ".specs", "roadmap.json"), old_string: "\"meta\"", new_string: "\"meta\"" })),
+    });
+    const every = (o, d) => Object.values(o).every((v) => v === d);
+    {
+      const xa = project({ guard: "ask" }), xo = project(), xd = project({ guard: "deny" });
+      const R = {};
+      // B1-2: the user's own away grant line at ask, then every kind of call of this turn
+      const aw = granted(xa, "/executeTask billing --autopilot away");
+      const before = js(grantIn(aw.sid));
+      R.away = calls(xa, aw.sid, aw.pid);
+      R.kept = js(grantIn(aw.sid)) === before && before !== "null";
+      // the controls: the same calls with no grant, and under a grant without away
+      const nobody = session();
+      R.noGrant = calls(xa, nobody, "p-" + nobody);
+      const plain = granted(xa);
+      R.notAway = calls(xa, plain.sid, plain.pid);
+      // B1-3: an away grant of ANOTHER prompt_id (a hook-missed human prompt, a launch turn's agent): deny, the grant kept
+      const s3 = session();
+      handAway(xa, s3, "T1");
+      R.otherPid = bash(xa, s3, "T9", APPROVE);
+      R.otherKept = (grantIn(s3) || {}).prompt === "T1";
+      // off stays off, deny stays deny, a call that is no approval stays silent (a read too — and it keeps the grant)
+      const so = session(); handAway(xo, so, "p-" + so);
+      R.off = calls(xo, so, "p-" + so);
+      const sd = session(); handAway(xd, sd, "p-" + sd);
+      R.deny = calls(xd, sd, "p-" + sd);
+      R.npmTest = bash(xa, aw.sid, aw.pid, "npm test");
+      R.read = bash(xa, aw.sid, aw.pid, "cat .specs/billing/tasks.md");
+      R.readKept = js(grantIn(aw.sid)) === before;
+      all("1.46 autopilot (B1, the raise): under the user's away grant at ask, every call the approval guard asks about — an approval by the main agent, a subagent or the MCP tool, a guard-down, a hand edit of roadmap.json — is refused (deny), the grant untouched; an away grant of another prompt_id raises too and stays; without a grant or without away they ask, at off they are silent, at deny refused; npm test and a read stay silent (got " +
+        js(R).slice(0, 1500) + ")", {
+        "away at ask: every call denied": () => every(R.away, "deny"),
+        "…the grant untouched": () => R.kept === true,
+        "the controls: no grant, no away — ask": () => every(R.noGrant, "ask") && every(R.notAway, "ask"),
+        "another prompt_id: deny, the grant kept": () => R.otherPid === "deny" && R.otherKept === true,
+        "off: silent; deny: deny": () => every(R.off, "silent") && every(R.deny, "deny"),
+        "no approval: silent, the grant kept": () => R.npmTest === "silent" && R.read === "silent" && R.readKept === true,
+      });
+    }
+
+    // H1 (CRITIQUE-AUTO §5.3): a parallel wave held at the Stop (agents B and C), B's report carries the grant to a new turn T2; C, still
+    // stamped with the launch turn T1, then runs an approval → deny, and a .specs read → silent — the grant stays T2's and T2's Stop
+    // pushes. (Read through grantOf, the approval hook asked and REMOVED the grant: the autopilot ended without a word.)
+    {
+      const xa = project({ guard: "ask" });
+      const R = {};
+      const sid = session();
+      handAway(xa, sid, "T1");
+      const note = (id) => `<task-notification>\n<task-id>${id}</task-id>\n<tool-use-id>toolu_01xh1</tool-use-id>\n<status>completed</status>\n<summary>Agent "implement" completed</summary>\n<result>DONE</result>\n</task-notification>`;
+      R.hold = stop(xa, stopPl(xa, sid, "T1", "Dispatched two implementers.", { background_tasks: [{ id: "agentB", type: "subagent" }, { id: "agentC", type: "subagent" }] }));
+      R.held = (grantIn(sid) || {}).bg;
+      R.carry = onPrompt(ups(xa, sid, "T2", note("agentB")));
+      R.carried = (grantIn(sid) || {}).prompt;
+      R.cApprove = bash(xa, sid, "T1", APPROVE, SUB);
+      R.afterApprove = (grantIn(sid) || {}).prompt;
+      R.cRead = bash(xa, sid, "T1", "cat .specs/billing/tasks.md", SUB);
+      R.afterRead = (grantIn(sid) || {}).prompt;
+      R.push = !!ctxOf(stop(xa, stopPl(xa, sid, "T2", "Shall I go on?")));
+      all("1.46 autopilot (H1): a parallel wave held at the Stop, B's report carries the grant to T2; agent C, still stamped with the launch turn T1, runs an approval → deny and a .specs read → silent, the grant stays T2's and T2's Stop still pushes (got " + js(R).slice(0, 900) + ")", {
+        "held, carried to T2": () => R.hold === null && js(R.held) === js(["agentB", "agentC"]) && R.carry === null && R.carried === "T2",
+        "C's approval: deny, the grant kept": () => R.cApprove === "deny" && R.afterApprove === "T2",
+        "C's read: silent, the grant kept": () => R.cRead === "silent" && R.afterRead === "T2",
+        "T2's Stop pushes": () => R.push === true,
+      });
+    }
+
+    // Two candidate projects (decide judges the strictest first, then each other one with ITS level and meta): an outer project at deny
+    // without dev-guardian's check, an inner one at ask whose check runs it, an agent's write of the inner .guardian/baseline.json from the
+    // outer folder — the outer judges nothing (no check), the inner one does: at ask without away, refused under it (every level at ask
+    // is raised, not only the strictest).
+    {
+      const outer = path.join(tmp, "proj-ap-nest-" + ++seq), inner = path.join(outer, "sub");
+      S.initProject(outer, [], "en", { approvalGuard: "deny" });
+      S.initProject(inner, [], "en", { guardian: true, approvalGuard: "ask" });
+      const xo = { p: outer }, file = path.join(inner, ".guardian", "baseline.json");
+      const write = (sid) => verdict(xo, preTool(xo, sid, "p-" + sid, "Write", { file_path: file, content: "{}" }));
+      const nobody = session(), sa = session();
+      handAway(xo, sa, "p-" + sa);
+      const R = { noGrant: write(nobody), away: write(sa) };
+      ok(R.noGrant === "ask" && R.away === "deny",
+        "1.46 autopilot (B1, two projects): an outer project at deny without dev-guardian's check and an inner one at ask with it — an agent's write of the inner .guardian/baseline.json asks without away and is refused under an away grant: every candidate at ask is raised, not only the strictest (got " + js(R) + ")");
+    }
+
+    // B1-floor / B1-off (INTEGRATION §3.1): the level the grant and the raise read is the EFFECTIVE one — the tracked roadmap.json and the
+    // repository's record (RATCHET's floor), max. A project tracked off whose record holds ask: away is granted and the approval is refused
+    // under it (asked without away, the record's clause); a project off on both: away refused. And the order in the hook's source: the floor
+    // read in rawLevel, the raise after FX1 / FX2's line and before onLevel — the one reader, never grantOf.
+    {
+      const cfg = path.join(tmp, "ap-none.gitconfig");
+      fs.writeFileSync(cfg, "");
+      const genv = {};
+      for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) genv[k] = v;
+      Object.assign(genv, { GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" });
+      const gitInit = (dir) => { try { return require("child_process").spawnSync("git", ["init", "-q"], { cwd: dir, env: genv, encoding: "utf8", windowsHide: true }).status === 0; } catch { return false; } };
+      const xf = project(), xn = project();
+      if (!gitInit(xf.p) || !gitInit(xn.p)) skip("1.46 autopilot (B1-floor / B1-off): away and the raise read the effective level", "no git on this machine");
+      else {
+        // the record at ask (the user's own init), then the tracked roadmap.json rolled back to off (as a checkout of an older one)
+        S.initProject(xf.p, ["core"], "en", { approvalGuard: "ask" });
+        const rf = path.join(xf.p, ".specs", "roadmap.json"), rm = JSON.parse(fs.readFileSync(rf, "utf8"));
+        delete rm.meta.approvalGuard;
+        fs.writeFileSync(rf, JSON.stringify(rm, null, 2));
+        const R = { state: S.approvalGuardState(xf.p) };
+        const g = granted(xf, "/executeTask billing --autopilot away");
+        R.granted = (grantIn(g.sid) || {}).away === true;
+        R.away = bash(xf, g.sid, g.pid, APPROVE);
+        const nobody = session();
+        const r = hookIn(APPROVAL_FILE, { input: preTool(xf, nobody, "p-" + nobody, "Bash", { command: APPROVE }), env, cwd: xf.p });
+        try { const o = JSON.parse(r.stdout).hookSpecificOutput; R.noGrant = o.permissionDecision; R.held = /held by this repository's record/.test(o.permissionDecisionReason); } catch { R.noGrant = "silent"; }
+        const off = granted(xn, "/executeTask billing --autopilot away");
+        R.offRefused = !fs.existsSync(fileOf(off.sid)) && !!off.out && off.out.systemMessage === A("en").refused(A("en").awayGuard(), false);
+        all("1.46 autopilot (B1-floor / B1-off): a project tracked off whose repository's record holds ask (RATCHET's floor) — away granted, an approval under it refused, asked without away (the record's clause); a project off on both — away refused (got " + js(R) + ")", {
+          "the effective level: ask, held, tracked off": () => R.state.level === "ask" && R.state.tracked === "off" && R.state.held === true,
+          "away granted on the floor": () => R.granted === true,
+          "the raise: deny; no grant: ask, the record's clause": () => R.away === "deny" && R.noGrant === "ask" && R.held === true,
+          "off on both: away refused": () => R.offRefused === true,
+        });
+      }
+      const src = fs.readFileSync(APPROVAL_FILE, "utf8");
+      const body = src.slice(src.indexOf("function decide(raw"), src.indexOf("function needsDecision("));
+      const raw = src.slice(src.indexOf("function rawLevel("), src.indexOf("function trackedLevel("));
+      const at = { levels: body.indexOf("levelsOf(cands)"), fx: body.indexOf("&& s.level < 1) s.level = 1;"), raise: body.indexOf(".awayRaise(payload)"), onLevel: body.indexOf("opts.onLevel(s)") };
+      all("1.46 autopilot (B1-order): in the approval hook's source the floor is read in rawLevel (ratchetFloorRaw) before the levels are known, and the raise comes after FX1 / FX2's line and before onLevel — the one call of awayRaise, never grantOf (got " + js(at) + ")", {
+        "rawLevel reads the floor": () => /\bP\.ratchetFloorRaw\(dir\)/.test(raw) && /levelsOf = \(dirs\) => dirs\.map\(\(d\) => Object\.assign\(\{ dir: d \}, rawLevel\(d\)\)\)/.test(src),
+        "levels → FX1 / FX2 → the raise → onLevel": () => at.levels > 0 && at.fx > at.levels && at.raise > at.fx && at.onLevel > at.raise,
+        "one awayRaise call, no grantOf": () => src.split(".awayRaise(").length === 2 && !/\bgrantOf\s*\(/.test(src),
       });
     }
 

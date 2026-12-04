@@ -1264,6 +1264,68 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     });
   }
 
+  // 1.46 AUTO (B1-5) — the approval hook's raise, as COUNTS (a fresh process, a preload in its main thread and in its worker): the grant's
+  // path is read only while some candidate project is at ask — ONE lstat without a grant, nothing else — and never at off, at deny alone,
+  // or for a call the pre-check drops (no worker at all). The control: an away grant of this session at ask → deny.
+  {
+    const mk = (name, guard) => { const p = project(name); if (guard) S.initProject(p, ["core"], "en", { approvalGuard: guard }); try { fs.unlinkSync(path.join(p, ".specs", ".execution", "roadmap-stale")); } catch { /* none */ } return p; };
+    const P = { ask: mk("b15-ask", "ask"), off: mk("b15-off"), deny: mk("b15-deny", "deny") };
+    const pre = path.join(tmp, "b15-pre.js"), out = path.join(tmp, "b15-main.out"), wout = path.join(tmp, "b15-worker.out");
+    fs.writeFileSync(pre, [
+      "const wt = require('worker_threads'), fs = require('fs'), path = require('path');",
+      "const write = fs.writeFileSync.bind(fs), seen = { lstat: 0, other: [] };",
+      "for (const m of ['lstatSync', 'statSync', 'readFileSync', 'openSync', 'existsSync', 'accessSync', 'writeFileSync', 'renameSync', 'unlinkSync', 'readdirSync', 'mkdirSync', 'rmSync', 'realpathSync']) {",
+      "  const real = fs[m];",
+      "  fs[m] = function (f) { if (typeof f === 'string' && path.basename(f).startsWith('dev-spec-autopilot-')) { if (m === 'lstatSync') seen.lstat++; else seen.other.push(m); } return real.apply(this, arguments); };",
+      "  if (typeof real.native === 'function') fs[m].native = real.native;",
+      "}",
+      "if (wt.isMainThread) {",
+      "  let n = 0; const W = wt.Worker;",
+      "  wt.Worker = class extends W { constructor(...a) { n++; super(...a); } };",
+      "  process.on('exit', () => write(" + js(out) + ", JSON.stringify({ ...seen, workers: n })));",
+      "} else if (wt.parentPort) {",
+      "  const pp = wt.parentPort, post = pp.postMessage.bind(pp);",
+      "  pp.postMessage = (m) => { if (m && 'out' in m) write(" + js(wout) + ", JSON.stringify(seen)); return post(m); };",
+      "}",
+      "",
+    ].join("\n"));
+    const sid = "b15-" + process.pid;
+    const grantFile = require(path.join(HOOKS, "hook-utils.js")).sessionFlagFile("autopilot", sid);
+    try { fs.rmSync(grantFile, { force: true }); } catch { /* none */ }
+    const CLI = path.join(__dirname, "..", "cli", "dev-spec.js").split(path.sep).join("/");
+    const run = (p, command) => {
+      for (const f of [out, wout]) try { fs.unlinkSync(f); } catch { /* none */ }
+      const r = hook("approval-hook", { session_id: sid, hook_event_name: "PreToolUse", cwd: p, prompt_id: "b15-prompt", tool_name: "Bash", tool_input: { command } }, { CLAUDE_PROJECT_DIR: p }, ["-r", pre], p);
+      const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+      let d = "silent";
+      try { d = r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "silent"; } catch { d = "unparsed"; }
+      const m = read(out), w = read(wout);
+      // the grant path's calls in both threads — the worker's only when it started
+      const calls = m ? { lstat: m.lstat + (w ? w.lstat : 0), other: [...m.other, ...(w ? w.other : [])] } : null;
+      return { d, calls, workers: m ? m.workers : null, spawnFailure: r.spawnFailure };
+    };
+    const APPROVE = `node "${CLI}" approve billing tasks`;
+    const R = {
+      ask: run(P.ask, APPROVE),
+      askRead: run(P.ask, "cat .specs/roadmap.json"),
+      off: run(P.off, APPROVE),
+      deny: run(P.deny, APPROVE),
+      dropped: run(P.ask, "npm test"),
+    };
+    fs.writeFileSync(grantFile, js({ v: 1, project: P.ask, feature: "billing", away: true, tasks: [1], prompt: "b15-prompt", bg: [], best: 0, stops: 0, last: null, lang: "en", at: "2026-12-04T00:00:00.000Z" }));
+    R.away = run(P.ask, APPROVE);
+    try { fs.rmSync(grantFile, { force: true }); } catch { /* gone */ }
+    const none = (r) => !!r.calls && r.calls.lstat === 0 && r.calls.other.length === 0;
+    all("1.46 AUTO (B1-5): the approval hook reads the away grant's path only while a candidate project is at ask — ONE lstat and nothing else without a grant (an approval asks, a .specs read is silent); at off, at deny alone and for a call the pre-check drops (no worker): none; the control, an away grant of this session at ask: deny (got " +
+      js(Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.d, r.calls, r.workers, r.spawnFailure]]))) + ")", {
+      "at ask, no grant: one lstat, nothing else": () => R.ask.d === "ask" && !!R.ask.calls && R.ask.calls.lstat === 1 && R.ask.calls.other.length === 0 &&
+        R.askRead.d === "silent" && !!R.askRead.calls && R.askRead.calls.lstat === 1 && R.askRead.calls.other.length === 0,
+      "at off, at deny: none": () => R.off.d === "silent" && none(R.off) && R.deny.d === "deny" && none(R.deny),
+      "a dropped call: no worker, none": () => R.dropped.d === "silent" && R.dropped.workers === 0 && none(R.dropped),
+      "the control: an away grant → deny": () => R.away.d === "deny" && R.away.calls && R.away.calls.lstat >= 1,
+    });
+  }
+
   // 1.45 RO — the read-only review's costs, as COUNTS (lesson 6: never a time). A real process with a preload that logs every
   // spawnSync("git") argv and counts require.cache's mcp/lib modules at exit: a reviewer's SubagentStart and SubagentStop spawn
   // exactly 2 git processes each — `rev-parse` with its four --git-path, `status --porcelain=v2 -z -uall --branch --no-ahead-behind`

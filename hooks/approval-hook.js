@@ -273,6 +273,14 @@ function decide(raw, opts = {}) {
   // project at deny — ask, whatever the read ones answer; (FX2, R2G-7) a folder git runs in that the reader cannot place (unplaced):
   // the engine judges the call at ask at least (it reads that folder as uncertain) — never a return before it
   if ((unreadableProject || cands.truncated || cands.unplaced) && s.level < 1) s.level = 1;
+  // (1.46 AUTO) the user's `--autopilot away` grant raises every ask to deny: nobody is there to answer it, and an ask can be answered
+  // by a PermissionRequest hook, --permission-prompt-tool or an SDK host's callback. hooks/autopilot-hook.js awayRaise — the SESSION's
+  // grant, never removed here (not grantOf: its prompt_id compare removes a grant, and this hook enforces). Stricter only: an off stays
+  // off, a deny stays deny; read only while some level is ask (no lstat otherwise); any throw → no raise. The floor (rawLevel) and FX1 /
+  // FX2's ask are already in: both are raised. In memory, for this call — nothing is written.
+  let away = false;
+  try { away = (s.level === 1 || levels.some((l) => l.level === 1)) && require("./autopilot-hook.js").awayRaise(payload) === true; } catch { away = false; }
+  if (away) { for (const l of levels) if (l.level === 1) l.level = 2; if (s.level === 1) s.level = 2; }
   if (typeof opts.onLevel === "function") opts.onLevel(s);
   if (!s.level) return null;
 
