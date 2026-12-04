@@ -247,7 +247,12 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
   }
   if (short) {
     const r = run(shot(fwd(path.join(P, ".specs", "f", short, "e2e", "US-1.AC-8.png"))));
-    ok(r.d === "allow", "1.46 (E2E) a screenshot through the 8.3 alias of .execution (" + short + ") is in the evidence folder by its real path — allowed (got " + js(r) + ")");
+    // and the other way: through the same alias, a sibling of e2e (logs) is no evidence folder — the real path decides both
+    const rLogs = run(shot(fwd(path.join(P, ".specs", "f", short, "logs", "US-1.AC-8.png"))));
+    all("1.46 (E2E) a screenshot through the 8.3 alias of .execution (" + short + ") is judged by its real path — into e2e allowed, into its sibling logs fileOutside (got " + js({ r, rLogs }) + ")", {
+      "into e2e: allowed": r.d === "allow",
+      "into logs: fileOutside": rLogs.code === "fileOutside",
+    });
   } else skip("1.46 (E2E) a screenshot through an 8.3 alias of .execution", "no 8.3 alias here");
 
   // ---- 4. the real run's 75 calls (@playwright/mcp 0.0.86, runs 1–3 — the paths rewritten into a temp project) ---------------
