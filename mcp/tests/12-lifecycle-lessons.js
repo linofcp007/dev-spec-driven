@@ -353,7 +353,7 @@ exports.run = async ({ ok, all, eq, rpc, payload, S, tmp, fsCalls, cliIn, requir
     const at = { stale: w.findIndex((s) => /stale accept_timeouts/.test(s)), integrity: w.findIndex((s) => /^dev-guardian: \d+ new finding\(s\) of its test-integrity (?:and suppression checks|check) below/.test(s)),
       metrics: w.indexOf(I.msg("en").metric.finishWarn(1, I.msg("en").metric.flagged("bundle", "size", "100 kB", "110 kB", "base-line", E.dayOf(r.metrics[0].reference.at), "+10", "1", "regressed"), 0)),
       base: w.indexOf(I.msg("en").branch.baseBehind("main", 1, [], 0, "", subj)),
-      upstream: w.indexOf(I.msg("en").branch.baseUpstream("origin/main", 2, "main", subj)),
+      upstream: typeof I.msg("en").branch.baseUpstream === "function" ? w.indexOf(I.msg("en").branch.baseUpstream("origin/main", 2, "main", subj)) : -1,
       lessons: w.indexOf(D().finishOpen(["D-1"], subj)) };
     // the prose: the batch paragraph names the four in this order
     const md = rd(__dirname, "..", "commands", "spec-finish.md").replace(/\s+/g, " ");

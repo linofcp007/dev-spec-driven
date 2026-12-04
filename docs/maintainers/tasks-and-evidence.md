@@ -197,7 +197,9 @@ Phase 6, opt-in.
   task's diff). What runs per model is prose: `references/subagent-execution.md` → Review on more than one model (merge
   first, then ONE verify per merged finding in the code reviews — final / branch, converge; the panel adds models, never
   replaces a review's own tier; the task reviewer on the first panel model other than the implementer's that is at least
-  standard, else `sonnet`; every path ledgers a `Final review: ×N` line — the finish sentence's exit; a task done inline
+  standard, else `sonnet`; every path ledgers a `Final review: ×N` line — the finish sentence's exit; 1.46: each final
+  reviewer also names one `### Edge case` and runs nothing — ledgered `Final review: edge case — <the input or state> (<AC>)`,
+  tried at /spec-finish step 2 (gates-and-approvals.md → Bugfix and finish); a task done inline
   writes no ledger line: after one, run the review again — and the branch review reads `merge-base..HEAD`: the feature's
   work committed first), `references/critic-review.md` §1 / §3 (the gate critics: the size table's on the session's model plus one per other panel model; their merged findings go
   to the user — gates have no verifier). mcp/tests/17-docs.js pins each file's wording of these rules.

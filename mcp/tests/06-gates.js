@@ -1806,11 +1806,12 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
     const ptLines = S.metricsLines({ ...t5, lang: "pt" }), esLines = S.metricsLines({ ...t1, lang: "es" });
     all("1.46 TRUST T2-6 / T2-7: the project's executionHours is the median of each feature's duration (1, never 3 − 1 = 2); the feature's `execution:` line after the lead times (approximate said), the project's median lead time line ends with `tasks → finished` (got " +
       js({ exec: A.executionHours, tasks: A.leadTimeHours.tasks.median, finished: A.leadTimeHours.finished.median, medLine, featLines, ptLines: ptLines.filter((l) => /execu/.test(l)) }) + ")", {
-      "T2-6 the median of the durations": A.executionHours.n === 3 && A.executionHours.median === 1 && A.leadTimeHours.finished.median - A.leadTimeHours.tasks.median === 2,
+      // (functions: on a tree without the key or the strings each fails here, never the file)
+      "T2-6 the median of the durations": () => A.executionHours.n === 3 && A.executionHours.median === 1 && A.leadTimeHours.finished.median - A.leadTimeHours.tasks.median === 2,
       "the leadTimeHours keys unchanged": Object.keys(A.leadTimeHours).join() === "classification,requirements,design,test-plan,eval-plan,tests,tasks,complete,finished",
-      "T2-7 the feature's line": featLines[featLines.findIndex((l) => /^ {2}lead time from creation: /.test(l)) + 1] === S.msg("en").metrics.execution("5h", false) &&
+      "T2-7 the feature's line": () => featLines[featLines.findIndex((l) => /^ {2}lead time from creation: /.test(l)) + 1] === S.msg("en").metrics.execution("5h", false) &&
         featLines.includes("  execution: 5h from the tasks approval to finished"),
-      "…approximate": ptLines.includes(S.msg("pt").metrics.execution("4h", true)) && / \(aproximado\)$/.test(S.msg("pt").metrics.execution("4h", true)) && esLines.includes(S.msg("es").metrics.execution("5h", false)),
+      "…approximate": () => ptLines.includes(S.msg("pt").metrics.execution("4h", true)) && / \(aproximado\)$/.test(S.msg("pt").metrics.execution("4h", true)) && esLines.includes(S.msg("es").metrics.execution("5h", false)),
       "…none without a value": !S.metricsLines(t4).some((l) => /^ {2}execution: /.test(l)),
       "T2-7 the project's medians clause": medLine === S.msg("en").metrics.medianLeads("tasks 1h · tasks → finished 1h"),
     });

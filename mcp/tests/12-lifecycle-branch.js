@@ -430,7 +430,8 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
       js({ eu1, upCur: [upCur.baseCheck, upCur.warnings.filter(isUp), baseLine(upCur)], upBehind: warnAt(upBehind), upMoved: [upMoved.baseCheck && upMoved.baseCheck.status, upMoved.warnings.filter(isUp), baseLine(upMoved)], upZero: upZero.warnings.filter(isUp), upSame: [upSame.baseCheck, upSame.warnings.filter(isUp)] }) + ")", {
       "E-U1 bad upstreams: the field dropped, the record kept (behind 1 warns, no upstream warning)": Object.values(eu1).every(([bc, nBase, nUp, st]) => !!bc && bc.status === "behind" && bc.behind === 1 && bc.upstream === null && nBase === 1 && nUp === 0 && st === undefined),
       "E-U1 kept": js(upStored.upstream) === js(UP) && js((upCur.baseCheck || {}).upstream) === js(UP),
-      "E-U2 current: the warning, the summary clause": (upCur.baseCheck || {}).status === "current" && js(upCur.warnings.filter(isUp)) === js([B.baseUpstream("origin/main", 2, "main", x.slug)]) &&
+      // (a function: on a tree without the strings it fails here, never the file)
+      "E-U2 current: the warning, the summary clause": () => (upCur.baseCheck || {}).status === "current" && js(upCur.warnings.filter(isUp)) === js([B.baseUpstream("origin/main", 2, "main", x.slug)]) &&
         js(baseLine(upCur)) === js(["Base: `main` @ccccccc — the project checks ran on a branch containing it" + B.baseSummaryUpstream("origin/main", 2)]) &&
         /; origin\/main, its upstream, has 2 commit\(s\) more \(as of the last fetch before the checks ran\)$/.test(baseLine(upCur)[0] || ""),
       "…behind: right after the base warning": warnAt(upBehind)[0] >= 0 && warnAt(upBehind)[1] === warnAt(upBehind)[0] + 1,
