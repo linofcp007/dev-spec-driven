@@ -2903,6 +2903,20 @@ exports.run = async ({
       // (the round's other new writer in the controller's flow: /spec-finish step 2's edge case, never during a running review)
       edgeClause: FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),
     });
+    // 1.46 L3r (the pick): the final reviewer NAMES one case no test exercises and runs nothing; the controller tries it at /spec-finish
+    // step 2 (the 1.45 box). L3P-2 is a pin — the reviewer's read-only shell rule is not widened for it — paired with L3P-1 here.
+    const finalReview = ws(section(SUBX, "## Final review"));
+    const readOnlyRule = (REV.match(/- \*\*Read-only:\*\*(.*?)\*\*Never dispatch/) || [])[1] || "";
+    all("1.46 L3r (L3P-1…4): the final reviewer names one edge case (`### Edge case`: it, its AC, how to try it) and never runs it — its read-only shell rule unchanged; §Final review: each final reviewer names one, runs nothing, the ledger line records the pick (never a status word); /spec-finish step 2 tries it, one per panel model, the 1.45 clause kept whole", {
+      l3p1: REV.includes("which must be fixed before merge, which can ship. Name one input or state the ACs imply that no test exercises — `### Edge case`: it, its AC, how to try it. Never run it."),
+      l3p2: readOnlyRule.includes("The shell (Bash or PowerShell) only runs a focused test or a read-only git command (`git log`, `git diff`, `git show`), never one that writes.") &&
+        !/edge case/i.test(readOnlyRule),
+      l3p3: finalReview.includes("Each final reviewer names one case no test exercises (`### Edge case`: the input or state, its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries") &&
+        finalReview.includes("Ledger it `Final review: edge case — <the input or state> (<AC>)`: the input or state and its AC, never a status word") &&
+        ledger.includes("\nFinal review: edge case — <the input or state> (<AC>)\n"),
+      l3p4: FIN.includes("`.specs/<feature>/.execution/`). The final review's `### Edge case` (one per panel model — try each) is the case to try.") &&
+        FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),
+    });
     // 1.45 LOOP (T-L2): a finding the loop can't move stops the task — its own input, the re-review's verdict on a carried finding
     // (NOT ADDRESSED twice in a row once the task had its redo), never a likeness between two findings (the class rule's, S6 above);
     // the redo answers first at round 2; in the redo's review an attempt finding's defect is NOT ADDRESSED, never new breakage — one

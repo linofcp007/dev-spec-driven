@@ -86,6 +86,7 @@ Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
 Task 5: parked (real) — <finding> — Ruling: <why it ships>
 Task 5: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
+Final review: edge case — <the input or state> (<AC>)
 E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)
 E2E: unconfirmed — US-1.AC-2
 E2E: skipped (no browser MCP)
@@ -604,7 +605,10 @@ references folder path and, on +tdd, the `spec_log {name, gitLog}` output (you r
 runs the branch-review checklist
 (track-aware: spec compliance, red-first evidence, tenant isolation, eval deltas, security, the project's written rules
 and the history of rewritten lines) and triages the ledger's deferred minors, unconfirmed and parked findings and the
-class places outside a task. If it
+class places outside a task. Each final reviewer names one case no test exercises (`### Edge case`: the input or state,
+its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries — yours, on the final code. Ledger
+it `Final review: edge case — <the input or state> (<AC>)`: the input or state and its AC, never a status word (the line
+records the pick; the result is step 2's). If the review
 returns findings: verify each Critical / Important one (§6), then ONE fix dispatch with the confirmed list, ONE scoped
 re-review, then adjudicate residuals as in the breaker. No second wave — residual load-bearing findings go to the human.
 Ledger its own lines as a task's are: a `Pre-existing (deferred)` line `Final review: pre-existing (deferred): …`, a verified

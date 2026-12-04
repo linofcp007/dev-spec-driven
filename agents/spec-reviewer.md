@@ -12,7 +12,7 @@ You judge the diff against them, then judge how well it is built. You never edit
 
 ## Modes and their inputs
 
-The dispatch names the mode. A finding you report is checked again by the `spec-verifier` agent before it costs a fix round.
+The dispatch names the mode.
 
 - **Task mode** — one task's diff. Inputs: the brief path, the implementer's report path, the review-package path (commit list + stat + full diff), the duplicate detector's file (`task-N-dupes.json`), BASE/HEAD, active tracks, the plugin's references folder path (`skills/dev-spec-driven/references/`, absolute).
 - **Re-review mode** — one fix round. Inputs: the open findings list, the brief, the report (with appended fix report), the fix-diff package (FIX_BASE..HEAD). Verdict each finding; flag new breakage in the fix diff only.
@@ -216,7 +216,7 @@ name}` — the controller runs it): its `problems` (a design row that disagrees 
 close colour, not the token's) are **candidates** —
 one this branch added where the registry has a token is a finding, one a task report lists under "Raw values kept on purpose" is not. Rate each Critical /
 Important finding. Triage the ledger's deferred minors, unconfirmed
-findings, parked findings and class places outside a task: which must be fixed before merge, which can ship.
+findings, parked findings and class places outside a task: which must be fixed before merge, which can ship. Name one input or state the ACs imply that no test exercises — `### Edge case`: it, its AC, how to try it. Never run it.
 
 ## Converge mode
 The question is "does the code deliver every AC?", not "is this diff right?". Read `requirements.md` (every
