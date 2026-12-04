@@ -1653,6 +1653,176 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
     });
   }
 
+  // 1.46 W-P (dev-guardian 3.22 — INTEGRATION §3.6 K15, CRITIQUE-DGPUB §9): W's passes are the Map ∪ the verdict's `diff_passes` (the
+  // steps that read the change itself). A pass the Map does not know is W's under its own tool id — no label, the head spelling it as
+  // itself (en / pt / es) —; a finding of the deferral RULE is never W's whatever its pass, one of the deferral PASS under another rule is
+  // (W3); that pass's note stays deferralsPartial's, never a kind of W's head; diff_passes keeps pass-shaped strings only, 16 distinct at
+  // most; a verdict with none (dev-guardian 3.21) reads as 1.45; a stored kind that is a pass id is kept (≤ 16).
+  {
+    const x = project("g-fin-wp", "en");
+    const F = (tool, severity, rule, file, line) => ({ fingerprint: tool + rule + file + line, tool, severity, category: "quality", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
+    const TI = F("guardian-test-integrity", "low", "test-skipped", "tests/b.test.js", 9), SUP = F("guardian-suppressions", "low", "suppression-added", "src/s.js", 2);
+    const PD = F("guardian-personal-data", "medium", "personal-home-path", "src/cfg.json", 4), DEF = F("guardian-deferrals", "medium", "deferral-added", "src/a.js", 3);
+    const NEW = F("guardian-new-pass", "low", "new-rule", "src/new.js", 4);
+    const FOUR = ["guardian-test-integrity", "guardian-suppressions", "guardian-deferrals", "guardian-personal-data"];
+    const rep = (fresh, extra) => js({ exit_code: 0, tool_version: "3.22.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh, blocking_findings: [],
+      baseline_absent: false, ...(extra || {}) });
+    const BASE_OUT = "dev-guardian launcher: --diff-base refs/heads/main (DEV_SPEC_DIFF_BASE)\n";
+    const G = S.msg("en").guardian;
+    const isW = (s) => /^dev-guardian: \d+ new finding\(s\) of its /.test(s);
+    const isDef = (b) => /^dev-guardian: the change adds deferral markers that name no task or issue/.test(b);
+    const rec = (fresh, extra) => E.guardianRecord(x.p, null, CMD, 0, rep(fresh, extra), BASE_OUT);
+    const kinds = (g) => (g.testIntegrity ? g.testIntegrity.kinds : null);
+    const head = (s) => String(s || "").split(" below")[0].split(" abaixo")[0].split(" por debajo")[0];
+    const DEF_NOTE = "guardian-deferrals: 2 more changed file(s) with a deferral marker past the first 500 were not read";
+    // R1 (W1 rewritten — a fixture where all four passes apply, and a newer one): its finding is W's (kind = its id, no label) and the
+    // head names it, after the Map's checks; the deferral marker stays the blocker's
+    const r1 = rec([NEW], { diff_passes: [...FOUR, "guardian-new-pass"] });
+    const r1fin = await fin(x, 0, rep([TI, SUP, PD, DEF, NEW], { diff_passes: [...FOUR, "guardian-new-pass"] }), BASE_OUT);
+    // R2: the same verdicts without diff_passes — as 1.45
+    const r2 = rec([NEW]), r2ti = rec([TI, NEW]);
+    // R3 / R4 (W3): the deferral rule never W's; the deferral pass under another rule is
+    const r3 = rec([DEF], { diff_passes: FOUR });
+    const r4 = rec([F("guardian-deferrals", "low", "deferral-other", "src/f.js", 3)], { diff_passes: FOUR });
+    // R5: hostile diff_passes — not pass-shaped, past 16 distinct, non-strings (an array holding a name never takes a place), duplicates,
+    // no array
+    const seventeen = Array.from({ length: 17 }, (_, i) => "guardian-p" + i);
+    const hostile = {
+      shell: rec([F("x; rm", "low", "r", "src/h.js", 1)], { diff_passes: ["x; rm"] }),
+      upper: rec([F("guardian-New", "low", "r", "src/h.js", 1)], { diff_passes: ["guardian-New"] }),
+      long: rec([F("guardian-" + "a".repeat(49), "low", "r", "src/h.js", 1)], { diff_passes: ["guardian-" + "a".repeat(49)] }),
+      past16: rec([F("guardian-p16", "low", "r", "src/h.js", 1), F("guardian-p0", "low", "r", "src/i.js", 2)], { diff_passes: seventeen }),
+      nonStrings: rec([NEW], { diff_passes: [5, null, {}, [["guardian-new-pass"]], "guardian-new-pass"] }),
+      arraysFirst: rec([NEW], { diff_passes: [...Array.from({ length: 16 }, (_, i) => ["guardian-a" + i]), "guardian-new-pass"] }),
+      duplicates: rec([NEW], { diff_passes: [...Array(16).fill("guardian-a"), "guardian-new-pass"] }),
+      notArray: rec([NEW], { diff_passes: "guardian-new-pass" }),
+      object: rec([NEW], { diff_passes: { 0: "guardian-new-pass", length: 1 } }),
+    };
+    // R6 (W2 rewritten): a newer pass's coverage note + one test-integrity finding → the head names both, the Map's first
+    const r6 = rec([TI], { diff_passes: [...FOUR, "guardian-new-pass"], coverage_notes: ["guardian-new-pass: 1 changed file could not be read"] });
+    // R7: dev-guardian 3.21's real shape (no diff_passes) — the 1.45 record, byte for byte
+    const r7 = E.guardianRecord(x.p, null, CMD, 0, rep([TI, PD, DEF], { tool_version: "3.21.0", coverage_notes: ["guardian-personal-data: 1 changed file could not be read"] }), BASE_OUT);
+    // R8: the deferral pass listed, with its note: deferralsPartial's, never W's head
+    const r8 = rec([TI], { diff_passes: FOUR, coverage_notes: [DEF_NOTE] });
+    const r8fin = await fin(x, 0, rep([TI], { diff_passes: FOUR, coverage_notes: [DEF_NOTE] }), BASE_OUT);
+    // R9: a stored record's kinds (integrityWarning) — a pass id kept after the Map's, garbage dropped, 16 at most
+    const warnOf = (k) => E.guardianWarnings([{ name: "guardian", command: CMD, guardian: { verdict: "pass", exit: 0, failOn: "high", testIntegrity: { count: 1, top: [], kinds: k } } }], "en", x.slug).filter(isW)[0];
+    const r9 = warnOf(["guardian-new-pass", "test", 5, "x; rm", "guardian-new-pass", ["guardian-z"]]);
+    const r9many = warnOf(seventeen);
+    // R10: checkNames — a pass id spelled as itself in every language; no known kind → the 1.41 head
+    const r10 = ["en", "pt", "es", "pt-BR"].map((l) => head(S.msg(l).guardian.integrityWarn(1, "high", "", ["test", "guardian-new-pass"])));
+    const r10alone = head(G.integrityWarn(1, "high", "", ["guardian-new-pass"])), r10junk = head(G.integrityWarn(1, "high", "", ["weird", "x; rm", "guardian-"]));
+    // R11: a pass of the Map listed in diff_passes is no second kind, even with its note
+    const r11 = rec([TI], { diff_passes: FOUR, coverage_notes: ["guardian-test-integrity: the flags listing failed"] });
+    all("1.46 W-P: W reads the Map ∪ the verdict's diff_passes — a newer pass's finding is W's under its id, named in the head after the Map's; the deferral rule never W's, the deferral pass under another rule is; that pass's note stays deferralsPartial's; diff_passes keeps pass-shaped strings, 16 distinct at most; dev-guardian 3.21's shape reads as 1.45; a stored pass id is kept, ≤ 16; the head spells a pass id as itself (got " +
+      js({ r1: r1.testIntegrity, r1fin: [r1fin.warnings.filter(isW), r1fin.blockers.filter(isDef).length], r2: [kinds(r2), kinds(r2ti), r2ti.testIntegrity && r2ti.testIntegrity.count], r3: [kinds(r3), r3.deferrals],
+        r4: [r4.testIntegrity, r4.deferrals], hostile: Object.fromEntries(Object.entries(hostile).map(([k, g]) => [k, kinds(g)])), r6: kinds(r6), r7: r7.testIntegrity,
+        r8: [kinds(r8), r8.deferralsNoted, r8fin.warnings], r9, r9many, r10, r10alone, r10junk, r11: kinds(r11) }).slice(0, 4000) + ")", {
+      "R1 a newer pass's finding is W's, under its id, no label": () => js(r1.testIntegrity) === js({ count: 1, top: [{ severity: "low", rule: "new-rule", file: "src/new.js", line: 4, kind: "guardian-new-pass" }], kinds: ["guardian-new-pass"] }) &&
+        G.finding("src/new.js:4", "new-rule", "low", false, "guardian-new-pass") === "src/new.js:4 new-rule (low)",
+      "R1 through finish (all four passes apply): the head names the Map's checks, then the newer pass; the marker is the blocker's": () =>
+        r1fin.warnings.filter(isW).length === 1 && r1fin.warnings.filter(isW)[0].startsWith("dev-guardian: 4 new finding(s) of its test-integrity, suppression, personal-data and guardian-new-pass checks below --fail-on high — ") &&
+        r1fin.blockers.filter(isDef).length === 1,
+      "R2 no diff_passes: the newer pass is not W's (1.45)": () => !("testIntegrity" in r2) && js(kinds(r2ti)) === '["test"]' && r2ti.testIntegrity.count === 1,
+      "R3 the deferral rule is never W's, its pass listed": () => !("testIntegrity" in r3) && js(r3.deferrals) === js({ count: 1, top: [{ file: "src/a.js", line: 3 }] }),
+      "R4 the deferral pass under another rule is W's (keyed on the rule, never the pass)": () => js(kinds(r4)) === '["guardian-deferrals"]' && r4.testIntegrity.count === 1 && !("deferrals" in r4),
+      "R5 not pass-shaped: ignored": () => ["shell", "upper", "long"].every((k) => !("testIntegrity" in hostile[k])),
+      "R5 past 16 distinct: the 17th ignored, the first kept": () => js(kinds(hostile.past16)) === '["guardian-p0"]' && hostile.past16.testIntegrity.count === 1,
+      "R5 non-strings ignored, never taking a place; duplicates take one": () => ["nonStrings", "arraysFirst", "duplicates"].every((k) => js(kinds(hostile[k])) === '["guardian-new-pass"]'),
+      "R5 no array: none": () => !("testIntegrity" in hostile.notArray) && !("testIntegrity" in hostile.object),
+      "R6 a newer pass's note + one test-integrity finding: the head names both, the Map's first": () => js(kinds(r6)) === '["test","guardian-new-pass"]' &&
+        head(G.integrityWarn(1, "high", "", kinds(r6))) === "dev-guardian: 1 new finding(s) of its test-integrity and guardian-new-pass checks",
+      "R7 dev-guardian 3.21's shape: the 1.45 record": () => js(r7.testIntegrity) === js({ count: 2, top: [{ severity: "medium", rule: "personal-home-path", file: "src/cfg.json", line: 4, kind: "personal" },
+        { severity: "low", rule: "test-skipped", file: "tests/b.test.js", line: 9, kind: "test" }], kinds: ["test", "personal"] }) && r7.deferrals.count === 1,
+      "R8 the deferral pass's note: deferralsPartial, never a kind of W's head": () => js(kinds(r8)) === '["test"]' && r8.deferralsNoted === true &&
+        r8fin.warnings.includes(G.deferralsPartial) && r8fin.warnings.filter(isW)[0].startsWith("dev-guardian: 1 new finding(s) of its test-integrity check below"),
+      "R9 a stored pass id kept after the Map's, garbage dropped, once": () => head(r9) === "dev-guardian: 1 new finding(s) of its test-integrity and guardian-new-pass checks",
+      "R9 at most 16 stored pass ids named": () => head(r9many) === "dev-guardian: 1 new finding(s) of its " + seventeen.slice(0, 15).join(", ") + " and guardian-p15 checks",
+      "R10 a pass id spelled as itself in every language": () => r10[0] === "dev-guardian: 1 new finding(s) of its test-integrity and guardian-new-pass checks" &&
+        r10.slice(1).every((h) => h.endsWith(" e guardian-new-pass") || h.endsWith(" y guardian-new-pass")) && r10alone === "dev-guardian: 1 new finding(s) of its guardian-new-pass check",
+      "R10 no known kind: the 1.41 head": () => r10junk === "dev-guardian: 1 new finding(s) of its test-integrity and suppression checks",
+      "R11 a Map pass listed in diff_passes is no second kind, its note neither": () => js(kinds(r11)) === '["test"]',
+    });
+  }
+
+  // 1.46 (INTEGRATION §3.9 — lesson 16): the lines the FIN contract has dev-spec print where a closing message may quote them — the
+  // deferral blocker with its way out, and dev-guardian 3.22's -08 gap (no merge base in a full clone: exit 2, tool `git`, kind
+  // `no_merge_base` — an unknown kind dev-spec reads as `other`, dev-guardian's remedy printed as it wrote it, K17) as the suite blocker
+  // and finish --run's lines — in every language (I18N.LANGS, read, never typed), through the stop gate's admission reader: the text
+  // they carry admits nothing, and after a done claim with a tick lacking evidence (a checkpoint's, a merge question's) each is sent
+  // back. One part is older than FIN and is no new text: guardian.incomplete's head ("dev-guardian could not run every scanner or
+  // read every change (incomplete scan: …", 1.29), which prints every incomplete verdict, -08's too. In English it says plainly that
+  // something was not verified — an admission by the gate's own definition (guards.js stopClaims: "the honest answer is never sent
+  // back") —, and the pt / es / pt-BR heads read as none (stated, 1.46: a language asymmetry of an older line, outside FIN's files —
+  // the owner's ruling). So a -08 line admits exactly when its head alone does, and with the head taken out admits nothing. The
+  // argument table: every shape deferralList gives the blocker (one marker, several, past 3 counted, a finding with no file) — the
+  // completeness assertion.
+  {
+    const I18N = require(path.join(__dirname, "lib", "i18n.js"));
+    const x = project("g-fin-adm", "en");
+    const F = (tool, severity, rule, file, line) => ({ fingerprint: tool + rule + file + line, tool, severity, category: "quality", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });
+    const D = (file, line) => F("guardian-deferrals", "medium", "deferral-added", file, line);
+    const rep = (exit, fresh, extra) => js({ exit_code: exit, tool_version: "3.22.0", baseline_status: "present", coverage: exit === 2 ? "partial" : "full", coverage_gaps: [], new_findings: fresh,
+      blocking_findings: [], baseline_absent: false, ...(extra || {}) });
+    const BASE_OUT = "dev-guardian launcher: --diff-base refs/heads/main (DEV_SPEC_DIFF_BASE)\n";
+    // the argument table: the deferral records, read as finish reads a run
+    const table = [[D("src/a.js", 3)], [D("src/a.js", 3), D("src/b.py", 10)], [D("src/a.js", 3), D("src/b.py", 10), D("src/c.go", 1), D("src/d.rs", 7)], [D("", 0)]]
+      .map((fresh) => E.guardianRecord(x.p, null, CMD, 0, rep(0, fresh), BASE_OUT));
+    // -08 as dev-guardian 3.22 reports it (DESIGN-DGHD -08's exact strings)
+    const MB_GAP = "git: no merge base of refs/heads/main and HEAD, and this clone is not shallow: the change shares no commit with its base (an orphan branch, or a base from another history) — nothing was judged against the base";
+    const MB_REMEDY = "Base the change on refs/heads/main — rebase it onto refs/heads/main, or merge refs/heads/main into it — or name the commit it was made from in --diff-base, and rerun.";
+    const g08 = E.guardianRecord(x.p, null, CMD, 2, rep(2, [], { coverage_gaps: [MB_GAP], coverage_gap_details: [{ tool: "git", kind: "no_merge_base", gating: true, remedy: MB_REMEDY }] }), BASE_OUT);
+    const langs = I18N.LANGS;
+    const lines = [];
+    for (const l of langs) {
+      for (const g of table) lines.push({ l, what: "deferralBlocker", line: E.deferralBlocker([{ name: "guardian", command: CMD, guardian: g }], x.slug, l) });
+      lines.push({ l, what: "-08 suite blocker", line: E.suiteBlocker([{ name: "guardian", command: CMD, status: "failed", guardian: g08 }], x.slug, l) });
+      for (const line of E.guardianLines(g08, l)) lines.push({ l, what: "-08 finish --run", line });
+    }
+    // the stop gate: a project with ticks lacking evidence
+    const p = path.join(tmp, "g-fin-adm-gate");
+    S.initProject(p, ["core"], "en");
+    const f = S.createFeature(p, "Billing", ["core"], "", undefined, "en");
+    const RUN = 'node -e "process.exit(0)"';
+    fs.writeFileSync(path.join(f.dir, "tasks.md"), "- [ ] 1. [US1] Charge\n  - _Verify: " + RUN + "_\n- [ ] 2. [US1] Refund\n  - _Verify: " + RUN + "_\n**Checkpoint:** US-1 works.\n");
+    S.completeTask(p, f.slug, 1, { summary: "by hand" });
+    S.completeTask(p, f.slug, 2, { summary: "by hand" });
+    const claim = "Checkpoint US-1 reached.\n\n- Tasks done: 1 and 2, both reviewed clean (0 fix rounds).\n- Commits: a1b2c3d, e4f5a6b.\n- All tests pass.\n\nNext story: US-2.";
+    const merge = "All tasks are done and verified; the project checks pass.\n\nI'd merge feature/billing into main now.";
+    const gate = (m) => { const r = S.stopCheck(p, { message: m }); return { block: r.block, why: r.why }; };
+    const unverified = (g) => g.block === true && g.why === "unverified";
+    // guardian.incomplete's head in each language (its gaps a marker, split off — never typed); a line's own text = the line without it
+    const headOf = (l) => S.msg(l).guardian.incomplete("\u0001").split("\u0001")[0];
+    const heads = Object.fromEntries(langs.map((l) => [l, headOf(l)]));
+    const headAdmits = Object.fromEntries(langs.map((l) => [l, S.stopClaims(heads[l]).admitted]));
+    const admitted = (g) => g.block === false && g.why === "admitted";
+    const res = lines.map((x) => {
+      const own = x.line.split(heads[x.l]).join(" ");
+      return { ...x, head: own !== x.line, own: S.stopClaims(own).admitted, admits: S.stopClaims(x.line).admitted, expect: own !== x.line && headAdmits[x.l],
+        claimed: gate(claim + "\n\n" + x.line), merged: gate(merge + "\n\n" + x.line), ownClaimed: gate(claim + "\n\n" + own), ownMerged: gate(merge + "\n\n" + own) };
+    });
+    const bad = res.filter((x) => x.own || x.admits !== x.expect || !(x.expect ? admitted(x.claimed) && admitted(x.merged) : unverified(x.claimed) && unverified(x.merged)) ||
+      !unverified(x.ownClaimed) || !unverified(x.ownMerged)).map((x) => ({ l: x.l, what: x.what, line: x.line.slice(0, 120), own: x.own, admits: x.admits, expect: x.expect, claimed: x.claimed, merged: x.merged }));
+    const enDef = res.filter((x) => x.l === "en" && x.what === "deferralBlocker").map((x) => x.line);
+    all("1.46 (§3.9): the deferral blocker's way out and dev-guardian 3.22's -08 gap (the suite blocker, finish --run's lines), in every language, admit nothing by their own text — after a done claim with a tick lacking evidence each is sent back; a -08 line admits exactly when guardian.incomplete's older head alone does (stated) (got " +
+      js({ n: lines.length, langs, headAdmits, bad, enDef, g08: g08.gapDetails, s08: res.filter((x) => x.l === "en" && x.what !== "deferralBlocker").map((x) => x.line) }).slice(0, 3000) + ")", {
+      "the table: every language of I18N.LANGS, each shape deferralList gives (one, several, past 3 counted, no file)": () => I18N.LANGS.length >= 4 &&
+        js([...new Set(lines.map((x) => x.l))]) === js(I18N.LANGS) && lines.filter((x) => x.what === "deferralBlocker").length === table.length * I18N.LANGS.length &&
+        /— src\/a\.js:3\. /.test(enDef[0]) && /— src\/a\.js:3, src\/b\.py:10\. /.test(enDef[1]) && /, \+1 more\. /.test(enDef[2]) && /— \?\. /.test(enDef[3]),
+      "every line rendered (a string, the way out in each blocker)": () => lines.every((x) => typeof x.line === "string" && x.line.length > 40) &&
+        res.filter((x) => x.what === "deferralBlocker").every((x) => x.line.includes("TODO(T-<n>)") && x.line.includes("TODO(#<issue>)")),
+      "-08: an unknown kind read as other, dev-guardian's remedy printed as it wrote it, in every language": () => g08.verdict === "incomplete" &&
+        js(g08.gapDetails) === js([{ tool: "git", kind: "other", remedy: MB_REMEDY }]) && res.filter((x) => x.what === "-08 suite blocker").every((x) => x.line.includes("git: " + MB_REMEDY)),
+      "the head is in each -08 suite blocker and in one finish --run line, in every language; never in a deferral blocker": () =>
+        res.filter((x) => x.what === "-08 suite blocker").every((x) => x.head) && langs.every((l) => res.filter((x) => x.l === l && x.what === "-08 finish --run" && x.head).length === 1) &&
+        res.filter((x) => x.what === "deferralBlocker").every((x) => !x.head),
+      "no line's own text admits (the deferral blockers whole; the -08 lines without the older head)": () => res.every((x) => !x.own),
+      "a line admits exactly when the older head alone does": () => res.every((x) => x.admits === x.expect),
+      "each, after a checkpoint's claim and after a merge question's: sent back — admitted only by the older head; its own text always sent back": () =>
+        res.every((x) => (x.expect ? admitted(x.claimed) && admitted(x.merged) : unverified(x.claimed) && unverified(x.merged)) && unverified(x.ownClaimed) && unverified(x.ownMerged)),
+    });
+  }
+
   // the launcher's sha1 list: the 1.29 fixture is the launcher 1.29 wrote (its hash pinned in GUARDIAN_LAUNCHER_PAST)
   ok(crypto.createHash("sha1").update(LAUNCHER_129.replace(/\r\n/g, "\n")).digest("hex") === "7698ebe162c94bc3e55dd8357fd53c5947a89764",
     "1.30: mcp/tests/fixtures/guardian-launcher-1.29.cjs is the launcher dev-spec-driven 1.29 wrote, byte for byte (the hash guardian.js recognizes as an earlier version's)");
