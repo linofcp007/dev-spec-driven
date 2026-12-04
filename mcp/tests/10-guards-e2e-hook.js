@@ -396,6 +396,33 @@ exports.run = async ({ ok, all, eq, skip, fsCalls, S, tmp, hookIn, __dirname }) 
     "the prose's file is the probe's": prosed === ORIGIN_FILE,
     "planted as the prose says: its origin allowed, another port denied": rProse.d === "allow" && rProseOther.code === "offOrigin",
   });
+  // (FX1-X1, review 1 R1-MCPX1-06 ME-R1) EVERY session project's origins, not the first's: a cwd in one project (many, its own origin)
+  // and the anchor in another (proj, staging's) — both open
+  const rCwdOwn = run(nav("https://many.example.test/", { cwd: M }), { env: { ...env, CLAUDE_PROJECT_DIR: P } });
+  const rAnchorToo = run(nav("https://staging.example.test/", { cwd: M }), { env: { ...env, CLAUDE_PROJECT_DIR: P } });
+  ok(rCwdOwn.d === "allow" && rAnchorToo.d === "allow",
+    "1.46 (E2E) (FX1-X1 ME-R1) the origins of every session project: a cwd in one project and CLAUDE_PROJECT_DIR in another — the cwd's origin and the anchor's both open (got " + js([rCwdOwn.code, rAnchorToo.code]) + ")");
+
+  // (FX1-X1, review 1 R1-MCPX1-06 ME-R2) the filename's folder is path.resolve's — `..` read lexically, as the server's path.resolve reads
+  // it — and then its real path: `<e2e>/out/../a.png` (out a link out of the project) is <e2e>/a.png, allowed; `<elsewhere>/in/../a.png`
+  // (in a link into the evidence folder's inner/) is <elsewhere>/a.png, fileOutside. A realpath of `link/..` without path.resolve follows
+  // the link first on POSIX (both answers flip); Windows drops `..` before it (the same answers either way).
+  {
+    let made = true;
+    try {
+      mk(path.join(E2E, "inner"));
+      fs.symlinkSync(path.join(T, "elsewhere"), path.join(E2E, "out"), "junction");
+      fs.symlinkSync(path.join(E2E, "inner"), path.join(T, "elsewhere", "in"), "junction");
+    } catch { made = false; }
+    if (made) {
+      // (built by hand: path.join would drop the `..` itself)
+      const rOut = run(shot(fwd(E2E) + "/out/../US-1.AC-9.png")), rIn = run(shot(fwd(path.join(T, "elsewhere")) + "/in/../US-1.AC-9.png"));
+      all("1.46 (E2E) (FX1-X1 ME-R2) a filename's `..` is read as path.resolve reads it, before its folder's real path (got " + js([rOut.code, rIn.code]) + ")", {
+        "<e2e>/out/../US-1.AC-9.png (out: a link out of the project): allowed": rOut.d === "allow",
+        "<elsewhere>/in/../US-1.AC-9.png (in: a link into the evidence folder): fileOutside": rIn.code === "fileOutside",
+      });
+    } else skip("1.46 (E2E) (FX1-X1 ME-R2) a filename's `..` beside a link", "no junction / directory link can be made here");
+  }
 
   // ---- 11. disjoint from the approval guard: no file the fence allows is a guarded file by any reading ---------------------
   const guardedHits = allowedFiles.filter((fn) => (PR.editTargets(fn, P) || []).concat(PR.editTargets(fn, R) || []).some((t) => PR.guardedFileOf(t)));
