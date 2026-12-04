@@ -2249,7 +2249,7 @@ const msg = {
     readOnly: {
       blockReason: (agent, changes) => `Verificação só de leitura do dev-spec: esta revisão é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. Um ${agent} nunca escreve, nem para desfazer uma mudança. Não corras nem escrevas mais nada. Responde com exatamente duas linhas: \`VOID — o repositório mudou durante esta revisão: ${changes}\` e \`Cause: <o comando que o mudou, ou: nenhum que eu saiba>\`.`,
       userNote: (agent, changes) => `dev-spec: o repositório mudou enquanto o ${agent} revia (${changes}) — essa revisão é nula.`,
-      controllerVoid: (agent, id, head, changes) => `Verificação só de leitura do dev-spec: a revisão do ${agent} (agente ${id}) é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. O veredicto e os achados dela não se usam. Se a resposta dele nomear o comando que escreveu, repõe esses caminhos como estavam quando começou (HEAD ${head}) — um caminho que já estava modificado então não se repõe a partir do git: pede ao utilizador que decida; se a mudança puder ser de outra pessoa (um editor ou outra sessão), pede primeiro ao utilizador que decida. Depois volta a despachar um ${agent} novo. Se os mesmos caminhos anularem também a revisão seguinte, pára e pede ao utilizador que decida.`,
+      controllerVoid: (agent, id, head, changes) => `Verificação só de leitura do dev-spec: a revisão do ${agent} (agente ${id}) é NULA (VOID) — o repositório mudou durante a revisão: ${changes}. O veredicto e os achados dela não se usam. Se a resposta dele nomear o comando que escreveu, repõe esses caminhos como estavam quando começou (HEAD ${head}) — um caminho que já estava modificado, ou não seguido, então não se repõe a partir do git: pede ao utilizador que decida; se a mudança puder ser de outra pessoa (um editor ou outra sessão), pede primeiro ao utilizador que decida. Depois volta a despachar um ${agent} novo. Se os mesmos caminhos anularem também a revisão seguinte, pára e pede ao utilizador que decida.`,
       controllerUnchecked: (agent, id, why) => `Verificação só de leitura do dev-spec: a revisão do ${agent} (agente ${id}) NÃO FOI VERIFICADA (UNCHECKED) — ${why}. Pode ser usada; diz no próximo checkpoint que não foi verificada.`,
       moreReviews: (n, list) => `Verificação só de leitura do dev-spec: mais ${n} revisão(ões) desta sessão foram nulas ou não verificadas: ${list}. Trata cada uma como acima — uma revisão nula não se usa: volta a despachá-la.`,
       why: {
@@ -2268,6 +2268,7 @@ const msg = {
         again: (p) => `${p} (alterado de novo — já estava modificado)`,
         added: (p) => `${p} (novo, não seguido pelo git)`,
         gone: (p) => `${p} (ficheiro não seguido desapareceu)`,
+        edited: (p) => `${p} (ficheiro não seguido alterado)`,
         clean: (p) => `${p} (agora como no HEAD)`,
         git: (p) => `${p} (ficheiro do próprio git)`,
         unreadable: (why) => `não foi possível ler o repositório no fim da revisão (${why}); no início foi`,

@@ -2401,7 +2401,7 @@ const msg = {
     readOnly: {
       blockReason: (agent, changes) => `dev-spec read-only check: this review is VOID — the repository changed while you ran: ${changes}. A ${agent} never writes, not even to undo a change. Run nothing and write nothing more. Reply with exactly two lines: \`VOID — the repository changed during this review: ${changes}\` and \`Cause: <the command you ran that changed it, or: none that I know of>\`.`,
       userNote: (agent, changes) => `dev-spec: the repository changed while ${agent} was reviewing (${changes}) — that review is void.`,
-      controllerVoid: (agent, id, head, changes) => `dev-spec read-only check: the ${agent} review (agent ${id}) is VOID — the repository changed while it ran: ${changes}. Don't use its verdict or its findings. If its reply names the command that wrote, put those paths back as they were when it started (HEAD ${head}) — a path that was already modified then can't be restored from git: ask the user; if the change may be someone else's (an editor, another session), ask the user first. Then dispatch a fresh ${agent}. The same paths voiding the next review too → stop and ask the user.`,
+      controllerVoid: (agent, id, head, changes) => `dev-spec read-only check: the ${agent} review (agent ${id}) is VOID — the repository changed while it ran: ${changes}. Don't use its verdict or its findings. If its reply names the command that wrote, put those paths back as they were when it started (HEAD ${head}) — a path that was already modified, or untracked, then can't be restored from git: ask the user; if the change may be someone else's (an editor, another session), ask the user first. Then dispatch a fresh ${agent}. The same paths voiding the next review too → stop and ask the user.`,
       controllerUnchecked: (agent, id, why) => `dev-spec read-only check: the ${agent} review (agent ${id}) is UNCHECKED — ${why}. It may be used; say at the next checkpoint that it was not checked.`,
       // the note's bound: the reviews past the first ones it names, counted — {list}: "<agent> <id> (VOID | UNCHECKED)", comma-joined
       moreReviews: (n, list) => `dev-spec read-only check: ${n} more review(s) of this session were void or unchecked: ${list}. Treat each as above — a void review is not used: dispatch it again.`,
@@ -2423,6 +2423,7 @@ const msg = {
         again: (p) => `${p} (changed again — it was already modified)`,
         added: (p) => `${p} (new, untracked)`,
         gone: (p) => `${p} (untracked file gone)`,
+        edited: (p) => `${p} (untracked file changed)`, // 1.46 RU: an untracked file of the start, its bytes changed
         clean: (p) => `${p} (now as in HEAD)`,
         git: (p) => `${p} (git's own file)`,
         unreadable: (why) => `the repository could not be read at its stop (${why}); it could at its start`,
