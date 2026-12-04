@@ -718,21 +718,47 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
       });
     }
 
-    // Two candidate projects (decide judges the strictest first, then each other one with ITS level and meta): an outer project at deny
-    // without dev-guardian's check, an inner one at ask whose check runs it, an agent's write of the inner .guardian/baseline.json from the
-    // outer folder — the outer judges nothing (no check), the inner one does: at ask without away, refused under it (every level at ask
-    // is raised, not only the strictest).
+    // Two candidate projects (decide judges the strictest first, then each other one with ITS level and meta): an outer project without
+    // dev-guardian's check, an inner one whose check runs it, an agent's write of the inner .guardian/baseline.json from the outer folder —
+    // the outer judges nothing (no check), the inner one does. Inner at ask (outer at deny): asked without away, refused under it — every
+    // level at ask is raised, not only the strictest. Inner at off (outer at ask): silent under away too — an off is never raised, even
+    // beside an ask. And FX2's ask (a folder git runs in that the reader can't place, `git -C "$D"`, from a project at off): raised too.
     {
-      const outer = path.join(tmp, "proj-ap-nest-" + ++seq), inner = path.join(outer, "sub");
-      S.initProject(outer, [], "en", { approvalGuard: "deny" });
-      S.initProject(inner, [], "en", { guardian: true, approvalGuard: "ask" });
-      const xo = { p: outer }, file = path.join(inner, ".guardian", "baseline.json");
-      const write = (sid) => verdict(xo, preTool(xo, sid, "p-" + sid, "Write", { file_path: file, content: "{}" }));
-      const nobody = session(), sa = session();
+      const nest = (outerGuard, innerGuard) => {
+        const outer = path.join(tmp, "proj-ap-nest-" + ++seq), inner = path.join(outer, "sub");
+        S.initProject(outer, [], "en", outerGuard ? { approvalGuard: outerGuard } : {});
+        S.initProject(inner, [], "en", innerGuard ? { guardian: true, approvalGuard: innerGuard } : { guardian: true });
+        const xo = { p: outer }, file = path.join(inner, ".guardian", "baseline.json");
+        const write = (sid) => verdict(xo, preTool(xo, sid, "p-" + sid, "Write", { file_path: file, content: "{}" }));
+        const nobody = session(), sa = session();
+        handAway(xo, sa, "p-" + sa);
+        return { noGrant: write(nobody), away: write(sa) };
+      };
+      const R = { innerAsk: nest("deny", "ask"), innerOff: nest("ask", null) };
+      const xo = project(), nobody = session(), sa = session();
       handAway(xo, sa, "p-" + sa);
-      const R = { noGrant: write(nobody), away: write(sa) };
-      ok(R.noGrant === "ask" && R.away === "deny",
-        "1.46 autopilot (B1, two projects): an outer project at deny without dev-guardian's check and an inner one at ask with it — an agent's write of the inner .guardian/baseline.json asks without away and is refused under an away grant: every candidate at ask is raised, not only the strictest (got " + js(R) + ")");
+      const UNPLACED = 'git -C "$D" checkout -- .specs/billing/.state.json';
+      R.fx2 = { noGrant: bash(xo, nobody, "p-" + nobody, UNPLACED), away: bash(xo, sa, "p-" + sa, UNPLACED) };
+      all("1.46 autopilot (B1, two projects; FX2): every level at ask is raised, not only the strictest — an inner project at ask (with dev-guardian's check) beside an outer one at deny (without it): the agent's write of the inner .guardian/baseline.json asks without away, refused under it; an inner project at OFF beside an outer one at ask: silent under away too; FX2's ask (git in a folder the reader can't place) from a project at off: refused under away (got " + js(R) + ")", {
+        "the inner at ask: ask, then deny": () => R.innerAsk.noGrant === "ask" && R.innerAsk.away === "deny",
+        "the inner at off: silent, then silent": () => R.innerOff.noGrant === "silent" && R.innerOff.away === "silent",
+        "FX2's ask: ask, then deny": () => R.fx2.noGrant === "ask" && R.fx2.away === "deny",
+      });
+    }
+
+    // The raise's fail mode (the approval hook ENFORCES): a reader that throws — a hooks folder half updated — gives no raise, and the
+    // hook answers with the levels as read, never less: an approval at ask still asks, one at deny is still refused. (A throw out of
+    // decide would be the worker's error: an ask where deny was due.) The reader is replaced in this process for the two calls.
+    {
+      const xa = project({ guard: "ask" }), xd = project({ guard: "deny" });
+      const sa = session(), sd = session();
+      handAway(xa, sa, "p-" + sa); handAway(xd, sd, "p-" + sd);
+      const real = AP.awayRaise, R = {};
+      AP.awayRaise = () => { throw new Error("autopilot-hook.js half updated"); };
+      try { R.ask = bash(xa, sa, "p-" + sa, APPROVE); R.deny = bash(xd, sd, "p-" + sd, APPROVE); } finally { AP.awayRaise = real; }
+      R.control = bash(xa, sa, "p-" + sa, APPROVE);
+      ok(R.ask === "ask" && R.deny === "deny" && R.control === "deny",
+        "1.46 autopilot (B1, fail mode): an away reader that throws gives no raise — the levels as read (at ask: ask, at deny: deny), never a crash's answer; the real reader raises the same call (got " + js(R) + ")");
     }
 
     // B1-floor / B1-off (INTEGRATION §3.1): the level the grant and the raise read is the EFFECTIVE one — the tracked roadmap.json and the
