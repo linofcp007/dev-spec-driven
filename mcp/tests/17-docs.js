@@ -3084,6 +3084,44 @@ exports.run = async ({
     // over that file's shippedTexts() walker and every RENDERED message leaf)
   }
 
+  { // --- 1.46 RO (RD1): the read-only review's prose after RU and the mid-turn finding — the retired limits are gone from every place
+    // that stated them (an edit of an existing untracked file is seen now; a background review's note comes with its
+    // <task-notification>), the user-facing prose never says "mid-turn too" (one `claude -p` run: the maintainer note keeps that
+    // observation with its scope), and each place names what replaced them — one exact substring per file (whitespace and a
+    // comment's leading `*` folded)
+    const flat = (rel) => {
+      let t = "";
+      try { t = fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n?/g, "\n"); } catch { return ""; }
+      return (rel.endsWith(".js") ? t.replace(/\n[ \t]*\*(?!\/)[ \t]?/g, "\n") : t).replace(/\s+/g, " ");
+    };
+    const FILES = { install: "INSTALL.md", sub: "skills/dev-spec-driven/references/subagent-execution.md", tool: "skills/dev-spec-driven/references/tooling-reference.md",
+      notes: "docs/maintainers/claude-code-integration.md", header: "hooks/readonly-hook.js" };
+    const T = Object.fromEntries(Object.entries(FILES).map(([k, f]) => [k, flat(f)]));
+    const RETIRED = ["an edit of an untracked file that", "existed at the start (names only)", "at the next prompt for a background one",
+      "at the next prompt, for a review that ran in the background", "A background review's note comes at the next prompt", "a background report delivered mid-turn — said at the next prompt"];
+    const NOW = {
+      install: ["the bytes of each modified tracked file and of each untracked one", "for a review that ran in the background, with its `<task-notification>`",
+        "Untracked files' bytes are compared only when the start reads them all within its 3.5 s", "git-ignore such files, what git ignores is never compared"],
+      sub: ["the bytes of each modified tracked file and each untracked one", "with its `<task-notification>` for a background one",
+        "a path that was already modified, or untracked, then can't be restored from git: ask the user", "git-ignore such files: what git ignores is never compared",
+        "A background review's note comes with its `<task-notification>`"],
+      tool: ["the bytes of each modified tracked file and each untracked one", "or with a background one's `<task-notification>`"],
+      notes: ["fires its own UserPromptSubmit with the running `prompt_id` (observed in `claude -p` on 2.1.335", "interactive unmeasured",
+        "until the main thread's current tool calls return, it waits", "the same content key of each untracked file", "is re-created at the stop"],
+      header: ["the bytes of untracked files past the start's budget (names only then)", "re-created at the stop to leave its VOID"],
+    };
+    const stale = Object.entries(T).flatMap(([k, t]) => RETIRED.filter((p) => t.includes(p)).map((p) => k + ": " + p));
+    const absent = Object.entries(NOW).flatMap(([k, list]) => list.filter((p) => !T[k].includes(p)).map((p) => k + ": " + p));
+    const midTurn = ["install", "sub", "tool"].filter((k) => /mid-turn too/i.test(T[k]));
+    all("1.46 RO (RD1): the read-only review's prose — the retired limits gone from INSTALL.md, subagent-execution.md, tooling-reference.md, the maintainer note and the hook's header; no user-facing \"mid-turn too\"; each place names untracked files' bytes and the note with its <task-notification> (got " +
+      JSON.stringify({ stale, absent, midTurn }) + ")", {
+      "every file read": () => Object.values(T).every((t) => t.length > 1000),
+      "no retired sentence left": () => stale.length === 0,
+      "each place names what replaced it": () => absent.length === 0,
+      "no user-facing \"mid-turn too\"": () => midTurn.length === 0,
+    });
+  }
+
   // Release hygiene: the three version fields agree.
   const vRoot = path.join(__dirname, "..");
   const vPkg = require(path.join(vRoot, "package.json")).version;
