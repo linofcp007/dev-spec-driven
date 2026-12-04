@@ -160,9 +160,10 @@ green (the fix), not to this one.
   Windows PowerShell 5.1 has no `&&`) — and under a POSIX shell (`/bin/sh`, `--shell bash`), so is a line that shell
   cannot parse, asked of the same shell with `-n` (`couldNotRun: "sh-parse"`: an unclosed quote, a `<…>` slot left in the
   `_Verify:_` — the shell reads `<` as a redirect); fix the line. A slot inside a word or followed by more words
-  (`node test/<name>.test.js`), and a bash-only expansion under dash (`${x@Q}`: "Bad substitution"), parse: they fail at run
-  time and are recorded as the red run — read a red run's output before you trust it. A red run you REPORT (`spec_complete_task`,
-  `done --cmd`) is not parsed: nothing runs it there.
+  (`node test/<name>.test.js`) parses: bash and cmd.exe record its failure as the red run, while under dash `done --run`
+  refuses it as could-not-run ("cannot open"), nothing recorded; a bash-only expansion under dash (`${x@Q}`: "Bad
+  substitution") is recorded red as well — read a red run's output before you trust it. A red run you REPORT
+  (`spec_complete_task`, `done --cmd`) is not parsed: nothing runs it there.
 - A red-phase task that carries a must-pass `_Verify:_` and no `_Expect: fail_` gets `redPhaseVerify: true` and a note
   saying to mark it `_Expect: fail_` (or move the command to the task that makes it green).
 - `_Expect:` knows one value, `fail`. Any other (`failure`, `red`, `falha`) leaves a task whose run must PASS: `spec_doctor`
@@ -428,10 +429,13 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   out. dev-guardian looks for them only in a run with
   the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
   run whose deferral check left changed files unread, or read none of the change (a clone with no merge base: its note names
-  no file) — neither blocks. A `.guardianignore` line the change itself adds takes the files it lists out of dev-guardian's
-  diff, so a marker in them is no blocker: the edit shows only as dev-guardian's `scanner-config-changed` medium (the warning
-  above; at `--fail-on medium`, the gate's own blocker), for the user to confirm by hand — an ignore line already on the base
-  is the project's. On the branch the feature already merged into, checked
+  no file) — neither blocks. A `.guardianignore` line the change itself adds no longer takes its files out of this check with
+  dev-guardian 3.22 or later: the check skips a changed file only when the base's `.guardianignore` lists it too, so the marker
+  blocks, and the edit itself stays dev-guardian's `scanner-config-changed` medium (the warning above; at `--fail-on medium`,
+  the gate's own blocker). An ignore line counts once it is on the base, whoever committed it there, and then covers whatever
+  the change adds or moves under it. A marker the user keeps goes through a forced execution approval with its reason. With
+  dev-guardian 3.21 the change's own line still takes its files out: the marker is no blocker, the edit only that medium, for
+  the user to confirm by hand. On the branch the feature already merged into, checked
   out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
   since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
   tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a

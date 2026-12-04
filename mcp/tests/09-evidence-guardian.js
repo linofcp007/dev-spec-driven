@@ -1655,8 +1655,8 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
 
   // 1.46 W-P (dev-guardian 3.22 — INTEGRATION §3.6 K15, CRITIQUE-DGPUB §9): W's passes are the Map ∪ the verdict's `diff_passes` (the
   // steps that read the change itself). A pass the Map does not know is W's under its own tool id — no label, the head spelling it as
-  // itself (en / pt / es) —; a finding of the deferral RULE is never W's whatever its pass, one of the deferral PASS under another rule is
-  // (W3); that pass's note stays deferralsPartial's, never a kind of W's head; diff_passes keeps pass-shaped strings only, 16 distinct at
+  // itself (en / pt / es) —; a finding of the deferral RULE from a pass the Map does not know is never W's, one of the deferral PASS under
+  // another rule is (W3; a Map pass's finding stays W's whatever its rule, as in 1.45 — R1-FINISH-03); that pass's note stays deferralsPartial's, never a kind of W's head; diff_passes keeps pass-shaped strings only, 16 distinct at
   // most; a verdict with none (dev-guardian 3.21) reads as 1.45; a stored kind that is a pass id is kept (≤ 16).
   {
     const x = project("g-fin-wp", "en");

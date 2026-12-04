@@ -892,18 +892,25 @@ exports.run = async ({
       exit2: /· \*\*2\*\* an incomplete scan \(an expected scanner did not run, or a step could not read every change\) · \*\*3\*\*/.test(ver),
       // 1.45 amendment (the cross-plugin pass): XP-1 — with dev-guardian 3.21 at --fail-on medium each accept route is a medium of its
       // own, so the doc names the accept on the base (finish's fixHint says the same: 09-evidence-guardian) and spec-finish.md defers
-      // to the hint; XP-3 — a .guardianignore line the change adds hides its own files from the deferral blocker (stated); XP-4 — the
+      // to the hint; XP-3 — a .guardianignore line the change adds hid its own files from the deferral blocker (1.45 stated; 1.46 FIN-2 below); XP-4 — the
       // partial deferral check may have read none of the change
       xp1Doc: /With dev-guardian 3\.21 at `--fail-on medium` or lower each of those accepts is a medium of its own \(`suppressed-finding-added`, `scanner-config-changed`\) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged in \(code the base already holds\), or kept through the user's forced execution approval with its reason, the merge putting it on the base; the blocked gate's hint says so, with the deferral markers' way out \(below\)\./.test(ver) &&
         /At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way out\./.test(ver) &&
         /never with `baseline update` \(it accepts every current finding, this feature's too\) — with dev-guardian 3\.21 at `--fail-on medium` that suppression is a medium of its own: follow the blocker's hint\./.test(rd("commands", "spec-finish.md")),
-      xp3Doc: /A `\.guardianignore` line the change itself adds takes the files it lists out of dev-guardian's diff, so a marker in them is no blocker: the edit shows only as dev-guardian's `scanner-config-changed` medium \(the warning above; at `--fail-on medium`, the gate's own blocker\), for the user to confirm by hand/.test(ver),
+      // 1.46 FIN-2 (CRITIQUE-DSDX §3.4, INTEGRATION §3.6): with dev-guardian 3.22 the change's own .guardianignore line no longer hides a
+      // marker (the base's list decides too); H1 (whoever committed it) and H2 (what the change moves under it) said, with no recipe;
+      // 3.21's limit kept — and the 1.45 sentence gone
+      xp3Doc: /A `\.guardianignore` line the change itself adds no longer takes its files out of this check with dev-guardian 3\.22 or later: the check skips a changed file only when the base's `\.guardianignore` lists it too, so the marker blocks/.test(ver) &&
+        /An ignore line counts once it is on the base, whoever committed it there, and then covers whatever the change adds or moves under it\./.test(ver) &&
+        /With dev-guardian 3\.21 the change's own line still takes its files out: the marker is no blocker/.test(ver) &&
+        !/takes the files it lists out of dev-guardian's diff, so a marker in them is no blocker/.test(ver),
       xp4Doc: /left changed files unread, or read none of the change \(a clone with no merge base: its note names no file\) — neither blocks\./.test(ver),
-      // 1.46 (CRITIQUE-DSDX 5, the statements): B2 — a `<…>` slot inside a word parses, and its run-time failure is the red run (cmd.exe's
-      // "cannot find the file specified" is also a real program's missing-file red); R1-DSDL-02 — so is dash's "Bad substitution"
-      b2Doc: /fix the line\. A slot inside a word or followed by more words \(`node test\/<name>\.test\.js`\), and a bash-only expansion under dash/.test(ver) &&
-        /parse: they fail at run time and are recorded as the red run — read a red run's output before you trust it\./.test(ver),
-      dashDoc: /a bash-only expansion under dash \(`\$\{x@Q\}`: "Bad substitution"\), parse: they fail at run time/.test(ver),
+      // 1.46 (CRITIQUE-DSDX 5, the statements; R1-FINISH-01: by shell): B2 — a `<…>` slot inside a word parses; bash and cmd.exe record its
+      // run-time failure as the red run (cmd's "cannot find the file specified" is also a real program's missing-file red), dash's
+      // "cannot open" is refused as could-not-run; R1-DSDL-02 — dash's "Bad substitution" is recorded red
+      b2Doc: /fix the line\. A slot inside a word or followed by more words \(`node test\/<name>\.test\.js`\) parses: bash and cmd\.exe record its failure as the red run, while under dash `done --run` refuses it as could-not-run \("cannot open"\), nothing recorded;/.test(ver) &&
+        !/are recorded as the red run/.test(ver),
+      dashDoc: /a bash-only expansion under dash \(`\$\{x@Q\}`: "Bad substitution"\) is recorded red as well — read a red run's output before you trust it\./.test(ver),
     });
   }
 

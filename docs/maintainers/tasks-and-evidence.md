@@ -728,10 +728,27 @@ Engine: the `B5` block of `engine/evidence.js`.
     `--rules-ref` (`namesOwnBase`: the launcher's own `guardianDiffBaseArgs` decides — a warning its remedy could not clear
     otherwise); `deferralsPartial` — a `guardian-deferrals: ` coverage note (`deferralsNoted`: the pass left changed files unread,
     or — no merge base in the clone, a base that names no commit — read none of the change, its note naming no file: the
-    warning says so, XP-4). Stated (XP-3): a `.guardianignore` line the change itself adds takes the files it lists out of
-    dev-guardian's diff — a marker there is no blocker, the edit only dev-guardian's `scanner-config-changed` medium (W, or the
-    gate's own blocker at `--fail-on medium`); dev-guardian names that edit and never undoes it (its docs/ci.md, "A diff cannot
-    gate itself"), and dev-spec reads no ignore file (one reader).
+    warning says so, XP-4). **XP-3 (1.46; dev-guardian 3.22, DG-IGN — the contract INTEGRATION §3.6's K1–K17):** the deferral
+    pass reads a changed path unless BOTH the tree's `.guardianignore` and the merge base's exclude it — one predicate, for what
+    the pass reads and for its own findings (K2 / K4); the base's copy is read at the project's own place in the repository, and
+    only when the tree's list excludes a changed path (K5 / K6); a copy dev-guardian cannot read (too large, a link out, a git
+    error) keeps every file, with no note (K7). So a line the change adds hides no marker in the files it lists: the marker stays
+    `deferral-added` (dev-spec's blocker keys on that rule alone, K1), and the edit stays dev-guardian's `scanner-config-changed`
+    medium (W names the file, or the gate's own blocker at `--fail-on medium`; K12). The deferral pass only (K3 / K11: the CLI's
+    `--diff-base`, `review_pr`, `scan_sast`'s diff scope): the suppressions and personal-data passes keep the tree's list, so W's
+    `.guardianignore` remedy for a generated bundle stays true (HD-2's cut, 1.45). With `--rules-ref` the ref's copy plays the
+    tree's role and the union with the merge base still applies (K8). A `guardian-deferrals: ` note keeps meaning unread / none
+    read (K14): a file read in spite of the change's own list is counted in the pass's `tools_run` reason, never a note (the
+    replay's `gibig`: no `deferralsPartial`). dev-spec reads no ignore file and has no code for it (one reader, K13); the way out
+    it prints is the forced execution approval with its reason (K10), never a recipe for a line on the base. dev-guardian before
+    3.22 (K16): the 1.45 limit — the change's own line takes its files out of the diff, the marker no blocker, the edit only that
+    medium. **Stated, older than 1.46:** H1 — a line on the base is the project's, whoever committed it: a feature that commits
+    its ignore line on the base and then merges the base in moves the merge base past that line, so both lists exclude the file
+    and nothing is said (no blocker; no `scanner-config-changed` either — the change no longer edits the list); H2 (`gimv`) — a
+    file the change adds or moves under a folder the base already ignores is skipped with its markers (the replay's `gimv`:
+    nothing, with 3.21 and 3.22). verification.md says both without a recipe ("counts once it is on the base, whoever committed
+    it there, and then covers whatever the change adds or moves under it"). History: 10 real ignore-file commits in the owner's
+    projects, 0 marker words hidden by them (CRITIQUE-DSDX §3.1).
     The launcher's announcement is read past the stderr bound too (FIN-3, `guardianStderr`): beyond the last 64 KB the record
     reads first the lines of stderr's first 4 KB that are one of the launcher's two announcements — nothing else of the head
     (dev-guardian's own message stays the tail's); an announcement past those 4 KB is not looked for (the launcher prints first).
@@ -746,8 +763,10 @@ Engine: the `B5` block of `engine/evidence.js`.
     confirm — never "give it a reason" again) and personal data (a relative path, `~` or an invented value). 1.46 (W-P): W's
     passes are the Map ∪ the verdict's `diff_passes` (dev-guardian 3.22+: the steps that read the change itself) — a pass the Map
     does not know is W's under its tool id (its kind; no label; the head spells it as itself, after the Map's checks); a finding of
-    the deferral RULE (`deferral-added`) is never W's whatever its pass, one of `guardian-deferrals` under another rule is (keyed
-    on the rule, never the tool); `diff_passes` keeps the first 16 distinct strings of the shape `^guardian-[a-z0-9-]{1,48}$`
+    the deferral RULE (`deferral-added`) from a pass the Map does not know is never W's (the blocker's alone), one of
+    `guardian-deferrals` under another rule is (keyed on the rule, never the tool) — a finding of the Map's own passes stays W's
+    whatever its rule, `deferral-added` included (then the blocker's too: `deferralFindings` keys on the rule alone; as in 1.45,
+    and no dev-guardian emits that rule from those passes — 3.22's lives in `guardian-deferrals` only); `diff_passes` keeps the first 16 distinct strings of the shape `^guardian-[a-z0-9-]{1,48}$`
     (i18n common.js `isGuardianPass`, W's one reading of that shape — `checkNames` and a stored record's kinds, ≤ 16, too), anything
     else ignored; `guardian-deferrals` stays out of the note-driven kinds (its note is `deferralsPartial`'s). No `diff_passes`
     (dev-guardian 3.21): the Map alone, a newer pass counted in "(N new below it)", as 1.45.
