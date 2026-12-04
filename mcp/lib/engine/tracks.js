@@ -14,9 +14,10 @@ const path = require("path");
 const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let acIndex, builtinTaskHeadings, closestName, existsCached, ghostMarkers, headingEntries, isPackTrack, legacyPackName, noteGhostPacks, packOf,
-  packTracks, readIfExists, readJson, savedPackName, statePath, stripHtmlComments, useTemplateScopeOf, dropTrailingCr;
-function __link(E) { ({ acIndex, builtinTaskHeadings, closestName, existsCached, ghostMarkers, headingEntries, isPackTrack, legacyPackName,
-  noteGhostPacks, packOf, packTracks, readIfExists, readJson, savedPackName, statePath, stripHtmlComments, useTemplateScopeOf, dropTrailingCr } = E); }
+  packTracks, readIfExists, savedPackName, stripHtmlComments, useTemplateScopeOf, dropTrailingCr;
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+function __link(E) { ({ stateData, acIndex, builtinTaskHeadings, closestName, existsCached, ghostMarkers, headingEntries, isPackTrack, legacyPackName,
+  noteGhostPacks, packOf, packTracks, readIfExists, savedPackName, stripHtmlComments, useTemplateScopeOf, dropTrailingCr } = E); }
 
 const VALID_TRACKS = ["core", "tdd", "saas", "ai", "sec", "privacy", "dist", "api", "ui", "obs", "data", "port"];
 // The optional, composable tracks (core is always on) — the classifier's, add_track's and every per-track loop's list.
@@ -99,7 +100,7 @@ function trackSignalTable(tr) { if (Object.prototype.hasOwnProperty.call(SIGNALS
 // failed 10 "missing" AI sections and add_track said "already on +ai").
 function detectTracks(dir) {
   useTemplateScopeOf(dir); // the project's track packs are tracks too — a direct call knows its project by the folder
-  const st = readJson(statePath(dir)).data;
+  const st = stateData(dir).data;
   noteGhostPacks(st); // a saved track pack the project lacks now: its sections are inactive
   const saved = savedTracks(st);
   if (saved) return saved;

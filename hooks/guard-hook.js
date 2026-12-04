@@ -113,6 +113,9 @@ function devSpecWithoutRoadmap(dir) {
 // the engine applies the user's default: a known limit, no escalation (claude-code-integration.md). One that is no regular file (a link, a
 // FIFO, a folder) is no roadmap.json, as the engine reads it: the user's default above, never opened (probe.js readRegularJson).
 function guardOn(dir) {
+  // 1.46 the guards' floor: a guard the repository's record keeps (on / scope / tests — a valid site's, beside a broken one) is on, whatever
+  // this checkout's roadmap.json says (a restore can't switch it off); no record read: the tracked reading below
+  try { const f = probe().ratchetFloorRaw(dir); if (f && (f.guard === true || f.guard === "scope" || f.guard === "tests")) return true; } catch { /* the tracked reading */ }
   if (userGuardDefault() && devSpecWithoutRoadmap(dir)) return true;
   try {
     const j = probe().readRegularJson(path.join(dir, ".specs", "roadmap.json"));

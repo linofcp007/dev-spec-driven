@@ -14,18 +14,20 @@ let activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, cr
   featureBusyResult, featureDirs, fingerprintMatches, flowOfState, isApprovalRecord, isChangeDir, isGeneratedOrAbsent, isObj,
   isRecord, latestSnapshot, legacyPackName, legacyPackMarkerTrack, packReservedSince, legacyRecord, LOCK_IGNORE_LINES, maybeRefreshRoadmap, missingPackTracks,
   nextAction, normalizeLang, parseTasks, PHASE_FILE, phaseActive, phaseFile, positionPhase, projectLang, readIfExists,
-  readJson, readRoadmap, realRootOf, roadmapBusyResult, roadmapError, savedTracks, scanTestCode, shortIdList, specDoctor, specsRoot,
+  readRoadmap, realRootOf, roadmapBusyResult, roadmapError, savedTracks, scanTestCode, shortIdList, specDoctor, specsRoot,
   staleFinish, stateFromFile, statePath, timeOf, trackLabel, unverifiedLabel, verificationStatus, withFeatureLock,
   withRoadmapLock, writeFileAtomic, writeRoadmap, writeSnapshot;
 let guardianOffer, guardianLauncherAudit; // guardian.js — 1.29 (1.30: the launcher's audit / rewrite): dev-guardian's gate offered (never set) when it is installed or the project has .guardian/
 let fastCheckOffer; // evidence.js — 1.36: the fast check the root manifests suggest (offered, never set)
 let UI_STATES_CHECK, REF_EXAMPLES_CHECK; // quality.js — 1.38: doctor's ui-states, an advisory warn · 1.41: reference-examples, the project's table
 let specsReadBlocked; // files.js — the read gate (1.41.1)
-function __link(E) { ({ specsReadBlocked, activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, criteriaText, cutText, DESIGN_WEIGH_IDS, CRITICAL_FLOW_IDS, designReuseGated, detectTracks, ensureLockIgnore, featureSize,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+let approvalGuardLevel, recordRevocation; // guards.js — 1.46 the guards' floor: the audit's reading records it; apply seeds the revocations
+function __link(E) { ({ approvalGuardLevel, recordRevocation, stateData, specsReadBlocked, activeTasks, baselineDrift, chainArtifacts, CHANGE_FILE, criteriaBareIds, criteriaText, cutText, DESIGN_WEIGH_IDS, CRITICAL_FLOW_IDS, designReuseGated, detectTracks, ensureLockIgnore, featureSize,
   errs, existsCached, featureBusyResult, featureDirs, fingerprintMatches, flowOfState, isApprovalRecord, isChangeDir,
   isGeneratedOrAbsent, isObj, isRecord, latestSnapshot, legacyPackName, legacyPackMarkerTrack, packReservedSince, legacyRecord, LOCK_IGNORE_LINES,
   maybeRefreshRoadmap, missingPackTracks, nextAction, normalizeLang, parseTasks, PHASE_FILE, phaseActive, phaseFile,
-  positionPhase, projectLang, readIfExists, readJson, readRoadmap, realRootOf, roadmapBusyResult, roadmapError,
+  positionPhase, projectLang, readIfExists, readRoadmap, realRootOf, roadmapBusyResult, roadmapError,
   savedTracks, scanTestCode, shortIdList, specDoctor, specsRoot, staleFinish, stateFromFile, statePath, timeOf, trackLabel,
   unverifiedLabel, verificationStatus, withFeatureLock, withRoadmapLock, writeFileAtomic, writeRoadmap, writeSnapshot, guardianOffer, guardianLauncherAudit, fastCheckOffer,
   UI_STATES_CHECK, REF_EXAMPLES_CHECK } = E); }
@@ -240,7 +242,7 @@ function auditFeature(projectDir, s, ctx) {
   if (drift && drift.drifted) attention.push("drift");
   if (drift && drift.stale) attention.push("stale-finish");
   // a track pack from before 1.17 whose name is reserved now ('dist', 'kafka', 'consistency'…) — named, with the way out
-  const rawSt = readJson(statePath(s.dir)).data;
+  const rawSt = stateData(s.dir).data;
   const missingPacks = missingPackTracks(s.dir);
   const reservedPacks = missingPacks.filter((n) => legacyPackName(rawSt, n));
   // a pack whose MARKER is a built-in track's now ('webui' with [UI]) — { name, marker, track }
@@ -285,6 +287,8 @@ function specUpgrade(projectDir, opts = {}) {
   const bad = roadmapError(projectDir); // never "repaired": the stamp would rewrite it
   if (bad) return { ok: false, error: bad };
   const lang = projectLang(projectDir);
+  // 1.46 the guards' floor: the audit reads the approval guard's level — a reading records what it sees (the repository's record)
+  approvalGuardLevel(projectDir);
   const ver = specVersionStatus(projectDir);
   const dirs = featureDirs(projectDir);
   const active = dirs.filter((s) => !s.archived);
@@ -321,6 +325,19 @@ function specUpgrade(projectDir, opts = {}) {
       r.seeded.forEach((x) => migrations.history.seeded.push({ feature: s.slug, ...x }));
       r.skip.forEach((x) => migrations.history.skipped.push({ feature: s.slug, ...x }));
     }
+    // 1.46: the full revocations each feature's approvalHistory holds (made before 1.46), kept by the repository's record when the
+    // approval guard is on — the latest per phase (recordRevocation keeps the later time; only apply writes it, never a reading)
+    let kept = 0;
+    for (const s of active) {
+      const st = stateFromFile(projectDir, statePath(s.dir));
+      const last = Object.create(null);
+      for (const h of Array.isArray(st.approvalHistory) ? st.approvalHistory : []) {
+        if (!h || h.revoked !== true || h.partial === true || h.roleOnly === true || typeof h.phase !== "string" || typeof h.at !== "string") continue;
+        if (!(h.phase in last) || Date.parse(h.at) > Date.parse(last[h.phase])) last[h.phase] = h.at;
+      }
+      for (const ph of Object.keys(last)) { const r = recordRevocation(projectDir, s.slug, ph, last[ph]); if (r && r.changed) kept++; }
+    }
+    if (kept) migrations.revocationsKept = kept;
     ensureLockIgnore(root); // (every lock above ensured it too)
     const still = new Set(missingIgnoreLines(root));
     migrations.gitignore = plan.gitignore.filter((l) => !still.has(l));

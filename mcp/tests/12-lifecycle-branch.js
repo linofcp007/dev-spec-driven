@@ -413,7 +413,8 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
     // the standing sits AFTER the gateOnly return: the execution gate (doctor's, the approval's) reads no file of the repository; the
     // full finish of the same record reads the base's ref file (a feature with no branch record: nothing else reads .git)
     fin(x, [item("test", CHECK, base({ tip: OLD }))]);
-    const under = path.join(x.p, ".git") + path.sep;
+    // (1.46: under its refs/, by the git dir's real path — every .state.json read now also reads the guards' floor: .git/HEAD, .git/.specs)
+    const under = path.join(fs.realpathSync.native(path.join(x.p, ".git")), "refs") + path.sep;
     const gate = fsCalls(under, () => E.finishFeature(x.p, x.slug, { gateOnly: true }));
     const full = fsCalls(under, () => E.finishFeature(x.p, x.slug));
     const gateIds = E.finishFeature(x.p, x.slug, { gateOnly: true }).checks.map((c) => c.id);

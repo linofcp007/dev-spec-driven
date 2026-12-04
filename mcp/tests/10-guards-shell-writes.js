@@ -210,9 +210,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       call("mcp__filesystem__write_file", { path: path.join(p, ".specs", "alpha", "requirements.md"), content: "x" }), call("mcp__filesystem__read_file", { path: rm }),
       call("mcp__spec-driven__spec_create", { name: "beta", projectDir: p })];
     const eng = S.approvalGuardDecision(pre(p, "mcp__fs__edit_file", { path: rm, edits: [{ oldText: "deny", newText: "off" }] }), "deny", { meta: {}, lang: "en" });
-    ok(js(got.map((g) => g[0])) === js(["deny", "deny", "deny", "deny", "silent", "silent", "silent", "silent"]) && /editar a mano \.specs\/roadmap\.json/.test(got[0][1]) &&
+    ok(js(got.map((g) => g[0])) === js(["deny", "deny", "deny", "deny", "silent", "silent", "deny", "silent"]) && /editar a mano \.specs\/roadmap\.json/.test(got[0][1]) &&
       eng.decision === "deny" && eng.actions[0].source === "edit" && eng.actions[0].setting === "roadmap",
-      "1.25.1 r7 F7: an MCP file tool of any server (write_file, edit_block, move_file, write_to_file with a file:// URI) on .specs/roadmap.json, a .state.json or .specs/ itself is refused at deny like an Edit there (localized: ES); its content naming .specs, another file, a read tool and dev-spec's own tools stay silent (got " +
+      "1.25.1 r7 F7: an MCP file tool of any server (write_file, edit_block, move_file, write_to_file with a file:// URI) on .specs/roadmap.json, a .state.json or .specs/ itself is refused at deny like an Edit there (localized: ES); its content naming .specs, another file and dev-spec's own tools stay silent — (1.46 X-1) a read tool naming roadmap.json is judged as every MCP tool naming a guarded file: refused at deny, the stated friction (got " +
       js(got) + ")");
   }
 

@@ -1417,7 +1417,7 @@ function insideDirAlias(root, p) {
 module.exports = { resolveProjectDir, unexpandedVar, expandHome, notProjectFolder, specsRoot, ensureDir, withDryRun, isDryRun, writeIfAbsent,
   writeFileAtomic, specWrite, removeSpecFile, removeEmptySpecDir, specsWriteBlock, gateRefusal, LOCK_FILE, withFeatureLock,
   featureLocked, featureBusyResult, withMoveLock, renameDirSync, removeLinkEntry, moveDirOrBusy, LOCK_IGNORE_LINES,
-  ensureLockIgnore, specsDirOf, roadmapBusyResult, withRoadmapLock, readJson, isObj, jsonRel, shapeError, withReadCache,
+  ensureLockIgnore, specsDirOf, roadmapBusyResult, withRoadmapLock, withLockFile, ROADMAP_LOCK_FILE, readJson, isObj, jsonRel, shapeError, withReadCache,
   readCacheKey, specsFileContained, specsWriteContained, readContained, readIfExists, readFileHead, readFileHeads, decodeText, existsCached,
   existsRaw, CHANGE_FILE, changeAlias, readDirCached, forgetCached, invalidateReadCache, safeReaddir, withinRoot, isDirSafe,
   FOLD_CASE, toPosix, isInsideDir, realPathLoose, networkPathInside, insideDirAlias, isNetworkPath, PROBE_IO,

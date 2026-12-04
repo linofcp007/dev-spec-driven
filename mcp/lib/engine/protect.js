@@ -34,11 +34,12 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let approvalCommand, approvalGuardLevel, confirmationOf, dayOf, existingFeature, featureDirs, featureLang, featureLocked, fileHash,
   FOLD_CASE, globMatcher, guardLevel, implementsRel, insideDirAlias, isCodeFile, isImplementsGlob, isObj, isTestFile, projectLang,
-  readJson, readState, readyTasks, reasonInput, statePath, taskMarkers, walkProject, writeFileAtomic, projectFileReal, realRootOf, isDirSafe;
+  readState, readyTasks, reasonInput, statePath, taskMarkers, walkProject, writeFileAtomic, projectFileReal, realRootOf, isDirSafe;
 let portHeldNumbers, detectTracks, specsRoot, evidenceRule; // port.js · tracks.js · core.js · evidence.js — a task +port's fence holds
-function __link(E) { ({ approvalCommand, approvalGuardLevel, confirmationOf, dayOf, existingFeature, featureDirs, featureLang, featureLocked,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+function __link(E) { ({ stateData, approvalCommand, approvalGuardLevel, confirmationOf, dayOf, existingFeature, featureDirs, featureLang, featureLocked,
   fileHash, FOLD_CASE, globMatcher, guardLevel, implementsRel, insideDirAlias, isCodeFile, isImplementsGlob, isObj, isTestFile, projectLang,
-  readJson, readState, readyTasks, reasonInput, statePath, taskMarkers, walkProject, writeFileAtomic, projectFileReal, realRootOf, isDirSafe,
+  readState, readyTasks, reasonInput, statePath, taskMarkers, walkProject, writeFileAtomic, projectFileReal, realRootOf, isDirSafe,
   portHeldNumbers, detectTracks, specsRoot, evidenceRule } = E); }
 
 const PROTECT_MAX_FILES = 2000; // test files a snapshot records, at most (past them: `truncated` — doctor warns)
@@ -144,7 +145,7 @@ function protectWalkFirst(fn) {
     const target = String(o.through != null ? o.through : phase == null ? "" : phase).trim().toLowerCase();
     if (target !== "tasks" || o.revoke === true || o.dryRun === true || guardLevel(projectDir) !== "tests") return fn.apply(this, arguments);
     const f = existingFeature(projectDir, name);
-    if (!f.ok || snapshotted(listOf(readJson(statePath(f.dir)).data))) return fn.apply(this, arguments);
+    if (!f.ok || snapshotted(listOf(stateData(f.dir).data))) return fn.apply(this, arguments);
     return fn.call(this, projectDir, name, phase, by, Object.assign({}, o, { protectWalk: protectWalk(projectDir, f.slug) }));
   };
   Object.defineProperty(run, "name", { value: fn.name });
@@ -225,7 +226,7 @@ function activeLifts(states) {
 // Every live (non-archived) feature's .state.json but `slug`'s (the caller's own, read under its lock), read raw (listOf tolerates any
 // shape) — otherStates; liveStatesWith adds `state` last: the states activeLifts reads.
 const otherStates = (projectDir, slug) => featureDirs(projectDir).filter((f) => !f.archived && fold(f.slug) !== fold(slug))
-  .map((f) => readJson(statePath(f.dir)).data);
+  .map((f) => stateData(f.dir).data);
 const liveStatesWith = (projectDir, slug, state) => otherStates(projectDir, slug).concat([state]);
 // Every hash these states' lists recorded, by file (folded) — a snapshot, a tick, an accept: what finish counts as explained, and
 // (1.36.0 review 4) the hashes a feature copies for a test another feature lists. → Map(fold(file) → Set(hash), list order)
@@ -451,7 +452,7 @@ function protectLocked(projectDir, slug, o) {
 function protectHashFirst(fn) {
   const run = function (projectDir, name, opts) {
     const f = existingFeature(projectDir, name);
-    const pt = f.ok ? listOf(readJson(statePath(f.dir)).data) : null;
+    const pt = f.ok ? listOf(stateData(f.dir).data) : null;
     if (!pt) return fn.apply(this, arguments);
     const root = path.resolve(projectDir), rootReal = realRootOf(root), hashes = Object.create(null);
     for (const k of Object.keys(pt.files)) hashes[k] = hashRel(root, rootReal, k); // (an ignored key: null, never read below)

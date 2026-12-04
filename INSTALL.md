@@ -142,7 +142,7 @@ it, never sets it.
 **Human approval guard (opt-in, off by default).** A PreToolUse hook (`hooks/approval-hook.js`) that makes approvals a
 human act: when Claude calls `spec_approve` (even with force), runs `dev-spec approve` / `feature remove --yes`, tries
 to lower the guard, or writes the spec state itself (`.specs/roadmap.json`, a feature's `.state.json`, the observed log —
-through Write / Edit, another MCP server's file tools, or a shell command: a redirect, a writer, a glob, a link to
+through Write / Edit, another MCP server's tool (a path in any of its arguments — a screenshot's `filename` too), or a shell command: a redirect, a writer, a glob, a link to
 `.specs/`), you are asked (`ask`) or the call is refused (`deny` — you approve yourself, in your terminal or with Claude
 Code's `!` prefix):
 
@@ -159,9 +159,14 @@ form they can't follow. Known limits: an inline script or a script file the agen
 `./x.sh`), a variable, alias or function defined in an earlier command, encoded or downloaded text fed to a shell
 (`… | base64 -d | bash`), a copy of the CLI under another name, git forms whose files can't be known from the command
 (`git apply`, `git stash pop`, `git reset --hard`, a branch switch), an archive extracted into the project root, and a
-link to `.specs/` made by one of those routes. In other MCP clients the MCP server enforces the same setting itself: a
-client that supports MCP elicitation shows you the question (Approve + an optional note) and only your explicit approve
-records it; a client without it runs `ask` as before and refuses `deny` with the command to run yourself.
+link to `.specs/` made by one of those routes. Such a restore of older spec files no longer lowers the guards, unless the
+git dir (or the file pointing to it) is removed or replaced: each repository keeps the strictest approval guard, edit guard
+and evidence mode it has seen in `.git/.specs/roadmap.json`, and only `init`, run by you, lowers it (per clone — a lowering
+pulled from a teammate holds until you run it too); approvals you revoked at ask or deny stay revoked. It can still roll back
+other spec state: ticks, evidence, the protected-test list. A project with no git keeps no record. In other MCP clients
+the MCP server enforces the same setting itself: a client that supports MCP elicitation shows you the question (Approve +
+an optional note) and only your explicit approve records it; a client without it runs `ask` as before and refuses `deny`
+with the command to run yourself.
 
 **Teams: a merge driver for the spec state (opt-in, once per clone).** Two branches that both approve phases, tick tasks
 or record evidence change the same `.state.json` / `roadmap.json`; `merge-state --install` makes git merge them

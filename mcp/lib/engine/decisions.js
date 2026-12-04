@@ -17,8 +17,7 @@ let activeTasks, atxHeading, cleanTaskText, dayOf, today, detectPhase, detectTra
   existingFeature, extractSection, extractTestIds, featureLang, fenceStep, forcedApprovalList,
   hasProseOutsideBrackets, headingIndex, headingLeadRe, idKey, isBacktickUnit, isObj, isRecord, isWsUnit,
   maybeRefreshRoadmap, mergeConflictsCheck, oneLiner, phaseFile, planIdText, RE_LINE_TERMINATOR, RE_TODO_SENTINEL,
-  readIfExists, readJson,
-  readState, recordFinishBaseline, commentLines, requirementAcIds, secondaryDefinitions, secondaryIds,
+  readIfExists, readState, recordFinishBaseline, commentLines, requirementAcIds, secondaryDefinitions, secondaryIds,
   commitTitle, specsFileContained, specTitle, statePath, stripEnd, stripEnds, stripHtmlComments, taskBlocks,
   taskDepsBlockedNote, taskDepsCheck, taskSchedule, timeOf, tKey, trackLabel, unitIn, waiverExpiredCheck, waiverResult,
   waiverSummaryLines, writeFileAtomic, mergeSummaryOf, wsOrUnitIn, criteriaText, CHANGE_FILE, unreadTasksDetail, roadmapGovernanceCheck,
@@ -26,12 +25,12 @@ let activeTasks, atxHeading, cleanTaskText, dayOf, today, detectPhase, detectTra
   removeEmptySpecDir, removeSpecFile, shiftHeadings, slugify, specsRoot, specsWriteContained, squeezeBlankLines, stateFromFile, withinRoot,
   projectPath, onDisk, FOLD_CASE; // quality.js · files.js — 1.41 a lesson's _Target:_, the repeated lessons' grouping
 let existsRaw, entryAt; // files.js — the read gate (1.41.1)
-function __link(E) { ({ existsRaw, entryAt, activeTasks, atxHeading, cleanTaskText, dayOf, today, detectPhase, detectTracks, duplicateTaskNumbers,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+function __link(E) { ({ stateData, existsRaw, entryAt, activeTasks, atxHeading, cleanTaskText, dayOf, today, detectPhase, detectTracks, duplicateTaskNumbers,
   existingFeature, extractSection, extractTestIds, featureLang, fenceStep, forcedApprovalList,
   hasProseOutsideBrackets, headingIndex, headingLeadRe, idKey, isBacktickUnit, isObj, isRecord, isWsUnit,
   maybeRefreshRoadmap, mergeConflictsCheck, oneLiner, phaseFile, planIdText, RE_LINE_TERMINATOR, RE_TODO_SENTINEL,
-  readIfExists, readJson,
-  readState, recordFinishBaseline, commentLines, requirementAcIds, secondaryDefinitions, secondaryIds,
+  readIfExists, readState, recordFinishBaseline, commentLines, requirementAcIds, secondaryDefinitions, secondaryIds,
   commitTitle, specsFileContained, specTitle, statePath, stripEnd, stripEnds, stripHtmlComments, taskBlocks,
   taskDepsBlockedNote, taskDepsCheck, taskSchedule, timeOf, tKey, trackLabel, unitIn, waiverExpiredCheck, waiverResult,
   waiverSummaryLines, writeFileAtomic, mergeSummaryOf, wsOrUnitIn, criteriaText, CHANGE_FILE, unreadTasksDetail, roadmapGovernanceCheck,
@@ -1047,7 +1046,7 @@ function spikeInfo(dir) {
   return { text, questionFilled: spikeFilled(q), decisionFilled, outcome: decisionFilled ? spikeOutcome(d) : null, question: spikeFilled(q) ? spikeParagraph(q) : null,
     rationale: decisionFilled ? spikeParagraph(d) : null, timebox: tb, timeboxPassed: !decisionFilled && tb.state === "date" && tb.date < today() ? tb.date : null };
 }
-const isSpikeDir = (dir) => (readJson(statePath(dir)).data || {}).kind === "spike";
+const isSpikeDir = (dir) => (stateData(dir).data || {}).kind === "spike";
 // detectPhase for a spike (tasks: parseTasks of its tasks.md).
 function spikePhase(dir, tasks) {
   const s = spikeInfo(dir);

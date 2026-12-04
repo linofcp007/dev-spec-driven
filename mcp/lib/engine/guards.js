@@ -30,12 +30,15 @@ const { approvalPlain, approvalMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFile
 // Windows' own readings of a path (1.30.1, probe.js — the edit tools' reading above walks the same way): an 8.3 alias of a guarded name
 // (mayShortName / shortNamesRead — the rule; longPath — through the file system), Win32's trailing dots and spaces (winPathTrim).
 const { mayShortName, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
+// 1.46 the guards' floor (probe.js — the hooks read the same, before the engine loads): the repositories holding a project (gitSites), a
+// site's record read raw (siteRecordRead), THE parse of an entry and the max over the sites (ratchetFloorOf), the ladders' order.
+const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS } = require("../probe.js"); // load time
+const { CTX } = require("./ctx.js"); // load time — the read-cache scope the floor's reading is memoized in
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let activeTasks, approvalRolesFrom, checksInput, guardianChecks, GUARDIAN_COMMAND, detectTracks, evidenceModeInput, evidenceRecords, existingFeature,
   expectsFail, featureDirs, featureLang, FOLD_CASE, globMatcher, guessLang,
   implementsRel, insideDirAlias, isCodeFile, isDevSpecDir, isDirSafe, isFeatureFolder, isImplementsGlob, isObj, isRecord,
-  isTestFile, loadRoadmap, normalizeLang, own, parseApprovalRolesText, projectChecks, projectLang, readIfExists, readJson,
-  readRoadmap, readState, replaceHtmlCommentSpans, resolveTask, taskInactiveLines, roadmapPath, safeReaddir, specsRoot, spikeInfo,
+  isTestFile, loadRoadmap, normalizeLang, own, parseApprovalRolesText, projectChecks, projectLang, readIfExists, readRoadmap, readState, replaceHtmlCommentSpans, resolveTask, taskInactiveLines, roadmapPath, safeReaddir, specsRoot, spikeInfo,
   statePath, suiteLabel, suiteStatus, taskBlocks, taskMarkers, taskSchedule, toPosix, userDefaults,
   validateApprovalRoles, verificationStatus, withRoadmapLock, writeRoadmap, phaseFile, withFeatureLock, writeFileAtomic, pwshOption,
   decodeText, isNetworkPath, runProvesVerify, withinRoot;
@@ -45,11 +48,11 @@ let builtinStopGate; // markdown.js — the stop gate's lists of every language 
 let guardianShellActions, guardianGuardFilter; // guardian.js — dev-guardian's gate rules (1.30), read through the hook points below
 let protectedTestDecision; // protect.js — 1.36 guard tests: an edit of a protected test (guardCheck)
 let existsRaw, specsReadBlocked; // files.js — the read gate (1.41.1): a linked roadmap.json is a gone one; a linked report is none
-function __link(E) { ({ existsRaw, specsReadBlocked, protectedTestDecision, builtinStopGate, folderHoldsCode, guardianShellActions, guardianGuardFilter, approvedContentSame, proofIncomplete, activeTasks, approvalRolesFrom, checksInput, guardianChecks, GUARDIAN_COMMAND, detectTracks, evidenceModeInput, evidenceRecords,
+let readCacheKey, withLockFile, ensureDir, ROADMAP_LOCK_FILE, stateData, mergeTime; // files.js · state.js — 1.46 the guards' floor
+function __link(E) { ({ readCacheKey, withLockFile, ensureDir, ROADMAP_LOCK_FILE, stateData, mergeTime, existsRaw, specsReadBlocked,protectedTestDecision, builtinStopGate, folderHoldsCode, guardianShellActions, guardianGuardFilter, approvedContentSame, proofIncomplete, activeTasks, approvalRolesFrom, checksInput, guardianChecks, GUARDIAN_COMMAND, detectTracks, evidenceModeInput, evidenceRecords,
   existingFeature, expectsFail, featureDirs, featureLang, FOLD_CASE, globMatcher,
   guessLang, implementsRel, insideDirAlias, isCodeFile, isDevSpecDir, isDirSafe, isFeatureFolder, isImplementsGlob, isObj, isRecord,
-  isTestFile, loadRoadmap, normalizeLang, own, parseApprovalRolesText, projectChecks, projectLang, readIfExists, readJson,
-  readRoadmap, readState, replaceHtmlCommentSpans, resolveTask, taskInactiveLines, roadmapPath, safeReaddir, specsRoot, spikeInfo,
+  isTestFile, loadRoadmap, normalizeLang, own, parseApprovalRolesText, projectChecks, projectLang, readIfExists, readRoadmap, readState, replaceHtmlCommentSpans, resolveTask, taskInactiveLines, roadmapPath, safeReaddir, specsRoot, spikeInfo,
   statePath, suiteLabel, suiteStatus, taskBlocks, taskMarkers, taskSchedule, toPosix, userDefaults,
   validateApprovalRoles, verificationStatus, withRoadmapLock, writeRoadmap, phaseFile, withFeatureLock, writeFileAtomic, pwshOption,
   decodeText, isNetworkPath, runProvesVerify, withinRoot } = E); }
@@ -124,7 +127,7 @@ function guardCheck(projectDir, filePath, cwd) {
   for (const name of safeReaddir(root).sort()) {
     if (!isFeatureFolder(name, root)) continue; // _archive, steering, dot folders are not features
     const dir = path.join(root, name);
-    const st = readJson(statePath(dir)).data;
+    const st = stateData(dir).data; // 1.46: through the one reader (the revocations the record keeps)
     states.set(name, st);
     const approvals = isObj(st) && isObj(st.approvals) ? st.approvals : {};
     const tasksText = readIfExists(path.join(dir, "tasks.md"));
@@ -313,15 +316,17 @@ function sessionPath(session, p, cwd) {
   return path.join(session.project, path.relative(session.root, abs));
 }
 
-// roadmap.json meta.guard ← on (spec_init {guard} / `dev-spec init --guard on|off`). No write when unchanged.
+// roadmap.json meta.guard ← on (spec_init {guard} / `dev-spec init --guard on|off`): no write of roadmap.json when it holds it already;
+// 1.46 the repository's record set to it too (setFloor — a lowering included) → { ok, record } (record: setFloor's answer, init's note).
 function setGuard(projectDir, on) {
   return withRoadmapLock(projectDir, () => {
     const rm = readRoadmap(projectDir);
-    if (isObj(rm.meta) && rm.meta.guard === on) return { ok: true };
-    rm.meta = isObj(rm.meta) ? rm.meta : {};
-    rm.meta.guard = on;
-    writeRoadmap(projectDir, rm);
-    return { ok: true };
+    if (!(isObj(rm.meta) && rm.meta.guard === on)) {
+      rm.meta = isObj(rm.meta) ? rm.meta : {};
+      rm.meta.guard = on;
+      writeRoadmap(projectDir, rm);
+    }
+    return { ok: true, record: setFloor(projectDir, { guard: on }) };
   });
 }
 
@@ -350,10 +355,10 @@ const APPROVAL_SHELL_TOOLS = new Set(["Bash", "PowerShell", "Monitor"]);
 // the file-editing tools — a hand edit of a feature's approvals (.specs/**/.state.json) or of .specs/roadmap.json
 // (the guard's own level, the project's gates) is a guard-down action like a shell write of it. MultiEdit: an older tool name.
 const APPROVAL_EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]); // NotebookEdit (notebook_path): 1.25.1
-// another MCP server's file tools — filesystem's write_file / edit_file / move_file, Desktop Commander's write_file /
-// edit_block, … — matched by the verb in the tool's name, never by the server (probe.js isMcpFileTool over MCP_FILE_VERBS — hooks/
-// hooks.json's matcher is built from the same list); dev-spec's own tools (spec_*, steering_scaffold, ears_validate, trace_check) are
-// never one. Their path-like arguments (probe.js mcpPathArgs) are read as an Edit's path.
+// (1.46 X-1) every other MCP tool — whatever its name says: each string of its arguments (probe.js mcpPathArgs, no key list, no
+// bound) is read as an Edit's path, guarded FILES only; another server's file tools by the verb in the tool's name (filesystem's
+// write_file / move_file, Desktop Commander's edit_block … — probe.js isMcpFileTool over MCP_FILE_VERBS; dev-spec's own tools — spec_*,
+// steering_scaffold, ears_validate, trace_check — never one) also cover .specs/ as a folder (a move / delete of it).
 // The `unreadable` reasons that ask at both levels (never refused outright — it may be no approval at all): a form the lexer can't
 // follow, a partial payload, a script fed to a shell out of sight, an unknown program run on .specs/ files, the hook's own
 // failure past its pre-check, a projectDir the hook can't read. (The hook's deadline — why "timeout", 1.41.1 — is the hook's own ask:
@@ -605,13 +610,29 @@ function rawApprovalGuard(text) {
   for (const m of String(text || "").replace(/\0/g, "").matchAll(RE_RAW_APPROVAL_GUARD)) lvl = Math.max(lvl, APPROVAL_GUARD_LEVELS.indexOf(m[1].toLowerCase()));
   return APPROVAL_GUARD_LEVELS[lvl];
 }
-// roadmap.json meta.approvalGuard → "off" | "ask" | "deny" (anything else, or no roadmap.json: off; a broken one: what its text
-// names — rawApprovalGuard). The hook reads it raw the same way.
-function approvalGuardLevel(projectDir) {
+// roadmap.json meta.approvalGuard as THIS CHECKOUT tracks it → "off" | "ask" | "deny" (anything else, or no roadmap.json: off; a broken
+// one: what its text names — rawApprovalGuard; a .specs/ whose roadmap.json is gone: ask). The hook reads it raw the same way. The
+// guards act on approvalGuardLevel (below): the stricter of this and the repository's record.
+function approvalGuardTracked(projectDir) {
   const l = loadRoadmap(projectDir);
   if (l.parseError) return rawApprovalGuard(readIfExists(roadmapPath(projectDir)));
   if (approvalRoadmapGone(projectDir)) return "ask";
   return (isObj(l.rm.meta) && approvalGuardInput(l.rm.meta.approvalGuard)) || "off";
+}
+// 1.46 THE level the approval guard acts on (autopilot, doctor, protect, scaffold, the server, the SessionStart hook) → "off" | "ask" |
+// "deny": the stricter of the tracked level and the project's floor (guardFloor — a .specs/roadmap.json restored from an older commit
+// can't lower it). Reading it records what it sees (raiseFloor).
+function approvalGuardLevel(projectDir) {
+  return approvalGuardState(projectDir).level;
+}
+// → { level, tracked, held } — held: the repository's record is what keeps the level above the tracked one (the reason says so, S1).
+function approvalGuardState(projectDir) {
+  const tracked = approvalGuardTracked(projectDir);
+  raiseFloor(projectDir);
+  const f = guardFloor(projectDir);
+  const fr = f ? ladderRank("approvalGuard", f.approvalGuard) : -1;
+  const level = fr > APPROVAL_GUARD_LEVELS.indexOf(tracked) ? APPROVAL_GUARD_LEVELS[fr] : tracked;
+  return { level, tracked, held: level !== tracked };
 }
 // a .specs/ holding features (a feature folder with its .state.json) but no roadmap.json — every engine write that
 // makes a feature writes roadmap.json, so it was deleted (a route the guard didn't see, or by hand): the approval guard's level is
@@ -624,15 +645,192 @@ function approvalRoadmapGone(projectDir) {
   if (existsRaw(path.join(root, "roadmap.json"))) return false;
   return safeReaddir(root).some((n) => !n.startsWith(".") && existsRaw(path.join(root, n, ".state.json")));
 }
-// Inside initProject's roadmap lock. Off is the default (absent = off): no write when the effective value doesn't change.
+// Inside initProject's roadmap lock: roadmap.json written when it doesn't hold the level already; 1.46 the repository's record set to
+// it too (setFloor — a lowering included: the user's own init lowers, per clone) → setFloor's answer (init's note).
 function setApprovalGuard(projectDir, level) {
   const rm = readRoadmap(projectDir);
   rm.meta = isObj(rm.meta) ? rm.meta : {};
-  if ((approvalGuardInput(rm.meta.approvalGuard) || "off") === level) return;
-  rm.meta.approvalGuard = level;
-  writeRoadmap(projectDir, rm);
+  if ((approvalGuardInput(rm.meta.approvalGuard) || "off") !== level) {
+    rm.meta.approvalGuard = level;
+    writeRoadmap(projectDir, rm);
+  }
+  return setFloor(projectDir, { approvalGuard: level });
 }
 const lowersApprovalGuard = (to, level) => APPROVAL_GUARD_LEVELS.indexOf(to) < APPROVAL_GUARD_LEVELS.indexOf(level);
+
+// ---------------------------------------------------------------------------
+// 1.46 the guards' floor. A .specs/roadmap.json rolled back by git (a reset, a branch switch, a stash, an older commit checked out) or
+// restored by hand lowered the guards: each repository now keeps, per project, the strictest approvalGuard / guard / evidence it has
+// seen, and the full revocations made at ask / deny, in a record git never writes — <its common git dir>/.specs/roadmap.json (probe.js
+// gitSites / ratchetEntryOf: the walk and THE parse, the hooks' too). The guards act on the stricter of the tracked value and the floor;
+// only the user's own `init` lowers it (setFloor), per clone. Readers: approvalGuardLevel (above), guardLevel, evidence.js evidenceMode,
+// state.js stateData (the revocations). Writers: raiseFloor (a reading records what it sees), setFloor (init's settings), recordRevocation
+// (gates.js revoke). docs/maintainers/claude-code-integration.md → The floor.
+// ---------------------------------------------------------------------------
+// The walk, each site's record and the floor, read once per read-cache scope (an engine call): every .state.json read asks the floor.
+const FLOOR_MEMO = "\u0000ratchet-";
+function floorMemo(kind, p, make) {
+  const c = CTX.READ_CACHE;
+  if (!c) return make();
+  const k = FLOOR_MEMO + kind + ":" + readCacheKey(p);
+  if (c.has(k)) return c.get(k);
+  const v = make();
+  c.set(k, v);
+  return v;
+}
+const floorSites = (dir) => floorMemo("sites", dir, () => gitSites(dir));
+const floorRecord = (commonDir) => floorMemo("record", commonDir, () => siteRecordRead(commonDir));
+// → null | { approvalGuard?, guard?, evidence?, revoked: [maps], broken? } (probe.js ratchetFloorOf: the max over every repository the
+// project lies in; a broken walk or record reads as ask at least and never drops another site's values). Never mutate the answer.
+function guardFloor(projectDir) {
+  const dir = path.resolve(String(projectDir || "."));
+  return floorMemo("floor", dir, () => ratchetFloorOf(floorSites(dir), floorRecord));
+}
+// A record written: this scope's floors and records are read again (the walk stands).
+function forgetFloor() {
+  const c = CTX.READ_CACHE;
+  if (!c) return;
+  for (const k of [...c.keys()]) if (typeof k === "string" && k.startsWith(FLOOR_MEMO) && !k.startsWith(FLOOR_MEMO + "sites:")) c.delete(k);
+}
+// A roadmap.json meta (the approval hook's raw reading, the server's) with each ladder setting at the stricter of it and the floor (probe.js
+// ratchetMeta: the tracked guard read as its EFFECTIVE value, the user's DEV_SPEC_GUARD_DEFAULT where meta.guard is unset) — what
+// initGuardDowns judges a change against: an agent's init --guard off after a rollback is still a guard-down. Unknown stays unknown.
+function ratchetedMeta(projectDir, meta) {
+  return ratchetMeta(meta, guardFloor(projectDir), userDefaults().guard);
+}
+// The tracked meta's EXPLICIT ladder values — a roadmap.json that parses and holds them (1.46 W3: never a fail-closed reading — a broken
+// or deleted roadmap.json read as ask is no level anyone set) → { approvalGuard?, guard?, evidence? }.
+function trackedLadder(projectDir) {
+  const l = loadRoadmap(projectDir);
+  const m = !l.parseError && isObj(l.rm.meta) ? l.rm.meta : null;
+  const out = {};
+  if (!m) return out;
+  const ag = approvalGuardInput(m.approvalGuard);
+  if (ag) out.approvalGuard = ag;
+  if (own(m, "guard") && ladderRank("guard", m.guard) >= 0) out.guard = m.guard;
+  if (own(m, "evidence") && ladderRank("evidence", m.evidence) >= 0) out.evidence = m.evidence;
+  return out;
+}
+// A reading records what it sees: each tracked value stricter than the floor raises the project's entry at the NEAREST repository (by
+// "seen"). Best effort and never in the way: the record's lock is tried without waiting (busy: the next reading does it), a broken record
+// is never rewritten, a value at the bottom of its ladder is never recorded (a project that never turned a guard on has no record).
+function raiseFloor(projectDir) {
+  if (CTX.DRY_RUN) return;
+  const t = trackedLadder(projectDir);
+  const keys = Object.keys(t);
+  if (!keys.length) return;
+  const f = guardFloor(projectDir);
+  const patch = {};
+  for (const k of keys) if (ladderRank(k, t[k]) > 0 && ladderRank(k, t[k]) > ladderRank(k, f ? f[k] : undefined)) patch[k] = t[k];
+  if (Object.keys(patch).length) writeFloor(projectDir, patch, "raise");
+}
+// init's settings (setApprovalGuard, setGuard, evidence.js setEvidenceMode): the values as given — lower or higher — at every repository
+// holding an entry for the project plus the nearest, the record's lock WAITED for (inside the project's roadmap lock: the order is
+// always the project's, then the record's). No record is started for a value at the bottom of its ladder. → undefined (nothing to
+// record) | { ok: true, lowered? } | { ok: false, why } (init's note says it: S4).
+function setFloor(projectDir, patch) {
+  if (CTX.DRY_RUN) return undefined;
+  return writeFloor(projectDir, patch, "set");
+}
+// gates.js revoke: a FULL revocation of a phase, kept by the record when the approval guard is on (ask / deny) — a .state.json restored
+// from before it reads the phase as revoked (state.js revocationCut). The record's lock is waited for. → as setFloor.
+function recordRevocation(projectDir, slug, phase, at) {
+  if (CTX.DRY_RUN || typeof slug !== "string" || !slug || typeof phase !== "string" || !phase) return undefined;
+  if (approvalGuardLevel(projectDir) === "off") return undefined;
+  return writeFloor(projectDir, {}, "set", { slug, phase, at });
+}
+// mode "raise" (the nearest site, each value only up, the lock tried once) | "set" (the sites holding an entry plus the nearest, the
+// values as given, the lock waited for); revoke: { slug, phase, at } merged into the entry's revoked map (a later time kept).
+function writeFloor(projectDir, patch, mode, revoke) {
+  const dir = path.resolve(String(projectDir || "."));
+  const S = floorSites(dir);
+  if (!S.sites.length) return undefined; // no repository: nothing to record (a stated limit — no git, no floor)
+  const raise = mode === "raise";
+  const bottom = Object.keys(patch).every((k) => ladderRank(k, patch[k]) <= 0) && !revoke;
+  let targets;
+  if (raise) targets = [S.sites[0]];
+  else {
+    targets = S.sites.filter((s, i) => i === 0 || siteHoldsEntry(s));
+    if (bottom && !siteHoldsEntry(S.sites[0])) targets = targets.slice(1);
+  }
+  if (!targets.length) return undefined;
+  let res = { ok: true };
+  for (const s of targets) {
+    const r = writeSite(s, patch, mode, revoke);
+    if (!r.ok && res.ok) res = Object.assign({}, r, res.lowered ? { lowered: true } : {});
+    else if (r.lowered) res.lowered = true;
+    if (r.changed) res.changed = true;
+  }
+  forgetFloor();
+  return res;
+}
+// The site's record holds an entry for the project (or can't be read: a broken record is one a set rewrites).
+function siteHoldsEntry(s) {
+  const r = siteRecordRead(s.commonDir);
+  return r === "broken" || (r !== "none" && ratchetEntryOf(r.text, s.key) !== null);
+}
+// The record of one site ← the project's entry changed. → { ok: true, changed?, lowered? } | { ok: false, why: "notFolder" (its .specs
+// is no plain folder) | "unreadable" (its roadmap.json is no regular file or can't be read) | "broken" (a raise met a record that doesn't
+// parse) | "busy" (its lock) | "error", detail? }
+function writeSite(s, patch, mode, revoke) {
+  const raise = mode === "raise";
+  const specs = path.join(s.commonDir, ".specs");
+  // never through a .specs that is no plain folder (1.46 W2: a link / junction / file planted there) — nor a set: refused, said
+  let st = null;
+  try { st = fs.lstatSync(specs); } catch { st = null; }
+  if (st && (st.isSymbolicLink() || !st.isDirectory())) return { ok: false, why: "notFolder" };
+  try { ensureDir(specs); } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
+  const fail = (why) => () => ({ ok: false, why });
+  return withLockFile(path.join(specs, ROADMAP_LOCK_FILE), () => {
+    const r = siteRecordRead(s.commonDir); // under the lock: the record as it is now (no memo)
+    if (r === "broken") return { ok: false, why: raise ? "broken" : "unreadable" };
+    let rec = null;
+    if (r !== "none") {
+      const e = ratchetEntryOf(r.text, s.key);
+      if (e && e.broken && raise) return { ok: false, why: "broken" }; // a raise never rewrites a broken record
+      try { rec = JSON.parse(r.text.charCodeAt(0) === 0xfeff ? r.text.slice(1) : r.text); } catch { rec = null; }
+    }
+    // a set rewrites a broken record, keeping what parses: the other projects' entries that are objects
+    rec = isObj(rec) ? rec : {};
+    const ratchet = isObj(rec.ratchet) ? rec.ratchet : {};
+    const projects = Object.create(null);
+    if (isObj(ratchet.projects)) for (const k of Object.keys(ratchet.projects)) if (isObj(ratchet.projects[k])) projects[k] = ratchet.projects[k];
+    const cur = own(projects, s.key) ? projects[s.key] : {};
+    const next = Object.assign({}, cur);
+    let changed = false, lowered = false, levels = false;
+    for (const k of Object.keys(patch)) {
+      const v = patch[k], was = own(next, k) ? next[k] : undefined;
+      const rv = ladderRank(k, v), rw = ladderRank(k, was);
+      if (rv < 0 || (raise ? rv <= rw : rv === rw && was !== undefined)) continue;
+      if (rw > rv) lowered = true;
+      next[k] = v;
+      changed = levels = true;
+    }
+    if (revoke) {
+      const all = isObj(next.revoked) ? Object.assign(Object.create(null), next.revoked) : Object.create(null);
+      const mine = own(all, revoke.slug) && isObj(all[revoke.slug]) ? Object.assign({}, all[revoke.slug]) : {};
+      if (!own(mine, revoke.phase) || mergeTime(revoke.at) > mergeTime(mine[revoke.phase])) {
+        mine[revoke.phase] = revoke.at;
+        all[revoke.slug] = mine;
+        next.revoked = all;
+        changed = true;
+      }
+    }
+    if (!changed) return { ok: true };
+    next.at = new Date().toISOString();
+    if (levels) next.by = raise ? "seen" : "set";
+    projects[s.key] = next;
+    // the record's own meta.approvalGuard: the strictest of its entries — what judges a command aimed at the record itself
+    let top = 0;
+    for (const k of Object.keys(projects)) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
+    rec.meta = Object.assign(isObj(rec.meta) ? rec.meta : {}, { approvalGuard: APPROVAL_GUARD_LEVELS[top] });
+    rec.ratchet = Object.assign(ratchet, { v: 1, projects });
+    try { writeFileAtomic(path.join(specs, "roadmap.json"), JSON.stringify(rec, null, 2) + "\n"); } catch (e) {
+      return { ok: false, why: "error", detail: String(e && e.message || e) };
+    }
+    return lowered ? { ok: true, changed: true, lowered: true } : { ok: true, changed: true };
+  }, { waitMs: raise ? 0 : undefined, onBusy: fail("busy"), onRefused: fail("notFolder") });
+}
 
 // $'…' (Bash ANSI-C quoting): the escape after the backslash at s[k] → { text, end } (end: the index after it). Bounded reads.
 const ANSI_C_ESCAPES = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
@@ -2783,10 +2981,13 @@ function approvalGuardDecision(payload, level, opts = {}) {
     // of a harness-observed log, the path read as the file system reads it — `./`, `..`, a stream, an 8.3 short name — and
     // through a link to .specs/ (the real path of its folder).
     actions = approvalEditActions([typeof ti.file_path === "string" ? ti.file_path : ti.notebook_path], payload.cwd, false, keep, win);
-  } else if (isMcpFileTool(tool)) {
-    // another MCP server's file tool — each path-like argument read as an Edit's path; a move / rename / delete of
-    // .specs/ itself, of a folder or a glob under it (dev-guardian's .guardian/ too), as well
-    actions = approvalEditActions(approvalPathArgs(ti, opts.uriPath), payload.cwd, /(?:move|rename|delete|remove|unlink)/i.test(tool.replace(/^mcp__.+__/, "")), keep, win);
+  } else if (/^mcp__./.test(tool)) {
+    // (1.46 X-1) ANY other MCP tool — each string of its arguments, at any key and depth, read as an Edit's path (approvalPathArgs:
+    // no key list, no bound); a guarded FILE it names is the call's guard-down whatever the tool's name says (a Playwright screenshot's
+    // `filename` on .specs/roadmap.json). The covering reading — a move / rename / delete of .specs/ itself, of a folder or a glob under
+    // it (dev-guardian's .guardian/ too) — stays with the file tools by their verb (isMcpFileTool): for every tool it refused 35 of 228
+    // real calls naming .specs/ text, files only none.
+    actions = approvalEditActions(approvalPathArgs(ti, opts.uriPath), payload.cwd, isMcpFileTool(tool) && /(?:move|rename|delete|remove|unlink)/i.test(tool.replace(/^mcp__.+__/, "")), keep, win);
   }
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });
@@ -2816,10 +3017,18 @@ function approvalGuardDecision(payload, level, opts = {}) {
   // A command the guard could not follow (why: "unparsed") is never refused outright — it may be no approval at all: ask.
   // (a script fed to a shell out of sight, an unknown program run on .specs/ files, the hook's own failure — the same)
   const decision = actions.every((a) => a.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(a.why)) ? "ask" : lvl;
+  // 1.46 opts.held = { level, tracked }: the repository's record is what holds the level — the reason's closing parenthesis says so (S1)
+  const held = approvalHeldText(A, opts.held, lvl);
   const res = { decision, why: "approval", level: lvl, tool, actions, force, command, summary: text,
-    reason: decision === "deny" ? (plain ? A.denyMcp(text, command) : A.deny(text, command)) : A.ask(text, force, lvl) };
+    reason: decision === "deny" ? (plain ? A.denyMcp(text, command, held) : A.deny(text, command, held)) : A.ask(text, force, lvl, held) };
   if (decision === "deny") res.userNote = A.denyUser(text, command);
   return res;
+}
+// { level, tracked } (approvalGuardState's, held) → the localized clause, else null — only for the level the call is judged at (a
+// level raised past the record's for another reason is not the record's doing)
+function approvalHeldText(A, h, lvl) {
+  const level = isObj(h) ? approvalGuardInput(h.level) : undefined, tracked = isObj(h) ? approvalGuardInput(h.tracked) : undefined;
+  return level && tracked && level !== tracked && level === lvl ? A.held(level, tracked) : null;
 }
 // The project folder of a .specs/ (or dev-guardian's .guardian/) path (the folder holding it) — the project an edit of its roadmap.json /
 // .state.json / baseline acts on: the text before the first `.specs` / `.guardian` followed by a separator, its trailing separators taken
@@ -2952,7 +3161,13 @@ const STOP_WINDOW = 3; // words before a claim, in its sentence, looked at for a
 // made before roadmap.json) — never a folder
 // without one, nor another tool's .specs/. A roadmap.json that exists but doesn't parse: off (the guard never acts on a file it
 // can't read). hooks/guard-hook.js reads the same values raw, with the same rule.
+// 1.46: the stricter of that and the project's floor (guardFloor — a valid site's guard counts beside a broken one, F9).
 function guardLevel(projectDir) {
+  const t = guardTracked(projectDir);
+  const f = guardFloor(projectDir);
+  return f && f.guard !== undefined && guardRank(f.guard) > guardRank(t) ? f.guard : t;
+}
+function guardTracked(projectDir) {
   const l = loadRoadmap(projectDir);
   if (l.parseError) return false;
   const g = isObj(l.rm.meta) ? l.rm.meta.guard : undefined;
@@ -3703,6 +3918,7 @@ function scopeGuardDecision(pdir, abs, features, blocksOf, allow, extra, level) 
 module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, APPROVAL_SHELL_TOOLS, CLI_SWITCHES,
   approvalCandidate, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, approvalGuardInput, rawApprovalGuard, approvalGuardLevel, setApprovalGuard, shellCommandWords,
+  approvalGuardState, guardTracked, guardFloor, setFloor, recordRevocation, ratchetedMeta, // 1.46 the guards' floor
   approvalGuardDecision, STOP_RECENT_HOURS, guardLevel, guardInput, stopCheckEnabled, setStopCheck, stopProse,
   reviewModelsInput, reviewModelsSetting, setReviewModels, // 1.36 the review panel (meta.reviewModels)
   stopClaimSources, STOP_FILTER_SOURCES, stopClaimFilter, stopClaims, stopActivity, recordSpecEdit, stopCheck, devSpecGlob, shellGlob,
