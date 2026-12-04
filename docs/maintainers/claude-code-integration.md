@@ -794,8 +794,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     (no new guard rule: the hook still judges only the record itself there); (e) per clone; (f) other
     spec state rolled back at the same level: ticks, evidence, the protected-test list and its lifts, partial sign-off withdrawals,
     `checks` / `approvalRoles` / `stopCheck` (not ratcheted); (g) a sub-project folder renamed or moved (a case-only rename too):
-    its key is its path, so its entry stays under the old one and a rollback after it lowers the guards (R1-RAT-01; Q2: no refusal
-    of `mv`); (h) X-1's list over other servers' tools (below). `GIT_DIR` / `core.worktree` from the environment are not read (files only, no git). At `off`
+    its key is its path, so its entry stays under the old one and the folder's `.specs/roadmap.json` is read afresh — one rolled
+    back before or with the rename lowers the guards (R1-RAT-01; Q2: no refusal of `mv`); (h) X-1's list over other servers' tools (below). `GIT_DIR` / `core.worktree` from the environment are not read (files only, no git). At `off`
     revocations are not recorded and an agent's `init` is not judged (above).
 - **Away at ask (1.46 AUTO, B1).** In a session the user granted `/executeTask <feature> --autopilot away` (hooks/autopilot-hook.js),
   every ask this hook would give is raised to deny: an ask can be answered while nobody watches — a PermissionRequest hook,
