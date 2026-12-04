@@ -2618,11 +2618,11 @@ const msg = {
       noProject: () => "aquí no hay un proyecto dev-spec.",
       noFeature: (slug) => (slug ? `no hay una función activa llamada "${slug}".` : "indica la función: /executeTask <función> --autopilot."),
       notTasks: (feature, step) => `el siguiente paso de ${feature} es ${step} — el piloto automático solo ejecuta tareas aprobadas.`,
-      awayGuard: () => `el modo ausente requiere la guardia de aprobaciones en deny, para que las aprobaciones sigan siendo tuyas mientras nadie mira: ejecuta ${DEV_SPEC} init --approval-guard deny (en tu terminal, o en Claude Code con el prefijo !) y vuelve a activarlo.`,
+      awayGuard: () => `el modo ausente requiere la guardia de aprobaciones activa (ask o deny — mientras estás ausente un ask se rechaza), para que las aprobaciones sigan siendo tuyas mientras nadie mira: ejecuta ${DEV_SPEC} init --approval-guard ask (en tu terminal, o en Claude Code con el prefijo !) y vuelve a activarlo.`,
       noPromptId: () => "este Claude Code no indica a los hooks qué prompt se está ejecutando (prompt_id), así que el piloto automático no distingue tu próximo mensaje de su propio trabajo — actualiza Claude Code.",
       noWrite: () => "su fichero de sesión no se puede escribir en la carpeta temporal del sistema.",
       off: () => "dev-spec autopilot desactivado.",
-      offContext: () => "dev-spec autopilot terminado: el usuario escribió — pregúntale como de costumbre.",
+      offContext: () => "dev-spec autopilot terminado: llegó un mensaje que no esperaba (del usuario, o un informe que no seguía) — atiéndelo y pregunta al usuario como de costumbre.",
       push: (feature, step, open, note) => `dev-spec autopilot (${feature}): el siguiente paso es ${step} (spec_next_task)${open ? ` — las tareas aprobadas ${open} siguen abiertas` : ""}: continúa, no preguntes si continuar. Un mensaje del usuario mientras tanto tiene prioridad: respóndelo y termina tu turno con \`Status: NEEDS_CONTEXT — <lo que pidió>\`. ` +
         MSG.es.autopilot.stopsFor() + (note ? " " + note : ""),
       stallNote: (k, n) => `${k} de ${n} paradas sin una tarea marcada — al llegar a ${n}, el piloto automático termina.`,

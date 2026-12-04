@@ -6,8 +6,9 @@
  * the OS temp folder, never under .specs/).
  *
  *   - autopilotGrant(projectDir, {feature, away}) — may the user's typed `/executeTask <feature> --autopilot [away]` be granted: the
- *     feature exists, its next step is task work (implement a task, or verify one), and away mode has the approval guard at deny. The
- *     grant covers ONE section: the tasks up to the next `**Checkpoint:**` line (tasks.js `section`).
+ *     feature exists, its next step is task work (implement a task, or verify one), and away mode has the approval guard on (ask or
+ *     deny, 1.46: at ask the approval hook raises the away turn's asks to deny — hooks/autopilot-hook.js awayRaise). The grant covers
+ *     ONE section: the tasks up to the next `**Checkpoint:**` line (tasks.js `section`).
  *   - autopilotStep(projectDir, {feature, tasks, best, stops}) — one stop of a granted turn: push it on while the next step is a covered
  *     task, else end (done · stopped · gone) — and end it too after AUTOPILOT_STALL_STOPS stops in a row with no covered task ticked
  *     past the most ever ticked (`best`: an untick and the same re-tick is no progress).
@@ -56,7 +57,10 @@ function autopilotGrant(projectDir, opts = {}) {
   const { next, blocks, label } = rowOf(pdir, f.slug, lng);
   const at = taskStep(next) ? blocks.find((b) => b.number === next.task) : null;
   if (!at) return refusal(A, "not-tasks", A.notTasks(f.slug, label));
-  if (opts.away === true && approvalGuardLevel(pdir) !== "deny") return refusal(A, "away-guard", A.awayGuard());
+  // away needs the approval guard on (1.46): refused only at off — at ask the approval hook raises the away turn's asks to deny (an ask
+  // can be answered while nobody watches: a PermissionRequest hook, --permission-prompt-tool, an SDK host's callback). The one reader of
+  // the level: approvalGuardLevel, the effective one.
+  if (opts.away === true && approvalGuardLevel(pdir) === "off") return refusal(A, "away-guard", A.awayGuard());
   const covered = blocks.filter((b) => b.section === at.section);
   const tasks = [...new Set(covered.map((b) => b.number))];
   const openNumbers = [...new Set(covered.filter((b) => !b.done).map((b) => b.number))];

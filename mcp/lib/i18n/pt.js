@@ -2618,11 +2618,11 @@ const msg = {
       noProject: () => "não há aqui um projeto dev-spec.",
       noFeature: (slug) => (slug ? `não há uma feature ativa chamada "${slug}".` : "indica a feature: /executeTask <feature> --autopilot."),
       notTasks: (feature, step) => `o próximo passo de ${feature} é ${step} — o piloto automático só executa tarefas aprovadas.`,
-      awayGuard: () => `o modo ausente requer o guarda de aprovações em deny, para que as aprovações continuem tuas enquanto ninguém vê — com ${DEV_SPEC} init --approval-guard deny (no teu terminal, ou no Claude Code com o prefixo !); depois volta a ligá-lo.`,
+      awayGuard: () => `o modo ausente requer o guarda de aprovações ligado (ask ou deny — enquanto estás ausente um ask é recusado), para que as aprovações continuem tuas enquanto ninguém vê — com ${DEV_SPEC} init --approval-guard ask (no teu terminal, ou no Claude Code com o prefixo !); depois volta a ligá-lo.`,
       noPromptId: () => "este Claude Code não diz aos hooks que prompt está a correr (prompt_id), por isso o piloto automático não distingue a tua próxima mensagem do seu próprio trabalho — atualiza o Claude Code.",
       noWrite: () => "o ficheiro da sessão não pode ser escrito na pasta temporária do sistema.",
       off: () => "dev-spec autopilot desligado.",
-      offContext: () => "dev-spec autopilot terminado: o utilizador escreveu — volta a perguntar-lhe como de costume.",
+      offContext: () => "dev-spec autopilot terminado: chegou uma mensagem de que não estava à espera (do utilizador, ou um relatório que não acompanhava) — trata dela e volta a perguntar ao utilizador como de costume.",
       push: (feature, step, open, note) => `dev-spec autopilot (${feature}): o próximo passo é ${step} (spec_next_task)${open ? ` — as tarefas aprovadas ${open} continuam abertas` : ""}: avança, sem perguntar se deves continuar. Uma mensagem do utilizador entretanto tem prioridade: responde-lhe e termina o turno com \`Status: NEEDS_CONTEXT — <o que pediu>\`. ` +
         MSG.pt.autopilot.stopsFor() + (note ? " " + note : ""),
       stallNote: (k, n) => `${k} de ${n} fins de turno sem uma tarefa marcada — ao fim de ${n}, o piloto automático termina.`,
