@@ -87,7 +87,7 @@ function fileRule(P, tool, filename) {
   try { dir = fs.realpathSync.native(path.dirname(target)); } catch { return ["noFolder", [path.dirname(target)]]; }
   const segs = dir.split(path.sep);
   const n = segs.length;
-  if (n < 5 || segs[n - 4] !== ".specs" || !segs[n - 3] || segs[n - 3].startsWith(".") || segs[n - 2] !== ".execution" || segs[n - 1] !== "e2e") return ["fileOutside", [filename]];
+  if (segs[n - 4] !== ".specs" || !segs[n - 3] || segs[n - 3].startsWith(".") || segs[n - 2] !== ".execution" || segs[n - 1] !== "e2e") return ["fileOutside", [filename]];
   let st = null;
   try { st = fs.lstatSync(path.join(dir, name)); } catch (e) { if (!e || e.code !== "ENOENT") throw e; }
   if (st && !(st.isFile() && st.nlink === 1)) return ["fileLinked", [filename]];
