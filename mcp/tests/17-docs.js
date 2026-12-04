@@ -899,6 +899,11 @@ exports.run = async ({
         /never with `baseline update` \(it accepts every current finding, this feature's too\) — with dev-guardian 3\.21 at `--fail-on medium` that suppression is a medium of its own: follow the blocker's hint\./.test(rd("commands", "spec-finish.md")),
       xp3Doc: /A `\.guardianignore` line the change itself adds takes the files it lists out of dev-guardian's diff, so a marker in them is no blocker: the edit shows only as dev-guardian's `scanner-config-changed` medium \(the warning above; at `--fail-on medium`, the gate's own blocker\), for the user to confirm by hand/.test(ver),
       xp4Doc: /left changed files unread, or read none of the change \(a clone with no merge base: its note names no file\) — neither blocks\./.test(ver),
+      // 1.46 (CRITIQUE-DSDX 5, the statements): B2 — a `<…>` slot inside a word parses, and its run-time failure is the red run (cmd.exe's
+      // "cannot find the file specified" is also a real program's missing-file red); R1-DSDL-02 — so is dash's "Bad substitution"
+      b2Doc: /fix the line\. A slot inside a word or followed by more words \(`node test\/<name>\.test\.js`\), and a bash-only expansion under dash/.test(ver) &&
+        /parse: they fail at run time and are recorded as the red run — read a red run's output before you trust it\./.test(ver),
+      dashDoc: /a bash-only expansion under dash \(`\$\{x@Q\}`: "Bad substitution"\), parse: they fail at run time/.test(ver),
     });
   }
 

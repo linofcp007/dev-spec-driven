@@ -476,10 +476,25 @@ const GUARDIAN_DEFERRALS_MIN = "3.21.0"; // the first dev-guardian that runs the
 const GUARDIAN_ACCEPTS_JUDGED_MIN = "3.21.0";
 // W (1.41.0, CRIT_X D7): the passes whose new findings BELOW the gate finish names in ONE warning → the kind each is labelled as
 // (guardian.finding: "weakened test" · "suppression added" · "personal data added" — never one label for two); at most
-// GUARDIAN_INTEGRITY_TOP kept, the rest counted. A name list, stated: dev-spec names the passes it knows; a newer dev-guardian's pass
-// is counted in "(N new below it)", as before.
+// GUARDIAN_INTEGRITY_TOP kept, the rest counted. 1.46 (W-P — INTEGRATION §3.6 K15): these passes ∪ the verdict's `diff_passes`
+// (dev-guardian 3.22+: the steps that read the change itself — diffPasses); a pass the Map does not know is W's under its own tool id
+// (its findings get no label). A dev-guardian before 3.22 lists none: the Map alone, as 1.45 read it.
 const GUARDIAN_INTEGRITY_KINDS = new Map([[GUARDIAN_TEST_INTEGRITY, "test"], [GUARDIAN_SUPPRESSIONS, "suppression"], [GUARDIAN_PERSONAL_DATA, "personal"]]);
 const GUARDIAN_INTEGRITY_TOP = 3;
+// 1.46 (W-P): the verdict's `diff_passes` → the passes it lists, a Set in its order: each a dev-guardian pass's tool id (i18n
+// isGuardianPass — anything else in the array is ignored), at most GUARDIAN_PASSES_MAX distinct ones (W's head names each: the bound
+// keeps it short — a pass past it is counted in "(N new below it)", as any pass W does not read). No array → none. Not a security
+// read: W never blocks, and the findings themselves are all read.
+const GUARDIAN_PASSES_MAX = 16;
+function diffPasses(list) {
+  const out = new Set();
+  if (!Array.isArray(list)) return out;
+  for (const t of list) {
+    if (out.size >= GUARDIAN_PASSES_MAX) break;
+    if (i18n.isGuardianPass(t)) out.add(t);
+  }
+  return out;
+}
 // A severity's rank — unknown → -1, under every --fail-on, as dev-guardian's gate reads one (ci/gate.ts: blocking = rank ≥ --fail-on's).
 const severityRank = (s) => (Object.prototype.hasOwnProperty.call(SEVERITY_RANK, s) ? SEVERITY_RANK[s] : -1);
 // A report finding's facts, each one inert line — severity (lower case), rule (rule_id, else title, else tool), file (rel: project-
@@ -497,20 +512,26 @@ function findingFacts(f, rel) {
 // last; both read the last since review 2, but dev-guardian unquotes a shell-quoted one dev-spec does not read). noted: the passes
 // whose `<tool>: ` line the report's coverage_notes hold (the pass left changed files unread — its 500-file bound, an unreadable
 // file): `kinds` keeps that check, so W's head never reads as if it had seen the whole change (RX-7 — 1.45: by that property for
-// every pass of W, no longer the suppressions one alone).
-function integrityFindings(fresh, failOn, rel, blocked, noted) {
+// every pass of W, no longer the suppressions one alone). 1.46 (W-P): passes — diffPasses of the verdict — are W's too: a finding of
+// one the Map does not know has its tool id as its kind, unless its rule is the deferral marker's (finish's deferral blocker: one
+// finding, one rule — keyed on the RULE, never on the deferral pass, so a finding of that pass under any other rule is W's); `kinds`
+// lists the Map's in its order, then those passes in the verdict's.
+function integrityFindings(fresh, failOn, rel, blocked, noted, passes) {
   if (!fresh) return null;
   const bar = severityRank(failOn), below = [];
+  const listed = passes || new Set();
+  const kindOf = (f) => GUARDIAN_INTEGRITY_KINDS.get(f.tool) || (listed.has(f.tool) && f.rule_id !== GUARDIAN_DEFERRAL_RULE ? f.tool : null);
   for (const f of fresh) {
-    const kind = GUARDIAN_INTEGRITY_KINDS.get(f.tool);
+    const kind = kindOf(f);
     if (!kind) continue;
     const x = findingFacts(f, rel);
     if (severityRank(x.severity) < bar && !blocked(x)) below.push({ ...x, kind });
   }
   if (!below.length) return null;
   below.sort((a, b) => severityRank(b.severity) - severityRank(a.severity)); // stable: the report's order next
+  const order = [...GUARDIAN_INTEGRITY_KINDS, ...[...listed].filter((t) => !GUARDIAN_INTEGRITY_KINDS.has(t)).map((t) => [t, t])];
   return { count: below.length, top: below.slice(0, GUARDIAN_INTEGRITY_TOP),
-    kinds: [...GUARDIAN_INTEGRITY_KINDS].filter(([tool, k]) => below.some((x) => x.kind === k) || noted.has(tool)).map(([, k]) => k) };
+    kinds: order.filter(([tool, k]) => below.some((x) => x.kind === k) || noted.has(tool)).map(([, k]) => k) };
 }
 // 1.45: the report's new findings of dev-guardian's deferral-marker rule — keyed on its rule id alone (dev-spec never reads a marker:
 // dev-guardian's rule is the one reader) — that are not among its blocking_findings (those are the suite blocker's, at a --fail-on of
@@ -619,7 +640,8 @@ const wholeLine = (v) => {
 // staleTimeouts? (unused_timeout_acceptances: {count, files ≤ GUARDIAN_SAID}), testIntegrity? (1.41.0 — W: the new findings of
 // dev-guardian's test-integrity and suppression passes below --fail-on that are not among the report's blocking_findings,
 // integrityFindings: {count, top ≤ 3, kinds — the passes among all of them, which W's head names, and a pass of W while a `<its tool>: `
-// coverage note says it left changed files unread — RX-7}; 1.45: + its personal-data pass), deferrals? (1.45 — dev-guardian 3.21's
+// coverage note says it left changed files unread — RX-7}; 1.45: + its personal-data pass; 1.46, W-P: + every pass the verdict's
+// diff_passes lists — a finding of the deferral rule never), deferrals? (1.45 — dev-guardian 3.21's
 // deferral markers below the gate, by rule id: deferralFindings {count, top ≤ 3 [{file, line}]} — finish's deferral-markers
 // blocker; FIN-1: with `merged`, only those in the feature's own _Implements:_ files), deferralsOutside? (FIN-1: with `merged`, the
 // others — the same shape, a warning), deferralsNoted? (true: a `guardian-deferrals: ` coverage note — that pass left changed files unread), message? (config: dev-guardian's own),
@@ -741,11 +763,15 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
   // W (1.41.0, CRIT_X D7): a weakened test or an added suppression dev-guardian found below the gate — ONE finish warning, never a
   // blocker (today's "(N new below it)" counted them and said no more)
   const facts = blocking ? blocking.map((f) => findingFacts(f, rel)) : [];
-  // the passes whose own coverage note the report holds — `<tool>: …`, the pass's name first (RX-7, 1.45: by that prefix)
+  // the passes whose own coverage note the report holds — `<tool>: …`, the pass's name first (RX-7, 1.45: by that prefix); 1.46 (W-P):
+  // W's passes — the Map's ∪ the verdict's diff_passes —, never the deferral pass: its note is deferralsPartial's (a second fact, its
+  // own predicate below)
   const noteText = Array.isArray(j.coverage_notes) ? j.coverage_notes.filter((x) => typeof x === "string").map((x) => x.trim()) : [];
-  const noted = new Set([...GUARDIAN_INTEGRITY_KINDS.keys(), GUARDIAN_DEFERRALS].filter((t) => noteText.some((x) => x.startsWith(t + ": "))));
+  const notedBy = (t) => noteText.some((x) => x.startsWith(t + ": "));
+  const passes = diffPasses(j.diff_passes);
+  const noted = new Set([...GUARDIAN_INTEGRITY_KINDS.keys(), ...passes].filter((t) => t !== GUARDIAN_DEFERRALS && notedBy(t)));
   const blockedOne = blockedFacts(facts);
-  const integrity = integrityFindings(fresh, g.failOn, rel, blockedOne, noted);
+  const integrity = integrityFindings(fresh, g.failOn, rel, blockedOne, noted, passes);
   if (integrity) g.testIntegrity = integrity;
   // 1.45 review 1 (FIN-1): finish --run ran ON the base and passed the start commit because the base already holds HEAD (`merged` —
   // guardianDiffBase's; the launcher announced it: db) — the range dev-guardian read may hold other merges into the base since, so only
@@ -757,7 +783,7 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
   if (deferred) g.deferrals = deferred;
   const outside = wide ? deferralFindings(fresh, rel, blockedOne, (x) => !ownFile(x)) : null;
   if (outside) g.deferralsOutside = outside;
-  if (noted.has(GUARDIAN_DEFERRALS)) g.deferralsNoted = true;
+  if (notedBy(GUARDIAN_DEFERRALS)) g.deferralsNoted = true;
   if (!blocking) return g;
   g.blocking = blocking.length;
   const items = blocking.map((f, i) => {
@@ -947,12 +973,14 @@ function namesOwnBase(command) {
 // W's one warning: the count, --fail-on, up to 3 findings, each labelled by its pass (guardian.finding labels `test` / `suppression` /
 // `personal` only: a kind a hand-edited state garbled gets none), the rest counted. Its head names the checks the findings come from
 // — `kinds`, in W's order (1.41.0 review 1 — a dev-guardian before 3.17 has no suppressions check; 1.45: an array, every check named);
-// none readable (a hand edit): the test-integrity and suppression checks, as 1.41 said.
+// none readable (a hand edit): the test-integrity and suppression checks, as 1.41 said. 1.46 (W-P): a stored kind that is a pass's tool
+// id (isGuardianPass — the kind of a pass the Map does not know) is kept too, after the Map's, at most GUARDIAN_PASSES_MAX of them.
 function integrityWarning(g, G) {
   const n = countOf(g.testIntegrity.count);
   const top = (Array.isArray(g.testIntegrity.top) ? g.testIntegrity.top : []).filter(isRecord).slice(0, GUARDIAN_INTEGRITY_TOP);
   const list = top.map((f) => G.finding(guardianAt(f), f.rule, f.severity, false, f.kind)).join(", ") + (n > top.length && top.length ? ", " + G.more(n - top.length) : "");
-  const kinds = Array.isArray(g.testIntegrity.kinds) ? [...GUARDIAN_INTEGRITY_KINDS.values()].filter((k) => g.testIntegrity.kinds.includes(k)) : [];
+  const stored = Array.isArray(g.testIntegrity.kinds) ? g.testIntegrity.kinds : [];
+  const kinds = [...[...GUARDIAN_INTEGRITY_KINDS.values()].filter((k) => stored.includes(k)), ...[...new Set(stored.filter(i18n.isGuardianPass))].slice(0, GUARDIAN_PASSES_MAX)];
   return G.integrityWarn(n, typeof g.failOn === "string" && g.failOn ? g.failOn : "high", list, kinds);
 }
 // finish's deferral-markers blocker (1.45 — the owner's "fails", dev-spec's half; dev-guardian's review_pr verdict is the other): the

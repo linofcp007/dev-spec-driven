@@ -22,6 +22,10 @@
  *                     process's own timing).
  *   runAsync(args, o) · spawnAsync(args, o)   the same in-process call for a command that WAITS — a promise of runIn's shape
  *                     (+ stdout alone) / spawnIn's; await each (in-process calls run one at a time)
+ *   approvalHook(payload, env)   hooks/approval-hook.js as a process → { r: spawnSync's result, j: its JSON answer ({} if none) },
+ *                     with .tries — only the hook's deadline answer is measured again (1.46, below); env: added to the hook's
+ *   runUserLine(line, cwd)   the `! node …` line a hook's answer hands the user, run as the user would — no line: nothing spawned,
+ *                     { status: null, … } (the row fails by its label; the file's later rows still run)
  *   tmp · CLI         this process's temp dir · cli/dev-spec.js
  *   require · __dirname · __filename   cli/test-cli.js's, so the test code reads paths from cli/ —
  *                     path.join(__dirname, "..", "mcp", "lib", "spec.js") — whichever file of cli/tests/ it lives in
@@ -35,7 +39,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { createRequire } = require("module");
-const { exitFlushed, rmTmpDir, isolate, assertHelpers } = require("../../scripts/test-runner.js");
+const { exitFlushed, rmTmpDir, isolate, assertHelpers, remeasure } = require("../../scripts/test-runner.js");
 
 // Hermetic (1.26): no SPEC_PROJECT_DIR / CLAUDE_PROJECT_DIR / DEV_SPEC_* … of the shell, and a fresh empty temp folder as the
 // working folder — what the runner already gave this chain (then a no-op), and the same when this harness is loaded any other
@@ -94,6 +98,36 @@ async function runAsync(args, o) {
   return { out: r.stdout + r.stderr, stdout: r.stdout, code: r.status };
 }
 
+// The approval hook as a process (1.46, Verify 2). Past its deadline (1.41.1: no decision within the hook's DEADLINE_MS — a machine
+// under load) the hook gives its fail-closed ask, with no line for the user: that answer says nothing of the rule a row checks, so it
+// alone is measured again — up to 3 samples (the runner's default is 2, but a 6 s bound under the user's parallel sessions can miss
+// twice; under load ≤ 2 × 11 calls × 6 s in 10-guards-approval-guard, inside CHAIN_TIMEOUT_MS) —; any other answer (a deny, a real
+// ask, a silence, a crash) is the sample. The key is the hook's own deadline text — the approval guard's `unreadable` action, why
+// "timeout" — computed from THIS call's environment (a row lowers the deadline for its own call), in English: every project these
+// rows spawn the hook on is `en` (a `pt` one would never match: louder — no retry). Stated: a hook late 1 time in 3 passes these rows
+// (its time is guarded by mcp/tests/10-guards-hooks-cost.js, not here); the MCP suite's two rows that spawn the hook as a process
+// (09-evidence-guardian's `spawned`, 10-guards-guard-downs) fail by their labels under load and never throw.
+const APPROVAL_HOOK = path.join(CLI_DIR, "..", "hooks", "approval-hook.js");
+function approvalHook(payload, env) {
+  const e = { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "", ...(env || {}) };
+  const { msg } = require(path.join(CLI_DIR, "..", "mcp", "lib", "i18n.js"));
+  const late = msg("en").approvalGuard.action({ kind: "unreadable", why: "timeout", seconds: Math.ceil(require(APPROVAL_HOOK).deadlineMs(e) / 1000) });
+  return remeasure(() => {
+    const r = spawnSync(process.execPath, [APPROVAL_HOOK], { encoding: "utf8", input: JSON.stringify(payload), env: e });
+    let j = {};
+    try { const v = JSON.parse(r.stdout); if (v && typeof v === "object") j = v; } catch { /* no JSON answer: the row reads r */ }
+    return { r, j };
+  }, (s) => !String((s.j.hookSpecificOutput || {}).permissionDecisionReason || "").includes(late), 3);
+}
+// The line a hook's answer hands the user (`! node <clone>/cli/dev-spec.js …`), run as the user would: shell: true, in cwd. No line
+// — a deadline ask, a silence, a deny that lost it — spawns nothing: spawnSync("", {shell: true}) threw (ERR_INVALID_ARG_VALUE) and
+// took the file's later rows with it; now the row fails by its own label.
+function runUserLine(line, cwd) {
+  if (!line) return { status: null, stdout: "", stderr: "(the hook's answer held no line to run)" };
+  return spawnSync(line.replace(/^! node /, JSON.stringify(process.execPath) + " "), { shell: true, encoding: "utf8", cwd,
+    env: { ...process.env, SPEC_PROJECT_DIR: cwd, CLAUDE_PROJECT_DIR: "" } });
+}
+
 // The end of a run: print the total, clean up, exit once stdout has flushed.
 function end() {
   console.log(`\n${pass} passed, ${fail} failed`);
@@ -103,7 +137,7 @@ function end() {
 
 // One chain (scripts/test-runner.js): the context every file of it receives.
 function setup() {
-  const ctx = { ok, ...assertHelpers(ok), run, runIn, spawnIn, runAsync, spawnAsync, tmp, CLI, require: createRequire(CLI_TEST), __dirname: CLI_DIR, __filename: CLI_TEST };
+  const ctx = { ok, ...assertHelpers(ok), run, runIn, spawnIn, runAsync, spawnAsync, approvalHook, runUserLine, tmp, CLI, require: createRequire(CLI_TEST), __dirname: CLI_DIR, __filename: CLI_TEST };
   return { ctx, counts: () => ({ pass, fail }), fail: (label) => ok(false, label), end };
 }
 

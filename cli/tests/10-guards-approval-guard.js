@@ -4,9 +4,8 @@
 const fs = require("fs");
 const path = require("path");
 const MSG = require(path.join(__dirname, "..", "..", "mcp", "lib", "i18n.js")).msg; // a message checked against its i18n entry, not a pinned sentence (1.30)
-const { spawnSync } = require("child_process");
 
-exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
+exports.run = ({ ok, run, runIn, approvalHook, runUserLine, tmp, CLI, require, __dirname }) => {
   const SF = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const jsonOf = (r) => { try { return JSON.parse(r.out); } catch { return null; } };
   const meta = (p) => { try { return JSON.parse(fs.readFileSync(path.join(p, ".specs", "roadmap.json"), "utf8")).meta || {}; } catch { return {}; } };
@@ -33,14 +32,12 @@ exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
   const pd = path.join(tmp, "ffgate-deny");
   runIn(["init", "core", "--approval-guard", "deny", "--project", pd]);
   runIn(["create", "Checkout", "core", "--project", pd]);
-  const hook = spawnSync(process.execPath, [path.join(__dirname, "..", "hooks", "approval-hook.js")], { encoding: "utf8",
-    input: JSON.stringify({ hook_event_name: "PreToolUse", cwd: pd, tool_name: "Bash", tool_input: { command: 'node "' + CLI + '" approve checkout requirements --force' } }),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" } });
-  let h = {};
-  try { h = JSON.parse(hook.stdout); } catch { /* checked below */ }
+  // (1.46, Verify 2: the hook through the harness's approvalHook — its deadline answer measured again — and the line through
+  // runUserLine, which never spawns an empty one)
+  const { r: hook, j: h } = approvalHook({ hook_event_name: "PreToolUse", cwd: pd, tool_name: "Bash", tool_input: { command: 'node "' + CLI + '" approve checkout requirements --force' } });
   const reason = (h.hookSpecificOutput || {}).permissionDecisionReason || "";
   const suggested = ((h.systemMessage || "").match(/: (! node .*)$/) || [])[1] || "";
-  const human = spawnSync(suggested.replace(/^! node /, JSON.stringify(process.execPath) + " "), { shell: true, encoding: "utf8", cwd: pd, env: { ...process.env, SPEC_PROJECT_DIR: pd, CLAUDE_PROJECT_DIR: "" } });
+  const human = runUserLine(suggested, pd);
   const st = JSON.parse(fs.readFileSync(path.join(pd, ".specs", "checkout", ".state.json"), "utf8"));
   ok(hook.status === 0 && (h.hookSpecificOutput || {}).permissionDecision === "deny" && /approve the requirements phase of 'checkout' — FORCED/.test(reason) &&
     /cli\/dev-spec\.js" approve checkout requirements --force$/.test(suggested) && human.status === 0 && st.approvals && st.approvals.requirements && st.approvals.requirements.forced === true,
@@ -51,10 +48,7 @@ exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
 
   // Review fixes (R10 / R1 / R3 / R9), end to end through the hook and the CLI.
   const hookRun = (cwd, tool, command) => {
-    const r = spawnSync(process.execPath, [path.join(__dirname, "..", "hooks", "approval-hook.js")], { encoding: "utf8",
-      input: JSON.stringify({ hook_event_name: "PreToolUse", cwd, tool_name: tool, tool_input: { command } }), env: { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" } });
-    let j = {};
-    try { j = JSON.parse(r.stdout); } catch { /* silent */ }
+    const { r, j } = approvalHook({ hook_event_name: "PreToolUse", cwd, tool_name: tool, tool_input: { command } });
     return { status: r.status, decision: (j.hookSpecificOutput || {}).permissionDecision || (r.stdout === "" ? "silent" : "?"), note: j.systemMessage || "" };
   };
   const q = JSON.stringify(CLI);
@@ -66,7 +60,7 @@ exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
   const hStop = hookRun(pr, "Bash", "node " + q + " init --stop-check off");
   const hUp = hookRun(pr, "Bash", "node " + q + " init --check lint=eslint --evidence observed --stop-check on");
   const userLine = ((hEv.note.match(/: (! node .*)$/) || [])[1] || "");
-  const humanEv = spawnSync(userLine.replace(/^! node /, JSON.stringify(process.execPath) + " "), { shell: true, encoding: "utf8", cwd: pr, env: { ...process.env, SPEC_PROJECT_DIR: pr, CLAUDE_PROJECT_DIR: "" } });
+  const humanEv = runUserLine(userLine, pr);
   ok(r0.code === 0 && hEv.decision === "deny" && hEv.note.includes(require(path.join(__dirname, "..", "mcp", "lib", "i18n", "en.js")).text.approvalActions.evidence) && hChk.decision === "deny" &&
     hRoles.decision === "deny" && hStop.decision === "deny" && hUp.decision === "silent" &&
     /init --evidence reported$/.test(userLine) && humanEv.status === 0 && SF.evidenceMode(pr) === "reported",
@@ -88,4 +82,17 @@ exports.run = ({ ok, run, runIn, tmp, CLI, require, __dirname }) => {
   ok(hW.decision === "deny" && /Make that change yourself/.test(hW.note) && SF.approvalGuardLevel(pr) === "deny" && hAfter.decision === "deny" && hAfter.status === 0 && offTry.code === 1,
     "feature F2 review R1: a Bash write of .specs/roadmap.json is refused; after `echo x >> .specs/roadmap.json` the guard still reads deny (engine and hook) and init --approval-guard off can't write over the broken file (got " +
     JSON.stringify([hW.decision, SF.approvalGuardLevel(pr), hAfter.decision, offTry.code, offTry.out.trim().slice(0, 120)]) + ")");
+
+  // 1.46 (Verify 2): the harness's hook helper itself. A hook forced past its deadline (the tests-only knob, 0 ms — what a loaded
+  // machine does at 6 s) answers with the fail-closed ask and no line: measured 3 times, and runUserLine spawns nothing for it (on
+  // 1.45 spawnSync("") threw and took this file's later rows with it); a real ask (pg, a project at ask) is measured once.
+  const decision = (s) => (s.j.hookSpecificOutput || {}).permissionDecision;
+  const late = approvalHook({ hook_event_name: "PreToolUse", cwd: pd, tool_name: "Bash", tool_input: { command: "node " + q + " approve checkout requirements" } },
+    { DEV_SPEC_TEST_APPROVAL_DEADLINE_MS: "0" });
+  const lateLine = ((late.j.systemMessage || "").match(/: (! node .*)$/) || [])[1] || "";
+  const lateRun = runUserLine(lateLine, pd);
+  const realAsk = approvalHook({ hook_event_name: "PreToolUse", cwd: pg, tool_name: "Bash", tool_input: { command: "node " + q + " approve checkout requirements" } });
+  ok(late.tries === 3 && decision(late) === "ask" && lateLine === "" && lateRun.status === null && realAsk.tries === 1 && decision(realAsk) === "ask",
+    "1.46 Verify 2: the approval hook's deadline answer (a 0 ms deadline) is measured again — 3 samples — and holds no line, which runUserLine never spawns; a real ask is measured once (got " +
+    JSON.stringify([late.tries, decision(late), lateLine, lateRun.status, realAsk.tries, decision(realAsk)]) + ")");
 };

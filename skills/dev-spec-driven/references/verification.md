@@ -159,8 +159,10 @@ green (the fix), not to this one.
   (`--shell pwsh` / `powershell`, or a `pwsh` program in it), so is PowerShell's own parse error (`couldNotRun: "pwsh"`:
   Windows PowerShell 5.1 has no `&&`) — and under a POSIX shell (`/bin/sh`, `--shell bash`), so is a line that shell
   cannot parse, asked of the same shell with `-n` (`couldNotRun: "sh-parse"`: an unclosed quote, a `<…>` slot left in the
-  `_Verify:_` — the shell reads `<` as a redirect); fix the line. A red run you REPORT (`spec_complete_task`, `done --cmd`)
-  is not parsed: nothing runs it there.
+  `_Verify:_` — the shell reads `<` as a redirect); fix the line. A slot inside a word or followed by more words
+  (`node test/<name>.test.js`), and a bash-only expansion under dash (`${x@Q}`: "Bad substitution"), parse: they fail at run
+  time and are recorded as the red run — read a red run's output before you trust it. A red run you REPORT (`spec_complete_task`,
+  `done --cmd`) is not parsed: nothing runs it there.
 - A red-phase task that carries a must-pass `_Verify:_` and no `_Expect: fail_` gets `redPhaseVerify: true` and a note
   saying to mark it `_Expect: fail_` (or move the command to the task that makes it green).
 - `_Expect:` knows one value, `fail`. Any other (`failure`, `red`, `falha`) leaves a task whose run must PASS: `spec_doctor`

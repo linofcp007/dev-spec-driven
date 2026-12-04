@@ -480,8 +480,12 @@ Engine: the `B5` block of `engine/evidence.js`.
   `_Verify:_` that relies on a parse option its startup file sets (`shopt` from BASH_ENV) is refused (louder) — the line is valid
   there, so the message's "fix the `_Verify:_` line" has no fix: report that run instead (`done <f> <n> --evidence "<its
   output>" --cmd "<the line>" --exit <its exit code>`, never parsed; R1-DSDL-01, stated in the CHANGELOG); bash < 5.2's lazily
-  parsed `$( … )` / backticks; the slot followed by more words (`node --test <x> --x` parses — a run-time redirect failure: bash
-  records it red, dash's "cannot open" is could-not-run `output`); ksh93 not run.
+  parsed `$( … )` / backticks; the slot followed by more words or inside a word (`node --test <x> --x`, `node test/<x>.test.js`
+  parse — a run-time redirect failure: bash and cmd.exe record it red (cmd's "cannot find the file specified" is also a real
+  program's missing-file red, so `windowsShellFailure` does not read it), dash's "cannot open" is could-not-run `output`); dash's
+  run-time "Bad substitution" (a bash-only expansion `dash -n` parses: `${x@Q}`, `${x^^}`, `${x:1}`) is recorded red, exit 2,
+  whether or not the test ran before it — dash stops the line there, and its output cannot tell `echo ${x@Q}; node t.js` (never
+  ran) from `node t.js || echo ${x@Q}` (a real red first) (R1-DSDL-02; 0 of 3,552 real values, 1.46); ksh93 not run.
 - **Elsewhere.** Doctor `red-green` (warn, +tdd): T-IDs done tasks make green with no red run of an `_Expect: fail_` task citing them.
   Metrics count a red run as a pass and an unexpected pass as a failure. The merge summary labels the red run (`redGreen.prRed`)
   and the pass that keeps it (`prRedKept`).
@@ -733,12 +737,20 @@ Engine: the `B5` block of `engine/evidence.js`.
     (dev-guardian's own message stays the tail's); an announcement past those 4 KB is not looked for (the launcher prints first).
     `guardian.mcpRun` says a run reported over MCP names no deferral marker either. **W:** `GUARDIAN_INTEGRITY_KINDS` += 
     `guardian-personal-data → personal` (labelled `personal data added`; the deferral kind is NOT W's — one finding, one rule);
-    RX-7 by property: a `<tool>: ` coverage note of ANY pass of W keeps that kind in `kinds` (`noted`); `integrityWarn`'s 4th
+    RX-7 by property: a `<tool>: ` coverage note of ANY pass of W keeps that kind in `kinds` (`noted`) — a private-list note
+    (dev-guardian 3.21: a term under 4 characters is not looked for, said on every run) never makes W alone; beside a finding of
+    another pass it names the personal-data check in the head (RX-7); `integrityWarn`'s 4th
     argument is the array of kinds (i18n common.js `checkNames` + `andJoin`: every check named, a list join per language; no
     array / none known → the 1.41 head, "test-integrity and suppression checks"); its advice adds dev-guardian 3.21's two
     reasoned findings (a suppression that has a reason, an edited ignore / scanner configuration file: they stay for the user to
-    confirm — never "give it a reason" again) and personal data (a relative path, `~` or an invented value). A name list, stated:
-    dev-spec names the passes it knows; a newer pass is counted in "(N new below it)".
+    confirm — never "give it a reason" again) and personal data (a relative path, `~` or an invented value). 1.46 (W-P): W's
+    passes are the Map ∪ the verdict's `diff_passes` (dev-guardian 3.22+: the steps that read the change itself) — a pass the Map
+    does not know is W's under its tool id (its kind; no label; the head spells it as itself, after the Map's checks); a finding of
+    the deferral RULE (`deferral-added`) is never W's whatever its pass, one of `guardian-deferrals` under another rule is (keyed
+    on the rule, never the tool); `diff_passes` keeps the first 16 distinct strings of the shape `^guardian-[a-z0-9-]{1,48}$`
+    (i18n common.js `isGuardianPass`, W's one reading of that shape — `checkNames` and a stored record's kinds, ≤ 16, too), anything
+    else ignored; `guardian-deferrals` stays out of the note-driven kinds (its note is `deferralsPartial`'s). No `diff_passes`
+    (dev-guardian 3.21): the Map alone, a newer pass counted in "(N new below it)", as 1.45.
   - *finish --run* (cli/run.js): `guardianPreRun()` first — a guardian check that runs the launcher needs this version's
     (an earlier version's is rewritten, with a note; missing → `no-launcher`, anything else → `launcher-changed`: refused before
     anything runs, nothing recorded). For a guardian check it prints `guardianLines()` (the head, the findings, then each
