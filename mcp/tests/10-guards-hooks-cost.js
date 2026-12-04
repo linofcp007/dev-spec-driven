@@ -1336,4 +1336,55 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       });
     }
   }
+
+  // 1.46 X-1 — the approval hook now runs on every MCP call of a server other than dev-spec's own (INTEGRATION §2.3): what such a call
+  // costs, pinned as COUNTS (never a time). A preload counts the workers the main thread starts and, in the main thread and the worker,
+  // the mcp/lib modules loaded: a call naming nothing guarded — 0 workers, probe.js alone; a tool without a file verb naming a path under
+  // .specs/ that is no guarded file (an e2e screenshot) — one worker, and no engine module in it (decide's early exit); the control, the
+  // same tool on roadmap.json — the engine, and deny.
+  {
+    const p = path.join(tmp, "x1-cost");
+    S.initProject(p, ["core"], "en", { approvalGuard: "deny" });
+    S.createFeature(p, "alpha", ["core"]);
+    const pre = path.join(tmp, "x1-cost-pre.js"), out = path.join(tmp, "x1-cost-main.out"), wout = path.join(tmp, "x1-cost-worker.out");
+    fs.writeFileSync(pre, [
+      "const wt = require('worker_threads'), fs = require('fs'), path = require('path');",
+      "const lib = () => Object.keys(require.cache).map((k) => k.split(path.sep).join('/')).filter((k) => k.includes('/mcp/lib/')).map((k) => k.slice(k.indexOf('/mcp/lib/') + 1)).sort();",
+      "if (wt.isMainThread) {",
+      "  let n = 0; const W = wt.Worker;",
+      "  wt.Worker = class extends W { constructor(...a) { n++; super(...a); } };",
+      "  process.on('exit', () => fs.writeFileSync(" + js(out) + ", JSON.stringify({ workers: n, lib: lib() })));",
+      "} else if (wt.parentPort) {",
+      "  const pp = wt.parentPort, post = pp.postMessage.bind(pp);",
+      "  pp.postMessage = (m) => { if (m && 'out' in m) fs.writeFileSync(" + js(wout) + ", JSON.stringify({ lib: lib() })); return post(m); };",
+      "}",
+      "",
+    ].join("\n"));
+    const run = (tool, ti) => {
+      for (const f of [out, wout]) try { fs.unlinkSync(f); } catch { /* none */ }
+      const r = hook("approval-hook", { session_id: "x1-cost", hook_event_name: "PreToolUse", cwd: p, tool_name: tool, tool_input: ti }, { CLAUDE_PROJECT_DIR: p }, ["-r", pre], p);
+      const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+      let d = "silent";
+      try { d = r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "silent"; } catch { d = "unparsed"; }
+      return { d, main: read(out), worker: read(wout), spawnFailure: r.spawnFailure };
+    };
+    const SHOT = "mcp__playwright__browser_take_screenshot";
+    const R = {
+      none: run("mcp__linear__get_issue", { id: "X-1", fields: ["title", "state"] }),
+      e2e: run(SHOT, { type: "png", filename: ".specs/alpha/.execution/e2e/US-1.AC-1.png" }),
+      rm: run(SHOT, { type: "png", filename: ".specs/roadmap.json" }),
+      // a dev-spec server registered by hand, its tool's name holding a file verb (append), a string of its input a path under .specs/
+      // that is no guarded file: a dev-spec tool is never a file tool (probe.js isMcpFileTool) — the same early exit, no engine
+      own: run("mcp__spec-driven__spec_append_tasks", { name: "alpha", tasks: ".specs/alpha/notes.md" }),
+    };
+    const engineIn = (w) => !!w && w.lib.some((k) => k === "mcp/lib/spec.js" || k.startsWith("mcp/lib/engine/") || k === "mcp/lib/i18n.js");
+    all("1.46 X-1: an MCP call of another server costs counts, not times — naming nothing guarded: silent, 0 workers, only mcp/lib/probe.js loaded; a screenshot into .specs/<F>/.execution/e2e/ (no file verb, no guarded file): silent, 1 worker, no engine module (the early exit) — a hand-registered dev-spec tool named with a file verb too; the same tool on roadmap.json: the engine, deny (got " +
+      js(Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.d, r.main, r.worker && r.worker.lib.length, r.spawnFailure]]))) + ")", {
+      "nothing guarded: silent, 0 workers, probe.js alone": () => R.none.d === "silent" && R.none.main && R.none.main.workers === 0 && js(R.none.main.lib) === js(["mcp/lib/probe.js"]),
+      "an e2e screenshot: silent, 1 worker, no engine module": () => R.e2e.d === "silent" && R.e2e.main && R.e2e.main.workers === 1 && !!R.e2e.worker && !engineIn(R.e2e.worker),
+      "the control on roadmap.json: deny through the engine": () => R.rm.d === "deny" && R.rm.main && R.rm.main.workers === 1 && engineIn(R.rm.worker),
+      "a hand-registered dev-spec tool named with a file verb, naming a spec document: silent, 1 worker, no engine module": () =>
+        R.own.d === "silent" && R.own.main && R.own.main.workers === 1 && !!R.own.worker && !engineIn(R.own.worker),
+    });
+  }
 };

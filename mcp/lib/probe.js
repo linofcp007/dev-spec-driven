@@ -47,7 +47,8 @@
  *     trimSlashEnd · approvalPlain · approvalMayBe (APPROVAL_CANDIDATE_TESTS) · RE_APPROVAL_VERB   the approval guard's pre-filter
  *     GIT_PATHSPEC_WRITERS · gitPathspecWrite   its git word (1.45): a work-tree write by a pathspec that may cover .specs/
  *     guardedFileOf · specsParentOf    the files the approval guard stands on, by path; the project a .specs/ path belongs to
- *     MCP_FILE_VERBS · isMcpFileTool · approvalHookMatcher · mcpPathArgs   another MCP server's file tools (hooks.json's matcher)
+ *     OWN_MCP_PREFIX · approvalHookMatcher · mcpPathArgs   every other MCP server's tool and its path arguments (hooks.json's
+ *                                    matcher, 1.46 X-1); MCP_FILE_VERBS · isMcpFileTool   which of them also cover .specs/ as a folder
  *     observedNorm · observedBodies    the observe hook's pre-filter (evidence.js's observed runs)
  *   the CLI's flags before the engine loads (1.30): CLI_SWITCHES (the boolean switches — the CLI's BOOL_FLAGS and the approval guard's
  *     lexer) · closestName (the did-you-mean; the engine's IS it)
@@ -645,44 +646,58 @@ function specsParentOf(p, win = process.platform === "win32") {
 
 // Another MCP server's file tools — filesystem's write_file / edit_file / move_file, Desktop Commander's write_file / edit_block, … —
 // by the verb in the tool's name, never by the server; dev-spec's own tools (spec_*, steering_scaffold, ears_validate, trace_check) are
-// never one. MCP_FILE_VERBS is the ONE list: the engine's and the approval hook's test (isMcpFileTool) and hooks/hooks.json's matcher
-// (approvalHookMatcher — a matcher is a regex without flags, so each verb is spelled case-blind there, [Ww][Rr]…: `mcp__x__FILE_WRITE`
-// never reached the hook) are built from it. mcp/tests/10-guards.js checks hooks.json holds approvalHookMatcher().
+// never one. (1.46 X-1) The verb no longer decides WHETHER a call is judged — every MCP tool of a server but dev-spec's own is
+// (approvalHookMatcher, mcpPathArgs below) —, only HOW: isMcpFileTool is the engine's covering split (approvalGuardDecision — a verb
+// tool's path argument also covers .specs/ as a folder: a move / delete of it; any other tool's reads guarded FILES only).
+// MCP_FILE_VERBS is the ONE list of verbs (isMcpFileTool, the engine's whole-folder verbs beside it).
 const MCP_FILE_VERBS = ["write", "edit", "create", "move", "rename", "delete", "remove", "copy", "append", "patch", "replace", "save", "put",
   "upload", "mkdir", "touch", "truncate", "unlink", "insert"];
 const RE_MCP_FILE_TOOL = new RegExp("^mcp__.+__[\\w-]*?(?:" + MCP_FILE_VERBS.join("|") + ")", "i");
-const DEVSPEC_TOOL_HEADS = ["spec_", "steering_scaffold", "ears_validate", "trace_check"];
 const RE_DEVSPEC_MCP_TOOL = /__(?:spec_[a-z_]+|steering_scaffold|ears_validate|trace_check)$/;
 const isMcpFileTool = (tool) => RE_MCP_FILE_TOOL.test(tool) && !RE_DEVSPEC_MCP_TOOL.test(tool);
 // The approval-shaped dev-spec tools, under any MCP server prefix (Claude Code: mcp__plugin_dev-spec-driven_spec-driven__spec_approve;
 // a project server: mcp__spec-driven__spec_approve; any name a user registered the server under) or bare — m[1] the tool.
 const APPROVAL_TOOLS = ["spec_approve", "spec_feature", "spec_init", "spec_add_track"];
 const RE_APPROVAL_MCP = new RegExp("^(?:mcp__.+__)?(" + APPROVAL_TOOLS.join("|") + ")$");
+// (1.46 X-1) dev-spec's OWN MCP server as Claude Code names a plugin's server — `mcp__plugin_<plugin.json name>_<mcp/servers.json key>__` (a
+// test pins it against both files: a rename can only make the exclusion stop excluding, a cost, never widen it). Its tools are the one
+// server the approval hook's matcher leaves out — for its COST (85 % of the MCP calls in the owner's sessions), not because it is
+// trusted: its writes go through the engine's write gate, and its approval-shaped tools stay matched under any prefix, this one
+// included. A dev-spec server registered by hand (`mcp__spec-driven__…`) pays the cost. Letters, digits, `_` and `-` only (no regex
+// character: the matcher holds it as written).
+const OWN_MCP_PREFIX = "mcp__plugin_dev-spec-driven_spec-driven__";
 // hooks/hooks.json's matcher for the approval hook: the shell and edit tools, dev-spec's approval-shaped tools under any prefix, and
-// another server's file tools by their verb.
+// (1.46 X-1) EVERY other MCP tool — any server's, whatever its name holds: a tool whose name names no file verb wrote a guarded file
+// through a path argument (Playwright's `browser_take_screenshot {filename: ".specs/roadmap.json"}`), and the verb list let another
+// server's `spec_write_file` through by its head. A call that names nothing guarded exits at the hook's text pre-check.
 function approvalHookMatcher() {
-  const blind = (w) => w.replace(/[a-z]/g, (c) => "[" + c.toUpperCase() + c + "]");
-  return "^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(" + APPROVAL_TOOLS.join("|") + ")|mcp__.+__(?!" + DEVSPEC_TOOL_HEADS.join("|") +
-    ")[\\w-]*?(" + MCP_FILE_VERBS.map(blind).join("|") + ")[\\w-]*)$";
+  return "^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(" + APPROVAL_TOOLS.join("|") + ")|mcp__(?!" + OWN_MCP_PREFIX.slice(5) + ").+)$";
 }
-// An MCP file tool's path-named keys.
-const RE_MCP_PATH_KEY = /path|file|source|src|dest|target|from|^to$|dir|folder|name|uri|location/i;
-// An MCP file tool's arguments → the strings that may be paths: the values (strings, or arrays / objects of them, 3 levels deep) of
-// keys named like one (path, file, source, destination, target, from, to, dir…), one line each, at most 32; a file:// URI read as its
-// path (uriPath — hooks/hook-utils.js fileUriToPath, the hook's and the MCP server's one reading; none: as written).
+// An MCP tool's arguments → the strings that may be paths: (1.46 X-1) EVERY string value at any key and depth, and every key (a tool
+// may take a map of path → content), trimmed, blank ones dropped; a file:// URI read as its path (uriPath — hooks/hook-utils.js
+// fileUriToPath, the hook's and the MCP server's one reading; none: as written). No key-name list (a key no list knew — `out`,
+// `filename` nested five deep — wrote roadmap.json unseen), no count, depth, length or line-break bound (lesson 9: a bound on a security
+// read is a hole — a 4,583-character `x/../`… path and one holding a line break both wrote roadmap.json: Node resolves them lexically).
+// The payload's own bound (the approval hook holds ≤ 64 M characters) and the hook's deadline bound the cost. Walked with a stack of
+// its own (no recursion: a payload nested past the call stack's depth is read whole), in the input's order.
 function mcpPathArgs(ti, uriPath) {
   const out = [];
-  const walk = (v, keyed, depth) => {
-    if (out.length >= 32 || depth > 3) return;
-    if (typeof v === "string") {
-      if (!keyed || !v.trim() || v.length > 4096 || /[\r\n]/.test(v)) return;
-      const s = v.trim();
-      const u = /^file:\/\//i.test(s) && typeof uriPath === "function" ? uriPath(s) : null;
-      out.push(u || s);
-    } else if (Array.isArray(v)) v.forEach((x) => walk(x, keyed, depth + 1));
-    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, keyed || RE_MCP_PATH_KEY.test(k), depth + 1);
+  const push = (v) => {
+    const s = v.trim();
+    if (!s) return;
+    const u = /^file:\/\//i.test(s) && typeof uriPath === "function" ? uriPath(s) : null;
+    out.push(u || s);
   };
-  walk(ti, false, 0);
+  const stack = [ti];
+  while (stack.length) {
+    const v = stack.pop();
+    if (typeof v === "string") push(v);
+    else if (Array.isArray(v)) for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
+    else if (v && typeof v === "object") {
+      const keys = Object.keys(v);
+      for (let i = keys.length - 1; i >= 0; i--) { stack.push(v[keys[i]]); stack.push(keys[i]); }
+    }
+  }
   return out;
 }
 
@@ -765,6 +780,6 @@ module.exports = {
   trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
-  MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
+  MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
 };

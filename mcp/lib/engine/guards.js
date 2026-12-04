@@ -350,10 +350,10 @@ const APPROVAL_SHELL_TOOLS = new Set(["Bash", "PowerShell", "Monitor"]);
 // the file-editing tools — a hand edit of a feature's approvals (.specs/**/.state.json) or of .specs/roadmap.json
 // (the guard's own level, the project's gates) is a guard-down action like a shell write of it. MultiEdit: an older tool name.
 const APPROVAL_EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]); // NotebookEdit (notebook_path): 1.25.1
-// another MCP server's file tools — filesystem's write_file / edit_file / move_file, Desktop Commander's write_file /
-// edit_block, … — matched by the verb in the tool's name, never by the server (probe.js isMcpFileTool over MCP_FILE_VERBS — hooks/
-// hooks.json's matcher is built from the same list); dev-spec's own tools (spec_*, steering_scaffold, ears_validate, trace_check) are
-// never one. Their path-like arguments (probe.js mcpPathArgs) are read as an Edit's path.
+// (1.46 X-1) every other MCP tool — whatever its name says: each string of its arguments (probe.js mcpPathArgs, no key list, no
+// bound) is read as an Edit's path, guarded FILES only; another server's file tools by the verb in the tool's name (filesystem's
+// write_file / move_file, Desktop Commander's edit_block … — probe.js isMcpFileTool over MCP_FILE_VERBS; dev-spec's own tools — spec_*,
+// steering_scaffold, ears_validate, trace_check — never one) also cover .specs/ as a folder (a move / delete of it).
 // The `unreadable` reasons that ask at both levels (never refused outright — it may be no approval at all): a form the lexer can't
 // follow, a partial payload, a script fed to a shell out of sight, an unknown program run on .specs/ files, the hook's own
 // failure past its pre-check, a projectDir the hook can't read. (The hook's deadline — why "timeout", 1.41.1 — is the hook's own ask:
@@ -2783,10 +2783,13 @@ function approvalGuardDecision(payload, level, opts = {}) {
     // of a harness-observed log, the path read as the file system reads it — `./`, `..`, a stream, an 8.3 short name — and
     // through a link to .specs/ (the real path of its folder).
     actions = approvalEditActions([typeof ti.file_path === "string" ? ti.file_path : ti.notebook_path], payload.cwd, false, keep, win);
-  } else if (isMcpFileTool(tool)) {
-    // another MCP server's file tool — each path-like argument read as an Edit's path; a move / rename / delete of
-    // .specs/ itself, of a folder or a glob under it (dev-guardian's .guardian/ too), as well
-    actions = approvalEditActions(approvalPathArgs(ti, opts.uriPath), payload.cwd, /(?:move|rename|delete|remove|unlink)/i.test(tool.replace(/^mcp__.+__/, "")), keep, win);
+  } else if (/^mcp__./.test(tool)) {
+    // (1.46 X-1) ANY other MCP tool — each string of its arguments, at any key and depth, read as an Edit's path (approvalPathArgs:
+    // no key list, no bound); a guarded FILE it names is the call's guard-down whatever the tool's name says (a Playwright screenshot's
+    // `filename` on .specs/roadmap.json). The covering reading — a move / rename / delete of .specs/ itself, of a folder or a glob under
+    // it (dev-guardian's .guardian/ too) — stays with the file tools by their verb (isMcpFileTool): for every tool it refused 35 of 228
+    // real calls naming .specs/ text, files only none.
+    actions = approvalEditActions(approvalPathArgs(ti, opts.uriPath), payload.cwd, isMcpFileTool(tool) && /(?:move|rename|delete|remove|unlink)/i.test(tool.replace(/^mcp__.+__/, "")), keep, win);
   }
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });
