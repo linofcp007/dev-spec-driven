@@ -2834,6 +2834,18 @@ const msg = {
       awayDeny: () => "dev-spec autopilot (away): the user is away and will not answer. Take the safe, reversible path inside the approved spec and record it with spec_decide (what, why, the alternatives) after every review is back. If only the user may decide — an item of subagent-execution.md → Where autonomy stops — end your turn with that item's line instead, `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>`.",
     },
 
+    // 1.46 the e2e fence (hooks/e2e-hook.js): a deny's reason to the e2e tester — the model's, never the user's. `filename`,
+    // `.specs/<feature>/.execution/e2e/`, `<criterion ID>.png`, `origin`, the loopback hosts and the report's `Not walked` stay
+    // English. Every string admits nothing and claims nothing (the stop gate's reader — mcp/tests/10-guards-e2e-hook.js).
+    e2eHook: {
+      writeArg: (tool) => `dev-spec's e2e hook refused this call: ${tool}'s \`filename\` writes a file, and the e2e tester saves only its screenshots. Call it again without \`filename\`.`,
+      fileOutside: (file) => `dev-spec's e2e hook refused this screenshot: ${file} is not an image name, by its absolute path, in an evidence folder of this project (.specs/<feature>/.execution/e2e/, as the dispatch names it). Save it there as <criterion ID>.png — never a screenshot of a later state: if the moment has passed, say so in the row.`,
+      noFolder: (folder) => `dev-spec's e2e hook refused this screenshot: ${folder} doesn't exist — the controller makes the evidence folder, with its .gitignore, before the dispatch. Go on without the screenshot and name it under Not walked.`,
+      fileLinked: (file) => `dev-spec's e2e hook refused this screenshot: ${file} is a link to another file. Save it under another name in the same folder.`,
+      offOrigin: (url) => `dev-spec's e2e hook refused this navigation: ${url} is neither on this machine (localhost, 127.0.0.1, [::1]) nor an origin the controller wrote into the evidence folder's origin file. A step that leaves the app's origin ends that criterion: say where it went.`,
+      trouble: (why) => `dev-spec's e2e hook could not check this call (${why}) and refused it. Say so in the criterion's row with this reason.`,
+    },
+
     // +sec / +privacy: what their tools report beyond the shared track messages.
     secPrivacy: {
       // Display names of the [SEC] / [PRIVACY] design sections — merged into sectionNames after MSG (EN: the canonical names).

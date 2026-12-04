@@ -51,6 +51,8 @@
  *     observedNorm · observedBodies    the observe hook's pre-filter (evidence.js's observed runs)
  *   the CLI's flags before the engine loads (1.30): CLI_SWITCHES (the boolean switches — the CLI's BOOL_FLAGS and the approval guard's
  *     lexer) · closestName (the did-you-mean; the engine's IS it)
+ *   the e2e tester's browser (1.46): E2E_PAGE_TOOLS · E2E_SERVERS · e2eHookMatcher (its tools, hooks.json's e2e matcher) ·
+ *     RE_E2E_TESTER (its agent_type) · E2E_ORIGIN_FILE · isLoopbackUrl (hooks/e2e-hook.js's navigation rule)
  * A network or device path (\\host\share, //host/share, \\?\UNC\…) is never walked up: no stat climbs a share, and none is made on a
  * path only the agent named (the callers pass the session's own folders). mcp/tests/10-guards-probe.js checks every caller agrees.
  */
@@ -757,6 +759,32 @@ function closestName(word, candidates, limit) {
   return best ? best.c : null;
 }
 
+// ---- the e2e tester's browser (1.46) ----------------------------------------------------------------------------------------------
+// ONE list of the tester's tools: agents/spec-e2e-tester.md's `tools:` line (mcp/tests/17-docs.js holds it to these), hooks.json's
+// e2e entry (e2eHookMatcher — mcp/tests/10-guards-e2e-hook.js holds it to this) and hooks/e2e-hook.js. The Playwright MCP's page
+// tools by exact name — never a server-level grant (a namesake server's tools, a node-side tool a later release adds) — under the two
+// server names a user's Playwright MCP has: one added as `playwright`, and the official `playwright` plugin's.
+const E2E_PAGE_TOOLS = ["navigate", "navigate_back", "snapshot", "click", "type", "press_key", "select_option", "hover", "handle_dialog",
+  "wait_for", "take_screenshot", "console_messages", "evaluate"];
+const E2E_SERVERS = ["playwright", "plugin_playwright_playwright"];
+const e2eHookMatcher = () => "^mcp__(" + E2E_SERVERS.join("|") + ")__browser_(" + E2E_PAGE_TOOLS.join("|") + ")$";
+// The tester's agent_type: the plugin's agent or a user's copy of it (the SubagentStart / SubagentStop matchers' spelling).
+// hooks/e2e-hook.js carries the same pattern before this file loads (its pre-filter); mcp/tests/10-guards-e2e-hook.js pins the two.
+const RE_E2E_TESTER = /^(?:dev-spec-driven:)?spec-e2e-tester$/;
+// The file the controller writes the app's URL into, beside the screenshots: .specs/<feature>/.execution/e2e/<E2E_ORIGIN_FILE>
+// (references/subagent-execution.md → The e2e pass, step 5 — mcp/tests/10-guards-e2e-hook.js plants it as the prose says).
+const E2E_ORIGIN_FILE = "origin";
+// A URL on this machine — the e2e hook's navigation rule: http(s), and the host as WHATWG parses it (the browser's own canonical form:
+// 127.1, 0x7f.0.0.1 and 2130706433 are 127.0.0.1) is localhost, [::1] or 127.x.y.z. Never the text: `127.0.0.1.nip.io`,
+// `localhost.evil.example`, `localhost.` (trailing dot) and a userinfo trick are other hosts. u: a URL or its text (unparsable → false).
+function isLoopbackUrl(u) {
+  let x = u;
+  if (!(x instanceof URL)) { try { x = new URL(String(u)); } catch { return false; } }
+  if (x.protocol !== "http:" && x.protocol !== "https:") return false;
+  const h = x.hostname;
+  return h === "localhost" || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+}
+
 module.exports = {
   SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
@@ -767,4 +795,5 @@ module.exports = {
   guardedFileOf, specsParentOf,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, approvalHookMatcher, mcpPathArgs, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
+  E2E_PAGE_TOOLS, E2E_SERVERS, e2eHookMatcher, RE_E2E_TESTER, E2E_ORIGIN_FILE, isLoopbackUrl,
 };

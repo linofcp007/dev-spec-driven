@@ -2634,6 +2634,15 @@ const msg = {
       awayDeny: () => "dev-spec autopilot (ausente): o utilizador está ausente e não vai responder. Segue o caminho seguro e reversível dentro da spec aprovada e regista-o com spec_decide (o quê, porquê, as alternativas) depois de todas as revisões voltarem. Se só o utilizador puder decidir — um item de subagent-execution.md → Where autonomy stops — termina o turno com a linha desse item, `Status: NEEDS_CONTEXT — <a pergunta>` ou `Status: BLOCKED — <porquê>`.",
     },
 
+    e2eHook: {
+      writeArg: (tool) => `O hook e2e do dev-spec recusou esta chamada: o \`filename\` de ${tool} escreve um ficheiro, e o testador e2e só guarda as suas capturas de ecrã. Chama-a de novo sem \`filename\`.`,
+      fileOutside: (file) => `O hook e2e do dev-spec recusou esta captura de ecrã: ${file} não é um nome de imagem, pelo seu caminho absoluto, numa pasta de evidências deste projeto (.specs/<feature>/.execution/e2e/, como o despacho a indica). Guarda-a aí como <criterion ID>.png — nunca uma captura de um estado posterior: se o momento já passou, indica-o na linha.`,
+      noFolder: (folder) => `O hook e2e do dev-spec recusou esta captura de ecrã: ${folder} não existe — o controlador cria a pasta de evidências, com o seu .gitignore, antes do despacho. Segue sem a captura e indica-a em Not walked.`,
+      fileLinked: (file) => `O hook e2e do dev-spec recusou esta captura de ecrã: ${file} é uma ligação para outro ficheiro. Guarda-a com outro nome na mesma pasta.`,
+      offOrigin: (url) => `O hook e2e do dev-spec recusou esta navegação: ${url} não está nesta máquina (localhost, 127.0.0.1, [::1]) nem é uma origem que o controlador escreveu no ficheiro origin da pasta de evidências. Um passo que sai da origem da app termina esse critério: indica para onde foi.`,
+      trouble: (why) => `O hook e2e do dev-spec não conseguiu verificar esta chamada (${why}) e recusou-a. Indica-o na linha do critério, com este motivo.`,
+    },
+
     secPrivacy: {
       sectionNames: {
         "Threat Model": "Modelo de Ameaças", "Security Requirements": "Requisitos de Segurança", "Authentication & Authorization": "Autenticação e Autorização",
