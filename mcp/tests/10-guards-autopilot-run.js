@@ -877,9 +877,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
     {
       const LANGS = ["en", "pt", "pt-BR", "es"];
       const EXCEPTION = { en: "(a feature that only re-verifies ticked tasks and ends done does not count)",
-        pt: "(uma feature que só volta a verificar tarefas já marcadas e termina com todas verificadas não conta)",
-        "pt-BR": "(uma feature que só volta a verificar tarefas já marcadas e termina com todas verificadas não conta)",
-        es: "(una función que solo vuelve a verificar tareas ya marcadas y termina con todas verificadas no cuenta)" };
+        pt: "(uma feature que só volta a verificar tarefas já marcadas e termina como done não conta)",
+        "pt-BR": "(uma feature que só volta a verificar tarefas já marcadas e termina como done não conta)",
+        es: "(una función que solo vuelve a verificar tareas ya marcadas y termina como done no cuenta)" };
       // the finish paired with the merge as one condition ("finished and merged", "el finish y el merge", "pelo finish e pelo merge")
       const PAIRED = /\bfinish(?:ed)?\s+(?:and|e|y)\s+(?:(?:the|o|pelo|el)\s+)?merge/i;
       const T = LANGS.map((l) => { const r = R(l), c = (S.msg(l).cliOutput || {}).run || {};
@@ -893,6 +893,27 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         "the dependency names its sign-off": () => T.every((t) => t.deps.includes("sign-off") && t.on.every((s) => s.includes("sign-off"))),
         "the watchdog line names 2.1.301": () => T.every((t) => t.wd.includes("2.1.301")),
         "the grant says the exception": () => T.every((t) => t.on.every((s) => s.includes(EXCEPTION[t.l]))),
+      });
+    }
+
+    // ---- 1.47 review 3 (R3-RUN-01): the verify-only clause says what the code reads — the feature's END is done — in every language
+    // The same token, done, after the end's verb in en / pt / pt-BR / es (never "every task verified" — a done end is also a step of
+    // the user's, a re-review); the comment above the predicate the same.
+    {
+      const LANGS = ["en", "pt", "pt-BR", "es"];
+      const clauseOf = (l) => { const m = R(l).onRun(2, "alpha, beta", "", false, true).match(/\(([^()]*\bdone\b[^()]*)\)/); return m ? m[1] : ""; };
+      const CL = LANGS.map((l) => [l, clauseOf(l)]);
+      const lines = fs.readFileSync(path.join(__dirname, "lib", "engine", "autopilot.js"), "utf8").split(/\r?\n/);
+      const at = lines.findIndex((l) => l.includes("const verifyOnly = "));
+      let from = at;
+      while (from > 0 && lines[from - 1].trim().startsWith("//")) from--;
+      const comment = at > 0 ? lines.slice(from, at).join(" ") : "";
+      const VERIFIED = /\b(?:verified|verificad[oa]s?)\b/i; // a count of verified tasks as the end (the work's verb, re-verifies / verificar, is fine)
+      all("1.47 review 3 (R3-RUN-01): the grant's verify-only clause names the feature's END — the same token, done, after the end's verb, in en / pt / pt-BR / es — never a verification as that end; the comment above the predicate says the end, never every task verified (got " +
+        js({ CL, comment: comment.slice(0, 400) }) + ")", {
+        "every language: the end's token, once": () => CL.every(([, c]) => /\b(?:ends|termina como) done\b/.test(c) && c.match(/\bdone\b/g).length === 1),
+        "no language: a verification as the end": () => CL.every(([, c]) => c.length > 0 && !VERIFIED.test(c)),
+        "the comment: the end, never every task verified": () => comment.includes("END is `done`") && !/every (?:covered )?task verified/i.test(comment),
       });
     }
 

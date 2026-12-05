@@ -97,6 +97,8 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
 - From a linked worktree `run plan` reads that worktree's own `.specs/`, while the hooks read the project's (the main
   checkout's): when the two copies differ, the plan is not the run's queue — `run plan --project <the main checkout>` makes
   them agree.
+- A verify is no tick: a feature whose ticked tasks are verified one per turn stalls at its third Stop (as a section grant did
+  before 1.47), and two such features in a row end a run (`no-progress`).
 - The run record is the last run's alone, git-ignored, a report: anyone can write it.
 - Under `_Depends:_` a checkpoint passed and then gone back past is named again the next time the push passes it.
 - Inside a feature (`all`, or a feature of a `run`), a push whose verify step moves into the next section names the
@@ -126,7 +128,7 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   the line once a turn has ended.
 
 ### Tests
-- `mcp/tests/10-guards-autopilot-run.js` (new, 26 rows): the grammar (the engine's reading and the hook's refusals); `all`
+- `mcp/tests/10-guards-autopilot-run.js` (new, 27 rows): the grammar (the engine's reading and the hook's refusals); `all`
   (every task, the checkpoints passed — two in one turn, forward only, named again under `_Depends:_`); the plan (task work,
   dependencies finished or archived — never 100 %, the branch rule); a bugfix with approved tasks runs (the kind never read);
   the run's grant, push to the next and record (the start replaces an earlier run's); the boundary (a pause while an agent
@@ -178,6 +180,13 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   never called a new session, the bell unmeasured, the 2.1.301 cap); the pause line's cut at exactly its bound; the
   watchdog's value with a carriage return, a tab or a newline around it; a session started in a subfolder of a linked
   worktree (skipped without git); the no-notifier guard reading a wrapped name and the typographic hyphens.
+- Review 3's rows (`mcp/tests/10-guards-autopilot-run.js` 26 → 27, `mcp/tests/17-docs.js` +2). Failing on the review tree:
+  the grant's verify-only clause names the feature's end — the same token, done, in en / pt / pt-BR / es, never a
+  verification as that end — and the comment above the predicate the same; these Known limits state a verify is no tick.
+  The no-notifier guard reads every tracked text file (`git ls-files`, or a walk minus `.git` where git does not answer) but
+  the test that holds the forms and this CHANGELOG, over a fixture tree (a dot folder's manifest, a root file, any
+  extension; never `.git`, a binary or an untracked file — the last skipped without git): that reader lives in its test
+  file, so its proof is the mutation of the reader (the folder list back, git never asked), not the review tree.
 - `node mcp/test.js` 3674 assertions (was 3644), `node cli/test-cli.js` 782 (was 777).
 
 ## [1.46.1] — 2026-12-05

@@ -346,9 +346,10 @@ function runStep(pdir, opts) {
   // a pause while an agent runs (or the payload can't tell): the run ends — the next feature's edits would void that agent's review
   if (code === "paused" && opts.agent !== false) return end(R.endPaused(slug, line), "paused", rest);
   // A feature whose every covered task was already ticked when the run took it (the grant's `was`: its next step was a verify) can
-  // tick none: when it ends `done` — every task verified — that is its progress and it breaks the row; any other end of it (stalled,
-  // stopped, paused, gone) counts like a feature with no tick. Keyed on the grant's own fields and the end's code (1.47 review 1,
-  // R1-RUN-08; review 2, R2-RUNFIX-01: a reset on every verify-only end let a queue of stalls never end).
+  // tick none: when its END is `done` (every covered task ticked and its next step no task work — a verify's last run moved it on,
+  // or a step of the user's, a re-review) it breaks the row; any other end of it (stalled, stopped, paused, gone) counts like a
+  // feature with no tick. Keyed on the grant's own fields and the end's code (1.47 review 1, R1-RUN-08; review 2, R2-RUNFIX-01: a
+  // reset on every verify-only end let a queue of stalls never end; review 3, R3-RUN-01: the end, never a count of verified tasks).
   const verifyOnly = tasks.length > 0 && tasks.every((n) => run.was.includes(n));
   const noTick = ticked.length || (verifyOnly && code === "done") ? 0 : run.noTick + 1;
   if (noTick >= RUN_NO_TICK_MAX) return end(R.endNoProgress(noTick), "no-progress", rest);
