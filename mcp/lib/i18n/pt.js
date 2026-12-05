@@ -2668,6 +2668,11 @@ const msg = {
       trouble: (why) => `O hook e2e do dev-spec não conseguiu verificar esta chamada (${why}) e recusou-a. Indica-o na linha do critério, com este motivo.`,
     },
 
+    autopilotSchedule: {
+      scheduleDeny: () => "O dev-spec recusou este agendamento: contém uma linha /executeTask … --autopilot, e o piloto automático só arranca a partir de uma linha que o utilizador escreve. Cria o agendamento sem essa linha, ou pede ao utilizador que a escreva quando a quiser.",
+      scheduled: () => "esta sessão tem uma tarefa agendada (o CronList mostra-a), e um prompt agendado não se distingue de um que tenhas escrito, por isso o piloto automático não é ligado enquanto houver uma pendente. Apaga-a (CronDelete, ou Esc num prompt vazio para um /loop) e volta a escrever a linha depois de um turno terminar — o dev-spec lê o agendamento da sessão no fim de cada turno.",
+    },
+
     secPrivacy: {
       sectionNames: {
         "Threat Model": "Modelo de Ameaças", "Security Requirements": "Requisitos de Segurança", "Authentication & Authorization": "Autenticação e Autorização",
