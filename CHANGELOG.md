@@ -3,6 +3,44 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.46.1] — 2026-12-05
+
+A security patch for 1.46.0's guard record, found by dev-guardian 3.22's scan of this repository. No new tool, command,
+operation or dependency; the MCP tool list is unchanged.
+
+### Security
+- **The guards' record is never written into a dev-spec project's `.specs/`.** 1.46.0 keeps the record in the
+  repository's common git dir, which it finds from git's own files in and above the project's folder. Where those files
+  named another project's folder, an `init` in one project — or a plain reading of it — could rewrite the other project's
+  tracked `.specs/roadmap.json` and lower its approval guard (`deny` to `off`), or write a record into a project whose
+  `roadmap.json` was missing (`ask` to `off`). The record is now written only into a `.specs/` that holds none of a
+  project's content (no `steering/`, no feature folder, no generated ROADMAP.md) and never over a `roadmap.json` that is
+  not a record (JSON with no `ratchet` object). Both are checked before anything is created there and again under the
+  record's lock. Refused, `init`'s note, `spec_doctor`'s `guard-floor` and a revocation's message say the setting was not
+  recorded and why (`its .specs/ is a dev-spec project's …`). The other project's files are left as they were.
+
+### Known limits
+- A `.specs/` folder holding nothing but a `roadmap.json` that doesn't parse — no steering, no feature — looks like a
+  damaged record, which an `init` rewrites by design (`spec_doctor`'s remedy for one); an `init` elsewhere can still take
+  it for the record.
+
+### Upgrading from 1.46.0
+- **A project's `.specs/roadmap.json` holding a `ratchet` key** was written by 1.46.0 as a guard record: compare its
+  `meta.approvalGuard` with the committed one (`git diff .specs/roadmap.json`) and restore it if it was lowered.
+- **If `init` now says "not recorded … its .specs/ is a dev-spec project's"**, a `.git` file or a `commondir` file in
+  or above the project names another project's folder as the repository's git dir — check it.
+
+### Tests
+- `mcp/tests/10-guards-ratchet.js` W4: a `.git` file, and a `.git` folder, whose gitdir's `commondir` names an
+  initialized project at `deny` — its `roadmap.json` byte for byte, its level kept, `init`'s note; a `.specs/` holding only
+  a hand-made `roadmap.json` with no `ratchet` object — left as it was, nothing created beside it; a project whose
+  `roadmap.json` was deleted — no record, `ask` stays `ask`, refused before its own held lock is tried (never `busy`); a
+  `.specs/` given a `steering/` folder by another process while the `init` waited for its lock — refused under the lock;
+  and a real repository's record folder holding the engine's own leftovers — still written. Each of the four mutations
+  of the rule (no check before the lock, none under it, no `ratchet`-object rule, the whole project rule in its place)
+  fails the row; the rows fail on 1.46.0.
+- `node mcp/test.js` 3641 assertions (was 3641), `node cli/test-cli.js` 777 (was 777).
+
 ## [1.46.0] — 2026-12-05
 
 The backlog round, shared with dev-guardian 3.22.0. Its lead item is the ratchet: a guard setting a file rollback can't

@@ -781,6 +781,17 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     record's writes): the revoke stands and its message ends with `revocationNotKept` (why, and `upgrade --apply`); a failed seed is
     an apply error of its feature. A dry run writes no record. Lock order: the project's roadmap lock, then the
     record's (`.git/.specs/.roadmap.lock`, conventions.md → The locks).
+  - *W4 — never into a project's `.specs/` (1.46.1, dev-guardian 3.22's scan).* The site's common dir is wherever a `.git`
+    file's gitdir and that gitdir's `commondir` lead — files an agent can make in any folder (the hooks judge neither), so it
+    may name another project: a set rewrote B's tracked `roadmap.json` (deny → off) and a raise wrote a record into a B
+    whose `roadmap.json` was gone (ask → off). guards.js `notRecordWhy`, asked by `writeSite` BEFORE anything is made there
+    (no `.specs`, lock or `.gitignore`) and again under the lock: a `.specs/` holding a project's content besides its
+    `roadmap.json` — probe.js `specsHoldProject`, THE project rule's other clauses (steering/, a generated ROADMAP.md, a feature
+    folder), split out of `isDevSpecProject`; never the whole rule, whose `roadmap.json` is the record itself — → `notRecord`;
+    a `roadmap.json` that parses with no `ratchet` object (a project's roadmap, or a hand edit of one) → what each mode answers
+    for a record of another shape: a raise `broken`, a revocation `unparsed`, a set `notRecord`. Text that doesn't parse is
+    still rewritten by a set (by design — doctor's S3 remedy). The reading side is unchanged: a planted site only ADDS one
+    (W1), and a project's `roadmap.json` read there is a broken record (ask at least).
   - *Revocations* (state.js `stateData(dir)`, THE read of a feature's `.state.json` — every engine reader goes through it, a source
     guard in 16-conventions.js refuses a raw `readJson(statePath(…))` elsewhere): an approval of a phase a revocation the record
     keeps is LATER than (`revokedLater`, the merge driver's own predicate — the same millisecond keeps it) is cut from `approvals`
@@ -805,7 +816,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     spec state rolled back at the same level: ticks, evidence, the protected-test list and its lifts, partial sign-off withdrawals,
     `checks` / `approvalRoles` / `stopCheck` (not ratcheted); (g) a sub-project folder renamed or moved (a case-only rename too):
     its key is its path, so its entry stays under the old one and the folder's `.specs/roadmap.json` is read afresh — one rolled
-    back before or with the rename lowers the guards (R1-RAT-01; Q2: no refusal of `mv`); (h) X-1's list over other servers' tools (below). `GIT_DIR` / `core.worktree` from the environment are not read (files only, no git). At `off`
+    back before or with the rename lowers the guards (R1-RAT-01; Q2: no refusal of `mv`); (h) X-1's list over other servers' tools (below);
+    (i) W4's leftover: a `.specs/` holding nothing but a `roadmap.json` that doesn't parse (no steering, no feature — nothing
+    the approval guard protects yet) reads as a damaged record, which a set rewrites by design. `GIT_DIR` / `core.worktree` from the environment are not read (files only, no git). At `off`
     revocations are not recorded and an agent's `init` is not judged (above).
 - **Away at ask (1.46 AUTO, B1).** In a session the user granted `/executeTask <feature> --autopilot away` (hooks/autopilot-hook.js),
   every ask this hook would give is raised to deny: an ask can be answered while nobody watches — a PermissionRequest hook,
@@ -1829,6 +1842,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `//j` `//y` (N4) (R3-DSD-08). Stated, no new rule: the Windows file-copy and delete commands review 3 found unread — a recursive
   delete, a copy log, a copy's own wildcard reading from Git Bash (R3-DSD-03 / -04 / -05, older: the 1.47 backlog reads the
   Windows file-writing commands as a class, uncertain ⇒ covering).
+- **1.46.1 W4** — dev-guardian 3.22's baseline scan flagged writeSite's three writes (the record's `.specs`, its lock, the
+  record): the triage reproduced a set and a raise writing a record into another project's `.specs/` through a planted `.git`
+  file's gitdir `commondir`, both hooks silent. Fixed on the writer (The floor → W4) — the walk's commondir held to git's own
+  shape (`objects/` + `refs/`) was not the rule: an agent makes those folders as easily. The garbage-only `.specs/` left (i).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
