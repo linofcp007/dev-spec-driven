@@ -2417,7 +2417,7 @@ const msg = {
         error: (detail) => `the write failed (${detail})`,
         lockBusy: "its lock stayed busy", // a revocation's busy (init's own says to run the same init again)
         // (1.46 R1-RAT-02) a revocation never rewrites a record it can't read whole
-        unparsed: "it can't be read as this version's record (a hand edit, or another version's) — left as it was; spec_doctor names the init line that rewrites it",
+        unparsed: "it can't be read as this version's record (a hand edit, or another version's) — left as it was; spec_doctor, run in the project whose entry can't be read, names the init line that rewrites it",
       },
       revocationNotKept: (why, cmd) => `This revocation is not kept in this repository's guard record (.git/.specs/roadmap.json): ${why}. A .state.json restored from before it would bring the approval back — once the record can be written, run ${cmd} (it records the revocations .state.json holds).`,
       // (1.46 R1-RAT-04) doctor's guard-floor: a reading's raise the record could not take (its lock held past every reading, a write error)

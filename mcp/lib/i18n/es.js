@@ -2262,7 +2262,7 @@ const msg = {
         busy: "su lock siguió ocupado — ejecuta de nuevo el mismo init",
         error: (detail) => `la escritura falló (${detail})`,
         lockBusy: "su lock siguió ocupado",
-        unparsed: "no se puede leer como registro de esta versión (una edición a mano, o de otra versión) — quedó como estaba; spec_doctor indica la línea de init que lo reescribe",
+        unparsed: "no se puede leer como registro de esta versión (una edición a mano, o de otra versión) — quedó como estaba; spec_doctor, ejecutado en el proyecto cuya entrada no se puede leer, indica la línea de init que lo reescribe",
       },
       revocationNotKept: (why, cmd) => `Esta revocación no quedó en el registro de los guardias de este repositorio (.git/.specs/roadmap.json): ${why}. Un .state.json restaurado de antes de ella traería la aprobación de vuelta — cuando el registro pueda escribirse, ejecuta ${cmd} (registra las revocaciones que tiene el .state.json).`,
       recordNotSeen: (why) => `Lo que fija el .specs/roadmap.json de este checkout no está en el registro de los guardias de este repositorio (.git/.specs/roadmap.json): ${why}. Hasta que esté, un .specs/roadmap.json restaurado de un commit antiguo puede bajar los guardias — cada lectura de dev-spec lo intenta de nuevo.`,

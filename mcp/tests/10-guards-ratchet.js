@@ -745,6 +745,81 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "B's own init (a set) rewrites its entry clean": () => Object.values(RB).every((x) => x.cleanB),
   });
 
+  // ---- RS (fix round 2, R2-GUARD-03 — RB's rule for a SET; M3a–M3d): an init in project A — the user's own, the agent's raise-init and its
+  // `init --guard tests` that the hook lets through — carries every entry it does not own as it is (B's broken entry kept byte-equal) and
+  // holds the record's meta while the record holds an entry it can't read whole (the agent's init --guard tests wrote it from deny to ask).
+  // B's roadmap.json rolled back, B reads deny — never off — and the agent's follow-up `approve --force` in B is refused. The namesake that
+  // stays: a record that doesn't parse is rewritten by the set (init's, by design).
+  const monoAB = (name) => {
+    const r = repo(name, { sub: ["app"], feature: false });
+    const web = path.join(r.top, "web");
+    S.initProject(web, ["core"], "en");
+    handRoadmap(web);
+    S.createFeature(web, "alpha", ["core"], "", undefined, "en");
+    git(r.top, "add", "-A");
+    git(r.top, "commit", "-qm", "web");
+    return { r, web, cd: path.join(r.top, ".git") };
+  };
+  const rsRow = (name, act) => {
+    const { r, web, cd } = monoAB(name);
+    S.initProject(r.p, ["core"], "en", { approvalGuard: "ask" });
+    S.initProject(web, ["core"], "en", { approvalGuard: "deny" });
+    const j = readRec(cd);
+    j.ratchet.projects.web = "deny"; // B's entry no object (a hand edit, another version)
+    put(recFile(cd), js(j, null, 2));
+    const hook = act(r);
+    const rec = readRec(cd);
+    const pj = rec && rec.ratchet && rec.ratchet.projects;
+    const keptB = !!pj && Object.prototype.hasOwnProperty.call(pj, "web") && pj.web === "deny";
+    git(r.top, "checkout", "--", "web/.specs/roadmap.json");
+    const lvlB = S.approvalGuardLevel(web);
+    const follow = decision(bash(web, "dev-spec approve alpha design --force")).d;
+    return { hook, eA: entry(cd, "app"), keptB, meta: rec && rec.meta && rec.meta.approvalGuard, lvlB, follow };
+  };
+  const RS = {
+    userInit: rsRow("rs-user", (r) => { S.initProject(r.p, ["core"], "en", { approvalGuard: "deny" }); return "user"; }),
+    agentRaise: rsRow("rs-raise", (r) => { const h = decision(bash(r.p, "dev-spec init --approval-guard deny")).d; S.initProject(r.p, ["core"], "en", { approvalGuard: "deny" }); return h; }),
+    agentGuard: rsRow("rs-guard", (r) => { const h = decision(bash(r.p, "dev-spec init --guard tests")).d; S.initProject(r.p, ["core"], "en", { guard: "tests" }); return h; }),
+  };
+  const gz = monoAB("rs-garbage");
+  const GARBAGE_RS = '{"meta": {"approvalGuard": "ask"}, "ratchet": oops';
+  put(recFile(gz.cd), GARBAGE_RS);
+  S.initProject(gz.r.p, ["core"], "en", { approvalGuard: "deny" });
+  const eGz = entry(gz.cd, "app"), pGz = P.ratchetEntryOf(fs.readFileSync(recFile(gz.cd), "utf8"), "app");
+  all("1.46 RATCHET (RS, fix round 2, R2-GUARD-03): an init in project A — the user's, the agent's raise-init and its init --guard tests the hook lets through — carries project B's broken entry as it is and keeps the record's meta at deny; B's roadmap.json rolled back, B reads deny and the follow-up approve --force there is refused; a record that doesn't parse is still rewritten by the set (got " +
+    js({ RS, garbage: { eGz, pGz } }) + ")", {
+    "the agent's inits pass the hook (the premise)": () => RS.agentRaise.hook === null && RS.agentGuard.hook === null,
+    "A's set recorded": () => !!RS.userInit.eA && RS.userInit.eA.approvalGuard === "deny" && !!RS.agentRaise.eA && RS.agentRaise.eA.approvalGuard === "deny" &&
+      !!RS.agentGuard.eA && RS.agentGuard.eA.guard === "tests" && RS.agentGuard.eA.approvalGuard === "ask",
+    "B's entry carried as it is": () => Object.values(RS).every((x) => x.keptB),
+    "the record's meta not lowered": () => Object.values(RS).every((x) => x.meta === "deny"),
+    "B after the rollback: deny, never off": () => Object.values(RS).every((x) => x.lvlB === "deny"),
+    "the follow-up approve --force in B: refused": () => Object.values(RS).every((x) => x.follow === "deny"),
+    "the namesake: a record that doesn't parse is rewritten by the set": () => !!eGz && eGz.approvalGuard === "deny" && eGz.by === "set" && !!pGz && !pGz.broken,
+  });
+
+  // ---- RP (fix round 2, R2-GUARD-04): a revocation in project A over a record whose project B entry is no object is not kept (unparsed) —
+  // its note points at spec_doctor run in the project whose entry can't be read: doctor in B prints the init line, doctor in A does not.
+  const rp = monoAB("rp-other");
+  S.initProject(rp.r.p, ["core"], "en", { approvalGuard: "deny" });
+  S.initProject(rp.web, ["core"], "en", { approvalGuard: "deny" });
+  S.createFeature(rp.r.p, "alpha", ["core"], "", undefined, "en");
+  approveBefore(rp.r.p, "alpha", "requirements");
+  S.approvePhase(rp.r.p, "alpha", "requirements", "t", { force: true });
+  const jRp = readRec(rp.cd);
+  jRp.ratchet.projects.web = "deny";
+  put(recFile(rp.cd), js(jRp, null, 2));
+  const rvRp = S.approvePhase(rp.r.p, "alpha", "requirements", "t", { revoke: true });
+  const dRpA = doctorCheck(rp.r.p, "guard-floor"), dRpB = doctorCheck(rp.web, "guard-floor");
+  const POINT = { en: "spec_doctor, run in the project whose entry can't be read,", pt: "o spec_doctor, executado no projeto cuja entrada não se consegue ler,", es: "spec_doctor, ejecutado en el proyecto cuya entrada no se puede leer," };
+  all("1.46 RATCHET (RP, fix round 2, R2-GUARD-04): a revocation in A over B's broken entry is not kept (unparsed) and its note points at spec_doctor run in the project whose entry can't be read — doctor in B prints the init line, doctor in A does not (got " +
+    js({ tail: String(rvRp.message || "").slice(-200), dRpA, dRpB }) + ")", {
+    "the revoke stands, said not kept (unparsed)": () => rvRp.ok === true && typeof rvRp.message === "string" && rvRp.message.endsWith(NOTKEPT(UNPARSED)),
+    "the note names where doctor shows it (en / pt / es)": () => ["en", "pt", "es"].every((l) => String(I18N.msg(l).approvalGuard.recordWhy.unparsed || "").includes(POINT[l])),
+    "doctor in B: the init line": () => !!dRpB && dRpB.status === "warn" && dRpB.detail.endsWith(" init --approval-guard deny"),
+    "doctor in A: no init line": () => !dRpA || !String(dRpA.detail || "").includes(" init --approval-guard"),
+  });
+
   // ---- LK1 (R1-RAT-04, MF5–MF10): a record lock held past every reading (planted, naming a live pid) keeps a project guarded before 1.46
   // unrecorded — the raise tries the lock once and goes on; doctor's guard-floor says so (W2's reporter: the lock, never init's "run the
   // same init again"). Freed, the same reading records it and doctor is silent.
