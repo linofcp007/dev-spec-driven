@@ -2958,7 +2958,7 @@ exports.run = async ({
         !/edge case/i.test(readOnlyRule),
       l3p3: finalReview.includes("Each final reviewer names one case no test exercises (`### Edge case`: the input or state, its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries") &&
         // (1.46 fix round 1, R1-PROSE-01: the pick in a code span — bare, a real case reads as an admission; R3R-1 fills it)
-        finalReview.includes("Ledger it ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, \"an unverified email\" reads as an admission at the end-of-turn gate) and its AC, never a status word") &&
+        finalReview.includes("Ledger each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, \"an unverified email\" reads as an admission at the end-of-turn gate) and its AC, never a status word") &&
         ledger.includes("\nFinal review: edge case — `<the input or state>` (<AC>)\n"),
       l3p4: FIN.includes("`.specs/<feature>/.execution/`). The final review's `### Edge case` (one per panel model — try each) is the case to try.") &&
         FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),

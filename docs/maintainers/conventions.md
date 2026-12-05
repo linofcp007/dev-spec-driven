@@ -581,6 +581,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.23 (r5 review)** — `PROCESS_START_MS` (a recycled pid's own lock), the age of a future-dated lock (`Math.abs`), and a lock
   create refused after the note's temp file is waited for (it ran UNLOCKED after 10 refusals).
 - **1.25.1** — `lockGateError()` retries a "delete pending" lock: 2 of 180 contended backlog adds were refused.
+- **1.46 RATCHET** — a second roadmap lock, the guards' record's in the repository's common git dir (claude-code-integration.md
+  → The floor): the same `withLockFile` the project's roadmap lock runs (files.js exports it and `ROADMAP_LOCK_FILE` for
+  guards.js `writeSite`), always taken AFTER the project's own roadmap or feature lock, never before. A reading's raise tries it
+  once (`waitMs: 0` — a reading never waits on a write; busy, the next reading records it), while init's set and a revocation
+  wait like any waiter: a lock planted there and held keeps a raise unrecorded, which doctor's `guard-floor` says
+  (`recordNotSeen`, fix round 1 R1-RAT-04). Not tracked (git never writes inside its own dir), so no key of the record reaches
+  the merge driver; `ensureLockIgnore()` still leaves a `.specs/.gitignore` beside it, harmless.
 
 ### Flush stdout before exiting
 - **1.14** — the harnesses and the MCP server flush before exiting: on a Linux pipe the tail (FAIL lines, the total) was

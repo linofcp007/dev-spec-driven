@@ -52,6 +52,8 @@ tokens). Say so when you offer it; it is opt-in (`/executeTask <feature> --subag
   ui/task-N/*.png       written by you: the visual review's captures (<view>--<state>--ref.png / --build.png /
                         --floor-320.png…; a retaken one's old file kept as .prev.png)
   task-N-ui-review.md   written by you: the visual reviewer's reply
+  e2e/                  made by you before the e2e pass: origin (the app's URL); the tester's <criterion ID>.png
+  e2e-report.md         appended by you: the e2e testers' replies, verbatim
 ```
 
 The local hook ignores this folder (no roadmap churn, no lint). **Resume rule:** a `- [x]` in
@@ -611,7 +613,7 @@ runs the branch-review checklist
 and the history of rewritten lines) and triages the ledger's deferred minors, unconfirmed and parked findings and the
 class places outside a task. Each final reviewer names one case no test exercises (`### Edge case`: the input or state,
 its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries — yours, on the final code. Ledger
-it ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, "an unverified email"
+each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, "an unverified email"
 reads as an admission at the end-of-turn gate) and its AC, never a status word (the line records the pick; the result is
 step 2's). If the review
 returns findings: verify each Critical / Important one (§6), then ONE fix dispatch with the confirmed list, ONE scoped

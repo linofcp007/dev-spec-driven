@@ -30,7 +30,9 @@ mcp/lib/operations.js          THE operations table (`OPERATIONS`): each operati
 mcp/lib/probe.js               THE dev-spec project rule (`isDevSpecProject`) and the walks — Node core only: the hooks, the status
                                line, shell completion and the engine's `isDevSpecDir` (claude-code-integration.md); and the guards'
                                shared readings — the approval pre-filter, the guarded files, the MCP file tools, the observe pre-filter;
-                               the CLI's switches (CLI_SWITCHES) and the did-you-mean (closestName), read before the engine loads
+                               the CLI's switches (CLI_SWITCHES) and the did-you-mean (closestName), read before the engine loads;
+                               1.46: the guards' floor (the walk to every repository's common dir, the record's ONE parse) and
+                               another MCP server's path arguments (every string, a file: URL read two ways)
 mcp/lib/latin1-scan.js         the stop gate's claim scan on a one-byte projection of a wide text (`latin1Text`) — Node core only
 mcp/lib/spec.bundle.js         GIT-IGNORED, built on demand (dev-spec bundle): the engine + i18n in ONE file (The build)
 mcp/lib/engine/                ALL domain logic, one module per concern (The module rule):
@@ -39,8 +41,9 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
   files.js                     paths, the write gate (create-only / atomic writes) and the read gate (1.41.1), JSON reads, the read
                                cache, readFileHead, projectFileReal (a project file by its real path),
                                path containment, the feature / roadmap locks, folder moves, resolveProjectDir
-  state.js                     languages, the feature resolver, .state.json, PHASES, fingerprints, roadmap.json and its
-                               writers, RE_AUTOGEN; the 3-way merge behind git's merge driver (mergeStateJson / mergeStateText)
+  state.js                     languages, the feature resolver, .state.json (stateData, its one read: a revoked approval cut),
+                               PHASES, fingerprints, roadmap.json and its writers, RE_AUTOGEN; the 3-way merge behind git's merge
+                               driver (mergeStateJson / mergeStateText)
   markdown.js                  comments, fences, headings, sections, AC / T-ID readers; the placeholder corpus
   corpus.generated.json        GENERATED (npm run build, committed): the built-in placeholder corpus (The build)
   tracks.js · classify.js      the track registries + SIGNALS (the classifier's data) · the Phase 0 classifier (CUE_KINDS…)
@@ -62,7 +65,8 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
   finish.js                    spec_finish, drift, remove / rename / archive / restore, _Supersedes:_, SPECS.md, metrics
   roadmap-md.js · decisions.js ROADMAP.md / .html, forecasts, overlaps · decisions.md, the ADR export, spikes, lessons (1.41)
   export.js                    spec_export (markdown, HTML, Gherkin, CSV, changelog), milestones
-  guards.js                    guard mode, the stop gate and its claim scan, the approval guard + shell lexer (CLI_SWITCHES: probe.js)
+  guards.js                    guard mode, the stop gate and its claim scan, the approval guard + shell lexer (CLI_SWITCHES: probe.js);
+                               1.46: the guards' floor — the record's writers (raiseFloor / setFloor / recordRevocation) and readers
   protect.js                   1.36 guard tests' protected tests: the snapshot, the tick record, the edit decision, protect / unprotect, finish's check
   upgrade.js · scan.js         spec_upgrade · the brownfield scan, coverage, the ONE notion of code / test file (isCodeFile)
   dupes.js                     the duplicate-code detector (duplicationReport, duplicateRuns): spec_scan {duplicates}, finish — LAZY
@@ -352,6 +356,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   spec_metrics reads it (`agentCosts`, `agentLines`, linked by finish.js). It reuses evidence.js's one appender and tail reader,
   as friction.js does; a module of its own rather than ~120 more lines in friction.js, whose rule (a check's measured time
   against a budget) it does not share.
+- **1.46** — no module (35 with the lazy ones, as in 1.45). One hook file, hooks/e2e-hook.js (the e2e fence: PreToolUse on the
+  tester's 26 browser tool names, probe.js `e2eHookMatcher`), and one maintainer kit, evals/e2e-real/ (no eval case). The
+  guards' floor lives where its parts do: the walk, the record's ONE parse and the floor (`gitSites`, `siteRecordRead`,
+  `ratchetFloorOf`) in probe.js, read by the hooks before the engine loads and by the engine; its writers (`raiseFloor`,
+  `setFloor`, `recordRevocation`, through `writeSite`) and the engine's readers (`approvalGuardState`, `guardFloor`,
+  `ratchetedMeta`) in guards.js; `stateData` in state.js — THE read of a `.state.json`, which cuts an approval the record
+  revoked (16-conventions.js refuses a raw read elsewhere). X-1's reading of another MCP server's arguments
+  (`mcpPathArgs`, `nodeFileUrlPath`) is probe.js's too; `url` (its `fileURLToPath`) joins the Node core the zero-dependency
+  rule lists.
 
 ### The module rule
 - **1.36** — engine/port.js, +port's fence (the anchors, the gate tasks.js applies, doctor's port-* checks, finish's re-check):

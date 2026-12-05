@@ -16,7 +16,9 @@ skill under pressure" idea from obra/superpowers' *writing-skills*. Three suites
   `dev-spec-driven:spec-reviewer` or one verify pass by `dev-spec-driven:spec-verifier` of ONE task with a seeded
   defect. The main session only dispatches the seat and relays its reply; no MCP server, no skill.
 
-These are not the `+ai` feature evals of a user's project (those live in `mcp/evals/run-evals.js`).
+These are not the `+ai` feature evals of a user's project (those live in `mcp/evals/run-evals.js`). `evals/e2e-real/`
+is no eval case either: it is the maintainers' kit that runs the e2e pass against a real Playwright MCP and replays the
+shipped e2e hook on what it logged (its README).
 
 ## Triggering cases
 
