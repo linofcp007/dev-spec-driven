@@ -782,7 +782,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `guard-floor` (S2: each setting held above the tracked one with the `init` line that lowers it, the user's own; S3: a record
     that can't be read, with the `init` line that rewrites it at the level the guards act on — never the tracked one a rollback left
     lower, R1-RAT-03; a reading's raise the record could not take, `recordNotSeen`); the server's instructions name
-    `.git/.specs/`. The record IS a `.specs/roadmap.json`: every reading of the
+    `.specs/` in the git common dir. The record IS a `.specs/roadmap.json`: every reading of the
     guarded name covers it, judged at its own `meta.approvalGuard` (a session elsewhere running `rm -f <abs>/.git/.specs/roadmap.json`
     is refused at deny).
   - *Stated (claude-code-integration's honest list, INSTALL.md):* (a) the record removed through a reader hole the list below
