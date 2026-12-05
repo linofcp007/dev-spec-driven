@@ -1716,6 +1716,58 @@ const COMMANDS = [
     },
   },
   {
+    name: "run",
+    options: [], max: 1,
+    args: ["plan report"],
+    help: `  run plan | report               The autopilot's run (/executeTask --autopilot run): plan — the features it would take now, in
+                                  roadmap order, why each other one is not taken, the approval guard, the project checks, the line
+                                  to type and the retry watchdog (how to launch Claude Code with it); report — the last run
+                                  (.specs/.execution/run.jsonl): each feature's end, the tasks it ticked, the checkpoints passed and
+                                  the decisions made without you, its checks and its next step now (read-only; no MCP tool)`,
+    run(c) {
+      // dev-spec run plan | report — 1.47, CLI-only (the record is the autopilot hooks', not an operation): the engine's runPlan /
+      // runReport (engine/autopilot.js). plan reads the retry watchdog from THIS process's environment — the shell the user would
+      // launch Claude Code from. Both read only; the report's values come from a file anyone can write, each one checked there.
+      const { pos, out, usage, log } = c;
+      if (pos.length !== 1 || (pos[0] !== "plan" && pos[0] !== "report")) usage("dev-spec run plan | report");
+      const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+      if (pos[0] === "plan") {
+        const r = spec.runPlan(c.projectDir, { watchdog: c.env.CLAUDE_CODE_RETRY_WATCHDOG === "1" });
+        const R = c.cliText(r.lang).run;
+        return out(r, (r) => {
+          log(R.queueHead(r.queue.length));
+          for (const q of r.queue) log(R.queueItem(q.feature, q.next));
+          if (r.skipped.length) { log(R.skippedHead(r.skipped.length)); for (const s of r.skipped) log(R.item(s.reason)); }
+          log(R.guard(r.approvalGuard));
+          log(r.checks.length ? R.checks(r.checks.join(", ")) : R.noChecks);
+          log(r.guardian ? R.guardianOn : R.guardianOff);
+          if (r.queue.length) log(R.line(r.line));
+          if (r.watchdog) log(R.watchdogOn);
+          else { log(R.watchdogOff); log(R.launch("PowerShell", r.launch.powershell)); log(R.launch("bash / zsh", r.launch.posix)); }
+        });
+      }
+      const r = spec.runReport(c.projectDir);
+      const R = c.cliText(r.lang).run;
+      return out(r, (r) => {
+        if (!r.found) return log(R.none);
+        log(R.head(r.at, r.queue.length, r.away));
+        log(r.end ? (has(R.ended, r.end) ? R.ended[r.end] : r.end) : R.noEnd);
+        if (r.skipped.length) { log(R.skippedHead(r.skipped.length)); for (const s of r.skipped) log(R.skipItem(s.feature, s.code, s.detail)); }
+        const STATUS = { pass: "pass", failed: "failed", "no-run": "none", "before-last-tick": "none", changed: "stale", "code-changed": "stale", unobserved: "unobserved" };
+        for (const f of r.features) {
+          log(R.feature(f.feature, f.end ? (has(R.endLabel, f.end) ? R.endLabel[f.end] : f.end) : R.notReached));
+          if (f.line) log(R.pause(f.line));
+          if (f.why) log(R.why(f.why.code, f.why.detail));
+          if (f.ticked.length) log(R.ticked(f.ticked.map((n) => "#" + n).join(", ")));
+          if (f.checkpoints.length) log(R.checkpoints(f.checkpoints.map((t) => JSON.stringify(t)).join("; ")));
+          if (f.decisions.length) log(R.decisions(f.decisions.map((d) => d.id + " " + d.title).join("; ")));
+          for (const k of f.checks) log(R.check(k.name, has(STATUS, k.status) ? R.checkStatus[STATUS[k.status]] : k.status));
+          log(f.next ? R.next(f.next) : R.gone);
+        }
+      });
+    },
+  },
+  {
     name: "log",
     options: TABLE, max: 2, // <feature> [-]
     args: ["@feature", "-"],

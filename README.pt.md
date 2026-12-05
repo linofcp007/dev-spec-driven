@@ -262,7 +262,7 @@ põe `dev-spec` no PATH, por isso cada mensagem que te pede para a correr mostra
 planear     classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progresso   list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
 verificar   doctor · trace · finish · drift · stop-check · log · evals · upgrade
-relatórios  roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage
+relatórios  roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage · run
 configurar  mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```
 

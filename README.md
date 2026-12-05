@@ -255,7 +255,7 @@ PowerShell, bash, zsh and fish is in [INSTALL.md](./INSTALL.md).
 plan      classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progress  list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
 check     doctor · trace · finish · drift · stop-check · log · evals · upgrade
-report    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage
+report    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage · run
 setup     mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```
 

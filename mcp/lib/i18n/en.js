@@ -1904,7 +1904,7 @@ const msg = {
         decisions: (list) => `  decided alone since the start (decisions.md): ${list}`,
         check: (name, status) => `  check ${name}: ${status}`,
         checkStatus: { pass: "a passing run recorded since its last tick", failed: "its last recorded run failed", none: "no check recorded since its last tick",
-          stale: "its record no longer counts (the command or the code changed since)" },
+          stale: "its record no longer counts (the command or the code changed since)", unobserved: "a passing run the harness never saw (meta.evidence observed)" },
         next: (step) => `  next step now: ${step}`,
         gone: "  no longer an active feature",
       },

@@ -267,7 +267,7 @@ ejecutable, `node "<plugin>/cli/dev-spec.js" …`; el autocompletado para PowerS
 planificar  classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progreso    list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
 comprobar   doctor · trace · finish · drift · stop-check · log · evals · upgrade
-informes    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage
+informes    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage · run
 configurar  mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```
 
