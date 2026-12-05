@@ -665,7 +665,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   an lstat that throws — stubbed, EISDIR — opens neither file; the three hostile shapes above, at once: ask or deny, ended before T − 3 s).
 - **The candidate projects** (hook-utils.js `approvalProjects`, ≤ 12 the call names, then the session's own — always kept) follow
   where the CLI acts: the folders the call names (MCP `projectDir`, the edited file's project, `--project`, `SPEC_PROJECT_DIR=` /
-  `$env:` assignments), each `cd` / `Set-Location` target (chained and from cwd alone), the folder holding each `.specs/` /
+  `$env:` assignments), each `cd` / `Set-Location` target (chained and from cwd alone; cmd's `/d` skipped, spelled `//d` from Git
+  Bash too; a cd or an assignment right after the quote that opens a script — `cmd /c "cd …"`, `bash -c '…'`, `pwsh -c "…"` — read
+  as well: fix round 3, R3-DSD-01 / -02), the folder holding each `.specs/` /
   `.guardian/` a command's word names (quoted or bare, an `--opt=` prefix off, ≤ 16 — `cp evil sub/.specs/guardian.cjs` from the
   folder above acts on `sub/`'s files: review 9), the folder a word sets for the program after it — git's `-C` / `--work-tree[=]`,
   a `GIT_WORK_TREE=` assignment, a launcher's `--chdir` (≤ 16, each read as a cd target: `git -C app checkout <old> -- .` from a
@@ -763,8 +765,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     busy, never init's "run the same init again"). `setFloor` — init's settings (`setApprovalGuard`, `setGuard`, `setEvidenceMode`), lower or
     higher, by `"set"`, at every site holding an entry for the project plus the nearest; the lock WAITED for; a record that doesn't
     parse rewritten (by design); in one that does, the project's own entry written (one that is no object started afresh) and every other
-    entry carried as it is whatever its shape — the record's meta not lowered while it holds an entry it can't read whole
-    (`recordWhole`, once per write: fix round 2, R2-GUARD-03); no record started for a bottom value. The init note says what
+    entry carried as it is whatever its shape — the record's meta not lowered while the record AS WRITTEN still holds an entry it
+    can't read whole (fix round 2, R2-GUARD-03; fix round 3, R3-DSD-07: judged after this set's own entry — the project's own broken
+    entry, rewritten, releases it, so its own init, a second one and web's own init in a monorepo lower the meta as for a sound entry;
+    another project's broken entry the set carries holds it, and so does a ghost one — a key no project answers to any more, which
+    doctor names nowhere: the meta, what judges a command aimed at the record itself, stays at the strictest it held); no record
+    started for a bottom value. The init note says what
     the record did (S4: lowered there too — each clone keeps its own — or not recorded, and why). `recordRevocation` — gates.js
     revoke of a full approval at an effective ask / deny (never at off, never a partial sign-off withdrawal), the lock waited for,
     the later time kept, a record it can't read WHOLE never rewritten (`recordWhole`: THE parse reads the project's own key and
@@ -1163,7 +1169,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   whatever its operands (`find .. -name app -execdir git checkout HEAD~1 -- . ';'` runs git in another folder: R2G-10); a variable
   built from pieces into git (`A=gi; B=${A}t; $B $S -- .`: the engine reads it, the text pre-filter does not); and `.guardian/`
   reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive extracted into the project root without naming
-  `.specs/`, `patch` without a file operand, a link to a guarded FILE (not a folder) made by one of those routes and then
+  `.specs/`, `patch` without a file operand, some Windows file-copy and delete commands run from Git Bash, cmd or PowerShell —
+  recursive deletes, copy logs, a copy's own wildcard reading — not read as writes of the guarded files (review 3, R3-DSD-03 / -04
+  / -05, older than the round: stated, no new rule in 1.46), a link to a guarded FILE (not a folder) made by one of those routes and then
   edited through (only its folder's real path is read), and an 8.3 short name SET by hand (`fsutil file setshortname .specs ZZZ` —
   administrator rights; any name, no `~N`: the rule can't know it), and a file the approval hook's worker reads that never answers —
   a FIFO, a device or a pipe the agent made by such an inline script where neither the hook's readers nor the read gate look, `.specs`
@@ -1809,6 +1817,18 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   says a command too long to read is refused under away and what asks even at deny waits for an answer, whoever gives it
   (R2-REST-01). Rows only: the execution median's no-value guard, the symbolic-ref sentence, a refused record folder's VOID note
   (R2-REST-03 / -04 / -05). R2-REST-02 (the code-span class) went to the 1.47 backlog.
+- **1.46 fix round 3 (R3-DSD, the last)** — review 3 found the namesakes of fix round 2's two-slash rule: three more readers test a
+  switch's TEXT with one slash — xcopy's `/S` `/E` and robocopy's `/S` `/E` `/MIR` (the recursion: a copy into `.specs/` with a file
+  filter went through at deny) and cmd's `cd /d` (the engine's cd tracker and hook-utils `RE_CD`: the folder a delete after it runs
+  in, and the sibling project an approve runs in) — each reads an optional second slash, nothing else (R3-DSD-01). `RE_CD` /
+  `RE_ENV_SET` missed a cd or an assignment right after the quote that opens a script (`cmd /c "cd ..\B && …"`): `"` and `'` joined
+  their prefix sets — more candidates only (R3-DSD-02). Both older than the round; the reviewer verified both forms (legit oracle:
+  0 diffs). Fix round 2's meta hold read the record AS READ, so the user's own init that rewrote its own broken entry, a second init
+  and web's own init in a monorepo left the meta at deny with nothing broken any more (R3-DSD-07): the hold now reads the record as
+  it will be written. Rows that kill review 3's two survivors: a `%5c` separator in the `file:` decode (N6) and lower-case `//h`
+  `//j` `//y` (N4) (R3-DSD-08). Stated, no new rule: the Windows file-copy and delete commands review 3 found unread — a recursive
+  delete, a copy log, a copy's own wildcard reading from Git Bash (R3-DSD-03 / -04 / -05, older: the 1.47 backlog reads the
+  Windows file-writing commands as a class, uncertain ⇒ covering).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
