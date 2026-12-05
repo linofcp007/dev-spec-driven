@@ -147,6 +147,30 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       js(wrong) + "; " + js(got) + ")");
   }
 
+  // 1.46 fix round 2 (review 2 R2-GUARD-02): Git Bash spells a Windows program's switch with two slashes (MSYS turns a leading // into /,
+  // as `cmd //c`): `//H`, `//J`, `//Y`, `//IS` are read as cmd reads `/H` … — never as an operand that shifts the others. A hard link to a
+  // .state.json, a junction onto .specs/, a copy over roadmap.json (xcopy, copy, robocopy; inside cmd //c and straight from Git Bash):
+  // refused at deny, asked at ask (the engine), and the hard link refused by the hook at deny. Before, each was silent at deny.
+  {
+    const two = [
+      ["a hard link to a .state.json (quoted)", "cmd //c mklink //H h1.json '.specs" + BS + "alpha" + BS + ".state.json'", "link"],
+      ["a hard link to a .state.json", "cmd //c mklink //H h7.json .specs/alpha/.state.json", "link"],
+      ["a junction onto .specs/", "cmd //c mklink //J sx2 .specs", "link"],
+      ["xcopy over roadmap.json", "cmd //c xcopy //Y 'stage" + BS + "roadmap.json' '.specs" + BS + "'", "write"],
+      ["copy over roadmap.json", "cmd //c copy //Y 'stage" + BS + "roadmap.json' '.specs" + BS + "roadmap.json'", "write"],
+      ["robocopy of roadmap.json into .specs/", "cmd //c robocopy stage .specs roadmap.json //IS", "write"],
+      ["xcopy straight from Git Bash", "xcopy //Y 'stage" + BS + "roadmap.json' '.specs" + BS + "'", "write"],
+    ];
+    const rows = two.map(([what, c, kind]) => {
+      const d = dec("Bash", c), a = dec("Bash", c, "ask");
+      return [what, d.decision, a.decision, kind === "link" ? kinds(d).includes("guard-down/link") : kinds(d).some((k) => !k.startsWith("unreadable/")), kinds(d)];
+    });
+    const p = project("r2g02-deny", { approvalGuard: "deny" }, ["alpha"]);
+    const hk = decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, "Bash", { command: two[0][1] }), { CLAUDE_PROJECT_DIR: p }));
+    all("1.46 fix round 2 (R2-GUARD-02): Git Bash's two-slash switch (//H, //J, //Y, //IS) is a switch, never an operand — a hard link to a .state.json, a junction onto .specs/, xcopy / copy / robocopy over roadmap.json: refused at deny and asked at ask (the engine), the hard link refused by the hook (got " +
+      js({ rows, hk }) + ")", Object.assign(Object.fromEntries(rows.map(([what, d, a, k]) => [what, d === "deny" && a === "ask" && k])), { "the hook at deny: the hard link refused": hk === "deny" }));
+  }
+
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is
   // its path in the hook too — spec_approve / spec_init {approvalGuard: off} on a guarded project named by URI from another session's
   // project ask; a URI that is no local path asks; HU.unexpandedVar is the engine's rule.

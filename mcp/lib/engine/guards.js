@@ -811,22 +811,23 @@ function writeSite(s, patch, mode, revoke) {
   return withLockFile(path.join(specs, ROADMAP_LOCK_FILE), () => {
     const r = siteRecordRead(s.commonDir); // under the lock: the record as it is now (no memo)
     if (r === "broken") return { ok: false, why: raise ? "broken" : "unreadable" };
-    let rec = null;
+    let rec = null, whole = true;
     if (r !== "none") {
       const e = ratchetEntryOf(r.text, s.key);
       if (e && e.broken && raise) return { ok: false, why: "broken" }; // a raise never rewrites a broken record
+      whole = raise || recordWhole(r.text, s.key); // (a raise holds the meta whatever it reads)
       // (1.46 R1-RAT-02) nor a revocation one it can't read whole — left byte for byte; the revoke stands, said "not kept"
-      if (revoke && !recordWhole(r.text, s.key)) return { ok: false, why: "unparsed" };
+      if (revoke && !whole) return { ok: false, why: "unparsed" };
       try { rec = JSON.parse(r.text.charCodeAt(0) === 0xfeff ? r.text.slice(1) : r.text); } catch { rec = null; }
     }
-    // a set (init's, the user's own) rewrites a broken record, keeping what parses: the other projects' entries that are objects; a raise
-    // writes the project's own entry and carries every other one as it is, whatever its shape (1.46 fix round 1: dropping another
-    // project's broken entry made its reading quieter after a rollback — broken → none)
+    // a set (init's, the user's own) rewrites a record that doesn't parse (by design) and its own entry; a set and a raise carry every
+    // other project's entry as it is, whatever its shape (1.46 fix round 1 for a raise, fix round 2 — R2-GUARD-03 — for a set: dropping
+    // another project's broken entry made its reading quieter after a rollback — broken → none)
     rec = isObj(rec) ? rec : {};
     const ratchet = isObj(rec.ratchet) ? rec.ratchet : {};
     const projects = Object.create(null);
-    if (isObj(ratchet.projects)) for (const k of Object.keys(ratchet.projects)) if (raise || isObj(ratchet.projects[k])) projects[k] = ratchet.projects[k];
-    const cur = own(projects, s.key) ? projects[s.key] : {};
+    if (isObj(ratchet.projects)) for (const k of Object.keys(ratchet.projects)) projects[k] = ratchet.projects[k];
+    const cur = own(projects, s.key) && isObj(projects[s.key]) ? projects[s.key] : {};
     const next = Object.assign({}, cur);
     let changed = false, lowered = false, levels = false;
     for (const k of Object.keys(patch)) {
@@ -852,8 +853,9 @@ function writeSite(s, patch, mode, revoke) {
     if (levels) next.by = raise ? "seen" : "set";
     projects[s.key] = next;
     // the record's own meta.approvalGuard: the strictest of its entries — what judges a command aimed at the record itself; a raise never
-    // lowers it (a broken entry reads as the strictest level the whole text names, this meta included)
-    let top = raise && isObj(rec.meta) ? Math.max(0, ladderRank("approvalGuard", rec.meta.approvalGuard)) : 0;
+    // lowers it, nor a set while the record holds an entry it can't read whole (a broken entry reads as the strictest level the whole text
+    // names, this meta included — R2-GUARD-03: a set in another project wrote it down from deny to ask)
+    let top = (raise || !whole) && isObj(rec.meta) ? Math.max(0, ladderRank("approvalGuard", rec.meta.approvalGuard)) : 0;
     for (const k of Object.keys(projects)) if (isObj(projects[k])) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
     rec.meta = Object.assign(isObj(rec.meta) ? rec.meta : {}, { approvalGuard: APPROVAL_GUARD_LEVELS[top] });
     rec.ratchet = Object.assign(ratchet, { v: 1, projects });
@@ -1792,12 +1794,14 @@ function shellWinReading(x, ctx) {
   return s !== x ? s : null;
 }
 // The operands of a POSIX-style command from words[from] → { pos: [indices], val: {option: {i} | {text}}, flags: [words] }: `--` ends the
-// options, `--x=v` carries its value, an option in `takes` takes the next word; `slash` (cmd.exe, robocopy, xcopy): `/x` is an option.
+// options, `--x=v` carries its value, an option in `takes` takes the next word; `slash` (cmd.exe, robocopy, xcopy): `/x` is an option —
+// `//x` too, Git Bash's spelling of it (MSYS turns a leading // into /, as restScript reads `cmd //c`; fix round 2, R2-GUARD-02: `//H`
+// read as an operand shifted mklink's link and target).
 function shellOperands(words, from, takes, slash) {
   const pos = [], val = Object.create(null), flags = [];
   for (let i = from, dd = false; i < words.length; i++) {
     const w = words[i];
-    const opt = !dd && w.length > 1 && (w[0] === "-" || (slash && /^\/(?:[A-Za-z?]{1,3}|[A-Z]{2,})(?::\S*)?$/.test(w)));
+    const opt = !dd && w.length > 1 && (w[0] === "-" || (slash && /^\/\/?(?:[A-Za-z?]{1,3}|[A-Z]{2,})(?::\S*)?$/.test(w)));
     if (!opt) { pos.push(i); continue; }
     if (w === "--") { dd = true; continue; }
     const eq = /^(--?[A-Za-z][\w-]*)=([\s\S]*)$/.exec(w);

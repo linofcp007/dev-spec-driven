@@ -1473,6 +1473,48 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "1.46 X-1 (FX1-X1): the approval hook's main thread parses no URL — 2,000 file: strings naming nothing guarded: silent with url.fileURLToPath called 0 times; a %-encoded roadmap URL and one with a tab and a line break inside its names go on to the worker (got " + js(Object.assign({ parses }, got)) + ")");
   }
 
+  // (fix round 2, review 2 R2-GUARD-05) …and its decode costs no JS call per character: at the hostile end of the hook's read limit —
+  // one file: URL of %-escapes, and many short ones, each payload just under MAX_INPUT characters — the pre-check's decode runs 0
+  // callbacks (one native unescape, never a function per escape: the release's ran one per %-escape, ~5.6 M here) in 2 passes over the
+  // input's text — COUNTS, never a time. (R2-GUARD-01) The text decode keeps an escaped backslash whole: `sx\r%6Fadmap.json` goes on to
+  // the worker (WHATWG reads `sx/roadmap.json`), `road\map.json` names nothing (no worker for a name the backslash splits).
+  {
+    const AH = require(path.join(HOOKS, "approval-hook.js"));
+    const BS = String.fromCharCode(92);
+    const mk = (ti) => js({ hook_event_name: "PreToolUse", cwd: "C:/x", tool_name: "mcp__x__job", tool_input: ti });
+    const room = AH.MAX_INPUT - 1024;
+    const pct = mk({ u: "file:///C:/p/" + "%41".repeat(Math.floor(room / 3)) });
+    const many = mk({ v: Array.from({ length: Math.floor(room / 25) }, () => "file:///C:/a/%41%42%43") });
+    const BIG = 1 << 20; // a string this long is the input's text: the decode's passes (the hook's other strings are short)
+    const SPR = String.prototype, origReplace = SPR.replace, origUnescape = globalThis.unescape;
+    const count = { pct: { callbacks: 0, passes: 0 }, many: { callbacks: 0, passes: 0 } };
+    let c = null;
+    SPR.replace = function (pattern, rep) {
+      if (c && String(this).length >= BIG) {
+        c.passes++;
+        if (typeof rep === "function") { const f = rep, k = c; rep = function () { k.callbacks++; return f.apply(this, arguments); }; }
+      }
+      return origReplace.call(this, pattern, rep);
+    };
+    globalThis.unescape = function (s) { if (c && String(s).length >= BIG) c.passes++; return origUnescape(s); };
+    const got = {};
+    try {
+      c = count.pct; got.pct = AH.needsDecision(pct);
+      c = count.many; got.many = AH.needsDecision(many);
+      c = null;
+      got.bs = AH.needsDecision(mk({ u: "file:///C:/p/sx" + BS + "r%6Fadmap.json" }));
+      got.split = AH.needsDecision(mk({ u: "file:///C:/p/road" + BS + "map.json" }));
+    } finally { SPR.replace = origReplace; globalThis.unescape = origUnescape; c = null; }
+    all("1.46 X-1 (fix round 2, R2-GUARD-05 / -01): the pre-check's file: decode at the hostile end of MAX_INPUT runs 0 callbacks in 2 passes over the input's text — a URL of %-escapes and many short URLs, each just under MAX_INPUT, silent; an escaped backslash kept whole: a backslash before roadmap.json goes on to the worker, a name the backslash splits does not (got " +
+      js({ lengths: [pct.length, many.length, AH.MAX_INPUT], count, got }) + ")", {
+      "the payloads are just under MAX_INPUT": pct.length < AH.MAX_INPUT && many.length < AH.MAX_INPUT && pct.length > AH.MAX_INPUT - 4096 && many.length > AH.MAX_INPUT - 4096,
+      "a URL of %-escapes: silent, 0 callbacks, 2 passes": got.pct === false && count.pct.callbacks === 0 && count.pct.passes === 2,
+      "many short URLs: silent, 0 callbacks, 2 passes": got.many === false && count.many.callbacks === 0 && count.many.passes === 2,
+      "a backslash before roadmap.json: on to the worker": got.bs === true,
+      "a name a backslash splits: no worker": got.split === false,
+    });
+  }
+
   // FX1-X1 (review 1 R1-MCPX1-01) — every string of an MCP call is read (no count bound: a bound on a security read is a hole), inside ONE
   // file-system memo for the decision (probe.js withFsMemo): the strings once each, a folder's realpath and listing once, a name in a
   // folder already asked about another composed from the folder's real path. N strings under one folder cost O(N) string work and

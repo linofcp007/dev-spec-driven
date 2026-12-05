@@ -580,13 +580,14 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
         "1.46 …and its question refused": () => js(R.atAskDeny) === js(deny("en")),
         "the guard off: refused, no grant": () => js(R.atOff.out) === js({ systemMessage: A("en").refused(A("en").awayGuard(), false), additionalContext: A("en").refused(A("en").awayGuard(), true) }) && R.atOff.file === false,
         "1.46 the refusal runs init --approval-guard ask (en / pt / pt-BR / es)": () => awayGuards.every((t) => /init --approval-guard ask \(/.test(t) && !/--approval-guard deny/.test(t)),
-        // (1.46 fix round 1, R1-PROSE-02: never "an ask is refused" — the raise refuses what the guard would ask about; the hook's
-        // own deadline and a command it can't read still ask, the session waiting for the user)
+        // (1.46 fix round 1, R1-PROSE-02: never "an ask is refused" — the raise refuses what the guard would ask about; fix round 2,
+        // R2-REST-01: a command too long to read is refused too — too-long takes the level —, and what asks even at deny — the hook's own
+        // deadline, a payload cut short, a command whose form it can't follow — still asks and waits for an answer, whoever gives it)
         "1.46 the refusal says what still asks while away (en / pt / pt-BR / es)": () => [
-          /every approval it would ask you about is refused as at deny; the hook's own deadline and a command it can't read still ask, and the session waits for you\)/,
-          /cada aprovação que o guarda pediria é recusada como em deny; o prazo do próprio hook e um comando que ele não consegue ler continuam a perguntar, e a sessão fica à tua espera\)/,
-          /cada aprovação que o guarda pediria é recusada como em deny; o prazo do próprio hook e um comando que ele não consegue ler continuam a perguntar, e a sessão fica à sua espera\)/,
-          /cada aprobación que la guardia pediría se rechaza como en deny; el plazo del propio hook y un comando que no puede leer siguen preguntando, y la sesión te espera\)/,
+          /every approval it would ask you about is refused as at deny, a command too long to read too; what it asks about even at deny — its own deadline, a call that reached it cut short, a command whose form it can't follow — still asks and waits for an answer\)/,
+          /cada aprovação que o guarda pediria é recusada como em deny, também um comando demasiado longo para ele ler; o que ele pergunta mesmo em deny — o seu próprio prazo, uma chamada que lhe chegou cortada, um comando cuja forma ele não consegue seguir — continua a perguntar e fica à espera de resposta\)/,
+          /cada aprovação que o guarda pediria é recusada como em deny, também um comando longo demais para ele ler; o que ele pergunta mesmo em deny — o seu próprio prazo, uma chamada que lhe chegou cortada, um comando cuja forma ele não consegue seguir — continua a perguntar e fica aguardando resposta\)/,
+          /cada aprobación que la guardia pediría se rechaza como en deny, también un comando demasiado largo para leerlo; lo que pregunta incluso en deny — su propio plazo, una llamada que le llegó cortada, un comando cuya forma no puede seguir — sigue preguntando y espera una respuesta\)/,
         ].every((re, i) => re.test(awayGuards[i] || "")),
       });
     }

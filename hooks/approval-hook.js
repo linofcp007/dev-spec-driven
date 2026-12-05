@@ -72,13 +72,16 @@ const candidate = HU.candidate;
 // or (FX1-X1, review 1 R1-MCPX1-02) it holds a file: URL whose path, as either reader decodes it (probe.js mcpPathArgs, in the worker:
 // the hook's fileUriToPath and Node's fileURLToPath), may name one. RE_FILE_URL_TEXT finds a file: scheme in the input's JSON text (its
 // tabs and line breaks — which the URL parser drops anywhere — written \t \n \r there); then fileUrlText reads the whole text as the
-// readers decode a path: those escapes dropped, each %-escape of an ASCII character decoded (the guarded names are ASCII; the readers
-// change a path's characters in no other way a name could come from) — a superset of their names, linear, no throw. The main thread
-// never parses a URL: 1,000,000 strings `file:a` cost Node's reader ~12 s of throws — past Claude Code's 10 s timeout, which lets the
-// call through (10-guards-hooks-cost.js pins the main thread's cost on such a payload as a count of parses: none).
+// readers decode a path: those escapes dropped — an escaped backslash `\\` kept whole, as JSON reads it (fix round 2, R2-GUARD-01: a
+// backslash before an r-initial name lost its `r`, `sx\roadmap.json` read as `sx\oadmap.json`) — then every %-escape decoded
+// (unescape: %XX of any byte and %uXXXX — more than the readers decode, never less: the guarded names are ASCII; the readers change a
+// path's characters in no other way a name could come from) — a superset of their names, two native passes, no JS call per character,
+// no throw (R2-GUARD-05: a callback per %-escape kept the main thread ~2 s on a 16 M-character payload). The main thread never parses a
+// URL: 1,000,000 strings `file:a` cost Node's reader ~12 s of throws — past Claude Code's 10 s timeout, which lets the call through
+// (10-guards-hooks-cost.js pins the main thread's cost on such payloads as counts: no parse, no callback).
 const RE_MCP_MAYBE = /\.specs|%2especs|\.guardian|%2eguardian|roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|~\d/i;
 const RE_FILE_URL_TEXT = /f(?:\\[tnr])*i(?:\\[tnr])*l(?:\\[tnr])*e(?:\\[tnr])*:/i;
-const fileUrlText = (text) => text.replace(/\\[tnr]/g, "").replace(/%([0-7][0-9a-f])/gi, (m, h) => String.fromCharCode(parseInt(h, 16)));
+const fileUrlText = (text) => unescape(text.replace(/(\\\\)|\\[tnr]/g, "$1"));
 // A roadmap.json that doesn't parse: the strictest level its raw text names (fail closed) — the engine's rawApprovalGuard.
 const RE_RAW_GUARD = /"approvalGuard"\s*:\s*"\s*(ask|deny)\s*"/gi;
 // a payload cut short — what it may be about (dev-spec, .specs/, an approval-shaped MCP tool, dev-guardian's gate: `dev-guardian

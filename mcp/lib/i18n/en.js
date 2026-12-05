@@ -2417,7 +2417,7 @@ const msg = {
         error: (detail) => `the write failed (${detail})`,
         lockBusy: "its lock stayed busy", // a revocation's busy (init's own says to run the same init again)
         // (1.46 R1-RAT-02) a revocation never rewrites a record it can't read whole
-        unparsed: "it can't be read as this version's record (a hand edit, or another version's) — left as it was; spec_doctor names the init line that rewrites it",
+        unparsed: "it can't be read as this version's record (a hand edit, or another version's) — left as it was; spec_doctor, run in the project whose entry can't be read, names the init line that rewrites it",
       },
       revocationNotKept: (why, cmd) => `This revocation is not kept in this repository's guard record (.git/.specs/roadmap.json): ${why}. A .state.json restored from before it would bring the approval back — once the record can be written, run ${cmd} (it records the revocations .state.json holds).`,
       // (1.46 R1-RAT-04) doctor's guard-floor: a reading's raise the record could not take (its lock held past every reading, a write error)
@@ -2851,7 +2851,7 @@ const msg = {
       noProject: () => "no dev-spec project here.",
       noFeature: (slug) => (slug ? `no active feature named "${slug}".` : "name the feature: /executeTask <feature> --autopilot."),
       notTasks: (feature, step) => `${feature}'s next step is ${step} — the autopilot runs approved tasks only.`,
-      awayGuard: () => `away needs the approval guard on (ask or deny — while you're away, every approval it would ask you about is refused as at deny; the hook's own deadline and a command it can't read still ask, and the session waits for you), so approvals stay yours while nobody watches: run ${DEV_SPEC} init --approval-guard ask (in your terminal, or in Claude Code with the ! prefix), then grant it again.`,
+      awayGuard: () => `away needs the approval guard on (ask or deny — while you're away, every approval it would ask you about is refused as at deny, a command too long to read too; what it asks about even at deny — its own deadline, a call that reached it cut short, a command whose form it can't follow — still asks and waits for an answer), so approvals stay yours while nobody watches: run ${DEV_SPEC} init --approval-guard ask (in your terminal, or in Claude Code with the ! prefix), then grant it again.`,
       noPromptId: () => "this Claude Code doesn't tell hooks which prompt is running (prompt_id), so the autopilot can't tell your next message from its own work — update Claude Code.",
       noWrite: () => "its session file can't be written in the OS temp folder.",
       off: () => "dev-spec autopilot off.",
