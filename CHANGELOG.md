@@ -3,6 +3,349 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.46.0] — 2026-12-05
+
+The backlog round, shared with dev-guardian 3.22.0. Its lead item is the ratchet: a guard setting a file rollback can't
+lower — each repository keeps the strictest guard settings it has seen, and the revocations, in a record git never writes.
+Then the approval guard over every other MCP server's tool; a hook that fences the e2e tester's browser calls, and the e2e
+pass's first run against a real browser server; away mode at `ask`; read-only reviews that compare untracked files'
+bytes; the execution time in the metrics, an edge case from the final review and the base's upstream at finish; and,
+with dev-guardian 3.22, finish naming every pass it declares. One new hook file (`hooks/e2e-hook.js`, one more hooks.json
+entry; the approval hook's matcher now takes every other MCP server's tools); no new tool, command, operation, agent,
+engine module or dependency (Node core's `url` is now used). The MCP tool list is unchanged (44,835 of 45,000), the
+server's instructions +36 bytes, `spec-e2e-tester` +52 bytes (5,715 of 5,800), `spec-reviewer` +27 (27,359 of 27,800).
+
+### Security
+- **A `.specs/roadmap.json` rolled back by git no longer lowers the guards.** A `git reset`, a branch switch, a
+  `git stash`, an older commit checked out or a hand-restored copy of `.specs/roadmap.json` turned the approval guard, the
+  edit guard and observed evidence back to whatever that older file said — `off` included, with an agent's next
+  `approve --force` then running unasked. Each repository now keeps, per project, the strictest approval guard, edit guard
+  and evidence mode it has seen in a record git never writes, `.git/.specs/roadmap.json` (in the repository's common git
+  dir: one record for a clone and all its linked worktrees, and one in each repository a project lies in — a submodule's
+  and its superproject's). The engine, the CLI, the MCP server and the hooks act on the stricter of the two. With the
+  approval guard on (`ask` or `deny`), only `init`, run by you, lowers a setting — in that clone only: a lowering pulled
+  from a teammate holds until you run it too — and its note says "Lowered in this repository's record too". A record that
+  can't be read (a hand edit, a `.git/.specs` that is a link or a file) reads as `ask` at least, never as off, and an
+  `init` in another project of the same repository keeps it so. A project guarded before 1.46 is recorded by its first
+  reading (any dev-spec call, or the session start in Claude Code); `spec_doctor` says when a reading could not record it
+  (the record's lock held).
+- **A revocation outlives a restored `.state.json`.** An approval revoked at `ask` or `deny` came back when an older
+  `.state.json` was restored. The repository's record now keeps each full revocation, and an approval older than it reads
+  as revoked everywhere — the gates, the guards, `next_action` (the merge driver's own rule: the later time wins).
+  Approving the phase again is the way back. `spec_upgrade` apply records the revocations made before 1.46
+  (`revocationsKept`). A revocation the record cannot keep (its lock busy, a `.git/.specs` that is no folder, a record it
+  can't read whole — left as it was —, a write error) still stands, and is never silent: the revoke says so — and why —
+  and that `upgrade --apply` records it once the record can be written; `spec_upgrade` apply reports a revocation it could
+  not record as an error of its feature.
+- **Another MCP server's tools reach the approval guard.** A tool of another MCP server could write or delete a file the
+  approval guard stands on — `.specs/roadmap.json`, a feature's `.state.json`, a harness-observed run log, and
+  dev-guardian's launcher or baseline where the project gates on its check — with no question at `ask` and no refusal at
+  `deny`, unless its name held a file verb and the path sat in an argument the hook read. Every MCP tool but dev-spec's own
+  server's now reaches the approval hook, and every string of its input — any key, any depth, any length — is read as a
+  path, a `file:` URL both as the hook reads it and as Node's `url.fileURLToPath` does. A tool whose name holds no file
+  verb is judged on the guarded files it names only (a browser screenshot or a folder argument stays silent); one with a
+  file verb also on what it would move or delete (`.specs/` itself). dev-spec's own server is left out for its cost, not
+  trusted: its writes go through the engine's write gate. An approved artifact (requirements.md, design.md, tasks.md)
+  edited by such a tool is not this hook's: the engine's approval fingerprints catch it at the next gate, as for any edit.
+  The reading is one pass over the file system: thousands of strings under one folder cost a few file-system calls, not
+  thousands.
+- **Git Bash's two-slash switches are read as switches.** Git Bash spells a Windows command's switch with two slashes, and
+  the guards read such a switch as a file name or missed it, so a link, a copy or a `cd` through `cmd` spelled that way
+  could reach the guarded files at `deny`. They are refused at `deny` and asked at `ask` now, as the same commands spelled
+  with one slash.
+- **A move to another project at the start of a quoted script is read.** A `cd`, or a `SPEC_PROJECT_DIR=` set, at the
+  start of a script handed quoted to a shell was not read as a move to another project, so an agent's approval run there
+  was judged at the session project's level only — not at all where that one's guard is off. The other project's level
+  judges it too now.
+
+### Added
+- **A hook fences the e2e tester's browser calls (`hooks/e2e-hook.js`).** 1.45's tester tool list could not stop a
+  screenshot's `filename` from writing anywhere the browser server allows, nor a typed navigation from leaving the app:
+  both were the tester's instruction. A PreToolUse hook on the tester's 26 browser tool names (the Playwright MCP's 13
+  page tools under its two server names) now refuses, for the tester's own calls:
+  - a `filename` on any tool but the screenshot;
+  - a screenshot anywhere but an image (`<criterion ID>.png`, `.jpg` / `.jpeg`) by its absolute local path, straight into
+    an evidence folder that already exists — a folder whose real path ends in `.specs/<feature>/.execution/e2e/` (any
+    project's: a junction or a link is read where it leads); a network path is refused before any file-system call, and
+    an existing file there that is a link or a hard link is refused;
+  - a typed navigation (`browser_navigate`) anywhere but http(s) on this machine (`localhost`, `127.x.y.z`, `[::1]`) or
+    the origin the controller wrote into an evidence folder's `origin` file (a regular file holding one http(s) URL, never
+    read through a link);
+  - a call it can't check (a payload cut short, a file it can't read): it refuses rather than lets it through.
+
+  The refusal names what it refused and why, in the project's language (EN / PT / ES), for the tester to put in the
+  criterion's row. The main session's own browser calls and another agent's are let through untouched. What the fence is
+  not: Known limits, below.
+- **`evals/e2e-real/` — the real-browser kit (maintainers, local only).** Three scripts repeat 1.46's real run on your
+  machine after a hook change or a new Playwright MCP: `mcp-client.js` talks to the browser server directly (its page
+  tools' input keys, what a list of calls writes), `run.js` runs one `claude -p` with this checkout as the plugin under
+  test and a logging plugin it writes into its own temp run folder, `replay.js` feeds the logged payloads to the shipped
+  hook. It installs nothing and holds no recorded data; it is no plugin eval case.
+- **`--autopilot away` works with the approval guard at `ask`, and refuses as at `deny` every approval the guard would ask
+  you about while you are away**, a command too long to read too (what the hook asks about even at `deny` — its own
+  deadline, a call that reached it cut short, a command whose form it can't follow — still asks and waits for an answer).
+  Away needed `meta.approvalGuard: deny`; it is now refused only when the guard is off, and that refusal names
+  `init --approval-guard ask`. In an away session, everything the approval guard would ask at `ask` — an approval, a
+  guard-down, a hand or shell edit of the guarded files — is refused as at `deny`, so no permission hook,
+  `--permission-prompt-tool` answerer or SDK callback can answer it while nobody watches; the agent records what it would
+  have approved and you run it yourself. "Off" is the effective level: a project whose `.specs/roadmap.json` says off but
+  whose repository's record holds ask can go away, and is raised. The raise only makes the guard stricter: a project at
+  `off` stays silent, `deny` stays `deny`, and nothing is written; it costs one file check while some project the call may
+  act on is at `ask`, none otherwise. The refusal says what happened: the guard is `ask`, refused as at `deny` because you
+  granted away mode for this session, and any message from you ends it (the guard asks again) — never
+  `meta.approvalGuard: deny`, which your roadmap does not say. A guard you set to `deny` still says `deny`, away or not
+  (EN / PT / ES).
+- **A read-only review sees an edit of an untracked file that was already there when it started.** The `spec-reviewer` /
+  `spec-verifier` check kept untracked files by name only, so a review that changed the bytes of one — a formatter run
+  over a feature's still-uncommitted files, a test rewriting an untracked fixture — read clean. The bytes of each untracked
+  file are now compared too, and a change is named as `<path> (untracked file changed)`. They are read last, inside the
+  3.5 s the review's start already had: past that budget the review keeps their names only, as 1.45 did (a new or removed
+  untracked file still voids it).
+- **The execution time in `metrics` and the retro.** Each finished feature now reports `executionTime` — the hours from
+  the tasks phase's first approval to the finish, marked approximate when either end is (a legacy tasks approval, or a
+  finish read only from an approximate execution approval); null when an end is missing or the finish came first.
+  `metrics <feature>` prints `execution: 4h from the tasks approval to finished`, the project's medians gain a line of
+  their own, `median execution time: 4h from the tasks approval to finished` (the median of each feature's own duration —
+  the difference of two lead-time medians read almost twice as long on real projects; never under the `median lead time`
+  head, which counts from creation), and `retro.md` gains an `Execution (tasks approval → finished)` row. In English,
+  Portuguese and Spanish.
+- **The final review names one edge case for `/spec-finish` to try.** The final-mode reviewer now names one input or
+  state the acceptance criteria imply that no test exercises — a `### Edge case` section: the case, its criterion, how to
+  try it — and never runs it (its read-only rule is unchanged). `/spec-finish` step 2 tries it on the final code (one per
+  model with a review panel), and the ledger records the pick as ``Final review: edge case — `<the input or state>`
+  (<AC>)`` — the case in a code span, so a pick like "an unverified email" never reads as an admission at the end-of-turn
+  gate.
+- **`finish --run` reads the base's upstream.** When the branch the feature merges into tracks a remote branch
+  (`origin/main` for `main`), `finish --run` also counts that upstream's commits that neither the base nor the checked
+  branch has, as of the last fetch before the checks ran (dev-spec never fetches). When there are any, `finish` warns —
+  right after the base warning — "what lands after a pull was never checked", with the remedy (bring the base up to date
+  with `git pull`, merge it into the branch, run the checks again), and the merge summary's `Base:` line says so.
+  `baseCheck.upstream` (`{ref, beyond}` or null) is a new stable key. The note is not shown while the base `moved` (the
+  moved warning already carries the remedy), and it is never a blocker.
+- **finish names every pass dev-guardian 3.22 declares.** With dev-guardian 3.22 or later, its verdict lists the passes
+  that read the change itself (`diff_passes`); a finding below the gate from one dev-spec does not know yet is now named in
+  finish's one warning about dev-guardian's own checks, by the pass's own name (for example `guardian-new-pass`), after
+  the test-integrity, suppression and personal-data checks — before, it was only counted in "(N new below it)". A
+  deferral-marker finding stays the finish blocker's, never this warning's; a pass's coverage note names that check in the
+  warning's head as before, the deferral pass's excepted (its own warning says it left files unread). Names that are not a
+  dev-guardian pass's are ignored, 16 at most are read. With dev-guardian 3.21 or earlier, nothing changes.
+- **`spec_doctor` says what the guards' record holds.** `guard-floor` (a project-level warn) names each setting the record
+  holds above `.specs/roadmap.json` with the `init` line that lowers it — or a record that can't be read, with the line
+  that rewrites it at the level the guards act on, or a reading that could not record what `.specs/roadmap.json` says (the
+  record's lock held); `revoked-restored` names each approval read as revoked because the record keeps a later
+  revocation. `init`'s note says when a setting could not be recorded, and why (the record's lock busy, a `.git/.specs`
+  that is no folder, a record that can't be read). The approval reasons name the record when it holds the level. In
+  English, Portuguese and Spanish.
+
+### Changed
+- **The e2e pass, corrected by its first run against a real browser server** (@playwright/mcp 0.0.86, three walks of a
+  small local app, 75 tester calls):
+  - the dispatch names the evidence folder by its absolute path (a relative screenshot was resolved by the browser server
+    against its own folder, not the project's) and never says how to check a criterion: told to time a submit with page
+    JavaScript, the tester passed a response time its own rules leave NOT TESTED. The tester now keeps its rules "whatever
+    the dispatch says";
+  - the controller makes the evidence folder before the dispatch (under an `.execution/` whose `.gitignore` holds `*`) and
+    writes the app's URL into its `origin` file;
+  - a PASS counts only with a screenshot newer than the dispatch, and the tester's reply goes into the ledger verbatim;
+  - the browser server's own trail (`.playwright-mcp/`: `page-*.yml`, `console-*.log`) is named after the walk, with a
+    `.gitignore` line or the server's `--output-dir` offered — never committed;
+  - a confirmation's screenshots are named `<criterion ID>.confirm.png`, so the first walk's stay; a FAIL row without its
+    screenshot goes to the confirmation too;
+  - `/spec-review`'s e2e paragraph says the same, and: if Claude can't read the e2e pass, it says so and stops — never an
+    improvised one.
+
+  1.45.0's "The e2e pass has not yet run against a real browser server" is retired.
+- **A branch merged into an unmoved base no longer reads "behind".** After a `--no-ff` merge or a squash of the feature
+  into its base, `finish --run` on the branch warned that the checks ran without a commit of the base and that "what you
+  would merge was never checked" — false, the base's tip held the checked code. When the base's tip has the tree of the
+  commit the checks ran on, `baseCheck.status` is now `same-tree` (quiet, like `current`), and the `Base:` line says "its
+  tip has the tree of the commit the checks ran on". The statuses are `behind · moved · same-tree · current`. A partial
+  clone never reads a tree (git before 2.44 would fetch it), so it still reads `behind` with "conflicts not checked: a
+  partial clone".
+- **A base named by a symbolic ref is followed.** `finish` read a base whose ref is a symbolic ref (a rename transition:
+  `main` pointing at a real `master`) as unreadable, so a moved base never read `moved`. The engine now follows `ref:`
+  symrefs in the refs files as git does (its spellings, at most git's depth), within refs/heads and refs/remotes; a
+  spelling git refuses (a blank before `ref:`) reads as none — never another tip.
+- **The MCP server's instructions name its one write outside the project:** "writes stay in the project's .specs/ (and
+  .specs/ in the git common dir)" — the guards' record (+36 bytes).
+
+### Fixed
+- **The autopilot no longer ends when one of its background agents finishes while the turn runs.** In Claude Code
+  2.1.335's non-interactive runs (stream-json, an SDK host) such an agent's report arrives inside the running turn, with
+  that turn's prompt id; 1.45 read it as your message, ended the autopilot and told the model "the user wrote". A report
+  that starts the prompt with `<task-notification>` and carries the granted turn's own prompt id now keeps the grant. Your
+  own message, mid-turn or between turns, still ends it. Measured on 2.1.335 (the checks 1.45 owed): a message you send
+  while a tool runs reaches the hooks mid-turn and ends the autopilot; an automatic compaction keeps the turn going and the
+  grant with it; a manual `/compact` neither ends nor touches it; AskUserQuestion exists only where something can answer
+  questions; a subagent's calls carry its parent turn's prompt id while that turn runs. Not measured: the terminal's own
+  message queue.
+- **The model's note when the autopilot ends no longer claims you wrote.** An end can come from your message or from a
+  report the autopilot did not track; the note now says so and tells the model to handle it and ask you as usual.
+- **A review's VOID is no longer lost when its record folder disappears mid-review** (a temp-folder cleaner, a reviewer's
+  own `rm`). The stop already sent the reviewer back, but Claude's note said nothing; the stop now re-creates the folder —
+  with the start's own checks, never through a link — and the note says VOID.
+- **The VOID note no longer asks to put an untracked file back "as it was at HEAD".** It now says that a path that was
+  already modified, or untracked, when the review started can't be restored from git: ask the user (EN / PT / ES; the
+  subagent-execution reference's "On VOID" line says the same). A VOID note that names nothing that moved — the record
+  folder gone, a stop that did not finish — gives no restore advice and no "(HEAD ?)": it says to dispatch a fresh
+  reviewer.
+- **The Portuguese and Spanish base warnings no longer read as an admission at the Stop gate.** "nunca foi verificado",
+  "conflitos não verificados" and "conflictos no verificados" in the base warnings made a closing message that quoted them
+  read as admitting unverified work, so the end-of-turn gate stopped checking the done claims around them. They now read
+  "ainda não passou pelas verificações" / "conflitos por confirmar" (PT) and "aún no ha pasado por las verificaciones" /
+  "conflictos sin comprobar" (ES).
+
+### Known limits
+- The guards' record holds levels and revocations only: a restore can still roll back other spec state (ticks, evidence,
+  the protected tests' list).
+- No git, no record: a project outside a repository keeps none, nor does one on a network path (never walked).
+- Removing or replacing the git dir (or the `.git` file of a worktree / submodule) drops its record — a fresh clone starts
+  from `.specs/roadmap.json` again; a `.git` file naming no repository reads as `ask`.
+- A project in a sub-folder is kept under that folder's path: renaming or moving the folder (a case-only rename too)
+  leaves its entry behind, and its `.specs/roadmap.json` is read afresh — one rolled back before or with the rename lowers
+  the guards again.
+- At approval guard `off`, revocations are not recorded and nothing judges an agent's `init`: it can lower the edit guard
+  and the evidence mode the record holds (the guards are only as strong as the approval guard).
+- Over another MCP server's tools only the approval guard's files are guarded: the edit guard (protected tests) reads
+  Write, Edit, NotebookEdit and the shell, not those tools.
+- Another MCP server's call is read only when its text names `.specs`, `.guardian` or a guarded file: a feature folder it
+  deletes through a link whose name says neither is not judged.
+- A call of another MCP server too large for the approval hook to read within its 6-second deadline is asked, whatever the
+  level, and with no dev-spec project too.
+- Some Windows file-copy and delete commands run from Git Bash, cmd or PowerShell are not read as writes of the guarded
+  files.
+- **What the e2e fence is not:** a speed bump on typed navigation, never a boundary — a click, page JavaScript or going
+  back can leave the app, any local port is this machine, anything that writes an `origin` file widens it, an evidence
+  folder is any folder whose real path ends in `.specs/<feature>/.execution/e2e/` (another project's too), and a write
+  argument a newer browser server names otherwise than `filename` is not seen. A hook that cannot start, exits with an
+  error or runs past its 10 s lets the call through (Claude Code reads that as a non-blocking error); with hooks off, or a
+  Claude Code that sends no `agent_type`, there is no fence. The pass is still never run on a server started with
+  `--extension`, `--cdp-endpoint` or `--allow-unrestricted-file-access`.
+- Away mode: text you type or paste that starts with `<task-notification>` keeps the grant (your own act); deleting or
+  rewriting the session's grant file gives the approval guard's `ask` back for that session; under away the approval
+  hook's deadline still asks, and so does whatever it asks at `deny` too (a command whose form it can't follow, a payload
+  cut short) — answered by you or by whatever answers the session's asks (a permission hook, an SDK callback); every
+  project at `ask` the call may act on is raised; a report that starts a new turn the autopilot never saw (an agent that
+  finished while the last message was being written) still ends it.
+- The base's upstream is read as of the last fetch before the checks ran; an upstream that is another local branch, a
+  base named by a symbolic ref (git gives it no upstream) and the result a pull's merge would have are not read; a feature
+  already merged into the upstream by someone else (pushed) still reads the note until the base is pulled — then
+  `finish --run` reads `same-tree` when nothing else landed upstream, else `behind` with its warning (those commits were
+  never checked).
+
+### Upgrading from 1.45.x
+- **Your guard settings are now recorded in the repository's git folder.** The first dev-spec reading after the update
+  (any call, or the session start in Claude Code) records each guarded project's settings in `.git/.specs/roadmap.json` —
+  git never tracks it: nothing to commit, no `.gitignore` line. From then on a restored `.specs/roadmap.json` lowers
+  nothing. To lower a setting, run `init` yourself, in your terminal or with Claude Code's `!` prefix (an agent's `init`
+  below the record is a guard-down: asked at `ask`, refused at `deny`); its note says the record was lowered too. Each
+  clone does it once: a lowering pulled from a teammate holds until you run it there. `spec_doctor`'s `guard-floor` names
+  every setting the record holds above `.specs/roadmap.json`, with its `init` line.
+- **Revocations: run `/spec-upgrade` (apply) once.** It records the revocations made before 1.46, so an older
+  `.state.json` restored later can't bring those approvals back. An approval older than a revocation the record keeps
+  reads as revoked (`spec_doctor`'s `revoked-restored` names it): approve the phase again if it still holds.
+- **New asks and refusals at `approvalGuard` ask / deny.** Another MCP server's tool that names a guarded file — or, for a
+  tool with a file verb, would move or delete `.specs/` — is asked at `ask` and refused at `deny`: the spec state is
+  dev-spec's to write (its own tools and the CLI), and anything else on those files is yours to run. A Windows command
+  spelled with Git Bash's two slashes, and an approval run in another project from a quoted script, are asked or refused
+  as their plain spellings are: run such a command yourself (`!`).
+- **Away at `ask` now refuses what would have asked** — approvals stay yours: run them yourself when you are back. Any
+  message you send ends away mode.
+- **The approval hook now starts on every call of another MCP server's tool**, in any session (about 77 ms a call; up to
+  about 0.2 s when the call names a guarded file). Before, only a tool whose name held a file verb started it.
+- **Every call of the 13 Playwright page tools starts one more short node process, in any session** (the e2e fence: about
+  52 ms a call, 0.7–1.8 s a walk). A call that isn't the tester's exits before the hook loads anything.
+- **The evidence folder must exist before the dispatch, and a staging host goes into its `origin` file.** A tester told a
+  relative screenshot path, or a folder nobody made, now has its screenshots refused (it reports the reason in the row); a
+  typed navigation off this machine to an origin no `origin` file names is refused.
+- **A program that keeps rewriting an untracked file in the repository now voids every review it overlaps** — an IDE's
+  workspace file, an editor's swap file, a dev server's log or database; 1.45 read those clean. Git-ignore such files:
+  what git ignores is never compared.
+- **Each review reads every untracked file at its start and at its stop** (none in most repositories): about 0.1 s for
+  240 untracked files, 1 s for 2,000; from about 7,000 the start spends its whole 3.5 s and keeps their names only.
+- **`finish --run` on a branch base runs one more git call** (two with an upstream), and one more when the branch is
+  behind (the tree comparison, which saves the trial merge when the trees match). MCP and `finish` without `--run` read
+  the record.
+
+### Compatibility
+- **dev-guardian 3.22.0** is what these need; with 3.21 or older, finish reads dev-guardian as 1.45 did:
+  - finish's warning names a newer pass by its own name (`diff_passes`, Added above); with 3.21 such a finding is counted
+    in "(N new below it)";
+  - a `.guardianignore` line the feature adds no longer hides a deferral marker from finish's blocker: dev-guardian's
+    deferral check skips a changed file only when the base's `.guardianignore` lists it too, so the marker blocks and the
+    ignore edit stays its `scanner-config-changed` medium. A line already on the base counts, whoever committed it there,
+    and covers whatever the change adds or moves under it (stated). With dev-guardian 3.21 the feature's own line still
+    takes its files out of the check (stated, as in 1.45). dev-spec reads no ignore file itself;
+  - a `@todo` / `\todo` doc tag the change adds at a comment's start, naming no task or issue, is a deferral marker too,
+    and blocks the finish like a `TODO`; the blocker's text still names the four words;
+  - a `.guardianignore` that lists itself no longer hides its own edit: finish's warning names it;
+  - a branch that shares no commit with its base gets dev-guardian's new `no_merge_base` gap (exit 2): finish's `guardian`
+    check fails with dev-guardian's remedy (base the change on the ref, or name the commit it was made from); dev-spec reads
+    the new kind as `other`.
+- `spec_metrics`' result may hold `executionTime` per feature (`{hours, approximate?}` or null) and
+  `aggregates.executionHours`; `spec_finish`'s `baseCheck.status` may be `same-tree`, and `baseCheck.upstream` is `{ref,
+  beyond}` or null; `spec_upgrade` apply's `migrations` may hold `revocationsKept`; `spec_doctor` has two new check ids,
+  `guard-floor` and `revoked-restored` (stable keys, all additive). No tool argument, no new operation, command or MCP
+  tool.
+
+### Docs
+- **verification.md: which `_Verify:_` lines parse but fail at run time, and what `done --run` records.** A `<…>` slot
+  inside a word or followed by more words (`node test/<name>.test.js`) passes the parse check: under bash and cmd.exe its
+  failure is recorded as the red run of an `_Expect: fail_` task, while under dash `done --run` refuses it as
+  could-not-run ("cannot open"), nothing recorded. A bash-only expansion run by dash (`${x@Q}`: "Bad substitution") is
+  recorded red too — read a red run's output before you trust it.
+- **When a background review's note arrives: with its `<task-notification>`** (INSTALL.md, subagent-execution.md,
+  tooling-reference.md), not "at the next prompt". Nothing changed in the hook: the note has always keyed on the
+  notification.
+
+### Tests
+- `mcp/tests/10-guards-ratchet.js` (new) and `cli/tests/10-guards-ratchet.js` (new): the guards' record — `init`, a
+  `git stash`, a rollback and a restored `.state.json` against it, the hooks and the MCP server on the stricter level, a
+  linked worktree, a sub-folder project 70 levels deep, a decoy `.git`, a broken record of every shape (read as `ask` at
+  least, never rewritten by a reading or a revocation), the record's lock held and waited for, revocations kept, cut and
+  seeded by `spec_upgrade`, doctor's `guard-floor` (`init --json`, `doctor --json` and the human doctor in the CLI, EN /
+  PT), a count of file-system calls per engine call, and every new string through the stop gate's admission reader.
+  `16-conventions.js`: every engine read of a `.state.json` goes through the one reader that applies the revocations; `url`
+  joins the Node core set.
+- `mcp/tests/10-guards-mcp-args.js` (new): another MCP server's tool — every string at any depth and length, the hook's
+  and Node's reading of a `file:` URL, the guarded files named exactly, one file-system memo per decision (counts, no
+  bound). `10-guards-shell-writes.js` / `10-guards-guard-downs.js`: each two-slash spelling against its one-slash twin, and
+  the move into another project inside a quoted script, at `ask` and `deny`.
+- `mcp/tests/10-guards-e2e-hook.js` (new): the wiring (one entry on exactly the probe's matcher, exec form, a 10 s
+  timeout, no `onFailure` key anywhere in hooks.json); an 84-row case table, each row by its decision AND its reason's code
+  (relative, network, stream, trailing-dot and wrong-extension names, a junction, a symlink, a hard link, a folder named
+  like an image, `.specs/roadmap.json`, `ws:` / `blob:` / `javascript:` URLs, a written origin on another port); the
+  folder's 8.3 alias; the real run's 75 calls (71 allowed, its 4 relative screenshots refused); an injected throw and a
+  lstat error refused; a call that isn't the tester's loads neither the probe nor i18n; the `origin` file's shapes; nothing
+  the fence allows is a file the approval guard reads; the recorded 0.0.86 page-tool schemas as a tripwire; the reasons
+  and the tester's new lines through the admission reader in EN / PT / pt-BR / ES; the kit holds scripts only and its
+  replay runs the shipped hook. `10-guards.js` D0: the approval guard and the e2e fence answer the same 26 browser tool
+  names, a pair kept on purpose; one call through both hooks at `ask` and `deny`: neither ever answers allow, a screenshot
+  at `roadmap.json` or a `.state.json` is refused, and the main session's call still meets the approval guard.
+- `mcp/tests/10-guards-autopilot.js`: the mid-turn report of the granted turn, the end's note in EN / PT / pt-BR / ES,
+  away granted at `ask` and refused only at `off`, the approval hook's raise (an approval by the main agent, a subagent or
+  the MCP tool, a guard-down and a hand edit refused under away at `ask`; no grant, `off`, `deny` and a read unchanged; the
+  floor's raise), the raised refusal's text and a deny at `deny` still saying `deny`. `10-guards-hooks-cost.js`: the raise
+  as counts in both of the hook's threads, and another server's call as counts (naming nothing guarded: no worker, only
+  the probe loaded; its strings cost file-system calls per distinct folder, never per string).
+- `mcp/tests/10-guards-readonly.js` "1.46 RO": an untracked file of the start edited five ways voids the review, the same
+  bytes, a touch and an ignored file do not; the budget's edge (names only, never unchecked); the reads counted; the record
+  folder removed mid-review → VOID, never written through a link; the VOID note's clause and the no-path note in EN / PT /
+  pt-BR / ES.
+- `mcp/tests/06-gates.js`, `12-lifecycle-branch.js` (both suites, real git) and `cli/tests/06-gates-impact-metrics.js`:
+  the execution time, `same-tree`, the base's upstream on a team fixture (a bare origin, a mate's clone, a treeless
+  clone) and the symbolic-ref differential; `10-guards-stop-gate.js`: every base line and the edge-case line filled with
+  real picks, none admitting once in its code span.
+- `mcp/tests/09-evidence-guardian.js`: W with dev-guardian 3.22's `diff_passes` (a pass dev-spec does not know, past 16,
+  junk entries, the deferral rule kept out, 3.21's shape unchanged) and the deferral blocker and the `no_merge_base` gap
+  through the admission reader in every language. `cli/tests/harness.js`: the approval-guard rows measure the hook's
+  deadline answer again (3 samples), so a late hook on a loaded machine no longer throws and takes the file's later rows
+  with it.
+- `mcp/tests/17-docs.js`: the e2e pass's rewritten reference, the retired read-only limits, tooling-reference's approval
+  row, the two `_Verify:_` statements and verification.md's sentences. Every new row that pins a fix failed on its parent
+  (1.45.1, or the release branch before its fix round).
+- `node mcp/test.js` 3641 assertions (was 3523), `node cli/test-cli.js` 777 (was 768).
+
 ## [1.45.1] — 2026-12-03
 
 A patch for the plugin in Claude Desktop. Desktop starts a plugin's MCP server in its own folder (`C:\Windows\System32` on
