@@ -219,10 +219,14 @@ function grant(p, file, line) {
   if (bad) return bad;
   const prompt = idOf(p);
   if (!prompt) { const A = texts(spec.projectLang(pdir)); return refusal(A, A.noPromptId()); }
-  const r = spec.autopilotGrant(pdir, { feature: line.feature, away: line.away, mode: line.mode, watchdog: process.env.CLAUDE_CODE_RETRY_WATCHDOG === "1" });
+  // the watchdog's raw value (the engine's watchdogOn reads it, Claude Code's way) and the session's folder: a run's branch rule reads
+  // ITS checkout, never the project folder a linked worktree was mapped to (1.47 review 1, NOTICE-1, R1-RUN-01)
+  const r = spec.autopilotGrant(pdir, { feature: line.feature, away: line.away, mode: line.mode, watchdog: process.env.CLAUDE_CODE_RETRY_WATCHDOG, cwd });
   if (!r.ok) return { systemMessage: r.message, additionalContext: r.context };
   const g = { v: 1, project: pdir, feature: r.feature, away: line.away, tasks: r.tasks, prompt, bg: [], best: r.best, stops: 0, last: null, lang: r.lang, at: new Date().toISOString() };
   if (r.mode === "all" || r.mode === "run") Object.assign(g, { mode: r.mode, section: r.section });
+  // subagents: the grant's record of the run's mode (the run's context tells Claude to work through subagents) — informational, read by
+  // nothing (1.47 review 1, R1-RUN-04)
   if (r.mode === "run") Object.assign(g, { subagents: true, run: { id: g.at, queue: r.queue, i: 0, noTick: 0, was: r.was, ends: [] } });
   if (!writeGrant(file, g)) { const A = texts(r.lang); return refusal(A, A.noWrite()); }
   if (r.mode === "run") {
@@ -316,7 +320,7 @@ function stopAnswer(p, g) {
   if (!line && !known) return null;
   const bg = known ? p.background_tasks.map((e) => (e && typeof e === "object" && typeof e.id === "string" ? e.id : null)).filter(Boolean) : g.bg;
   if (!line && agentRuns(p)) { writeGrant(file, { ...g, bg }); return null; }
-  const r = spec.autopilotStep(g.project, { ...stepOf(g), ...(line ? { paused: line, agent: !known || agentRuns(p) } : {}) });
+  const r = spec.autopilotStep(g.project, { ...stepOf(g), cwd: p.cwd, ...(line ? { paused: line, agent: !known || agentRuns(p) } : {}) });
   const records = Array.isArray(r.records) ? r.records : [];
   if (!r.push) {
     const out = ended(sid, r.message); // the notice first, then the grant removed (above)

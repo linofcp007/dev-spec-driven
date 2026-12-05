@@ -340,7 +340,7 @@ module.exports = {
   autopilotPause, // (message) → the closing message's Status: BLOCKED | NEEDS_CONTEXT line, or null
   // 1.47 the run (--autopilot all | run): the last run's record and `dev-spec run plan | report` (CLI-only)
   autopilotRecord, // (projectDir, entries, {start}) → the run's lines into .specs/.execution/run.jsonl (the start truncates it) → written?
-  runPlan, // (projectDir, {watchdog}) → the runnable features in roadmap order, the skipped ones and why, the guard, the checks, the line to type
+  runPlan, // (projectDir, {watchdog, cwd}) → the runnable features in roadmap order, the skipped ones and why, the guard, the checks, the line to type
   runReport, // (projectDir) → the last run's record read against each feature now: its end, ticks, checkpoints passed unseen, decisions, checks
 
   decide: featureLocked(decide), // spec_decide / `dev-spec decide` — append a D-n entry to decisions.md (under the feature lock)

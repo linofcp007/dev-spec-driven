@@ -18,15 +18,17 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   six losses); the grant's text says the short three.
 - **`--autopilot run [away]`** (`/executeTask --autopilot run`, no feature): the roadmap's features that can run unattended, one
   at a time in roadmap order, every task of each, with subagents. Runnable = its next step is task work, every dependency is
-  finished (its finish recorded and signed off — not merely 100 % ticked) or archived, and its commits land on its own branch
-  or on no feature's. The queue is fixed at the grant (a feature made or approved later is never taken); at each feature's end
+  finished (its finish recorded and signed off — not merely 100 % ticked; its merge is not checked) or archived, and its commits
+  land on its own branch or on no feature's — read in the session's own checkout (in a linked worktree, its branch). The queue is fixed at the grant (a feature made or approved later is never taken); at each feature's end
   the next one is checked again and skipped, with why, when it stopped being runnable. A feature that stops on a `Status:` line
   waits for the user and the run goes on with the next — but while one of Claude's agents still runs (or the Stop payload can't
-  tell), that stop ends the run (never the next feature over a running review). Two features in a row that end with no task
-  ticked end the run; any message of the user's ends it. With project checks (`meta.checks`) the run says to run each
+  tell), that stop ends the run (never the next feature over a running review). The push to the next feature first names the
+  checkpoints the last one passed since the previous push, in the sections the run ticked a task in — a section ticked before the
+  run took the feature (a verify only) is never named: its summary was never the run's to write. Two features in a row that end with no task
+  ticked end the run (a feature whose every task was already ticked when the run took it — a verify only — breaks the row); any message of the user's ends it. With project checks (`meta.checks`) the run says to run each
   feature's checks once its tasks are ticked — `dev-spec finish <feature> --run`, never `--write`, never a sign-off, never a
-  merge: each finish, sign-off and merge stays the user's. Without `CLAUDE_CODE_RETRY_WATCHDOG` the grant says a usage limit
-  ends the run.
+  merge: each finish, sign-off and merge stays the user's. Unless `CLAUDE_CODE_RETRY_WATCHDOG` is on (1, true, yes or on —
+  read as Claude Code reads it) the grant says a usage limit ends the run.
 - **The last run's record**, `.specs/.execution/run.jsonl` (git-ignored): a `start` line (the run's id and time, a hash of
   the session id, its mode, away, language, queue, the features not taken with why, each queued feature's decisions count), a
   `feature-end` per feature (its end — done · paused with its line · stopped · stalled · gone · skipped with why · prompt —,
@@ -35,8 +37,9 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
 - **`dev-spec run plan | report`** (CLI only, `--json`): `run plan` shows what a run would take now — the queue with each
   feature's next step, each feature not taken with its reason, the approval guard, the project checks and whether
   dev-guardian's gate is one, the line to type (`/executeTask --autopilot run`, `… run away` with the guard on) and, when the
-  retry watchdog is not set, the per-launch PowerShell and bash / zsh lines that wait up to 6 h at a usage limit (never a
-  settings.json edit). `run report` shows the last run: its end, each feature's end and pause line, the tasks it ticked, the
+  retry watchdog is not on, the per-launch lines that wait up to 6 h at a usage limit (Claude Code 2.1.301 or later) — bash /
+  zsh a prefix for that one process, PowerShell setting both variables inside a `try` and removing them in its `finally`, so
+  the window keeps neither (never a settings.json edit). `run report` shows the last run: its end, each feature's end and pause line, the tasks it ticked, the
   checkpoints passed without the user, the decisions recorded alone since the start, each check's standing (a passing run
   recorded since its last tick · failed · none recorded since its last tick · no longer counts · unobserved) and its next step
   now. Both only read; human lines in the project's language.
@@ -79,12 +82,18 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   texts that say "granted by the user". No enforced gate is loosened — approvals, the evidence gate, the guards, finish's
   blockers —; a checkpoint is a prose stop, and the run record is not evidence.
 - The bell (OSC 9) shows only in an interactive terminal UI that reads it — never in the VS Code extension, `claude -p`, the
-  SDK or a background session; there the end notice is what a notifier can read.
+  SDK or a background session; there the end notice is what a notifier can read. It is unmeasured in a real terminal,
+  Windows Terminal included.
+- An end notice no notifier read stays in the OS temp folder until that session's next prompt; a prompt past 4 MB reaches
+  the hooks as nothing, so it leaves the notice too.
 - Esc, an API error, a closed terminal or Claude Code's auto-continue after a usage limit ends a run (with the retry watchdog
-  set at launch, a usage limit waits instead, up to the cap the launch line sets).
-- A feature never runs in the same run as a feature it depends on: the dependency must be finished — its finish, sign-off and
-  merge are the user's.
-- A feature whose recorded branch is not checked out (or while HEAD is on another feature's branch) waits.
+  set at launch, a usage limit waits instead, up to the cap the launch line sets — a cap Claude Code 2.1.301 or later reads).
+- A feature never runs in the same run as a feature it depends on: the dependency must be finished — its finish and sign-off
+  are the user's. Its merge is not checked: a dependency finished but not merged still lets its dependent run, on a base
+  without its code — merge a finished dependency before a run (`run plan` lists the queue first).
+- A feature whose recorded branch is not checked out (or while HEAD is on another feature's branch) waits. The branch is read
+  in the session's own checkout; a detached HEAD or a reftable repository reads as no branch, so a feature with no branch
+  record is queued there.
 - The run record is the last run's alone, git-ignored, a report: anyone can write it.
 - Under `_Depends:_` a checkpoint passed and then gone back past is named again the next time the push passes it.
 - A `<task-notification>` (an agent's report) is a prompt too: it removes the session's end notice like the user's own message.
@@ -95,9 +104,11 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   grant itself — a guardrail, not a sandbox); a turn that ends without a Stop (Esc, an API error) before its task fires, or a
   resumed session whose temp file was cleaned, leaves no record — the schedule hook still refused the line when it was made.
   A Claude Code whose Stop payload has no `session_crons` keeps no record either.
-- A new process the agent starts (`claude -p`, or a command posting to its own session's messaging socket) is a new
-  session with its own prompts; Desktop and cloud scheduled tasks start sessions of their own; a kept-tasks file written by
-  hand is not read.
+- A new process the agent starts (`claude -p`) is a new session with its own prompts. A command the agent runs can also post
+  a prompt into its OWN session: it reaches the hooks as a typed line, so a grant line there grants the autopilot — an older
+  class (1.45's grant too) that `all` and `run` widen; its reach is a forged grant's (above). Before Claude Code 2.1.328 a
+  Code Mode script's output reached the hooks as a prompt the same way. Desktop and cloud scheduled tasks start sessions of
+  their own; a kept-tasks file written by hand is not read.
 - A hook that can't start or runs past its 10 s lets the call through (no `onFailure`); the grant's rule still holds then.
 - A message from another of the user's sessions (SendMessage) arrives framed (`<cross-session-message …>`, measured on
   2.1.335), so it never grants and ends a running grant; SendMessage is not fenced.
@@ -109,7 +120,7 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   the line once a turn has ended.
 
 ### Tests
-- `mcp/tests/10-guards-autopilot-run.js` (new, 14 rows): the grammar (the engine's reading and the hook's refusals); `all`
+- `mcp/tests/10-guards-autopilot-run.js` (new, 21 rows): the grammar (the engine's reading and the hook's refusals); `all`
   (every task, the checkpoints passed — two in one turn, forward only, named again under `_Depends:_`); the plan (task work,
   dependencies finished or archived — never 100 %, the branch rule); a bugfix with approved tasks runs (the kind never read);
   the run's grant, push to the next and record (the start replaces an earlier run's); the boundary (a pause while an agent
@@ -128,7 +139,7 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   an unframed line, the typed line), the record's life (`[]` clears it, an absent key keeps it, no project records), its
   safe side (a folder, an EPERM, a link never written through), the old grant ended first, the Stop gate unchanged; both
   texts admit and claim nothing in en / pt / pt-BR / es.
-- `cli/tests/10-guards-run.js` (new, 5 rows): `run`'s usage; `run plan --json` = the engine's, its lines, read-only; `run
+- `cli/tests/10-guards-run.js` (new, 7 rows): `run`'s usage; `run plan --json` = the engine's, its lines, read-only; `run
   report` on the fixture and on a hand-written record (control characters, unknown codes, a feature not reached, no end, none);
   pt / pt-BR / es.
 - `mcp/tests/10-guards.js` "1.47 (D0)": the hooks.json entry, its two names exactly, no other PreToolUse hook on them.
@@ -138,6 +149,19 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
 - `mcp/tests/10-guards-autopilot.js`, `mcp/tests/17-docs.js`, `cli/tests/16-conventions-runner.js` (the runner's sweep removes
   stale end notices too), `cli/tests/02-surfaces-parity.js` (`run` a CLI-only command), `mcp/tests/12-lifecycle-read-gate-scope.js`
   (`run plan | report` under the read gate). Every new row fails on 1.46.1.
+- Review 1's rows (each fails on the review tree): the run in a linked worktree on a recorded branch — the grant, its boundary
+  and `run plan` agree there and in the main checkout, another repository or none reads the project's branch (skipped without
+  git); the watchdog's spellings through the hook, the engine and `run plan`; a Status line of 400 emoji (no U+FFFD in the
+  notice, no lone surrogate in the message or the bell), and the same cut by code points of a checkpoint's text a push names
+  and of the run report's strings; the boundary names only the checkpoints passed since the last push, in sections the run
+  ticked a task in (a verify-only feature's none, a section ticked before the run none, a section a paused feature left open
+  none); a
+  verify-only feature breaks the no-tick row, one with some tasks ticked before still counts; a dependency at sign-off, a paused
+  feature's push without the checks sentence, the roadmap's order; the PowerShell launch line's try / finally (run in
+  PowerShell where there is one) and the POSIX prefix; the 1.47 strings' pt-BR renderings, and `03-languages`' tu-register
+  pronoun lint (ti, teu, tua — a property); the no-notifier guard reading every name of the plugin and its command,
+  the word operator free; `/executeTask` and `/dsx` saying where `all` / `run` differ from the plain grant; the runner's sweep
+  keeping an autopilot file inside the watchdog's 6 h wait (7 h).
 - `node mcp/test.js` 3674 assertions (was 3644), `node cli/test-cli.js` 782 (was 777).
 
 ## [1.46.1] — 2026-12-05

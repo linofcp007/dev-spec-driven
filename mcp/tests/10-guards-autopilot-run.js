@@ -12,7 +12,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 
-exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
+exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
   const js = JSON.stringify;
   const HOOKS = path.join(__dirname, "..", "hooks");
   const AP_FILE = path.join(HOOKS, "autopilot-hook.js"), STOP_FILE = path.join(HOOKS, "stop-hook.js");
@@ -91,6 +91,8 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
   };
   const granted = (p, line, o = {}) => { const sid = session(); const pid = "p-" + sid; return { sid, pid, out: withWatchdog(o.watchdog !== false, () => onPrompt(ups(p, sid, pid, line))) }; };
   const MSG_WORK = "Task done in the tree; going on."; // a closing message the evidence gate reads as no claim
+  // a boundary push after a feature's every task was ticked from its first section on: the three checkpoints it passed, named first
+  const PASSED = (lang) => ["US-1 works.", "US-2 works.", "US-3 works."].map((t) => R(lang).checkpoint(t)).join(" ") + " ";
 
   try {
     // ---- D1: the grant line's grammar ----------------------------------------------------------------------------------------
@@ -280,7 +282,7 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
           !!f0.run && f0.run.id === f0.at && js(f0.run.queue) === js(["alpha", "beta"]) && f0.run.i === 0 && f0.run.noTick === 0 && js(f0.run.was) === "[]" && js(f0.run.ends) === "[]",
         "its texts": () => !!g.out && g.out.systemMessage === Rn.onRun(2, "alpha, beta", "", false, true) && g.out.additionalContext === Rn.onRunContext("alpha, beta", "alpha", label("alpha", 1), false, false),
         "the start line alone (an earlier run's record replaced)": () => !!log0 && log0.length === 1 && log0[0].ev === "start" && log0[0].session === sha,
-        "the next feature": () => ctxOf(next) === Rn.next("alpha", Rn.how.done, "beta") + " " + en.push("beta", label("beta", 1), "#1, #2, #3, #4", ""),
+        "the next feature, the checkpoints alpha passed named first (R1-RUN-06)": () => ctxOf(next) === PASSED("en") + Rn.next("alpha", Rn.how.done, "beta") + " " + en.push("beta", label("beta", 1), "#1, #2, #3, #4", ""),
         "re-granted in place": () => !!f1 && f1.feature === "beta" && f1.run.i === 1 && js(f1.run.ends) === js([["alpha", "done"]]) && f1.stops === 0 && f1.best === 0 && f1.section === 0 && f1.last === "push",
         "the pause, then the end, ringing": () => js(nextBeta) === js(endOf(endText)) && grantIn(g.sid) === null && noticeIn(g.sid) === endText,
         "the record = the fixture": () => js(norm) === js(fixture),
@@ -372,8 +374,8 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
         C.promptLog = (logOf(p) || []).slice(1); }
       all("1.47 autopilot (D2 snapshot / re-check / prompt): a queued feature that stopped being runnable since the grant (its tasks edited, a dependency added) is skipped at its turn (recorded with why) and the run goes on; a feature made after the grant is never taken; a dependency ticked in this run still waits for its finish; the user's message ends the run — the grant removed, its feature's line and the end recorded (got " +
         js(C).slice(0, 2400) + ")", {
-        "skipped at its turn": () => ctxOf(C.skip) === Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") && !!C.skipFile && C.skipFile.feature === "gamma" && C.skipFile.run.i === 2,
-        "a dependency added since the grant: skipped at its turn": () => ctxOf(C.dep) === Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") &&
+        "skipped at its turn": () => ctxOf(C.skip) === PASSED("en") + Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") && !!C.skipFile && C.skipFile.feature === "gamma" && C.skipFile.run.i === 2,
+        "a dependency added since the grant: skipped at its turn": () => ctxOf(C.dep) === PASSED("en") + Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") &&
           js(C.depLog.slice(1)) === js([["feature-end", "alpha", "done", null], ["feature-end", "beta", "skipped", "deps"]]),
         "the snapshot: delta never": () => !!C.end && /^dev-spec autopilot run finished/.test(C.end.systemMessage || "") && !js(C.end).includes("delta") &&
           js(C.log) === js([["start", null, null, null], ["feature-end", "alpha", "done", null], ["feature-end", "beta", "skipped", "step"], ["feature-end", "gamma", "done", null], ["end", null, "done", null]]),
@@ -400,7 +402,7 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
       all("1.47 autopilot (D5 · W): with meta.checks the run's context says to run each feature's checks at its end (finish --run — never --write, never sign it off, never merge) and the next push names the previous feature's; without checks neither does; without CLAUDE_CODE_RETRY_WATCHDOG=1 in the hook's environment the grant says a usage limit ends the run (got " +
         js(D).slice(0, 2400) + ")", {
         "checks: the context": () => D.ctx === Rn.onRunContext("alpha, beta", "alpha", steps.implement({ task: 1 }), false, true) && D.ctx.includes(Rn.checksRule()),
-        "checks: the next push": () => D.next === Rn.next("alpha", Rn.how.done, "beta") + " " + Rn.checksFor("alpha", "beta") + " " + en.push("beta", steps.implement({ task: 1 }), "#1, #2, #3, #4", ""),
+        "checks: the next push": () => D.next === PASSED("en") + Rn.next("alpha", Rn.how.done, "beta") + " " + Rn.checksFor("alpha", "beta") + " " + en.push("beta", steps.implement({ task: 1 }), "#1, #2, #3, #4", ""),
         "no checks: neither": () => !!D.ctx0 && !D.ctx0.includes(Rn.checksRule()) && !!D.next0 && !D.next0.includes(Rn.checksFor("alpha", "beta")),
         "no watchdog: said": () => D.msg === Rn.onRun(2, "alpha, beta", "", false, false) && D.msg !== D.msg0 && D.msg.includes("CLAUDE_CODE_RETRY_WATCHDOG"),
         "the watchdog set: not said": () => D.msg0 === Rn.onRun(2, "alpha, beta", "", false, true) && !D.msg0.includes("CLAUDE_CODE_RETRY_WATCHDOG"),
@@ -569,8 +571,222 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
       [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
       const next = stop(p, stopPl(p, g.sid, g.pid, "Tarefa feita na árvore; a seguir."));
       const st = S.msg("pt").claudeCode.statusLine.steps;
-      ok(!!g.out && g.out.systemMessage === R("pt").onRun(2, "alpha, beta", "", false, true) && ctxOf(next) === R("pt").next("alpha", R("pt").how.done, "beta") + " " + A("pt").push("beta", st.implement({ task: 1 }), "#1, #2, #3, #4", ""),
+      ok(!!g.out && g.out.systemMessage === R("pt").onRun(2, "alpha, beta", "", false, true) && ctxOf(next) === PASSED("pt") + R("pt").next("alpha", R("pt").how.done, "beta") + " " + A("pt").push("beta", st.implement({ task: 1 }), "#1, #2, #3, #4", ""),
         "1.47 autopilot (D2, PT): the run's grant and its push to the next feature speak the project's language (got " + js({ out: g.out && g.out.systemMessage, next: ctxOf(next) }).slice(0, 900) + ")");
+    }
+
+    // ---- 1.47 review 1, R1-RUN-01: the run reads the SESSION's checkout ------------------------------------------------------------
+    // A repository (main on main) with three features — extra and profile recorded on feature/profile (create --branch), settings with
+    // no record — and a linked worktree on feature/profile. The hooks map the worktree's .specs/ to the main checkout's (worktreeProject);
+    // the branch rule reads the worktree's own HEAD. The grant (UserPromptSubmit, cwd the worktree), its boundary (the Stop) and `dev-spec
+    // run plan` (from the worktree; from it with --project the main checkout; from the main checkout) agree. Both ways: a working folder
+    // in ANOTHER repository (or in none) reads the project folder's branch.
+    {
+      const CP = require("child_process");
+      const cfg = path.join(tmp, "run-r1.gitconfig");
+      fs.writeFileSync(cfg, "");
+      const genv = {};
+      for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) genv[k] = v;
+      Object.assign(genv, { GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid",
+        GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" });
+      const git = (cwd, ...a) => { try { const r = CP.spawnSync("git", a, { cwd, env: genv, encoding: "utf8", windowsHide: true }); return r.status === 0 ? String(r.stdout).trim() : null; } catch { return null; } };
+      const CLI = path.join(__dirname, "..", "cli", "dev-spec.js");
+      const planOf = (cwd, extra) => { const r = CP.spawnSync(process.execPath, [CLI, "run", "plan", "--json", ...(extra || [])], { cwd, env: { ...genv, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" }, encoding: "utf8", windowsHide: true });
+        try { return JSON.parse(r.stdout).queue.map((q) => q.feature); } catch { return "exit " + r.status + ": " + String(r.stdout + r.stderr).slice(0, 200); } };
+      const m = path.join(tmp, "run-r1-main"), wt = path.join(tmp, "run-r1-wt"), other = path.join(tmp, "run-r1-other"), plain = path.join(tmp, "run-r1-plain");
+      [m, other, plain].forEach((d) => fs.mkdirSync(d, { recursive: true }));
+      if (git(m, "init", "-q") === null || git(other, "init", "-q") === null) skip("1.47 review 1 (R1-RUN-01): the run reads the session's checkout", "no git on this machine");
+      else {
+        git(m, "symbolic-ref", "HEAD", "refs/heads/main");
+        S.initProject(m, ["core"], "en");
+        ["extra", "profile", "settings"].forEach((n) => feat(m, n));
+        git(m, "add", "-A"); git(m, "commit", "-qm", "specs");
+        const at = git(m, "rev-parse", "HEAD");
+        ["extra", "profile"].forEach((f) => editState(m, f, (st) => { st.branch = { name: "feature/profile", base: "main", commit: at, at: "2026-12-01T00:00:00.000Z" }; }));
+        git(m, "add", "-A"); git(m, "commit", "-qm", "branch records");
+        git(m, "worktree", "add", "-q", "-b", "feature/profile", wt);
+        git(other, "symbolic-ref", "HEAD", "refs/heads/feature/profile"); // another repository, on the recorded branch's name
+        const W = { heads: [git(wt, "rev-parse", "--abbrev-ref", "HEAD"), git(m, "rev-parse", "--abbrev-ref", "HEAD")] };
+        const gm = granted(m, "/executeTask --autopilot run");
+        W.mainGrant = ((grantIn(gm.sid) || {}).run || {}).queue || null;
+        W.mainPlan = planOf(m);
+        const gw = granted(wt, "/executeTask --autopilot run");
+        const fw = grantIn(gw.sid) || {};
+        W.wtGrant = (fw.run || {}).queue || null;
+        W.wtPlan = planOf(wt);
+        W.wtPlanMain = planOf(wt, ["--project", m]);
+        W.engine = { none: S.runPlan(m, {}).queue.map((q) => q.feature), wt: S.runPlan(m, { cwd: wt }).queue.map((q) => q.feature),
+          other: S.runPlan(m, { cwd: other }).queue.map((q) => q.feature), plain: S.runPlan(m, { cwd: plain }).queue.map((q) => q.feature) };
+        // the boundary in the worktree: extra done → the run goes on with profile (on the worktree's branch, as at the grant)
+        if (fw.project) [1, 2, 3, 4].forEach((n) => tick(fw.project, "extra", n));
+        W.next = ctxOf(stop(wt, stopPl(wt, gw.sid, gw.pid, MSG_WORK)));
+        W.after = ((grantIn(gw.sid) || {}).feature) || null;
+        const en = A("en"), Rn = R("en");
+        all("1.47 review 1 (R1-RUN-01): the run's branch rule reads the session's own checkout — in a linked worktree on feature/profile its HEAD, never the main checkout's the hooks map its .specs/ to: the grant, its boundary and `run plan` agree, in the worktree and in the main checkout; a working folder in another repository or in none reads the project folder's branch (got " +
+          js(W).slice(0, 1800) + ")", {
+          "the fixture: the worktree on feature/profile, the main checkout on main": () => js(W.heads) === js(["feature/profile", "main"]),
+          "the worktree: the grant": () => js(W.wtGrant) === js(["extra", "profile"]),
+          "the worktree: run plan agrees (from it, and from it with --project the main checkout)": () => js(W.wtPlan) === js(W.wtGrant) && js(W.wtPlanMain) === js(W.wtGrant),
+          "the main checkout: the grant and run plan agree": () => js(W.mainGrant) === js(["settings"]) && js(W.mainPlan) === js(W.mainGrant),
+          "the worktree's boundary: the run goes on with profile": () => W.next === PASSED("en") + Rn.next("extra", Rn.how.done, "profile") + " " + en.push("profile", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") && W.after === "profile",
+          "the engine: the session's checkout when it shares the repository": () => js(W.engine.wt) === js(["extra", "profile"]) && js(W.engine.none) === js(["settings"]),
+          "both ways: another repository, or none, reads the project folder's": () => js(W.engine.other) === js(["settings"]) && js(W.engine.plain) === js(["settings"]),
+        });
+      }
+    }
+
+    // ---- 1.47 review 1: the watchdog read as Claude Code reads it (NOTICE-1), the pause line cut by code points (NOTICE-3) -------------
+    {
+      const Rn = R("en");
+      const p = proj(); feat(p, "alpha");
+      const ON = ["1", "true", "TRUE", "yes", "On", " 1 "], OFF = ["0", "false", "no", "2", "", undefined];
+      const raw = (v, f) => { const was = process.env.CLAUDE_CODE_RETRY_WATCHDOG; if (v === undefined) delete process.env.CLAUDE_CODE_RETRY_WATCHDOG; else process.env.CLAUDE_CODE_RETRY_WATCHDOG = v;
+        try { return f(); } finally { if (was === undefined) delete process.env.CLAUDE_CODE_RETRY_WATCHDOG; else process.env.CLAUDE_CODE_RETRY_WATCHDOG = was; } };
+      const said = (v) => raw(v, () => { const sid = session(); const out = onPrompt(ups(p, sid, "w-" + sid, "/executeTask --autopilot run")); return out && out.systemMessage; });
+      const W = { on: ON.map((v) => [v, said(v) === Rn.onRun(1, "alpha", "", false, true), S.runPlan(p, { watchdog: v }).watchdog]),
+        off: OFF.map((v) => [v === undefined ? "(unset)" : v, said(v) === Rn.onRun(1, "alpha", "", false, false), S.runPlan(p, { watchdog: v }).watchdog]) };
+      // a closing message whose Status line is 400 emoji: cut by code points, never inside a surrogate pair
+      const EMOJI = String.fromCodePoint(0x1f600), FFFD = String.fromCharCode(0xfffd);
+      const lone = (s) => typeof s === "string" && /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+      const pe = proj(); feat(pe, "billing");
+      const ge = granted(pe, "/executeTask billing --autopilot");
+      const head = "Status: NEEDS_CONTEXT — ";
+      const E = { out: stop(pe, stopPl(pe, ge.sid, ge.pid, head + EMOJI.repeat(400))) };
+      E.notice = noticeIn(ge.sid);
+      const sys = (E.out && E.out.systemMessage) || "", bell = (E.out && E.out.terminalSequence) || "";
+      all("1.47 review 1 (NOTICE-1, NOTICE-3): CLAUDE_CODE_RETRY_WATCHDOG is read as Claude Code reads it — 1, true, yes or on, trimmed, any case — by the UserPromptSubmit hook's grant and the engine's runPlan alike (0, false, no, 2, empty, unset: off); a Status line of 400 emoji is cut by code points — 299 of them and …, no U+FFFD in the end notice, no lone surrogate in the message or the bell (got " +
+        js({ W, sys: sys.slice(0, 120), notice: E.notice && [...E.notice].length, ffd: !!E.notice && E.notice.includes(FFFD), lone: [lone(sys), lone(bell), lone(E.notice)] }) + ")", {
+        "on: each spelling, the hook and the engine": () => W.on.every(([, h, e]) => h === true && e === true),
+        "off: each value, the hook and the engine": () => W.off.every(([, h, e]) => h === true && e === false),
+        "the line: 299 code points, then …": () => sys.includes(head + EMOJI.repeat(299 - [...head].length) + "…"),
+        "no U+FFFD in the notice": () => typeof E.notice === "string" && E.notice.length > 0 && !E.notice.includes(FFFD),
+        "no lone surrogate in the message, the bell or the notice": () => sys.length > 0 && bell.length > 0 && !lone(sys) && !lone(bell) && !lone(E.notice),
+      });
+    }
+
+    // ---- 1.47 review 1: the boundary — the checkpoints passed since the last push (R1-RUN-06), verify-only features (R1-RUN-08), a
+    // dependency at sign-off, a paused feature's next push without the checks sentence, the roadmap's own order (R1-RUN-05) ----------------
+    {
+      const en = A("en"), Rn = R("en");
+      const V = {};
+      // R1-RUN-06: a push inside alpha names US-1; the boundary names only what it passed since — US-2 and US-3
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n));
+        const g = granted(p, "/executeTask --autopilot run");
+        tick(p, "alpha", 1); tick(p, "alpha", 2);
+        V.mid = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK)));
+        tick(p, "alpha", 3); tick(p, "alpha", 4);
+        V.edge = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK))); }
+      // R1-RUN-08: two features whose every task was ticked before the run (no evidence: their next step a verify) — the run verifies
+      // them and goes on; both ways: a feature with SOME tasks ticked before, ending with none ticked in the run, still counts
+      { const p = proj(); ["alpha", "beta", "gamma"].forEach((n) => feat(p, n));
+        ["alpha", "beta"].forEach((f) => [1, 2, 3, 4].forEach((n) => S.completeTask(p, f, n, { note: "ticked by hand before evidence was required" })));
+        V.vStep = S.statusLine(p, { feature: "alpha" }).next.step;
+        const g = granted(p, "/executeTask --autopilot run");
+        V.vWas = ((grantIn(g.sid) || {}).run || {}).was || null;
+        [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
+        V.v1 = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK)));
+        V.v1File = grantIn(g.sid);
+        [1, 2, 3, 4].forEach((n) => tick(p, "beta", n));
+        V.v2 = stop(p, stopPl(p, g.sid, g.pid, MSG_WORK));
+        V.v2File = grantIn(g.sid); }
+      { const p = proj(); ["alpha", "beta", "gamma"].forEach((n) => feat(p, n));
+        tick(p, "alpha", 1); tick(p, "alpha", 2);
+        const g = granted(p, "/executeTask --autopilot run");
+        V.s1 = ctxOf(stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — a")));
+        V.s2 = stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — b")); }
+      // R1-RUN-05: a dependency whose finish is written but not signed off; a paused feature's next push with meta.checks; the order
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n)); S.setDependency(p, "beta", "alpha");
+        [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n)); S.finishFeature(p, "alpha", { write: true });
+        V.depStep = S.statusLine(p, { feature: "alpha" }).next.step;
+        V.dep = (S.runPlan(p, {}).skipped.find((s) => s.feature === "beta") || {}).code || null; }
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n)); setMeta(p, { checks: { test: RUN } });
+        const g = granted(p, "/executeTask --autopilot run");
+        V.paused = ctxOf(stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — ISO or locale dates?"))); }
+      { const p = proj(); ["alpha", "zeta"].forEach((n) => feat(p, n)); S.setDependency(p, "zeta", null, 1); S.setDependency(p, "alpha", null, 2);
+        V.order = S.runPlan(p, {}).queue.map((q) => q.feature);
+        const g = granted(p, "/executeTask --autopilot run");
+        V.orderGrant = ((grantIn(g.sid) || {}).run || {}).queue || null; }
+      const cp = (...t) => t.map((x) => Rn.checkpoint(x)).join(" ") + " ";
+      const pushTo = (f) => en.push(f, steps.implement({ task: 1 }), "#1, #2, #3, #4", "");
+      all("1.47 review 1 (R1-RUN-06, R1-RUN-08, R1-RUN-05): the boundary push names the checkpoints the feature passed since the last push, never one already named; a feature whose every task was ticked when the run took it breaks the no-tick row (two in a row: the run goes on, its end never says 'without a task ticked'), one with only some ticked before still counts; a dependency at sign-off is unmet; a paused feature's next push has no checks sentence; the queue follows the roadmap's order (got " +
+        js(V).slice(0, 2400) + ")", {
+        "R1-RUN-06: a push inside the feature names US-1": () => !!V.mid && V.mid.startsWith(cp("US-1 works.")),
+        "R1-RUN-06: the boundary names US-2 and US-3 alone": () => V.edge === cp("US-2 works.", "US-3 works.") + Rn.next("alpha", Rn.how.done, "beta") + " " + pushTo("beta"),
+        "R1-RUN-08: the fixture — a verify, every task in the grant's was": () => V.vStep === "verify" && js(V.vWas) === "[1,2,3,4]",
+        "R1-RUN-08: verify-only, then verify-only — the run goes on, the row broken": () => !!V.v1 && V.v1.includes(Rn.next("alpha", Rn.how.done, "beta")) && !!V.v1File && V.v1File.run.noTick === 0 &&
+          !!ctxOf(V.v2) && ctxOf(V.v2).includes(Rn.next("beta", Rn.how.done, "gamma")) && !!V.v2File && V.v2File.feature === "gamma" && V.v2File.run.noTick === 0 && !js(V.v2).includes(Rn.endNoProgress(2)),
+        "R1-RUN-08 (both ways): some ticked before, none in the run — counted": () => V.s1 === Rn.next("alpha", Rn.how.paused, "beta") + " " + pushTo("beta") &&
+          !!V.s2 && V.s2.systemMessage === Rn.endNoProgress(2) + Rn.endWaiting("alpha (paused), beta (paused)") + Rn.endUnreached("gamma") + Rn.reportHint(),
+        "R1-RUN-05: a dependency at sign-off: skipped as deps": () => V.depStep === "sign-off" && V.dep === "deps",
+        "R1-RUN-05: a paused feature's next push: no checks sentence": () => V.paused === Rn.next("alpha", Rn.how.paused, "beta") + " " + pushTo("beta") && !V.paused.includes(Rn.checksFor("alpha", "beta")),
+        "R1-RUN-05: the roadmap's order, not the names'": () => js(V.order) === js(["zeta", "alpha"]) && js(V.orderGrant) === js(["zeta", "alpha"]),
+      });
+    }
+
+    // ---- 1.47 review 1's follow-up: NOTICE-3's class — a checkpoint's text a push names and the run report's strings cut by code
+    // points (the pause line's cut); the boundary names only the checkpoints of sections THIS run ticked a task in ------------------
+    {
+      const en = A("en"), Rn = R("en");
+      const EMOJI = String.fromCodePoint(0x1f600), FFFD = String.fromCharCode(0xfffd);
+      const lone = (s) => typeof s === "string" && /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+      const clean = (s) => typeof s === "string" && s.length > 0 && !lone(s) && !s.includes(FFFD);
+      // US-1's checkpoint as "US-1" + 250 emoji: a UTF-16 cut at 199 units ends inside the 98th emoji; by code points it keeps 195
+      const LONG = "US-1" + EMOJI.repeat(250), CUT = "US-1" + EMOJI.repeat(195) + "…";
+      const longTasks = (name) => TASKS(name).split("**Checkpoint:** US-1 works.").join("**Checkpoint:** " + LONG);
+      const pushTo = (f) => en.push(f, steps.implement({ task: 1 }), "#1, #2, #3, #4", "");
+      const C = {};
+      // A — the push inside the feature names the long checkpoint, cut by code points
+      { const p = proj(); feat(p, "alpha", { tasks: longTasks("alpha") }); feat(p, "beta");
+        const g = granted(p, "/executeTask --autopilot run");
+        tick(p, "alpha", 1); tick(p, "alpha", 2);
+        C.push = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK))); }
+      all("1.47 review 1's follow-up (NOTICE-3's class): a checkpoint's text a push names is cut by code points — 199 of them and …, no lone surrogate, no U+FFFD (got " +
+        js({ head: (C.push || "").slice(0, 60), lone: lone(C.push), fffd: !!C.push && C.push.includes(FFFD) }) + ")", {
+        "the push names US-1's checkpoint, cut at 199 code points": () => !!C.push && C.push.startsWith(Rn.checkpoint(CUT) + " "),
+        "no lone surrogate, no U+FFFD": () => clean(C.push),
+      });
+      // B — the report's strings: the paused line and the checkpoint passed unseen, from a hand-written record (a file anyone writes)
+      { const p = proj(); feat(p, "alpha", { tasks: longTasks("alpha") });
+        tick(p, "alpha", 1); tick(p, "alpha", 2);
+        const dir = path.join(p, ".specs", ".execution"); fs.mkdirSync(dir, { recursive: true });
+        const recs = [{ ev: "start", run: "r-emoji", at: "2026-12-05T00:00:00.000Z", session: "s", mode: "run", away: false, lang: "en", queue: ["alpha"], skipped: [], decisions: { alpha: 0 } },
+          { ev: "feature-end", run: "r-emoji", feature: "alpha", code: "paused", line: "Status: BLOCKED — " + EMOJI.repeat(400), ticked: [1, 2], decisions: 0 },
+          { ev: "end", run: "r-emoji", code: "paused" }];
+        fs.writeFileSync(path.join(dir, "run.jsonl"), recs.map((r) => js(r)).join("\n") + "\n");
+        const rep = call("runReport", p);
+        C.report = rep && rep.found && rep.features && rep.features[0] ? { line: rep.features[0].line, checkpoints: rep.features[0].checkpoints } : rep; }
+      const rl = C.report && C.report.line, rc = C.report && C.report.checkpoints;
+      all("1.47 review 1's follow-up (NOTICE-3's class): the run report cuts its strings by code points — the paused line at 299 and …, the checkpoint passed unseen at 199 and …, no lone surrogate, no U+FFFD (got " +
+        js({ line: [...(rl || "")].length, cps: Array.isArray(rc) ? rc.map((t) => [...t].length) : rc, lone: [lone(rl), Array.isArray(rc) && rc.some(lone)] }) + ")", {
+        "the line: 299 code points, then …": () => rl === "Status: BLOCKED — " + EMOJI.repeat(299 - 18) + "…",
+        "the checkpoint: 199 code points, then …": () => Array.isArray(rc) && js(rc) === js([CUT]),
+        "no lone surrogate, no U+FFFD": () => clean(rl) && Array.isArray(rc) && rc.every(clean),
+      });
+      // C — the boundary names a checkpoint only where THIS run ticked a task: (1) tasks 2, 3, 4 ticked before the run, the run ticks
+      // 1 → US-1 alone; (2) every task ticked before the run (a verify only) → none; (3) a pause with US-1's section left open → none
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n));
+        [2, 3, 4].forEach((n) => S.completeTask(p, "alpha", n, { note: "ticked by hand before evidence was required" }));
+        C.mixedNext = S.statusLine(p, { feature: "alpha" }).next;
+        const g = granted(p, "/executeTask --autopilot run");
+        C.mixedWas = ((grantIn(g.sid) || {}).run || {}).was || null;
+        [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
+        C.mixed = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK))); }
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n));
+        [1, 2, 3, 4].forEach((n) => S.completeTask(p, "alpha", n, { note: "ticked by hand before evidence was required" }));
+        const g = granted(p, "/executeTask --autopilot run");
+        [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
+        C.verify = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK))); }
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n));
+        const g = granted(p, "/executeTask --autopilot run");
+        tick(p, "alpha", 1);
+        C.open = ctxOf(stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — ISO or locale dates?"))); }
+      all("1.47 review 1's follow-up (R1-RUN-06): the boundary names the checkpoints of the sections this run ticked a task in — a section ticked before the run took the feature is never named (a verify-only feature: none), nor one a paused feature left open (got " +
+        js({ next: C.mixedNext, was: C.mixedWas, mixed: (C.mixed || "").slice(0, 160), verify: (C.verify || "").slice(0, 120), open: (C.open || "").slice(0, 120) }) + ")", {
+        "the fixture: task 1 next, 2 · 3 · 4 in the grant's was": () => !!C.mixedNext && C.mixedNext.step === "implement" && C.mixedNext.task === 1 && js(C.mixedWas) === "[2,3,4]",
+        "the run ticked into US-1's section: named; US-2 and US-3, ticked before: not": () => C.mixed === Rn.checkpoint("US-1 works.") + " " + Rn.next("alpha", Rn.how.done, "beta") + " " + pushTo("beta"),
+        "a verify only: no checkpoint named": () => C.verify === Rn.next("alpha", Rn.how.done, "beta") + " " + pushTo("beta"),
+        "a paused feature, US-1's section left open: none": () => C.open === Rn.next("alpha", Rn.how.paused, "beta") + " " + pushTo("beta"),
+      });
     }
 
     // ---- every new text through the claim reader ------------------------------------------------------------------------------------
@@ -591,6 +807,21 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
         js({ perLang, bad: bad.slice(0, 6).map((b) => [b[0], b[1], b[2].slice(0, 120)]) }) + ")", {
         "every language, the same count": () => perLang[0] > 150 && perLang.every((n) => n === perLang[0]),
         "none a claim or an admission": () => bad.length === 0,
+      });
+      // 1.47 review 1 (R1-PROSE-05): every new string's pt-BR rendering (toPtBr over the pt source) against the European residue the
+      // reviewer's probe read in them — the tu register's pronouns (ti, teu / tua: 03-languages' EU_TU, a property), "chegaste", the
+      // tu subjunctive / personal infinitive beside você, an order made of a description ("espere pelo"), "Salve de" (the noun Guarda
+      // read as a verb), "inicialização" for the verb arrancar, "de que não estava aguardando" — the 1.47 namespaces (the schedule's too)
+      const RESIDUE = { ti: /(?<![\p{L}])(?:ti|teus?|tuas?)(?![\p{L}])/u, chegaste: /(?<![\p{L}])chegaste(?![\p{L}])/u, tuSubj: /(?<![\p{L}])(?:dês|escolhas|avançares|começares)(?![\p{L}])/u,
+        esperePelo: /(?<![\p{L}])espere pel[oa](?![\p{L}])/u, salveDe: /(?<![\p{L}])Salve de(?![\p{L}])/u, queInicializacao: /que o próprio Claude inicialização/u, deQueAguardando: /de que não estava aguardando/u };
+      const br = rows.filter((r) => r[0] === "pt-BR"); // autopilotRun and cliOutput.run, walked above
+      const brSched = []; const walkS = (o, where) => { for (const [k, v] of Object.entries(o || {})) { if (typeof v === "function") brSched.push([where + "." + k, String(v("alpha", "beta", true))]); else if (typeof v === "string") brSched.push([where + "." + k, v]); else if (v && typeof v === "object") walkS(v, where + "." + k); } };
+      walkS(S.msg("pt-BR").autopilotSchedule, "autopilotSchedule");
+      const left = [...br.map((r) => [r[1], r[2]]), ...brSched].flatMap(([w, s]) => Object.entries(RESIDUE).filter(([, re]) => re.test(s)).map(([n]) => n + " · " + w));
+      all("1.47 review 1 (R1-PROSE-05): the new strings' pt-BR renderings (autopilotRun, cliOutput.run, autopilotSchedule) keep none of the European residue the review found — no ti / teu / tua, chegaste, tu subjunctive, 'espere pelo', 'Salve de', 'inicialização' for arrancar, 'de que não estava aguardando' (got " +
+        js({ strings: br.length + brSched.length, left: [...new Set(left)].slice(0, 12) }) + ")", {
+        "read every one": () => br.length > 150 && brSched.length >= 2,
+        "none left": () => left.length === 0,
       });
     }
   } finally {

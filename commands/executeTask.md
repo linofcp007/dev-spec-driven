@@ -50,10 +50,10 @@ reviewer's candidate findings, verified like any other — and, on a +ui feature
 from `spec_scan {designSystem: true, name}`: its `problems` and `raw` values are candidates too.
 
 **`--autopilot [all|run] [away]`** (Claude Code 2.1.163 or later; the user's own typed line grants it — you never turn it on yourself; the
-feature is named: `/executeTask <feature> --autopilot`): a Stop hook sends you back while the approved tasks up to the next
-`**Checkpoint:**` are open — don't stop to ask whether to continue. End every stop the user must decide
+feature is named — none with `run`: `/executeTask <feature> --autopilot`): a Stop hook sends you back while the approved tasks up to the next
+`**Checkpoint:**` are open (with `all` or `run`, every task) — don't stop to ask whether to continue. End every stop the user must decide
 (`subagent-execution.md` → Where autonomy stops) with a line `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED —
-<why>`: the autopilot pauses on it. Only a ticked task counts as progress — 3 stops without one end it. `away` (the approval
+<why>`: the autopilot pauses on it. Only a ticked task counts as progress — 3 stops without one end it (under `run`, that feature: the run goes on with the next). `away` (the approval
 guard on; at ask it refuses approvals): AskUserQuestion is refused — take the reversible path and record it with `spec_decide`.
 Any message of the user's ends it. `all` (`/executeTask <feature> --autopilot all`) covers every task of the feature, across its
 checkpoints (each summarized, not presented — what that loses: `subagent-execution.md` → More autonomy); `run`

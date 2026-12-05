@@ -1785,7 +1785,7 @@ const msg = {
         noChecks: "Comprobaciones del proyecto: ninguna (meta.checks) — el run no pide ningún finish --run entre funciones.",
         line: (line) => `Escríbelo en Claude Code: ${line}`,
         watchdogOn: "CLAUDE_CODE_RETRY_WATCHDOG está definido aquí: un límite de uso espera en lugar de terminar el run.",
-        watchdogOff: "CLAUDE_CODE_RETRY_WATCHDOG no está definido aquí: un límite de uso termina el run. Para esperar hasta 6 h, arranca Claude Code con:",
+        watchdogOff: "CLAUDE_CODE_RETRY_WATCHDOG no está definido aquí: un límite de uso termina el run. Para esperar hasta 6 h (Claude Code 2.1.301 o posterior), arranca Claude Code con:",
         launch: (shell, line) => `  ${shell}: ${line}`,
         none: "No hay ningún run del piloto automático registrado en este proyecto (.specs/.execution/run.jsonl guarda el último).",
         head: (at, n, away) => `Último run: ${at} — ${n} ${n === 1 ? "función" : "funciones"}` + (away ? ", ausente" : ""),
@@ -2714,14 +2714,14 @@ const msg = {
       noFeatures: () => "no hay ninguna función activa",
       skip: {
         step: (feature, step) => `${feature} (su siguiente paso es ${step})`,
-        deps: (feature, list) => `${feature} (espera el finish y el merge de ${list} — te tocan a ti)`,
+        deps: (feature, list) => `${feature} (espera el finish y el sign-off de ${list} — te tocan a ti)`,
         branch: (feature, branch, current) => `${feature} (su rama ${branch} no es la rama activa: ${current})`,
         branchTaken: (feature, current) => `${feature} (HEAD está en ${current}, la rama de otra función)`,
         gone: (feature) => `${feature} (ya no es una función activa)`,
       },
       onRun: (count, queue, skipped, away, watchdog) => `dev-spec autopilot run activado — ${count} ${count === 1 ? "función" : "funciones"} en el orden del roadmap: ${queue}; todas las tareas de cada una, una función a la vez, con subagentes` +
         (skipped ? `; fuera: ${skipped}` : "") + (away ? MSG.es.autopilotRun.awayPart() : "") +
-        ". Una función que se detiene por ti queda para ti y el run sigue con la siguiente; una que depende de otra espera el finish y el merge de esa — te tocan a ti; dos funciones seguidas sin una tarea marcada terminan el run. En cada checkpoint Claude escribe el resumen y sigue: " +
+        ". Una función que se detiene por ti queda para ti y el run sigue con la siguiente; una que depende de otra espera el finish y el sign-off de esa — te tocan a ti (su merge no se comprueba: haz el merge de una dependencia terminada antes de un run); dos funciones seguidas sin una tarea marcada terminan el run. En cada checkpoint Claude escribe el resumen y sigue: " +
         MSG.es.autopilotRun.losses() + (watchdog ? "" : `. CLAUDE_CODE_RETRY_WATCHDOG no está definido: un límite de uso termina el run (${DEV_SPEC} run plan muestra una línea de arranque que espera)`) +
         ". Una sesión de Claude Code que el propio Claude arranque desde una shell (claude -p) parece escrita por ti para los hooks: podría empezar un run propio" + MSG.es.autopilotRun.tail(),
       onRunContext: (queue, first, step, away, checks) => `dev-spec autopilot run está ACTIVADO, por orden del propio usuario: ${queue}, en este orden, todas las tareas de cada una, una función a la vez, con subagentes (subagent-execution.md: un brief, un implementador y una revisión por tarea). Empieza por ${first}: su siguiente paso es ${step} (spec_next_task). No te detengas a preguntar si continuar — un hook de Stop te devuelve al trabajo mientras las tareas de la función sigan abiertas, y nombra la siguiente función cuando una termina: nunca elijas tú una función, nunca empieces una que no nombre. En un checkpoint escribe su resumen como dice subagent-execution.md → More autonomy (\`Checkpoint USn: summarized (autonomy) — not yet seen by the user\`) y sigue: nunca lo presentes esperando respuesta. Todos los gates siguen vigentes. ` +

@@ -222,8 +222,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
-  no flag and no number — none: refused). The command is user-only and the model cannot type a user prompt — and a prompt it
-  SCHEDULES (CronCreate; measured on Claude Code 2.1.335, the 1.47 round's design), which fires as a UserPromptSubmit holding
+  no flag and no number — none: refused). The command is user-only and the model has no prompt box of its own — yet a command it
+  runs can post a prompt into its OWN session, which reaches UserPromptSubmit as a typed line and grants (stated: The schedule
+  rule → Limits) — and a prompt it SCHEDULES (CronCreate; measured on Claude Code 2.1.335, the 1.47 round's design), which fires as a UserPromptSubmit holding
   the line verbatim with no origin field, never grants (1.47: The schedule rule, below). **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
   next step is task work (implement or verify a task: `statusLine {feature}`, that feature's row — the step is the status line's
   reading, never a copy, never the line's pick), the covered set ONE section (1.47: without a mode word — `all` / `run` below; tasks.js `section`: counted by `**Checkpoint:**`
@@ -346,9 +347,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   nor any mcp/lib module. **Limits, stated:** a background shell the model starts can delete the record (or forge a grant file —
   the autopilot's own "a guardrail, not a sandbox"); after a `/loop` cancelled with Esc no Stop runs, so the next grant line is
   refused once more; a turn that ends without a Stop (Esc, an API error) before its task fires leaves no record; a resumed
-  session whose temp record was cleaned; a kept-tasks file written by hand; a new process the model starts (`claude -p`, or a
-  Bash command posting to its own session's messaging socket) is a new session with its own grant line; Desktop and cloud
-  scheduled tasks start sessions of their own; the fence and the record let the call through when their process can't start or
+  session whose temp record was cleaned; a kept-tasks file written by hand; a new process the model starts (`claude -p`) is a
+  new session with its own grant line; a command the model runs can also post a prompt into its OWN session — it reaches
+  UserPromptSubmit as a typed line, no field tells it apart, and a grant line there grants (1.47 review 1, R1-FENCE-01: an older
+  class — 1.45's section grant —, 1.47's `all` / `run` widen it; its reach is a forged grant's: the model can write the grant
+  file itself); before Claude Code 2.1.328 a Code Mode script's output reached UserPromptSubmit as a prompt the same way
+  (R1-FENCE-04, unmeasured); Desktop and cloud scheduled tasks start sessions of their own; the fence and the record let the call through when their process can't start or
   passes its 10 s (no `onFailure`); the record (0 bytes) stays in the OS temp folder after the session. A peer session's
   SendMessage is framed (B0.1, the autopilot's limits above). Rows: mcp/tests/10-guards-schedule.js.
 - **The autopilot's grammar, `all` and `run`, its record and its end (1.47).** Rows: mcp/tests/10-guards-autopilot-run.js
@@ -369,49 +373,66 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     checkpoint costs (the user sees no story before the next starts, their feedback reaches no later task, the screens wait for
     their look at the end); the full list is subagent-execution.md → More autonomy's. Texts in the feature's language.
   - **`run`** (`/executeTask --autopilot run [away]`, no feature): the queue is `autopilotPlan`'s — the active features, in
-    roadmap order, whose next step is task work, whose every dependency is FINISHED (statusNext's `finished`, never its tasks'
-    100 %) or archived, and whose commits land on their own recorded branch (checked out) or on none a feature owns (HEAD is not
-    another feature's recorded branch); each other one is skipped with its code (`step` · `deps` · `other-branch` · `gone`) and
+    roadmap order, whose next step is task work, whose every dependency is FINISHED (statusNext's `finished`: its finish recorded
+    and signed off, never its tasks' 100 %) or archived — its MERGE is not read (the engine runs no git): a dependency finished
+    on a branch never merged lets its dependent run on a base without its code (stated, 1.47 review 1, R1-RUN-02) — and whose
+    commits land on their own recorded branch (checked out) or on none a feature owns (HEAD is not another feature's recorded
+    branch). The branch is read from the SESSION's checkout (`sessionCheckout`, 1.47 review 1, R1-RUN-01): the session's working
+    folder (the payload's `cwd`; `run plan`'s working folder) when it lies in the project's repository (the same common git dir,
+    guards.js `sessionSame` — worktreeProject's own test), so a linked worktree reads its OWN HEAD while the hooks map its .specs/
+    to the main checkout's; else the project folder. A detached HEAD or a reftable repository reads as no branch: a feature with
+    no record is queued (stated, R1-RUN-03). Each other one is skipped with its code (`step` · `deps` · `other-branch` · `gone`) and
     named in the grant. The queue is FIXED at the grant (a feature made runnable after it is never taken; a boundary only
     removes: the next feature not runnable any more is skipped, recorded with why). One feature at a time, every task,
-    `subagents: true`. A feature ends at `done` · `stopped` · `stalled` · `gone` · `paused` (its `Status:` line with no agent
-    running: that feature waits for the user and the run goes on with the next); the push names the next feature. A pause
+    `subagents: true` (the grant's record of the run's mode — informational, read by nothing: R1-RUN-04). A feature ends at `done` · `stopped` · `stalled` · `gone` · `paused` (its `Status:` line with no agent
+    running: that feature waits for the user and the run goes on with the next); the push names the next feature, after the
+    checkpoints the ending one passed since the last push (`crossed` from the grant's `section`, R1-RUN-06) — only in the
+    sections the run ticked a task in (`ticked`: its covered tasks done now and not in `was`, featureReport's rule), so a section
+    ticked before the run took the feature (a verify only) is never named "not yet seen by the user". A pause
     while an agent runs — or a payload that can't tell (`background_tasks` not an array) — ENDS the run: the next feature's
     edits would void that agent's review. Two features in a row ending with no task ticked end it (`no-progress`: the grant's
-    `run.noTick`, whatever their end; a tick resets it); a message ends it (`prompt`, the UserPromptSubmit's off path); the
+    `run.noTick`, whatever their end; a tick resets it, and so does a feature whose every covered task was ticked when the run
+    took it — the grant's `was`, a verify only: it can tick none, R1-RUN-08); a message ends it (`prompt`, the UserPromptSubmit's off path); the
     queue's end is `done`. The grant file adds `mode: "run"`, `section`, `subagents: true` and `run: {id (= at), queue, i, noTick,
     was, ends}` — `validGrant` checks each (a `run` grant without its `run` is no grant). With `meta.checks` the run's context
     and each next push say to run the feature's checks when its tasks are ticked (`finish <feature> --run` — never `--write`,
     never a sign-off, never a merge); without them neither says it. The retry watchdog is read from the UserPromptSubmit hook's
-    environment: when `CLAUDE_CODE_RETRY_WATCHDOG` is not `1` the grant says a usage limit ends the run and names
-    `dev-spec run plan`, which prints the per-launch lines (PowerShell and POSIX, a 6 h cap) — never a settings.json `env` edit,
-    which would make every session wait silently at a limit. The run's texts are in the PROJECT's language (it spans features).
+    environment: when `CLAUDE_CODE_RETRY_WATCHDOG` is not on — read as Claude Code reads it, an environment boolean (1, true,
+    yes, on; trimmed, any case): `watchdogOn`, the one reading, the hook's grant and `run plan` hand it the raw value — the grant
+    says a usage limit ends the run and names `dev-spec run plan`, which prints the per-launch lines — POSIX a prefix (that
+    process only), PowerShell set inside a `try` and both removed in its `finally` (`$env:` would stay set for the window, every
+    later `claude` there waiting silently; the `finally` runs on Claude Code's exit, Ctrl+C included); the 6 h cap needs Claude
+    Code 2.1.301 or later — never a settings.json `env` edit, which would make every session wait silently at a limit. The run's texts are in the PROJECT's language (it spans features).
   - **The record** — `.specs/.execution/run.jsonl` (the folder ignores itself), the LAST run only: the grant's `start` line
     truncates it (`writeFileAtomic`), `feature-end` and `end` lines append through the write gate (git-ignored, so a line written
     while an agent runs — the run's end at its pause — voids no review). Its keys are fixed (`RUN_KEYS`; frozen in mcp/tests/fixtures/run-record.v1.jsonl): `start {run, at, session (sha256 of
     the session id, 16 hex), mode, away, lang, queue, skipped, decisions}` · `feature-end {run, feature, code, line?, why?,
     ticked, decisions}` · `end {run, code}`. A report anyone can write, never evidence: `runReport` checks every value it shows
-    (control characters out, lengths cut, counts as counts). `dev-spec run plan | report` (CLI-only — cli/tests/02-surfaces-
+    (control characters out, lengths cut — by code points, `cutPoints`, as the pause line and a checkpoint's text a push names:
+    never half a surrogate pair, NOTICE-3's class —, counts as counts). `dev-spec run plan | report` (CLI-only — cli/tests/02-surfaces-
     parity.js NOT_OPERATIONS): the plan — queue, skips, the approval guard, the checks and dev-guardian's gate, the line to type,
     the watchdog; the report — each feature's end, its ticks, the checkpoints passed unseen (a section the run ticked into, every
     task of it ticked now, a checkpoint closing it), the decisions past the start's count, each check's standing, its next step.
   - **The end** — every end the Stop answers (`done`, `stopped`, `stalled`, `paused`, `gone`, a run's end) adds
     `terminalSequence`: ESC `]9;` + its text without a C0 / DEL / C1 character, ≤ 200 characters, + BEL (built with
     `String.fromCharCode`); it shows only where the terminal reads OSC 9 — never in the VS Code extension, `-p`, the SDK or a
-    background session. And it writes the **end notice**, `sessionFlagFile("autopilot-end", session_id)` in the OS temp folder:
+    background session; it is unmeasured in a real terminal, Windows Terminal included (stated). And it writes the **end notice**, `sessionFlagFile("autopilot-end", session_id)` in the OS temp folder:
     the same cleaned text alone, ≤ 1024 bytes (cut at a character's edge, `…`), written whole (an exclusive `.<pid>.tmp` twin
     renamed over it, mode 0600) — a file any notifier may read, DSD names no reader. It is written BEFORE the grant is removed:
     during the Stop one of the two files exists at every instant, so a reader that sees neither knows no end is coming. Any
     prompt of the session removes it FIRST, one unlink, before anything of that prompt could write a new one (the user is back:
-    it is moot). Its name and the grant's share h = sha1(the session id as given — never trimmed)'s first 16 hex, pinned on two
-    fixed ids. Best effort: a notice not written is a bell not rung, never an end not made. A push rings nothing. The suites'
-    runner sweeps notices untouched for 2 h, as grants (scripts/test-runner.js).
+    it is moot) — but a prompt past 4 MB reaches the hooks as nothing, so it leaves the notice (stated, NOTICE-2). Its name and the grant's share h = sha1(the session id as given — never trimmed)'s first 16 hex, pinned on two
+    fixed ids. Best effort: a notice not written is a bell not rung, never an end not made. A push rings nothing. A notice no reader
+    took stays in the OS temp folder until that session's next prompt or the suites' runner's sweep (stated, NOTICE-6), which
+    removes notices and grants untouched for 7 h — past the watchdog's 6 h wait, so a run waiting on a usage limit is never ended
+    by a test run (scripts/test-runner.js AUTOPILOT_LEFTOVER_MS, R1-RUN-07).
   - **Stated:** a forged `all` / `run` grant (above); a checkpoint's summary is the model's prose — DSD records that it passed,
     not that the summary is good; a Claude Code session Claude starts from a shell (`claude -p`, `--bg`) looks typed to the hooks
     and could start a run of its own (the grant says so) — with `run` that residue is the whole roadmap; Desktop tasks and cloud
     routines likewise; a usage limit ends the run unless the watchdog is set at launch (auto-continue ends it too: its prompt is a
     message); Esc, an API error or a closed terminal ends it (no Stop continues); a dependent never runs in the same run as its
-    dependency (its finish and merge are the user's); a feature on another branch waits; the record is the last run's,
+    dependency (its finish and sign-off are the user's) — and a dependency finished but never merged lets it run, on a base
+    without its code (merge a finished dependency before a run: `run plan` lists the queue first); a feature on another branch waits; the record is the last run's,
     git-ignored, not evidence.
 - **The read-only check (1.45) — `hooks/readonly-hook.js`.** A spec-reviewer or spec-verifier never writes; the hook proves it
   with what git sees, never with the agent's word (lesson 14: a property, not a sentence). The rules (mcp/tests/

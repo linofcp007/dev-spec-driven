@@ -57,22 +57,26 @@ function rmTmpDir(dir) {
 // sticky /tmp is EPERM, kept). cli/tests/16-conventions-runner.js holds the name against statusCacheFile's own output.
 // 1.45: and, by the same rule, the autopilot's session grants a killed run's hook rows leave (hooks/autopilot-hook.js — hook-utils
 // sessionFlagFile("autopilot", …): dev-spec-autopilot-<16 hex>.flag — and its write's twin, .flag.<pid>.tmp): a live grant is rewritten
-// at every stop it pushes or holds, so one untouched for 2 h ended long ago (removed, the autopilot ends silently — the safe side).
+// at every stop it pushes or holds — but a run's grant may wait untouched through a usage limit, up to the retry watchdog's 6 h
+// (engine/autopilot.js WATCHDOG_WAIT_MS, 1.47), so an autopilot file goes only once untouched for AUTOPILOT_LEFTOVER_MS, 7 h: past
+// that wait it ended long ago (removed, the autopilot ends silently — the safe side). 1.47 review 1, R1-RUN-07.
 // 1.47: and the end notice an autopilot's end writes (sessionFlagFile("autopilot-end", …): dev-spec-autopilot-end-<16 hex>.flag, and
-// its twin) — a notifier reads it when the session idles, and the session's next grant line removes it: one untouched for 2 h is
+// its twin) — a notifier reads it at the session's turn end, and any prompt of the session removes it: one untouched for as long is
 // no one's either.
 const RE_STATUS_CACHE_LEFTOVER = /^dev-spec-statusline-[0-9a-f]{16}\.json(?:\.\d+\.tmp)?$/;
 const RE_AUTOPILOT_LEFTOVER = /^dev-spec-autopilot(?:-end)?-[0-9a-f]{16}\.flag(?:\.\d+\.tmp)?$/;
+const AUTOPILOT_LEFTOVER_MS = 7 * 3600 * 1000; // > the retry watchdog's 6 h usage-limit wait (above)
 function sweepStaleTmp(prefix, dir) {
   const base = dir || os.tmpdir();
   let names = [];
   try { names = fs.readdirSync(base); } catch { return; }
-  const cutoff = Date.now() - 2 * 3600 * 1000;
+  const cutoff = Date.now() - 2 * 3600 * 1000, autopilotCutoff = Date.now() - AUTOPILOT_LEFTOVER_MS;
   const shape = new RegExp("^" + prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[A-Za-z0-9]{6}$");
   for (const n of names) {
     const p = path.join(base, n);
-    if (RE_STATUS_CACHE_LEFTOVER.test(n) || RE_AUTOPILOT_LEFTOVER.test(n)) {
-      try { const st = fs.lstatSync(p); if (st.isFile() && st.mtimeMs < cutoff) fs.unlinkSync(p); } catch {}
+    const autopilot = RE_AUTOPILOT_LEFTOVER.test(n);
+    if (RE_STATUS_CACHE_LEFTOVER.test(n) || autopilot) {
+      try { const st = fs.lstatSync(p); if (st.isFile() && st.mtimeMs < (autopilot ? autopilotCutoff : cutoff)) fs.unlinkSync(p); } catch {}
       continue;
     }
     if (!shape.test(n)) continue;
