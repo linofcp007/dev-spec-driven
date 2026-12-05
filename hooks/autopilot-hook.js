@@ -11,8 +11,9 @@
  * `--autopilot` and its mode words right after it (all · run · away, each once): any other word refuses the line. A run keeps its
  * last record in .specs/.execution/run.jsonl (spec.autopilotRecord — a report, never evidence). Every end a Stop answers (done,
  * stopped, stalled, paused, gone, a run's end) rings: a terminalSequence (OSC 9 + BEL) and the end notice, the end's text alone
- * (≤ NOTICE_MAX bytes) in hook-utils sessionFlagFile("autopilot-end", session_id) — a file any notifier may read; a grant line
- * removes a stale one of the session.
+ * (≤ NOTICE_MAX bytes) in hook-utils sessionFlagFile("autopilot-end", session_id) — a file any notifier may read, written BEFORE
+ * the grant is removed (during the Stop one of the two is there at every instant: a reader that sees neither knows no end is
+ * coming); any prompt of the session removes it first (the user is back: the notice is moot).
  *
  *   - UserPromptSubmit — `onPrompt`, asked by hooks/prompt-hook.js (the one UserPromptSubmit process): a grant line → the engine
  *     (spec.autopilotGrant) → the grant, a session file in the OS temp folder (hook-utils sessionFlagFile("autopilot", session_id) —
@@ -27,7 +28,7 @@
  * Removes a human question, enforces nothing: it fails OPEN — any trouble is silence, the question reaches the human, and the push
  * never runs on its own trouble (a grant it can't write → no push). A payload of another prompt (the human moved on: a hook that
  * missed it, an older Claude Code) removes the grant: the end holds twice. Cheap without a grant: one sha1, ONE lstat, no mcp/lib
- * module (mcp/tests/10-guards-hooks-cost.js counts them).
+ * module — a prompt one sha1 and ONE unlink more, the end notice's (mcp/tests/10-guards-hooks-cost.js counts them).
  * Its grant is also read by hooks/approval-hook.js (`awayRaise`, 1.46), only to make the guard stricter: an away grant raises the
  * approval guard's ask to deny — read by the session alone, never removed there.
  */
@@ -173,11 +174,10 @@ function grammarRefusal(spec, pdir, line) {
   if (line.mode === "run" && line.feature) return refusal(A, R.runNamed());
   return null;
 }
-// A grant line: the old grant ends first, whatever follows — and the session's last end notice; then the project, the line's grammar,
-// the turn's prompt_id, the engine's yes, the file; a run's start record last (best effort: a report).
+// A grant line: the old grant ends first, whatever follows; then the project, the line's grammar, the turn's prompt_id, the engine's
+// yes, the file; a run's start record last (best effort: a report).
 function grant(p, file, line) {
   removeGrant(file);
-  removeNotice(sessionOf(p));
   const cwd = typeof p.cwd === "string" && p.cwd.trim() ? p.cwd : null;
   const anchors = HU.probe().sessionAnchors();
   const projects = HU.probe().sessionProjects({ cwd, anchors }); // the Stop hook's resolution: the raw pre-check, then the engine's pick
@@ -216,6 +216,9 @@ function carriedOver(prompt, g, pid) {
 function onPrompt(p) {
   const sid = sessionOf(p);
   if (!sid) return null;
+  // 1.47 any prompt of the session makes its last end notice moot: removed FIRST — one unlink — before anything of this prompt could
+  // write a new one (that one stays)
+  removeNotice(sid);
   const file = grantFile(sid);
   const prompt = typeof p.prompt === "string" ? p.prompt : "";
   const line = grantLine(prompt);
@@ -276,7 +279,9 @@ function stopAnswer(p, g) {
   const spec = engine();
   const line = spec.autopilotPause(p.last_assistant_message);
   const run = g.mode === "run";
-  if (line && !run) { removeGrant(file); return ended(sid, texts(g.lang).paused(g.feature, line)); }
+  // every end: the notice written BEFORE the grant is removed — during the Stop one of the two files is there at every instant, so a
+  // reader that sees neither knows no end is coming
+  if (line && !run) { const out = ended(sid, texts(g.lang).paused(g.feature, line)); removeGrant(file); return out; }
   const known = Array.isArray(p.background_tasks);
   if (!line && !known) return null;
   const bg = known ? p.background_tasks.map((e) => (e && typeof e === "object" && typeof e.id === "string" ? e.id : null)).filter(Boolean) : g.bg;
@@ -284,9 +289,10 @@ function stopAnswer(p, g) {
   const r = spec.autopilotStep(g.project, { ...stepOf(g), ...(line ? { paused: line, agent: !known || agentRuns(p) } : {}) });
   const records = Array.isArray(r.records) ? r.records : [];
   if (!r.push) {
+    const out = ended(sid, r.message); // the notice first, then the grant removed (above)
     removeGrant(file);
     if (records.length) spec.autopilotRecord(g.project, records);
-    return ended(sid, r.message);
+    return out;
   }
   const next = { ...g, ...(r.grant || {}), bg, stops: r.stops, best: r.best, last: "push" };
   if (!writeGrant(file, next)) return null; // the counter not written: no push

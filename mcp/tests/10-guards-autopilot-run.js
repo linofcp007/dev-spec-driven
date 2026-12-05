@@ -453,12 +453,90 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
         "a grant line removes the stale notice": () => E.stale === null,
         "another session's stays": () => typeof E.other === "string" && E.otherAfter === E.other,
       });
-      // the notice's NAME, pinned on a fixed session id (the contract a notifier reads — its own repository pins the same value)
-      const FIXED = "op-fixture-session-0001";
-      ok(HU.sessionFlagFile("autopilot-end", FIXED) === path.join(os.tmpdir(), "dev-spec-autopilot-end-894042d35ad5ba75.flag") &&
-        HU.sessionFlagFile("autopilot", FIXED) === path.join(os.tmpdir(), "dev-spec-autopilot-894042d35ad5ba75.flag"),
-        "1.47 autopilot (D4, the contract): the end notice is <OS temp>/dev-spec-autopilot-end-<sha1(session id), 16 hex>.flag and the grant <OS temp>/dev-spec-autopilot-<same>.flag — pinned on the fixed id " + FIXED + " (got " +
-        js([HU.sessionFlagFile("autopilot-end", FIXED), HU.sessionFlagFile("autopilot", FIXED)]) + ")");
+      // the ORDER: at every end the Stop answers, the notice is renamed into place BEFORE the grant is unlinked — at each of the two calls
+      // the other file is there, so during the Stop one of them exists at every instant (a reader that sees neither knows no end is coming).
+      // The calls on the session's two files, recorded with which of them exists at each (rename / unlink / lstat — the hook's own fs)
+      const watched = (sid, f) => {
+        const files = { grant: fileOf(sid), notice: noticeOf(sid) }, calls = [];
+        const real = { renameSync: fs.renameSync, unlinkSync: fs.unlinkSync, lstatSync: fs.lstatSync };
+        const kind = (x) => (String(x) === files.notice ? "notice" : String(x) === files.grant ? "grant" : null);
+        const note = (m, x) => { const k = kind(x); if (k) calls.push([m, k, fs.existsSync(files.grant), fs.existsSync(files.notice)]); };
+        fs.renameSync = function (a, b) { note("rename", b); return real.renameSync.apply(this, arguments); };
+        fs.unlinkSync = function (a) { note("unlink", a); return real.unlinkSync.apply(this, arguments); };
+        fs.lstatSync = function (a) { note("lstat", a); return real.lstatSync.apply(this, arguments); };
+        try { return { out: f(), calls }; } finally { Object.assign(fs, real); }
+      };
+      const ends = (w) => w.calls.filter(([m]) => m !== "lstat");
+      const O = {};
+      { const pO = proj(); feat(pO, "billing"); feat(pO, "alpha");
+        const g1 = granted(pO, "/executeTask billing --autopilot");
+        O.pause = watched(g1.sid, () => stop(pO, stopPl(pO, g1.sid, g1.pid, "Status: BLOCKED — the API is down")));
+        const g2 = granted(pO, "/executeTask billing --autopilot"); tick(pO, "billing", 1); tick(pO, "billing", 2);
+        O.done = watched(g2.sid, () => stop(pO, stopPl(pO, g2.sid, g2.pid, MSG_WORK)));
+        const pR = proj(); feat(pR, "alpha");
+        const g3 = granted(pR, "/executeTask --autopilot run"); [1, 2, 3, 4].forEach((n) => tick(pR, "alpha", n));
+        O.run = watched(g3.sid, () => stop(pR, stopPl(pR, g3.sid, g3.pid, MSG_WORK)));
+        // a prompt: the session's notice removed FIRST (before the grant is even read), one unlink — a plain prompt, a grant line, a
+        // `<task-notification>` carried over, the message that ends a run
+        const pP = proj(); feat(pP, "billing"); feat(pP, "alpha");
+        const sP = session();
+        fs.writeFileSync(noticeOf(sP), "an old end");
+        O.plain = watched(sP, () => onPrompt(ups(pP, sP, "pp-" + sP, "what changed?"))); O.plainLeft = noticeIn(sP);
+        fs.writeFileSync(noticeOf(sP), "an old end");
+        O.line = watched(sP, () => withWatchdog(true, () => onPrompt(ups(pP, sP, "pl-" + sP, "/executeTask billing --autopilot")))); O.lineLeft = noticeIn(sP); O.lineGrant = grantIn(sP);
+        fs.writeFileSync(noticeOf(sP), "an old end");
+        O.note = watched(sP, () => onPrompt(ups(pP, sP, "pl-" + sP, "<task-notification><task-id>t1</task-id></task-notification>"))); O.noteLeft = noticeIn(sP); O.noteGrant = grantIn(sP);
+        const gR = granted(pP, "/executeTask --autopilot run");
+        fs.writeFileSync(noticeOf(gR.sid), "an old end");
+        O.stopRun = watched(gR.sid, () => onPrompt(ups(pP, gR.sid, "px-" + gR.sid, "stop, I'll take it from here"))); O.stopRunLeft = noticeIn(gR.sid); }
+      const NOTICE_THEN_GRANT = js([["rename", "notice", true, false], ["unlink", "grant", true, true]]);
+      const first = (w) => !!w.calls[0] && js(w.calls[0].slice(0, 2)) === js(["unlink", "notice"]) && w.calls[0][3] === true && w.calls.filter(([m, k]) => m === "unlink" && k === "notice").length === 1;
+      all("1.47 autopilot (D4, the order): at every end the Stop answers the end notice is renamed into place BEFORE the grant is unlinked (at each call the other file exists) — a section's pause, its last task, a run's end; any prompt of the session removes its notice FIRST, with one unlink — a plain prompt, a grant line, a carried-over <task-notification>, the message that ends a run (got " +
+        js(O, (k, v) => (k === "out" ? undefined : v)).slice(0, 2400) + ")", {
+        "a pause: the notice, then the grant": () => js(ends(O.pause)) === NOTICE_THEN_GRANT && !!O.pause.out && "terminalSequence" in O.pause.out,
+        "the last task: the notice, then the grant": () => js(ends(O.done)) === NOTICE_THEN_GRANT && !!O.done.out && "terminalSequence" in O.done.out,
+        "a run's end: the notice, then the grant": () => js(ends(O.run)) === NOTICE_THEN_GRANT && !!O.run.out && "terminalSequence" in O.run.out,
+        "a plain prompt: first, once": () => first(O.plain) && O.plainLeft === null,
+        "a grant line: first, once": () => first(O.line) && O.lineLeft === null && !!O.lineGrant,
+        "a carried-over notification: first, once (the grant kept)": () => first(O.note) && O.noteLeft === null && !!O.noteGrant,
+        "the message ending a run: first, once": () => first(O.stopRun) && O.stopRunLeft === null,
+      });
+
+      // the names, pinned on fixed session ids — the contract a notifier reads (its own repository pins the same values): the grant and
+      // the end notice share sha1(session id)'s first 16 hex, the id hashed as given (never trimmed); and the notice's bound, 1024 bytes
+      const FIXED = "op-fixture-session-0001", SID = "16df1e86-5bd9-41e3-9103-241b2b1595df";
+      const base = (kind, id) => path.basename(HU.sessionFlagFile(kind, id));
+      const N = {};
+      { const pN = proj(); ["alpha", "beta"].forEach((n) => feat(pN, n));
+        // a padded session id, through the hook: the notice under the id as given
+        const sPad = " " + session(); sids.push(sPad);
+        onPrompt(ups(pN, sPad, "pad-" + sPad, "/executeTask alpha --autopilot"));
+        stop(pN, stopPl(pN, sPad, "pad-" + sPad, "Status: BLOCKED — x"));
+        N.padded = noticeIn(sPad); N.trimmed = noticeIn(sPad.trim());
+        // a run's end of EXACTLY 1024 bytes is written whole; one byte more is cut to <= 1024 at a character's edge
+        const Rn = R("en");
+        const textOf = (line) => Rn.endPaused("alpha", line) + Rn.endWaiting(Rn.endWord.paused("alpha")) + Rn.endUnreached("beta") + Rn.reportHint();
+        const head = "Status: NEEDS_CONTEXT — ";
+        const need = 1024 - Buffer.byteLength(textOf(head));
+        const lineOf = (extra) => head + "請".repeat(Math.floor(need / 3)) + "x".repeat((need % 3) + extra);
+        for (const [k, extra] of [["exact", 0], ["over", 1]]) {
+          const g = granted(pN, "/executeTask --autopilot run");
+          const out = stop(pN, stopPl(pN, g.sid, g.pid, lineOf(extra), { background_tasks: [{ id: "agent-n", type: "subagent" }] }));
+          N[k] = { text: out && out.systemMessage, notice: noticeIn(g.sid), line: lineOf(extra).length };
+        } }
+      all("1.47 autopilot (D4, the contract): the grant is <OS temp>/dev-spec-autopilot-<h>.flag and the end notice <OS temp>/dev-spec-autopilot-end-<h>.flag, h = sha1(session id as given)'s first 16 hex — pinned on " + SID + " and " + FIXED + "; a padded id is hashed as given; the notice holds 1024 bytes whole and cuts a longer text to <= 1024 (got " +
+        js({ N: { ...N, exact: N.exact && { bytes: N.exact.notice && Buffer.byteLength(N.exact.notice), line: N.exact.line }, over: N.over && { bytes: N.over.notice && Buffer.byteLength(N.over.notice), line: N.over.line } }, dir: path.dirname(HU.sessionFlagFile("autopilot", SID)) }).slice(0, 1500) + ")", {
+        "the grant's name": () => base("autopilot", SID) === "dev-spec-autopilot-c448625feaa107e6.flag",
+        "the notice's name": () => base("autopilot-end", SID) === "dev-spec-autopilot-end-c448625feaa107e6.flag",
+        "a padded id, hashed as given": () => base("autopilot", " " + SID) === "dev-spec-autopilot-f359612b4f038f45.flag",
+        "the earlier fixed id": () => base("autopilot", FIXED) === "dev-spec-autopilot-894042d35ad5ba75.flag" && base("autopilot-end", FIXED) === "dev-spec-autopilot-end-894042d35ad5ba75.flag",
+        "in the OS temp folder": () => path.dirname(HU.sessionFlagFile("autopilot", SID)) === os.tmpdir() && path.dirname(HU.sessionFlagFile("autopilot-end", SID)) === os.tmpdir(),
+        "the hook: the notice under the padded id": () => N.padded !== null && N.trimmed === null,
+        "the fixtures fit (a pause line <= 300 characters)": () => !!N.exact && !!N.over && N.exact.line <= 300 && N.over.line <= 300,
+        "1024 bytes: written whole": () => !!N.exact && N.exact.notice === N.exact.text && Buffer.byteLength(N.exact.notice) === 1024,
+        "1025 bytes: cut to <= 1024": () => !!N.over && typeof N.over.notice === "string" && Buffer.byteLength(N.over.text) === 1025 && Buffer.byteLength(N.over.notice) <= 1024 &&
+          N.over.notice.endsWith("…") && N.over.text.startsWith(N.over.notice.slice(0, -1)),
+      });
     }
 
     // ---- PT: the run speaks the project's language ----------------------------------------------------------------------------------
