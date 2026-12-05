@@ -39,7 +39,7 @@ operation or dependency; the MCP tool list is unchanged.
   and a real repository's record folder holding the engine's own leftovers — still written. Each of the four mutations
   of the rule (no check before the lock, none under it, no `ratchet`-object rule, the whole project rule in its place)
   fails the row; the rows fail on 1.46.0.
-- `node mcp/test.js` 3641 assertions (was 3641), `node cli/test-cli.js` 777 (was 777).
+- `node mcp/test.js` 3642 assertions (was 3641), `node cli/test-cli.js` 777 (was 777).
 
 ## [1.46.0] — 2026-12-05
 
