@@ -2965,13 +2965,16 @@ exports.run = async ({
     });
     // 1.46 fix round 1 (R1-FINISH-02, R1-PROSE-02): the words say what the code does — after the pull `same-tree` only when nothing
     // else landed upstream (else `behind`, its warning); away refuses what the guard would ask about, while the approval hook's own
-    // deadline and a command it can't read still ask (no behaviour change: the raise is the release's)
+    // deadline and a command it can't read still ask (no behaviour change: the raise is the release's). Fix round 2: a symbolic-ref base
+    // is followed or read as none (R2-REST-04, the sentence's second half); under away a command too long to read is refused too, and
+    // what asks even at deny waits for an answer, whoever gives it (R2-REST-01)
     const verW = ws(raw("skills", "dev-spec-driven", "references", "verification.md")), toolW = ws(raw("skills", "dev-spec-driven", "references", "tooling-reference.md"));
-    all("1.46 fix round 1 (R1-FINISH-02 / R1-PROSE-02): verification.md — same-tree after the pull only when nothing else landed upstream, else behind; tooling-reference's approval row — away refuses what the guard would ask about, the deadline and an unreadable command still ask", {
+    all("1.46 fix round 1 (R1-FINISH-02 / R1-PROSE-02) and round 2 (R2-REST-01 / -04): verification.md — same-tree after the pull only when nothing else landed upstream, else behind; a symbolic-ref base followed as git follows it, or read as none; tooling-reference's approval row — away refuses what the guard would ask about and a command too long to read, what asks even at deny still asks", {
       sameTree: verW.includes("still reads the note until the base is pulled — then `finish --run` reads `same-tree` when nothing else landed upstream, else `behind` with its warning (those commits were never checked).") &&
         !verW.includes("then `finish --run` reads `same-tree`. "),
-      away: toolW.includes("In a session the user granted `--autopilot away` (1.46), every approval the guard would ask about is refused as at `deny` — nobody is there to answer it; the hook's own deadline and a command it can't read still ask, and the session waits for the user.") &&
-        !toolW.includes("every ask is refused as at `deny`"),
+      symref: verW.includes("a base that is a symbolic ref is followed as git follows it, or read as none — never another tip."),
+      away: toolW.includes("In a session the user granted `--autopilot away` (1.46), every approval the guard would ask about is refused as at `deny` — nobody is there to answer it —, a command too long to read too; what the hook asks about even at `deny` — its own deadline, a call that reached it cut short, a command whose form it can't follow — still asks and waits for an answer (the user's, or whatever answers the session's asks).") &&
+        !toolW.includes("every ask is refused as at `deny`") && !toolW.includes("and the session waits for the user."),
     });
     // 1.45 LOOP (T-L2): a finding the loop can't move stops the task — its own input, the re-review's verdict on a carried finding
     // (NOT ADDRESSED twice in a row once the task had its redo), never a likeness between two findings (the class rule's, S6 above);

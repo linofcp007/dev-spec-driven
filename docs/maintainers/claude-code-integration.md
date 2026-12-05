@@ -822,7 +822,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   (no mcp/lib module). Its fail mode: any throw → no raise — the levels as read, never looser than without it. Stated: deleting
   or rewriting the session's grant file gives `ask` back for that session (the agent sees the session id in its environment — a
   guardrail, not a sandbox); a forged away grant only makes the guard stricter; the deadline still asks; whatever the engine
-  answers ask at deny too (a command it can't read, a payload cut short) still asks. Rows: 10-guards-autopilot.js (B1, H1 — a
+  answers ask at deny too (a command whose form it can't follow, a payload cut short) still asks — answered by whatever answers
+  the session's asks; a command too long to read takes the level (`too-long`), so away refuses it (awayGuard says both — fix
+  round 2, R2-REST-01). Rows: 10-guards-autopilot.js (B1, H1 — a
   parallel wave after a carry-over —, two projects / FX2, the raised reason, B1-floor / B1-off, B1-order).
 - **`approvalGuardDecision(payload, level, {lang, cli?})`** — PURE → `{decision: allow | ask | deny, why, level, …}`; `why`
   (stable): `off` · `no-payload` · `not-pre-tool-use` · `not-an-approval` · `approval`. An approval adds `actions` (`kind`:
