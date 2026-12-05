@@ -248,7 +248,9 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
       sibling: !P.notProjectFolder(WX, o()),
       ordinary: !P.notProjectFolder(plain, o()),
       posix: !P.notProjectFolder(S32, o({ win: false })),
-      caseFold: P.notProjectFolder(path.join(S32, "NotMade").toUpperCase(), o({ env: { SystemRoot: W.toLowerCase() } })),
+      // both sides from the folders' real paths: on a case-sensitive file system neither case-changed text resolves, so a tmp
+      // reached through a link (the Docker alias-tmp leg) would put the link on one side and its target on the other
+      caseFold: P.notProjectFolder(path.join(fs.realpathSync(S32), "NotMade").toUpperCase(), o({ env: { SystemRoot: fs.realpathSync(W).toLowerCase() } })),
       // a path nothing on disk answers (a drive letter that does not exist: no real path) is compared on its text, case-folded
       caseFoldText: !WIN || (() => {
         const L = "QRSTUVWXYZ".split("").find((c) => !fs.existsSync(c + ":" + BS));
