@@ -369,7 +369,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the last push's next task). A push that moves FORWARD from that section past sections whose every task is ticked and whose
     `**Checkpoint:**` closes them names each, in file order (`crossed` → `autopilotRun.checkpoint`: write its summary as More
     autonomy says, then on — several in one turn each); going back, or past a section with a task open, names none (under
-    `_Depends:_` a section passed, gone back past, is named again the next time — stated). The grant's texts say what each
+    `_Depends:_` a section passed, gone back past, is named again the next time — stated; and a verify step moving into the next
+    section names checkpoints whose tasks were all ticked before the grant — stated: knowing it for `all` needs a `was` of its
+    own on the grant, a new field for a LOW, fix round 1's follow-up). The grant's texts say what each
     checkpoint costs (the user sees no story before the next starts, their feedback reaches no later task, the screens wait for
     their look at the end); the full list is subagent-execution.md → More autonomy's. Texts in the feature's language.
   - **`run`** (`/executeTask --autopilot run [away]`, no feature): the queue is `autopilotPlan`'s — the active features, in

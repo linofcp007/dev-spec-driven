@@ -96,6 +96,9 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   record is queued there.
 - The run record is the last run's alone, git-ignored, a report: anyone can write it.
 - Under `_Depends:_` a checkpoint passed and then gone back past is named again the next time the push passes it.
+- Inside a feature (`all`, or a feature of a `run`), a push whose verify step moves into the next section names the
+  checkpoints it passes even when their tasks were all ticked before the grant: Claude writes that checkpoint's summary
+  again. At a feature's end in a run, only the sections the run ticked a task in are named.
 - A `<task-notification>` (an agent's report) is a prompt too: it removes the session's end notice like the user's own message.
 - While a scheduled task is pending, the user's own typed `/executeTask … --autopilot` line is refused too (a scheduled
   prompt can't be told from a typed one); the refusal says how to cancel the task.
