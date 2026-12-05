@@ -1745,9 +1745,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `file:///…/.specs/roadmap.json?v=1` was silent at deny; both readings now, the pre-check's too. R1-MCPX1-01 — every
   string read cost ~4 fs calls: a 50,000-cell sheet passed the deadline (an ask with no project at all); the decision's memo
   (above) makes it O(distinct folders) with no count bound. R1-MCPX1-04: "answers exactly as the engine does" was not true of the
-  `truncated` ask — stated and pinned. R1-MCPX1-05 / -06: rows that kill the pre-check's `~\d` and `%2e` mutants (the `%2e` one is
-  now equivalent: a `%2e` means `.` only inside a `file:` URL, which both readers decode) and the e2e fence's one-project and
-  no-`path.resolve` mutants (the latter on POSIX).
+  `truncated` ask — stated and pinned. R1-MCPX1-05 / -06: rows that kill the pre-check's `~\d` and `%2e` mutants (inside a `file:`
+  URL a `%2e` is decoded by the pre-check's text reading anyway; the row is a link NAMED `%2Especs` — its namesake, a link named
+  otherwise, is stated above) and the e2e fence's one-project and no-`path.resolve` mutants (the latter on POSIX).
 - **1.46 RATCHET** — the guards lived in a tracked file: `git reset --hard`, a branch switch, `git stash`, an archive or an older
   `.specs/roadmap.json` put back lowered the approval guard, the edit guard and the evidence mode, and a restored `.state.json`
   revived a revoked approval — the 1.45 readers refused the forms they could see, never the ones that move a ref. The guards' floor
