@@ -666,8 +666,9 @@ Engine: the `B5` block of `engine/evidence.js`.
     — there each accept the change adds is a medium of its own (a reasoned inline suppression `suppressed-finding-added`, a
     `.gitleaksignore` / `.guardianignore` entry `scanner-config-changed`) and a `deferral-added` marker blocks in this blocker,
     so the inline route would block on itself: dev-guardian's remedy instead (an accept counts once it is on the base —
-    recorded on the base branch and merged in, or the user's forced execution approval with its reason, the merge putting it
-    there) and the deferral blocker's way out; at high / critical (the reasoned route passes, W lists it), an older or no
+    recorded on the base branch and merged in, or the user's forced execution approval with its reason, which passes the
+    execution gate over the failed check while finish keeps naming it — the merge, the user's own, putting it there) and the
+    deferral blocker's way out; at high / critical (the reasoned route passes, W lists it), an older or no
     version: the shipped text, byte for byte · + `baselineHint` with no baseline · an incomplete scan (`guardian.incomplete`: a scanner that did not run or a
     step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05) by
     its gaps' kinds — `incompleteHint(g)`: install only a `missing_tool`, a lockfile for `no_lockfile`, a Semgrep `file_timeout`
@@ -740,9 +741,11 @@ Engine: the `B5` block of `engine/evidence.js`.
     tree's role and the union with the merge base still applies (K8). A `guardian-deferrals: ` note keeps meaning unread / none
     read (K14): a file read in spite of the change's own list is counted in the pass's `tools_run` reason, never a note (the
     replay's `gibig`: no `deferralsPartial`). dev-spec reads no ignore file and has no code for it (one reader, K13); the way out
-    it prints is the forced execution approval with its reason (K10), never a recipe for a line on the base. dev-guardian before
-    3.22 (K16): the 1.45 limit — the change's own line takes its files out of the diff, the marker no blocker, the edit only that
-    medium. **Stated, older than 1.46:** H1 — a line on the base is the project's, whoever committed it: a feature that commits
+    it prints is the forced execution approval with its reason (K10) — it passes the execution gate over the blocker while finish
+    keeps naming it, so the merge is the user's own (`ready = blockers.length === 0` reads no waiver; XPLUG-R2-04, stated) —,
+    never a recipe for a line on the base. dev-guardian before 3.22 (K16): the 1.45 limit — the change's own line takes its
+    files out of the diff, the marker no blocker, the edit only that medium (none when the list names itself — dev-guardian
+    3.22 reports that edit too: update it; XPLUG-R2-03). **Stated, older than 1.46:** H1 — a line on the base is the project's, whoever committed it: a feature that commits
     its ignore line on the base and then merges the base in moves the merge base past that line, so both lists exclude the file
     and nothing is said (no blocker; no `scanner-config-changed` either — the change no longer edits the list); H2 (`gimv`) — a
     file the change adds or moves under a folder the base already ignores is skipped with its markers (the replay's `gimv`:

@@ -986,7 +986,8 @@ function integrityWarning(g, G) {
 // finish's deferral-markers blocker (1.45 — the owner's "fails", dev-spec's half; dev-guardian's review_pr verdict is the other): the
 // first guardian check whose latest run names deferral markers below the gate (`deferrals`) → its localized line | "" — whatever the
 // verdict: a failed gate is the suite blocker too, and this one names only what that one does not (deferralFindings leaves the
-// blocking ones out). Waived as any blocker is: the user's forced execution approval with a reason.
+// blocking ones out). As any blocker: the user's forced execution approval with a reason passes the execution gate over it, and
+// finish keeps it (readyToFinish reads no waiver).
 function deferralBlocker(items, slug, lng) {
   const g = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command)).map((i) => i.guardian)
     .find((x) => isRecord(x.deferrals) && countOf(x.deferrals.count));

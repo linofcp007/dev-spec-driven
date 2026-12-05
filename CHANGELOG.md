@@ -232,6 +232,8 @@ server's instructions +36 bytes, `spec-e2e-tester` +52 bytes (5,715 of 5,800), `
   already merged into the upstream by someone else (pushed) still reads the note until the base is pulled — then
   `finish --run` reads `same-tree` when nothing else landed upstream, else `behind` with its warning (those commits were
   never checked).
+- A forced execution approval passes the execution gate over a finish blocker and is listed as a waived gate, but finish
+  keeps naming the blocker and is not ready (as before 1.46): the merge is then yours.
 
 ### Upgrading from 1.45.x
 - **Your guard settings are now recorded in the repository's git folder.** The first dev-spec reading after the update

@@ -393,8 +393,9 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   finding, the feature's own included (it belongs on the base commit, and it is the user's decision). With dev-guardian 3.21
   at `--fail-on medium` or lower each of those accepts is a medium of its own (`suppressed-finding-added`,
   `scanner-config-changed`) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged
-  in (code the base already holds), or kept through the user's forced execution approval with its reason, the merge putting
-  it on the base; the blocked gate's hint says so, with the deferral markers' way out (below). An incomplete scan
+  in (code the base already holds), or kept through the user's forced execution approval with its reason, which passes the
+  execution gate over the failed check while finish keeps naming it — the merge, putting the accept on the base, is then the
+  user's own; the blocked gate's hint says so, with the deferral markers' way out (below). An incomplete scan
   stays a failed check until its gaps are fixed — the blocker names how, by kind: install a missing scanner
   (dev-guardian's `/guardian-init`), commit a lockfile, a Semgrep per-file timeout → a larger `semgrep.timeout`, or the file
   under `semgrep.accept_timeouts` once the user has reviewed it, in the committed `.guardian/scan.yml` (a listed file that
@@ -424,8 +425,9 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
 - **Deferral markers the change adds** (dev-guardian 3.21+) — a new `TODO` / `FIXME` / `XXX` / `HACK` comment that names no task
   or issue (`guardian-deferrals`, rule `deferral-added`, medium) is a **finish blocker** (`deferral-markers`) even below the
   gate: name what tracks it right after the word — `TODO(T-<n>)` for one of this feature's test IDs, `TODO(#<issue>)` for an
-  issue (the id is not looked up) — or remove it, then run the check again; a marker the user keeps goes through a forced execution
-  approval with its reason. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way
+  issue (the id is not looked up) — or remove it, then run the check again; for a marker the user keeps, the user's forced
+  execution approval with its reason passes the execution gate over it, while finish keeps naming it — the merge is then the
+  user's own. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way
   out. dev-guardian looks for them only in a run with
   the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
   run whose deferral check left changed files unread, or read none of the change (a clone with no merge base: its note names
@@ -433,9 +435,10 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   dev-guardian 3.22 or later: the check skips a changed file only when the base's `.guardianignore` lists it too, so the marker
   blocks, and the edit itself stays dev-guardian's `scanner-config-changed` medium (the warning above; at `--fail-on medium`,
   the gate's own blocker). An ignore line counts once it is on the base, whoever committed it there, and then covers whatever
-  the change adds or moves under it. A marker the user keeps goes through a forced execution approval with its reason. With
-  dev-guardian 3.21 the change's own line still takes its files out: the marker is no blocker, the edit only that medium, for
-  the user to confirm by hand. On the branch the feature already merged into, checked
+  the change adds or moves under it. A marker the user keeps: a forced execution approval passes the execution gate over it,
+  finish still names it (above). With dev-guardian 3.21 the change's own line still takes its files out: the marker is no
+  blocker, the edit only that medium (none when the list names itself — dev-guardian 3.22 reports that edit too: update it),
+  for the user to confirm by hand. On the branch the feature already merged into, checked
   out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
   since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
   tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a

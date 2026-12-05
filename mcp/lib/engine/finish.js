@@ -235,7 +235,8 @@ function finishFeature(projectDir, name, opts = {}) {
   if (open.length) block("open-tasks", F.open(open.map((n) => "#" + n).join(", ")));
   if (vs.unverified.length) block("verification", F.unverified(unverifiedLabel(vs, lng)));
   // +port (1.36): the differential check last passed before an improvement listed after it was ticked — the improvements were
-  // never compared with the baseline (port.js; doctor warns port-recheck). A forced execution approval waives it, as any blocker.
+  // never compared with the baseline (port.js; doctor warns port-recheck). As any blocker: a forced execution approval passes the
+  // execution gate over it, and finish keeps it (`ready` below reads no waiver).
   const portRecheck = portOn(kind, tracks) ? portFinishRecheck(blocks, readIfExists(path.join(dir, "requirements.md")), vs.evidence, state.ticks, evidenceRule(projectDir), lng, slug) : null;
   if (portRecheck) block("port-recheck", portRecheck);
   // meta.checks set → every check needs a passing run since the feature's last task activity (suiteStatus).
