@@ -142,6 +142,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, cliIn, require, __dirname 
     cli(["ears", path.join(P, ".specs", "alpha", "requirements.md")]);
     cli(["scan", path.join(P, "packages", "web")]);
     cli(["statusline"]);
+    cli(["run", "plan"]); cli(["run", "report"]); // 1.47: the autopilot run's plan and its record's report
     // (d) the hooks — their engine calls, in this process (hooks' own decide)
     const hook = (file, payload) => { hookIn(path.join(HOOKS, file), { input: js({ ...payload, cwd: P }), cwd: P, env }); driven.add("hook:" + file); };
     hook("spec-hook.js", { hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: path.join(P, ".specs", "alpha", "requirements.md") } });

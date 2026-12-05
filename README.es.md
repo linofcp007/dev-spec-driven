@@ -173,6 +173,14 @@ lo detienen ahí; la reanudación tras un límite de uso lo termina). `--autopil
 sigue el camino reversible y lo registra — y necesita la guardia de aprobaciones activa (ask o deny: mientras estás
 ausente, cada aprobación que te pediría se rechaza). El `/goal` del propio Claude
 Code es la forma general; este sigue la lectura que el motor hace de las tareas. No uses los dos.
+`--autopilot all` cubre todas las tareas de la función, pasando sus checkpoints (Claude resume cada uno y sigue: no ves una
+historia antes de que empiece la siguiente); `/executeTask --autopilot run` ejecuta las funciones del roadmap que pueden
+ejecutarse solas, una a la vez — una función que se detiene a esperarte queda para ti mientras el run sigue, y cada finish
+y merge siguen siendo tuyos. `dev-spec run plan` muestra lo que un run tomaría, `dev-spec run report` cómo fue el último.
+Cuando el autopilot termina, se notifica al terminal (donde lee OSC 9) y queda un aviso breve en la carpeta temporal del
+sistema para que cualquier notificador lo lea. Mientras la sesión tenga una tarea programada pendiente (un `/loop`, un
+CronCreate), la línea se rechaza — un prompt programado no se distingue de uno escrito por ti: cancela la tarea y escribe la
+línea cuando termine un turno.
 
 ## Comandos por actividad
 
@@ -190,7 +198,7 @@ en otros clientes MCP son los prompts del servidor.
 | aprobar | `/approve [fase \| --through f]` | Registra tu aprobación de una fase (`--role`, `--force`, `--revoke`) |
 | | `/spec-doctor [--deep]` | ¿Lista para avanzar? `--deep` añade revisores sin contexto: el crítico de la spec y, en los tamaños m / l o sin tamaño, una lectura en frío |
 | | `/spec-change [impact \| decide \| track ±x]` | Después de una aprobación: lo que toca una edición, una entrada en el registro de decisiones, un track activado o desactivado |
-| ejecutar | `/executeTask [--subagents] [--autopilot [away]] \| commit` | La tarea siguiente (o la tarea N) con evidencia; `--autopilot` sigue hasta el próximo checkpoint; `commit` redacta un commit que cita la spec |
+| ejecutar | `/executeTask [--subagents] [--autopilot [all\|run] [away]] \| commit` | La tarea siguiente (o la tarea N) con evidencia; `--autopilot` sigue hasta el próximo checkpoint (`all`: todas las tareas; `run`: las funciones del roadmap que pueden ejecutarse); `commit` redacta un commit que cita la spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) El harness de evals local con tu propia clave de API; una migración de modelo condicionada a él |
 | revisar | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Revisión frente a la spec — la rama, una pasada de convergencia, de simplificación, de poda o e2e, comentarios de revisión, un cambio de prompt |
 | cerrar | `/spec-finish` | Comprueba que está realmente terminada, redacta el resumen del merge y después hace el merge en local o mantiene la rama |
@@ -267,7 +275,7 @@ ejecutable, `node "<plugin>/cli/dev-spec.js" …`; el autocompletado para PowerS
 planificar  classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progreso    list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
 comprobar   doctor · trace · finish · drift · stop-check · log · evals · upgrade
-informes    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage
+informes    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage · run
 configurar  mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```
 
@@ -361,7 +369,7 @@ dev-spec-driven/                      ← raíz del plugin
 │   ├── evals/run-evals.js            ← harness de evals local (tu clave de API; --dry-run sin conexión)
 │   └── test.js · tests/              ← la suite MCP, un fichero por área (cli/test-cli.js + cli/tests/: la suite de la CLI)
 ├── scripts/                          ← build.js · test-runner.js (el runner de las dos suites) · test-docker.js (contenedores Linux)
-├── hooks/                            ← comprobaciones al guardar, estado en SessionStart, gate de evidencia Stop / SubagentStop, registro de la evidencia observada, el hook del prompt, el autopilot, revisiones de solo lectura, la valla del e2e, guardias opcionales, pre-commit
+├── hooks/                            ← comprobaciones al guardar, estado en SessionStart, gate de evidencia Stop / SubagentStop, registro de la evidencia observada, el hook del prompt, el autopilot, revisiones de solo lectura, la valla del e2e, la valla de las programaciones, guardias opcionales, pre-commit
 ├── AGENTS.md                         ← flujo portable (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← reglas por herramienta
 ├── integrations/                     ← plantillas de configuración MCP por herramienta (`mcp-config` rellena la ruta)

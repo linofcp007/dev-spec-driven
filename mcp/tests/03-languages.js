@@ -227,8 +227,14 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       "1.25.1 review: pt-BR — 'começa por' stays a description; a link is 'link' (never 'ligação' / 'liga-o'); enclisis after a subject → proclisis, the passive or " +
       "the você imperative; 'por que' asks why (got " + JSON.stringify([sv.slice(40, 90), brM.impact.reopenTasks]) + ")");
     const EU_RESIDUE = /(?<![\p{L}])(?:ligaç(?:ão|ões)|liga-[oa]s?|ligue-[oa]s?|\p{L}+-se-ia|(?:cria|aplica|aplicam|arquiva|escolhe|revê|regista|registra|escrevem|parecem|comporta|torna|importa|acrescenta|responde)-se|tires|porque foi)(?![\p{L}])/iu;
-    const residueLeft = brPairs.filter(([, , b]) => typeof b === "string" && EU_RESIDUE.test(b)).map(([w, , b]) => w + ": " + b.match(EU_RESIDUE)[0]);
-    ok(residueLeft.length === 0, "1.25.1 review: lint — no pt-BR string keeps a European 'ligação' / 'liga-o', an enclitic '-se' after its subject or 'porque' asking why (" + residueLeft.slice(0, 6).join(" · ") + ")");
+    // (1.47 review 1, R1-PROSE-05: + the tu register's pronouns — the tonic "ti" (por ti, sem ti, para ti) and the possessives teu / tua.
+    // EU_RESIDUE missed "sem ti" in four 1.47 strings because it lists the forms seen before, one by one; this is a property of the
+    // register — toPtBr maps teu / tua to seu / sua and has no form for ti, so whatever is left is a pt source the derivation can't
+    // carry. Case-sensitive: "TI" is information technology. The tu VERB forms (chegaste, avançares…) have no such property — their
+    // endings are ordinary words' too (este, lugares) — so the 1.47 strings' row in 10-guards-autopilot-run.js reads those.)
+    const EU_TU = /(?<![\p{L}])(?:ti|teus?|tuas?)(?![\p{L}])/u;
+    const residueLeft = brPairs.filter(([, , b]) => typeof b === "string" && (EU_RESIDUE.test(b) || EU_TU.test(b))).map(([w, , b]) => w + ": " + (b.match(EU_RESIDUE) || b.match(EU_TU))[0]);
+    ok(residueLeft.length === 0, "1.25.1 review: lint — no pt-BR string keeps a European 'ligação' / 'liga-o', an enclitic '-se' after its subject, 'porque' asking why or (1.47 review 1) a tu-register pronoun — ti, teu, tua (" + residueLeft.slice(0, 6).join(" · ") + ")");
     // 1.25.1 review — template variables ({{…}}) are English-stable: the PT prompt stub wrote {{variáveis}}. Every artifact
     // builder (every track) and steering stub names the same variables, in the same order, in each language.
     const varsOf = (s) => (String(s).match(/\{\{[^{}\n]*\}\}/g) || []).join(" ");

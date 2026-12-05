@@ -72,7 +72,8 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   search, the `_UI checks off:_` marker) or the UI state matrix (doctor's `ui-states`): Spec quality · Design trade-offs and risks · Reuse & Integration and clean code · Duplicate-code
   detector · Design-system registry · UI checks · UI state matrix · Reference examples.
 - **`docs/maintainers/claude-code-integration.md`** — before changing a hook (the one UserPromptSubmit process, the
-  autopilot and away's raise, the read-only check, the e2e fence — each hook's fail mode), a command name, guard mode, the
+  autopilot and away's raise — its `all` / `run`, the run's record and the end notice, 1.47 —, the read-only check, the e2e
+  fence, the schedule fence — each hook's fail mode), a command name, guard mode, the
   approval guard (git's pathspecs, other MCP servers' tools, the floor — the guards' record in git's common dir, 1.46), the
   status line, user defaults, the dev-spec project probe or the plan-mode bridge: Hooks and commands · Guard mode · Human
   approval guard · Claude Code integration.
@@ -175,7 +176,8 @@ cli/main.js · cli/commands.js  main(argv, io) — parse, shared checks, dispatc
 cli/run.js · cli/git.js        done --run / finish --run's runs (process tree, verdict) · every git call (one gitRun)
 cli/completion.js              shell completion + the hidden __complete and the status line's pre-check (no engine)
 hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan / prompt (ONE
-                               UserPromptSubmit process) / autopilot / readonly / e2e (the e2e tester's fence) hooks + pre-commit
+                               UserPromptSubmit process) / autopilot / readonly / e2e (the e2e tester's fence) / schedule
+                               (the schedule fence) hooks + pre-commit
 commands/ · agents/            the 23 slash commands (also the MCP prompts) · the 7 plugin subagents
 skills/dev-spec-driven/        SKILL.md (the workflow — its source of truth) + references/ (read on demand)
 evals/                         plugin evals for `claude plugin eval` (maintainer-side, local only) · e2e-real/ (the real-browser
@@ -189,9 +191,9 @@ AGENTS.md · GEMINI.md · .cursor/ · .windsurf/ · .github/copilot-instructions
 
 ## Tests
 `node mcp/test.js` drives the full MCP handshake and exercises every tool, prompt and resource against a temp project
-(3644 assertions, incl. a PT and an ES end-to-end scaffold, per-feature lang override, the prose guards —
+(3692 assertions, incl. a PT and an ES end-to-end scaffold, per-feature lang override, the prose guards —
 README tool tables, rule files, no PR/CI steering — the behavioural eval fixtures, and a regression per review finding);
-`node cli/test-cli.js` adds 777 for the CLI. The harness fails (exit 1) if the server dies or stops
+`node cli/test-cli.js` adds 785 for the CLI. The harness fails (exit 1) if the server dies or stops
 answering — never let it drain to exit 0. Add an assertion when you add a tool or change behavior — in the file of its
 AREA: `mcp/tests/NN-<area>.js` / `cli/tests/NN-<area>-<topic>.js` (NN is the area, the same in both; `--list` says what
 each holds; `--only <file|area|NN>` runs a part, plus the files it needs — testing.md → The suites). Keep

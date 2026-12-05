@@ -35,7 +35,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { runHook, payloadOf, eventOf, probe } = require("./hook-utils.js");
+const { runHook, payloadOf, eventOf, probe, rawLangOf } = require("./hook-utils.js");
 
 // R-pre: probe.js RE_E2E_TESTER, carried here so a call that is not the tester's loads nothing (pinned equal by
 // mcp/tests/10-guards-e2e-hook.js); RE_NAMES_TESTER: a payload that doesn't parse is about the tester when its text names it.
@@ -51,23 +51,12 @@ const SHOWN_MAX = 300; // characters of a value the reason quotes back
 const fallbackReason = (why) => `dev-spec's e2e hook could not check this call (${why}) and refused it. Say so in the criterion's row with this reason.`;
 const shown = (v) => { const s = String(v); return s.length > SHOWN_MAX ? s.slice(0, SHOWN_MAX) + "…" : s; };
 
-// The project's language for a deny: the raw meta.lang of the first session project's roadmap.json (a regular file only), else "en".
-function langOf(cwd) {
-  try {
-    if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return "en";
-    const P = probe();
-    for (const proj of P.sessionProjects({ cwd })) {
-      const r = P.readRegularJson(path.join(proj, ".specs", "roadmap.json"));
-      if (r && r.meta && typeof r.meta.lang === "string") return r.meta.lang;
-    }
-  } catch { /* the default */ }
-  return "en";
-}
-// The deny itself — never throws: i18n's e2eHook[code](...args), else the English trouble text.
+// The deny itself — never throws: i18n's e2eHook[code](...args) in the project's language (hook-utils rawLangOf: the raw meta.lang of
+// the first session project's roadmap.json, a regular file only), else the English trouble text.
 function deny(code, args, cwd) {
   let reason;
   try {
-    const H = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js")).msg(langOf(cwd)).e2eHook;
+    const H = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js")).msg(rawLangOf(cwd)).e2eHook;
     reason = H[code](...args.map(shown));
   } catch {
     reason = undefined;

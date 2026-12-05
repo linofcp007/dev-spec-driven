@@ -163,6 +163,13 @@ itself (Esc and an API error stop it there; a usage-limit resume ends it). `--au
 questions — it takes the reversible path and records it — and needs the approval guard on (ask or deny: while you're
 away, every approval it would ask you about is refused). Claude Code's own
 `/goal` is the general form; this one follows the engine's reading of the tasks. Don't run both.
+`--autopilot all` covers every task of the feature, across its checkpoints (Claude summarizes each and goes on: you see no
+story before the next starts); `/executeTask --autopilot run` runs the roadmap's features that can run unattended, one at a
+time — a feature that stops for you waits while the run goes on, and each finish and merge stays yours.
+`dev-spec run plan` shows what a run would take, `dev-spec run report` how the last one went. When the autopilot ends, the
+terminal is notified (where it reads OSC 9), and a short end notice is left in the OS temp folder for any notifier to read.
+While the session has a scheduled task pending (a `/loop`, a CronCreate), the line is refused — a scheduled prompt can't be
+told from a typed one: cancel the task, then type the line once a turn has ended.
 
 ## Commands by task
 
@@ -180,7 +187,7 @@ are yours to type, so their descriptions stay out of its context. As a plugin th
 | approve | `/approve [phase \| --through p]` | Record your approval of a phase (`--role`, `--force`, `--revoke`) |
 | | `/spec-doctor [--deep]` | Ready to advance? `--deep` adds fresh reviewers: the spec critic and, at size m / l or no size, a cold read |
 | | `/spec-change [impact \| decide \| track ±x]` | After an approval: what an edit touches, a decision-log entry, a track on or off |
-| execute | `/executeTask [--subagents] [--autopilot [away]] \| commit` | The next task (or task N) with evidence; `--autopilot` runs on to the next checkpoint; `commit` drafts a commit citing the spec |
+| execute | `/executeTask [--subagents] [--autopilot [all\|run] [away]] \| commit` | The next task (or task N) with evidence; `--autopilot` runs on to the next checkpoint (`all`: every task; `run`: the roadmap's runnable features); `commit` drafts a commit citing the spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) The local eval harness with your own API key; a model migration gated on it |
 | review | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Review against the spec — the branch, a converge, simplification, pruning or e2e pass, review comments, a prompt change |
 | close | `/spec-finish` | Verify it is really done, draft the merge summary, then merge locally or keep the branch |
@@ -255,7 +262,7 @@ PowerShell, bash, zsh and fish is in [INSTALL.md](./INSTALL.md).
 plan      classify · signals · init · steering · templates · tracks · create · bugfix · spike · import · clarify · ears
 progress  list · status · next-action · next · brief · done · undone · append-tasks · approve · impact · decide · add-track · feature
 check     doctor · trace · finish · drift · stop-check · log · evals · upgrade
-report    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage
+report    roadmap · depend · backlog · milestone · catalog · export · changelog · metrics · scan · dupes · design-system · coverage · run
 setup     mcp-config · rules · prompts · statusline · merge-state · completion · bundle · version
 ```
 
@@ -347,7 +354,7 @@ dev-spec-driven/                      ← plugin root
 │   ├── evals/run-evals.js            ← local eval harness (your API key; --dry-run offline)
 │   └── test.js · tests/              ← the MCP suite, one file per area (cli/test-cli.js + cli/tests/: the CLI suite)
 ├── scripts/                          ← build.js · test-runner.js (both suites' runner) · test-docker.js (Linux containers)
-├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, the e2e fence, opt-in guards, pre-commit
+├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, the e2e fence, the schedule fence, opt-in guards, pre-commit
 ├── AGENTS.md                         ← portable workflow (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← per-tool rules
 ├── integrations/                     ← MCP config templates per tool (`mcp-config` fills the path)

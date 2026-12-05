@@ -1536,6 +1536,20 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
         ["guard-hook.js", "approval-hook.js"].every((f) => typeof one("PreToolUse", "hooks/" + f).matcher === "string" && !takes(one("PreToolUse", "hooks/" + f).matcher, "AskUserQuestion")),
       "a blocking hook planted on the tester passes, on the reviewer fails": () => planted("e2e-tester").length === 0 && js(planted("reviewer")) === js(["SubagentStop: hooks/planted-hook.js × hooks/readonly-hook.js"]),
     });
+    // 1.47 (D0) the schedule fence: its own entry, found by its file — the two scheduling tools a grant line could ride on, exactly; no
+    // other PreToolUse hook answers them (the property above holds it with no new stated pair); the Stop hook (no matcher) still runs
+    // on every Stop, the one that records session_crons; SendMessage is NOT fenced — the op round's B0.1 measured its message framed
+    // (`<cross-session-message …>` first), never a grant line.
+    const SCHED = one("PreToolUse", "hooks/schedule-hook.js");
+    all("1.47 (D0): hooks.json's schedule fence — PreToolUse ^(CronCreate|ScheduleWakeup)$ → schedule-hook.js, exec form, timeout 10, no `async` key, no `onFailure`; it takes CronCreate and ScheduleWakeup and nothing else of Claude Code's (CronList, CronDelete, SendMessage), and neither scheduling tool reaches another PreToolUse hook; the Stop hook takes every Stop (got " +
+      js({ sched: SCHED.matcher, h: SCHED.h, others: entries.filter((x) => x.ev === "PreToolUse" && x.file !== "hooks/schedule-hook.js" && ["CronCreate", "ScheduleWakeup"].some((n) => takes(x.matcher, n))).map((x) => x.file) }) + ")", {
+      "wired": () => wired("PreToolUse", "hooks/schedule-hook.js", "^(CronCreate|ScheduleWakeup)$") && !("onFailure" in (SCHED.h || {})) &&
+        js(SCHED.h.args) === js(["${CLAUDE_PLUGIN_ROOT}/hooks/schedule-hook.js"]),
+      "the two tools, exactly": () => js(spelled(SCHED.matcher).sort()) === js(["CronCreate", "ScheduleWakeup"]) &&
+        ["CronList", "CronDelete", "SendMessage", "CronCreateX", "XScheduleWakeup"].every((n) => !takes(SCHED.matcher, n)),
+      "no other PreToolUse hook takes them": () => entries.filter((x) => x.ev === "PreToolUse" && x.file !== "hooks/schedule-hook.js").every((x) => typeof x.matcher === "string" && !["CronCreate", "ScheduleWakeup"].some((n) => takes(x.matcher, n))),
+      "the Stop hook takes every Stop": () => entryOf("Stop", "hooks/stop-hook.js").length === 1 && everyName(one("Stop", "hooks/stop-hook.js").matcher),
+    });
 
     // (3) the dispatcher: each branch's onPrompt stubbed in require.cache for the call, the real modules put back after it
     const Module = require("module");

@@ -66,7 +66,7 @@ function loadEngine() {
 }
 const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVELS, approvalGuardDecision, approvalGuardLevel,
   approvalGuardState, ratchetedMeta, guardFloor,
-  approvalRolesOf, approvePhase, archiveFeature, artifactState, autopilotGrant, autopilotPause, autopilotStep, backlog, BACKLOG_ACTIONS, catalog, changelog,
+  approvalRolesOf, approvePhase, archiveFeature, artifactState, autopilotGrant, autopilotPause, autopilotRecord, autopilotStep, backlog, BACKLOG_ACTIONS, catalog, changelog,
   clarify, classify, CLI_SWITCHES, compareSemver, completeTask, couldNotRunOutput, vacuousRun, coverage, crashExit, createFeature,
   crossFeatureAcs, csvCell, decide, decisionLog, duplicateRuns, duplicationReport, designSaveCheck, designSystemReport, detectPhase, detectTracks, drift, earsFeature,
   earsSteps, earsValidate, engineVersion, etaText, evidenceMode, existingFeature, expectsFail, EXPORT_FORMATS,
@@ -83,7 +83,7 @@ const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVEL
   parseGitLog, parseTasks, parseTracks, PHASES, placeholderReport, planBridge, planPaths,
   posixPwshScript, posixShellSyntax, projectChecks, protectHashFirst, protectWalkFirst, projectLang, pwshParseFailure, runsPwsh, readRoadmap, readState, removeFeature, removeTrack, renameFeature,
   renderRoadmapHtml, renderRoadmapMd, resolveFeature, resolveProjectDir, unexpandedVar, expandHome, notProjectFolder, resolveRunShell, resolveTask, restoreFeature,
-  roadmap, roadmapData, roadmapReport, roadmapTailLines, RTM_STATUSES, scaffoldSteeringFile, scanCodebase, scanTestCode,
+  roadmap, roadmapData, roadmapReport, roadmapTailLines, RTM_STATUSES, runPlan, runReport, scaffoldSteeringFile, scanCodebase, scanTestCode,
   setDependency, SIGNAL_CONCEPTS, SIGNALS, SIZE_POINTS, slugify, specDoctor, specsRoot, specUpgrade, specVersionStatus, garden, gardenLines,
   spikeInfo, statusFeature, statusLine, statusLineProject, steeringFrontMatter, steeringGlobMatch, STEERING_IMPORT_TOOLS,
   STOP_RECENT_HOURS, stopCheck, stopCheckEnabled, stopClaims, stripHtmlComments, summarizeRunOutput,
@@ -335,9 +335,13 @@ module.exports = {
   APPROVAL_GUARD_LEVELS: Object.freeze(APPROVAL_GUARD_LEVELS.slice()), // in order, a later one stricter
   STOP_RECENT_HOURS, // the gate's "recently active" window, in hours
   // 1.45 the autopilot (hooks/autopilot-hook.js; engine/autopilot.js, the lazy tier) — hook-only, read-only
-  autopilotGrant, // (projectDir, {feature, away}) → may the user's `--autopilot` be granted: the covered tasks (one section) and the texts
-  autopilotStep, // (projectDir, {feature, tasks, best, stops}) → one stop of a granted turn: the push, or the end (done · stopped · stalled · gone)
+  autopilotGrant, // (projectDir, {feature, away, mode, watchdog}) → may the user's `--autopilot` be granted: the covered tasks (one section; all: every task; run: the queue's first feature) and the texts
+  autopilotStep, // (projectDir, {feature, tasks, best, stops, mode, section, run, paused, agent, interrupted}) → one stop of a granted turn: the push, or the end (done · stopped · stalled · gone; a run's: done · no-progress · paused · prompt)
   autopilotPause, // (message) → the closing message's Status: BLOCKED | NEEDS_CONTEXT line, or null
+  // 1.47 the run (--autopilot all | run): the last run's record and `dev-spec run plan | report` (CLI-only)
+  autopilotRecord, // (projectDir, entries, {start}) → the run's lines into .specs/.execution/run.jsonl (the start truncates it) → written?
+  runPlan, // (projectDir, {watchdog, cwd}) → the runnable features in roadmap order, the skipped ones and why, the guard, the checks, the line to type
+  runReport, // (projectDir) → the last run's record read against each feature now: its end, ticks, checkpoints passed unseen, decisions, checks
 
   decide: featureLocked(decide), // spec_decide / `dev-spec decide` — append a D-n entry to decisions.md (under the feature lock)
   decisionLog, // decisions.md text → its entries [{ id, n, title, kind, date, at, affects, supersedes, context, decision, consequences, line }]

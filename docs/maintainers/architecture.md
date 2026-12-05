@@ -108,7 +108,8 @@ scripts/                       build.js (npm run build; --check; --bundle) · te
 hooks/hooks.json               UserPromptSubmit → prompt-hook.js · PreToolUse → guard-hook.js
                                (Write|Edit|NotebookEdit|Bash|PowerShell|Monitor) + approval-hook.js (approval tools, shells,
                                Write / Edit / NotebookEdit, other MCP servers' file tools) + autopilot-hook.js (AskUserQuestion) +
-                               e2e-hook.js (the e2e tester's 26 browser tools — probe.js e2eHookMatcher) ·
+                               e2e-hook.js (the e2e tester's 26 browser tools — probe.js e2eHookMatcher) +
+                               schedule-hook.js (CronCreate|ScheduleWakeup, 1.47) ·
                                PostToolUse → spec-hook.js (Write|Edit) + observe-hook.js (Bash|PowerShell, async) + plan-hook.js
                                (ExitPlanMode) + readonly-hook.js (Agent|Task) · PostToolUseFailure → observe-hook.js ·
                                SessionStart → spec-hook.js · Stop + SubagentStop (^(dev-spec-driven:)?spec-(implementer|
@@ -365,6 +366,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   revoked (16-conventions.js refuses a raw read elsewhere). X-1's reading of another MCP server's arguments
   (`mcpPathArgs`, `nodeFileUrlPath`) is probe.js's too; `url` (its `fileURLToPath`) joins the Node core the zero-dependency
   rule lists.
+- **1.47 (D0)** — no module. One hook file, hooks/schedule-hook.js (the schedule fence: PreToolUse on CronCreate and
+  ScheduleWakeup); the schedule record and the grant's check are autopilot-hook.js's (`noteSchedules`, `scheduledPending`), the
+  Stop hook calls the first. `rawLangOf` (a fence deny's language) moved from e2e-hook.js to hook-utils.js: both fences read it.
 
 ### The module rule
 - **1.36** — engine/port.js, +port's fence (the anchors, the gate tasks.js applies, doctor's port-* checks, finish's re-check):
