@@ -16,6 +16,7 @@
  *     approval hook's and the MCP server's.
  *   - approvalProjects — the projects an approval-shaped tool call may act on, for the approval hook's raw level read.
  *   - sessionFlagFile — a tiny per-session marker in the OS temp folder (the guard hook's forced-approval note, once a session).
+ *   - rawLangOf — the language of a fence's deny (the e2e and schedule fences): a session project's raw meta.lang, else "en".
  *   - claimProse / claimMatch — the stop gate's claim scan as the Stop hook's pre-filter, from the build's
  *     hooks/stop-claims.generated.json.
  * mcp/tests/10-guards-guard-downs.js checks the readings agree with the engine's.
@@ -273,6 +274,21 @@ function sessionFlagFile(kind, sessionId) {
   return path.join(os.tmpdir(), "dev-spec-" + String(kind).replace(/[^a-z0-9-]/gi, "") + "-" + h + ".flag");
 }
 
+// The language of a fence's deny (hooks/e2e-hook.js, 1.46; hooks/schedule-hook.js, 1.47): the raw meta.lang of the first session
+// project at or above an absolute cwd whose roadmap.json (a regular file only) names one, else "en". Read on a deny only, after the
+// decision; never throws.
+function rawLangOf(cwd) {
+  try {
+    if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return "en";
+    const P = probe();
+    for (const proj of P.sessionProjects({ cwd })) {
+      const r = P.readRegularJson(path.join(proj, ".specs", "roadmap.json"));
+      if (r && r.meta && typeof r.meta.lang === "string") return r.meta.lang;
+    }
+  } catch { /* the default */ }
+  return "en";
+}
+
 // the stop gate's claim scan as the Stop hook's pre-filter, BEFORE the engine loads. f: hooks/stop-claims.generated.json
 // (scripts/build.js: the engine's own claim patterns, word wrapper and prose regexes — guards.js stopClaimFilter). claimProse is the
 // engine's stopProse run with those regexes (the message's tail without fenced code, HTML comments — core.js replaceHtmlCommentSpans'
@@ -315,8 +331,8 @@ function claimMatch(message, f, scan) {
   return new RegExp(sc.source(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post), String(f.word.flags).replace("g", "")).test(sc.text);
 }
 
-module.exports = { runHook, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, claimProse, claimScan, claimMatch, unexpandedVar,
-  RE_DOTDOT, fileUriToPath, parseProjectDir };
+module.exports = { runHook, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimScan, claimMatch,
+  unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],
   ["editTargets"], ["nearestSpecs"], ["RE_UNEXPANDED_VAR"]]) {

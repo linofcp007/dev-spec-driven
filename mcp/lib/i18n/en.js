@@ -2882,6 +2882,15 @@ const msg = {
       trouble: (why) => `dev-spec's e2e hook could not check this call (${why}) and refused it. Say so in the criterion's row with this reason.`,
     },
 
+    // 1.47 (D0) a scheduled prompt never grants the autopilot: scheduleDeny — hooks/schedule-hook.js's deny of a CronCreate /
+    // ScheduleWakeup holding a grant line (the model's); scheduled — the grant's refusal while the session has a scheduled task
+    // (autopilot.refused's `why`: the user's and the model's). `/executeTask`, `--autopilot`, `CronList`, `CronDelete`, `/loop`, `Esc`
+    // stay English. Each admits nothing and claims nothing (the stop gate's reader — mcp/tests/10-guards-schedule.js).
+    autopilotSchedule: {
+      scheduleDeny: () => "dev-spec refused this schedule: it holds an /executeTask … --autopilot line, and the autopilot starts only from a line the user types. Schedule the work without that line, or ask the user to type it when they want it.",
+      scheduled: () => "this session has a scheduled task (CronList lists it), and a scheduled prompt can't be told from one you typed, so the autopilot is not granted while one is pending. Cancel it (CronDelete, or Esc on an empty prompt for a /loop), then type the line again once a turn has ended — dev-spec reads the session's schedule at the end of each turn.",
+    },
+
     // +sec / +privacy: what their tools report beyond the shared track messages.
     secPrivacy: {
       // Display names of the [SEC] / [PRIVACY] design sections — merged into sectionNames after MSG (EN: the canonical names).

@@ -84,6 +84,36 @@ function writeGrant(file, g) {
 }
 const removeGrant = (file) => { try { fs.unlinkSync(file); } catch { /* gone already, or no file of ours */ } };
 
+// 1.47 (D0) — a scheduled prompt never grants. Claude Code fires a session's scheduled task (CronCreate, ScheduleWakeup, /loop) as a
+// UserPromptSubmit with no origin field, its text the tool's (measured) or one the harness composes (a /loop tick, a self-paced
+// wakeup) — so the rule keys on the SESSION, never on the text: while a scheduled task is pending, every grant line is refused. The
+// record is presence alone, sessionFlagFile("autopilot-sched", session_id), made and removed by the Stop hook from its payload's
+// session_crons: a fire waits for the turn's end, and that turn ends with the Stop that lists the task. hooks/schedule-hook.js denies
+// a schedule holding a grant line at its creation.
+const schedFile = (sid) => HU.sessionFlagFile("autopilot-sched", sid);
+const schedTexts = (lang) => require(path.join(__dirname, "..", "mcp", "lib", "i18n.js")).msg(lang).autopilotSchedule;
+// Stop (hooks/stop-hook.js, its own try; any project or none): session_crons non-empty → the flag made by an exclusive create with no
+// content (anything already at the path — a file, a link, a folder — is presence too, never written through); empty → removed (a link
+// itself, never its target; a folder stays: refused until it is removed); not an array (an older Claude Code, the task registry out
+// of reach) → left as it was.
+function noteSchedules(p) {
+  const sid = sessionOf(p);
+  if (!sid || !Array.isArray(p.session_crons)) return;
+  const file = schedFile(sid);
+  if (!p.session_crons.length) return removeGrant(file);
+  try { fs.closeSync(fs.openSync(file, "wx", 0o600)); } catch { /* there already (presence), or the temp folder unwritable — no grant can be written there either */ }
+}
+// A grant line: is a scheduled task pending in this session? ONE lstat — any entry at the path is presence; only ENOENT is none, any
+// other error refuses (the safe side).
+function scheduledPending(p) {
+  try { fs.lstatSync(schedFile(sessionOf(p))); return true; } catch (e) { return !e || e.code !== "ENOENT"; }
+}
+// The refusal while one is pending, to the user and the model, in the project's raw language (hook-utils rawLangOf: no engine load).
+function scheduledRefusal(p) {
+  const lang = HU.rawLangOf(typeof p.cwd === "string" ? p.cwd : null);
+  return refusal(texts(lang), schedTexts(lang).scheduled());
+}
+
 // Does an agent run in the background? — the property, never a list of types: an entry of type "subagent" or naming an agent_type.
 // A background shell (a dev server, a watcher, a monitor) never holds: it may never end. hooks/stop-hook.js asks it too (the refresh
 // waits while an agent runs: a tracked ROADMAP.md rewritten under a running review voids it).
@@ -97,6 +127,7 @@ const refusal = (A, why) => ({ systemMessage: A.refused(why, false), additionalC
 // A grant line: the old grant ends first, whatever follows; then the project, the turn's prompt_id, the engine's yes, the file.
 function grant(p, file, line) {
   removeGrant(file);
+  if (scheduledPending(p)) return scheduledRefusal(p); // 1.47 (D0): a session with a scheduled task pending grants nothing
   const cwd = typeof p.cwd === "string" && p.cwd.trim() ? p.cwd : null;
   const anchors = HU.probe().sessionAnchors();
   const projects = HU.probe().sessionProjects({ cwd, anchors }); // the Stop hook's resolution: the raw pre-check, then the engine's pick
@@ -196,7 +227,7 @@ function decide(raw) {
   return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: texts(g.lang).awayDeny() } };
 }
 
-module.exports = { onPrompt, decide, grantOf, awayRaise, stopAnswer, noteGate, agentRuns, grantLine, grantTmpFile };
+module.exports = { onPrompt, decide, grantOf, awayRaise, stopAnswer, noteGate, agentRuns, grantLine, grantTmpFile, noteSchedules };
 // As a process (hooks/hooks.json): the payload from stdin (past MAX_INPUT: "" — silent), decide run once; any unexpected error is a
 // silent no-op (never a block, never a deny).
 if (require.main === module) HU.runHook(decide, { maxInput: MAX_INPUT });

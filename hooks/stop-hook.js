@@ -192,6 +192,8 @@ function decide(raw) {
   if (!payload) return null;
   const event = eventOf(payload);
   if (event !== "Stop" && event !== "SubagentStop") return null;
+  // 1.47 (D0) the session's scheduled tasks (session_crons), recorded for the autopilot's grant before anything else — any project or none
+  if (event === "Stop") { try { AP.noteSchedules(payload); } catch { /* not recorded: a scheduled grant line is then read as typed (stated) */ } }
 
   // The raw pre-check: the projects this stop may be about (probe.sessionProjects — the nearest dev-spec .specs/ at or above the
   // session's cwd: a cd'd subfolder, a worktree; the project dir Claude Code or the user exported) — with the gate on. The engine then

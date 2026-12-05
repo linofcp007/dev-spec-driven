@@ -1264,6 +1264,73 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     });
   }
 
+  // 1.47 (D0) a scheduled prompt never grants — what it costs, as COUNTS (a fresh process, a preload bucketing every fs call on the grant's
+  // path and on the schedule record's): a Stop as Claude Code sends it now (session_crons: []) adds ONE unlink of the record and nothing
+  // else, one listing a task ONE exclusive open, one without the key (an older Claude Code) nothing; a prompt with no grant line never
+  // reads the record, a grant line ONE lstat; the Stop still loads only probe.js. The fence: a plain schedule — and one naming a
+  // `C:\\users` path, whose JSON holds `\\u` with its backslash escaped — parses nothing and loads neither autopilot-hook.js nor any
+  // mcp/lib module; a mention of --autopilot parses and loads autopilot-hook.js, no mcp/lib module.
+  {
+    const p = project("sched-cost");
+    try { fs.unlinkSync(path.join(p, ".specs", ".execution", "roadmap-stale")); } catch { /* none */ } // the refresh would load the engine
+    const pre = path.join(tmp, "sched-cost-pre.js"), out = path.join(tmp, "sched-cost-pre.out");
+    fs.writeFileSync(pre, [
+      "const fs = require('fs'), path = require('path');",
+      "const write = fs.writeFileSync.bind(fs), seen = { grant: {}, sched: {} };",
+      "for (const m of ['lstatSync', 'statSync', 'readFileSync', 'openSync', 'existsSync', 'accessSync', 'writeFileSync', 'renameSync', 'unlinkSync', 'readdirSync', 'mkdirSync', 'rmSync', 'symlinkSync', 'linkSync', 'copyFileSync']) {",
+      "  const real = fs[m];",
+      "  fs[m] = function (f) { const b = typeof f === 'string' ? path.basename(f) : '';",
+      "    const k = b.startsWith('dev-spec-autopilot-sched-') ? 'sched' : b.startsWith('dev-spec-autopilot-') ? 'grant' : null;",
+      "    if (k) seen[k][m] = (seen[k][m] || 0) + 1; return real.apply(this, arguments); };",
+      "}",
+      "process.on('exit', () => { const ks = Object.keys(require.cache).map((k) => k.split(path.sep).join('/'));",
+      "  write(" + js(out) + ", JSON.stringify({ ...seen, lib: ks.filter((k) => k.includes('/mcp/lib/')).map((k) => k.slice(k.indexOf('/mcp/lib/') + 1)).sort(),",
+      "    hooks: ks.filter((k) => /\\/hooks\\/[\\w-]+\\.js$/.test(k)).map((k) => k.split('/').pop()).sort() })); });",
+      "",
+    ].join("\n"));
+    const run = (name, input) => {
+      try { fs.unlinkSync(out); } catch { /* none */ }
+      const r = hook(name, input, { CLAUDE_PROJECT_DIR: p }, ["-r", pre], p);
+      let seen = null;
+      try { seen = JSON.parse(fs.readFileSync(out, "utf8")); } catch { /* the process never reached its exit */ }
+      return { status: r.status, stdout: r.stdout, seen, spawnFailure: r.spawnFailure };
+    };
+    const HU = require(path.join(HOOKS, "hook-utils.js"));
+    const sid = "sched-cost-" + process.pid;
+    const files = [HU.sessionFlagFile("autopilot", sid), HU.sessionFlagFile("autopilot-sched", sid)];
+    const clean = () => { for (const f of files) { try { fs.rmSync(f, { force: true }); } catch { /* gone */ } } };
+    clean();
+    const base = { session_id: sid, cwd: p, prompt_id: "sched-cost-prompt", transcript_path: path.join(tmp, "sched-cost-t.jsonl") };
+    const stopPl = (crons) => ({ ...base, hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: "Shall I continue?", background_tasks: [], ...(crons === undefined ? {} : { session_crons: crons }) });
+    const pre1 = (prompt) => ({ ...base, hook_event_name: "PreToolUse", tool_name: "CronCreate", tool_input: { cron: "19 13 5 12 *", prompt, recurring: false }, tool_use_id: "toolu_01schedcost" });
+    const R = {};
+    try {
+      R.stopEmpty = run("stop-hook", stopPl([]));
+      R.stopOne = run("stop-hook", stopPl([{ id: "a3ec03d7", schedule: "19 13 5 12 *", recurring: false, prompt: "check the build" }]));
+      R.stopAbsent = run("stop-hook", stopPl(undefined));
+      R.prompt = run("prompt-hook", { ...base, hook_event_name: "UserPromptSubmit", prompt: "go on with task 3" });
+      R.grantLine = run("prompt-hook", { ...base, hook_event_name: "UserPromptSubmit", prompt_id: "sched-cost-2", prompt: "/executeTask pay --autopilot" });
+    } finally { clean(); }
+    R.fencePlain = run("schedule-hook", pre1("check the build and report"));
+    R.fencePath = run("schedule-hook", pre1("read C:\\users\\demo\\notes.md and report"));
+    R.fenceMention = run("schedule-hook", pre1("explain what /executeTask pay --autopilot does"));
+    const only = (o, want) => js(o) === js(want);
+    const shown = Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.status, r.stdout.slice(0, 80), r.seen, r.spawnFailure]]));
+    all("1.47 (D0): a scheduled prompt never grants, as counts — a Stop with session_crons [] adds ONE unlink of the record, one listing a task ONE open, one without the key nothing, each beside the grant's ONE lstat and loading probe.js alone; a prompt with no grant line never reads the record, a grant line ONE lstat (and is refused); the fence on a plain schedule and on a `C:\\\\users` path loads neither autopilot-hook.js nor any mcp/lib module, on a mention of --autopilot autopilot-hook.js only (got " +
+      js(shown).slice(0, 2000) + ")", {
+      "every run reached its exit": () => Object.values(R).every((r) => r.status === 0 && !!r.seen),
+      "Stop []: one unlink": () => only(R.stopEmpty.seen.sched, { unlinkSync: 1 }) && only(R.stopEmpty.seen.grant, { lstatSync: 1 }) && R.stopEmpty.stdout === "",
+      "Stop [task]: one open": () => only(R.stopOne.seen.sched, { openSync: 1 }) && only(R.stopOne.seen.grant, { lstatSync: 1 }) && R.stopOne.stdout === "",
+      "Stop, no key: untouched": () => only(R.stopAbsent.seen.sched, {}) && only(R.stopAbsent.seen.grant, { lstatSync: 1 }),
+      "the Stop: probe.js only": () => ["stopEmpty", "stopOne", "stopAbsent"].every((k) => js(R[k].seen.lib) === js(["mcp/lib/probe.js"])),
+      "no grant line: the record unread": () => only(R.prompt.seen.sched, {}) && R.prompt.stdout === "",
+      "a grant line: one lstat, refused, no grant written": () => only(R.grantLine.seen.sched, { lstatSync: 1 }) && /NOT on/.test(R.grantLine.stdout) &&
+        !["writeFileSync", "renameSync", "openSync"].some((m) => R.grantLine.seen.grant[m]),
+      "the fence, plain and a \\\\u path: nothing parsed": () => ["fencePlain", "fencePath"].every((k) => R[k].stdout === "" && R[k].seen.lib.length === 0 && !R[k].seen.hooks.includes("autopilot-hook.js") && R[k].seen.hooks.includes("schedule-hook.js")),
+      "the fence, a mention: autopilot-hook.js, no mcp/lib": () => R.fenceMention.stdout === "" && R.fenceMention.seen.lib.length === 0 && R.fenceMention.seen.hooks.includes("autopilot-hook.js"),
+    });
+  }
+
   // 1.46 AUTO (B1-5) — the approval hook's raise, as COUNTS (a fresh process, a preload in its main thread and in its worker): the grant's
   // path is read only while some candidate project is at ask — ONE lstat without a grant, nothing else — and never at off, at deny alone,
   // or for a call the pre-check drops (no worker at all). The control: an away grant of this session at ask → deny.

@@ -56,6 +56,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "^(CronCreate|ScheduleWakeup)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/schedule-hook.js"],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
