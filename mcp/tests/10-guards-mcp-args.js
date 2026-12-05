@@ -162,6 +162,18 @@ exports.run = async ({ ok, all, eq, skip, rpc, S, tmp, hookIn, __dirname, requir
     ok(got === "deny", "1.46 X-1 (FX1-X1 MX-R1): {path: 'SPECS~1/ROADMA~1.JSO'} through a tool without a file verb is refused at deny — the pre-check's ~\\d reads it (got " + got + ")");
   } else skip("1.46 X-1 (FX1-X1 MX-R1): an 8.3 short name through a tool without a file verb", "8.3 short names are Windows' (this is " + process.platform + ")");
 
+  // (FX1-X1, review 1 R1-MCPX1-05 MX-R4) the pre-check's `%2especs`: inside a file: URL fileUrlText decodes it (the URL rows below);
+  // outside one only a segment NAMED so reaches the worker by it — here a link `%2Especs` into .specs/, its feature folder deleted.
+  {
+    const q = project("x1-pct", "deny");
+    let made = true;
+    try { fs.symlinkSync(path.join(q, ".specs"), path.join(q, "%2Especs"), "junction"); } catch { made = false; }
+    if (made) {
+      const got = hook(q, "mcp__filesystem__delete_directory", { path: "%2Especs/alpha" });
+      ok(got === "deny", "1.46 X-1 (FX1-X1 MX-R4): a delete of %2Especs/alpha — a link so named into .specs/ — is refused at deny: the pre-check's %2especs sends it on, its real path is .specs/alpha (got " + got + ")");
+    } else skip("1.46 X-1 (FX1-X1 MX-R4): a link named %2Especs into .specs/", "no junction / directory link can be made here");
+  }
+
   // (FX1-X1, review 1 R1-MCPX1-02) A file: URL is read as the hook reads it (hook-utils.js fileUriToPath: `file://`, no query, no
   // fragment) AND as Node's url.fileURLToPath reads it — what a Node MCP server writing the argument opens: a query, a fragment, any
   // %-encoded name, `%2e%2e`, `file:/…`, `file:` with no slash, a `C|` drive, a tab inside the scheme, a leading control character, upper
@@ -264,7 +276,7 @@ exports.run = async ({ ok, all, eq, skip, rpc, S, tmp, hookIn, __dirname, requir
     } catch { acl = false; }
     try { fs.mkdirSync(path.join(pm, "lp", "SPECS~1"), { recursive: true }); fs.symlinkSync("loop", path.join(pm, "lp", "SPECS~1", "loop")); loop = true; } catch { loop = false; }
     const own = [
-      ...(link ? [["a new feature's .state.json through a link d/sx into .specs/", "mcp__filesystem__write_file", { path: "d/sx/newfeat/.state.json", content: "{}" }], ["…by a tool without a verb", "mcp__x__job", { path: "d/sx/newfeat/.state.json" }]] : []),
+      ...(link ? [["a new feature's .state.json through a link d/sx into .specs/", "mcp__filesystem__write_file", { path: "d/sx/newfeat/.state.json", content: "{}" }], ["…by a tool without a verb", "mcp__x__job", { path: "d/sx/newfeat/.state.json" }], ["roadmap.json through the link d/sx", "mcp__x__job", { path: "d/sx/roadmap.json" }]] : []),
       ...(alias ? [["a hand-set short name of roadmap.json (.specs/RMJ.TXT)", "mcp__x__job", { path: ".specs/RMJ.TXT" }], ["a hand-set short name of .specs/ (QS/newfeat/.state.json)", "mcp__filesystem__write_file", { path: "QS/newfeat/.state.json", content: "{}" }]] : []),
       ...(acl ? [["a new feature's .state.json through a link into .specs/ in a folder the hook can't list", "mcp__filesystem__write_file", { path: "nl/sx/newfeat/.state.json", content: "{}" }]] : []),
       ...(loop ? [["a link loop in a literal SPECS~1 folder, deleted", "mcp__filesystem__delete_directory", { path: "lp/SPECS~1/loop" }]] : []),
