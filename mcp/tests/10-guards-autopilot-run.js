@@ -255,6 +255,8 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
       feat(p, "alpha"); feat(p, "beta");
       S.decide(p, "alpha", { title: "ISO dates", decision: "Use ISO 8601.", context: "Reports mix formats." }); // before the run: not listed
       const en = A("en"), Rn = R("en");
+      fs.mkdirSync(path.join(p, ".specs", ".execution"), { recursive: true }); // an earlier run's record: the start replaces it
+      fs.writeFileSync(path.join(p, ".specs", ".execution", "run.jsonl"), js({ ev: "end", run: "an-earlier-run", code: "done" }) + "\n");
       const g = granted(p, "/executeTask --autopilot run");
       const f0 = grantIn(g.sid), log0 = logOf(p);
       S.decide(p, "alpha", { title: "Retry twice", decision: "Retry a failed charge twice.", context: "Card networks flake." }); // during the run: listed
@@ -277,7 +279,7 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
         "the grant": () => !!f0 && f0.mode === "run" && f0.feature === "alpha" && f0.subagents === true && js(f0.tasks) === "[1,2,3,4]" && f0.section === 0 &&
           !!f0.run && f0.run.id === f0.at && js(f0.run.queue) === js(["alpha", "beta"]) && f0.run.i === 0 && f0.run.noTick === 0 && js(f0.run.was) === "[]" && js(f0.run.ends) === "[]",
         "its texts": () => !!g.out && g.out.systemMessage === Rn.onRun(2, "alpha, beta", "", false, true) && g.out.additionalContext === Rn.onRunContext("alpha, beta", "alpha", label("alpha", 1), false, false),
-        "the start line alone": () => !!log0 && log0.length === 1 && log0[0].ev === "start" && log0[0].session === sha,
+        "the start line alone (an earlier run's record replaced)": () => !!log0 && log0.length === 1 && log0[0].ev === "start" && log0[0].session === sha,
         "the next feature": () => ctxOf(next) === Rn.next("alpha", Rn.how.done, "beta") + " " + en.push("beta", label("beta", 1), "#1, #2, #3, #4", ""),
         "re-granted in place": () => !!f1 && f1.feature === "beta" && f1.run.i === 1 && js(f1.run.ends) === js([["alpha", "done"]]) && f1.stops === 0 && f1.best === 0 && f1.section === 0 && f1.last === "push",
         "the pause, then the end, ringing": () => js(nextBeta) === js(endOf(endText)) && grantIn(g.sid) === null && noticeIn(g.sid) === endText,
@@ -347,6 +349,14 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
         [1, 2, 3, 4].forEach((n) => tick(p, "gamma", n));
         C.end = stop(p, stopPl(p, g.sid, g.pid, MSG_WORK));
         C.log = (logOf(p) || []).map((e) => [e.ev, e.feature || null, e.code || null, e.why ? e.why.code : null]); }
+      // beta made to depend on alpha after the grant — its next step still task work: at its turn it waits for alpha's finish
+      // (skipped: deps), the run goes on with gamma
+      { const p = proj(); ["alpha", "beta", "gamma"].forEach((n) => feat(p, n));
+        const g = granted(p, "/executeTask --autopilot run");
+        S.setDependency(p, "beta", "alpha");
+        [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
+        C.dep = stop(p, stopPl(p, g.sid, g.pid, MSG_WORK));
+        C.depLog = (logOf(p) || []).map((e) => [e.ev, e.feature || null, e.code || null, e.why ? e.why.code : null]); }
       // a dependency whose tasks end in this run is still unfinished at the boundary: its dependent is never taken
       { const p = proj(); feat(p, "checkout"); feat(p, "invoices"); S.setDependency(p, "invoices", "checkout");
         const g = granted(p, "/executeTask --autopilot run");
@@ -360,9 +370,11 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
         C.prompt = onPrompt(ups(p, g.sid, "p2-" + g.sid, "wait, use ISO dates"));
         C.promptFile = grantIn(g.sid);
         C.promptLog = (logOf(p) || []).slice(1); }
-      all("1.47 autopilot (D2 snapshot / re-check / prompt): a queued feature that stopped being runnable since the grant is skipped at its turn (recorded with why) and the run goes on; a feature made after the grant is never taken; a dependency ticked in this run still waits for its finish; the user's message ends the run — the grant removed, its feature's line and the end recorded (got " +
+      all("1.47 autopilot (D2 snapshot / re-check / prompt): a queued feature that stopped being runnable since the grant (its tasks edited, a dependency added) is skipped at its turn (recorded with why) and the run goes on; a feature made after the grant is never taken; a dependency ticked in this run still waits for its finish; the user's message ends the run — the grant removed, its feature's line and the end recorded (got " +
         js(C).slice(0, 2400) + ")", {
         "skipped at its turn": () => ctxOf(C.skip) === Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") && !!C.skipFile && C.skipFile.feature === "gamma" && C.skipFile.run.i === 2,
+        "a dependency added since the grant: skipped at its turn": () => ctxOf(C.dep) === Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") &&
+          js(C.depLog.slice(1)) === js([["feature-end", "alpha", "done", null], ["feature-end", "beta", "skipped", "deps"]]),
         "the snapshot: delta never": () => !!C.end && /^dev-spec autopilot run finished/.test(C.end.systemMessage || "") && !js(C.end).includes("delta") &&
           js(C.log) === js([["start", null, null, null], ["feature-end", "alpha", "done", null], ["feature-end", "beta", "skipped", "step"], ["feature-end", "gamma", "done", null], ["end", null, "done", null]]),
         "the dependent never taken": () => js(C.depQueue) === js(["checkout"]) && !!C.depEnd && C.depEnd.systemMessage === Rn.endDone() + Rn.endTicked("checkout") + Rn.reportHint(),
