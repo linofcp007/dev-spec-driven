@@ -1070,8 +1070,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   leading control characters; a URL it refuses adds nothing). The main thread's pre-check never parses a URL (Node's reader throws on
   `file:a` on win32: a million such strings kept it 12.7 s, past Claude Code's 10 s timeout — a fail-open): a JSON text holding a
   `file:` scheme (`RE_FILE_URL_TEXT`, its escaped tabs / line breaks allowed) is read as the readers decode a path (`fileUrlText`:
-  those escapes dropped, each %-escape of an ASCII character decoded — a superset of the names they can give, linear) and goes on to
-  the worker when that names .specs / .guardian / a guarded name. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
+  those escapes dropped, an escaped backslash `\\` kept whole as JSON reads it — fix round 2, R2-GUARD-01: the `\r` of `\\roadmap…`
+  was dropped with its `r`, so a backslash separator before roadmap.json named nothing —, then every %-escape decoded by one native
+  `unescape` — %XX of any byte and %uXXXX, more than the readers decode, never less — a superset of the names they can give, two
+  native passes, no JS call per character: R2-GUARD-05, a callback per %-escape cost the main thread ~2 s at MAX_INPUT;
+  10-guards-hooks-cost.js counts 0 callbacks and 2 passes there) and goes on to the worker when that names .specs / .guardian / a
+  guarded name. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
   list knew, a value nested five deep, a 4,583-character `x/../` path and one holding a line break each wrote roadmap.json — Node
   resolves them lexically); walked with a stack of its own (a payload nested past the call stack is read whole). Its cost
   (FX1-X1, R1-MCPX1-01): the decision runs inside ONE file-system memo (probe.js `withFsMemo` — the hook's walk and the engine's):

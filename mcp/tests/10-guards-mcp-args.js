@@ -233,6 +233,28 @@ exports.run = async ({ ok, all, eq, skip, rpc, S, tmp, hookIn, __dirname, requir
       "a file: URL naming nothing guarded reads no level": got.levels === 0,
     });
   }
+  // (fix round 2, review 2 R2-GUARD-01) the pre-check's text decode keeps an escaped backslash whole: a file: URL whose separator before
+  // roadmap.json is a backslash (WHATWG and Node's reader read it as `/`), the name %-encoded, through a link into .specs/ whose name says
+  // nothing guarded (`sx`) — one backslash and two, a tool without a file verb and one with it: refused at deny, asked at ask, refused by
+  // the engine. Before, the decode read the `\r` of `\\r…` in the JSON text as a line break and dropped it with the `r`: the main thread
+  // named nothing guarded and the call ended there, silent at every level. The project's REAL path (no 8.3 `~1` for ~\d to take).
+  {
+    const bsD = project("x1-bs-deny", "deny"), bsA = project("x1-bs-ask", "ask");
+    let made = true;
+    try { for (const d of [bsD, bsA]) fs.symlinkSync(path.join(d, ".specs"), path.join(d, "sx"), WIN ? "junction" : "dir"); } catch { made = false; }
+    if (made) {
+      const BS = String.fromCharCode(92);
+      const u = (d, n) => urlOf(fwd(fs.realpathSync.native(d))) + "/sx" + BS.repeat(n) + "r%6Fadmap.json";
+      const tools = [[SHOT, (x) => ({ type: "png", filename: x })], ["mcp__filesystem__write_file", (x) => ({ path: x, content: "{}" })]];
+      const got = {};
+      for (const n of [1, 2]) for (const [tool, ti] of tools) {
+        got[n + " backslash" + (n > 1 ? "es" : "") + " — " + tool.split("__").pop()] = [hook(bsD, tool, ti(u(bsD, n))), hook(bsA, tool, ti(u(bsA, n))), engine(bsD, tool, ti(u(bsD, n)), "deny")];
+      }
+      const want = js(["deny", "ask", "deny"]);
+      all("1.46 X-1 (fix round 2, R2-GUARD-01): a file: URL whose separator before roadmap.json is a backslash, the name %-encoded, through a link into .specs/ named sx — one and two backslashes, a tool without a file verb and one with it: refused at deny, asked at ask, refused by the engine (the pre-check keeps an escaped backslash whole) (got " + js(got) + ")",
+        Object.fromEntries(Object.entries(got).map(([k, v]) => [k, js(v) === want])));
+    } else skip("1.46 X-1 (fix round 2, R2-GUARD-01): a backslash-separated file: URL through a link into .specs/", "no junction / directory link can be made here");
+  }
 
   // (FX1-X1, review 1 R1-MCPX1-01) Inside one decision (probe.js withFsMemo) a name in a folder already asked about another name is
   // read from the folder's listing and real path — never quieter than its own call. Each hostile shape answers the same with a filler
