@@ -169,6 +169,12 @@ depois de um limite de utilização termina-o). O `--autopilot away` recusa as p
 reversível e regista-o — e precisa da guarda de aprovações ligada (ask ou deny: enquanto estás ausente, cada aprovação
 que ela te pediria é recusada). O `/goal` do próprio Claude Code é a forma geral;
 este segue a leitura que o motor faz das tarefas. Não uses os dois.
+O `--autopilot all` cobre todas as tarefas da feature, passando os checkpoints (o Claude resume cada um e segue: não vês
+uma história antes de a seguinte começar); o `/executeTask --autopilot run` corre as features do roadmap que podem correr
+sozinhas, uma de cada vez — uma feature que pára à tua espera fica para ti enquanto o run segue, e cada finish e merge
+continua teu. O `dev-spec run plan` mostra o que um run levaria, o `dev-spec run report` como correu o último. Quando o
+autopilot termina, o terminal é notificado (onde lê OSC 9) e fica um aviso curto na pasta temporária do sistema para
+qualquer notificador ler.
 
 ## Comandos por atividade
 
@@ -186,7 +192,7 @@ namespace (`/dev-spec-driven:spec`); noutros clientes MCP são os prompts do ser
 | aprovar | `/approve [fase \| --through f]` | Regista a tua aprovação de uma fase (`--role`, `--force`, `--revoke`) |
 | | `/spec-doctor [--deep]` | Pronta para avançar? `--deep` junta revisores sem contexto: o crítico da spec e, nos tamanhos m / l ou sem tamanho, uma leitura a frio |
 | | `/spec-change [impact \| decide \| track ±x]` | Depois de uma aprovação: o que uma edição afeta, uma entrada no registo de decisões, um track ligado ou desligado |
-| executar | `/executeTask [--subagents] [--autopilot [away]] \| commit` | A tarefa seguinte (ou a tarefa N) com evidência; `--autopilot` segue até ao próximo checkpoint; `commit` escreve um commit que cita a spec |
+| executar | `/executeTask [--subagents] [--autopilot [all\|run] [away]] \| commit` | A tarefa seguinte (ou a tarefa N) com evidência; `--autopilot` segue até ao próximo checkpoint (`all`: todas as tarefas; `run`: as features do roadmap que podem correr); `commit` escreve um commit que cita a spec |
 | | `/eval [run \| baseline \| migrate]` | (+ai) O harness de evals local com a tua chave de API; uma migração de modelo condicionada por ele |
 | rever | `/spec-review [branch \| converge \| simplify \| prune \| e2e \| feedback \| prompt]` | Revisão face à spec — o branch, uma passagem de convergência, de simplificação, de poda ou e2e, comentários de revisão, uma alteração de prompt |
 | fechar | `/spec-finish` | Verifica que está mesmo feito, escreve o resumo de merge e depois faz o merge localmente ou mantém o branch |

@@ -3002,7 +3002,7 @@ exports.run = async ({
       autonomy: autonomy.includes("6. **A finding the loop can't move** (§7): NOT ADDRESSED for a second fix round in a row after the task's redo (or with none: §7).") &&
         autonomy.includes("(`task-N-attempt-1-report.md` after a redo, `task-N-report.md`)") &&
         autonomy.includes("End the message with the line `Status: BLOCKED — thrash on task N` (the autopilot ends on it).") && autonomy.includes("every item above but the first still stops you") &&
-        autonomy.includes("It ends at the section's end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (it never crosses one: one grant a section)"),
+        autonomy.includes("It ends at the section's end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (a plain grant never crosses one: one grant a section)"),
       // a task's ledger lines tell one story: a parked line only on a task past the breaker or stopped by the thrash rule — never on
       // one whose stated rounds stay under 5 with no stop
       ledgerCoherent: (() => { const by = new Map(); for (const l of ledger.split("\n")) { const m = /^Task (\d+): (.*)$/.exec(l); if (m) by.set(m[1], [...(by.get(m[1]) || []), m[2]]); }
@@ -3040,6 +3040,38 @@ exports.run = async ({
       pointer: SUB.includes("- **The same paths voiding the next review too** → stop: \"Where autonomy stops\", item 7."),
       every: SUB.includes("Under it, every item of Where autonomy stops ends the turn with a line") && !/items? \d+\s*[–-]\s*\d+ of Where autonomy stops/.test(SUB),
     });
+
+    // 1.47 (the run): the autopilot's modes in both commands' hints and prose (the namesake rule, any other word refused), what a
+    // checkpoint passed unseen loses stated in FULL once — More autonomy — and pointed at; the all / run paragraph (a pause while an
+    // agent runs ends the run; the checks never --write); the integration notes' end notice and its order; and no text of the plugin
+    // names a notifier's plugin or command — DSD documents its end notice as a file any notifier may read
+    {
+      const EX = raw("commands", "executeTask.md"), DSX = raw("commands", "dsx.md"), CCI = ws(raw("docs", "maintainers", "claude-code-integration.md"));
+      const js = (v) => JSON.stringify(v), hintOf = (t) => (t.match(/^argument-hint: "(.*)"$/m) || [])[1] || "";
+      const LOSS_FIRST = "(1) the presentation and their explicit \"continue\"", LOSS_LAST = "(6) tokens — more is spent before they see anything";
+      const texts = [["commands/executeTask.md", ws(EX)], ["commands/dsx.md", ws(DSX)], ["subagent-execution.md", SUB], ["README.md", ws(raw("README.md"))]];
+      const more = ws(section(SUBX, "## Where autonomy stops").split("**The autopilot (Claude Code")[0].split("**More autonomy, on the user's word only.**")[1] || "");
+      const ap = ws(section(SUBX, "## Where autonomy stops").split("**The autopilot (Claude Code")[1] || "");
+      const named = [];
+      const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const rel = path.join(d, e.name);
+        if (e.isDirectory()) { if (!["node_modules", "tests", ".git"].includes(e.name)) walk(rel); } else if (/\.(md|js|json)$/.test(e.name) && /\/operate\b|dev-master-operator/i.test(fs.readFileSync(path.join(root, rel), "utf8"))) named.push(rel); } };
+      for (const d of ["commands", "skills", "agents", "docs", "hooks", path.join("mcp", "lib"), "cli"]) walk(d);
+      for (const f of fs.readdirSync(root).filter((n) => /\.md$/.test(n))) if (/\/operate\b|dev-master-operator/i.test(raw(f))) named.push(f);
+      all("1.47 (the run): /executeTask and /dsx offer `--autopilot [all|run] [away]`; executeTask.md says what all and run cover, that the line holds only its own words and where a feature named all / run / away goes; what a checkpoint passed unseen loses is listed in full once (More autonomy) and the commands point at it; the reference's all / run paragraph; the integration notes' end notice written before the grant is removed; no plugin text names a notifier's plugin or command (got " +
+        js({ hints: [hintOf(EX), hintOf(DSX)], full: texts.filter(([, t]) => t.includes(LOSS_FIRST)).map(([f]) => f), named }) + ")", {
+        hints: () => [EX, DSX].every((t) => hintOf(t) === "[feature | task number] [--subagents] [--autopilot [all|run] [away]] | commit [note]"),
+        modes: () => ws(EX).includes("`all` (`/executeTask <feature> --autopilot all`) covers every task of the feature, across its checkpoints") &&
+          ws(EX).includes("`run` (`/executeTask --autopilot run`, no feature) runs the roadmap's runnable features one at a time"),
+        namesake: () => ws(EX).includes("any other word refuses it; a feature named `all`, `run` or `away` goes before the flag (`/executeTask run --autopilot`)."),
+        "the losses: in full once": () => js(texts.filter(([, t]) => t.includes(LOSS_FIRST) && t.includes(LOSS_LAST)).map(([f]) => f)) === js(["subagent-execution.md"]) && more.includes(LOSS_FIRST) && more.includes(LOSS_LAST),
+        "the commands point at them": () => ws(EX).includes("what that loses: `subagent-execution.md` → More autonomy") && ws(DSX).includes("`/executeTask`'s paragraph says more"),
+        "all and run": () => ap.includes("**`--autopilot all`** (`/executeTask <feature> --autopilot all`): every task of the feature, across its checkpoints") &&
+          ap.includes("but while one of your agents still runs, that stop ends the run (never start the next feature over a running review)") &&
+          ap.includes("(`finish <feature> --run` — never `--write`, never sign it off, never merge)"),
+        "the end notice's order": () => CCI.includes("It is written BEFORE the grant is removed: during the Stop one of the two files exists at every instant, so a reader that sees neither knows no end is coming."),
+        "no notifier named": () => named.length === 0,
+      });
+    }
 
     // 1.45 fix round 1 (R1-MERGE-04 / -05): the hook rows the RO merge resolved by hand, read as a PROPERTY of hooks.json (never a list of
     // hooks): every hook file it names has a tooling-reference.md row naming each event it is wired to, no hook row and no line of
