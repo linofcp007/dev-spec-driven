@@ -394,8 +394,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     while an agent runs — or a payload that can't tell (`background_tasks` not an array) — ENDS the run: the next feature's
     edits would void that agent's review. Two features in a row ending with no task ticked end it (`no-progress`: the grant's
     `run.noTick`, whatever their end; a tick resets it, and so does a feature that only re-verifies ticked tasks and ends done —
-    its every covered task in the grant's `was`, its end `done`: R1-RUN-08, narrowed by review 2's R2-RUNFIX-01 — while its other
-    ends count like a feature with no tick, so a queue of stalls still ends); a message ends it (`prompt`, the UserPromptSubmit's off path); the
+    its every covered task in the grant's `was`, its END `done` (its next step no task work: the last verify moved it on, or a
+    step of the user's such as a re-review — the end is read, never a count of verified tasks: R3-RUN-01): R1-RUN-08, narrowed by
+    review 2's R2-RUNFIX-01 — while its other ends count like a feature with no tick, so a queue of stalls still ends). A verify
+    is no tick (stated, review 3's R3-RUN-02, older — the section grant's stall does the same): the stall count reads ticks only,
+    so a feature whose ticked tasks are re-verified one per turn stalls at its third Stop, and two such features in a row end a
+    run (`no-progress`). A message ends it (`prompt`, the UserPromptSubmit's off path); the
     queue's end is `done`. The grant file adds `mode: "run"`, `section`, `subagents: true` and `run: {id (= at), queue, i, noTick,
     was, ends}` — `validGrant` checks each (a `run` grant without its `run` is no grant). With `meta.checks` the run's context
     and each next push say to run the feature's checks when its tasks are ticked (`finish <feature> --run` — never `--write`,

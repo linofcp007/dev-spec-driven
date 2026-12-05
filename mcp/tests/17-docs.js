@@ -3058,10 +3058,32 @@ exports.run = async ({
       // (1.47 review 1, R1-PROSE-07: the name list read neither the display name nor "the operator plugin"; review 2, R2-TEXT-01: any
       // white space between the words — the docs are hard-wrapped — and the typographic hyphens U+2010 / U+2011 as separators)
       const NOTIFIER = /dev[\s_.\u2010\u2011-]*master[\s_.\u2010\u2011-]*operator|\bthe\s+operator\s+plugin\b|(?<![\w./-])\/operate(?![\w/-])/i;
-      const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const rel = path.join(d, e.name);
-        if (e.isDirectory()) { if (!["node_modules", "tests", ".git"].includes(e.name)) walk(rel); } else if (/\.(md|js|json)$/.test(e.name) && NOTIFIER.test(fs.readFileSync(path.join(root, rel), "utf8"))) named.push(rel); } };
-      for (const d of ["commands", "skills", "agents", "docs", "hooks", path.join("mcp", "lib"), "cli"]) walk(d);
-      for (const f of fs.readdirSync(root).filter((n) => /\.md$/.test(n))) if (NOTIFIER.test(raw(f))) named.push(f);
+      // 1.47 review 3 (R3-TEXT-01): the guard reads every tracked text file of the repository — `git ls-files` where git answers
+      // for the folder, else a walk minus .git (a git archive, the Docker copy) — but this file (it holds the forms) and CHANGELOG.md
+      // (history); a text file is one with no NUL byte. A property of the tree, never a folder list.
+      const CP = require("child_process");
+      const SELF = path.relative(root, module.filename).split(path.sep).join("/"); // this file (Node's own, never the context's __filename)
+      const filesOf = (dir) => {
+        let r = null;
+        try { r = CP.spawnSync("git", ["ls-files", "-z"], { cwd: dir, encoding: "utf8", windowsHide: true, env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(dir) } }); } catch { r = null; }
+        if (r && r.status === 0 && typeof r.stdout === "string") return { how: "git", files: r.stdout.split("\0").filter(Boolean) };
+        const out = [];
+        const walkAll = (d) => { for (const e of fs.readdirSync(path.join(dir, d), { withFileTypes: true })) { const rel = d ? d + "/" + e.name : e.name;
+          if (e.isDirectory()) { if (e.name !== ".git") walkAll(rel); } else if (e.isFile()) out.push(rel); } };
+        walkAll("");
+        return { how: "walk", files: out };
+      };
+      const namedIn = (dir) => {
+        const { how, files } = filesOf(dir), hits = [];
+        for (const f of files) {
+          if (f === SELF || f === "CHANGELOG.md") continue;
+          let b; try { b = fs.readFileSync(path.join(dir, f)); } catch { continue; }
+          if (!b.includes(0) && NOTIFIER.test(b.toString("utf8"))) hits.push(f);
+        }
+        return { how, read: files.length, hits: hits.sort() };
+      };
+      const tree = namedIn(root);
+      named.push(...tree.hits);
       const HY = String.fromCharCode(0x2010), NBH = String.fromCharCode(0x2011);
       const FORMS = ["dev-master-operator", "Dev Master Operator", "dev_master_operator", "DEV MASTER OPERATOR", "the operator plugin", "The Operator Plugin rings", "type `/operate`", "(/operate)", "run /operate.",
         "when a run ends, the operator\n  plugin shows it", "dev" + HY + "master" + HY + "operator", "Dev" + NBH + "Master" + NBH + "Operator"];
@@ -3071,6 +3093,40 @@ exports.run = async ({
         "every form read": () => FORMS.every((t) => NOTIFIER.test(t)),
         "the free words free": () => FREE.every((t) => !NOTIFIER.test(t)),
       });
+      // 1.47 review 3 (R3-TEXT-01): the reader over a fixture tree. No git: every file of the walk — a dot folder's manifest, a root
+      // file, any extension, any depth — but .git, this test's own path, CHANGELOG.md and a binary (a NUL byte).
+      const fx = path.join(tmp, "r3-notifier-walk");
+      const put = (dir, rel, body) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), body); };
+      put(fx, ".claude-plugin/plugin.json", "{\"description\": \"rings through the operator plugin\"}\n");
+      put(fx, "package.json", "{\"description\": \"pairs with dev-master-operator\"}\n");
+      put(fx, "examples/demo/notes.txt", "then type /operate\n");
+      put(fx, SELF, "\"dev-master-operator\"\n");
+      put(fx, "CHANGELOG.md", "- the operator plugin rings\n");
+      put(fx, ".git/description", "dev-master-operator\n");
+      put(fx, "assets/logo.png", Buffer.concat([Buffer.from([137, 80, 78, 71, 0, 0]), Buffer.from("dev-master-operator")]));
+      put(fx, "docs/plain.md", "the ternary operator\n");
+      const FW = namedIn(fx);
+      all("1.47 review 3 (R3-TEXT-01): the no-notifier guard reads every text file of the tree, not a folder list — without git, a walk: a dot folder's manifest, a root file and a nested file of any extension are read; .git, the test that holds the forms, CHANGELOG.md and a binary are not (got " + js(FW) + ")", {
+        "the walk": () => FW.how === "walk",
+        "the names outside any folder list, and those only": () => js(FW.hits) === js([".claude-plugin/plugin.json", "examples/demo/notes.txt", "package.json"]),
+      });
+      // …and where git answers, the TRACKED files: an untracked file holding a name is not read (skipped without git)
+      const gx = path.join(tmp, "r3-notifier-git"), gcfg = path.join(tmp, "r3-notifier.gitconfig");
+      fs.writeFileSync(gcfg, "");
+      const genv = {};
+      for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) genv[k] = v;
+      Object.assign(genv, { GIT_CONFIG_GLOBAL: gcfg, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GIT_CEILING_DIRECTORIES: tmp });
+      const gitIn = (...a) => { try { const r = CP.spawnSync("git", a, { cwd: gx, env: genv, encoding: "utf8", windowsHide: true }); return r.status === 0; } catch { return false; } };
+      put(gx, "docs/a.md", "When a run ends, the operator\nplugin rings.\n");
+      put(gx, "notes/b.md", "type /operate\n");
+      if (!gitIn("init", "-q") || !gitIn("add", "docs/a.md")) skip("1.47 review 3 (R3-TEXT-01): the guard reads the tracked files where git answers", "no git on this machine");
+      else {
+        const FG = namedIn(gx);
+        all("1.47 review 3 (R3-TEXT-01): where git answers, the no-notifier guard reads the tracked files (git ls-files) — an untracked file holding a name is not the repository's (got " + js(FG) + ")", {
+          "git ls-files": () => FG.how === "git" && FG.read === 1,
+          "the tracked name read, the untracked one not": () => js(FG.hits) === js(["docs/a.md"]),
+        });
+      }
       // 1.47 review 1 (R1-PROSE-10): the paragraphs open with the plain grant's rules; each says where all / run differ
       all("1.47 review 1 (R1-PROSE-10): /executeTask's and /dsx's autopilot lines no longer give the plain grant's rules as every mode's — the feature named (none with run), up to the next checkpoint (with all or run, every task), 3 stops end it (under run, that feature) (got " +
         js({ ex: (ws(EX).match(/\*\*`--autopilot \[all\|run\] \[away\]`\*\*.{0,420}/) || [""])[0], dsx: (ws(DSX).match(/`--autopilot \[all\|run\] \[away\]` \(Claude Code.{0,240}/) || [""])[0] }) + ")", {
@@ -3085,7 +3141,7 @@ exports.run = async ({
       const LIM = ((raw("CHANGELOG.md").split("\n## [1.47.0]")[1] || "").split("\n## [")[0].split("\n### Known limits\n")[1] || "").split("\n### ")[0];
       const lim = ws(LIM), limSentences = lim.split(/(?<=[.:;])\s+(?=[-A-Z`(])/);
       const ownIsNew = limSentences.filter((s) => /\bown session/i.test(s) && /\bis a new\s+session\b/i.test(s));
-      all("1.47 review 2 (R2-TEXT-02, R2-RUNFIX-02): 1.47.0's Known limits keep review 1's fixes — a post into the agent's own session is a typed line there, never a new session; the bell unmeasured in a real terminal, Windows Terminal included; the watchdog's cap from Claude Code 2.1.301; from a linked worktree `run plan` reads that worktree's .specs/, --project makes them agree (got " +
+      all("1.47 review 2 (R2-TEXT-02, R2-RUNFIX-02) and review 3 (R3-RUN-02): 1.47.0's Known limits keep review 1's fixes and state a verify is no tick — a post into the agent's own session is a typed line there, never a new session; the bell unmeasured in a real terminal, Windows Terminal included; the watchdog's cap from Claude Code 2.1.301; from a linked worktree `run plan` reads that worktree's .specs/, --project makes them agree (got " +
         js({ chars: lim.length, ownIsNew }) + ")", {
         "the section read": () => lim.length > 2000,
         "no sentence calls a post into its own session a new session": () => ownIsNew.length === 0 && lim.includes("A command the agent runs can also post a prompt into its OWN session: it reaches the hooks as a typed line"),
@@ -3093,6 +3149,10 @@ exports.run = async ({
         "the watchdog's 2.1.301": () => lim.includes("a cap Claude Code 2.1.301 or later reads"),
         "the run plan's worktree limit": () => lim.includes("From a linked worktree `run plan` reads that worktree's own `.specs/`, while the hooks read the project's") &&
           lim.includes("`run plan --project <the main checkout>` makes them agree"),
+        // 1.47 review 3 (R3-RUN-02, older): a verify is no tick — stated in the Known limits and the integration notes
+        "a verify is no tick (R3-RUN-02)": () => lim.includes("A verify is no tick: a feature whose ticked tasks are verified one per turn stalls at its third Stop") &&
+          lim.includes("two such features in a row end a run (`no-progress`)") && CCI.includes("A verify is no tick") &&
+          CCI.includes("a feature whose ticked tasks are re-verified one per turn stalls at its third Stop, and two such features in a row end a run (`no-progress`)"),
       });
       all("1.47 (the run): /executeTask and /dsx offer `--autopilot [all|run] [away]`; executeTask.md says what all and run cover, that the line holds only its own words and where a feature named all / run / away goes; what a checkpoint passed unseen loses is listed in full once (More autonomy) and the commands point at it; the reference's all / run paragraph; the integration notes' end notice written before the grant is removed; no plugin text names a notifier's plugin or command (got " +
         js({ hints: [hintOf(EX), hintOf(DSX)], full: texts.filter(([, t]) => t.includes(LOSS_FIRST)).map(([f]) => f), named }) + ")", {
