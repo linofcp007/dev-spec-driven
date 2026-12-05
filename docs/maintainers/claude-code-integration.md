@@ -131,9 +131,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   pattern (hooks/stop-claims.generated.json; tasks-and-evidence.md → End-of-turn evidence gate). **The observe hook** prints
   nothing (1.41: it passes the payload's `duration_ms` on — a project check's run is timed in `.specs/.execution/timings.jsonl`,
   tasks-and-evidence.md → The friction budget; past the same pre-filter, nothing more is read); **the approval hook** only a
-  permission decision, and only with `meta.approvalGuard` on; **the e2e fence** only a deny, and only on the tester's calls. Two
-  hooks answer on their OWN trouble instead of going silent — the approval hook (an ask) and the e2e fence (a deny): each
-  enforces a property (Each hook's fail mode, below).
+  permission decision, and only with `meta.approvalGuard` on; **the e2e fence** only a deny, and only on the tester's calls;
+  **the schedule fence** (1.47) only a deny, and only on a schedule holding a grant line. Three hooks answer on their OWN
+  trouble instead of going silent — the approval hook (an ask), the e2e fence and the schedule fence (a deny): each enforces a
+  property (Each hook's fail mode, below).
 - **The observe hook's SubagentStop entry — the plugin agents' cost (1.42 S9-c).** hooks.json's SubagentStop entry for the observe
   hook (beside the stop gate's and, 1.45, the read-only review's — every test finds an entry by its hook file), matcher
   `^(dev-spec-driven:)?spec-(critic|e2e-tester|implementer|reviewer|simplifier|ui-reviewer|verifier)$`, exec form, `"async": true`. Its
@@ -155,7 +156,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `^(Agent|Task)$`, SubagentStart and SubagentStop `^(dev-spec-driven:)?spec-(reviewer|verifier)$` → `readonly-hook.js` — exec
   form, timeout 10, no `async` key (10-guards-hooks-cost.js refuses one even as `false`). 1.46: PreToolUse
   `^mcp__(playwright|plugin_playwright_playwright)__browser_(navigate|…|evaluate)$` → `e2e-hook.js` (the e2e fence, above; no
-  `onFailure` key anywhere in hooks.json — 10-guards-e2e-hook.js). **The blocking hooks answer disjoint
+  `onFailure` key anywhere in hooks.json — 10-guards-e2e-hook.js). 1.47: PreToolUse `^(CronCreate|ScheduleWakeup)$` →
+  `schedule-hook.js` (The schedule rule, below; no other PreToolUse hook takes either name — no new stated pair; 10-guards.js
+  "1.47 (D0)"). **The blocking hooks answer disjoint
   names** — a property, 10-guards.js "1.45 (D0)": per event, two entries of different hook files whose hook can block (every
   entry that is not `async` — an async hook's answer is never waited for) answer no common tool or agent, read as Claude Code
   matches (a matcher of letters, digits, `_`, `-` and `|` is a list of exact names, any other a regex, none takes every name)
@@ -186,7 +189,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `readonly-hook.js` is the process for SubagentStart, its SubagentStop entry and PostToolUse (Agent|Task) — the read-only
   review (below); nobody else edits the dispatcher.
 - **Each hook's fail mode, stated once (1.45).** A hook that can block never blocks on its own trouble; one that ENFORCES a
-  property fails closed — on a deadline (the approval hook) or on any trouble past its pre-filter (1.46, the e2e fence).
+  property fails closed — on a deadline (the approval hook) or on any trouble past its pre-filter (1.46, the e2e fence; 1.47,
+  the schedule fence).
   - guard-hook (PreToolUse) — enforces the edit guard: Guard mode.
   - approval-hook (PreToolUse) — enforces human approvals: fails CLOSED on its deadline (Human approval guard → The deadline).
     Its away raise (1.46): any trouble reading the grant → no raise, the levels as read — never looser than without it (Human
@@ -194,12 +198,19 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - e2e-hook (PreToolUse, the tester's 26 tools) — enforces the tester's fence: not the tester → silent, before probe.js or
     i18n loads; the tester's call, or a payload that doesn't parse naming it → any trouble DENIES (`trouble`). Cannot start,
     exits with an error or passes its 10 s → the call runs (no `onFailure`: The e2e fence, above).
+  - schedule-hook (PreToolUse CronCreate | ScheduleWakeup, 1.47) — enforces "no schedule carries a grant line": a payload
+    holding neither `--autopilot` nor a JSON `\u` escape → silent, nothing parsed; past that pre-filter any trouble DENIES (a
+    payload past 4 MB or cut by the 2 s safety net, one that doesn't parse, a throw). Cannot start, exits with an error or passes
+    its 10 s → the call runs; the grant's own schedule rule still holds then (The schedule rule, below).
+  - stop-hook's schedule record (Stop, 1.47 — `noteSchedules`, first, before the gate) — records; never blocks: its throw is
+    caught and the gate runs as before; a record it can't make leaves a scheduled grant line read as typed (stated).
   - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open); under an autopilot grant
     a record of its answer that can't be written leaves the shipped reading (`stop_hook_active`), never silence.
   - stop-hook's push (Stop, the autopilot) — sends the turn on: never on its own trouble (a gate that threw, a counter not
     written → no push).
   - autopilot-hook (PreToolUse AskUserQuestion) and the dispatcher's autopilot branch — remove a human question, enforce
-    nothing: fail OPEN (any trouble → silent, the question reaches the human; no grant → no autopilot).
+    nothing: fail OPEN (any trouble → silent, the question reaches the human; no grant → no autopilot). Its grant's schedule
+    check (1.47) errs the same way — toward no grant: a record it can't read (anything but ENOENT) refuses the line.
   - readonly-hook (SubagentStart, SubagentStop, PostToolUse, the dispatcher's read-only branch) — enforces "the review read a
     fixed tree": the start's trouble is the repository's (unchecked, never a block); the stop's trouble after a good start is
     the review's (void — closed on the verdict; a missing record is void; 1.46 F5: a record folder removed mid-review is
@@ -211,9 +222,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
-  no flag and no number — none: refused). The command is user-only and the model cannot type a user prompt — but a prompt it SCHEDULES
-  (CronCreate; measured on Claude Code 2.1.335, the operator round's design) fires as a UserPromptSubmit holding the line
-  verbatim, with no origin field, and grants (stated below). **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
+  no flag and no number — none: refused). The command is user-only and the model cannot type a user prompt — and a prompt it
+  SCHEDULES (CronCreate; measured on Claude Code 2.1.335, the operator round's design), which fires as a UserPromptSubmit holding
+  the line verbatim with no origin field, never grants (1.47: The schedule rule, below). **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
   next step is task work (implement or verify a task: `statusLine {feature}`, that feature's row — the step is the status line's
   reading, never a copy, never the line's pick), the covered set ONE section (tasks.js `section`: counted by `**Checkpoint:**`
   lines, so two sections that share a checkpoint's text stay two), away only with the approval guard on (1.46: refused only when
@@ -269,9 +280,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   property): a tracked ROADMAP.md rewritten under a background review voids it. **The cost** (every session of every project:
   the plugin is user-wide): without a grant the prompt, the Stop and the AskUserQuestion processes touch the grant's path with
   ONE lstat (after one sha1) and load no mcp/lib module for it (10-guards-hooks-cost.js counts both); a granted session's stops
-  load the engine and the lazy tier; `awayRaise` without a grant is the same one lstat. **Limits, stated:** a prompt the model
-  scheduled (CronCreate, `/loop`) that starts with the grant line grants — it loosens no gate (away only raises the approval
-  guard; the push keeps to the covered tasks), but that grant is not the user's act (1.46.1, stated); Claude Code 2.1.163
+  load the engine and the lazy tier; `awayRaise` without a grant is the same one lstat; the schedule rule's own (1.47) is in its
+  bullet, below. **Limits, stated:** a scheduled prompt — The schedule rule's own limits (1.47; 1.46.1 stated that one granted);
+  Claude Code 2.1.163
   or later (Stop `additionalContext`; `background_tasks` 2.1.145) — below it the grant says "on" and nothing pushes; it never
   restarts a turn (Esc fires no Stop;
   an API error fires StopFailure, which no hook continues; "Continue automatically at usage limit" may resume the session, and
@@ -280,8 +291,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   tool boundary left), a scheduled task — ends the grant (A3's launch record, the one way to keep it, is cut: a new mechanism for a
   rare end toward the human); a user who types or pastes text starting with `<task-notification>` mid-turn (a report followed by
   their own words too — Claude Code joins only one sender's queued messages) keeps the grant, their own act, which loosens no
-  gate; a message from another of the user's sessions (a peer's SendMessage is framed as a task-notification origin; whether its
-  text starts with the tag is unmeasured) is kept or ends it — both safe; two plugins' same-named command: in `-p` (2.1.335) the bare name resolves to neither, and the typed line still grants (read
+  gate; a message from another of the user's sessions ends it, and never grants (1.47, measured on 2.1.335 — the operator round's
+  B0.1, two `claude -p` sessions: a peer's SendMessage fires a UserPromptSubmit STARTING `<cross-session-message from=…>`, its
+  text inside, so a grant line it carries is no grant line; SendMessage is not fenced); two plugins' same-named command: in `-p` (2.1.335) the bare name resolves to neither, and the typed line still grants (read
   as typed — UserPromptExpansion, which names the plugin-scoped command, is not used: it runs after UserPromptSubmit since 2.1.299
   and its version floor is unknown); the agent sees the session id in its shell's environment and could forge a grant, which
   gains it nothing (no gate is loosened), or delete or rewrite its session's grant file, which gives the approval guard's `ask`
@@ -298,6 +310,42 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   a model judging the transcript), the agent's `Status:` pause, the tick-keyed stall limit and away mode — don't run both (two
   pushers), and the push's wording stays unlike a goal's (2.1.328 fixed a goal ending early on another hook's same-worded
   result). Rows: mcp/tests/10-guards-autopilot.js.
+- **The schedule rule (1.47, D0) — a scheduled prompt never grants: `hooks/schedule-hook.js`, autopilot-hook.js
+  `noteSchedules` / `scheduledPending`.** What Claude Code does (measured on 2.1.335, the operator round): a scheduled task
+  (CronCreate, ScheduleWakeup, `/loop`) fires as a UserPromptSubmit with NO origin field — its text the tool's verbatim (M2b: a
+  CronCreate of `/executeTask demo --autopilot away` granted) or one the harness composes (P1: `<<autonomous-loop-dynamic>>`; P3:
+  `<<loop.md-dynamic>>`, loop.md's text MID-prompt). So no reading of the fired text can tell a fire from the user's line (H1);
+  the rule keys on the SESSION. Two parts:
+  - **The property (the grant):** a session with a scheduled task pending grants nothing. Every Stop payload carries
+    `session_crons` — the session's tasks, `[]` when none (documented; every probe of the round) — and the Stop hook records it
+    FIRST, before the gate, in any project or none (a schedule made before `dev-spec init` fires after it): a non-empty list
+    makes `sessionFlagFile("autopilot-sched", session_id)` in the OS temp folder by ONE exclusive create (`wx`, 0600: presence
+    is the record — nothing is written into it, so nothing is written through a link planted there); `[]` removes it; a Stop
+    without the key (an older Claude Code) leaves it as it was. A grant line ends the session's old grant first, then ONE lstat
+    of the record: there (a file, a folder, a link — presence) or unreadable (anything but ENOENT) → refused with
+    `autopilotSchedule.scheduled` through the refusal's frame, to the user and the model. The user's own typed line is refused
+    too while a task is pending (the stated over-refusal: the text says to cancel it — CronDelete, or Esc on an empty prompt for
+    a `/loop` — and type the line once a turn has ended).
+  - **The fence (the early word):** `hooks/schedule-hook.js`, PreToolUse `^(CronCreate|ScheduleWakeup)$`, on the e2e fence's
+    pattern: a payload holding neither `--autopilot` nor a JSON `\u` escape is silent before anything else loads (Claude Code
+    serializes the input with JSON.stringify, so the flag appears literally or not at all but through a `\u` escape; the escape
+    test reads a backslash run of odd length, so a `C:\\users` path parses nothing); past it, ONE try — the payload parsed (a
+    failure denies), every string walked, values AND keys, at any depth, under any name, each read whole and line by line (by
+    `\n`, grantLine's own line, and by every terminator) through autopilot-hook.js `grantLine` (the grant's reading, never a
+    copy) — any grant line → deny with `autopilotSchedule.scheduleDeny` (the project's raw `meta.lang`, hook-utils `rawLangOf`,
+    the e2e fence's reader moved there; English when i18n can't load, pinned to i18n's text). No project probe (H4). The model
+    learns it when it schedules, not at 3 a.m.; the property holds whatever text a fire carries.
+  **Cost** (counts, 10-guards-hooks-cost.js "1.47 (D0)"): a Stop as Claude Code sends it now (`[]`) adds one sha1 and ONE unlink
+  of the record, one listing a task ONE exclusive open, one without the key nothing — the Stop still loads only probe.js; a prompt
+  with no grant line never reads the record, a grant line ONE lstat; the fence on a plain schedule loads neither autopilot-hook.js
+  nor any mcp/lib module. **Limits, stated:** a background shell the model starts can delete the record (or forge a grant file —
+  the autopilot's own "a guardrail, not a sandbox"); after a `/loop` cancelled with Esc no Stop runs, so the next grant line is
+  refused once more; a turn that ends without a Stop (Esc, an API error) before its task fires leaves no record; a resumed
+  session whose temp record was cleaned; a kept-tasks file written by hand; a new process the model starts (`claude -p`, or a
+  Bash command posting to its own session's messaging socket) is a new session with its own grant line; Desktop and cloud
+  scheduled tasks start sessions of their own; the fence and the record let the call through when their process can't start or
+  passes its 10 s (no `onFailure`); the record (0 bytes) stays in the OS temp folder after the session. A peer session's
+  SendMessage is framed (B0.1, the autopilot's limits above). Rows: mcp/tests/10-guards-schedule.js.
 - **The read-only check (1.45) — `hooks/readonly-hook.js`.** A spec-reviewer or spec-verifier never writes; the hook proves it
   with what git sees, never with the agent's word (lesson 14: a property, not a sentence). The rules (mcp/tests/
   10-guards-readonly.js; the counts in 10-guards-hooks-cost.js, the role property in 09-evidence-agents.js):
@@ -1579,6 +1627,18 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   untracked keys are a's by construction). "Mid-turn too" stayed out of the user-facing prose (one `-p` run); the tamper-proof
   record, the first-pass signal from RO's records, C1 / C2 / C4 / C6 / C7 / C8 / C8′ were cut again, C3 stated, C5 waits for a
   real void whose `Cause:` names a probe or scratch write.
+- **1.47 (D0)** — 1.46.1 stated that a prompt the model scheduled could grant the autopilot; the operator round measured it (M2b:
+  a CronCreate of the grant line fired and granted, no origin field) and the harness's own framings (P1, P3: sentinels, loop.md's
+  text mid-prompt), so the design's text test (a fired prompt that starts with the line) was cut for a property of the session
+  (H1): a pending task — the Stop's `session_crons` — refuses every grant line. The fence came from the e2e fence's pattern and
+  kept its fail mode; the critique's design read `tool_input.prompt` only, the integration walks every string and key (a field
+  Claude Code adds or renames), splits lines both ways (grantLine reads to the next `\n`; a `\r` or U+2028 ends a line for a
+  reader that splits on every terminator) and adds the `\u` disjunct to the pre-filter (JSON can spell the flag only that way
+  too) — its escaped-backslash test keeps a Windows path from parsing every call. The record is presence made by one exclusive
+  create: the design's temp-twin-and-rename let a planted twin block the write. No sweep of old records in the test runner: one
+  older than its age bound could be a live session's, and removing it fails open. B0.1 (whether a peer's message could carry a
+  grant line) took one run of two `claude -p` sessions: framed, so SendMessage stays out of the fence. `rawLangOf` moved from the
+  e2e fence to hook-utils (one reader for both fences' language; the duplication guard).
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.
