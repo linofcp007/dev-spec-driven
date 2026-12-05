@@ -1792,12 +1792,14 @@ function shellWinReading(x, ctx) {
   return s !== x ? s : null;
 }
 // The operands of a POSIX-style command from words[from] → { pos: [indices], val: {option: {i} | {text}}, flags: [words] }: `--` ends the
-// options, `--x=v` carries its value, an option in `takes` takes the next word; `slash` (cmd.exe, robocopy, xcopy): `/x` is an option.
+// options, `--x=v` carries its value, an option in `takes` takes the next word; `slash` (cmd.exe, robocopy, xcopy): `/x` is an option —
+// `//x` too, Git Bash's spelling of it (MSYS turns a leading // into /, as restScript reads `cmd //c`; fix round 2, R2-GUARD-02: `//H`
+// read as an operand shifted mklink's link and target).
 function shellOperands(words, from, takes, slash) {
   const pos = [], val = Object.create(null), flags = [];
   for (let i = from, dd = false; i < words.length; i++) {
     const w = words[i];
-    const opt = !dd && w.length > 1 && (w[0] === "-" || (slash && /^\/(?:[A-Za-z?]{1,3}|[A-Z]{2,})(?::\S*)?$/.test(w)));
+    const opt = !dd && w.length > 1 && (w[0] === "-" || (slash && /^\/\/?(?:[A-Za-z?]{1,3}|[A-Z]{2,})(?::\S*)?$/.test(w)));
     if (!opt) { pos.push(i); continue; }
     if (w === "--") { dd = true; continue; }
     const eq = /^(--?[A-Za-z][\w-]*)=([\s\S]*)$/.exec(w);
