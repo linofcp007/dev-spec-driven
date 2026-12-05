@@ -174,7 +174,9 @@ uma história antes de a seguinte começar); o `/executeTask --autopilot run` co
 sozinhas, uma de cada vez — uma feature que pára à tua espera fica para ti enquanto o run segue, e cada finish e merge
 continua teu. O `dev-spec run plan` mostra o que um run levaria, o `dev-spec run report` como correu o último. Quando o
 autopilot termina, o terminal é notificado (onde lê OSC 9) e fica um aviso curto na pasta temporária do sistema para
-qualquer notificador ler.
+qualquer notificador ler. Enquanto a sessão tiver uma tarefa agendada pendente (um `/loop`, um CronCreate), a linha é
+recusada — um prompt agendado não se distingue de um escrito por ti: cancela a tarefa e escreve a linha depois de um turno
+terminar.
 
 ## Comandos por atividade
 
@@ -362,7 +364,7 @@ dev-spec-driven/                      ← raiz do plugin
 │   ├── evals/run-evals.js            ← harness de evals local (a tua chave de API; --dry-run offline)
 │   └── test.js · tests/              ← a suite MCP, um ficheiro por área (cli/test-cli.js + cli/tests/: a suite da CLI)
 ├── scripts/                          ← build.js · test-runner.js (o runner das duas suites) · test-docker.js (contentores Linux)
-├── hooks/                            ← verificações ao gravar, estado no SessionStart, gate de evidência Stop / SubagentStop, registo da evidência observada, o hook do prompt, o autopilot, revisões só de leitura, a vedação do e2e, guardas opcionais, pre-commit
+├── hooks/                            ← verificações ao gravar, estado no SessionStart, gate de evidência Stop / SubagentStop, registo da evidência observada, o hook do prompt, o autopilot, revisões só de leitura, a vedação do e2e, a vedação dos agendamentos, guardas opcionais, pre-commit
 ├── AGENTS.md                         ← fluxo portável (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← regras por ferramenta
 ├── integrations/                     ← templates de configuração MCP por ferramenta (o `mcp-config` preenche o caminho)

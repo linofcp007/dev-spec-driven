@@ -168,6 +168,8 @@ story before the next starts); `/executeTask --autopilot run` runs the roadmap's
 time — a feature that stops for you waits while the run goes on, and each finish and merge stays yours.
 `dev-spec run plan` shows what a run would take, `dev-spec run report` how the last one went. When the autopilot ends, the
 terminal is notified (where it reads OSC 9), and a short end notice is left in the OS temp folder for any notifier to read.
+While the session has a scheduled task pending (a `/loop`, a CronCreate), the line is refused — a scheduled prompt can't be
+told from a typed one: cancel the task, then type the line once a turn has ended.
 
 ## Commands by task
 
@@ -352,7 +354,7 @@ dev-spec-driven/                      ← plugin root
 │   ├── evals/run-evals.js            ← local eval harness (your API key; --dry-run offline)
 │   └── test.js · tests/              ← the MCP suite, one file per area (cli/test-cli.js + cli/tests/: the CLI suite)
 ├── scripts/                          ← build.js · test-runner.js (both suites' runner) · test-docker.js (Linux containers)
-├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, the e2e fence, opt-in guards, pre-commit
+├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, the e2e fence, the schedule fence, opt-in guards, pre-commit
 ├── AGENTS.md                         ← portable workflow (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← per-tool rules
 ├── integrations/                     ← MCP config templates per tool (`mcp-config` fills the path)

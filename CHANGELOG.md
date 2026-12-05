@@ -3,6 +3,143 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.47.0] — 2026-12-05
+
+The autopilot runs a whole feature, or the roadmap's runnable features one after another, and says when it ends; a
+scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | report`) and one new hook
+(`hooks/schedule-hook.js`); no new MCP tool, operation or dependency.
+
+### Added
+- **`--autopilot all`** (`/executeTask <feature> --autopilot all`, `/dsx` the same): the autopilot covers every task of the
+  feature, across its checkpoints — a More-autonomy grant through its last one, the user's typed line its word. Each push that
+  moves past a section whose every task is ticked and that a `**Checkpoint:**` closes names that checkpoint (several in one
+  turn, in file order): Claude writes its summary (`Checkpoint USn: summarized (autonomy) — not yet seen by the user`) and goes
+  on. What a checkpoint passed this way loses is listed in full once (`references/subagent-execution.md` → More autonomy: the
+  six losses); the grant's text says the short three.
+- **`--autopilot run [away]`** (`/executeTask --autopilot run`, no feature): the roadmap's features that can run unattended, one
+  at a time in roadmap order, every task of each, with subagents. Runnable = its next step is task work, every dependency is
+  finished (its finish recorded and signed off — not merely 100 % ticked) or archived, and its commits land on its own branch
+  or on no feature's. The queue is fixed at the grant (a feature made or approved later is never taken); at each feature's end
+  the next one is checked again and skipped, with why, when it stopped being runnable. A feature that stops on a `Status:` line
+  waits for the user and the run goes on with the next — but while one of Claude's agents still runs (or the Stop payload can't
+  tell), that stop ends the run (never the next feature over a running review). Two features in a row that end with no task
+  ticked end the run; any message of the user's ends it. With project checks (`meta.checks`) the run says to run each
+  feature's checks once its tasks are ticked — `dev-spec finish <feature> --run`, never `--write`, never a sign-off, never a
+  merge: each finish, sign-off and merge stays the user's. Without `CLAUDE_CODE_RETRY_WATCHDOG` the grant says a usage limit
+  ends the run.
+- **The last run's record**, `.specs/.execution/run.jsonl` (git-ignored): a `start` line (the run's id and time, a hash of
+  the session id, its mode, away, language, queue, the features not taken with why, each queued feature's decisions count), a
+  `feature-end` per feature (its end — done · paused with its line · stopped · stalled · gone · skipped with why · prompt —,
+  the tasks it ticked, its decisions count) and an `end` (done · no-progress · paused · prompt). The next run's start replaces
+  it. A report anyone can write — never evidence.
+- **`dev-spec run plan | report`** (CLI only, `--json`): `run plan` shows what a run would take now — the queue with each
+  feature's next step, each feature not taken with its reason, the approval guard, the project checks and whether
+  dev-guardian's gate is one, the line to type (`/executeTask --autopilot run`, `… run away` with the guard on) and, when the
+  retry watchdog is not set, the per-launch PowerShell and bash / zsh lines that wait up to 6 h at a usage limit (never a
+  settings.json edit). `run report` shows the last run: its end, each feature's end and pause line, the tasks it ticked, the
+  checkpoints passed without the user, the decisions recorded alone since the start, each check's standing (a passing run
+  recorded since its last tick · failed · none recorded since its last tick · no longer counts · unobserved) and its next step
+  now. Both only read; human lines in the project's language.
+- **The end's bell and the end notice.** Every end the Stop hook answers — a pause on a `Status:` line, the covered tasks done,
+  stopped at a step of the user's, stalled, the feature gone, a run's end — now also sets `terminalSequence`: OSC 9 (ESC `]9;`
+  + the end's text without a control character, ≤ 200 characters, + BEL), the terminal's notification where it reads OSC 9.
+  And it writes the **end notice**, `<OS temp>/dev-spec-autopilot-end-<h>.flag` — h the same 16 hex as the grant's
+  (`dev-spec-autopilot-<h>.flag`: sha1 of the session id as given) —: the end's text alone, cleaned, at most 1024 bytes (cut
+  at a character's edge with "…"), written whole (an exclusive twin renamed over it), mode 0600 — a file any notifier may
+  read. It is written **before** the grant is removed: during the Stop one of the two files exists at every instant, so a
+  reader that sees neither knows no end is coming. **Any prompt of the session removes its end notice first** (one unlink,
+  before anything of that prompt could write a new one): the user is back at the keyboard.
+
+### Security
+- **A scheduled prompt no longer grants the autopilot** (1.46.1's stated limit, closed). Claude Code fires a session's
+  scheduled task — CronCreate, ScheduleWakeup, `/loop` — as an ordinary prompt with nothing that marks it as scheduled, so a
+  task holding `/executeTask <feature> --autopilot` granted the autopilot as if the user had typed it (measured on Claude Code
+  2.1.335). Two rules now:
+  - **A session with a scheduled task pending grants nothing.** The Stop hook records, at the end of every turn, whether
+    the session has a scheduled task (Claude Code's `session_crons`); while one is pending, an `/executeTask … --autopilot`
+    line is refused — to the user and to Claude — whatever the fired text looks like, the user's own typed line included.
+    To start the autopilot, cancel the task (`CronDelete`, or Esc on an empty prompt for a `/loop`) and type the line again
+    once a turn has ended. A session with no scheduled task works as before.
+  - **A schedule holding the line is refused when it is made.** A new hook, `hooks/schedule-hook.js` (PreToolUse on
+    `CronCreate` and `ScheduleWakeup`), denies a schedule whose input holds an `/executeTask … --autopilot` (or `/dsx`)
+    line — in any field, key or line —, with the reason in the project's language; any other schedule passes untouched. It
+    fails closed: a schedule it can't read whole is denied.
+
+### Changed
+- **The autopilot's grant line reads a strict grammar** — one rule for every grant line, 1.46's plain one included: the first
+  line's words are the command's flags, task numbers, ONE feature, `--autopilot` and the contiguous mode words right after it
+  (`all`, `run`, `away` — each once, any order). Any other word refuses the line and is named back (the first 8, each ≤ 40
+  characters): a question that quotes the flag grants nothing. A mode given twice, `run` with a feature and `all` with none
+  are refused too. A feature named `all`, `run` or `away` is typed before the flag (`/executeTask run --autopilot`).
+- A 1.45 / 1.46 grant in the OS temp folder reads unchanged (no mode = one section).
+
+### Known limits
+- **A forged grant crosses checkpoints.** 1.46's "a forged grant gains nothing" no longer holds for `all` / `run`: Claude can
+  learn its session id and write a grant with `mode: "run"`; the Stop hook then pushes across checkpoints and features with
+  texts that say "granted by the user". No enforced gate is loosened — approvals, the evidence gate, the guards, finish's
+  blockers —; a checkpoint is a prose stop, and the run record is not evidence.
+- The bell (OSC 9) shows only in an interactive terminal UI that reads it — never in the VS Code extension, `claude -p`, the
+  SDK or a background session; there the end notice is what a notifier can read.
+- Esc, an API error, a closed terminal or Claude Code's auto-continue after a usage limit ends a run (with the retry watchdog
+  set at launch, a usage limit waits instead, up to the cap the launch line sets).
+- A feature never runs in the same run as a feature it depends on: the dependency must be finished — its finish, sign-off and
+  merge are the user's.
+- A feature whose recorded branch is not checked out (or while HEAD is on another feature's branch) waits.
+- The run record is the last run's alone, git-ignored, a report: anyone can write it.
+- Under `_Depends:_` a checkpoint passed and then gone back past is named again the next time the push passes it.
+- A `<task-notification>` (an agent's report) is a prompt too: it removes the session's end notice like the user's own message.
+- While a scheduled task is pending, the user's own typed `/executeTask … --autopilot` line is refused too (a scheduled
+  prompt can't be told from a typed one); the refusal says how to cancel the task.
+- After a `/loop` cancelled with Esc no turn ends, so the next grant line is refused once more; type it again after a turn.
+- The schedule record is a file in the OS temp folder: a background shell the agent starts can delete it (as it can the
+  grant itself — a guardrail, not a sandbox); a turn that ends without a Stop (Esc, an API error) before its task fires, or a
+  resumed session whose temp file was cleaned, leaves no record — the schedule hook still refused the line when it was made.
+  A Claude Code whose Stop payload has no `session_crons` keeps no record either.
+- A new process the agent starts (`claude -p`, or a command posting to its own session's messaging socket) is a new
+  session with its own prompts; Desktop and cloud scheduled tasks start sessions of their own; a kept-tasks file written by
+  hand is not read.
+- A hook that can't start or runs past its 10 s lets the call through (no `onFailure`); the grant's rule still holds then.
+- A message from another of the user's sessions (SendMessage) arrives framed (`<cross-session-message …>`, measured on
+  2.1.335), so it never grants and ends a running grant; SendMessage is not fenced.
+
+### Upgrading from 1.46.1
+- **A grant line with extra words is now refused** (`/executeTask demo --autopilot please`): type the line alone; the
+  refusal names the words it did not read.
+- **A session with a scheduled task pending** (a `/loop`, a CronCreate) refuses the grant line: cancel the task, then type
+  the line once a turn has ended.
+
+### Tests
+- `mcp/tests/10-guards-autopilot-run.js` (new, 14 rows): the grammar (the engine's reading and the hook's refusals); `all`
+  (every task, the checkpoints passed — two in one turn, forward only, named again under `_Depends:_`); the plan (task work,
+  dependencies finished or archived — never 100 %, the branch rule); a bugfix with approved tasks runs (the kind never read);
+  the run's grant, push to the next and record (the start replaces an earlier run's); the boundary (a pause while an agent
+  runs or an unreadable payload ends the run; two no-tick features end it); the snapshot, the re-check (tasks edited, a
+  dependency added after the grant) and a message's end; D5 and the watchdog sentences, conditional on their inputs; the
+  refusals; the bell, the notice, the order (an fs proxy: the notice renamed in before the grant's unlink at a pause, a
+  section's end and a run's end; on every kind of prompt the notice's unlink is the first call, once), the contract (the names
+  pinned on `16df1e86-5bd9-41e3-9103-241b2b1595df` → `dev-spec-autopilot-c448625feaa107e6.flag` /
+  `dev-spec-autopilot-end-c448625feaa107e6.flag`, the padded `" " + id` → `dev-spec-autopilot-f359612b4f038f45.flag` hashed as
+  given, `NOTICE_MAX === 1024`: 1024 bytes written whole, 1025 cut to ≤ 1024); PT; every new text in en / pt / pt-BR / es read
+  by `stopClaims` as neither a claim nor an admission. The record's keys frozen in `mcp/tests/fixtures/run-record.v1.jsonl`.
+- `mcp/tests/10-guards-schedule.js` (new, 13 rows): the fence on the measured input and every spelling of the grant line
+  (a nested field, a key, a second line, `\r`, U+2028, `\u`-escaped dashes), silent on the harness's `/loop` sentinels and on
+  a mention; fail-closed past its pre-filter (past 4 MB, the 2 s safety net, unparsed, a throw); no project needed; the
+  reason's language; as a process. The session rule: the measured fire replayed, keyed on the session (the `/loop` tick,
+  an unframed line, the typed line), the record's life (`[]` clears it, an absent key keeps it, no project records), its
+  safe side (a folder, an EPERM, a link never written through), the old grant ended first, the Stop gate unchanged; both
+  texts admit and claim nothing in en / pt / pt-BR / es.
+- `cli/tests/10-guards-run.js` (new, 5 rows): `run`'s usage; `run plan --json` = the engine's, its lines, read-only; `run
+  report` on the fixture and on a hand-written record (control characters, unknown codes, a feature not reached, no end, none);
+  pt / pt-BR / es.
+- `mcp/tests/10-guards.js` "1.47 (D0)": the hooks.json entry, its two names exactly, no other PreToolUse hook on them.
+- `mcp/tests/10-guards-hooks-cost.js`: the cost as counts — a prompt unlinks the end notice exactly once (a Stop and a
+  question never touch it); a Stop adds one unlink of the schedule record (or one open), a grant line one lstat, a plain
+  schedule loads nothing.
+- `mcp/tests/10-guards-autopilot.js`, `mcp/tests/17-docs.js`, `cli/tests/16-conventions-runner.js` (the runner's sweep removes
+  stale end notices too), `cli/tests/02-surfaces-parity.js` (`run` a CLI-only command), `mcp/tests/12-lifecycle-read-gate-scope.js`
+  (`run plan | report` under the read gate). Every new row fails on 1.46.1.
+- `node mcp/test.js` 3674 assertions (was 3644), `node cli/test-cli.js` 782 (was 777).
+
 ## [1.46.1] — 2026-12-05
 
 A security patch for 1.46.0's guard record, found by dev-guardian 3.22's scan of this repository. No new tool, command,

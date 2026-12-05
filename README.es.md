@@ -178,7 +178,9 @@ historia antes de que empiece la siguiente); `/executeTask --autopilot run` ejec
 ejecutarse solas, una a la vez — una función que se detiene a esperarte queda para ti mientras el run sigue, y cada finish
 y merge siguen siendo tuyos. `dev-spec run plan` muestra lo que un run tomaría, `dev-spec run report` cómo fue el último.
 Cuando el autopilot termina, se notifica al terminal (donde lee OSC 9) y queda un aviso breve en la carpeta temporal del
-sistema para que cualquier notificador lo lea.
+sistema para que cualquier notificador lo lea. Mientras la sesión tenga una tarea programada pendiente (un `/loop`, un
+CronCreate), la línea se rechaza — un prompt programado no se distingue de uno escrito por ti: cancela la tarea y escribe la
+línea cuando termine un turno.
 
 ## Comandos por actividad
 
@@ -367,7 +369,7 @@ dev-spec-driven/                      ← raíz del plugin
 │   ├── evals/run-evals.js            ← harness de evals local (tu clave de API; --dry-run sin conexión)
 │   └── test.js · tests/              ← la suite MCP, un fichero por área (cli/test-cli.js + cli/tests/: la suite de la CLI)
 ├── scripts/                          ← build.js · test-runner.js (el runner de las dos suites) · test-docker.js (contenedores Linux)
-├── hooks/                            ← comprobaciones al guardar, estado en SessionStart, gate de evidencia Stop / SubagentStop, registro de la evidencia observada, el hook del prompt, el autopilot, revisiones de solo lectura, la valla del e2e, guardias opcionales, pre-commit
+├── hooks/                            ← comprobaciones al guardar, estado en SessionStart, gate de evidencia Stop / SubagentStop, registro de la evidencia observada, el hook del prompt, el autopilot, revisiones de solo lectura, la valla del e2e, la valla de las programaciones, guardias opcionales, pre-commit
 ├── AGENTS.md                         ← flujo portable (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← reglas por herramienta
 ├── integrations/                     ← plantillas de configuración MCP por herramienta (`mcp-config` rellena la ruta)
