@@ -20,7 +20,7 @@
  *     re-tick is no progress). Mode all / run: past a section's checkpoint the push says so (its summary, then on). Mode run: a
  *     feature's end (those codes, `paused` — its Status line — or `prompt` — a message ended the grant) is the run's boundary: the
  *     next queued feature still runnable is taken, else the run ends; RUN_NO_TICK_MAX features in a row with no task ticked end it
- *     (a feature whose every task was ticked when the run took it — verify only — never counts: it can tick none), and a pause
+ *     (a feature that only re-verifies ticked tasks and ends done does not count; its other ends do), and a pause
  *     while an agent runs ends it (moving on would void that agent's review). The record lines come back with the answer.
  *   - autopilotPause(message) — the agent's `Status: BLOCKED` / `Status: NEEDS_CONTEXT` line, or null.
  *   - autopilotRecord(projectDir, entries, {start}) — .specs/.execution/run.jsonl, the LAST run's record (a report, never evidence):
@@ -346,9 +346,11 @@ function runStep(pdir, opts) {
   // a pause while an agent runs (or the payload can't tell): the run ends — the next feature's edits would void that agent's review
   if (code === "paused" && opts.agent !== false) return end(R.endPaused(slug, line), "paused", rest);
   // A feature whose every covered task was already ticked when the run took it (the grant's `was`: its next step was a verify) can
-  // tick none — it breaks the row instead of counting toward it, keyed on the grant's own fields (1.47 review 1, R1-RUN-08).
+  // tick none: when it ends `done` — every task verified — that is its progress and it breaks the row; any other end of it (stalled,
+  // stopped, paused, gone) counts like a feature with no tick. Keyed on the grant's own fields and the end's code (1.47 review 1,
+  // R1-RUN-08; review 2, R2-RUNFIX-01: a reset on every verify-only end let a queue of stalls never end).
   const verifyOnly = tasks.length > 0 && tasks.every((n) => run.was.includes(n));
-  const noTick = ticked.length || verifyOnly ? 0 : run.noTick + 1;
+  const noTick = ticked.length || (verifyOnly && code === "done") ? 0 : run.noTick + 1;
   if (noTick >= RUN_NO_TICK_MAX) return end(R.endNoProgress(noTick), "no-progress", rest);
   // the next feature of the snapshot still runnable — re-checked now, never one the snapshot doesn't hold
   const ctx = runContext(pdir, opts.cwd);

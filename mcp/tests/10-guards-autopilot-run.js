@@ -595,8 +595,10 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         try { return JSON.parse(r.stdout).queue.map((q) => q.feature); } catch { return "exit " + r.status + ": " + String(r.stdout + r.stderr).slice(0, 200); } };
       const m = path.join(tmp, "run-r1-main"), wt = path.join(tmp, "run-r1-wt"), other = path.join(tmp, "run-r1-other"), plain = path.join(tmp, "run-r1-plain");
       [m, other, plain].forEach((d) => fs.mkdirSync(d, { recursive: true }));
-      if (git(m, "init", "-q") === null || git(other, "init", "-q") === null) skip("1.47 review 1 (R1-RUN-01): the run reads the session's checkout", "no git on this machine");
-      else {
+      if (git(m, "init", "-q") === null || git(other, "init", "-q") === null) {
+        skip("1.47 review 1 (R1-RUN-01): the run reads the session's checkout", "no git on this machine");
+        skip("1.47 review 2 (R2-RUNFIX-03): a session in a subfolder of the worktree", "no git on this machine");
+      } else {
         git(m, "symbolic-ref", "HEAD", "refs/heads/main");
         S.initProject(m, ["core"], "en");
         ["extra", "profile", "settings"].forEach((n) => feat(m, n));
@@ -632,6 +634,20 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
           "the engine: the session's checkout when it shares the repository": () => js(W.engine.wt) === js(["extra", "profile"]) && js(W.engine.none) === js(["settings"]),
           "both ways: another repository, or none, reads the project folder's": () => js(W.engine.other) === js(["settings"]) && js(W.engine.plain) === js(["settings"]),
         });
+        // 1.47 review 2 (R2-RUNFIX-03): a session started in a SUBFOLDER of the worktree — its checkout found up from there. extra is
+        // done now (the boundary above ticked it in the project's .specs/): feature/profile's queue is profile alone, never settings.
+        // `run plan` without --project reads the worktree's own .specs/ copy, where extra is still open: the stated limit (R2-RUNFIX-02).
+        const sub = path.join(wt, "src", "deep");
+        fs.mkdirSync(sub, { recursive: true });
+        const gs = granted(sub, "/executeTask --autopilot run");
+        const U = { grant: ((grantIn(gs.sid) || {}).run || {}).queue || null, engine: S.runPlan(m, { cwd: sub }).queue.map((q) => q.feature),
+          planMain: planOf(sub, ["--project", m]), plan: planOf(sub) };
+        all("1.47 review 2 (R2-RUNFIX-03): a session started in a subfolder of the linked worktree reads the worktree's branch — the grant, the engine and `run plan --project <the main checkout>` from there queue feature/profile's open feature (profile), never main's settings; `run plan` without --project reads the worktree's own .specs/ copy (the stated limit) (got " + js(U) + ")", {
+          "the grant": () => js(U.grant) === js(["profile"]),
+          "the engine": () => js(U.engine) === js(["profile"]),
+          "run plan --project from the subfolder": () => js(U.planMain) === js(["profile"]),
+          "the stated limit: run plan reads the worktree's copy": () => js(U.plan) === js(["extra", "profile"]),
+        });
       }
     }
 
@@ -661,6 +677,24 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         "the line: 299 code points, then …": () => sys.includes(head + EMOJI.repeat(299 - [...head].length) + "…"),
         "no U+FFFD in the notice": () => typeof E.notice === "string" && E.notice.length > 0 && !E.notice.includes(FFFD),
         "no lone surrogate in the message, the bell or the notice": () => sys.length > 0 && bell.length > 0 && !lone(sys) && !lone(bell) && !lone(E.notice),
+      });
+      // 1.47 review 2 (R2-RUNFIX-03): the value with a carriage return, a tab or a newline around it — trimmed as any white space
+      const WS = { on: ["1\r", "\ttrue", "on\n", " \tyes\r\n"], off: ["\t0\r", "no\n"] };
+      const WW = { on: WS.on.map((v) => [js(v), said(v) === Rn.onRun(1, "alpha", "", false, true), S.runPlan(p, { watchdog: v }).watchdog]),
+        off: WS.off.map((v) => [js(v), said(v) === Rn.onRun(1, "alpha", "", false, false), S.runPlan(p, { watchdog: v }).watchdog]) };
+      all("1.47 review 2 (R2-RUNFIX-03): CLAUDE_CODE_RETRY_WATCHDOG with a carriage return, a tab or a newline around it reads as its value — on for 1 / true / yes / on, off for 0 / no — by the hook's grant and the engine's runPlan alike (got " + js(WW) + ")", {
+        "on: the hook and the engine": () => WW.on.every(([, h, e]) => h === true && e === true),
+        "off: the hook and the engine": () => WW.off.every(([, h, e]) => h === true && e === false),
+      });
+      // 1.47 review 2 (R2-RUNFIX-03): the cut at exactly its bound — a Status line of exactly 300 code points (emoji: more UTF-16 units
+      // than the bound, so the code-point count decides) comes back whole, 301 cut to 299 and …; an ASCII line of 300 whole too
+      const at = head + EMOJI.repeat(300 - [...head].length), asc = head + "x".repeat(300 - [...head].length);
+      const BD = { at: S.autopilotPause(at), over: S.autopilotPause(at + EMOJI), asc: S.autopilotPause(asc) };
+      all("1.47 review 2 (R2-RUNFIX-03): the pause line's cut at exactly its bound — 300 code points whole (emoji or ASCII), 301 cut to 299 and … (got " +
+        js({ at: BD.at && [...BD.at].length, over: BD.over && [...BD.over].length, asc: BD.asc && BD.asc.length, fixture: [[...at].length, at.length] }) + ")", {
+        "the fixture: 300 code points, more UTF-16 units": () => [...at].length === 300 && at.length > 300 && asc.length === 300,
+        "300 code points: whole": () => BD.at === at && BD.asc === asc,
+        "301: 299, then …": () => BD.over === head + EMOJI.repeat(299 - [...head].length) + "…",
       });
     }
 
@@ -786,6 +820,79 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
         "the run ticked into US-1's section: named; US-2 and US-3, ticked before: not": () => C.mixed === Rn.checkpoint("US-1 works.") + " " + Rn.next("alpha", Rn.how.done, "beta") + " " + pushTo("beta"),
         "a verify only: no checkpoint named": () => C.verify === Rn.next("alpha", Rn.how.done, "beta") + " " + pushTo("beta"),
         "a paused feature, US-1's section left open: none": () => C.open === Rn.next("alpha", Rn.how.paused, "beta") + " " + pushTo("beta"),
+      });
+    }
+
+    // ---- 1.47 review 2 (R2-RUNFIX-01): a verify-only feature breaks the no-tick row only when it ends done — its other ends count --
+    // The reviewer's sequences: n an ordinary feature, v one whose every task was ticked by hand before the run (its next step a
+    // verify); nothing is ticked or verified (a broken environment), so each feature stalls after 3 stops — the run ends at the
+    // second, whatever the mix, as the grant's text says. Both ways: a verify-only feature that ends done between two ordinary ones
+    // with no tick breaks the row (the run goes on); one that pauses after an ordinary one with no tick is the second in a row.
+    {
+      const en = A("en"), Rn = R("en");
+      const byHand = (p, f) => [1, 2, 3, 4].forEach((n) => S.completeTask(p, f, n, { note: "ticked by hand before evidence was required" }));
+      const pushTo = (f) => en.push(f, steps.implement({ task: 1 }), "#1, #2, #3, #4", "");
+      const runOf = (pattern) => {
+        const p = proj(), names = [...pattern].map((k, i) => "f" + (i + 1) + (k === "v" ? "-verify" : "-plain")); // the roadmap's order: the names'
+        names.forEach((f, i) => { feat(p, f); if (pattern[i] === "v") byHand(p, f); });
+        const g = granted(p, "/executeTask --autopilot run");
+        let out = null, stops = 0;
+        while (grantIn(g.sid) && stops < 30) { out = stop(p, stopPl(p, g.sid, g.pid, MSG_WORK)); stops++; }
+        return { names, stops, out, log: (logOf(p) || []).map((e) => [e.ev, e.feature || null, e.code || null]) };
+      };
+      const endsAtSecond = (r) => r.stops === 6 && js(r.out) === js(endOf(Rn.endNoProgress(2) + Rn.endWaiting(r.names.slice(0, 2).map((f) => Rn.endWord.stalled(f)).join(", ")) +
+        (r.names.length > 2 ? Rn.endUnreached(r.names.slice(2).join(", ")) : "") + Rn.reportHint())) &&
+        js(r.log) === js([["start", null, null], ["feature-end", r.names[0], "stalled"], ["feature-end", r.names[1], "stalled"], ["end", null, "no-progress"]]);
+      const N = { nvnvnvn: runOf("nvnvnvn"), vvvv: runOf("vvvv") };
+      { const p = proj(); ["alpha", "beta", "gamma", "omega"].forEach((n) => feat(p, n)); byHand(p, "beta");
+        const g = granted(p, "/executeTask --autopilot run");
+        N.b1 = ctxOf(stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — a")));
+        [1, 2, 3, 4].forEach((n) => tick(p, "beta", n));
+        N.b2 = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK)));
+        N.b2File = grantIn(g.sid);
+        N.b3 = ctxOf(stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — b")));
+        N.b3File = grantIn(g.sid); }
+      { const p = proj(); ["alpha", "beta", "gamma"].forEach((n) => feat(p, n)); byHand(p, "beta");
+        const g = granted(p, "/executeTask --autopilot run");
+        N.c1 = ctxOf(stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — a")));
+        N.c2 = stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — b"));
+        N.c2File = grantIn(g.sid); }
+      const noTickOf = (f) => (f && f.run ? f.run.noTick : null);
+      all("1.47 review 2 (R2-RUNFIX-01): a feature that only re-verifies ticked tasks breaks the no-tick row only when it ends done — the reviewer's sequences nvnvnvn and vvvv (nothing ticked or verified) end at the second feature with no-progress; a verify-only feature done between two ordinary ones with no tick lets the run go on; a verify-only pause after an ordinary no-tick end is the second in a row (got " +
+        js({ nvnvnvn: { stops: N.nvnvnvn.stops, log: N.nvnvnvn.log, end: N.nvnvnvn.out && N.nvnvnvn.out.systemMessage }, vvvv: { stops: N.vvvv.stops, log: N.vvvv.log },
+          b: [N.b1, N.b2, N.b3].map((x) => (x || "").slice(0, 90)), bNoTick: [noTickOf(N.b2File), noTickOf(N.b3File)], c2: N.c2 && N.c2.systemMessage }).slice(0, 2400) + ")", {
+        "nvnvnvn: the end at the second feature": () => endsAtSecond(N.nvnvnvn),
+        "vvvv: the end at the second feature": () => endsAtSecond(N.vvvv),
+        "both ways: n, v done, n — the run goes on to omega": () => !!N.b1 && N.b1.startsWith(Rn.next("alpha", Rn.how.paused, "beta")) &&
+          N.b2 === Rn.next("beta", Rn.how.done, "gamma") + " " + pushTo("gamma") && noTickOf(N.b2File) === 0 &&
+          N.b3 === Rn.next("gamma", Rn.how.paused, "omega") + " " + pushTo("omega") && !!N.b3File && N.b3File.feature === "omega" && noTickOf(N.b3File) === 1,
+        "n, then v paused: the end": () => !!N.c1 && N.c1.startsWith(Rn.next("alpha", Rn.how.paused, "beta")) && N.c2File === null &&
+          js(N.c2) === js(endOf(Rn.endNoProgress(2) + Rn.endWaiting(Rn.endWord.paused("alpha") + ", " + Rn.endWord.paused("beta")) + Rn.endUnreached("gamma") + Rn.reportHint())),
+      });
+    }
+
+    // ---- 1.47 review 2 (R2-TEXT-02, R2-RUNFIX-01): review 1's text fixes pinned, the no-tick exception said — en / pt / pt-BR / es ---
+    // A dependency's condition is its finish and sign-off, never its merge (the merge is stated as not checked); the watchdog line
+    // names the cap's floor, Claude Code 2.1.301; the grant says the exception to the no-tick row in one clause.
+    {
+      const LANGS = ["en", "pt", "pt-BR", "es"];
+      const EXCEPTION = { en: "(a feature that only re-verifies ticked tasks and ends done does not count)",
+        pt: "(uma feature que só volta a verificar tarefas já marcadas e termina com todas verificadas não conta)",
+        "pt-BR": "(uma feature que só volta a verificar tarefas já marcadas e termina com todas verificadas não conta)",
+        es: "(una función que solo vuelve a verificar tareas ya marcadas y termina con todas verificadas no cuenta)" };
+      // the finish paired with the merge as one condition ("finished and merged", "el finish y el merge", "pelo finish e pelo merge")
+      const PAIRED = /\bfinish(?:ed)?\s+(?:and|e|y)\s+(?:(?:the|o|pelo|el)\s+)?merge/i;
+      const T = LANGS.map((l) => { const r = R(l), c = (S.msg(l).cliOutput || {}).run || {};
+        return { l, deps: r.skip && typeof r.skip.deps === "function" ? r.skip.deps("beta", "alpha") : "", on: [r.onRun(2, "alpha, beta", "", false, true), r.onRun(2, "alpha, beta", "gamma", true, false)],
+          wd: typeof c.watchdogOff === "string" ? c.watchdogOff : "" }; });
+      const paired = T.flatMap((t) => [t.deps, ...t.on].filter((s) => PAIRED.test(s)).map((s) => t.l + ": " + s.match(PAIRED)[0]));
+      all("1.47 review 2 (R2-TEXT-02, R2-RUNFIX-01): review 1's text fixes hold in en / pt / pt-BR / es — a dependency waits for its finish and sign-off, never for a merge (en never says merged); the watchdog line names Claude Code 2.1.301; the grant says the no-tick row's exception in one clause (got " +
+        js({ paired, deps: T.map((t) => t.deps), wd: T.map((t) => t.wd.slice(0, 120)) }) + ")", {
+        "never the finish paired with the merge": () => T.every((t) => t.deps.length > 0) && paired.length === 0,
+        "en never merged": () => ![T[0].deps, ...T[0].on].some((s) => /\bmerged\b/i.test(s)),
+        "the dependency names its sign-off": () => T.every((t) => t.deps.includes("sign-off") && t.on.every((s) => s.includes("sign-off"))),
+        "the watchdog line names 2.1.301": () => T.every((t) => t.wd.includes("2.1.301")),
+        "the grant says the exception": () => T.every((t) => t.on.every((s) => s.includes(EXCEPTION[t.l]))),
       });
     }
 

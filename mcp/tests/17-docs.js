@@ -3055,15 +3055,18 @@ exports.run = async ({
       const named = [];
       // the notifier's plugin by any of its names — dev-master-operator / Dev Master Operator (any separator, any case), the operator
       // plugin — or its /operate command (a slash word, never a path's segment); the programming word "operator" alone stays free
-      // (1.47 review 1, R1-PROSE-07: the name list read neither the display name nor "the operator plugin")
-      const NOTIFIER = /dev[\s_.-]*master[\s_.-]*operator|\bthe operator plugin\b|(?<![\w./-])\/operate(?![\w/-])/i;
+      // (1.47 review 1, R1-PROSE-07: the name list read neither the display name nor "the operator plugin"; review 2, R2-TEXT-01: any
+      // white space between the words — the docs are hard-wrapped — and the typographic hyphens U+2010 / U+2011 as separators)
+      const NOTIFIER = /dev[\s_.\u2010\u2011-]*master[\s_.\u2010\u2011-]*operator|\bthe\s+operator\s+plugin\b|(?<![\w./-])\/operate(?![\w/-])/i;
       const walk = (d) => { for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) { const rel = path.join(d, e.name);
         if (e.isDirectory()) { if (!["node_modules", "tests", ".git"].includes(e.name)) walk(rel); } else if (/\.(md|js|json)$/.test(e.name) && NOTIFIER.test(fs.readFileSync(path.join(root, rel), "utf8"))) named.push(rel); } };
       for (const d of ["commands", "skills", "agents", "docs", "hooks", path.join("mcp", "lib"), "cli"]) walk(d);
       for (const f of fs.readdirSync(root).filter((n) => /\.md$/.test(n))) if (NOTIFIER.test(raw(f))) named.push(f);
-      const FORMS = ["dev-master-operator", "Dev Master Operator", "dev_master_operator", "DEV MASTER OPERATOR", "the operator plugin", "The Operator Plugin rings", "type `/operate`", "(/operate)", "run /operate."];
+      const HY = String.fromCharCode(0x2010), NBH = String.fromCharCode(0x2011);
+      const FORMS = ["dev-master-operator", "Dev Master Operator", "dev_master_operator", "DEV MASTER OPERATOR", "the operator plugin", "The Operator Plugin rings", "type `/operate`", "(/operate)", "run /operate.",
+        "when a run ends, the operator\n  plugin shows it", "dev" + HY + "master" + HY + "operator", "Dev" + NBH + "Master" + NBH + "Operator"];
       const FREE = ["the ternary operator", "an operator precedence table", "the `in` operator", "a Kubernetes operator", "src/operate.js", "cooperate", "/operated", "a/operate"];
-      all("1.47 review 1 (R1-PROSE-07): the no-notifier guard reads the plugin's every name — dev-master-operator / Dev Master Operator with any separator and case, the operator plugin — and /operate as a command; the programming word operator, a path's operate segment and longer words stay free (got " +
+      all("1.47 review 1 (R1-PROSE-07): the no-notifier guard reads the plugin's every name — dev-master-operator / Dev Master Operator with any separator and case (any white space, a line wrap, the typographic hyphens U+2010 / U+2011), the operator plugin — wrapped too — and /operate as a command; the programming word operator, a path's operate segment and longer words stay free (got " +
         js({ missed: FORMS.filter((t) => !NOTIFIER.test(t)), caught: FREE.filter((t) => NOTIFIER.test(t)) }) + ")", {
         "every form read": () => FORMS.every((t) => NOTIFIER.test(t)),
         "the free words free": () => FREE.every((t) => !NOTIFIER.test(t)),
@@ -3075,6 +3078,21 @@ exports.run = async ({
         "executeTask: every task with all or run": () => ws(EX).includes("up to the next `**Checkpoint:**` are open (with `all` or `run`, every task)"),
         "executeTask: under run, that feature": () => ws(EX).includes("3 stops without one end it (under `run`, that feature: the run goes on with the next)."),
         "dsx: the same two": () => ws(DSX).includes("(Claude Code; the user's line, the feature named — none with `run`)") && ws(DSX).includes("up to the next `**Checkpoint:**` (with `all` or `run`, every task)"),
+      });
+      // 1.47 review 2 (R2-TEXT-02, R2-RUNFIX-02): review 1's CHANGELOG fixes pinned in 1.47.0's Known limits — a prompt a command posts
+      // into the agent's OWN session is never called a new session (no sentence says both), the bell unmeasured in a real terminal
+      // (B0.3), the retry watchdog's cap read from Claude Code 2.1.301 on — and the run plan's worktree limit stated
+      const LIM = ((raw("CHANGELOG.md").split("\n## [1.47.0]")[1] || "").split("\n## [")[0].split("\n### Known limits\n")[1] || "").split("\n### ")[0];
+      const lim = ws(LIM), limSentences = lim.split(/(?<=[.:;])\s+(?=[-A-Z`(])/);
+      const ownIsNew = limSentences.filter((s) => /\bown session/i.test(s) && /\bis a new\s+session\b/i.test(s));
+      all("1.47 review 2 (R2-TEXT-02, R2-RUNFIX-02): 1.47.0's Known limits keep review 1's fixes — a post into the agent's own session is a typed line there, never a new session; the bell unmeasured in a real terminal, Windows Terminal included; the watchdog's cap from Claude Code 2.1.301; from a linked worktree `run plan` reads that worktree's .specs/, --project makes them agree (got " +
+        js({ chars: lim.length, ownIsNew }) + ")", {
+        "the section read": () => lim.length > 2000,
+        "no sentence calls a post into its own session a new session": () => ownIsNew.length === 0 && lim.includes("A command the agent runs can also post a prompt into its OWN session: it reaches the hooks as a typed line"),
+        "the bell unmeasured (B0.3)": () => lim.includes("It is unmeasured in a real terminal, Windows Terminal included."),
+        "the watchdog's 2.1.301": () => lim.includes("a cap Claude Code 2.1.301 or later reads"),
+        "the run plan's worktree limit": () => lim.includes("From a linked worktree `run plan` reads that worktree's own `.specs/`, while the hooks read the project's") &&
+          lim.includes("`run plan --project <the main checkout>` makes them agree"),
       });
       all("1.47 (the run): /executeTask and /dsx offer `--autopilot [all|run] [away]`; executeTask.md says what all and run cover, that the line holds only its own words and where a feature named all / run / away goes; what a checkpoint passed unseen loses is listed in full once (More autonomy) and the commands point at it; the reference's all / run paragraph; the integration notes' end notice written before the grant is removed; no plugin text names a notifier's plugin or command (got " +
         js({ hints: [hintOf(EX), hintOf(DSX)], full: texts.filter(([, t]) => t.includes(LOSS_FIRST)).map(([f]) => f), named }) + ")", {

@@ -513,7 +513,7 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
 
   // 1.45: the sweep also removes the autopilot's session grants a killed run's hook rows leave (hooks/autopilot-hook.js): a regular
   // file of sessionFlagFile("autopilot", …)'s name or its write's .<pid>.tmp twin (grantTmpFile — the one the hook writes), untouched
-  // for 2 h; a fresh grant, a near-miss name and a folder of the name stay. The names held against the hook's own output.
+  // for 7 h (2 h until 1.47); a fresh grant, a near-miss name and a folder of the name stay. The names held against the hook's own output.
   {
     const sw = path.join(tmp, "runner-sweep-autopilot");
     fs.mkdirSync(sw, { recursive: true });
@@ -534,7 +534,7 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
     fs.utimesSync(at(dirName), old, old);
     R.sweepStaleTmp("cli-test-", sw);
     const left = fs.readdirSync(sw).sort();
-    all("1.45: the runner's start-of-run sweep removes the autopilot's grants untouched for 2 h — exactly the stale regular files of sessionFlagFile(\"autopilot\")'s name and the hook's .<pid>.tmp twin (1.47: and of the end notice's, sessionFlagFile(\"autopilot-end\")); a fresh grant or notice, a near-miss name and a folder stay (got " + js({ left, file, twin, notice }) + ")", {
+    all("1.45: the runner's start-of-run sweep removes the autopilot's grants untouched for 7 h (2 h until 1.47) — exactly the stale regular files of sessionFlagFile(\"autopilot\")'s name and the hook's .<pid>.tmp twin (1.47: and of the end notice's, sessionFlagFile(\"autopilot-end\")); a fresh grant or notice, a near-miss name and a folder stay (got " + js({ left, file, twin, notice }) + ")", {
       names: () => typeof R.RE_AUTOPILOT_LEFTOVER === "object" && [file, twin, notice, noticeTwin].every((n) => R.RE_AUTOPILOT_LEFTOVER.test(n)) && file !== twin && notice !== file,
       removed: () => gone.every((n) => !left.includes(n)),
       kept: () => js(left) === js([fresh, freshNotice, near, nearEnd, dirName].sort()),

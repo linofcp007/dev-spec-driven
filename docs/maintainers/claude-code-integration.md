@@ -393,8 +393,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     ticked before the run took the feature (a verify only) is never named "not yet seen by the user". A pause
     while an agent runs — or a payload that can't tell (`background_tasks` not an array) — ENDS the run: the next feature's
     edits would void that agent's review. Two features in a row ending with no task ticked end it (`no-progress`: the grant's
-    `run.noTick`, whatever their end; a tick resets it, and so does a feature whose every covered task was ticked when the run
-    took it — the grant's `was`, a verify only: it can tick none, R1-RUN-08); a message ends it (`prompt`, the UserPromptSubmit's off path); the
+    `run.noTick`, whatever their end; a tick resets it, and so does a feature that only re-verifies ticked tasks and ends done —
+    its every covered task in the grant's `was`, its end `done`: R1-RUN-08, narrowed by review 2's R2-RUNFIX-01 — while its other
+    ends count like a feature with no tick, so a queue of stalls still ends); a message ends it (`prompt`, the UserPromptSubmit's off path); the
     queue's end is `done`. The grant file adds `mode: "run"`, `section`, `subagents: true` and `run: {id (= at), queue, i, noTick,
     was, ends}` — `validGrant` checks each (a `run` grant without its `run` is no grant). With `meta.checks` the run's context
     and each next push say to run the feature's checks when its tasks are ticked (`finish <feature> --run` — never `--write`,
@@ -413,7 +414,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     (control characters out, lengths cut — by code points, `cutPoints`, as the pause line and a checkpoint's text a push names:
     never half a surrogate pair, NOTICE-3's class —, counts as counts). `dev-spec run plan | report` (CLI-only — cli/tests/02-surfaces-
     parity.js NOT_OPERATIONS): the plan — queue, skips, the approval guard, the checks and dev-guardian's gate, the line to type,
-    the watchdog; the report — each feature's end, its ticks, the checkpoints passed unseen (a section the run ticked into, every
+    the watchdog (from a linked worktree the plan reads THAT worktree's `.specs/` — the CLI's project folder is the nearest — while
+    the hooks read the main checkout's, guards.js worktreeProject: when the two copies differ the plan is not the run's queue, and
+    `--project <the main checkout>` makes them agree — stated, review 2's R2-RUNFIX-02); the report — each feature's end, its ticks, the checkpoints passed unseen (a section the run ticked into, every
     task of it ticked now, a checkpoint closing it), the decisions past the start's count, each check's standing, its next step.
   - **The end** — every end the Stop answers (`done`, `stopped`, `stalled`, `paused`, `gone`, a run's end) adds
     `terminalSequence`: ESC `]9;` + its text without a C0 / DEL / C1 character, ≤ 200 characters, + BEL (built with
