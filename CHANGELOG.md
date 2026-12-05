@@ -187,7 +187,7 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   the test that holds the forms and this CHANGELOG, over a fixture tree (a dot folder's manifest, a root file, any
   extension; never `.git`, a binary or an untracked file — the last skipped without git): that reader lives in its test
   file, so its proof is the mutation of the reader (the folder list back, git never asked), not the review tree.
-- `node mcp/test.js` 3674 assertions (was 3644), `node cli/test-cli.js` 782 (was 777).
+- `node mcp/test.js` 3692 assertions (was 3644), `node cli/test-cli.js` 785 (was 777).
 
 ## [1.46.1] — 2026-12-05
 
