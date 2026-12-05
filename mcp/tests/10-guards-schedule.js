@@ -82,8 +82,10 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       noFlag: fence(cron("/executeTask demo")),
       backslashU: fence(cron("read C:\\users\\demo\\notes.md")), // an escaped backslash before a u: no \u escape
     };
-    all("1.47 (D0) the fence is silent on what no grant reads as a grant line — a plain schedule, the op round's P1 / P3 sentinels (the Stop's record keeps those from granting), `autopilot` without its dashes, the line mid-text, --autopilots, /executeTasks, no --autopilot, an escaped backslash before a `u` — and never prints an ask or an allow (got " +
-      js(R).slice(0, 900) + ")", Object.fromEntries(Object.entries(R).map(([k, r]) => [k, () => r.d === "allow"])));
+    // the control: the same shapes holding the line are denied — a fence that answers nothing passes no row of silence
+    const control = [fence(cron("/executeTask demo --autopilot")), fence(pre("ScheduleWakeup", { delaySeconds: 60, reason: "tick", prompt: "/executeTask demo --autopilot" }))];
+    all("1.47 (D0) the fence is silent on what no grant reads as a grant line — a plain schedule, the op round's P1 / P3 sentinels (the Stop's record keeps those from granting), `autopilot` without its dashes, the line mid-text, --autopilots, /executeTasks, no --autopilot, an escaped backslash before a `u` — and never prints an ask or an allow; the control: the line in the same shapes is denied (got " +
+      js({ R, control }).slice(0, 900) + ")", { ...Object.fromEntries(Object.entries(R).map(([k, r]) => [k, () => r.d === "allow"])), "the control: denied": () => control.every((r) => r.d === "deny") });
   }
 
   // ---- 4. fail-closed past the pre-filter: what it can't read whole is denied ---------------------------------------------------------
