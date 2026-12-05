@@ -255,6 +255,28 @@ exports.run = async ({ ok, all, eq, skip, rpc, S, tmp, hookIn, __dirname, requir
         Object.fromEntries(Object.entries(got).map(([k, v]) => [k, js(v) === want])));
     } else skip("1.46 X-1 (fix round 2, R2-GUARD-01): a backslash-separated file: URL through a link into .specs/", "no junction / directory link can be made here");
   }
+  // (fix round 3, review 3 R3-DSD-08 — N6) the pass ORDER of that decode: the escapes first, then the %-decode. A `%5c` separator before
+  // `r%6Fadmap.json` is a backslash only once decoded — the hook's own reader names .specs/roadmap.json through the link on Windows (a `\`
+  // is a separator there; Node's reader refuses an encoded `\`), so the call must reach the worker: refused at deny, asked at ask. Decoded
+  // first, the escape pass would read that `\r` as a line break and drop it — the main thread named nothing guarded and went silent.
+  {
+    const pD = project("x1-5c-deny", "deny"), pA = project("x1-5c-ask", "ask");
+    let made = true;
+    try { for (const d of [pD, pA]) fs.symlinkSync(path.join(d, ".specs"), path.join(d, "sx"), WIN ? "junction" : "dir"); } catch { made = false; }
+    const u = (d) => urlOf(fwd(fs.realpathSync.native(d))) + "/sx%5cr%6Fadmap.json";
+    const HU = require("../hooks/hook-utils.js");
+    const named = (d) => { const p = HU.fileUriToPath(u(d)); return !!p && /[\\/]sx[\\/]roadmap\.json$/i.test(p) && path.dirname(p) === path.join(fs.realpathSync.native(d), "sx"); };
+    if (!made) skip("1.46 X-1 (fix round 3, R3-DSD-08): a %5c-separated file: URL through a link into .specs/", "no junction / directory link can be made here");
+    else if (!named(pD)) skip("1.46 X-1 (fix round 3, R3-DSD-08): a %5c-separated file: URL through a link into .specs/", "a decoded backslash is no separator here (the hook's reader names sx\\roadmap.json as one name)");
+    else {
+      const tools = [[SHOT, (x) => ({ type: "png", filename: x })], ["mcp__filesystem__write_file", (x) => ({ path: x, content: "{}" })]];
+      const got = {};
+      for (const [tool, ti] of tools) got["%5c — " + tool.split("__").pop()] = [hook(pD, tool, ti(u(pD))), hook(pA, tool, ti(u(pA)))];
+      const want = js(["deny", "ask"]);
+      all("1.46 X-1 (fix round 3, R3-DSD-08): a file: URL whose separator before r%6Fadmap.json is %5c, through a link into .specs/ named sx — the hook's reader names .specs/roadmap.json, so a tool without a file verb and one with it are refused at deny and asked at ask by the hook (the pre-check decodes after the escape pass) (got " + js(got) + ")",
+        Object.fromEntries(Object.entries(got).map(([k, v]) => [k, js(v) === want])));
+    }
+  }
 
   // (FX1-X1, review 1 R1-MCPX1-01) Inside one decision (probe.js withFsMemo) a name in a folder already asked about another name is
   // read from the folder's listing and real path — never quieter than its own call. Each hostile shape answers the same with a filler

@@ -716,6 +716,39 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       js([sub, got, quiet, cands]) + ")");
   }
 
+  // 1.46 fix round 3 (review 3 R3-DSD-01, R3-DSD-02): C4's candidates from a cd / an assignment the hook's text reader missed — cmd's cd
+  // spelled `cd //d` from Git Bash (MSYS hands cmd `/d`), and a cd or a SPEC_PROJECT_DIR= right after the quote that opens a script
+  // (`cmd /c "cd …"`, `bash -c '…'`, `pwsh -c "…"`). The session in A (guard off), the agent's approve --force run in a sibling: refused
+  // when the sibling is at deny, asked when it is at ask. Before, the sibling was no candidate and every row was silent.
+  {
+    const root = path.join(tmp, "r3d02");
+    const A0 = path.join(root, "A"), B0 = path.join(root, "B"), K0 = path.join(root, "K");
+    for (const d of [A0, B0, K0]) fs.mkdirSync(d, { recursive: true });
+    S.initProject(A0, ["core"], "en", {});
+    S.initProject(B0, ["core"], "en", { approvalGuard: "deny" });
+    S.initProject(K0, ["core"], "en", { approvalGuard: "ask" });
+    for (const d of [B0, K0]) S.createFeature(d, "alpha", ["core"]);
+    const AP = "node \"" + C + "\" approve alpha requirements --force", APq = "node " + C + " approve alpha requirements --force";
+    const forms = (x) => [
+      ["cmd //c cd //d", "Bash", "cmd //c cd //d ../" + x + " '&&' " + AP],
+      ["cmd //c chdir //d", "Bash", "cmd //c chdir //d ../" + x + " '&&' " + AP],
+      ["cmd /c \"cd …\"", "PowerShell", "cmd /c \"cd ../" + x + " && " + APq + "\""],
+      ["cmd /c \"cd /d …\"", "PowerShell", "cmd /c \"cd /d ../" + x + " && " + APq + "\""],
+      ["bash -c 'cd …'", "Bash", "bash -c 'cd ../" + x + " && " + AP + "'"],
+      ["pwsh -c \"cd …\"", "PowerShell", "pwsh -c \"cd ../" + x + "; " + APq + "\""],
+      ["bash -c \"SPEC_PROJECT_DIR=…\"", "Bash", "bash -c \"SPEC_PROJECT_DIR=../" + x + " " + APq + "\""],
+      ["bash -c 'SPEC_PROJECT_DIR=…'", "Bash", "bash -c 'SPEC_PROJECT_DIR=../" + x + " " + AP + "'"],
+      ["pwsh -c '$env:SPEC_PROJECT_DIR=…'", "PowerShell", "pwsh -c '$env:SPEC_PROJECT_DIR=\"../" + x + "\"; " + AP + "'"],
+    ];
+    const got = {};
+    for (const [x, want] of [["B", "deny"], ["K", "ask"]]) {
+      for (const [what, t, c] of forms(x)) got[what + " → " + want] = decisionOf(hookOut("approval-hook", pre(A0, t, { command: c }), { CLAUDE_PROJECT_DIR: A0 })) === want;
+    }
+    const quiet = decisionOf(hookOut("approval-hook", pre(A0, "Bash", { command: AP }), { CLAUDE_PROJECT_DIR: A0 }));
+    all("1.46 fix round 3 (R3-DSD-01, R3-DSD-02): the approval hook reads a sibling project named by cmd's cd //d (Git Bash), or by a cd / SPEC_PROJECT_DIR= right after the quote that opens a script (cmd /c \"…\", bash -c '…', pwsh -c \"…\") — the agent's approve --force there refused at deny, asked at ask, from a session whose own project is off (got " +
+      js({ got, quiet }) + ")", Object.assign(got, { "the same approve with no folder named: silent (the session's project is off)": quiet === "silent" }));
+  }
+
   // C5 — the Write / Edit check reads the path as the file system does: `./`, `..`, an NTFS stream (`::$DATA`) and, on Windows, an
   // 8.3 short name (ROADMA~1.JSO) all reach .specs/roadmap.json / a .state.json.
   {
