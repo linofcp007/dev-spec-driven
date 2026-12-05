@@ -212,7 +212,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
   no flag and no number — none: refused). The command is user-only and the model cannot type a user prompt — but a prompt it SCHEDULES
-  (CronCreate; measured on Claude Code 2.1.335, the operator round's design) fires as a UserPromptSubmit holding the line
+  (CronCreate; measured on Claude Code 2.1.335, the 1.47 round's design) fires as a UserPromptSubmit holding the line
   verbatim, with no origin field, and grants (stated below). **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
   next step is task work (implement or verify a task: `statusLine {feature}`, that feature's row — the step is the status line's
   reading, never a copy, never the line's pick), the covered set ONE section (1.47: without a mode word — `all` / `run` below; tasks.js `section`: counted by `**Checkpoint:**`
@@ -1594,8 +1594,8 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (`.state.json`, tasks.md, `.execution/` entries); the critique found the observe hook appends every `_Verify:_` run there, so a
   failing loop never stalled — progress became a tick count with `best`. A real `claude -p` run showed `stop_hook_active` stays
   true for the rest of a turn after one continuation, tool calls included: the gate keyed on it would have gone silent after the
-  first push (F1) — under a grant it reads its own last answer. Cut from the design: `all` (crossing checkpoints, to the operator
-  round), `off`, the `commit` refusal, the feature inferred from the status line, the per-Stop permission-mode check (away with
+  first push (F1) — under a grant it reads its own last answer. Cut from the design: `all` (crossing checkpoints, to a later
+  round: 1.47), `off`, the `commit` refusal, the feature inferred from the status line, the per-Stop permission-mode check (away with
   `ask` outside bypass mode), and one shared status-token reader for the gates and the pause — one predicate for two rules whose safe
   sides are opposite.
 - **1.45 fix round 1 (the hooks)** — R1-HOOKS-1 (HIGH): under a grant, a gate's record that could not be written silenced the
