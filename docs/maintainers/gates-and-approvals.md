@@ -906,4 +906,6 @@ here. "r5 review" is 1.23's fifth review.
   record's two writes follow ONE rule — so it goes through init's W2 reporter (`floorRecordNote`) with its own text and remedy.
   Fix round 1 (R1-RAT-02): a revocation over a record that didn't parse (a hand edit, another version's shape) rewrote it from
   `{}` — the broken text's deny and every other project's entry gone, a rollback then read off; it now leaves a record it can't
-  read whole as it was and says "not kept" (`unparsed`).
+  read whole as it was and says "not kept" (`unparsed`). Fix round 2 (R2-GUARD-04): when the entry it can't read is another
+  project's, doctor in this project shows nothing — the note says spec_doctor names the init line when run in the project whose
+  entry can't be read; and that init (a set) carries the other projects' entries as they are (R2-GUARD-03).

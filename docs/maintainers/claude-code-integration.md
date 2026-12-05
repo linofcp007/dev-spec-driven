@@ -761,8 +761,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     is such a reading (spec-hook.js). Its answer is `approvalGuardState`'s `raised`: a write that failed (the lock held past every
     reading — planted —, a write error) is said by doctor's `guard-floor` (W2's reporter, kind `"raise"`: `recordNotSeen` — the lock
     busy, never init's "run the same init again"). `setFloor` — init's settings (`setApprovalGuard`, `setGuard`, `setEvidenceMode`), lower or
-    higher, by `"set"`, at every site holding an entry for the project plus the nearest; the lock WAITED for; a broken record
-    rewritten keeping the other projects' entries that are objects; no record started for a bottom value. The init note says what
+    higher, by `"set"`, at every site holding an entry for the project plus the nearest; the lock WAITED for; a record that doesn't
+    parse rewritten (by design); in one that does, the project's own entry written (one that is no object started afresh) and every other
+    entry carried as it is whatever its shape — the record's meta not lowered while it holds an entry it can't read whole
+    (`recordWhole`, once per write: fix round 2, R2-GUARD-03); no record started for a bottom value. The init note says what
     the record did (S4: lowered there too — each clone keeps its own — or not recorded, and why). `recordRevocation` — gates.js
     revoke of a full approval at an effective ask / deny (never at off, never a partial sign-off withdrawal), the lock waited for,
     the later time kept, a record it can't read WHOLE never rewritten (`recordWhole`: THE parse reads the project's own key and
@@ -1789,8 +1791,24 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   deny. Stated, not built: a sub-project renamed or moved (any command) starts a new key ((g) widened; no refusal of `mv`, Q2).
   Then (the coordinator's ruling on FX1-RAT's namesake): a READING's raise in one project dropped another project's entry that is no
   object, and recomputed the record's meta from the valid entries alone — that project's reading went broken → none (off after a
-  rollback). A raise now carries every entry it does not own as it is and never lowers the record's meta (RB rows; a set — init — still
-  rewrites keeping the entries that are objects, by design).
+  rollback). A raise now carries every entry it does not own as it is and never lowers the record's meta (RB rows; a set — init — then
+  still rewrote keeping the entries that are objects: fix round 2 made it carry them too).
+- **1.46 fix round 2 (R2-GUARD, R2-REST)** — review 2 found two older HIGHs and the namesake of fix round 1's rule. The approval
+  hook's main-thread `file:` decode (FX1-X1's) read an escaped backslash's second half and the letter after it as a JSON escape and
+  dropped both, so a URL naming a guarded file through a backslash read as another name and the call passed the pre-check — the
+  decode keeps `\\` whole (one regex pass,
+  no callback) and decodes every %-escape with one native `unescape`, a superset of both readers' names again (R2-GUARD-01); its
+  cost, a JS callback per escape (5.6 M on a 16 M payload), is COUNTED now — 0 callbacks, 2 passes (R2-GUARD-05). The shell
+  reader took Git Bash's two-slash switch (`//H`, `//J`, `//Y`: MSYS turns a leading `//` into `/`) for an operand, shifting
+  mklink's link and target and xcopy's source and destination — `shellOperands` reads `//x` as a switch, as `restScript` already
+  read `cmd //c` (R2-GUARD-02; the legit oracle and a two-slash set: nothing newly refused). A SET — init in project A, the user's or
+  the agent's raise / `--guard tests` the hook lets through — dropped project B's broken entry and recomputed the record's meta
+  from the valid entries (B read off after a rollback): it now carries every entry it does not own and holds the meta while the
+  record holds an entry it can't read whole (R2-GUARD-03, RS rows; a record that doesn't parse is still rewritten). Words: the
+  `unparsed` note says spec_doctor names the init line when run in the project whose entry can't be read (R2-GUARD-04); awayGuard
+  says a command too long to read is refused under away and what asks even at deny waits for an answer, whoever gives it
+  (R2-REST-01). Rows only: the execution median's no-value guard, the symbolic-ref sentence, a refused record folder's VOID note
+  (R2-REST-03 / -04 / -05). R2-REST-02 (the code-span class) went to the 1.47 backlog.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
