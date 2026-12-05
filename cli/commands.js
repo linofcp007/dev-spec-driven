@@ -1719,7 +1719,7 @@ const COMMANDS = [
     name: "run",
     options: [], max: 1,
     args: ["plan report"],
-    help: `  run plan | report               The autopilot's run (/executeTask --autopilot run): plan — the features it would take now, in
+    help: `  run plan | report               The autopilot's run (/executeTask's run mode): plan — the features it would take now, in
                                   roadmap order, why each other one is not taken, the approval guard, the project checks, the line
                                   to type and the retry watchdog (how to launch Claude Code with it); report — the last run
                                   (.specs/.execution/run.jsonl): each feature's end, the tasks it ticked, the checkpoints passed and

@@ -196,7 +196,7 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
       });
     }
 
-    // ---- D2: the plan — who runs unattended (the design's cases 1–4, 6–9, 11, 13; 5 the archived dependency) ---------------------------
+    // ---- D2: the plan — who runs unattended (the design's cases 1–4, 6–11, 13; 5 the archived dependency) ---------------------------
     {
       const p = proj();
       feat(p, "checkout"); // 1: runnable
@@ -217,6 +217,15 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
       const spTasks = S.statusLine(p, { feature: sp.slug }).blocks || [];
       spTasks.forEach((b) => tick(p, sp.slug, b.number)); // 11: a spike whose next step is decide
       feat(p, "run"); // 13: a feature named run is listed by its name
+      // 10: a bugfix with approved tasks runs — its kind is never read, its step is (each placeholder of its scaffold filled)
+      const bug = S.createFeature(p, { name: "login-loop", kind: "bugfix", lang: "en", reproduction: "log in twice", rootCause: "the session check reads a stale cookie" });
+      let ph = 0;
+      for (const a of ["requirements.md", "bug.md", "test-plan.md"]) {
+        const file = path.join(bug.dir, a);
+        fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/\[(?![ xX]\])[^\]\n]{3,}\]/g, () => "the login form keeps session " + ++ph));
+      }
+      fs.writeFileSync(path.join(bug.dir, "tasks.md"), ["# Tasks: login-loop", "", ...task(1, "Write the failing test"), ...task(2, "Fix the session check", "US-1.AC-2"), ""].join("\n"));
+      const bugOk = S.approvePhase(p, bug.slug, null, "t", { through: "tasks" }).ok === true;
       const plan = call("runPlan", p, {}) || { queue: [], skipped: [] };
       const why = (f) => (plan.skipped.find((s) => s.feature === f) || {}).code || null;
       const spStep = (S.statusLine(p, { feature: sp.slug }).next || {}).step;
@@ -225,9 +234,10 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
       feat(p8, "profile"); editState(p8, "profile", (st) => { st.branch = { name: "feat/profile", base: "main", commit: SHA, at: "2026-12-01T00:00:00.000Z" }; });
       feat(p8, "settings");
       const plan8 = call("runPlan", p8, {}) || { queue: [], skipped: [] };
-      all("1.47 autopilot (D2 plan): the queue is the active features whose next step is task work, whose every dependency is finished (statusNext's finished — never its tasks' 100 %) or archived, and whose commits land on their own branch or on none a feature owns — in roadmap order; every other one is skipped with its code (got " +
+      all("1.47 autopilot (D2 plan): the queue is the active features whose next step is task work, whose every dependency is finished (statusNext's finished — never its tasks' 100 %) or archived, and whose commits land on their own branch or on none a feature owns — in roadmap order, whatever their kind (a bugfix runs); every other one is skipped with its code (got " +
         js({ queue: plan.queue, skipped: plan.skipped, spStep, plan8: { queue: plan8.queue, skipped: plan8.skipped } }).slice(0, 2400) + ")", {
-        "the queue, in order": () => js((plan.queue || []).map((q) => q.feature)) === js(["checkout", "refunds", "reports", "run"]),
+        "the queue, in order": () => js((plan.queue || []).map((q) => q.feature)) === js(["checkout", "login-loop", "refunds", "reports", "run"]),
+        "10: a bugfix with approved tasks": () => bugOk && S.statusFeature(p, bug.slug).kind === "bugfix" && (plan.queue || []).some((q) => q.feature === "login-loop" && q.next === steps.implement({ task: 1 })),
         "2 · 3 · 9 · 11: a step of the user's": () => ["search", "export", "sync", sp.slug].every((f) => why(f) === "step") && spStep === "decide",
         "4: a queued dependency": () => why("invoices") === "deps" && (plan.skipped.find((s) => s.feature === "invoices") || {}).detail === "checkout",
         "a dependency 100 % but not finished": () => why("notes") === "deps",
