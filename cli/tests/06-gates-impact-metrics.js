@@ -140,4 +140,17 @@ exports.run = ({ ok, all, run, runIn, tmp, CLI, require, __dirname }) => {
       return t2all.code === 0 && at >= 0 && ls[at + 1] === MSG("en").metrics.medianExecution("1h") && ls[at + 1] === "  median execution time: 1h from the tasks approval to finished"; },
     json: () => !!t2j && t2j.aggregates.executionHours.median === 1 && JSON.stringify(t2j) === JSON.stringify(S8.metrics(t2p)),
   });
+  // (fix round 2, R2-REST-03 — RF1b) a project where no feature measured an execution time (one open after its tasks approval):
+  // metrics prints its medians but no median execution time line (a line with no value)
+  const t2n = path.join(tmp, "t2-cli-none");
+  runIn(["init", "core", "--project", t2n]);
+  runIn(["create", "Exec open", "core", "--project", t2n]);
+  fs.writeFileSync(path.join(t2n, ".specs", "exec-open", ".state.json"), JSON.stringify({ lang: "en", tracks: ["core"], createdAt: at(0),
+    approvals: { tasks: { at: at(1), by: "a" } }, approvalHistory: [{ phase: "tasks", at: at(1), by: "a" }] }));
+  const t2none = runIn(["metrics", "--project", t2n]);
+  all("1.46 TRUST T2-7 (fix round 2, R2-REST-03): metrics (project) with no feature that measured an execution time prints its medians and no median execution time line (got " +
+    JSON.stringify(t2none.out.slice(0, 600)) + ")", {
+    medians: () => t2none.code === 0 && t2none.out.includes(MSG("en").metrics.medianLeads("tasks 1h")),
+    noExecution: () => !/median execution time/.test(t2none.out),
+  });
 };

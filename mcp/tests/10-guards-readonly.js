@@ -1005,8 +1005,30 @@ exports.run = async ({ ok, skip, all, fsCalls, S, tmp, __dirname, require }) => 
         admits: S.stopClaims(line).admitted, sent: sentBack(claim + "\n\n" + line) };
     });
     const ru1Note = ru1.a.note;
-    all("1.46 fix round 1 (R1-HOOKS-02): the VOID note's restore advice and its HEAD only when the note names what moved — F5's (the record missing) and an unfinished stop's say neither, never \"(HEAD ?)\"; a note naming a path keeps both; the short form in en / pt / pt-BR / es admits nothing, and after a done claim with a tick lacking evidence it is still sent back (got " +
-      js({ rs2bNote: rs2bNote.slice(0, 400), n5: n5.slice(0, 400), ru1Note: ru1Note.slice(0, 300), noPath: noPath.filter((x) => !x.short || !x.noHead || !x.noRestore || x.admits || !x.sent) }) + ")", {
+    // (fix round 2, R2-REST-05 — RH1) a refused record folder: the record's base a link to a real folder (0700) holding the session's
+    // folder — the start refuses (no record), the stop leaves a VOID naming the refused base, the controller's note reads it: a reason
+    // nothing was compared, never what moved (its own OS temp folder, as RS2c's)
+    const tmpF = path.join(tmp, "ro-ostmp-rh1");
+    fs.mkdirSync(tmpF, { recursive: true });
+    const envF = { ...ENV, TEMP: tmpF, TMP: tmpF, TMPDIR: tmpF };
+    const realF = path.join(tmpF, "real-base"), sidF = "ro-rh1";
+    fs.mkdirSync(path.join(realF, require("crypto").createHash("sha1").update(sidF).digest("hex").slice(0, 16)), { recursive: true, mode: 0o700 });
+    fs.chmodSync(realF, 0o700);
+    let linkedF = true;
+    try { link(realF, path.join(tmpF, baseName())); } catch { linkedF = false; }
+    const rf = fresh("rh1");
+    const startF = linkedF ? start(sidF, "fh1", rf, undefined, envF) : null;
+    const stopF = linkedF ? stop(sidF, "fh1", rf, false, undefined, envF) : null;
+    const folderNote = linkedF ? noteOf(decideIn(js({ session_id: sidF, hook_event_name: "PostToolUse", tool_name: "Agent", tool_input: { subagent_type: "spec-reviewer" },
+      tool_response: { status: "completed", agentId: "fh1", agentType: AGENT } }), undefined, envF)) : "";
+    if (linkedF) { try { unlinkDir(path.join(tmpF, baseName())); } catch { /* the suite's tmp goes anyway */ } }
+    if (!linkedF) skip("1.46 fix round 2 (R2-REST-05): a refused record folder's VOID note — no HEAD, no restore advice", "no folder link can be made here");
+    all("1.46 fix round 1 (R1-HOOKS-02): the VOID note's restore advice and its HEAD only when the note names what moved — F5's (the record missing), a refused record folder's (fix round 2, R2-REST-05) and an unfinished stop's say neither, never \"(HEAD ?)\"; a note naming a path keeps both; the short form in en / pt / pt-BR / es admits nothing, and after a done claim with a tick lacking evidence it is still sent back (got " +
+      js({ rs2bNote: rs2bNote.slice(0, 400), n5: n5.slice(0, 400), ru1Note: ru1Note.slice(0, 300), linkedF, startF, stopF: stopF && [stopF.decision, String(stopF.reason || "").slice(0, 160)], folderNote: folderNote.slice(0, 400),
+        noPath: noPath.filter((x) => !x.short || !x.noHead || !x.noRestore || x.admits || !x.sent) }) + ")", {
+      "a refused record folder (R2-REST-05): the stop blocks naming it, the note VOID, no HEAD, no restore advice, a fresh review": () => !linkedF ||
+        (!!stopF && stopF.decision === "block" && String(stopF.reason).includes("is no folder of yours") && folderNote.includes("is no folder of yours") &&
+          /is VOID/.test(folderNote) && !/HEAD/.test(folderNote) && !folderNote.includes(RESTORE.en) && !folderNote.includes(CLAUSE.en) && folderNote.endsWith(" " + SHORT.en)),
       "F5 (RS2b / RS2c): VOID, no HEAD, no restore advice, a fresh review": () => [rs2bNote, rs2cNote].every((n) => /is VOID/.test(n) && !/HEAD/.test(n) && !n.includes(RESTORE.en) && n.endsWith(" " + SHORT.en)),
       "an unfinished stop (RU5): VOID, no restore advice": () => /is VOID/.test(n5) && !n5.includes(RESTORE.en) && n5.endsWith(" " + SHORT.en),
       "a note naming a path (RU1): its HEAD and the restore advice": () => /is VOID/.test(ru1Note) && /\(HEAD [0-9a-f]{7}\)/.test(ru1Note) && ru1Note.includes(RESTORE.en) && ru1Note.includes(CLAUSE.en),

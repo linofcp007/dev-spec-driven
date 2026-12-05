@@ -1823,6 +1823,26 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
       "…in pt / es, from the tasks approval": () => pqPt.includes("  mediana do tempo de execução: 1h da aprovação das tarefas ao fecho") &&
         pqEs.includes("  mediana del tiempo de ejecución: 1h de la aprobación de las tareas al cierre") && !pqPt.concat(pqEs).some((l) => /desde a criação|desde la creación/.test(l) && /→/.test(l)),
     });
+    // (fix round 2, R2-REST-03 — RF1: the guard `executionHours.n`) a project where no feature measured an execution time — one open
+    // after its tasks approval, one finished with no tasks approval, one finished before it — prints no median execution line, in en /
+    // pt / es (a line with no value), and its executionHours counts none
+    const qn = path.join(tmp, "proj-t2-none");
+    S.initProject(qn, ["core"], "en");
+    const featN = (name, st) => fs.writeFileSync(path.join(S.createFeature(qn, name, ["core"], "", undefined, "en").dir, ".state.json"),
+      JSON.stringify(Object.assign({ lang: "en", tracks: ["core"], createdAt: at(0) }, st)));
+    featN("None open", { approvals: { tasks: { at: at(1), by: "a" } }, approvalHistory: [{ phase: "tasks", at: at(1), by: "a" }] });
+    featN("None no tasks", { approvals: { execution: { at: at(3), by: "a" } }, approvalHistory: [{ phase: "execution", at: at(3), by: "a" }] });
+    featN("None finish first", { approvals: { tasks: { at: at(5), by: "a" }, execution: { at: at(4), by: "a" } },
+      approvalHistory: [{ phase: "tasks", at: at(5), by: "a" }, { phase: "execution", at: at(4), by: "a" }] });
+    const pn = S.metrics(qn);
+    const MED = { en: /median execution time/, pt: /mediana do tempo de execução/, es: /mediana del tiempo de ejecución/ };
+    const noneLines = Object.fromEntries(Object.keys(MED).map((l) => [l, S.metricsLines({ ...pn, lang: l })]));
+    all("1.46 TRUST T2-7 (fix round 2, R2-REST-03): a project where no feature measured an execution time prints no median execution time line — en / pt / es; its executionHours counts none (got " +
+      js({ exec: pn.aggregates.executionHours, en: noneLines.en.filter((l) => /median|execution/.test(l)) }) + ")", {
+      "none measured": () => pn.features.length === 3 && pn.aggregates.executionHours.n === 0,
+      "the project's lines are there": () => Object.keys(MED).every((l) => noneLines[l].length > 3),
+      "no median execution line, each language": () => Object.keys(MED).every((l) => !noneLines[l].some((x) => MED[l].test(x))),
+    });
     // C3: the retro's execution row, after the lead-time rows (approximate said); none without a value; PT / ES labels
     const fmt = { dur: (h) => h + "h", today: "2026-03-09" };
     const r1 = S.msg("en").metrics.retro(t1, fmt), r5 = S.msg("en").metrics.retro(t5, fmt), r4 = S.msg("en").metrics.retro(t4, fmt);
