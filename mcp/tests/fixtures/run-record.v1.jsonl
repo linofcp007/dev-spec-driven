@@ -1,0 +1,4 @@
+{"ev":"start","run":"<at>","at":"<at>","session":"<session>","mode":"run","away":false,"lang":"en","queue":["alpha","beta"],"skipped":[],"decisions":{"alpha":1,"beta":0}}
+{"ev":"feature-end","run":"<at>","feature":"alpha","code":"done","ticked":[1,2,3,4],"decisions":2}
+{"ev":"feature-end","run":"<at>","feature":"beta","code":"paused","line":"Status: NEEDS_CONTEXT — ISO or locale dates?","ticked":[1],"decisions":0}
+{"ev":"end","run":"<at>","code":"done"}

@@ -1,7 +1,7 @@
 ---
 description: Implement a feature's next task (or task N) with evidence; --subagents adds an implementer + reviewer per task.
 disable-model-invocation: true
-argument-hint: "[feature | task number] [--subagents] [--autopilot [away]] | commit [note]"
+argument-hint: "[feature | task number] [--subagents] [--autopilot [all|run] [away]] | commit [note]"
 ---
 
 Use the **dev-spec-driven** skill, Phase 6 (Execute). Target: $ARGUMENTS
@@ -49,13 +49,17 @@ plans parallel waves. The final review starts from `spec_scan {duplicates: true,
 reviewer's candidate findings, verified like any other — and, on a +ui feature of a project with a design-system registry,
 from `spec_scan {designSystem: true, name}`: its `problems` and `raw` values are candidates too.
 
-**`--autopilot [away]`** (Claude Code 2.1.163 or later; the user's own typed line grants it — you never turn it on yourself; the
+**`--autopilot [all|run] [away]`** (Claude Code 2.1.163 or later; the user's own typed line grants it — you never turn it on yourself; the
 feature is named: `/executeTask <feature> --autopilot`): a Stop hook sends you back while the approved tasks up to the next
 `**Checkpoint:**` are open — don't stop to ask whether to continue. End every stop the user must decide
 (`subagent-execution.md` → Where autonomy stops) with a line `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED —
 <why>`: the autopilot pauses on it. Only a ticked task counts as progress — 3 stops without one end it. `away` (the approval
 guard on; at ask it refuses approvals): AskUserQuestion is refused — take the reversible path and record it with `spec_decide`.
-Any message of the user's ends it.
+Any message of the user's ends it. `all` (`/executeTask <feature> --autopilot all`) covers every task of the feature, across its
+checkpoints (each summarized, not presented — what that loses: `subagent-execution.md` → More autonomy); `run`
+(`/executeTask --autopilot run`, no feature) runs the roadmap's runnable features one at a time (`subagent-execution.md` →
+The autopilot). The line holds only the command's flags, task numbers, the feature and these words — any other word refuses
+it; a feature named `all`, `run` or `away` goes before the flag (`/executeTask run --autopilot`).
 
 **`commit [note]`** — draft a conventional commit (`type(scope): summary`) whose body cites the chain: `Part of
 .specs/<feature>/ task #N.`, `Makes T-xx green` (+tdd), the eval delta (+ai); Phase 4 tests and a red regression test in

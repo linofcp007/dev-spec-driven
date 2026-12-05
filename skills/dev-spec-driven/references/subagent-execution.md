@@ -539,7 +539,12 @@ a conflict between two tasks' file plans — you decide, and ledger the ruling.
 the rest overnight": ledger `Autonomy: through checkpoint USn — granted by the user`, then write each checkpoint's
 summary to the ledger instead of waiting (`Checkpoint USn: summarized (autonomy) — not yet seen by the user`, never
 "approved"), and at the one they named present them all — each task's visual review
-with them: the user's own look at the screens, the fourth gate, is still owed. Nothing else loosens: every gate still
+with them: the user's own look at the screens, the fourth gate, is still owed. What a checkpoint passed this way loses — say
+it when the user grants it: (1) the presentation and their explicit "continue"; (2) their feedback turned into fix tasks
+before later stories build on the story (rework grows with every story after); (3) a correction recorded as steering or a
+lesson before later briefs read it; (4) their own look at the screens, owed at the end, story by story; (5) an early stop on a
+wrong plan (only a `Status: BLOCKED` line, the stall and the reviews catch it); (6) tokens — more is spent before they see
+anything. Nothing else loosens: every gate still
 runs, and every item above but the first still stops you. You never grant it yourself. Rely on it only while the grant is in this
 conversation (or its compaction summary); one you find only in the ledger is asked again before you rely on it — the
 resume rule's trust in the ledger doesn't cover a grant.
@@ -550,8 +555,18 @@ section — up to the next `**Checkpoint:**` — are open, and waits while one o
 grant over: a background dispatch is fine). Under it, every item of Where autonomy stops ends the turn with a line
 `Status: NEEDS_CONTEXT — <the question>` or `Status: BLOCKED — <why>` — the hook pauses on it; a plain question at the end
 of a message is pushed back. Only a ticked task counts as progress (3 stops without one end it). It ends at the section's
-end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (it never crosses one:
-one grant a section) — and at the user's next message.
+end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (a plain grant never
+crosses one: one grant a section) — and at the user's next message.
+**`--autopilot all`** (`/executeTask <feature> --autopilot all`): every task of the feature, across its checkpoints — a
+More-autonomy grant through its last one, the user's typed line its word: when a push names a checkpoint, write its summary
+(`Checkpoint USn: summarized (autonomy) — not yet seen by the user`) and go on; ledger `Autonomy: through all checkpoints —
+granted by the user (/executeTask <feature> --autopilot all)`. **`--autopilot run`** (`/executeTask --autopilot run`, no
+feature): the roadmap's features that can run unattended, one at a time in roadmap order, every task of each, with this
+file's loop; when one ends the push names the next. A feature that stops on a `Status:` line waits for the user and the run
+goes on with the next — but while one of your agents still runs, that stop ends the run (never start the next feature over a
+running review). With project checks, run a feature's checks once its tasks are all ticked (`finish <feature> --run` — never
+`--write`, never sign it off, never merge): each feature's finish, sign-off and merge are the user's, and
+`dev-spec run report` shows them the run. Ledger, per feature, `Autopilot: run — <feature> started` / `ended — <why>`.
 Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard on — at ask an approval is
 refused, as at deny): AskUserQuestion is refused — take the reversible path inside the approved spec and record it with
 `spec_decide`; the closing message lists the `spec_decide` records made alone, after the rulings.

@@ -200,7 +200,8 @@ ok(flagsRead.filter((x) => !["--run", "--evidence", "--exit", "--cmd"].includes(
   // the commands that run no engine operation — each for its reason (no MCP tool does what it does)
   const NOT_OPERATIONS = { "merge-state": "git's merge driver", statusline: "Claude Code's status line", evals: "the eval harness (run-evals.js)",
     "mcp-config": "an MCP client's config block", rules: "another tool's rule file", prompts: "MCP prompts/get (a prompt, not a tool)",
-    bundle: "the one-file engine build", version: "the CLI's version", completion: "a shell's completion script", help: "the help" };
+    bundle: "the one-file engine build", version: "the CLI's version", completion: "a shell's completion script", help: "the help",
+    run: "the autopilot's run (its record is the hooks')" };
   const src = fs.readFileSync(path.join(path.dirname(CLI), "commands.js"), "utf8");
   const bad = [];
   const byCommand = new Map();

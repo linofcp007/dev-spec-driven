@@ -5,6 +5,15 @@
  * dev-spec-driven — the autopilot (1.45; zero-dependency): "don't stop to ask whether to continue", granted by the user's own typed
  * line `/executeTask <feature> --autopilot [away]` (or /dsx; the dev-spec-driven: prefix too) for ONE session, up to the next
  * `**Checkpoint:**` of that feature's tasks. Claude Code only (code.claude.com/docs/en/hooks); 2.1.163 or later for the push.
+ * 1.47: `--autopilot all [away]` covers every task of the feature, across its checkpoints (each one summarized, never presented), and
+ * `/executeTask --autopilot run [away]` (no feature) the roadmap's runnable features, one at a time, in a queue fixed at the grant —
+ * the engine's (spec.autopilotGrant / autopilotStep). A grant line holds only the command's flags, task numbers, ONE feature,
+ * `--autopilot` and its mode words right after it (all · run · away, each once): any other word refuses the line. A run keeps its
+ * last record in .specs/.execution/run.jsonl (spec.autopilotRecord — a report, never evidence). Every end a Stop answers (done,
+ * stopped, stalled, paused, gone, a run's end) rings: a terminalSequence (OSC 9 + BEL) and the end notice, the end's text alone
+ * (≤ NOTICE_MAX bytes) in hook-utils sessionFlagFile("autopilot-end", session_id) — a file any notifier may read, written BEFORE
+ * the grant is removed (during the Stop one of the two is there at every instant: a reader that sees neither knows no end is
+ * coming); any prompt of the session removes it first (the user is back: the notice is moot).
  *
  *   - UserPromptSubmit — `onPrompt`, asked by hooks/prompt-hook.js (the one UserPromptSubmit process): a grant line → the engine
  *     (spec.autopilotGrant) → the grant, a session file in the OS temp folder (hook-utils sessionFlagFile("autopilot", session_id) —
@@ -19,7 +28,7 @@
  * Removes a human question, enforces nothing: it fails OPEN — any trouble is silence, the question reaches the human, and the push
  * never runs on its own trouble (a grant it can't write → no push). A payload of another prompt (the human moved on: a hook that
  * missed it, an older Claude Code) removes the grant: the end holds twice. Cheap without a grant: one sha1, ONE lstat, no mcp/lib
- * module (mcp/tests/10-guards-hooks-cost.js counts them).
+ * module — a prompt one sha1 and ONE unlink more, the end notice's (mcp/tests/10-guards-hooks-cost.js counts them).
  * Its grant is also read by hooks/approval-hook.js (`awayRaise`, 1.46), only to make the guard stricter: an away grant raises the
  * approval guard's ask to deny — read by the session alone, never removed there.
  */
@@ -35,30 +44,53 @@ const RE_GRANT_LINE = /^\s*\/(?:dev-spec-driven:)?(?:executeTask|dsx)(?=\s|$)([^
 const RE_NOTIFICATION = /^\s*<task-notification>/;
 
 const engine = () => require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
-const texts = (lang) => require(path.join(__dirname, "..", "mcp", "lib", "i18n.js")).msg(typeof lang === "string" ? lang : "en").autopilot;
+const i18nMsg = (lang) => require(path.join(__dirname, "..", "mcp", "lib", "i18n.js")).msg(typeof lang === "string" ? lang : "en");
+const texts = (lang) => i18nMsg(lang).autopilot;
 const sessionOf = (p) => (typeof p.session_id === "string" && p.session_id.trim() ? p.session_id : null);
 const grantFile = (sid) => HU.sessionFlagFile("autopilot", sid);
 const grantTmpFile = (file) => file + "." + process.pid + ".tmp";
 const idOf = (p) => (typeof p.prompt_id === "string" && p.prompt_id ? p.prompt_id : null);
+// 1.47 the end notice (the contract a notifier reads: this name, the end's text alone, ≤ NOTICE_MAX bytes, written whole) and the bell
+const noticeFile = (sid) => HU.sessionFlagFile("autopilot-end", sid);
+const NOTICE_MAX = 1024; // bytes of the end notice
+const BELL_MAX = 200; // characters of the terminal's notification (OSC 9)
+const RE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/g; // C0, DEL, C1: never in the bell or the notice
+const MODES = ["all", "run", "away"]; // the mode words, right after --autopilot, each once
+const SHOWN_WORDS = 8, SHOWN_WORD_MAX = 40; // the unread words a refusal names back
 
-// The typed line → { feature, away }, or null: the whole word --autopilot among its arguments, `away` right after it, the feature the
-// first argument that is no --flag and no number ("" when none: refused).
+// The typed line → { feature, away, mode, unread, twice }, or null: the whole word --autopilot among its arguments, the contiguous mode
+// words right after it (all · run · away — `run` implies every task; the mode: run, all, or section without either), the feature the
+// first argument that is no --flag, no number and no mode word ("" when none: refused); unread — every other word (a grant line holds
+// nothing else: a question that quotes the flag grants nothing); twice — a mode word given twice, or null. A feature named all, run or
+// away is typed before the flag.
 function grantLine(prompt) {
   const m = RE_GRANT_LINE.exec(typeof prompt === "string" ? prompt : "");
   if (!m) return null;
   const words = m[1].split(/\s+/).filter(Boolean);
   const at = words.indexOf("--autopilot");
   if (at === -1) return null;
-  const away = words[at + 1] === "away";
-  const feature = words.find((w, i) => !(away && i === at + 1) && !w.startsWith("--") && !/^\d+$/.test(w)) || "";
-  return { feature, away };
+  let k = at + 1;
+  while (k < words.length && MODES.includes(words[k])) k++;
+  const modes = words.slice(at + 1, k);
+  const rest = words.filter((w, i) => (i < at || i >= k) && !w.startsWith("--") && !/^\d+$/.test(w));
+  return { feature: rest[0] || "", away: modes.includes("away"), mode: modes.includes("run") ? "run" : modes.includes("all") ? "all" : "section",
+    unread: rest.slice(1), twice: modes.find((w, i) => modes.indexOf(w) !== i) || null };
 }
 
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+const isText = (s) => typeof s === "string" && s !== "";
+// A run's state in the grant (1.47): its id (the grant's time), the queue fixed at the grant, the feature it is on (i), the features
+// in a row that ended with no task ticked, the tasks of the current one ticked when it was taken (was), and each feature's end so far.
+const validRun = (r) => !!r && typeof r === "object" && !Array.isArray(r) && isText(r.id) && Array.isArray(r.queue) && r.queue.length > 0 &&
+  r.queue.every(isText) && isCount(r.i) && r.i < r.queue.length && isCount(r.noTick) && Array.isArray(r.was) && r.was.every(isCount) &&
+  Array.isArray(r.ends) && r.ends.every((e) => Array.isArray(e) && e.length === 2 && e.every((s) => typeof s === "string"));
 function validGrant(g) {
   return !!g && typeof g === "object" && !Array.isArray(g) && g.v === 1 && [g.project, g.feature, g.prompt].every((s) => typeof s === "string" && s !== "") &&
     Array.isArray(g.tasks) && g.tasks.length > 0 && g.tasks.every(isCount) && Array.isArray(g.bg) && g.bg.every((s) => typeof s === "string") &&
-    isCount(g.best) && isCount(g.stops) && (g.last === null || g.last === "push" || g.last === "gate") && typeof g.away === "boolean";
+    isCount(g.best) && isCount(g.stops) && (g.last === null || g.last === "push" || g.last === "gate") && typeof g.away === "boolean" &&
+    // 1.47: no mode = a section (a 1.45 / 1.46 grant reads unchanged); all and run keep the section the last push was in; run, its run
+    (g.mode === undefined || g.mode === "section" || g.mode === "all" || g.mode === "run") && (g.section === undefined || isCount(g.section)) &&
+    (g.subagents === undefined || typeof g.subagents === "boolean") && (g.mode === "run" ? validRun(g.run) : g.run === undefined);
 }
 // The session's grant as its file holds it → the grant, or null: ONE lstat (no file — the path every prompt takes), then this account's
 // (POSIX) no larger than GRANT_MAX, read by the probe's regular-file reader (a link, a folder, a FIFO: none, never opened), of the shape above.
@@ -113,6 +145,41 @@ function scheduledRefusal(p) {
   const lang = HU.rawLangOf(typeof p.cwd === "string" ? p.cwd : null);
   return refusal(texts(lang), schedTexts(lang).scheduled());
 }
+// 1.47 the end's bell: the text without a control character (C0, DEL, C1 — a hand-written feature name never moves the terminal).
+const cleanText = (s) => String(s).replace(RE_CONTROL, "").trim();
+// The text cut to `max` UTF-8 bytes, at a character's edge ("…" in the last three bytes when cut).
+function cutBytes(s, max) {
+  if (Buffer.byteLength(s) <= max) return s;
+  let out = "", n = 0;
+  for (const ch of s) {
+    const b = Buffer.byteLength(ch);
+    if (n + b > max - 3) break;
+    out += ch;
+    n += b;
+  }
+  return out + "…";
+}
+// The end notice, written whole (an exclusive twin renamed over it), the account's alone; best effort — a notice not written is a
+// bell not rung, never an end not made.
+function writeNotice(sid, text) {
+  const file = noticeFile(sid), tmp = grantTmpFile(file);
+  try {
+    fs.writeFileSync(tmp, cutBytes(text, NOTICE_MAX), { flag: "wx", mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch {
+    try { fs.unlinkSync(tmp); } catch { /* none, or not ours to remove */ }
+  }
+}
+const removeNotice = (sid) => { try { fs.unlinkSync(noticeFile(sid)); } catch { /* none */ } };
+// An end the Stop hook answers → { systemMessage, terminalSequence }: the user's message, the terminal's notification (OSC 9 — ESC ]9;
+// text BEL — ≤ BELL_MAX characters; the BEL alone where OSC 9 is not read), and the end notice.
+function ended(sid, text) {
+  const clean = cleanText(text);
+  writeNotice(sid, clean);
+  const chars = [...clean];
+  const bell = chars.length > BELL_MAX ? chars.slice(0, BELL_MAX - 1).join("") + "…" : clean;
+  return { systemMessage: text, terminalSequence: String.fromCharCode(27) + "]9;" + bell + String.fromCharCode(7) };
+}
 
 // Does an agent run in the background? — the property, never a list of types: an entry of type "subagent" or naming an agent_type.
 // A background shell (a dev server, a watcher, a monitor) never holds: it may never end. hooks/stop-hook.js asks it too (the refresh
@@ -124,7 +191,20 @@ function agentRuns(p) {
 
 // The user's or the model's refusal of a grant line — both see it.
 const refusal = (A, why) => ({ systemMessage: A.refused(why, false), additionalContext: A.refused(why, true) });
-// A grant line: the old grant ends first, whatever follows; then the project, the turn's prompt_id, the engine's yes, the file.
+// 1.47 the line's own grammar, in the project's language → its refusal, or null: a mode twice, a word the grant does not read (named
+// back: the first SHOWN_WORDS, each ≤ SHOWN_WORD_MAX characters, no control character), a feature named with `run`.
+function grammarRefusal(spec, pdir, line) {
+  const lang = spec.projectLang(pdir), A = texts(lang), R = i18nMsg(lang).autopilotRun;
+  if (line.twice) return refusal(A, R.modeTwice(line.twice));
+  if (line.unread.length) {
+    const shown = line.unread.slice(0, SHOWN_WORDS).map((w) => { const c = [...cleanText(w)]; return c.length > SHOWN_WORD_MAX ? c.slice(0, SHOWN_WORD_MAX - 1).join("") + "…" : c.join(""); });
+    return refusal(A, R.unread(shown.join(" ") + (line.unread.length > SHOWN_WORDS ? " …" : "")));
+  }
+  if (line.mode === "run" && line.feature) return refusal(A, R.runNamed());
+  return null;
+}
+// A grant line: the old grant ends first, whatever follows; then the project, the line's grammar, the turn's prompt_id, the engine's
+// yes, the file; a run's start record last (best effort: a report).
 function grant(p, file, line) {
   removeGrant(file);
   if (scheduledPending(p)) return scheduledRefusal(p); // 1.47 (D0): a session with a scheduled task pending grants nothing
@@ -135,12 +215,20 @@ function grant(p, file, line) {
   const spec = engine();
   const s = spec.sessionProject({ cwd, anchors });
   const pdir = s ? s.project : projects[0];
+  const bad = grammarRefusal(spec, pdir, line);
+  if (bad) return bad;
   const prompt = idOf(p);
   if (!prompt) { const A = texts(spec.projectLang(pdir)); return refusal(A, A.noPromptId()); }
-  const r = spec.autopilotGrant(pdir, { feature: line.feature, away: line.away });
+  const r = spec.autopilotGrant(pdir, { feature: line.feature, away: line.away, mode: line.mode, watchdog: process.env.CLAUDE_CODE_RETRY_WATCHDOG === "1" });
   if (!r.ok) return { systemMessage: r.message, additionalContext: r.context };
   const g = { v: 1, project: pdir, feature: r.feature, away: line.away, tasks: r.tasks, prompt, bg: [], best: r.best, stops: 0, last: null, lang: r.lang, at: new Date().toISOString() };
+  if (r.mode === "all" || r.mode === "run") Object.assign(g, { mode: r.mode, section: r.section });
+  if (r.mode === "run") Object.assign(g, { subagents: true, run: { id: g.at, queue: r.queue, i: 0, noTick: 0, was: r.was, ends: [] } });
   if (!writeGrant(file, g)) { const A = texts(r.lang); return refusal(A, A.noWrite()); }
+  if (r.mode === "run") {
+    const session = require("crypto").createHash("sha256").update(String(sessionOf(p))).digest("hex").slice(0, 16);
+    spec.autopilotRecord(pdir, [{ ev: "start", run: g.at, at: g.at, session, mode: "run", away: line.away, lang: r.lang, queue: r.queue, skipped: r.skipped, decisions: r.decisions }], { start: true });
+  }
   return { systemMessage: r.message, additionalContext: r.context };
 }
 // A <task-notification> that is a report, not the human: one of the granted turn itself (1.46, measured on Claude Code 2.1.335: a
@@ -158,6 +246,9 @@ function carriedOver(prompt, g, pid) {
 function onPrompt(p) {
   const sid = sessionOf(p);
   if (!sid) return null;
+  // 1.47 any prompt of the session makes its last end notice moot: removed FIRST — one unlink — before anything of this prompt could
+  // write a new one (that one stays)
+  removeNotice(sid);
   const file = grantFile(sid);
   const prompt = typeof p.prompt === "string" ? p.prompt : "";
   const line = grantLine(prompt);
@@ -172,6 +263,11 @@ function onPrompt(p) {
   }
   removeGrant(file);
   const A = texts(g.lang);
+  if (g.mode === "run") {
+    // 1.47 a run's end at the message: its feature's line and the end (`prompt`), best effort — the grant is gone already
+    try { const spec = engine(); spec.autopilotRecord(g.project, spec.autopilotStep(g.project, { ...stepOf(g), interrupted: true }).records); } catch { /* a report */ }
+    return { systemMessage: i18nMsg(g.lang).autopilotRun.offRun(), additionalContext: A.offContext() };
+  }
   return { systemMessage: A.off(), additionalContext: A.offContext() };
 }
 
@@ -200,21 +296,37 @@ function awayRaise(p) {
 // silent, its "never twice in a row"), → true; not recorded → false: the Stop hook keeps the shipped reading (the block stands unless
 // the payload's stop_hook_active is true — never quieter than without a grant).
 const noteGate = (p, g) => writeGrant(grantFile(sessionOf(p)), { ...g, last: "gate" });
-// Stop, the gate silent (hooks/stop-hook.js) → the push { hookSpecificOutput: { additionalContext } }, the end { systemMessage }, or null.
-// In order: the pause (whatever runs in the background — the agent's question is never pushed over), what runs (the payload can't
-// tell → null; an agent → null, its id recorded for the carry-over), the engine's step, the push written BEFORE it is sent.
+// The engine's step arguments of a grant (mode, section and run: 1.47; absent in a section grant).
+const stepOf = (g) => ({ feature: g.feature, tasks: g.tasks, best: g.best, stops: g.stops, mode: g.mode, section: g.section, run: g.run });
+// Stop, the gate silent (hooks/stop-hook.js) → the push { hookSpecificOutput: { additionalContext } }, the end { systemMessage,
+// terminalSequence }, or null. In order: the pause (whatever runs in the background — the agent's question is never pushed over; in a
+// run (1.47) the engine's: that feature waits and the run goes on, but never while an agent runs or the payload can't tell — that ends
+// the run), what runs (the payload can't tell → null; an agent → null, its id recorded for the carry-over), the engine's step, the push
+// written BEFORE it is sent, the run's record lines after.
 function stopAnswer(p, g) {
-  const file = grantFile(sessionOf(p));
+  const sid = sessionOf(p), file = grantFile(sid);
   if (typeof p.last_assistant_message !== "string") return null; // can't read the closing message: no push
   const spec = engine();
   const line = spec.autopilotPause(p.last_assistant_message);
-  if (line) { removeGrant(file); return { systemMessage: texts(g.lang).paused(g.feature, line) }; }
-  if (!Array.isArray(p.background_tasks)) return null;
-  const bg = p.background_tasks.map((e) => (e && typeof e === "object" && typeof e.id === "string" ? e.id : null)).filter(Boolean);
-  if (agentRuns(p)) { writeGrant(file, { ...g, bg }); return null; }
-  const r = spec.autopilotStep(g.project, { feature: g.feature, tasks: g.tasks, best: g.best, stops: g.stops });
-  if (!r.push) { removeGrant(file); return { systemMessage: r.message }; }
-  if (!writeGrant(file, { ...g, bg, stops: r.stops, best: r.best, last: "push" })) return null; // the counter not written: no push
+  const run = g.mode === "run";
+  // every end: the notice written BEFORE the grant is removed — during the Stop one of the two files is there at every instant, so a
+  // reader that sees neither knows no end is coming
+  if (line && !run) { const out = ended(sid, texts(g.lang).paused(g.feature, line)); removeGrant(file); return out; }
+  const known = Array.isArray(p.background_tasks);
+  if (!line && !known) return null;
+  const bg = known ? p.background_tasks.map((e) => (e && typeof e === "object" && typeof e.id === "string" ? e.id : null)).filter(Boolean) : g.bg;
+  if (!line && agentRuns(p)) { writeGrant(file, { ...g, bg }); return null; }
+  const r = spec.autopilotStep(g.project, { ...stepOf(g), ...(line ? { paused: line, agent: !known || agentRuns(p) } : {}) });
+  const records = Array.isArray(r.records) ? r.records : [];
+  if (!r.push) {
+    const out = ended(sid, r.message); // the notice first, then the grant removed (above)
+    removeGrant(file);
+    if (records.length) spec.autopilotRecord(g.project, records);
+    return out;
+  }
+  const next = { ...g, ...(r.grant || {}), bg, stops: r.stops, best: r.best, last: "push" };
+  if (!writeGrant(file, next)) return null; // the counter not written: no push
+  if (records.length) spec.autopilotRecord(g.project, records);
   return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: r.reason } };
 }
 

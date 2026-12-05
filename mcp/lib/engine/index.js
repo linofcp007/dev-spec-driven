@@ -30,7 +30,7 @@ const MODULES = ["./core.js", "./files.js", "./state.js", "./markdown.js", "./tr
 const LAZY = ["./dupes.js", "./design-values.js", "./design-system.js", "./ui-checks.js", "./breakpoints.js", "./import/common.js", "./import/kiro.js", "./import/speckit.js", "./import/openspec.js",
   "./import/plan.js", "./import/bmad.js", "./import/fluidplan.js", "./import/steering.js", "./import/index.js", "./garden.js", "./autopilot.js"];
 const LAZY_ENTRIES = ["duplicateRuns", "duplicationReport", "designSystemReport", "designSystemSeed", "designSystemFinish", "importSpec", "planPaths", "garden", "gardenLines",
-  "autopilotGrant", "autopilotStep", "autopilotPause"];
+  "autopilotGrant", "autopilotStep", "autopilotPause", "autopilotRecord", "runPlan", "runReport"];
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function merge(into, m, file, stubs) {

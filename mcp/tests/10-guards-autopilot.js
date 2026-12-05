@@ -17,6 +17,10 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
   const MISSING = new Proxy({}, { get: () => () => "(no autopilot texts on this tree)" });
   const A = (lang) => S.msg(lang || "en").autopilot || MISSING;
   const tmpOf = (file) => (typeof AP.grantTmpFile === "function" ? AP.grantTmpFile(file) : file + "." + process.pid + ".tmp");
+  // 1.47: every end the Stop answers rings — the message, and the terminal's OSC 9 notification of it (C0 / DEL / C1 removed, ≤ 200
+  // characters: 10-guards-autopilot-run.js holds that rule); the end notice it writes is removed with the session's grant below
+  const endOf = (text) => { const c = [...String(text).replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim()]; return { systemMessage: text,
+    terminalSequence: String.fromCharCode(27) + "]9;" + (c.length > 200 ? c.slice(0, 199).join("") + "…" : c.join("")) + String.fromCharCode(7) }; };
 
   // ---- fixtures --------------------------------------------------------------------------------------------------------------
   // A core feature whose planning chain is filled (every gate through tasks passes without force) and whose tasks hold two sections
@@ -321,10 +325,10 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
       const line = (m) => (typeof S.autopilotPause === "function" ? S.autopilotPause(m) : null);
       all("1.45 autopilot: the agent's Status: BLOCKED / NEEDS_CONTEXT line pauses the autopilot (the grant removed, the line shown) — plain, in a code span, in a > quote, as a backticked token, split by a comment — and comes before the background hold: a question with an agent running is never pushed over (got " +
         js(R).slice(0, 1500) + ")", {
-        "every shape pauses": () => Object.keys(msgs).every((k) => js(R[k].out) === js({ systemMessage: en.paused("billing", line(msgs[k])) }) && R[k].file === false && !!line(msgs[k])),
+        "every shape pauses": () => Object.keys(msgs).every((k) => js(R[k].out) === js(endOf(en.paused("billing", line(msgs[k])))) && R[k].file === false && !!line(msgs[k])),
         "the lines": () => line(msgs.codeSpan) === "`Status: BLOCKED — the payment API is down`" && line(msgs.quoted) === msgs.quoted && /^Status: +BLOCKED — no key$/.test(line(msgs.comment)),
         "Status: DONE pushes": () => !!ctxOf(R.done.out),
-        "F5: paused under a running agent": () => js(R.f5.out) === js({ systemMessage: en.paused("billing", "Status: NEEDS_CONTEXT — AC-3 must change") }) && R.f5.file === false,
+        "F5: paused under a running agent": () => js(R.f5.out) === js(endOf(en.paused("billing", "Status: NEEDS_CONTEXT — AC-3 must change"))) && R.f5.file === false,
         "F5: no carry-over after": () => R.f5note === null,
       });
     }
@@ -356,11 +360,11 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
         tick(x, 1); R.retick = { out: stop(x, stopPl(x, g.sid, g.pid, "Task 1 is in again.", { stop_hook_active: true })), file: grantIn(g.sid) }; }
       all("1.45 autopilot: the endings — the section's tasks done → finished (the next section's task is never covered); the next step not a covered task → stopped; the feature gone; 3 stops in a row without a covered task ticked → stalled (a failing _Verify:_ logged by the observe hook is no progress), a tick resets, an untick and the same re-tick does not; each ending removes the grant and tells the user (got " +
         js(R).slice(0, 1600) + ")", {
-        "done": () => js(R.done.out) === js({ systemMessage: en.done("billing", "#1, #2", steps.implement({ task: 3 })) }) && R.done.file === false,
-        "stopped": () => js(R.stopped.out) === js({ systemMessage: en.stopped("billing", steps["re-review"]({ files: ["tasks.md"] })) }) && R.stopped.file === false,
-        "gone": () => js(R.gone.out) === js({ systemMessage: en.gone("billing") }) && R.gone.file === false,
+        "done": () => js(R.done.out) === js(endOf(en.done("billing", "#1, #2", steps.implement({ task: 3 })))) && R.done.file === false,
+        "stopped": () => js(R.stopped.out) === js(endOf(en.stopped("billing", steps["re-review"]({ files: ["tasks.md"] })))) && R.stopped.file === false,
+        "gone": () => js(R.gone.out) === js(endOf(en.gone("billing"))) && R.gone.file === false,
         "the loop: pushed twice, the note": () => !!ctxOf(R.loop[0].out) && R.loop[0].stops === 1 && ctxOf(R.loop[1].out) === en.push("billing", steps.implement({ task: 1 }), "#1, #2", en.stallNote(2, 3)) && R.loop[1].stops === 2,
-        "the loop: stalled at the 3rd": () => js(R.loop[2].out) === js({ systemMessage: en.stalled("billing", 3, steps.implement({ task: 1 })) }) && R.loopFile === false,
+        "the loop: stalled at the 3rd": () => js(R.loop[2].out) === js(endOf(en.stalled("billing", 3, steps.implement({ task: 1 })))) && R.loopFile === false,
         "a tick resets": () => !!ctxOf(R.reset.out) && !!R.reset.file && R.reset.file.stops === 0 && R.reset.file.best === 1 && !/stops without/.test(ctxOf(R.reset.out)),
         "a re-tick is no progress": () => !!ctxOf(R.retick.out) && !!R.retick.file && R.retick.file.stops === 2 && R.retick.file.best === 1,
       });
@@ -426,8 +430,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
       all("1.45 autopilot (R2R-1): under a grant a done claim with an unverified tick that ends with its Status: line is sent back by the gate first (recorded last: gate), its next stop is silent and the autopilot pauses on the line; a Status: BLOCKED line that claims nothing pauses at once (got " +
         js(R).slice(0, 1400) + ")", {
         "the gate first": () => !!R.first && R.first.decision === "block" && typeof R.first.reason === "string" && !!R.firstFile && R.firstFile.last === "gate",
-        "then the pause": () => js(R.second) === js({ systemMessage: en.paused("billing", "Status: NEEDS_CONTEXT — checkpoint US1: continue?") }) && R.secondFile === false,
-        "no claim: the pause at once": () => js(R.blocked) === js({ systemMessage: en.paused("billing", "Status: BLOCKED — the payment API is down") }) && R.blockedFile === false,
+        "then the pause": () => js(R.second) === js(endOf(en.paused("billing", "Status: NEEDS_CONTEXT — checkpoint US1: continue?"))) && R.secondFile === false,
+        "no claim: the pause at once": () => js(R.blocked) === js(endOf(en.paused("billing", "Status: BLOCKED — the payment API is down"))) && R.blockedFile === false,
       });
     }
 
@@ -940,6 +944,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
       });
     }
   } finally {
-    for (const sid of sids) { const f = fileOf(sid); try { fs.rmSync(f, { recursive: true, force: true }); } catch { /* gone */ } try { fs.rmSync(tmpOf(f), { recursive: true, force: true }); } catch { /* gone */ } }
+    for (const sid of sids) {
+      for (const f of [fileOf(sid), HU.sessionFlagFile("autopilot-end", sid)]) { try { fs.rmSync(f, { recursive: true, force: true }); } catch { /* gone */ } try { fs.rmSync(tmpOf(f), { recursive: true, force: true }); } catch { /* gone */ } }
+    }
   }
 };

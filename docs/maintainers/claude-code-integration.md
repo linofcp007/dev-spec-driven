@@ -223,10 +223,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
   no flag and no number — none: refused). The command is user-only and the model cannot type a user prompt — and a prompt it
-  SCHEDULES (CronCreate; measured on Claude Code 2.1.335, the operator round's design), which fires as a UserPromptSubmit holding
+  SCHEDULES (CronCreate; measured on Claude Code 2.1.335, the 1.47 round's design), which fires as a UserPromptSubmit holding
   the line verbatim with no origin field, never grants (1.47: The schedule rule, below). **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
   next step is task work (implement or verify a task: `statusLine {feature}`, that feature's row — the step is the status line's
-  reading, never a copy, never the line's pick), the covered set ONE section (tasks.js `section`: counted by `**Checkpoint:**`
+  reading, never a copy, never the line's pick), the covered set ONE section (1.47: without a mode word — `all` / `run` below; tasks.js `section`: counted by `**Checkpoint:**`
   lines, so two sections that share a checkpoint's text stay two), away only with the approval guard on (1.46: refused only when
   `approvalGuardLevel` — the effective level, the one reader — is `off`; at `ask` the approval hook raises the away session's asks
   to deny, The raise below: a deny holds in every mode, while an `ask` can be answered by a PermissionRequest hook,
@@ -279,7 +279,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   with it: Human approval guard → Away at ask. **The refresh** of stale roadmap files waits while an agent runs (`agentRuns(payload)`, the same
   property): a tracked ROADMAP.md rewritten under a background review voids it. **The cost** (every session of every project:
   the plugin is user-wide): without a grant the prompt, the Stop and the AskUserQuestion processes touch the grant's path with
-  ONE lstat (after one sha1) and load no mcp/lib module for it (10-guards-hooks-cost.js counts both); a granted session's stops
+  ONE lstat (after one sha1) and load no mcp/lib module for it, and (1.47) the prompt unlinks the session's end notice — one
+  sha1 and ONE unlink more, nothing else (10-guards-hooks-cost.js counts them); a granted session's stops
   load the engine and the lazy tier; `awayRaise` without a grant is the same one lstat; the schedule rule's own (1.47) is in its
   bullet, below. **Limits, stated:** a scheduled prompt — The schedule rule's own limits (1.47; 1.46.1 stated that one granted);
   Claude Code 2.1.163
@@ -291,13 +292,17 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   tool boundary left), a scheduled task — ends the grant (A3's launch record, the one way to keep it, is cut: a new mechanism for a
   rare end toward the human); a user who types or pastes text starting with `<task-notification>` mid-turn (a report followed by
   their own words too — Claude Code joins only one sender's queued messages) keeps the grant, their own act, which loosens no
-  gate; a message from another of the user's sessions ends it, and never grants (1.47, measured on 2.1.335 — the operator round's
+  gate; a message from another of the user's sessions ends it, and never grants (1.47, measured on 2.1.335 — the 1.47 round's
   B0.1, two `claude -p` sessions: a peer's SendMessage fires a UserPromptSubmit STARTING `<cross-session-message from=…>`, its
   text inside, so a grant line it carries is no grant line; SendMessage is not fenced); two plugins' same-named command: in `-p` (2.1.335) the bare name resolves to neither, and the typed line still grants (read
   as typed — UserPromptExpansion, which names the plugin-scoped command, is not used: it runs after UserPromptSubmit since 2.1.299
-  and its version floor is unknown); the agent sees the session id in its shell's environment and could forge a grant, which
-  gains it nothing (no gate is loosened), or delete or rewrite its session's grant file, which gives the approval guard's `ask`
-  back for that session (stated: a guardrail, not a sandbox); under away the approval hook's deadline still asks, and so does
+  and its version floor is unknown); the agent sees the session id in its shell's environment and could forge a grant — a
+  section grant gains it nothing, but since 1.47 a forged `all` or `run` grant (the file names its own `mode` and queue) makes
+  the Stop hook push across checkpoints and features with texts that say "granted by the user": no ENFORCED gate is loosened
+  (approvals, the evidence gate, the guards, finish's blockers), a checkpoint is a prose stop and the run's record is a report,
+  never evidence (stated; no binding is built — the prompt_id is in the transcript, no secret stands between the model and a
+  hook) — or delete or rewrite its session's grant file, which gives the approval guard's `ask` back for that session (stated: a
+  guardrail, not a sandbox); under away the approval hook's deadline still asks, and so does
   whatever the engine answers `ask` at deny too; every candidate project at ask the call may act on is raised. **Measured on
   Claude Code 2.1.335** (round 1.46, stream-json, an SDK host — the 1.45 checks owed in an interactive session): a message sent
   while a tool runs fires UserPromptSubmit at the next tool boundary with the running turn's `prompt_id` — it ends the grant; a
@@ -311,7 +316,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   pushers), and the push's wording stays unlike a goal's (2.1.328 fixed a goal ending early on another hook's same-worded
   result). Rows: mcp/tests/10-guards-autopilot.js.
 - **The schedule rule (1.47, D0) — a scheduled prompt never grants: `hooks/schedule-hook.js`, autopilot-hook.js
-  `noteSchedules` / `scheduledPending`.** What Claude Code does (measured on 2.1.335, the operator round): a scheduled task
+  `noteSchedules` / `scheduledPending`.** What Claude Code does (measured on 2.1.335, the 1.47 round): a scheduled task
   (CronCreate, ScheduleWakeup, `/loop`) fires as a UserPromptSubmit with NO origin field — its text the tool's verbatim (M2b: a
   CronCreate of `/executeTask demo --autopilot away` granted) or one the harness composes (P1: `<<autonomous-loop-dynamic>>`; P3:
   `<<loop.md-dynamic>>`, loop.md's text MID-prompt). So no reading of the fired text can tell a fire from the user's line (H1);
@@ -346,6 +351,68 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   scheduled tasks start sessions of their own; the fence and the record let the call through when their process can't start or
   passes its 10 s (no `onFailure`); the record (0 bytes) stays in the OS temp folder after the session. A peer session's
   SendMessage is framed (B0.1, the autopilot's limits above). Rows: mcp/tests/10-guards-schedule.js.
+- **The autopilot's grammar, `all` and `run`, its record and its end (1.47).** Rows: mcp/tests/10-guards-autopilot-run.js
+  (`dev-spec run`: cli/tests/10-guards-run.js).
+  - **The grant line's grammar** (`grantLine` → `{feature, away, mode, unread, twice}`): the line holds only the command's flags,
+    task numbers, ONE feature, `--autopilot` and the mode words RIGHT after it — `all` · `run` · `away`, each once, any order.
+    Any other word refuses the line (`unread`: named back, the first 8, each ≤ 40 characters, no control character — a question
+    quoting the flag never grants), as do a mode twice, `run` with a feature (`runNamed`) and `all` with none. A feature named
+    `all`, `run` or `away` is typed before the flag (`/executeTask run --autopilot`: the feature `run`, one section). The plain
+    1.46 line grants as before, its file's shape unchanged (no `mode`, `section`, `run`, `subagents` key); a 1.46 line with an
+    extra word is now refused (the safe side).
+  - **`all`** (`/executeTask <feature> --autopilot all [away]`): the grant covers EVERY task of the feature (`coverOf`, mode
+    all — the ticked ones too, so a ticked task's verify step stays covered) and records `mode: "all"`, `section` (the section of
+    the last push's next task). A push that moves FORWARD from that section past sections whose every task is ticked and whose
+    `**Checkpoint:**` closes them names each, in file order (`crossed` → `autopilotRun.checkpoint`: write its summary as More
+    autonomy says, then on — several in one turn each); going back, or past a section with a task open, names none (under
+    `_Depends:_` a section passed, gone back past, is named again the next time — stated). The grant's texts say what each
+    checkpoint costs (the user sees no story before the next starts, their feedback reaches no later task, the screens wait for
+    their look at the end); the full list is subagent-execution.md → More autonomy's. Texts in the feature's language.
+  - **`run`** (`/executeTask --autopilot run [away]`, no feature): the queue is `autopilotPlan`'s — the active features, in
+    roadmap order, whose next step is task work, whose every dependency is FINISHED (statusNext's `finished`, never its tasks'
+    100 %) or archived, and whose commits land on their own recorded branch (checked out) or on none a feature owns (HEAD is not
+    another feature's recorded branch); each other one is skipped with its code (`step` · `deps` · `other-branch` · `gone`) and
+    named in the grant. The queue is FIXED at the grant (a feature made runnable after it is never taken; a boundary only
+    removes: the next feature not runnable any more is skipped, recorded with why). One feature at a time, every task,
+    `subagents: true`. A feature ends at `done` · `stopped` · `stalled` · `gone` · `paused` (its `Status:` line with no agent
+    running: that feature waits for the user and the run goes on with the next); the push names the next feature. A pause
+    while an agent runs — or a payload that can't tell (`background_tasks` not an array) — ENDS the run: the next feature's
+    edits would void that agent's review. Two features in a row ending with no task ticked end it (`no-progress`: the grant's
+    `run.noTick`, whatever their end; a tick resets it); a message ends it (`prompt`, the UserPromptSubmit's off path); the
+    queue's end is `done`. The grant file adds `mode: "run"`, `section`, `subagents: true` and `run: {id (= at), queue, i, noTick,
+    was, ends}` — `validGrant` checks each (a `run` grant without its `run` is no grant). With `meta.checks` the run's context
+    and each next push say to run the feature's checks when its tasks are ticked (`finish <feature> --run` — never `--write`,
+    never a sign-off, never a merge); without them neither says it. The retry watchdog is read from the UserPromptSubmit hook's
+    environment: when `CLAUDE_CODE_RETRY_WATCHDOG` is not `1` the grant says a usage limit ends the run and names
+    `dev-spec run plan`, which prints the per-launch lines (PowerShell and POSIX, a 6 h cap) — never a settings.json `env` edit,
+    which would make every session wait silently at a limit. The run's texts are in the PROJECT's language (it spans features).
+  - **The record** — `.specs/.execution/run.jsonl` (the folder ignores itself), the LAST run only: the grant's `start` line
+    truncates it (`writeFileAtomic`), `feature-end` and `end` lines append through the write gate (git-ignored, so a line written
+    while an agent runs — the run's end at its pause — voids no review). Its keys are fixed (`RUN_KEYS`; frozen in mcp/tests/fixtures/run-record.v1.jsonl): `start {run, at, session (sha256 of
+    the session id, 16 hex), mode, away, lang, queue, skipped, decisions}` · `feature-end {run, feature, code, line?, why?,
+    ticked, decisions}` · `end {run, code}`. A report anyone can write, never evidence: `runReport` checks every value it shows
+    (control characters out, lengths cut, counts as counts). `dev-spec run plan | report` (CLI-only — cli/tests/02-surfaces-
+    parity.js NOT_OPERATIONS): the plan — queue, skips, the approval guard, the checks and dev-guardian's gate, the line to type,
+    the watchdog; the report — each feature's end, its ticks, the checkpoints passed unseen (a section the run ticked into, every
+    task of it ticked now, a checkpoint closing it), the decisions past the start's count, each check's standing, its next step.
+  - **The end** — every end the Stop answers (`done`, `stopped`, `stalled`, `paused`, `gone`, a run's end) adds
+    `terminalSequence`: ESC `]9;` + its text without a C0 / DEL / C1 character, ≤ 200 characters, + BEL (built with
+    `String.fromCharCode`); it shows only where the terminal reads OSC 9 — never in the VS Code extension, `-p`, the SDK or a
+    background session. And it writes the **end notice**, `sessionFlagFile("autopilot-end", session_id)` in the OS temp folder:
+    the same cleaned text alone, ≤ 1024 bytes (cut at a character's edge, `…`), written whole (an exclusive `.<pid>.tmp` twin
+    renamed over it, mode 0600) — a file any notifier may read, DSD names no reader. It is written BEFORE the grant is removed:
+    during the Stop one of the two files exists at every instant, so a reader that sees neither knows no end is coming. Any
+    prompt of the session removes it FIRST, one unlink, before anything of that prompt could write a new one (the user is back:
+    it is moot). Its name and the grant's share h = sha1(the session id as given — never trimmed)'s first 16 hex, pinned on two
+    fixed ids. Best effort: a notice not written is a bell not rung, never an end not made. A push rings nothing. The suites'
+    runner sweeps notices untouched for 2 h, as grants (scripts/test-runner.js).
+  - **Stated:** a forged `all` / `run` grant (above); a checkpoint's summary is the model's prose — DSD records that it passed,
+    not that the summary is good; a Claude Code session Claude starts from a shell (`claude -p`, `--bg`) looks typed to the hooks
+    and could start a run of its own (the grant says so) — with `run` that residue is the whole roadmap; Desktop tasks and cloud
+    routines likewise; a usage limit ends the run unless the watchdog is set at launch (auto-continue ends it too: its prompt is a
+    message); Esc, an API error or a closed terminal ends it (no Stop continues); a dependent never runs in the same run as its
+    dependency (its finish and merge are the user's); a feature on another branch waits; the record is the last run's,
+    git-ignored, not evidence.
 - **The read-only check (1.45) — `hooks/readonly-hook.js`.** A spec-reviewer or spec-verifier never writes; the hook proves it
   with what git sees, never with the agent's word (lesson 14: a property, not a sentence). The rules (mcp/tests/
   10-guards-readonly.js; the counts in 10-guards-hooks-cost.js, the role property in 09-evidence-agents.js):
@@ -1575,8 +1642,8 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   (`.state.json`, tasks.md, `.execution/` entries); the critique found the observe hook appends every `_Verify:_` run there, so a
   failing loop never stalled — progress became a tick count with `best`. A real `claude -p` run showed `stop_hook_active` stays
   true for the rest of a turn after one continuation, tool calls included: the gate keyed on it would have gone silent after the
-  first push (F1) — under a grant it reads its own last answer. Cut from the design: `all` (crossing checkpoints, to the operator
-  round), `off`, the `commit` refusal, the feature inferred from the status line, the per-Stop permission-mode check (away with
+  first push (F1) — under a grant it reads its own last answer. Cut from the design: `all` (crossing checkpoints, to a later
+  round: 1.47), `off`, the `commit` refusal, the feature inferred from the status line, the per-Stop permission-mode check (away with
   `ask` outside bypass mode), and one shared status-token reader for the gates and the pause — one predicate for two rules whose safe
   sides are opposite.
 - **1.45 fix round 1 (the hooks)** — R1-HOOKS-1 (HIGH): under a grant, a gate's record that could not be written silenced the
@@ -1627,7 +1694,7 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   untracked keys are a's by construction). "Mid-turn too" stayed out of the user-facing prose (one `-p` run); the tamper-proof
   record, the first-pass signal from RO's records, C1 / C2 / C4 / C6 / C7 / C8 / C8′ were cut again, C3 stated, C5 waits for a
   real void whose `Cause:` names a probe or scratch write.
-- **1.47 (D0)** — 1.46.1 stated that a prompt the model scheduled could grant the autopilot; the operator round measured it (M2b:
+- **1.47 (D0)** — 1.46.1 stated that a prompt the model scheduled could grant the autopilot; the 1.47 round measured it (M2b:
   a CronCreate of the grant line fired and granted, no origin field) and the harness's own framings (P1, P3: sentinels, loop.md's
   text mid-prompt), so the design's text test (a fired prompt that starts with the line) was cut for a property of the session
   (H1): a pending task — the Stop's `session_crons` — refuses every grant line. The fence came from the e2e fence's pattern and
@@ -1639,6 +1706,17 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   older than its age bound could be a live session's, and removing it fails open. B0.1 (whether a peer's message could carry a
   grant line) took one run of two `claude -p` sessions: framed, so SendMessage stays out of the fence. `rawLangOf` moved from the
   e2e fence to hook-utils (one reader for both fences' language; the duplication guard).
+- **1.47 (the run)** — `all`, `run`, the last run's record and the end's bell and notice. The design's grammar read the mode words
+  anywhere and granted a question that quoted the flag; the critique made it strict (any other word refuses — `/executeTask demo
+  --autopilot please`, granted by 1.46, is refused). Its run went on to the next feature over a pause while a review agent still
+  ran (the next feature's edits would void it): such a pause ends the run. Its "pause with no tick ends / a stall ends" became
+  one predicate, two features in a row with no tick; its dependency rule (`percent === 100`) became statusNext's `finished`. Cut
+  from it: the cycle rule (a dependency must be finished first, so a cycle can never run out of order), the `checkpoint` /
+  `feature-start` / `halt` events, the head and ref movement, a run history and its trim, `run report --all`, `--write` in the
+  checks sentence (it writes tracked steering), the settings.json watchdog snippet. The integration found the checkpoint rule
+  named only the section left — a turn ticking two sections' tasks named one — and named a section on a step back: it names
+  every section a push moves forward past, whole. The end notice's order (written before the grant goes) and its removal at any
+  prompt came from a notifier's reading: a Stop-time reader that sees neither file knows no end is coming.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.

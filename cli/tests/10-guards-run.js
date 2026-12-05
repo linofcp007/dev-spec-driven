@@ -1,0 +1,163 @@
+"use strict";
+// dev-spec run plan | report (1.47) — the CLI-only view of the autopilot's run: plan (the queue the run would take now, what is not
+// taken and why, the approval guard, the project checks, the line to type, the retry watchdog read from the CLI's own environment)
+// and report (the last run's record, .specs/.execution/run.jsonl — its lines as mcp/tests/fixtures/run-record.v1.jsonl freezes
+// them). --json prints the engine's runPlan / runReport; the human lines are cliOutput.run's in the project's language; a record is a
+// file anyone can write: no control character of it reaches the terminal, an unknown code is printed as itself; both only read.
+// (mcp/tests/10-guards-autopilot-run.js holds the run itself, its record and runReport's rules.)
+
+const fs = require("fs");
+const path = require("path");
+const MSG = require(path.join(__dirname, "..", "..", "mcp", "lib", "i18n.js")).msg; // a line checked against its i18n entry (1.30)
+
+exports.run = ({ all, spawnIn, tmp, require, __dirname }) => {
+  const js = JSON.stringify;
+  const S = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
+  const ESC = String.fromCharCode(27), BEL = String.fromCharCode(7);
+  // the CLI in this process; the watchdog as the shell the user would launch Claude Code from has it ("" = not set)
+  const cli = (p, args, watchdog) => {
+    const r = spawnIn([...args, "--project", p], { env: { ...process.env, SPEC_PROJECT_DIR: "", CLAUDE_PROJECT_DIR: "", CLAUDE_CODE_RETRY_WATCHDOG: watchdog ? "1" : "" } });
+    let j = null;
+    try { j = JSON.parse(r.stdout); } catch { j = null; }
+    return { out: r.stdout + r.stderr, stdout: r.stdout, code: r.status, j };
+  };
+  const lines = (s) => s.split(/\r?\n/).filter(Boolean);
+  // a feature whose tasks run: three sections, each closed by a checkpoint (as the MCP suite's run fixture)
+  const RUN = 'node -e "process.exit(0)"';
+  const fill = (dir, name) => {
+    const w = (rel, txt) => fs.writeFileSync(path.join(dir, rel), txt);
+    w("classification.md", `# Classification: ${name}\n\n## Mode\nSpec\n\n## Active Tracks\ncore\n\n## Signals\n- none, plain feature\n\n## Blast Radius\nLow; one module.\n\n## Compliance Tags\nnone\n`);
+    w("requirements.md", `# Feature: ${name}\n\n## Summary\nUsers pay their invoices.\n\n## User Stories (prioritized — each independently testable)\n\n### US-1 (P1 — MVP): Pay\n` +
+      "**As a** user, **I want** to pay, **so that** my invoice is settled.\n**Why P1:** nothing works without it.\n**Independent Test:** Can be fully tested by paying and delivers a receipt, without the other stories.\n\n" +
+      "#### Acceptance Criteria (EARS)\n1. **US-1.AC-1** — WHEN the user submits a valid card THE SYSTEM SHALL charge it\n2. **US-1.AC-2** — IF the card is declined THEN THE SYSTEM SHALL show an error\n\n" +
+      "## Success Criteria (measurable, technology-agnostic)\n- **SC-001** — 95% of payments complete in under 2 seconds\n\n## Edge Cases & Error Handling\n- **EC-1** — Expired card: show the expiry message\n\n" +
+      "## Non-Functional Requirements\n- **NFR-1** — p95 latency under 300 ms\n\n## Out of Scope\n- Refund disputes\n\n## Assumptions\n- Users already have accounts\n");
+    w("design.md", `# Design: ${name}\n\n## Overview\nA form posts to /pay; the server charges the card.\n\n## Architecture\nThe web app calls the payment service.\n\n## Data Models\nInvoice { id, amount }\n\n` +
+      "## API Contracts\nPOST /pay returns 200 or 402.\n\n## Security Considerations\nCards never touch our servers.\n\n## Error Handling\nA declined card gives 402.\n\n## Testing Strategy\n- Unit tests for the handler.\n\n" +
+      "## Constitution Check\n- [x] Simplicity — complies\n\n## Complexity Tracking\nNone.\n");
+  };
+  const task = (n, text, ac = "US-1.AC-1") => ["- [ ] " + n + ". [US1] " + text, "  - _Requirements: " + ac + "_", "  - _Verify: " + RUN + "_"];
+  const TASKS = (name) => ["# Tasks: " + name, "", "## Phase 1", "", ...task(1, "Charge the card"), ...task(2, "Show the decline", "US-1.AC-2"), "**Checkpoint:** US-1 works.", "",
+    "## Phase 2", "", ...task(3, "Retry the charge"), "**Checkpoint:** US-2 works.", "", "## Phase 3", "", ...task(4, "Email the receipt"), "**Checkpoint:** US-3 works.", ""].join("\n");
+  const feat = (p, name, lang) => {
+    const r = S.createFeature(p, name, ["core"], "Invoices", undefined, lang || "en");
+    fill(r.dir, name);
+    fs.writeFileSync(path.join(r.dir, "tasks.md"), TASKS(name));
+    S.approvePhase(p, r.slug, null, "t", { through: "tasks" });
+    return r.slug;
+  };
+  const tick = (p, f, n) => S.completeTask(p, f, n, { command: RUN, exitCode: 0, summary: "ok" });
+  const setMeta = (p, meta) => { const rf = path.join(p, ".specs", "roadmap.json"), rm = JSON.parse(fs.readFileSync(rf, "utf8")); rm.meta = { ...(rm.meta || {}), ...meta }; fs.writeFileSync(rf, JSON.stringify(rm, null, 2)); };
+  const record = (p, recs) => { const d = path.join(p, ".specs", ".execution"); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, "run.jsonl"), recs.map((r) => (typeof r === "string" ? r : js(r))).join("\n") + "\n"); };
+  // every file below .specs/ with its size and content hash stand-in (its text): what a read-only command leaves as it found it
+  const tree = (p) => { const out = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else out.push([path.relative(p, f), fs.readFileSync(f, "utf8")]); } }; walk(path.join(p, ".specs")); return js(out); };
+
+  // ---- usage: a word other than plan / report, none, or one more ----------------------------------------------------------------
+  {
+    const p = path.join(tmp, "run-usage"); S.initProject(p, ["core"], "en");
+    const U = { none: cli(p, ["run"]), other: cli(p, ["run", "status"]), more: cli(p, ["run", "plan", "now"]), json: cli(p, ["run", "--json"]) };
+    all("1.47 run (usage): `dev-spec run` takes plan or report and nothing else — exit 1 with the usage line (--json: code usage; a second word: the shared unexpected-argument refusal) (got " + js(U).slice(0, 1200) + ")", {
+      none: () => U.none.code === 1 && U.none.out.includes("dev-spec run plan | report"),
+      other: () => U.other.code === 1 && U.other.out.includes("dev-spec run plan | report"),
+      "more (the table's max: 1)": () => U.more.code === 1 && /'run' .*: now\b/.test(U.more.out),
+      json: () => U.json.code === 1 && !!U.json.j && U.json.j.ok === false && U.json.j.code === "usage",
+    });
+  }
+
+  // ---- plan: the engine's runPlan, the watchdog from the CLI's environment, the lines ----------------------------------------------
+  {
+    const p = path.join(tmp, "run-plan"); S.initProject(p, ["core"], "en");
+    feat(p, "alpha"); feat(p, "beta"); S.setDependency(p, "beta", "alpha");
+    setMeta(p, { checks: { test: RUN }, approvalGuard: "ask" });
+    const before = tree(p);
+    const J0 = cli(p, ["run", "plan", "--json"], false), J1 = cli(p, ["run", "plan", "--json"], true);
+    const H0 = cli(p, ["run", "plan"], false), H1 = cli(p, ["run", "plan"], true);
+    const after = tree(p);
+    const R = MSG("en").cliOutput.run, steps = MSG("en").claudeCode.statusLine.steps;
+    const eng0 = S.runPlan(p, { watchdog: false });
+    const beta = (eng0.skipped || []).find((s) => s.feature === "beta") || {};
+    const want0 = [R.queueHead(1), R.queueItem("alpha", steps.implement({ task: 1 })), R.skippedHead(1), R.item(beta.reason), R.guard("ask"), R.checks("test"),
+      R.guardianOff, R.line("/executeTask --autopilot run away"), R.watchdogOff, R.launch("PowerShell", eng0.launch && eng0.launch.powershell), R.launch("bash / zsh", eng0.launch && eng0.launch.posix)];
+    all("1.47 run plan: --json prints the engine's runPlan (the queue, each skip with its code and reason, the approval guard, the checks, dev-guardian's gate, the line to type, the watchdog read from the CLI's own environment, the launch lines); the human lines say the same in order; nothing written (got " +
+      js({ j0: J0.j, h0: lines(H0.out), h1: lines(H1.out) }).slice(0, 2400) + ")", {
+      "--json = runPlan": () => J0.code === 0 && js(J0.j) === js(eng0),
+      "the queue and the skip": () => !!J0.j && js(J0.j.queue) === js([{ feature: "alpha", next: steps.implement({ task: 1 }) }]) && beta.code === "deps" && beta.detail === "alpha",
+      "the watchdog set": () => !!J1.j && J1.j.watchdog === true && J0.j.watchdog === false,
+      "the lines": () => H0.code === 0 && js(lines(H0.out)) === js(want0),
+      "the watchdog set: said, no launch lines": () => js(lines(H1.out)) === js([...want0.slice(0, 8), R.watchdogOn]),
+      "read only": () => before === after,
+    });
+  }
+
+  // ---- report: the record of a run (the fixture's lines), the features now ----------------------------------------------------------
+  {
+    const p = path.join(tmp, "run-report"); S.initProject(p, ["core"], "en");
+    feat(p, "alpha"); feat(p, "beta"); setMeta(p, { checks: { test: RUN } });
+    S.decide(p, "alpha", { title: "ISO dates", decision: "Use ISO 8601.", context: "Reports mix formats." });
+    S.decide(p, "alpha", { title: "Retry twice", decision: "Retry a failed charge twice.", context: "Card networks flake." });
+    [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n)); tick(p, "beta", 1);
+    const AT = "2026-12-05T10:00:00.000Z";
+    const fixture = fs.readFileSync(path.join(__dirname, "..", "mcp", "tests", "fixtures", "run-record.v1.jsonl"), "utf8");
+    record(p, lines(fixture.split('"<at>"').join(js(AT)).split('"<session>"').join(js("0123456789abcdef"))));
+    const before = tree(p);
+    const J = cli(p, ["run", "report", "--json"]), H = cli(p, ["run", "report"]);
+    const after = tree(p);
+    const R = MSG("en").cliOutput.run;
+    const eng = S.runReport(p);
+    const next = (f) => ((eng.features || []).find((x) => x.feature === f) || {}).next;
+    const want = [R.head(AT, 2, false), R.ended.done,
+      R.feature("alpha", R.endLabel.done), R.ticked("#1, #2, #3, #4"), R.checkpoints('"US-1 works."; "US-2 works."; "US-3 works."'), R.decisions("D-2 Retry twice"),
+      R.check("test", R.checkStatus.none), R.next(next("alpha")),
+      R.feature("beta", R.endLabel.paused), R.pause("Status: NEEDS_CONTEXT — ISO or locale dates?"), R.ticked("#1"), R.check("test", R.checkStatus.none), R.next(next("beta"))];
+    all("1.47 run report: --json prints the engine's runReport of the last run (fixtures/run-record.v1.jsonl's lines); the human lines — the run, its end, each feature's end, its ticks, the checkpoints passed and the decisions made without the user, each check's standing, its next step now; nothing written (got " +
+      js({ j: J.j, h: lines(H.out) }).slice(0, 2400) + ")", {
+      "--json = runReport": () => J.code === 0 && js(J.j) === js(eng) && !!J.j && J.j.found === true && J.j.end === "done",
+      "the lines": () => H.code === 0 && js(lines(H.out)) === js(want),
+      "read only": () => before === after,
+    });
+  }
+
+  // ---- a record anyone can write: no control character printed, an unknown code as itself, a feature gone, no end; none recorded -----
+  {
+    const p = path.join(tmp, "run-report-hand"); S.initProject(p, ["core"], "en");
+    const RUN_ID = "2026-12-05T11:00:00.000Z";
+    record(p, [{ ev: "start", run: RUN_ID, at: RUN_ID + ESC + "[2J", session: "x", mode: "run", away: true, lang: "en", queue: ["gh" + ESC + "]0;pwned" + BEL + "ost", "zeta"], skipped: [{ feature: "eta", code: "deps", detail: "zeta" + BEL }], decisions: {} },
+      { ev: "feature-end", run: RUN_ID, feature: "zeta", code: "toString", ticked: [2, "x", -1, 2], decisions: 0 },
+      { ev: "end", run: RUN_ID, code: "constructor" }, "not json {", { ev: "end", run: "another run", code: "done" }]);
+    const H = cli(p, ["run", "report"]), J = cli(p, ["run", "report", "--json"]);
+    const q = (p2) => { const r = cli(p2, ["run", "report"]); return lines(r.out); };
+    const p2 = path.join(tmp, "run-report-none"); S.initProject(p2, ["core"], "en");
+    const p3 = path.join(tmp, "run-report-open"); S.initProject(p3, ["core"], "en");
+    record(p3, [{ ev: "start", run: RUN_ID, at: RUN_ID, session: "x", mode: "run", away: false, lang: "en", queue: ["zeta"], skipped: [], decisions: {} }]);
+    const R = MSG("en").cliOutput.run;
+    const ghost = (J.j && J.j.queue && J.j.queue[0]) || "";
+    const none = cli(p2, ["run", "report", "--json"]);
+    all("1.47 run report (a hand-written record): no control character of it reaches the terminal; an end code the CLI does not know is printed as itself (never an object's property); a queued feature gone or never reached says so; a run with no end line says none is recorded; no record: none (got " +
+      js({ h: lines(H.out), ghost }).slice(0, 2000) + ")", {
+      "no control character": () => H.code === 0 && ![ESC, BEL].some((c) => H.out.includes(c)) && !!ghost && ![ESC, BEL].some((c) => ghost.includes(c)),
+      "the run's unknown end": () => lines(H.out)[1] === "constructor",
+      "the feature's unknown end, gone": () => lines(H.out).includes(R.feature("zeta", "toString")) && lines(H.out).includes(R.ticked("#2")) && lines(H.out).includes(R.gone),
+      "not reached": () => lines(H.out).includes(R.feature(ghost, R.notReached)),
+      "the skip": () => lines(H.out).includes(R.skipItem("eta", "deps", "zeta")),
+      "away": () => lines(H.out)[0] === R.head(RUN_ID + " [2J", 2, true),
+      "no end recorded": () => js(q(p3).slice(0, 2)) === js([R.head(RUN_ID, 1, false), R.noEnd]),
+      "none recorded": () => js(q(p2)) === js([R.none]) && !!none.j && none.j.found === false && none.j.ok === true,
+    });
+  }
+
+  // ---- the project's language: PT (pt-BR derived) and ES -------------------------------------------------------------------------------
+  {
+    const RUN_ID = "2026-12-05T12:00:00.000Z";
+    const out = {};
+    for (const lang of ["pt", "pt-BR", "es"]) {
+      const p = path.join(tmp, "run-lang-" + lang); S.initProject(p, ["core"], lang);
+      record(p, [{ ev: "start", run: RUN_ID, at: RUN_ID, session: "x", mode: "run", away: false, lang, queue: ["zeta"], skipped: [], decisions: {} },
+        { ev: "feature-end", run: RUN_ID, feature: "zeta", code: "stalled", ticked: [], decisions: 0 }, { ev: "end", run: RUN_ID, code: "no-progress" }]);
+      const R = MSG(lang).cliOutput.run;
+      out[lang] = { report: lines(cli(p, ["run", "report"]).out), plan: lines(cli(p, ["run", "plan"], false).out),
+        wantReport: [R.head(RUN_ID, 1, false), R.ended["no-progress"], R.feature("zeta", R.endLabel.stalled), R.gone], wantPlanHead: [R.queueHead(0), R.guard("off"), R.noChecks, R.guardianOff, R.watchdogOff] };
+    }
+    all("1.47 run (languages): plan and report speak the project's language — pt, pt-BR (derived), es (got " + js(out).slice(0, 2000) + ")",
+      Object.fromEntries(Object.entries(out).map(([lang, o]) => [lang, () => js(o.report) === js(o.wantReport) && js(o.plan.slice(0, 5)) === js(o.wantPlanHead) && o.wantReport[0] !== MSG("en").cliOutput.run.head(RUN_ID, 1, false)])));
+  }
+};

@@ -58,8 +58,11 @@ function rmTmpDir(dir) {
 // 1.45: and, by the same rule, the autopilot's session grants a killed run's hook rows leave (hooks/autopilot-hook.js — hook-utils
 // sessionFlagFile("autopilot", …): dev-spec-autopilot-<16 hex>.flag — and its write's twin, .flag.<pid>.tmp): a live grant is rewritten
 // at every stop it pushes or holds, so one untouched for 2 h ended long ago (removed, the autopilot ends silently — the safe side).
+// 1.47: and the end notice an autopilot's end writes (sessionFlagFile("autopilot-end", …): dev-spec-autopilot-end-<16 hex>.flag, and
+// its twin) — a notifier reads it when the session idles, and the session's next grant line removes it: one untouched for 2 h is
+// no one's either.
 const RE_STATUS_CACHE_LEFTOVER = /^dev-spec-statusline-[0-9a-f]{16}\.json(?:\.\d+\.tmp)?$/;
-const RE_AUTOPILOT_LEFTOVER = /^dev-spec-autopilot-[0-9a-f]{16}\.flag(?:\.\d+\.tmp)?$/;
+const RE_AUTOPILOT_LEFTOVER = /^dev-spec-autopilot(?:-end)?-[0-9a-f]{16}\.flag(?:\.\d+\.tmp)?$/;
 function sweepStaleTmp(prefix, dir) {
   const base = dir || os.tmpdir();
   let names = [];
