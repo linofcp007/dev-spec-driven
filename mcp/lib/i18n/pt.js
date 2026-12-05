@@ -1772,6 +1772,42 @@ const msg = {
       atMost: (n) => `, no máximo ${n}`,
       runHeldOpen: (code) => `⚠ o comando terminou (${code}), mas um processo que ele lançou em segundo plano manteve a saída aberta — a execução ficou registada nesse fim; o que esse processo imprimir depois não está na evidência.`,
       completionGone: (cli) => `${cli} já não existe e não foi encontrada uma cópia mais recente do plugin — guarda de novo o script de completação a partir da CLI atual (o completion --help dela explica como), ou retira-o do perfil da tua shell.`,
+      // 1.47 `dev-spec run plan | report` — as chaves de en.js (o comentário de lá)
+      run: {
+        queueHead: (n) => `Podem correr agora, pela ordem do roadmap: ${n}`,
+        queueItem: (feature, step) => `  ${feature} — a seguir: ${step}`,
+        skippedHead: (n) => `De fora: ${n}`,
+        item: (text) => `  ${text}`,
+        guard: (level) => `Guarda de aprovações: ${level}` + (level === "off" ? ` — o modo ausente precisa dele ligado: ${DEV_SPEC} init --approval-guard ask` : ""),
+        guardianOn: "O gate do dev-guardian é uma das verificações deste projeto: o finish --run corre-o no fim de cada feature.",
+        guardianOff: `O gate do dev-guardian não é uma das verificações deste projeto — ${DEV_SPEC} init --guardian on`,
+        checks: (list) => `Verificações do projeto: ${list}`,
+        noChecks: "Verificações do projeto: nenhuma (meta.checks) — o run não pede nenhum finish --run entre features.",
+        line: (line) => `Escreve no Claude Code: ${line}`,
+        watchdogOn: "O CLAUDE_CODE_RETRY_WATCHDOG está definido aqui: um limite de utilização espera em vez de terminar o run.",
+        watchdogOff: "O CLAUDE_CODE_RETRY_WATCHDOG não está definido aqui: um limite de utilização termina o run. Para esperar até 6 h, arranca o Claude Code com:",
+        launch: (shell, line) => `  ${shell}: ${line}`,
+        none: "Não há nenhum run do piloto automático registado neste projeto (.specs/.execution/run.jsonl guarda o último).",
+        head: (at, n, away) => `Último run: ${at} — ${n} ${n === 1 ? "feature" : "features"}` + (away ? ", ausente" : ""),
+        ended: { done: "Terminou no fim da sua fila.", "no-progress": "Terminou: features seguidas sem uma tarefa marcada.", paused: "Terminou numa pausa enquanto um agente corria.",
+          prompt: "Terminou numa mensagem (tua, ou uma de que não estava à espera)." },
+        noEnd: "Não há fim registado: o run ainda está ligado, ou a sua sessão terminou sem um fim de turno que os hooks vissem.",
+        skipItem: (feature, code, detail) => `  ${feature} — ${code}` + (detail ? `: ${detail}` : ""),
+        feature: (feature, end) => `${feature}: ${end}`,
+        endLabel: { done: "todas as tarefas marcadas", paused: "em pausa", stopped: "parou num passo teu", stalled: "encravada", gone: "já não ativa",
+          skipped: "não podia correr na sua vez", prompt: "terminada por uma mensagem" },
+        notReached: "por começar",
+        ticked: (list) => `  marcadas neste run: ${list}`,
+        pause: (line) => `  a sua linha: ${line}`,
+        why: (code, detail) => `  porquê: ${code}` + (detail ? ` — ${detail}` : ""),
+        checkpoints: (list) => `  checkpoints passados sem ti: ${list}`,
+        decisions: (list) => `  decidido sozinho desde o início (decisions.md): ${list}`,
+        check: (name, status) => `  verificação ${name}: ${status}`,
+        checkStatus: { pass: "uma execução a passar registada desde a sua última marcação", failed: "a sua última execução registada falhou",
+          none: "nenhuma verificação registada desde a sua última marcação", stale: "o seu registo já não conta (o comando ou o código mudaram desde então)" },
+        next: (step) => `  próximo passo agora: ${step}`,
+        gone: "  já não é uma feature ativa",
+      },
     },
 
     gates: {
@@ -2634,10 +2670,9 @@ const msg = {
     autopilot: {
       stopsFor: () => "Pára só no que o utilizador tem de decidir — cada item de subagent-execution.md → Where autonomy stops — e termina esse turno com a linha desse item, `Status: NEEDS_CONTEXT — <a pergunta>` ou `Status: BLOCKED — <porquê>`.",
       on: (feature, tasks, away) => `dev-spec autopilot ligado — ${feature}, tarefas ${tasks} (até ao próximo checkpoint)` +
-        (away ? ". Ausente: as perguntas do Claude são recusadas — o Claude segue o caminho reversível e regista-o com spec_decide; as aprovações continuam à tua espera" : "") +
-        ". Qualquer mensagem tua termina-o; o Esc ou um erro da API termina o seu empurrão (o Claude Code pode retomar depois de um limite de utilização — isso também o termina); os pedidos de permissão continuam à tua espera. Requer o Claude Code 2.1.163 ou mais recente.",
+        (away ? MSG.pt.autopilotRun.awayPart() : "") + MSG.pt.autopilotRun.tail(),
       onContext: (feature, tasks, away) => `O dev-spec autopilot está LIGADO para ${feature} (tarefas ${tasks}), por comando do próprio utilizador. Sem perguntar se deves continuar: um hook de Stop retoma o turno enquanto estas tarefas estiverem abertas. Todos os gates continuam a valer. ` +
-        MSG.pt.autopilot.stopsFor() + (away ? " O utilizador está ausente: o AskUserQuestion é recusado — segue o caminho seguro e reversível dentro da spec aprovada e regista-o com spec_decide." : "") +
+        MSG.pt.autopilot.stopsFor() + (away ? MSG.pt.autopilotRun.awayContext() : "") +
         " Quando estas tarefas estiverem feitas, o empurrão para: é a vez de apresentar o checkpoint.",
       refused: (why, toModel) => "dev-spec autopilot NÃO ligado" + (toModel ? " — avisa o utilizador" : "") + ": " + why,
       noProject: () => "não há aqui um projeto dev-spec.",
@@ -2657,6 +2692,55 @@ const msg = {
       stopped: (feature, step) => `dev-spec autopilot parado em ${feature}: o próximo passo é ${step} — é contigo.`,
       gone: (feature) => `dev-spec autopilot parado: ${feature} já não é uma feature ativa.`,
       awayDeny: () => "dev-spec autopilot (ausente): o utilizador está ausente e não vai responder. Segue o caminho seguro e reversível dentro da spec aprovada e regista-o com spec_decide (o quê, porquê, as alternativas) depois de todas as revisões voltarem. Se só o utilizador puder decidir — um item de subagent-execution.md → Where autonomy stops — termina o turno com a linha desse item, `Status: NEEDS_CONTEXT — <a pergunta>` ou `Status: BLOCKED — <porquê>`.",
+    },
+
+    // 1.47 os modos `all` e `run` do piloto automático — as chaves de en.js (o comentário de lá); `--autopilot`, `all`, `run`, `away`,
+    // `/executeTask`, `spec_next_task`, `spec_decide`, `Status: …`, a linha do ledger e CLAUDE_CODE_RETRY_WATCHDOG ficam em inglês.
+    autopilotRun: {
+      awayPart: () => ". Ausente: as perguntas do Claude são recusadas — o Claude segue o caminho reversível e regista-o com spec_decide; as aprovações continuam à tua espera",
+      awayContext: () => " O utilizador está ausente: o AskUserQuestion é recusado — segue o caminho seguro e reversível dentro da spec aprovada e regista-o com spec_decide.",
+      tail: () => ". Qualquer mensagem tua termina-o; o Esc ou um erro da API termina o seu empurrão (o Claude Code pode retomar depois de um limite de utilização — isso também o termina); os pedidos de permissão continuam à tua espera. Requer o Claude Code 2.1.163 ou mais recente.",
+      losses: () => "não vês uma história antes de a seguinte começar, o teu feedback já não chega às tarefas seguintes e os ecrãs de cada história ficam à espera do teu próprio olhar no fim",
+      onAll: (feature, open, away) => `dev-spec autopilot ligado — ${feature}, todas as tarefas (abertas: ${open}), através dos seus checkpoints` + (away ? MSG.pt.autopilotRun.awayPart() : "") +
+        ". Em cada checkpoint o Claude escreve o resumo da história e avança: " + MSG.pt.autopilotRun.losses() + MSG.pt.autopilotRun.tail(),
+      onAllContext: (feature, open, away) => `O dev-spec autopilot está LIGADO para ${feature} — todas as tarefas (abertas: ${open}), através dos seus checkpoints —, por comando do próprio utilizador. Sem perguntar se deves continuar: um hook de Stop retoma o turno enquanto as suas tarefas estiverem abertas. Num checkpoint, escreve o seu resumo como diz subagent-execution.md → More autonomy (\`Checkpoint USn: summarized (autonomy) — not yet seen by the user\`) e avança: nunca o apresentes à espera de resposta. Todos os gates continuam a valer. ` +
+        MSG.pt.autopilot.stopsFor() + (away ? MSG.pt.autopilotRun.awayContext() : ""),
+      checkpoint: (text) => `dev-spec autopilot: chegaste ao checkpoint "${text}", com todas as tarefas antes dele marcadas — escreve o seu resumo como diz subagent-execution.md → More autonomy (\`Checkpoint USn: summarized (autonomy) — not yet seen by the user\`) e depois avança.`,
+      unread: (words) => `a linha que liga o piloto automático só leva a feature, o --autopilot e os seus modos — palavras que ela não lê: ${words}. Escreve a linha sozinha.`,
+      modeTwice: (word) => `o --autopilot leva cada modo uma só vez — ${word} aparece duas vezes.`,
+      runNamed: () => `o --autopilot run não leva feature: corre, por ordem, as features do roadmap que podem correr (${DEV_SPEC} run plan lista-as). Uma feature chamada run escreve-se antes da flag: /executeTask run --autopilot.`,
+      noRunnable: (skipped) => `nenhuma feature pode correr sem ti agora — ${skipped}.`,
+      noFeatures: () => "não há nenhuma feature ativa",
+      skip: {
+        step: (feature, step) => `${feature} (o próximo passo é ${step})`,
+        deps: (feature, list) => `${feature} (espera pelo finish e pelo merge de ${list} — são contigo)`,
+        branch: (feature, branch, current) => `${feature} (o seu ramo ${branch} não é o ramo ativo: ${current})`,
+        branchTaken: (feature, current) => `${feature} (o HEAD está em ${current}, o ramo de outra feature)`,
+        gone: (feature) => `${feature} (já não é uma feature ativa)`,
+      },
+      onRun: (count, queue, skipped, away, watchdog) => `dev-spec autopilot run ligado — ${count} ${count === 1 ? "feature" : "features"} pela ordem do roadmap: ${queue}; todas as tarefas de cada uma, uma feature de cada vez, com subagentes` +
+        (skipped ? `; de fora: ${skipped}` : "") + (away ? MSG.pt.autopilotRun.awayPart() : "") +
+        ". Uma feature que pára à tua espera fica para ti e o run segue com a próxima; uma que depende de outra espera pelo finish e pelo merge dessa — são contigo; duas features seguidas sem uma tarefa marcada terminam o run. Em cada checkpoint o Claude escreve o resumo e avança: " +
+        MSG.pt.autopilotRun.losses() + (watchdog ? "" : `. O CLAUDE_CODE_RETRY_WATCHDOG não está definido: um limite de utilização termina o run (${DEV_SPEC} run plan mostra uma linha de arranque que espera)`) +
+        ". Uma sessão do Claude Code que o próprio Claude arranque numa shell (claude -p) parece escrita por ti aos hooks: pode começar um run seu" + MSG.pt.autopilotRun.tail(),
+      onRunContext: (queue, first, step, away, checks) => `O dev-spec autopilot run está LIGADO, por comando do próprio utilizador: ${queue}, por esta ordem, todas as tarefas de cada uma, uma feature de cada vez, com subagentes (subagent-execution.md: um brief, um implementador e uma revisão por tarefa). Começa por ${first}: o próximo passo é ${step} (spec_next_task). Sem perguntar se deves continuar: um hook de Stop retoma o turno enquanto as tarefas da feature estiverem abertas e indica a próxima feature quando uma termina — nunca escolhas tu uma feature, nunca comeces uma que ele não indique. Num checkpoint, escreve o seu resumo como diz subagent-execution.md → More autonomy (\`Checkpoint USn: summarized (autonomy) — not yet seen by the user\`) e avança: nunca o apresentes à espera de resposta. Todos os gates continuam a valer. ` +
+        MSG.pt.autopilot.stopsFor() + " Uma dessas linhas deixa essa feature para o utilizador: o run segue com a próxima." + (checks ? " " + MSG.pt.autopilotRun.checksRule() : "") +
+        (away ? MSG.pt.autopilotRun.awayContext() : ""),
+      checksRule: () => `Quando todas as tarefas de uma feature estiverem marcadas, corre as suas verificações — \`${DEV_SPEC} finish <feature> --run\` — antes de avançares: nunca \`--write\`, nunca lhe dês o sign-off, nunca faças merge.`,
+      next: (prev, how, next) => `dev-spec autopilot run: ${prev} ${how} — o run segue com ${next}.`,
+      how: { done: "tem todas as tarefas marcadas (o seu finish, sign-off e merge esperam pelo utilizador)", paused: "espera pelo utilizador (a sua linha Status)", stopped: "parou num passo que é do utilizador",
+        stalled: "encravou (fins de turno seguidos sem uma tarefa marcada)", gone: "já não é uma feature ativa" },
+      checksFor: (prev, next) => `Antes de começares ${next}, corre as verificações de ${prev}: \`${DEV_SPEC} finish ${prev} --run\` — nunca \`--write\`, nunca lhe dês o sign-off, nunca faças merge.`,
+      endDone: () => "dev-spec autopilot run concluído",
+      endNoProgress: (n) => `dev-spec autopilot run parado: ${n} features seguidas terminaram sem uma tarefa marcada`,
+      endPaused: (feature, line) => `dev-spec autopilot run parado em ${feature} — ${line} — um agente ainda estava a correr: o run termina aqui (seguir anularia a sua revisão)`,
+      endTicked: (list) => `; com todas as tarefas marcadas: ${list}`,
+      endWaiting: (list) => `; à tua espera: ${list}`,
+      endUnreached: (list) => `; por começar: ${list}`,
+      endWord: { paused: (f) => `${f} (em pausa)`, stopped: (f) => `${f} (um passo teu)`, stalled: (f) => `${f} (encravada)`, gone: (f) => `${f} (já não ativa)`,
+        skipped: (f) => `${f} (não podia correr na sua vez)`, prompt: (f) => `${f} (a tua mensagem)` },
+      reportHint: () => `. O seu relatório: ${DEV_SPEC} run report.`,
+      offRun: () => `dev-spec autopilot run desligado — o seu relatório: ${DEV_SPEC} run report.`,
     },
 
     e2eHook: {
