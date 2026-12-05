@@ -23,6 +23,7 @@
  *
  * Exports:
  *   isDevSpecProject(dir, io?)       the rule (io: the engine passes its own reads — a dry run's folders; default: the disk)
+ *   specsHoldProject(root, io?)      its clauses besides roadmap.json, on a .specs/ folder (the guards' record's writer refuses them)
  *   nearestDevSpec(start, {maxUp, io})   the nearest folder at or above start whose .specs/ is dev-spec's (≤ maxUp = SESSION_MAX_UP
  *                                    levels)
  *   nearestSpecs(start, {maxUp, io}) the nearest folder at or above start holding any .specs/ folder
@@ -438,7 +439,13 @@ function isDevSpecProject(dir, io = DISK) {
   if (typeof dir !== "string" || !dir) return false;
   const root = path.join(dir, ".specs");
   if (!io.isDir(root)) return false;
-  if (io.exists(path.join(root, "roadmap.json")) || io.isDir(path.join(root, "steering"))) return true;
+  return io.exists(path.join(root, "roadmap.json")) || specsHoldProject(root, io);
+}
+// The rule's clauses besides roadmap.json, on a .specs/ folder `root`: a steering/ folder, a generated ROADMAP.md or a feature folder —
+// what a project holds and the guards' record (a .specs/roadmap.json in git's common dir) never does: the record's writer
+// (guards.js writeSite, 1.46.1) refuses such a folder.
+function specsHoldProject(root, io = DISK) {
+  if (io.isDir(path.join(root, "steering"))) return true;
   if (RE_AUTOGEN.test(io.head(path.join(root, "ROADMAP.md")) || "")) return true;
   return io.folders(root).some((n) => !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md"))));
 }
@@ -1060,7 +1067,7 @@ module.exports = {
   SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
   SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
-  isDevSpecProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
+  isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,

@@ -946,6 +946,96 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "none where the record agrees": () => dOk === null,
   });
 
+  // ---- W4 (1.46.1 — dev-guardian 3.22's baseline scan, guards.js writeSite): a `.git` file (or folder) and its gitdir's `commondir` are
+  // files an agent can make anywhere, so the site's common dir may be another project. The record is never written into a .specs/
+  // holding a project's content besides its roadmap.json (probe.js specsHoldProject — checked before anything is made there, MW1, and
+  // again under the lock, MW2), nor over a roadmap.json that parses with no ratchet object (MW3); a real record's folder holding the
+  // engine's own leftovers is still written (MW4: the rule is never the whole project rule — roadmap.json is the record itself).
+  const W4 = path.join(BASE, "w4");
+  const AGW = I18N.msg("en").approvalGuard;
+  const NOT_RECORD = AGW.recordWhy && typeof AGW.recordWhy.notRecord === "string" ? AGW.recordWhy.notRecord : "(no recordWhy.notRecord on this tree)";
+  const FAILED_NR = typeof AGW.recordFailed === "function" ? AGW.recordFailed(NOT_RECORD) : "(no recordFailed)";
+  // a project at <name> whose `.git` (a file, or a folder holding HEAD) leads through a gitdir's commondir to `target`
+  const planted = (name, target, asFolder) => {
+    const p = path.join(W4, name);
+    S.initProject(p, ["core"], "en");
+    const gd = asFolder ? path.join(p, ".git") : path.join(p, "gd");
+    put(path.join(gd, "HEAD"), "ref: refs/heads/main\n");
+    put(path.join(gd, "commondir"), slash(path.relative(gd, target)) + "\n");
+    if (!asFolder) put(path.join(p, ".git"), "gitdir: ./gd\n");
+    return p;
+  };
+  const bytesOf = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
+  // the set: B an initialized project at deny — its steering is a project's (MW1's check); the planted .git a file, then a folder
+  const wB = path.join(W4, "B");
+  S.initProject(wB, ["core"], "en", { approvalGuard: "deny" });
+  const wBrm = path.join(wB, ".specs", "roadmap.json"), wB0 = bytesOf(wBrm);
+  const wA = planted("A", wB, false), wAf = planted("Af", wB, true);
+  const setA = S.initProject(wA, ["core"], "en", { guard: "tests" });
+  const setAf = S.initProject(wAf, ["core"], "en", { guard: "tests" });
+  // MW3: a .specs/ holding nothing but a hand-made roadmap.json at deny with no ratchet object
+  const wR = path.join(W4, "R"), wRrm = path.join(wR, ".specs", "roadmap.json");
+  put(wRrm, JSON.stringify({ meta: { approvalGuard: "deny" } }, null, 2) + "\n");
+  const wR0 = bytesOf(wRrm), wAr = planted("Ar", wR, false);
+  const setAr = S.initProject(wAr, ["core"], "en", { guard: "tests" });
+  // the raise: B2 with a feature and its roadmap.json deleted (ask); A2 at guard tests — any reading of A2 raises into the nearest site
+  const wB2 = path.join(W4, "B2");
+  S.initProject(wB2, ["core"], "en");
+  S.createFeature(wB2, "alpha", ["core"], "", undefined, "en");
+  fs.rmSync(path.join(wB2, ".specs", "roadmap.json"));
+  const lvB2a = S.approvalGuardLevel(wB2);
+  const wA2 = planted("A2", wB2, false);
+  S.initProject(wA2, ["core"], "en", { guard: "tests" });
+  const st2 = S.approvalGuardState(wA2);
+  // MW1: the same raise with B2's own roadmap lock held by a live holder — refused before the lock is tried, never "busy"
+  const lockB2 = path.join(wB2, ".specs", ".roadmap.lock");
+  fs.writeFileSync(lockB2, hostNote(process.pid));
+  const lock0 = bytesOf(lockB2);
+  const st2l = S.approvalGuardState(wA2);
+  const lockKept = bytesOf(lockB2) === lock0;
+  fs.rmSync(lockB2, { force: true });
+  const lvB2b = S.approvalGuardLevel(wB2);
+  // MW2: the race — B3's .specs/ empty when the set looks; a child holds B3's lock, then gives B3 a steering/ folder while the set waits
+  const wB3 = path.join(W4, "B3");
+  fs.mkdirSync(path.join(wB3, ".specs"), { recursive: true });
+  const wA3 = planted("A3", wB3, false);
+  const ready3 = path.join(W4, "b3.ready");
+  const child3 = spawn(process.execPath, ["-e", [
+    "const fs = require('fs'), os = require('os'), path = require('path');",
+    "const [specs, ready] = process.argv.slice(1);",
+    "fs.writeFileSync(path.join(specs, '.roadmap.lock'), JSON.stringify({ pid: process.pid, host: os.hostname(), at: new Date().toISOString() }), { flag: 'wx' });",
+    "fs.writeFileSync(ready, 'held');",
+    "setTimeout(() => { fs.mkdirSync(path.join(specs, 'steering')); fs.rmSync(path.join(specs, '.roadmap.lock'), { force: true }); }, 1500);",
+  ].join("\n"), path.join(wB3, ".specs"), ready3], { stdio: "ignore", windowsHide: true });
+  const exited3 = new Promise((res) => child3.on("exit", res));
+  for (let i = 0; i < 200 && !fs.existsSync(ready3); i++) await new Promise((res) => setTimeout(res, 50));
+  const held3 = fs.existsSync(ready3);
+  const setA3 = held3 ? S.initProject(wA3, ["core"], "en", { guard: "tests" }) : null; // waits for the child's lock (sync)
+  await exited3;
+  const b3rm = fs.existsSync(path.join(wB3, ".specs", "roadmap.json"));
+  // MW4 (the namesake): a real repository whose record folder holds the engine's own leftovers — a .gitignore, a temp file, a tombstone
+  const rw4 = repo("w4-real");
+  const cdw4 = path.join(rw4.top, ".git");
+  put(path.join(cdw4, ".specs", ".gitignore"), ".roadmap.lock\n");
+  put(path.join(cdw4, ".specs", "roadmap.json.1234.5678.tmp"), "{}");
+  fs.mkdirSync(path.join(cdw4, ".specs", ".removing-1"), { recursive: true });
+  const upw4 = S.initProject(rw4.p, ["core"], "en", { approvalGuard: "deny" });
+  const ew4 = entry(cdw4, ".");
+  all("1.46.1 RATCHET (W4, MW1–MW4): a planted .git file or folder whose gitdir's commondir names another project never gets the record written there — an initialized project at deny keeps its roadmap.json byte for byte and its level, a hand-made roadmap.json with no ratchet object is left as it was, a project whose roadmap.json was deleted gets none (ask stays ask) even with its own lock held (refused before it, never busy), a .specs/ given a steering folder while the set waited for its lock is refused under it; init and the reading say not recorded (notRecord); a real record's folder holding the engine's leftovers is still written (got " +
+    js({ setA: setA.guardNote, setAf: setAf.approvalGuardNote, setAr: setAr.guardNote, st2: st2.raised, st2l: st2l.raised, lv: [lvB2a, lvB2b, S.approvalGuardLevel(wB), S.approvalGuardLevel(wR)], lockKept, held3, setA3: setA3 && setA3.guardNote, b3rm, upw4: upw4.approvalGuardNote, ew4 }) + ")", {
+    "a .git file: B's roadmap.json byte for byte, B at deny": () => bytesOf(wBrm) === wB0 && S.approvalGuardLevel(wB) === "deny",
+    "init says not recorded (notRecord)": () => typeof setA.guardNote === "string" && setA.guardNote.endsWith(" " + FAILED_NR),
+    "a .git folder with a commondir: the same": () => typeof setAf.guardNote === "string" && setAf.guardNote.endsWith(" " + FAILED_NR) && bytesOf(wBrm) === wB0,
+    "MW3 a roadmap.json with no ratchet object: left as it was, at deny": () => bytesOf(wRrm) === wR0 && S.approvalGuardLevel(wR) === "deny" && typeof setAr.guardNote === "string" && setAr.guardNote.endsWith(" " + FAILED_NR),
+    "MW3 refused before anything is made there (no lock, no .gitignore)": () => fs.readdirSync(path.join(wR, ".specs")).join(",") === "roadmap.json",
+    "the raise: nothing written into B2, ask stays ask": () => lvB2a === "ask" && lvB2b === "ask" && !fs.existsSync(path.join(wB2, ".specs", "roadmap.json")),
+    "the raise says notRecord": () => !!st2.raised && st2.raised.ok === false && st2.raised.why === "notRecord",
+    "MW1 B2's lock held: notRecord, never busy, the lock untouched": () => !!st2l.raised && st2l.raised.why === "notRecord" && lockKept,
+    "MW2 the race: the child held the lock": () => held3,
+    "MW2 refused under the lock, nothing written into B3": () => !!setA3 && typeof setA3.guardNote === "string" && setA3.guardNote.endsWith(" " + FAILED_NR) && !b3rm,
+    "MW4 a real record folder with the engine's leftovers: written": () => !!ew4 && ew4.approvalGuard === "deny" && ew4.by === "set" && !String(upw4.approvalGuardNote || "").includes(NOT_RECORD),
+  });
+
   // ---- §3.9 the round's admission table: every string this chain adds (S1 held · S2 guardFloor / guardFloorRow · S3 guardRecordBroken ·
   // S4 recordLowered / recordFailed / recordWhy · S5 revokedRestored · a revocation not kept: revocationNotKept / recordWhy.lockBusy /
   // recordWhy.unparsed · a reading's raise not recorded: recordNotSeen), in
@@ -972,6 +1062,7 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "approvalGuard.recordWhy.error": () => ["EIO-detail"],
     "approvalGuard.recordWhy.lockBusy": null,
     "approvalGuard.recordWhy.unparsed": null, // (fix round 1: R1-RAT-02)
+    "approvalGuard.recordWhy.notRecord": null, // (1.46.1 W4)
     "approvalGuard.revocationNotKept": () => ["its-why", "dev-spec upgrade --apply"],
     "approvalGuard.recordNotSeen": () => ["its-why"], // (fix round 1: R1-RAT-04)
     "doctor.guardFloor": () => ["approvalGuard deny (roadmap.json: off)", "dev-spec init --approval-guard off"],

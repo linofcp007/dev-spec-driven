@@ -2263,6 +2263,7 @@ const msg = {
         error: (detail) => `a escrita falhou (${detail})`,
         lockBusy: "o lock dele continuou ocupado",
         unparsed: "não se consegue ler como registo desta versão (uma edição à mão, ou de outra versão) — ficou como estava; o spec_doctor, executado no projeto cuja entrada não se consegue ler, indica a linha do init que o reescreve",
+        notRecord: "o .specs/ dele é de um projeto dev-spec (steering, features ou um roadmap.json sem registo dos guardas) — ficou como estava; verifica o ficheiro .git ou o commondir que leva até lá (o registo deste próprio repositório, editado à mão, apaga-se à mão)",
       },
       revocationNotKept: (why, cmd) => `Esta revogação não ficou no registo dos guardas deste repositório (.git/.specs/roadmap.json): ${why}. Um .state.json reposto de antes dela traria a aprovação de volta — quando o registo puder ser escrito, corre ${cmd} (esse comando passa para o registo as revogações que o .state.json tem).`,
       recordNotSeen: (why) => `O que o .specs/roadmap.json deste checkout define não está no registo dos guardas deste repositório (.git/.specs/roadmap.json): ${why}. Até estar, um .specs/roadmap.json reposto de um commit antigo pode baixar os guardas — cada leitura do dev-spec tenta de novo.`,

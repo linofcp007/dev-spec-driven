@@ -32,7 +32,7 @@ const { approvalPlain, approvalMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFile
 const { mayShortName, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
 // 1.46 the guards' floor (probe.js — the hooks read the same, before the engine loads): the repositories holding a project (gitSites), a
 // site's record read raw (siteRecordRead), THE parse of an entry and the max over the sites (ratchetFloorOf), the ladders' order.
-const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS } = require("../probe.js"); // load time
+const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS, specsHoldProject } = require("../probe.js"); // load time
 const { CTX } = require("./ctx.js"); // load time — the read-cache scope the floor's reading is memoized in
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let activeTasks, approvalRolesFrom, checksInput, guardianChecks, GUARDIAN_COMMAND, detectTracks, evidenceModeInput, evidenceRecords, existingFeature,
@@ -797,8 +797,24 @@ function siteHoldsEntry(s) {
   return r === "broken" || (r !== "none" && ratchetEntryOf(r.text, s.key) !== null);
 }
 // The record of one site ← the project's entry changed. → { ok: true, changed?, lowered? } | { ok: false, why: "notFolder" (its .specs
-// is no plain folder) | "unreadable" (its roadmap.json is no regular file or can't be read) | "broken" (a raise met a record that doesn't
-// parse) | "unparsed" (a revocation met one it can't read whole — recordWhole) | "busy" (its lock) | "error", detail? }
+// is no plain folder) | "notRecord" (its .specs is a project's, or its roadmap.json parses holding no ratchet object — 1.46.1) |
+// "unreadable" (its roadmap.json is no regular file or can't be read) | "broken" (a raise met a record that doesn't parse) | "unparsed"
+// (a revocation met one it can't read whole — recordWhole) | "busy" (its lock) | "error", detail? }
+// (1.46.1) The site's common dir is wherever a `.git` file's gitdir and that gitdir's commondir lead — files an agent can make in any
+// folder, so it may name another project. <commonDir>/.specs is a project's, never the record's → the refusal's why, else null: a
+// project's content besides roadmap.json (probe.js specsHoldProject — THE project rule's other clauses) → notRecord; a roadmap.json that
+// parses with no ratchet object (a project's roadmap, or a hand edit of one) → what each mode answers for a record of another shape — a
+// raise "broken", a revocation "unparsed" (their own rules below), a set notRecord. Text that doesn't parse is still rewritten by a set
+// (by design: doctor's remedy for a broken record is the user's init). Asked before anything is made there and again under the lock.
+function notRecordWhy(commonDir, raise, revoke) {
+  if (specsHoldProject(path.join(commonDir, ".specs"))) return "notRecord";
+  const r = siteRecordRead(commonDir);
+  if (r === "none" || r === "broken") return null;
+  let j;
+  try { j = JSON.parse(r.text.charCodeAt(0) === 0xfeff ? r.text.slice(1) : r.text); } catch { return null; }
+  if (isObj(j) && isObj(j.ratchet)) return null;
+  return raise ? "broken" : revoke ? "unparsed" : "notRecord";
+}
 function writeSite(s, patch, mode, revoke) {
   const raise = mode === "raise";
   const specs = path.join(s.commonDir, ".specs");
@@ -806,9 +822,13 @@ function writeSite(s, patch, mode, revoke) {
   let st = null;
   try { st = fs.lstatSync(specs); } catch { st = null; }
   if (st && (st.isSymbolicLink() || !st.isDirectory())) return { ok: false, why: "notFolder" };
+  const pre = st ? notRecordWhy(s.commonDir, raise, revoke) : null; // (1.46.1) no lock, no .gitignore made in a project's .specs
+  if (pre) return { ok: false, why: pre };
   try { ensureDir(specs); } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
   const fail = (why) => () => ({ ok: false, why });
   return withLockFile(path.join(specs, ROADMAP_LOCK_FILE), () => {
+    const nr = notRecordWhy(s.commonDir, raise, revoke); // (1.46.1, under the lock: as it is now)
+    if (nr) return { ok: false, why: nr };
     const r = siteRecordRead(s.commonDir); // under the lock: the record as it is now (no memo)
     if (r === "broken") return { ok: false, why: raise ? "broken" : "unreadable" };
     let rec = null, whole = true;
