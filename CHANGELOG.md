@@ -25,7 +25,7 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   tell), that stop ends the run (never the next feature over a running review). The push to the next feature first names the
   checkpoints the last one passed since the previous push, in the sections the run ticked a task in — a section ticked before the
   run took the feature (a verify only) is never named: its summary was never the run's to write. Two features in a row that end with no task
-  ticked end the run (a feature whose every task was already ticked when the run took it — a verify only — breaks the row); any message of the user's ends it. With project checks (`meta.checks`) the run says to run each
+  ticked end the run (a feature that only re-verifies ticked tasks and ends done does not count); any message of the user's ends it. With project checks (`meta.checks`) the run says to run each
   feature's checks once its tasks are ticked — `dev-spec finish <feature> --run`, never `--write`, never a sign-off, never a
   merge: each finish, sign-off and merge stays the user's. Unless `CLAUDE_CODE_RETRY_WATCHDOG` is on (1, true, yes or on —
   read as Claude Code reads it) the grant says a usage limit ends the run.
@@ -94,6 +94,9 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
 - A feature whose recorded branch is not checked out (or while HEAD is on another feature's branch) waits. The branch is read
   in the session's own checkout; a detached HEAD or a reftable repository reads as no branch, so a feature with no branch
   record is queued there.
+- From a linked worktree `run plan` reads that worktree's own `.specs/`, while the hooks read the project's (the main
+  checkout's): when the two copies differ, the plan is not the run's queue — `run plan --project <the main checkout>` makes
+  them agree.
 - The run record is the last run's alone, git-ignored, a report: anyone can write it.
 - Under `_Depends:_` a checkpoint passed and then gone back past is named again the next time the push passes it.
 - Inside a feature (`all`, or a feature of a `run`), a push whose verify step moves into the next section names the
@@ -123,7 +126,7 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   the line once a turn has ended.
 
 ### Tests
-- `mcp/tests/10-guards-autopilot-run.js` (new, 21 rows): the grammar (the engine's reading and the hook's refusals); `all`
+- `mcp/tests/10-guards-autopilot-run.js` (new, 26 rows): the grammar (the engine's reading and the hook's refusals); `all`
   (every task, the checkpoints passed — two in one turn, forward only, named again under `_Depends:_`); the plan (task work,
   dependencies finished or archived — never 100 %, the branch rule); a bugfix with approved tasks runs (the kind never read);
   the run's grant, push to the next and record (the start replaces an earlier run's); the boundary (a pause while an agent
@@ -152,19 +155,29 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
 - `mcp/tests/10-guards-autopilot.js`, `mcp/tests/17-docs.js`, `cli/tests/16-conventions-runner.js` (the runner's sweep removes
   stale end notices too), `cli/tests/02-surfaces-parity.js` (`run` a CLI-only command), `mcp/tests/12-lifecycle-read-gate-scope.js`
   (`run plan | report` under the read gate). Every new row fails on 1.46.1.
-- Review 1's rows (each fails on the review tree): the run in a linked worktree on a recorded branch — the grant, its boundary
-  and `run plan` agree there and in the main checkout, another repository or none reads the project's branch (skipped without
+- Review 1's rows (each fails on the review tree, but the no-notifier guard's row: it checks the test's own regex, so its
+  proof is the mutation of that regex): the run in a linked worktree on a recorded branch — the grant, its boundary and `run
+  plan` agree there and in the main checkout, another repository or none reads the project's branch (skipped without
   git); the watchdog's spellings through the hook, the engine and `run plan`; a Status line of 400 emoji (no U+FFFD in the
   notice, no lone surrogate in the message or the bell), and the same cut by code points of a checkpoint's text a push names
   and of the run report's strings; the boundary names only the checkpoints passed since the last push, in sections the run
   ticked a task in (a verify-only feature's none, a section ticked before the run none, a section a paused feature left open
-  none); a
-  verify-only feature breaks the no-tick row, one with some tasks ticked before still counts; a dependency at sign-off, a paused
-  feature's push without the checks sentence, the roadmap's order; the PowerShell launch line's try / finally (run in
-  PowerShell where there is one) and the POSIX prefix; the 1.47 strings' pt-BR renderings, and `03-languages`' tu-register
-  pronoun lint (ti, teu, tua — a property); the no-notifier guard reading every name of the plugin and its command,
-  the word operator free; `/executeTask` and `/dsx` saying where `all` / `run` differ from the plain grant; the runner's sweep
-  keeping an autopilot file inside the watchdog's 6 h wait (7 h).
+  none); a verify-only feature that ends done breaks the no-tick row, one with some tasks ticked before still counts; a
+  dependency at sign-off, a paused feature's push without the checks sentence, the roadmap's order; the PowerShell launch
+  line's try / finally (run in PowerShell where there is one) and the POSIX prefix; the 1.47 strings' pt-BR renderings, and
+  `03-languages`' tu-register pronoun lint (ti, teu, tua — a property); the no-notifier guard reading every name of the
+  plugin and its command, the word operator free; `/executeTask` and `/dsx` saying where `all` / `run` differ from the plain
+  grant; the runner's sweep keeping an autopilot file inside the watchdog's 6 h wait (7 h).
+- Review 2's rows (`mcp/tests/10-guards-autopilot-run.js` 21 → 26). Failing on the review tree: a verify-only feature breaks
+  the no-tick row only when it ends done — the review's sequences with nothing ticked or verified (n ordinary, v
+  verify-only: nvnvnvn, vvvv) end at the second feature, a verify-only pause after a no-tick end is the second in a row
+  (both ways: a verify-only feature done between two with no tick lets the run go on); the grant's exception clause in en /
+  pt / pt-BR / es; the run plan's worktree limit in these Known limits (`17-docs`). Pinning what the review tree already
+  does, each proven by the mutation it kills: review 1's text fixes (a dependency waits for its finish and sign-off, never
+  its merge; the watchdog line's 2.1.301 — en / pt / pt-BR / es; in these Known limits a post into the agent's own session
+  never called a new session, the bell unmeasured, the 2.1.301 cap); the pause line's cut at exactly its bound; the
+  watchdog's value with a carriage return, a tab or a newline around it; a session started in a subfolder of a linked
+  worktree (skipped without git); the no-notifier guard reading a wrapped name and the typographic hyphens.
 - `node mcp/test.js` 3674 assertions (was 3644), `node cli/test-cli.js` 782 (was 777).
 
 ## [1.46.1] — 2026-12-05

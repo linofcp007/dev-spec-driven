@@ -57,15 +57,17 @@ function rmTmpDir(dir) {
 // sticky /tmp is EPERM, kept). cli/tests/16-conventions-runner.js holds the name against statusCacheFile's own output.
 // 1.45: and, by the same rule, the autopilot's session grants a killed run's hook rows leave (hooks/autopilot-hook.js — hook-utils
 // sessionFlagFile("autopilot", …): dev-spec-autopilot-<16 hex>.flag — and its write's twin, .flag.<pid>.tmp): a live grant is rewritten
-// at every stop it pushes or holds — but a run's grant may wait untouched through a usage limit, up to the retry watchdog's 6 h
-// (engine/autopilot.js WATCHDOG_WAIT_MS, 1.47), so an autopilot file goes only once untouched for AUTOPILOT_LEFTOVER_MS, 7 h: past
-// that wait it ended long ago (removed, the autopilot ends silently — the safe side). 1.47 review 1, R1-RUN-07.
+// at every stop it pushes or holds — but a run's grant may wait untouched through a usage limit: up to 6 h when the session was
+// started with the launch line `run plan` prints (its cap, engine/autopilot.js WATCHDOG_WAIT_MS, 1.47), so an autopilot file goes
+// only once untouched for AUTOPILOT_LEFTOVER_MS, 7 h: past that wait it ended long ago (removed, the autopilot ends silently — the
+// safe side). 1.47 review 1, R1-RUN-07. A session started with CLAUDE_CODE_RETRY_WATCHDOG and no cap waits without limit: a runner
+// started past 7 h into that wait removes its grant — a maintainer's own sessions only (review 2, R2-RUNFIX-04).
 // 1.47: and the end notice an autopilot's end writes (sessionFlagFile("autopilot-end", …): dev-spec-autopilot-end-<16 hex>.flag, and
 // its twin) — a notifier reads it at the session's turn end, and any prompt of the session removes it: one untouched for as long is
 // no one's either.
 const RE_STATUS_CACHE_LEFTOVER = /^dev-spec-statusline-[0-9a-f]{16}\.json(?:\.\d+\.tmp)?$/;
 const RE_AUTOPILOT_LEFTOVER = /^dev-spec-autopilot(?:-end)?-[0-9a-f]{16}\.flag(?:\.\d+\.tmp)?$/;
-const AUTOPILOT_LEFTOVER_MS = 7 * 3600 * 1000; // > the retry watchdog's 6 h usage-limit wait (above)
+const AUTOPILOT_LEFTOVER_MS = 7 * 3600 * 1000; // > the 6 h usage-limit wait the printed launch line caps (above)
 function sweepStaleTmp(prefix, dir) {
   const base = dir || os.tmpdir();
   let names = [];
