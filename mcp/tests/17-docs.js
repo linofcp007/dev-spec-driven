@@ -900,7 +900,7 @@ exports.run = async ({
       // own, so the doc names the accept on the base (finish's fixHint says the same: 09-evidence-guardian) and spec-finish.md defers
       // to the hint; XP-3 — a .guardianignore line the change adds hid its own files from the deferral blocker (1.45 stated; 1.46 FIN-2 below); XP-4 — the
       // partial deferral check may have read none of the change
-      xp1Doc: /With dev-guardian 3\.21 at `--fail-on medium` or lower each of those accepts is a medium of its own \(`suppressed-finding-added`, `scanner-config-changed`\) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged in \(code the base already holds\), or kept through the user's forced execution approval with its reason, the merge putting it on the base; the blocked gate's hint says so, with the deferral markers' way out \(below\)\./.test(ver) &&
+      xp1Doc: /With dev-guardian 3\.21 at `--fail-on medium` or lower each of those accepts is a medium of its own \(`suppressed-finding-added`, `scanner-config-changed`\) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged in \(code the base already holds\), or kept through the user's forced execution approval with its reason, which passes the execution gate over the failed check while finish keeps naming it — the merge, putting the accept on the base, is then the user's own; the blocked gate's hint says so, with the deferral markers' way out \(below\)\./.test(ver) &&
         /At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way out\./.test(ver) &&
         /never with `baseline update` \(it accepts every current finding, this feature's too\) — with dev-guardian 3\.21 at `--fail-on medium` that suppression is a medium of its own: follow the blocker's hint\./.test(rd("commands", "spec-finish.md")),
       // 1.46 FIN-2 (CRITIQUE-DSDX §3.4, INTEGRATION §3.6): with dev-guardian 3.22 the change's own .guardianignore line no longer hides a
@@ -911,6 +911,15 @@ exports.run = async ({
         /With dev-guardian 3\.21 the change's own line still takes its files out: the marker is no blocker/.test(ver) &&
         !/takes the files it lists out of dev-guardian's diff, so a marker in them is no blocker/.test(ver),
       xp4Doc: /left changed files unread, or read none of the change \(a clone with no merge base: its note names no file\) — neither blocks\./.test(ver),
+      // 1.46 fix 3b (XPLUG-R2-04, the owner kept finish strict: `ready = blockers.length === 0` reads no waiver): a forced execution
+      // approval passes the execution gate over a blocker, finish keeps naming it — the docs never say it waives the blocker, the
+      // CHANGELOG states it once; XPLUG-R2-03: with dev-guardian 3.21 a list that names itself gives no medium at all
+      xplug04Doc: /then run the check again; for a marker the user keeps, the user's forced execution approval with its reason passes the execution gate over it, while finish keeps naming it — the merge is then the user's own\. At `--fail-on medium`/.test(ver) &&
+        /A marker the user keeps: a forced execution approval passes the execution gate over it, finish still names it \(above\)\./.test(ver) &&
+        /\(a forced execution approval passes the execution gate over it, as over any blocker, while finish keeps naming it — the merge is then yours\)/.test(rd("skills", "dev-spec-driven", "references", "port-patterns.md")) &&
+        /- A forced execution approval passes the execution gate over a finish blocker and is listed as a waived gate, but finish keeps naming the blocker and is not ready \(as before 1\.46\): the merge is then yours\./.test(log) &&
+        !/goes through a forced execution approval|waives it, like any blocker/.test(ver + rd("skills", "dev-spec-driven", "references", "port-patterns.md")),
+      xplug03Doc: /the marker is no blocker, the edit only that medium \(none when the list names itself — dev-guardian 3\.22 reports that edit too: update it\), for the user to confirm by hand\./.test(ver),
       // 1.46 (CRITIQUE-DSDX 5, the statements; R1-FINISH-01: by shell): B2 — a `<…>` slot inside a word parses; bash and cmd.exe record its
       // run-time failure as the red run (cmd's "cannot find the file specified" is also a real program's missing-file red), dash's
       // "cannot open" is refused as could-not-run; R1-DSDL-02 — dash's "Bad substitution" is recorded red

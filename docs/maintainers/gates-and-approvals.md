@@ -224,7 +224,8 @@ review findings — is in History at the end.
   Read from the plan and
   .state.json alone: no state of its own. doctor's `port-recheck` / `port-fence` (warns) and finish's `port-recheck` blocker read
   the same anchors and the evidence `at` / `history` and `ticks` (`portRunState`): D's latest verifying run older than the latest
-  tick or run of a done task after it (re-run D — a forced execution approval waives it; next_action's step before the finish:
+  tick or run of a done task after it (re-run D — a forced execution approval passes the execution gate over it, finish still
+  naming it; next_action's step before the finish:
   FINISH_STEPS `recheck`); a done task after an anchor first ticked before that anchor first passed, while it never has, or with
   no record of when (a task moved, +port off and on, a checkbox by hand). The finish step adds `port.naFinishCheck` (D's re-run
   after any fix from there on — `portCheckNumber`, a plan with both anchors, D with a runnable `_Verify:_`: a verify-less D gets
@@ -384,7 +385,8 @@ review findings — is in History at the end.
   so — up to `WAIVER_MAX_DAYS` (3650), or `Nd`) → `waiver {reason?, expires?}` on the approval, its record and role
   sign-offs; either without force is refused; a passing gate → `waiverIgnored`. Read via `waiverView` /
   `forcedApprovalList`: doctor's `waiver-expired` (both doctors), ROADMAP.md (EXPIRED), `spec_finish` `waivers` + a warning +
-  the merge summary's "Waived gates". With roles the approval carries the STRICTEST counted waiver (`strictestWaiver()`: the
+  the merge summary's "Waived gates" — never `readyToFinish`: a forced execution approval passes the execution gate over a
+  finish blocker, and finish keeps naming it (the merge is then the user's own). With roles the approval carries the STRICTEST counted waiver (`strictestWaiver()`: the
   earliest expiry, else the first — the completing sign-off's own included; each role's record keeps its own). Metrics count `revokedApprovals` and `untickedTasks`.
 - **Lifts of protected tests (1.36, guard tests)** sit beside waivers: a waiver records why a GATE was forced, a lift why ONE
   protected test may change — `spec_feature {action: "unprotect", file, reason}` / `feature unprotect` (`reason` required:
@@ -706,8 +708,10 @@ here. "r5 review" is 1.23's fifth review.
   tasks carrying the anchor's number ("3 tasks are numbered 1"; `shared` is `sharedTaskNumbers(dir).get(a)`).
 - **1.45** — two additions to finish, shared with dev-guardian 3.21. A blocker, `deferral-markers` (the owner's ruling: a new
   deferral marker "fails" — dsd's half; dev-guardian's review_pr verdict the other), right after `suite-evidence` and before the
-  gateOnly return, so the execution gate refuses on it too; waived like any blocker. And a warning, the base the checks ran on
-  (`behind` / `moved`), between W and the metrics in the batch order, computed after the gateOnly return — a warning, not a
+  gateOnly return, so the execution gate refuses on it too; as for any blocker, a forced execution approval passes that gate
+  over it (listed as a waived gate) while finish keeps naming it — `ready = blockers.length === 0` reads no waiver, so the
+  merge is the user's own (1.46, XPLUG-R2-04: the owner kept finish strict, the texts say so — a Known limit). And a
+  warning, the base the checks ran on (`behind` / `moved`), between W and the metrics in the batch order, computed after the gateOnly return — a warning, not a
   blocker: its record is CLI-only, so a blocker would be cleared by any MCP report of a pass without the user's act, and `moved`
   would block every finish of a team repository each time main moves.
 

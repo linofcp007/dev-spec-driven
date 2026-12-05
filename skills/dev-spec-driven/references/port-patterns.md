@@ -97,7 +97,8 @@ An improvement task keeps the differential check green but for the differences i
 Differential Check's list of intended differences with the criterion's ID), and **runs the differential check again when
 it is done**. doctor's **`port-recheck`** warns, and `spec_finish` blocks, while the differential check's latest passing
 run is older than the latest tick or run of a task listed after it — `done <f> <n> --run` on the differential check clears
-it (a forced execution approval waives it, like any blocker). `spec_next_action` names that run before the finish step, so
+it (a forced execution approval passes the execution gate over it, as over any blocker, while finish keeps naming it — the
+merge is then yours). `spec_next_action` names that run before the finish step, so
 the project checks run once, after it. **`port-recheck` counts only the tasks listed after the differential check**: a fix
 after that run — the review panel's branch review, the final review, the simplify pass, any edit to the port's own tasks —
 is never asked for, so run the differential check again on the final code yourself before `/spec-finish` (the finish
