@@ -83,7 +83,10 @@ then the re-approvals.
 **e2e** — optional, every task done and every review back: each criterion of `trace_check {name, matrix: true}` walked
 in the running app by a fresh `dev-spec-driven:spec-e2e-tester` through a Playwright MCP the user added, a FAIL confirmed
 by a second tester before it costs a task (`subagent-execution.md` → The e2e pass). No such server, no running app or no
-subagent tool → say it was skipped, never a pass. It ticks no task and records no run.
+subagent tool → say it was skipped, never a pass. It ticks no task and records no run. The dispatch names the app's URL
+and the evidence folder's absolute path — made first, under an `.execution/` with a `.gitignore` holding `*`, the app's
+URL in its `origin` file (dev-spec's e2e hook refuses a typed navigation anywhere else but this machine). It never says
+how to check a criterion. If you can't read the e2e pass, say so and stop: never improvise one.
 
 **feedback `<comments>`** — read them all, verify each against the code and the spec
 (`${CLAUDE_PLUGIN_ROOT}/skills/dev-spec-driven/references/review-feedback.md`): an AC violation → fix it, cite the AC ·

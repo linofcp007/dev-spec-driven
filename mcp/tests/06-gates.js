@@ -1742,6 +1742,121 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
     });
   }
 
+  // 1.46 (TRUST T2) the execution time — the tasks approval to the finish, each feature's own duration; the project's median is the
+  // median of those durations, never the difference of two lead times' medians (218 real features: 4.3 h vs 7.9 h). T2-1…T2-6 + T2-5b
+  // (CRITIQUE-TLB §2), and C3: the retro's execution row (a file both surfaces write from engine data)
+  {
+    const js = JSON.stringify;
+    const p = path.join(tmp, "proj-t2");
+    S.initProject(p, ["core"], "en");
+    const T0 = Date.parse("2026-03-01T00:00:00.000Z");
+    const at = (h) => new Date(T0 + h * 3600000).toISOString();
+    // a hand state: createdAt at hour 0; tasks approved at `tasks` (null: never), the finish at `fin` (null: none) — `how` says where
+    // the finish is read from: "exec" (the execution approval's history record), "finished" (spec_finish {write}'s record), "both"
+    const feat = (name, o) => {
+      const f = S.createFeature(p, name, ["core"], "", undefined, "en");
+      const hist = [{ phase: "requirements", at: at(0.1), by: "a" }];
+      const approvals = { requirements: { at: at(0.1), by: "a" } };
+      if (o.tasks != null) { hist.push({ phase: "tasks", at: at(o.tasks), by: "a", ...(o.legacyTasks ? { legacy: true } : {}) }); approvals.tasks = { at: at(o.tasks), by: "a" }; }
+      if (o.fin != null && o.how !== "finished") {
+        approvals.execution = { at: at(o.fin), by: "a" };
+        if (!o.unseededExec) hist.push({ phase: "execution", at: at(o.fin), by: "a", ...(o.legacyExec ? { legacy: true } : {}) });
+      }
+      const st = { lang: "en", tracks: ["core"], createdAt: at(0), approvals, approvalHistory: hist };
+      if (o.fin != null && (o.how === "finished" || o.how === "both")) st.finished = { at: at(o.finishedAt != null ? o.finishedAt : o.fin) };
+      fs.writeFileSync(path.join(f.dir, ".state.json"), JSON.stringify(st));
+      return S.metrics(p, f.slug);
+    };
+    const t1 = feat("T2 normal", { tasks: 2, fin: 7 });
+    const t2 = feat("T2 late start", { tasks: 30, fin: 33, how: "finished" });
+    const t3a = feat("T2 no tasks", { fin: 5 });
+    const t3b = feat("T2 open", { tasks: 2 });
+    const t4 = feat("T2 finish first", { tasks: 9, fin: 4 });
+    const t5 = feat("T2 legacy tasks", { tasks: 2, fin: 6, legacyTasks: true });
+    const t5b = feat("T2 legacy finish", { tasks: 2, fin: 6, legacyExec: true });
+    const t5c = feat("T2 unseeded finish", { tasks: 2, fin: 6, unseededExec: true });
+    // (the twin: the same legacy execution approval, but spec_finish's record at the same hour — the finish is exact)
+    const t5d = feat("T2 legacy exec exact finish", { tasks: 2, fin: 6, legacyExec: true, how: "both" });
+    all("1.46 TRUST T2-1…T2-5b: executionTime = the tasks phase's first approval → the finish (the execution approval or spec_finish's record, the earlier), in hours; the start is the approval, never createdAt; null without a tasks approval, without a finish, or with the finish first (never 0); approximate when either end is (got " +
+      js({ t1: t1.executionTime, t2: t2.executionTime, t3a: t3a.executionTime, t3b: t3b.executionTime, t4: t4.executionTime, t5: t5.executionTime, t5b: t5b.executionTime, t5c: t5c.executionTime, t5d: t5d.executionTime }) + ")", {
+      "T2-1 hours": js(t1.executionTime) === js({ hours: 5 }),
+      "T2-2 from the approval, not createdAt": js(t2.executionTime) === js({ hours: 3 }) && t2.leadTime.finished.hours === 33,
+      "T2-3 no tasks approval / no finish → null": t3a.executionTime === null && t3b.executionTime === null && "executionTime" in t3a && "executionTime" in t3b,
+      "T2-4 the finish before the tasks approval → null, never 0": t4.executionTime === null,
+      "T2-5 a legacy tasks approval → approximate": js(t5.executionTime) === js({ hours: 4, approximate: true }),
+      "T2-5b a finish read only from a legacy execution approval → approximate": js(t5b.executionTime) === js({ hours: 4, approximate: true }) && js(t5c.executionTime) === js({ hours: 4, approximate: true }),
+      "…an exact finish record at that hour → not approximate": js(t5d.executionTime) === js({ hours: 4 }),
+    });
+    // T2-6: three features whose tasks approval / finish fall at 0.5 / 1 h, 1 / 10 h and 2 / 3 h after creation — the durations 0.5, 9, 1:
+    // their median is 1, never the difference of the medians (3 − 1 = 2)
+    const q = path.join(tmp, "proj-t2-median");
+    S.initProject(q, ["core"], "en");
+    const featQ = (name, tasks, fin) => {
+      const f = S.createFeature(q, name, ["core"], "", undefined, "en");
+      fs.writeFileSync(path.join(f.dir, ".state.json"), JSON.stringify({ lang: "en", tracks: ["core"], createdAt: at(0),
+        approvals: { tasks: { at: at(tasks), by: "a" }, execution: { at: at(fin), by: "a" } },
+        approvalHistory: [{ phase: "tasks", at: at(tasks), by: "a" }, { phase: "execution", at: at(fin), by: "a" }] }));
+    };
+    featQ("Med a", 0.5, 1); featQ("Med b", 1, 10); featQ("Med c", 2, 3);
+    const pq = S.metrics(q);
+    const A = pq.aggregates;
+    const lines = S.metricsLines(pq);
+    const medLine = lines.find((l) => /^ {2}median lead time: /.test(l)) || "";
+    const featLines = S.metricsLines(t1);
+    const ptLines = S.metricsLines({ ...t5, lang: "pt" }), esLines = S.metricsLines({ ...t1, lang: "es" });
+    // (fix round 1, R1-FINISH-05: the execution median on a line of its own, right after the lead times' — it is measured from the
+    // tasks approval, and the lead times' head says "from creation"; in pt / es that head literally contradicted it)
+    const medAt = lines.indexOf(medLine);
+    const pqPt = S.metricsLines({ ...pq, lang: "pt" }), pqEs = S.metricsLines({ ...pq, lang: "es" });
+    all("1.46 TRUST T2-6 / T2-7: the project's executionHours is the median of each feature's duration (1, never 3 − 1 = 2); the feature's `execution:` line after the lead times (approximate said); the project's median execution time on its own line after the median lead time line, from the tasks approval — never inside the from-creation line (got " +
+      js({ exec: A.executionHours, tasks: A.leadTimeHours.tasks.median, finished: A.leadTimeHours.finished.median, medLine, next: lines[medAt + 1], featLines, ptLines: ptLines.filter((l) => /execu/.test(l)) }) + ")", {
+      // (functions: on a tree without the key or the strings each fails here, never the file)
+      "T2-6 the median of the durations": () => A.executionHours.n === 3 && A.executionHours.median === 1 && A.leadTimeHours.finished.median - A.leadTimeHours.tasks.median === 2,
+      "the leadTimeHours keys unchanged": Object.keys(A.leadTimeHours).join() === "classification,requirements,design,test-plan,eval-plan,tests,tasks,complete,finished",
+      "T2-7 the feature's line": () => featLines[featLines.findIndex((l) => /^ {2}lead time from creation: /.test(l)) + 1] === S.msg("en").metrics.execution("5h", false) &&
+        featLines.includes("  execution: 5h from the tasks approval to finished"),
+      "…approximate": () => ptLines.includes(S.msg("pt").metrics.execution("4h", true)) && / \(aproximado\)$/.test(S.msg("pt").metrics.execution("4h", true)) && esLines.includes(S.msg("es").metrics.execution("5h", false)),
+      "…none without a value": !S.metricsLines(t4).some((l) => /^ {2}execution: /.test(l)),
+      "T2-7 the project's lead time medians: phases only": () => medLine === S.msg("en").metrics.medianLeads("tasks 1h"),
+      "T2-7 the execution median, its own line right after": () => medAt >= 0 && lines[medAt + 1] === "  median execution time: 1h from the tasks approval to finished" &&
+        lines[medAt + 1] === S.msg("en").metrics.medianExecution("1h"),
+      "…in pt / es, from the tasks approval": () => pqPt.includes("  mediana do tempo de execução: 1h da aprovação das tarefas ao fecho") &&
+        pqEs.includes("  mediana del tiempo de ejecución: 1h de la aprobación de las tareas al cierre") && !pqPt.concat(pqEs).some((l) => /desde a criação|desde la creación/.test(l) && /→/.test(l)),
+    });
+    // (fix round 2, R2-REST-03 — RF1: the guard `executionHours.n`) a project where no feature measured an execution time — one open
+    // after its tasks approval, one finished with no tasks approval, one finished before it — prints no median execution line, in en /
+    // pt / es (a line with no value), and its executionHours counts none
+    const qn = path.join(tmp, "proj-t2-none");
+    S.initProject(qn, ["core"], "en");
+    const featN = (name, st) => fs.writeFileSync(path.join(S.createFeature(qn, name, ["core"], "", undefined, "en").dir, ".state.json"),
+      JSON.stringify(Object.assign({ lang: "en", tracks: ["core"], createdAt: at(0) }, st)));
+    featN("None open", { approvals: { tasks: { at: at(1), by: "a" } }, approvalHistory: [{ phase: "tasks", at: at(1), by: "a" }] });
+    featN("None no tasks", { approvals: { execution: { at: at(3), by: "a" } }, approvalHistory: [{ phase: "execution", at: at(3), by: "a" }] });
+    featN("None finish first", { approvals: { tasks: { at: at(5), by: "a" }, execution: { at: at(4), by: "a" } },
+      approvalHistory: [{ phase: "tasks", at: at(5), by: "a" }, { phase: "execution", at: at(4), by: "a" }] });
+    const pn = S.metrics(qn);
+    const MED = { en: /median execution time/, pt: /mediana do tempo de execução/, es: /mediana del tiempo de ejecución/ };
+    const noneLines = Object.fromEntries(Object.keys(MED).map((l) => [l, S.metricsLines({ ...pn, lang: l })]));
+    all("1.46 TRUST T2-7 (fix round 2, R2-REST-03): a project where no feature measured an execution time prints no median execution time line — en / pt / es; its executionHours counts none (got " +
+      js({ exec: pn.aggregates.executionHours, en: noneLines.en.filter((l) => /median|execution/.test(l)) }) + ")", {
+      "none measured": () => pn.features.length === 3 && pn.aggregates.executionHours.n === 0,
+      "the project's lines are there": () => Object.keys(MED).every((l) => noneLines[l].length > 3),
+      "no median execution line, each language": () => Object.keys(MED).every((l) => !noneLines[l].some((x) => MED[l].test(x))),
+    });
+    // C3: the retro's execution row, after the lead-time rows (approximate said); none without a value; PT / ES labels
+    const fmt = { dur: (h) => h + "h", today: "2026-03-09" };
+    const r1 = S.msg("en").metrics.retro(t1, fmt), r5 = S.msg("en").metrics.retro(t5, fmt), r4 = S.msg("en").metrics.retro(t4, fmt);
+    const rPt = S.msg("pt").metrics.retro(t1, fmt), rEs = S.msg("es").metrics.retro(t1, fmt), rBr = S.msg("pt-BR").metrics.retro(t1, fmt);
+    const rows = r1.split("\n").filter((l) => l.startsWith("| "));
+    all("1.46 TRUST C3: retro.md holds the execution row right after the lead-time rows (approximate said), none without a value, in every language (got " + js({ rows, pt: rPt.split("\n").filter((l) => /Execu/.test(l)) }) + ")", {
+      "C3-1 the row": rows.includes("| Execution (tasks approval → finished) | 5h |") &&
+        rows.indexOf("| Execution (tasks approval → finished) | 5h |") === rows.findIndex((l) => /^\| Lead time → finished /.test(l)) + 1,
+      "…approximate": r5.includes("| Execution (tasks approval → finished) | 4h (approximate) |"),
+      "…none without a value": !/\| Execution /.test(r4),
+      languages: rPt.includes("| Execução (aprovação das tarefas → fechada) | 5h |") && rEs.includes("| Ejecución (aprobación de las tareas → cerrada) | 5h |") && rBr.includes("| Execução ("),
+    });
+  }
+
   // 1.42 (UX-02): spec_next_task's plan approval IS the pending-gates rule — on every feature this file built, in the state it left
   // them (harness planGateMismatches: planApproved vs pendingGateList's `tasks`, approvalsInForce keeping `tasks`)
   {

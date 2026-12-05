@@ -1264,6 +1264,68 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     });
   }
 
+  // 1.46 AUTO (B1-5) — the approval hook's raise, as COUNTS (a fresh process, a preload in its main thread and in its worker): the grant's
+  // path is read only while some candidate project is at ask — ONE lstat without a grant, nothing else — and never at off, at deny alone,
+  // or for a call the pre-check drops (no worker at all). The control: an away grant of this session at ask → deny.
+  {
+    const mk = (name, guard) => { const p = project(name); if (guard) S.initProject(p, ["core"], "en", { approvalGuard: guard }); try { fs.unlinkSync(path.join(p, ".specs", ".execution", "roadmap-stale")); } catch { /* none */ } return p; };
+    const P = { ask: mk("b15-ask", "ask"), off: mk("b15-off"), deny: mk("b15-deny", "deny") };
+    const pre = path.join(tmp, "b15-pre.js"), out = path.join(tmp, "b15-main.out"), wout = path.join(tmp, "b15-worker.out");
+    fs.writeFileSync(pre, [
+      "const wt = require('worker_threads'), fs = require('fs'), path = require('path');",
+      "const write = fs.writeFileSync.bind(fs), seen = { lstat: 0, other: [] };",
+      "for (const m of ['lstatSync', 'statSync', 'readFileSync', 'openSync', 'existsSync', 'accessSync', 'writeFileSync', 'renameSync', 'unlinkSync', 'readdirSync', 'mkdirSync', 'rmSync', 'realpathSync']) {",
+      "  const real = fs[m];",
+      "  fs[m] = function (f) { if (typeof f === 'string' && path.basename(f).startsWith('dev-spec-autopilot-')) { if (m === 'lstatSync') seen.lstat++; else seen.other.push(m); } return real.apply(this, arguments); };",
+      "  if (typeof real.native === 'function') fs[m].native = real.native;",
+      "}",
+      "if (wt.isMainThread) {",
+      "  let n = 0; const W = wt.Worker;",
+      "  wt.Worker = class extends W { constructor(...a) { n++; super(...a); } };",
+      "  process.on('exit', () => write(" + js(out) + ", JSON.stringify({ ...seen, workers: n })));",
+      "} else if (wt.parentPort) {",
+      "  const pp = wt.parentPort, post = pp.postMessage.bind(pp);",
+      "  pp.postMessage = (m) => { if (m && 'out' in m) write(" + js(wout) + ", JSON.stringify(seen)); return post(m); };",
+      "}",
+      "",
+    ].join("\n"));
+    const sid = "b15-" + process.pid;
+    const grantFile = require(path.join(HOOKS, "hook-utils.js")).sessionFlagFile("autopilot", sid);
+    try { fs.rmSync(grantFile, { force: true }); } catch { /* none */ }
+    const CLI = path.join(__dirname, "..", "cli", "dev-spec.js").split(path.sep).join("/");
+    const run = (p, command) => {
+      for (const f of [out, wout]) try { fs.unlinkSync(f); } catch { /* none */ }
+      const r = hook("approval-hook", { session_id: sid, hook_event_name: "PreToolUse", cwd: p, prompt_id: "b15-prompt", tool_name: "Bash", tool_input: { command } }, { CLAUDE_PROJECT_DIR: p }, ["-r", pre], p);
+      const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+      let d = "silent";
+      try { d = r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "silent"; } catch { d = "unparsed"; }
+      const m = read(out), w = read(wout);
+      // the grant path's calls in both threads — the worker's only when it started
+      const calls = m ? { lstat: m.lstat + (w ? w.lstat : 0), other: [...m.other, ...(w ? w.other : [])] } : null;
+      return { d, calls, workers: m ? m.workers : null, spawnFailure: r.spawnFailure };
+    };
+    const APPROVE = `node "${CLI}" approve billing tasks`;
+    const R = {
+      ask: run(P.ask, APPROVE),
+      askRead: run(P.ask, "cat .specs/roadmap.json"),
+      off: run(P.off, APPROVE),
+      deny: run(P.deny, APPROVE),
+      dropped: run(P.ask, "npm test"),
+    };
+    fs.writeFileSync(grantFile, js({ v: 1, project: P.ask, feature: "billing", away: true, tasks: [1], prompt: "b15-prompt", bg: [], best: 0, stops: 0, last: null, lang: "en", at: "2026-12-04T00:00:00.000Z" }));
+    R.away = run(P.ask, APPROVE);
+    try { fs.rmSync(grantFile, { force: true }); } catch { /* gone */ }
+    const none = (r) => !!r.calls && r.calls.lstat === 0 && r.calls.other.length === 0;
+    all("1.46 AUTO (B1-5): the approval hook reads the away grant's path only while a candidate project is at ask — ONE lstat and nothing else without a grant (an approval asks, a .specs read is silent); at off, at deny alone and for a call the pre-check drops (no worker): none; the control, an away grant of this session at ask: deny (got " +
+      js(Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.d, r.calls, r.workers, r.spawnFailure]]))) + ")", {
+      "at ask, no grant: one lstat, nothing else": () => R.ask.d === "ask" && !!R.ask.calls && R.ask.calls.lstat === 1 && R.ask.calls.other.length === 0 &&
+        R.askRead.d === "silent" && !!R.askRead.calls && R.askRead.calls.lstat === 1 && R.askRead.calls.other.length === 0,
+      "at off, at deny: none": () => R.off.d === "silent" && none(R.off) && R.deny.d === "deny" && none(R.deny),
+      "a dropped call: no worker, none": () => R.dropped.d === "silent" && R.dropped.workers === 0 && none(R.dropped),
+      "the control: an away grant → deny": () => R.away.d === "deny" && R.away.calls && R.away.calls.lstat >= 1,
+    });
+  }
+
   // 1.45 RO — the read-only review's costs, as COUNTS (lesson 6: never a time). A real process with a preload that logs every
   // spawnSync("git") argv and counts require.cache's mcp/lib modules at exit: a reviewer's SubagentStart and SubagentStop spawn
   // exactly 2 git processes each — `rev-parse` with its four --git-path, `status --porcelain=v2 -z -uall --branch --no-ahead-behind`
@@ -1335,5 +1397,179 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
         "PostToolUse's pre-filter: one stat": () => postOut === null && js(postCalls) === js({ statSync: 1 }),
       });
     }
+  }
+
+  // 1.46 X-1 — the approval hook now runs on every MCP call of a server other than dev-spec's own (INTEGRATION §2.3): what such a call
+  // costs, pinned as COUNTS (never a time). A preload counts the workers the main thread starts and, in the main thread and the worker,
+  // the mcp/lib modules loaded: a call naming nothing guarded — 0 workers, probe.js alone; a tool without a file verb naming a path under
+  // .specs/ that is no guarded file (an e2e screenshot) — one worker, and no engine module in it (decide's early exit); the control, the
+  // same tool on roadmap.json — the engine, and deny.
+  {
+    const p = path.join(tmp, "x1-cost");
+    S.initProject(p, ["core"], "en", { approvalGuard: "deny" });
+    S.createFeature(p, "alpha", ["core"]);
+    const pre = path.join(tmp, "x1-cost-pre.js"), out = path.join(tmp, "x1-cost-main.out"), wout = path.join(tmp, "x1-cost-worker.out");
+    fs.writeFileSync(pre, [
+      "const wt = require('worker_threads'), fs = require('fs'), path = require('path');",
+      "const lib = () => Object.keys(require.cache).map((k) => k.split(path.sep).join('/')).filter((k) => k.includes('/mcp/lib/')).map((k) => k.slice(k.indexOf('/mcp/lib/') + 1)).sort();",
+      "if (wt.isMainThread) {",
+      "  let n = 0; const W = wt.Worker;",
+      "  wt.Worker = class extends W { constructor(...a) { n++; super(...a); } };",
+      "  process.on('exit', () => fs.writeFileSync(" + js(out) + ", JSON.stringify({ workers: n, lib: lib() })));",
+      "} else if (wt.parentPort) {",
+      "  const pp = wt.parentPort, post = pp.postMessage.bind(pp);",
+      "  pp.postMessage = (m) => { if (m && 'out' in m) fs.writeFileSync(" + js(wout) + ", JSON.stringify({ lib: lib() })); return post(m); };",
+      "}",
+      "",
+    ].join("\n"));
+    const run = (tool, ti) => {
+      for (const f of [out, wout]) try { fs.unlinkSync(f); } catch { /* none */ }
+      const r = hook("approval-hook", { session_id: "x1-cost", hook_event_name: "PreToolUse", cwd: p, tool_name: tool, tool_input: ti }, { CLAUDE_PROJECT_DIR: p }, ["-r", pre], p);
+      const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+      let d = "silent";
+      try { d = r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "silent"; } catch { d = "unparsed"; }
+      return { d, main: read(out), worker: read(wout), spawnFailure: r.spawnFailure };
+    };
+    const SHOT = "mcp__playwright__browser_take_screenshot";
+    const R = {
+      none: run("mcp__linear__get_issue", { id: "X-1", fields: ["title", "state"] }),
+      e2e: run(SHOT, { type: "png", filename: ".specs/alpha/.execution/e2e/US-1.AC-1.png" }),
+      rm: run(SHOT, { type: "png", filename: ".specs/roadmap.json" }),
+      // a dev-spec server registered by hand, its tool's name holding a file verb (append), a string of its input a path under .specs/
+      // that is no guarded file: a dev-spec tool is never a file tool (probe.js isMcpFileTool) — the same early exit, no engine
+      own: run("mcp__spec-driven__spec_append_tasks", { name: "alpha", tasks: ".specs/alpha/notes.md" }),
+      // (FX1-X1) a file: URL naming nothing guarded, by either reader: the pre-check decodes it on the main thread — no worker
+      uri: run("mcp__x__fetch_to", { url: "file:///" + (process.platform === "win32" ? "C:/" : "") + "srv/notes/report%20q3.txt?v=2#top" }),
+    };
+    const engineIn = (w) => !!w && w.lib.some((k) => k === "mcp/lib/spec.js" || k.startsWith("mcp/lib/engine/") || k === "mcp/lib/i18n.js");
+    all("1.46 X-1: an MCP call of another server costs counts, not times — naming nothing guarded: silent, 0 workers, only mcp/lib/probe.js loaded; a screenshot into .specs/<F>/.execution/e2e/ (no file verb, no guarded file): silent, 1 worker, no engine module (the early exit) — a hand-registered dev-spec tool named with a file verb too; the same tool on roadmap.json: the engine, deny (got " +
+      js(Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.d, r.main, r.worker && r.worker.lib.length, r.spawnFailure]]))) + ")", {
+      "nothing guarded: silent, 0 workers, probe.js alone": () => R.none.d === "silent" && R.none.main && R.none.main.workers === 0 && js(R.none.main.lib) === js(["mcp/lib/probe.js"]),
+      "an e2e screenshot: silent, 1 worker, no engine module": () => R.e2e.d === "silent" && R.e2e.main && R.e2e.main.workers === 1 && !!R.e2e.worker && !engineIn(R.e2e.worker),
+      "the control on roadmap.json: deny through the engine": () => R.rm.d === "deny" && R.rm.main && R.rm.main.workers === 1 && engineIn(R.rm.worker),
+      "a hand-registered dev-spec tool named with a file verb, naming a spec document: silent, 1 worker, no engine module": () =>
+        R.own.d === "silent" && R.own.main && R.own.main.workers === 1 && !!R.own.worker && !engineIn(R.own.worker),
+      "(FX1-X1) a file: URL naming nothing guarded: silent, 0 workers, probe.js alone": () => R.uri.d === "silent" && R.uri.main && R.uri.main.workers === 0 && js(R.uri.main.lib) === js(["mcp/lib/probe.js"]),
+    });
+  }
+
+  // FX1-X1 — the main thread never parses a URL (a fail-OPEN cost: its deadline's timer can't fire while it is busy, and Claude Code's
+  // 10 s timeout lets the call through): the pre-check reads a file: URL's names on the JSON text (approval-hook.js fileUrlText — linear,
+  // no throw). 2,000 strings `file:a<i>` (Node's reader throws on each on win32: 1,000,000 cost ~12 s) — url.fileURLToPath called 0
+  // times, silent; a %-encoded roadmap URL, and one with a tab and a line break inside its names, still go on to the worker. A count.
+  {
+    const AH = require(path.join(HOOKS, "approval-hook.js"));
+    const U = require("url"), orig = U.fileURLToPath;
+    let parses = 0;
+    const got = {};
+    U.fileURLToPath = function (...a) { parses++; return orig.apply(this, a); };
+    try {
+      const mk = (ti) => js({ hook_event_name: "PreToolUse", cwd: tmp, tool_name: "mcp__x__job", tool_input: ti });
+      got.quiet = AH.needsDecision(mk({ v: Array.from({ length: 2000 }, (_, i) => "file:a" + i) }));
+      got.enc = AH.needsDecision(mk({ u: "file:///C:/p/.spec%73/roadmap%2Ejson" }));
+      got.tnr = AH.needsDecision(mk({ u: "file:///C:/p/.spe\tcs/roadmap.js\non" }));
+    } finally { U.fileURLToPath = orig; }
+    ok(got.quiet === false && got.enc === true && got.tnr === true && parses === 0,
+      "1.46 X-1 (FX1-X1): the approval hook's main thread parses no URL — 2,000 file: strings naming nothing guarded: silent with url.fileURLToPath called 0 times; a %-encoded roadmap URL and one with a tab and a line break inside its names go on to the worker (got " + js(Object.assign({ parses }, got)) + ")");
+  }
+
+  // (fix round 2, review 2 R2-GUARD-05) …and its decode costs no JS call per character: at the hostile end of the hook's read limit —
+  // one file: URL of %-escapes, and many short ones, each payload just under MAX_INPUT characters — the pre-check's decode runs 0
+  // callbacks (one native unescape, never a function per escape: the release's ran one per %-escape, ~5.6 M here) in 2 passes over the
+  // input's text — COUNTS, never a time. (R2-GUARD-01) The text decode keeps an escaped backslash whole: `sx\r%6Fadmap.json` goes on to
+  // the worker (WHATWG reads `sx/roadmap.json`), `road\map.json` names nothing (no worker for a name the backslash splits).
+  {
+    const AH = require(path.join(HOOKS, "approval-hook.js"));
+    const BS = String.fromCharCode(92);
+    const mk = (ti) => js({ hook_event_name: "PreToolUse", cwd: "C:/x", tool_name: "mcp__x__job", tool_input: ti });
+    const room = AH.MAX_INPUT - 1024;
+    const pct = mk({ u: "file:///C:/p/" + "%41".repeat(Math.floor(room / 3)) });
+    const many = mk({ v: Array.from({ length: Math.floor(room / 25) }, () => "file:///C:/a/%41%42%43") });
+    const BIG = 1 << 20; // a string this long is the input's text: the decode's passes (the hook's other strings are short)
+    const SPR = String.prototype, origReplace = SPR.replace, origUnescape = globalThis.unescape;
+    const count = { pct: { callbacks: 0, passes: 0 }, many: { callbacks: 0, passes: 0 } };
+    let c = null;
+    SPR.replace = function (pattern, rep) {
+      if (c && String(this).length >= BIG) {
+        c.passes++;
+        if (typeof rep === "function") { const f = rep, k = c; rep = function () { k.callbacks++; return f.apply(this, arguments); }; }
+      }
+      return origReplace.call(this, pattern, rep);
+    };
+    globalThis.unescape = function (s) { if (c && String(s).length >= BIG) c.passes++; return origUnescape(s); };
+    const got = {};
+    try {
+      c = count.pct; got.pct = AH.needsDecision(pct);
+      c = count.many; got.many = AH.needsDecision(many);
+      c = null;
+      got.bs = AH.needsDecision(mk({ u: "file:///C:/p/sx" + BS + "r%6Fadmap.json" }));
+      got.split = AH.needsDecision(mk({ u: "file:///C:/p/road" + BS + "map.json" }));
+    } finally { SPR.replace = origReplace; globalThis.unescape = origUnescape; c = null; }
+    all("1.46 X-1 (fix round 2, R2-GUARD-05 / -01): the pre-check's file: decode at the hostile end of MAX_INPUT runs 0 callbacks in 2 passes over the input's text — a URL of %-escapes and many short URLs, each just under MAX_INPUT, silent; an escaped backslash kept whole: a backslash before roadmap.json goes on to the worker, a name the backslash splits does not (got " +
+      js({ lengths: [pct.length, many.length, AH.MAX_INPUT], count, got }) + ")", {
+      "the payloads are just under MAX_INPUT": pct.length < AH.MAX_INPUT && many.length < AH.MAX_INPUT && pct.length > AH.MAX_INPUT - 4096 && many.length > AH.MAX_INPUT - 4096,
+      "a URL of %-escapes: silent, 0 callbacks, 2 passes": got.pct === false && count.pct.callbacks === 0 && count.pct.passes === 2,
+      "many short URLs: silent, 0 callbacks, 2 passes": got.many === false && count.many.callbacks === 0 && count.many.passes === 2,
+      "a backslash before roadmap.json: on to the worker": got.bs === true,
+      "a name a backslash splits: no worker": got.split === false,
+    });
+  }
+
+  // FX1-X1 (review 1 R1-MCPX1-01) — every string of an MCP call is read (no count bound: a bound on a security read is a hole), inside ONE
+  // file-system memo for the decision (probe.js withFsMemo): the strings once each, a folder's realpath and listing once, a name in a
+  // folder already asked about another composed from the folder's real path. N strings under one folder cost O(N) string work and
+  // O(distinct folders) fs calls — COUNTS, in this process (fsCalls), never a time: 10,000 cells cost what 1,000 cost under a plain folder
+  // (no project: silent), in a project at deny (its guarded cell refused) and under a folder that isn't there; one path argument lists
+  // no folder; a folder of 100 links costs what one of 40 costs (FOLDER_ODD_MAX: past 32 links in a folder its names keep their own call
+  // — the parent's read, never a skipped one).
+  {
+    const q = fs.realpathSync.native(fs.mkdtempSync(path.join(tmp, "x1-memo-cost-")));
+    const pj = path.join(q, "proj");
+    S.initProject(pj, ["core"], "en", { approvalGuard: "deny" });
+    S.createFeature(pj, "alpha", ["core"]);
+    const plain = path.join(q, "plain"), elsewhere = path.join(q, "elsewhere");
+    fs.mkdirSync(plain);
+    fs.mkdirSync(elsewhere);
+    fs.mkdirSync(path.join(pj, "src"));
+    fs.writeFileSync(path.join(pj, "src", "one.ts"), "export {};\n");
+    let links = true;
+    try {
+      for (const [dir, n] of [["l100", 100], ["l40", 40]]) {
+        fs.mkdirSync(path.join(pj, dir));
+        for (let i = 0; i < n; i++) fs.symlinkSync(elsewhere, path.join(pj, dir, "j" + String(i).padStart(3, "0")), "junction");
+      }
+    } catch { links = false; }
+    const AHF = path.join(HOOKS, "approval-hook.js");
+    const decideIn = (cwd, tool, ti) => {
+      const r = hookIn(AHF, { input: js({ hook_event_name: "PreToolUse", cwd, tool_name: tool, tool_input: ti }), env: hookEnv({ CLAUDE_PROJECT_DIR: cwd, DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT: "" }), cwd });
+      try { return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : "silent"; } catch { return "unparsed"; }
+    };
+    const cost = (under, cwd, tool, ti) => {
+      let d = null;
+      const c = fsCalls(under, () => { d = decideIn(cwd, tool, ti); });
+      return { d, n: Object.values(c).reduce((a, b) => a + b, 0), c };
+    };
+    const sheet = (n, pre) => ({ values: Array.from({ length: n }, (_, i) => (pre || "") + "cell value " + i).concat([".specs/roadmap.json"]) });
+    const SHEET = "mcp__x__sheet_update";
+    const R = {
+      plain1k: cost(q, plain, SHEET, sheet(1000)), plain10k: cost(q, plain, SHEET, sheet(10000)),
+      deny1k: cost(q, pj, SHEET, sheet(1000)), deny10k: cost(q, pj, SHEET, sheet(10000)),
+      missing1k: cost(q, plain, SHEET, sheet(1000, "nx/")), missing10k: cost(q, plain, SHEET, sheet(10000, "nx/")),
+      one: cost(path.join(pj, "src"), pj, "mcp__x__job", { a: "src/one.ts", b: ".specs/roadmap.json" }),
+    };
+    if (links) {
+      R.l100 = cost(q, pj, "mcp__x__job", { a: "l100/x1", b: "l100/x2", c: ".specs/roadmap.json" });
+      R.l40 = cost(q, pj, "mcp__x__job", { a: "l40/x1", b: "l40/x2", c: ".specs/roadmap.json" });
+    }
+    const same = (a, b, d) => a.n > 0 && a.n === b.n && a.d === d && b.d === d;
+    all("1.46 X-1 (FX1-X1 R1-MCPX1-01): an MCP call's strings cost O(distinct folders) fs calls, not O(strings) — 10,000 cells cost the fs calls 1,000 cost (a plain folder, silent; a project at deny, refused; under a missing folder); one path argument lists no folder; a folder of 100 links costs what one of 40 costs (got " +
+      js(Object.fromEntries(Object.entries(R).map(([k, r]) => [k, [r.d, r.n]]))) + ", one: " + js(R.one.c) + ")", {
+      "a plain folder: 10,000 cells = 1,000 cells, silent": () => same(R.plain1k, R.plain10k, "silent"),
+      "a project at deny: 10,000 cells = 1,000 cells, the guarded cell refused": () => same(R.deny1k, R.deny10k, "deny"),
+      "under a folder that isn't there: 10,000 = 1,000, silent": () => same(R.missing1k, R.missing10k, "silent"),
+      "one path argument: its own realpath, no listing": () => R.one.d === "deny" && !R.one.c.readdirSync && (R.one.c["realpathSync.native"] || 0) >= 1,
+      ...(links ? { "a folder of 100 links costs what one of 40 costs (≤ 32 links read, then the names' own calls)": () => same(R.l100, R.l40, "deny") } : {}),
+    });
+    if (!links) skip("1.46 X-1 (FX1-X1): a folder of links costs a bounded read", "no junction / directory link can be made here");
   }
 };

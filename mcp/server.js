@@ -703,19 +703,25 @@ function approvalMeta(pdir) {
   // as the approval hook reads a linked one (and the engine's level: gone → ask). ONE scope that names the project (fix round 2): the
   // gate stands on pdir's .specs/ (a project below a folder named .specs, its .specs/ a junction: no link on the way)
   if (spec.withReadCache(() => { spec.specsRoot(pdir); return spec.specsReadBlocked(file); })) return undefined;
-  try { text = spec.decodeText(fs.readFileSync(file)); } catch (e) { return e && e.code === "ENOENT" ? {} : undefined; }
+  try { text = spec.decodeText(fs.readFileSync(file)); } catch (e) { return e && e.code === "ENOENT" ? spec.ratchetedMeta(pdir, {}) : undefined; }
+  let meta;
   try {
     const j = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
-    return TYPE_CHECK.object(j) ? (TYPE_CHECK.object(j.meta) ? j.meta : {}) : undefined;
+    meta = TYPE_CHECK.object(j) ? (TYPE_CHECK.object(j.meta) ? j.meta : {}) : undefined;
   } catch { return undefined; }
+  // 1.46 each guard setting at the stricter of it and the repository's record (the guards' floor): an agent's spec_init {guard: false}
+  // after a rollback is judged against what the guards hold, never against the rolled-back file
+  return spec.ratchetedMeta(pdir, meta);
 }
 // null → run the call as usual · { refuse } → that result · { elicit, … } → ask the user first.
 function approvalPolicy(toolName, args) {
   if (!APPROVAL_TOOLS.has(toolName)) return null;
   if (args.projectDir && (RE_DOTDOT.test(String(args.projectDir)) || isNetworkPath(args.projectDir))) return null; // runTool refuses it
   const pdir = spec.resolveProjectDir(args.projectDir);
-  const level = spec.approvalGuardLevel(pdir);
+  const st = spec.approvalGuardState(pdir); // 1.46: the stricter of roadmap.json and the repository's record
+  const level = st.level;
   if (level === "off") return null;
+  const held = st.held ? { level, tracked: st.tracked } : undefined;
   // SPEC_MCP_APPROVAL_HOOK=on (the Claude Code plugin): its PreToolUse hook asks — the server never asks twice. But at `deny` the
   // hook refuses every agent approval, so one that reaches the server means the hook did not run (disableAllHooks, a managed
   // policy, a hook that failed open): deny must still refuse here — it is "refused in every mode".
@@ -731,12 +737,12 @@ function approvalPolicy(toolName, args) {
   // resolveFeature: the question (and the command) name the feature the engine will act on — its slug — never the raw
   // argument: slugify drops what isn't a-z / 0-9, so "alpha <any text in another script>" targets alpha and must read so.
   const resolveFeature = (n) => { const f = spec.existingFeature(pdir, n); return f.ok ? f.slug : null; };
-  const d = spec.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: toolName, tool_input: args }, level, { lang, meta: approvalMeta(pdir), plain: true, resolveFeature });
+  const d = spec.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: toolName, tool_input: args }, level, { lang, meta: approvalMeta(pdir), plain: true, resolveFeature, held });
   if (d.decision === "allow") return null;
   if (clientElicits) return { elicit: true, level, decision: d, lang };
   if (level === "deny") return { refuse: { ok: false, refused: true, humanRequired: true, approvalGuard: "deny", command: d.command, error: d.reason } };
   // (1.45.1) ask where the plugin's hook was meant to ask and cannot run, and the client can't ask its user: nobody would — refused
-  if (HOOK_ABSENT) return { refuse: { ok: false, refused: true, humanRequired: true, approvalGuard: level, command: d.command, error: spec.msg(lang).approvalGuard.askNoHook(d.summary, d.command) } };
+  if (HOOK_ABSENT) return { refuse: { ok: false, refused: true, humanRequired: true, approvalGuard: level, command: d.command, error: spec.msg(lang).approvalGuard.askNoHook(d.summary, d.command, held ? spec.msg(lang).approvalGuard.held(held.level, held.tracked) : null) } };
   return null; // ask, and the client can't ask its user: today's behaviour
 }
 // Ask the user, then run the call only on an explicit approve. → the tool's result, or a refusal ({ok: false, declined: true, …}).
@@ -1324,7 +1330,7 @@ function handle(msg) {
             ? { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false, subscribe: false }, completions: {} }
             : { tools: { listChanged: false }, resources: { listChanged: false, subscribe: false }, completions: {} },
           instructions:
-            "Local spec-driven engine. Use spec_classify to pick tracks, spec_init to scaffold steering, spec_create to scaffold a feature, then per phase fill its artifact, spec_doctor (fix what its next gate refuses), and spec_approve on the user's explicit yes for that phase; after the tasks approval spec_next_task / spec_complete_task drive execution (spec_task_brief builds a self-contained brief per task for subagent execution). To resume a feature or answer 'where am I / what now?', call spec_next_action {name} (spec_status {} lists the features): where it stands and the ONE next step. Evidence before claims: tick a task (spec_complete_task) only with the run of its _Verify:_ command that you or the user actually made — if you cannot run it, ask for its output instead of ticking (never send a subagent to look for a shell). A CLI line you give the user is the runnable one the tools print — `" + spec.DEV_SPEC + " …` (a plugin install has no `dev-spec` on PATH). ears_validate, trace_check and spec_doctor enforce quality gates. With meta.approvalGuard ask / deny, spec_approve asks the user through the client (elicitation) when it can. After a plugin update, spec_upgrade audits an existing .specs/ (apply: the safe migrations). Everything is local: writes stay in the project's .specs/, reads inside the project (spec_scan / trace_check {code} its code, spec_import its source); no network, no command, no git." +
+            "Local spec-driven engine. Use spec_classify to pick tracks, spec_init to scaffold steering, spec_create to scaffold a feature, then per phase fill its artifact, spec_doctor (fix what its next gate refuses), and spec_approve on the user's explicit yes for that phase; after the tasks approval spec_next_task / spec_complete_task drive execution (spec_task_brief builds a self-contained brief per task for subagent execution). To resume a feature or answer 'where am I / what now?', call spec_next_action {name} (spec_status {} lists the features): where it stands and the ONE next step. Evidence before claims: tick a task (spec_complete_task) only with the run of its _Verify:_ command that you or the user actually made — if you cannot run it, ask for its output instead of ticking (never send a subagent to look for a shell). A CLI line you give the user is the runnable one the tools print — `" + spec.DEV_SPEC + " …` (a plugin install has no `dev-spec` on PATH). ears_validate, trace_check and spec_doctor enforce quality gates. With meta.approvalGuard ask / deny, spec_approve asks the user through the client (elicitation) when it can. After a plugin update, spec_upgrade audits an existing .specs/ (apply: the safe migrations). Everything is local: writes stay in the project's .specs/ (and .specs/ in the git common dir), reads inside the project (spec_scan / trace_check {code} its code, spec_import its source); no network, no command, no git." +
             (PROMPTS_ON ? " Prompts: one per plugin command (spec, spec-status, spec-change, …) — the slash-command workflow for clients without the dev-spec-driven skill." : "") +
             " Resources (read-only): the project's spec artifacts — specs://roadmap, specs://catalog, specs://steering/{file}, specs://feature/{slug}/{artifact}." +
             // (1.45.1) a host that named no project and sends no roots (Claude Desktop): said once, up front — paid only there

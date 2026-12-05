@@ -1384,7 +1384,9 @@ exports.run = async ({
       // 1.30 review 8: spec_import's limits moved from the instructions (paid every session) into its own description
       const impDesc = ((await rpc("tools/list", {})).result.tools.find((t) => t.name === "spec_import") || {}).description || "";
       ok(/spec_next_action \{name\}/.test(ins) && /where am I \/ what now/.test(ins) && !/All file ops are local to the project's \.specs\/ directory/.test(ins) &&
-        /writes stay in the project's \.specs\/, reads inside the project/.test(ins) && !/never a hidden folder/.test(ins) &&
+        // (1.46 fix round 1, R1-PROSE-09: the guards' floor is in the git COMMON dir — a linked worktree's main .git, a submodule's
+        // .git/modules/<name> — never ".git/.specs/" as if it were the project's own .git)
+        /writes stay in the project's \.specs\/ \(and \.specs\/ in the git common dir\), reads inside the project/.test(ins) && !/\.git\/\.specs/.test(ins) && !/never a hidden folder/.test(ins) &&
         /inside the project \(never a hidden folder or a non-document file; with another projectDir, only a dev-spec project's\)/.test(impDesc),
         "1.25.1 r7: initialize's instructions point at spec_next_action for 'where am I / what now?' and say what is local (writes in .specs/, reads inside the project — spec_import's limits) instead of 'All file ops are local to .specs/' (got " + js(ins.slice(0, 200)) + ")");
       // 1.42 UX-03: the instructions (a client without the skill reads nothing else) state the approval loop the tools enforce —

@@ -37,14 +37,57 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   server): no browser server, no tester — never one that "tests" by reading code. A server-level `mcp__playwright` would also
   take a namesake server's tools (executeautomation's registers as `playwright`: a local file into a page, writes anywhere)
   and every node-side tool a later Playwright MCP adds, so each new page tool is a reviewed decision (17-docs.js pins the
-  set). The price: the declared names print in every session's agent listing (≈ 1.4 KB). What the list cannot fence, said in
-  the pass's "What it can't see" (17-docs.js pins each): `browser_take_screenshot`'s `filename` can write anywhere in the
-  workspace the server allows (the tester's rule: `.specs/<feature>/.execution/e2e/<ID>.png`), `browser_evaluate`'s page
-  JavaScript reaches any origin the server allows (`--allowed-origins` is no security boundary; `--isolated` is the profile,
-  not an origin setting), and a server started with `--extension` or `--cdp-endpoint` drives the user's own browser and
-  sign-ins. None of the 13 matches a dsd PreToolUse / PostToolUse matcher (no hook process per browser call). Not yet run
-  against a real browser server — the plumbing was proven on a fake one; the pass says so, and words what that run must
-  show (where the screenshots land, the storage clearing, the permission prompts) as unverified.
+  set). The price: the declared names print in every session's agent listing (≈ 1.4 KB). What the list cannot fence, the e2e
+  fence (next) narrows, and the pass's "What it can't see" says (17-docs.js pins each): page JavaScript reaches any origin the
+  server allows (`--allowed-origins` is no security boundary; `--isolated` is the profile, not an origin setting), and a
+  server started with `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins. **Run against
+  @playwright/mcp 0.0.86 (1.46):** three `claude -p` walks of a local app, 75 tester calls — a screenshot lands where an
+  absolute `filename` points; a relative one is resolved against the server's FIRST root (or a call's `_meta.cwd`), never the
+  session's cwd; the storage clearing works; an element is its `target` (`ref` in the servers before June 2026).
+- **The e2e fence — `hooks/e2e-hook.js` (1.46).** One PreToolUse entry, the last, on exactly the tester's 26 names: its
+  matcher is probe.js `e2eHookMatcher()` (built from `E2E_SERVERS` × `E2E_PAGE_TOOLS`, the lists 17-docs.js reads for the
+  tester's `tools:` line), exec form, timeout 10, NO `onFailure` key (below). In order:
+  - **R-pre:** `agent_type` is the tester (`RE_E2E_TESTER`: the plugin's agent or a user's copy — the house form of the
+    SubagentStart / SubagentStop matchers), else silent BEFORE probe.js or i18n loads: Claude Code's matcher can't see
+    `agent_type`, so every call of the 13 tools in any session pays one node start (+~52 ms measured, ≈ +5 s per 100 calls of a
+    Playwright-heavy session) and nothing more. A payload that doesn't parse (cut short by runHook's 2 s safety net) is denied
+    when its text names the tester (the payload puts `agent_type` before `tool_input`), silent otherwise.
+  - **R-file:** a `filename` (the server WRITES that file — 4 of the 13 tools take one) only on `browser_take_screenshot`, and
+    only an image name by its ABSOLUTE local path (a drive path on Windows, `/…` elsewhere): absolute makes the hook's target
+    the server's whatever its base; a network path is refused before any file-system call (a realpath of `\\host\share\…` opens
+    an SMB connection from the hook, NTLM included — the design's form lived ≥ 15 s on one). Then the folder must EXIST
+    (`realpathSync.native`: a missing one the server would make itself, with no `.gitignore`) and its real path end
+    `.specs/<feature>/.execution/e2e` (a feature folder with no leading dot), and the image be no link and no hard link.
+  - **R-origin:** a typed `browser_navigate` only to http(s) on this machine (probe.js `isLoopbackUrl`: localhost, `[::1]`,
+    127.x.y.z by the PARSED host — WHATWG reads `127.1` and `2130706433` as 127.0.0.1) or to an origin the controller wrote:
+    every `<project>/.specs/<feature>/.execution/e2e/origin` of `sessionProjects` (no dot folder; a regular file by lstat, ≤ 4
+    KB, its trimmed text ONE http(s) URL; every feature read — 98 ms at 1,000 —, only off loopback). With no absolute cwd off
+    loopback: `trouble`. The scheme is checked on both sides, never left to the origin match: WHATWG gives a `blob:` URL its
+    inner origin, so `blob:https://<written origin>/…` would match one (a row each, in the case table).
+  - **Fail mode:** it denies, never asks or allows (Claude Code takes the stricter answer beside the approval guard's).
+    Everything past R-pre runs in ONE try that denies (`trouble`, its code quoted): load-bearing, because runHook turns a throw
+    into an ALLOW (hook-utils.js) — 10-guards-e2e-hook.js injects one. A hook that cannot start, exits with an error, or runs
+    past its 10 s lets the call through (Claude Code reads it as a non-blocking error) — the approval hook's own known limit; a
+    network path is refused before any file-system call, so the one known stall (an SMB open) never starts. No `onFailure`:
+    dsd's floor, Claude Code 2.1.139, is not proven to strip an unknown hook key, and a validator that rejects it drops the
+    whole entry (2.1.292 does so for a bad `timeout`); the key comes back only when the floor reaches a version that reads it.
+    The reason is in the project's raw `meta.lang`, read on a deny only; English when i18n can't load (`fallbackReason`, pinned
+    to i18n's `trouble`).
+  - **What it is not:** a speed bump on TYPED navigation, never a boundary — a click, page JavaScript or
+    `browser_navigate_back` leaves the origin; any local port is this machine; an `origin` file holds whatever its writer put
+    there (the controller, a main-session browser call whose output is a bare URL, a file force-added to git). The main
+    session's and other agents' browser calls are not its own; hooks off or no `agent_type` → nothing fenced; a server started
+    with `--allow-unrestricted-file-access` writes outside its roots.
+  - **Why no closed list of the tools' arguments:** a key list breaks on the server's normal releases — a Feb 2026 table
+    (`element, ref, …`) would have refused every `target` from June, a June one every `scale` from October: twice in 9 months,
+    each until a dsd release, for users on `@latest`. Every write capability the server added came as `filename` on another
+    tool, which R-file catches; a write argument under another name is the stated limit. 10-guards-e2e-hook.js keeps the
+    recorded 0.0.86 schemas as the maintainer's tripwire (re-record, then classify each new key), never as a rule. **Why no
+    transcript-read origin** (the dispatch's first URL): Claude Code's `subagents/agent-<id>.jsonl` layout is undocumented, and
+    its exact-origin match allowed `blob:` of the app's origin. **Why no in-hook deadline:** every read is synchronous — a timer
+    cannot preempt it, and a kernel SMB open outlives one. Deferred: agent-scoped hooks in the tester's own front matter (the
+    main session would pay nothing; reopen with one `claude -p` showing a plugin agent's `hooks:` run) and a PostToolUse check
+    of the server's reported page URL after a click or evaluate (reopen on a walk that left the app).
 - **A model per dispatch — the review panel (1.36).** An agent's frontmatter `model:` is its default; the Agent tool's
   per-invocation `model` wins over it (then `CLAUDE_CODE_SUBAGENT_MODEL`, then the parent's) and takes an ALIAS only (`opus`,
   `sonnet`, `haiku`, `fable`). The review panel (`meta.reviewModels`, tasks-and-evidence.md → Subagent-driven execution) is
@@ -70,7 +113,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   dev-spec project at or above the payload cwd, then each anchor (`sessionAnchors()`: CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR) that
   is one: every hook's raw pre-check (`[]` exactly when `spec.sessionProject` finds nothing). mcp/tests/10-guards-probe.js checks
   every caller agrees on 12 layouts and none keeps a copy. ~1.4 ms to require from a hook: keep it one small file.
-- **Hooks never block and stay cheap.** Every hook exits 0 on any error or irrelevant event, emits at most one JSON object, has
+- **Hooks exit 0 and stay cheap.** Every hook exits 0 on any error or irrelevant event, emits at most one JSON object, has
   a 10 s timeout, acts only on a `.specs/` dev-spec owns (another tool's gets no SessionStart block either) and loads the engine
   (~100 ms) only past a raw pre-check. **The spec hook** (PostToolUse Write|Edit) lints the save — requirements.md: EARS +
   placeholders; tasks.md: trace gaps + EC/NFR/SC warnings; design.md: `designSaveCheck()` — and stamps a tasks.md / change.md
@@ -88,7 +131,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   pattern (hooks/stop-claims.generated.json; tasks-and-evidence.md → End-of-turn evidence gate). **The observe hook** prints
   nothing (1.41: it passes the payload's `duration_ms` on — a project check's run is timed in `.specs/.execution/timings.jsonl`,
   tasks-and-evidence.md → The friction budget; past the same pre-filter, nothing more is read); **the approval hook** only a
-  permission decision, and only with `meta.approvalGuard` on.
+  permission decision, and only with `meta.approvalGuard` on; **the e2e fence** only a deny, and only on the tester's calls. Two
+  hooks answer on their OWN trouble instead of going silent — the approval hook (an ask) and the e2e fence (a deny): each
+  enforces a property (Each hook's fail mode, below).
 - **The observe hook's SubagentStop entry — the plugin agents' cost (1.42 S9-c).** hooks.json's SubagentStop entry for the observe
   hook (beside the stop gate's and, 1.45, the read-only review's — every test finds an entry by its hook file), matcher
   `^(dev-spec-driven:)?spec-(critic|e2e-tester|implementer|reviewer|simplifier|ui-reviewer|verifier)$`, exec form, `"async": true`. Its
@@ -108,15 +153,21 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   review's), and every reader finds its entry by its script (mcp/tests/10-guards.js, 09-evidence-agents.js). The 1.45 entries:
   UserPromptSubmit (no matcher) → `prompt-hook.js`; PreToolUse `^AskUserQuestion$` → `autopilot-hook.js`; PostToolUse
   `^(Agent|Task)$`, SubagentStart and SubagentStop `^(dev-spec-driven:)?spec-(reviewer|verifier)$` → `readonly-hook.js` — exec
-  form, timeout 10, no `async` key (10-guards-hooks-cost.js refuses one even as `false`). **The blocking hooks answer disjoint
+  form, timeout 10, no `async` key (10-guards-hooks-cost.js refuses one even as `false`). 1.46: PreToolUse
+  `^mcp__(playwright|plugin_playwright_playwright)__browser_(navigate|…|evaluate)$` → `e2e-hook.js` (the e2e fence, above; no
+  `onFailure` key anywhere in hooks.json — 10-guards-e2e-hook.js). **The blocking hooks answer disjoint
   names** — a property, 10-guards.js "1.45 (D0)": per event, two entries of different hook files whose hook can block (every
   entry that is not `async` — an async hook's answer is never waited for) answer no common tool or agent, read as Claude Code
   matches (a matcher of letters, digits, `_`, `-` and `|` is a list of exact names, any other a regex, none takes every name)
   over the names the event's matchers spell out. So no agent gets both the evidence gate (implementer | simplifier) and the
   read-only review (reviewer | verifier), and AskUserQuestion reaches neither the edit guard nor the approval hook; a new
-  blocking SubagentStop hook on the e2e tester passes, one on the reviewer fails. The one overlap kept on purpose, with its
-  reason in the test: the edit guard × the approval hook on the shell and edit tools — both ask the human, and Claude Code
-  answers the call with the stricter decision (deny over ask over allow), so they never contradict.
+  blocking SubagentStop hook on the e2e tester passes, one on the reviewer fails. The overlaps kept on purpose, each with its
+  reason and a witness name in the test (the pair must still answer that name): the edit guard × the approval hook on the shell
+  and edit tools (witness `Bash`) — both ask the human; and, 1.46, the approval hook × the e2e fence on the tester's 26 browser
+  tools (witness `mcp__playwright__browser_take_screenshot`: X-1 sends every other MCP server's tool to the approval hook) — the
+  fence denies, the approval guard asks or denies. Claude Code answers the call with the stricter decision (deny over ask over
+  allow), and no hook of either pair ever allows, so they never contradict; 10-guards-e2e-hook.js runs one call through both at
+  `ask` and `deny` (a screenshot the fence allows meets no approval ask, one at a guarded file is refused).
 - **One UserPromptSubmit process — `hooks/prompt-hook.js` (1.45).** The autopilot (the grant, its end, the carry-over at a
   `<task-notification>`) and the read-only review (a void review's note, the catch-up at every prompt) both read the user's
   prompt: one entry, one process, a neutral dispatcher, each feature's code in its own file. Each branch exports
@@ -135,9 +186,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `readonly-hook.js` is the process for SubagentStart, its SubagentStop entry and PostToolUse (Agent|Task) — the read-only
   review (below); nobody else edits the dispatcher.
 - **Each hook's fail mode, stated once (1.45).** A hook that can block never blocks on its own trouble; one that ENFORCES a
-  property fails closed on a deadline.
+  property fails closed — on a deadline (the approval hook) or on any trouble past its pre-filter (1.46, the e2e fence).
   - guard-hook (PreToolUse) — enforces the edit guard: Guard mode.
   - approval-hook (PreToolUse) — enforces human approvals: fails CLOSED on its deadline (Human approval guard → The deadline).
+    Its away raise (1.46): any trouble reading the grant → no raise, the levels as read — never looser than without it (Human
+    approval guard → Away at ask).
+  - e2e-hook (PreToolUse, the tester's 26 tools) — enforces the tester's fence: not the tester → silent, before probe.js or
+    i18n loads; the tester's call, or a payload that doesn't parse naming it → any trouble DENIES (`trouble`). Cannot start,
+    exits with an error or passes its 10 s → the call runs (no `onFailure`: The e2e fence, above).
   - stop-hook's gate (Stop, its SubagentStop entry) — can block: never on its own trouble (fail open); under an autopilot grant
     a record of its answer that can't be written leaves the shipped reading (`stop_hook_active`), never silence.
   - stop-hook's push (Stop, the autopilot) — sends the turn on: never on its own trouble (a gate that threw, a counter not
@@ -146,8 +202,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     nothing: fail OPEN (any trouble → silent, the question reaches the human; no grant → no autopilot).
   - readonly-hook (SubagentStart, SubagentStop, PostToolUse, the dispatcher's read-only branch) — enforces "the review read a
     fixed tree": the start's trouble is the repository's (unchecked, never a block); the stop's trouble after a good start is
-    the review's (void — closed on the verdict; a missing record is void); a malformed payload or a throw at the start is
-    silent; its block fires once (`stop_hook_active`).
+    the review's (void — closed on the verdict; a missing record is void; 1.46 F5: a record folder removed mid-review is
+    re-created at the stop to leave its VOID); untracked files' bytes the start can't read within its budget → their names
+    only (1.46 RU: the degrade, as 1.45 — never unchecked); a malformed payload or a throw at the start is silent; its block
+    fires once (`stop_hook_active`).
   - prompt-hook (UserPromptSubmit) — never blocks a prompt; a branch's trouble is its silence.
   - observe-hook (async), spec-hook, plan-hook — record or note; never block.
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
@@ -157,15 +215,22 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   user's act by construction. **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
   next step is task work (implement or verify a task: `statusLine {feature}`, that feature's row — the step is the status line's
   reading, never a copy, never the line's pick), the covered set ONE section (tasks.js `section`: counted by `**Checkpoint:**`
-  lines, so two sections that share a checkpoint's text stay two), away only with `approvalGuardLevel === "deny"` (a deny holds
-  in every mode; an `ask` can be answered by a PermissionRequest hook, `--permission-prompt-tool` or an SDK host's permission callback) —
-  then a session file, `sessionFlagFile("autopilot", session_id)` in the OS temp folder (never `.specs/`, roadmap.json or a
+  lines, so two sections that share a checkpoint's text stay two), away only with the approval guard on (1.46: refused only when
+  `approvalGuardLevel` — the effective level, the one reader — is `off`; at `ask` the approval hook raises the away session's asks
+  to deny, The raise below: a deny holds in every mode, while an `ask` can be answered by a PermissionRequest hook,
+  `--permission-prompt-tool` or an SDK host's permission callback with nobody watching) — then a session file, `sessionFlagFile("autopilot", session_id)` in the OS temp folder (never `.specs/`, roadmap.json or a
   commit: no teammate, clone or other session sees it), written whole (an exclusive `.<pid>.tmp` twin renamed over it), holding
   `{v: 1, project, feature, away, tasks, prompt (the turn's prompt_id), bg, best, stops, last, lang, at}`; read back only as this
   account's (POSIX), ≤ 64 KB, through the probe's regular-file reader. A grant line ends the old grant first. **The end**: any
   other prompt removes it (`off` to the user and the model) — but a `<task-notification>` whose FIRST `<task-id>` is an agent a
-  hold stop recorded (`bg`, that Stop's `background_tasks` ids), which carries it over (`prompt` = the new prompt_id); and a
-  Stop or PreToolUse payload of another prompt_id removes it too (`grantOf`): the end holds twice, without the prompt hook.
+  hold stop recorded (`bg`, that Stop's `background_tasks` ids), which carries it over (`prompt` = the new prompt_id), and (1.46,
+  A1) a `<task-notification>` carrying the grant's OWN prompt_id — a background agent that finishes while the turn runs reports
+  mid-turn with that turn's prompt_id (measured below) —, a report, not the human: kept, nothing written. `carriedOver` keys on two
+  inputs, the prompt's start and its prompt_id, so the human's end holds twice: a message typed mid-turn has the same prompt_id but
+  no notification at the start; a notification of an agent no hold recorded, under a new prompt_id, starts a turn no Stop listed
+  (ended). The model's context at an end (`offContext`) is true for both: a message it was not waiting for — the user's, or a
+  report it did not track (1.45 said "the user wrote"). And a Stop or PreToolUse payload of another prompt_id removes it too
+  (`grantOf`): the end holds twice, without the prompt hook.
   **The push** (stop-hook.js, Stop only, after the gate — only when the gate is silent and did not throw): the agent's
   `Status: BLOCKED | NEEDS_CONTEXT` line pauses it FIRST, whatever runs (`autopilotPause`: `STATUS_NOT_DONE_RE` on the raw tail OR
   on `statusProse` of it — a union broader than the gates' reading: a code span, a quote and a comment-split token pause, wrong
@@ -192,20 +257,41 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   section ends with its own (17-docs.js: a property over the section — each item's line pauses the autopilot — and no count or
   list in the texts); AUTO's six-kind list had left out the round's thrash and void-twice stops. **Away** (`decide`, PreToolUse `^AskUserQuestion$`): a deny with the reason in
   the grant's language, only for an away grant of this turn; i18n.js alone, no engine. It removes a human question and enforces
-  nothing: it fails open. **The refresh** of stale roadmap files waits while an agent runs (`agentRuns(payload)`, the same
+  nothing: it fails open. **The raise** (1.46, B1 — `awayRaise(payload)`, exported for hooks/approval-hook.js): is an away grant
+  on in this SESSION? No prompt_id compare and never a removal: the approval hook ENFORCES (it fails closed), so it never reads the
+  grant through `grantOf`, the fail-open reader whose mismatch removes it — the design did, and a background agent of the launch
+  turn, still carrying that turn's prompt_id after a carry-over, ended the autopilot without a word at a plain `.specs` read and
+  got `ask` where the raise was due. One owner of the format (`readGrant`), two predicates for two rules whose safe sides are
+  opposite: the question's deny errs toward the human (held to the turn, `decide` unchanged), the raise toward strict (by the
+  session: a human prompt a hook missed raises one turn more; the Stop's `grantOf` then removes it). What the approval hook does
+  with it: Human approval guard → Away at ask. **The refresh** of stale roadmap files waits while an agent runs (`agentRuns(payload)`, the same
   property): a tracked ROADMAP.md rewritten under a background review voids it. **The cost** (every session of every project:
   the plugin is user-wide): without a grant the prompt, the Stop and the AskUserQuestion processes touch the grant's path with
   ONE lstat (after one sha1) and load no mcp/lib module for it (10-guards-hooks-cost.js counts both); a granted session's stops
-  load the engine and the lazy tier. **Limits, stated:** Claude Code 2.1.163 or later (Stop `additionalContext`;
-  `background_tasks` 2.1.145) — below it the grant says "on" and nothing pushes; it never restarts a turn (Esc fires no Stop;
+  load the engine and the lazy tier; `awayRaise` without a grant is the same one lstat. **Limits, stated:** Claude Code 2.1.163
+  or later (Stop `additionalContext`; `background_tasks` 2.1.145) — below it the grant says "on" and nothing pushes; it never
+  restarts a turn (Esc fires no Stop;
   an API error fires StopFailure, which no hook continues; "Continue automatically at usage limit" may resume the session, and
   that prompt ends the grant); it answers no permission prompt; only ticks count as progress (code-only work stalls after 3
-  stops); an agent that finishes before any Stop lists it ends the grant at its notification; a bare `/executeTask` that Claude
-  Code resolves to another plugin's command of that name still grants (the line is read as typed); the agent sees
-  the session id in its shell's environment and could forge a grant, which gains it nothing (no gate is loosened). Unverified in `-p`, owed in an
-  interactive session: whether a compaction keeps `prompt_id` (if not, the push ends: the safe side), whether a message typed
-  mid-turn fires UserPromptSubmit (the push text tells the agent a user message outranks it), AskUserQuestion's PreToolUse
-  payload. **`/goal`** (Claude Code 2.1.139) is the general form; dsd's adds the engine's condition (the status line's step, not
+  stops); a report that starts a new turn no Stop listed — an agent that finished while the turn's last message was written (no
+  tool boundary left), a scheduled task — ends the grant (A3's launch record, the one way to keep it, is cut: a new mechanism for a
+  rare end toward the human); a user who types or pastes text starting with `<task-notification>` mid-turn (a report followed by
+  their own words too — Claude Code joins only one sender's queued messages) keeps the grant, their own act, which loosens no
+  gate; a message from another of the user's sessions (a peer's SendMessage is framed as a task-notification origin; whether its
+  text starts with the tag is unmeasured) is kept or ends it — both safe; two plugins' same-named command: in `-p` (2.1.335) the bare name resolves to neither, and the typed line still grants (read
+  as typed — UserPromptExpansion, which names the plugin-scoped command, is not used: it runs after UserPromptSubmit since 2.1.299
+  and its version floor is unknown); the agent sees the session id in its shell's environment and could forge a grant, which
+  gains it nothing (no gate is loosened), or delete or rewrite its session's grant file, which gives the approval guard's `ask`
+  back for that session (stated: a guardrail, not a sandbox); under away the approval hook's deadline still asks, and so does
+  whatever the engine answers `ask` at deny too; every candidate project at ask the call may act on is raised. **Measured on
+  Claude Code 2.1.335** (round 1.46, stream-json, an SDK host — the 1.45 checks owed in an interactive session): a message sent
+  while a tool runs fires UserPromptSubmit at the next tool boundary with the running turn's `prompt_id` — it ends the grant; a
+  background agent that finishes while the turn runs reports through UserPromptSubmit with that same `prompt_id` — a report, the
+  grant kept (1.46); an auto-compaction keeps the `prompt_id` and fires no UserPromptSubmit — the grant survives it; a manual
+  `/compact` fires no UserPromptSubmit and no Stop — it neither ends nor touches a grant; AskUserQuestion exists only where a host
+  answers questions, and its PreToolUse payload carries the turn's `prompt_id`; a subagent's calls carry its parent turn's
+  `prompt_id` while that turn runs (after it ended: unmeasured — nothing depends on it, the raise reads the session's grant).
+  Unmeasured: the terminal UI's own queue (the CHANGELOG's `mid_turn` OpenTelemetry event says the same). **`/goal`** (Claude Code 2.1.139) is the general form; dsd's adds the engine's condition (the status line's step, not
   a model judging the transcript), the agent's `Status:` pause, the tick-keyed stall limit and away mode — don't run both (two
   pushers), and the push's wording stays unlike a goal's (2.1.328 fixed a goal ending early on another hook's same-worded
   result). Rows: mcp/tests/10-guards-autopilot.js.
@@ -223,7 +309,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     never `tool_input.subagent_type` — the model's text, matched case- and separator-insensitively since 2.1.140) and the
     dispatcher's `onPrompt` branch (every verdict of the session not yet said, plus each `<task-id>` of the prompt's first 64 KB
     whose record has none: its stop never finished → VOID). Never "dispatch reviewers in the foreground" — unfollowable in an SDK
-    host, and a hook denying a background dispatch would lock reviews out there.
+    host, and a hook denying a background dispatch would lock reviews out there. A background review's `<task-notification>`
+    delivered MID-TURN fires its own UserPromptSubmit with the running `prompt_id` (observed in `claude -p` on 2.1.335, at the
+    next tool result's boundary — its note reached the model then; interactive unmeasured), so the note is said with the
+    notification, whenever Claude Code delivers it; until the main thread's current tool calls return, it waits (a running
+    `npm test` delays it: the reference's "in a wave, tick after every running review is back" covers that window).
   - **The key is `agent_id`**, the one key all three events share (SubagentStart has no transcript path). The observe hook's
     "the payload's agent_id is never read" is about ITS record (keyed by the transcript's name, so a dispatch is never counted
     twice); the transcript is `agent-<agent_id>.jsonl`, so the two agree. `^[\w-]{1,64}$` (it names a file), else nothing.
@@ -242,9 +332,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     → `dir`, past 32 MB → size + mtime + ctime), and git's own files — `config`, `config.worktree` (what `git sparse-checkout`
     enables: `git config --worktree core.fsmonitor …` changes no byte of `.git/config`), every entry of `info/` and of the hooks
     folder (core.hooksPath followed), and where each resolves (a --git-path is relative to the folder git ran in: resolved
-    against its real path, so an 8.3 or linked cwd at the start names each file as git's root does at the stop). Never compared:
-    `branch.upstream` / `branch.ab` (a fetch is someone else's state). Maps are null-prototype (a path named `__proto__` is a
-    path). No count bound (lesson 9) — a time budget instead.
+    against its real path, so an 8.3 or linked cwd at the start names each file as git's root does at the stop). LAST (1.46 RU),
+    the same content key of each untracked file (the `?` entries: what git ignores is never listed, never read), in the time
+    the start's budget has left — all or nothing: past it the start keeps names only (no `untracked` key, never UNCHECKED: a
+    degraded start is 1.45's, and adds no note — the owner's ruling); the stop reads the start's set alone (a new untracked path
+    is `added` already; after a degraded start it reads none) and, past `STOP_MS`, is unfinished → VOID. A start's untracked
+    file whose bytes differ at the stop → `edited` (`readOnly.change.edited`). A partial map was cut: every stop after a
+    degraded start would re-hash its prefix (~3.4 s at 7,000 files). Never compared: `branch.upstream` / `branch.ab` (a fetch is
+    someone else's state). Maps are null-prototype (a path named `__proto__` is a path). No count bound (lesson 9) — a time
+    budget instead.
   - **The fail rule** (lesson 13, both halves). The START's trouble is the repository's: git failing in a repository →
     `unchecked: gitFailed`; past `START_MS` (3.5 s, half the stop's) → `unchecked: slow` (its remedy named: core.fsmonitor /
     core.untrackedCache) — what that bound hides: a repository whose fingerprint takes longer is never checked (measured: 40,000
@@ -252,8 +348,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     above the cwd, no GIT_DIR — read only on a failed start, to keep "not ours" silent) → `out`. The record is written FIRST
     (`pending`), so a start killed past that reads UNCHECKED. The STOP's trouble after a good start is the review's: any git
     failure, the tree gone, past `STOP_MS` (7 s) → VOID (`unreadable`); no record → VOID (a reviewer deleting its record, or a
-    refused folder: fail closed — a refused one is named, `why.folder` with its path, so the user can act: nobody wrote);
-    `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
+    refused folder: fail closed — a refused one is named, `why.folder` with its path, so the user can act: nobody wrote; 1.46
+    F5: a record folder removed mid-review — a temp cleaner, a reviewer's `rm` — is re-created at the stop with the start's
+    own checks, never through a link, so its VOID record is there for the controller's note: 1.45 blocked and the note said
+    nothing); `pending` / `unchecked` → UNCHECKED with no git; `out` → silent. A throw at the start is silent;
     one at the stop leaves no verdict, which a note reads as VOID. The block fires once: the first VOID stop answers `{decision:
     "block", reason, systemMessage}`; any later stop (`stop_hook_active`, or a void record) never blocks and stores the END
     state's changes; void is sticky (a reviewer "restoring" in between judged changed code). A resume's SubagentStart replaces the
@@ -283,16 +381,31 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **Cost** (per dispatch, never a test time): 2 git at the start — one `rev-parse`, one `status` — and the same 2 at the stop
     (~0.3–0.6 s on 40,000 files, the subagent's start and end wait for them); one hook process per Agent call of ANY subagent
     type (its pre-filter: one stat of the record, 0 mcp/lib modules); one stat per prompt in the dispatcher. tools/list, SKILL.md, the agent caps and `rules agents`: 0 bytes.
+    1.46 RU adds one sha1 per untracked file at each end (the stop: the start's set), ≈ 0.45 ms per file per end (the hook
+    process, Windows 11 with Defender on, ~2 KB files): 240 untracked files → +0.1 s, 2,000 → +0.9 s, 5,000 → +2.4 s; from
+    ~7,000 the start spends its whole 3.5 s and keeps names only — at that edge the outcome flips between runs with the
+    machine's load (what the bound hides, said once). 23 of 32 surveyed repositories hold no untracked file (0 reads).
   - **It cannot see** a write git ignores (the scratch by design, but also `.env`, `node_modules/`, build output) or outside the
     start tree (another worktree, another repository, the home folder, the temp folder); a change undone before the stop; a
-    write git calls no change (`touch`, assume-unchanged / skip-worktree files, inside an already-dirty submodule); an edit of an
-    untracked file that existed at the start (names only); refs other than HEAD (C3), the global and system config, an include
-    target outside `.git`, `.git/modules/*`; a path that is not valid UTF-8 (POSIX: compared by its line only); who wrote
-    (parallel reviews all void, so does a concurrent user or controller write); a reviewer rewriting its own record (no secret
-    survives between two hook processes); a background report delivered mid-turn — said at the next prompt, not before; a
-    background review whose stop hook was killed and whose id never reaches a prompt; an inline review or another MCP client
-    (no subagent, no hook). The stop's own `git status` runs what git's config says (a planted `core.fsmonitor` runs once more
-    before the VOID) — with the reviewer's own privileges, which its shell already had.
+    write git calls no change (`touch`, assume-unchanged / skip-worktree files, inside an already-dirty submodule); untracked
+    files' bytes past the start's 3.5 s (names only — `untracked` absent from the fp); a nested repository (one untracked folder
+    entry: an edit inside it); a file locked against reading at both ends (Windows: it compares as `unreadable`, so an edit by
+    its lock holder is unseen — a lock taken or released mid-review voids); refs other than HEAD (C3), the global and system
+    config, an include target outside `.git`, `.git/modules/*`; a path that is not valid UTF-8 (POSIX: compared by its line
+    only); who wrote (parallel reviews all void, so does a concurrent user or controller write — and, 1.46, a program that keeps
+    rewriting an untracked file: an IDE's workspace file, a swap file, a dev server's log or database voids every review it
+    overlaps, where 1.45 read it clean; the remedy said to users is git's ignore rules); a reviewer rewriting its own record —
+    one JSON write (`state: "out"`), or removing it and replaying its start through the hook, reads clean (no secret survives
+    between two hook processes; a removed FOLDER is re-created at the stop and reads VOID, 1.46); a background review whose
+    stop hook was killed and whose id never reaches a prompt; an inline review or another MCP client (no subagent, no hook).
+    Windows: git lists the files behind an untracked junction, so their bytes are compared — and read — wherever they live (a
+    retarget is judged by those bytes); a POSIX link is `link:<target>`. The fp holds a sha1 of each untracked file (an
+    unignored `.env` too) in the user's 0700 temp folder, the exposure 1.45's tracked hashes had; a cloud placeholder (OneDrive
+    Files On-Demand) among them is downloaded by the start's read — a sync read no deadline cuts; past the hook's 10 s the start
+    is killed after `pending` → UNCHECKED, never clean (unmeasured). Older, the louder side: a `<task-id>` quoted anywhere in a
+    prompt's first 64 KB (another agent's report, a paste) reads a still-running review as "its stop never finished" → VOID.
+    The stop's own `git status` runs what git's config says (a planted `core.fsmonitor` runs once more before the VOID) — with
+    the reviewer's own privileges, which its shell already had.
 - **The claim scan runs on a one-byte text** (mcp/lib/latin1-scan.js, loaded only for a prose past U+00FF; guards.js
   `stopScan`, hook-utils `claimScan`): V8 compiles a regex for one-byte and two-byte subjects apart, and the two-byte code of
   the patterns' `[\p{L}\p{N}_]` boundaries is large. `latin1Text` projects the prose to one Latin-1 character per code point (an
@@ -371,8 +484,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   guard can't see one — review 8): the approval pre-filter (`approvalPlain`, `approvalMayBe` over `APPROVAL_CANDIDATE_TESTS`,
   `RE_APPROVAL_VERB` — the engine's `approvalCandidate` adds a PowerShell `-EncodedCommand`'s decoded script, the hook passes any
   encoded-looking call on), the guarded files by path (`guardedFileOf`, `specsParentOf`), dev-spec's approval-shaped tools
-  (`RE_APPROVAL_MCP`) and other servers' file tools (`MCP_FILE_VERBS` → `isMcpFileTool`, `approvalHookMatcher()` — hooks.json's
-  matcher, each verb spelled case-blind — and `mcpPathArgs`), and the observe pre-filter (`observedNorm` / `observedBodies`). guards.js
+  (`RE_APPROVAL_MCP`), every other MCP server's tool (`approvalHookMatcher()` — hooks.json's matcher: every `mcp__` tool but those of
+  `OWN_MCP_PREFIX`, 1.46 X-1 — and `mcpPathArgs`, its input's strings), the file tools by their verb (`MCP_FILE_VERBS` →
+  `isMcpFileTool`: the engine's covering split and the hook's early exit), the observe pre-filter (`observedNorm` / `observedBodies`),
+  and (1.46) the guards' floor (`RATCHET_LADDERS`, `ladderRank`, `gitSites`, `siteRecordRead`, `ratchetEntryOf`, `ratchetFloorOf`,
+  `ratchetFloorRaw`, `userGuardDefault`, `ratchetMeta` — Human approval guard → The floor). guards.js
   and evidence.js require them at load, the hooks through `probe()`. A guard-down another module reads in a command it names
   (dev-guardian's, engine/guardian.js) adds its test to `APPROVAL_CANDIDATE_TESTS` and its file to `guardedFileOf`: the hook's pre-filter
   and the engine's stay one.
@@ -487,10 +603,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   undefined leaves it unchanged); written under the roadmap lock, never when unchanged; the result reports `approvalGuard` (+
   `approvalGuardNote`).
 - **The hook** `hooks/approval-hook.js` (PreToolUse, anchored matcher = probe.js `approvalHookMatcher()`:
-  `Bash|PowerShell|Monitor|Write|Edit|NotebookEdit`, `(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)`, and other
-  MCP servers' file tools by the verb in the name — `MCP_FILE_VERBS`: write, edit, move, delete…, each spelled case-blind
-  (`[Ww][Rr][Ii][Tt][Ee]` — a matcher is a regex without flags) — dev-spec's own excluded by
-  `(?!spec_|steering_scaffold|ears_validate|trace_check)`; the engine and the hook test `isMcpFileTool`; mcp/tests/10-guards.js checks
+  `Bash|PowerShell|Monitor|Write|Edit|NotebookEdit`, `(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)`, and (1.46
+  X-1) EVERY other MCP tool, `mcp__(?!plugin_dev-spec-driven_spec-driven__).+` — any server's, whatever its name says: a tool with no
+  file verb in its name wrote roadmap.json through a path argument (Playwright's `browser_take_screenshot {filename:
+  ".specs/roadmap.json"}`), and the verb list let another server's `spec_write_file` through by its `spec_` head. dev-spec's own
+  server is left out for its cost, not because it is trusted: its writes go through the engine's write gate (`steering_scaffold
+  {file: "../roadmap.json"}` is refused); a dev-spec server you register by hand pays the cost. `OWN_MCP_PREFIX` is pinned against
+  plugin.json's name and mcp/servers.json's key (a rename can only make the exclusion stop excluding); mcp/tests/10-guards.js checks
   hooks.json holds the built matcher). Monitor runs its command in the Bash tool's shell. A call that can't be an approval exits
   before any file read (the hook's `candidate()` — hook-utils.js's, which approvalProjects also runs on the unread tail past 64 KB:
   one predicate, 1.45 review 3 R3G-4 — is the probe's `approvalMayBe` + `gitTickWrite` — the engine's `approvalCandidate`, a superset: a
@@ -546,7 +665,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   an lstat that throws — stubbed, EISDIR — opens neither file; the three hostile shapes above, at once: ask or deny, ended before T − 3 s).
 - **The candidate projects** (hook-utils.js `approvalProjects`, ≤ 12 the call names, then the session's own — always kept) follow
   where the CLI acts: the folders the call names (MCP `projectDir`, the edited file's project, `--project`, `SPEC_PROJECT_DIR=` /
-  `$env:` assignments), each `cd` / `Set-Location` target (chained and from cwd alone), the folder holding each `.specs/` /
+  `$env:` assignments), each `cd` / `Set-Location` target (chained and from cwd alone; cmd's `/d` skipped, spelled `//d` from Git
+  Bash too; a cd or an assignment right after the quote that opens a script — `cmd /c "cd …"`, `bash -c '…'`, `pwsh -c "…"` — read
+  as well: fix round 3, R3-DSD-01 / -02), the folder holding each `.specs/` /
   `.guardian/` a command's word names (quoted or bare, an `--opt=` prefix off, ≤ 16 — `cp evil sub/.specs/guardian.cjs` from the
   folder above acts on `sub/`'s files: review 9), the folder a word sets for the program after it — git's `-C` / `--work-tree[=]`,
   a `GIT_WORK_TREE=` assignment, a launcher's `--chdir` (≤ 16, each read as a cd target: `git -C app checkout <old> -- .` from a
@@ -605,6 +726,114 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `approvalRoadmapGone` reads roadmap.json and each feature's `.state.json` through `existsRaw`, the hook's `rawLevel` lstats it and
   its `roadmapGone` counts no linked `.state.json` — ask on both sides, never its target's off. A roadmap.json
   that doesn't parse keeps the strictest `"approvalGuard"` its raw text names (NULs taken out: a BOM-less UTF-16 file).
+- **The floor (1.46 RATCHET).** A `.specs/roadmap.json` restored by git (a reset, a branch switch, a stash, `git apply`, an archive,
+  an older commit checked out) or by hand lowered the guards with the file. Each repository now keeps, per project, the strictest
+  `approvalGuard` / `guard` / `evidence` it has seen — and the FULL revocations made at ask / deny — in a record git never writes,
+  `<its common git dir>/.specs/roadmap.json` = `{ meta: { approvalGuard: <the strictest of its entries> }, ratchet: { v: 1, projects:
+  { <key>: { approvalGuard, guard, evidence, at, by: "seen" | "set", revoked: { <feature>: { <phase>: <at> } } } } } }`; key: the
+  project's REAL path relative to its work tree's top (`"."` at the top). Every guard acts on the stricter of the tracked value and
+  the floor; with the approval guard on (ask / deny) only the user's own `init` lowers it, per clone (a lowering pulled from a teammate
+  holds until each clone's init). At `off` nothing judges an agent's `init`: it lowers the edit guard and the evidence mode the
+  record holds, as it lowered roadmap.json before (the guards are only as strong as the approval guard).
+  - *The walk* (probe.js `gitSites` — the floor's, and state.js `gitDirsOf`'s: its nearest site; guards.js `gitCheckoutOf`, the
+    older walk of `sessionProject` / `worktreeProject` / `stopReportFile`, is another — a plain read of the `.git` file and
+    `commondir`, 64 levels): from the folder's real path to the root
+    with NO count bound; a `.git` folder holding HEAD is a site (one without HEAD is skipped, as git skips it); a `.git` FILE is read
+    as a regular file only for its `gitdir:` (a folder holding HEAD), then that gitdir's `commondir` (regular file; absent → the
+    gitdir) — a linked worktree's and a submodule's record is its common dir's. A `.git` that is there and leads to no repository (a
+    gitfile naming nothing, a commondir naming no folder, a FIFO) sets `broken`. Every site counts: a decoy `.git` made between a
+    project and its top only ADDS a site (W1); `nearestBroken` makes `gitDirsOf` answer none, as git refuses that folder.
+  - *THE parse* (probe.js `siteRecordRead` → `ratchetEntryOf`; the hooks' `ratchetFloorRaw` and the engine's `guardFloor` both run
+    `ratchetFloorOf` over them): a `.specs` there that is no plain folder (a link, a junction, a file — W2), a record that is no
+    regular file, can't be read, doesn't parse or holds an entry of another shape → broken: the approval guard reads ask at least,
+    the strictest level its text names (`"approvalGuard": "deny"` in garbage → deny); the edit guard and the evidence mode keep
+    what the valid sites hold (a broken site never drops another's values). Entries are read as OWN keys (a project in a folder
+    named `constructor`). The values are read as the engine reads them (`ladderRank`: approvalGuard trimmed, any case).
+  - *Readers:* `approvalGuardLevel` / `approvalGuardState` (`{ level, tracked, held }`), `guardLevel`, evidence.js `evidenceMode`,
+    the approval hook's `rawLevel` and the meta a change is judged against (`ratchetMeta` — against the EFFECTIVE tracked guard: a
+    floor of scope never replaces a `DEV_SPEC_GUARD_DEFAULT` of tests), the guard hook's `guardOn`, the server's `approvalPolicy` /
+    `approvalMeta`, state.js `stateData` (below). The engine's floor is memoized per read scope (`floorMemo`: one walk, one read of
+    each record and one floor per engine call — 10-guards-ratchet.js counts it); a record write forgets the scope's floors.
+  - *Writers:* `raiseFloor` — every `approvalGuardLevel` reading records what it sees (by `"seen"`): only EXPLICIT values of a
+    roadmap.json that parses (W3: a fail-closed reading — deleted: ask, conflicted text naming deny — is no level anyone set), only
+    up, at the NEAREST site, the record's lock tried once (busy: the next reading does it), a record that doesn't parse never
+    rewritten — one that does: the project's own entry written, every other entry carried as it is whatever its shape, the record's
+    meta never lowered (a broken entry reads as the strictest level the whole text names) —, a value at the bottom of its ladder never
+    recorded (a project that never turned a guard on has no record). SessionStart
+    is such a reading (spec-hook.js). Its answer is `approvalGuardState`'s `raised`: a write that failed (the lock held past every
+    reading — planted —, a write error) is said by doctor's `guard-floor` (W2's reporter, kind `"raise"`: `recordNotSeen` — the lock
+    busy, never init's "run the same init again"). `setFloor` — init's settings (`setApprovalGuard`, `setGuard`, `setEvidenceMode`), lower or
+    higher, by `"set"`, at every site holding an entry for the project plus the nearest; the lock WAITED for; a record that doesn't
+    parse rewritten (by design); in one that does, the project's own entry written (one that is no object started afresh) and every other
+    entry carried as it is whatever its shape — the record's meta not lowered while the record AS WRITTEN still holds an entry it
+    can't read whole (fix round 2, R2-GUARD-03; fix round 3, R3-DSD-07: judged after this set's own entry — the project's own broken
+    entry, rewritten, releases it, so its own init, a second one and web's own init in a monorepo lower the meta as for a sound entry;
+    another project's broken entry the set carries holds it, and so does a ghost one — a key no project answers to any more, which
+    doctor names nowhere: the meta, what judges a command aimed at the record itself, stays at the strictest it held); no record
+    started for a bottom value. The init note says what
+    the record did (S4: lowered there too — each clone keeps its own — or not recorded, and why). `recordRevocation` — gates.js
+    revoke of a full approval at an effective ask / deny (never at off, never a partial sign-off withdrawal), the lock waited for,
+    the later time kept, a record it can't read WHOLE never rewritten (`recordWhole`: THE parse reads the project's own key and
+    every entry, none broken — text that doesn't parse, another version's shape, an entry that is no object: `unparsed`, the record
+    left byte for byte; a rewrite from `{}` dropped the broken text's deny and every other project's entry — R1-RAT-02); spec_upgrade
+    `{apply}` seeds the latest full revocation per phase from each feature's `approvalHistory` (`migrations.revocationsKept`) —
+    never a read path. A revocation write that fails is said like init's (W2's reporter, `floorRecordNote` — one rule for the
+    record's writes): the revoke stands and its message ends with `revocationNotKept` (why, and `upgrade --apply`); a failed seed is
+    an apply error of its feature. A dry run writes no record. Lock order: the project's roadmap lock, then the
+    record's (`.git/.specs/.roadmap.lock`, conventions.md → The locks).
+  - *Revocations* (state.js `stateData(dir)`, THE read of a feature's `.state.json` — every engine reader goes through it, a source
+    guard in 16-conventions.js refuses a raw `readJson(statePath(…))` elsewhere): an approval of a phase a revocation the record
+    keeps is LATER than (`revokedLater`, the merge driver's own predicate — the same millisecond keeps it) is cut from `approvals`
+    and named in the non-enumerable `revocationCut` (doctor's `revoked-restored`, S5). Active features only.
+  - *What says it:* the approval reasons close with `held` (S1: `(meta.approvalGuard: deny — held by this repository's record, …;
+    this checkout's .specs/roadmap.json says off.)`) when the record is what raised the level the call is judged at; doctor's
+    `guard-floor` (S2: each setting held above the tracked one with the `init` line that lowers it, the user's own; S3: a record
+    that can't be read, with the `init` line that rewrites it at the level the guards act on — never the tracked one a rollback left
+    lower, R1-RAT-03; a reading's raise the record could not take, `recordNotSeen`); the server's instructions name
+    `.specs/` in the git common dir. The record IS a `.specs/roadmap.json`: every reading of the
+    guarded name covers it, judged at its own `meta.approvalGuard` (a session elsewhere running `rm -f <abs>/.git/.specs/roadmap.json`
+    is refused at deny).
+  - *Stated (claude-code-integration's honest list, INSTALL.md):* (a) the record removed through a reader hole the list below
+    states (an inline script, a variable set earlier), then a rollback; (b) the git dir — or the `.git` file / `commondir` pointing
+    to it — removed or replaced, then a rollback (the record goes with it; a `.git` file rewritten to name nothing reads broken: ask);
+    (c) no git, no record (a network path is never walked either); (d) the first-run window — a project guarded before 1.46 that no
+    engine reading or SessionStart has seen since the update (its roadmap.json's level is recorded by its first reading), a
+    `.git/.specs` planted before the first record write (ask, not deny; init says "not recorded"), and the record's lock held past
+    every reading (planted — R1-RAT-04): every reading tries it once and records nothing — doctor's `guard-floor` says so
+    (`recordNotSeen`), init and a revocation say "not recorded" / "not kept" (the lock busy), SessionStart's context says nothing
+    (no new guard rule: the hook still judges only the record itself there); (e) per clone; (f) other
+    spec state rolled back at the same level: ticks, evidence, the protected-test list and its lifts, partial sign-off withdrawals,
+    `checks` / `approvalRoles` / `stopCheck` (not ratcheted); (g) a sub-project folder renamed or moved (a case-only rename too):
+    its key is its path, so its entry stays under the old one and the folder's `.specs/roadmap.json` is read afresh — one rolled
+    back before or with the rename lowers the guards (R1-RAT-01; Q2: no refusal of `mv`); (h) X-1's list over other servers' tools (below). `GIT_DIR` / `core.worktree` from the environment are not read (files only, no git). At `off`
+    revocations are not recorded and an agent's `init` is not judged (above).
+- **Away at ask (1.46 AUTO, B1).** In a session the user granted `/executeTask <feature> --autopilot away` (hooks/autopilot-hook.js),
+  every ask this hook would give is raised to deny: an ask can be answered while nobody watches — a PermissionRequest hook,
+  `--permission-prompt-tool`, an SDK host's callback — and a PreToolUse deny ends the call before any of them. ONE block in `decide`,
+  after FX1 / FX2's line and before `onLevel`: while some candidate's level (or `s.level`) is ask, `awayRaise(payload)` — the
+  session's grant, no prompt_id compare, never removed (Hooks and commands → the autopilot, The raise) — and, if on, every level at
+  ask → deny, `s.level` too, each raised level marked `away`. The order is the one reader of the effective level: `rawLevel` (the
+  tracked level and the floor, max) → `levelsOf` → `strictest` → FX1 / FX2 (≥ ask) → the raise → `onLevel` (the worker reports
+  the raised level; `knownOf` words the deadline's ask at ask when it was raised) → the engine, judging at deny with `away: true`
+  (the hook's FACT, item 8 — never read back from a level: a deny at meta deny says deny, an away grant or not). A raised deny's
+  reason never closes with `(meta.approvalGuard: deny.)` — false for a user who checks the roadmap —: `awayRaised(held)` says the
+  guard is ask (`held`'s record clause for ask when the record holds it, else `(meta.approvalGuard: ask.)`), refused as at deny
+  because of the user's away grant, and that any message from the user ends it (the grant line's own words) — one i18n key, en /
+  pt / es (pt-BR derived), in the lesson-16 admission table (the model reads that reason). An ask under away (a command the
+  guard can't read) reads as at ask; the user note is unchanged. Stricter only: an off stays off (an off candidate beside an ask one is never judged), a deny stays deny;
+  FX1 / FX2's ask is raised too; every candidate project at ask is raised, not only the strictest (each judges with its own meta) —
+  no path compare between the grant's project and the candidates (a namesake-prone compare avoided). In memory, per call: nothing
+  is written. Away itself is granted at ask or deny and refused only at the EFFECTIVE off (engine/autopilot.js reads
+  `approvalGuardLevel`, the floor included: a project tracked off whose record holds ask can go away, and is raised). The cost:
+  read only past the pre-check and while some level is ask — without a grant ONE lstat on its path, nothing else; none at off, at
+  deny alone or for a call the pre-check drops (10-guards-hooks-cost.js, both threads counted); +1 module, hooks/autopilot-hook.js
+  (no mcp/lib module). Its fail mode: any throw → no raise — the levels as read, never looser than without it. Stated: deleting
+  or rewriting the session's grant file gives `ask` back for that session (the agent sees the session id in its environment — a
+  guardrail, not a sandbox); a forged away grant only makes the guard stricter; the deadline still asks; whatever the engine
+  answers ask at deny too (a command whose form it can't follow, a payload cut short) still asks — answered by whatever answers
+  the session's asks; a command too long to read takes the level (`too-long`), so away refuses it (awayGuard says both — fix
+  round 2, R2-REST-01). Rows: 10-guards-autopilot.js (B1, H1 — a
+  parallel wave after a carry-over —, two projects / FX2, the raised reason, B1-floor / B1-off, B1-order).
 - **`approvalGuardDecision(payload, level, {lang, cli?})`** — PURE → `{decision: allow | ask | deny, why, level, …}`; `why`
   (stable): `off` · `no-payload` · `not-pre-tool-use` · `not-an-approval` · `approval`. An approval adds `actions` (`kind`:
   approve | remove | guard-down | unreadable, with `source`, `feature`, `phase`, `role`, `by`, `force`, `project` …), `force`,
@@ -843,10 +1072,45 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   WSL: every backslash shape reached a guarded file there and was refused; FX2 added `.spec\s/roadmap.json`) — whatever git reaches,
   the reader refuses; the one honoured exclude form, read as the redo's whole command, reaches nothing; 10-guards-hooks-cost.js counts the paths read on N and 2N pathspec words and braceExpand's calls on
   20 / 40 / 60 groups (linear).
-- **MCP file tools** (`approvalEditActions()` / `approvalPathArgs()` — probe.js `mcpPathArgs`, the hook's reading too): string
-  values of path-named keys (3 levels, ≤ 32; a
-  `file://` URI via `fileUriToPath`) are read as an Edit's path; a move / delete tool also on `.specs/` or under it. Content keys
-  are never read.
+- **MCP tools' path arguments** (1.46 X-1 — `approvalEditActions()` / `approvalPathArgs()` = probe.js `mcpPathArgs`, the hook's
+  reading too): EVERY string of the input at any key and depth, and every key (a map of path → content), trimmed, is read as an Edit's
+  path — a `file:` URL twice (FX1-X1, R1-MCPX1-02), a union never quieter than either: as the hook reads it (`fileUriToPath`:
+  `file://`, no query, no fragment) and as Node's `url.fileURLToPath` reads it (`nodeFileUrlPath` — what a Node MCP server writing the
+  argument opens: a query, a fragment, any %-encoding, `%2e%2e`, `file:/C:/…`, `file:C:/…`, a `C|` drive, a tab or line break anywhere,
+  leading control characters; a URL it refuses adds nothing). The main thread's pre-check never parses a URL (Node's reader throws on
+  `file:a` on win32: a million such strings kept it 12.7 s, past Claude Code's 10 s timeout — a fail-open): a JSON text holding a
+  `file:` scheme (`RE_FILE_URL_TEXT`, its escaped tabs / line breaks allowed) is read as the readers decode a path (`fileUrlText`:
+  those escapes dropped, an escaped backslash `\\` kept whole as JSON reads it — fix round 2, R2-GUARD-01: the `\r` of `\\roadmap…`
+  was dropped with its `r`, so a backslash separator before roadmap.json named nothing —, then every %-escape decoded by one native
+  `unescape` — %XX of any byte and %uXXXX, more than the readers decode, never less — a superset of the names they can give, two
+  native passes, no JS call per character: R2-GUARD-05, a callback per %-escape cost the main thread ~2 s at MAX_INPUT;
+  10-guards-hooks-cost.js counts 0 callbacks and 2 passes there) and goes on to the worker when that names .specs / .guardian / a
+  guarded name. No key-name list, no count, depth, length or line-break bound (lesson 9: a key no
+  list knew, a value nested five deep, a 4,583-character `x/../` path and one holding a line break each wrote roadmap.json — Node
+  resolves them lexically); walked with a stack of its own (a payload nested past the call stack is read whole). Its cost
+  (FX1-X1, R1-MCPX1-01): the decision runs inside ONE file-system memo (probe.js `withFsMemo` — the hook's walk and the engine's):
+  the strings once each, a string's readings kept, every realpath made once, and a folder asked about a SECOND distinct name listed
+  once (`folderState`). A name in a folder that isn't there costs nothing more; a name in a folder whose real path and entries name
+  neither .specs nor .guardian, and whose links (≤ `FOLDER_ODD_MAX` = 32 entries neither file nor folder) lead nowhere guarded, is
+  composed from the folder's real path with no call of its own (on win32 its text by the 8.3 rule beside it). A name keeps its own
+  call when it may be an 8.3 alias (`RE_MAY_83`: ≤ 8 + 3 characters — a hand-set alias may be any such name) in a folder that is or
+  holds .specs / .guardian, or sits in a folder with a link into them, with more than 32 links, or that the hook can't list. So N
+  strings under one folder cost O(N) string work and O(distinct folders) fs calls (10,000 sheet cells: 12 calls, were 40,018 —
+  10-guards-hooks-cost.js counts them; 10-guards-mcp-args.js holds every hostile shape to the same answer with each folder of its path
+  listed first). The links' bound is a cost guard: past it the names get their own calls (the parent's read), never a skipped one.
+  What still costs: N short names (`1234`, `Q3.TXT`) in a folder holding `.specs/` keep one realpath each (30,000: 2.2 s here); a
+  payload past the 6 s deadline is ASKED whatever the level — with no dev-spec project too (the worker posts the level only after
+  its walk). Files only for a tool whose name holds no file verb (a folder it names, prose naming
+  `.specs/` paths: nothing); a tool named with a file verb (`isMcpFileTool`, from `MCP_FILE_VERBS` — never a dev-spec-named tool
+  under any prefix) that moves / renames / deletes / removes / unlinks is also judged on `.specs/` itself or a folder under it.
+  There is no verb test: a read tool naming a guarded file is refused at deny like a write (the stated friction). A tool without a
+  file verb naming no guarded file returns at the hook's early exit, before any level or the engine (the e2e walk's screenshots into
+  `.specs/<F>/.execution/e2e/`): 10-guards-mcp-args.js holds it to the answers the hook gives without it (`DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT=1`,
+  tests only, takes it out) over 31 shapes, and pins its one difference (FX1-X1, R1-MCPX1-04): the exit also skips FX1's ask for a
+  call naming more project folders than `approvalProjects` reads (12, `truncated`) — 13 projects' evidence folders and no guarded
+  file are silent with the exit, asked without it. 10-guards-hooks-cost.js counts what such calls cost (naming nothing, a `file:`
+  URL naming nothing guarded too: no worker; the screenshot: one worker, no engine module). The pre-check's `JSON.stringify` of the input throws past ~10,000 levels on Node 22: the call goes on to
+  the worker, never silent.
 - **Unreadable actions** (`kind: "unreadable"`, no command). `too-long` — past `APPROVAL_COMMAND_MAX`, its unread tail naming
   dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg,
   pathspec-file, error, project) ASKS at both levels — it may be no approval: never refused, never allowed. `unparsed` (`approvalUnparsed()`):
@@ -905,7 +1169,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   whatever its operands (`find .. -name app -execdir git checkout HEAD~1 -- . ';'` runs git in another folder: R2G-10); a variable
   built from pieces into git (`A=gi; B=${A}t; $B $S -- .`: the engine reads it, the text pre-filter does not); and `.guardian/`
   reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive extracted into the project root without naming
-  `.specs/`, `patch` without a file operand, a link to a guarded FILE (not a folder) made by one of those routes and then
+  `.specs/`, `patch` without a file operand, some Windows file-copy and delete commands run from Git Bash, cmd or PowerShell —
+  recursive deletes, copy logs, a copy's own wildcard reading — not read as writes of the guarded files (review 3, R3-DSD-03 / -04
+  / -05, older than the round: stated, no new rule in 1.46), a link to a guarded FILE (not a folder) made by one of those routes and then
   edited through (only its folder's real path is read), and an 8.3 short name SET by hand (`fsutil file setshortname .specs ZZZ` —
   administrator rights; any name, no `~N`: the rule can't know it), and a file the approval hook's worker reads that never answers —
   a FIFO, a device or a pipe the agent made by such an inline script where neither the hook's readers nor the read gate look, `.specs`
@@ -914,6 +1180,22 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   exit, and Claude Code's timeout lets the call through (Human approval guard → The deadline); and a command built to be slow for the
   guard's readers (brace expansions over a long tracked value, very long `cd` folds): the approval hook answers `ask` at the deadline
   instead of `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
+  Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
+  below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval
+  revoked at ask / deny: what they still roll back is the rest of the spec state (ticks, evidence records, the protected-test list),
+  and the floor keeps its own stated list (a)–(h).
+  Over another MCP server's tools (1.46 X-1, stated): the edit guard reads Write / Edit / NotebookEdit / the shell — another MCP
+  server's tool that writes a protected test is not guarded (its approval-guarded files are; folding a second, fail-open rule into
+  the approval hook's fail-closed process was ruled out); `.git/hooks` / `.git/config` named by a path argument (the shell guard
+  guards neither); a tool that runs code (`browser_run_code_unsafe`: a shell by another name); a relative argument the client
+  re-bases on a `_meta.cwd`; a path the server computes, assembles from several arguments or resolves against its first root; a
+  folder removed by a tool with no file verb in its name; a folder of `.specs/` named only through a link whose text names nothing
+  guarded (`sx/alpha` deleted, `sx` → `.specs/`: the pre-check reads text — a link NAMED `%2Especs` goes on to the worker and is
+  refused, 10-guards-mcp-args.js); a payload past the hook's 64 M characters asks whatever the level, and so
+  does one whose strings take the walk past the 6 s deadline — tens of thousands of short names (an 8.3 alias may be any of them)
+  in a folder holding `.specs/` (MCP tools' path arguments, above; FX1-X1). Their
+  namesakes: a project server NAMED `plugin_dev-spec-driven_spec-driven` is left out like the plugin's own (Claude Code gives the
+  `plugin_` namespace to plugins), and another server's tool named `spec_*` is read for files only, never the covering reading.
   **Refused on purpose — the explicit user action is the way out** (FX2, the owner's ruling: a reading that cannot be made certain is
   no accept): at deny the approval guard refuses a git restore / clean run in ANOTHER repository or worktree (`git -C ../lib checkout
   -- .`, `cd ../lib && git restore .`: read as from the project's folder — git there may have the project as its work tree), `git clean
@@ -1226,6 +1508,48 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   answer was fine, so it now keeps the shipped reading. R1-HOOKS-2: one fixed read-only base name in a shared POSIX /tmp let
   another account's folder void every review of this user's — the base carries the uid, a refused folder is named. R1-MERGE-01:
   the autopilot's stop list, written before LG's and RO's stops existed, missed both — the texts now name the section, never a list.
+- **1.46 (AUTO)** — the checks 1.45 owed in an interactive session, measured on Claude Code 2.1.335 (three stream-json runs, an SDK
+  host): each 1.45 assumption held or erred toward the human, but one fact was worse than stated — a background agent that
+  finishes while the turn runs reports MID-TURN with the running turn's prompt_id, and 1.45 ended the grant there telling the model
+  "the user wrote" (reproduced on 1.45.1: the autopilot died at the first agent that finished mid-turn). A1 keys the report on its
+  two inputs. Cut from the design: a second end message for an untracked report (A2) — its branch reused the carry-over's
+  predicate to pick a message (one predicate for two rules) and its text was false for a verifier the grant saw start and for a
+  pasted notification; one reworded `offContext` true for every end replaced it. A3 (a launch record for the last-message window)
+  cut by the owner; UserPromptExpansion cut a second time (it runs after UserPromptSubmit, floor unknown, and the namesake it
+  would close does not arise in `-p`). Away at `ask` (B1): the design read the grant for the approval hook through `grantOf`,
+  whose prompt_id mismatch REMOVES it — an enforcing, fail-closed hook reading through the fail-open, destructive reader; its
+  critique replayed a parallel wave on the prototype (the second agent's approval after the first one's carry-over got `ask` and
+  ended the autopilot silently) and cut the reader to `awayRaise` (by session, never removing). The raise landed after GUARD's
+  floor, in the one order of the effective level (the floor in `rawLevel` → FX1 / FX2 → the raise → `onLevel`); its read gated on
+  "some level is ask" (the integration text had it ungated; the critique's cost row needs none at off, at deny alone, for a dropped
+  call — the same decisions, only ask levels are raised). The mutation pass found the mixed sets the single-project rows missed:
+  an off candidate beside an ask one (raising from 0 judged it at deny) and FX2's ask with no project at ask (the gate's `s.level`
+  half) — each has its row. The raised deny first shipped the deny reason as is, closing `(meta.approvalGuard: deny.)` while the
+  roadmap said ask; the owner ruled it false for a user who checks (item 8): the hook passes the raise as a fact (`away`) and the
+  reason closes with one clause, `awayRaised` — the deny at meta deny unchanged.
+- **1.46 (E2E)** — the e2e pass's first run against a real browser server (@playwright/mcp 0.0.86, three `claude -p` walks): run 1's
+  dispatch said "measure via browser_evaluate" and the tester passed a response time (the tester's rule now holds "whatever the
+  dispatch says", and the dispatch never says how to check); run 1's relative folder made the server create `.execution/` with no
+  `.gitignore`. The design's fence read the dispatch's first URL from the tester's transcript, a closed list of every argument, an
+  in-hook deadline and `"onFailure": "block"`; its critic cut it to the four rules above — the transcript layout is undocumented
+  and allowed `blob:`, the closed list breaks on the server's cadence, a timer can't preempt a synchronous read, and the network
+  filename the design realpathed opened an SMB connection. The integration left `onFailure` out (the floor not proven to strip
+  it). The `filename` rule's absolute-only form costs run 1's four relative screenshots: the dispatch names the folder's absolute
+  path. Once GUARD's X-1 sent every other MCP server's tool to the approval hook, D0 met the approval × e2e overlap: kept, with
+  a witness per pair (the 1.45 row checked `Bash` for every pair, which the browser names never hold). The mutation pass found
+  one gap the list had called equivalent: WHATWG gives a `blob:` URL its inner origin, so the scheme check stays in the hook.
+- **1.46 (RO)** — 1.45 kept untracked files by name only, so a reviewer's formatter over a feature's still-untracked files read
+  clean: the fingerprint now hashes them last, all or nothing inside the start's 3.5 s (a partial map would cost every stop
+  after a degraded start its prefix again; an early-exit predictor would be a new bound that hides), and the stop reads the
+  start's set alone. F5: a record folder removed mid-review lost the controller's note (`mine` was false) — the stop re-creates
+  it. The critique's changes: the controllerVoid clause (an untracked path, like an already modified one, can't be restored from
+  git — "as at HEAD" read as "delete it"), the prose remedy for programs that rewrite untracked files (git-ignore them),
+  event-keyed test clocks (a per-call clock depended on how many hook samples `git init` writes: 14 on Windows / trixie, 13 on
+  bookworm / alpine), RU4 counted under the folder's real path (an 8.3 alias counts 0 on both sides), the link-retarget row, and
+  two guards with no effect deleted (`only.filter` at the stop, `a.untracked &&` in compare) — with a third the same way (b's
+  untracked keys are a's by construction). "Mid-turn too" stayed out of the user-facing prose (one `-p` run); the tamper-proof
+  record, the first-pass signal from RO's records, C1 / C2 / C4 / C6 / C7 / C8 / C8′ were cut again, C3 stated, C5 waits for a
+  real void whose `Cause:` names a probe or scratch write.
 
 ### Guard mode
 - **1.13** — guard mode (`meta.guard`, `hooks/guard-hook.js`), first written up with the catalog / drift / restore notes.
@@ -1442,6 +1766,69 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.45.1 (security)** — Claude Desktop installs the plugin and runs none of its hooks: `SPEC_MCP_APPROVAL_HOOK=on` handed an
   agent's `ask`-level approval to a hook that was not there, and with no elicitation the call ran unasked. The server keeps the
   hand-off only where the plugin's `${CLAUDE_PROJECT_DIR}` came expanded (mcp.md → `HOOK_ABSENT`).
+- **1.46 X-1** — the approval guard judged another MCP server's tool only by a file verb in its name and its path-named keys (3
+  levels, ≤ 32 values): Playwright's `browser_take_screenshot {filename: ".specs/roadmap.json"}` wrote roadmap.json at deny, and so did
+  a key no list knew (`out`), a value five deep, a 4,583-character path, a path holding a line break, and another server's
+  `spec_write_file` (the matcher's dev-spec heads let it through). The matcher takes every MCP tool but dev-spec's own plugin
+  server's (a cost choice: 85 % of the MCP calls in the owner's sessions); every string is read, unbounded; files only without a
+  verb (covering for every tool refused 35 of the owner's 228 real MCP calls, files only 0); the hook's early exit keeps the e2e
+  screenshots off the engine. The legit oracle (4,001 harvested and 1,686 literal commands, both sides) refused the same rows on the
+  parent and with X-1. Its review 1 (FX1-X1): R1-MCPX1-02 (HIGH, older than X-1) — the hook read a `file://` URI only without a
+  query or a fragment, Node's `fileURLToPath` reads both, any %-encoding, `%2e%2e`, `file:/C:`, `C|`: a screenshot named
+  `file:///…/.specs/roadmap.json?v=1` was silent at deny; both readings now, the pre-check's too. R1-MCPX1-01 — every
+  string read cost ~4 fs calls: a 50,000-cell sheet passed the deadline (an ask with no project at all); the decision's memo
+  (above) makes it O(distinct folders) with no count bound. R1-MCPX1-04: "answers exactly as the engine does" was not true of the
+  `truncated` ask — stated and pinned. R1-MCPX1-05 / -06: rows that kill the pre-check's `~\d` and `%2e` mutants (inside a `file:`
+  URL a `%2e` is decoded by the pre-check's text reading anyway; the row is a link NAMED `%2Especs` — its namesake, a link named
+  otherwise, is stated above) and the e2e fence's one-project and no-`path.resolve` mutants (the latter on POSIX).
+- **1.46 RATCHET** — the guards lived in a tracked file: `git reset --hard`, a branch switch, `git stash`, an archive or an older
+  `.specs/roadmap.json` put back lowered the approval guard, the edit guard and the evidence mode, and a restored `.state.json`
+  revived a revoked approval — the 1.45 readers refused the forms they could see, never the ones that move a ref. The guards' floor
+  (The floor, above) keeps the strictest settings each repository has seen, and the full revocations, in its common git dir.
+  Its critique (W1–W3, R1) made the walk go on to the root (a decoy `.git` only adds a site), refused a `.specs` there that is no
+  plain folder, recorded only explicit values of a parsed roadmap.json, and put the revocation cut in ONE `.state.json` reader
+  (`stateData`: 24 raw reads in 12 files converted, a source guard). Every new row fails on the parent; the mutation list's 41
+  mutants are all killed (M36 — a raise recording a bottom value — once T25 was added for it; M18, the FIFO commondir, in a Linux
+  container).
+- **1.46 fix round 1 (RATCHET, R1-HOOKS-01)** — review 1 found a revocation rewriting a record it couldn't parse from `{}` (the broken
+  text's deny and every other entry dropped: a rollback then read off) — a revocation now leaves such a record byte for byte and says
+  "not kept" (`recordWhole`, `unparsed`); doctor's S3 printing the TRACKED level as its rewrite (after a rollback: `off`, a lowering)
+  — it names the level the guards act on; a lock planted in the record's folder keeping a project guarded before 1.46 unrecorded with
+  nothing said — doctor's guard-floor says it (the raise's answer through W2's reporter; no new guard rule); and under the away grant
+  the actions read at the raised level (a no-op `init --approval-guard ask` refused as "from deny to ask") — read at ask, decided at
+  deny. Stated, not built: a sub-project renamed or moved (any command) starts a new key ((g) widened; no refusal of `mv`, Q2).
+  Then (the coordinator's ruling on FX1-RAT's namesake): a READING's raise in one project dropped another project's entry that is no
+  object, and recomputed the record's meta from the valid entries alone — that project's reading went broken → none (off after a
+  rollback). A raise now carries every entry it does not own as it is and never lowers the record's meta (RB rows; a set — init — then
+  still rewrote keeping the entries that are objects: fix round 2 made it carry them too).
+- **1.46 fix round 2 (R2-GUARD, R2-REST)** — review 2 found two older HIGHs and the namesake of fix round 1's rule. The approval
+  hook's main-thread `file:` decode (FX1-X1's) read an escaped backslash's second half and the letter after it as a JSON escape and
+  dropped both, so a URL naming a guarded file through a backslash read as another name and the call passed the pre-check — the
+  decode keeps `\\` whole (one regex pass,
+  no callback) and decodes every %-escape with one native `unescape`, a superset of both readers' names again (R2-GUARD-01); its
+  cost, a JS callback per escape (5.6 M on a 16 M payload), is COUNTED now — 0 callbacks, 2 passes (R2-GUARD-05). The shell
+  reader took Git Bash's two-slash switch (`//H`, `//J`, `//Y`: MSYS turns a leading `//` into `/`) for an operand, shifting
+  mklink's link and target and xcopy's source and destination — `shellOperands` reads `//x` as a switch, as `restScript` already
+  read `cmd //c` (R2-GUARD-02; the legit oracle and a two-slash set: nothing newly refused). A SET — init in project A, the user's or
+  the agent's raise / `--guard tests` the hook lets through — dropped project B's broken entry and recomputed the record's meta
+  from the valid entries (B read off after a rollback): it now carries every entry it does not own and holds the meta while the
+  record holds an entry it can't read whole (R2-GUARD-03, RS rows; a record that doesn't parse is still rewritten). Words: the
+  `unparsed` note says spec_doctor names the init line when run in the project whose entry can't be read (R2-GUARD-04); awayGuard
+  says a command too long to read is refused under away and what asks even at deny waits for an answer, whoever gives it
+  (R2-REST-01). Rows only: the execution median's no-value guard, the symbolic-ref sentence, a refused record folder's VOID note
+  (R2-REST-03 / -04 / -05). R2-REST-02 (the code-span class) went to the 1.47 backlog.
+- **1.46 fix round 3 (R3-DSD, the last)** — review 3 found the namesakes of fix round 2's two-slash rule: three more readers test a
+  switch's TEXT with one slash — xcopy's `/S` `/E` and robocopy's `/S` `/E` `/MIR` (the recursion: a copy into `.specs/` with a file
+  filter went through at deny) and cmd's `cd /d` (the engine's cd tracker and hook-utils `RE_CD`: the folder a delete after it runs
+  in, and the sibling project an approve runs in) — each reads an optional second slash, nothing else (R3-DSD-01). `RE_CD` /
+  `RE_ENV_SET` missed a cd or an assignment right after the quote that opens a script (`cmd /c "cd ..\B && …"`): `"` and `'` joined
+  their prefix sets — more candidates only (R3-DSD-02). Both older than the round; the reviewer verified both forms (legit oracle:
+  0 diffs). Fix round 2's meta hold read the record AS READ, so the user's own init that rewrote its own broken entry, a second init
+  and web's own init in a monorepo left the meta at deny with nothing broken any more (R3-DSD-07): the hold now reads the record as
+  it will be written. Rows that kill review 3's two survivors: a `%5c` separator in the `file:` decode (N6) and lower-case `//h`
+  `//j` `//y` (N4) (R3-DSD-08). Stated, no new rule: the Windows file-copy and delete commands review 3 found unread — a recursive
+  delete, a copy log, a copy's own wildcard reading from Git Bash (R3-DSD-03 / -04 / -05, older: the 1.47 backlog reads the
+  Windows file-writing commands as a class, uncertain ⇒ covering).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

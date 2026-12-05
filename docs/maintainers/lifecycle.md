@@ -82,15 +82,23 @@ first; how they came to be — the releases and review findings — is in Histor
   merge`), else origin's remote-tracking ref; else null. Never a `gone` marker: a base that no longer resolves falls to the default.
   Whenever guardianDiffBase answers `from: "base"`, featureBase names the same ref (12-lifecycle-branch E2 pins the parity). The
   two can name different commits by design: a base containing HEAD (guardianDiffBase falls back to the start commit, featureBase
-  reads `current`), and no record on a non-default branch (origin's default vs the local one — a local main behind origin: `git
+  reads `current` — or, 1.46, `same-tree` when a merge commit of the checked tree sits on top: `finish --run` on the branch after a
+  `--no-ff` merge into main), and no record on a non-default branch (origin's default vs the local one — a local main behind origin: `git
   pull` it first).
 - **The base's tip from the files (1.45).** `gitRefSha(commonDir, ref)` (state.js) reads `refs/heads/*` and `refs/remotes/*` — the
-  LOOSE file first (git writes a moved ref loose and leaves the stale packed line), else its packed-refs line; a symbolic ref, a
-  ref holding `..` or any other shape reads null, so does a reftable repository (`gitRepoFacts().reftable`). `gitHeadsSha` is
-  `gitRefSha(…, "refs/heads/" + name)`. `gitRepoFacts()` also returns `{commonDir, reftable}`; finishFeature reads the facts once
+  LOOSE file first (git writes a moved ref loose and leaves the stale packed line), else its packed-refs line; (1.46 BASE-S) a
+  loose `ref:` symref is followed as git follows it — git's spellings (`ref:` then blanks or tabs or none, a CRLF ending; a
+  spelling git refuses, a blank before `ref:`, reads null, and so does `ref:` then a newline, which git follows: equal to git
+  or null, never another sha — cli 12-lifecycle-branch BASE-S, 1.46 fix round 1), the target through the SAME rule (refs/heads|remotes, `branchNameOk`: never a path out of the refs, never refs/tags), at most git's
+  SYMREF_MAXDEPTH (5 ref files read: 4 symrefs, then the sha; a cycle or a deeper chain → null, as git refuses it); packed-refs
+  never hold a symref. A ref holding `..` or any other shape reads null, so does a reftable repository
+  (`gitRepoFacts().reftable`). `gitHeadsSha` is `gitRefSha(…, "refs/heads/" + name)` — so `gitRepoFacts().commit` follows a
+  symref branch too. `gitRepoFacts()` also returns `{commonDir, reftable}`; finishFeature reads the facts once
   (lazily: only a branch record or an onBase record needs them) and hands them to branchView and the base standing. The CLI's
-  differential (cli/tests/12-lifecycle-branch C9c) holds `gitRefSha === git rev-parse` for a loose ref, a packed-only one, a loose
-  ref over a stale packed one and a packed refs/remotes ref.
+  differential (cli/tests/12-lifecycle-branch C9c, 1.46 BASE-S) holds `gitRefSha === git rev-parse` for a loose ref, a packed-only
+  one, a loose ref over a stale packed one, a packed refs/remotes ref, a symbolic branch, a 2-hop chain, a symref to a packed-only
+  ref, the three `ref:` spellings, 4 symrefs and a linked worktree's commondir — and null where git answers a refs/tags target
+  or refuses 5 symrefs (equal or null, never another sha).
 - **The log range:** `dev-spec log` reads `git log <commit>..HEAD` (an unknown commit → the whole log; `since`,
   `branch.logSince`); `taskCommits` cuts a handed-in log (`spec_log`, `log -`) at the recorded commit when `opts.since` is
   undefined (the CLI passes its range, or `null`), so every surface gives the same result.
@@ -457,6 +465,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   ignored files → false fails, an editable install → false passes; a per-project preparation config to reopen it), and so were
   `unchecked` for MCP-reported runs (a warning its own remedy could not clear), the upstream-ahead note, the `merged` status and
   following a symbolic branch ref.
+- **1.46 (TLB)** — the three come back on new evidence: the base's upstream ahead (BASE-U; tasks-and-evidence.md → The base the
+  checks ran on), the `merged` status as `same-tree` (the tree property, never 1.45's predicate, whose namesake — uncommitted work
+  at main's old commit — still reads behind; renamed because guardianDiffBase's `merged` is true in the complementary case), and
+  gitRefSha following symrefs (a rename transition — `main` a symref to a real `master` — read no `moved`).
 
 ### Upgrade
 - **1.12** — a bugfix's design approval recorded no `file`; the migrations skip it as `untracked`.

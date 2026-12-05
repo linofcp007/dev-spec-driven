@@ -92,7 +92,10 @@ how they came to be — the releases and review findings — is in History at th
   a plain value needs nothing (3-way per key: both sides changed it differently = a conflict the user resolves).
 - **New hook** → `hooks/hooks.json` (never `plugin.json`), silent and exit 0 on any error, the engine loaded only after a cheap
   raw pre-check, a row in `references/tooling-reference.md`; its process I/O per conventions.md → Flush stdout before exiting
-  (claude-code-integration.md → Hooks and commands has the rest).
+  (claude-code-integration.md → Hooks and commands has the rest). An ENFORCING PreToolUse hook is the exception to "exit 0 on
+  any error" (1.46, the e2e fence): it denies on its own trouble — one try past its pre-filter, because runHook turns a throw
+  into an allow — and refuses a network path before any file-system call; it carries no `onFailure` (dsd's floor, 2.1.139, is
+  not proven to strip an unknown hook key: one that rejects it drops every hook).
 - **Any user-facing text** → the same key in `mcp/lib/i18n/en.js`, `pt.js` and `es.js` (a scaffold's structure in the
   `i18n.js` layouts — languages.md → Languages), the lang from `featureLang()` / `projectLang()`, IDs and markers
   English-stable. A line telling someone to RUN the CLI is `${DEV_SPEC} <command> …`, never a bare `dev-spec <command>`; text
@@ -155,6 +158,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `project: true`, and mcp/tests/12-lifecycle-garden.js holds the property both ways (over a throwing Proxy), so a project
   check added without the field fails instead of being reported once per feature by the garden. The command counts moved to
   23 (`/spec-garden`, user-typed; the 1.26 table below stays history).
+- **1.46 (E2E)** — New hook gained its one exception: an ENFORCING PreToolUse hook (the e2e fence) denies on its own trouble,
+  because the hook runner turns a throw into an allow, and it refuses a network path before any file-system call. `onFailure`
+  stays out of hooks.json: dsd's floor (Claude Code 2.1.139) is not proven to strip an unknown hook key, and a validator that
+  rejects one drops every hook (claude-code-integration.md → Hooks and commands).
 
 ### The 1.26 command set (old → new)
 1.26 folded the 55 slash commands into 22 (claude-code-integration.md → 23 commands, 2 of them model-invocable — 1.43 added `/spec-garden`). There are

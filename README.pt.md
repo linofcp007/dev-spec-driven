@@ -157,7 +157,8 @@ apontado antes de ele custar uma ronda de correções (cerca de 2–3× os token
 [obra/superpowers](https://github.com/obra/superpowers), MIT). Um revisor ou verificador que altere o repositório fica
 anulado: um hook compara o que o git vê quando ele arranca e quando termina. Com todas as tarefas feitas, o
 `/spec-review <feature> e2e` percorre cada critério na tua aplicação a correr através de um MCP do Playwright que tu
-acrescentas (o agente `spec-e2e-tester`; ainda não corrido contra um servidor de browser real).
+acrescentas (o agente `spec-e2e-tester`, corrido contra o `@playwright/mcp` 0.0.86; um hook mantém as capturas de ecrã
+dele na pasta de evidências da feature e a navegação que ele escreve na tua máquina ou na origem da aplicação).
 
 **O autopilot.** O `/executeTask <feature> --autopilot` (Claude Code 2.1.163 ou posterior) deixa a sessão seguir sem
 perguntar "continuo?" até ao próximo `**Checkpoint:**`: quando um turno acaba com tarefas dessa secção ainda abertas, um
@@ -165,7 +166,8 @@ hook Stop manda o Claude continuar. Todos os gates continuam a correr; as aprova
 paragem que és tu a decidir continuam teus. Qualquer mensagem tua termina-o, só uma tarefa marcada conta como progresso
 (3 paragens sem nenhuma terminam-no) e nunca recomeça um turno sozinho (o Esc e um erro da API param-no aí; a retoma
 depois de um limite de utilização termina-o). O `--autopilot away` recusa as perguntas do Claude — ele segue o caminho
-reversível e regista-o — e precisa da guarda de aprovações em deny. O `/goal` do próprio Claude Code é a forma geral;
+reversível e regista-o — e precisa da guarda de aprovações ligada (ask ou deny: enquanto estás ausente, cada aprovação
+que ela te pediria é recusada). O `/goal` do próprio Claude Code é a forma geral;
 este segue a leitura que o motor faz das tarefas. Não uses os dois.
 
 ## Comandos por atividade
@@ -354,7 +356,7 @@ dev-spec-driven/                      ← raiz do plugin
 │   ├── evals/run-evals.js            ← harness de evals local (a tua chave de API; --dry-run offline)
 │   └── test.js · tests/              ← a suite MCP, um ficheiro por área (cli/test-cli.js + cli/tests/: a suite da CLI)
 ├── scripts/                          ← build.js · test-runner.js (o runner das duas suites) · test-docker.js (contentores Linux)
-├── hooks/                            ← verificações ao gravar, estado no SessionStart, gate de evidência Stop / SubagentStop, registo da evidência observada, o hook do prompt, o autopilot, revisões só de leitura, guardas opcionais, pre-commit
+├── hooks/                            ← verificações ao gravar, estado no SessionStart, gate de evidência Stop / SubagentStop, registo da evidência observada, o hook do prompt, o autopilot, revisões só de leitura, a vedação do e2e, guardas opcionais, pre-commit
 ├── AGENTS.md                         ← fluxo portável (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← regras por ferramenta
 ├── integrations/                     ← templates de configuração MCP por ferramenta (o `mcp-config` preenche o caminho)

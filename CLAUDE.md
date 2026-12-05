@@ -15,7 +15,8 @@ a bundled **local, zero-dependency MCP server**. Hard constraints set by the own
   No user-facing text may steer users toward PRs or CI (a test scans the prose; CHANGELOG is exempt).
 - **Zero runtime dependencies.** The MCP server and all scripts use only Node core (`fs`, `path`, `os`,
   `string_decoder`, `child_process`, `crypto`, `module` — the compile cache —, `worker_threads` — files.js's
-  readFileHeads, 1.35.4 —, built-in `fetch`). No `npm install` required. Keep it that way.
+  readFileHeads, 1.35.4 —, `url` — probe.js's reading of a file: URL, 1.46 —, built-in `fetch`). No `npm install` required.
+  Keep it that way.
 - Specs always live in `.specs/` (no alternate directory detection).
 
 ## Topic map
@@ -71,12 +72,13 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   search, the `_UI checks off:_` marker) or the UI state matrix (doctor's `ui-states`): Spec quality · Design trade-offs and risks · Reuse & Integration and clean code · Duplicate-code
   detector · Design-system registry · UI checks · UI state matrix · Reference examples.
 - **`docs/maintainers/claude-code-integration.md`** — before changing a hook (the one UserPromptSubmit process, the
-  autopilot, the read-only check — each hook's fail mode), a command name, guard mode, the approval guard (git's pathspecs
-  too), the status line, user defaults, the dev-spec project probe or the plan-mode bridge: Hooks and commands · Guard
-  mode · Human approval guard · Claude Code integration.
+  autopilot and away's raise, the read-only check, the e2e fence — each hook's fail mode), a command name, guard mode, the
+  approval guard (git's pathspecs, other MCP servers' tools, the floor — the guards' record in git's common dir, 1.46), the
+  status line, user defaults, the dev-spec project probe or the plan-mode bridge: Hooks and commands · Guard mode · Human
+  approval guard · Claude Code integration.
 - **`docs/maintainers/conventions.md`** — before touching feature folders, `.state.json` / roadmap.json writes (or adding a key
   to them — the merge driver must know it), any write under .specs/ (the write gate, the dry-run sink) or read below it (the read
-  gate: nothing read through a link, 1.41.1), the locks, process
+  gate: nothing read through a link, 1.41.1), the locks (the guards' record's too), process
   I/O or the CLI's table, flags and exit codes: Conventions & gotchas — Feature folders · The project folder · The write
   gate · The read gate · The dry-run sink · JSON state · Merging the spec state · The locks · Flush stdout before exiting · Calendar dates ·
   The CLI is one table and one call · CLI boolean switches · Shell completion.
@@ -173,10 +175,11 @@ cli/main.js · cli/commands.js  main(argv, io) — parse, shared checks, dispatc
 cli/run.js · cli/git.js        done --run / finish --run's runs (process tree, verdict) · every git call (one gitRun)
 cli/completion.js              shell completion + the hidden __complete and the status line's pre-check (no engine)
 hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan / prompt (ONE
-                               UserPromptSubmit process) / autopilot / readonly hooks + pre-commit
+                               UserPromptSubmit process) / autopilot / readonly / e2e (the e2e tester's fence) hooks + pre-commit
 commands/ · agents/            the 23 slash commands (also the MCP prompts) · the 7 plugin subagents
 skills/dev-spec-driven/        SKILL.md (the workflow — its source of truth) + references/ (read on demand)
-evals/                         plugin evals for `claude plugin eval` (maintainer-side, local only)
+evals/                         plugin evals for `claude plugin eval` (maintainer-side, local only) · e2e-real/ (the real-browser
+                               kit for the e2e pass and its hook — no eval case)
 mcp/test.js · cli/test-cli.js  the suites' entry points — their files: mcp/tests/ · cli/tests/ (NN-<area>…, + harness.js)
 scripts/                       build.js (npm run build: the corpus; --bundle) · test-runner.js (both suites' runner: --only,
                                --list) · test-docker.js (both in Linux containers) · release-counts.js (the totals, from a run)
@@ -186,9 +189,9 @@ AGENTS.md · GEMINI.md · .cursor/ · .windsurf/ · .github/copilot-instructions
 
 ## Tests
 `node mcp/test.js` drives the full MCP handshake and exercises every tool, prompt and resource against a temp project
-(3523 assertions, incl. a PT and an ES end-to-end scaffold, per-feature lang override, the prose guards —
+(3641 assertions, incl. a PT and an ES end-to-end scaffold, per-feature lang override, the prose guards —
 README tool tables, rule files, no PR/CI steering — the behavioural eval fixtures, and a regression per review finding);
-`node cli/test-cli.js` adds 768 for the CLI. The harness fails (exit 1) if the server dies or stops
+`node cli/test-cli.js` adds 777 for the CLI. The harness fails (exit 1) if the server dies or stops
 answering — never let it drain to exit 0. Add an assertion when you add a tool or change behavior — in the file of its
 AREA: `mcp/tests/NN-<area>.js` / `cli/tests/NN-<area>-<topic>.js` (NN is the area, the same in both; `--list` says what
 each holds; `--only <file|area|NN>` runs a part, plus the files it needs — testing.md → The suites). Keep
@@ -198,7 +201,8 @@ line, never a pass; a guard refuses a constant-true `ok()` (1.42). Each agents/*
 Exact counts that change when a package adds a command, tool or template (23 command files, the tools/list length, the
 template keys, the resource list) are asserted in place — update them in the same change. The source guards (no literal
 U+FEFF, no `child_process`, no backslash-stripped regex literal, the roadmap's printed labels, no raw fs write outside
-engine/files.js — the write gate, conventions.md; no block of 8+ code lines repeated across the sources —
+engine/files.js — the write gate, conventions.md; every `.state.json` read through state.js `stateData`, which cuts an
+approval the guards' record revoked, 1.46; no block of 8+ code lines repeated across the sources —
 16-conventions-duplication.js, with a reasoned allowlist) read every `mcp/lib` source
 — the facades and all their modules (`libSources()` in mcp/tests/harness.js) — never a facade alone; never a built bundle
 (its registry comes from scripts/build.js, which they read). Both suites run on the modules (the harnesses drop

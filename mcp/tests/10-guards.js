@@ -1140,25 +1140,34 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
     const scripts = Object.values(hooksCfg).flat().flatMap((e) => e.hooks.map((h) => (/\$\{CLAUDE_PLUGIN_ROOT\}\/(hooks\/[\w.-]+\.js)/.exec(hookLine(h)) || [])[1]));
     ok(mre && (hooksCfg.PreToolUse || []).some((e) => e.hooks && e.hooks.some((h) => /\/hooks\/guard-hook\.js$/.test(hookLine(h)))) && hookLine(apCfg.hooks[0]) === "node ${CLAUDE_PLUGIN_ROOT}/hooks/approval-hook.js" && apCfg.hooks[0].timeout === 10 &&
       names.concat(["Bash", "PowerShell", "Monitor", "Write", "Edit", "mcp__spec-driven__spec_feature", "mcp__plugin_dev-spec-driven_spec-driven__spec_init",
-        // 1.25.1 (review 7): NotebookEdit and another MCP server's file tools (by the verb in the name — never dev-spec's own tools)
-        "NotebookEdit", "mcp__filesystem__write_file", "mcp__desktop-commander__edit_block", "mcp__filesystem__move_file", "mcp__x__str-replace"]).every((n) => mre.test(n)) &&
-      ["BashOutput", "mcp__spec-driven__spec_status", "mcp__spec-driven__spec_approve_all", "WebFetch", "xBash", "MonitorX", "Read", "mcp__spec-driven__spec_create",
-        "mcp__plugin_dev-spec-driven_spec-driven__spec_append_tasks", "mcp__linear__get_issue"].every((n) => !mre.test(n)) &&
+        // 1.25.1 (review 7): NotebookEdit and another MCP server's file tools; (1.46 X-1) every other MCP tool, whatever its name holds —
+        // a hand-registered dev-spec server's (`mcp__spec-driven__…`: it pays the cost), a reader's, a tool whose name has no file verb
+        "NotebookEdit", "mcp__filesystem__write_file", "mcp__desktop-commander__edit_block", "mcp__filesystem__move_file", "mcp__x__str-replace",
+        "mcp__spec-driven__spec_status", "mcp__spec-driven__spec_approve_all", "mcp__spec-driven__spec_create", "mcp__linear__get_issue",
+        "mcp__playwright__browser_take_screenshot", "mcp__x__spec_write_file", "mcp__plugin_dev-spec-driven_x__spec_status"]).every((n) => mre.test(n)) &&
+      ["BashOutput", "WebFetch", "xBash", "MonitorX", "Read", "mcp__plugin_dev-spec-driven_spec-driven__spec_append_tasks",
+        "mcp__plugin_dev-spec-driven_spec-driven__spec_status"].every((n) => !mre.test(n)) &&
       scripts.length >= 6 && scripts.every((s) => s && fs.existsSync(path.join(__dirname, "..", s))),
-      "feature F2: hooks.json wires hooks/approval-hook.js as PreToolUse (timeout 10) beside the guard, its anchored matcher covering Bash, PowerShell, Monitor (1.23), Write / Edit (1.23: .specs/roadmap.json, .state.json) and spec_approve / spec_feature / spec_init under any MCP prefix only; every hook command names an existing script (got " +
+      "feature F2: hooks.json wires hooks/approval-hook.js as PreToolUse (timeout 10) beside the guard, its anchored matcher covering Bash, PowerShell, Monitor (1.23), Write / Edit (1.23: .specs/roadmap.json, .state.json), spec_approve / spec_feature / spec_init under any MCP prefix and (1.46 X-1) every MCP tool of a server but dev-spec's own plugin server; every hook command names an existing script (got " +
       JSON.stringify([apCfg.matcher, scripts]) + ")");
     // Review 8 (ds-maint finding 4): the MCP file tools' verbs lived three times — hooks.json's matcher (`[Ww]rite`: a matcher has no
-    // flags, so `mcp__x__FILE_WRITE` never reached the hook), the hook's and the engine's /i regexes. ONE list (probe.js MCP_FILE_VERBS):
-    // hooks.json's matcher IS approvalHookMatcher(), each verb case-blind; the engine and the hook test isMcpFileTool.
+    // flags, so `mcp__x__FILE_WRITE` never reached the hook), the hook's and the engine's /i regexes. ONE list (probe.js MCP_FILE_VERBS).
+    // (1.46 X-1) The verbs left the matcher — it takes every MCP tool but dev-spec's own server's (OWN_MCP_PREFIX); hooks.json's matcher
+    // IS approvalHookMatcher(), and the verb list only splits the engine's reading (isMcpFileTool: a verb tool also covers .specs/).
     {
       const PR = require("./lib/probe.js");
       const upper = ["mcp__x__FILE_WRITE", "mcp__x__Move_File", "mcp__x__DELETE", "mcp__x__WriteFile"];
-      all("review 8 (ds-maint 4): hooks.json's approval matcher is built from the probe's one verb list (approvalHookMatcher), case-blind — an upper-case file tool reaches the hook, and the engine reads it", {
+      const plugin = JSON.parse(fs.readFileSync(path.join(__dirname, "..", ".claude-plugin", "plugin.json"), "utf8")).name;
+      const servers = Object.keys(JSON.parse(fs.readFileSync(path.join(__dirname, "servers.json"), "utf8")).mcpServers || {});
+      all("review 8 (ds-maint 4) / 1.46 X-1: hooks.json's approval matcher IS approvalHookMatcher() — every MCP tool of a server but dev-spec's own (its exact plugin prefix, pinned against plugin.json and mcp/servers.json), dev-spec's approval tools under any prefix the own one included; an upper-case file tool reaches the hook, and the engine reads it", {
         same: () => apCfg.matcher === PR.approvalHookMatcher(),
+        ownPrefixPinned: () => servers.length === 1 && PR.OWN_MCP_PREFIX === "mcp__plugin_" + plugin + "_" + servers[0] + "__" && /^mcp__[\w-]+__$/.test(PR.OWN_MCP_PREFIX),
         everyVerb: () => PR.MCP_FILE_VERBS.every((v) => mre.test("mcp__x__" + v.toUpperCase() + "_file") && mre.test("mcp__x__" + v + "_file") && PR.isMcpFileTool("mcp__x__" + v.toUpperCase())),
         upperReaches: () => upper.every((n) => mre.test(n) && PR.isMcpFileTool(n)),
         upperDecided: () => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "mcp__x__FILE_WRITE", tool_input: { path: ".specs/roadmap.json", content: "{}" } }, "deny", { meta: {} }).decision === "deny",
-        devSpecNever: () => ["mcp__x__spec_approve_all", "mcp__plugin_dev-spec-driven_spec-driven__spec_append_tasks", "mcp__x__steering_scaffold", "mcp__x__trace_check"].every((n) => !mre.test(n) && !PR.isMcpFileTool(n)),
+        ownApprovalToolsKept: () => PR.APPROVAL_TOOLS.every((t) => mre.test(PR.OWN_MCP_PREFIX + t) && mre.test("mcp__x__" + t) && mre.test(t)),
+        devSpecNever: () => ["spec_append_tasks", "spec_complete_task", "steering_scaffold", "trace_check", "spec_status"].every((t) => !mre.test(PR.OWN_MCP_PREFIX + t)),
+        devSpecNamedNoVerb: () => ["mcp__x__spec_approve_all", "mcp__x__steering_scaffold", "mcp__x__trace_check", "mcp__x__spec_write_file"].every((n) => mre.test(n) && !PR.isMcpFileTool(n)),
       });
     }
 
@@ -1499,21 +1508,27 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
       }
       return out;
     };
-    // The one overlap kept on purpose, with its reason (a stale one fails): both hooks ask the human before the same edits and shell
-    // calls — the edit guard for code outside an approved task, the approval guard for an approval or a guarded file — and Claude
-    // Code answers the call with the stricter of their two decisions (deny over ask over allow): they never contradict each other.
-    const ALLOWED = [{ key: "PreToolUse: hooks/approval-hook.js × hooks/guard-hook.js", why: "both ask the human; the stricter answer wins" }];
+    // The overlaps kept on purpose, each with its reason and a WITNESS — one name both hooks answer (a stale one fails). Claude Code
+    // answers a call with the stricter of the decisions (deny over ask over allow), so a pair whose hooks never ALLOW never
+    // contradicts: (a) the edit guard and the approval guard both ask the human before the same edits and shell calls — code outside
+    // an approved task, an approval or a guarded file; (b) 1.46: the approval guard reads every other MCP server's tool (X-1) and the
+    // e2e fence the tester's 26 browser tools — the fence denies, the approval guard asks or denies, and neither allows
+    // (10-guards-e2e-hook.js runs both on one call: a screenshot the fence allows is no guarded file, one at a guarded file is refused).
+    const ALLOWED = [
+      { key: "PreToolUse: hooks/approval-hook.js × hooks/guard-hook.js", why: "both ask the human; the stricter answer wins", witness: "Bash" },
+      { key: "PreToolUse: hooks/approval-hook.js × hooks/e2e-hook.js", why: "neither allows: the fence denies, the approval guard asks or denies — the stricter answer wins", witness: "mcp__playwright__browser_take_screenshot" },
+    ];
     const overlaps = overlapsOf(entries);
     const one = (ev, f) => entryOf(ev, f)[0] || {};
     const planted = (stem) => overlapsOf(entries.concat([{ ev: "SubagentStop", matcher: "^(dev-spec-driven:)?spec-(" + stem + ")$", file: "hooks/planted-hook.js", h: { timeout: 10 } }]))
       .filter((o) => o.key.includes("planted-hook.js")).map((o) => o.key);
-    all("1.45 (D0): per event, the hooks that can block (every entry not async) answer disjoint tools and agents — SubagentStop: the evidence gate (implementer | simplifier) and the read-only review (reviewer | verifier); PreToolUse: AskUserQuestion reaches neither the edit guard nor the approval hook — the one overlap kept on purpose is the guard × approval pair (both ask the human, the stricter answer wins); every script exists (got " +
+    all("1.45 (D0): per event, the hooks that can block (every entry not async) answer disjoint tools and agents — SubagentStop: the evidence gate (implementer | simplifier) and the read-only review (reviewer | verifier); PreToolUse: AskUserQuestion reaches neither the edit guard nor the approval hook — the overlaps kept on purpose are the guard × approval pair (both ask the human) and, 1.46, the approval × e2e pair (the fence denies, the approval guard asks or denies: neither allows), each held on its witness name — the stricter answer wins; every script exists (got " +
       js({ overlaps, roNames: spelled(one("SubagentStop", "hooks/readonly-hook.js").matcher), planted: [planted("e2e-tester"), planted("reviewer")] }) + ")", {
-      "every script exists": () => entries.length >= 15 && entries.every((x) => x.file && fs.existsSync(path.join(__dirname, "..", x.file))),
+      "every script exists": () => entries.length >= 16 && entries.every((x) => x.file && fs.existsSync(path.join(__dirname, "..", x.file))),
       "each blocking matcher spells its names": () => entries.filter((x) => x.h.async !== true && !everyName(x.matcher)).every((x) => spelled(x.matcher).length > 0) &&
         js(spelled(RO_AGENTS).sort()) === js(["dev-spec-driven:spec-reviewer", "dev-spec-driven:spec-verifier", "spec-reviewer", "spec-verifier"]),
       "no other overlap": () => js(overlaps.map((o) => o.key).sort()) === js(ALLOWED.map((a) => a.key).sort()),
-      "the stated overlap still holds": () => ALLOWED.every((a) => a.why && overlaps.some((o) => o.key === a.key && o.names.includes("Bash"))),
+      "the stated overlap still holds": () => ALLOWED.every((a) => a.why && a.witness && overlaps.some((o) => o.key === a.key && o.names.includes(a.witness))),
       "SubagentStop: no agent gets the gate and the read-only review": () => [one("SubagentStop", "hooks/stop-hook.js").matcher, one("SubagentStop", "hooks/readonly-hook.js").matcher].every((m) => typeof m === "string") &&
         ["spec-implementer", "spec-simplifier", "dev-spec-driven:spec-implementer"].every((n) => takes(one("SubagentStop", "hooks/stop-hook.js").matcher, n) && !takes(one("SubagentStop", "hooks/readonly-hook.js").matcher, n)) &&
         ["spec-reviewer", "dev-spec-driven:spec-verifier"].every((n) => takes(one("SubagentStop", "hooks/readonly-hook.js").matcher, n) && !takes(one("SubagentStop", "hooks/stop-hook.js").matcher, n)),

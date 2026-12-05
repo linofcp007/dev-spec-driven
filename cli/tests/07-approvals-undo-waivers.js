@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-exports.run = async ({ ok, all, run, runIn, spawnIn, runAsync, tmp, CLI, require, __dirname }) => {
+exports.run = async ({ ok, all, run, runIn, spawnIn, runAsync, approvalHook, runUserLine, tmp, CLI, require, __dirname }) => {
   const SU = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const js = (x) => JSON.stringify(x);
   const RUN = 'node -e "process.exit(0)"';
@@ -101,13 +101,10 @@ exports.run = async ({ ok, all, run, runIn, spawnIn, runAsync, tmp, CLI, require
   runIn(["init", "core", "--approval-guard", "deny", "--project", pd]);
   runIn(["create", "Checkout", "core", "--project", pd]);
   runIn(["approve", "checkout", "classification", "--force", "--project", pd]); // the human's own CLI run is never gated
-  const hook = spawnSync(process.execPath, [path.join(__dirname, "..", "hooks", "approval-hook.js")], { encoding: "utf8",
-    input: JSON.stringify({ hook_event_name: "PreToolUse", cwd: pd, tool_name: "Bash", tool_input: { command: 'node "' + CLI + '" approve checkout classification --revoke --reason "wrong one"' } }),
-    env: { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" } });
-  let h = {};
-  try { h = JSON.parse(hook.stdout); } catch { /* checked below */ }
+  // (1.46, Verify 2: the harness's approvalHook — its deadline answer measured again — and runUserLine, never an empty line spawned)
+  const { r: hook, j: h } = approvalHook({ hook_event_name: "PreToolUse", cwd: pd, tool_name: "Bash", tool_input: { command: 'node "' + CLI + '" approve checkout classification --revoke --reason "wrong one"' } });
   const suggested = ((h.systemMessage || "").match(/: (! node .*)$/) || [])[1] || "";
-  const human = spawnSync(suggested.replace(/^! node /, JSON.stringify(process.execPath) + " "), { shell: true, encoding: "utf8", cwd: pd, env: { ...process.env, SPEC_PROJECT_DIR: pd, CLAUDE_PROJECT_DIR: "" } });
+  const human = runUserLine(suggested, pd);
   const std = JSON.parse(fs.readFileSync(path.join(pd, ".specs", "checkout", ".state.json"), "utf8"));
   ok(hook.status === 0 && (h.hookSpecificOutput || {}).permissionDecision === "deny" && /revoke the approval of the classification phase of 'checkout'/.test((h.hookSpecificOutput || {}).permissionDecisionReason || "") &&
     /approve checkout classification --revoke --reason "wrong one"$/.test(suggested) && human.status === 0 && !std.approvals.classification &&

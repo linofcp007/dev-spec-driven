@@ -25,7 +25,7 @@
         ]
       },
       {
-        "matcher": "^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)|mcp__.+__(?!spec_|steering_scaffold|ears_validate|trace_check)[\\w-]*?([Ww][Rr][Ii][Tt][Ee]|[Ee][Dd][Ii][Tt]|[Cc][Rr][Ee][Aa][Tt][Ee]|[Mm][Oo][Vv][Ee]|[Rr][Ee][Nn][Aa][Mm][Ee]|[Dd][Ee][Ll][Ee][Tt][Ee]|[Rr][Ee][Mm][Oo][Vv][Ee]|[Cc][Oo][Pp][Yy]|[Aa][Pp][Pp][Ee][Nn][Dd]|[Pp][Aa][Tt][Cc][Hh]|[Rr][Ee][Pp][Ll][Aa][Cc][Ee]|[Ss][Aa][Vv][Ee]|[Pp][Uu][Tt]|[Uu][Pp][Ll][Oo][Aa][Dd]|[Mm][Kk][Dd][Ii][Rr]|[Tt][Oo][Uu][Cc][Hh]|[Tt][Rr][Uu][Nn][Cc][Aa][Tt][Ee]|[Uu][Nn][Ll][Ii][Nn][Kk]|[Ii][Nn][Ss][Ee][Rr][Tt])[\\w-]*)$",
+        "matcher": "^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit|(mcp__.+__)?(spec_approve|spec_feature|spec_init|spec_add_track)|mcp__(?!plugin_dev-spec-driven_spec-driven__).+)$",
         "hooks": [
           {
             "type": "command",
@@ -42,6 +42,17 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/autopilot-hook.js"],
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__(playwright|plugin_playwright_playwright)__browser_(navigate|navigate_back|snapshot|click|type|press_key|select_option|hover|handle_dialog|wait_for|take_screenshot|console_messages|evaluate)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/e2e-hook.js"],
             "timeout": 10
           }
         ]

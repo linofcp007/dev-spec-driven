@@ -277,6 +277,15 @@ History at the end.
 - **`roadmap.json` read-modify-writes** (depend, backlog, restore, init / roadmap settings, changelog `--write`…) hold
   `.specs/.roadmap.lock` (`withRoadmapLock`). **Lock order:** feature, then roadmap — never the reverse; the ROADMAP.md refresh
   runs after both. Internal calls use the unwrapped functions.
+- **The guards' floor's record (1.46 RATCHET)** — `<git common dir>/.specs/roadmap.json`, the repository's own, never the
+  project's file: written only by guards.js `writeSite` (raiseFloor / setFloor / recordRevocation — claude-code-integration.md
+  → The floor), under `<git common dir>/.specs/.roadmap.lock` (`withLockFile` + `ROADMAP_LOCK_FILE`, exported by files.js for
+  it), re-read under the lock and written with `writeFileAtomic`. **Lock order:** the project's roadmap lock (init's settings)
+  or feature lock (a revoke), THEN the record's — never the reverse. A reading's raise tries it once (`waitMs: 0`: busy → the
+  next reading records it); a set or a revocation waits like any waiter. A `.specs` there that is no plain folder (a link, a
+  junction, a file) is never written through (`notFolder`). Not tracked (git never writes inside its own dir) — so no key of it
+  reaches the merge driver, and none is added to it. The lock's `ensureLockIgnore()` leaves a `.specs/.gitignore` beside the
+  record (harmless: nothing there is a work tree).
 - **The lock files are git-ignored:** `ensureLockIgnore()` keeps the lock names, killed processes' temp files
   (`*.[0-9]*.[0-9]*.tmp`) and `.removing-*/` in `.specs/.gitignore` before any lock is taken (missing lines only; it never
   creates `.specs/`).
@@ -572,6 +581,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.23 (r5 review)** — `PROCESS_START_MS` (a recycled pid's own lock), the age of a future-dated lock (`Math.abs`), and a lock
   create refused after the note's temp file is waited for (it ran UNLOCKED after 10 refusals).
 - **1.25.1** — `lockGateError()` retries a "delete pending" lock: 2 of 180 contended backlog adds were refused.
+- **1.46 RATCHET** — a second roadmap lock, the guards' record's in the repository's common git dir (claude-code-integration.md
+  → The floor): the same `withLockFile` the project's roadmap lock runs (files.js exports it and `ROADMAP_LOCK_FILE` for
+  guards.js `writeSite`), always taken AFTER the project's own roadmap or feature lock, never before. A reading's raise tries it
+  once (`waitMs: 0` — a reading never waits on a write; busy, the next reading records it), while init's set and a revocation
+  wait like any waiter: a lock planted there and held keeps a raise unrecorded, which doctor's `guard-floor` says
+  (`recordNotSeen`, fix round 1 R1-RAT-04). Not tracked (git never writes inside its own dir), so no key of the record reaches
+  the merge driver; `ensureLockIgnore()` still leaves a `.specs/.gitignore` beside it, harmless.
 
 ### Flush stdout before exiting
 - **1.14** — the harnesses and the MCP server flush before exiting: on a Linux pipe the tail (FAIL lines, the total) was

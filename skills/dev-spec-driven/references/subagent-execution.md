@@ -52,6 +52,8 @@ tokens). Say so when you offer it; it is opt-in (`/executeTask <feature> --subag
   ui/task-N/*.png       written by you: the visual review's captures (<view>--<state>--ref.png / --build.png /
                         --floor-320.png…; a retaken one's old file kept as .prev.png)
   task-N-ui-review.md   written by you: the visual reviewer's reply
+  e2e/                  made by you before the e2e pass: origin (the app's URL); the tester's <criterion ID>.png
+  e2e-report.md         appended by you: the e2e testers' replies, verbatim
 ```
 
 The local hook ignores this folder (no roadmap churn, no lint). **Resume rule:** a `- [x]` in
@@ -86,6 +88,7 @@ Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
 Task 5: parked (real) — <finding> — Ruling: <why it ships>
 Task 5: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
+Final review: edge case — `<the input or state>` (<AC>)
 E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)
 E2E: unconfirmed — US-1.AC-2
 E2E: skipped (no browser MCP)
@@ -236,24 +239,27 @@ dispatch (Claude Code: an alias), → `sonnet`, as without a panel.
 
 **A void review is no review (Claude Code).** When a `spec-reviewer` or `spec-verifier` starts and when it stops, the plugin's
 hooks compare what git sees in the repository it started in: HEAD, the branch, the index, every changed or untracked path, the
-bytes of each modified tracked file, git's own config / info / hooks files. A change in between voids that review, whoever made
-it: the agent is sent back once to reply `VOID — …` and `Cause: …`, and you get a `dev-spec read-only check: … is VOID` note — in
-the dispatch's result for one you waited on, at the next prompt for a background one (the `<task-notification>` turn).
+bytes of each modified tracked file and each untracked one, git's own config / info / hooks files. A change in between voids
+that review, whoever made it: the agent is sent back once to reply `VOID — …` and `Cause: …`, and you get a `dev-spec read-only
+check: … is VOID` note — in the dispatch's result for one you waited on, with its `<task-notification>` for a background one.
 - **While a reviewer or verifier you dispatched runs, write nothing outside `.specs/<feature>/.execution/`** — no tick, no spec
   save, no fix dispatch, no merge in this work tree; in a wave, tick after every running review is back. Only what git ignores
   is scratch (`.execution/` ignores itself); a probe file belongs there or in the OS temp folder.
 - **On VOID:** don't use its verdict or its findings. Ledger `Task N: review void (<what changed>) → redispatched`. Put back
-  what its reply says it wrote (as it was at its start's HEAD); a change that may be someone else's (the user's editor, another
-  session) — ask the user first. Then dispatch a fresh one.
+  what its reply says it wrote (as it was at its start's HEAD — a path that was already modified, or untracked, then can't be
+  restored from git: ask the user); a change that may be someone else's (the user's editor, another session) — ask the user
+  first. Then dispatch a fresh one.
 - **On UNCHECKED** (git couldn't read the repository when it started, or took over 3.5 s): the review may be used — say so at
   the next checkpoint, ledger `Task N: review unchecked (<why>)`.
 - **The same paths voiding the next review too** → stop: "Where autonomy stops", item 7. This is its own rule (the same changed
   paths), not the fix loop's thrash (the same finding) nor §7's class (the same defect elsewhere). A void review is used only on
   the user's explicit word: ledger `Task N: review void (<paths>) — used on the user's word`.
-- **What it can't see:** a write git ignores or outside the repository, a change undone before the agent stopped, an edit of an
-  untracked file that already existed, refs other than HEAD — and who wrote: your own tick during a review voids it as surely
-  as the reviewer's. A background review's note comes at the next prompt; an inline review (no subagent) has no hook — only
-  this rule.
+- **What it can't see:** a write git ignores or outside the repository, a change undone before the agent stopped, untracked
+  files' bytes unless the start reads them all within 3.5 s (a few thousand files; past that, their names only), refs other
+  than HEAD — and who wrote: your own tick during a review voids it as surely as the reviewer's, and so does a program that
+  keeps rewriting an untracked file in the repository while a review runs (an IDE's workspace file, an editor's swap file, a
+  dev server's log or database) — git-ignore such files: what git ignores is never compared. A background review's note comes
+  with its `<task-notification>`; an inline review (no subagent) has no hook — only this rule.
 
 ### 6. Verify the findings
 
@@ -546,9 +552,10 @@ grant over: a background dispatch is fine). Under it, every item of Where autono
 of a message is pushed back. Only a ticked task counts as progress (3 stops without one end it). It ends at the section's
 end — present the checkpoint as item 1 says, or under a More-autonomy grant summarize it as above (it never crosses one:
 one grant a section) — and at the user's next message.
-Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard at deny): AskUserQuestion is
-refused — take the reversible path inside the approved spec and record it with `spec_decide`; the closing message lists the
-`spec_decide` records made alone, after the rulings. Ledger `Autopilot: on — tasks <list> (away) — granted by the user`,
+Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard on — at ask an approval is
+refused, as at deny): AskUserQuestion is refused — take the reversible path inside the approved spec and record it with
+`spec_decide`; the closing message lists the `spec_decide` records made alone, after the rulings.
+Ledger `Autopilot: on — tasks <list> (away) — granted by the user`,
 then `Autopilot: ended — <why>`.
 
 ## Track specifics
@@ -604,7 +611,11 @@ references folder path and, on +tdd, the `spec_log {name, gitLog}` output (you r
 runs the branch-review checklist
 (track-aware: spec compliance, red-first evidence, tenant isolation, eval deltas, security, the project's written rules
 and the history of rewritten lines) and triages the ledger's deferred minors, unconfirmed and parked findings and the
-class places outside a task. If it
+class places outside a task. Each final reviewer names one case no test exercises (`### Edge case`: the input or state,
+its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries — yours, on the final code. Ledger
+each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, "an unverified email"
+reads as an admission at the end-of-turn gate) and its AC, never a status word (the line records the pick; the result is
+step 2's). If the review
 returns findings: verify each Critical / Important one (§6), then ONE fix dispatch with the confirmed list, ONE scoped
 re-review, then adjudicate residuals as in the breaker. No second wave — residual load-bearing findings go to the human.
 Ledger its own lines as a task's are: a `Pre-existing (deferred)` line `Final review: pre-existing (deferred): …`, a verified
@@ -729,17 +740,26 @@ only the criteria and the screen (adapted from batuta's tester, MIT). Every task
    in the dispatch); never a real credential, never one read from `.env` — none → those rows come back NOT TESTED. Between
    dispatches, reset the data with the project's seed command when it has one.
 4. **Dispatch** in the foreground (`run_in_background: false`), **one at a time** — two testers would drive the same
-   browser: the URL, the criteria, the account (or none), the server. Never the code, the diff, the ledger or your view.
-5. **The evidence:** the tester saves each screenshot as `.specs/<feature>/.execution/e2e/<criterion ID>.png` (pass it that
-   folder, made before the dispatch — no `.execution/` yet? Create it with a `.gitignore` holding `*` first); a PASS or
-   FAIL row with no such file counts as NOT TESTED. Append the reply to `.specs/<feature>/.execution/e2e-report.md`.
-   `git status --porcelain` before and after the walk: name every path it changed to the user (the app's own data, or a
-   file the browser server wrote — never commit it). A criterion missing from the reply, or counts that don't add up:
-   resume the tester for it.
-6. **A FAIL is a claim:** confirm it with ONE fresh tester on the failed criteria alone (never the first report). Confirmed
-   → a converge gap (a task proposed with the repro steps, `spec_append_tasks` on the user's yes, the tasks re-approved — or
-   `/spec-change <feature> impact`); once fixed, walk those criteria again. Not confirmed → `E2E: unconfirmed — <ID>`. NOT
-   TESTED and BLOCKED rows keep their reasons — never passes.
+   browser: the URL, the evidence folder's absolute path, the criteria, the account (or none), the server. Never the code,
+   the diff, the ledger or your view, and never how to check a criterion — the tester's rules decide (told to time a submit
+   with `browser_evaluate`, it passed a response time).
+5. **The evidence:** the tester saves each screenshot as `.specs/<feature>/.execution/e2e/<criterion ID>.png`. Make that
+   folder before the dispatch (no `.execution/` yet? create it with a `.gitignore` holding `*` first) and write the app's URL
+   into `origin` in it. dev-spec's e2e hook lets the tester open that origin and this machine's own (`localhost`,
+   `127.0.0.1`, `[::1]`), and save a screenshot only, by its absolute path, into an evidence folder that exists — a browser
+   server left to make the folder writes `.execution/` with no `.gitignore`. A PASS row counts only with its file written
+   during this walk (newer than the dispatch); without one, it counts as NOT TESTED. Append the reply verbatim to
+   `.specs/<feature>/.execution/e2e-report.md`. `git status --porcelain` before and after the walk: name every path it
+   changed to the user — the app's own data, or the browser server's trail (`.playwright-mcp/` in the project root, a
+   `page-*.yml` snapshot and a `console-*.log` per action: offer a `.playwright-mcp/` line for `.gitignore`, or the
+   server's `--output-dir`) — and never commit it. A criterion missing from the reply, or counts that don't add up: resume
+   the tester for it.
+6. **A FAIL is a claim:** confirm it with ONE fresh tester on the failed criteria alone (never the first report), its
+   screenshots named `<criterion ID>.confirm.png` so the first walk's stay; a FAIL row without its screenshot goes to the
+   confirmation too — the confirmation's file is its evidence. Confirmed → a converge gap (a task proposed with the repro
+   steps, `spec_append_tasks` on the user's yes, the tasks re-approved — or `/spec-change <feature> impact`); once fixed,
+   walk those criteria again. Not confirmed → `E2E: unconfirmed — <ID>`. NOT TESTED and BLOCKED rows keep their reasons —
+   never passes.
 7. **Ledger** `E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)` and show it with the merge
    summary at the `execution` sign-off, as ledgered — `unwalked` counts the NOT TESTED rows: "not tested" in a closing
    message reads as an admission and silences the evidence gate on every claim around it. A walk is a review, never a task's evidence: it ticks nothing and records no run (a
@@ -748,16 +768,25 @@ only the criteria and the screen (adapted from batuta's tester, MIT). Every task
 
 **What it can't see:** a Playwright MCP under another name; another browser tool (Chrome DevTools MCP, Claude in Chrome, the
 desktop app's browser); a state the interface can't produce; whether a PASS was really walked — nothing checks it: open the
-screenshots. What the tool list can't fence: `browser_take_screenshot`'s `filename` can write anywhere in the workspace the
-browser server allows (the evidence folder is the tester's rule; step 5's `git status` names any other path git doesn't
-ignore), and page
-JavaScript (`browser_evaluate`) reaches any origin the server allows. Those origins are the user's server settings
-(`--allowed-origins`, which its README calls no security boundary; `--isolated` is the browser profile — no sign-in kept
-between runs —, not an origin setting): the tester's one-origin rule is a prompt rule, not a fence, and a server started
-with `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins — never run the pass on one. **Not yet
-run against a real browser server (1.45):** the tester's wiring was proven on a stand-in server; where the screenshots
-land, the storage clearing and the permission prompts are unverified — a row without its screenshot reads NOT TESTED, and
-the score names it (`1 unwalked (US-1.AC-2: no screenshot)`). Without a subagent tool the pass is not run.
+screenshots. **dev-spec's e2e hook** (the tester's calls only — the main session's and other agents' browser calls are not
+its own) refuses three things: a `filename` anywhere but a screenshot (`browser_take_screenshot`) saved as an image, by its
+absolute path, straight into an existing folder whose real path ends in `.specs/<feature>/.execution/e2e/` — any project's
+(a link to a folder is read where it leads; the image itself never a link); a typed navigation
+(`browser_navigate`) off this machine and the origins written into an evidence folder's `origin`; and the call itself when
+it can't check it. The navigation rule is a speed bump, not a boundary: a click, page JavaScript (`browser_evaluate`) or
+`browser_navigate_back` leaves the origin within what the server allows (`--allowed-origins`, which its README calls no
+security boundary; `--isolated` is the browser profile — no sign-in kept between runs —, not an origin setting), any local
+port is this machine, and an `origin` file holds whatever its writer put there — you, or anything else that writes into
+the project, a file force-added to git too. The tester's one-origin rule is a prompt rule, not a fence. A newer server's
+write argument under another name than `filename` isn't seen (dev-spec's tests are pinned to the recorded 0.0.86 schemas).
+A hook that cannot start, exits with an error, or runs past its 10 s lets the call through (Claude Code reads it as a
+non-blocking error) — the approval hook's own known limit; a network path is refused before any file-system call, so the
+one known stall (an SMB open) never starts. Hooks turned off, or a Claude Code that sends no `agent_type`, leave the tester
+unfenced; a server started with `--extension` or `--cdp-endpoint` drives the user's own browser and sign-ins, and one with
+`--allow-unrestricted-file-access` writes outside its roots — never run the pass on one. **Run against @playwright/mcp
+0.0.86 (1.46):** a screenshot lands where its absolute `filename` points (a relative one, against the server's first root,
+is refused), the storage clearing works, and an element is its `target`. A row without its screenshot reads NOT TESTED,
+and the score names it (`1 unwalked (US-1.AC-2: no screenshot)`). Without a subagent tool the pass is not run.
 
 ## Closing
 

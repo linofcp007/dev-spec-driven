@@ -15,8 +15,8 @@ review findings — is in History at the end.
   approval refuses: success-criteria, priorities, reproduction, constitution-check = `STATUS_DOCTOR_WARNS` — a forced
   approval failing only these is no `fix` step) · `project` (1.43 — its `applies` / `run` read no feature input, only
   projectDir, root, lang, fm, m, lean, checks: the garden runs it ONCE over a project context, `projectChecksReport()` — a
-  project without a feature still reports it; the doctor never reads the field. Today roadmap, observed-unguarded, fast-check,
-  steering, reference-examples; mcp/tests/12-lifecycle-garden.js holds the property both ways over a throwing Proxy). **A new check = one entry** (+ its probe and its place in `GATES` when an
+  project without a feature still reports it; the doctor never reads the field. Today roadmap, guard-floor (1.46),
+  observed-unguarded, fast-check, steering, reference-examples; mcp/tests/12-lifecycle-garden.js holds the property both ways over a throwing Proxy). **A new check = one entry** (+ its probe and its place in `GATES` when an
   approval requires it). mcp/tests/06-gates-registry.js: every id doctor emits and `approvalChecks` refuses on is
   registered, once (`phase-order` is approvePhase's own).
 - **One context per call.** `specDoctor` (`doctorRun`) runs the entries over ONE `checkContext` (feature, tracks, kind,
@@ -224,7 +224,8 @@ review findings — is in History at the end.
   Read from the plan and
   .state.json alone: no state of its own. doctor's `port-recheck` / `port-fence` (warns) and finish's `port-recheck` blocker read
   the same anchors and the evidence `at` / `history` and `ticks` (`portRunState`): D's latest verifying run older than the latest
-  tick or run of a done task after it (re-run D — a forced execution approval waives it; next_action's step before the finish:
+  tick or run of a done task after it (re-run D — a forced execution approval passes the execution gate over it, finish still
+  naming it; next_action's step before the finish:
   FINISH_STEPS `recheck`); a done task after an anchor first ticked before that anchor first passed, while it never has, or with
   no record of when (a task moved, +port off and on, a checkbox by hand). The finish step adds `port.naFinishCheck` (D's re-run
   after any fix from there on — `portCheckNumber`, a plan with both anchors, D with a runnable `_Verify:_`: a verify-less D gets
@@ -360,11 +361,32 @@ review findings — is in History at the end.
   stale (drift `stale`, `revoke.driftWhy`; `revokedSinceList()` drops a phase re-approved since). The catalog's `finished`
   needs no pending gate
   (`pendingGateList`): SPECS.md reads ☑ complete.
+- **A revocation outlives a restore (1.46 RATCHET).** A FULL revoke (never a role's partial one) at `ask` / `deny` calls
+  `recordRevocation(projectDir, slug, phase, at)` (guards.js; at `off` it writes nothing): the repository's record,
+  `<git common dir>/.specs/roadmap.json` → `ratchet.projects[<key>].revoked[slug][phase]` = the later of the kept time and
+  `at`, under the record's lock (waited for, `DEV_SPEC_LOCK_WAIT_MS`). A record it can't read whole (guards.js `recordWhole` —
+  text that doesn't parse, another version's shape, an entry that is no object) is never rewritten: left byte for byte, the write
+  fails as `unparsed` (fix round 1, R1-RAT-02 — a rewrite from `{}` dropped the broken text's deny). A write that fails is SAID,
+  never silent: the revoke itself stands and its `message` ends with `approvalGuard.revocationNotKept` — why (`recordWhy`:
+  notFolder / unreadable / unparsed / `lockBusy` / error) and the remedy, `upgrade --apply` — through W2's reporter, guards.js
+  `floorRecordNote` (init's S4 notes and doctor's guard-floor — a reading's raise not recorded — use it too: one rule for the
+  record's writes).
+  `stateData(dir)` (state.js — THE read of a `.state.json`; a source guard in 16-conventions.js keeps every other raw reader
+  out) cuts each approval older than a kept revocation (`revokedLater` — the merge driver's predicate, `>`: an approval at
+  the same millisecond is kept) and lists the cut in the non-enumerable `data.revocationCut` [{phase, at, revokedAt}]: every
+  gate, the guards and next_action read the phase as revoked, and a writer that persists the state drops the approval for
+  good. Doctor's `revoked-restored` (warn) names each cut. `spec_upgrade` apply seeds the record from the full revocations
+  `approvalHistory` already holds (the latest per phase; `revocationsKept`; a seed the record can't take is an apply error of
+  its feature in `migrations.errors`, with the same note — the version stamp waits for a re-run) — only apply writes it, never
+  an audit.
+  Re-approving the phase is the way back (its time is later than the kept one). The floor's walk, parse and writers:
+  claude-code-integration.md → Human approval guard (The floor).
 - **Waivers** — `force` + `reason` / `expires` (`waiverInput()`: `YYYY-MM-DD` from today in UTC — `waiver.badExpires` says
   so — up to `WAIVER_MAX_DAYS` (3650), or `Nd`) → `waiver {reason?, expires?}` on the approval, its record and role
   sign-offs; either without force is refused; a passing gate → `waiverIgnored`. Read via `waiverView` /
   `forcedApprovalList`: doctor's `waiver-expired` (both doctors), ROADMAP.md (EXPIRED), `spec_finish` `waivers` + a warning +
-  the merge summary's "Waived gates". With roles the approval carries the STRICTEST counted waiver (`strictestWaiver()`: the
+  the merge summary's "Waived gates" — never `readyToFinish`: a forced execution approval passes the execution gate over a
+  finish blocker, and finish keeps naming it (the merge is then the user's own). With roles the approval carries the STRICTEST counted waiver (`strictestWaiver()`: the
   earliest expiry, else the first — the completing sign-off's own included; each role's record keeps its own). Metrics count `revokedApprovals` and `untickedTasks`.
 - **Lifts of protected tests (1.36, guard tests)** sit beside waivers: a waiver records why a GATE was forced, a lift why ONE
   protected test may change — `spec_feature {action: "unprotect", file, reason}` / `feature unprotect` (`reason` required:
@@ -534,7 +556,15 @@ nothing new at any size.
   every kind but a change (`kind: "change"` — xs; an xs BUGFIX keeps it beside its reproduction line) — a spike returns before
   them —, then the tracks' lines. Never a recorded run: nothing ticks from it and no command is printed (lesson 11); nothing
   checks that a case was tried — the unchecked box is in front of the user at the sign-off. `/spec-finish` step 2 runs it after
-  every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`.
+  every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`. (1.46 L3r, the pick) The case is the
+  final review's: the final-mode reviewer NAMES one input or state the ACs imply that no test exercises (`### Edge case`: it, its
+  AC, how to try it) and never runs it — its read-only shell rule unchanged (17-docs.js L3P-2 pins it), so the read-only
+  fingerprint and the scratch folder need nothing; with a review panel, one per model, each tried. The controller ledgers
+  ``Final review: edge case — `<the input or state>` (<AC>)`` (the pick, never a status word: "…, untested" would admit, R3R-1
+  reads the ledger block; the pick in a code span — the admission reader skips code spans, and a real pick worded "an
+  unverified email at sign-up" admits bare: R3R-1 fills the slot with such picks in en / pt / pt-BR / es, 1.46 fix round 1). The `### Edge case` section is none of the Output rule's three line kinds (a verdict, a finding with
+  file:line, a check run) — Final mode asks for it by name; stated, no bytes spent. The run form (the reviewer tries it) is cut:
+  the app decides where it writes.
 - **Global Constraints** heading synonyms: `RE_GLOBAL_CONSTRAINTS` (EN/PT/ES); placeholder bullets are skipped when inlined
   into briefs. **Plugin evals:** testing.md (local only, never CI).
 
@@ -678,8 +708,10 @@ here. "r5 review" is 1.23's fifth review.
   tasks carrying the anchor's number ("3 tasks are numbered 1"; `shared` is `sharedTaskNumbers(dir).get(a)`).
 - **1.45** — two additions to finish, shared with dev-guardian 3.21. A blocker, `deferral-markers` (the owner's ruling: a new
   deferral marker "fails" — dsd's half; dev-guardian's review_pr verdict the other), right after `suite-evidence` and before the
-  gateOnly return, so the execution gate refuses on it too; waived like any blocker. And a warning, the base the checks ran on
-  (`behind` / `moved`), between W and the metrics in the batch order, computed after the gateOnly return — a warning, not a
+  gateOnly return, so the execution gate refuses on it too; as for any blocker, a forced execution approval passes that gate
+  over it (listed as a waived gate) while finish keeps naming it — `ready = blockers.length === 0` reads no waiver, so the
+  merge is the user's own (1.46, XPLUG-R2-04: the owner kept finish strict, the texts say so — a Known limit). And a
+  warning, the base the checks ran on (`behind` / `moved`), between W and the metrics in the batch order, computed after the gateOnly return — a warning, not a
   blocker: its record is CLI-only, so a blocker would be cleared by any MCP report of a pass without the user's act, and `moved`
   would block every finish of a team repository each time main moves.
 
@@ -751,6 +783,20 @@ here. "r5 review" is 1.23's fifth review.
 - **1.36.0 review 3** — both narrowings lost real cases (a lift recorded in the final review's window never in force, a dormant
   lift revived by one task line, a cycle-1 lift explaining a cycle-2 change): back to "a lift lasts until protect <file>", and
   the intended change finish warns about is recorded with the ACCEPT (a re-baseline), never a lift — tasks-and-evidence.md.
+- **1.46 RATCHET (revocations)** — a `.state.json` restored from before a revoke (a reset, a stash, a hand copy) brought the
+  approval back; the merge driver already let a revocation win by time, but only inside a merge. The repository's record now
+  keeps each full revocation made at ask / deny, and `stateData` (the one reader every raw `JSON.parse` of a `.state.json`
+  was converted to) cuts with the merge driver's own predicate. `>` rather than `>=`: an approval and a revocation stamped in
+  the same millisecond keep the approval, as the merge driver does (a row pins it). At off no revocation is recorded (nothing guards the
+  `.state.json` there either). Doctor's `guard-floor` joins the project-level entries. A revocation the record could not keep
+  (its lock busy, a `.git/.specs` that is no folder, a write error) was first left silent — the revoke stands; the owner's
+  ruling: a new protection never fails silently (a later rollback would bring the approval back with nothing said), and the
+  record's two writes follow ONE rule — so it goes through init's W2 reporter (`floorRecordNote`) with its own text and remedy.
+  Fix round 1 (R1-RAT-02): a revocation over a record that didn't parse (a hand edit, another version's shape) rewrote it from
+  `{}` — the broken text's deny and every other project's entry gone, a rollback then read off; it now leaves a record it can't
+  read whole as it was and says "not kept" (`unparsed`). Fix round 2 (R2-GUARD-04): when the entry it can't read is another
+  project's, doctor in this project shows nothing — the note says spec_doctor names the init line when run in the project whose
+  entry can't be read; and that init (a set) carries the other projects' entries as they are (R2-GUARD-03).
 
 ### Approvals the user confirmed over MCP, and the dry run
 - **1.21 F1b** — `confirmed` and the dry run.
@@ -867,3 +913,9 @@ here. "r5 review" is 1.23's fifth review.
   string was cut from the design's 380 B to 288 (a merge summary is usable as the merge commit message); 06-gates.js and
   cli/tests/06-gates-sizes.js pin it (after the suite / reproduction line, the summary's box, PT / ES / pt-BR, none for an xs
   change or a spike).
+- **1.46 (TLB, L3r, the pick)** — the case comes back from the final review on new evidence (CRITIQUE-TLB §3): the PICK alone
+  widens nothing (the reviewer's read-only shell rule unchanged) and writes nothing, so RO's fingerprint is untouched. 123 B in
+  Final mode ("Name one input or state the ACs imply that no test exercises … Never run it."), a duplicated sentence −96 B
+  (net +27 B, 27,359 / 27,800). With a review panel, one case per model, each tried. The ledger line records the pick, never a
+  status word ("…, untested" admits — measured); fix round 1 (R1-PROSE-01) put the pick in a code span, since a real pick such as
+  "an unverified email at sign-up" admits bare. The run form stays cut: the app decides where it writes.

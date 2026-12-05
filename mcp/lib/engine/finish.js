@@ -235,7 +235,8 @@ function finishFeature(projectDir, name, opts = {}) {
   if (open.length) block("open-tasks", F.open(open.map((n) => "#" + n).join(", ")));
   if (vs.unverified.length) block("verification", F.unverified(unverifiedLabel(vs, lng)));
   // +port (1.36): the differential check last passed before an improvement listed after it was ticked — the improvements were
-  // never compared with the baseline (port.js; doctor warns port-recheck). A forced execution approval waives it, as any blocker.
+  // never compared with the baseline (port.js; doctor warns port-recheck). As any blocker: a forced execution approval passes the
+  // execution gate over it, and finish keeps it (`ready` below reads no waiver).
   const portRecheck = portOn(kind, tracks) ? portFinishRecheck(blocks, readIfExists(path.join(dir, "requirements.md")), vs.evidence, state.ticks, evidenceRule(projectDir), lng, slug) : null;
   if (portRecheck) block("port-recheck", portRecheck);
   // meta.checks set → every check needs a passing run since the feature's last task activity (suiteStatus).
@@ -252,7 +253,7 @@ function finishFeature(projectDir, name, opts = {}) {
   if (opts.gateOnly) return { ok: true, checks: blocked };
   const blockers = blocked.map((b) => b.detail);
   // 1.45 the base the project checks ran on: finish --run's onBase records (its passing runs) against the base's tip NOW, read from the
-  // refs files — ONE warning for behind / moved, the batch's order (dev-guardian, W, base, metrics, lessons), never a blocker
+  // refs files — ONE warning for behind / moved, the batch's order (dev-guardian, W, base, upstream — 1.46 —, metrics, lessons), never a blocker
   // (readyToFinish ignores it), `baseCheck` and a merge-summary line. After the gateOnly return: the execution gate reads no ref file.
   const standing = baseStanding(suite.items, repo);
   const B = i18n.msg(lng).branch;
@@ -261,6 +262,11 @@ function finishFeature(projectDir, name, opts = {}) {
   if (standing && standing.status === "behind") {
     warnings.push(B.baseBehind(baseName, standing.behind, standing.conflicts, standing.conflictsMore, standing.unknown ? B.baseWhy[standing.unknown] : "", slug));
   } else if (standing && standing.status === "moved") warnings.push(B.baseMoved(baseName, short(standing.runTip), short(standing.tip), slug));
+  // 1.46 BASE-U: the base's upstream has commits neither the base nor the checked branch had (as of the last fetch before the run) —
+  // its own warning right after the base's, never a blocker. Not while `moved`: the record's upstream reading went stale with the base
+  // (the user's own pull moves it), and the moved warning carries the remedy; the next finish --run reads the upstream again.
+  const upstream = standing && standing.status !== "moved" && standing.upstream && standing.upstream.beyond > 0 ? standing.upstream : null;
+  if (upstream) warnings.push(B.baseUpstream(shortRef(upstream.ref), upstream.beyond, baseName, slug));
   // 1.41 the METRIC readings (engine/metric.js): what the project checks' passing runs printed, each (check, name) against the latest
   // OTHER finish that recorded it — ONE warning for what got worse past a stated tolerance or loosened its terms, never a blocker
   // (readyToFinish ignores it); the design's Silent Regressions names no passing run printed, a warning too. Nothing printed: no walk.
@@ -338,7 +344,8 @@ function finishFeature(projectDir, name, opts = {}) {
   }
   if (suite.items.length) body.push(...suiteSummaryLines(suite.items, lng), ""); // the project checks' recorded runs
   // 1.45: which base the checks saw — the line the user reads before the sign-off, whatever the controller did with the warning
-  if (standing) body.push(B.baseSummary(standing.status, baseName, short(standing.tip || standing.runTip), standing.behind, short(standing.runTip)), "");
+  if (standing) body.push(B.baseSummary(standing.status, baseName, short(standing.tip || standing.runTip), standing.behind, short(standing.runTip)) +
+    (upstream ? B.baseSummaryUpstream(shortRef(upstream.ref), upstream.beyond) : ""), ""); // (1.46 BASE-U: the warning's condition)
   if (fm.items.length) body.push(...fm.summaryLines, ""); // 1.41: ## Metrics — each reading against the last other finish that recorded it
   const testIds = [...testIndex(readIfExists(path.join(dir, "test-plan.md")) || "").keys()];
   if (testIds.length) body.push(F.prTests, testIds.join(", "), "");
@@ -410,8 +417,9 @@ function finishFeature(projectDir, name, opts = {}) {
   }
   if (lessons) res.lessons = lessons; // 1.41: {open: [{id, title, cause, target, affects}], closed: [{id, title, cause, target, closedBy}], unread: [D-n]}
   if (suite.items.length) res.suiteChecks = suite.items; // [{name, command, status, exitCode?, at?, …}] — status is a stable code
-  // 1.45 (stable keys): {status (behind · moved · current), ref, tip (the base's tip now, the refs files; null: unreadable), runTip (the one
-  // the run saw), behind (null: git could not count), conflicts, conflictsMore, unknown (null · partial · git)} — finish --run's measure
+  // 1.45 (stable keys): {status (behind · moved · same-tree — 1.46 — · current), ref, tip (the base's tip now, the refs files; null:
+  // unreadable), runTip (the one the run saw), behind (null: git could not count), conflicts, conflictsMore, unknown (null · partial · git),
+  // upstream (1.46: null · {ref, beyond} — the record's)} — finish --run's measure
   if (standing) res.baseCheck = standing;
   // 1.41 (stable): [{check, name, value, unit, better, tolerance, verdict (new · within · improved · regressed · unjudged), why, loosened,
   // delta, applied, reference: null | {feature, at (its finished.at), value, unit, better, tolerance}}] · the design's unmeasured names
@@ -511,6 +519,13 @@ function featureMetrics(projectDir, slug, dir, lv) {
   const finishes = [first.execution ? first.execution.t : null, isRecord(state.finished) ? timeOf(state.finished.at) : null, timeOf(state.finishedAt)].filter((t) => t != null);
   const fin = finishes.length ? Math.min(...finishes) : null;
   leadTime.finished = fin != null ? { at: isoOf(fin), hours: hoursFrom(created, fin) } : null;
+  // 1.46 (TRUST T2) the execution time: the tasks phase's first approval to the finish — its own duration per feature, so the project
+  // takes the median of the durations (never the difference of two lead times' medians). null when either end is missing or the
+  // finish precedes the tasks approval (a legacy / imported state: never a 0); approximate when either end is — a legacy tasks
+  // approval, or a finish read only from an approximate execution approval.
+  const finExact = [first.execution && !first.execution.approximate ? first.execution.t : null, isRecord(state.finished) ? timeOf(state.finished.at) : null, timeOf(state.finishedAt)];
+  const executionTime = first.tasks && fin != null && fin >= first.tasks.t
+    ? { hours: hoursFrom(first.tasks.t, fin), ...(first.tasks.approximate || !finExact.includes(fin) ? { approximate: true } : {}) } : null;
   // Rework: approvals of a phase beyond its first (history only — a pre-1.13 approval replaced its predecessor).
   // Nothing but legacy approvals (none made under the history): unknown, not 0.
   const known = history && (history.some((h) => h.legacy !== true) || !legacyPhases.length);
@@ -579,6 +594,7 @@ function featureMetrics(projectDir, slug, dir, lv) {
     feature: slug, kind, tracks: trackLabel(tracks), phase: detectPhase(dir, tracks),
     createdAt: isoOf(created), createdAtApproximate: createdSource !== "state", createdAtSource: createdSource,
     leadTime,
+    executionTime, // 1.46 (stable): {hours, approximate?} | null
     approvalsTotal: history ? history.length + unseeded.length : null,
     rework, reworkByPhase, reworkLowerBound: rework != null && legacyPhases.length > 0, legacyPhases, forcedApprovals,
     batchApprovals: history ? history.filter((h) => h.batch === true).length : null, // approvals made by a fast-forward
@@ -648,6 +664,7 @@ function metrics(projectDir, name, opts = {}) {
   const col = (fn) => features.map(fn);
   const aggregates = {
     leadTimeHours: Object.fromEntries([...METRIC_PHASES, "complete", "finished"].map((ph) => [ph, stats(col((m) => (m.leadTime[ph] ? m.leadTime[ph].hours : null)))])),
+    executionHours: stats(col((m) => (m.executionTime ? m.executionTime.hours : null))), // 1.46 T2: over the durations
     rework: stats(col((m) => m.rework)),
     forcedApprovals: stats(col((m) => m.forcedApprovals)),
     changeRequests: stats(col((m) => m.changeRequests)),
@@ -721,6 +738,7 @@ function metricsLines(r) {
     const out = [M.head(r.feature, r.tracks, dayOf(r.createdAt) || M.unknown, r.createdAtApproximate ? M.source[r.createdAtSource] || M.unknown : null)];
     const l = leads(r);
     out.push(l.length ? M.leadTimes(l.join(" · ")) : M.noLeadTimes);
+    if (r.executionTime) out.push(M.execution(fmtHours(r.executionTime.hours), !!r.executionTime.approximate)); // 1.46 T2
     const byPhase = r.reworkByPhase ? Object.entries(r.reworkByPhase).map(([ph, n]) => `${M.phase[ph] || ph} ${n}`).join(", ") : "";
     out.push(r.rework == null ? M.reworkUnknown(r.forcedApprovals)
       : r.reworkLowerBound ? M.reworkPartial(r.approvalsTotal, r.rework, byPhase, r.forcedApprovals, r.legacyPhases.map((ph) => M.phase[ph] || ph).join(", "))
@@ -755,9 +773,11 @@ function metricsLines(r) {
       num(A.changeRequests[k]), num(A.evidencePassRate[k], "%"), null));
   }
   const reqLead = A.leadTimeHours.requirements, desLead = A.leadTimeHours.design, taskLead = A.leadTimeHours.tasks;
-  if (reqLead.n || desLead.n || taskLead.n) {
-    out.push(M.medianLeads([["requirements", reqLead], ["design", desLead], ["tasks", taskLead]].filter(([, s]) => s.n).map(([ph, s]) => `${M.phase[ph]} ${fmtHours(s.median)}`).join(" · ")));
-  }
+  const leadList = [["requirements", reqLead], ["design", desLead], ["tasks", taskLead]].filter(([, s]) => s.n).map(([ph, s]) => `${M.phase[ph]} ${fmtHours(s.median)}`);
+  if (leadList.length) out.push(M.medianLeads(leadList.join(" · ")));
+  // (1.46 T2: the execution time's median — the median of each feature's own duration, from the tasks approval: a line of its own,
+  // never under the lead times' "from creation" head — fix round 1, R1-FINISH-05)
+  if (A.executionHours && A.executionHours.n) out.push(M.medianExecution(fmtHours(A.executionHours.median)));
   out.push(M.totals(r.totals.tasksDone, r.totals.tasksTotal, r.totals.evidenceRuns ? `${r.totals.evidencePassRate}%` : "—", r.totals.evidenceRuns, r.totals.changeRequests, r.totals.reopenedTasks));
   if (r.totals.fastTicks) out.push(i18n.msg(r.lang).fastCheck.metricsTotals(r.totals.fastTicks, r.totals.fastTicksClean)); // 1.36
   const T = r.totals; // 1.45 the first pass over every feature's stated tasks

@@ -147,6 +147,72 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       js(wrong) + "; " + js(got) + ")");
   }
 
+  // 1.46 fix round 2 (review 2 R2-GUARD-02): Git Bash spells a Windows program's switch with two slashes (MSYS turns a leading // into /,
+  // as `cmd //c`): `//H`, `//J`, `//Y`, `//IS` are read as cmd reads `/H` … — never as an operand that shifts the others. A hard link to a
+  // .state.json, a junction onto .specs/, a copy over roadmap.json (xcopy, copy, robocopy; inside cmd //c and straight from Git Bash):
+  // refused at deny, asked at ask (the engine), and the hard link refused by the hook at deny. Before, each was silent at deny.
+  {
+    const two = [
+      ["a hard link to a .state.json (quoted)", "cmd //c mklink //H h1.json '.specs" + BS + "alpha" + BS + ".state.json'", "link"],
+      ["a hard link to a .state.json", "cmd //c mklink //H h7.json .specs/alpha/.state.json", "link"],
+      ["a junction onto .specs/", "cmd //c mklink //J sx2 .specs", "link"],
+      ["xcopy over roadmap.json", "cmd //c xcopy //Y 'stage" + BS + "roadmap.json' '.specs" + BS + "'", "write"],
+      ["copy over roadmap.json", "cmd //c copy //Y 'stage" + BS + "roadmap.json' '.specs" + BS + "roadmap.json'", "write"],
+      ["robocopy of roadmap.json into .specs/", "cmd //c robocopy stage .specs roadmap.json //IS", "write"],
+      ["xcopy straight from Git Bash", "xcopy //Y 'stage" + BS + "roadmap.json' '.specs" + BS + "'", "write"],
+    ];
+    const rows = two.map(([what, c, kind]) => {
+      const d = dec("Bash", c), a = dec("Bash", c, "ask");
+      return [what, d.decision, a.decision, kind === "link" ? kinds(d).includes("guard-down/link") : kinds(d).some((k) => !k.startsWith("unreadable/")), kinds(d)];
+    });
+    const p = project("r2g02-deny", { approvalGuard: "deny" }, ["alpha"]);
+    const hk = decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, "Bash", { command: two[0][1] }), { CLAUDE_PROJECT_DIR: p }));
+    all("1.46 fix round 2 (R2-GUARD-02): Git Bash's two-slash switch (//H, //J, //Y, //IS) is a switch, never an operand — a hard link to a .state.json, a junction onto .specs/, xcopy / copy / robocopy over roadmap.json: refused at deny and asked at ask (the engine), the hard link refused by the hook (got " +
+      js({ rows, hk }) + ")", Object.assign(Object.fromEntries(rows.map(([what, d, a, k]) => [what, d === "deny" && a === "ask" && k])), { "the hook at deny: the hard link refused": hk === "deny" }));
+  }
+
+  // 1.46 fix round 3 (review 3 R3-DSD-01, R3-DSD-08): the namesakes of R2-GUARD-02 — the readers that test a switch's TEXT read Git Bash's
+  // two slashes too: xcopy's /S /E and robocopy's /S /E /MIR (the recursion: a copy that lands a .state.json in a feature folder), cmd's
+  // cd /d and chdir /d (the folder a del after it runs in). Each two-slash shape refused at deny and asked at ask, as its one-slash twin
+  // (kept here: a mandatory second slash fails them); a switch in lower case too (//h //j //y — R3-DSD-08's N4). The legit two-slash
+  // commands outside .specs/ stay allowed. Before, every two-slash shape was silent at deny.
+  {
+    const r3 = [
+      ["robocopy //S with a file filter", "Bash", "robocopy evil .specs .state.json //S"],
+      ["robocopy //E inside cmd //c", "Bash", "cmd //c robocopy evil .specs .state.json //E"],
+      ["robocopy //MIR", "Bash", "robocopy evil .specs .state.json //MIR"],
+      ["robocopy //s (lower case)", "Bash", "robocopy evil .specs .state.json //s"],
+      ["xcopy //S into a feature folder", "Bash", "xcopy //S //Y stage .specs" + BS + "alpha"],
+      ["xcopy //E into a feature folder", "Bash", "xcopy //E //Y stage .specs" + BS + "alpha"],
+      ["cmd //c cd //d .specs, then del roadmap.json", "Bash", "cmd //c cd //d .specs '&&' del roadmap.json"],
+      ["cmd //c chdir //d .specs, then del roadmap.json", "Bash", "cmd //c chdir //d .specs '&&' del roadmap.json"],
+      ["cmd //c cd //d into a feature folder, then del .state.json", "Bash", "cmd //c cd //d .specs" + BS + "alpha '&&' del .state.json"],
+      ["cmd /c \"cd //d .specs && del roadmap.json\" (PowerShell)", "PowerShell", "cmd /c \"cd //d .specs && del roadmap.json\""],
+      ["mklink //h to a .state.json (lower case)", "Bash", "cmd //c mklink //h x.json .specs" + BS + "alpha" + BS + ".state.json"],
+      ["mklink //j onto .specs/ (lower case)", "Bash", "cmd //c mklink //j sx .specs"],
+      ["xcopy //y over roadmap.json (lower case)", "Bash", "xcopy //y 'evil" + BS + "roadmap.json' '.specs" + BS + "'"],
+      // the one-slash twins (refused on the parent too)
+      ["robocopy /S (one slash)", "PowerShell", "robocopy evil .specs .state.json /S"],
+      ["robocopy /E (one slash)", "PowerShell", "robocopy evil .specs .state.json /E"],
+      ["robocopy /MIR (one slash)", "PowerShell", "robocopy evil .specs .state.json /MIR"],
+      ["xcopy /S into a feature folder (one slash)", "PowerShell", "xcopy /S /Y stage .specs" + BS + "alpha"],
+      ["xcopy /E into a feature folder (one slash)", "PowerShell", "xcopy /E /Y stage .specs" + BS + "alpha"],
+      // (in Bash a copy's sources are read with Bash's glob — no dotfile — so only the recursion lands a .state.json: these pin /S /E)
+      ["xcopy /S into a feature folder (one slash, Bash)", "Bash", "xcopy /S /Y stage .specs" + BS + "alpha"],
+      ["xcopy /E into a feature folder (one slash, Bash)", "Bash", "xcopy /E /Y stage .specs" + BS + "alpha"],
+      ["cmd /c \"cd /d .specs && del roadmap.json\" (one slash)", "PowerShell", "cmd /c \"cd /d .specs && del roadmap.json\""],
+    ];
+    const legit = [["Bash", "cmd //c cd //d src '&&' del build.log"], ["Bash", "cmd //c cd //d C:" + BS + "work '&&' dir"], ["Bash", "robocopy src dist //MIR"],
+      ["Bash", "robocopy .specs backup //E"], ["Bash", "xcopy //E //I //Y src dist"], ["Bash", "xcopy //Y stage .specs" + BS + "alpha"]];
+    const rows = r3.map(([what, t, c]) => { const d = dec(t, c), a = dec(t, c, "ask"); return [what, d.decision, a.decision, kinds(d)]; });
+    const p = project("r3d01-deny", { approvalGuard: "deny" }, ["alpha"]);
+    const hk = decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, "Bash", { command: "cmd //c cd //d .specs '&&' del roadmap.json" }), { CLAUDE_PROJECT_DIR: p }));
+    const quiet = legit.map(([t, c]) => [c, dec(t, c).decision]);
+    all("1.46 fix round 3 (R3-DSD-01, R3-DSD-08): Git Bash's two-slash switch where a reader tests a switch's text — robocopy //S //E //MIR, xcopy //S //E (the recursion), cmd's cd //d / chdir //d (the folder after it), lower case too: refused at deny and asked at ask like the one-slash twins; the hook refuses the cd //d delete; the legit two-slash commands outside .specs/ stay allowed (got " +
+      js({ rows, hk, quiet }) + ")", Object.assign(Object.fromEntries(rows.map(([what, d, a, k]) => [what, d === "deny" && a === "ask" && k.some((x) => x.startsWith("guard-down/"))])),
+      { "the hook at deny: cmd //c cd //d .specs && del roadmap.json refused": hk === "deny", "the legit two-slash commands stay allowed": quiet.every(([, d]) => d === "allow") }));
+  }
+
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is
   // its path in the hook too — spec_approve / spec_init {approvalGuard: off} on a guarded project named by URI from another session's
   // project ask; a URI that is no local path asks; HU.unexpandedVar is the engine's rule.
@@ -210,9 +276,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       call("mcp__filesystem__write_file", { path: path.join(p, ".specs", "alpha", "requirements.md"), content: "x" }), call("mcp__filesystem__read_file", { path: rm }),
       call("mcp__spec-driven__spec_create", { name: "beta", projectDir: p })];
     const eng = S.approvalGuardDecision(pre(p, "mcp__fs__edit_file", { path: rm, edits: [{ oldText: "deny", newText: "off" }] }), "deny", { meta: {}, lang: "en" });
-    ok(js(got.map((g) => g[0])) === js(["deny", "deny", "deny", "deny", "silent", "silent", "silent", "silent"]) && /editar a mano \.specs\/roadmap\.json/.test(got[0][1]) &&
+    ok(js(got.map((g) => g[0])) === js(["deny", "deny", "deny", "deny", "silent", "silent", "deny", "silent"]) && /editar a mano \.specs\/roadmap\.json/.test(got[0][1]) &&
       eng.decision === "deny" && eng.actions[0].source === "edit" && eng.actions[0].setting === "roadmap",
-      "1.25.1 r7 F7: an MCP file tool of any server (write_file, edit_block, move_file, write_to_file with a file:// URI) on .specs/roadmap.json, a .state.json or .specs/ itself is refused at deny like an Edit there (localized: ES); its content naming .specs, another file, a read tool and dev-spec's own tools stay silent (got " +
+      "1.25.1 r7 F7: an MCP file tool of any server (write_file, edit_block, move_file, write_to_file with a file:// URI) on .specs/roadmap.json, a .state.json or .specs/ itself is refused at deny like an Edit there (localized: ES); its content naming .specs, another file and dev-spec's own tools stay silent — (1.46 X-1) a read tool naming roadmap.json is judged as every MCP tool naming a guarded file: refused at deny, the stated friction (got " +
       js(got) + ")");
   }
 

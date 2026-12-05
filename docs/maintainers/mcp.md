@@ -129,7 +129,10 @@ A guardrail on the approve paths, like the approval hook — not a sandbox.
 - **`approvalPolicy()`** (server.js): nothing is asked with the guard off, for a projectDir runTool refuses, or at `ask` under
   `SPEC_MCP_APPROVAL_HOOK=on` (the plugin's hook asks — never twice); `deny` holds even there (a call that reaches the server
   got past no hook). Without elicitation `ask` runs and `deny` refuses (`humanRequired: true`; `command`, with `{plain:
-  true}`, is the runnable line WITHOUT Claude Code's `! ` prefix).
+  true}`, is the runnable line WITHOUT Claude Code's `! ` prefix). The level is the effective one (1.46): `spec.approvalGuardState`
+  — the stricter of `.specs/roadmap.json` and the repository's record (claude-code-integration.md → The floor) —, the meta a
+  change is judged against is `approvalMeta()` → `spec.ratchetedMeta` (an agent's `spec_init {guard: false}` after a rollback
+  judged against what the guards hold), and a refusal whose level the record holds closes with `approvalGuard.held`.
 - **The hand-off holds only where the hook can run (1.45.1, security).** Claude Code fills the plugin's `SPEC_PROJECT_DIR`
   (`${CLAUDE_PROJECT_DIR}`) with the session's folder, an absolute path (observed: claude 2.1.335, `C:/…/proj`, and
   `CLAUDE_PROJECT_DIR` the same folder); a host that leaves it — or `CLAUDE_PROJECT_DIR` — as anything that is no absolute
@@ -224,7 +227,11 @@ hooks/hook-utils.js — the approval hook's own parser):
 - **spec_import** returns what it reads, so an explicit projectDir that isn't the default project (`sameFolder`) must hold a
   dev-spec `.specs/` (`spec.isDevSpecDir`, `SPECS_REQUIRED`), else `project-no-specs` (templates-imports-exports.md →
   spec_import stays inside the project) — as the `initialize` instructions say ("Everything is local: writes stay in the
-  project's .specs/, reads inside the project …").
+  project's .specs/ (and .specs/ in the git common dir), reads inside the project …" — 1.46 named the one write outside it:
+  the repository's record, the guards' floor, claude-code-integration.md → The floor; 02-mcp-server.js pins the sentence). The
+  record is `<git common dir>/.specs/roadmap.json`: the project's own `.git/.specs/` in a plain clone, the main checkout's
+  `.git/.specs/` in a linked worktree, the superproject's `.git/modules/<name>/.specs/` in a submodule — so the sentence names
+  the common dir, never `.git/` (1.46 fix round 1, R1-PROSE-09: 2 bytes shorter than its first wording, within S6's +38 B).
 
 ### Stable codes
 An argument error is the tool's JSON `{ok: false, error, code, …}` (`argError`, `isError: true`): `unknown-argument`
@@ -377,6 +384,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   is unchanged: Desktop still lists 30 tools. Review 1: the first form (blank, or any `${` / `%NAME%` substring) asked twice in
   Claude Code for a real folder named `50%off%sale` (R2) and kept the hand-off for "undefined" / "null" / relative text (R3) —
   now "not an absolute path", one property for both.
+- **1.46 RATCHET** — `approvalPolicy()` read `approvalGuardLevel` and `approvalMeta()` the tracked roadmap.json, so after a
+  rollback the server judged an agent's `spec_init` lowering against the rolled-back file. Both read the floor now
+  (`approvalGuardState`, `ratchetedMeta`), the refusals (`deny`, `denyMcp`, `askNoHook`) take the record's `held` clause, and
+  the `initialize` instructions name the one write outside the project (Argument validation → spec_import; 02-mcp-server.js
+  pins the sentence, +36 bytes).
 
 ### Argument validation
 - **1.12** — the MCP accepted `Design` / `PT`; `foldEnumArgs` keeps it so.

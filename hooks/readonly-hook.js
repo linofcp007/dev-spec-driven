@@ -27,9 +27,11 @@
  * --git-path info --git-path hooks`, then `git status --porcelain=v2 -z -uall --branch --no-ahead-behind` in that root
  * (GIT_OPTIONAL_LOCKS=0: the hook never writes the index) — HEAD, the branch, every entry line by path (index oids, modes, renames,
  * unmerged, each untracked file), a sha1 of the work-tree bytes of every tracked path whose work tree differs from the index (an
- * lstat first: a link → its target, a folder → "dir", past 32 MB → size + mtime + ctime), and git's own files (config,
- * config.worktree, every file of info/ and of the hooks folder, and where each resolves). No count bound (lesson 9); a time budget
- * instead — START_MS at the start (past it: unchecked; what that bound hides: a repository whose fingerprint takes longer is never
+ * lstat first: a link → its target, a folder → "dir", past 32 MB → size + mtime + ctime), git's own files (config,
+ * config.worktree, every file of info/ and of the hooks folder, and where each resolves), and LAST (1.46) the same of each untracked
+ * file — the start reads them all in what its budget has left or keeps their names only (no `untracked` key: a degraded start is
+ * 1.45's, never unchecked); the stop reads the start's set alone. No count bound (lesson 9); a time budget instead — START_MS at the
+ * start (past it before the untracked files: unchecked; what that bound hides: a repository whose fingerprint takes longer is never
  * checked), STOP_MS at the stop (past it: VOID). branch.upstream / branch.ab are never compared (a fetch is someone else's state).
  * What decides scratch is git's own ignore rules (.specs/<feature>/.execution/ ignores itself) — never a name list here.
  *
@@ -42,10 +44,12 @@
  *
  * Fail mode (claude-code-integration.md → Each hook's fail mode): it ENFORCES "the review read a fixed tree". The start's trouble is
  * the repository's (UNCHECKED, never a block); the stop's trouble after a good start is the review's (VOID); a malformed payload or
- * an internal throw at the start → silent; a throw at the stop leaves no verdict, which the next note reads as VOID; it blocks once.
- * It cannot see a write git ignores or outside the start tree, one undone before the stop, an edit of an untracked file that existed
- * at the start, refs other than HEAD, the global config — nor a reviewer rewriting its own record (no secret survives between two
- * hook processes).
+ * an internal throw at the start → silent; a throw at the stop leaves no verdict, which the next note reads as VOID; a record folder
+ * removed mid-review is re-created at the stop to leave its VOID (1.46 F5); it blocks once.
+ * It cannot see a write git ignores or outside the start tree, one undone before the stop, the bytes of untracked files past the
+ * start's budget (names only then), an edit by the holder of a lock that keeps a file unreadable at both ends, refs other than HEAD,
+ * the global config — nor a reviewer rewriting its own record (no secret survives between two hook processes). Windows: git lists
+ * the files behind an untracked junction, so their bytes are read wherever they live; a POSIX link is its target's name.
  */
 
 const fs = require("fs");
@@ -145,7 +149,7 @@ function sweep(base, keep, nowMs) {
 
 // ---- the fingerprint -------------------------------------------------------------------------------------------------------------
 // git status --porcelain=v2 -z → { head, branch, entries: {path: its line}, dirty: [the tracked paths whose work tree differs from
-// the index] } — null-prototype maps: a path named __proto__ is a path.
+// the index], untracked: [the `?` paths] } — null-prototype maps: a path named __proto__ is a path.
 function fieldsAfter(s, n) {
   let at = 0;
   for (let k = 0; k < n; k++) { at = s.indexOf(" ", at) + 1; if (!at) return null; }
@@ -153,7 +157,7 @@ function fieldsAfter(s, n) {
 }
 function porcelainV2(text) {
   const parts = String(text).split("\0");
-  const out = { head: null, branch: null, entries: Object.create(null), dirty: [] };
+  const out = { head: null, branch: null, entries: Object.create(null), dirty: [], untracked: [] };
   for (let i = 0; i < parts.length; i++) {
     const s = parts[i];
     if (!s) continue;
@@ -170,6 +174,7 @@ function porcelainV2(text) {
     else if (k === "?" || k === "!") file = s.slice(2) || null;
     if (!file) continue;
     out.entries[file] = line;
+    if (k === "?") out.untracked.push(file);
     if (k === "u" || ((k === "1" || k === "2") && s[3] !== ".")) out.dirty.push(file); // Y: the work tree against the index
   }
   return out;
@@ -203,7 +208,8 @@ function gitOwnFiles(paths, left) {
   return out;
 }
 // The repository at dir, within the deadline → { fp } | { slow } | { failed: its exit code or error code, spawn: git could not run }.
-function fingerprint(dir, deadline, now, gitRun) {
+// only: the stop's list — the untracked paths whose bytes its start read (undefined at the start: every `?` path).
+function fingerprint(dir, deadline, now, gitRun, only) {
   const left = () => deadline - now();
   if (left() <= 0) return { slow: true };
   const rp = gitRun(REVPARSE, { cwd: dir, timeout: Math.min(REVPARSE_MS, left()) });
@@ -230,7 +236,19 @@ function fingerprint(dir, deadline, now, gitRun) {
   }
   const git = gitOwnFiles(paths, left);
   if (!git || left() <= 0) return { slow: true };
-  return { fp: { root, head: p.head, branch: p.branch, entries: p.entries, hashes, git } };
+  const fp = { root, head: p.head, branch: p.branch, entries: p.entries, hashes, git };
+  // 1.46 RU: the bytes of each untracked file — LAST, in what the deadline has left. The start, past it, keeps names only (as 1.45:
+  // no `untracked` key, never UNCHECKED — what that hides: an edit of an untracked file in a repository whose untracked files take
+  // longer to read); the stop reads only the start's set (a new untracked path is `added` already) and, past its deadline, is
+  // unfinished (→ VOID, the stop's rule). What git lists is read wherever it lives (Windows: the files behind an untracked junction).
+  const keys = only || p.untracked;
+  const u = Object.create(null);
+  for (const k of keys) {
+    if (left() <= 0) return only ? { slow: true } : { fp };
+    u[k] = contentOf(path.join(root, k));
+  }
+  fp.untracked = u;
+  return { fp };
 }
 const shortHead = (h) => (typeof h === "string" && /^[0-9a-f]{40,64}$/.test(h) ? h.slice(0, 7) : String(h == null ? "?" : h));
 // the differences between two fingerprints → [[kind, …args]] (the kinds: readOnly.change's keys)
@@ -241,7 +259,12 @@ function compare(a, b) {
   const keysOf = (x, y) => [...new Set(Object.keys(x || {}).concat(Object.keys(y || {})))].sort();
   for (const k of keysOf(a.entries, b.entries)) {
     const x = own(a.entries, k), y = own(b.entries, k);
-    if (x === y) { if (own(a.hashes, k) !== own(b.hashes, k)) out.push(["again", k]); continue; }
+    if (x === y) {
+      if (own(a.hashes, k) !== own(b.hashes, k)) out.push(["again", k]);
+      // 1.46 RU: an untracked file of the start whose bytes changed (the stop reads the start's set alone, so b's keys are a's)
+      else if (own(a.untracked, k) !== own(b.untracked, k)) out.push(["edited", k]);
+      continue;
+    }
     if (x === undefined) out.push([typeof y === "string" && y[0] === "?" ? "added" : "changed", k]);
     else if (y === undefined) out.push([typeof x === "string" && x[0] === "?" ? "gone" : "clean", k]);
     else out.push(["changed", k]);
@@ -326,9 +349,16 @@ function changesText(M, list, total) {
   return items.map((c) => changeText(M, c)).join("; ") + (n > items.length ? "; " + M.change.more(n - items.length) : "");
 }
 const agentName = (a) => String(a || "spec-reviewer").replace(/^dev-spec-driven:/, "");
+// a change that names what moved (a path, HEAD, the branch: compare()'s kinds) — never a reason nothing was compared, read as
+// changeText reads it (`unreadable` wraps a reason; a kind readOnly.change has no words for is a reason: noRecord, folder)
+const namesWhatMoved = (M, item) => { const k = Array.isArray(item) ? item[0] : item; return k !== "unreadable" && typeof own(M.change, k) === "function"; };
 function noteText(M, rec, v) {
   const agent = agentName(rec.agent), id = String(rec.id || "?");
-  return v.kind === "void" ? M.controllerVoid(agent, id, shortHead(rec.head), changesText(M, v.changes, v.total))
+  // (1.46 fix round 1, R1-HOOKS-02) the advice to put paths back, and the HEAD they go back to, only when the note names what moved:
+  // a missing record (F5), a refused folder or a stop that could not read the repository names nothing to restore — and F5's record
+  // has no HEAD ("HEAD ?")
+  const moved = Array.isArray(v.changes) && v.changes.some((c) => namesWhatMoved(M, c));
+  return v.kind === "void" ? M.controllerVoid(agent, id, moved ? shortHead(rec.head) : null, changesText(M, v.changes, v.total))
     : M.controllerUnchecked(agent, id, whyText(M, v.why || ["noStart"]));
 }
 
@@ -372,8 +402,9 @@ function onStop(p, o) {
   }
   const start = state === "fp" || state === "void" ? readJson(f.fp, FP_MAX) : null;
   const usable = !!start && !!start.entries && typeof rec.root === "string";
+  const only = usable ? Object.keys(start.untracked || {}) : []; // the start's untracked set (a degraded start: none)
   if (state === "void") { // a later stop (the reviewer was sent back once): never blocks; it stores the end state, still VOID
-    const r = usable ? fingerprint(rec.root, t0 + STOP_MS, now, gitRunOf(o)) : null;
+    const r = usable ? fingerprint(rec.root, t0 + STOP_MS, now, gitRunOf(o), only) : null;
     if (r && r.fp) { const end = compare(start, r.fp); writeJson(f.state, { ...rec, end: end.slice(0, SHOWN), endTotal: end.length }); }
     return null;
   }
@@ -382,7 +413,7 @@ function onStop(p, o) {
   else {
     let gone;
     try { gone = !fs.statSync(rec.root).isDirectory(); } catch { gone = true; }
-    const r = gone ? { gone: true } : fingerprint(rec.root, t0 + STOP_MS, now, gitRunOf(o));
+    const r = gone ? { gone: true } : fingerprint(rec.root, t0 + STOP_MS, now, gitRunOf(o), only);
     changes = r.fp ? compare(start, r.fp) : [["unreadable", r.gone ? ["gone"] : r.slow ? ["stopUnfinished"] : ["gitFailed", r.failed]]];
   }
   if (!changes.length) { // clean: the record goes — unless a verdict carried over a resume is still unsaid
@@ -393,7 +424,9 @@ function onStop(p, o) {
   }
   const done = { ...(rec || { v: 1, agent: p.agent_type, id: p.agent_id, at: new Date().toISOString(), project: projectOf(p.cwd) }),
     state: "void", stopped: true, changes: changes.slice(0, SHOWN), total: changes.length };
-  if (mine) writeJson(f.state, done);
+  // 1.46 F5: a record folder removed mid-review (a temp cleaner, a reviewer's rm) is re-created — with the start's own checks, never
+  // through a link — so the VOID stays for the controller's note
+  if (mine || (ownDir(baseDir()) && ownDir(dir))) writeJson(f.state, done);
   const M = messages(done.project);
   const text = changesText(M, changes, changes.length), agent = agentName(p.agent_type);
   if (p.stop_hook_active === true) return { systemMessage: M.userNote(agent, text) }; // already sent back by another hook: never twice

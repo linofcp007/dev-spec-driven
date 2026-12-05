@@ -148,8 +148,10 @@ function parseProjectDir(v, base) {
 
 // The folders a `cd` / `chdir` / `pushd` / `Set-Location` / `sl` / `Push-Location` in a command moves to, and the SPEC_PROJECT_DIR /
 // CLAUDE_PROJECT_DIR it assigns (`X=…`, `export X=…`, `set X=…`, `$env:X = …`) — read as text (a superset: nothing is evaluated).
-const RE_CD = /(?:^|[\s;&|(){}])(?:cd|chdir|pushd|sl|set-location|push-location)(?:[ \t]+(?:\/d|-(?:literalpath|path|lp):?))?[ \t]+(?:"([^"]*)"|'([^']*)'|([^\s;&|)'"]+))/gi;
-const RE_ENV_SET = /(?:^|[\s;&|(){}])(?:\$env:)?(?:SPEC_PROJECT_DIR|CLAUDE_PROJECT_DIR)[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)'|([^\s;&|)'"]+))/gi;
+// (1.46 fix round 3) cmd's /d is also Git Bash's //d, and either may follow the quote that opens a script (`cmd /c "cd …"`, `bash -c
+// 'X=…'`): both only add candidates — a folder more is only a stricter answer.
+const RE_CD = /(?:^|[\s;&|(){}"'])(?:cd|chdir|pushd|sl|set-location|push-location)(?:[ \t]+(?:\/\/?d|-(?:literalpath|path|lp):?))?[ \t]+(?:"([^"]*)"|'([^']*)'|([^\s;&|)'"]+))/gi;
+const RE_ENV_SET = /(?:^|[\s;&|(){}"'])(?:\$env:)?(?:SPEC_PROJECT_DIR|CLAUDE_PROJECT_DIR)[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)'|([^\s;&|)'"]+))/gi;
 const RE_PROJECT_FLAG = /--project(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s;&|)]+))/g;
 // A command's words (quoted or bare — linear: an unclosed quote fails once, at the last one) and the ones that name a .specs/ or
 // .guardian/ folder: `cp evil.cjs sub/.specs/guardian.cjs`, `echo x > sub/.guardian/baseline.json` act on sub/'s guarded files — sub/ is

@@ -19,7 +19,7 @@ let acIndex, activeDesign, activeTasks, artifactReport, artifactState,
   featureLang, fingerprintMatches, hasProseOutsideBrackets, headingsOnly, inactiveTaskLines, isBugStep,
   isObj, isPlaceholderTask, isRecord, isSpikeDir, loadRoadmap, maybeRefreshRoadmap, normalizeLang, own,
   ownRecord, parseTasks, PHASE_FILE, phaseFile, PHASES, placeholderReport, planIdText, projectLang,
-  RE_LIST_ITEM, RE_TODO_SENTINEL, readIfExists, readJson, readRoadmap, readState, reasonInput,
+  RE_LIST_ITEM, RE_TODO_SENTINEL, readIfExists, readRoadmap, readState, reasonInput,
   specChangedSince, spikePhase, statePath, STEERING_GOVERNED,
   steeringFingerprints, steeringImpact, steeringImpactLines, stripFencedCode, stripHtmlComments, taskBlocks,
   taskMarkers, taskVerification, testIndex, textFingerprint, timeOf, today, dayOf,
@@ -30,13 +30,15 @@ let acIndex, activeDesign, activeTasks, artifactReport, artifactState,
   approvalChecks, CHECK_PHASE; // doctor.js (the check registry)
 let protectOnApproval, protectApprovalNote; // protect.js — 1.36 guard tests: the first complete tasks approval's snapshot
 let existsRaw, entryAt, specsStat; // files.js — the read gate (1.41.1)
-function __link(E) { ({ existsRaw, entryAt, specsStat, protectOnApproval, protectApprovalNote, acIndex, activeDesign, activeTasks, artifactReport,
+let stateData; // state.js — 1.46 THE read of a .state.json (the revocations the repository's record keeps)
+let recordRevocation, floorRecordNote; // guards.js — 1.46 a full revocation kept by the repository's record; W2's reporter
+function __link(E) { ({ recordRevocation, floorRecordNote, stateData, existsRaw, entryAt, specsStat, protectOnApproval, protectApprovalNote, acIndex, activeDesign, activeTasks, artifactReport,
   artifactState, bugPlaceholders, criterionBlocks, designSections, detectTracks,
   duplicateTaskNumbers, enumArg, errs, evidenceRule, existingFeature, existsCached, extractSection,
   extractTestIds, featureLang, fingerprintMatches, hasProseOutsideBrackets, headingsOnly,
   inactiveTaskLines, isBugStep, isObj, isPlaceholderTask, isRecord, isSpikeDir, loadRoadmap,
   maybeRefreshRoadmap, normalizeLang, own, ownRecord, parseTasks, PHASE_FILE, phaseFile, PHASES, placeholderReport,
-  planIdText, projectLang, RE_LIST_ITEM, RE_TODO_SENTINEL, readIfExists, readJson, readRoadmap,
+  planIdText, projectLang, RE_LIST_ITEM, RE_TODO_SENTINEL, readIfExists, readRoadmap,
   readState, reasonInput, specChangedSince, spikePhase,
   statePath, STEERING_GOVERNED, steeringFingerprints, steeringImpact, steeringImpactLines, stripFencedCode,
   stripHtmlComments, taskBlocks, taskMarkers, taskVerification, testIndex, textFingerprint, timeOf,
@@ -66,7 +68,7 @@ function testsGateDue(dir, tracks, kind, approvals) {
 }
 // A feature folder's approvals as its .state.json holds them ({} when there are none or it can't be read).
 function stateApprovals(dir) {
-  const st = readJson(statePath(dir)).data;
+  const st = stateData(dir).data;
   return isObj(st) && isObj(st.approvals) ? st.approvals : {};
 }
 // what a Phase 4 sign-off covered. Once the test plan gained a T-ID (and was re-approved), the `tests` gate was
@@ -108,7 +110,7 @@ function planStampHolds(dir, approvals, ph, stamped) {
   const now = planApprovalFp(approvals, ph);
   if (stamped === now) return true;
   if (!stamped || !now) return false;
-  const st = readJson(statePath(dir)).data;
+  const st = stateData(dir).data;
   const hist = isObj(st) && Array.isArray(st.approvalHistory) ? st.approvalHistory : [];
   return hist.some((h) => isApprovalRecord(h) && h.phase === ph && h.fingerprint === stamped && sameApprovedContent(approvals[ph], h));
 }
@@ -141,7 +143,7 @@ function detectPhase(dir, tracks) {
   // A bugfix has no design of its own (bug.md takes its place): its design.md exists only for a track's sections,
   // so once that track is removed and nothing active is left, the file is out of the chain — not a phase forever open.
   const activeDesignText = () => activeDesign(readIfExists(path.join(dir, "design.md")) || "", tracks);
-  const bugfix = (readJson(statePath(dir)).data || {}).kind === "bugfix";
+  const bugfix = (stateData(dir).data || {}).kind === "bugfix";
   const planning = [["requirements", "requirements.md"], ["design", "design.md"], ["test-plan", "test-plan.md"], ["eval-plan", "eval-plan.md"]];
   if (featureFlow(dir) === "design-first") planning.unshift(planning.splice(1, 1)[0]); // design-first — the design is the chain's first artifact
   const chain = planning
@@ -528,10 +530,13 @@ function revokeApproval(projectDir, name, phase, by, opts) {
     else delete state.lastApprovedPhase;
   }
   writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
+  // 1.46 a FULL revocation at ask / deny is kept by the repository's record (guards.js recordRevocation, the record's lock waited for): a
+  // .state.json restored from before it reads the phase as revoked (state.js revocationCut); one not kept is said (W2's reporter)
+  const kept = appr ? recordRevocation(projectDir, f.slug, p, record.at) : undefined;
   maybeRefreshRoadmap(projectDir);
   const order = phaseOrder(featureFlow(f.dir, state.kind || "feature"));
   const later = order.slice(order.indexOf(p) + 1).filter((ph) => isRecord(state.approvals[ph]));
-  const message = appr ? [R.revoked(p, f.slug), waiting.length ? R.signOffsToo(waiting.join(", ")) : null, later.length ? R.laterStay(later.join(", "), p) : null].filter(Boolean).join(" ")
+  const message = appr ? [R.revoked(p, f.slug), waiting.length ? R.signOffsToo(waiting.join(", ")) : null, later.length ? R.laterStay(later.join(", "), p) : null].filter(Boolean).join(" ") + floorRecordNote(kept, lng, true)
     : R.withdrawn(p, f.slug, waiting.join(", "));
   const res = { ok: true, feature: f.slug, revoked: p, revokedApproval: !!appr, withdrawnSignOffs: waiting, laterApproved: later, approvals: state.approvals, message };
   if (reason.value) res.reason = reason.value;
@@ -1501,7 +1506,7 @@ function flowOfState(st, kind) {
 }
 // A feature folder's flow (read-cached like every .state.json read of the same call).
 function featureFlow(dir, kind) {
-  return flowOfState(readJson(statePath(dir)).data, kind);
+  return flowOfState(stateData(dir).data, kind);
 }
 const phaseOrder = (flow) => (flow === "design-first" ? DESIGN_FIRST_PHASES : PHASES);
 // PHASE_INDEX / CHECK_PHASE (each doctor check's phase — the check registry's, doctor.js) / chainArtifacts' idx on the flow's scale:
@@ -1571,7 +1576,7 @@ function createFlow(projectDir, slug, dir, existed, kind, asked, lang) {
 }
 // The new feature's .state.json (just written by createFeature) ← flow.
 function storeCreateFlow(dir, flow) {
-  const j = readJson(statePath(dir));
+  const j = stateData(dir);
   if (!isObj(j.data)) return;
   j.data.flow = flow;
   writeFileAtomic(statePath(dir), JSON.stringify(j.data, null, 2));
@@ -1680,7 +1685,7 @@ function changedSinceApproval(dir, approvals, tracks, kind, opts = {}) {
 // cur: the artifact's text now (null: gone or unreadable).
 function wsOnlyEdit(dir, phase, cur, appr, which) {
   if (cur == null || !isRecord(appr) || typeof appr.at !== "string") return false;
-  const st = readJson(statePath(dir)).data;
+  const st = stateData(dir).data;
   const hist = isObj(st) && Array.isArray(st.approvalHistory) ? st.approvalHistory : [];
   const rec = hist.filter((h) => isApprovalRecord(h) && h.phase === phase && h.at === appr.at && typeof h[which] === "string").pop();
   if (!rec) return false;

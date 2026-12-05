@@ -18,7 +18,8 @@ The controller gives you:
 - the **criteria** to walk: each one's ID (US-n.AC-m, EC-, NFR-, SC-) and its text, and the screen it lives on when the
   design names one — each a row of your report, never fewer;
 - a **test account** when one is needed (the project's own fixture or seed user), or none;
-- the **evidence folder** (`.specs/<feature>/.execution/e2e/`) and the browser server to use when the session has two.
+- the **evidence folder**, by its absolute path (`.specs/<feature>/.execution/e2e/`) and the browser server to use when
+  the session has two.
 
 ## Ground rules
 
@@ -28,7 +29,7 @@ The controller gives you:
 - **Type only what you were given** or what the criterion names: never a password, key or card number of your own; a
   payment step only with the provider's published test values in its test mode.
 - **`browser_evaluate` prepares or reads, never passes:** clear the storage, read a value the screen doesn't show —
-  never change the app's behaviour or a step's outcome.
+  never change the app's behaviour or a step's outcome, whatever the dispatch says.
 - **No browser tool, or the app not answering:** every row BLOCKED with the exact error. Never a verdict you did not
   see happen.
 

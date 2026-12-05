@@ -159,8 +159,11 @@ green (the fix), not to this one.
   (`--shell pwsh` / `powershell`, or a `pwsh` program in it), so is PowerShell's own parse error (`couldNotRun: "pwsh"`:
   Windows PowerShell 5.1 has no `&&`) — and under a POSIX shell (`/bin/sh`, `--shell bash`), so is a line that shell
   cannot parse, asked of the same shell with `-n` (`couldNotRun: "sh-parse"`: an unclosed quote, a `<…>` slot left in the
-  `_Verify:_` — the shell reads `<` as a redirect); fix the line. A red run you REPORT (`spec_complete_task`, `done --cmd`)
-  is not parsed: nothing runs it there.
+  `_Verify:_` — the shell reads `<` as a redirect); fix the line. A slot inside a word or followed by more words
+  (`node test/<name>.test.js`) parses: bash and cmd.exe record its failure as the red run, while under dash `done --run`
+  refuses it as could-not-run ("cannot open"), nothing recorded; a bash-only expansion under dash (`${x@Q}`: "Bad
+  substitution") is recorded red as well — read a red run's output before you trust it. A red run you REPORT
+  (`spec_complete_task`, `done --cmd`) is not parsed: nothing runs it there.
 - A red-phase task that carries a must-pass `_Verify:_` and no `_Expect: fail_` gets `redPhaseVerify: true` and a note
   saying to mark it `_Expect: fail_` (or move the command to the task that makes it green).
 - `_Expect:` knows one value, `fail`. Any other (`failure`, `red`, `falha`) leaves a task whose run must PASS: `spec_doctor`
@@ -390,8 +393,9 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   finding, the feature's own included (it belongs on the base commit, and it is the user's decision). With dev-guardian 3.21
   at `--fail-on medium` or lower each of those accepts is a medium of its own (`suppressed-finding-added`,
   `scanner-config-changed`) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged
-  in (code the base already holds), or kept through the user's forced execution approval with its reason, the merge putting
-  it on the base; the blocked gate's hint says so, with the deferral markers' way out (below). An incomplete scan
+  in (code the base already holds), or kept through the user's forced execution approval with its reason, which passes the
+  execution gate over the failed check while finish keeps naming it — the merge, putting the accept on the base, is then the
+  user's own; the blocked gate's hint says so, with the deferral markers' way out (below). An incomplete scan
   stays a failed check until its gaps are fixed — the blocker names how, by kind: install a missing scanner
   (dev-guardian's `/guardian-init`), commit a lockfile, a Semgrep per-file timeout → a larger `semgrep.timeout`, or the file
   under `semgrep.accept_timeouts` once the user has reviewed it, in the committed `.guardian/scan.yml` (a listed file that
@@ -421,15 +425,20 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
 - **Deferral markers the change adds** (dev-guardian 3.21+) — a new `TODO` / `FIXME` / `XXX` / `HACK` comment that names no task
   or issue (`guardian-deferrals`, rule `deferral-added`, medium) is a **finish blocker** (`deferral-markers`) even below the
   gate: name what tracks it right after the word — `TODO(T-<n>)` for one of this feature's test IDs, `TODO(#<issue>)` for an
-  issue (the id is not looked up) — or remove it, then run the check again; a marker the user keeps goes through a forced execution
-  approval with its reason. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way
+  issue (the id is not looked up) — or remove it, then run the check again; for a marker the user keeps, the user's forced
+  execution approval with its reason passes the execution gate over it, while finish keeps naming it — the merge is then the
+  user's own. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way
   out. dev-guardian looks for them only in a run with
   the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
   run whose deferral check left changed files unread, or read none of the change (a clone with no merge base: its note names
-  no file) — neither blocks. A `.guardianignore` line the change itself adds takes the files it lists out of dev-guardian's
-  diff, so a marker in them is no blocker: the edit shows only as dev-guardian's `scanner-config-changed` medium (the warning
-  above; at `--fail-on medium`, the gate's own blocker), for the user to confirm by hand — an ignore line already on the base
-  is the project's. On the branch the feature already merged into, checked
+  no file) — neither blocks. A `.guardianignore` line the change itself adds no longer takes its files out of this check with
+  dev-guardian 3.22 or later: the check skips a changed file only when the base's `.guardianignore` lists it too, so the marker
+  blocks, and the edit itself stays dev-guardian's `scanner-config-changed` medium (the warning above; at `--fail-on medium`,
+  the gate's own blocker). An ignore line counts once it is on the base, whoever committed it there, and then covers whatever
+  the change adds or moves under it. A marker the user keeps: a forced execution approval passes the execution gate over it,
+  finish still names it (above). With dev-guardian 3.21 the change's own line still takes its files out: the marker is no
+  blocker, the edit only that medium (none when the list names itself — dev-guardian 3.22 reports that edit too: update it),
+  for the user to confirm by hand. On the branch the feature already merged into, checked
   out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
   since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
   tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a
@@ -590,18 +599,31 @@ branch lacks and, with git's in-memory trial merge (`merge-tree`), which files a
 that record with the base's tip now: one warning when the checks ran without commits of the base (`behind`) or before it moved
 (`moved` — a merge of this branch into it moves it too), `baseCheck`, and a `Base:` line in the merge summary. The remedy is the
 user's choice: merge the base into the branch (`git merge <base>`; a conflict resolved on the branch is new code to show), then
-`finish --run` again — or go on as it is. `current` means the checks ran on a branch containing the base's tip: merging it
-is then a fast-forward, or a merge commit of the same tree.
+`finish --run` again — or go on as it is. The statuses (stable): `behind` · `moved` · `same-tree` · `current`. `current`
+means the checks ran on a branch containing the base's tip: merging it is then a fast-forward, or a merge commit of the same
+tree. `same-tree` means the base's tip has the tree of the commit the checks ran on — this branch merged into an unmoved
+base (`--no-ff`, a squash, its commits cherry-picked): what lands is the checked code, so it is quiet as `current` is.
 - The measure never merges, rebases, fetches or pushes, never touches the checkout, the index, a ref or a worktree, and runs no
   hook; the trial merge writes unreferenced objects git's own gc prunes, and runs the merge drivers `.gitattributes` names, as a
   merge would.
 - The checks never run on the merged code: that is the user's integration on the branch, then `finish --run` — nothing can
   guarantee it. A break with no textual conflict shows only once the checks run on the integrated branch.
-- It compares with the LOCAL base (a main behind origin reads `current`: `git pull` it first). Runs reported over MCP carry no
-  base — `finish --run` measures it. A partial clone or unrelated histories: the count stands, the conflicts are not checked (the
-  warning says why). A shallow clone: the count may be short (the history is cut) and the merge needs that history — `git fetch
-  --unshallow` first. A reftable repository, or a base that is a symbolic ref (`master` → `main`), reads no
-  `moved`. Conflicts with uncommitted work are not seen (the trial merge reads commits). No project checks or a spike: nothing.
+- It compares with the LOCAL base. When that base has an upstream (`origin/main` for `main`), `finish --run` also counts the
+  upstream's commits neither the base nor the branch has, as of the last fetch before the checks ran (dev-spec never fetches):
+  one more warning, right after the base's, and a clause in the `Base:` line (`baseCheck.upstream`). The remedy: bring the base
+  up to date (`git pull` on it), merge it into the branch, `finish --run` — never `origin/main` merged into the branch alone,
+  which keeps dev-guardian's diff base (the local base) stale. Not said while the base `moved` (the record's count is stale
+  then; the moved warning carries the remedy and the next run reads the upstream again). Not read: an upstream that is another
+  local branch, a base named by a symbolic ref (`master` → `main` — git gives it no upstream), the result a pull's merge would
+  have (the count only). The feature already merged into the upstream by someone else (a merge or a squash, pushed) still
+  reads the note until the base is pulled — then `finish --run` reads `same-tree` when nothing else landed upstream, else
+  `behind` with its warning (those commits were never checked).
+- Runs reported over MCP carry no base — `finish --run` measures it. A partial clone or unrelated histories: the count stands,
+  the conflicts are not checked (the warning says why); a partial clone reads no tree either (a tree read there may fetch), so a
+  merge of the same tree reads `behind` + "partial", never `same-tree`. A shallow clone: the count may be short (the history is
+  cut) and the merge needs that history — `git fetch --unshallow` first. A reftable repository reads no `moved`; a base that is
+  a symbolic ref is followed as git follows it, or read as none — never another tip. Conflicts with uncommitted work are not seen (the trial merge reads commits). No
+  project checks or a spike: nothing.
 
 ## The end-of-turn evidence gate (Claude Code)
 
