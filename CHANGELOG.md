@@ -344,6 +344,9 @@ server's instructions +36 bytes, `spec-e2e-tester` +52 bytes (5,715 of 5,800), `
 - `mcp/tests/17-docs.js`: the e2e pass's rewritten reference, the retired read-only limits, tooling-reference's approval
   row, the two `_Verify:_` statements and verification.md's sentences. Every new row that pins a fix failed on its parent
   (1.45.1, or the release branch before its fix round).
+- `mcp/tests/10-guards-probe.js`: 1.45.1's case-fold row of `notProjectFolder` takes both sides from its folders' real
+  paths — on the Docker run's linked temp folder (a case-sensitive file system) it compared the link with its target, on
+  1.45.1 too. No code change.
 - `node mcp/test.js` 3641 assertions (was 3523), `node cli/test-cli.js` 777 (was 768).
 
 ## [1.45.1] — 2026-12-03
