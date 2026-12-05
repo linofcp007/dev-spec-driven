@@ -211,8 +211,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
-  no flag and no number — none: refused). The model cannot type a user prompt and the command is user-only, so the grant is the
-  user's act by construction. **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
+  no flag and no number — none: refused). The command is user-only and the model cannot type a user prompt — but a prompt it SCHEDULES
+  (CronCreate; measured on Claude Code 2.1.335, the operator round's design) fires as a UserPromptSubmit holding the line
+  verbatim, with no origin field, and grants (stated below). **The grant** (`onPrompt`, prompt-hook.js's branch): `spec.autopilotGrant` — the feature exists, its
   next step is task work (implement or verify a task: `statusLine {feature}`, that feature's row — the step is the status line's
   reading, never a copy, never the line's pick), the covered set ONE section (tasks.js `section`: counted by `**Checkpoint:**`
   lines, so two sections that share a checkpoint's text stay two), away only with the approval guard on (1.46: refused only when
@@ -268,7 +269,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   property): a tracked ROADMAP.md rewritten under a background review voids it. **The cost** (every session of every project:
   the plugin is user-wide): without a grant the prompt, the Stop and the AskUserQuestion processes touch the grant's path with
   ONE lstat (after one sha1) and load no mcp/lib module for it (10-guards-hooks-cost.js counts both); a granted session's stops
-  load the engine and the lazy tier; `awayRaise` without a grant is the same one lstat. **Limits, stated:** Claude Code 2.1.163
+  load the engine and the lazy tier; `awayRaise` without a grant is the same one lstat. **Limits, stated:** a prompt the model
+  scheduled (CronCreate, `/loop`) that starts with the grant line grants — it loosens no gate (away only raises the approval
+  guard; the push keeps to the covered tasks), but that grant is not the user's act (1.46.1, stated); Claude Code 2.1.163
   or later (Stop `additionalContext`; `background_tasks` 2.1.145) — below it the grant says "on" and nothing pushes; it never
   restarts a turn (Esc fires no Stop;
   an API error fires StopFailure, which no hook continues; "Continue automatically at usage limit" may resume the session, and
@@ -790,8 +793,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     folder), split out of `isDevSpecProject`; never the whole rule, whose `roadmap.json` is the record itself — → `notRecord`;
     a `roadmap.json` that parses with no `ratchet` object (a project's roadmap, or a hand edit of one) → what each mode answers
     for a record of another shape: a raise `broken`, a revocation `unparsed`, a set `notRecord`. Text that doesn't parse is
-    still rewritten by a set (by design — doctor's S3 remedy). The reading side is unchanged: a planted site only ADDS one
-    (W1), and a project's `roadmap.json` read there is a broken record (ask at least).
+    still rewritten by a set (by design — doctor's S3 remedy). The refusal's note names the folder (`notRecord(dir)`, its real
+    path — R1461-03 / -04: the same refusal meets this repository's own record folder when a hand edit, or a `steering/` made in
+    it, put a project's content there, and the note says what to remove). **Pinned (fix round, R1461-01):** `writeSite` takes the
+    site's real path ONCE (`fs.realpathSync.native` of the common dir) — every check, the lock and the write on it, never again
+    through a link the walk met: a junction in the commondir's path, switched to B after the checks, had sent the write into B
+    (races won within a second, with commands both hooks allow) — and reads `.specs`' real path again right before the write: a
+    link made on that path since → `notFolder`. The reading side is unchanged: a planted site only ADDS one (W1), and a project's
+    `roadmap.json` read there is a broken record (ask at least).
   - *Revocations* (state.js `stateData(dir)`, THE read of a feature's `.state.json` — every engine reader goes through it, a source
     guard in 16-conventions.js refuses a raw `readJson(statePath(…))` elsewhere): an approval of a phase a revocation the record
     keeps is LATER than (`revokedLater`, the merge driver's own predicate — the same millisecond keeps it) is cut from `approvals`
@@ -817,8 +826,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `checks` / `approvalRoles` / `stopCheck` (not ratcheted); (g) a sub-project folder renamed or moved (a case-only rename too):
     its key is its path, so its entry stays under the old one and the folder's `.specs/roadmap.json` is read afresh — one rolled
     back before or with the rename lowers the guards (R1-RAT-01; Q2: no refusal of `mv`); (h) X-1's list over other servers' tools (below);
-    (i) W4's leftover: a `.specs/` holding nothing but a `roadmap.json` that doesn't parse (no steering, no feature — nothing
-    the approval guard protects yet) reads as a damaged record, which a set rewrites by design. `GIT_DIR` / `core.worktree` from the environment are not read (files only, no git). At `off`
+    (i) W4's leftover: a `.specs/` holding no steering, no generated ROADMAP.md and no active feature (archived ones are not
+    counted — R1461-02) and a `roadmap.json` that doesn't parse reads as a damaged record, which a set rewrites by design; (j) the
+    pinned path's own window: a folder of it swapped for a link (renamed aside, a link in its place) in the instant between
+    `writeSite`'s last reading of `.specs`' real path and its temp file's open still sends the write there (0 of 4,000 attempts in
+    the fix round's races — a guardrail, not a sandbox); (k) W1's write side: a `.git` planted in a sub-project before its guard
+    goes on takes the sub-project's record writes (the nearest site) — removed later, the record it held is no longer read and the
+    tracked level alone holds (R1461-05); (l) a project's content in this repository's own record folder (`.git/.specs/steering/`,
+    made by hand or by an agent the hooks allow) stops the record's writes there until it is removed — loud: init, a revocation
+    and doctor's `guard-floor` say so, naming the folder (R1461-04). `GIT_DIR` / `core.worktree` from the environment are not read (files only, no git). At `off`
     revocations are not recorded and an agent's `init` is not judged (above).
 - **Away at ask (1.46 AUTO, B1).** In a session the user granted `/executeTask <feature> --autopilot away` (hooks/autopilot-hook.js),
   every ask this hook would give is raised to deny: an ask can be answered while nobody watches — a PermissionRequest hook,
@@ -1846,6 +1862,12 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   record): the triage reproduced a set and a raise writing a record into another project's `.specs/` through a planted `.git`
   file's gitdir `commondir`, both hooks silent. Fixed on the writer (The floor → W4) — the walk's commondir held to git's own
   shape (`objects/` + `refs/`) was not the rule: an agent makes those folders as easily. The garbage-only `.specs/` left (i).
+  Its review (R1461) found the check bypassed by a check-then-write race — a junction in the commondir's path flipped after the
+  check (6 of 6 runs won; a PowerShell junction loop beside `dev-spec init` in 1.2 s) → the pinned real path and the re-read
+  before the write (0 of 4,000 attempts); the note names the folder (two LOWs the patch made: doctor's S3 remedy looped on a
+  record of another shape, and a `steering/` in the record folder froze it with a note pointing elsewhere). A record under
+  a name no project reads (`.specs/guard-record.json`) would end the class whatever the race; it was not taken in a patch: the
+  record IS a `.specs/roadmap.json` so that every reading of the guarded name covers it (The floor → What says it).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
