@@ -1673,6 +1673,17 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   grant writes its summary instead. Read and coherent: the redo's "only when no review is running", the void rule's "write
   nothing", the parallel tick "after every running review", the e2e pass's "after every review is back", every item's
   `Status:` line, the redo restore's "run it ALONE".
+- **1.46 (TLB, L3r)** — 1.45 LOOP's cut L3r came back as the PICK alone: the final-mode reviewer names one case no test
+  exercises (`### Edge case`) and runs nothing, so the read-only rule and RO's fingerprint need nothing; `/spec-finish` step 2
+  tries it (one per panel model), the ledger records the pick in a code span (gates-and-approvals.md → Bugfix and finish).
+  The reviewer: +123 B, a duplicated sentence −96 B (27,359 / 27,800). The run form stays cut: the app decides where it writes.
+- **1.46 the end-to-end read** (INTEGRATION §4.3, the docs pass) — two places fixed in the fewest words: §Final review said
+  "Ledger it" after "Each final reviewer names one case", read as one line for a panel's N picks — "Ledger each" (17-docs
+  L3P-3 re-pinned); the workspace listing named no e2e file while step 5 has you write the `origin` the e2e hook reads — two
+  lines (`e2e/`, `e2e-report.md`). Read and coherent: the e2e pass's steps (the folder and its `origin` before the dispatch,
+  a PASS only with this walk's file, a FAIL row without one to the confirmation, the hook's refusals beside its fail-open
+  crash or timeout), §5's untracked bytes against UNCHECKED's 3.5 s (one budget: past it before the untracked files,
+  unchecked; after them, names only), away at ask in the autopilot paragraph, the ledger block (no new `Task N:` line).
 
 ### Evidence
 - **v1.12** — `_Verify:_` and the evidence verdict. A bare `{exitCode: 0}` was a valid record then — kept since as a legacy claim.
@@ -2071,6 +2082,25 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   accept counts once it is on the base) and the deferral way out. No new stored key: the deferral sentence is in the variant
   unconditionally, like the test-integrity one (a deferral at medium is exactly that variant's case). XP-4: deferralsPartial
   claimed the note names the files; a shallow clone's names none. XP-3 stated (above), the cut HD-2 not reopened.
+- **1.46 (FIN)** — W-P, dev-spec's half of dev-guardian 3.22's `diff_passes` (CRITIQUE-DGPUB, contract key K15): W read the
+  passes its Map names, so a newer pass's finding below the gate was only counted in "(N new below it)"; W is now the Map ∪
+  the verdict's list (Project checks above: keyed on the rule, the first 16 distinct pass-shaped names — `isGuardianPass`, ONE
+  definition re-exported by i18n.js). XP-3 rewritten against dev-guardian 3.22 (DG-IGN, K1–K17), H1 / H2 stated: older than
+  1.46 (the 1.45 bullet's "XP-3 stated" was true of 3.21). Stated in the list above: cmd.exe's slot redirect red (B2's
+  namesake) and dash's run-time "Bad substitution" (R1-DSDL-02, 0 of 3,552 real values); Verify 1's clause (a private-list
+  note never makes W alone). Verify 2 (test-only): the CLI harness's approval rows measure the hook's deadline answer again
+  (3 samples, `approvalHook` / `runUserLine`) — on a loaded machine one late hook threw and took the file's later rows. The
+  §3.9 admission table (09-evidence-guardian.js) found an older line that admits: `guardian.incomplete`'s English head
+  ("could not run", 1.29) is read as an admission by the stop gate, its pt / es / pt-BR heads are not — stated, not narrowed
+  (the English reading is honest; the asymmetry is backlog).
+- **1.46 (TLB)** — the base the checks ran on gains the three 1.45 cut (lifecycle.md's 1.46 bullet): BASE-U, the base's
+  upstream ahead — a warning after the base's, never while `moved` (that warning's remedy is the same pull; the critique's
+  stale-line MEDIUM), as of the last fetch (dev-spec never fetches), a `refs/heads/` base only; BASE-M, `same-tree` — the tree
+  read AFTER the partial-clone check (the design's order lazily fetched on git < 2.44, measured) and named by the property
+  (guardianDiffBase's `merged` is true in the complementary case); BASE-S, symrefs followed as git does (`gitRefSha`). The
+  PT / ES base warnings were reworded: "nunca foi verificado" / "conflictos no verificados" read as an admission at the stop
+  gate. Stated: an upstream that is a local branch, a symref base (git gives it no upstream) and a pull's merge result are
+  not read; a feature someone else already merged upstream reads the note until the base is pulled.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
