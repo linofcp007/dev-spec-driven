@@ -723,6 +723,72 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       });
     }
 
+    // ---- 1.47 review 1's follow-up: NOTICE-3's class — a checkpoint's text a push names and the run report's strings cut by code
+    // points (the pause line's cut); the boundary names only the checkpoints of sections THIS run ticked a task in ------------------
+    {
+      const en = A("en"), Rn = R("en");
+      const EMOJI = String.fromCodePoint(0x1f600), FFFD = String.fromCharCode(0xfffd);
+      const lone = (s) => typeof s === "string" && /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+      const clean = (s) => typeof s === "string" && s.length > 0 && !lone(s) && !s.includes(FFFD);
+      // US-1's checkpoint as "US-1" + 250 emoji: a UTF-16 cut at 199 units ends inside the 98th emoji; by code points it keeps 195
+      const LONG = "US-1" + EMOJI.repeat(250), CUT = "US-1" + EMOJI.repeat(195) + "…";
+      const longTasks = (name) => TASKS(name).split("**Checkpoint:** US-1 works.").join("**Checkpoint:** " + LONG);
+      const pushTo = (f) => en.push(f, steps.implement({ task: 1 }), "#1, #2, #3, #4", "");
+      const C = {};
+      // A — the push inside the feature names the long checkpoint, cut by code points
+      { const p = proj(); feat(p, "alpha", { tasks: longTasks("alpha") }); feat(p, "beta");
+        const g = granted(p, "/executeTask --autopilot run");
+        tick(p, "alpha", 1); tick(p, "alpha", 2);
+        C.push = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK))); }
+      all("1.47 review 1's follow-up (NOTICE-3's class): a checkpoint's text a push names is cut by code points — 199 of them and …, no lone surrogate, no U+FFFD (got " +
+        js({ head: (C.push || "").slice(0, 60), lone: lone(C.push), fffd: !!C.push && C.push.includes(FFFD) }) + ")", {
+        "the push names US-1's checkpoint, cut at 199 code points": () => !!C.push && C.push.startsWith(Rn.checkpoint(CUT) + " "),
+        "no lone surrogate, no U+FFFD": () => clean(C.push),
+      });
+      // B — the report's strings: the paused line and the checkpoint passed unseen, from a hand-written record (a file anyone writes)
+      { const p = proj(); feat(p, "alpha", { tasks: longTasks("alpha") });
+        tick(p, "alpha", 1); tick(p, "alpha", 2);
+        const dir = path.join(p, ".specs", ".execution"); fs.mkdirSync(dir, { recursive: true });
+        const recs = [{ ev: "start", run: "r-emoji", at: "2026-12-05T00:00:00.000Z", session: "s", mode: "run", away: false, lang: "en", queue: ["alpha"], skipped: [], decisions: { alpha: 0 } },
+          { ev: "feature-end", run: "r-emoji", feature: "alpha", code: "paused", line: "Status: BLOCKED — " + EMOJI.repeat(400), ticked: [1, 2], decisions: 0 },
+          { ev: "end", run: "r-emoji", code: "paused" }];
+        fs.writeFileSync(path.join(dir, "run.jsonl"), recs.map((r) => js(r)).join("\n") + "\n");
+        const rep = call("runReport", p);
+        C.report = rep && rep.found && rep.features && rep.features[0] ? { line: rep.features[0].line, checkpoints: rep.features[0].checkpoints } : rep; }
+      const rl = C.report && C.report.line, rc = C.report && C.report.checkpoints;
+      all("1.47 review 1's follow-up (NOTICE-3's class): the run report cuts its strings by code points — the paused line at 299 and …, the checkpoint passed unseen at 199 and …, no lone surrogate, no U+FFFD (got " +
+        js({ line: [...(rl || "")].length, cps: Array.isArray(rc) ? rc.map((t) => [...t].length) : rc, lone: [lone(rl), Array.isArray(rc) && rc.some(lone)] }) + ")", {
+        "the line: 299 code points, then …": () => rl === "Status: BLOCKED — " + EMOJI.repeat(299 - 18) + "…",
+        "the checkpoint: 199 code points, then …": () => Array.isArray(rc) && js(rc) === js([CUT]),
+        "no lone surrogate, no U+FFFD": () => clean(rl) && Array.isArray(rc) && rc.every(clean),
+      });
+      // C — the boundary names a checkpoint only where THIS run ticked a task: (1) tasks 2, 3, 4 ticked before the run, the run ticks
+      // 1 → US-1 alone; (2) every task ticked before the run (a verify only) → none; (3) a pause with US-1's section left open → none
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n));
+        [2, 3, 4].forEach((n) => S.completeTask(p, "alpha", n, { note: "ticked by hand before evidence was required" }));
+        C.mixedNext = S.statusLine(p, { feature: "alpha" }).next;
+        const g = granted(p, "/executeTask --autopilot run");
+        C.mixedWas = ((grantIn(g.sid) || {}).run || {}).was || null;
+        [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
+        C.mixed = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK))); }
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n));
+        [1, 2, 3, 4].forEach((n) => S.completeTask(p, "alpha", n, { note: "ticked by hand before evidence was required" }));
+        const g = granted(p, "/executeTask --autopilot run");
+        [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
+        C.verify = ctxOf(stop(p, stopPl(p, g.sid, g.pid, MSG_WORK))); }
+      { const p = proj(); ["alpha", "beta"].forEach((n) => feat(p, n));
+        const g = granted(p, "/executeTask --autopilot run");
+        tick(p, "alpha", 1);
+        C.open = ctxOf(stop(p, stopPl(p, g.sid, g.pid, "Status: NEEDS_CONTEXT — ISO or locale dates?"))); }
+      all("1.47 review 1's follow-up (R1-RUN-06): the boundary names the checkpoints of the sections this run ticked a task in — a section ticked before the run took the feature is never named (a verify-only feature: none), nor one a paused feature left open (got " +
+        js({ next: C.mixedNext, was: C.mixedWas, mixed: (C.mixed || "").slice(0, 160), verify: (C.verify || "").slice(0, 120), open: (C.open || "").slice(0, 120) }) + ")", {
+        "the fixture: task 1 next, 2 · 3 · 4 in the grant's was": () => !!C.mixedNext && C.mixedNext.step === "implement" && C.mixedNext.task === 1 && js(C.mixedWas) === "[2,3,4]",
+        "the run ticked into US-1's section: named; US-2 and US-3, ticked before: not": () => C.mixed === Rn.checkpoint("US-1 works.") + " " + Rn.next("alpha", Rn.how.done, "beta") + " " + pushTo("beta"),
+        "a verify only: no checkpoint named": () => C.verify === Rn.next("alpha", Rn.how.done, "beta") + " " + pushTo("beta"),
+        "a paused feature, US-1's section left open: none": () => C.open === Rn.next("alpha", Rn.how.paused, "beta") + " " + pushTo("beta"),
+      });
+    }
+
     // ---- every new text through the claim reader ------------------------------------------------------------------------------------
     {
       const LANGS = ["en", "pt", "pt-BR", "es"];

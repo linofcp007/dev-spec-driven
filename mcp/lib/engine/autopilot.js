@@ -54,6 +54,14 @@ const RUN_NO_TICK_MAX = 2; // features in a row that end with no task ticked (wh
 const RUN_LOG = "run.jsonl";
 const RUN_LOG_READ_MAX = 1024 * 1024; // bytes of run.jsonl read, its newest (one run: a start, a line per feature, an end — ~20 KB at 40)
 const CHECKPOINT_TEXT_MAX = 200; // characters of a checkpoint's text a push names
+// s cut to `max` code points, the last one "…" — never inside a surrogate pair, where a UTF-16 slice left a lone half (U+FFFD in the
+// end notice, a lone surrogate in the bell): the pause line, a checkpoint's text a push names, the report's strings (1.47 review 1,
+// NOTICE-3 and its class); Node 18 has no toWellFormed. A string of at most `max` UTF-16 units has at most `max` code points.
+const cutPoints = (s, max) => {
+  if (s.length <= max) return s;
+  const points = [...s];
+  return points.length > max ? points.slice(0, max - 1).join("") + "…" : s;
+};
 // The per-launch watchdog line `run plan` prints (never a settings.json edit: every session would wait silently at a limit): a usage
 // limit then waits, up to 6 h (the cap's variable: Claude Code 2.1.301 or later — an older one waits for the reset), instead of
 // ending the run. Per launch in both shells: the POSIX prefix sets the two for that one process; PowerShell's $env: would stay set
@@ -112,7 +120,7 @@ function coverOf(pdir, slug, lng, mode) {
 }
 // The checkpoints a push went past: moving FORWARD from the grant's section (`prev`) to the next task's, each section on the way
 // — `prev` included, the next task's not — whose every task is ticked and a `**Checkpoint:**` closes → its text (≤
-// CHECKPOINT_TEXT_MAX), in file order; [] when the push stays, goes back or passes none. A turn that ticks the tasks of
+// CHECKPOINT_TEXT_MAX code points), in file order; [] when the push stays, goes back or passes none. A turn that ticks the tasks of
 // several sections passes several. (Under `_Depends:_` a section passed, then gone back past, is named again the next time.)
 function crossed(blocks, prev, at) {
   if (!Number.isSafeInteger(prev) || !at || !(at.section > prev)) return [];
@@ -122,8 +130,7 @@ function crossed(blocks, prev, at) {
   for (const [, sec] of [...bySection].sort((x, y) => x[0] - y[0])) {
     const cp = sec.find((b) => typeof b.checkpoint === "string" && b.checkpoint.trim());
     if (!cp || !sec.every((b) => b.done)) continue;
-    const text = cp.checkpoint.trim();
-    out.push(text.length > CHECKPOINT_TEXT_MAX ? text.slice(0, CHECKPOINT_TEXT_MAX - 1) + "…" : text);
+    out.push(cutPoints(cp.checkpoint.trim(), CHECKPOINT_TEXT_MAX));
   }
   return out;
 }
@@ -346,8 +353,11 @@ function runStep(pdir, opts) {
   // the next feature of the snapshot still runnable — re-checked now, never one the snapshot doesn't hold
   const ctx = runContext(pdir, opts.cwd);
   const checks = code === "done" && projectChecks(pdir).checks.length > 0;
-  // the checkpoints the feature left went past since the last push — to its end (1.47 review 1, R1-RUN-06): crossed's own reading
-  const cps = crossed(row.blocks, opts.section, { section: Infinity });
+  // the checkpoints the feature went past since the last push — to its end (1.47 review 1, R1-RUN-06): crossed's own reading over
+  // the sections THIS run ticked a task in (`ticked`, featureReport's rule) — a section ticked before the run took the feature (a
+  // verify only) was passed before it: "summarized — not yet seen by the user" would be false (review 1's follow-up)
+  const into = new Set(row.blocks.filter((b) => ticked.includes(b.number)).map((b) => b.section));
+  const cps = crossed(row.blocks.filter((b) => into.has(b.section)), opts.section, { section: Infinity });
   for (let i = run.i + 1; i < run.queue.length; i++) {
     const nextSlug = run.queue[i];
     const why = notRunnable(pdir, nextSlug, lng, ctx);
@@ -375,10 +385,7 @@ function autopilotPause(message) {
   if (!m) return null;
   const from = text.lastIndexOf("\n", m.index) + 1, to = text.indexOf("\n", m.index);
   const line = text.slice(from, to === -1 ? text.length : to).trim();
-  // cut by code points, never inside a surrogate pair (1.47 review 1, NOTICE-3: the half pair became U+FFFD in the notice and a
-  // lone surrogate in the bell); Node 18 has no toWellFormed
-  const points = [...line];
-  return points.length > PAUSE_LINE_MAX ? points.slice(0, PAUSE_LINE_MAX - 1).join("") + "…" : line;
+  return cutPoints(line, PAUSE_LINE_MAX); // by code points (1.47 review 1, NOTICE-3)
 }
 
 // ---------------------------------------------------------------------------
@@ -418,11 +425,9 @@ function runPlan(projectDir, opts = {}) {
     checks: checks.map((c) => c.name), guardian: checks.some((c) => isGuardianCheck(c.name, c.command)),
     line: level === "off" ? "/executeTask --autopilot run" : "/executeTask --autopilot run away", watchdog: watchdogOn(opts.watchdog), launch: { ...WATCHDOG_LAUNCH } };
 }
-// A string of the record as the report shows it: no control character (a hand-written line never moves the terminal), cut.
-const recText = (s, max) => {
-  const t = typeof s === "string" ? s.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim() : "";
-  return t.length > max ? t.slice(0, max - 1) + "…" : t;
-};
+// A string of the record as the report shows it: no control character (a hand-written line never moves the terminal), cut by code
+// points (cutPoints).
+const recText = (s, max) => cutPoints(typeof s === "string" ? s.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim() : "", max);
 // `dev-spec run report` → { ok, found: false, lang } (no start line) | { ok, found: true, lang, run, at, away, queue, skipped, end: its
 // code | null (none recorded), features: [{ feature, end: its code | null (not reached), line?, why?, ticked, checkpoints (the texts of
 // the sections the run ticked into and that are all ticked now — passed without the user), decisions: [{id, title}] (decisions.md

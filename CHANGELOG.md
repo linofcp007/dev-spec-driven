@@ -22,7 +22,9 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   land on its own branch or on no feature's — read in the session's own checkout (in a linked worktree, its branch). The queue is fixed at the grant (a feature made or approved later is never taken); at each feature's end
   the next one is checked again and skipped, with why, when it stopped being runnable. A feature that stops on a `Status:` line
   waits for the user and the run goes on with the next — but while one of Claude's agents still runs (or the Stop payload can't
-  tell), that stop ends the run (never the next feature over a running review). Two features in a row that end with no task
+  tell), that stop ends the run (never the next feature over a running review). The push to the next feature first names the
+  checkpoints the last one passed since the previous push, in the sections the run ticked a task in — a section ticked before the
+  run took the feature (a verify only) is never named: its summary was never the run's to write. Two features in a row that end with no task
   ticked end the run (a feature whose every task was already ticked when the run took it — a verify only — breaks the row); any message of the user's ends it. With project checks (`meta.checks`) the run says to run each
   feature's checks once its tasks are ticked — `dev-spec finish <feature> --run`, never `--write`, never a sign-off, never a
   merge: each finish, sign-off and merge stays the user's. Unless `CLAUDE_CODE_RETRY_WATCHDOG` is on (1, true, yes or on —
@@ -118,7 +120,7 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
   the line once a turn has ended.
 
 ### Tests
-- `mcp/tests/10-guards-autopilot-run.js` (new, 18 rows): the grammar (the engine's reading and the hook's refusals); `all`
+- `mcp/tests/10-guards-autopilot-run.js` (new, 21 rows): the grammar (the engine's reading and the hook's refusals); `all`
   (every task, the checkpoints passed — two in one turn, forward only, named again under `_Depends:_`); the plan (task work,
   dependencies finished or archived — never 100 %, the branch rule); a bugfix with approved tasks runs (the kind never read);
   the run's grant, push to the next and record (the start replaces an earlier run's); the boundary (a pause while an agent
@@ -150,7 +152,10 @@ scheduled prompt no longer grants it. One new CLI command (`dev-spec run plan | 
 - Review 1's rows (each fails on the review tree): the run in a linked worktree on a recorded branch — the grant, its boundary
   and `run plan` agree there and in the main checkout, another repository or none reads the project's branch (skipped without
   git); the watchdog's spellings through the hook, the engine and `run plan`; a Status line of 400 emoji (no U+FFFD in the
-  notice, no lone surrogate in the message or the bell); the boundary names only the checkpoints passed since the last push; a
+  notice, no lone surrogate in the message or the bell), and the same cut by code points of a checkpoint's text a push names
+  and of the run report's strings; the boundary names only the checkpoints passed since the last push, in sections the run
+  ticked a task in (a verify-only feature's none, a section ticked before the run none, a section a paused feature left open
+  none); a
   verify-only feature breaks the no-tick row, one with some tasks ticked before still counts; a dependency at sign-off, a paused
   feature's push without the checks sentence, the roadmap's order; the PowerShell launch line's try / finally (run in
   PowerShell where there is one) and the POSIX prefix; the 1.47 strings' pt-BR renderings, and `03-languages`' tu-register

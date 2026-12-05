@@ -385,7 +385,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     named in the grant. The queue is FIXED at the grant (a feature made runnable after it is never taken; a boundary only
     removes: the next feature not runnable any more is skipped, recorded with why). One feature at a time, every task,
     `subagents: true` (the grant's record of the run's mode — informational, read by nothing: R1-RUN-04). A feature ends at `done` · `stopped` · `stalled` · `gone` · `paused` (its `Status:` line with no agent
-    running: that feature waits for the user and the run goes on with the next); the push names the next feature. A pause
+    running: that feature waits for the user and the run goes on with the next); the push names the next feature, after the
+    checkpoints the ending one passed since the last push (`crossed` from the grant's `section`, R1-RUN-06) — only in the
+    sections the run ticked a task in (`ticked`: its covered tasks done now and not in `was`, featureReport's rule), so a section
+    ticked before the run took the feature (a verify only) is never named "not yet seen by the user". A pause
     while an agent runs — or a payload that can't tell (`background_tasks` not an array) — ENDS the run: the next feature's
     edits would void that agent's review. Two features in a row ending with no task ticked end it (`no-progress`: the grant's
     `run.noTick`, whatever their end; a tick resets it, and so does a feature whose every covered task was ticked when the run
@@ -405,7 +408,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     while an agent runs — the run's end at its pause — voids no review). Its keys are fixed (`RUN_KEYS`; frozen in mcp/tests/fixtures/run-record.v1.jsonl): `start {run, at, session (sha256 of
     the session id, 16 hex), mode, away, lang, queue, skipped, decisions}` · `feature-end {run, feature, code, line?, why?,
     ticked, decisions}` · `end {run, code}`. A report anyone can write, never evidence: `runReport` checks every value it shows
-    (control characters out, lengths cut, counts as counts). `dev-spec run plan | report` (CLI-only — cli/tests/02-surfaces-
+    (control characters out, lengths cut — by code points, `cutPoints`, as the pause line and a checkpoint's text a push names:
+    never half a surrogate pair, NOTICE-3's class —, counts as counts). `dev-spec run plan | report` (CLI-only — cli/tests/02-surfaces-
     parity.js NOT_OPERATIONS): the plan — queue, skips, the approval guard, the checks and dev-guardian's gate, the line to type,
     the watchdog; the report — each feature's end, its ticks, the checkpoints passed unseen (a section the run ticked into, every
     task of it ticked now, a checkpoint closing it), the decisions past the start's count, each check's standing, its next step.
