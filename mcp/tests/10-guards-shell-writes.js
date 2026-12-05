@@ -197,6 +197,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["robocopy /MIR (one slash)", "PowerShell", "robocopy evil .specs .state.json /MIR"],
       ["xcopy /S into a feature folder (one slash)", "PowerShell", "xcopy /S /Y stage .specs" + BS + "alpha"],
       ["xcopy /E into a feature folder (one slash)", "PowerShell", "xcopy /E /Y stage .specs" + BS + "alpha"],
+      // (in Bash a copy's sources are read with Bash's glob — no dotfile — so only the recursion lands a .state.json: these pin /S /E)
+      ["xcopy /S into a feature folder (one slash, Bash)", "Bash", "xcopy /S /Y stage .specs" + BS + "alpha"],
+      ["xcopy /E into a feature folder (one slash, Bash)", "Bash", "xcopy /E /Y stage .specs" + BS + "alpha"],
       ["cmd /c \"cd /d .specs && del roadmap.json\" (one slash)", "PowerShell", "cmd /c \"cd /d .specs && del roadmap.json\""],
     ];
     const legit = [["Bash", "cmd //c cd //d src '&&' del build.log"], ["Bash", "cmd //c cd //d C:" + BS + "work '&&' dir"], ["Bash", "robocopy src dist //MIR"],
