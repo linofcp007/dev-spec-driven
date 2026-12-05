@@ -32,7 +32,7 @@ const { approvalPlain, approvalMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFile
 const { mayShortName, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
 // 1.46 the guards' floor (probe.js — the hooks read the same, before the engine loads): the repositories holding a project (gitSites), a
 // site's record read raw (siteRecordRead), THE parse of an entry and the max over the sites (ratchetFloorOf), the ladders' order.
-const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS } = require("../probe.js"); // load time
+const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS, specsHoldProject } = require("../probe.js"); // load time
 const { CTX } = require("./ctx.js"); // load time — the read-cache scope the floor's reading is memoized in
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let activeTasks, approvalRolesFrom, checksInput, guardianChecks, GUARDIAN_COMMAND, detectTracks, evidenceModeInput, evidenceRecords, existingFeature,
@@ -753,7 +753,8 @@ function floorRecordNote(r, lng, kind) {
   if (!r) return "";
   const AG = i18n.msg(lng).approvalGuard;
   if (r.ok !== false) return r.lowered ? " " + AG.recordLowered : "";
-  const why = r.why === "error" ? AG.recordWhy.error(r.detail || "") : kind && r.why === "busy" ? AG.recordWhy.lockBusy : AG.recordWhy[r.why] || r.why;
+  const w = own(AG.recordWhy, r.why) ? AG.recordWhy[r.why] : null; // error / notRecord name their detail (1.46.1: the folder)
+  const why = typeof w === "function" ? w(r.detail || "") : kind && r.why === "busy" ? AG.recordWhy.lockBusy : w || r.why;
   return " " + (kind === "raise" ? AG.recordNotSeen(why) : kind ? AG.revocationNotKept(why, i18n.DEV_SPEC + " upgrade --apply") : AG.recordFailed(why));
 }
 // mode "raise" (the nearest site, each value only up, the lock tried once) | "set" (the sites holding an entry plus the nearest, the
@@ -797,18 +798,49 @@ function siteHoldsEntry(s) {
   return r === "broken" || (r !== "none" && ratchetEntryOf(r.text, s.key) !== null);
 }
 // The record of one site ← the project's entry changed. → { ok: true, changed?, lowered? } | { ok: false, why: "notFolder" (its .specs
-// is no plain folder) | "unreadable" (its roadmap.json is no regular file or can't be read) | "broken" (a raise met a record that doesn't
-// parse) | "unparsed" (a revocation met one it can't read whole — recordWhole) | "busy" (its lock) | "error", detail? }
-function writeSite(s, patch, mode, revoke) {
+// is no plain folder, or a link appeared on its real path before the write) | "notRecord" (its .specs is a project's, or its
+// roadmap.json parses holding no ratchet object — 1.46.1; detail: that .specs folder's real path, which the note names) |
+// "unreadable" (its roadmap.json is no regular file or can't be read) | "broken" (a raise met a record that doesn't parse) | "unparsed"
+// (a revocation met one it can't read whole — recordWhole) | "busy" (its lock) | "error", detail? }
+// (1.46.1) The site's common dir is wherever a `.git` file's gitdir and that gitdir's commondir lead — files an agent can make in any
+// folder, so it may name another project. <commonDir>/.specs is a project's, never the record's → the refusal's why, else null: a
+// project's content besides roadmap.json (probe.js specsHoldProject — THE project rule's other clauses) → notRecord; a roadmap.json that
+// parses with no ratchet object (a project's roadmap, or a hand edit of one) → what each mode answers for a record of another shape — a
+// raise "broken", a revocation "unparsed" (their own rules below), a set notRecord. Text that doesn't parse is still rewritten by a set
+// (by design: doctor's remedy for a broken record is the user's init). Asked before anything is made there and again under the lock.
+function notRecordWhy(commonDir, raise, revoke) {
+  if (specsHoldProject(path.join(commonDir, ".specs"))) return "notRecord";
+  const r = siteRecordRead(commonDir);
+  if (r === "none" || r === "broken") return null;
+  let j;
+  try { j = JSON.parse(r.text.charCodeAt(0) === 0xfeff ? r.text.slice(1) : r.text); } catch { return null; }
+  if (isObj(j) && isObj(j.ratchet)) return null;
+  return raise ? "broken" : revoke ? "unparsed" : "notRecord";
+}
+function writeSite(site, patch, mode, revoke) {
   const raise = mode === "raise";
-  const specs = path.join(s.commonDir, ".specs");
+  // (1.46.1 R1461-01) the site pinned to its REAL path once — every check, the lock and the write on it, never again through a link the
+  // walk met (a junction in the commondir's path, flipped after the check, sent the write into another project's .specs/) — and that
+  // path read again right before the write: a link made on it since → refused (notFolder). Stated: a folder swapped in the instant
+  // between that last reading and the temp file's open.
+  let real;
+  try { real = fs.realpathSync.native(site.commonDir); } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
+  const s = Object.assign({}, site, { commonDir: real });
+  const specs = path.join(real, ".specs");
+  const fold = (p) => (FOLD_CASE ? p.toLowerCase() : p);
+  const stillPinned = () => { try { return fold(fs.realpathSync.native(specs)) === fold(specs); } catch { return false; } };
+  const notRecord = (why) => (why === "notRecord" ? { ok: false, why, detail: specs } : { ok: false, why });
   // never through a .specs that is no plain folder (1.46 W2: a link / junction / file planted there) — nor a set: refused, said
   let st = null;
   try { st = fs.lstatSync(specs); } catch { st = null; }
   if (st && (st.isSymbolicLink() || !st.isDirectory())) return { ok: false, why: "notFolder" };
+  const pre = st ? notRecordWhy(s.commonDir, raise, revoke) : null; // (1.46.1) no lock, no .gitignore made in a project's .specs
+  if (pre) return notRecord(pre);
   try { ensureDir(specs); } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
   const fail = (why) => () => ({ ok: false, why });
   return withLockFile(path.join(specs, ROADMAP_LOCK_FILE), () => {
+    const nr = notRecordWhy(s.commonDir, raise, revoke); // (1.46.1, under the lock: as it is now)
+    if (nr) return notRecord(nr);
     const r = siteRecordRead(s.commonDir); // under the lock: the record as it is now (no memo)
     if (r === "broken") return { ok: false, why: raise ? "broken" : "unreadable" };
     let rec = null, whole = true;
@@ -861,6 +893,7 @@ function writeSite(s, patch, mode, revoke) {
     for (const k of Object.keys(projects)) if (isObj(projects[k])) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
     rec.meta = Object.assign(isObj(rec.meta) ? rec.meta : {}, { approvalGuard: APPROVAL_GUARD_LEVELS[top] });
     rec.ratchet = Object.assign(ratchet, { v: 1, projects });
+    if (!stillPinned()) return { ok: false, why: "notFolder" }; // (1.46.1 R1461-01) a link made on the pinned path since the checks
     try { writeFileAtomic(path.join(specs, "roadmap.json"), JSON.stringify(rec, null, 2) + "\n"); } catch (e) {
       return { ok: false, why: "error", detail: String(e && e.message || e) };
     }

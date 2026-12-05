@@ -2418,6 +2418,8 @@ const msg = {
         lockBusy: "its lock stayed busy", // a revocation's busy (init's own says to run the same init again)
         // (1.46 R1-RAT-02) a revocation never rewrites a record it can't read whole
         unparsed: "it can't be read as this version's record (a hand edit, or another version's) — left as it was; spec_doctor, run in the project whose entry can't be read, names the init line that rewrites it",
+        // (1.46.1) the common dir a .git file / commondir names holds a project's .specs/, never written as a record
+        notRecord: (dir) => `${dir} holds a dev-spec project's files (a steering folder, a feature, a generated ROADMAP.md) or a roadmap.json that is no guard record — nothing written over it. If that is this repository's own record folder, remove by hand what doesn't belong there (a roadmap.json edited by hand included) and run the same command again; otherwise check the .git file or the commondir that leads there`,
       },
       revocationNotKept: (why, cmd) => `This revocation is not kept in this repository's guard record (.git/.specs/roadmap.json): ${why}. A .state.json restored from before it would bring the approval back — once the record can be written, run ${cmd} (it records the revocations .state.json holds).`,
       // (1.46 R1-RAT-04) doctor's guard-floor: a reading's raise the record could not take (its lock held past every reading, a write error)
