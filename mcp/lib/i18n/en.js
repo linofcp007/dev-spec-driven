@@ -1885,7 +1885,7 @@ const msg = {
         noChecks: "Project checks: none (meta.checks) — the run asks for no finish --run between features.",
         line: (line) => `Type it in Claude Code: ${line}`,
         watchdogOn: "CLAUDE_CODE_RETRY_WATCHDOG is set here: a usage limit waits instead of ending the run.",
-        watchdogOff: "CLAUDE_CODE_RETRY_WATCHDOG is not set here: a usage limit ends the run. To wait up to 6 h, launch Claude Code with:",
+        watchdogOff: "CLAUDE_CODE_RETRY_WATCHDOG is not set here: a usage limit ends the run. To wait up to 6 h (Claude Code 2.1.301 or later), launch Claude Code with:",
         launch: (shell, line) => `  ${shell}: ${line}`,
         none: "No autopilot run is recorded in this project (.specs/.execution/run.jsonl keeps the last one).",
         head: (at, n, away) => `Last run: ${at} — ${n} ${n === 1 ? "feature" : "features"}` + (away ? ", away" : ""),
@@ -2932,14 +2932,14 @@ const msg = {
       // why a feature is not taken (engine/autopilot.js notRunnable's codes: step, deps, other-branch, gone)
       skip: {
         step: (feature, step) => `${feature} (its next step is ${step})`,
-        deps: (feature, list) => `${feature} (waits for ${list} to be finished and merged — yours)`,
+        deps: (feature, list) => `${feature} (waits for the finish and sign-off of ${list} — yours)`,
         branch: (feature, branch, current) => `${feature} (its branch ${branch} is not the one checked out: ${current})`,
         branchTaken: (feature, current) => `${feature} (HEAD is on ${current}, another feature's branch)`,
         gone: (feature) => `${feature} (no longer an active feature)`,
       },
       onRun: (count, queue, skipped, away, watchdog) => `dev-spec autopilot run on — ${count} ${count === 1 ? "feature" : "features"} in roadmap order: ${queue}; each one's every task, one feature at a time, with subagents` +
         (skipped ? `; not taken: ${skipped}` : "") + (away ? MSG.en.autopilotRun.awayPart() : "") +
-        ". A feature that stops for you waits and the run goes on with the next; one that depends on another waits for that one's finish and merge — yours; two features in a row with no task ticked end the run. At each checkpoint Claude writes the summary and goes on: " +
+        ". A feature that stops for you waits and the run goes on with the next; one that depends on another waits for that one's finish and sign-off — yours (its merge is not checked: merge a finished dependency before a run); two features in a row with no task ticked end the run. At each checkpoint Claude writes the summary and goes on: " +
         MSG.en.autopilotRun.losses() + (watchdog ? "" : `. CLAUDE_CODE_RETRY_WATCHDOG is not set: a usage limit ends the run (${DEV_SPEC} run plan prints a launch line that waits)`) +
         ". A Claude Code session Claude starts from a shell (claude -p) looks typed to the hooks: it could start a run of its own" + MSG.en.autopilotRun.tail(),
       onRunContext: (queue, first, step, away, checks) => `dev-spec autopilot run is ON — granted by the user's own command: ${queue}, in this order, each one's every task, one feature at a time, with subagents (subagent-execution.md: a brief, an implementer and a review per task). Start with ${first}: its next step is ${step} (spec_next_task). Don't stop to ask whether to continue — a Stop hook sends you back while the feature's tasks are open, and names the next feature when one ends: never pick a feature yourself, never start one it doesn't name. At a checkpoint write its summary as subagent-execution.md → More autonomy says (\`Checkpoint USn: summarized (autonomy) — not yet seen by the user\`) and go on: never present it and wait. Every gate still holds. ` +
