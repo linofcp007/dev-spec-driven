@@ -91,6 +91,8 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
   };
   const granted = (p, line, o = {}) => { const sid = session(); const pid = "p-" + sid; return { sid, pid, out: withWatchdog(o.watchdog !== false, () => onPrompt(ups(p, sid, pid, line))) }; };
   const MSG_WORK = "Task done in the tree; going on."; // a closing message the evidence gate reads as no claim
+  // a boundary push after a feature's every task was ticked from its first section on: the three checkpoints it passed, named first
+  const PASSED = (lang) => ["US-1 works.", "US-2 works.", "US-3 works."].map((t) => R(lang).checkpoint(t)).join(" ") + " ";
 
   try {
     // ---- D1: the grant line's grammar ----------------------------------------------------------------------------------------
@@ -280,7 +282,7 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
           !!f0.run && f0.run.id === f0.at && js(f0.run.queue) === js(["alpha", "beta"]) && f0.run.i === 0 && f0.run.noTick === 0 && js(f0.run.was) === "[]" && js(f0.run.ends) === "[]",
         "its texts": () => !!g.out && g.out.systemMessage === Rn.onRun(2, "alpha, beta", "", false, true) && g.out.additionalContext === Rn.onRunContext("alpha, beta", "alpha", label("alpha", 1), false, false),
         "the start line alone (an earlier run's record replaced)": () => !!log0 && log0.length === 1 && log0[0].ev === "start" && log0[0].session === sha,
-        "the next feature": () => ctxOf(next) === Rn.next("alpha", Rn.how.done, "beta") + " " + en.push("beta", label("beta", 1), "#1, #2, #3, #4", ""),
+        "the next feature, the checkpoints alpha passed named first (R1-RUN-06)": () => ctxOf(next) === PASSED("en") + Rn.next("alpha", Rn.how.done, "beta") + " " + en.push("beta", label("beta", 1), "#1, #2, #3, #4", ""),
         "re-granted in place": () => !!f1 && f1.feature === "beta" && f1.run.i === 1 && js(f1.run.ends) === js([["alpha", "done"]]) && f1.stops === 0 && f1.best === 0 && f1.section === 0 && f1.last === "push",
         "the pause, then the end, ringing": () => js(nextBeta) === js(endOf(endText)) && grantIn(g.sid) === null && noticeIn(g.sid) === endText,
         "the record = the fixture": () => js(norm) === js(fixture),
@@ -372,8 +374,8 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
         C.promptLog = (logOf(p) || []).slice(1); }
       all("1.47 autopilot (D2 snapshot / re-check / prompt): a queued feature that stopped being runnable since the grant (its tasks edited, a dependency added) is skipped at its turn (recorded with why) and the run goes on; a feature made after the grant is never taken; a dependency ticked in this run still waits for its finish; the user's message ends the run — the grant removed, its feature's line and the end recorded (got " +
         js(C).slice(0, 2400) + ")", {
-        "skipped at its turn": () => ctxOf(C.skip) === Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") && !!C.skipFile && C.skipFile.feature === "gamma" && C.skipFile.run.i === 2,
-        "a dependency added since the grant: skipped at its turn": () => ctxOf(C.dep) === Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") &&
+        "skipped at its turn": () => ctxOf(C.skip) === PASSED("en") + Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") && !!C.skipFile && C.skipFile.feature === "gamma" && C.skipFile.run.i === 2,
+        "a dependency added since the grant: skipped at its turn": () => ctxOf(C.dep) === PASSED("en") + Rn.next("alpha", Rn.how.done, "gamma") + " " + en.push("gamma", steps.implement({ task: 1 }), "#1, #2, #3, #4", "") &&
           js(C.depLog.slice(1)) === js([["feature-end", "alpha", "done", null], ["feature-end", "beta", "skipped", "deps"]]),
         "the snapshot: delta never": () => !!C.end && /^dev-spec autopilot run finished/.test(C.end.systemMessage || "") && !js(C.end).includes("delta") &&
           js(C.log) === js([["start", null, null, null], ["feature-end", "alpha", "done", null], ["feature-end", "beta", "skipped", "step"], ["feature-end", "gamma", "done", null], ["end", null, "done", null]]),
@@ -400,7 +402,7 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
       all("1.47 autopilot (D5 · W): with meta.checks the run's context says to run each feature's checks at its end (finish --run — never --write, never sign it off, never merge) and the next push names the previous feature's; without checks neither does; without CLAUDE_CODE_RETRY_WATCHDOG=1 in the hook's environment the grant says a usage limit ends the run (got " +
         js(D).slice(0, 2400) + ")", {
         "checks: the context": () => D.ctx === Rn.onRunContext("alpha, beta", "alpha", steps.implement({ task: 1 }), false, true) && D.ctx.includes(Rn.checksRule()),
-        "checks: the next push": () => D.next === Rn.next("alpha", Rn.how.done, "beta") + " " + Rn.checksFor("alpha", "beta") + " " + en.push("beta", steps.implement({ task: 1 }), "#1, #2, #3, #4", ""),
+        "checks: the next push": () => D.next === PASSED("en") + Rn.next("alpha", Rn.how.done, "beta") + " " + Rn.checksFor("alpha", "beta") + " " + en.push("beta", steps.implement({ task: 1 }), "#1, #2, #3, #4", ""),
         "no checks: neither": () => !!D.ctx0 && !D.ctx0.includes(Rn.checksRule()) && !!D.next0 && !D.next0.includes(Rn.checksFor("alpha", "beta")),
         "no watchdog: said": () => D.msg === Rn.onRun(2, "alpha, beta", "", false, false) && D.msg !== D.msg0 && D.msg.includes("CLAUDE_CODE_RETRY_WATCHDOG"),
         "the watchdog set: not said": () => D.msg0 === Rn.onRun(2, "alpha, beta", "", false, true) && !D.msg0.includes("CLAUDE_CODE_RETRY_WATCHDOG"),
@@ -569,7 +571,7 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
       [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
       const next = stop(p, stopPl(p, g.sid, g.pid, "Tarefa feita na árvore; a seguir."));
       const st = S.msg("pt").claudeCode.statusLine.steps;
-      ok(!!g.out && g.out.systemMessage === R("pt").onRun(2, "alpha, beta", "", false, true) && ctxOf(next) === R("pt").next("alpha", R("pt").how.done, "beta") + " " + A("pt").push("beta", st.implement({ task: 1 }), "#1, #2, #3, #4", ""),
+      ok(!!g.out && g.out.systemMessage === R("pt").onRun(2, "alpha, beta", "", false, true) && ctxOf(next) === PASSED("pt") + R("pt").next("alpha", R("pt").how.done, "beta") + " " + A("pt").push("beta", st.implement({ task: 1 }), "#1, #2, #3, #4", ""),
         "1.47 autopilot (D2, PT): the run's grant and its push to the next feature speak the project's language (got " + js({ out: g.out && g.out.systemMessage, next: ctxOf(next) }).slice(0, 900) + ")");
     }
 

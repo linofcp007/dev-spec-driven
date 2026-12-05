@@ -1727,12 +1727,14 @@ const COMMANDS = [
     run(c) {
       // dev-spec run plan | report — 1.47, CLI-only (the record is the autopilot hooks', not an operation): the engine's runPlan /
       // runReport (engine/autopilot.js). plan reads the retry watchdog from THIS process's environment — the shell the user would
-      // launch Claude Code from. Both read only; the report's values come from a file anyone can write, each one checked there.
+      // launch Claude Code from — handing the raw value to the engine's one reading (watchdogOn), and the branch from the working
+      // folder's checkout (the folder Claude Code would start in: sessionCheckout). Both read only; the report's values come from a
+      // file anyone can write, each one checked there.
       const { pos, out, usage, log } = c;
       if (pos.length !== 1 || (pos[0] !== "plan" && pos[0] !== "report")) usage("dev-spec run plan | report");
       const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
       if (pos[0] === "plan") {
-        const r = spec.runPlan(c.projectDir, { watchdog: c.env.CLAUDE_CODE_RETRY_WATCHDOG === "1" });
+        const r = spec.runPlan(c.projectDir, { watchdog: c.env.CLAUDE_CODE_RETRY_WATCHDOG, cwd: c.cwd });
         const R = c.cliText(r.lang).run;
         return out(r, (r) => {
           log(R.queueHead(r.queue.length));

@@ -6,7 +6,7 @@
  * no tool). The session's grant lives in the OS temp folder (the hook's), never under .specs/; the one write here is the last run's
  * record (autopilotRecord).
  *
- *   - autopilotGrant(projectDir, {feature, away, mode, watchdog}) — may the user's typed `/executeTask <feature> --autopilot
+ *   - autopilotGrant(projectDir, {feature, away, mode, watchdog, cwd}) — may the user's typed `/executeTask <feature> --autopilot
  *     [all|run] [away]` be granted: away mode needs the approval guard on (ask or deny, 1.46: at ask the approval hook raises the
  *     away turn's asks to deny — hooks/autopilot-hook.js awayRaise). Its mode (1.47):
  *       section (no mode word, 1.45) — the feature's next step is task work (implement a task, or verify one); the grant covers ONE
@@ -14,17 +14,20 @@
  *       all — the same feature, every task of it, across its checkpoints (each one summarized, never presented);
  *       run — no feature named: the roadmap's runnable features (autopilotPlan), in roadmap order, each one's every task, one at a
  *         time. The queue is fixed now: a boundary only re-checks the next one, never adds one.
- *   - autopilotStep(projectDir, {feature, tasks, best, stops, mode, section, run, paused, agent, interrupted}) — one stop of a granted
+ *   - autopilotStep(projectDir, {feature, tasks, best, stops, mode, section, run, paused, agent, interrupted, cwd}) — one stop of a granted
  *     turn: push it on while the next step is a covered task, else end (done · stopped · gone) — and end it too after
  *     AUTOPILOT_STALL_STOPS stops in a row with no covered task ticked past the most ever ticked (`best`: an untick and the same
  *     re-tick is no progress). Mode all / run: past a section's checkpoint the push says so (its summary, then on). Mode run: a
  *     feature's end (those codes, `paused` — its Status line — or `prompt` — a message ended the grant) is the run's boundary: the
- *     next queued feature still runnable is taken, else the run ends; RUN_NO_TICK_MAX features in a row with no task ticked end it,
- *     and a pause while an agent runs ends it (moving on would void that agent's review). The record lines come back with the answer.
+ *     next queued feature still runnable is taken, else the run ends; RUN_NO_TICK_MAX features in a row with no task ticked end it
+ *     (a feature whose every task was ticked when the run took it — verify only — never counts: it can tick none), and a pause
+ *     while an agent runs ends it (moving on would void that agent's review). The record lines come back with the answer.
  *   - autopilotPause(message) — the agent's `Status: BLOCKED` / `Status: NEEDS_CONTEXT` line, or null.
  *   - autopilotRecord(projectDir, entries, {start}) — .specs/.execution/run.jsonl, the LAST run's record (a report, never evidence):
  *     the start truncates it, the rest append, through the write gate. Its keys are English-stable (RUN_KEYS).
- *   - runPlan(projectDir, {watchdog}) / runReport(projectDir) — what `dev-spec run plan | report` prints.
+ *   - runPlan(projectDir, {watchdog, cwd}) / runReport(projectDir) — what `dev-spec run plan | report` prints.
+ * watchdog: CLAUDE_CODE_RETRY_WATCHDOG's value as the caller's environment holds it (watchdogOn reads it, the one reading); cwd: the
+ * session's working folder — the branch rule reads ITS checkout (sessionCheckout), never the project folder the hooks mapped it to.
  * The step is the status line's own reading (statusLine {feature}: that feature's row and the task blocks its step was read from) —
  * called, never copied. The pause reads the evidence gates' status token MORE broadly than they do — a union of the regex on the raw
  * tail and on the gates' prose (statusProse: a token only a removed comment joins) — and never through their predicate: a broader
@@ -35,12 +38,12 @@ const path = require("path");
 const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let existingFeature, featureLang, projectLang, statusLine, approvalGuardLevel, statusProse, STATUS_NOT_DONE_RE, STOP_MESSAGE_MAX,
-  roadmap, readState, featureBranchRecord, gitRepoFacts, locateFeatures, projectChecks, isGuardianCheck, suiteStatus, decisionLog,
-  DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail;
+  roadmap, readState, featureBranchRecord, gitRepoFacts, gitDirsOf, sessionSame, locateFeatures, projectChecks, isGuardianCheck, suiteStatus,
+  decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail;
 function __link(E) {
   ({ existingFeature, featureLang, projectLang, statusLine, approvalGuardLevel, statusProse, STATUS_NOT_DONE_RE, STOP_MESSAGE_MAX,
-    roadmap, readState, featureBranchRecord, gitRepoFacts, locateFeatures, projectChecks, isGuardianCheck, suiteStatus, decisionLog,
-    DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail } = E);
+    roadmap, readState, featureBranchRecord, gitRepoFacts, gitDirsOf, sessionSame, locateFeatures, projectChecks, isGuardianCheck, suiteStatus,
+    decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail } = E);
 }
 
 const AUTOPILOT_STALL_STOPS = 3; // stops in a row without a covered task ticked → the end (Claude Code's own cap, 8, resets on every tool call)
@@ -52,12 +55,20 @@ const RUN_LOG = "run.jsonl";
 const RUN_LOG_READ_MAX = 1024 * 1024; // bytes of run.jsonl read, its newest (one run: a start, a line per feature, an end — ~20 KB at 40)
 const CHECKPOINT_TEXT_MAX = 200; // characters of a checkpoint's text a push names
 // The per-launch watchdog line `run plan` prints (never a settings.json edit: every session would wait silently at a limit): a usage
-// limit then waits, up to 6 h, instead of ending the run.
+// limit then waits, up to 6 h (the cap's variable: Claude Code 2.1.301 or later — an older one waits for the reset), instead of
+// ending the run. Per launch in both shells: the POSIX prefix sets the two for that one process; PowerShell's $env: would stay set
+// for the whole window (every later `claude` there would wait silently), so its line removes both in a `finally` — it runs when
+// Claude Code exits, Ctrl+C included (1.47 review 1, R1-PROSE-03).
 const WATCHDOG_WAIT_MS = 6 * 60 * 60 * 1000;
+const WATCHDOG_VARS = ["CLAUDE_CODE_RETRY_WATCHDOG", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS"];
 const WATCHDOG_LAUNCH = {
-  powershell: `$env:CLAUDE_CODE_RETRY_WATCHDOG='1'; $env:CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS='${WATCHDOG_WAIT_MS}'; claude`,
-  posix: `CLAUDE_CODE_RETRY_WATCHDOG=1 CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS=${WATCHDOG_WAIT_MS} claude`,
+  powershell: `try { $env:${WATCHDOG_VARS[0]}='1'; $env:${WATCHDOG_VARS[1]}='${WATCHDOG_WAIT_MS}'; claude } finally { Remove-Item ${WATCHDOG_VARS.map((v) => "Env:" + v).join(", ")} -ErrorAction SilentlyContinue }`,
+  posix: `${WATCHDOG_VARS[0]}=1 ${WATCHDOG_VARS[1]}=${WATCHDOG_WAIT_MS} claude`,
 };
+// CLAUDE_CODE_RETRY_WATCHDOG as Claude Code reads it — an environment boolean: 1, true, yes or on, trimmed, in any case (1.47 review
+// 1, NOTICE-1). THE reading: the UserPromptSubmit hook's grant and `run plan` hand over the variable's value as their environment
+// holds it, and only this decides.
+const watchdogOn = (v) => typeof v === "string" && /^(?:1|true|yes|on)$/i.test(v.trim());
 // The record's lines, each key in this order and no other key (a line is built from these, never passed through).
 const RUN_KEYS = {
   start: ["ev", "run", "at", "session", "mode", "away", "lang", "queue", "skipped", "decisions"],
@@ -123,12 +134,22 @@ const pastCheckpoints = (lng, cps, reason) => (cps.length ? cps.map((t) => i18n.
 // The run's queue: who may run unattended, in what order (1.47)
 // ---------------------------------------------------------------------------
 
+// The checkout the run's commits land in (1.47 review 1, R1-RUN-01): the session's working folder's — a linked worktree reads its
+// OWN HEAD (its .git file → its gitdir, gitRepoFacts) — when that folder lies in a checkout of the project's repository (the same
+// common git dir, sessionSame: worktreeProject's own test); else the project folder (no cwd given, no repository, another one). The
+// hooks map a linked worktree's .specs/ to the main checkout's (guards.js worktreeProject), so the project folder is not where a
+// session in a worktree commits; the CLI's project folder need not be the working one either.
+function sessionCheckout(pdir, cwd) {
+  if (typeof cwd !== "string" || !cwd.trim()) return pdir;
+  const here = gitDirsOf(cwd.trim()), there = gitDirsOf(pdir);
+  return here && there && sessionSame(here.commonDir, there.commonDir) ? cwd.trim() : pdir;
+}
 // The facts a run reads once (at the grant, at each boundary): the roadmap's active features in its order (order, then name) and
-// their dependencies, the branch HEAD names (null: detached, a reftable repository, no repository) and every active feature's
-// recorded branch (create --branch).
-function runContext(pdir) {
+// their dependencies, the branch HEAD names in the session's checkout (null: detached, a reftable repository, no repository — read
+// as on no feature's branch: stated) and every active feature's recorded branch (create --branch).
+function runContext(pdir, cwd) {
   const rm = roadmap(pdir);
-  const facts = gitRepoFacts(pdir);
+  const facts = gitRepoFacts(sessionCheckout(pdir, cwd));
   const current = facts && facts.repo && typeof facts.current === "string" && facts.current ? facts.current : null;
   const branches = new Map();
   for (const f of rm.features) { const rec = featureBranchRecord(readState(pdir, f.name)); if (rec) branches.set(f.name, rec.name); }
@@ -136,8 +157,9 @@ function runContext(pdir) {
     current, branches, owned: new Set(branches.values()), met: new Map() };
 }
 // A dependency met: that feature is finished — statusNext's `finished`: its finish recorded and not stale, its execution signed off
-// — or archived. Stricter than the roadmap's 100 % (its tasks ticked), which says nothing of the merge: a dependency whose code is on
-// an unmerged branch is not in this tree. An unknown name is unmet.
+// — or archived. Stricter than the roadmap's 100 % (its tasks ticked). Its MERGE is not read (the engine runs no git): a dependency
+// finished and signed off on a branch never merged is met, and its dependent runs on a tree without its code — stated (1.47 review
+// 1, R1-RUN-02). An unknown name is unmet.
 function depMet(pdir, dep, ctx) {
   if (ctx.met.has(dep)) return ctx.met.get(dep);
   const row = statusLine(pdir, { feature: dep });
@@ -162,9 +184,9 @@ function notRunnable(pdir, slug, lng, ctx) {
   }
   return null;
 }
-// → { queue: [slug] (runnable, roadmap order), skipped: [{ feature, code, detail, text }] }.
-function autopilotPlan(pdir, lng) {
-  const ctx = runContext(pdir);
+// → { queue: [slug] (runnable, roadmap order), skipped: [{ feature, code, detail, text }] }. cwd: sessionCheckout's.
+function autopilotPlan(pdir, lng, cwd) {
+  const ctx = runContext(pdir, cwd);
   const queue = [], skipped = [];
   for (const f of ctx.features) {
     const why = notRunnable(pdir, f.name, lng, ctx);
@@ -192,7 +214,7 @@ function autopilotGrant(projectDir, opts = {}) {
   const pdir = path.resolve(projectDir);
   const mode = MODES.includes(opts.mode) ? opts.mode : "section";
   const away = opts.away === true;
-  if (mode === "run") return runGrant(pdir, away, opts.watchdog === true);
+  if (mode === "run") return runGrant(pdir, away, watchdogOn(opts.watchdog), opts.cwd);
   const f = existingFeature(pdir, opts.feature);
   if (!f.ok) { const A = i18n.msg(projectLang(pdir)).autopilot; return refusal(A, "no-feature", A.noFeature(f.slug || "")); } // a slug, never the raw word
   const lng = featureLang(pdir, f.slug), A = i18n.msg(lng).autopilot;
@@ -209,10 +231,10 @@ function autopilotGrant(projectDir, opts = {}) {
   return { ...base, mode, section: c.section, message: R.onAll(f.slug, open, away), context: R.onAllContext(f.slug, open, away) };
 }
 // The run's grant, in the project's language (a run spans features): the plan, its first feature's cover, the texts.
-function runGrant(pdir, away, watchdog) {
+function runGrant(pdir, away, watchdog, cwd) {
   const lng = projectLang(pdir), A = i18n.msg(lng).autopilot, R = i18n.msg(lng).autopilotRun;
   if (away && approvalGuardLevel(pdir) === "off") return refusal(A, "away-guard", A.awayGuard());
-  const plan = autopilotPlan(pdir, lng);
+  const plan = autopilotPlan(pdir, lng, cwd);
   const skipped = skipsText(lng, plan.skipped);
   if (!plan.queue.length) return refusal(A, "no-runnable", R.noRunnable(skipped || R.noFeatures()));
   const first = plan.queue[0];
@@ -316,11 +338,16 @@ function runStep(pdir, opts) {
   if (code === "prompt") return { ...end("", "prompt", rest), message: R.offRun() };
   // a pause while an agent runs (or the payload can't tell): the run ends — the next feature's edits would void that agent's review
   if (code === "paused" && opts.agent !== false) return end(R.endPaused(slug, line), "paused", rest);
-  const noTick = ticked.length ? 0 : run.noTick + 1;
+  // A feature whose every covered task was already ticked when the run took it (the grant's `was`: its next step was a verify) can
+  // tick none — it breaks the row instead of counting toward it, keyed on the grant's own fields (1.47 review 1, R1-RUN-08).
+  const verifyOnly = tasks.length > 0 && tasks.every((n) => run.was.includes(n));
+  const noTick = ticked.length || verifyOnly ? 0 : run.noTick + 1;
   if (noTick >= RUN_NO_TICK_MAX) return end(R.endNoProgress(noTick), "no-progress", rest);
   // the next feature of the snapshot still runnable — re-checked now, never one the snapshot doesn't hold
-  const ctx = runContext(pdir);
+  const ctx = runContext(pdir, opts.cwd);
   const checks = code === "done" && projectChecks(pdir).checks.length > 0;
+  // the checkpoints the feature left went past since the last push — to its end (1.47 review 1, R1-RUN-06): crossed's own reading
+  const cps = crossed(row.blocks, opts.section, { section: Infinity });
   for (let i = run.i + 1; i < run.queue.length; i++) {
     const nextSlug = run.queue[i];
     const why = notRunnable(pdir, nextSlug, lng, ctx);
@@ -333,7 +360,7 @@ function runStep(pdir, opts) {
       continue;
     }
     const reason = R.next(slug, R.how[code], nextSlug) + (checks ? " " + R.checksFor(slug, nextSlug) : "") + " " + A.push(nextSlug, c.label, taskList(lng, c.open), "");
-    return { push: true, code: "next", stops: 0, best: c.best, reason, records,
+    return { push: true, code: "next", stops: 0, best: c.best, reason: pastCheckpoints(lng, cps, reason), records,
       grant: { feature: nextSlug, tasks: c.tasks, section: c.section, run: { ...run, i, noTick, was: c.was, ends } } };
   }
   return end(R.endDone(), "done", []);
@@ -348,7 +375,10 @@ function autopilotPause(message) {
   if (!m) return null;
   const from = text.lastIndexOf("\n", m.index) + 1, to = text.indexOf("\n", m.index);
   const line = text.slice(from, to === -1 ? text.length : to).trim();
-  return line.length > PAUSE_LINE_MAX ? line.slice(0, PAUSE_LINE_MAX - 1) + "…" : line;
+  // cut by code points, never inside a surrogate pair (1.47 review 1, NOTICE-3: the half pair became U+FFFD in the notice and a
+  // lone surrogate in the bell); Node 18 has no toWellFormed
+  const points = [...line];
+  return points.length > PAUSE_LINE_MAX ? points.slice(0, PAUSE_LINE_MAX - 1).join("") + "…" : line;
 }
 
 // ---------------------------------------------------------------------------
@@ -375,17 +405,18 @@ function autopilotRecord(projectDir, entries, opts = {}) {
   }
 }
 // `dev-spec run plan` → { ok, lang, queue: [{feature, next}], skipped: [{feature, code, detail, reason}], approvalGuard, checks: [name],
-// guardian (dev-guardian's gate is one of them), line (what to type), watchdog (set in this environment), launch: {powershell, posix} }.
+// guardian (dev-guardian's gate is one of them), line (what to type), watchdog (set in this environment: watchdogOn), launch:
+// {powershell, posix} }. opts.cwd: the folder the user would launch Claude Code from (sessionCheckout).
 function runPlan(projectDir, opts = {}) {
   const pdir = path.resolve(projectDir);
   const lng = projectLang(pdir);
-  const plan = autopilotPlan(pdir, lng);
+  const plan = autopilotPlan(pdir, lng, opts.cwd);
   const { checks } = projectChecks(pdir);
   const level = approvalGuardLevel(pdir);
   return { ok: true, lang: lng, queue: plan.queue.map((s) => ({ feature: s, next: rowOf(pdir, s, lng).label })),
     skipped: plan.skipped.map((s) => ({ feature: s.feature, code: s.code, detail: s.detail, reason: s.text })), approvalGuard: level,
     checks: checks.map((c) => c.name), guardian: checks.some((c) => isGuardianCheck(c.name, c.command)),
-    line: level === "off" ? "/executeTask --autopilot run" : "/executeTask --autopilot run away", watchdog: opts.watchdog === true, launch: { ...WATCHDOG_LAUNCH } };
+    line: level === "off" ? "/executeTask --autopilot run" : "/executeTask --autopilot run away", watchdog: watchdogOn(opts.watchdog), launch: { ...WATCHDOG_LAUNCH } };
 }
 // A string of the record as the report shows it: no control character (a hand-written line never moves the terminal), cut.
 const recText = (s, max) => {

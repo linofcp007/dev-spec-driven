@@ -517,7 +517,7 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
   {
     const sw = path.join(tmp, "runner-sweep-autopilot");
     fs.mkdirSync(sw, { recursive: true });
-    const old = Date.now() / 1000 - 3 * 3600;
+    const old = Date.now() / 1000 - 8 * 3600; // past the autopilot's 7 h (1.47 review 1, R1-RUN-07)
     const at = (n) => path.join(sw, n);
     const stale = (n) => { fs.writeFileSync(at(n), "{}"); fs.utimesSync(at(n), old, old); return n; };
     const HU = require(path.join(__dirname, "..", "hooks", "hook-utils.js")), AP = require(path.join(__dirname, "..", "hooks", "autopilot-hook.js"));
@@ -538,6 +538,24 @@ exports.run = async ({ skip }) => { skip("d", "why d"); };
       names: () => typeof R.RE_AUTOPILOT_LEFTOVER === "object" && [file, twin, notice, noticeTwin].every((n) => R.RE_AUTOPILOT_LEFTOVER.test(n)) && file !== twin && notice !== file,
       removed: () => gone.every((n) => !left.includes(n)),
       kept: () => js(left) === js([fresh, freshNotice, near, nearEnd, dirName].sort()),
+    });
+  }
+
+  // 1.47 review 1, R1-RUN-07: a run's grant may wait untouched through a usage limit — the retry watchdog's 6 h — so an autopilot grant
+  // or notice untouched 6 h 05 min stays, while a status-cache entry untouched 3 h still goes (its own 2 h rule unchanged)
+  {
+    const sw = path.join(tmp, "runner-sweep-watchdog");
+    fs.mkdirSync(sw, { recursive: true });
+    const HU = require(path.join(__dirname, "..", "hooks", "hook-utils.js"));
+    const aged = (n, hours) => { const t = Date.now() / 1000 - hours * 3600; fs.writeFileSync(path.join(sw, n), "{}"); fs.utimesSync(path.join(sw, n), t, t); return n; };
+    const waiting = aged(path.basename(HU.sessionFlagFile("autopilot", "sweep-waiting")), 6 + 5 / 60);
+    const waitingNotice = aged(path.basename(HU.sessionFlagFile("autopilot-end", "sweep-waiting")), 6 + 5 / 60);
+    const cache = aged("dev-spec-statusline-4444444444444444.json", 3);
+    R.sweepStaleTmp("cli-test-", sw);
+    const left = fs.readdirSync(sw).sort();
+    all("1.47 review 1 (R1-RUN-07): the sweep keeps an autopilot grant or end notice untouched for the retry watchdog's whole 6 h wait (6 h 05 here) — a run waiting on a usage limit is never ended by a test run; a status-cache entry untouched 3 h still goes (got " + js(left) + ")", {
+      "the waiting grant and its notice stay": () => left.includes(waiting) && left.includes(waitingNotice),
+      "the status-cache entry goes": () => !left.includes(cache),
     });
   }
 };
