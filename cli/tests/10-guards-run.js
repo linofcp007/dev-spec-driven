@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const MSG = require(path.join(__dirname, "..", "..", "mcp", "lib", "i18n.js")).msg; // a line checked against its i18n entry (1.30)
 
-exports.run = ({ all, spawnIn, tmp, require, __dirname }) => {
+exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
   const js = JSON.stringify;
   const S = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const ESC = String.fromCharCode(27), BEL = String.fromCharCode(7);
@@ -86,6 +86,49 @@ exports.run = ({ all, spawnIn, tmp, require, __dirname }) => {
       "the lines": () => H0.code === 0 && js(lines(H0.out)) === js(want0),
       "the watchdog set: said, no launch lines": () => js(lines(H1.out)) === js([...want0.slice(0, 8), R.watchdogOn]),
       "read only": () => before === after,
+    });
+  }
+
+  // ---- 1.47 review 1: the watchdog as Claude Code reads it (NOTICE-1) and the per-launch lines (R1-PROSE-03) ------------------------
+  // CLAUDE_CODE_RETRY_WATCHDOG is an environment boolean to Claude Code — 1, true, yes or on, trimmed, any case: run plan reads it the
+  // engine's one way (watchdogOn). The PowerShell line sets both variables inside a try and removes them in its finally — after
+  // Claude Code exits, an error or Ctrl+C included — so the window keeps neither; the POSIX line is a prefix, per process by itself.
+  {
+    const { spawnSync } = require("child_process");
+    const p = path.join(tmp, "run-watchdog"); S.initProject(p, ["core"], "en"); feat(p, "alpha");
+    const planWith = (v) => { const env = { ...process.env, SPEC_PROJECT_DIR: "", CLAUDE_PROJECT_DIR: "" }; delete env.CLAUDE_CODE_RETRY_WATCHDOG; if (v !== undefined) env.CLAUDE_CODE_RETRY_WATCHDOG = v;
+      const r = spawnIn(["run", "plan", "--json", "--project", p], { env }); try { return JSON.parse(r.stdout).watchdog; } catch { return "exit " + r.status; } };
+    const ON = ["1", "true", "TRUE", "yes", "On", " 1 "], OFF = ["0", "false", "no", "2", "", undefined];
+    const W = { on: ON.map((v) => [v, planWith(v)]), off: OFF.map((v) => [v === undefined ? "(unset)" : v, planWith(v)]) };
+    const L = S.runPlan(p, {}).launch || {};
+    const VARS = ["CLAUDE_CODE_RETRY_WATCHDOG", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS"];
+    all("1.47 review 1 (NOTICE-1, R1-PROSE-03): run plan reads CLAUDE_CODE_RETRY_WATCHDOG as Claude Code does (1, true, yes, on — trimmed, any case; 0, false, no, 2, empty, unset: off); the PowerShell launch line sets both variables in a try and removes both in its finally, the POSIX line stays a per-process prefix (got " +
+      js({ W, L }) + ")", {
+      "on: each spelling": () => W.on.every(([, w]) => w === true),
+      "off: each value": () => W.off.every(([, w]) => w === false),
+      "PowerShell: set in the try, removed in the finally": () => typeof L.powershell === "string" &&
+        L.powershell === "try { $env:" + VARS[0] + "='1'; $env:" + VARS[1] + "='21600000'; claude } finally { Remove-Item Env:" + VARS[0] + ", Env:" + VARS[1] + " -ErrorAction SilentlyContinue }",
+      "POSIX: the prefix": () => L.posix === VARS[0] + "=1 " + VARS[1] + "=21600000 claude",
+    });
+    // the printed line itself, in PowerShell when there is one: `claude` stood in by a function that reports what it sees; after it —
+    // and after one that throws (an error, as Ctrl+C, ends the try) — the window holds neither variable
+    const shells = process.platform === "win32" ? ["powershell", "pwsh"] : ["pwsh"];
+    const see = "\"IN=\" + $env:" + VARS[0] + " + \"|\" + $env:" + VARS[1];
+    const after = "\"AFTER=\" + [string]$env:" + VARS[0] + " + \"|\" + [string]$env:" + VARS[1];
+    const script = (body) => ["function claude { " + body + " }", "try { " + L.powershell + " } catch { }", after].join("\n");
+    let ran = null;
+    for (const sh of shells) {
+      const env = { ...process.env }; VARS.forEach((v) => delete env[v]);
+      const run = (body) => { try { const r = spawnSync(sh, ["-NoProfile", "-NonInteractive", "-Command", script(body)], { env, encoding: "utf8", windowsHide: true, timeout: 60000 }); return r.status === 0 ? String(r.stdout).trim().split(/\r?\n/) : null; } catch { return null; } };
+      const ok0 = run(see);
+      if (!ok0) continue;
+      ran = { sh, ok: ok0, threw: run(see + "; throw 'x'") };
+      break;
+    }
+    if (!ran) skip("1.47 review 1 (R1-PROSE-03): the printed PowerShell line run in PowerShell", "no PowerShell on this machine");
+    else all("1.47 review 1 (R1-PROSE-03): the printed PowerShell line, run in " + ran.sh + ": Claude Code sees both variables, and after it exits — or throws — the window holds neither (got " + js(ran) + ")", {
+      "claude sees both": () => js(ran.ok) === js(["IN=1|21600000", "AFTER=|"]),
+      "a throw: removed too": () => !!ran.threw && ran.threw[0] === "IN=1|21600000" && ran.threw[ran.threw.length - 1] === "AFTER=|",
     });
   }
 
