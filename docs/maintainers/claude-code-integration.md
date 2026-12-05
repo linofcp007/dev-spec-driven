@@ -1156,7 +1156,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the approval hook's fail-closed process was ruled out); `.git/hooks` / `.git/config` named by a path argument (the shell guard
   guards neither); a tool that runs code (`browser_run_code_unsafe`: a shell by another name); a relative argument the client
   re-bases on a `_meta.cwd`; a path the server computes, assembles from several arguments or resolves against its first root; a
-  folder removed by a tool with no file verb in its name; a payload past the hook's 64 M characters asks whatever the level, and so
+  folder removed by a tool with no file verb in its name; a folder of `.specs/` named only through a link whose text names nothing
+  guarded (`sx/alpha` deleted, `sx` → `.specs/`: the pre-check reads text — a link NAMED `%2Especs` goes on to the worker and is
+  refused, 10-guards-mcp-args.js); a payload past the hook's 64 M characters asks whatever the level, and so
   does one whose strings take the walk past the 6 s deadline — tens of thousands of short names (an 8.3 alias may be any of them)
   in a folder holding `.specs/` (MCP tools' path arguments, above; FX1-X1). Their
   namesakes: a project server NAMED `plugin_dev-spec-driven_spec-driven` is left out like the plugin's own (Claude Code gives the
