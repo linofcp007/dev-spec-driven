@@ -349,9 +349,16 @@ function changesText(M, list, total) {
   return items.map((c) => changeText(M, c)).join("; ") + (n > items.length ? "; " + M.change.more(n - items.length) : "");
 }
 const agentName = (a) => String(a || "spec-reviewer").replace(/^dev-spec-driven:/, "");
+// a change that names what moved (a path, HEAD, the branch: compare()'s kinds) — never a reason nothing was compared, read as
+// changeText reads it (`unreadable` wraps a reason; a kind readOnly.change has no words for is a reason: noRecord, folder)
+const namesWhatMoved = (M, item) => { const k = Array.isArray(item) ? item[0] : item; return k !== "unreadable" && typeof own(M.change, k) === "function"; };
 function noteText(M, rec, v) {
   const agent = agentName(rec.agent), id = String(rec.id || "?");
-  return v.kind === "void" ? M.controllerVoid(agent, id, shortHead(rec.head), changesText(M, v.changes, v.total))
+  // (1.46 fix round 1, R1-HOOKS-02) the advice to put paths back, and the HEAD they go back to, only when the note names what moved:
+  // a missing record (F5), a refused folder or a stop that could not read the repository names nothing to restore — and F5's record
+  // has no HEAD ("HEAD ?")
+  const moved = Array.isArray(v.changes) && v.changes.some((c) => namesWhatMoved(M, c));
+  return v.kind === "void" ? M.controllerVoid(agent, id, moved ? shortHead(rec.head) : null, changesText(M, v.changes, v.total))
     : M.controllerUnchecked(agent, id, whyText(M, v.why || ["noStart"]));
 }
 

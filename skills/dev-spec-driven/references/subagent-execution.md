@@ -86,7 +86,7 @@ Task 4: stopped (thrash) — <finding> — NOT ADDRESSED in rounds 2 and 3
 Task 5: parked (real) — <finding> — Ruling: <why it ships>
 Task 5: parked (contested) — <finding> — Ruling: <why the reviewer is wrong>
 Final review: ×2 (requested opus, sonnet) — 1 agreed, 3 single, 2 minor
-Final review: edge case — <the input or state> (<AC>)
+Final review: edge case — `<the input or state>` (<AC>)
 E2E: 9/11 pass · 1 fail (confirmed) · 1 unwalked (NFR-1: a response time)
 E2E: unconfirmed — US-1.AC-2
 E2E: skipped (no browser MCP)
@@ -611,8 +611,9 @@ runs the branch-review checklist
 and the history of rewritten lines) and triages the ledger's deferred minors, unconfirmed and parked findings and the
 class places outside a task. Each final reviewer names one case no test exercises (`### Edge case`: the input or state,
 its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries — yours, on the final code. Ledger
-it `Final review: edge case — <the input or state> (<AC>)`: the input or state and its AC, never a status word (the line
-records the pick; the result is step 2's). If the review
+it ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, "an unverified email"
+reads as an admission at the end-of-turn gate) and its AC, never a status word (the line records the pick; the result is
+step 2's). If the review
 returns findings: verify each Critical / Important one (§6), then ONE fix dispatch with the confirmed list, ONE scoped
 re-review, then adjudicate residuals as in the breaker. No second wave — residual load-bearing findings go to the human.
 Ledger its own lines as a task's are: a `Pre-existing (deferred)` line `Final review: pre-existing (deferred): …`, a verified
@@ -767,7 +768,8 @@ only the criteria and the screen (adapted from batuta's tester, MIT). Every task
 desktop app's browser); a state the interface can't produce; whether a PASS was really walked — nothing checks it: open the
 screenshots. **dev-spec's e2e hook** (the tester's calls only — the main session's and other agents' browser calls are not
 its own) refuses three things: a `filename` anywhere but a screenshot (`browser_take_screenshot`) saved as an image, by its
-absolute path, straight into an existing `.specs/<feature>/.execution/e2e/`, through no link; a typed navigation
+absolute path, straight into an existing folder whose real path ends in `.specs/<feature>/.execution/e2e/` — any project's
+(a link to a folder is read where it leads; the image itself never a link); a typed navigation
 (`browser_navigate`) off this machine and the origins written into an evidence folder's `origin`; and the call itself when
 it can't check it. The navigation rule is a speed bump, not a boundary: a click, page JavaScript (`browser_evaluate`) or
 `browser_navigate_back` leaves the origin within what the server allows (`--allowed-origins`, which its README calls no

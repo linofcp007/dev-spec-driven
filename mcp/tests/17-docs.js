@@ -426,8 +426,14 @@ exports.run = async ({
       trail: has(pass, "the browser server's trail (`.playwright-mcp/` in the project root, a `page-*.yml` snapshot and a `console-*.log` per action: offer a `.playwright-mcp/` line for `.gitignore`, or the server's `--output-dir`) — and never commit it."),
       confirm: has(pass, "its screenshots named `<criterion ID>.confirm.png` so the first walk's stay; a FAIL row without its screenshot goes to the confirmation too — the confirmation's file is its evidence."),
       hook: has(pass, "**dev-spec's e2e hook** (the tester's calls only — the main session's and other agents' browser calls are not its own) refuses three things:",
-        "a `filename` anywhere but a screenshot (`browser_take_screenshot`) saved as an image, by its absolute path, straight into an existing `.specs/<feature>/.execution/e2e/`, through no link",
-        "a typed navigation (`browser_navigate`) off this machine and the origins written into an evidence folder's `origin`; and the call itself when it can't check it."),
+        // (1.46 fix round 1, R1-PROSE-08: what the hook accepts — any folder of that shape by its real path, never "of this project")
+        "a `filename` anywhere but a screenshot (`browser_take_screenshot`) saved as an image, by its absolute path, straight into an existing folder whose real path ends in `.specs/<feature>/.execution/e2e/` — any project's (a link to a folder is read where it leads; the image itself never a link)",
+        "a typed navigation (`browser_navigate`) off this machine and the origins written into an evidence folder's `origin`; and the call itself when it can't check it.") &&
+        has(refW("tooling-reference.md"), "straight into an existing folder whose real path ends in `.specs/<feature>/.execution/e2e/` — any project's (a link to another folder is read where it leads; the image itself never a link; no network path);") &&
+        // (…and the refusal the tester reads, in every language: the folder's real path, never "an evidence folder of this project")
+        [["en", "a folder whose real path ends in .specs/<feature>/.execution/e2e/", /this project/], ["pt", "uma pasta cujo caminho real termina em .specs/<feature>/.execution/e2e/", /deste projeto/],
+          ["pt-BR", "uma pasta cujo caminho real termina em .specs/<feature>/.execution/e2e/", /deste projeto/], ["es", "una carpeta cuya ruta real termina en .specs/<feature>/.execution/e2e/", /este proyecto/]]
+          .every(([l, says, never]) => { const t = (S.msg(l).e2eHook || {}).fileOutside ? S.msg(l).e2eHook.fileOutside("x.png") : ""; return t.includes(says) && !never.test(t); }),
       speedBump: has(pass, "The navigation rule is a speed bump, not a boundary: a click, page JavaScript (`browser_evaluate`) or `browser_navigate_back` leaves the origin within what the server allows",
         "any local port is this machine, and an `origin` file holds whatever its writer put there — you, or anything else that writes into the project, a file force-added to git too.") &&
         !/\bthe one origin\b/i.test(pass),
@@ -2951,10 +2957,21 @@ exports.run = async ({
       l3p2: readOnlyRule.includes("The shell (Bash or PowerShell) only runs a focused test or a read-only git command (`git log`, `git diff`, `git show`), never one that writes.") &&
         !/edge case/i.test(readOnlyRule),
       l3p3: finalReview.includes("Each final reviewer names one case no test exercises (`### Edge case`: the input or state, its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries") &&
-        finalReview.includes("Ledger it `Final review: edge case — <the input or state> (<AC>)`: the input or state and its AC, never a status word") &&
-        ledger.includes("\nFinal review: edge case — <the input or state> (<AC>)\n"),
+        // (1.46 fix round 1, R1-PROSE-01: the pick in a code span — bare, a real case reads as an admission; R3R-1 fills it)
+        finalReview.includes("Ledger it ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, \"an unverified email\" reads as an admission at the end-of-turn gate) and its AC, never a status word") &&
+        ledger.includes("\nFinal review: edge case — `<the input or state>` (<AC>)\n"),
       l3p4: FIN.includes("`.specs/<feature>/.execution/`). The final review's `### Edge case` (one per panel model — try each) is the case to try.") &&
         FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),
+    });
+    // 1.46 fix round 1 (R1-FINISH-02, R1-PROSE-02): the words say what the code does — after the pull `same-tree` only when nothing
+    // else landed upstream (else `behind`, its warning); away refuses what the guard would ask about, while the approval hook's own
+    // deadline and a command it can't read still ask (no behaviour change: the raise is the release's)
+    const verW = ws(raw("skills", "dev-spec-driven", "references", "verification.md")), toolW = ws(raw("skills", "dev-spec-driven", "references", "tooling-reference.md"));
+    all("1.46 fix round 1 (R1-FINISH-02 / R1-PROSE-02): verification.md — same-tree after the pull only when nothing else landed upstream, else behind; tooling-reference's approval row — away refuses what the guard would ask about, the deadline and an unreadable command still ask", {
+      sameTree: verW.includes("still reads the note until the base is pulled — then `finish --run` reads `same-tree` when nothing else landed upstream, else `behind` with its warning (those commits were never checked).") &&
+        !verW.includes("then `finish --run` reads `same-tree`. "),
+      away: toolW.includes("In a session the user granted `--autopilot away` (1.46), every approval the guard would ask about is refused as at `deny` — nobody is there to answer it; the hook's own deadline and a command it can't read still ask, and the session waits for the user.") &&
+        !toolW.includes("every ask is refused as at `deny`"),
     });
     // 1.45 LOOP (T-L2): a finding the loop can't move stops the task — its own input, the re-review's verdict on a carried finding
     // (NOT ADDRESSED twice in a row once the task had its redo), never a likeness between two findings (the class rule's, S6 above);

@@ -613,12 +613,13 @@ base (`--no-ff`, a squash, its commits cherry-picked): what lands is the checked
   then; the moved warning carries the remedy and the next run reads the upstream again). Not read: an upstream that is another
   local branch, a base named by a symbolic ref (`master` → `main` — git gives it no upstream), the result a pull's merge would
   have (the count only). The feature already merged into the upstream by someone else (a merge or a squash, pushed) still
-  reads the note until the base is pulled — then `finish --run` reads `same-tree`.
+  reads the note until the base is pulled — then `finish --run` reads `same-tree` when nothing else landed upstream, else
+  `behind` with its warning (those commits were never checked).
 - Runs reported over MCP carry no base — `finish --run` measures it. A partial clone or unrelated histories: the count stands,
   the conflicts are not checked (the warning says why); a partial clone reads no tree either (a tree read there may fetch), so a
   merge of the same tree reads `behind` + "partial", never `same-tree`. A shallow clone: the count may be short (the history is
   cut) and the merge needs that history — `git fetch --unshallow` first. A reftable repository reads no `moved`; a base that is
-  a symbolic ref is followed as git follows it. Conflicts with uncommitted work are not seen (the trial merge reads commits). No
+  a symbolic ref is followed as git follows it, or read as none — never another tip. Conflicts with uncommitted work are not seen (the trial merge reads commits). No
   project checks or a spike: nothing.
 
 ## The end-of-turn evidence gate (Claude Code)

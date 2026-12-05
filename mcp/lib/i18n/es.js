@@ -2063,7 +2063,7 @@ const msg = {
       leadTimes: (list) => `  tiempo desde la creación: ${list}`,
       noLeadTimes: "  tiempo desde la creación: aún no hay nada aprobado",
       execution: (d, approx) => `  ejecución: ${d} de la aprobación de las tareas al cierre${approx ? " (aproximado)" : ""}`,
-      executionLabel: "tareas → cerrada",
+      medianExecution: (d) => `  mediana del tiempo de ejecución: ${d} de la aprobación de las tareas al cierre`,
       rework: (total, n, list, forced) => `  aprobaciones: ${total} · retrabajo: ${n}${list ? ` (${list})` : ""} · forzadas: ${forced}`,
       reworkUnknown: (forced) => `  retrabajo: desconocido (aprobaciones anteriores al historial de cambios) · forzadas: ${forced}`,
       reworkPartial: (total, n, list, forced, legacy) => `  aprobaciones: ${total} · retrabajo: al menos ${n}${list ? ` (${list})` : ""} · forzadas: ${forced} — retrabajo desconocido en ${legacy} (aprobaciones anteriores al historial de cambios)`,
@@ -2270,7 +2270,9 @@ const msg = {
     readOnly: {
       blockReason: (agent, changes) => `Comprobación de solo lectura de dev-spec: esta revisión es NULA (VOID) — el repositorio cambió durante la revisión: ${changes}. Un ${agent} nunca escribe, ni siquiera para deshacer un cambio. No ejecutes ni escribas nada más. Responde con exactamente dos líneas: \`VOID — el repositorio cambió durante esta revisión: ${changes}\` y \`Cause: <el comando que lo cambió, o: ninguno que yo sepa>\`.`,
       userNote: (agent, changes) => `dev-spec: el repositorio cambió mientras ${agent} revisaba (${changes}) — esa revisión es nula.`,
-      controllerVoid: (agent, id, head, changes) => `Comprobación de solo lectura de dev-spec: la revisión de ${agent} (agente ${id}) es NULA (VOID) — el repositorio cambió mientras se ejecutaba: ${changes}. No uses su veredicto ni sus hallazgos. Si su respuesta nombra el comando que escribió, deja esas rutas como estaban cuando empezó (HEAD ${head}) — una ruta que ya estaba modificada, o sin seguimiento, entonces no se restaura desde git: pregunta al usuario; si el cambio puede ser de otra persona (un editor, otra sesión), pregunta antes al usuario. Después despacha un ${agent} nuevo. Si las mismas rutas anulan también la siguiente revisión → para y pregunta al usuario.`,
+      controllerVoid: (agent, id, head, changes) => `Comprobación de solo lectura de dev-spec: la revisión de ${agent} (agente ${id}) es NULA (VOID) — el repositorio cambió mientras se ejecutaba: ${changes}. No uses su veredicto ni sus hallazgos. ` + (head == null
+        ? `Despacha un ${agent} nuevo; si la siguiente revisión también se anula → para y pregunta al usuario.`
+        : `Si su respuesta nombra el comando que escribió, deja esas rutas como estaban cuando empezó (HEAD ${head}) — una ruta que ya estaba modificada, o sin seguimiento, entonces no se restaura desde git: pregunta al usuario; si el cambio puede ser de otra persona (un editor, otra sesión), pregunta antes al usuario. Después despacha un ${agent} nuevo. Si las mismas rutas anulan también la siguiente revisión → para y pregunta al usuario.`),
       controllerUnchecked: (agent, id, why) => `Comprobación de solo lectura de dev-spec: la revisión de ${agent} (agente ${id}) NO SE COMPROBÓ (UNCHECKED) — ${why}. Puede usarse; di en el próximo checkpoint que no se comprobó.`,
       moreReviews: (n, list) => `Comprobación de solo lectura de dev-spec: ${n} revisión(es) más de esta sesión fueron nulas o no comprobadas: ${list}. Trata cada una como arriba — una revisión nula no se usa: despáchala de nuevo.`,
       why: {
@@ -2640,7 +2642,7 @@ const msg = {
       noProject: () => "aquí no hay un proyecto dev-spec.",
       noFeature: (slug) => (slug ? `no hay una función activa llamada "${slug}".` : "indica la función: /executeTask <función> --autopilot."),
       notTasks: (feature, step) => `el siguiente paso de ${feature} es ${step} — el piloto automático solo ejecuta tareas aprobadas.`,
-      awayGuard: () => `el modo ausente requiere la guardia de aprobaciones activa (ask o deny — mientras estás ausente un ask se rechaza), para que las aprobaciones sigan siendo tuyas mientras nadie mira: ejecuta ${DEV_SPEC} init --approval-guard ask (en tu terminal, o en Claude Code con el prefijo !) y vuelve a activarlo.`,
+      awayGuard: () => `el modo ausente requiere la guardia de aprobaciones activa (ask o deny — mientras estás ausente, cada aprobación que la guardia pediría se rechaza como en deny; el plazo del propio hook y un comando que no puede leer siguen preguntando, y la sesión te espera), para que las aprobaciones sigan siendo tuyas mientras nadie mira: ejecuta ${DEV_SPEC} init --approval-guard ask (en tu terminal, o en Claude Code con el prefijo !) y vuelve a activarlo.`,
       noPromptId: () => "este Claude Code no indica a los hooks qué prompt se está ejecutando (prompt_id), así que el piloto automático no distingue tu próximo mensaje de su propio trabajo — actualiza Claude Code.",
       noWrite: () => "su fichero de sesión no se puede escribir en la carpeta temporal del sistema.",
       off: () => "dev-spec autopilot desactivado.",
@@ -2658,7 +2660,7 @@ const msg = {
 
     e2eHook: {
       writeArg: (tool) => `El hook e2e de dev-spec rechazó esta llamada: el \`filename\` de ${tool} escribe un fichero, y el probador e2e solo guarda sus capturas de pantalla. Llámala de nuevo sin \`filename\`.`,
-      fileOutside: (file) => `El hook e2e de dev-spec rechazó esta captura de pantalla: ${file} no es un nombre de imagen, por su ruta absoluta, en una carpeta de evidencias de este proyecto (.specs/<feature>/.execution/e2e/, como la indica el despacho). Guárdala allí como <criterion ID>.png — nunca una captura de un estado posterior: si el momento ya pasó, indícalo en la fila.`,
+      fileOutside: (file) => `El hook e2e de dev-spec rechazó esta captura de pantalla: ${file} no es un nombre de imagen, por su ruta absoluta, en una carpeta de evidencias — una carpeta cuya ruta real termina en .specs/<feature>/.execution/e2e/ (el despacho la indica). Guárdala allí como <criterion ID>.png — nunca una captura de un estado posterior: si el momento ya pasó, indícalo en la fila.`,
       noFolder: (folder) => `El hook e2e de dev-spec rechazó esta captura de pantalla: ${folder} no existe — el controlador crea la carpeta de evidencias, con su .gitignore, antes del despacho. Sigue sin la captura y nómbrala en Not walked.`,
       fileLinked: (file) => `El hook e2e de dev-spec rechazó esta captura de pantalla: ${file} es un enlace a otro fichero. Guárdala con otro nombre en la misma carpeta.`,
       offOrigin: (url) => `El hook e2e de dev-spec rechazó esta navegación: ${url} no está en esta máquina (localhost, 127.0.0.1, [::1]) ni es un origen que el controlador escribió en el fichero origin de la carpeta de evidencias. Un paso que sale del origen de la app termina ese criterio: indica adónde fue.`,

@@ -1804,8 +1804,12 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
     const medLine = lines.find((l) => /^ {2}median lead time: /.test(l)) || "";
     const featLines = S.metricsLines(t1);
     const ptLines = S.metricsLines({ ...t5, lang: "pt" }), esLines = S.metricsLines({ ...t1, lang: "es" });
-    all("1.46 TRUST T2-6 / T2-7: the project's executionHours is the median of each feature's duration (1, never 3 − 1 = 2); the feature's `execution:` line after the lead times (approximate said), the project's median lead time line ends with `tasks → finished` (got " +
-      js({ exec: A.executionHours, tasks: A.leadTimeHours.tasks.median, finished: A.leadTimeHours.finished.median, medLine, featLines, ptLines: ptLines.filter((l) => /execu/.test(l)) }) + ")", {
+    // (fix round 1, R1-FINISH-05: the execution median on a line of its own, right after the lead times' — it is measured from the
+    // tasks approval, and the lead times' head says "from creation"; in pt / es that head literally contradicted it)
+    const medAt = lines.indexOf(medLine);
+    const pqPt = S.metricsLines({ ...pq, lang: "pt" }), pqEs = S.metricsLines({ ...pq, lang: "es" });
+    all("1.46 TRUST T2-6 / T2-7: the project's executionHours is the median of each feature's duration (1, never 3 − 1 = 2); the feature's `execution:` line after the lead times (approximate said); the project's median execution time on its own line after the median lead time line, from the tasks approval — never inside the from-creation line (got " +
+      js({ exec: A.executionHours, tasks: A.leadTimeHours.tasks.median, finished: A.leadTimeHours.finished.median, medLine, next: lines[medAt + 1], featLines, ptLines: ptLines.filter((l) => /execu/.test(l)) }) + ")", {
       // (functions: on a tree without the key or the strings each fails here, never the file)
       "T2-6 the median of the durations": () => A.executionHours.n === 3 && A.executionHours.median === 1 && A.leadTimeHours.finished.median - A.leadTimeHours.tasks.median === 2,
       "the leadTimeHours keys unchanged": Object.keys(A.leadTimeHours).join() === "classification,requirements,design,test-plan,eval-plan,tests,tasks,complete,finished",
@@ -1813,7 +1817,11 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, approveBefore, list,
         featLines.includes("  execution: 5h from the tasks approval to finished"),
       "…approximate": () => ptLines.includes(S.msg("pt").metrics.execution("4h", true)) && / \(aproximado\)$/.test(S.msg("pt").metrics.execution("4h", true)) && esLines.includes(S.msg("es").metrics.execution("5h", false)),
       "…none without a value": !S.metricsLines(t4).some((l) => /^ {2}execution: /.test(l)),
-      "T2-7 the project's medians clause": medLine === S.msg("en").metrics.medianLeads("tasks 1h · tasks → finished 1h"),
+      "T2-7 the project's lead time medians: phases only": () => medLine === S.msg("en").metrics.medianLeads("tasks 1h"),
+      "T2-7 the execution median, its own line right after": () => medAt >= 0 && lines[medAt + 1] === "  median execution time: 1h from the tasks approval to finished" &&
+        lines[medAt + 1] === S.msg("en").metrics.medianExecution("1h"),
+      "…in pt / es, from the tasks approval": () => pqPt.includes("  mediana do tempo de execução: 1h da aprovação das tarefas ao fecho") &&
+        pqEs.includes("  mediana del tiempo de ejecución: 1h de la aprobación de las tareas al cierre") && !pqPt.concat(pqEs).some((l) => /desde a criação|desde la creación/.test(l) && /→/.test(l)),
     });
     // C3: the retro's execution row, after the lead-time rows (approximate said); none without a value; PT / ES labels
     const fmt = { dur: (h) => h + "h", today: "2026-03-09" };

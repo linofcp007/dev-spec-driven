@@ -224,8 +224,11 @@ hooks/hook-utils.js — the approval hook's own parser):
 - **spec_import** returns what it reads, so an explicit projectDir that isn't the default project (`sameFolder`) must hold a
   dev-spec `.specs/` (`spec.isDevSpecDir`, `SPECS_REQUIRED`), else `project-no-specs` (templates-imports-exports.md →
   spec_import stays inside the project) — as the `initialize` instructions say ("Everything is local: writes stay in the
-  project's .specs/ (and .git/.specs/, the guards' floor), reads inside the project …" — 1.46 named the one write outside it:
-  the repository's record, claude-code-integration.md → The floor; 02-mcp-server.js pins the sentence).
+  project's .specs/ (and .specs/ in the git common dir), reads inside the project …" — 1.46 named the one write outside it:
+  the repository's record, the guards' floor, claude-code-integration.md → The floor; 02-mcp-server.js pins the sentence). The
+  record is `<git common dir>/.specs/roadmap.json`: the project's own `.git/.specs/` in a plain clone, the main checkout's
+  `.git/.specs/` in a linked worktree, the superproject's `.git/modules/<name>/.specs/` in a submodule — so the sentence names
+  the common dir, never `.git/` (1.46 fix round 1, R1-PROSE-09: 2 bytes shorter than its first wording, within S6's +38 B).
 
 ### Stable codes
 An argument error is the tool's JSON `{ok: false, error, code, …}` (`argError`, `isError: true`): `unknown-argument`

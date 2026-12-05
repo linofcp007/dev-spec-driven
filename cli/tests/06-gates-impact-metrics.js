@@ -113,8 +113,8 @@ exports.run = ({ ok, all, run, runIn, tmp, CLI, require, __dirname }) => {
   ok([help8, doc8].every((t) => /--reopen unticks the affected done tasks.*never a removed criterion's.*retire`? lists/.test(reopenDoc8(t))),
     "help and the command table: --reopen never unticks a removed criterion's tasks — retire lists them");
 
-  // 1.46 (TRUST T2-7) the execution time on the CLI: the feature's `execution:` line after the lead times, the project's median lead
-  // time line ending with `tasks → finished` (the median of each feature's duration), `--json` = spec_metrics
+  // 1.46 (TRUST T2-7) the execution time on the CLI: the feature's `execution:` line after the lead times, the project's median
+  // execution time on its own line after the median lead time line (the median of each feature's duration), `--json` = spec_metrics
   const t2p = path.join(tmp, "t2-cli");
   runIn(["init", "core", "--project", t2p]);
   const T0 = Date.parse("2026-03-01T00:00:00.000Z"), at = (h) => new Date(T0 + h * 3600000).toISOString();
@@ -131,10 +131,13 @@ exports.run = ({ ok, all, run, runIn, tmp, CLI, require, __dirname }) => {
   try { t2j = JSON.parse(runIn(["metrics", "--json", "--project", t2p]).out); } catch { /* invalid JSON */ }
   const fLines = t2f.out.split(/\r?\n/);
   // (functions: on a tree without the strings or the key each fails here, never the file)
-  all("1.46 TRUST T2-7: metrics <feature> prints the execution line after the lead times; metrics (project) ends the median lead time line with `tasks → finished` — the median of each duration (1h, never 3h − 1h); --json = spec_metrics (got " +
+  all("1.46 TRUST T2-7: metrics <feature> prints the execution line after the lead times; metrics (project) prints the median execution time on its own line after the median lead time line — the median of each duration (1h, never 3h − 1h); --json = spec_metrics (got " +
     JSON.stringify([t2f.out.slice(0, 300), t2all.out.slice(0, 600)]) + ")", {
     featureLine: () => t2f.code === 0 && fLines[fLines.findIndex((l) => /^ {2}lead time from creation: /.test(l)) + 1] === MSG("en").metrics.execution("9h", false),
-    medians: () => t2all.code === 0 && t2all.out.split(/\r?\n/).includes(MSG("en").metrics.medianLeads("tasks 1h · tasks → finished 1h")),
+    // (fix round 1, R1-FINISH-05: the execution median on its own line after the lead times' — from the tasks approval, never
+    // under the "from creation" head)
+    medians: () => { const ls = t2all.out.split(/\r?\n/), at = ls.indexOf(MSG("en").metrics.medianLeads("tasks 1h"));
+      return t2all.code === 0 && at >= 0 && ls[at + 1] === MSG("en").metrics.medianExecution("1h") && ls[at + 1] === "  median execution time: 1h from the tasks approval to finished"; },
     json: () => !!t2j && t2j.aggregates.executionHours.median === 1 && JSON.stringify(t2j) === JSON.stringify(S8.metrics(t2p)),
   });
 };

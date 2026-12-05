@@ -201,7 +201,7 @@ Phase 6, opt-in.
   writes no ledger line: after one, run the review again — and the branch review reads `merge-base..HEAD`: the feature's
   work committed first), `references/critic-review.md` §1 / §3 (the gate critics: the size table's on the session's model plus one per other panel model; their merged findings go
   to the user — gates have no verifier). mcp/tests/17-docs.js pins each file's wording of these rules. 1.46: each final
-  reviewer also names one `### Edge case` and runs nothing — ledgered `Final review: edge case — <the input or state> (<AC>)`,
+  reviewer also names one `### Edge case` and runs nothing — ledgered ``Final review: edge case — `<the input or state>` (<AC>)`` (the pick a code span),
   tried at /spec-finish step 2 (gates-and-approvals.md → Bugfix and finish).
 - **Subagent cost (1.42 S9, report only — never a gate, a warning, a doctor entry or a blocker)** — engine/agents.js: what the
   plugin's own agents (`AGENT_ROLES` = agents/*.md, a property test) cost, per role: dispatches, assistant turns, tool calls and
