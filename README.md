@@ -152,14 +152,16 @@ through `/spec-spike` (a timeboxed investigation that ends in a decision). On a 
 fix round (about 2–3× the tokens; adapted from [obra/superpowers](https://github.com/obra/superpowers), MIT). A reviewer
 or verifier that changes the repository is void: a hook compares what git sees when it starts and when it stops. Once
 every task is done, `/spec-review <feature> e2e` walks each criterion in your running app through a Playwright MCP you
-add (the `spec-e2e-tester` agent; not yet run against a real browser server).
+add (the `spec-e2e-tester` agent, run against `@playwright/mcp` 0.0.86; a hook keeps its screenshots in the feature's
+evidence folder and its typed navigation on your machine or the app's origin).
 
 **The autopilot.** `/executeTask <feature> --autopilot` (Claude Code 2.1.163 or later) lets the session run past "should
 I continue?" up to the next `**Checkpoint:**`: when a turn ends with that section's tasks still open, a Stop hook sends
 Claude back. Every gate still runs; approvals, permission prompts and every stop you must decide stay yours. Any message
 you send ends it, only a ticked task counts as progress (3 stops without one end it), and it never restarts a turn by
 itself (Esc and an API error stop it there; a usage-limit resume ends it). `--autopilot away` refuses Claude's
-questions — it takes the reversible path and records it — and needs the approval guard at deny. Claude Code's own
+questions — it takes the reversible path and records it — and needs the approval guard on (ask or deny: while you're
+away, every approval it would ask you about is refused). Claude Code's own
 `/goal` is the general form; this one follows the engine's reading of the tasks. Don't run both.
 
 ## Commands by task
@@ -345,7 +347,7 @@ dev-spec-driven/                      ← plugin root
 │   ├── evals/run-evals.js            ← local eval harness (your API key; --dry-run offline)
 │   └── test.js · tests/              ← the MCP suite, one file per area (cli/test-cli.js + cli/tests/: the CLI suite)
 ├── scripts/                          ← build.js · test-runner.js (both suites' runner) · test-docker.js (Linux containers)
-├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, opt-in guards, pre-commit
+├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, the e2e fence, opt-in guards, pre-commit
 ├── AGENTS.md                         ← portable workflow (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← per-tool rules
 ├── integrations/                     ← MCP config templates per tool (`mcp-config` fills the path)

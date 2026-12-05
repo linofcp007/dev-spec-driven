@@ -87,7 +87,10 @@ the active tracks' mandatory sections; session start prints feature status, drif
 a shell-form hook cost +~40 ms (Git Bash) to +~300 ms (PowerShell) a call. Since 1.45, one more such process runs on every
 prompt you type and after every Agent call (a file check or two when it has nothing to say), and each read-only review
 (below) adds one `git rev-parse` and one `git status` when it starts and the same when it stops (≈ 0.3–0.6 s on 40,000
-files). Disable the plugin to turn them off.
+files). Since 1.46, the approval hook (below) also starts on every call of another MCP server's tool, in any session
+(about 77 ms; up to about 0.2 s when the call names a guarded file), the e2e fence on every Playwright page call (about
+52 ms), and each read-only review reads every untracked file when it starts and when it stops (about 1 s for 2,000 files).
+Disable the plugin to turn them off.
 
 **Evidence gate at the end of a turn (on by default).** A Stop hook (`hooks/stop-hook.js`, also on SubagentStop for the
 `spec-implementer` and `spec-simplifier` agents, checked on their reports) sends Claude back to work — once — when its
@@ -146,9 +149,9 @@ it, never sets it.
 **Human approval guard (opt-in, off by default).** A PreToolUse hook (`hooks/approval-hook.js`) that makes approvals a
 human act: when Claude calls `spec_approve` (even with force), runs `dev-spec approve` / `feature remove --yes`, tries
 to lower the guard, or writes the spec state itself (`.specs/roadmap.json`, a feature's `.state.json`, the observed log —
-through Write / Edit, another MCP server's tool (a path in any of its arguments — a screenshot's `filename` too), or a shell command: a redirect, a writer, a glob, a link to
-`.specs/`), you are asked (`ask`) or the call is refused (`deny` — you approve yourself, in your terminal or with Claude
-Code's `!` prefix):
+through Write / Edit, another MCP server's tool (a path in any of its arguments — a screenshot's `filename` too), or a
+shell command: a redirect, a writer, a glob, a link to `.specs/`), you are asked (`ask`) or the call is refused (`deny` —
+you approve yourself, in your terminal or with Claude Code's `!` prefix):
 
 ```powershell
 node "$plugin\cli\dev-spec.js" init --approval-guard deny   # or ask; off to disable (only you can lower it)
@@ -164,15 +167,16 @@ form they can't follow. Known limits: an inline script or a script file the agen
 (`… | base64 -d | bash`), a copy of the CLI under another name, git forms whose files can't be known from the command
 (`git apply`, `git stash pop`, `git reset --hard`, a branch switch), an archive extracted into the project root, some
 Windows file-copy and delete commands run from Git Bash, cmd or PowerShell (recursive deletes, copy logs, a copy's own
-wildcard reading — not read as writes of the guarded files), and a link to `.specs/` made by one of those routes. Such a restore of older spec files no longer lowers the guards, unless the
-git dir (or the file pointing to it) is removed or replaced, or a sub-project's folder is renamed or moved (its entry stays
-under the old path): each repository keeps the strictest approval guard, edit guard and evidence mode it has seen in
-`.git/.specs/roadmap.json`, and with the approval guard on (`ask` or `deny`) only `init`, run by you, lowers it (per clone — a
-lowering pulled from a teammate holds until you run it too); approvals you revoked at ask or deny stay revoked. It can still
-roll back other spec state: ticks, evidence, the protected-test list. A project with no git keeps no record. In other MCP clients
-the MCP server enforces the same setting itself: a client that supports MCP elicitation shows you the question (Approve +
-an optional note) and only your explicit approve records it; a client without it runs `ask` as before and refuses `deny`
-with the command to run yourself.
+wildcard reading — not read as writes of the guarded files), and a link to `.specs/` made by one of those routes. Such a
+restore of older spec files no longer lowers the guards, unless the git dir (or the file pointing to it) is removed or
+replaced, or a sub-project's folder is renamed or moved (its entry stays under the old path): each repository keeps the
+strictest approval guard, edit guard and evidence mode it has seen in `.git/.specs/roadmap.json`, and with the approval
+guard on (`ask` or `deny`) only `init`, run by you, lowers it (per clone — a lowering pulled from a teammate holds until
+you run it too); approvals you revoked at ask or deny stay revoked. It can still roll back other spec state: ticks,
+evidence, the protected-test list. A project with no git keeps no record. In other MCP clients the MCP server enforces the
+same setting itself: a client that supports MCP elicitation shows you the question (Approve + an optional note) and only
+your explicit approve records it; a client without it runs `ask` as before and refuses `deny` with the command to run
+yourself.
 
 **Teams: a merge driver for the spec state (opt-in, once per clone).** Two branches that both approve phases, tick tasks
 or record evidence change the same `.state.json` / `roadmap.json`; `merge-state --install` makes git merge them
