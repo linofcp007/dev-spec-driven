@@ -158,6 +158,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `project: true`, and mcp/tests/12-lifecycle-garden.js holds the property both ways (over a throwing Proxy), so a project
   check added without the field fails instead of being reported once per feature by the garden. The command counts moved to
   23 (`/spec-garden`, user-typed; the 1.26 table below stays history).
+- **1.46 (E2E)** — New hook gained its one exception: an ENFORCING PreToolUse hook (the e2e fence) denies on its own trouble,
+  because the hook runner turns a throw into an allow, and it refuses a network path before any file-system call. `onFailure`
+  stays out of hooks.json: dsd's floor (Claude Code 2.1.139) is not proven to strip an unknown hook key, and a validator that
+  rejects one drops every hook (claude-code-integration.md → Hooks and commands).
 
 ### The 1.26 command set (old → new)
 1.26 folded the 55 slash commands into 22 (claude-code-integration.md → 23 commands, 2 of them model-invocable — 1.43 added `/spec-garden`). There are

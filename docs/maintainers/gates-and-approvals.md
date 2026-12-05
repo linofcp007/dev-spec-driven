@@ -779,6 +779,20 @@ here. "r5 review" is 1.23's fifth review.
 - **1.36.0 review 3** — both narrowings lost real cases (a lift recorded in the final review's window never in force, a dormant
   lift revived by one task line, a cycle-1 lift explaining a cycle-2 change): back to "a lift lasts until protect <file>", and
   the intended change finish warns about is recorded with the ACCEPT (a re-baseline), never a lift — tasks-and-evidence.md.
+- **1.46 RATCHET (revocations)** — a `.state.json` restored from before a revoke (a reset, a stash, a hand copy) brought the
+  approval back; the merge driver already let a revocation win by time, but only inside a merge. The repository's record now
+  keeps each full revocation made at ask / deny, and `stateData` (the one reader every raw `JSON.parse` of a `.state.json`
+  was converted to) cuts with the merge driver's own predicate. `>` rather than `>=`: an approval and a revocation stamped in
+  the same millisecond keep the approval, as the merge driver does (a row pins it). At off no revocation is recorded (nothing guards the
+  `.state.json` there either). Doctor's `guard-floor` joins the project-level entries. A revocation the record could not keep
+  (its lock busy, a `.git/.specs` that is no folder, a write error) was first left silent — the revoke stands; the owner's
+  ruling: a new protection never fails silently (a later rollback would bring the approval back with nothing said), and the
+  record's two writes follow ONE rule — so it goes through init's W2 reporter (`floorRecordNote`) with its own text and remedy.
+  Fix round 1 (R1-RAT-02): a revocation over a record that didn't parse (a hand edit, another version's shape) rewrote it from
+  `{}` — the broken text's deny and every other project's entry gone, a rollback then read off; it now leaves a record it can't
+  read whole as it was and says "not kept" (`unparsed`). Fix round 2 (R2-GUARD-04): when the entry it can't read is another
+  project's, doctor in this project shows nothing — the note says spec_doctor names the init line when run in the project whose
+  entry can't be read; and that init (a set) carries the other projects' entries as they are (R2-GUARD-03).
 
 ### Approvals the user confirmed over MCP, and the dry run
 - **1.21 F1b** — `confirmed` and the dry run.
@@ -895,17 +909,9 @@ here. "r5 review" is 1.23's fifth review.
   string was cut from the design's 380 B to 288 (a merge summary is usable as the merge commit message); 06-gates.js and
   cli/tests/06-gates-sizes.js pin it (after the suite / reproduction line, the summary's box, PT / ES / pt-BR, none for an xs
   change or a spike).
-- **1.46 RATCHET (revocations)** — a `.state.json` restored from before a revoke (a reset, a stash, a hand copy) brought the
-  approval back; the merge driver already let a revocation win by time, but only inside a merge. The repository's record now
-  keeps each full revocation made at ask / deny, and `stateData` (the one reader every raw `JSON.parse` of a `.state.json`
-  was converted to) cuts with the merge driver's own predicate. `>` rather than `>=`: an approval and a revocation stamped in
-  the same millisecond keep the approval, as the merge driver does (a row pins it). At off no revocation is recorded (nothing guards the
-  `.state.json` there either). Doctor's `guard-floor` joins the project-level entries. A revocation the record could not keep
-  (its lock busy, a `.git/.specs` that is no folder, a write error) was first left silent — the revoke stands; the owner's
-  ruling: a new protection never fails silently (a later rollback would bring the approval back with nothing said), and the
-  record's two writes follow ONE rule — so it goes through init's W2 reporter (`floorRecordNote`) with its own text and remedy.
-  Fix round 1 (R1-RAT-02): a revocation over a record that didn't parse (a hand edit, another version's shape) rewrote it from
-  `{}` — the broken text's deny and every other project's entry gone, a rollback then read off; it now leaves a record it can't
-  read whole as it was and says "not kept" (`unparsed`). Fix round 2 (R2-GUARD-04): when the entry it can't read is another
-  project's, doctor in this project shows nothing — the note says spec_doctor names the init line when run in the project whose
-  entry can't be read; and that init (a set) carries the other projects' entries as they are (R2-GUARD-03).
+- **1.46 (TLB, L3r, the pick)** — the case comes back from the final review on new evidence (CRITIQUE-TLB §3): the PICK alone
+  widens nothing (the reviewer's read-only shell rule unchanged) and writes nothing, so RO's fingerprint is untouched. 123 B in
+  Final mode ("Name one input or state the ACs imply that no test exercises … Never run it."), a duplicated sentence −96 B
+  (net +27 B, 27,359 / 27,800). With a review panel, one case per model, each tried. The ledger line records the pick, never a
+  status word ("…, untested" admits — measured); fix round 1 (R1-PROSE-01) put the pick in a code span, since a real pick such as
+  "an unverified email at sign-up" admits bare. The run form stays cut: the app decides where it writes.
