@@ -3068,6 +3068,14 @@ exports.run = async ({
         "every form read": () => FORMS.every((t) => NOTIFIER.test(t)),
         "the free words free": () => FREE.every((t) => !NOTIFIER.test(t)),
       });
+      // 1.47 review 1 (R1-PROSE-10): the paragraphs open with the plain grant's rules; each says where all / run differ
+      all("1.47 review 1 (R1-PROSE-10): /executeTask's and /dsx's autopilot lines no longer give the plain grant's rules as every mode's — the feature named (none with run), up to the next checkpoint (with all or run, every task), 3 stops end it (under run, that feature) (got " +
+        js({ ex: (ws(EX).match(/\*\*`--autopilot \[all\|run\] \[away\]`\*\*.{0,420}/) || [""])[0], dsx: (ws(DSX).match(/`--autopilot \[all\|run\] \[away\]` \(Claude Code.{0,240}/) || [""])[0] }) + ")", {
+        "executeTask: the feature, none with run": () => ws(EX).includes("the feature is named — none with `run`: `/executeTask <feature> --autopilot`"),
+        "executeTask: every task with all or run": () => ws(EX).includes("up to the next `**Checkpoint:**` are open (with `all` or `run`, every task)"),
+        "executeTask: under run, that feature": () => ws(EX).includes("3 stops without one end it (under `run`, that feature: the run goes on with the next)."),
+        "dsx: the same two": () => ws(DSX).includes("(Claude Code; the user's line, the feature named — none with `run`)") && ws(DSX).includes("up to the next `**Checkpoint:**` (with `all` or `run`, every task)"),
+      });
       all("1.47 (the run): /executeTask and /dsx offer `--autopilot [all|run] [away]`; executeTask.md says what all and run cover, that the line holds only its own words and where a feature named all / run / away goes; what a checkpoint passed unseen loses is listed in full once (More autonomy) and the commands point at it; the reference's all / run paragraph; the integration notes' end notice written before the grant is removed; no plugin text names a notifier's plugin or command (got " +
         js({ hints: [hintOf(EX), hintOf(DSX)], full: texts.filter(([, t]) => t.includes(LOSS_FIRST)).map(([f]) => f), named }) + ")", {
         hints: () => [EX, DSX].every((t) => hintOf(t) === "[feature | task number] [--subagents] [--autopilot [all|run] [away]] | commit [note]"),
