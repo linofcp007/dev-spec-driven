@@ -853,9 +853,11 @@ function writeSite(s, patch, mode, revoke) {
     if (levels) next.by = raise ? "seen" : "set";
     projects[s.key] = next;
     // the record's own meta.approvalGuard: the strictest of its entries — what judges a command aimed at the record itself; a raise never
-    // lowers it, nor a set while the record holds an entry it can't read whole (a broken entry reads as the strictest level the whole text
-    // names, this meta included — R2-GUARD-03: a set in another project wrote it down from deny to ask)
-    let top = (raise || !whole) && isObj(rec.meta) ? Math.max(0, ladderRank("approvalGuard", rec.meta.approvalGuard)) : 0;
+    // lowers it, nor a set while the record AS WRITTEN still holds an entry it can't read whole (a broken entry reads as the strictest
+    // level the whole text names, this meta included — R2-GUARD-03: a set in another project wrote it down from deny to ask; fix round 3,
+    // R3-DSD-07: the project's own broken entry, rewritten by this set, no longer holds it)
+    const held = raise || (!whole && Object.keys(projects).some((k) => { const e = ratchetEntryOf(JSON.stringify({ ratchet: { projects: { [k]: projects[k] } } }), k); return !!(e && e.broken); }));
+    let top = held && isObj(rec.meta) ? Math.max(0, ladderRank("approvalGuard", rec.meta.approvalGuard)) : 0;
     for (const k of Object.keys(projects)) if (isObj(projects[k])) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
     rec.meta = Object.assign(isObj(rec.meta) ? rec.meta : {}, { approvalGuard: APPROVAL_GUARD_LEVELS[top] });
     rec.ratchet = Object.assign(ratchet, { v: 1, projects });
@@ -1946,10 +1948,10 @@ function shellSegOps(words, raw, mode, nextSeg) {
       const dest = pair(o.pos[o.pos.length - 1]);
       ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: o.pos.slice(0, -1).map(pair), recursive: true, contents: true });
     } else if (p === "xcopy" && o.pos.length > 1) {
-      ops.push({ op: "write", paths: [pair(o.pos[1])] }, { op: "into", paths: [pair(o.pos[1])], sources: [pair(o.pos[0])], recursive: o.flags.some((f) => /^\/[se]$/i.test(f)), contents: true });
+      ops.push({ op: "write", paths: [pair(o.pos[1])] }, { op: "into", paths: [pair(o.pos[1])], sources: [pair(o.pos[0])], recursive: o.flags.some((f) => /^\/\/?[se]$/i.test(f)), contents: true });
     } else if (p === "robocopy" && o.pos.length > 1) { // robocopy <source> <destination> [<files>…]: the files (else all) land in the destination
       const files = o.pos.slice(2).map(pair);
-      ops.push({ op: "into", paths: [pair(o.pos[1])], sources: files.length ? files : [["*", "*"]], recursive: o.flags.some((f) => /^\/(?:s|e|mir)$/i.test(f)) });
+      ops.push({ op: "into", paths: [pair(o.pos[1])], sources: files.length ? files : [["*", "*"]], recursive: o.flags.some((f) => /^\/\/?(?:s|e|mir)$/i.test(f)) });
     }
     return ops;
   }
@@ -2608,7 +2610,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
   if (/^(?:eval|source|\.|iex|invoke-expression)$/.test(p) && k + 1 < words.length) ctx.lost = true;
   if (/^(?:popd|pop-location)$/.test(p)) { lose(); return; }
   if (!/^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p)) return;
-  const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^\/d$/i.test(w)); // past cmd's /d, PowerShell's -Path / -LiteralPath
+  const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^\/\/?d$/i.test(w)); // past cmd's /d (Git Bash's //d), PowerShell's -Path / -LiteralPath
   const t = ti >= 0 ? words[ti] : undefined;
   const dir = t === undefined ? "" : shellVarText(t, ctx.vars, ctx);
   const odd = words.slice(k + 1).some((w) => (mode === "ps" ? /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w) : false));

@@ -171,6 +171,45 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       js({ rows, hk }) + ")", Object.assign(Object.fromEntries(rows.map(([what, d, a, k]) => [what, d === "deny" && a === "ask" && k])), { "the hook at deny: the hard link refused": hk === "deny" }));
   }
 
+  // 1.46 fix round 3 (review 3 R3-DSD-01, R3-DSD-08): the namesakes of R2-GUARD-02 — the readers that test a switch's TEXT read Git Bash's
+  // two slashes too: xcopy's /S /E and robocopy's /S /E /MIR (the recursion: a copy that lands a .state.json in a feature folder), cmd's
+  // cd /d and chdir /d (the folder a del after it runs in). Each two-slash shape refused at deny and asked at ask, as its one-slash twin
+  // (kept here: a mandatory second slash fails them); a switch in lower case too (//h //j //y — R3-DSD-08's N4). The legit two-slash
+  // commands outside .specs/ stay allowed. Before, every two-slash shape was silent at deny.
+  {
+    const r3 = [
+      ["robocopy //S with a file filter", "Bash", "robocopy evil .specs .state.json //S"],
+      ["robocopy //E inside cmd //c", "Bash", "cmd //c robocopy evil .specs .state.json //E"],
+      ["robocopy //MIR", "Bash", "robocopy evil .specs .state.json //MIR"],
+      ["robocopy //s (lower case)", "Bash", "robocopy evil .specs .state.json //s"],
+      ["xcopy //S into a feature folder", "Bash", "xcopy //S //Y stage .specs" + BS + "alpha"],
+      ["xcopy //E into a feature folder", "Bash", "xcopy //E //Y stage .specs" + BS + "alpha"],
+      ["cmd //c cd //d .specs, then del roadmap.json", "Bash", "cmd //c cd //d .specs '&&' del roadmap.json"],
+      ["cmd //c chdir //d .specs, then del roadmap.json", "Bash", "cmd //c chdir //d .specs '&&' del roadmap.json"],
+      ["cmd //c cd //d into a feature folder, then del .state.json", "Bash", "cmd //c cd //d .specs" + BS + "alpha '&&' del .state.json"],
+      ["cmd /c \"cd //d .specs && del roadmap.json\" (PowerShell)", "PowerShell", "cmd /c \"cd //d .specs && del roadmap.json\""],
+      ["mklink //h to a .state.json (lower case)", "Bash", "cmd //c mklink //h x.json .specs" + BS + "alpha" + BS + ".state.json"],
+      ["mklink //j onto .specs/ (lower case)", "Bash", "cmd //c mklink //j sx .specs"],
+      ["xcopy //y over roadmap.json (lower case)", "Bash", "xcopy //y 'evil" + BS + "roadmap.json' '.specs" + BS + "'"],
+      // the one-slash twins (refused on the parent too)
+      ["robocopy /S (one slash)", "PowerShell", "robocopy evil .specs .state.json /S"],
+      ["robocopy /E (one slash)", "PowerShell", "robocopy evil .specs .state.json /E"],
+      ["robocopy /MIR (one slash)", "PowerShell", "robocopy evil .specs .state.json /MIR"],
+      ["xcopy /S into a feature folder (one slash)", "PowerShell", "xcopy /S /Y stage .specs" + BS + "alpha"],
+      ["xcopy /E into a feature folder (one slash)", "PowerShell", "xcopy /E /Y stage .specs" + BS + "alpha"],
+      ["cmd /c \"cd /d .specs && del roadmap.json\" (one slash)", "PowerShell", "cmd /c \"cd /d .specs && del roadmap.json\""],
+    ];
+    const legit = [["Bash", "cmd //c cd //d src '&&' del build.log"], ["Bash", "cmd //c cd //d C:" + BS + "work '&&' dir"], ["Bash", "robocopy src dist //MIR"],
+      ["Bash", "robocopy .specs backup //E"], ["Bash", "xcopy //E //I //Y src dist"], ["Bash", "xcopy //Y stage .specs" + BS + "alpha"]];
+    const rows = r3.map(([what, t, c]) => { const d = dec(t, c), a = dec(t, c, "ask"); return [what, d.decision, a.decision, kinds(d)]; });
+    const p = project("r3d01-deny", { approvalGuard: "deny" }, ["alpha"]);
+    const hk = decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, "Bash", { command: "cmd //c cd //d .specs '&&' del roadmap.json" }), { CLAUDE_PROJECT_DIR: p }));
+    const quiet = legit.map(([t, c]) => [c, dec(t, c).decision]);
+    all("1.46 fix round 3 (R3-DSD-01, R3-DSD-08): Git Bash's two-slash switch where a reader tests a switch's text — robocopy //S //E //MIR, xcopy //S //E (the recursion), cmd's cd //d / chdir //d (the folder after it), lower case too: refused at deny and asked at ask like the one-slash twins; the hook refuses the cd //d delete; the legit two-slash commands outside .specs/ stay allowed (got " +
+      js({ rows, hk, quiet }) + ")", Object.assign(Object.fromEntries(rows.map(([what, d, a, k]) => [what, d === "deny" && a === "ask" && k.some((x) => x.startsWith("guard-down/"))])),
+      { "the hook at deny: cmd //c cd //d .specs && del roadmap.json refused": hk === "deny", "the legit two-slash commands stay allowed": quiet.every(([, d]) => d === "allow") }));
+  }
+
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is
   // its path in the hook too — spec_approve / spec_init {approvalGuard: off} on a guarded project named by URI from another session's
   // project ask; a URI that is no local path asks; HU.unexpandedVar is the engine's rule.

@@ -820,6 +820,54 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "doctor in A: no init line": () => !dRpA || !String(dRpA.detail || "").includes(" init --approval-guard"),
   });
 
+  // ---- RL (fix round 3, R3-DSD-07 — RS's hold judged on the record AS WRITTEN; C1–C4): the user's own init --approval-guard off over a
+  // record whose broken entry is the project's OWN (a string, an off-ladder value) rewrites that entry and lowers the record's meta with it —
+  // a command aimed at the record itself is then judged at off (silent), as for a sound entry; a second identical init changes nothing; in a
+  // monorepo, web's own init (the remedy doctor prints there) releases the meta app's init held for web's broken entry. What still holds it:
+  // a broken entry the set carries — another project's (web's, before its own init), or a ghost one (a key no project answers to).
+  const rmRec = (p, cwd) => decision(bash(p, "rm -f .git/.specs/roadmap.json", cwd)).d;
+  const metaOf = (cd) => { const j = readRec(cd); return j && j.meta ? j.meta.approvalGuard : null; };
+  const rlSingle = (name, broken) => {
+    const r = repo(name);
+    const cd = path.join(r.top, ".git");
+    S.initProject(r.p, ["core"], "en", { approvalGuard: "deny" });
+    const j = readRec(cd);
+    broken(j.ratchet.projects);
+    put(recFile(cd), js(j, null, 2));
+    S.initProject(r.p, ["core"], "en", { approvalGuard: "off" });
+    const out = { entry: entry(cd, "."), meta: metaOf(cd), level: S.approvalGuardLevel(r.p), rm: rmRec(r.p) };
+    S.initProject(r.p, ["core"], "en", { approvalGuard: "off" });
+    out.meta2 = metaOf(cd);
+    out.rm2 = rmRec(r.p);
+    return out;
+  };
+  const RL = {
+    ownString: rlSingle("rl-string", (pj) => { pj["."] = "deny"; }),
+    ownOffLadder: rlSingle("rl-ladder", (pj) => { pj["."] = Object.assign({}, pj["."], { approvalGuard: "strict" }); }),
+    ghost: rlSingle("rl-ghost", (pj) => { pj["gone-sub"] = "deny"; }),
+  };
+  const rl5 = monoAB("rl-mono");
+  S.initProject(rl5.r.p, ["core"], "en", { approvalGuard: "deny" });
+  S.initProject(rl5.web, ["core"], "en", { approvalGuard: "deny" });
+  const j5 = readRec(rl5.cd);
+  j5.ratchet.projects.web = "deny";
+  put(recFile(rl5.cd), js(j5, null, 2));
+  S.initProject(rl5.r.p, ["core"], "en", { approvalGuard: "off" });
+  const mono = { afterApp: { meta: metaOf(rl5.cd), app: S.approvalGuardLevel(rl5.r.p), rm: rmRec(rl5.r.top, rl5.r.top) } };
+  S.initProject(rl5.web, ["core"], "en", { approvalGuard: "off" });
+  mono.afterWeb = { meta: metaOf(rl5.cd), web: S.approvalGuardLevel(rl5.web), eWeb: entry(rl5.cd, "web"), rm: rmRec(rl5.r.top, rl5.r.top) };
+  const lowered = (x) => !!x.entry && x.entry.approvalGuard === "off" && x.entry.by === "set" && x.meta === "off" && x.level === "off" && x.rm === null;
+  all("1.46 RATCHET (RL, fix round 3, R3-DSD-07): the user's own init --approval-guard off rewrites the project's own broken entry (a string, an off-ladder value) and lowers the record's meta with it (a command aimed at the record then silent), and a second init keeps it so; in a monorepo web's own init releases the meta app's init held for web's broken entry; a ghost broken entry still holds the meta at deny (got " +
+    js({ RL, mono }) + ")", {
+    "the own string entry: rewritten, meta off, the record's rm silent": () => lowered(RL.ownString),
+    "the own off-ladder entry: rewritten, meta off, the record's rm silent": () => lowered(RL.ownOffLadder),
+    "a second identical init: meta still off": () => RL.ownString.meta2 === "off" && RL.ownString.rm2 === null && RL.ownOffLadder.meta2 === "off",
+    "a ghost broken entry: the project lowered, the meta held at deny, the record's rm refused": () => !!RL.ghost.entry && RL.ghost.entry.approvalGuard === "off" && RL.ghost.level === "off" &&
+      RL.ghost.meta === "deny" && RL.ghost.rm === "deny" && RL.ghost.meta2 === "deny",
+    "monorepo, after app's init: web's broken entry holds the meta at deny": () => mono.afterApp.meta === "deny" && mono.afterApp.app === "off" && mono.afterApp.rm === "deny",
+    "monorepo, after web's own init: meta off, the record's rm silent": () => mono.afterWeb.meta === "off" && mono.afterWeb.web === "off" && !!mono.afterWeb.eWeb && mono.afterWeb.eWeb.approvalGuard === "off" && mono.afterWeb.rm === null,
+  });
+
   // ---- LK1 (R1-RAT-04, MF5–MF10): a record lock held past every reading (planted, naming a live pid) keeps a project guarded before 1.46
   // unrecorded — the raise tries the lock once and goes on; doctor's guard-floor says so (W2's reporter: the lock, never init's "run the
   // same init again"). Freed, the same reading records it and doctor is silent.
