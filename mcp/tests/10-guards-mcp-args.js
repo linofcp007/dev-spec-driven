@@ -1,10 +1,10 @@
 "use strict";
-// Guards and hooks — an MCP tool's path ARGUMENTS (1.46 X-1): every other server's tool reaches the approval hook, every string of its input is read as a path (no key list, no bound), files only for a tool without a file verb, and the early exit that answers as the engine does.
+// Guards and hooks — an MCP tool's path ARGUMENTS (1.46 X-1): every other server's tool reaches the approval hook, every string of its input is read as a path (no key list, no bound), files only for a tool without a file verb, the early exit (its one stated difference: the truncated ask), a file: URL read by the hook's reader and Node's (FX1-X1), and the decision's file-system memo never quieter than a name's own call (FX1-X1).
 
 const fs = require("fs");
 const path = require("path");
 
-exports.run = async ({ ok, all, eq, rpc, S, tmp, hookIn, __dirname, require }) => {
+exports.run = async ({ ok, all, eq, skip, rpc, S, tmp, hookIn, __dirname, require }) => {
   const js = JSON.stringify;
   const HOOK = path.join(__dirname, "..", "hooks", "approval-hook.js");
   const PR = require("./lib/probe.js");
@@ -105,8 +105,10 @@ exports.run = async ({ ok, all, eq, rpc, S, tmp, hookIn, __dirname, require }) =
   }
 
   // The early exit (approval-hook.js decide: a tool without a verb naming no guarded FILE returns before the levels and the engine)
-  // answers as the engine does: the hook with it and without it (DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT=1, tests only) at off / ask / deny,
-  // over the hostile shapes, the controls and the harvest's shapes (INTEGRATION §5.1's equivalence differential).
+  // answers as the hook does without it: with it and without it (DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT=1, tests only) at off / ask / deny,
+  // over the hostile shapes, the controls and the harvest's shapes (INTEGRATION §5.1's equivalence differential). (FX1-X1, review 1
+  // R1-MCPX1-04) One difference, stated and pinned below: the exit also skips FX1's `truncated` ask (more project folders named than
+  // approvalProjects reads, none guarded).
   {
     const shapes = hostile(pDeny).map((r) => [r[1], r[2]]).concat([
       [SHOT, { filename: ".specs/alpha/.execution/e2e/US-1.AC-1.png" }], [SHOT, { filename: "shots/home.png" }], ["mcp__x__job", { dir: ".specs" }],
@@ -138,13 +140,183 @@ exports.run = async ({ ok, all, eq, rpc, S, tmp, hookIn, __dirname, require }) =
     };
     const withExit = levelsRead(""), withoutExit = levelsRead("1");
     ok(shapes.length >= 30 && !diff.length && withExit === 0 && withoutExit === 1,
-      "1.46 X-1: the hook's early exit for a tool without a file verb answers exactly as the engine does without it, at off / ask / deny over " + shapes.length + " shapes — and it IS an exit: an e2e screenshot reads no level with it, one without (differences: " + js(diff) + ", levels read: " + js([withExit, withoutExit]) + ")");
+      "1.46 X-1: the hook's early exit for a tool without a file verb answers as the hook does without it, at off / ask / deny over " + shapes.length + " shapes — and it IS an exit: an e2e screenshot reads no level with it, one without (differences: " + js(diff) + ", levels read: " + js([withExit, withoutExit]) + ")");
   }
 
-  // mcpPathArgs: every string at any key and depth and every key, blank ones dropped, a file:// URI as its path — in the input's order.
+  // (FX1-X1, review 1 R1-MCPX1-04) …and the one shape where they differ: a tool without a file verb naming 13 projects' evidence folders
+  // (no guarded file, no dev-spec project at all) — past the 12 folders approvalProjects reads (FX1 `truncated`): silent with the exit,
+  // the truncated ask without it. A verb tool with the same input is asked (no exit for it).
+  {
+    const q = path.join(tmp, "x1-trunc-plain");
+    fs.mkdirSync(q, { recursive: true });
+    const ti = { items: Array.from({ length: 13 }, (_, i) => "pkg" + i + "/.specs/alpha/.execution/e2e/US-1.AC-" + i + ".png") };
+    const got = { exit: hook(q, "mcp__x__batch_shots", ti), noExit: hook(q, "mcp__x__batch_shots", ti, { DEV_SPEC_TEST_APPROVAL_NO_EARLY_EXIT: "1" }), verb: hook(q, "mcp__x__copy_files", ti) };
+    ok(got.exit === "silent" && got.noExit === "ask" && got.verb === "ask",
+      "1.46 X-1 (FX1-X1 R1-MCPX1-04): the early exit's one stated difference — 13 projects' evidence folders named by a tool without a file verb, none guarded: silent with the exit, the truncated ask without it; a verb tool: ask (got " + js(got) + ")");
+  }
+
+  // (FX1-X1, review 1 R1-MCPX1-05 MX-R1) the pre-check's `~\d`: an 8.3 short name of roadmap.json through a tool without a file verb is
+  // refused at deny (win32 reads 8.3 names; elsewhere they are other names)
+  if (process.platform === "win32") {
+    const got = hook(pDeny, "mcp__x__job", { path: "SPECS~1/ROADMA~1.JSO" });
+    ok(got === "deny", "1.46 X-1 (FX1-X1 MX-R1): {path: 'SPECS~1/ROADMA~1.JSO'} through a tool without a file verb is refused at deny — the pre-check's ~\\d reads it (got " + got + ")");
+  } else skip("1.46 X-1 (FX1-X1 MX-R1): an 8.3 short name through a tool without a file verb", "8.3 short names are Windows' (this is " + process.platform + ")");
+
+  // (FX1-X1, review 1 R1-MCPX1-05 MX-R4) the pre-check's `%2especs`: inside a file: URL fileUrlText decodes it (the URL rows below);
+  // outside one only a segment NAMED so reaches the worker by it — here a link `%2Especs` into .specs/, its feature folder deleted.
+  {
+    const q = project("x1-pct", "deny");
+    let made = true;
+    try { fs.symlinkSync(path.join(q, ".specs"), path.join(q, "%2Especs"), "junction"); } catch { made = false; }
+    if (made) {
+      const got = hook(q, "mcp__filesystem__delete_directory", { path: "%2Especs/alpha" });
+      ok(got === "deny", "1.46 X-1 (FX1-X1 MX-R4): a delete of %2Especs/alpha — a link so named into .specs/ — is refused at deny: the pre-check's %2especs sends it on, its real path is .specs/alpha (got " + got + ")");
+    } else skip("1.46 X-1 (FX1-X1 MX-R4): a link named %2Especs into .specs/", "no junction / directory link can be made here");
+  }
+
+  // (FX1-X1, review 1 R1-MCPX1-02) A file: URL is read as the hook reads it (hook-utils.js fileUriToPath: `file://`, no query, no
+  // fragment) AND as Node's url.fileURLToPath reads it — what a Node MCP server writing the argument opens: a query, a fragment, any
+  // %-encoded name, `%2e%2e`, `file:/…`, `file:` with no slash, a `C|` drive, a tab inside the scheme, a leading control character, upper
+  // case. Before, each was silent at deny; the union is refused at deny and asked at ask, by the hook and the engine, through a tool
+  // without a file verb and one with it, silent at off. The URLs are built on the project's REAL path (a temp path's 8.3 `~1` would let
+  // the pre-check's ~\d take a %-encoded shape for another reason).
+  const WIN = process.platform === "win32";
+  const urlOf = (abs) => "file://" + (WIN ? "/" : "") + abs;
+  const uriShapes = (p) => {
+    const A = fwd(path.join(fs.realpathSync.native(p), ".specs"));
+    const rm = A + "/roadmap.json", enc = A.slice(0, -1) + "%73/roadmap%2Ejson";
+    const shapes = [
+      ["a query", urlOf(rm) + "?v=1"],
+      ["a fragment", urlOf(rm) + "#top"],
+      ["%-encoded names (.spec%73/roadmap%2Ejson)", urlOf(enc)],
+      ["%2e%2e", urlOf(A + "/alpha/%2e%2e/roadmap.json")],
+      ["%2especs", urlOf(A.slice(0, -6) + "%2especs/roadmap.json")],
+      ["file:/ (one slash)", "file:" + (WIN ? "/" : "") + rm],
+      ["file: with no slash", "file:" + (WIN ? rm : rm.slice(1))],
+      ["a tab inside the scheme, %-encoded names", "fi\tle://" + (WIN ? "/" : "") + enc],
+      ["a tab and a line break inside the names (the parser drops them)", urlOf(A.slice(0, -2) + "\tcs/roadmap.js\non")],
+      ["a leading control character, a query", "\u0001" + urlOf(rm) + "?x"],
+      ["upper case FILE:, a query", "FILE://" + (WIN ? "/" : "") + rm + "?x"],
+      ["a .state.json with a fragment", urlOf(A + "/alpha/.state.json") + "#x"],
+    ];
+    if (WIN) shapes.push(["a C| drive", "file:///" + rm.replace(/^([A-Za-z]):/, "$1|")]);
+    return shapes;
+  };
+  {
+    const tools = [[SHOT, (u) => ({ type: "png", filename: u })], ["mcp__filesystem__write_file", (u) => ({ path: u, content: "{}" })]];
+    const [sD, sA, sO] = [pDeny, pAsk, pOff].map(uriShapes);
+    const got = [];
+    sD.forEach(([what, u], i) => {
+      for (const [tool, ti] of tools) got.push([what + " — " + tool.split("__").pop(), [hook(pDeny, tool, ti(u)), hook(pAsk, tool, ti(sA[i][1])), engine(pDeny, tool, ti(u), "deny"), hook(pOff, tool, ti(sO[i][1]))]]);
+    });
+    const want = js(["deny", "ask", "deny", "silent"]);
+    all("1.46 X-1 (FX1-X1 R1-MCPX1-02): a file: URL on a guarded file — a query, a fragment, %-encoded names, %2e%2e, %2especs, file:/, file: with no slash, a tab inside the scheme, a tab and a line break inside the names, a leading control character, FILE:, a .state.json" + (WIN ? ", a C| drive" : "") +
+      " — read as Node's fileURLToPath reads it too: refused at deny and asked at ask by the hook, refused by the engine, silent at off, through a tool without a file verb and one with it (wrong: " + js(got.filter((r) => js(r[1]) !== want)) + ")",
+      Object.fromEntries(got.map(([k, v]) => [k, js(v) === want])));
+  }
+  // …a URL Node's reader refuses (%2F) adds nothing — never a throw: the call is still judged by its other strings; the reader's answer is
+  // null for it. And the pre-check decodes only a file: URL: one naming nothing guarded reads no project level.
+  {
+    const bad = urlOf(fwd(fs.realpathSync.native(pDeny))) + "/x%2Fy.txt";
+    const AH = require("../hooks/approval-hook.js");
+    let n = 0;
+    const saved = process.env.CLAUDE_PROJECT_DIR;
+    try {
+      process.env.CLAUDE_PROJECT_DIR = pDeny;
+      AH.decide(js({ hook_event_name: "PreToolUse", cwd: pDeny, tool_name: "mcp__filesystem__write_file", tool_input: { path: urlOf(fwd(path.join(fs.realpathSync.native(pDeny), "notes", "report.txt"))) + "?v=2", content: "x" } }), { onLevel: () => n++ });
+    } finally { if (saved === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = saved; }
+    // (a tree without the reader fails this row by its label, never by a throw)
+    const got = { reader: typeof PR.nodeFileUrlPath === "function" ? PR.nodeFileUrlPath(bad) : "(no nodeFileUrlPath on this tree)", beside: hook(pDeny, "mcp__filesystem__write_file", { a: bad, path: ".specs/roadmap.json", content: "{}" }), levels: n };
+    all("1.46 X-1 (FX1-X1 R1-MCPX1-02): a file: URL Node's reader refuses (%2F) adds nothing — its reading is null and the call is judged by its other strings (deny beside .specs/roadmap.json, not a throw); a file: URL naming nothing guarded stops at the pre-check (no level read) (got " + js(got) + ")", {
+      "the reader's answer: null": got.reader === null,
+      "beside roadmap.json: deny": got.beside === "deny",
+      "a file: URL naming nothing guarded reads no level": got.levels === 0,
+    });
+  }
+
+  // (FX1-X1, review 1 R1-MCPX1-01) Inside one decision (probe.js withFsMemo) a name in a folder already asked about another name is
+  // read from the folder's listing and real path — never quieter than its own call. Each hostile shape answers the same with a filler
+  // named first in every folder of its path (each folder listed, the shape's names composed); and the memo's own cases keep their own
+  // call: a link in the folder into .specs/ (`d/sx`), a hand-set 8.3 short name of .specs/ (`QS`) or of roadmap.json (`RMJ.TXT` — fsutil,
+  // win32), a folder the hook can't list (an ACL denying it, win32), a literal SPECS~1 folder holding a link loop.
+  {
+    const HU = require("../hooks/hook-utils.js");
+    const fillersOf = (p, ti) => {
+      const out = new Set();
+      for (const s of PR.mcpPathArgs(ti, HU.fileUriToPath)) {
+        let d;
+        try { d = path.dirname(path.resolve(p, s)); } catch { continue; }
+        for (let i = 0; i < 64 && d !== path.dirname(d); i++, d = path.dirname(d)) out.add(fwd(path.join(d, "zz-fill-memo")));
+      }
+      return [...out];
+    };
+    const filled = (p, ti) => Object.assign({ fill: fillersOf(p, ti) }, ti);
+    const pm = path.join(fs.realpathSync.native(tmp), "x1-memo");
+    S.initProject(pm, ["core"], "en", { approvalGuard: "deny" });
+    S.createFeature(pm, "alpha", ["core"]);
+    fs.mkdirSync(path.join(pm, "d"));
+    let link = true, alias = false, acl = false, aclSet = false, loop = false;
+    const { spawnSync } = require("child_process");
+    try { fs.symlinkSync(path.join(pm, ".specs"), path.join(pm, "d", "sx"), "junction"); } catch { link = false; }
+    if (WIN) {
+      const set = (p, n) => spawnSync("fsutil", ["file", "setshortname", p, n], { encoding: "utf8", windowsHide: true }).status === 0;
+      alias = set(path.join(pm, ".specs", "roadmap.json"), "RMJ.TXT") && set(path.join(pm, ".specs"), "QS");
+      try { alias = alias && fs.realpathSync.native(path.join(pm, "QS", "RMJ.TXT")) === fs.realpathSync.native(path.join(pm, ".specs", "roadmap.json")); } catch { alias = false; }
+    }
+    // a folder the hook can't list but can pass through: an ACL denying the listing (win32 — an elevated shell may still list it), no
+    // read bit (POSIX — root still lists it)
+    fs.mkdirSync(path.join(pm, "nl"));
+    try {
+      fs.symlinkSync(path.join(pm, ".specs"), path.join(pm, "nl", "sx"), "junction");
+      if (WIN) aclSet = spawnSync("icacls", [path.join(pm, "nl"), "/deny", "*S-1-1-0:(RD)"], { encoding: "utf8", windowsHide: true }).status === 0;
+      else { fs.chmodSync(path.join(pm, "nl"), 0o311); aclSet = true; }
+      let listed = true;
+      try { fs.readdirSync(path.join(pm, "nl")); } catch { listed = false; }
+      acl = aclSet && !listed && fs.realpathSync.native(path.join(pm, "nl", "sx")) === fs.realpathSync.native(path.join(pm, ".specs"));
+    } catch { acl = false; }
+    try { fs.mkdirSync(path.join(pm, "lp", "SPECS~1"), { recursive: true }); fs.symlinkSync("loop", path.join(pm, "lp", "SPECS~1", "loop")); loop = true; } catch { loop = false; }
+    const own = [
+      ...(link ? [["a new feature's .state.json through a link d/sx into .specs/", "mcp__filesystem__write_file", { path: "d/sx/newfeat/.state.json", content: "{}" }], ["…by a tool without a verb", "mcp__x__job", { path: "d/sx/newfeat/.state.json" }], ["roadmap.json through the link d/sx", "mcp__x__job", { path: "d/sx/roadmap.json" }]] : []),
+      ...(alias ? [["a hand-set short name of roadmap.json (.specs/RMJ.TXT)", "mcp__x__job", { path: ".specs/RMJ.TXT" }], ["a hand-set short name of .specs/ (QS/newfeat/.state.json)", "mcp__filesystem__write_file", { path: "QS/newfeat/.state.json", content: "{}" }]] : []),
+      ...(acl ? [["a new feature's .state.json through a link into .specs/ in a folder the hook can't list", "mcp__filesystem__write_file", { path: "nl/sx/newfeat/.state.json", content: "{}" }]] : []),
+      ...(loop ? [["a link loop in a literal SPECS~1 folder, deleted", "mcp__filesystem__delete_directory", { path: "lp/SPECS~1/loop" }]] : []),
+      ["a new feature's .state.json", "mcp__filesystem__write_file", { path: ".specs/newfeat/.state.json", content: "{}" }],
+      ["roadmap.json through a tool without a verb", "mcp__x__job", { path: ".specs/roadmap.json" }],
+      [".SPECS/ROADMAP.JSON", "mcp__x__job", { path: ".SPECS/ROADMAP.JSON" }],
+      ["a trailing dot", "mcp__x__job", { path: ".specs/roadmap.json." }],
+      ["SPECS~1/ROADMA~1.JSO", "mcp__x__job", { path: "SPECS~1/ROADMA~1.JSO" }],
+    ];
+    const shapes = hostile(pm).filter((r) => !/100,000 arrays/.test(r[0])).concat(uriShapes(pm).map(([w, u]) => ["a file: URL, " + w, SHOT, { filename: u }])).concat(own);
+    const got = shapes.map(([what, tool, ti]) => [what, hook(pm, tool, ti), hook(pm, tool, filled(pm, ti))]);
+    const loneAllow = got.filter((r) => r[1] !== "deny" && !(r[0].startsWith("a link loop") || (!WIN && /SPECS~1|trailing dot/.test(r[0]))));
+    all("1.46 X-1 (FX1-X1 R1-MCPX1-01): the memo is never quieter than a name's own call — " + shapes.length + " hostile shapes answer the same alone and with a filler named first in every folder of their path (link " + link + ", hand-set short names " + alias + ", an unlistable folder " + acl + ", a link loop " + loop + "; differences: " +
+      js(got.filter((r) => r[1] !== r[2])) + ", alone not refused: " + js(loneAllow) + ")", {
+      "the same answer with the fillers": got.every((r) => r[1] === r[2]),
+      "each refused alone (the rows mean something)": !loneAllow.length,
+    });
+    if (!link) skip("1.46 X-1 (FX1-X1): the memo and a link into .specs/", "no junction / directory link can be made here");
+    if (WIN && !alias) skip("1.46 X-1 (FX1-X1): the memo and a hand-set 8.3 short name", "fsutil setshortname refused here (it needs an elevated shell and 8.3 names on the volume)");
+    if (!acl) skip("1.46 X-1 (FX1-X1): the memo and a folder it can't list", WIN ? "an ACL denying the listing did not stop it here (an elevated shell lists it)" : "the folder is still listed without its read bit (root)");
+    if (!loop) skip("1.46 X-1 (FX1-X1): the memo and a link loop", "no symbolic link (or a literal SPECS~1 folder) can be made here");
+    if (aclSet && WIN) spawnSync("icacls", [path.join(pm, "nl"), "/remove:d", "*S-1-1-0"], { encoding: "utf8", windowsHide: true });
+    else if (aclSet) fs.chmodSync(path.join(pm, "nl"), 0o755);
+
+    // …and it lives for ONE decision: a folder read as missing in one call is read again in the next (made, in between, a link into
+    // .specs/ — the next call's later/roadmap.json is roadmap.json)
+    const first = hook(pm, "mcp__x__job", { a: "later/f1", b: "later/f2", c: ".specs/alpha/requirements.md" });
+    let made = true;
+    try { fs.symlinkSync(path.join(pm, ".specs"), path.join(pm, "later"), "junction"); } catch { made = false; }
+    if (made) {
+      const second = hook(pm, "mcp__x__job", { a: "later/roadmap.json" });
+      ok(first === "silent" && second === "deny", "1.46 X-1 (FX1-X1 R1-MCPX1-01): the memo lives for one decision — a folder missing in one call, made a link into .specs/ before the next, is read again: later/roadmap.json refused (got " + js([first, second]) + ")");
+    } else skip("1.46 X-1 (FX1-X1): the memo lives for one decision", "no junction / directory link can be made here");
+  }
+
+  // mcpPathArgs: every string at any key and depth and every key, blank ones dropped, a file:// URI as its path — in the input's order;
+  // (FX1-X1) a file: URL also as Node's fileURLToPath reads it, right after (file:///x is /x on POSIX; on win32 it names no drive: none).
   {
     const got = PR.mcpPathArgs({ b: "one", a: [" two ", "", { k: "three" }], "four": 5, n: null, t: true, u: "file:///x" }, (u) => "URI:" + u);
-    eq(got, ["b", "one", "a", "two", "k", "three", "four", "n", "t", "u", "URI:file:///x"],
-      "1.46 X-1: mcpPathArgs reads every key and every string value at any depth (trimmed, blanks dropped, numbers / null / booleans none), a file:// URI through its reader, in the input's order");
+    eq(got, ["b", "one", "a", "two", "k", "three", "four", "n", "t", "u", "URI:file:///x"].concat(WIN ? [] : ["/x"]),
+      "1.46 X-1: mcpPathArgs reads every key and every string value at any depth (trimmed, blanks dropped, numbers / null / booleans none), a file:// URI through its reader and Node's, in the input's order");
   }
 };

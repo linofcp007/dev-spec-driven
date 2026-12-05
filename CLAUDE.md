@@ -15,7 +15,8 @@ a bundled **local, zero-dependency MCP server**. Hard constraints set by the own
   No user-facing text may steer users toward PRs or CI (a test scans the prose; CHANGELOG is exempt).
 - **Zero runtime dependencies.** The MCP server and all scripts use only Node core (`fs`, `path`, `os`,
   `string_decoder`, `child_process`, `crypto`, `module` — the compile cache —, `worker_threads` — files.js's
-  readFileHeads, 1.35.4 —, built-in `fetch`). No `npm install` required. Keep it that way.
+  readFileHeads, 1.35.4 —, `url` — probe.js's reading of a file: URL, 1.46 —, built-in `fetch`). No `npm install` required.
+  Keep it that way.
 - Specs always live in `.specs/` (no alternate directory detection).
 
 ## Topic map

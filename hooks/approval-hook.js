@@ -68,8 +68,17 @@ const RE_EDIT_MAYBE = /\.specs|\.guardian|~\d|(?:^|[\\/])(?:roadmap\.json|\.stat
 // The hook's pre-check — hook-utils.js candidate, ONE predicate: approvalProjects reads the unread tail past 64 KB with it too (1.45
 // review 3, R3G-4).
 const candidate = HU.candidate;
-// An MCP file tool's input may touch a guarded file only if its text names .specs (also %-encoded), a guarded name or a short name.
+// An MCP file tool's input may touch a guarded file only if its text names .specs (also %-encoded), a guarded name or a short name —
+// or (FX1-X1, review 1 R1-MCPX1-02) it holds a file: URL whose path, as either reader decodes it (probe.js mcpPathArgs, in the worker:
+// the hook's fileUriToPath and Node's fileURLToPath), may name one. RE_FILE_URL_TEXT finds a file: scheme in the input's JSON text (its
+// tabs and line breaks — which the URL parser drops anywhere — written \t \n \r there); then fileUrlText reads the whole text as the
+// readers decode a path: those escapes dropped, each %-escape of an ASCII character decoded (the guarded names are ASCII; the readers
+// change a path's characters in no other way a name could come from) — a superset of their names, linear, no throw. The main thread
+// never parses a URL: 1,000,000 strings `file:a` cost Node's reader ~12 s of throws — past Claude Code's 10 s timeout, which lets the
+// call through (10-guards-hooks-cost.js pins the main thread's cost on such a payload as a count of parses: none).
 const RE_MCP_MAYBE = /\.specs|%2especs|\.guardian|%2eguardian|roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|~\d/i;
+const RE_FILE_URL_TEXT = /f(?:\\[tnr])*i(?:\\[tnr])*l(?:\\[tnr])*e(?:\\[tnr])*:/i;
+const fileUrlText = (text) => text.replace(/\\[tnr]/g, "").replace(/%([0-7][0-9a-f])/gi, (m, h) => String.fromCharCode(parseInt(h, 16)));
 // A roadmap.json that doesn't parse: the strictest level its raw text names (fail closed) — the engine's rawApprovalGuard.
 const RE_RAW_GUARD = /"approvalGuard"\s*:\s*"\s*(ask|deny)\s*"/gi;
 // a payload cut short — what it may be about (dev-spec, .specs/, an approval-shaped MCP tool, dev-guardian's gate: `dev-guardian
@@ -217,7 +226,12 @@ function preCheck(payload) {
   const other = command === null && !EDITS.has(tool) && !SHELLS.has(tool);
   const approvalTool = other && probe().RE_APPROVAL_MCP.test(tool);
   let mcpFile = false;
-  if (other && !approvalTool) { try { mcpFile = RE_MCP_MAYBE.test(JSON.stringify(ti)); } catch { mcpFile = true; } }
+  if (other && !approvalTool) {
+    try {
+      const text = JSON.stringify(ti);
+      mcpFile = RE_MCP_MAYBE.test(text) || (RE_FILE_URL_TEXT.test(text) && RE_MCP_MAYBE.test(fileUrlText(text)));
+    } catch { mcpFile = true; }
+  }
   if (!approvalTool && !(command && candidate(command)) && !fp && !mcpFile) return null;
   return { ti, command, fp, mcpFile, tool };
 }
@@ -233,11 +247,17 @@ function decide(raw, opts = {}) {
   }
   const pre = preCheck(payload);
   if (!pre) return null;
+  // (FX1-X1, review 1 R1-MCPX1-01) an MCP call's strings — every one, no bound — are read inside ONE file-system memo (probe.js
+  // withFsMemo): the hook's walk and the engine's share it, an identical string is read once, a folder's realpath and listing once.
+  return pre.mcpFile ? probe().withFsMemo(() => judge(payload, pre, opts)) : judge(payload, pre, opts);
+}
+// decide past the pre-check: the edited paths, the candidate projects and their levels, the engine.
+function judge(payload, pre, opts) {
   const { ti, command, fp, mcpFile, tool } = pre;
   const cwd = typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd.trim() : null;
   // the edited path as the file system reads it — `./`, `..`, an NTFS stream, an 8.3 short name and a folder linked
-  // to .specs/ (hook-utils editTargets, the engine's approvalEditTargets).
-  const paths = fp ? [fp] : mcpFile ? probe().mcpPathArgs(ti, HU.fileUriToPath) : [];
+  // to .specs/ (hook-utils editTargets, the engine's approvalEditTargets); an MCP call's strings once each.
+  const paths = fp ? [fp] : mcpFile ? [...new Set(probe().mcpPathArgs(ti, HU.fileUriToPath))] : [];
   const touched = paths.flatMap((p) => HU.editTargets(p, cwd)).filter((t) => RE_GUARDED_DIR.test(t));
   const edited = touched.find((t) => probe().guardedFileOf(t)) || null;
   if (fp && !edited) return null;
@@ -245,7 +265,10 @@ function decide(raw, opts = {}) {
   // (1.46 X-1) an MCP tool without a file verb names no guarded FILE: the engine reads such a tool's arguments as guarded files only
   // (approvalGuardDecision's covering split, probe.js isMcpFileTool), so its answer is null at every level — return before the
   // candidates' levels and the engine (an e2e walk's screenshot per criterion into .specs/<F>/.execution/e2e/ would load the engine
-  // each time, and under load meet the deadline's ask). mcp/tests/10-guards-mcp-args.js pins the equivalence (this exit on and off).
+  // each time, and under load meet the deadline's ask). What the exit skips beside the engine (FX1-X1, review 1 R1-MCPX1-04): FX1's
+  // ask when the call names more project folders than approvalProjects reads (12 — `truncated`, below) and none read is guarded — such
+  // a call naming no guarded file is silent with the exit, asked without it. mcp/tests/10-guards-mcp-args.js pins both (this exit on
+  // and off: the same answers, but that ask).
   if (mcpFile && !edited && !probe().isMcpFileTool(tool) && !earlyExitOff()) return null;
 
   // The projects this call may act on: the one it names (MCP projectDir, CLI --project, the edited file's, a cd target, a
