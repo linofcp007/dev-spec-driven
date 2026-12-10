@@ -385,9 +385,24 @@ review findings — is in History at the end.
   so — up to `WAIVER_MAX_DAYS` (3650), or `Nd`) → `waiver {reason?, expires?}` on the approval, its record and role
   sign-offs; either without force is refused; a passing gate → `waiverIgnored`. Read via `waiverView` /
   `forcedApprovalList`: doctor's `waiver-expired` (both doctors), ROADMAP.md (EXPIRED), `spec_finish` `waivers` + a warning +
-  the merge summary's "Waived gates" — never `readyToFinish`: a forced execution approval passes the execution gate over a
-  finish blocker, and finish keeps naming it (the merge is then the user's own). With roles the approval carries the STRICTEST counted waiver (`strictestWaiver()`: the
+  the merge summary's "Waived gates". With roles the approval carries the STRICTEST counted waiver (`strictestWaiver()`: the
   earliest expiry, else the first — the completing sign-off's own included; each role's record keeps its own). Metrics count `revokedApprovals` and `untickedTasks`.
+  **What finish waives (1.48):** two blockers, each a result the user saw — `deferral-markers`, and `suite-evidence` when it is
+  failed runs — under a forced execution approval WITH a reason, while EVERY fact the blocker has now is one that approval
+  recorded. The facts (guardian.js): a failed run is `"<check> @ <its at>"` (`failedRunFacts`), so any later run is a new one;
+  the markers are their run's `deferralStamp` (`deferralFacts`: sha1 over each marker's file, line and its file's content,
+  CRLF folded, in no order; a marker that can't be hashed → the run). They go `block(id, detail, facts)` → `approvalChecks`
+  `{checks, facts}` → `approvals.execution.waives` = `{<blocker id>: [fact, …]}` (on the dry run and each role's sign-off too);
+  finish compares after its gateOnly return → `waived [{id, detail, reason, expires?}]`, the ids in the ready `message`, and
+  `blockers` without them — `readyToFinish`, the baseline and the registry follow `blockers`. Never waived: any other id (the
+  spec, an approval, missing evidence — each has its own act), or anything under an approval that expired, is stale
+  (`executionSignOffStale`) or holds no `waives` (given by 1.47 or earlier, or with no reason). A failed run is a fact only
+  where a PASS of that same run would count now (`suiteStatus(…, judgeFailed)` → the item's `current`): `failed` outranks
+  `code-changed`, so without it the approval would cover code nobody ran anything on. Every check with no pass must be one, and
+  dev-guardian's must have named its findings with no gap (its exit 1 is also a crash, and outranks an incomplete scan).
+  **The execution GATE (gateOnly) reads no waiver** — a plain re-approval would pass it clean and take the forced one's place.
+  With roles `waives` stays only when every counted sign-off's is the same (`recordRoleSignOff`). Forcing over
+  `deferral-markers` with no reason is refused (`reason-required`; an expiry is no reason).
 - **Lifts of protected tests (1.36, guard tests)** sit beside waivers: a waiver records why a GATE was forced, a lift why ONE
   protected test may change — `spec_feature {action: "unprotect", file, reason}` / `feature unprotect` (`reason` required:
   `reasonInput()`; no expiry — it lasts until `feature protect <f> <file>` of any feature, whatever its own feature's tasks or
@@ -412,13 +427,13 @@ review findings — is in History at the end.
   record, a waiting sign-off, a revocation, each phase of a fast-forward. No reader branches on it: the audit trail of WHO
   approved.
 - **The dry run (`opts.dryRun`)** — approvePhase runs everything up to the write → `{ok: true, dryRun: true, feature, phase,
-  failing, checks, fingerprint, designFingerprint?, role?, waiver?}` (revoke: `{dryRun, revoke: true, approvedAt,
+  failing, checks, fingerprint, designFingerprint?, role?, waiver?, waives?}` (revoke: `{dryRun, revoke: true, approvedAt,
   withdrawn}`; through: `{dryRun, chain, fingerprints: {<phase>: {fingerprint, designFingerprint?}}}` from `phaseContent()`
   — the phases it would walk); a refusal comes back unchanged. Server-only — its preview before asking (a refusing gate asks
   nobody); never a tool argument or CLI flag.
 - **The preview (`opts.preview`)** — the server hands back what the dry run judged (`{fingerprint, designFingerprint?,
-  failing}` / `{chain, fingerprints}`). The artifact is read ONCE: the fingerprint and the snapshot an approval records are
-  that version. `previewMismatch()`: other content, or — forced — a newly failing check → `{ok: false, changedSincePreview:
+  failing, waives?}` / `{chain, fingerprints}`). The artifact is read ONCE: the fingerprint and the snapshot an approval records are
+  that version. `previewMismatch()`: other content, or — forced — a newly failing check or other facts to waive (1.48) → `{ok: false, changedSincePreview:
   true, code: "changed-since-preview", newFailing?}` + `gates.changedSincePreview`, nothing written; a fast-forward checks
   the chain and every phase BEFORE approving any (then each phase again, stopReason `changed-since-preview`). A revocation's preview is `{approvedAt, withdrawn}`
   (server.js `elicitApproval`): changed since → `changedSincePreview` + `revoke.changedSincePreview`. `spec_feature` remove
@@ -797,6 +812,16 @@ here. "r5 review" is 1.23's fifth review.
   read whole as it was and says "not kept" (`unparsed`). Fix round 2 (R2-GUARD-04): when the entry it can't read is another
   project's, doctor in this project shows nothing — the note says spec_doctor names the init line when run in the project whose
   entry can't be read; and that init (a set) carries the other projects' entries as they are (R2-GUARD-03).
+- **1.48 (FIN, XPLUG-R2-04)** — finish read no waiver: a marker or a red check the user had decided to keep left
+  `readyToFinish` false for good (no baseline, the merge "the user's own"). The decision is the user's, so finish reads the
+  forced execution approval — by FACTS: by the failing ids alone, one more marker or a rerun that fails again would be waived
+  unseen. The critique's attacks on the first design set the two narrow rules: a red check forced over and the code rewritten
+  after it still read `failed`, the same run (`current`); dev-guardian's exit 1 is `blocked` with a scanner missing, or with no
+  report at all. Not built: a line on a blocker saying the approval does not waive it, a CLI line of it, an intersection of
+  the roles' facts. Stated: code outside `_Implements:_` is not seen by a waived run, as by a pass; a check whose tool is
+  missing (exit 127) is a failed run as any; a waiver that expires after the finish, or roles asked for after it, undo
+  nothing; a file that holds a kept marker, edited for another reason, asks again; over a waived red check next_action still
+  says `verify` and the stop gate still sends a done claim back (a waiver is no evidence).
 
 ### Approvals the user confirmed over MCP, and the dry run
 - **1.21 F1b** — `confirmed` and the dry run.

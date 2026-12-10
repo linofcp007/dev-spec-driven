@@ -499,11 +499,12 @@ Engine: the `B5` block of `engine/evidence.js`.
   `baselineFiles()`, `fileHash()`; none past its cap).
 - **Stamped before the run:** `finish --run` passes `runStartStamp()` (→ `finishFeature {runStart}`, validated by `runStartOf()`),
   `done --run` passes `startedAt` and `ranVerify` — an edit made while it ran reads `code-changed` / `changed` / `stale-evidence`.
-- **`suiteStatus(projectDir, state, dir)`:** a check without a passing run since the last task activity (`lastTaskActivity()`:
+- **`suiteStatus(projectDir, state, dir, judgeFailed?)`:** a check without a passing run since the last task activity (`lastTaskActivity()`:
   `lastTickAt` and every task run, a stamp > 5 min ahead ignored) on the code as it is now → blocker `suite-evidence` (finish, the
   execution gate), doctor warn `suite-evidence` (every task done) and the stop gate. `suiteChecks` codes (stable): `pass` · `no-run`
   · `failed` · `changed` (the command changed, or — a `cmdRule` run — another command ran: `runProvesVerify(run, [check])`) ·
-  `before-last-tick` · `code-changed` · `unobserved` (each item carries `observed`). next_action's `finish` / `drift` steps name
+  `before-last-tick` · `code-changed` · `unobserved` (each item carries `observed`; with `judgeFailed` — finish alone, 1.48 — a `failed`
+  one a pass of which would count now is `current: true`: what a forced approval may waive). next_action's `finish` / `drift` steps name
   `dev-spec finish <f> --run` / `spec_finish {evidence}` while one is missing (`projectChecks.naFinish`). No meta.checks, no change.
 - **`finish <f> --run`** (`runChecks`): `done --run`'s shell rules and refusals and the pipe hint; a check that could not run records
   nothing. **The diff base (1.33):** a guardian check runs with `DEV_SPEC_DIFF_BASE` = `guardianDiffBase(state, git)` — the
@@ -666,8 +667,8 @@ Engine: the `B5` block of `engine/evidence.js`.
     — there each accept the change adds is a medium of its own (a reasoned inline suppression `suppressed-finding-added`, a
     `.gitleaksignore` / `.guardianignore` entry `scanner-config-changed`) and a `deferral-added` marker blocks in this blocker,
     so the inline route would block on itself: dev-guardian's remedy instead (an accept counts once it is on the base —
-    recorded on the base branch and merged in, or the user's forced execution approval with its reason, which passes the
-    execution gate over the failed check while finish keeps naming it — the merge, the user's own, putting it there) and the
+    recorded on the base branch and merged in, or the user's forced execution approval with its reason, which waives what
+    the run found in finish (1.48, gates-and-approvals.md → Waivers), the merge putting it there) and the
     deferral blocker's way out; at high / critical (the reasoned route passes, W lists it), an older or no
     version: the shipped text, byte for byte · + `baselineHint` with no baseline · an incomplete scan (`guardian.incomplete`: a scanner that did not run or a
     step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05) by
@@ -700,12 +701,13 @@ Engine: the `B5` block of `engine/evidence.js`.
     "deferral-added"` (`GUARDIAN_DEFERRAL_RULE`; keyed on the rule id alone, never a marker read: dev-guardian's rule is the one
     reader) that are not among `blocking_findings` (`blockedFacts`, W's own test) — and finish raises `deferral-markers`
     (`deferralBlocker`, the first guardian item that has one, whatever its verdict) right after `suite-evidence`, before the gateOnly
-    return. dev-guardian 3.21's `--compact` keeps every `deferral-added` finding in `new_findings` (its side of the contract), so a
+    return. Beside them (1.48) `deferralStamp`, all of the markers as one value — what a forced execution approval waives
+    (gates-and-approvals.md → Waivers). dev-guardian 3.21's `--compact` keeps every `deferral-added` finding in `new_findings` (its side of the contract), so a
     compact report is read too; at `--fail-on medium` the finding blocks in the suite blocker and is not counted twice. The way out
     it prints (`guardian.deferralBlocker`, en / pt / es): name what tracks it right after the word — `TODO(T-<n>)` (one of the
     feature's test IDs — a task is numbered N, never T-<n>) / `TODO(#<issue>)`, placeholders dev-guardian's rule still reports
-    when copied as printed (lesson 11), "the id is not looked up" — or remove it; a marker the user keeps goes through a forced
-    execution approval with its reason. **On the base after the feature merged (1.45 review 1, FIN-1):** `guardianDiffBase`'s
+    when copied as printed (lesson 11), "the id is not looked up" — or remove it; a marker the user keeps: their
+    forced execution approval with its reason waives it. **On the base after the feature merged (1.45 review 1, FIN-1):** `guardianDiffBase`'s
     start commit that goes because the recorded base already holds HEAD is `merged: true` — only while HEAD is ON that base
     (`currentRef` — HEAD's FULL ref name, review 3 R3R-4: `--short` reads `heads/main` once a tag `main` exists — is
     `refs/heads/<the recorded base>`; review 2, R2R-2: the feature's own branch with the base moved to it — `git branch -f main HEAD`,
@@ -729,7 +731,9 @@ Engine: the `B5` block of `engine/evidence.js`.
     `--rules-ref` (`namesOwnBase`: the launcher's own `guardianDiffBaseArgs` decides — a warning its remedy could not clear
     otherwise); `deferralsPartial` — a `guardian-deferrals: ` coverage note (`deferralsNoted`: the pass left changed files unread,
     or — no merge base in the clone, a base that names no commit — read none of the change, its note naming no file: the
-    warning says so, XP-4). **XP-3 (1.46; dev-guardian 3.22, DG-IGN — the contract INTEGRATION §3.6's K1–K17):** the deferral
+    warning says so, XP-4). (1.48, XPLUG-R2-01) a report with dev-guardian's `no_merge_base` gap keeps no `diffBase`: no line says the
+    change was checked (asked of the whole list — the record holds 5 gaps and reads that kind as `other`).
+    **XP-3 (1.46; dev-guardian 3.22, DG-IGN — the contract INTEGRATION §3.6's K1–K17):** the deferral
     pass reads a changed path unless BOTH the tree's `.guardianignore` and the merge base's exclude it — one predicate, for what
     the pass reads and for its own findings (K2 / K4); the base's copy is read at the project's own place in the repository, and
     only when the tree's list excludes a changed path (K5 / K6); a copy dev-guardian cannot read (too large, a link out, a git
@@ -741,8 +745,8 @@ Engine: the `B5` block of `engine/evidence.js`.
     tree's role and the union with the merge base still applies (K8). A `guardian-deferrals: ` note keeps meaning unread / none
     read (K14): a file read in spite of the change's own list is counted in the pass's `tools_run` reason, never a note (the
     replay's `gibig`: no `deferralsPartial`). dev-spec reads no ignore file and has no code for it (one reader, K13); the way out
-    it prints is the forced execution approval with its reason (K10) — it passes the execution gate over the blocker while finish
-    keeps naming it, so the merge is the user's own (`ready = blockers.length === 0` reads no waiver; XPLUG-R2-04, stated) —,
+    it prints is the forced execution approval with its reason (K10) — it waives those markers in finish (1.48, XPLUG-R2-04:
+    gates-and-approvals.md → Waivers) —,
     never a recipe for a line on the base. dev-guardian before 3.22 (K16): the 1.45 limit — the change's own line takes its
     files out of the diff, the marker no blocker, the edit only that medium (none when the list names itself — dev-guardian
     3.22 reports that edit too: update it; XPLUG-R2-03). **Stated, older than 1.46:** H1 — a line on the base is the project's, whoever committed it: a feature that commits
@@ -2104,6 +2108,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   PT / ES base warnings were reworded: "nunca foi verificado" / "conflictos no verificados" read as an admission at the stop
   gate. Stated: an upstream that is a local branch, a symref base (git gives it no upstream) and a pull's merge result are
   not read; a feature someone else already merged upstream reads the note until the base is pulled.
+- **1.48 (FIN)** — finish reads a forced execution approval's facts (gates-and-approvals.md → History, Undo): `suiteStatus`'s
+  `judgeFailed`, `deferralStamp`, `deferralFacts` / `failedRunFacts`. dev-guardian's own fingerprint of a marker is its file and
+  line, so another comment on that line has the same one: the stamp takes the file's content. XPLUG-R2-01: on a change with no
+  merge base the head said "the change since main was checked for weakened tests" right beside the gap that denies it. The §3.9
+  fixture's -08 strings are dev-guardian 3.22's real ones now (it held the design's).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

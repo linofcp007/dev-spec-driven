@@ -1371,8 +1371,9 @@ const COMMANDS = [
     args: ["@feature", "@phase"],
     help: `  approve <feature> <phase> [--force]  Record a phase approval (.state.json) — refused while that phase's checks fail;
                                   --force records it anyway (flagged as forced, with the failing checks); --role ROLE signs off as
-                                  that role (required for a phase init --roles lists); with --force, --reason "…" and
-                                  --expires YYYY-MM-DD|30d record its waiver (doctor warns waiver-expired once it lapses)
+                                  that role (required for a phase init --roles lists); with --force, --reason "…" (required over
+                                  deferral-markers) and --expires YYYY-MM-DD|30d record its waiver (doctor warns
+                                  waiver-expired once it lapses)
   approve <feature> <phase> --revoke [--reason "…"]   Revoke a phase approval (and the role sign-offs waiting for it): the
                                   phase is pending again; later phases stay approved (never cascades)
   approve <feature> --through <phase>  Fast-forward (/approve --through): approve every active phase up to <phase>, in order, each through its
