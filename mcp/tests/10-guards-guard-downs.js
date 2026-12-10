@@ -590,6 +590,37 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       leaks: leak.length === 0, read: dropped > 1000,
       narrow: wide.length === 0,
     });
+    // 1.49 — the pre-filter reads a command's backslashes as separators too (probe.js approvalCommandMayBe): taken out, they join two words. An
+    // 8.3 alias of a guarded name reaches the engine wherever it stands — every alias the rule reads × its place × its case —, and so does a
+    // cmdlet, a dot-led glob or git after a separator, or on the line after one: the answer as the hook makes it (its own pre-check, then
+    // the engine). Everyday commands full of backslashes stay dropped.
+    const PB = require("./lib/probe.js");
+    const aliases = PB.SHORT_NAME_LONGS.flatMap((long) => {
+      const s = long.replace(/^\.+/, "").toUpperCase(), dot = s.lastIndexOf("."), base = (dot < 0 ? s : s.slice(0, dot)).replace(/\./g, ""), ext = dot < 0 ? "" : s.slice(dot, dot + 4);
+      return [base.slice(0, 6) + "~1" + ext, base.slice(0, 2) + "1A2B~1" + ext].filter((a) => PB.shortNameOf(a) === long);
+    });
+    const cut = (a, x) => a.slice(0, 2) + x + a.slice(2);
+    const PLACES = { bare: (a) => a, drive: (a) => "C:" + a, folder: (a) => "C:" + BS + "w" + BS + a, relative: (a) => "sub" + BS + a, slash: (a) => "sub/" + a, quoted: (a) => "'C:" + BS + "w" + BS + a + "'",
+      doubled: (a) => "C:" + BS + BS + "w" + BS + BS + a, device: (a) => BS + BS + "?" + BS + "C:" + BS + a, option: (a) => "--out=" + a, tick: (a) => "w" + BS + cut(a, "`"), caret: (a) => "w" + BS + cut(a, "^"), empty: (a) => "\"w" + BS + cut(a, "\"\"") + "\"", escaped: (a) => "w" + BS + BS + cut(a, BS), glued: (a) => "-d" + a };
+    const unseen = [];
+    if (WIN) for (const a of aliases) for (const [k, at] of Object.entries(PLACES)) for (const x of [a, a.toLowerCase()]) if (!candidate("some-tool " + at(x))) unseen.push(k + " " + x);
+    const hookSays = (tool, c, win) => (WIN || !win) && !candidate(c) ? "silent" : S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: c }, cwd: P }, "deny", { meta: {}, lang: "en", win: WIN || !!win, project: P }).decision;
+    const pwshEnc = (c) => "powershell -enc " + Buffer.from(c, "utf16le").toString("base64");
+    const SEPARATORS = [
+      // an alias (1: read as Windows reads it)
+      ["PowerShell", "Remove-Item C:\\w\\SPECS~1\\ROADMA~1.JSO", 1], ["PowerShell", "Set-Content sub\\SPECS~1\\alpha\\STATE~1.JSO x", 1], ["Bash", "rm \"C:\\w\\SPECS~1\\ROADMA~1.JSO\"", 1], ["Bash", "rm -rf C:\\\\w\\\\SPECS~1", 1],
+      ["Bash", "cmd //c \"del C:\\w\\SPECS~1\\ROADMA~1.JSO\"", 1], ["Bash", "pwsh -c 'Remove-Item C:\\w\\SPECS~1'", 1], ["PowerShell", pwshEnc("Remove-Item C:\\w\\SPECS~1"), 1],
+      // a cmdlet, a dot-led glob, git after a separator; the line after one
+      ["PowerShell", "Microsoft.PowerShell.Management\\Remove-Item * -Recurse"], ["PowerShell", "Rename-Item C:\\w\\.s* gone"], ["PowerShell", pwshEnc("Rename-Item C:\\w\\.s* gone")], ["PowerShell", ".\\git checkout main -- ."],
+      ["PowerShell", "cd C:\\w\\\nRemove-Item * -Recurse"], ["Bash", "D=`date`\nrm -rf {.,}specs"], ["Bash", "echo x^\nrm -rf {.,}specs"],
+    ];
+    const silent = SEPARATORS.filter(([tool, c, win]) => !["deny", "ask"].includes(hookSays(tool, c, win)));
+    const everyday = ["Get-ChildItem C:\\w\\src\\*.ts", "Get-Content C:\\w\\src\\new.txt", "cd C:\\w\\src; node build.js", "type notes\\todo.txt", "rg '\\bnew\\w*' src", "$p = 'C:\\w\\src\\'\nGet-ChildItem $p\\*.ts", "[Array]::Copy($a, $i * 512, $b, 0, 512)", "echo `date` src/*"];
+    const widened = everyday.filter((c) => candidate(c));
+    all("1.49 the pre-filter reads what a backslash separates: " + aliases.length + " short names × " + Object.keys(PLACES).length + " places × 2 cases reach the engine on Windows (unseen: " + js(unseen.slice(0, 12)) + " of " + unseen.length + "), " +
+      SEPARATORS.length + " commands whose plain text joins a word to the one before it are not let by in silence (silent: " + silent.length + " " + js(silent) + "), everyday commands stay dropped (let through: " + js(widened) + ")", {
+      aliases: aliases.length === 2 * PB.SHORT_NAME_LONGS.length && unseen.length === 0, separators: silent.length === 0, narrow: widened.length === 0,
+    });
   }
 
   // 1.45 LOOP (T-L1g) — the redo from BASE's commands, as subagent-execution.md §7 writes them (read from the reference, so a prose

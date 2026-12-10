@@ -84,16 +84,16 @@ const eventOf = (p) => p.hook_event_name || p.hookEventName || "";
 let PROBE = null;
 const probe = () => PROBE || (PROBE = require(path.join(__dirname, "..", "mcp", "lib", "probe.js")));
 // The approval hook's pre-check (approval-hook.js `candidate`, defined here so approvalProjects reads the unread tail past 64 KB with
-// the SAME predicate — 1.45 review 3, R3G-4) — the engine's approvalCandidate: ONE test, probe.js approvalMayBe on approvalPlain's
-// text (linear: the dot-glob regex this hook carried rescanned `=.=.…` from every start — 120 K characters ran it past its 10 s
-// timeout, and a timed-out hook lets the call through), a backtick beside a git writer on the raw text (gitTickWrite: approvalPlain
-// drops backticks). The WHOLE command: one past the engine's read limit that names dev-spec is refused / asked as unreadable (an
+// the SAME predicate — 1.45 review 3, R3G-4) — the engine's approvalCandidate: ONE test, probe.js approvalCommandMayBe on the
+// command as it came (linear: the dot-glob regex this hook carried rescanned `=.=.…` from every start — 120 K characters ran it past its 10 s
+// timeout, and a timed-out hook lets the call through): its plain text, a backtick beside a git writer, its backslashes as blanks (1.49).
+// The WHOLE command: one past the engine's read limit that names dev-spec is refused / asked as unreadable (an
 // approval after the first 64 KB went through). A PowerShell -EncodedCommand value — base64 — is decoded by the engine: here any
 // encoded-looking pwsh call goes on to it (a superset).
 const candidate = (c) => {
   const P = probe();
   const t = P.approvalPlain(c);
-  return P.approvalMayBe(t) || P.gitTickWrite(c) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
+  return P.approvalCommandMayBe(c) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
 };
 const isNetwork = (p) => probe().isNetwork(p);
 const usable = (v) => probe().usable(v);
