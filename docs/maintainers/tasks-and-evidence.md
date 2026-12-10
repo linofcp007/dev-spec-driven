@@ -672,7 +672,8 @@ Engine: the `B5` block of `engine/evidence.js`.
     the run found in finish (1.48, gates-and-approvals.md → Waivers), the merge putting it there) and the
     deferral blocker's way out; at high / critical (the reasoned route passes, W lists it), an older or no
     version: the shipped text, byte for byte · + `baselineHint` with no baseline · an incomplete scan (`guardian.incomplete`: a scanner that did not run or a
-    step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05) by
+    step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05; 1.49: said of a blocked run too, whose
+    exit 1 outranks exit 2, its scanners by name alone — `gapNames`: a gap's own text can read as an admission, §3.9) by
     its gaps' kinds — `incompleteHint(g)`: install only a `missing_tool`, a lockfile for `no_lockfile`, a Semgrep `file_timeout`
     → `gap.timeout` (dev-guardian's own remedy, localized: a larger `semgrep.timeout`, or the reviewed file under
     `semgrep.accept_timeouts`, in the committed `.guardian/scan.yml` — whose settings are Semgrep's); a `changed` one (listed,
@@ -695,13 +696,18 @@ Engine: the `B5` block of `engine/evidence.js`.
     ONE line (`integrityWarning` → `guardian.integrityWarn`: the count, `--fail-on`, the top 3 each labelled by its pass —
     `guardian.finding`'s fifth argument is a kind, `test` · `suppression` · none, never one label for both —, the rest counted;
     the head names the one check `kinds` holds, else both — `integrityWarn`'s fourth argument, review 1: a dev-guardian before
-    3.17 has no suppressions check; the first guardian check that has one) — warnings, never blockers (`guardianWarnings`). The merge summary and finish
+    3.17 has no suppressions check) — warnings, never blockers (`guardianWarnings`). Where a project has several dev-guardian checks
+    (1.49), what the CHANGE holds — W, the markers outside the feature's files, the feature's own unread files — is said of every
+    check, the same line once; what is the tool's or the project's (an update, the accepted files, stale entries, the deferral
+    pass's two blind spots) of the first one that has it. Stated: at two `--fail-on`, W's line of one check may list what the other
+    blocks on. The merge summary and finish
     --run's own lines are unchanged ("(N new below it)" still counts every new finding below the bar).
   - *dev-guardian 3.21's passes (1.45 — the contract by RULE id and tool name, INTEGRATION §3.9).* **The deferral blocker:**
     `guardianRecord` stores `deferrals {count, top ≤ 3 [{file, line}]}` — the report's `new_findings` whose `rule_id ===
     "deferral-added"` (`GUARDIAN_DEFERRAL_RULE`; keyed on the rule id alone, never a marker read: dev-guardian's rule is the one
     reader) that are not among `blocking_findings` (`blockedFacts`, W's own test) — and finish raises `deferral-markers`
-    (`deferralBlocker`, the first guardian item that has one, whatever its verdict) right after `suite-evidence`, before the gateOnly
+    (`deferralBlocker`, every guardian item that has some — 1.49: each list after its check's name where two lists differ —, whatever
+    its verdict) right after `suite-evidence`, before the gateOnly
     return. Beside them (1.48) `deferralStamp`, all of the markers as one value — what a forced execution approval waives
     (gates-and-approvals.md → Waivers). dev-guardian 3.21's `--compact` keeps every `deferral-added` finding in `new_findings`
     (its side of the contract), so a compact report is read too; at `--fail-on medium` the finding blocks in the suite blocker
@@ -2135,6 +2141,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   merge base the head said "the change since main was checked for weakened tests" right beside the gap that denies it. The §3.9
   fixture's -08 strings are dev-guardian 3.22's real ones now (it held the design's). Review 1: `baseStanding` and guardianWarnings
   read a waived failed run too (gates-and-approvals.md → Waivers).
+- **1.49 (DGX)** — two dev-guardian checks in one project: the deferral blocker, the waived list and the merge summary named the first
+  check's markers while a forced approval waived every check's (`withMarkers` is the one predicate now); three of the warnings said
+  the first's alone. The other five stay the first's: doubled, two checks gave lines that contradict each other. And a blocked run's
+  gaps are named beside its findings: fixing the findings alone does not pass it, and a forced approval does not waive it.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
