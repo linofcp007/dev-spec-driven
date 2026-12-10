@@ -197,13 +197,14 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["robocopy /MIR (one slash)", "PowerShell", "robocopy evil .specs .state.json /MIR"],
       ["xcopy /S into a feature folder (one slash)", "PowerShell", "xcopy /S /Y stage .specs" + BS + "alpha"],
       ["xcopy /E into a feature folder (one slash)", "PowerShell", "xcopy /E /Y stage .specs" + BS + "alpha"],
-      // (in Bash a copy's sources are read with Bash's glob — no dotfile — so only the recursion lands a .state.json: these pin /S /E)
       ["xcopy /S into a feature folder (one slash, Bash)", "Bash", "xcopy /S /Y stage .specs" + BS + "alpha"],
       ["xcopy /E into a feature folder (one slash, Bash)", "Bash", "xcopy /E /Y stage .specs" + BS + "alpha"],
       ["cmd /c \"cd /d .specs && del roadmap.json\" (one slash)", "PowerShell", "cmd /c \"cd /d .specs && del roadmap.json\""],
+      // (1.48 WIN — a legit row until then: a folder copied into a feature's folder takes its dotfiles, as from PowerShell)
+      ["xcopy of a folder into a feature folder, no recursion", "Bash", "xcopy //Y stage .specs" + BS + "alpha"],
     ];
     const legit = [["Bash", "cmd //c cd //d src '&&' del build.log"], ["Bash", "cmd //c cd //d C:" + BS + "work '&&' dir"], ["Bash", "robocopy src dist //MIR"],
-      ["Bash", "robocopy .specs backup //E"], ["Bash", "xcopy //E //I //Y src dist"], ["Bash", "xcopy //Y stage .specs" + BS + "alpha"]];
+      ["Bash", "robocopy .specs backup //E"], ["Bash", "xcopy //E //I //Y src dist"], ["Bash", "xcopy //Y stage/notes.md .specs" + BS + "alpha"]];
     const rows = r3.map(([what, t, c]) => { const d = dec(t, c), a = dec(t, c, "ask"); return [what, d.decision, a.decision, kinds(d)]; });
     const p = project("r3d01-deny", { approvalGuard: "deny" }, ["alpha"]);
     const hk = decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, "Bash", { command: "cmd //c cd //d .specs '&&' del roadmap.json" }), { CLAUDE_PROJECT_DIR: p }));
@@ -211,6 +212,153 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     all("1.46 fix round 3 (R3-DSD-01, R3-DSD-08): Git Bash's two-slash switch where a reader tests a switch's text — robocopy //S //E //MIR, xcopy //S //E (the recursion), cmd's cd //d / chdir //d (the folder after it), lower case too: refused at deny and asked at ask like the one-slash twins; the hook refuses the cd //d delete; the legit two-slash commands outside .specs/ stay allowed (got " +
       js({ rows, hk, quiet }) + ")", Object.assign(Object.fromEntries(rows.map(([what, d, a, k]) => [what, d === "deny" && a === "ask" && k.some((x) => x.startsWith("guard-down/"))])),
       { "the hook at deny: cmd //c cd //d .specs && del roadmap.json refused": hk === "deny", "the legit two-slash commands stay allowed": quiet.every(([, d]) => d === "allow") }));
+  }
+
+  // 1.48 WIN — the Windows file commands, read as a class: xcopy, robocopy and cmd's copy and del are read as Windows reads them, whatever
+  // shell starts them — a wildcard or a folder takes dotfiles (A, G), a word that starts with / or - is a switch (D) and its value a file
+  // (C), a mirror or a move deletes (F), a recursive delete covers its name at any depth (B); what cannot be told is read the widest way.
+  // Each reading is added to the one before 1.48 (K: refused on the parent too). Judged with the payload's cwd and the project, as the hook
+  // gives them. The labels name the rule; the commands are the fixtures of the guard's own rows.
+  {
+    const R = String.raw;
+    const P = R`C:\proj\p`;
+    // opts: { win } the platform's reading; { cwd: null } a payload that names no folder; { project: null } a caller that names no project
+    const judge = (tool, command, level, o = {}) => S.approvalGuardDecision(Object.assign({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command } }, o.cwd === null ? {} : { cwd: P }), level,
+      Object.assign({ meta: {}, lang: "en" }, o.project === null ? {} : { project: P }, o.win === undefined ? {} : { win: o.win }));
+    const PS = "PowerShell", B = "Bash";
+    const A_ = "a Windows copier's own wildcards and folders take dotfiles, from Git Bash too";
+    const B_ = "a recursive delete covers its name at any depth";
+    const C_ = "a copier's switch value is a file it may write";
+    const D_ = "a copier's switch in any spelling is no operand";
+    const F_ = "a mirror or a move deletes";
+    const G_ = "cmd's copy of a folder takes its files";
+    const K_ = "refused before 1.48 too";
+    const E_ = "a new refusal, accepted: uncertain is read the widest way";
+    const refused = [
+      ["A1", A_, B, R`xcopy //Y stage .specs\\alpha`],
+      ["A2", A_, B, R`xcopy //Y 'stage\*' '.specs\alpha\'`],
+      ["A3", A_, B, R`xcopy //Y 'stage\*.json' '.specs\alpha\'`],
+      ["A4", A_, B, R`robocopy stage .specs/alpha`],
+      ["A5", A_, B, R`robocopy stage .specs/alpha '*state*'`],
+      ["B1", B_, PS, R`cmd /c del /s /q roadmap.json`],
+      ["B2", B_, PS, R`cmd /c erase /s *.json`],
+      ["B3", B_, PS, R`cmd /c del /q/s .state.json`],
+      ["B4", B_, PS, R`cmd /c del /a:-h /s roadmap.*`],
+      ["B5", B_, PS, R`cmd /c del /s /q C:\proj\p\*.json`],
+      ["B6", B_, PS, R`cmd /c "cd src & del /s /q ..\*.json"`],
+      ["B7", B_, PS, R`pushd $x; cmd /c del /s /q *.json`],
+      ["B8", B_, B, R`cmd //c del //S //q '*.json'`],
+      ["B9", B_, PS, R`cmd /c del /s /q *state*`],
+      ["B10", B_, PS, R`cmd /c del /s /q .specs\observed.jsonl`],
+      ["B11", B_, PS, R`cmd /c del /s/q *.json`],
+      ["B12", B_ + " (a trailing dot, as Windows reads it)", PS, R`cmd /c del /s /q roadmap.json.`, { win: true }],
+      ["U1", B_ + " (another kind of path: a drive's root)", PS, R`cmd /c del /s /q \proj\p\*.json`],
+      ["U2", B_ + " (another kind of path: a device path)", PS, R`cmd /c del /s /q \\?\C:\proj\p\*.json`],
+      ["U3", B_ + " (another kind of path: a share)", PS, R`cmd /c del /s /q \\localhost\c$\proj\p\*.json`],
+      ["N1", B_ + " (no folder known)", PS, R`cmd /c del /s /q roadmap.json`, { cwd: null }],
+      ["N2", B_ + " (no project known)", PS, R`cmd /c "cd dist & del /s /q *.json"`, { project: null }],
+      ["C1", C_, PS, R`robocopy src dist /LOG:.specs\roadmap.json`],
+      ["C2", C_, PS, R`robocopy src dist /unilog+:.specs\alpha\.state.json`],
+      ["C3", C_, PS, R`robocopy src dist -LOG:.specs\roadmap.json`],
+      ["C4", C_, B, R`robocopy src dist -log+:.specs/roadmap.json`],
+      ["C5", C_, B, R`MSYS_NO_PATHCONV=1 robocopy src dist /LOG:.specs/roadmap.json`],
+      ["C6", C_, B, R`robocopy src dist //LOG:.specs/roadmap.json`],
+      ["D1", D_, PS, R`robocopy evil .specs .state.json -S`],
+      ["D2", D_, B, R`robocopy evil .specs .state.json -E`],
+      ["D3", D_, PS, R`robocopy evil .specs .state.json -mir`],
+      ["D4", D_, PS, R`robocopy /purge evil\alpha .specs\alpha`],
+      ["D5", D_, PS, R`robocopy evil\alpha .specs\alpha /LOG+:x.log`],
+      ["D6", D_ + " (nor is its value a file filter)", PS, R`robocopy evil\alpha .specs\alpha /XD zzz`],
+      ["D7", D_ + " (nor is its value a file filter)", B, R`robocopy evil/alpha .specs/alpha //XF zzz`],
+      ["D9", D_, PS, R`robocopy -e evil\alpha .specs\alpha`],
+      ["D10", D_ + " (a one-slash word is a path in Git Bash)", B, R`robocopy /tmp .specs/alpha '*.json'`],
+      ["D11", D_ + " (a long one before the operands)", PS, R`robocopy /compress evil .specs roadmap.json`],
+      ["S1", D_ + " (a variable may hold switches alone)", PS, R`$o = '/E','/NFL'; robocopy evil\alpha .specs\alpha $o`],
+      ["S2", D_ + " (a splat may hold switches alone)", PS, R`robocopy evil\alpha .specs\alpha @o`],
+      ["S3", D_ + " (cmd's variable may hold switches alone)", PS, R`cmd /c "set O=/E /NFL& robocopy evil\alpha .specs\alpha %O%"`],
+      ["F1", F_, PS, R`robocopy docs .specs *.md /MIR`],
+      ["F2", F_, PS, R`robocopy docs .specs\alpha *.md /E /PURGE`],
+      ["F3", F_, PS, R`robocopy .specs out /E /MOVE`],
+      ["F4", F_, PS, R`robocopy .specs out roadmap.json /MOV`],
+      ["G1", G_, PS, R`cmd /c copy /Y evil\alpha .specs\alpha`],
+      ["K1", K_, B, R`robocopy stage .specs {roadmap.json,x}`],
+      ["K2", K_, PS, R`robocopy evil .specs .state.json /S`],
+      ["K3", K_, PS, R`robocopy evil\alpha .specs\alpha`],
+      ["K4", K_, PS, R`xcopy /E /Y stage .specs\alpha`],
+      ["K5", K_ + " (a folder under a variable, copied whole)", PS, R`xcopy /E /Y $backup\.specs .specs`],
+      ["K6", K_ + " (the same from Git Bash)", B, R`xcopy //S //Y "$B/.specs" .specs`],
+      ["K7", K_, PS, R`robocopy evil .specs .state.json /E`],
+      ["K8", K_, PS, R`robocopy evil .specs .state.json /MIR`],
+      ["K9", K_, PS, R`xcopy /Y x.json .specs\roadmap.json`],
+      ["K10", K_, B, R`rsync -a stage/ .specs/alpha/`],
+      ["K11", K_ + " (Bash's own brace expansion of a copier's name)", B, R`robocopy stage .specs *{p.json,x}`],
+      ["K12", K_ + " (a mirror into a folder whose name holds a dot)", PS, R`robocopy evil .specs\v1.2\ stage /MIR`],
+      // the refusals that may meet ordinary work (the owner's ruling, 1.48)
+      ["E1", E_, PS, R`cmd /c "cd /d %TEMP% && del /s /q *.json"`], // a cd to a variable: the folder the delete runs in is not known
+      ["E2", E_, PS, R`cmd /c "pushd %TEMP%\vite-cache && del /s /q *.json & popd"`], // a pushd to a folder a variable names
+      ["E3", E_, PS, R`Push-Location $tmp; cmd /c del /s /q *.json; Pop-Location`], // the same from PowerShell
+      ["E4", E_, PS, R`cmd /c "pushd dist && del /q a.js & popd & cd dist & del /s /q *.json"`], // a cd after a popd: from a folder not known
+      ["E5", E_, PS, R`robocopy docs\login .specs\login /E /NFL /NDL requirements.md design.md`], // a file filter after a switch may be that switch's value
+      ["E6", E_, PS, R`robocopy docs\login .specs\login /NJH /NJS *.md`], // the same with a wildcard
+      ["E7", E_, PS, R`robocopy docs\login .specs\login *.md /E /PURGE`], // a purge deletes what the source lacks: the feature's .state.json
+      ["E8", E_, PS, R`robocopy .specs\archive ..\old-specs /E /MOVE`], // a move takes the archived features' .state.json away
+      ["E9", E_, PS, R`cmd /c copy LICENSE .specs\login` + "\\"], // a source with no extension may be a folder: its files, a .state.json too
+      ["E10", E_, PS, R`cmd /c copy docs\Makefile .specs\login`], // the same
+      ["E11", E_, B, R`cmd //c copy //Y README .specs\\login`], // the same from Git Bash
+      ["E12", E_, B, R`xcopy //Y //I docs/login .specs/login`], // a whole folder copied into a feature's: its .state.json too
+      ["E13", E_, B, R`xcopy //Y LICENSE .specs/login/`], // a source with no extension may be a folder
+      ["E14", E_, B, R`xcopy //Y docs/templates/Makefile .specs/login/`], // the same
+    ];
+    const silent = [
+      ["L1", PS, R`robocopy . ..\bak /E /MOVE /XD .specs .git`], ["L2", PS, R`robocopy docs .specs\alpha *.png /XF draft.png`],
+      ["L3", PS, R`robocopy docs .specs *.md`], ["L4", PS, R`robocopy docs .specs\alpha ROADMAP.md notes.md`],
+      ["L5", PS, R`robocopy . ..\bak /MIR /XD .git .specs node_modules`], ["L6", PS, R`robocopy .specs ..\bak /MIR /LOG:bak.log`],
+      ["L7", PS, R`robocopy a b /LOG:.specs\alpha\copy.log`], ["L8", B, R`xcopy //Y stage/notes.md .specs\\alpha`],
+      ["L9", B, R`robocopy stage .specs/alpha '*.md' //R:1`], ["L10", PS, R`xcopy docs\notes.md .specs\alpha\ /Y`],
+      ["L11", PS, R`xcopy src dist /EXCLUDE:.specs\skip.txt`], ["L12", PS, R`cmd /c del /s /q *.tmp`],
+      ["L13", PS, R`cmd /c del /s /q .specs\*.tmp`], ["L14", PS, R`cmd /c del /q *.json`],
+      ["L15", PS, R`cmd /c del /s /q dist\*.json`], ["L16", PS, R`cmd /c "cd dist && del /s /q *.json"`],
+      ["L17", PS, R`cmd /c del /s /q C:\temp\x\*.json`], ["L18", PS, R`cmd /c del /s /q "%TEMP%\x\*.json"`],
+      ["L19", PS, R`cmd /c del /s /q *~`], ["L20", PS, R`cmd /c copy /Y docs\notes.md .specs\alpha\notes.md`],
+      ["L21", PS, R`cmd /c copy .specs\roadmap.json C:\temp\r.json`], ["L22", PS, R`gci -r *.tmp | ri`],
+      ["L23", PS, R`gci dist -r *.json | ri`], ["L24", PS, R`gci dist *.json -r | ri`], ["L25", PS, R`gci -r *.json | select FullName`],
+      ["L27", PS, R`cmd /c sort .specs\roadmap.json`], ["L29", PS, R`fsutil file queryfileid .specs\roadmap.json`],
+      ["L31", PS, R`cmd /c rd /s /q .specs\alpha\.execution`], ["L32", B, R`ls -r *.json | xargs rm -f`], ["L33", PS, R`gci *.json | ri`],
+      ["L34", B, R`del/run.sh .specs/alpha`], ["L35", PS, R`robocopy .specs\alpha out /E`], ["L36", PS, R`cmd /c xcopy .specs D:\bak /E /I /Y`],
+      ["L70", PS, R`robocopy .specs\login\.execution ..\archive\login /E /MOVE`], ["L71", B, R`xcopy //Y //I docs/login/*.md .specs/login/`],
+      ["L72", B, R`cp stage/* .specs/alpha/`], ["L73", B, R`cp LICENSE .specs/`],
+      // (the folder a delete runs in: git's own variables say nothing of it; Git Bash's /c/ is a drive on Windows; a switch is a whole word)
+      ["L74", PS, R`cmd /c "set GIT_WORK_TREE=C:\proj\p& cd dist & del /s /q *.json"`],
+      ["L75", B, R`cd /c/temp/x && cmd //c 'del /s /q *.json'`, { win: true }], ["L76", PS, R`cmd /c del /q /scratch/*.json`],
+      // (robocopy's words after the destination are files; another shell's copy of a file with no extension; a listing; a folder's removal)
+      ["L77", PS, R`robocopy docs .specs\alpha LICENSE`], ["L78", PS, R`cmd /c cp LICENSE .specs`], ["L79", B, R`rsync .specs/roadmap.json`], ["L80", PS, R`cmd /c rd /s /q roadmap.json`],
+    ];
+    const wrong = refused.flatMap(([id, rule, t, c, o]) => {
+      const d = judge(t, c, "deny", o), a = judge(t, c, "ask", o);
+      return d.decision === "deny" && a.decision === "ask" && kinds(d).some((k) => k.startsWith("guard-down/")) ? [] : [id + " — " + rule + ": " + d.decision + " / " + a.decision + " " + js(kinds(d)) + " | " + c];
+    });
+    const noisy = silent.flatMap(([id, t, c, o]) => ["deny", "ask"].flatMap((l) => { const d = judge(t, c, l, o); return d.decision === "allow" ? [] : [id + " at " + l + ": " + d.decision + " " + js(kinds(d)) + " | " + c]; }));
+    ok(!wrong.length, "1.48 WIN: the Windows file commands are read as Windows reads them, whatever shell starts them — " + [A_, B_, C_, D_, F_, G_, K_, E_].join("; ") +
+      ": refused at deny, asked at ask (wrong: " + js(wrong) + ")");
+    ok(!noisy.length, "1.48 WIN: what can reach no guarded file stays silent at deny and at ask — a name that can be none, a folder that is certainly elsewhere, a copy out of .specs/, a literal file filter right after the destination (wrong: " + js(noisy) + ")");
+
+    // the hook at deny, one row a piece (a real project: relative paths only), and its silent twin
+    const p = project("r148-win", { approvalGuard: "deny" }, ["alpha"]);
+    const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
+    const hooked = { A: hk(B, "xcopy //Y stage .specs/alpha"), B: hk(PS, "cmd /c del /s /q roadmap.json"), C: hk(PS, R`robocopy src dist /LOG:.specs\roadmap.json`),
+      D: hk(PS, "robocopy evil .specs .state.json -S"), F: hk(PS, "robocopy .specs out /E /MOVE"), "elsewhere": hk(PS, R`cmd /c del /s /q dist\*.json`) };
+    ok(js(hooked) === js({ A: "deny", B: "deny", C: "deny", D: "deny", F: "deny", elsewhere: "silent" }), "1.48 WIN: the approval hook at deny refuses one command of each rule, and stays silent on a recursive delete of a folder elsewhere (got " + js(hooked) + ")");
+
+    // the edit guard keeps its own reading of them (the new one is the approval guard's alone): the targets of 1.47
+    const edits = [S.shellWriteTargets(R`robocopy a b c.ts /LOG:src\a.ts /purge`, "ps", true), S.shellWriteTargets(R`robocopy .specs out /MIR /MOVE`, "ps", true),
+      S.shellWriteTargets(R`robocopy /compress a b c.ts`, "ps", true), S.shellWriteTargets(R`xcopy /Y /-Y a.ts src` + BS, "ps", true)];
+    ok(js(edits) === js([["b/c.ts", "b/purge"], [], ["a/b", "a/c.ts"], ["a.ts", "a.ts/-Y"]]), "1.48 WIN: the edit guard's targets of a Windows copy are the ones before 1.48 (got " + js(edits) + ")");
+
+    // where a recursive delete runs, asked with a reading that says nothing of it: it may hold .specs/ — never a throw
+    const holds = [["a project, no folder", { project: P, base: P }], ["no project", { base: P, cwd: "dist" }], ["no reading", undefined]].map(([what, ctx]) => {
+      try { return [what, E.shellHoldsSpecs("", ctx)]; } catch (e) { return [what, String(e.message)]; }
+    }).concat([["elsewhere", E.shellHoldsSpecs("", { project: P, base: P, cwd: "dist" })]]);
+    ok(js(holds.map((x) => x[1])) === js([true, true, true, false]), "1.48 WIN: a recursive delete whose folder a reading cannot tell may reach .specs/ (no folder, no project, no reading), one certainly elsewhere cannot (got " + js(holds) + ")");
   }
 
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is

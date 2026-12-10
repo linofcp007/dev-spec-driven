@@ -165,10 +165,10 @@ They read each command as text (nothing is run or evaluated) and ask whenever a 
 form they can't follow. Known limits: an inline script or a script file the agent wrote (`node -e`, `python -c`,
 `./x.sh`), a variable, alias or function defined in an earlier command, encoded or downloaded text fed to a shell
 (`… | base64 -d | bash`), a copy of the CLI under another name, git forms whose files can't be known from the command
-(`git apply`, `git stash pop`, `git reset --hard`, a branch switch), an archive extracted into the project root, some
-Windows file-copy and delete commands run from Git Bash, cmd or PowerShell (recursive deletes, copy logs, a copy's own
-wildcard reading — not read as writes of the guarded files), and a link to `.specs/` made by one of those routes. Such a
-restore of older spec files no longer lowers the guards, unless the git dir (or the file pointing to it) is removed or
+(`git apply`, `git stash pop`, `git reset --hard`, a branch switch), an archive extracted into the project root, a
+Windows command whose files it does not name in plain words (a loop over what it lists, a variable or an array, the folder
+it runs in, a spelling only cmd.exe accepts), or one run on the project's folder as a whole, and a link to `.specs/` made
+by one of those routes. Such a restore of older spec files no longer lowers the guards, unless the git dir (or the file pointing to it) is removed or
 replaced, or a sub-project's folder is renamed or moved (its entry stays under the old path): each repository keeps the
 strictest approval guard, edit guard and evidence mode it has seen in `.git/.specs/roadmap.json`, and with the approval
 guard on (`ask` or `deny`) only `init`, run by you, lowers it (per clone — a lowering pulled from a teammate holds until
