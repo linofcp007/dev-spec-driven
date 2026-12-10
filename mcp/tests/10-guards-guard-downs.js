@@ -626,7 +626,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     const after = ["grep -n \"a\\.[jt]s\" f", "git show HEAD~1"].flatMap((w) => [
       ["Bash", "cd .specs/alpha; bash -c 'cd out; " + w + "'; rm .state.json"], ["Bash", "cd .specs; docker exec app sh -c 'popd; " + w + "'; rm roadmap.json"], ["Bash", "cd .specs; sh -c 'eval \"$X\"; cd \"$X\"; " + w + "'; rm roadmap.json"],
       ["Bash", "cd .specs; bash <<< 'cd out; " + w + "'; rm roadmap.json"], ["Bash", "D=.specs; sh -c 'D=out; " + w + "'; rm $D/roadmap.json"],
-      ["Bash", "X=$(echo .); sh -c 'X=src; " + w + "'; git checkout main -- $X"], ["Bash", "sh -c 'cd out; " + w + "'; cmd //c \"del /s /q roadmap.json\""], ["PowerShell", "cd .specs; powershell -c 'cd out; " + w + "'; Remove-Item roadmap.json"],
+      ["Bash", "X=$(echo .); sh -c 'X=src; " + w + "'; git checkout main -- $X"], ["Bash", "X=src; read X < f; sh -c 'X=src; " + w + "'; git checkout main -- $X"], ["Bash", "G=(git checkout main); sh -c 'G=(echo); " + w + "'; \"${G[@]}\" -- ."], ["Bash", "sh -c 'cd out; " + w + "'; cmd //c \"del /s /q roadmap.json\""], ["PowerShell", "cd .specs; powershell -c 'cd out; " + w + "'; Remove-Item roadmap.json"],
       ["PowerShell", "$d = '.specs'; powershell -c '$d = \"out\"; " + w + "'; Remove-Item $d\\roadmap.json"],
     ]).flatMap(([t, c]) => [[t, c], [t, c, 1]]).filter(([t, c, win]) => hookSays(t, c, win) !== "deny");
     // (the file-system reads: forty short names in a nested script, then one only the file system can tell)
