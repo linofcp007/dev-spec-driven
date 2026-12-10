@@ -629,6 +629,12 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       ["Bash", "X=$(echo .); sh -c 'X=src; " + w + "'; git checkout main -- $X"], ["Bash", "X=src; read X < f; sh -c 'X=src; " + w + "'; git checkout main -- $X"], ["Bash", "G=(git checkout main); sh -c 'G=(echo); " + w + "'; \"${G[@]}\" -- ."], ["Bash", "sh -c 'cd out; " + w + "'; cmd //c \"del /s /q roadmap.json\""], ["PowerShell", "cd .specs; powershell -c 'cd out; " + w + "'; Remove-Item roadmap.json"],
       ["PowerShell", "$d = '.specs'; powershell -c '$d = \"out\"; " + w + "'; Remove-Item $d\\roadmap.json"],
     ]).flatMap(([t, c]) => [[t, c], [t, c, 1]]).filter(([t, c, win]) => hookSays(t, c, win) !== "deny");
+    // (a script its own text names is read as ever: what it sets — eval, iex, a shell — stays for the rest)
+    const stays = [["Bash", "eval 'cd .specs; ls'; rm roadmap.json"], ["Bash", "source <(echo 'cd .specs'); rm roadmap.json"], ["PowerShell", "iex 'cd .specs'; Remove-Item roadmap.json"], ["Bash", "eval 'D=.specs; ls'; rm $D/roadmap.json"]].filter(([t, c]) => hookSays(t, c) !== "deny");
+    // (no file-system read in such a script: a folder that never answers would hold up what the text after it refuses — review 2)
+    const real = fs.realpathSync.native, asked = [];
+    fs.realpathSync.native = (...a) => { asked.push(String(a[0])); return real(...a); };
+    let late; try { late = ["bash -c 'cat lnk\\\\SPECS~1/x'; rm .specs/roadmap.json", "cmd //c 'del lnk\\BASELI~1.TMP'; rm .specs/roadmap.json"].map((c) => hookSays("Bash", c, true)); } finally { fs.realpathSync.native = real; }
     // (the file-system reads: forty short names in a nested script, then one only the file system can tell)
     let reads = "deny", linkMade = true;
     const p8 = project("g149-nested", "en", { approvalGuard: "deny" }, []);
@@ -636,8 +642,8 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     if (linkMade) reads = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "cmd //c \"" + Array.from({ length: 40 }, (_, i) => "copy a C:\\x\\E~" + (i % 9 + 1)).join(" & ") + "\"; rm e~1x/roadmap.json" }, cwd: p8 }, "deny", { meta: {}, lang: "en", win: true, project: p8 }).decision;
     // (what a script's copy of the state costs is counted: thousands of variables beside hundreds of such scripts are too long to read)
     const dear = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: Array.from({ length: 4000 }, (_, i) => "v" + i.toString(36) + "=1").join(";") + ";" + "sh -c 'grep a\\.[y]';".repeat(1500) }, cwd: P }, "deny", { meta: {}, lang: "en", win: true, project: P });
-    all("1.49 review 1: a nested script only the wider pre-check takes leaves nothing behind — the command around it is read as before (not refused: " + js(after) + "; the file-system reads: " + reads + "; the copies: " + js((dear.actions || []).map((a) => [a.why, a.expanded])) + ")", {
-      state: after.length === 0, reads: reads === "deny", "the copies are counted": dear.decision === "deny" && (dear.actions || []).some((a) => a.why === "too-long" && a.expanded === "total"),
+    all("1.49 review 1: a nested script only the wider pre-check takes leaves nothing behind — the command around it is read as before (not refused: " + js(after) + js(stays) + "; the file-system reads: " + reads + " " + js([late, asked]) + "; the copies: " + js((dear.actions || []).map((a) => [a.why, a.expanded])) + ")", {
+      state: after.length === 0, "a script read before": stays.length === 0, reads: reads === "deny", "no read in it": js(late) === js(["deny", "deny"]) && asked.length === 0, "the copies are counted": dear.decision === "deny" && (dear.actions || []).some((a) => a.why === "too-long" && a.expanded === "total"),
     });
   }
 

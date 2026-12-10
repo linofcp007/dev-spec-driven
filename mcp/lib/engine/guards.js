@@ -1913,7 +1913,9 @@ function shellProducedPaths(seg) {
     let n = 0, first = paths[0]; // (`dist, build`: one list, however its commas are spaced)
     while (n + 1 < paths.length && (first.endsWith(",") || paths[n + 1].startsWith(","))) first += paths[++n];
     const second = paths[n + 1];
-    out.below = first.split(",").filter(Boolean).flatMap((p) => (second ? [p, p + "/" + second] : [p])).filter((p) => !p.includes("$"));
+    // (a first word that ends in a folder — `.`, `src\` — names no file itself, where the second is a wildcard: that name in it alone)
+    const inIt = (p) => RE_SHELL_WILD.test(second) && /(?:^|[\\/])\.{0,2}$/.test(p);
+    out.below = first.split(",").filter(Boolean).flatMap((p) => (!second ? [p] : inIt(p) ? [p + "/" + second] : [p, p + "/" + second])).filter((p) => !p.includes("$"));
   }
   return out;
 }
@@ -2615,16 +2617,16 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const c = ctx || { vars: Object.create(null), cwd: "" };
   const want = (script) => !!script && (c.collect ? true : approvalCandidateOn(script, c.win));
   // A nested script's actions. (1.49) Those only the wider pre-check takes (approvalReadBefore says no) were not read before: what one sets —
-  // its cd, its variables — and the file-system reads it takes must not change how the REST of the command is read, so each gets a copy of the
-  // state (counted toward the work bound: past it the command is too long, whatever else is read) and reads of their own.
+  // its cd, its variables — must not change how the REST of the command is read, so each gets a copy of the state (counted, with its text, toward
+  // the work bound: past it the command is too long, whatever else is read) — and no file-system read: a short name is read by its rule alone
+  // (review 2: a folder that never answers held up what the text after it refuses).
   const readScript = (script, m) => {
     const go = () => shellApprovalActions(script, level, depth + 1, m, meta, c);
     if (c.collect || approvalReadBefore(script, c.win)) return go();
     const { cwd, lost, vars, unseen, arrays, defs, disk, moreDisk } = c;
-    if (!shellWork(c, 4 * (Object.keys(vars).length + (unseen ? unseen.size : 0)))) return go(); // (an entry copied costs about what 4 characters read do)
+    if (!shellWork(c, script.length + 4 * (Object.keys(vars).length + (unseen ? unseen.size : 0)))) return []; // (an entry copied costs about what 4 characters read do)
     const dict = (o) => o && Object.assign(Object.create(null), o), set = (s) => s && new Set(s);
-    Object.assign(c, { vars: dict(vars), unseen: set(unseen), arrays: dict(arrays), defs: set(defs) });
-    if (disk) c.disk = c.moreDisk = c.newDisk || (c.newDisk = { left: SHORT_DISK_PATHS });
+    Object.assign(c, { vars: dict(vars), unseen: set(unseen), arrays: dict(arrays), defs: set(defs), disk: null, moreDisk: null });
     const acts = go();
     Object.assign(c, { cwd, lost, vars, unseen, arrays, defs, disk, moreDisk });
     return acts;

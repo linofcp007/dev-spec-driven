@@ -1185,7 +1185,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   SHORT_DISK_PATHS (32) folders a command, each once, only for a name a guarded file may have (a name only dev-guardian's filter
   drops never stands for the others of its folder); past them it may hold `.specs/`: refused. Never a file-system call on a folder NAMED
   as a share (its text alone; a mapped drive or a link to one is asked). **A recursive PowerShell listing handed to a remover or a
-  writer of what it lists** is `under` (`shellProducedPaths`' `below`, its first path a comma list however spaced; a folder a variable
+  writer of what it lists** is `under` (`shellProducedPaths`' `below`, its first path a comma list however spaced; a word that ends in a folder — `.`, `src\` — beside a wildcard names no file itself; a folder a variable
   names is not judged; a report — Out-File, Export-Csv — takes no path from the pipe). **Git held in a variable** runs its `rm` (only
   where the value is known to be git; whatever the file, as the pathspec reading). **A copied folder with a dot in its name** is a folder
   where the command says so (a separator after it, xcopy's recursion; that name's reading by its text alone). **A Windows copier in Git
@@ -2111,7 +2111,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   once more with them as blanks, `mayShortIn` finds the name wherever it stands. **Review 1 (HIGH):** the wider test also gates the
   NESTED scripts, read on the command's own state: one 1.48 left unread (a regex with an escaped dot, `HEAD~1`) now moved the folder and
   the variables of the command around it, and a removal after it went silent. Such a script — `approvalReadBefore` says no — is read on
-  a copy of the state, with file-system reads of its own (`readScript`): lesson again, what an added reading SPENDS. Two of the engine's bounds with it: an operations list
+  a copy of the state (`readScript`): lesson again, what an added reading SPENDS. **Review 2 (HIGH):** that fix gave it file-system
+  reads of its own, asked while the text was still being read — behind a link that never answers, what the text after it refuses came
+  too late: none now, its short names by their rule alone. What an added reading spends is TIME too. Two of the engine's bounds with it: an operations list
   spread into a call threw past ~125,000 (the hook asked, at deny), a copy into a brace list of folders paid its destination once a name.
 - **1.49 SHELL** — 1.48's leftovers as one piece (Windows' file commands → 1.49 SHELL). The design took back four refusals as false; run
   for real, two of its accepts let the spec state go, and its real-path question, asked at once, let a refused command through by time (a
