@@ -348,5 +348,18 @@ exports.run = async ({ all, eq, rpc, payload, S, tmp, fsCalls, require, __dirnam
       suite: () => w2.readyToFinish === true && w2.baseline.recorded === true && n2.step === "verify",
       notReady: () => w3.readyToFinish === false && !(w3.baseline && w3.baseline.recorded),
     });
+
+    // …and what asks for that run says what a new one costs, and suggests no forcing: next_action's verify step, doctor, the finish step's note
+    const EXCEPT = { en: /the user's forced execution approval already waives.*running it again asks the user again/, pt: /a aprovação forçada da execution, dada pelo utilizador, já dispens[ae].*volta a perguntar ao utilizador/,
+      "pt-BR": /a aprovação forçada da execution, dada pelo usuário, já dispens[ae].*volta a perguntar ao usuário/, es: /la aprobación forzada de execution, dada por el usuario, ya exim[ae].*le pregunta de nuevo al usuario/ };
+    const CHECKS = { en: /the project checks passing/, pt: /as verificações do projeto a passar/, "pt-BR": /as verificações do projeto passando/, es: /las verificaciones del proyecto en verde/ };
+    const off = [];
+    for (const l of I18N.LANGS) {
+      const m = S.msg(l), texts = [m.next.verifySuite("pay", "test"), m.projectChecks.doctorWarn("test", "pay"), m.projectChecks.naFinish("pay", "test")];
+      texts.forEach((s, i) => { if (!EXCEPT[l].test(s) || /--force|\bforce:|spec_approve|\/approve/.test(s)) off.push([l, i, s]); });
+      if (!CHECKS[l].test(m.autopilotRun.skip.deps("pay", "x"))) off.push([l, "deps", m.autopilotRun.skip.deps("pay", "x")]);
+    }
+    if (!EXCEPT.en.test(n2.recommendation)) off.push(["next_action", n2.recommendation]);
+    eq(off, [], "1.48 review 1 (R1-FINISH-03): in every language what asks for a project check's run beside a waived finish (next_action's verify, doctor, the finish step's note) says the forced approval may waive the failed one and that a new run asks the user again, suggesting no forcing; run plan's skip says the next feature waits for the checks to pass");
   }
 };
