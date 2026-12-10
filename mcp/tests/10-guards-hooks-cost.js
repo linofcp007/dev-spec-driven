@@ -1222,7 +1222,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "brace lists into a brace list: too long, the paths read bounded": () => got.braces.decision === "deny" && got.braces.tooLong && got.braces.reads <= bound,
       "a hundred names: read": () => !got.short.tooLong && got.short.reads > 3200,
       // (the approval hook's pre-check, on its main thread: a text past 1 M characters holding a backslash goes on to the engine unread)
-      "past 1 M characters: sent on unread with a backslash, read without one": () => candidate("x\\".repeat(1 << 20)) === true && candidate("x ".repeat(1 << 20)) === false,
+      "past 1 M characters: sent on unread with a backslash or a continued line, read without one": () => candidate("x\\".repeat(1 << 20)) === true && candidate("x^\n".repeat(1 << 20)) === true && candidate("x ".repeat(1 << 20)) === false,
     });
   }
   // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —

@@ -33,8 +33,9 @@ tool list is unchanged.
 - **A Windows short name after a backslash reached the spec state unseen.** The approval hook's quick pre-check dropped
   the command before it was read, so nothing was asked even at `deny`; a command that stands after a backslash or on the
   line after a continuation could be dropped too. Both are read now.
-- **A command with very many paths no longer makes the approval hook fail** (it asked, at `deny`), and a copy into a brace
-  list of folders is refused as too long instead of asked about at the hook's deadline.
+- **A command with very many paths no longer makes the approval hook fail** (it asked, at `deny`), and a copy into a
+  brace list of folders counts every path it reads: past the work bound it is refused as too long, instead of asked about
+  at the hook's deadline.
 - **`find`'s everyday clean-up of `node_modules` / `__pycache__`** is no longer refused.
 - **A project with two dev-guardian checks**: `spec_finish`'s `deferral-markers` blocker, what a forced approval waives
   and the warnings on the change named the first check's alone; they name every check's.
@@ -60,6 +61,8 @@ tool list is unchanged.
   PowerShell listing of a folder only a variable names.
 - "make the test fail" still reads as an admission after `1)` or a checkbox; in a list whose lead-in says what fails
   ("Known issues:") it is sent back.
+- On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
+  project with no guard on.
 - A folder on a network drive that never answers can still hold the approval hook past Claude Code's timeout.
 
 ### Compatibility

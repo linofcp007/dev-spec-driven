@@ -701,21 +701,23 @@ const APPROVAL_CANDIDATE_TESTS = [
   (t) => gitPathspecWrite(t),
   // dev-guardian's gate (1.30, engine/guardian.js): its launcher (.specs/guardian.cjs), its baseline, dev-guardian's `baseline update`
   (t) => /guardian/i.test(t),
-  // (1.30.1, win32) an 8.3 alias of a guarded name — SPECS~1, GUARDI~1, BASELI~1.JSO, DEV-GU~1.MJS (mayShortIn)
-  (t) => WIN && mayShortIn(t),
+  // (1.30.1, win32) an 8.3 alias of a guarded name — SPECS~1, GUARDI~1, BASELI~1.JSO, DEV-GU~1.MJS (mayShortName)
+  (t) => WIN && mayShortName(t),
 ];
 // plain: approvalPlain(command) → may it be an approval / a guard-down?
 const approvalMayBe = (plain) => APPROVAL_CANDIDATE_TESTS.some((test) => test(plain));
 // A command as it came → may it be one? THE test of the hook's pre-check and the engine's approvalCandidate: its plain text (approvalPlain:
 // a backslash an escape inside a word) and, its backslashes blanks and its lines kept, once more — a separator taken out joins two words
-// (a module and its cmdlet, a folder and a dot-led glob, a line's end and the next line). Past 1 M characters a text holding one goes
-// on unread (the engine's too-long rule): the hook's main thread reads it, outside the deadline.
+// (a module and its cmdlet, a folder and a dot-led glob, a line's end and the next line); on win32 an 8.3 alias whatever stands before it
+// (mayShortIn). Past 1 M characters a text holding one goes on unread (the engine's too-long rule): the hook's main thread reads it,
+// outside the deadline. approvalMayBe alone, with gitTickWrite, is the test before 1.49 (guards.js approvalReadBefore).
+const RE_APART = /\\|[`^](?=\r?\n)/g;
 function approvalCommandMayBe(raw) {
-  const s = String(raw);
-  if (s.length > 1 << 20 && s.includes("\\")) return true;
-  if (approvalMayBe(approvalPlain(s)) || gitTickWrite(s)) return true;
-  const apart = s.replace(/\\|[`^](?=\r?\n)/g, " ");
-  return apart !== s && approvalMayBe(approvalPlain(apart));
+  const s = String(raw), holds = s.search(RE_APART) >= 0;
+  if (s.length > 1 << 20 && holds) return true;
+  const plain = approvalPlain(s);
+  if (approvalMayBe(plain) || gitTickWrite(s) || (WIN && mayShortIn(plain))) return true;
+  return holds && approvalMayBe(approvalPlain(s.replace(RE_APART, " ")));
 }
 
 // The files the approval guard stands on, by their path (any separators, case-blind) → { setting, feature? } | null:
