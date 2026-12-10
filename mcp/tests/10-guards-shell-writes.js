@@ -488,9 +488,11 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const two = (c) => { let d; const n = (spy(() => { d = AH.decide(js(pre(p, PS, { command: c }))); }), seen.filter((x) => x.includes("r149-slow")).length); return [d && d.hookSpecificOutput ? d.hookSpecificOutput.permissionDecision : "silent", n]; };
       const q = (x) => "'" + x + "'";
       let t2; process.env.CLAUDE_PROJECT_DIR = p;
-      try { t2 = [two("cd " + q(wt) + "; gci " + q(far) + " *.json -r | ri; gci " + q(p) + " *.json -r | ri"), two("cd " + q(wt) + "; gci " + q(far) + " *.json -r | ri"), two("cd " + q(wt) + "; gci " + q(far) + " *.json -r | ri; gci " + q(path.join(p, "packages", "a")) + " *.json -r | ri")]; }
+      try { t2 = [two("cd " + q(wt) + "; gci " + q(far) + " *.json -r | ri; gci " + q(p) + " *.json -r | ri"), two("cd " + q(wt) + "; gci " + q(far) + " *.json -r | ri"), two("cd " + q(wt) + "; gci " + q(far) + " *.json -r | ri; gci " + q(path.join(p, "packages", "a")) + " *.json -r | ri"),
+        // (more folders named than the hook reads: an ask, the folder not asked about either)
+        two(Array.from({ length: 14 }, (_, i) => "cd " + q(path.join(up, "r149-n" + i))).join("; ") + "; cd " + q(p) + "; gci " + q(far) + " *.json -r | ri")]; }
       finally { if (env === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = env; }
-      ok(t2[0][0] === "deny" && t2[0][1] === 0 && t2[1][0] === "silent" && t2[1][1] > 0 && t2[2][0] === "deny", "1.49 SHELL: the file system is asked last of every project the call may act on (got " + js(t2) + ")");
+      ok(t2[0][0] === "deny" && t2[0][1] === 0 && t2[1][0] === "silent" && t2[1][1] > 0 && t2[2][0] === "deny" && js(t2[3]) === js(["ask", 0]), "1.49 SHELL: the file system is asked last of every project the call may act on (got " + js(t2) + ")");
       ok(c3 === 0 && c4 === 0, "1.49 SHELL: [pin] and not at all for a name no guarded file has, nor for a command its text refuses (got " + js([c3, c4]) + ")");
       if (WIN) { const share = R`\\192.0.2.1\share\p`; let shared; const n = spy(() => { shared = [at(share, R`cmd /c del /s /q dist\*.json`), judge(PS, R`cd C:\x; cmd /c del /s /q *.json`, { at: share })]; });
         ok(!seen.some((x) => /^[\\/]{2}/.test(x)) && shared[0] === "allow", "1.49 SHELL: [pin] a project on a share — never a file-system call on it, its dist/ silent (got " + js([n, shared]) + ")"); }
