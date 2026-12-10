@@ -900,7 +900,7 @@ exports.run = async ({
       // own, so the doc names the accept on the base (finish's fixHint says the same: 09-evidence-guardian) and spec-finish.md defers
       // to the hint; XP-3 — a .guardianignore line the change adds hid its own files from the deferral blocker (1.45 stated; 1.46 FIN-2 below); XP-4 — the
       // partial deferral check may have read none of the change
-      xp1Doc: /With dev-guardian 3\.21 at `--fail-on medium` or lower each of those accepts is a medium of its own \(`suppressed-finding-added`, `scanner-config-changed`\) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged in \(code the base already holds\), or kept through the user's forced execution approval with its reason, which passes the execution gate over the failed check while finish keeps naming it — the merge, putting the accept on the base, is then the user's own; the blocked gate's hint says so, with the deferral markers' way out \(below\)\./.test(ver) &&
+      xp1Doc: /With dev-guardian 3\.21 at `--fail-on medium` or lower each of those accepts is a medium of its own \(`suppressed-finding-added`, `scanner-config-changed`\) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged in \(code the base already holds\), or kept through the user's forced execution approval with its reason, which waives what this run found when its scan was complete \(`spec_finish` lists it under `waived`; another failing run, or a change to the code, asks again\), the accept reaching the base with the merge; the blocked gate's hint says so, with the deferral markers' way out \(below\)\./.test(ver) &&
         /At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way out\./.test(ver) &&
         /never with `baseline update` \(it accepts every current finding, this feature's too\) — with dev-guardian 3\.21 at `--fail-on medium` that suppression is a medium of its own: follow the blocker's hint\./.test(rd("commands", "spec-finish.md")),
       // 1.46 FIN-2 (CRITIQUE-DSDX §3.4, INTEGRATION §3.6): with dev-guardian 3.22 the change's own .guardianignore line no longer hides a
@@ -911,14 +911,19 @@ exports.run = async ({
         /With dev-guardian 3\.21 the change's own line still takes its files out: the marker is no blocker/.test(ver) &&
         !/takes the files it lists out of dev-guardian's diff, so a marker in them is no blocker/.test(ver),
       xp4Doc: /left changed files unread, or read none of the change \(a clone with no merge base: its note names no file\) — neither blocks\./.test(ver),
-      // 1.46 fix 3b (XPLUG-R2-04, the owner kept finish strict: `ready = blockers.length === 0` reads no waiver): a forced execution
-      // approval passes the execution gate over a blocker, finish keeps naming it — the docs never say it waives the blocker, the
-      // CHANGELOG states it once; XPLUG-R2-03: with dev-guardian 3.21 a list that names itself gives no medium at all
-      xplug04Doc: /then run the check again; for a marker the user keeps, the user's forced execution approval with its reason passes the execution gate over it, while finish keeps naming it — the merge is then the user's own\. At `--fail-on medium`/.test(ver) &&
-        /A marker the user keeps: a forced execution approval passes the execution gate over it, finish still names it \(above\)\./.test(ver) &&
+      // 1.48 (XPLUG-R2-04): a forced execution approval with its reason waives a kept marker in finish — the docs, the commands and the
+      // CLI's help say how, and that a new failing run or a code change asks again; +port's re-check is never waived (port-patterns, and
+      // the CHANGELOG's 1.46 line, as they were); the commands never propose it; XPLUG-R2-03: with dev-guardian 3.21 a list that names itself gives no medium at all
+      xplug04Doc: /then run the check again; for a marker the user keeps, the user's forced execution approval with its reason \(required\) waives it: `spec_finish` lists it under `waived` until there is another marker or its file changes\. At `--fail-on medium`/.test(ver) &&
+        /A marker the user keeps: a forced execution approval with its reason waives it \(above\)\./.test(ver) &&
         /\(a forced execution approval passes the execution gate over it, as over any blocker, while finish keeps naming it — the merge is then yours\)/.test(rd("skills", "dev-spec-driven", "references", "port-patterns.md")) &&
         /- A forced execution approval passes the execution gate over a finish blocker and is listed as a waived gate, but finish keeps naming the blocker and is not ready \(as before 1\.46\): the merge is then yours\./.test(log) &&
-        !/goes through a forced execution approval|waives it, like any blocker/.test(ver + rd("skills", "dev-spec-driven", "references", "port-patterns.md")),
+        !/goes through a forced execution approval|waives it, like any blocker/.test(ver + rd("skills", "dev-spec-driven", "references", "port-patterns.md")) &&
+        /A marker, or a check's failed run, that the user decides to keep \(never your proposal\): after step 2's run, their forced execution approval with the reason they give \(`spec_approve \{name, phase: "execution", force: true, reason\}`\), then this step again, running nothing — it lists what the approval covers under `waived`; a new failing run or a code change asks again, and nothing else is waived\./.test(rd("commands", "spec-finish.md")) &&
+        /\(With `waived`, their forced approval is that sign-off\.\)/.test(rd("commands", "spec-finish.md")) &&
+        /Over `deferral-markers` the reason is required; on `execution` it waives, in spec_finish, the failed runs and the markers it was given for — nothing newer\./.test(rd("commands", "approve.md")) &&
+        /a reason is required over `deferral-markers` \(`reason-required`\)/.test(rd("skills", "dev-spec-driven", "references", "tooling-reference.md")) &&
+        /--reason "…" \(required over deferral-markers\)/.test(require(path.join(root, "cli", "commands.js")).helpText().replace(/\s+/g, " ")),
       xplug03Doc: /the marker is no blocker, the edit only that medium \(none when the list names itself — dev-guardian 3\.22 reports that edit too: update it\), for the user to confirm by hand\./.test(ver),
       // 1.46 (CRITIQUE-DSDX 5, the statements; R1-FINISH-01: by shell): B2 — a `<…>` slot inside a word parses; bash and cmd.exe record its
       // run-time failure as the red run (cmd's "cannot find the file specified" is also a real program's missing-file red), dash's
@@ -2863,8 +2868,11 @@ exports.run = async ({
       finishOrder: (() => { const at = [FIN.indexOf("call `spec_approve {name, phase: \"execution\"}` only on their yes"), FIN.indexOf(" 4. Before either option"), FIN.indexOf("files the residues after its last `Residues filed:` line"), FIN.indexOf("then commit the spec state with the feature — "), FIN.indexOf("Offer exactly two options")];
         return at.every((i, k) => i > 0 && (k === 0 || at[k - 1] < i)); })() &&
         // the sign-off asked in ONE sentence of each text, whatever its spelling (R2-PROMPTS-05: a second ask spelled as a call
-        // survived a count of one spelling) — a second call after the options would be a second order
-        signSentences(FIN) === 1 && signSentences(closing) === 1,
+        // survived a count of one spelling) — a second call after the options would be a second order. (1.48: step 1 names one forced
+        // approval, over a marker or a failed run the USER decided to keep — its one sentence, before the sign-off's, is left out)
+        (() => { const keep = (FIN.match(/A marker, or a check's failed run, that the user decides to keep \(never your proposal\):.*?nothing else is waived\./) || [""])[0];
+          return /force: true, reason/.test(keep) && FIN.indexOf(keep) < FIN.indexOf("call `spec_approve {name, phase: \"execution\"}` only on their yes") && signSentences(FIN.split(keep).join("")) === 1; })() &&
+        signSentences(closing) === 1,
       listed: /your final message lists them after the rulings, with the line that drops the entry \(`dev-spec backlog rm residue-<feature>`\)/.test(closing) &&
         /git history and the backlog are the record now\./.test(closing),
       // R1-PROMPTS-04: the final review and /spec-review branch ledger their own pre-existing and 50–79 lines, so Closing files them;
