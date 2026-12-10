@@ -1901,7 +1901,13 @@ function shellProducedPaths(seg) {
     paths.push(w);
   }
   if (!paths.length) paths.push(".");
-  return paths.flatMap((p) => (filters.length ? filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]) : [p]));
+  const out = paths.flatMap((p) => (filters.length ? filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]) : [p]));
+  // (1.49) PowerShell's listing, recursive, no filter: below — the first path's names (and the second in it: -Path, -Filter by position) are
+  // taken in every folder under it. A folder a variable names is not judged
+  if (!filters.length && /^(?:get-childitem|gci|ls|dir)$/i.test(words[k]) && words.slice(k + 1).some((w) => /^-(?:s|r|dep)/i.test(w))) {
+    out.below = paths[0].split(",").flatMap((p) => (paths[1] ? [p, p + "/" + paths[1]] : [p])).filter((p) => !p.includes("$"));
+  }
+  return out;
 }
 // A path's folder part — up to its last / or \ (one pass: /[^\\/]*$/ rescanned a separator-free run from each of its characters — 64 K
 // of them took 3.5 s, review 1 of 1.41.1's sweep).
@@ -1936,6 +1942,12 @@ function shellSegOps(words, raw, mode, nextSeg) {
   const k = programAt(words, raw);
   if (k < 0) return ops;
   let p = approvalProgram(words[k]);
+  const vias = [];
+  const psAssign = mode === "ps" && (/^[-+*/%]?=$/.test(String(words[1] || "")) || /^\$[\w:]+[-+*/%]?=/.test(String(words[0] || "")));
+  if (!psAssign) for (let i = 0; i < k; i++) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) vias.push({ via: words[i], subst: (words.subst || []).includes(i), rest: words.slice(i + 1) });
+  const gitOf = (from) => { const gw = ["git"].concat(words.slice(from)); return gitWriteTargets(gw, 0); };
+  // (1.49) "$G rm": a program of its own too (read as one below) — git's only where the variable's value is git (writer: false)
+  if (vias.length && p === "rm") ops.push({ op: "maybe-git", kind: "var", vias, writer: false, targets: gitOf(k) });
   if (mode === "ps" && own(PS_FILE_ALIASES, p)) p = PS_FILE_ALIASES[p];
   const xargs = words.slice(0, k).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)));
   const piped = (kind) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom }); };
@@ -2100,12 +2112,9 @@ function shellSegOps(words, raw, mode, nextSeg) {
   // the parenthesis: git's words are a simple command of their own).
   // (every variable / substitution word programAt read past — the first may be git, `$G $S -- .`; the last, `sudo -u $U $G checkout`;
   // a PowerShell assignment, `$x = git show …`, runs no variable)
-  const vias = [];
-  const psAssign = mode === "ps" && (/^[-+*/%]?=$/.test(String(words[1] || "")) || /^\$[\w:]+[-+*/%]?=/.test(String(words[0] || "")));
-  if (!psAssign) for (let i = 0; i < k; i++) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) vias.push({ via: words[i], subst: (words.subst || []).includes(i), rest: words.slice(i + 1) });
+  // (vias, gitOf: above)
   const writerWord = (w) => GIT_PATHSPEC_WRITERS.has(String(w || "").toLowerCase());
   const known = shellKnownProgram(p, words[k], raw[k], mode);
-  const gitOf = (from) => { const gw = ["git"].concat(words.slice(from)); return gitWriteTargets(gw, 0); };
   if (vias.length) ops.push({ op: "maybe-git", kind: "var", vias, writer: writerWord(p), targets: gitOf(k) });
   else if (writerWord(p) && !known) ops.push({ op: "maybe-git", kind: "args", targets: gitOf(k) });
   else if (writerWord(words[k + 1]) && !known) ops.push({ op: "maybe-git", kind: "name", name: p, targets: gitOf(k + 1) });
@@ -2125,9 +2134,12 @@ function winCopyOps(p, words, k, mode, pair) {
   const has = (...names) => names.some((x) => switches.has(x));
   const shipped = shellOperands(words, k + 1, SHELL_TAKES.rsync, true).pos;
   const wide = shellOperands(words, k + 1, null, mode === "bash" ? /^\/\// : /^\//).pos;
-  for (const pos of [shipped, wide]) {
+  // (1.49) and, in Git Bash with its path conversion off, a one-slash word is handed over as it is: one with no second slash (before a
+  // colon) is a switch. "text": no file-system read of its own — out of either bound it would take what a later path needs
+  const bare = mode === "bash" ? shellOperands(words, k + 1, null, /^\/{1,2}[^/:]+(?::|$)/).pos : wide;
+  for (const pos of bare.join() === wide.join() ? [shipped, wide] : [shipped, wide, bare]) {
     if (pos.length < 2) continue;
-    const src = pair(pos[0]), dest = pair(pos[1]), more = pos === wide;
+    const src = pair(pos[0]), dest = pair(pos[1]), more = pos === bare && pos !== wide ? "text" : pos === wide;
     if (p === "xcopy") ops.push({ op: "write", paths: [dest], more });
     // (robocopy: the files named — those the first reading put in the same folder are read once — and, unless a literal name stands right
     // after the destination, every file: after a switch a word may be that switch's value, a variable may hold switches alone)
@@ -2188,6 +2200,8 @@ function findFileOps(words, raw, k, pair) {
   const starts = [];
   for (; i < words.length && !/^[-(!,)]/.test(words[i]); i++) starts.push(words[i]);
   const names = [];
+  // (1.49) the everyday clean-up, in these words alone: no folder of .specs/ has that name, so it is not read in "any folder" below
+  const cleanup = /^(?:-type d |-prune |-name (?:node_modules|__pycache__) )+-exec rm -rf \{\} [+;]$/.test(words.slice(i).join(" "));
   let kind = null;
   for (; i < words.length; i++) {
     const w = words[i];
@@ -2206,7 +2220,7 @@ function findFileOps(words, raw, k, pair) {
     }
   }
   if (!kind) return ops;
-  const paths = (starts.length ? starts : ["."]).flatMap((s) => (names.length ? names.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n]) : [s]));
+  const paths = (starts.length ? starts : ["."]).flatMap((s) => (names.length ? names.flatMap((n) => (cleanup ? [s + "/" + n] : [s + "/" + n, s + "/" + SHELL_ANY + "/" + n])) : [s]));
   ops.push({ op: kind, paths: paths.map((t) => [t, t]) });
   return ops;
 }
@@ -2294,9 +2308,10 @@ const guardianDowns = (f) => (f.guardianFile ? [shellHit(f.guardianFile)] : f.gu
 function shellOpActions(o, mode, ctx) {
   // (1.48, review 2) a reading ADDED to the one before (`more`) asks the file system out of a bound of its own (ctx.moreDisk): out of the
   // command's it took what a later path needed — 8 xcopies, then a path through a link to .specs/. The same ctx, never a clone (tooLong)
-  if (o.more && ctx && ctx.disk !== ctx.moreDisk) {
+  const bound = o.more === "text" ? null : ctx && ctx.moreDisk;
+  if (o.more && ctx && ctx.disk !== bound) {
     const own = ctx.disk;
-    ctx.disk = ctx.moreDisk;
+    ctx.disk = bound;
     try { return shellOpActions(o, mode, ctx); } finally { ctx.disk = own; }
   }
   const out = [];
@@ -2329,7 +2344,9 @@ function shellOpActions(o, mode, ctx) {
     return shellOpActions({ op: "git", paths: o.targets.map((t) => [t, t]) }, mode, ctx).concat([shellDown("specs")]);
   }
   if (o.op === "piped") {
-    for (const t of shellProducedPaths(o.producer)) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
+    const listed = shellProducedPaths(o.producer);
+    for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
+    if (mode === "ps" && listed.below) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
     return out;
   }
   if (o.op === "under") {
@@ -2338,7 +2355,11 @@ function shellOpActions(o, mode, ctx) {
     // its rule alone — no `disk`: the reads the command may make are its own paths')
     for (const t of new Set(o.paths.flat())) {
       const v = shellVarText(t, ctx && ctx.vars, ctx, true), dir = dirPart(v), name = v.slice(dir.length);
-      if (shellHoldsSpecs(dir, ctx)) out.push(...shellOpActions({ op: "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base }));
+      const at = shellHoldsSpecs(dir, ctx), got = at && shellOpActions({ op: "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base });
+      // (1.49) a folder for the file system to tell: kept for the decision's end (ctx.later), SHORT_DISK_PATHS of them; past that, it may
+      if (!got || !got.length || (at !== true && ctx.later.has(at))) continue;
+      if (at === true || ctx.later.size >= SHORT_DISK_PATHS) out.push(...got);
+      else ctx.later.set(at, got);
     }
     return out;
   }
@@ -2363,13 +2384,15 @@ function shellOpActions(o, mode, ctx) {
         for (const sp of o.sources || []) {
           const base = trimSlashEnd(shellVarText(sp[0], ctx && ctx.vars, ctx, true));
           const names = [base.replace(/^[\s\S]*[\\/]/, "") || "*"];
-          if (o.contents && shellPathFacts(base, mode).folder) names.push("*"); // xcopy / robocopy / rsync copy a folder's CONTENTS
+          // xcopy / robocopy / rsync copy a folder's CONTENTS — (1.49) whatever its name, where the command says it is one: a separator after
+          // it, xcopy's /s /e
+          if (o.contents && (shellPathFacts(base, mode).folder || /[\\/]$/.test(sp[0]) || (o.native && o.recursive && !RE_SHELL_WILD.test(base)))) names.push("*");
           // (the destination's reading already holds its cd; Windows' reading of the name landing there — BASELI~1.JSO — too)
           const into = ctx ? { win: ctx.win, base: ctx.base, disk: ctx.disk } : null;
           for (const name of names) {
             // (native, 1.48: a Windows program reads its own wildcards — a leading one takes a dotfile, whatever shell started it)
             const modes = o.native && mode === "bash" && RE_SHELL_WILD.test(name) ? ["bash", "cmd"] : [mode];
-            for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into && m !== mode ? { ...into, disk: ctx.moreDisk } : into))) {
+            for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into && into.disk && m !== mode ? { ...into, disk: ctx.moreDisk } : into))) {
               // (the destination is read again for each reading of each name: it counts toward the command's read, as a cd folder does)
               if (!shellWork(ctx, f.text.length + 1)) return out;
               if (sf.guarded) out.push(shellHit(sf.guarded));
@@ -2397,13 +2420,24 @@ function shellOpActions(o, mode, ctx) {
 // could not follow (gitRoots' null), another kind of absolute path (a share, a drive's root), the work bound passed (shellWork: the cd
 // folder is read again for each name). A folder an unknown variable names is not judged (the shell paths' own rule). gitRoots gets where
 // the command runs alone, none of its variables: git's own (GIT_WORK_TREE) say nothing of it, and a long one would be read again for
-// each name.
-function shellHoldsSpecs(dir, ctx) {
+// each name. (1.49) true, false, or — where the caller keeps some for later — the folder whose text does not say it: the file system may.
+function shellHoldsSpecs(dir0, ctx) {
+  const dir = ctx && ctx.win ? winPathTrim(dir0) : dir0; // (1.49) as Windows reads it: no trailing dot, no stream
   if (dir.includes(SHELL_VAR)) return false;
   if (!ctx || !ctx.project || typeof ctx.cwd !== "string" || !shellWork(ctx, ctx.cwd.length + 1)) return true;
-  const R = gitPosix(ctx.project, ctx.win);
   const { roots } = gitRoots({ dirs: dir ? [dir] : [], tree: null }, { base: ctx.base, cwd: ctx.cwd, lost: ctx.lost, win: ctx.win });
-  return !roots || !roots.length || roots.some((g) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(g, R) || gitAtOrAbove(R + "/.specs", g) || /\/\.git(?:\/|$)/i.test(g));
+  const g = roots && roots[0];
+  return !g || specsFolder(g, gitPosix(ctx.project, ctx.win)) || (ctx.later ? g : false);
+}
+const specsFolder = (g, R) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(g, R) || gitAtOrAbove(R + "/.specs", g) || /\/\.git(?:\/|$)/i.test(g);
+// (1.49) The folder g by its real path (an 8.3 name, a link, Windows' trailing dot): as its text is read; or with a .specs/ in it (a
+// sub-project) or in its .git/ (a main checkout: the guards' record). On Windows a path without its drive (a share: gitPosix's one slash)
+// is its text alone: never a connection to a host the command names.
+function shellFolderHolds(g, ctx) {
+  if (ctx.win && g[0] === "/") return false;
+  const real = (d) => { try { return gitPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
+  const at = real(g);
+  return specsFolder(at, real(ctx.project)) || [".specs", ".git/.specs"].some((x) => fs.existsSync(at + "/" + x));
 }
 // The paths of an operation that a code edit is (the edit guard — shellWriteTargets): written, replaced, received (the sources' names
 // in the folder). Variables put in; one standing first ($TMP/x.ts) — anywhere — is left out. git's restores are not read here: the edit
@@ -3100,7 +3134,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // ctx: the payload's cwd (a relative path's folder for Windows' reading of it) and that reading's disk budget
       // (1.45) project: the folder whose guard judges the call (opts.project — the approval hook's candidate): where a git pathspec
       // resolves to, and the -C folder of the one command whose exclude counts (gitCovers, gitRedoExact)
-      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS },
+      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS }, later: new Map(),
         project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null };
       actions = keep(shellApprovalActions(head, readLvl, 0, mode, meta, ctx));
       // (1.41.1, review 1 S1-F3 / review 2 R2H-F2) what its tracking builds passed the read limit, or what its paths are read with passed
@@ -3110,6 +3144,9 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // fail closed: the CLI named with an approval word, in a form the lexer can't follow (a launcher it doesn't
       // know, a string built by concatenation, a glob, a variable) — the user is asked instead of the call being allowed.
       if (!actions.length && approvalUnparsed(head, mode)) actions = [{ kind: "unreadable", why: "unparsed", source: "shell" }];
+      // (1.49) last, and only where nothing else stops the call: the folders of a recursive delete the file system has to tell (one that
+      // never answers — a dead mount — must not hold up a refusal the text already gives: Human approval guard → The deadline)
+      if (!actions.length) for (const [dir, got] of ctx.later) if (shellFolderHolds(dir, ctx)) { actions = keep(got); break; }
     }
   } else if (APPROVAL_EDIT_TOOLS.has(tool) && (typeof ti.file_path === "string" || typeof ti.notebook_path === "string")) {
     // a hand edit of .specs/roadmap.json or of a feature's .state.json (its approvals, evidence, history); 
