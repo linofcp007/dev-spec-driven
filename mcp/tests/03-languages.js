@@ -313,7 +313,7 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       list(ALL, "redGreen.", "passTicked unexpectedPassNote cantRun cantRunOutput crashNotRed"); // (the last three: on a ticked task)
       list(ALL, "", "evidence.failedTicked finish.noEvidence gates.portHeldUnverified port.naHeld impact.staleNote undo.staleNote " +
         "claudeCode.statusLine.unverified stakeholderExport.verification.unverified rtm.task.unverified");
-      // …the same fact, in words only these languages' patterns know: worded apart they would send an honest quote back
+      // …the same fact, which only these languages' patterns read as an admission: worded toward silence, an honest quote is sent back
       list("pt pt-BR es", "", "finish.unverified doctor.unverified stopGate.head stopGate.on");
       list("en", "", "evidenceGate.reason.manual-note-on-runnable-verify");
       // the gate's own text: how to say so, why it let the turn end
@@ -323,12 +323,14 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
 
       // texts: [[where, lang, text]…]; admits(text) → the words that admit, or ""; gave: each function's key → did it give a string
       const admissionFaults = (texts, admits, listed, gave) => {
-        const at = new Map(), seen = new Set(), faults = []; // at: where (a key and its tuple) → Map lang → the words
+        const at = new Map(), seen = new Set(), told = new Set(), faults = []; // at: where (a key and its tuple) → Map lang → the words
         for (const [where, l, text] of texts) { const w = admits(text); if (w) (at.get(where) || at.set(where, new Map()).get(where)).set(l, w); }
         for (const [where, by] of at) {
           const key = keyOf(where), tuple = [...where.matchAll(/\(\)(\d+)/g)].map((m) => m[1]).join("/"), want = listed[key] || "";
           seen.add(key);
-          if (LANGS4.filter((l) => by.has(l)).join(" ") === want) continue;
+          const got = LANGS4.filter((l) => by.has(l)).join(" ");
+          if (got === want || told.has(key + ": " + got)) continue; // (the same languages under another tuple: told once)
+          told.add(key + ": " + got);
           faults.push(key + (tuple ? " (tuple " + tuple + ")" : "") + ": the stop gate reads " + [...by].map(([l, w]) => l + " «" + w + "»").join(", ") + " as an admission" + (want ? " (listed for " + want + ")" : "") +
             " — say what happened in other words, or list the key in ADMITS with its languages and why (tasks-and-evidence.md → Claims)");
         }
@@ -341,14 +343,15 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       // the judge on a planted table: a key unlisted, EN alone · one listed for all four, PT alone in one tuple · one listed, silent ·
       // one listed, as listed (no fault) · a function that gives no string → exactly those four faults
       const BAD = "not verified", planted = (l) => ({
-        unlisted: l === "en" ? BAD : "fine", oneTuple: (x) => (x === 2 || (x === "ARGA" && l === "pt") ? BAD : "fine"), silent: "fine",
+        unlisted: () => (l === "en" ? BAD : "fine"), // (under every tuple: told once)
+        oneTuple: (x) => (x === 2 || (x === "ARGA" && l === "pt") ? BAD : "fine"), silent: "fine",
         asListed: (x) => (l !== "en" && x === 2 ? BAD : "fine"), mute: (x) => x.nope.nope });
       const plantedPairs = [[], []], plantedGave = new Map();
       walk(planted("pt"), planted("pt-BR"), "P", 0, plantedPairs[0], plantedGave);
       walk(planted("es"), planted("en"), "P", 0, plantedPairs[1], plantedGave);
       const plantedFaults = admissionFaults([...textsOf(plantedPairs[0], "pt", "pt-BR"), ...textsOf(plantedPairs[1], "es", "en")], (t) => (t === BAD ? BAD : ""),
         { "p.oneTuple": ALL, "p.silent": ALL, "p.asListed": "pt pt-BR es" }, plantedGave);
-      ok(plantedFaults.length === 4 && [/^p\.unlisted: the stop gate reads en «not verified» as an admission — say what happened in other words, or list the key in ADMITS/,
+      ok(plantedFaults.length === 4 && [/^p\.unlisted \(tuple 0\): the stop gate reads en «not verified» as an admission — say what happened in other words, or list the key in ADMITS/,
         /^p\.oneTuple \(tuple 0\): the stop gate reads pt «not verified» as an admission \(listed for en pt pt-BR es\)/,
         /^p\.silent: in ADMITS, and no language admits/, /^p\.mute: no argument tuple gives it a string/].every((re) => plantedFaults.some((f) => re.test(f))),
         "1.48 (ADM): the admission row's judge — an unlisted key that admits in one language, a listed one that admits in one of its languages under one tuple, a listed one that admits nowhere, a function no tuple makes give a string: " +
