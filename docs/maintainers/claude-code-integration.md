@@ -1175,6 +1175,19 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   folder — the guard's rule lets the rest of the folder go, but the observed log is there, and a narrowing is an accept —, a
   copy of a file whose name starts with a dot (xcopy, cmd's copy) or holds a variable's sign (robocopy), and a delete after a
   sourced script or an `eval`, as after a cd not followed.
+  **1.49 SHELL** — five readings more. **A recursive delete's folder by its real path** (`shellFolderHolds()`: a short name, a link,
+  Windows' trailing dot — and a `.specs/`, or a main checkout's `.git/.specs`, the folder itself holds: a sub-project, a worktree's
+  main), asked **LAST and only where nothing else stops the call** (`ctx.later`, read at the end of `approvalGuardDecision`): a folder
+  that never answers (a link to a dead share) must not hold up a refusal the text already gives — asked at once, the hook ran past
+  Claude Code's timeout and a command 1.48 refused went through. SHORT_DISK_PATHS (32) folders a command, each once, only for a name a
+  guarded file may have; past them it may hold `.specs/`: refused. Never a file-system call on a share (its text alone). **A recursive
+  PowerShell listing handed to a remover** is `under` (`shellProducedPaths`' `below`; a folder a variable names is not judged). **Git
+  held in a variable** runs its `rm` (only where the value is known to be git). **A copied folder with a dot in its name** is a folder
+  where the command says so (a separator after it, xcopy's recursion). **A Windows copier in Git Bash with its path conversion off**:
+  its words read a third time, a one-slash word a switch (`more: "text"`: no file-system read of its own). And ONE reading taken back,
+  the only accept: find's clean-up of node_modules / `__pycache__` in those words alone (no folder of `.specs/` has that name) — a
+  namesake found there takes it out, never narrows it. Cut by the critic, stated: two wider accepts of find's and the listing's (14
+  shapes run for real deleted the spec state), a cd in a subshell (4 everyday commands of 84 newly refused).
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1381,7 +1394,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   extracted into the project root without naming `.specs/`, `patch` without a file operand, a Windows command whose files it
   does not name in plain words (a loop over what it lists, a variable or an array, the folder it runs in, a spelling only one
   shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
-  commands), what the pre-check can't tell from a command's words (1.49: it goes by them — a program it has no name for, a character
+  commands), a removal by find's own delete, by a wildcard once Bash's dotglob is set, by a listing handed on through a stage between or
+  after a cd in a subshell or one that fails (1.49, stated), what the pre-check can't tell from a command's words (1.49: it goes by them — a program it has no name for, a character
   a string spells by its code), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
   by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it), and a file

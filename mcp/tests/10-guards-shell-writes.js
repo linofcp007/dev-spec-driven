@@ -399,6 +399,99 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ok(js(holds.map((x) => x[1])) === js([true, true, true, false]), "1.48 WIN: a recursive delete whose folder a reading cannot tell may reach .specs/ (no folder, no project, no reading), one certainly elsewhere cannot (got " + js(holds) + ")");
   }
 
+  // 1.49 SHELL — a recursive delete's folder by its real path (asked last, 32 a command), a recursive PowerShell listing handed to a
+  // remover, git held in a variable, a copied folder with a dot in its name, a Windows copier in Git Bash with path conversion off; and the
+  // one reading taken back: find's clean-up of node_modules / __pycache__, in those words alone. Rows marked [pin] held before too.
+  {
+    const R = String.raw, PS = "PowerShell", B = "Bash", P = R`C:\proj\p`;
+    const judge = (tool, command, o = {}) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: o.at || P }, "deny",
+      Object.assign({ meta: {}, lang: "en", project: o.at || P }, o.win === undefined ? {} : { win: o.win })).decision;
+    const D_ = "a recursive delete's folder is read as Windows reads it", I_ = "a recursive listing's name is taken in every folder below", V_ = "git held in a variable runs its rm",
+      C_ = "a copier's source is a folder where the command says so, whatever its name", G_ = "Git Bash with its path conversion off hands a switch over as it is";
+    const refused = [
+      ["d1", D_, PS, R`cmd /c del /s /q .git.\*.json`, { win: true }], ["d2", D_, PS, R`cmd /c "cd .git. & del /s /q *.json"`, { win: true }], ["d3", D_, PS, R`cmd /c 'del /s /q .git::$INDEX_ALLOCATION\*.json'`, { win: true }],
+      ["a1", I_, PS, R`gci -r roadmap.json | ri`], ["a2", I_, PS, R`gci *.json -r | ri`], ["a3", I_, PS, R`Get-ChildItem . *.json -Recurse | Remove-Item -Force`], ["a4", I_, PS, R`ls -r *.json | rm`],
+      ["a5", I_, PS, R`Get-ChildItem -Recurse:$true .state.json | del`], ["a6", I_, PS, R`gci -Depth 3 *.json | ri`], ["a7", I_, PS, R`gci -s *.json -ErrorAction SilentlyContinue | ri`],
+      ["a8", I_, PS, R`gci -r *.json | Set-Content -Value '{}'`], ["a9", I_, PS, R`dir -r *.json | Move-Item -Destination C:\x`], ["a10", I_, PS, R`gci src,*.json -r | ri`], ["a11", I_, PS, R`gci ..\p *.json -r | ri`],
+      ["v1", V_, B, R`G=git; $G rm -rf -- .`], ["v2", V_, PS, R`$g='git'; & $g rm -rf -- .`], ["v3", V_, B, R`G="git -C ."; $G rm -rf -- .`], ["v4", V_, PS, R`cmd /c "set G=git& %G% rm -rf -- ."`],
+      ["c1", C_, B, R`rsync -a stage.v2/ .specs/alpha/`], ["c2", C_, PS, R`xcopy /Y stage.v2\ .specs\alpha`], ["c3", C_, PS, R`xcopy /E /Y stage.v2 .specs\alpha`],
+      ["g1", G_, B, R`MSYS_NO_PATHCONV=1 robocopy evil .specs/alpha /move`], ["g2", G_, B, R`MSYS_NO_PATHCONV=1 robocopy /purge evil .specs/alpha`], ["g3", G_, B, R`MSYS_NO_PATHCONV=1 xcopy /exclude:x.txt evil .specs/alpha`], ["g4", G_, B, R`robocopy evil/alpha .specs/alpha /compress`], ["g5", G_, B, R`MSYS_NO_PATHCONV=1 robocopy /log+:x evil .specs/alpha`],
+      ["g6", G_, B, R`MSYS_NO_PATHCONV=1 robocopy /256 evil .specs/alpha /s`], ["g7", G_, B, R`MSYS_NO_PATHCONV=1 xcopy /-y evil .specs/alpha`], ["g8", G_, B, R`MSYS_NO_PATHCONV=1 robocopy /a-:r evil .specs/alpha`],
+    ];
+    // the everyday clean-up of a JavaScript or Python project, in these words alone — and what stands beside it (pins)
+    const silent = [
+      ["f1", B, R`find . -name node_modules -type d -prune -exec rm -rf {} +`], ["f2", B, R`find . -type d -name __pycache__ -exec rm -rf '{}' +`], ["f3", B, R`find . -type d -name node_modules -prune -exec rm -rf {} \;`], ["f4", B, R`find packages apps -name node_modules -exec rm -rf {} + 2>/dev/null; pnpm install`],
+    ];
+    const kept = [
+      ["k1", B, R`find . ! -name node_modules -exec rm -rf {} +`], ["k2", B, R`find . -name node_modules -o -name alpha -exec rm -rf {} +`], ["k3", B, R`find . -name node_modules -exec rm -rf {}/../alpha \;`], ["k4", B, R`find .specs -name node_modules -exec rm -rf {} +`], ["k5", B, R`find . -name alpha -exec rm -rf {} +`],
+      ["k6", B, R`find . -name node_modules -exec rm -rf {} + -exec rm -rf {} +`], ["k7", B, R`find . -name '__pycache_*' -exec rm -rf {} +`], ["k8", B, R`find . -name _archive -exec rm -rf {} +`], ["k9", B, R`find . -name node_modules -exec sh -c 'rm -rf $1/../alpha' _ {} \;`],
+      ["k10", B, R`for d in .spe*; do find "$d" -maxdepth 1 -name 'a*' -exec rm -rf {} +; done`], ["k11", PS, R`gci -Force -Directory | % { gci $_.FullName -Filter a* | ri -r }`], ["k12", B, R`rm -f 'x*'; find . -path '*/alpha/*' -delete`],
+      ["k13", PS, R`cmd /c del /s /q \\srv\x\*.json`, { win: true }], ["k14", PS, R`gci -r -Filter *.json | ri`], ["k15", PS, R`cd $x; cmd /c del /s /q *.json`], ["k16", PS, R`cmd /c del /s /q .specs\alpha\*.json`],
+    ];
+    const quiet = [
+      ["q1", PS, R`gci -r -Directory bin,obj | ri -r`], ["q2", PS, R`gci $x -r *.json | ri`], ["q3", PS, R`gci C:\temp\x *.json -r | ri`], ["q4", PS, R`cd dist; gci -r *.json | ri`], ["q5", PS, R`gci dist -r *.json -ErrorAction SilentlyContinue | ri`], ["q6", PS, R`gci -r *.log | ri`], ["q16", PS, R`gci -File *.json | ri`],
+      ["q21", B, R`ls -r *.json | xargs rm -f`], ["q22", PS, R`rg -r *.json x | ri`], ["q23", PS, R`gci -r -Exclude x *.pdb | ri`],
+      ["q7", B, R`$SUDO rm -rf dist`], ["q8", B, R`SUDO=sudo; $SUDO rm -rf ./dist`], ["q9", B, R`G=echo; $G rm -rf -- .`], ["q10", B, R`G=git; $G rm -r --cached .`],
+      ["q11", B, R`rsync -a notes.md .specs/alpha/`], ["q12", PS, R`xcopy /Y docs\notes.md .specs\alpha` + "\\"], ["q13", PS, R`xcopy /E /Y docs\*.md .specs\alpha` + "\\"],
+      ["q18", B, R`cd dist && cmd //c del //s //q '*.json'`], ["q19", PS, R`cmd /c del /s /q C:\temp\x.\*.json`, { win: true }], ["q20", B, R`robocopy /tmp .specs/alpha '*.md'`], ["q24", B, R`robocopy /tmp/x .specs/alpha docs /mov`],
+      ["q25", PS, R`mkdir out2; cd out2; cmd /c del /s /q *.json`],
+    ];
+    const off = (rows, want) => rows.flatMap(([id, ...r]) => { const [t, c, o] = r.length > 2 && (r[0] !== PS && r[0] !== B) ? r.slice(1) : r; const d = judge(t, c, o); return d === want ? [] : [id + " " + d + " | " + c]; });
+    const wrong = off(refused, "deny"), noisy = off(silent, "allow"), lost = off(kept, "deny"), loud = off(quiet, "allow");
+    ok(!wrong.length, "1.49 SHELL: refused at deny — " + [D_, I_, V_, C_, G_].join("; ") + " (wrong: " + js(wrong) + ")");
+    ok(!noisy.length, "1.49 SHELL: silent — find's clean-up of every node_modules / __pycache__, in those words alone (wrong: " + js(noisy) + ")");
+    ok(!lost.length, "1.49 SHELL: [pin] refused as before, beside it (wrong: " + js(lost) + ")");
+    ok(!loud.length, "1.49 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
+
+    // the folder a recursive delete runs in, as the file system tells it: a link to the project, a sub-project with its own .specs/, a worktree's main
+    // checkout (its .git/ holds the guards' record), .git/ and the project by their 8.3 names — and the folders beside each
+    const p = project("r149-shell-project", { approvalGuard: "deny" }, ["alpha"]), up = path.dirname(p), main = path.join(up, "r149-main");
+    for (const d of ["dist", "src", "packages/b", ".git/hooks"]) fs.mkdirSync(path.join(p, d), { recursive: true });
+    project(path.join("r149-shell-project", "packages", "a"), {}, ["beta"]);
+    const wt = project("r149-wt", { approvalGuard: "deny" }, ["alpha"]);
+    for (const d of [".git/.specs", "dist"]) fs.mkdirSync(path.join(main, d), { recursive: true });
+    let linked = true;
+    try { fs.symlinkSync(p, path.join(up, "r149-link"), WIN ? "junction" : "dir"); fs.mkdirSync(path.join(up, "r149-far")); fs.symlinkSync(up, path.join(up, "r149-far", "up"), WIN ? "junction" : "dir"); fs.mkdirSync(path.join(up, "r149-far", "q")); fs.symlinkSync(path.join(up, "r149-far", "q"), path.join(up, "r149-q"), WIN ? "junction" : "dir"); } catch { linked = false; }
+    const at = (cwd, c, t = PS) => judge(t, c, { at: cwd });
+    // (the PowerShell listing: read the same on every platform)
+    const del = (cwd, dir, n = "*.json") => at(cwd, `gci ${dir.split(path.sep).join("/")} ${n} -r | ri`);
+    const got = { sub: del(p, "packages/a", "roadmap.*"), subAny: del(p, "packages/a"), main: del(wt, main), link: linked ? del(p, path.join(up, "r149-link")) : "deny", linkIn: linked ? del(p, path.join(up, "r149-link", ".specs", "alpha")) : "deny", linkUp: linked ? del(p, path.join(up, "r149-far", "up")) : "deny",
+      fromLink: linked ? del(path.join(up, "r149-q"), path.join(up, "r149-far")) : "deny" };
+    const none = { b: del(p, "packages/b"), mainDist: del(wt, path.join(main, "dist")), there: at(p, "cd dist; gci . *.json -r | ri"), linkDist: linked ? del(p, path.join(up, "r149-link", "dist")) : "allow", name: del(p, "packages/a", "*.log") };
+    if (!linked) skip("1.49 SHELL: a recursive delete through a link to the project", "no directory link can be made here");
+    ok(Object.values(got).every((x) => x === "deny"), "1.49 SHELL: a recursive delete is refused in a folder the file system says holds .specs/ — a sub-project, a worktree's main checkout, through a link (got " + js(got) + ")");
+    ok(Object.values(none).every((x) => x === "allow"), "1.49 SHELL: [pin] and silent in the folders beside them (got " + js(none) + ")");
+    if (WIN) {
+      const short = spawnSync("cmd", ["/d", "/c", "for %I in (\"" + p + "\") do @echo %~sI"], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
+      if (!/~\d/.test(short.slice(short.lastIndexOf("\\")))) skip("1.49 SHELL: a folder by its 8.3 name", "this volume makes no short names");
+      else { const g8 = [at(p, "cmd /c del /s /q " + short + "\\*.json"), at(p, "cmd /c del /s /q GIT~1\\*.json"), at(p, "cmd /c del /s /q " + short + "\\dist\\*.json")]; ok(js(g8) === js(["deny", "deny", "allow"]), "1.49 SHELL: the project and its .git/ by their 8.3 names — refused, its dist/ silent (got " + js(g8) + ")"); }
+    } else skip("1.49 SHELL: a folder by its 8.3 name", "Windows only");
+    // the file system: each folder asked once a command, 32 at most (past that, uncertain); the copier's third reading takes no read the others
+    // need; and a path on a share is never asked about — its text alone, as before
+    const many = (n) => Array.from({ length: n }, (_, i) => "gci d" + i + " *.json -r | ri").join("; ");
+    const past = [at(p, many(32) + "; " + many(2)), at(p, many(33))];
+    ok(js(past) === js(["allow", "deny"]), "1.49 SHELL: past 32 folders asked about (one named twice is one), a recursive delete's is uncertain — refused (got " + js(past) + ")");
+    {
+      const real = fs.realpathSync.native, seen = [];
+      const spy = (fn) => { seen.length = 0; fs.realpathSync.native = (...a) => { seen.push(String(a[0])); return real(...a); }; try { fn(); } finally { fs.realpathSync.native = real; } return seen.length; };
+      const dels = (n) => Array.from({ length: n }, () => "gci dist *.json -r | ri").join("; "), c1 = spy(() => at(p, dels(1))), c2 = spy(() => at(p, dels(300)));
+      const c3 = spy(() => at(p, "gci dist *.log -r | ri")), c4 = spy(() => at(p, dels(2) + "; Remove-Item .specs/roadmap.json"));
+      ok(c1 > 0 && c1 === c2, "1.49 SHELL: the file system is asked about a folder once a command (got " + js([c1, c2]) + ")");
+      ok(c3 === 0 && c4 === 0, "1.49 SHELL: [pin] and not at all for a name no guarded file has, nor for a command its text refuses (got " + js([c3, c4]) + ")");
+      if (WIN) { const share = R`\\192.0.2.1\share\p`; let shared; const n = spy(() => { shared = [at(share, R`cmd /c del /s /q dist\*.json`), judge(PS, R`cd C:\x; cmd /c del /s /q *.json`, { at: share })]; });
+        ok(!seen.some((x) => /^[\\/]{2}/.test(x)) && shared[0] === "allow", "1.49 SHELL: [pin] a project on a share — never a file-system call on it, its dist/ silent (got " + js([n, shared]) + ")"); }
+    }
+    if (linked) {
+      let l2 = true; try { fs.symlinkSync(path.join(p, ".specs"), path.join(p, "r~1x"), WIN ? "junction" : "dir"); } catch { l2 = false; }
+      const c = Array.from({ length: 20 }, (_, i) => "robocopy /exclude:x a .specs/x r~" + (i + 1) + "*.md s~" + (i + 1) + "*.md").join("; ") + "; xcopy //exclude:x evil r~1x/roadmap.json";
+      if (l2) ok(judge(B, c, { at: p, win: true }) === "deny", "1.49 SHELL: [pin] the third reading of a copier's words takes none of the file-system reads of the others");
+    }
+    // the hook at deny, one row a piece
+    const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
+    const hooked = { d: hk(PS, "gci packages/a *.json -r | ri"), a: hk(PS, "gci -r roadmap.json | ri"), v: hk(B, "G=git; $G rm -rf -- ."), c: hk(B, "rsync -a stage.v2/ .specs/alpha/"), g: hk(B, "MSYS_NO_PATHCONV=1 robocopy evil .specs/alpha /move"), f: hk(B, "find . -name node_modules -type d -prune -exec rm -rf {} +") };
+    ok(js(hooked) === js({ d: "deny", a: "deny", v: "deny", c: "deny", g: "deny", f: "silent" }), "1.49 SHELL: the approval hook at deny, one row a piece (got " + js(hooked) + ")");
+  }
+
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is
   // its path in the hook too — spec_approve / spec_init {approvalGuard: off} on a guarded project named by URI from another session's
   // project ask; a URI that is no local path asks; HU.unexpandedVar is the engine's rule.
