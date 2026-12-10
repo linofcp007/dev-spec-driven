@@ -620,7 +620,7 @@ Engine: the `B5` block of `engine/evidence.js`.
     did; `severityRank`: dev-guardian's own blocking rule, gate.ts; unknown → under every
     level) and that is not one of the report's `blocking_findings` (by rule + file + line, `blockedFacts` — review 1: dev-spec
     read the first `--fail-on`; dev-guardian also unquotes a shell-quoted one dev-spec does not read):
-    `{count, top ≤ 3: [{severity, rule, file, line, kind}], kinds}` (`kinds`, review 1: the kinds among ALL of them — the
+    `{count, top ≤ 3: [{severity, rule, file, line, kind}] (each alike once, 1.49), kinds}` (`kinds`, review 1: the kinds among ALL of them — the
     warning's head names those checks —, plus `suppression` while a `coverage_notes` line starts `guardian-suppressions: `, the
     pass having left changed files unread — review 2, RX-7), by severity then the report's order; no fs call — `findingFacts` is
     the blocking items' reader, `mine()` never runs for it; a `--compact` report lists only the blocking findings, so none is
