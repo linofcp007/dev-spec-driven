@@ -1177,16 +1177,20 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   sourced script or an `eval`, as after a cd not followed.
   **1.49 SHELL** — five readings more. **A recursive delete's folder by its real path** (`shellFolderHolds()`: a short name, a link,
   Windows' trailing dot — and a `.specs/`, or a main checkout's `.git/.specs`, the folder itself holds: a sub-project, a worktree's
-  main), asked **LAST and only where nothing else stops the call** (`ctx.later`, read at the end of `approvalGuardDecision`): a folder
-  that never answers (a link to a dead share) must not hold up a refusal the text already gives — asked at once, the hook ran past
-  Claude Code's timeout and a command 1.48 refused went through. SHORT_DISK_PATHS (32) folders a command, each once, only for a name a
-  guarded file may have; past them it may hold `.specs/`: refused. Never a file-system call on a share (its text alone). **A recursive
-  PowerShell listing handed to a remover** is `under` (`shellProducedPaths`' `below`; a folder a variable names is not judged). **Git
-  held in a variable** runs its `rm` (only where the value is known to be git). **A copied folder with a dot in its name** is a folder
-  where the command says so (a separator after it, xcopy's recursion). **A Windows copier in Git Bash with its path conversion off**:
-  its words read a third time, a one-slash word a switch (`more: "text"`: no file-system read of its own). And ONE reading taken back,
-  the only accept: find's clean-up of node_modules / `__pycache__` in those words alone (no folder of `.specs/` has that name) — a
-  namesake found there takes it out, never narrows it. Cut by the critic, stated: two wider accepts of find's and the listing's (14
+  main), asked **LAST and only where nothing else stops the call, in any project it may act on** (`ctx.later`, read at the end of
+  `approvalGuardDecision`; `opts.later: false` leaves it out — the hook reads the text for every candidate project first, then asks in
+  a second round): a folder that never answers (a link to a dead share) must not hold up a refusal the text already gives — asked at
+  once, or at the end of EACH project's reading, the hook ran past Claude Code's timeout and a command 1.48 refused went through.
+  SHORT_DISK_PATHS (32) folders a command, each once, only for a name a guarded file may have (a name only dev-guardian's filter
+  drops never stands for the others of its folder); past them it may hold `.specs/`: refused. Never a file-system call on a folder NAMED
+  as a share (its text alone; a mapped drive or a link to one is asked). **A recursive PowerShell listing handed to a remover or a
+  writer of what it lists** is `under` (`shellProducedPaths`' `below`, its first path a comma list however spaced; a folder a variable
+  names is not judged; a report — Out-File, Export-Csv — takes no path from the pipe). **Git held in a variable** runs its `rm` (only
+  where the value is known to be git; whatever the file, as the pathspec reading). **A copied folder with a dot in its name** is a folder
+  where the command says so (a separator after it, xcopy's recursion; that name's reading by its text alone). **A Windows copier in Git
+  Bash with its path conversion off**: its words read a third time, a one-slash word a switch (`more: "text"`, on every operation it
+  adds: no file-system read of its own). **No accept**: find's clean-up of node_modules was one, a closed list of words, until review 1
+  ran four namesakes of it for real (R1-SHELL-01). Cut by the critic, stated: two wider accepts of find's and the listing's (14
   shapes run for real deleted the spec state), a cd in a subshell (4 everyday commands of 84 newly refused).
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
@@ -2111,7 +2115,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   spread into a call threw past ~125,000 (the hook asked, at deny), a copy into a brace list of folders paid its destination once a name.
 - **1.49 SHELL** — 1.48's leftovers as one piece (Windows' file commands → 1.49 SHELL). The design took back four refusals as false; run
   for real, two of its accepts let the spec state go, and its real-path question, asked at once, let a refused command through by time (a
-  link to a dead share: 21 s). The critic's cut keeps one accept, a closed list of words, and asks the file system last.
+  link to a dead share: 21 s). The critic's cut kept one accept, a closed list of words, and asked the file system last. **Review 1 (two
+  HIGH):** the accept went the way of every other (a variable, a word an expansion splits, xargs, a project below node_modules): OUT, as
+  the critic's own rule says; and "last" was last in one project's reading — with two guarded projects the first one's question held up
+  the second one's refusal. What an added reading SPENDS, once more: the third reading's mirror and move took the second's reads.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
