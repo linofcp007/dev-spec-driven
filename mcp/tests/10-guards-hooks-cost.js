@@ -1197,6 +1197,38 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       decided: () => r0.decision === "deny" && r1.decision === "deny" && r2.decision === "deny",
     });
   }
+  // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —
+  // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
+  // operands makes them differ); three a name a recursive delete takes (its own, and the two in .specs/). And the folder such a delete runs
+  // in, read again for each name, counts toward the work bound: a 10 K folder before 150 names is too long to read (refused, and the reason
+  // says why), where a delete that is not recursive is read. Counts, never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const names = (n) => Array.from({ length: n }, (_, i) => "w" + i).join(" ");
+    const run = (tool, command) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision, tooLong: (d.actions || []).some((a) => a.why === "too-long" && a.expanded === "total") };
+    };
+    const grown = (tool, make) => { const r = [0, 1500, 3000].map((n) => run(tool, make(names(n))).reads); return [r[1] - r[0], r[2] - r[1]]; };
+    const got = {
+      copier: grown("PowerShell", (w) => "robocopy stage .specs/alpha notes.md " + w),
+      switched: grown("PowerShell", (w) => "robocopy stage .specs/alpha notes.md " + w + " /purge"),
+      bash: grown("Bash", (w) => "robocopy stage .specs/alpha notes.md " + w),
+      under: grown("PowerShell", (w) => "cmd /c del /s *.tmp " + w),
+    };
+    const long = (sw) => run("PowerShell", "cmd /c \"cd src/" + "d/".repeat(5000) + " & del *.tmp " + sw + names(150) + "\"");
+    const work = { recursive: long("/s "), plain: long("") };
+    all("1.48 WIN: a Windows copy and a recursive delete are read in one pass over their words, and the folder a recursive delete runs in counts toward the work bound (got " + js({ got, work }) + ")", {
+      "a copier's files: one path each": () => js(got.copier) === js([1500, 1500]),
+      "…a switch between the operands: the same": () => js(got.switched) === js([1500, 1500]),
+      "…from Git Bash: the same": () => js(got.bash) === js([1500, 1500]),
+      "a recursive delete's names: three paths each": () => js(got.under) === js([4500, 4500]),
+      "past the bound: too long, refused": () => work.recursive.decision === "deny" && work.recursive.tooLong,
+      "a plain delete there: read": () => work.plain.decision === "allow" && !work.plain.tooLong,
+    });
+  }
   // FX1 (review 1 R1G-4) — Bash's brace expansion past its bound (32 words): the search stops there — the calls grow with the groups
   // (20 → 40 → 60 groups add the same COUNT), where every group's alternatives were built first (2^n calls: 22 groups took 5 s) — and the
   // list says it was cut (.over: each reader then reads the word as uncertain), never silently. A count, never a time.

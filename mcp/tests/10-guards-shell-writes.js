@@ -275,7 +275,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["D11", D_ + " (a long one before the operands)", PS, R`robocopy /compress evil .specs roadmap.json`],
       ["S1", D_ + " (a variable may hold switches alone)", PS, R`$o = '/E','/NFL'; robocopy evil\alpha .specs\alpha $o`],
       ["S2", D_ + " (a splat may hold switches alone)", PS, R`robocopy evil\alpha .specs\alpha @o`],
-      ["S3", D_ + " (cmd's variable may hold switches alone)", PS, R`cmd /c robocopy evil\alpha .specs\alpha %OPTS%`],
+      ["S3", D_ + " (cmd's variable may hold switches alone)", PS, R`cmd /c "set O=/E /NFL& robocopy evil\alpha .specs\alpha %O%"`],
       ["F1", F_, PS, R`robocopy docs .specs *.md /MIR`],
       ["F2", F_, PS, R`robocopy docs .specs\alpha *.md /E /PURGE`],
       ["F3", F_, PS, R`robocopy .specs out /E /MOVE`],
