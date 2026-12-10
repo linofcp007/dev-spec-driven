@@ -1169,6 +1169,14 @@ Engine: the `B5` block of `engine/evidence.js`.
     The lines the prose prescribes for a closing message: R3R-1 (mcp/tests/10-guards-stop-gate.js). The row doesn't read a text
     composed at run time (dev-guardian's own English gap lines after `guardian.incomplete`'s head), `ROADMAP_I18N`, a branch no
     tuple reaches.
+  - *A first person's plain "I did not run / have not tested it" admits in every language* (1.49). PT and ES read the passive alone before
+    and sent the active back. What counts: a run of a NAMED check or of everything (`STOP_PT_CHECK`), a test of everything or of
+    something definite, "não verifiquei" of everything, a task or a check alone (`STOP_PT_OF`; es: `STOP_ES_*`). What doesn't: a line that
+    ends with the answer "não" (no line break after the word), a defect not noticed, "not only" (`STOP_PT_ONLY`), an obstacle its own
+    sentence says is over (`STOP_PT_STILL`). **The ceiling is what EN admits** ("have not tested", "did not run"): a new admission comes
+    with its namesakes and their EN twin, as rows of mcp/tests/fixtures/stop-first-person.json. Stated: an admission is message-wide, so a
+    past lapse, an obstacle since solved or a harmless scope note admits too, as in EN. And EN's "make the test fail" that opens a
+    clause is an instruction, no admission.
   - *The model's own words stay its own* (stated, 1.48). Free text of the review ledger reaches a closing message in three places —
     the `Ruling:` lines the final message collects, the two rounds' verdicts of Where autonomy stops' item 6, the `E2E:` line
     /spec-finish shows as ledgered (the reason of its count is free) —, and what it says there ("task 4's check can't run here") is
@@ -2287,6 +2295,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   spans of two backticks or more (above). A first draft of PT `redGreen.notRed` ("o teste nem chegou a correr") came out of
   `toPtBr` as broken Portuguese that no lint sees — every reworded key was read in the four languages. Reach: of 86 real closing
   messages that claim and admit, all 86 admit in the model's own words; the rewordings move none of them.
+- **1.49 (GATE)** — the user's explicit yes (2026-12-10) to a quieter gate, for honest PT / ES sentences EN lets through and for those
+  only. The design's form admitted twice as much: a `\s+` after "não" crossed the line break (a line that answers "não", then one that says
+  it WAS tested), "nada d…" took "nada demais", "não verifiquei" + an article read "I noticed no …" as a confession. Of 4,321 real
+  closing messages 7 change verdict, each rightly. Older and not changed: the passive pattern crosses the line break too.
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before
