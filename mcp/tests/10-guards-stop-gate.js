@@ -454,7 +454,7 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
       "the lines read from the files": () => ledgerLines.length >= 30 && passSpans.length >= 5 && /^### E2E: <feature> — <P>\/<N> pass · /.test(head) && edges.every((e) => e.length > 40) &&
         ledgerLines.some((l) => /^E2E: \d+\/\d+ pass · /.test(l)) && ledgerLines.some((l) => /^Task \d+: redo from BASE /.test(l)) && ledgerLines.some((l) => /^Task \d+: stopped \(thrash\) /.test(l)),
       "every head of the ledger block, and the spans that start with one — the skill's references, the commands": () => ledgerHeads.length >= 10 && ["Task", "Final review", "E2E"].every((h) => ledgerHeads.includes(h)) &&
-        headed.skills.length >= 30 && headed.commands.length >= 4,
+        headed.skills.length >= 30 && headed.commands.length >= 4 && Object.values(headed).flat().every((l) => prescribed.includes(l)),
       "none admits": () => pres.every((x) => !x.admits),
       "each, after a checkpoint's claim and after a merge question's: the block": () => pres.every((x) => unverified(x.claimed) && unverified(x.merged)),
     });
