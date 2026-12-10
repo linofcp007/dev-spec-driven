@@ -436,16 +436,25 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
       return typeof M.execution === "function" ? [M.execution("3h", false), M.execution("3h", true), "| " + M.retroText.execution + " | 3h |",
         typeof M.medianExecution === "function" ? M.medianExecution("3h") : ""] : [];
     });
-    const prescribed = [...new Set([...ledgerLines, ...passSpans, headFilled, ...edges, ...baseLines, ...execLines])];
+    // 1.48 (ADM): + every code span of the shipped prose (skills/, commands/, agents/) that starts with one of the ledger's heads — read
+    // from the block, never typed: the ledger lines another passage prescribes ("inline, the panel was not run" was two of them).
+    const ledgerHeads = [...new Set(ledgerLines.map((l) => (/^[A-Z][A-Za-z0-9 ]+?(?= ?\d*:| US\d)/.exec(l) || [""])[0]).filter(Boolean))];
+    const reHeaded = new RegExp("(?<!`)`((?:" + ledgerHeads.join("|") + ")[^`:]*: [^`]+)`(?!`)", "g");
+    const mdUnder = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? mdUnder(path.join(d, e.name)) : /\.md$/.test(e.name) ? [path.join(d, e.name)] : []));
+    const headed = Object.fromEntries(["skills", "commands", "agents"].map((d) => [d, mdUnder(path.join(__dirname, "..", d)).flatMap((f) =>
+      [...fs.readFileSync(f, "utf8").replace(/\s+/g, " ").matchAll(reHeaded)].map((m) => m[1]))]));
+    const prescribed = [...new Set([...ledgerLines, ...passSpans, headFilled, ...edges, ...baseLines, ...execLines, ...Object.values(headed).flat()])];
     const pres = prescribed.map((line) => ({ line: line.slice(0, 90), admits: S.stopClaims(line).admitted, claimed: gate(claim + "\n\n" + line), merged: gate(merge + "\n\n" + line) }));
     const bad = pres.filter((x) => x.admits || !unverified(x.claimed) || !unverified(x.merged));
-    all("1.45 review 3 (R3R-1): every line prescribed for a closing or sign-off message admits nothing — the reference's ledger block, its e2e pass's `E2E:` lines (the score's NOT TESTED bucket is `unwalked`), the tester's report head, the finish's edge-case line in en / pt / pt-BR / es; 1.46: every `/^base/` line of the finish (found by prefix, each key through the argument table) and T2's execution lines — and after a done claim with a tick lacking evidence each is sent back (got " +
-      js({ n: prescribed.length, bad, ledger: ledgerLines.length, passSpans, head, untabled, base: baseLines.length, exec: execLines.length }).slice(0, 2400) + ")", {
+    all("1.45 review 3 (R3R-1): every line prescribed for a closing or sign-off message admits nothing — the reference's ledger block, its e2e pass's `E2E:` lines (the score's NOT TESTED bucket is `unwalked`), the tester's report head, the finish's edge-case line in en / pt / pt-BR / es; 1.46: every `/^base/` line of the finish (found by prefix, each key through the argument table) and T2's execution lines; 1.48: every ledger-headed code span of skills/, commands/ and agents/ — and after a done claim with a tick lacking evidence each is sent back (got " +
+      js({ n: prescribed.length, bad, ledger: ledgerLines.length, passSpans, head, untabled, base: baseLines.length, exec: execLines.length, headed: Object.values(headed).map((l) => l.length) }).slice(0, 2400) + ")", {
       "every /^base/ key of branch has a tuple, in every language; the execution lines": () => untabled.length === 0 && baseKeys.every((ks) => ks.length === 5) &&
         baseLines.length === LANGS.length * (Object.values(BASE_ARGS).reduce((n, f) => n + f(I18N.msg("en").branch).length, 0) + 1) && baseLines.every((t) => typeof t === "string" && t.length > 20) && execLines.length === LANGS.length * 4 && execLines.every((t) => t.length > 20) &&
         ledgerLines.includes("Final review: edge case — `<the input or state>` (<AC>)"),
       "the lines read from the files": () => ledgerLines.length >= 30 && passSpans.length >= 5 && /^### E2E: <feature> — <P>\/<N> pass · /.test(head) && edges.every((e) => e.length > 40) &&
         ledgerLines.some((l) => /^E2E: \d+\/\d+ pass · /.test(l)) && ledgerLines.some((l) => /^Task \d+: redo from BASE /.test(l)) && ledgerLines.some((l) => /^Task \d+: stopped \(thrash\) /.test(l)),
+      "every head of the ledger block, and the spans that start with one — the skill's references, the commands": () => ledgerHeads.length >= 10 && ["Task", "Final review", "E2E"].every((h) => ledgerHeads.includes(h)) &&
+        headed.skills.length >= 30 && headed.commands.length >= 4,
       "none admits": () => pres.every((x) => !x.admits),
       "each, after a checkpoint's claim and after a merge question's: the block": () => pres.every((x) => unverified(x.claimed) && unverified(x.merged)),
     });

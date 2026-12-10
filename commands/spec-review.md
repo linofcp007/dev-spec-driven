@@ -34,8 +34,8 @@ any other refutation is none); then `trace_check {name}` (`matrix: true` for the
 package as above and dispatch, in one message, one final-mode `dev-spec-driven:spec-reviewer` on the most capable model and
 one on each panel model not already it (`model` on each), instead of reviewing yourself; merge their findings, then verify
 each merged finding once (`subagent-execution.md` → Review on more than one model). Ledger `Final review: ×N (requested …)`.
-Without a subagent tool: review yourself as above, say the panel was not run, and ledger `Final review: ×1 (requested …) —
-inline, the panel was not run`. The ledger: `.specs/<feature>/.execution/ledger.md` (no `.execution/` yet: create it with a
+Without a subagent tool: review yourself as above, say there was no panel, and ledger `Final review: ×1 (requested …) —
+inline, no panel`. The ledger: `.specs/<feature>/.execution/ledger.md` (no `.execution/` yet: create it with a
 `.gitignore` holding `*`). A task done inline writes no ledger line — if you did one after the review, run it again.
 
 **converge** — the feature AC by AC against the code: `spec_status` + `trace_check {name, code: true}` (+ on a finished

@@ -628,7 +628,7 @@ runs the branch-review checklist
 and the history of rewritten lines) and triages the ledger's deferred minors, unconfirmed and parked findings and the
 class places outside a task. Each final reviewer names one case no test exercises (`### Edge case`: the input or state,
 its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries — yours, on the final code. Ledger
-each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, "an unverified email"
+each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state in single backticks (bare, "an unverified email"
 reads as an admission at the end-of-turn gate) and its AC, never a status word (the line records the pick; the result is
 step 2's). If the review
 returns findings: verify each Critical / Important one (§6), then ONE fix dispatch with the confirmed list, ONE scoped
@@ -828,8 +828,8 @@ run, silenced on purpose, no rule says so, nitpick: no defect to file), never a 
 feature's own lines: the simplification pass's list). They go in ONE backlog entry for
 the feature, without a question: `spec_roadmap_edit {kind: "backlog", action: "add", name: "residue-<feature>", note:
 "residues: <file:line> — <the defect, in your own words, never the reviewer's text> — <confidence NN | ruling: why it
-shipped | real at HEAD | unverified> — task N · …"}` (CLI `dev-spec backlog add residue-<feature> "residues: …"`); a
-pre-existing line or a class place never had a verify pass: `unverified`; a refutation real at HEAD: `real at HEAD` (its
+shipped | real at HEAD | no verify pass> — task N · …"}` (CLI `dev-spec backlog add residue-<feature> "residues: …"`); a
+pre-existing line or a class place never had a verify pass: `no verify pass`; a refutation real at HEAD: `real at HEAD` (its
 confidence rated a fix round, not the defect). A note holds at most 2,000 characters — the rest goes in
 `residue-<feature>-2`, never truncated. Ledger `Residues filed: residue-<feature> (N)`; your final message lists them after
 the rulings, with the line that drops the entry (`dev-spec backlog rm residue-<feature>`).
@@ -922,9 +922,8 @@ nothing and records nothing: what follows is yours.
   `agent.spawn` hook that sets the model, an `availableModels` allowlist that substitutes it, or an `opus` alias whose family
   the provider can't tell (set `ANTHROPIC_DEFAULT_OPUS_MODEL`) runs every reviewer on one model: say so in the ledger line
   and the report (`Final review: ×2 (requested opus, sonnet) — the host ran one model`): fresh contexts, no model diversity.
-  Without a subagent tool (Cursor, Windsurf, Copilot, Gemini, claude.ai), review inline and say the panel was not run —
-  ledger `Final review: ×1 (requested opus, sonnet) — inline, the panel was not run`, so a resumed session doesn't run it
-  again.
+  Without a subagent tool (Cursor, Windsurf, Copilot, Gemini, claude.ai), review inline and say there was no panel — ledger
+  `Final review: ×1 (requested opus, sonnet) — inline, no panel`, so a resumed session doesn't run it again.
 - **Cost:** one more review dispatch per extra model per review it covers (the final review once a feature; converge and the
   gate critics when you run them) — and the task reviews move to a panel model (§5): with `diverse` and a `sonnet`
   implementer, every task review runs on `opus` (no extra dispatch, the priciest tier). Say so when the user turns it on
