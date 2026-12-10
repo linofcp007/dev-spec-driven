@@ -375,6 +375,7 @@ function guardianOnNote(projectDir, command, lng) {
 }
 
 const GUARDIAN_TOP = 5; // the blocking findings a summary keeps — the feature's own first
+const GUARDIAN_GAPS = 5; // the gating gaps a summary keeps (gapDetails)
 const GUARDIAN_SAID = 3; // the accepted gaps / notes finish --run prints (each once: every scan step repeats its line)
 const GUARDIAN_REPORT_MAX = 16 * 1024 * 1024; // a larger report is not parsed: the exit code alone
 const GUARDIAN_JSON_STARTS = 8; // lines starting with "{" tried as the report's start, at most (text around the JSON)
@@ -722,7 +723,7 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
     if (gaps.length) g.gaps = gaps;
   }
   if (Array.isArray(j.coverage_gap_details)) {
-    const det = j.coverage_gap_details.filter((d) => isRecord(d) && d.gating !== false).slice(0, 5).map((d) => {
+    const det = j.coverage_gap_details.filter((d) => isRecord(d) && d.gating !== false).slice(0, GUARDIAN_GAPS).map((d) => {
       const remedy = typeof d.remedy === "string" ? wholeLine(d.remedy) : "";
       const changed = acceptChanged(d);
       return { tool: cleanLine(d.tool, 40) || "?", kind: GUARDIAN_GAP_KINDS.includes(d.kind) ? d.kind : "other", ...(remedy ? { remedy } : {}), ...(changed ? { changed: true } : {}) };
@@ -855,15 +856,22 @@ function acceptedOwnText(g, G) {
   const rest = ownCount(g) - files.length;
   return files.map((x) => G.acceptedOwn(x.file, x.kind)).join("; ") + (rest > 0 ? "; " + G.more(rest) : "");
 }
-// A guardian summary → its localized head line (the verdict, + no baseline, + a DEV_GUARDIAN_CLI the launcher ran, + the gaps the
-// project accepted, + the feature's own files among them).
+// 1.49: the scanners (or steps) a run's gating gaps are of, once each — never a gap's own text, which can read as an admission at the
+// end-of-turn gate ("…": as many gaps as a summary keeps, so there may be more; "": dev-guardian 3.2 and older give none).
+function gapNames(g) {
+  const det = (Array.isArray(g.gapDetails) ? g.gapDetails : []).filter((d) => isRecord(d) && typeof d.tool === "string");
+  return [...new Set(det.map((d) => d.tool)), ...(det.length < GUARDIAN_GAPS ? [] : ["…"])].join(", ");
+}
+// A guardian summary → its localized head line (the verdict, + a blocked run's scan that was incomplete too — dev-guardian's exit 1
+// outranks its exit 2 —, + no baseline, + a DEV_GUARDIAN_CLI the launcher ran, + the gaps the project accepted, + the feature's own
+// files among them).
 function guardianHead(g, lng) {
   const G = i18n.msg(lng).guardian;
   const accepted = acceptedText(g, G) + (acceptedText(g, G) && acceptedOwnText(g, G) ? " · " + acceptedOwnText(g, G) : "");
   let head;
   switch (g.verdict) {
     case "pass": head = G.pass(g.failOn, g.newFindings || 0); break;
-    case "blocked": head = G.blocked(g.blocking == null ? null : g.blocking, g.failOn, g.own || 0); break;
+    case "blocked": head = G.blocked(g.blocking == null ? null : g.blocking, g.failOn, g.own || 0) + (Array.isArray(g.gaps) && g.gaps.length ? " · " + G.incomplete(gapNames(g)) : ""); break;
     case "incomplete": head = G.incomplete((g.gaps || []).join("; ")); break;
     case "config": head = G.config(g.message || ""); break;
     case "not-found": head = G.notFound; break;
@@ -971,24 +979,25 @@ function guardianWarnings(items, lng, slug, failedToo) {
   const G = i18n.msg(lng).guardian;
   const mine = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command));
   const up = mine.find((i) => i.guardian.update);
+  // 1.49: what the CHANGE holds is said of every check (two dev-guardian checks in one project: the first one's alone was), the same
+  // line once; what is the tool's or the project's (an update, the accepted files, stale entries) stays the first one's
+  const every = (said, line) => [...new Set(mine.filter(said).map((i) => line(i.guardian)))];
+  const counted = (k) => (i) => isRecord(i.guardian[k]) && countOf(i.guardian[k].count);
   const stands = (i) => i.guardian.verdict === "pass" || failedToo;
   // (FIN-4: never "did not run" when the record itself shows the pass ran — its findings, or its own coverage note)
   const unchecked = mine.find((i) => stands(i) && typeof i.guardian.tool === "string" && !versionBelow(i.guardian.tool, GUARDIAN_DEFERRALS_MIN) &&
     !i.guardian.diffBase && !i.guardian.deferrals && !i.guardian.deferralsOutside && i.guardian.deferralsNoted !== true &&
     !(Array.isArray(i.guardian.top) && i.guardian.top.some((f) => isRecord(f) && f.rule === GUARDIAN_DEFERRAL_RULE)) && !namesOwnBase(i.ranCommand || i.command));
   const partial = mine.find((i) => i.guardian.deferralsNoted === true);
-  const outside = mine.map((i) => i.guardian.deferralsOutside).find((d) => isRecord(d) && countOf(d.count));
   const deferralWarns = [...(unchecked ? [G.deferralsUnchecked(slug || "<feature>")] : []), ...(partial ? [G.deferralsPartial] : []),
-    ...(outside ? [G.deferralsOutside(deferralList(outside, G))] : [])];
+    ...every(counted("deferralsOutside"), (g) => G.deferralsOutside(deferralList(g.deferralsOutside, G)))];
   const acc = mine.find((i) => i.guardian.verdict === "pass" && acceptedText(i.guardian, G));
-  const mineUnread = mine.find((i) => stands(i) && acceptedText(i.guardian, G) && acceptedOwnText(i.guardian, G));
-  const own = mineUnread ? [G.acceptedOwnWarn(acceptedOwnText(mineUnread.guardian, G), ownCount(mineUnread.guardian))] : [];
+  const own = every((i) => stands(i) && acceptedText(i.guardian, G) && acceptedOwnText(i.guardian, G), (g) => G.acceptedOwnWarn(acceptedOwnText(g, G), ownCount(g)));
   const st = mine.map((i) => i.guardian.staleTimeouts).find((s) => isRecord(s) && countOf(s.count));
   const files = st ? (Array.isArray(st.files) ? st.files.filter((f) => typeof f === "string" && f) : []) : [];
-  const ti = mine.map((i) => i.guardian).find((x) => isRecord(x.testIntegrity) && countOf(x.testIntegrity.count));
   return [...(up ? [G.update(up.guardian.tool || null)] : []), ...deferralWarns, ...own, ...(acc ? [G.acceptedWarn(acceptedText(acc.guardian, G))] : []),
     ...(st ? [G.staleTimeouts(countOf(st.count), files.join(", ") + (countOf(st.count) > files.length && files.length ? ", " + G.more(countOf(st.count) - files.length) : ""))] : []),
-    ...(ti ? [integrityWarning(ti, G)] : [])];
+    ...every(counted("testIntegrity"), (g) => integrityWarning(g, G))];
 }
 // A check command that names its own base (--diff-base / --baseline-ref / --rules-ref after `scan`): the launcher appends none and
 // announces none, so the record holds no diffBase although the diff passes ran — the launcher's own rule (guardianDiffBaseArgs) decides.
@@ -1011,14 +1020,16 @@ function integrityWarning(g, G) {
   return G.integrityWarn(n, typeof g.failOn === "string" && g.failOn ? g.failOn : "high", list, kinds);
 }
 // finish's deferral-markers blocker (1.45 — the owner's "fails", dev-spec's half; dev-guardian's review_pr verdict is the other): the
-// first guardian check whose latest run names deferral markers below the gate (`deferrals`) → its localized line | "" — whatever the
+// guardian checks whose latest run names deferral markers below the gate (`deferrals`) → its localized line | "" — whatever the
 // verdict: a failed gate is the suite blocker too, and this one names only what that one does not (deferralFindings leaves the
-// blocking ones out). The user's forced execution approval with a reason waives it (deferralFacts). deferralNames: its markers alone
-// (finish's merge summary, once waived) | "".
+// blocking ones out). The user's forced execution approval with a reason waives it (deferralFacts — every check's, so every check's are
+// named: 1.49; more than one check has some → each list after its check's name). deferralNames: its markers alone (finish's merge
+// summary, once waived) | "".
+const withMarkers = (items) => (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command) && isRecord(i.guardian.deferrals) && countOf(i.guardian.deferrals.count));
 function deferralNames(items, lng) {
-  const g = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command)).map((i) => i.guardian)
-    .find((x) => isRecord(x.deferrals) && countOf(x.deferrals.count));
-  return g ? deferralList(g.deferrals, i18n.msg(lng).guardian) : "";
+  const lists = new Map(); // a list → the first check that has it
+  for (const i of withMarkers(items)) { const list = deferralList(i.guardian.deferrals, i18n.msg(lng).guardian); if (!lists.has(list)) lists.set(list, i.name); }
+  return [...lists].map(([list, name]) => (lists.size > 1 ? name + ": " + list : list)).join("; ");
 }
 function deferralBlocker(items, slug, lng) {
   const names = deferralNames(items, lng);
@@ -1034,9 +1045,8 @@ function deferralList(d, G) {
 // and finish compares with what is there now, one string per check. Its run — `<check> @ <the run's at>`, so any new run is a new fact —,
 // but for the markers, whose stamp outlives a run that finds the very same ones. An empty list: nothing a forced approval can waive.
 const runFact = (i) => i.name + " @ " + i.at;
-// deferral-markers: one per guardian check that has markers (deferralBlocker names the first one's alone); no stamp → the run.
-const deferralFacts = (items) => items.filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command) && isRecord(i.guardian.deferrals) && countOf(i.guardian.deferrals.count))
-  .map((i) => i.guardian.deferralStamp || runFact(i));
+// deferral-markers: one per guardian check that has markers (the ones deferralBlocker names); no stamp → the run.
+const deferralFacts = (items) => withMarkers(items).map((i) => i.guardian.deferralStamp || runFact(i));
 // suite-evidence: only when EVERY check without a pass is a failed run a pass of which would count now (suiteStatus `current`) — and, for
 // dev-guardian's gate, one that named its findings with no scanner missing (its exit 1 is also a crash, and outranks an incomplete
 // scan). A result the user saw — never something unknown: not run, of another command, older than the code.

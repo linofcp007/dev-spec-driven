@@ -122,6 +122,22 @@ exports.run = async ({ all, eq, rpc, payload, S, tmp, fsCalls, require, __dirnam
     eq(got, want, "1.48 FIN: a marker the approval did not see asks again — another comment, line, file or check; one whose file can't be hashed on the next run");
   }
 
+  { // 1.49 — two dev-guardian checks: the approval waives both checks' markers, so finish names both checks' — what is waived is what was shown
+    const x = mk("both", { checks: { second: CMD2 } }); put(x, "src/z.js", "// TODO z\n");
+    const B = (names) => S.msg("en").guardian.deferralBlocker(names, x.slug), second = (...fresh) => ({ name: "second", command: CMD2, exitCode: 0, summary: BASE_OUT, report: rep(0, [], fresh) });
+    const said = (first, other) => fin(x, [marks(...first), second(...other)]).blockers.filter((b) => /deferral markers/.test(b));
+    const got = { first: said([D(2)], []), second: said([], [D(1, "src/z.js")]), same: said([D(2)], [D(2)]), both: said([D(2)], [D(1, "src/z.js")]) };
+    force(x); const kept = S.finishFeature(x.p, x.slug);
+    const of = (...lists) => E.deferralBlocker(lists.map((n, i) => ({ name: "c" + i, command: CMD, guardian: { deferrals: n } })), x.slug, "en");
+    all("1.49: two dev-guardian checks — the deferral blocker, the waived list and the merge summary name each one's markers, after its check's name; one list alone as before (got " + js({ got, kept: js(kept).slice(0, 1500) }) + ")", {
+      both: js(got.both) === js([B("guardian: src/pay.js:2; second: src/z.js:1")]),
+      one: js([got.first, got.second, got.same]) === js([[B("src/pay.js:2")], [B("src/z.js:1")], [B("src/pay.js:2")]]),
+      waived: kept.readyToFinish === true && js(kept.waived.map((w) => w.id)) === js(["deferral-markers"]) && js(kept).split("guardian: src/pay.js:2; second: src/z.js:1").length > 2,
+      "a check with none, or a garbled record, beside it": of({ count: 0 }, { count: 1, top: [{ file: "a.js", line: 1 }] }) === B("a.js:1") && of({ count: 0 }, "x", null) === "",
+      "another check's record is no dev-guardian's": E.deferralBlocker([{ name: "x", command: "npm test", guardian: { deferrals: { count: 1, top: [{ file: "a.js", line: 1 }] } } }], x.slug, "en") === "",
+    });
+  }
+
   { // F3 — the failed runs: waived by the run itself, and only where a pass of that same run would count now
     const got = {}, want = {};
     const row = (label, w, v) => { got[label] = v; want[label] = w; };
