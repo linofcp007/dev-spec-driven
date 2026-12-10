@@ -1093,7 +1093,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 - **One reader of a simple command's file operations** (`shellSegOps()` → `shellOpActions()` here, `shellOpPaths()` for the
   edit guard). Ops: `write` · `replace` (rm, a move's source, an extracted member) · `git` (`gitWriteTargets()`: checkout,
   restore, merge-file, rm, mv, clean, `stash push -- <paths>` — not their read-only forms) · `pathspec` (1.45: the same writers'
-  operands as git reads them — Git's pathspecs, below) · `into` (a folder receiving files) ·
+  operands as git reads them — Git's pathspecs, below) · `into` (a folder receiving files) · `under` (1.48: a name deleted at any
+  depth — Windows' file commands, below) ·
   `link` (the TARGET a link is made to) · `piped` (`find … | xargs rm`) · `unknown`. Programs are read by their options
   (`APPROVAL_WRITERS_ANY` / `_INPLACE` / `_TARGET` / `_OTHER`, `APPROVAL_REMOVERS`, `APPROVAL_MOVERS`, `PS_FILE_CMDLETS` by
   `psParams`), output redirections only (`seg.writes`), and `[IO.File]::` methods. Each path is read (`shellPathReadings()`)
@@ -1140,6 +1141,24 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `.specs/` or a guarded file is `unreadable` why `specs-arg` (`npx prettier --write .specs/roadmap.json`).
   mcp/tests/10-guards-shell-writes.js holds 33 legitimate commands that stay allowed; mcp/tests/10-guards-hooks.js checks the hook's
   `candidate()` constants match the engine's.
+- **Windows' file commands (1.48 WIN).** THE RULE: xcopy, robocopy and cmd's copy and del are read as Windows reads them, whatever
+  shell starts them — a wildcard or a folder takes dotfiles, a word starting with `/` or `-` is a switch and its `:value` a file, a
+  mirror or a move deletes, a recursive delete covers its name at any depth; what cannot be told is read the widest way. **Every
+  reading is ADDED to the one before 1.48, never in its place** (`winCopyOps()` keeps that operand reading whole and reads the words
+  once more with every slash word a switch): so the guard is never quieter. A piece that REPLACES or drops a reading (in the lexer, in
+  a pattern both guards share) is what made it quieter each time on the way: don't. `native` on an `into` op: the program reads its own
+  wildcards, so in Git Bash a wildcard name is read as cmd's too. `more`: the approval guard's own reading — the edit guard keeps
+  the one before (`shellOpPaths`: one predicate for two rules would give it switch values as targets). A file filter of robocopy's
+  counts as one only when a literal name stands right after the destination (after a switch a word may be that switch's value, a
+  variable may hold switches alone); else every file lands. `under` (cmd's recursive delete): each name read as written in `.specs/`
+  and in any folder of it — a write's reading, so only a name that is or may be a guarded file's counts — when the folder it is
+  deleted from may hold `.specs/`: `shellHoldsSpecs()`, on `gitRoots()`'s reading of where the command runs (every cd the tracker
+  could follow taken as done) — the project's, above it, inside `.specs/`; uncertain (no folder or project known, a cd it could not
+  follow, another kind of absolute path, the work bound passed) it may; a folder an unknown variable names is not judged, as in every
+  shell path. That folder's text counts toward `shellWork` for each name, and none of the command's variables reach `gitRoots` there:
+  git's own say nothing of it. Refusals ordinary work may meet, accepted (10-guards-shell-writes.js, the E rows, each with its
+  reason): a folder or an extensionless file copied into a feature's folder, a purge of one or a move out of one, a robocopy filter
+  after its switches, a recursive delete of a name that may be a guarded file after a cd the guard can't follow.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1343,9 +1362,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   whatever its operands (`find .. -name app -execdir git checkout HEAD~1 -- . ';'` runs git in another folder: R2G-10); a variable
   built from pieces into git (`A=gi; B=${A}t; $B $S -- .`: the engine reads it, the text pre-filter does not); and `.guardian/`
   reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive extracted into the project root without naming
-  `.specs/`, `patch` without a file operand, some Windows file-copy and delete commands run from Git Bash, cmd or PowerShell —
-  recursive deletes, copy logs, a copy's own wildcard reading — not read as writes of the guarded files (review 3, R3-DSD-03 / -04
-  / -05, older than the round: stated, no new rule in 1.46), a link to a guarded FILE (not a folder) made by one of those routes and then
+  `.specs/`, `patch` without a file operand, a Windows command whose files it does not name in plain words (a loop over what it lists,
+  a variable or an array, the folder it runs in, a spelling only cmd.exe accepts), or one run on the project's folder as a whole (1.48,
+  stated: the rest of that class is read — Windows' file commands), a program that shares a reader's name (`APPROVAL_READERS` goes
+  by the name alone), a link to a guarded FILE (not a folder) made by one of those routes and then
   edited through (only its folder's real path is read), and an 8.3 short name SET by hand (`fsutil file setshortname .specs ZZZ` —
   administrator rights; any name, no `~N`: the rule can't know it), and a file the approval hook's worker reads that never answers —
   a FIFO, a device or a pipe the agent made by such an inline script where neither the hook's readers nor the read gate look, `.specs`
@@ -2036,6 +2056,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   record of another shape, and a `steering/` in the record folder froze it with a note pointing elsewhere). A record under
   a name no project reads (`.specs/guard-record.json`) would end the class whatever the race; it was not taken in a patch: the
   record IS a `.specs/roadmap.json` so that every reading of the guarded name covers it (The floor → What says it).
+- **1.48 WIN** — the Windows file commands 1.46 stated as limits (R3-DSD-03 / -04 / -05), and the dash switches its fix rounds'
+  replay found, read as a class (Windows' file commands). The reading before stays whole under the new one, so that the guard is
+  never quieter holds by construction; a differential run on random commands against 1.47 checks it. Two of the design's pieces
+  replaced a reading instead — a lexer change, a wider switch pattern both guards share — and were quieter at the hook: cut; so was
+  the critic's own cut where it dropped xcopy's recursion (kept). The folder a recursive delete runs in is read again for each name:
+  it pays the work bound, and is read without the command's variables (either way a refusal had become the deadline's ask). A
+  folder copied into a feature's folder from Git Bash, a legit row of 1.46, is refused as from PowerShell (the owner's ruling).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
