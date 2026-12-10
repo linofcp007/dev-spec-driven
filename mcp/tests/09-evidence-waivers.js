@@ -299,6 +299,8 @@ exports.run = async ({ all, eq, rpc, payload, S, tmp, fsCalls, require, __dirnam
     row("... green", ["ready", "behind", true, true], base(fin(x, [based(0)], { ranBy: "cli" })));
     x = mk("behind-stale", { only: true }); fin(x, [based(1)], { ranBy: "cli" }); put(x, "src/pay.js", "module.exports = 2;\n");
     row("... failed, and the code edited since (it says nothing of what would merge)", ["not ready", null, false, false], base(fin(x)));
+    x = mk("behind-again", { checks: { test: "npm test" } }); fin(x, [one, based(1)], { ranBy: "cli" }); force(x);
+    row("... failed again since: the markers alone are waived", ["not ready", null, false, false], base(fin(x, [based(1)], { ranBy: "cli" })));
 
     // dev-guardian's warnings, by name: the deferral check had no base to compare with · the feature's own file unread · "the gate passed with…"
     const ACC = { accepted_gaps: ["sast: semgrep timed out on src/pay.js — accepted"], accepted_gap_details: [{ tool: "semgrep", kind: "file_timeout", file: "src/pay.js", reason: "x" }] };
