@@ -82,6 +82,9 @@ how they came to be — the releases and review findings — is in History at th
   follow (`cliOutput.startHint`, printed by `list` / `status` / `init` on a project with no active feature — its `init` step while
   a core steering file is missing: no .specs/, or `spec_status {}`'s `steeringMissing`) is a message: localized, its CLI lines
   `${DEV_SPEC}`. spec_init's `note` (`initNote`) comes only with a call that created steering (the engine's rule; the CLI prints it).
+- **A message the stop gate reads as an admission** ("not run", "no evidence", "não verificada", "sin evidencia"…) fails the
+  admission row of mcp/tests/03-languages.js in the language that says it: say what happened in other words, or list its key in
+  `ADMITS` with its languages and why (tasks-and-evidence.md → Claims).
 - **Runnable CLI lines.** A plugin install puts no `dev-spec` on PATH, so a message that tells someone to RUN the CLI writes
   `${DEV_SPEC} <command> …` — `DEV_SPEC` (`i18n/common.js`) = `node "<clone>/cli/dev-spec.js"`, quoted by `cliQuote()` for bash
   AND PowerShell (`approvalCommand()` shares `cliPrefix()`); pt-BR's stage 0 protects it whole. The bare name stays where it

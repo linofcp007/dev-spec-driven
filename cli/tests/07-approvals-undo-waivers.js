@@ -158,4 +158,31 @@ exports.run = async ({ ok, all, run, runIn, spawnIn, runAsync, approvalHook, run
     xd.code === 0 && xd.j && xd.j.ok && xd.j.verified === true && xd.j.expected === "fail" && xd.j.observed === "cli",
     "1.16 U review 1: `undone` of an _Expect: fail_ task keeps its red run (the note says so), and `done --run` — whose run passes now — re-ticks it verified (got " +
     js([xu.out.trim(), xd.j]) + ")");
+  // 1.48 FIN — `approve <f> execution --force` over deferral markers takes --reason (exit 1 without, an --expires alone too); given, `finish`
+  // is ready (exit 0), says which blocker the approval waives and lists it under --json's `waived`; one more marker and it is not (exit 1).
+  const pf = path.join(tmp, "p16u-kept");
+  SU.initProject(pf, [], "en", { guardian: true });
+  const kf = SU.createFeature(pf, "Pay", undefined, "x", undefined, "en", "change");
+  fs.mkdirSync(path.join(pf, "src"));
+  fs.writeFileSync(path.join(pf, "src", "pay.js"), "module.exports = 1;\n// TODO later\n");
+  fs.writeFileSync(path.join(kf.dir, "change.md"), "# Change: Pay\n\n## Summary\nPay in cents.\n\n## Acceptance Criteria (EARS)\n1. **US-1.AC-1** — WHEN any page renders THE SYSTEM SHALL show the total in cents.\n\n## Approach\nOne string.\n\n## Tasks\n- [x] 1. [US1] Do it\n  - _Requirements: US-1.AC-1_\n  - _Implements: src/pay.js_\n");
+  runIn(["approve", "pay", "tasks", "--project", pf]);
+  const scan = (...at) => SU.finishFeature(pf, "pay", { evidence: [{ name: "guardian", command: "node .specs/guardian.cjs scan --project . --fail-on high --format json", exitCode: 0, summary: "", report: js({ exit_code: 0, tool_version: "3.22.0", baseline_status: "present",
+    coverage: "full", coverage_gaps: [], blocking_findings: [], baseline_absent: false, new_findings: at.map((n) => ({ tool: "guardian-deferrals", severity: "medium", category: "quality", title: "deferral-added", rule_id: "deferral-added", file_path: "src/pay.js", line_start: n })) }) }] });
+  scan(2);
+  const k1 = runIn(["finish", "pay", "--project", pf]);
+  const k2 = runIn(["approve", "pay", "execution", "--force", "--project", pf]);
+  const k3 = runIn(["approve", "pay", "execution", "--force", "--expires", "30d", "--project", pf]);
+  const k4 = runIn(["approve", "pay", "execution", "--force", "--reason", "kept for the release", "--project", pf]);
+  const k5 = runIn(["finish", "pay", "--project", pf]);
+  const k6 = runJ(["finish", "pay", "--json", "--project", pf]);
+  fs.appendFileSync(path.join(pf, "src", "pay.js"), "// FIXME two\n"); scan(2, 3);
+  const k7 = runIn(["finish", "pay", "--project", pf]);
+  const REFUSED = SU.msg("en").gates.reasonRequired("execution", "pay"), CLAUSE = SU.msg("en").waiver.waives("deferral-markers");
+  all("1.48 FIN: `approve <f> execution --force` over deferral markers exits 1 without --reason (an --expires alone too) and says why; with it `finish` exits 0, says what the approval waives and lists it in --json; one more marker and it exits 1 again (got " +
+    js([k1.code, k2, k3.code, k4.code, k5.out.slice(0, 400), k6.j && k6.j.waived, k7.code]) + ")", [
+    () => k1.code === 1, () => k2.code === 1, () => k2.out.includes(REFUSED), () => k3.code === 1, () => k3.out.includes(REFUSED), () => k4.code === 0,
+    () => k5.code === 0, () => k5.out.includes(CLAUSE), () => !k1.out.includes(CLAUSE), () => k6.code === 0, () => k6.j.readyToFinish === true,
+    () => js(k6.j.waived.map((w) => [w.id, w.reason])) === '[["deferral-markers","kept for the release"]]', () => js(k6.j.blockers) === "[]", () => k7.code === 1, () => !k7.out.includes(CLAUSE),
+  ]);
 };

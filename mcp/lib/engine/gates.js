@@ -215,6 +215,16 @@ function approvePhase(projectDir, name, phase, by, opts = {}) {
     return { ok: false, refused: true, failing, checks: gate.checks,
       error: G.approveRefused(p, f.slug, failing.join(", "), gate.checks.map((c) => G.checkLine(c.id, c.detail)).join("\n")) };
   }
+  // 1.48 (XPLUG-R2-04): keeping a deferral marker is the user's own decision, with their reason (an expiry alone is none). `waives` — the
+  // facts of the waivable blockers as this approval saw them ({<blocker id>: [fact, …]}, approvalChecks) — is what spec_finish then
+  // waives: recorded only with a reason, only for a forced approval. (A reason with no letter or digit outside its <…> slots — the
+  // printed placeholder, `--reason "…"` or `"<reason>"`, pasted as it is — is none HERE: the gate's own force takes it, as it takes none.)
+  const said = (wv.waiver && wv.waiver.reason) || "";
+  const reason = /[\p{L}\p{N}]/u.test(said.replace(/<[^<>]*>/g, "")) ? said : null;
+  if (failing.includes("deferral-markers") && !reason) {
+    return { ok: false, refused: true, code: "reason-required", failing, checks: gate.checks, error: G.reasonRequired(p, f.slug) };
+  }
+  const waives = reason && gate.facts && Object.keys(gate.facts).length ? gate.facts : null;
   // The artifact is read ONCE: its fingerprint and its snapshot are the same version (and the version a preview judged).
   const file = phaseFile(p, state.kind || "feature");
   const raw = file ? readIfExists(path.join(f.dir, file)) : null;
@@ -229,11 +239,11 @@ function approvePhase(projectDir, name, phase, by, opts = {}) {
   // server passes back with the user's confirmation (opts.preview).
   if (opts.dryRun === true) {
     return Object.assign({ ok: true, dryRun: true, feature: f.slug, phase: p, failing, checks: gate.checks, fingerprint: fp }, dfp ? { designFingerprint: dfp } : {},
-      rc.role ? { role: rc.role } : {}, failing.length && wv.waiver ? { waiver: wv.waiver } : {});
+      rc.role ? { role: rc.role } : {}, failing.length && wv.waiver ? { waiver: wv.waiver } : {}, waives ? { waives } : {});
   }
   // the confirmation covers the version the preview judged — the server waits up to minutes for the user, and an
   // edit meanwhile (or, forced, a gate failing on more checks) was recorded as "confirmed". Refused, nothing written.
-  const pv = previewMismatch(opts.preview, fp, dfp, failing);
+  const pv = previewMismatch(opts.preview, fp, dfp, failing, waives);
   if (pv) return { ok: false, changedSincePreview: true, code: "changed-since-preview", feature: f.slug, phase: p, ...(pv.grown.length ? { newFailing: pv.grown } : {}),
     error: G.changedSincePreview(p, f.slug, pv.grown.join(", ")) };
   // One default for every surface (the CLI used $USER, the MCP server 'user').
@@ -248,6 +258,7 @@ function approvePhase(projectDir, name, phase, by, opts = {}) {
   // the plan a Phase 4 sign-off covers — the T-IDs planned now, the plans' approvals (testsSignOffStale reads it)
   if (p === "tests") entry.testsPlan = testsPlanStamp(f.dir, tracks, state.approvals);
   if (failing.length) { entry.forced = true; entry.failing = failing; } // a clean re-approval replaces it
+  if (waives) entry.waives = waives; // what finish waives (1.48)
   if (failing.length && wv.waiver) entry.waiver = wv.waiver; // why the gate was forced, and until when
   // the steering that governed a requirements / design approval (constitution, the tracks' files, always / matching
   // fileMatch files) — doctor warns steering-changed-since-approval once one of them changes.
@@ -340,14 +351,15 @@ function confirmationOf(c) {
   return out;
 }
 // the preview (dry run) a confirmation answered vs the approval about to be recorded. opts.preview (set only by
-// mcp/server.js, never a tool argument): { fingerprint, designFingerprint?, failing? } — what the dry run returned. → null (the
-// same content, and no check failing now that the preview didn't name) | { grown: [check ids failing now, not then] }. A content
-// mismatch has grown []. No preview → null.
-function previewMismatch(pv, fp, dfp, failing) {
+// mcp/server.js, never a tool argument): { fingerprint, designFingerprint?, failing?, waives? } — what the dry run returned. → null (the
+// same content, no check failing now that the preview didn't name, and — 1.48 — the same facts to waive: one more marker under the same
+// failing id would be waived unseen) | { grown: [check ids failing now, not then] }. A content or a facts mismatch has grown []. No
+// preview → null. (The fast-forward passes no waives: it never reaches `execution`.)
+function previewMismatch(pv, fp, dfp, failing, waives) {
   if (!isObj(pv)) return null;
   const str = (v) => (typeof v === "string" && v ? v : null);
   const grown = Array.isArray(pv.failing) ? failing.filter((id) => !pv.failing.includes(id)) : [];
-  return str(pv.fingerprint) !== fp || str(pv.designFingerprint) !== dfp || grown.length ? { grown } : null;
+  return str(pv.fingerprint) !== fp || str(pv.designFingerprint) !== dfp || grown.length || JSON.stringify(pv.waives || null) !== JSON.stringify(waives || null) ? { grown } : null;
 }
 // the governance roadmap.json holds (meta.approvalRoles, meta.checks) is read FAIL CLOSED. A roadmap.json that
 // exists but can't be read (not JSON — a text merge's conflict markers —, or the wrong shape: roadmapError) read as "no roles, no
@@ -716,6 +728,7 @@ function recordRoleSignOff(state, phase, entry, required, record, approvals = st
   for (const k of SIGNOFF_CONTENT_KEYS) if (entry[k]) rec[k] = entry[k];
   if (entry.forced) { rec.forced = true; rec.failing = entry.failing; }
   if (entry.waiver) rec.waiver = entry.waiver; // a forced sign-off's waiver
+  if (entry.waives) rec.waives = entry.waives; // 1.48: the facts THIS sign-off waives
   if (entry.batch) rec.batch = true;
   if (entry.confirmed) rec.confirmed = entry.confirmed; // 1.21 F1b
   const signoffs = isObj(state.signoffs) ? state.signoffs : {};
@@ -732,6 +745,7 @@ function recordRoleSignOff(state, phase, entry, required, record, approvals = st
     return { complete: false, missing: view.missing, signed: view.signed, ...same };
   }
   entry.roles = view.valid;
+  if (!Object.values(view.valid).every((x) => JSON.stringify(x.waives) === JSON.stringify(entry.waives))) delete entry.waives; // 1.48: the approval waives only what every sign-off that counts waives, the same facts
   const forced = Object.values(view.valid).filter((x) => x.forced === true);
   if (forced.length) {
     const ids = [...new Set(forced.flatMap((x) => (Array.isArray(x.failing) ? x.failing : [])))];

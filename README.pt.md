@@ -241,7 +241,7 @@ cliente MCP — chamam o mesmo motor:
 | `trace_check` | Cada AC coberto por uma tarefa (e por um teste em +tdd), referências fantasma; `code` procura T-IDs nos ficheiros de teste, `matrix` a matriz de rastreabilidade |
 | `spec_doctor` | Um health-check → "pronta para avançar?" (EARS, placeholders, trace, secções, evidência, gates, steering); `all: true` — o jardim: todas as funcionalidades e o projeto num só relatório, por prioridade |
 | `spec_clarify` | As ambiguidades e lacunas dos requisitos, como perguntas, antes do design |
-| `spec_finish` | Fecha uma funcionalidade: bloqueios, avisos, as verificações a correr de novo, um resumo de merge a partir da spec; `write` regista a baseline de drift |
+| `spec_finish` | Fecha uma funcionalidade: bloqueios (e o que a tua aprovação forçada, com o seu motivo, dispensa), avisos, as verificações a correr de novo, um resumo de merge a partir da spec; `write` regista a baseline de drift |
 | `spec_drift` | Os ficheiros de funcionalidades fechadas alterados, em falta ou novos desde o `spec_finish` |
 | `spec_stop_check` | O gate de evidência do fim do turno para clientes só MCP: esta mensagem de "feito" seria devolvida? |
 | `spec_log` | Os commits que citam cada tarefa (+ a verificação red-first do +tdd) a partir do texto de `git log` que passas — o servidor nunca corre o git |

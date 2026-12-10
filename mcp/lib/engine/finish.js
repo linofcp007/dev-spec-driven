@@ -35,7 +35,7 @@ let existsRaw, specsStat, entryAt, specsReadBlocked, projectFileReal, realRootOf
 let duplicationReport; // dupes.js — the duplicate-code detector (1.28: finish's warning)
 let designSystemFinish; // design-system.js — raw values in a +ui feature's view files, its New components into the registry (1.35), its UI checks (1.37)
 let DESIGN_SYSTEM_FILE; // quality.js — the registry's file name (a rename follows its `_From:_` rows)
-let suiteBlocker, guardianWarnings, deferralBlocker, shortRef; // guardian.js — the suite blocker (with dev-guardian's gate: its verdict and what to do) · update dev-guardian, accepted gaps · 1.45: the deferral-markers blocker, a ref as a line names it
+let suiteBlocker, guardianWarnings, deferralBlocker, deferralNames, deferralFacts, failedRunFacts, shortRef; // guardian.js — the suite blocker (with dev-guardian's gate: its verdict and what to do) · update dev-guardian, accepted gaps · 1.45: the deferral-markers blocker, a ref as a line names it · 1.48: the two waivable blockers' facts, the markers by name
 let today, dayOf; // core.js — the local calendar date (today / dayOf)
 let phaseFile; // state.js — the file a phase writes (tasks: an xs change's change.md)
 let protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines; // protect.js — 1.36 guard tests: protect / unprotect, finish's check
@@ -43,10 +43,10 @@ let portOn, portFinishRecheck, evidenceRule; // port.js — +port's re-check of 
 let frictionStatus, frictionLines; // friction.js — 1.41 the friction budget: spec_metrics' project `friction` and its CLI lines
 let agentCosts, agentLines; // agents.js — 1.42 the plugin subagents' cost: spec_metrics' project `agents` and its CLI lines
 let finishMetrics, walkFeatureStates, measuredBlock, measuredLines; // metric.js — 1.41: the METRIC readings at finish, spec_metrics' walk
-let baseStanding, gitRepoFacts, featureBranchRecord; // evidence.js · state.js — 1.45 the base the project checks ran on (finish's standing), the repository's files
+let baseStanding, suiteLabel, gitRepoFacts, featureBranchRecord; // evidence.js · state.js — 1.45 the base the project checks ran on (finish's standing), the checks as a line names them, the repository's files
 let revertsBlock, featureReverts, revertsLines; // metric.js — 1.45 (TRUST T3): reverts after a finish (git, the CLI's)
 let lessonView, lessonCounts, lessonsBlock; // decisions.js — 1.41 the lessons (finish's `lessons`, spec_metrics' counts and project block)
-function __link(E) { ({ deferralBlocker, shortRef, baseStanding, gitRepoFacts, featureBranchRecord, revertsBlock, featureReverts, revertsLines, frictionStatus, frictionLines, agentCosts, agentLines, finishMetrics, walkFeatureStates, measuredBlock, measuredLines, lessonView, lessonCounts, lessonsBlock, protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, portOn, portFinishRecheck, evidenceRule,
+function __link(E) { ({ deferralBlocker, deferralNames, deferralFacts, failedRunFacts, shortRef, baseStanding, suiteLabel, gitRepoFacts, featureBranchRecord, revertsBlock, featureReverts, revertsLines, frictionStatus, frictionLines, agentCosts, agentLines, finishMetrics, walkFeatureStates, measuredBlock, measuredLines, lessonView, lessonCounts, lessonsBlock, protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, portOn, portFinishRecheck, evidenceRule,
   phaseFile, duplicationReport, designSystemFinish, DESIGN_SYSTEM_FILE, suiteBlocker, guardianWarnings, today, dayOf, acIndex, activeDesign, activeTasks, artifactReport, bugSectionFilled, catalogDecisions,
   chainArtifacts, changedSinceApproval, clarificationMarkers, cleanTaskText, commitTag, criterionBlocks,
   crossFeatureAcs, DECISIONS_FILE, decisionSummaryLines, detectPhase, detectTracks, duplicateTaskNumbers, ensureDir,
@@ -222,9 +222,10 @@ function finishFeature(projectDir, name, opts = {}) {
   const leftovers = chainArtifacts(dir, tracks, kind).map((a) => artifactReport(dir, a.file, tracks)).filter((r) => r.state === "placeholder");
   const rootCauseMissing = kind === "bugfix" && !bugSectionFilled(readIfExists(path.join(dir, "bug.md")), ROOT_CAUSE_SYN);
 
-  // Each blocker with a stable id: the approve gate of 'execution' refuses on exactly these (opts.gateOnly).
+  // Each blocker with a stable id: the approve gate of 'execution' refuses on exactly these (opts.gateOnly). 1.48: facts — what a forced
+  // execution approval records that it saw (guardian.js: deferralFacts, failedRunFacts); a blocker raised with none is never waived.
   const blocked = [];
-  const block = (id, detail) => blocked.push({ id, detail });
+  const block = (id, detail, facts) => blocked.push({ id, detail, ...(facts && facts.length ? { facts } : {}) });
   if (stateBad) block("state", state.invalid); // r5 review (localized: readState's message — fix it by hand)
   if (roadmapBad) block("roadmap", roadmapBad.detail); // 1.24 review 6
   if (failing.length) block("doctor", F.doctor(failing.join(", ")));
@@ -235,27 +236,37 @@ function finishFeature(projectDir, name, opts = {}) {
   if (open.length) block("open-tasks", F.open(open.map((n) => "#" + n).join(", ")));
   if (vs.unverified.length) block("verification", F.unverified(unverifiedLabel(vs, lng)));
   // +port (1.36): the differential check last passed before an improvement listed after it was ticked — the improvements were
-  // never compared with the baseline (port.js; doctor warns port-recheck). As any blocker: a forced execution approval passes the
-  // execution gate over it, and finish keeps it (`ready` below reads no waiver).
+  // never compared with the baseline (port.js; doctor warns port-recheck). Raised with no facts (a check nobody ran again): a forced
+  // execution approval passes the execution gate over it, and finish keeps it.
   const portRecheck = portOn(kind, tracks) ? portFinishRecheck(blocks, readIfExists(path.join(dir, "requirements.md")), vs.evidence, state.ticks, evidenceRule(projectDir), lng, slug) : null;
   if (portRecheck) block("port-recheck", portRecheck);
   // meta.checks set → every check needs a passing run since the feature's last task activity (suiteStatus).
-  const suite = suiteStatus(projectDir, state, dir);
+  const suite = suiteStatus(projectDir, state, dir, true);
   // (+ dev-guardian's gate: how to clear a failed one, or how to run and report it over MCP — 1.29)
-  if (suite.missing.length) block("suite-evidence", suiteBlocker(suite.missing, slug, lng));
+  if (suite.missing.length) block("suite-evidence", suiteBlocker(suite.missing, slug, lng), failedRunFacts(suite.missing));
   // 1.45 (dev-guardian 3.21): deferral markers the change adds that name no task or issue, below the gate — the owner's "fails", a
   // blocker of its own right after suite-evidence (the execution gate refuses on it too); a marker the user keeps: a forced approval
   const deferred = deferralBlocker(suite.items, slug, lng);
-  if (deferred) block("deferral-markers", deferred);
+  if (deferred) block("deferral-markers", deferred, deferralFacts(suite.items));
   if (suite.invalid.length) warnings.push(i18n.msg(lng).projectChecks.invalidStored(suite.invalid.join(", ")));
-  warnings.push(...guardianWarnings(suite.items, lng, slug)); // 1.30: dev-guardian should be updated (older than 3.2.1, no version reported) · 1.30.2: a pass that left files the project accepted unread
   if (pendingGates.length) block("approval-gates", F.gates(pendingGates.map((p) => roleLabel(doc.pendingRoles, p, lng)).join(", "))); // + the roles a phase waits for
   if (opts.gateOnly) return { ok: true, checks: blocked };
-  const blockers = blocked.map((b) => b.detail);
+  // 1.48 (XPLUG-R2-04): the user's forced execution approval waives a blocker while EVERY fact it has now is one that approval recorded
+  // (gates.js `waives`: never without a reason), it has not expired and nothing it signed off has changed since (executionSignOffStale)
+  // — `waived`, not `blockers`. After the gateOnly return: the execution GATE reads no waiver — a plain re-approval would pass it clean
+  // and take the forced one's place, with its reason and its expiry.
+  const ex = forcedList.find((x) => x.phase === "execution");
+  const given = ex && ex.waiver && !ex.waiver.expired && !executionSignOffStale(state) && isObj(state.approvals.execution.waives) ? state.approvals.execution.waives : {};
+  const covered = (b) => !!b.facts && Array.isArray(given[b.id]) && b.facts.every((x) => given[b.id].includes(x));
+  const waived = blocked.filter(covered).map((b) => ({ id: b.id, detail: b.detail, reason: ex.waiver.reason, ...(ex.waiver.expires ? { expires: ex.waiver.expires } : {}) }));
+  const blockers = blocked.filter((b) => !covered(b)).map((b) => b.detail);
+  // the failed runs waived: what a passing run would say of what it read and of its base is said of them too (below: the base)
+  const failedToo = waived.some((w) => w.id === "suite-evidence");
+  warnings.push(...guardianWarnings(suite.items, lng, slug, failedToo)); // 1.30: dev-guardian should be updated (older than 3.2.1, no version reported) · 1.30.2: a pass that left files the project accepted unread
   // 1.45 the base the project checks ran on: finish --run's onBase records (its passing runs) against the base's tip NOW, read from the
   // refs files — ONE warning for behind / moved, the batch's order (dev-guardian, W, base, upstream — 1.46 —, metrics, lessons), never a blocker
   // (readyToFinish ignores it), `baseCheck` and a merge-summary line. After the gateOnly return: the execution gate reads no ref file.
-  const standing = baseStanding(suite.items, repo);
+  const standing = baseStanding(suite.items, repo, failedToo);
   const B = i18n.msg(lng).branch;
   const baseName = standing && branchNameOk(shortRef(standing.ref)) ? shortRef(standing.ref) : null;
   const short = (sha) => (typeof sha === "string" ? sha.slice(0, 7) : null);
@@ -351,7 +362,9 @@ function finishFeature(projectDir, name, opts = {}) {
   if (testIds.length) body.push(F.prTests, testIds.join(", "), "");
   const decLines = decisionSummaryLines(dir, lng); // decisions.md
   if (decLines.length) body.push(...decLines, "");
-  if (forcedList.length) body.push(...waiverSummaryLines(forcedList, lng), ""); // the waived gates
+  // the waived gates; under the last, execution's, what finish waived by name (1.48): the blocker that named it is gone
+  const kept = (id) => (id === "deferral-markers" ? deferralNames(suite.items, lng) : suiteLabel(suite.missing, lng));
+  if (forcedList.length) body.push(...waiverSummaryLines(forcedList, lng), ...waived.map((w) => `  - ${w.id}: ${kept(w.id)}`), "");
   if (protectedTests) body.push(...protectedSummaryLines(protectedTests, lng), ""); // 1.36 guard tests: the list, what changed, the lifts
   body.push(F.prChecks, ...checks.map((c) => "- [ ] " + c), "");
   const specFiles = ["requirements.md", "change.md", "bug.md", "design.md", "test-plan.md", "eval-plan.md", "load-test.md", "tasks.md", DECISIONS_FILE] // a change's one file
@@ -390,8 +403,9 @@ function finishFeature(projectDir, name, opts = {}) {
     kind,
     tracks: trackLabel(tracks),
     readyToFinish: ready,
-    message: ready ? F.ready(slug) + finishBranchLine(branch, lng) : F.notReady(slug),
+    message: ready ? F.ready(slug) + (waived.length ? " " + i18n.msg(lng).waiver.waives(waived.map((x) => x.id).join(", ")) : "") + finishBranchLine(branch, lng) : F.notReady(slug),
     blockers,
+    ...(waived.length ? { waived } : {}), // 1.48: [{id, detail, reason, expires?}] — the blockers the user's forced execution approval waives
     warnings, // localized lines; readyToFinish ignores them
     openTasks: open,
     unverified: vs.unverified,

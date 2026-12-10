@@ -39,7 +39,7 @@ exports.run = async ({ ok, all, spawnIn, spawnAsync, tmp, CLI, require, __dirnam
   let g10cmdOk = true, g10c = null;
   if (process.platform === "win32") {
     g10c = jsonGa((await rgaRun(gp, ["done", f10.slug, "3", "--run", "--shell", "cmd", "--json"])).stdout);
-    g10cmdOk = !!g10c && g10c.ok === false && g10c.couldNotRun === "cmd" && /cmd\.exe\) could not run `cd no-such-dir-dsd`/.test(g10c.error);
+    g10cmdOk = !!g10c && g10c.ok === false && g10c.couldNotRun === "cmd" && /cmd\.exe\) could not execute `cd no-such-dir-dsd`/.test(g10c.error);
   }
   const gpb = path.join(tmp, "frga-checks-big");
   Sga.initProject(gpb, ["core"], "en", { checks: { big: "node -e \"process.stdout.write(Buffer.alloc(70 * 1024 * 1024, 120).toString())\"" } });

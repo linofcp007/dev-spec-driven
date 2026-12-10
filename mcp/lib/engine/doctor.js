@@ -1498,8 +1498,9 @@ const GATES = {
 };
 
 // What approving `phase` requires (the same checks doctor runs, scoped to that phase — GATES). → { artifact, file, checks } where
-// `checks` lists only the FAILING ones as { id, detail }; artifact=false = nothing to approve (the file is missing, or its track is
-// off; `unreadable`: it exists but can't be read) — an error even with force.
+// `checks` lists only the FAILING ones as { id, detail } (execution: + `facts`, 1.48 — {<blocker id>: what a forced approval waives});
+// artifact=false = nothing to approve (the file is missing, or its track is off; `unreadable`: it exists but can't be read) — an
+// error even with force.
 function approvalChecks(projectDir, slug, dir, phase, tracks, kind, lang) {
   const c = checkContext({ projectDir, name: slug, slug, dir, tracks, kind, lang });
   const checks = [];
@@ -1507,8 +1508,9 @@ function approvalChecks(projectDir, slug, dir, phase, tracks, kind, lang) {
   const gate = GATES[phase];
   const need = (id, ok, detail) => { if (!ok && !checks.some((x) => x.id === id)) checks.push({ id, detail }); };
   if (gate.blockers) {
-    for (const x of gate.blockers(c)) need(x.id, false, x.detail);
-    return { artifact: true, checks };
+    const facts = {};
+    for (const x of gate.blockers(c)) { need(x.id, false, x.detail); if (x.facts) facts[x.id] = x.facts; }
+    return { artifact: true, checks, facts };
   }
   const art = gate.artifact(c);
   if (art.missing) return { artifact: false, file: art.file, checks, ...(entryAt(path.join(dir, art.file)) ? { unreadable: true } : {}) };

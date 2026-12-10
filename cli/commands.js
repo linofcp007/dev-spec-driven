@@ -1280,7 +1280,8 @@ const COMMANDS = [
                                   --write → .execution/merge-summary.md (when ready: + the drift baseline, a +ui feature's New
                                   components into steering/design-system.md), --include-body also prints/returns the summary;
                                   --run [--shell bash|pwsh|<path>] runs the project checks (meta.checks) and records them — with meta.checks
-                                  set, finish needs a passing run of each since the last task activity`,
+                                  set, finish needs a passing run of each since the last task activity (but for a failed run the
+                                  user's forced execution approval, with its reason, waives)`,
     run(c) { // synchronous but for --run's checks
       // dev-spec finish <feature> [--write] [--include-body] — readiness report + merge summary from the spec chain (no PRs)
       const { pos, projectDir, on, out, fail, usage, log, err } = c;
@@ -1371,8 +1372,9 @@ const COMMANDS = [
     args: ["@feature", "@phase"],
     help: `  approve <feature> <phase> [--force]  Record a phase approval (.state.json) — refused while that phase's checks fail;
                                   --force records it anyway (flagged as forced, with the failing checks); --role ROLE signs off as
-                                  that role (required for a phase init --roles lists); with --force, --reason "…" and
-                                  --expires YYYY-MM-DD|30d record its waiver (doctor warns waiver-expired once it lapses)
+                                  that role (required for a phase init --roles lists); with --force, --reason "…" (required over
+                                  deferral-markers) and --expires YYYY-MM-DD|30d record its waiver (doctor warns
+                                  waiver-expired once it lapses)
   approve <feature> <phase> --revoke [--reason "…"]   Revoke a phase approval (and the role sign-offs waiting for it): the
                                   phase is pending again; later phases stay approved (never cascades)
   approve <feature> --through <phase>  Fast-forward (/approve --through): approve every active phase up to <phase>, in order, each through its

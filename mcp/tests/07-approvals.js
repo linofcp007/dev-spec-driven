@@ -427,7 +427,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, libSources, list, __dirnam
     all("1.16 U1: undoing an open task answers ok with a note and records nothing; undo with evidence, reason without undo, an unknown task, a reason over 500 characters and a non-boolean undo are refused — nothing changed (got " +
       js([a1.note, e1.p.error, e2.p.error, e4.p.error]) + ")", [
       () => a1.ok, () => a1.alreadyOpen === true, () => a1.unticked === false, () => /Task 2 is not ticked — nothing to undo\./.test(a1.note),
-      () => uSt(f1.dir).unticks.length === 1, () => e1.isError, () => /undo takes no evidence/.test(e1.p.error), () => e2.isError,
+      () => uSt(f1.dir).unticks.length === 1, () => e1.isError, () => /undo doesn't take evidence/.test(e1.p.error), () => e2.isError,
       () => /reason goes with undo/.test(e2.p.error), () => e3.isError, () => e4.isError, () => /at most 500 characters/.test(e4.p.error),
       () => e5.result.isError === true, () => /- \[x\] 1\./.test(uR(f1.dir, "tasks.md")), () => uSt(f1.dir).unticks.length === 1,
     ]);
@@ -880,8 +880,8 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, libSources, list, __dirnam
       js([l5a.p.error, s5a.p.why, n5a.p.error, u5.map((r) => r.code), u5jj]) + ")", [
       () => !l5a.isError, () => l5a.p.ok, () => l5a.p.commits === 0, () => js(l5a.p) === js(l5j), () => !l5b.isError, () => l5b.p.commits === 0,
       () => !s5a.isError, () => s5a.p.ok, () => s5a.p.block === false, () => s5a.p.why === "no-claim", () => n5a.isError,
-      () => /Missing required argument\(s\): name/.test(n5a.p.error), () => u5.every((r) => r.code === 1 && /undo takes no evidence/.test(r.err)),
-      () => u5j.code === 1, () => u5jj, () => u5jj.ok === false, () => /undo takes no evidence/.test(u5jj.error),
+      () => /Missing required argument\(s\): name/.test(n5a.p.error), () => u5.every((r) => r.code === 1 && /undo doesn't take evidence/.test(r.err)),
+      () => u5j.code === 1, () => u5jj, () => u5jj.ok === false, () => /undo doesn't take evidence/.test(u5jj.error),
       () => uR(fR5.dir, "tasks.md") === tR5, () => !uSt(fR5.dir).unticks,
     ]);
   }
@@ -1156,6 +1156,34 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, libSources, list, __dirnam
       () => /fails more checks \(phase-order\)/.test(rGrown.error), () => !st22("grown").approvals.requirements, () => rSame.ok === true,
       () => rSame.confirmed,
       () => st22("same").approvals.classification.fingerprint === S.approvePhase(pEn, "same", "classification", "u", { dryRun: true }).fingerprint,
+    ]);
+
+    // 1.48 — a forced execution approval waives, in spec_finish, the facts it saw (gates.js `waives`), so its confirmation covers them too:
+    // one more deferral marker found while the question waits — the same failing id — is refused and nothing is recorded; the same
+    // marker when the user answers is recorded, with what it waives.
+    const pKeep = path.join(fbRoot, "keep");
+    S.initProject(pKeep, [], "en", { approvalGuard: "ask", guardian: true });
+    const keep = S.createFeature(pKeep, "Pay", undefined, "x", undefined, "en", "change"), pay = path.join(pKeep, "src", "pay.js");
+    fs.mkdirSync(path.dirname(pay));
+    fs.writeFileSync(pay, "module.exports = 1;\n// TODO later\n");
+    fs.writeFileSync(path.join(keep.dir, "change.md"), "# Change: Pay\n\n## Summary\nPay in cents.\n\n## Acceptance Criteria (EARS)\n1. **US-1.AC-1** — WHEN any page renders THE SYSTEM SHALL show the total in cents.\n\n## Approach\nOne string.\n\n## Tasks\n- [x] 1. [US1] Do it\n  - _Requirements: US-1.AC-1_\n  - _Implements: src/pay.js_\n");
+    const planned = S.approvePhase(pKeep, keep.slug, "tasks", "u");
+    const scan = (...lines) => S.finishFeature(pKeep, keep.slug, { evidence: [{ name: "guardian", command: "node .specs/guardian.cjs scan --project . --fail-on high --format json", exitCode: 0, summary: "", report: js({ exit_code: 0, tool_version: "3.22.0", baseline_status: "present",
+      coverage: "full", coverage_gaps: [], blocking_findings: [], baseline_absent: false, new_findings: lines.map((n) => ({ tool: "guardian-deferrals", severity: "medium", category: "quality", title: "deferral-added", rule_id: "deferral-added", file_path: "src/pay.js", line_start: n })) }) }] });
+    scan(2);
+    const keepArgs = { name: keep.slug, phase: "execution", force: true, reason: "kept for the release", projectDir: pKeep };
+    A.setAnswer(() => { fs.appendFileSync(pay, "// FIXME two\n"); scan(2, 3); return accept()(); });
+    const rMore = await A.call("spec_approve", keepArgs);
+    const stMore = stateOf(pKeep, keep.slug);
+    A.setAnswer(accept());
+    const rKeep = await A.call("spec_approve", keepArgs);
+    const stKeep = stateOf(pKeep, keep.slug), finKeep = S.finishFeature(pKeep, keep.slug);
+    all("1.48: a forced execution approval confirmed over MCP records only the markers its question was asked over — one more found while it waited is refused (changed-since-preview, nothing recorded, though the failing check is the same); the same ones are recorded and spec_finish lists them as waived (got " +
+      js([planned.ok, rMore, rKeep.ok, rKeep.error, finKeep.readyToFinish]) + ")", [
+      () => planned.ok === true, () => rMore.ok === false, () => rMore.changedSincePreview === true, () => rMore.code === "changed-since-preview", () => !("newFailing" in rMore),
+      () => !stMore.approvals.execution, () => !(stMore.approvalHistory || []).some((h) => h.phase === "execution"), () => rKeep.ok === true, () => rKeep.confirmed, () => js(rKeep.failing) === '["deferral-markers"]',
+      () => js(Object.keys(stKeep.approvals.execution.waives)) === '["deferral-markers"]', () => stKeep.approvals.execution.waiver.reason === "kept for the release",
+      () => finKeep.readyToFinish === true, () => js(finKeep.waived.map((w) => [w.id, w.reason])) === '[["deferral-markers","kept for the release"]]',
     ]);
 
     // 1.23 — a remove the user confirmed deletes only the folder they were asked about: another feature renamed into the name while

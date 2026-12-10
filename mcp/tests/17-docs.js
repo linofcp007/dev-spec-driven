@@ -900,7 +900,7 @@ exports.run = async ({
       // own, so the doc names the accept on the base (finish's fixHint says the same: 09-evidence-guardian) and spec-finish.md defers
       // to the hint; XP-3 — a .guardianignore line the change adds hid its own files from the deferral blocker (1.45 stated; 1.46 FIN-2 below); XP-4 — the
       // partial deferral check may have read none of the change
-      xp1Doc: /With dev-guardian 3\.21 at `--fail-on medium` or lower each of those accepts is a medium of its own \(`suppressed-finding-added`, `scanner-config-changed`\) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged in \(code the base already holds\), or kept through the user's forced execution approval with its reason, which passes the execution gate over the failed check while finish keeps naming it — the merge, putting the accept on the base, is then the user's own; the blocked gate's hint says so, with the deferral markers' way out \(below\)\./.test(ver) &&
+      xp1Doc: /With dev-guardian 3\.21 at `--fail-on medium` or lower each of those accepts is a medium of its own \(`suppressed-finding-added`, `scanner-config-changed`\) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged in \(code the base already holds\), or kept through the user's forced execution approval with its reason, which waives what this run found if its scan was complete \(`spec_finish` lists it under `waived`; another failing run, or a change to the code, asks again\), the accept reaching the base with the merge; the blocked gate's hint says so, with the deferral markers' way out \(below\)\./.test(ver) &&
         /At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way out\./.test(ver) &&
         /never with `baseline update` \(it accepts every current finding, this feature's too\) — with dev-guardian 3\.21 at `--fail-on medium` that suppression is a medium of its own: follow the blocker's hint\./.test(rd("commands", "spec-finish.md")),
       // 1.46 FIN-2 (CRITIQUE-DSDX §3.4, INTEGRATION §3.6): with dev-guardian 3.22 the change's own .guardianignore line no longer hides a
@@ -911,14 +911,19 @@ exports.run = async ({
         /With dev-guardian 3\.21 the change's own line still takes its files out: the marker is no blocker/.test(ver) &&
         !/takes the files it lists out of dev-guardian's diff, so a marker in them is no blocker/.test(ver),
       xp4Doc: /left changed files unread, or read none of the change \(a clone with no merge base: its note names no file\) — neither blocks\./.test(ver),
-      // 1.46 fix 3b (XPLUG-R2-04, the owner kept finish strict: `ready = blockers.length === 0` reads no waiver): a forced execution
-      // approval passes the execution gate over a blocker, finish keeps naming it — the docs never say it waives the blocker, the
-      // CHANGELOG states it once; XPLUG-R2-03: with dev-guardian 3.21 a list that names itself gives no medium at all
-      xplug04Doc: /then run the check again; for a marker the user keeps, the user's forced execution approval with its reason passes the execution gate over it, while finish keeps naming it — the merge is then the user's own\. At `--fail-on medium`/.test(ver) &&
-        /A marker the user keeps: a forced execution approval passes the execution gate over it, finish still names it \(above\)\./.test(ver) &&
+      // 1.48 (XPLUG-R2-04): a forced execution approval with its reason waives a kept marker in finish — the docs, the commands and the
+      // CLI's help say how, and that a new failing run or a code change asks again; +port's re-check is never waived (port-patterns, and
+      // the CHANGELOG's 1.46 line, as they were); the commands never propose it; XPLUG-R2-03: with dev-guardian 3.21 a list that names itself gives no medium at all
+      xplug04Doc: /then run the check again; for a marker the user keeps, the user's forced execution approval with its reason \(required\) waives it: `spec_finish` lists it under `waived` until there is another marker or its file changes\. At `--fail-on medium`/.test(ver) &&
+        /A marker the user keeps: a forced execution approval with its reason waives it \(above\)\./.test(ver) &&
         /\(a forced execution approval passes the execution gate over it, as over any blocker, while finish keeps naming it — the merge is then yours\)/.test(rd("skills", "dev-spec-driven", "references", "port-patterns.md")) &&
         /- A forced execution approval passes the execution gate over a finish blocker and is listed as a waived gate, but finish keeps naming the blocker and is not ready \(as before 1\.46\): the merge is then yours\./.test(log) &&
-        !/goes through a forced execution approval|waives it, like any blocker/.test(ver + rd("skills", "dev-spec-driven", "references", "port-patterns.md")),
+        !/goes through a forced execution approval|waives it, like any blocker/.test(ver + rd("skills", "dev-spec-driven", "references", "port-patterns.md")) &&
+        /A marker, or a check's failed run, that the user decides to keep \(never your proposal\): after step 2's run, their forced execution approval with the reason they give \(`spec_approve \{name, phase: "execution", force: true, reason\}`\), then this step again, running nothing — it lists what the approval covers under `waived` \(never a dev-guardian scan that was incomplete, nor any other failed run beside it\); a new failing run or a code change asks again, and nothing else is waived\./.test(rd("commands", "spec-finish.md")) &&
+        /\(With `waived`, their forced approval is that sign-off\.\)/.test(rd("commands", "spec-finish.md")) &&
+        /Over `deferral-markers` the reason is required\. On `execution`, the forced approval with its reason also waives, in spec_finish, the markers and the failed runs it was given over — nothing newer, never a dev-guardian scan that was incomplete, nor any other failed run beside it\./.test(rd("commands", "approve.md")) &&
+        /a reason is required over `deferral-markers` \(`reason-required`\)/.test(rd("skills", "dev-spec-driven", "references", "tooling-reference.md")) &&
+        /--reason "…" \(required over deferral-markers\)/.test(require(path.join(root, "cli", "commands.js")).helpText().replace(/\s+/g, " ")),
       xplug03Doc: /the marker is no blocker, the edit only that medium \(none when the list names itself — dev-guardian 3\.22 reports that edit too: update it\), for the user to confirm by hand\./.test(ver),
       // 1.46 (CRITIQUE-DSDX 5, the statements; R1-FINISH-01: by shell): B2 — a `<…>` slot inside a word parses; bash and cmd.exe record its
       // run-time failure as the red run (cmd's "cannot find the file specified" is also a real program's missing-file red), dash's
@@ -1263,7 +1268,7 @@ exports.run = async ({
       ["subagent-execution: the ledger line, requested", sub, /Final review: ×2 \(requested opus, sonnet\) — 1 agreed, 3 single, 2 minor/],
       // (by fragments: the full names are Claude Code's, allowlisted by 17-docs-identifiers.js as names no code holds)
       ["subagent-execution: the collapse paths", sub, /_MODEL_FORCE` \(no `model` parameter\), a mod's `agent\.spawn` hook.*allowlist that substitutes it.*whose family the provider can't tell/],
-      ["subagent-execution: no subagent tool", sub, /review inline and say the panel was not run/],
+      ["subagent-execution: no subagent tool", sub, /review inline and say there was no panel/],
       ["subagent-execution: the task reviewer on another model", sub, /this ONE reviewer runs on the first panel model that differs from the implementer's/],
       ["subagent-execution: the 'reviewer is sure' row kept", sub, /"The reviewer is sure — skip the verifier"/],
       ["subagent-execution: no vote", sub, /"The models disagree — take the majority" \| There is no vote/],
@@ -1332,10 +1337,10 @@ exports.run = async ({
       ["subagent-execution: the Ledger bullet", sub, /\*\*Ledger\*\* `Final review: ×2 \(requested opus, sonnet\) — 1 agreed, 3 single, 2 minor` \(agreed = raised by two or more models\)\. Name the models you REQUESTED/],
       ["subagent-execution: Resume — since the last task, an inline task → again", sub, new RegExp("\\*\\*Resume:\\*\\* the ledger already has a `Final review: ×N` line since the last task \\(any of its forms, below too\\) → the panel review ran; don't dispatch it again\\. A " + INLINE.slice(2) + "\\.")],
       ["subagent-execution: the collapsed form", sub, /\(`Final review: ×2 \(requested opus, sonnet\) — the host ran one model`\): fresh contexts, no model diversity/],
-      ["subagent-execution: the inline form", sub, /review inline and say the panel was not run — ledger `Final review: ×1 \(requested opus, sonnet\) — inline, the panel was not run`, so a resumed session doesn't run it again\./],
+      ["subagent-execution: the inline form", sub, /review inline and say there was no panel — ledger `Final review: ×1 \(requested opus, sonnet\) — inline, no panel`, so a resumed session doesn't run it again\./],
       ["subagent-execution: no `@ <HEAD>` form", sub, noHead],
       ["spec-review: the panel line", review, /each merged finding once \(`subagent-execution\.md` → Review on more than one model\)\. Ledger `Final review: ×N \(requested …\)`\. Without/],
-      ["spec-review: the inline form", review, /Without a subagent tool: review yourself as above, say the panel was not run, and ledger `Final review: ×1 \(requested …\) — inline, the panel was not run`\./],
+      ["spec-review: the inline form", review, /Without a subagent tool: review yourself as above, say there was no panel, and ledger `Final review: ×1 \(requested …\) — inline, no panel`\./],
       ["spec-review: the ledger's path", review, /The ledger: `\.specs\/<feature>\/\.execution\/ledger\.md` \(no `\.execution\/` yet: create it with a `\.gitignore` holding `\*`\)\./],
       ["spec-review: an inline task after the review → again", review, new RegExp("holding `\\*`\\)\\. A " + INLINE.slice(2) + "\\.")],
       ["spec-review: no `@ <HEAD>` form", review, noHead],
@@ -1563,7 +1568,7 @@ exports.run = async ({
       ["subagent-execution: a UI taste → ui.md's ## Taste", X, /a UI taste under `ui\.md`'s `## Taste`, `references\/review-feedback\.md` → A UI taste/],
       // the command, the critic, the checklists, the index
       ["executeTask: the floor alone without a reference; the verdict pass after a fix", E, /after a fix round, a verdict pass on what was found/,
-        /No reference: the floor alone \(`ui-review\.md` → 1\) — never "matches the design"; no capture tool or no subagent tool: say it was not run — never that it passed\./],
+        /No reference: the floor alone \(`ui-review\.md` → 1\) — never "matches the design"; no capture tool or no subagent tool: say it was skipped — never that it passed\./],
       ["spec-critic: the state matrix's worst case", C, /and the worst case — each field's realistic extreme and where its limit comes from/],
       ["spec-critic: no reference → the floor alone, the old \"never runs\" gone", C, /none means the build is held to the accessibility floor alone/, { not: /none means that review never runs/ }],
       ["spec-critic: a New / Extend component's contract", C, /each New \/ Extend one with its contract — states, APG keys, role and name, one enumerated prop per variant axis, slots/],
@@ -2817,8 +2822,12 @@ exports.run = async ({
       inlineOrder: (() => { const m = REVIEW.match(/\(checked yourself: your answers to the first two questions, and none of (.*?) applies\)/);
         return !!m && m[1] === otherReasons.join(", "); })(),
       name: /name: "residue-<feature>"/.test(closing) && /dev-spec backlog add residue-<feature> "residues: …"/.test(closing) && !/residue-<topic>/.test(SUB),
-      ownWords: /<the defect, in your own words, never the reviewer's text>/.test(closing) && /<confidence NN \| ruling: why it shipped \| real at HEAD \| unverified>/.test(closing) &&
-        /a pre-existing line or a class place never had a verify pass: `unverified`; a refutation real at HEAD: `real at HEAD` \(its confidence rated a fix round, not the defect\)/.test(closing),
+      ownWords: /<the defect, in your own words, never the reviewer's text>/.test(closing) && /<confidence NN \| ruling: why it shipped \| real at HEAD \| no verify pass>/.test(closing) &&
+        /a pre-existing line or a class place never had a verify pass: `no verify pass`; a refutation real at HEAD: `real at HEAD` \(its confidence rated a fix round, not the defect\)/.test(closing),
+      // 1.48 (ADM): the final message lists the residues, and an admission in it is message-wide: no label of the template reads as one
+      // (`unverified` did — every feature that filed a pre-existing residue silenced the end-of-turn gate)
+      labelsAdmitNothing: (() => { const t = (/<(confidence NN \| [^>]+)>/.exec(closing) || [])[1] || ""; const labels = t.split(" | ");
+        return labels.length === 4 && labels.every((l) => !S.stopClaims(l).admitted); })(),
       // R1-PROMPTS-10 + R2-PROMPTS-03: the ledger line is the mark (the engine dedupes a backlog note only on its exact text) — the
       // lines after the LAST one are the ones filed (kept the branch, ran more tasks, closed again: its later residues are new)
       once: closing.includes("**File the residues before the merge** — the residue lines after the ledger's last `Residues filed:` line (the ones above it are filed; no such line: every one).") &&
@@ -2859,8 +2868,11 @@ exports.run = async ({
       finishOrder: (() => { const at = [FIN.indexOf("call `spec_approve {name, phase: \"execution\"}` only on their yes"), FIN.indexOf(" 4. Before either option"), FIN.indexOf("files the residues after its last `Residues filed:` line"), FIN.indexOf("then commit the spec state with the feature — "), FIN.indexOf("Offer exactly two options")];
         return at.every((i, k) => i > 0 && (k === 0 || at[k - 1] < i)); })() &&
         // the sign-off asked in ONE sentence of each text, whatever its spelling (R2-PROMPTS-05: a second ask spelled as a call
-        // survived a count of one spelling) — a second call after the options would be a second order
-        signSentences(FIN) === 1 && signSentences(closing) === 1,
+        // survived a count of one spelling) — a second call after the options would be a second order. (1.48: step 1 names one forced
+        // approval, over a marker or a failed run the USER decided to keep — its one sentence, before the sign-off's, is left out)
+        (() => { const keep = (FIN.match(/A marker, or a check's failed run, that the user decides to keep \(never your proposal\):.*?nothing else is waived\./) || [""])[0];
+          return /force: true, reason/.test(keep) && FIN.indexOf(keep) < FIN.indexOf("call `spec_approve {name, phase: \"execution\"}` only on their yes") && signSentences(FIN.split(keep).join("")) === 1; })() &&
+        signSentences(closing) === 1,
       listed: /your final message lists them after the rulings, with the line that drops the entry \(`dev-spec backlog rm residue-<feature>`\)/.test(closing) &&
         /git history and the backlog are the record now\./.test(closing),
       // R1-PROMPTS-04: the final review and /spec-review branch ledger their own pre-existing and 50–79 lines, so Closing files them;
@@ -2967,7 +2979,7 @@ exports.run = async ({
         !/edge case/i.test(readOnlyRule),
       l3p3: finalReview.includes("Each final reviewer names one case no test exercises (`### Edge case`: the input or state, its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries") &&
         // (1.46 fix round 1, R1-PROSE-01: the pick in a code span — bare, a real case reads as an admission; R3R-1 fills it)
-        finalReview.includes("Ledger each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, \"an unverified email\" reads as an admission at the end-of-turn gate) and its AC, never a status word") &&
+        finalReview.includes("Ledger each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state in single backticks (bare, \"an unverified email\" reads as an admission at the end-of-turn gate) and its AC, never a status word") &&
         ledger.includes("\nFinal review: edge case — `<the input or state>` (<AC>)\n"),
       l3p4: FIN.includes("`.specs/<feature>/.execution/`). The final review's `### Edge case` (one per panel model — try each) is the case to try.") &&
         FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),

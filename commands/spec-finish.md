@@ -14,7 +14,12 @@ before it.
    **blockers** and stop: failing doctor checks, open or unverified tasks, project checks without a passing run on the
    current code (`suite-evidence`), deferral markers the change adds that name no task or issue (`deferral-markers`,
    dev-guardian 3.21 — the blocker prints the way out), pending approvals, an artifact changed since its approval,
-   placeholders, a bugfix's root cause. Show the warnings too — each one deserves a decision (code the feature repeats from elsewhere: reuse it, or
+   placeholders, a bugfix's root cause. A marker, or a check's failed run, that the user decides to keep (never your proposal):
+   after step 2's run, their forced execution approval with the reason they give
+   (`spec_approve {name, phase: "execution", force: true, reason}`), then this step again, running nothing — it lists what the
+   approval covers under `waived` (never a dev-guardian scan that was incomplete, nor any other failed run beside it); a new
+   failing run or a code change asks again, and nothing else is waived.
+   Show the warnings too — each one deserves a decision (code the feature repeats from elsewhere: reuse it, or
    say why the copy is deliberate; raw colours or sizes where the design system has tokens: use the token, or say why not;
    a protected test changed with no recorded reason — guard tests: check the change is intended, a test made to pass is a
    weakened test; if it is, the user accepts it with the `feature protect <feature> <file> --accept --reason "…"` line the
@@ -53,7 +58,8 @@ before it.
    `--fail-on medium` that suppression is a medium of its own: follow the blocker's hint. An incomplete scan
    blocks until its gaps are fixed (the blocker says how). Never force the finish, or drop the check, without the user.
 3. Show the merge title and summary (`.specs/<feature>/.execution/merge-summary.md`), then ask the user **explicitly**
-   whether they sign off the `execution` phase, and call `spec_approve {name, phase: "execution"}` only on their yes.
+   whether they sign off the `execution` phase, and call `spec_approve {name, phase: "execution"}` only on their yes. (With
+   `waived`, their forced approval is that sign-off.)
    **A green run is evidence, not the sign-off:** after the run, show it and ask. The review ledger's `E2E:` line too, as
    ledgered (its `unwalked` count, never reworded), when the e2e pass ran or was skipped — a browser walk, never the sign-off. A ready written finish also records
    the drift baseline — finish again after last-minute code changes — and, on a +ui feature of a project with a design-system

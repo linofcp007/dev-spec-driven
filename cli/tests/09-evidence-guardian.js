@@ -122,8 +122,8 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
       pass: /\n {2}dev-guardian: pass — no new finding at or above high \(dev-guardian from DEV_GUARDIAN_CLI=[^)]*dev-guardian\.mjs\)\n/.test(r0.out) && !/the project check 'guardian' failed/.test(r0.out) && !/update dev-guardian/.test(r0.out),
       blocked: /\n {2}dev-guardian: 2 new finding\(s\) at or above high, 1 in this feature's files[^\n]*\n {4}src\/login\.js:12 js\.sqli \(high\) \[this feature\]\n {4}lib\/other\.js:7 js\.xss \(high\)\n/.test(r1.out) &&
         /✗ the project check 'guardian' failed — dev-guardian: 2 new finding\(s\)[^\n]*Never force the finish without the user\./.test(r1.out) && r1.code === 1 && !/"exit_code"/.test(r1.out),
-      incomplete: /\n {2}dev-guardian could not run every scanner or read every change \(incomplete scan: trivy: not installed\)[^\n]*\n/.test(r2.out) && /Install the missing scanner/.test(r2.out),
-      config: /\n {2}dev-guardian could not run — a configuration or usage error: error: Unknown flag: --bogus/.test(r3.out),
+      incomplete: /\n {2}dev-guardian could not complete every scan or read every change \(incomplete scan: trivy: not installed\)[^\n]*\n/.test(r2.out) && /Install the missing scanner/.test(r2.out),
+      config: /\n {2}dev-guardian gave no result — a configuration or usage error: error: Unknown flag: --bogus/.test(r3.out),
       notFound: /\n {2}dev-guardian was not found — install the dev-guardian plugin, or set DEV_GUARDIAN_CLI/.test(nf.out),
       json: !!r1j && r1j.suiteChecks[0].guardian.verdict === "blocked" && r1j.suiteChecks[0].guardian.top[0].own === true && js(r1j.recordedChecks) === js([{ name: "guardian", exitCode: 1, guardian: "blocked" }]),
       stored: !!st && st.guardian.verdict === "not-found" && st.exitCode === 3 && !js(st).includes("blocking_findings"),
@@ -194,7 +194,7 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
       ownHead: rO.out.split("\n").some((l) => l.startsWith("  dev-guardian: pass — no new finding at or above high (dev-guardian from DEV_GUARDIAN_CLI=") && l.endsWith("dev-guardian.mjs) · " + ACC1 + " · " + OWN1)),
       ownWarned: rO.out.includes("  ▲ src/login.js is this feature's and was not analysed (accepted timeout) — review it by hand.\n") && !/✗ the project check 'guardian'/.test(rO.out),
       ownStored: !!stO && js(stO.guardian.acceptedOwn) === js({ count: 1, files: [{ file: "src/login.js", kind: "file_timeout" }] }),
-      changedWhole: /\n {2}dev-guardian could not run every scanner or read every change \(incomplete scan:[^\n]*listed in \.guardian\/scan\.yml semgrep\.accept_timeouts, but changed since BASE: an acceptance covers a file only as it was at the ref — review the change as if no SAST ran on it, or raise semgrep\.timeout;/.test(rC.out),
+      changedWhole: /\n {2}dev-guardian could not complete every scan or read every change \(incomplete scan:[^\n]*listed in \.guardian\/scan\.yml semgrep\.accept_timeouts, but changed since BASE: an acceptance covers a file only as it was at the ref — review the change as if no SAST ran on it, or raise semgrep\.timeout;/.test(rC.out),
       changedHint: rC.out.includes(G.gap.timeoutChanged("semgrep")) && !rC.out.includes(G.gap.timeout("semgrep")) && !rC.out.includes("after review list the file"),
       cause: rF.out.includes(G.gap.timeoutChanged("semgrep") + " " + G.gap.remedy("semgrep", CHANGED.remedy) + " " + G.gap.tail) && !rF.out.includes(G.gap.timeout("semgrep")) &&
         rF.out.includes("listed in .guardian/scan.yml semgrep.accept_timeouts, but changed since BASE: …") && !!stF && stF.exitCode === 2 &&
@@ -244,9 +244,9 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
     const afterMis = stateOf(x).finishChecks.guardian;
     all("1.30 review 8: finish --run refuses a launcher that is not the one dev-spec-driven writes (nothing runs, nothing is recorded) and a missing one (no-launcher); the 1.29 launcher is replaced, then runs; dev-guardian's own error line reaches the verdict from the raw stderr; a 3.2.1 report prints update dev-guardian; a report contradicting the exit code is refused (got " +
       js([stub.out.slice(0, 400), stub.code, afterStub, gone.out.slice(0, 300), old.out.slice(0, 300), noiseSt && noiseSt.guardian, oldShape.out.split("\n").slice(0, 4), mis.out.slice(0, 400)]) + ")", {
-      stub: stub.code !== 0 && /the project check 'guardian' was not run — \.specs\/guardian\.cjs is not the launcher dev-spec-driven writes \(edited, replaced or a link\)[^\n]*Nothing was recorded\./.test(stub.out) &&
+      stub: stub.code !== 0 && /the project check 'guardian' was not started — \.specs\/guardian\.cjs is not the launcher dev-spec-driven writes \(edited, replaced or a link\)[^\n]*Nothing was recorded\./.test(stub.out) &&
         !/dev-guardian: pass/.test(stub.out) && !(afterStub && afterStub.guardian),
-      gone: gone.code !== 0 && /the project check 'guardian' was not run — the check's launcher \.specs\/guardian\.cjs is missing — node "[^"]*dev-spec\.js" init --guardian writes it again\. Nothing was recorded\./.test(gone.out) && !ranGone,
+      gone: gone.code !== 0 && /the project check 'guardian' was not started — the check's launcher \.specs\/guardian\.cjs is missing — node "[^"]*dev-spec\.js" init --guardian writes it again\. Nothing was recorded\./.test(gone.out) && !ranGone,
       old129: /^ {2}\.specs\/guardian\.cjs replaced by this version's launcher \(it was an earlier version's\)\.$/m.test(old.out) && replaced && fs.existsSync(mark) &&
         /\n {2}dev-guardian: pass/.test(old.out),
       stderr: !!noiseSt && noiseSt.guardian.verdict === "config" && /^error: Unknown flag: --bogus/.test(noiseSt.guardian.message) && /error: Unknown flag: --bogus/.test(noise.out),

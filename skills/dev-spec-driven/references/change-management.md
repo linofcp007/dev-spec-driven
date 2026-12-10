@@ -271,7 +271,8 @@ or `{}` clears it) stores `roadmap.json → meta.approvalRoles`. A listed phase 
 - a sign-off of content that changed since no longer counts: that role signs the current content again (a
   whitespace-only edit — trailing spaces, blank lines at the end — is no change);
 - forced sign-offs with waivers: the approval carries the strictest one (the earliest `--expires`), so doctor warns
-  `waiver-expired` when any role's waiver ran out;
+  `waiver-expired` when any role's waiver ran out; on `execution`, `spec_finish` waives a failed check or a kept marker
+  only when every role's sign-off waives it, the same;
 - a phase approved before the roles were configured stays approved (by an unknown role); doctor and finish warn and
   ask each role to re-sign. Without `meta.approvalRoles`, one approval per phase, as before. A `roadmap.json` that can't
   be read (a merge's conflict markers) hides the roles: approvals and revocations refuse (`roadmap-invalid`) and doctor

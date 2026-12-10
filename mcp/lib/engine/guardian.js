@@ -17,9 +17,10 @@ const path = require("path");
 const i18n = require("../i18n.js");
 const { shortNameOf } = require("../probe.js"); // load time — an 8.3 alias of dev-guardian's CLI or the launcher (the approval guard's shell reader)
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
+let fileHash, projectFileReal, realRootOf; // finish.js · files.js — the files that hold deferral markers, hashed (deferralStamp)
 let activeTasks, baselineFiles, BOM_CHAR, detectTracks, featureBranchRecord, FOLD_CASE, gateRefusal, isDirSafe, isObj, isRecord, oneLine, projectChecks,
   readIfExists, removeSpecFile, sha1Hex, specsRoot, suiteLabel, toPosix, writeFileAtomic;
-function __link(E) { ({ activeTasks, baselineFiles, BOM_CHAR, detectTracks, featureBranchRecord, FOLD_CASE, gateRefusal, isDirSafe, isObj, isRecord, oneLine,
+function __link(E) { ({ fileHash, projectFileReal, realRootOf, activeTasks, baselineFiles, BOM_CHAR, detectTracks, featureBranchRecord, FOLD_CASE, gateRefusal, isDirSafe, isObj, isRecord, oneLine,
   projectChecks, readIfExists, removeSpecFile, sha1Hex, specsRoot, suiteLabel, toPosix, writeFileAtomic } = E); }
 // ---------------------------------------------------------------------------
 // dev-guardian (1.29) — the sibling plugin's gate as a project check. `init --guardian` (spec_init {guardian: true}) sets
@@ -535,7 +536,8 @@ function integrityFindings(fresh, failOn, rel, blocked, noted, passes) {
 }
 // 1.45: the report's new findings of dev-guardian's deferral-marker rule — keyed on its rule id alone (dev-spec never reads a marker:
 // dev-guardian's rule is the one reader) — that are not among its blocking_findings (those are the suite blocker's, at a --fail-on of
-// medium or lower) → { count, top ≤ GUARDIAN_INTEGRITY_TOP [{file, line}] } (the report's order) | null. A --compact report of
+// medium or lower) → { kept: { count, top ≤ GUARDIAN_INTEGRITY_TOP [{file, line}] } (the report's order — what the record stores),
+// found: every one's {file, line} (deferralStamp's alone) } | null. A --compact report of
 // dev-guardian 3.21 keeps every such finding in new_findings (its contract), so it is read there too. keep(facts): only those it keeps
 // (FIN-1's split by the feature's own files), else all.
 function deferralFindings(fresh, rel, blocked, keep) {
@@ -546,7 +548,19 @@ function deferralFindings(fresh, rel, blocked, keep) {
     const x = findingFacts(f, rel);
     if (!blocked(x) && (!keep || keep(x))) found.push({ file: x.file, line: x.line });
   }
-  return found.length ? { count: found.length, top: found.slice(0, GUARDIAN_INTEGRITY_TOP) } : null;
+  return found.length ? { kept: { count: found.length, top: found.slice(0, GUARDIAN_INTEGRITY_TOP) }, found } : null;
+}
+// 1.48: those markers as ONE value — sha1 over each one's file, line and the FILE's content (fileHash: CRLF folded), in no order —,
+// stored as the record's `deferralStamp`: what a forced execution approval waives (deferralFacts), so the same markers found by a later
+// run stay waived and any other asks again. dev-guardian's own fingerprint of a marker is its file and line alone: another comment on
+// that line has the same one. → null when one names no file, or a file that is not there or not inside the project by its real path.
+function deferralStamp(root, found) {
+  const real = realRootOf(root), hashes = new Map();
+  for (const { file } of found) {
+    if (!hashes.has(file)) { const abs = projectFileReal(root, real, file); hashes.set(file, abs && fileHash(abs)); }
+    if (!hashes.get(file)) return null;
+  }
+  return sha1Hex(found.map((x) => [x.file, x.line, hashes.get(x.file)].join("\n")).sort().join("\n\n"));
 }
 // The blocking findings' facts → (facts) → is it one of them, by rule + file + line (the rule first: a W finding rarely shares one, and
 // a report of 120k findings built a key for each)
@@ -643,11 +657,13 @@ const wholeLine = (v) => {
 // coverage note says it left changed files unread — RX-7}; 1.45: + its personal-data pass; 1.46, W-P: + every pass the verdict's
 // diff_passes lists — a finding of the deferral rule from such a pass never), deferrals? (1.45 — dev-guardian 3.21's
 // deferral markers below the gate, by rule id: deferralFindings {count, top ≤ 3 [{file, line}]} — finish's deferral-markers
-// blocker; FIN-1: with `merged`, only those in the feature's own _Implements:_ files), deferralsOutside? (FIN-1: with `merged`, the
+// blocker; FIN-1: with `merged`, only those in the feature's own _Implements:_ files), deferralStamp? (1.48 — those markers as one value:
+// deferralStamp; absent when it can't be made), deferralsOutside? (FIN-1: with `merged`, the
 // others — the same shape, a warning), deferralsNoted? (true: a `guardian-deferrals: ` coverage note — that pass left changed files unread), message? (config: dev-guardian's own),
 // baseline? ("absent": every existing finding counted as new), tool? (the report's tool_version), update? (dev-guardian is older
 // than GUARDIAN_MIN_VERSION, reported no version, or could not load a package), override? (the DEV_GUARDIAN_CLI the launcher ran),
-// diffBase? (the --diff-base the launcher announced — 1.33), diffBaseUncommitted? (true: that base already contains HEAD, so only
+// diffBase? (the --diff-base the launcher announced — 1.33; 1.48: never when the report holds dev-guardian's `no_merge_base` gap:
+// nothing was read against that base), diffBaseUncommitted? (true: that base already contains HEAD, so only
 // the uncommitted work was read — finish --run's own word, `uncommitted`, never a report's) }
 // — and what recordFinishChecks refuses on (never stored): launcher ("changed" | "missing" — the launcher as the run is recorded),
 // mismatch (the report contradicts the exit code: reportExit = its exit_code), noReport (exit 0 with no readable report); and what
@@ -712,6 +728,9 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
       return { tool: cleanLine(d.tool, 40) || "?", kind: GUARDIAN_GAP_KINDS.includes(d.kind) ? d.kind : "other", ...(remedy ? { remedy } : {}), ...(changed ? { changed: true } : {}) };
     });
     if (det.length) g.gapDetails = det;
+    // XPLUG-R2-01 (1.48): no merge base — the change was not read against the base, so no line may say it was checked. Asked of the whole
+    // list: gapDetails keeps 5 and folds a kind it does not know.
+    if (j.coverage_gap_details.some((d) => isRecord(d) && d.kind === "no_merge_base")) delete g.diffBase;
   }
   const root = path.resolve(projectDir);
   const fold = FOLD_CASE ? (s) => s.toLowerCase() : (s) => s;
@@ -780,9 +799,13 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
   const wide = merged === true && !!db;
   const ownFile = (x) => { const set = mine(); return mineCut || !x.file || set.has(fold(x.file)); };
   const deferred = deferralFindings(fresh, rel, blockedOne, wide ? ownFile : null);
-  if (deferred) g.deferrals = deferred;
+  if (deferred) {
+    g.deferrals = deferred.kept;
+    const stamp = deferralStamp(root, deferred.found);
+    if (stamp) g.deferralStamp = stamp;
+  }
   const outside = wide ? deferralFindings(fresh, rel, blockedOne, (x) => !ownFile(x)) : null;
-  if (outside) g.deferralsOutside = outside;
+  if (outside) g.deferralsOutside = outside.kept;
   if (notedBy(GUARDIAN_DEFERRALS)) g.deferralsNoted = true;
   if (!blocking) return g;
   g.blocking = blocking.length;
@@ -940,22 +963,26 @@ function suiteBlocker(missing, slug, lng) {
 // accept_timeouts entries no step used (1.30.2: staleTimeouts — whatever the verdict); W (1.41.0): dev-guardian's own passes found a
 // weakened test or an added suppression below the gate (testIntegrity — whatever the verdict, LAST: the finish batch's order is
 // dev-guardian, W, …); 1.45, right after "update": the deferral-marker check's two blind spots (deferralsUnchecked — a passing run of
-// a dev-guardian 3.21 or later with no feature base: the pass did not run; deferralsPartial — its coverage note: it left changed files
-// unread; 1.45 review 1, FIN-1: deferralsOutside — run on the base after the feature merged, the markers outside its own files). Warnings,
+// a dev-guardian 3.21 or later with no feature base: the pass did not run; 1.48: this and the feature's own unread files are said of
+// a failed run too while finish waives it — `failedToo` —, "the gate passed with…" of a pass alone;
+// deferralsPartial — its coverage note: it left changed files unread; 1.45 review 1, FIN-1: deferralsOutside — run on the base after the feature merged, the markers outside its own files). Warnings,
 // never blockers. slug: the feature (the runnable line). → the localized lines
-function guardianWarnings(items, lng, slug) {
+function guardianWarnings(items, lng, slug, failedToo) {
   const G = i18n.msg(lng).guardian;
   const mine = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command));
   const up = mine.find((i) => i.guardian.update);
+  const stands = (i) => i.guardian.verdict === "pass" || failedToo;
   // (FIN-4: never "did not run" when the record itself shows the pass ran — its findings, or its own coverage note)
-  const unchecked = mine.find((i) => i.guardian.verdict === "pass" && typeof i.guardian.tool === "string" && !versionBelow(i.guardian.tool, GUARDIAN_DEFERRALS_MIN) &&
-    !i.guardian.diffBase && !i.guardian.deferrals && !i.guardian.deferralsOutside && i.guardian.deferralsNoted !== true && !namesOwnBase(i.ranCommand || i.command));
+  const unchecked = mine.find((i) => stands(i) && typeof i.guardian.tool === "string" && !versionBelow(i.guardian.tool, GUARDIAN_DEFERRALS_MIN) &&
+    !i.guardian.diffBase && !i.guardian.deferrals && !i.guardian.deferralsOutside && i.guardian.deferralsNoted !== true &&
+    !(Array.isArray(i.guardian.top) && i.guardian.top.some((f) => isRecord(f) && f.rule === GUARDIAN_DEFERRAL_RULE)) && !namesOwnBase(i.ranCommand || i.command));
   const partial = mine.find((i) => i.guardian.deferralsNoted === true);
   const outside = mine.map((i) => i.guardian.deferralsOutside).find((d) => isRecord(d) && countOf(d.count));
   const deferralWarns = [...(unchecked ? [G.deferralsUnchecked(slug || "<feature>")] : []), ...(partial ? [G.deferralsPartial] : []),
     ...(outside ? [G.deferralsOutside(deferralList(outside, G))] : [])];
   const acc = mine.find((i) => i.guardian.verdict === "pass" && acceptedText(i.guardian, G));
-  const own = acc && acceptedOwnText(acc.guardian, G) ? [G.acceptedOwnWarn(acceptedOwnText(acc.guardian, G), ownCount(acc.guardian))] : [];
+  const mineUnread = mine.find((i) => stands(i) && acceptedText(i.guardian, G) && acceptedOwnText(i.guardian, G));
+  const own = mineUnread ? [G.acceptedOwnWarn(acceptedOwnText(mineUnread.guardian, G), ownCount(mineUnread.guardian))] : [];
   const st = mine.map((i) => i.guardian.staleTimeouts).find((s) => isRecord(s) && countOf(s.count));
   const files = st ? (Array.isArray(st.files) ? st.files.filter((f) => typeof f === "string" && f) : []) : [];
   const ti = mine.map((i) => i.guardian).find((x) => isRecord(x.testIntegrity) && countOf(x.testIntegrity.count));
@@ -986,14 +1013,16 @@ function integrityWarning(g, G) {
 // finish's deferral-markers blocker (1.45 — the owner's "fails", dev-spec's half; dev-guardian's review_pr verdict is the other): the
 // first guardian check whose latest run names deferral markers below the gate (`deferrals`) → its localized line | "" — whatever the
 // verdict: a failed gate is the suite blocker too, and this one names only what that one does not (deferralFindings leaves the
-// blocking ones out). As any blocker: the user's forced execution approval with a reason passes the execution gate over it, and
-// finish keeps it (readyToFinish reads no waiver).
-function deferralBlocker(items, slug, lng) {
+// blocking ones out). The user's forced execution approval with a reason waives it (deferralFacts). deferralNames: its markers alone
+// (finish's merge summary, once waived) | "".
+function deferralNames(items, lng) {
   const g = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command)).map((i) => i.guardian)
     .find((x) => isRecord(x.deferrals) && countOf(x.deferrals.count));
-  if (!g) return "";
-  const G = i18n.msg(lng).guardian;
-  return G.deferralBlocker(deferralList(g.deferrals, G), slug);
+  return g ? deferralList(g.deferrals, i18n.msg(lng).guardian) : "";
+}
+function deferralBlocker(items, slug, lng) {
+  const names = deferralNames(items, lng);
+  return names && i18n.msg(lng).guardian.deferralBlocker(names, slug);
 }
 // A stored deferrals record as a line names it: up to 3 `file:line`, the rest counted (the blocker, and FIN-1's outside warning)
 function deferralList(d, G) {
@@ -1001,6 +1030,18 @@ function deferralList(d, G) {
   const top = (Array.isArray(d.top) ? d.top : []).filter(isRecord).slice(0, GUARDIAN_INTEGRITY_TOP);
   return top.map(guardianAt).join(", ") + (n > top.length ? (top.length ? ", " : "") + G.more(n - top.length) : "");
 }
+// 1.48 (XPLUG-R2-04) — the FACTS of finish's two waivable blockers: what a forced execution approval records it saw (gates.js `waives`)
+// and finish compares with what is there now, one string per check. Its run — `<check> @ <the run's at>`, so any new run is a new fact —,
+// but for the markers, whose stamp outlives a run that finds the very same ones. An empty list: nothing a forced approval can waive.
+const runFact = (i) => i.name + " @ " + i.at;
+// deferral-markers: one per guardian check that has markers (deferralBlocker names the first one's alone); no stamp → the run.
+const deferralFacts = (items) => items.filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command) && isRecord(i.guardian.deferrals) && countOf(i.guardian.deferrals.count))
+  .map((i) => i.guardian.deferralStamp || runFact(i));
+// suite-evidence: only when EVERY check without a pass is a failed run a pass of which would count now (suiteStatus `current`) — and, for
+// dev-guardian's gate, one that named its findings with no scanner missing (its exit 1 is also a crash, and outranks an incomplete
+// scan). A result the user saw — never something unknown: not run, of another command, older than the code.
+const failedRunFacts = (missing) => (missing.every((i) => i.status === "failed" && i.current === true &&
+  (!isGuardianCheck(i.name, i.command) || (isRecord(i.guardian) && countOf(i.guardian.blocking) && !i.guardian.gaps))) ? missing.map(runFact) : []);
 
 // --- the approval guard's dev-guardian rules (guards.js calls them; with a guardian check set — guardianGuardOn) -------------------
 // .specs/guardian.cjs is code the gate runs and .guardian/baseline.json what it accepts as known: an agent's write of either is a
@@ -1045,7 +1086,7 @@ const guardianGuardFilter = (actions, meta) => (guardianGuardOn(meta) ? actions 
 
 module.exports = { GUARDIAN_COMMAND, isGuardianCheck, guardianChecks, setGuardianLauncher, guardianLauncherOn, guardianLauncherState,
   guardianPreRun, guardianLauncherAudit, guardianCli, guardianOffer, guardianDiffBase, GUARDIAN_DIFF_BASE_ENV, plainRefOk, GUARDIAN_IGNORE, guardianOnNote, guardianRecord, guardianStderr, guardianRefusal, guardianStored,
-  guardianCompact, guardianText, guardianLines, suiteGuardianHint, suiteBlocker, guardianWarnings, deferralBlocker,
+  guardianCompact, guardianText, guardianLines, suiteGuardianHint, suiteBlocker, guardianWarnings, deferralBlocker, deferralNames, deferralFacts, failedRunFacts,
   guardianShellActions, guardianGuardFilter,
   cleanLine, shortRef, // 1.45: report-derived text as one inert line (a run's onBase conflicts too) · a ref as a line names it
   __link };

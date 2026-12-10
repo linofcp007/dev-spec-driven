@@ -756,9 +756,10 @@ async function elicitApproval(toolName, args, pol, flight, progressToken) {
     const pre = runTool(toolName, args, { dryRun: true });
     if (!pre || pre.ok === false || !pre.dryRun) return pre; // refused, an error, nothing to do: the engine's own answer — nobody is asked
     // the user judges THIS version — up to minutes pass before they answer; what is recorded must be what they saw
-    // (the same content, per phase for a fast-forward, and — forced — no check failing that the question didn't name).
+    // (the same content, per phase for a fast-forward, and — forced — no check failing that the question didn't name, nor other facts
+    // to waive: 1.48).
     if (!pre.revoke) preview = Array.isArray(pre.chain) ? { chain: pre.chain, fingerprints: pre.fingerprints }
-      : Object.assign({ fingerprint: pre.fingerprint == null ? null : pre.fingerprint, failing: Array.isArray(pre.failing) ? pre.failing : [] }, pre.designFingerprint ? { designFingerprint: pre.designFingerprint } : {});
+      : Object.assign({ fingerprint: pre.fingerprint == null ? null : pre.fingerprint, failing: Array.isArray(pre.failing) ? pre.failing : [] }, pre.designFingerprint ? { designFingerprint: pre.designFingerprint } : {}, pre.waives ? { waives: pre.waives } : {});
     // a revocation removes THE approval (and the waiting sign-offs) the question named — another one recorded
     // while the user read it is not revoked in its place (the engine compares them: changed-since-preview, nothing written).
     else preview = { approvedAt: typeof pre.approvedAt === "string" ? pre.approvedAt : null, withdrawn: TYPE_CHECK.object(pre.withdrawn) ? pre.withdrawn : {} };

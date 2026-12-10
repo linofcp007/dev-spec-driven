@@ -243,7 +243,8 @@ Task runs prove tasks; a feature is done when the **whole project's checks** pas
   task is done; the execution sign-off refuses it too, and `spec_next_action`'s finish step says how to run and record them.
 - Record them: `spec_finish {name, evidence: [{name, command, exitCode, summary}]}` (each `name` a `meta.checks` name,
   run from the project root — recorded in `.state.json → finishChecks` before the readiness is computed, so one call
-  can make the feature ready; a failed run is recorded and stays a blocker), or let the CLI run them:
+  can make the feature ready; a failed run is recorded and stays a blocker, unless the user's forced execution approval,
+  with its reason, waives it), or let the CLI run them:
   `dev-spec finish <feature> --run [--shell bash] [--timeout <seconds>]` — a check that could not run (no shell, a
   signal, the timeout) records nothing.
 
@@ -393,9 +394,10 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   finding, the feature's own included (it belongs on the base commit, and it is the user's decision). With dev-guardian 3.21
   at `--fail-on medium` or lower each of those accepts is a medium of its own (`suppressed-finding-added`,
   `scanner-config-changed`) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged
-  in (code the base already holds), or kept through the user's forced execution approval with its reason, which passes the
-  execution gate over the failed check while finish keeps naming it — the merge, putting the accept on the base, is then the
-  user's own; the blocked gate's hint says so, with the deferral markers' way out (below). An incomplete scan
+  in (code the base already holds), or kept through the user's forced execution approval with its reason, which waives
+  what this run found if its scan was complete (`spec_finish` lists it under `waived`; another failing run, or a change to
+  the code, asks again), the accept reaching the base with the merge; the blocked gate's hint says so, with the deferral
+  markers' way out (below). An incomplete scan
   stays a failed check until its gaps are fixed — the blocker names how, by kind: install a missing scanner
   (dev-guardian's `/guardian-init`), commit a lockfile, a Semgrep per-file timeout → a larger `semgrep.timeout`, or the file
   under `semgrep.accept_timeouts` once the user has reviewed it, in the committed `.guardian/scan.yml` (a listed file that
@@ -410,7 +412,7 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   `--fail-on medium` an approved pruning blocks like any medium finding: dev-guardian reads no dev-spec approval (dev-spec's
   record is the user's accept at guard level tests, `feature protect <feature> <file> --accept --reason "pruned: …"`, else
   the feature's test-plan re-approval) and has no accept of its own for such a finding, so the finish stays blocked until
-  the user decides — never forced.
+  the user decides — never forced without them.
 - **Its own checks' findings below the gate** (1.41) — the new findings that do not block from dev-guardian's
   test-integrity check (`guardian-test-integrity`, 3.8+: a skip, a deleted test file, fewer assertions) and its suppressions
   check (`guardian-suppressions`, 3.17+: an added `nosemgrep`, Bandit `nosec`, `eslint-disable` … with no reason that
@@ -426,27 +428,26 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   or issue (`guardian-deferrals`, rule `deferral-added`, medium) is a **finish blocker** (`deferral-markers`) even below the
   gate: name what tracks it right after the word — `TODO(T-<n>)` for one of this feature's test IDs, `TODO(#<issue>)` for an
   issue (the id is not looked up) — or remove it, then run the check again; for a marker the user keeps, the user's forced
-  execution approval with its reason passes the execution gate over it, while finish keeps naming it — the merge is then the
-  user's own. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way
-  out. dev-guardian looks for them only in a run with
-  the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
-  run whose deferral check left changed files unread, or read none of the change (a clone with no merge base: its note names
-  no file) — neither blocks. A `.guardianignore` line the change itself adds no longer takes its files out of this check with
-  dev-guardian 3.22 or later: the check skips a changed file only when the base's `.guardianignore` lists it too, so the marker
-  blocks, and the edit itself stays dev-guardian's `scanner-config-changed` medium (the warning above; at `--fail-on medium`,
-  the gate's own blocker). An ignore line counts once it is on the base, whoever committed it there, and then covers whatever
-  the change adds or moves under it. A marker the user keeps: a forced execution approval passes the execution gate over it,
-  finish still names it (above). With dev-guardian 3.21 the change's own line still takes its files out: the marker is no
-  blocker, the edit only that medium (none when the list names itself — dev-guardian 3.22 reports that edit too: update it),
-  for the user to confirm by hand. On the branch the feature already merged into, checked
-  out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
-  since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
-  tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a
-  merge whichever git command made it (`git switch -C <base>` from the feature's branch too: it discards a diverged base's
-  commits — ask before it, as before any merge). Anywhere else (the feature's own branch, also once the base
-  holds it) every marker in the range blocks. dev-guardian 3.21's personal-data check (this machine's
-  home path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or
-  an invented one.
+  execution approval with its reason (required) waives it: `spec_finish` lists it under `waived` until there is another
+  marker or its file changes. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this
+  way out. dev-guardian looks for them only in a run with the feature's base (`finish <feature> --run` on its branch): a
+  passing run without one says so in a warning, and so does a run whose deferral check left changed files unread, or read
+  none of the change (a clone with no merge base: its note names no file) — neither blocks. A `.guardianignore` line the
+  change itself adds no longer takes its files out of this check with dev-guardian 3.22 or later: the check skips a changed
+  file only when the base's `.guardianignore` lists it too, so the marker blocks, and the edit itself stays dev-guardian's
+  `scanner-config-changed` medium (the warning above; at `--fail-on medium`, the gate's own blocker). An ignore line counts
+  once it is on the base, whoever committed it there, and then covers whatever the change adds or moves under it. A marker
+  the user keeps: a forced execution approval with its reason waives it (above). With dev-guardian 3.21 the change's own line
+  still takes its files out: the marker is no blocker, the edit only that medium (none when the list names itself —
+  dev-guardian 3.22 reports that edit too: update it), for the user to confirm by hand. On the branch the feature already
+  merged into, checked out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold
+  other work merged since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one
+  warning — a feature whose tasks name no file has none of its own there, so all of them are. A fast-forward of that branch
+  onto the feature is such a merge whichever git command made it (`git switch -C <base>` from the feature's branch too: it
+  discards a diverged base's commits — ask before it, as before any merge). Anywhere else (the feature's own branch, also
+  once the base holds it) every marker in the range blocks. dev-guardian 3.21's personal-data check (this machine's home
+  path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or an
+  invented one.
 - **Duplication budget:** when `.guardian/budgets.yml` sets `quality.duplication_pct`, `dev-spec dupes` (no feature) /
   `spec_scan {duplicates: true}` shows the project's duplicated share beside it (`budget`), and finish's duplicate warning
   says when the project is over it. dev-spec counts windows of code lines, dev-guardian measures with jscpd — close, not

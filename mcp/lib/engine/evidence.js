@@ -2000,12 +2000,16 @@ function recordFinishChecks(projectDir, slug, dir, evidence, lng, ranBy, runStar
 // dir: the feature folder (the stamp is only compared with it). → { items, missing (not pass), invalid, lastActivity }
 // · unobserved (only with roadmap.json meta.evidence "observed": a passing run the harness never saw — observed is
 // neither true nor "cli").
-function suiteStatus(projectDir, state, dir) {
+// judgeFailed (1.48 — spec_finish alone asks): a `failed` item is `current: true` while a PASS of that same run would count now (no tick
+// and no edit of the implementing files since, observed where that is asked). The exit code is judged first, so a failed run never turns
+// stale by itself: without this a forced execution approval would cover code nobody ran anything on (guardian.js failedRunFacts). The
+// other readers do not ask: the answer hashes the implementing files.
+function suiteStatus(projectDir, state, dir, judgeFailed) {
   const { checks, invalid } = projectChecks(projectDir);
   const observedOnly = evidenceMode(projectDir) === "observed";
   const last = lastTaskActivity(state);
   const fc = isObj(state.finishChecks) ? state.finishChecks : {};
-  let codeNow; // computed once, only when a passing stamped run needs it
+  let codeNow; // computed once, only when a stamped run needs it: a passing one (judgeFailed: a failed one too)
   const codeChanged = (r) => {
     if (!dir || typeof r.code !== "string") return false;
     if (codeNow === undefined) codeNow = suiteCodeStamp(projectDir, dir);
@@ -2023,8 +2027,11 @@ function suiteStatus(projectDir, state, dir) {
     // changed: meta.checks' command changed since the run — or the run was of ANOTHER command (runProvesVerify:
     // `{name: "test", command: "echo ok"}` made check test pass); a run recorded before that rule (no cmdRule stamp —
     // preRuleRun) keeps the pre-1.22 reading (its `check` stamp alone), as a task's run does
-    it.status = r.check !== command || (!preRuleRun(r) && !runProvesVerify(r, [checkProof(name, command, r, projectDir)], projectDir)) ? "changed" : r.exitCode !== 0 ? "failed" : last != null && !(Number.isFinite(t) && t >= last) ? "before-last-tick"
-      : codeChanged(r) ? "code-changed" : observedOnly && r.observed !== true && r.observed !== "cli" ? "unobserved" : "pass";
+    // counts: how a pass of this run reads now
+    const counts = () => (last != null && !(Number.isFinite(t) && t >= last) ? "before-last-tick" : codeChanged(r) ? "code-changed"
+      : observedOnly && r.observed !== true && r.observed !== "cli" ? "unobserved" : "pass");
+    it.status = r.check !== command || (!preRuleRun(r) && !runProvesVerify(r, [checkProof(name, command, r, projectDir)], projectDir)) ? "changed" : r.exitCode !== 0 ? "failed" : counts();
+    if (judgeFailed && it.status === "failed" && counts() === "pass") it.current = true;
     return it;
   });
   return { items, missing: items.filter((i) => i.status !== "pass"), invalid, lastActivity: last != null ? new Date(last).toISOString() : null };
@@ -2062,9 +2069,10 @@ function onBaseOf(v) {
   if (v.sameTree === true) out.sameTree = true;
   return out;
 }
-// finish's base standing (1.45): the PASSING items' onBase records (a failing check is the suite-evidence blocker already) against the
-// base's tip NOW, read from the refs files (state.js gitRefSha in the common dir finish's one walk found — repoFacts, a value or a
-// function giving it, read only when a record exists; null on a reftable repository or an unreadable ref). → null (no such record) |
+// finish's base standing (1.45): the PASSING items' onBase records (a failing check is the suite-evidence blocker already — and, 1.48,
+// `failedToo`: that blocker waived, every item's: the feature is merged on those runs) against the base's tip NOW, read from the refs
+// files (state.js gitRefSha in the common dir finish's one walk found — repoFacts, a value or a function giving it, read only when a
+// record exists; null on a reftable repository or an unreadable ref). → null (no such record) |
 // { status, ref, tip, runTip, behind, conflicts, conflictsMore, unknown, upstream } — status (stable): behind (a record has behind > 0
 // or null and no sameTree: the largest known count is kept, with its conflicts and its unknown) · moved (else: the tip now is readable
 // and is neither a record's tip nor that record's head — the feature's own fast-forward into its base makes the tip the checked head:
@@ -2072,8 +2080,8 @@ function onBaseOf(v) {
 // tree — what lands is the checked tree; quiet like current) · current (else). tip: the base's tip now (null: unreadable), runTip:
 // the one the run saw; upstream (1.46 BASE-U): the record's {ref, beyond} | null. (`same-tree` is a statement about CONTENT; the
 // namesake guardian.js guardianDiffBase's `merged` — HEAD on a base that holds it — is about WHERE the run was: another rule, kept apart.)
-function baseStanding(items, repoFacts) {
-  const recs = (items || []).filter((i) => i && i.status === "pass" && isRecord(i.onBase)).map((i) => i.onBase);
+function baseStanding(items, repoFacts, failedToo) {
+  const recs = (items || []).filter((i) => i && (i.status === "pass" || failedToo) && isRecord(i.onBase)).map((i) => i.onBase);
   if (!recs.length) return null;
   const facts = typeof repoFacts === "function" ? repoFacts() : repoFacts;
   const dir = isRecord(facts) && !facts.reftable && typeof facts.commonDir === "string" ? facts.commonDir : null;
