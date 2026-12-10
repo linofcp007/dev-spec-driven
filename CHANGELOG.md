@@ -22,12 +22,15 @@ tool list is unchanged.
 - **The approval guard reads more on Windows and in PowerShell.** A recursive delete of a name that may be a guarded
   file's (every `.json`, `roadmap.*`) is refused also where its folder is the project's by another name (a short name, a
   link, a trailing dot), another project's or a sub-project's that has its own `.specs/`, or a worktree's main checkout.
-  A recursive PowerShell listing piped into a remover, `git` held in a variable, a copied folder with a dot in its name
-  and a Windows copier in Git Bash with path conversion off are read as their plain forms. What you may meet, with the
-  guard at `ask` or `deny`:
+  A recursive PowerShell listing piped into a remover, a removal by `git` held in a variable, a copied folder with a dot
+  in its name and a Windows copier in Git Bash with path conversion off are read too. What you may meet, with the guard at
+  `ask` or `deny`:
   - the recursive delete of every `.json` in a folder that holds a `.specs/` — a second clone, a sub-project: name a folder
     below it (`dist`, `obj`);
-  - the same in more than 32 folders in one command: split it.
+  - the same in more than 32 folders in one command: split it;
+  - a removal by `git` held in a variable, whatever the file it names: write `git rm`;
+  - a recursive listing of every `.json` under the project piped into a remover, with `-WhatIf` too, or after a `cd` the
+    guard cannot follow.
 
 ### Fixed
 - **A Windows short name after a backslash reached the spec state unseen.** The approval hook's quick pre-check dropped
@@ -36,7 +39,6 @@ tool list is unchanged.
 - **A command with very many paths no longer makes the approval hook fail** (it asked, at `deny`), and a copy into a
   brace list of folders counts every path it reads: past the work bound it is refused as too long, instead of asked about
   at the hook's deadline.
-- **`find`'s everyday clean-up of `node_modules` / `__pycache__`** is no longer refused.
 - **A project with two dev-guardian checks**: `spec_finish`'s `deferral-markers` blocker, what a forced approval waives
   and the warnings on the change named the first check's alone; they name every check's.
 - **A failed dev-guardian gate whose scan was incomplete too** is said to be both: the scanners that did not finish are
@@ -63,7 +65,8 @@ tool list is unchanged.
   ("Known issues:") it is sent back.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
   project with no guard on.
-- A folder on a network drive that never answers can still hold the approval hook past Claude Code's timeout.
+- A folder on a network drive that never answers (a mapped drive, a link) can still hold the approval hook past Claude
+  Code's timeout, and the call then goes through. A command the guard refuses by its text is refused first.
 
 ### Compatibility
 - **dev-guardian 3.24.0**, released with it: nothing here needs it. It gives one finding per kind of suppression on a

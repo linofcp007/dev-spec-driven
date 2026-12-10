@@ -1910,7 +1910,10 @@ function shellProducedPaths(seg) {
   // (1.49) PowerShell's listing, recursive, no filter: below — the first path's names (and the second in it: -Path, -Filter by position) are
   // taken in every folder under it. A folder a variable names is not judged
   if (!filters.length && /^(?:get-childitem|gci|ls|dir)$/i.test(words[k]) && words.slice(k + 1).some((w) => /^-(?:s|r|dep)/i.test(w))) {
-    out.below = paths[0].split(",").flatMap((p) => (paths[1] ? [p, p + "/" + paths[1]] : [p])).filter((p) => !p.includes("$"));
+    let n = 0, first = paths[0]; // (`dist, build`: one list, however its commas are spaced)
+    while (n + 1 < paths.length && (first.endsWith(",") || paths[n + 1].startsWith(","))) first += paths[++n];
+    const second = paths[n + 1];
+    out.below = first.split(",").filter(Boolean).flatMap((p) => (second ? [p, p + "/" + second] : [p])).filter((p) => !p.includes("$"));
   }
   return out;
 }
@@ -1955,7 +1958,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (vias.length && p === "rm") ops.push({ op: "maybe-git", kind: "var", vias, writer: false, targets: gitOf(k) });
   if (mode === "ps" && own(PS_FILE_ALIASES, p)) p = PS_FILE_ALIASES[p];
   const xargs = words.slice(0, k).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)));
-  const piped = (kind) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom }); };
+  const piped = (kind, report) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom, report }); };
   const posOf = (o) => o.pos.filter((i) => !(xargs && /^(?:\{\}|%|@)$/.test(words[i])));
   const slash = mode !== "bash";
   if (PS_FILE_CMDLETS.has(p)) return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped));
@@ -2152,8 +2155,8 @@ function winCopyOps(p, words, k, mode, pair) {
     const files = pos.slice(2).filter((j) => !read.has(j)).map(pair);
     if (pos[2] !== pos[1] + 1 || /[$%@]/.test(words[pos[2]])) files.push(["*", "*"]);
     ops.push({ op: "into", paths: [dest], sources: p === "xcopy" ? [src] : files, recursive: has("s", "e", "mir"), contents: p === "xcopy", native: true, more });
-    if (has("mir", "purge")) ops.push({ op: "replace", paths: [dest], more: true });
-    if (has("mov", "move")) ops.push({ op: "replace", paths: [src], more: true });
+    if (has("mir", "purge")) ops.push({ op: "replace", paths: [dest], more: more || true });
+    if (has("mov", "move")) ops.push({ op: "replace", paths: [src], more: more || true });
   }
   return ops;
 }
@@ -2205,8 +2208,6 @@ function findFileOps(words, raw, k, pair) {
   const starts = [];
   for (; i < words.length && !/^[-(!,)]/.test(words[i]); i++) starts.push(words[i]);
   const names = [];
-  // (1.49) the everyday clean-up, in these words alone: no folder of .specs/ has that name, so it is not read in "any folder" below
-  const cleanup = /^(?:-type d |-prune |-name (?:node_modules|__pycache__) )+-exec rm -rf \{\} [+;]$/.test(words.slice(i).join(" "));
   let kind = null;
   for (; i < words.length; i++) {
     const w = words[i];
@@ -2225,7 +2226,7 @@ function findFileOps(words, raw, k, pair) {
     }
   }
   if (!kind) return ops;
-  const paths = (starts.length ? starts : ["."]).flatMap((s) => (names.length ? names.flatMap((n) => (cleanup ? [s + "/" + n] : [s + "/" + n, s + "/" + SHELL_ANY + "/" + n])) : [s]));
+  const paths = (starts.length ? starts : ["."]).flatMap((s) => (names.length ? names.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n]) : [s]));
   ops.push({ op: kind, paths: paths.map((t) => [t, t]) });
   return ops;
 }
@@ -2259,7 +2260,7 @@ function psFileOps(p, words, raw, k, nextSeg, piped) {
   const path0 = get("path", "literalpath", "lp", "pspath", "filepath", "fullname").concat(at(0));
   if (p === "remove-item") { if (path0.length) ops.push({ op: "replace", paths: path0 }); else piped("replace"); }
   else if (["set-content", "add-content", "clear-content", "out-file", "tee-object", "export-csv", "export-clixml"].includes(p)) {
-    if (path0.length) ops.push({ op: "write", paths: path0 }); else piped("write");
+    if (path0.length) ops.push({ op: "write", paths: path0 }); else piped("write", !p.endsWith("-content")); // (1.49: the others take no path from the pipe — a report)
   } else if (p === "new-item") {
     const names = get("name");
     let items = path0.length ? path0 : names.length ? [[".", "."]] : [];
@@ -2351,7 +2352,7 @@ function shellOpActions(o, mode, ctx) {
   if (o.op === "piped") {
     const listed = shellProducedPaths(o.producer);
     for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
-    if (mode === "ps" && listed.below) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
+    if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
     return out;
   }
   if (o.op === "under") {
@@ -2362,8 +2363,9 @@ function shellOpActions(o, mode, ctx) {
       const v = shellVarText(t, ctx && ctx.vars, ctx, true), dir = dirPart(v), name = v.slice(dir.length);
       const at = shellHoldsSpecs(dir, ctx), got = at && shellOpActions({ op: "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base });
       // (1.49) a folder for the file system to tell: kept for the decision's end (ctx.later), SHORT_DISK_PATHS of them; past that, it may
-      if (!got || !got.length || (at !== true && ctx.later.has(at))) continue;
-      if (at === true || ctx.later.size >= SHORT_DISK_PATHS) out.push(...got);
+      if (!got || !got.length) continue;
+      if (at !== true && ctx.later.has(at)) ctx.later.get(at).push(...got);
+      else if (at === true || ctx.later.size >= SHORT_DISK_PATHS) out.push(...got);
       else ctx.later.set(at, got);
     }
     return out;
@@ -2388,16 +2390,17 @@ function shellOpActions(o, mode, ctx) {
         if (o.archive) { out.push(specsDest ? shellDown("specs") : guardianFolderDown()); continue; }
         for (const sp of o.sources || []) {
           const base = trimSlashEnd(shellVarText(sp[0], ctx && ctx.vars, ctx, true));
-          const names = [base.replace(/^[\s\S]*[\\/]/, "") || "*"];
+          const names = [base.replace(/^[\s\S]*[\\/]/, "") || "*"], asFolder = !!o.contents && shellPathFacts(base, mode).folder;
           // xcopy / robocopy / rsync copy a folder's CONTENTS — (1.49) whatever its name, where the command says it is one: a separator after
-          // it, xcopy's /s /e
-          if (o.contents && (shellPathFacts(base, mode).folder || /[\\/]$/.test(sp[0]) || (o.native && o.recursive && !RE_SHELL_WILD.test(base)))) names.push("*");
+          // it, xcopy's /s /e (that reading by its text alone: no file-system read a later path needs)
+          if (o.contents && (asFolder || /[\\/]$/.test(sp[0]) || (o.native && o.recursive && !RE_SHELL_WILD.test(base)))) names.push("*");
           // (the destination's reading already holds its cd; Windows' reading of the name landing there — BASELI~1.JSO — too)
           const into = ctx ? { win: ctx.win, base: ctx.base, disk: ctx.disk } : null;
-          for (const name of names) {
+          for (const [n, name] of names.entries()) {
             // (native, 1.48: a Windows program reads its own wildcards — a leading one takes a dotfile, whatever shell started it)
             const modes = o.native && mode === "bash" && RE_SHELL_WILD.test(name) ? ["bash", "cmd"] : [mode];
-            for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into && into.disk && m !== mode ? { ...into, disk: ctx.moreDisk } : into))) {
+            const disk = into && (n && !asFolder ? null : into.disk);
+            for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into && { ...into, disk: disk && m !== mode ? ctx.moreDisk : disk }))) {
               // (the destination is read again for each reading of each name: it counts toward the command's read, as a cd folder does)
               if (!shellWork(ctx, f.text.length + 1)) return out;
               if (sf.guarded) out.push(shellHit(sf.guarded));
@@ -3104,6 +3107,7 @@ function approvalCommand(a, cli) {
 // opts.meta: the project's roadmap.json meta (what a spec_init / `init` change is compared with — absent: unknown, fail closed).
 // opts.held / opts.away (1.46, the approval hook's facts about the level): the repository's record holds it; the user's away grant
 // raised it from ask to deny — each only changes the reason's closing words.
+// opts.later (1.49, the approval hook's): false — leave out what only the file system can tell (the answer's `later`: true where there is).
 // opts.resolveFeature (the MCP server): name → the slug the engine resolves it to, or null; a resolved action shows (and
 // its command names) that slug, never the raw argument — slugify drops text in other scripts, which must not reach the question.
 // Another concern's guard-down rules — the hook points, each list naming the readers its owner exports (linked; dev-guardian's gate,
@@ -3166,7 +3170,9 @@ function approvalGuardDecision(payload, level, opts = {}) {
       if (!actions.length && approvalUnparsed(head, mode)) actions = [{ kind: "unreadable", why: "unparsed", source: "shell" }];
       // (1.49) last, and only where nothing else stops the call: the folders of a recursive delete the file system has to tell (one that
       // never answers — a dead mount — must not hold up a refusal the text already gives: Human approval guard → The deadline)
-      if (!actions.length) for (const [dir, got] of ctx.later) if (shellFolderHolds(dir, ctx)) { actions = keep(got); break; }
+      // opts.later false (the hook, with more than one project to ask): not yet — the answer says there is one to come back for
+      if (!actions.length && opts.later === false && ctx.later.size) return allow("later", { later: true });
+      if (!actions.length) for (const [dir, got] of ctx.later) { const kept = keep(got); if (kept.length && shellFolderHolds(dir, ctx)) { actions = kept; break; } }
     }
   } else if (APPROVAL_EDIT_TOOLS.has(tool) && (typeof ti.file_path === "string" || typeof ti.notebook_path === "string")) {
     // a hand edit of .specs/roadmap.json or of a feature's .state.json (its approvals, evidence, history); 

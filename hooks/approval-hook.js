@@ -319,17 +319,28 @@ function judge(payload, pre, opts) {
     // review 9: one meta (the strictest level's) judged every project's files — sub/.guardian/baseline.json of a nested project whose
     // check runs, from a stricter outer one without it, went through.
     const rank = (d) => Math.max(0, LEVELS.indexOf(d));
-    let r = null;
-    for (const j of [s, ...levels.filter((l) => l.level > 0 && l.dir !== s.dir)]) {
+    // (1.49) the file system last, after EVERY project's reading of the text: a folder that never answers must not hold up another project's
+    // refusal (opts.later — guards.js, the folders of a recursive delete), so those are asked in a second round, where nothing stopped the call
+    const ask = (j, later) => {
       const dir = j.dir || cwd || process.cwd();
       // resolveFeature (as the MCP server): the prompt and the command name the feature the engine will act on
       // in that project — its slug — never the raw argument (slugify drops text in other scripts, which must not reach the prompt).
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
       // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
-      const one = spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true });
-      if (!r || rank(one.decision) > rank(r.decision)) r = one;
-      if (r.decision === "deny") break;
+      return spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later });
+    };
+    let r = null, round = [s, ...levels.filter((l) => l.level > 0 && l.dir !== s.dir)];
+    for (const later of [false, true]) {
+      const left = [];
+      for (const j of round) {
+        const one = ask(j, later);
+        if (one.later) left.push(j);
+        if (!r || rank(one.decision) > rank(r.decision)) r = one;
+        if (r.decision === "deny") break;
+      }
+      if (rank(r.decision) > 0 || cands.truncated) break;
+      round = left;
     }
     if (r.decision !== "ask" && r.decision !== "deny") return cands.truncated ? failClosed(s.meta, "projects") : null;
     const out = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: r.decision, permissionDecisionReason: r.reason } };
