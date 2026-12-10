@@ -1180,7 +1180,7 @@ Engine: the `B5` block of `engine/evidence.js`.
     and sent the active back. What counts: a run of a NAMED check or of everything (`STOP_PT_CHECK`), a test of everything or of
     something definite (`STOP_PT_OF`; es: `STOP_ES_*`), "não verifiquei" of nothing more, a task or a check alone (`STOP_PT_SEEN`:
     verificar is also "to notice" — review 1's HIGH, "não verifiquei nem erros nem avisos" was let pass). What doesn't: the answer "não"
-    before something else (one blank after the word), a defect not noticed, "not only" (`STOP_PT_ONLY`), an obstacle its own sentence says
+    on its own (more than one blank, or a line break, after it), a defect not noticed (but "verifiquei o build / os testes" + "da …": stated), "not only" (`STOP_PT_ONLY`), an obstacle its own sentence says
     is over (`STOP_PT_STILL`). **The ceiling is what EN admits** in "have not tested", "did not run": a new admission comes with its
     namesakes and their EN twin, as rows of mcp/tests/fixtures/stop-first-person.json. Stated: an admission is message-wide, so a past
     lapse, an obstacle since solved or a harmless scope note admits too, as EN's present perfect does. And EN's "make the test fail" that
