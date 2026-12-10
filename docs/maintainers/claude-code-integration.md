@@ -1121,7 +1121,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   piece by piece) —
   past `APPROVAL_COMMAND_MAX` (64 K) is `too-long`, `expanded: "value"` (`A=$A$A` doubles: 21 doublings of 8 characters are 16 M;
   `sh -c '$1'`×16,000 with a 30 K argument built 480 M). `shellWork`: the text the PATHS are read with — each value put in a path
-  word, each cd folder put before a relative one — past `APPROVAL_TRACK_WORK` (2 M; measured ~0.3 µs a character through the path
+  word, each cd folder put before a relative one, (1.48) the folder a copy's files land in, again for each — past `APPROVAL_TRACK_WORK` (2 M; measured ~0.3 µs a character through the path
   readers on Windows 11, so ≤ 0.6 s at the bound for a word read once: a brace expansion reads it up to 32 times, uncharged — a shape
   built on that asks at the deadline, Human approval guard → The deadline) is `too-long`, `expanded: "total"`. An assignment copies its value and reads nothing
   (a 32 K value copied by 10,000 assignments: 0.2 s), so it costs no work: round 1 counted every re-read against the 64 K read limit
@@ -1143,22 +1143,29 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `candidate()` constants match the engine's.
 - **Windows' file commands (1.48 WIN).** THE RULE: xcopy, robocopy and cmd's copy and del are read as Windows reads them, whatever
   shell starts them — a wildcard or a folder takes dotfiles, a word starting with `/` or `-` is a switch and its `:value` a file, a
-  mirror or a move deletes, a recursive delete covers its name at any depth; what cannot be told is read the widest way. **Every
-  reading is ADDED to the one before 1.48, never in its place** (`winCopyOps()` keeps that operand reading whole and reads the words
-  once more with every slash word a switch): so the guard is never quieter. A piece that REPLACES or drops a reading (in the lexer, in
-  a pattern both guards share) is what made it quieter each time on the way: don't. `native` on an `into` op: the program reads its own
-  wildcards, so in Git Bash a wildcard name is read as cmd's too. `more`: the approval guard's own reading — the edit guard keeps
+  mirror or a move deletes, a recursive delete covers its name at any depth; what cannot be told is read the widest way (but for a
+  copier's word that may be a path in Git Bash, read as that path: stated). **Every reading is ADDED to the one before 1.48, never in
+  its place** (`winCopyOps()` keeps that operand reading whole and reads the words once more with every slash word a switch): no
+  reading is taken away. A piece that REPLACES or drops one (in the lexer, in a pattern both guards share) is what made the guard
+  quieter each time on the way: don't. And **a reading added spends what the readings share** (review 1): the folder a copy's files
+  land in, read again for each, counts toward `shellWork`; the recursive delete's reading in `.specs/` takes none of the command's
+  file-system reads of short names (no `disk`: their rule alone, fail closed). A copy into a brace list of folders is still slow — it
+  asks at the deadline (Human approval guard → The deadline). `native` on an `into` op: the program reads its own wildcards, so in
+  Git Bash a wildcard name is read as cmd's too. `more`: the approval guard's own reading — the edit guard keeps
   the one before (`shellOpPaths`: one predicate for two rules would give it switch values as targets). A file filter of robocopy's
   counts as one only when a literal name stands right after the destination (after a switch a word may be that switch's value, a
   variable may hold switches alone); else every file lands. `under` (cmd's recursive delete): each name read as written in `.specs/`
   and in any folder of it — a write's reading, so only a name that is or may be a guarded file's counts — when the folder it is
   deleted from may hold `.specs/`: `shellHoldsSpecs()`, on `gitRoots()`'s reading of where the command runs (every cd the tracker
   could follow taken as done) — the project's, above it, inside `.specs/`; uncertain (no folder or project known, a cd it could not
-  follow, another kind of absolute path, the work bound passed) it may; a folder an unknown variable names is not judged, as in every
-  shell path. That folder's text counts toward `shellWork` for each name, and none of the command's variables reach `gitRoots` there:
+  follow, another kind of absolute path, the work bound passed) it may, and so may any `.git/` folder (the guards' record is below the
+  project's, or its main checkout's); a folder an unknown variable names is not judged, as in every shell path. That folder's text counts toward `shellWork` for each name, and none of the command's variables reach `gitRoots` there:
   git's own say nothing of it. Refusals ordinary work may meet, accepted (10-guards-shell-writes.js, the E rows, each with its
   reason): a folder or an extensionless file copied into a feature's folder, a purge of one or a move out of one, a robocopy filter
-  after its switches, a recursive delete of a name that may be a guarded file after a cd the guard can't follow.
+  after its switches, a recursive delete of a name that may be a guarded file after a cd the guard can't follow. Stated with them
+  (review 1): that delete inside an `.execution/` folder — the guard's rule lets the rest of the folder go, but the observed log is
+  there, and a narrowing is an accept —, a copy of a file whose name starts with a dot (xcopy, cmd's copy) or holds a variable's sign
+  (robocopy), and a delete after a sourced script or an `eval`, as after a cd not followed.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1372,7 +1379,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   itself linked to `\\.\pipe\` (Windows, a link privilege), a dead network share, on Windows a file swapped for a FIFO between the
   readers' lstat and their open (a race: win32 opens with no `O_NONBLOCK`): the worker blocks in one native call, Node joins it at
   exit, and Claude Code's timeout lets the call through (Human approval guard → The deadline); and a command built to be slow for the
-  guard's readers (brace expansions over a long tracked value, very long `cd` folds): the approval hook answers `ask` at the deadline
+  guard's readers (brace expansions over a long tracked value or of a copy's destination, very long `cd` folds): the approval hook answers `ask` at the deadline
   instead of `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
   Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
   below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval
@@ -2057,12 +2064,17 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   a name no project reads (`.specs/guard-record.json`) would end the class whatever the race; it was not taken in a patch: the
   record IS a `.specs/roadmap.json` so that every reading of the guarded name covers it (The floor → What says it).
 - **1.48 WIN** — the Windows file commands 1.46 stated as limits (R3-DSD-03 / -04 / -05), and the dash switches its fix rounds'
-  replay found, read as a class (Windows' file commands). The reading before stays whole under the new one, so that the guard is
-  never quieter holds by construction; a differential run on random commands against 1.47 checks it. Two of the design's pieces
+  replay found, read as a class (Windows' file commands). The reading before stays whole under the new one: no reading is taken away,
+  and a differential run on random commands against 1.47 checks it. Two of the design's pieces
   replaced a reading instead — a lexer change, a wider switch pattern both guards share — and were quieter at the hook: cut; so was
   the critic's own cut where it dropped xcopy's recursion (kept). The folder a recursive delete runs in is read again for each name:
   it pays the work bound, and is read without the command's variables (either way a refusal had become the deadline's ask). A
   folder copied into a feature's folder from Git Bash, a legit row of 1.46, is refused as from PowerShell (the owner's ruling).
+  **Review 1:** the readings added spent two shared bounds, and there the guard WAS quieter — the second operand reading took a long
+  destination past the deadline (deny → ask: R1-WINDOWS-01, its destination now pays the work bound), the delete's two took the
+  file-system reads a later path needed (deny → silent: R1-WINDOWS-02, none now; no random command has a file system behind it, so no
+  fuzz saw it). A delete in `.git/` reaches the guards' record (R1-WINDOWS-04). The two accepts the review offered — inside
+  `.execution/`, a robocopy name with a variable's sign — were not taken: a fix round adds no accept to a guard.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

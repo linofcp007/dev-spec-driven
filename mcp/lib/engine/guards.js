@@ -2115,7 +2115,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
 // (1.48) Windows' own copiers (xcopy, robocopy) read their words themselves, whatever shell starts them: a wildcard takes dotfiles
 // (native), a word that starts with a slash or a dash is a switch, the value after a switch's colon a file it may write (a log), a mirror
 // deletes in the destination, a move at the source. Their operands are read twice and BOTH readings count: the one before 1.48, whole
-// (so the guard is never quieter than it was), and one with every slash word a switch (the first takes a long one for an operand, which
+// (no reading is taken away), and one with every slash word a switch (the first takes a long one for an operand, which
 // shifts the destination; in Git Bash a // word only — a one-slash word may be a path there). `more`: the approval guard's own reading —
 // the edit guard keeps the one before 1.48 (shellOpPaths).
 function winCopyOps(p, words, k, mode, pair) {
