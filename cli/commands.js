@@ -1280,7 +1280,8 @@ const COMMANDS = [
                                   --write → .execution/merge-summary.md (when ready: + the drift baseline, a +ui feature's New
                                   components into steering/design-system.md), --include-body also prints/returns the summary;
                                   --run [--shell bash|pwsh|<path>] runs the project checks (meta.checks) and records them — with meta.checks
-                                  set, finish needs a passing run of each since the last task activity`,
+                                  set, finish needs a passing run of each since the last task activity (but for a failed run the
+                                  user's forced execution approval, with its reason, waives)`,
     run(c) { // synchronous but for --run's checks
       // dev-spec finish <feature> [--write] [--include-body] — readiness report + merge summary from the spec chain (no PRs)
       const { pos, projectDir, on, out, fail, usage, log, err } = c;

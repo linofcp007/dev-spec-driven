@@ -402,7 +402,12 @@ review findings — is in History at the end.
   dev-guardian's must have named its findings with no gap (its exit 1 is also a crash, and outranks an incomplete scan).
   **The execution GATE (gateOnly) reads no waiver** — a plain re-approval would pass it clean and take the forced one's place.
   With roles `waives` stays only when every counted sign-off's is the same (`recordRoleSignOff`). Forcing over
-  `deferral-markers` with no reason is refused (`reason-required`; an expiry is no reason).
+  `deferral-markers` with no reason is refused (`reason-required`; an expiry is no reason) — and for the waiver alone
+  (`reason-required`, `waives`) a reason with no letter or digit outside its `<…>` slots is none (the printed placeholder pasted
+  as it is): `reasonInput()` is every approval's and takes it. **While `suite-evidence` is waived**, what a passing run would
+  say is said of the failed one too (`failedToo`, finish.js's): the base's standing, the deferral check that had no base, the
+  feature's own unread files — never "the gate passed with…" —, and the merge summary's `execution` line names what was kept
+  (`deferralNames`, `suiteLabel`). A METRIC the waived run printed is neither compared nor recorded (a finding is a pass's).
 - **Lifts of protected tests (1.36, guard tests)** sit beside waivers: a waiver records why a GATE was forced, a lift why ONE
   protected test may change — `spec_feature {action: "unprotect", file, reason}` / `feature unprotect` (`reason` required:
   `reasonInput()`; no expiry — it lasts until `feature protect <f> <file>` of any feature, whatever its own feature's tasks or
@@ -821,7 +826,14 @@ here. "r5 review" is 1.23's fifth review.
   the roles' facts. Stated: code outside `_Implements:_` is not seen by a waived run, as by a pass; a check whose tool is
   missing (exit 127) is a failed run as any; a waiver that expires after the finish, or roles asked for after it, undo
   nothing; a file that holds a kept marker, edited for another reason, asks again; over a waived red check next_action still
-  says `verify` and the stop gate still sends a done claim back (a waiver is no evidence).
+  says `verify` and the stop gate still sends a done claim back (a waiver is no evidence). Review 1: the warnings that read
+  `status === "pass"` were silent beside a waived run (R1-FINISH-01, -02: merged with no "behind", no "the deferral check had no
+  base"; read only while it IS waived — a failing check nobody forced is the suite blocker's alone, three older rows), and three
+  texts that name the refusal — next_action's verify step, doctor's `suite-evidence`, the finish step's note — sent the model to
+  run the checks again, which undoes the waiver: they say the exception, and none suggests forcing (pinned). Stated: the METRIC
+  of a waived run; a check dev-spec doesn't read as dev-guardian's (a wrapper under another name) is an ordinary failed check;
+  an `_Implements:_` glob cut at the walk's cap has no code stamp, as under a pass; at `--fail-on medium` or lower the markers
+  are blocking findings (`suite-evidence`), so a force with no reason is taken over them and waives nothing.
 
 ### Approvals the user confirmed over MCP, and the dry run
 - **1.21 F1b** — `confirmed` and the dry run.

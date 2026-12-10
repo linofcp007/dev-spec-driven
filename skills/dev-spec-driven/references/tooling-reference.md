@@ -333,9 +333,9 @@ while it points at a missing script or another copy.
 a client that supports MCP **elicitation** gets an `elicitation/create` question for its user (the action, the gate —
 forced checks, the waiver —, an Approve box and a note); only an explicit approve records it, with `confirmed {via:
 "elicitation", at, note}`, and only the version the question showed — an artifact edited while the user decided (or, forced,
-a gate failing more checks) → `changedSincePreview: true`, nothing recorded: ask again; decline, cancel or no answer within
-5 min (`DEV_SPEC_ELICIT_TIMEOUT_MS`) → `declined: true`, nothing recorded. Without elicitation `ask` runs as before and `deny`
-is refused (`humanRequired: true` + the `command`). The Claude Code plugin's server leaves `ask` to the approval hook
+a gate failing more checks, or another run or marker to waive) → `changedSincePreview: true`, nothing recorded: ask
+again; decline, cancel or no answer within 5 min (`DEV_SPEC_ELICIT_TIMEOUT_MS`) → `declined: true`, nothing recorded.
+Without elicitation `ask` runs as before and `deny` is refused (`humanRequired: true` + the `command`). The Claude Code plugin's server leaves `ask` to the approval hook
 (`SPEC_MCP_APPROVAL_HOOK=on` in `mcp/servers.json`); a `deny`-level call that still reaches it got past no hook and is
 guarded as above. Where the plugin runs outside Claude Code (its `${CLAUDE_PROJECT_DIR}` arrives as anything but an absolute
 folder — unexpanded in Claude Desktop, empty, other text) there is no hook: `ask` is asked through elicitation, or without it

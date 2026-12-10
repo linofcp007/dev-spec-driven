@@ -551,25 +551,26 @@ Engine: the `B5` block of `engine/evidence.js`.
   `cleanLine`d (≤ 300; past 20 counted into `conflictsMore`), `unknown` partial | git; anything else → none. `upstream` kept only as
   `{ref: refs/remotes/<branchNameOk>, beyond: a safe integer ≥ 0}` and `sameTree` only as `true` — a bad one drops THAT FIELD, the
   record stays (never quieter than the record without it). `baseStanding(items,
-  repoFacts)` reads the PASSING items' records against the base's tip now (`gitRefSha` in the common dir, following `ref:` symrefs
-  as git does — lifecycle.md; null on reftable or an
-  unreadable ref) → `behind` (a record behind > 0 or null and not `sameTree`: the largest known count, its conflicts and unknown) ·
-  else `moved` (over EVERY record: the tip now readable and neither a record's tip nor its head — the feature's own fast-forward
-  into the base is no move) · else `same-tree` (a record has `sameTree`) · else `current` — the statuses (stable): `behind · moved
-  · same-tree · current`. `same-tree` is not guardianDiffBase's `merged` (HEAD ON the base, its start commit passed — where the run
-  ran); this one is the base tip's CONTENT — true in the complementary case, so two predicates, a comment beside each.
-  finishFeature computes it AFTER the gateOnly return: ONE warning for behind / moved (`branch.baseBehind` /
-  `baseMoved` — the remedy `git merge <base>` only, never "or rebase"), then (1.46) the upstream's (`branch.baseUpstream`) when
-  `upstream.beyond > 0` and the status is not `moved` (the record's count is stale once the base moved — U8), `res.baseCheck`
-  (stable keys: status, ref, tip, runTip, behind, conflicts, conflictsMore, unknown, upstream — null or the record's `{ref,
-  beyond}`) and a merge-summary line after the Project checks section (`branch.baseSummary` + `baseSummaryUpstream` under the
-  warning's condition); `readyToFinish` ignores both. Every surface reads the same record and the same files (CLI `finish --json` =
-  `spec_finish`, pinned); only `finish --run` measures. The merge driver copies the record WHOLE (`mergeRunRecord`): no new merge
-  rule. Known limits (verification.md → The base the checks ran on): the local base (its upstream counted as of the last fetch
-  before the run — never fetched; a local upstream, a symref base's upstream and a pull's merge result are not read; the feature
-  already merged upstream by someone still reads the upstream note until the pull), runs reported over MCP carry no base, a
-  partial clone never reads a tree (a same-tree merge there reads `behind` + partial), a reftable repository says no moved, the
-  checks themselves never ran on the merged code — the integration on the branch is the user's act, then `finish --run`.
+  repoFacts)` reads the PASSING items' records (1.48: every item's while `suite-evidence` is waived, `failedToo`)
+  against the base's tip now (`gitRefSha` in the common dir, following `ref:` symrefs as git does — lifecycle.md; null on
+  reftable or an unreadable ref) → `behind` (a record behind > 0 or null and not `sameTree`: the largest known count, its
+  conflicts and unknown) · else `moved` (over EVERY record: the tip now readable and neither a record's tip nor its head — the
+  feature's own fast-forward into the base is no move) · else `same-tree` (a record has `sameTree`) · else `current` — the
+  statuses (stable): `behind · moved · same-tree · current`. `same-tree` is not guardianDiffBase's `merged` (HEAD ON the base,
+  its start commit passed — where the run ran); this one is the base tip's CONTENT — true in the complementary case, so two
+  predicates, a comment beside each. finishFeature computes it AFTER the gateOnly return: ONE warning for behind / moved
+  (`branch.baseBehind` / `baseMoved` — the remedy `git merge <base>` only, never "or rebase"), then (1.46) the upstream's
+  (`branch.baseUpstream`) when `upstream.beyond > 0` and the status is not `moved` (the record's count is stale once the base
+  moved — U8), `res.baseCheck` (stable keys: status, ref, tip, runTip, behind, conflicts, conflictsMore, unknown, upstream —
+  null or the record's `{ref, beyond}`) and a merge-summary line after the Project checks section (`branch.baseSummary` +
+  `baseSummaryUpstream` under the warning's condition); `readyToFinish` ignores both. Every surface reads the same record and
+  the same files (CLI `finish --json` = `spec_finish`, pinned); only `finish --run` measures. The merge driver copies the record
+  WHOLE (`mergeRunRecord`): no new merge rule. Known limits (verification.md → The base the checks ran on): the local base (its
+  upstream counted as of the last fetch before the run — never fetched; a local upstream, a symref base's upstream and a pull's
+  merge result are not read; the feature already merged upstream by someone still reads the upstream note until the pull), runs
+  reported over MCP carry no base, a partial clone never reads a tree (a same-tree merge there reads `behind` + partial), a
+  reftable repository says no moved, the checks themselves never ran on the merged code — the integration on the branch is the
+  user's act, then `finish --run`.
 - **dev-guardian's gate — the check `guardian` (1.29; engine/guardian.js since 1.30).** `spec_init {guardian: true}` / `init
   --guardian [on|off]` (an optional-value CLI flag, bare = on) folds `{guardian: GUARDIAN_COMMAND | ""}` into the checks input
   (`guardianChecks()`) — the meta.checks rules unchanged (merged, validated, ≤ 20, the control-character refusal). On: the
@@ -724,15 +725,16 @@ Engine: the `B5` block of `engine/evidence.js`.
     feature whose tasks name no file has no own file there — every marker is the warning (finish's `noImplements` warns too).
     Every other base (the branch, a base gone — the start
     commit unmarked —, uncommitted, the default, an MCP run, a command naming its own base) reads as before. **Its blind spots, two
-    warnings (never blockers), right after "update dev-guardian":** `deferralsUnchecked` — a PASSING record of a dev-guardian ≥
-    3.21.0 (`GUARDIAN_DEFERRALS_MIN`) with no `diffBase` (the launcher announced none: an MCP-reported run, or `finish --run` with
-    no feature base — work on main without a record) and no sign of the pass in the record itself (FIN-4: no `deferrals`,
-    `deferralsOutside` or `deferralsNoted`), unless the check's command names its own `--diff-base` / `--baseline-ref` /
-    `--rules-ref` (`namesOwnBase`: the launcher's own `guardianDiffBaseArgs` decides — a warning its remedy could not clear
-    otherwise); `deferralsPartial` — a `guardian-deferrals: ` coverage note (`deferralsNoted`: the pass left changed files unread,
-    or — no merge base in the clone, a base that names no commit — read none of the change, its note naming no file: the
-    warning says so, XP-4). (1.48, XPLUG-R2-01) a report with dev-guardian's `no_merge_base` gap keeps no `diffBase`: no line says the
-    change was checked (asked of the whole list — the record holds 5 gaps and reads that kind as `other`).
+    warnings (never blockers), right after "update dev-guardian":** `deferralsUnchecked` — a PASSING record (1.48: a failed
+    one too while finish waives it, `failedToo`) of a dev-guardian ≥ 3.21.0 (`GUARDIAN_DEFERRALS_MIN`) with no `diffBase` (the
+    launcher announced none: an MCP-reported run, or `finish --run` with no feature base — work on main without a record) and no
+    sign of the pass in the record itself (FIN-4: no `deferrals`, `deferralsOutside` or `deferralsNoted`, no `deferral-added`
+    among a blocked run's `top`), unless the check's command names its own `--diff-base` / `--baseline-ref` / `--rules-ref`
+    (`namesOwnBase`: the launcher's own `guardianDiffBaseArgs` decides — a warning its remedy could not clear otherwise);
+    `deferralsPartial` — a `guardian-deferrals: ` coverage note (`deferralsNoted`: the pass left changed files unread, or — no
+    merge base in the clone, a base that names no commit — read none of the change, its note naming no file: the warning says
+    so, XP-4). (1.48, XPLUG-R2-01) a report with dev-guardian's `no_merge_base` gap keeps no `diffBase`: no line says the change
+    was checked (asked of the whole list — the record holds 5 gaps and reads that kind as `other`).
     **XP-3 (1.46; dev-guardian 3.22, DG-IGN — the contract INTEGRATION §3.6's K1–K17):** the deferral
     pass reads a changed path unless BOTH the tree's `.guardianignore` and the merge base's exclude it — one predicate, for what
     the pass reads and for its own findings (K2 / K4); the base's copy is read at the project's own place in the repository, and
@@ -1160,7 +1162,8 @@ Engine: the `B5` block of `engine/evidence.js`.
     silences the gate on every done claim around it. **A message admits in no language unless its key is on `ADMITS`** — the list
     in mcp/tests/03-languages.js, which says in which languages it does — per key and argument tuple, judged by `stopClaims` itself
     over `msg`, `brief` and `text.approvalActions`, en / pt / pt-BR / es. On the list: the gate's own fact (a ticked task lacks its
-    proof — quoted, it IS the honest answer, so it is never reworded toward silence), the gate's own text, a legend that names the mark.
+    proof — quoted, it IS the honest answer, so it is never reworded toward silence), the gate's own text (`stopGate.on` too: the
+    setting's notice, no task's fact), a legend that names the mark. A project check that gave no result is not that fact.
     Any other message that fails the row says what happened in other words; never a new pattern, which would make the gate quieter.
     The lines the prose prescribes for a closing message: R3R-1 (mcp/tests/10-guards-stop-gate.js). The row doesn't read a text
     composed at run time (dev-guardian's own English gap lines after `guardian.incomplete`'s head), `ROADMAP_I18N`, a branch no
@@ -2129,7 +2132,8 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `judgeFailed`, `deferralStamp`, `deferralFacts` / `failedRunFacts`. dev-guardian's own fingerprint of a marker is its file and
   line, so another comment on that line has the same one: the stamp takes the file's content. XPLUG-R2-01: on a change with no
   merge base the head said "the change since main was checked for weakened tests" right beside the gap that denies it. The §3.9
-  fixture's -08 strings are dev-guardian 3.22's real ones now (it held the design's).
+  fixture's -08 strings are dev-guardian 3.22's real ones now (it held the design's). Review 1: `baseStanding` and guardianWarnings
+  read a waived failed run too (gates-and-approvals.md → Waivers).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
@@ -2266,19 +2270,22 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   admits. Stated (R3R-2, older — an admission is message-wide since 1.14): item 5's own words, "`_Verify:_` of task N can't run",
   admit, so a message ending with it is silent on every tick of it (in PT / ES its words admit nothing); the older prescribed
   wordings too — Model selection's "the panel was not run" (1.36), a residue's `unverified` label in the final message's list.
-- **1.48 (ADM)** — the class, over every localized string. A census through the real `stopClaims`: 38 message keys read as an
-  admission in some languages and not in others ("could not run", "is no evidence", "test fails" in EN alone; "a falhar", "não
-  verificada" in PT alone; "sem evidência de verificação" in PT / ES alone), 25 in all four. Reviewers had found three by
-  hand in 1.46 (`guardian.incomplete`'s EN head, the read-only check's PT `controllerUnchecked` / `moreReviews`). 34 keys are
-  reworded so they admit nowhere (38 edits of en.js / pt.js; never a pattern), five that state the gate's own fact stay, listed
-  with their languages (rewording `finish.unverified` toward silence would send an honest quote back), and the row in
-  mcp/tests/03-languages.js pins it. Run over the 19 releases from 1.30.1 it fails on 8 keys, each a real member (two of them
+- **1.48 (ADM)** — the class, over every localized string. A census through the real `stopClaims` (the row's own
+  reader and tuples, run on 1.47.0): 61 message keys read as an admission, 25 in all four languages and 36 in some ("could not run",
+  "is no evidence", "test fails" in EN alone; "a falhar", "não verificada" in PT alone; "sem evidência de verificação" in PT / ES
+  alone). Reviewers had found three by hand in 1.46 (`guardian.incomplete`'s EN head, the read-only check's PT
+  `controllerUnchecked` / `moreReviews`). 30 keys are reworded so they admit nowhere (never a pattern), three
+  (`redGreen.cantRun`, `cantRunOutput`, `crashNotRed`) so they admit only of a ticked task, and the 31 that still admit are
+  listed with their languages (rewording `finish.unverified` toward silence would send an honest quote back): the row in
+  mcp/tests/03-languages.js pins it. Review 1 (R1-ADM-01): EN `evidence.missing`, reworded with the rest, IS the gate's own fact
+  ("ticked … but no evidence was recorded") — its 1.47 words are back, listed `en`; `guardian.config` and runGate's two lines
+  say the same in the three languages. Run over the 19 releases from 1.30.1 it fails on 8 keys, each a real member (two of them
   were the reviewers' 1.46 findings), and on two that admit in all four (a list entry), in ~2,200 new strings. The prescribed
-  lines R3R-2 stated above are settled: "no panel", "say it was skipped" (the visual review), the residue's label
-  `no verify pass` ("unrated" was tried and is false of a pre-existing line the reviewer rated 0–100). Cut, with the measure:
-  reading code spans of two backticks or more (above). A first draft of PT `redGreen.notRed` ("o teste nem chegou a correr")
-  came out of `toPtBr` as broken Portuguese that no lint sees — every reworded key was read in the four languages. Reach: of 86 real
-  closing messages that claim and admit, all 86 admit in the model's own words; the rewordings move none of them.
+  lines R3R-2 stated above are settled: "no panel", "say it was skipped" (the visual review), the residue's label `no verify
+  pass` ("unrated" was tried and is false of a pre-existing line the reviewer rated 0–100). Cut, with the measure: reading code
+  spans of two backticks or more (above). A first draft of PT `redGreen.notRed` ("o teste nem chegou a correr") came out of
+  `toPtBr` as broken Portuguese that no lint sees — every reworded key was read in the four languages. Reach: of 86 real closing
+  messages that claim and admit, all 86 admit in the model's own words; the rewordings move none of them.
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before

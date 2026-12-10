@@ -243,7 +243,8 @@ Task runs prove tasks; a feature is done when the **whole project's checks** pas
   task is done; the execution sign-off refuses it too, and `spec_next_action`'s finish step says how to run and record them.
 - Record them: `spec_finish {name, evidence: [{name, command, exitCode, summary}]}` (each `name` a `meta.checks` name,
   run from the project root — recorded in `.state.json → finishChecks` before the readiness is computed, so one call
-  can make the feature ready; a failed run is recorded and stays a blocker), or let the CLI run them:
+  can make the feature ready; a failed run is recorded and stays a blocker, unless the user's forced execution approval,
+  with its reason, waives it), or let the CLI run them:
   `dev-spec finish <feature> --run [--shell bash] [--timeout <seconds>]` — a check that could not run (no shell, a
   signal, the timeout) records nothing.
 
@@ -394,7 +395,7 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   at `--fail-on medium` or lower each of those accepts is a medium of its own (`suppressed-finding-added`,
   `scanner-config-changed`) and blocks too: an accept counts once it is on the base — recorded on the base branch and merged
   in (code the base already holds), or kept through the user's forced execution approval with its reason, which waives
-  what this run found when its scan was complete (`spec_finish` lists it under `waived`; another failing run, or a change to
+  what this run found if its scan was complete (`spec_finish` lists it under `waived`; another failing run, or a change to
   the code, asks again), the accept reaching the base with the merge; the blocked gate's hint says so, with the deferral
   markers' way out (below). An incomplete scan
   stays a failed check until its gaps are fixed — the blocker names how, by kind: install a missing scanner

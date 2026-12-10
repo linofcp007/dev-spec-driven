@@ -17,7 +17,8 @@ before it.
    placeholders, a bugfix's root cause. A marker, or a check's failed run, that the user decides to keep (never your proposal):
    after step 2's run, their forced execution approval with the reason they give
    (`spec_approve {name, phase: "execution", force: true, reason}`), then this step again, running nothing — it lists what the
-   approval covers under `waived`; a new failing run or a code change asks again, and nothing else is waived.
+   approval covers under `waived` (never a dev-guardian scan that was incomplete, nor any other failed run beside it); a new
+   failing run or a code change asks again, and nothing else is waived.
    Show the warnings too — each one deserves a decision (code the feature repeats from elsewhere: reuse it, or
    say why the copy is deliberate; raw colours or sizes where the design system has tokens: use the token, or say why not;
    a protected test changed with no recorded reason — guard tests: check the change is intended, a test made to pass is a

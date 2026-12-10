@@ -963,22 +963,26 @@ function suiteBlocker(missing, slug, lng) {
 // accept_timeouts entries no step used (1.30.2: staleTimeouts — whatever the verdict); W (1.41.0): dev-guardian's own passes found a
 // weakened test or an added suppression below the gate (testIntegrity — whatever the verdict, LAST: the finish batch's order is
 // dev-guardian, W, …); 1.45, right after "update": the deferral-marker check's two blind spots (deferralsUnchecked — a passing run of
-// a dev-guardian 3.21 or later with no feature base: the pass did not run; deferralsPartial — its coverage note: it left changed files
-// unread; 1.45 review 1, FIN-1: deferralsOutside — run on the base after the feature merged, the markers outside its own files). Warnings,
+// a dev-guardian 3.21 or later with no feature base: the pass did not run; 1.48: this and the feature's own unread files are said of
+// a failed run too while finish waives it — `failedToo` —, "the gate passed with…" of a pass alone;
+// deferralsPartial — its coverage note: it left changed files unread; 1.45 review 1, FIN-1: deferralsOutside — run on the base after the feature merged, the markers outside its own files). Warnings,
 // never blockers. slug: the feature (the runnable line). → the localized lines
-function guardianWarnings(items, lng, slug) {
+function guardianWarnings(items, lng, slug, failedToo) {
   const G = i18n.msg(lng).guardian;
   const mine = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command));
   const up = mine.find((i) => i.guardian.update);
+  const stands = (i) => i.guardian.verdict === "pass" || failedToo;
   // (FIN-4: never "did not run" when the record itself shows the pass ran — its findings, or its own coverage note)
-  const unchecked = mine.find((i) => i.guardian.verdict === "pass" && typeof i.guardian.tool === "string" && !versionBelow(i.guardian.tool, GUARDIAN_DEFERRALS_MIN) &&
-    !i.guardian.diffBase && !i.guardian.deferrals && !i.guardian.deferralsOutside && i.guardian.deferralsNoted !== true && !namesOwnBase(i.ranCommand || i.command));
+  const unchecked = mine.find((i) => stands(i) && typeof i.guardian.tool === "string" && !versionBelow(i.guardian.tool, GUARDIAN_DEFERRALS_MIN) &&
+    !i.guardian.diffBase && !i.guardian.deferrals && !i.guardian.deferralsOutside && i.guardian.deferralsNoted !== true &&
+    !(Array.isArray(i.guardian.top) && i.guardian.top.some((f) => isRecord(f) && f.rule === GUARDIAN_DEFERRAL_RULE)) && !namesOwnBase(i.ranCommand || i.command));
   const partial = mine.find((i) => i.guardian.deferralsNoted === true);
   const outside = mine.map((i) => i.guardian.deferralsOutside).find((d) => isRecord(d) && countOf(d.count));
   const deferralWarns = [...(unchecked ? [G.deferralsUnchecked(slug || "<feature>")] : []), ...(partial ? [G.deferralsPartial] : []),
     ...(outside ? [G.deferralsOutside(deferralList(outside, G))] : [])];
   const acc = mine.find((i) => i.guardian.verdict === "pass" && acceptedText(i.guardian, G));
-  const own = acc && acceptedOwnText(acc.guardian, G) ? [G.acceptedOwnWarn(acceptedOwnText(acc.guardian, G), ownCount(acc.guardian))] : [];
+  const mineUnread = mine.find((i) => stands(i) && acceptedText(i.guardian, G) && acceptedOwnText(i.guardian, G));
+  const own = mineUnread ? [G.acceptedOwnWarn(acceptedOwnText(mineUnread.guardian, G), ownCount(mineUnread.guardian))] : [];
   const st = mine.map((i) => i.guardian.staleTimeouts).find((s) => isRecord(s) && countOf(s.count));
   const files = st ? (Array.isArray(st.files) ? st.files.filter((f) => typeof f === "string" && f) : []) : [];
   const ti = mine.map((i) => i.guardian).find((x) => isRecord(x.testIntegrity) && countOf(x.testIntegrity.count));
@@ -1009,13 +1013,16 @@ function integrityWarning(g, G) {
 // finish's deferral-markers blocker (1.45 — the owner's "fails", dev-spec's half; dev-guardian's review_pr verdict is the other): the
 // first guardian check whose latest run names deferral markers below the gate (`deferrals`) → its localized line | "" — whatever the
 // verdict: a failed gate is the suite blocker too, and this one names only what that one does not (deferralFindings leaves the
-// blocking ones out). The user's forced execution approval with a reason waives it (deferralFacts).
-function deferralBlocker(items, slug, lng) {
+// blocking ones out). The user's forced execution approval with a reason waives it (deferralFacts). deferralNames: its markers alone
+// (finish's merge summary, once waived) | "".
+function deferralNames(items, lng) {
   const g = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command)).map((i) => i.guardian)
     .find((x) => isRecord(x.deferrals) && countOf(x.deferrals.count));
-  if (!g) return "";
-  const G = i18n.msg(lng).guardian;
-  return G.deferralBlocker(deferralList(g.deferrals, G), slug);
+  return g ? deferralList(g.deferrals, i18n.msg(lng).guardian) : "";
+}
+function deferralBlocker(items, slug, lng) {
+  const names = deferralNames(items, lng);
+  return names && i18n.msg(lng).guardian.deferralBlocker(names, slug);
 }
 // A stored deferrals record as a line names it: up to 3 `file:line`, the rest counted (the blocker, and FIN-1's outside warning)
 function deferralList(d, G) {
@@ -1079,7 +1086,7 @@ const guardianGuardFilter = (actions, meta) => (guardianGuardOn(meta) ? actions 
 
 module.exports = { GUARDIAN_COMMAND, isGuardianCheck, guardianChecks, setGuardianLauncher, guardianLauncherOn, guardianLauncherState,
   guardianPreRun, guardianLauncherAudit, guardianCli, guardianOffer, guardianDiffBase, GUARDIAN_DIFF_BASE_ENV, plainRefOk, GUARDIAN_IGNORE, guardianOnNote, guardianRecord, guardianStderr, guardianRefusal, guardianStored,
-  guardianCompact, guardianText, guardianLines, suiteGuardianHint, suiteBlocker, guardianWarnings, deferralBlocker, deferralFacts, failedRunFacts,
+  guardianCompact, guardianText, guardianLines, suiteGuardianHint, suiteBlocker, guardianWarnings, deferralBlocker, deferralNames, deferralFacts, failedRunFacts,
   guardianShellActions, guardianGuardFilter,
   cleanLine, shortRef, // 1.45: report-derived text as one inert line (a run's onBase conflicts too) · a ref as a line names it
   __link };

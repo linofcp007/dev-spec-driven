@@ -217,8 +217,10 @@ function approvePhase(projectDir, name, phase, by, opts = {}) {
   }
   // 1.48 (XPLUG-R2-04): keeping a deferral marker is the user's own decision, with their reason (an expiry alone is none). `waives` — the
   // facts of the waivable blockers as this approval saw them ({<blocker id>: [fact, …]}, approvalChecks) — is what spec_finish then
-  // waives: recorded only with a reason, only for a forced approval.
-  const reason = wv.waiver && wv.waiver.reason;
+  // waives: recorded only with a reason, only for a forced approval. (A reason with no letter or digit outside its <…> slots — the
+  // printed placeholder, `--reason "…"` or `"<reason>"`, pasted as it is — is none HERE: the gate's own force takes it, as it takes none.)
+  const said = (wv.waiver && wv.waiver.reason) || "";
+  const reason = /[\p{L}\p{N}]/u.test(said.replace(/<[^<>]*>/g, "")) ? said : null;
   if (failing.includes("deferral-markers") && !reason) {
     return { ok: false, refused: true, code: "reason-required", failing, checks: gate.checks, error: G.reasonRequired(p, f.slug) };
   }

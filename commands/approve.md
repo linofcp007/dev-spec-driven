@@ -18,8 +18,9 @@ The user's approval of a phase gate. Args: $ARGUMENTS
    (the project checks run on the current code) among them.
 4. `--force` → `force: true` only because the user accepts the failing checks — their `reason` and an optional `expires`
    (`YYYY-MM-DD` or `30d`) become the waiver; it stays flagged (doctor, ROADMAP.md, metrics, the merge summary).
-   Over `deferral-markers` the reason is required; on `execution` it waives, in spec_finish, the failed runs and the markers
-   it was given for — nothing newer.
+   Over `deferral-markers` the reason is required. On `execution`, the forced approval with its reason also waives, in
+   spec_finish, the markers and the failed runs it was given over — nothing newer, never a dev-guardian scan that was
+   incomplete, nor any other failed run beside it.
 5. `--revoke` → `spec_approve {name, phase, revoke: true, reason}`: the phase is pending again; later phases stay approved.
 
 With the approval guard on, the hook or the MCP server asks the user before the call, or refuses it: then give them the

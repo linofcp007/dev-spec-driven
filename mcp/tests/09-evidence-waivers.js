@@ -286,6 +286,60 @@ exports.run = async ({ all, eq, rpc, payload, S, tmp, fsCalls, require, __dirnam
     });
   }
 
+  { // F9 — a finish ready over a waived run says what one over a passing run says: the base it ran on, dev-guardian's two warnings that
+    // hold of any run it stands on, and, in the merge summary, what was waived — by name (the blocker that named it is gone)
+    const got = {}, want = {}, B = S.msg("en").branch, G = S.msg("en").guardian;
+    const row = (label, w, v) => { got[label] = v; want[label] = w; };
+    const ONBASE = { ref: "refs/heads/main", tip: "a".repeat(40), head: "b".repeat(40), behind: 1, conflicts: ["src/pay.js"] };
+    const based = (code) => ({ ...t(code), onBase: ONBASE });
+    const BEHIND = B.baseBehind("main", 1, ["src/pay.js"], 0, "", "pay"), LINE = B.baseSummary("behind", "main", "aaaaaaa", 1, "aaaaaaa");
+    const base = (r) => [r.readyToFinish ? "ready" : "not ready", (r.baseCheck || {}).status || null, r.warnings.includes(BEHIND), r.mergeSummary.includes(LINE)];
+    let x = mk("behind", { only: true }); fin(x, [based(1)], { ranBy: "cli" }); force(x);
+    row("behind its base: the only check failed and waived", ["ready", "behind", true, true], base(fin(x)));
+    row("... green", ["ready", "behind", true, true], base(fin(x, [based(0)], { ranBy: "cli" })));
+    x = mk("behind-stale", { only: true }); fin(x, [based(1)], { ranBy: "cli" }); put(x, "src/pay.js", "module.exports = 2;\n");
+    row("... failed, and the code edited since (it says nothing of what would merge)", ["not ready", null, false, false], base(fin(x)));
+    x = mk("behind-again", { checks: { test: "npm test" } }); fin(x, [one, based(1)], { ranBy: "cli" }); force(x);
+    row("... failed again since: the markers alone are waived", ["not ready", null, false, false], base(fin(x, [based(1)], { ranBy: "cli" })));
+
+    // dev-guardian's warnings, by name: the deferral check had no base to compare with · the feature's own file unread · "the gate passed with…"
+    const ACC = { accepted_gaps: ["sast: semgrep timed out on src/pay.js — accepted"], accepted_gap_details: [{ tool: "semgrep", kind: "file_timeout", file: "src/pay.js", reason: "x" }] };
+    const NAMES = { [G.deferralsUnchecked("pay")]: "no base", [G.acceptedOwnWarn(G.acceptedOwn("src/pay.js", "file_timeout"), 1)]: "own file unread", [G.acceptedWarn(G.accepted(1, 0, 0))]: "passed with" };
+    const warned = (label, run, checks) => { const y = mk("warned-" + label); if (checks) setChecks(y, checks); fin(y, [run]); force(y); const r = fin(y); return [r.readyToFinish ? "ready" : "not ready", ...r.warnings.map((w) => NAMES[w]).filter(Boolean)]; };
+    const NOBASE = { summary: "" }, blockedRun = (extra, o) => g(1, rep(1, [XSS], [XSS], extra), o);
+    row("no base announced: a pass", ["ready", "no base"], warned("pass-nobase", g(0, rep(0, [], []), NOBASE)));
+    row("... a failed run, waived", ["ready", "no base"], warned("nobase", blockedRun(null, NOBASE)));
+    row("an accepted unread file of the feature's: a pass", ["ready", "own file unread", "passed with"], warned("pass-own", g(0, rep(0, [], [], ACC))));
+    row("... a failed run, waived (never \"the gate passed with\")", ["ready", "own file unread"], warned("own", blockedRun(ACC)));
+    const stale = mk("warned-stale"); fin(stale, [blockedRun(ACC, NOBASE)]); put(stale, "src/pay.js", "module.exports = 2;\n");
+    row("... a failed run, the code edited since", [], fin(stale).warnings.map((w) => NAMES[w]).filter(Boolean));
+    // --fail-on medium: the markers block themselves — a run that found them did read the change, whatever its report announced
+    const MED = CMD.split("--fail-on high").join("--fail-on medium"), med = (f) => ({ ...g(1, rep(1, [f], [f]), NOBASE), command: MED });
+    row("no base announced, the markers among the blocking findings", ["ready"], warned("medium-marker", med(D(2)), { guardian: MED }));
+    row("... another finding among them", ["ready", "no base"], warned("medium-other", med(XSS), { guardian: MED }));
+
+    const head = S.msg("en").waiver.prHeading;
+    const lines = (r) => { const all = r.mergeSummary.split("\n"), at = all.indexOf(head); return at < 0 ? [] : all.slice(at + 1, all.indexOf("", at)); };
+    x = mk("named", { checks: { test: "npm test" } }); fin(x, [one, t(1)]); force(x);
+    const EXEC = S.msg("en").waiver.prLine("execution", "suite-evidence, deferral-markers", "kept", null, false);
+    row("the merge summary: both waived", [EXEC, "  - suite-evidence: test (" + S.msg("en").projectChecks.status({ status: "failed", exitCode: 1 }) + ")", "  - deferral-markers: src/pay.js:2"], lines(fin(x)));
+    row("... the check failing again, the markers alone", [EXEC, "  - deferral-markers: src/pay.js:2"], lines(fin(x, [t(1)])));
+    x = mk("named-none", { checks: { test: "npm test" } }); fin(x, [clean, t(1)]); force(x, { reason: undefined });
+    row("... forced with no reason: nothing waived", [S.msg("en").waiver.prLine("execution", "suite-evidence", null, null, false)], lines(fin(x)));
+    eq(got, want, "1.48 review 1 (R1-FINISH-01, -02, -04): a finish ready over a waived run says the base it ran on, that the deferral check had no base, the feature's own unread file — as over a passing one, never \"the gate passed\" nor over a run older than the code —, and the merge summary names what was waived");
+  }
+
+  { // F11 — a reason says something: one with no letter or digit (the printed placeholders, "…" and "<reason>", pasted as they are) is none — for the waiver alone
+    const got = {}, want = {};
+    const row = (label, w, v) => { got[label] = v; want[label] = w; };
+    const x = mk("say"); fin(x, [one]);
+    for (const r of ["...", "…", "<reason>", "—", "\"\"", "?!"]) { const a = force(x, { reason: r }); row("over the markers, " + r, [false, "reason-required"], [a.ok, a.code]); }
+    for (const r of ["保持", "لاحقا", "не сейчас", "42", "ã", "<T-3> later"]) { const y = mk("say-" + r.codePointAt(0)); fin(y, [one]); const a = force(y, { reason: r }); row("over the markers, " + r, [true, MARKERS], [a.ok, say(y)]); }
+    const z = mk("say-suite", { checks: { test: "npm test" } }); fin(z, [clean, t(1)]); const s = force(z, { reason: "..." });
+    row("over a failed check, ...", [true, true, false, NO], [s.ok, s.forced, "waives" in stateOf(z).approvals.execution, say(z)]);
+    eq(got, want, "1.48 review 1 (R1-FINISH-06): a forced execution approval's reason with no letter or digit, in any script, outside its <…> slots is none — refused over deferral markers, waiving nothing over a failed check (the gate itself is passed, as with no reason)");
+  }
+
   { // F10 — a written finish under a waiver is a finish: its baseline recorded; over a failed check next_action still asks for the run
     const x = mk("written"); fin(x, [one]); force(x); const w = fin(x, null, { write: true }), n = S.nextAction(x.p, x.slug);
     const y = mk("written-suite", { checks: { test: "npm test" } }); fin(y, [clean, t(1)]); force(y); const w2 = fin(y, null, { write: true }), n2 = S.nextAction(y.p, y.slug);
@@ -296,5 +350,18 @@ exports.run = async ({ all, eq, rpc, payload, S, tmp, fsCalls, require, __dirnam
       suite: () => w2.readyToFinish === true && w2.baseline.recorded === true && n2.step === "verify",
       notReady: () => w3.readyToFinish === false && !(w3.baseline && w3.baseline.recorded),
     });
+
+    // …and what asks for that run says what a new one costs, and suggests no forcing: next_action's verify step, doctor, the finish step's note
+    const EXCEPT = { en: /the user's forced execution approval already waives.*running it again asks the user again/, pt: /a aprovação forçada da execution, dada pelo utilizador, já dispens[ae].*volta a perguntar ao utilizador/,
+      "pt-BR": /a aprovação forçada da execution, dada pelo usuário, já dispens[ae].*volta a perguntar ao usuário/, es: /la aprobación forzada de execution, dada por el usuario, ya exim[ae].*le pregunta de nuevo al usuario/ };
+    const CHECKS = { en: /the project checks passing/, pt: /as verificações do projeto a passar/, "pt-BR": /as verificações do projeto passando/, es: /las verificaciones del proyecto en verde/ };
+    const off = [];
+    for (const l of I18N.LANGS) {
+      const m = S.msg(l), texts = [m.next.verifySuite("pay", "test"), m.projectChecks.doctorWarn("test", "pay"), m.projectChecks.naFinish("pay", "test")];
+      texts.forEach((s, i) => { if (!EXCEPT[l].test(s) || /--force|\bforce:|spec_approve|\/approve/.test(s)) off.push([l, i, s]); });
+      if (!CHECKS[l].test(m.autopilotRun.skip.deps("pay", "x"))) off.push([l, "deps", m.autopilotRun.skip.deps("pay", "x")]);
+    }
+    if (!EXCEPT.en.test(n2.recommendation)) off.push(["next_action", n2.recommendation]);
+    eq(off, [], "1.48 review 1 (R1-FINISH-03): in every language what asks for a project check's run beside a waived finish (next_action's verify, doctor, the finish step's note) says the forced approval may waive the failed one and that a new run asks the user again, suggesting no forcing; run plan's skip says the next feature waits for the checks to pass");
   }
 };
