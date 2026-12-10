@@ -887,7 +887,8 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
 
     const APPROVE = "node cli/dev-spec.js approve feat requirements";
     const A1K = "a".repeat(1000);
-    const work = (n) => "A=" + A1K + "; " + "cp $A/x .specs/; ".repeat(n) + "cat .specs/x"; // each $A puts 1,000 characters in a path: 2,097 of them are 2,097,000
+    // each $A puts 1,000 characters in a path, and the folder a name lands in (.specs/ and a character, 8) is read again with it (1.48): 2,080 of 1,008
+    const work = (n) => "A=" + A1K + "; " + "cp $A/x .specs/; ".repeat(n) + "cat .specs/x";
     const HOSTILE = {
       dbl22: ["Bash", "A=xxxxxxxx; " + "A=$A$A; ".repeat(22) + "cat .specs/roadmap.json", "deny", "value"],
       ps24: ["PowerShell", "$a = 'xxxxxxxx'; " + "$a = \"$a$a\"; ".repeat(24) + "Get-Content .specs" + BS + "roadmap.json", "deny", "value"],
@@ -897,8 +898,8 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       cdPast: ["Bash", "A=" + "d".repeat(40000) + "; cd $A; cd $A; cat .specs/x", "deny", "value"],
       pos1: ["Bash", "sh -c '" + "$1".repeat(16000) + " dev-spec' x " + "a".repeat(30000) + "; " + APPROVE, "deny", "value"],
       posAt: ["Bash", "sh -c '" + "$@".repeat(16000) + " dev-spec' x " + "a ".repeat(15000) + "; " + APPROVE, "deny", "value"],
-      over: ["Bash", work(2098), "deny", "total"],
-      under: ["Bash", work(2097), "allow", null],
+      over: ["Bash", work(2081), "deny", "total"],
+      under: ["Bash", work(2080), "allow", null],
       cdChain: ["Bash", "cd w && " + times(2000, () => "cd x && rm -f y && cd ..", " && ") + " && cat .specs/x", "allow", null],
       psChain: ["PowerShell", "Set-Location w; " + times(1000, () => "Set-Location x" + BS + "y; Remove-Item z; Set-Location .." + BS + "..", "; ") + "; Get-Content .specs" + BS + "x", "allow", null],
     };
@@ -933,7 +934,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     hostileRows["the edit guard after a doubling ×14: tests/protected.test.js still a target (as ed680c92); the decision too-long (value)"] =
       E.shellWriteTargets(egCmd, "bash", false).includes("tests/protected.test.js") && decide("Bash", egCmd, "deny", false).s === "deny|unreadable:too-long";
     all("1.41.1 fix round 2 (R2H-F2 / F4): the hostile shapes are too long — a value built past 65,536 characters (A=$A$A, PowerShell's \"$a$a\", sh -c '$1' / '$@' ×16,000), the paths' work past 2,097,152 " +
-      "(a 30 K cd folder before 3,000 paths, a 1,000-character value put in 2,098 paths — 2,097 still read), a cd / cd .. chain ×2,000 and PowerShell's ×1,000 folded, read (got " + js(hostileGot) + ")", hostileRows);
+      "(a 30 K cd folder before 3,000 paths, a 1,000-character value put in 2,081 copies' paths — 2,080 still read), a cd / cd .. chain ×2,000 and PowerShell's ×1,000 folded, read (got " + js(hostileGot) + ")", hostileRows);
     // the cd folder folded reads every path as ed680c92 read it (the edit guard's targets, normalized as the path readers normalize):
     // the root, a drive, a leading `..`, `.`, both separators, PowerShell's backslashes
     const facts = (cmd, mode) => E.shellWriteTargets(cmd, mode || "bash", false).map((x) => path.posix.normalize(String(x).split(BS).join("/")));
@@ -1201,7 +1202,9 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
   // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
   // operands makes them differ); three a name a recursive delete takes (its own, and the two in .specs/). And the folder such a delete runs
   // in, read again for each name, counts toward the work bound: a 10 K folder before 150 names is too long to read (refused, and the reason
-  // says why), where a delete that is not recursive is read. Counts, never a time.
+  // says why), where a delete that is not recursive is read. (Review 1, R1-WINDOWS-01) The folder a copy lands in, read again for each name
+  // it takes, counts toward it too: 300 wildcard names into a 10 K folder are too long — from Git Bash, PowerShell, cp alike —, 20 are read,
+  // and 300 into a short one. Counts, never a time.
   {
     const E = require("./lib/engine/index.js");
     const P = "C:/Users/fixture-user/proj";
@@ -1219,14 +1222,18 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       under: grown("PowerShell", (w) => "cmd /c del /s *.tmp " + w),
     };
     const long = (sw) => run("PowerShell", "cmd /c \"cd src/" + "d/".repeat(5000) + " & del *.tmp " + sw + names(150) + "\"");
-    const work = { recursive: long("/s "), plain: long("") };
-    all("1.48 WIN: a Windows copy and a recursive delete are read in one pass over their words, and the folder a recursive delete runs in counts toward the work bound (got " + js({ got, work }) + ")", {
+    const into = (tool, head, n, deep = 5000) => run(tool, (tool === "Bash" ? "D=" : "$D = '") + "d/".repeat(deep) + (tool === "Bash" ? "" : "'") + "; " + head + " " + Array.from({ length: n }, (_, i) => "*" + i).join(" "));
+    const work = { recursive: long("/s "), plain: long(""), bash: into("Bash", "robocopy -e a .specs/$D", 300), ps: into("PowerShell", "robocopy a .specs/$D", 300), cp: into("Bash", "cp -t .specs/$D", 300),
+      few: into("Bash", "robocopy -e a .specs/$D", 20), short: into("Bash", "robocopy a .specs/$D", 300, 5) };
+    all("1.48 WIN: a Windows copy and a recursive delete are read in one pass over their words, and the folder a recursive delete runs in or a copy lands in counts toward the work bound (got " + js({ got, work }) + ")", {
       "a copier's files: one path each": () => js(got.copier) === js([1500, 1500]),
       "…a switch between the operands: the same": () => js(got.switched) === js([1500, 1500]),
       "…from Git Bash: the same": () => js(got.bash) === js([1500, 1500]),
       "a recursive delete's names: three paths each": () => js(got.under) === js([4500, 4500]),
       "past the bound: too long, refused": () => work.recursive.decision === "deny" && work.recursive.tooLong,
       "a plain delete there: read": () => work.plain.decision === "allow" && !work.plain.tooLong,
+      "a copy's names into a long folder: too long, refused": () => [work.bash, work.ps, work.cp].every((w) => w.decision === "deny" && w.tooLong && w.reads < (w === work.bash ? 600 : 300)),
+      "…a few of them, or a short folder: read": () => [work.few, work.short].every((w) => !w.tooLong),
     });
   }
   // FX1 (review 1 R1G-4) — Bash's brace expansion past its bound (32 words): the search stops there — the calls grow with the groups
