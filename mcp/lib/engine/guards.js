@@ -1965,7 +1965,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
     const recursive = p === "mv" || p === "move" || o.flags.some((f) => /^-[A-Za-z]*[rRa]/.test(f) && !f.startsWith("--")) || o.flags.some((f) => /^--(?:recursive|archive)$/.test(f));
     if (p === "ln") { if (src.length) ops.push({ op: "link", paths: src }); }
     else if ((p === "mv" || p === "move") && src.length) ops.push({ op: "replace", paths: src });
-    if (dest) ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: src, recursive, contents: mode === "cmd" && p === "copy" }); // (cmd's copy of a folder takes its files)
+    if (dest) ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: src, recursive, contents: p === "copy" }); // (cmd's copy of a folder takes its files)
     else if (!pos.length && xargs && p !== "ln") piped(p === "mv" || p === "move" ? "replace" : "write");
     return ops;
   }

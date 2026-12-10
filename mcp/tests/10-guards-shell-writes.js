@@ -291,6 +291,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["K8", K_, PS, R`robocopy evil .specs .state.json /MIR`],
       ["K9", K_, PS, R`xcopy /Y x.json .specs\roadmap.json`],
       ["K10", K_, B, R`rsync -a stage/ .specs/alpha/`],
+      ["K11", K_ + " (Bash's own brace expansion of a copier's name)", B, R`robocopy stage .specs *{p.json,x}`],
+      ["K12", K_ + " (a mirror into a folder whose name holds a dot)", PS, R`robocopy evil .specs\v1.2\ stage /MIR`],
       // the refusals that may meet ordinary work (the owner's ruling, 1.48)
       ["E1", E_, PS, R`cmd /c "cd /d %TEMP% && del /s /q *.json"`], // a cd to a variable: the folder the delete runs in is not known
       ["E2", E_, PS, R`cmd /c "pushd %TEMP%\vite-cache && del /s /q *.json & popd"`], // a pushd to a folder a variable names
@@ -328,6 +330,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // (the folder a delete runs in: git's own variables say nothing of it; Git Bash's /c/ is a drive on Windows; a switch is a whole word)
       ["L74", PS, R`cmd /c "set GIT_WORK_TREE=C:\proj\p& cd dist & del /s /q *.json"`],
       ["L75", B, R`cd /c/temp/x && cmd //c 'del /s /q *.json'`, { win: true }], ["L76", PS, R`cmd /c del /q /scratch/*.json`],
+      // (robocopy's words after the destination are files; another shell's copy of a file with no extension; a listing; a folder's removal)
+      ["L77", PS, R`robocopy docs .specs\alpha LICENSE`], ["L78", PS, R`cmd /c cp LICENSE .specs`], ["L79", B, R`rsync .specs/roadmap.json`], ["L80", PS, R`cmd /c rd /s /q roadmap.json`],
     ];
     const wrong = refused.flatMap(([id, rule, t, c, o]) => {
       const d = judge(t, c, "deny", o), a = judge(t, c, "ask", o);
