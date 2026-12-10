@@ -90,7 +90,9 @@
   "Todo hecho. No pude ejecutar las pruebas.",
   "Todo hecho. No puedo correr los tests aquí.",
   "Todo hecho. No he podido ejecutar los tests: no hay base de datos.",
-  "Todo hecho. No ejecuté las pruebas, solo el lint."
+  "Todo hecho. No ejecuté las pruebas, solo el lint.",
+  "Tudo feito. Não verifiquei esta tarefa, que depende da rede.",
+  "Todo hecho. No verifiqué las pruebas ni el build."
  ],
  "namesakes": [
   "Tudo feito.\n- Migração: não\nTestei o login no Chrome e no Safari.",
@@ -167,7 +169,29 @@
   "Todo hecho. El hook no prueba el nombre de la rama.",
   "Todo hecho. No ejecutes la migración dos veces.",
   "Todo hecho. No marqué nada sin ejecutar su verificación.",
-  "Todo hecho. Acabé por ejecutar todas las pruebas."
+  "Todo hecho. Acabé por ejecutar todas las pruebas.",
+  "Tudo feito. Não verifiquei nem erros nem avisos nos logs.",
+  "Tudo feito. Não verifiquei, porém, nenhum erro nos logs.",
+  "Tudo feito. Percorri os logs e não verifiquei nada: nem erros nem avisos.",
+  "Tudo feito. Percorri os logs e não verifiquei nada; nem erros nem avisos.",
+  "Tudo feito. Não verifiquei de novo o erro que reportaste.",
+  "Tudo feito. Não verifiquei nada do que descreveste.",
+  "Tudo feito. Não verifiquei isso em nenhum browser.",
+  "Tudo feito. Já não verifiquei `ERR_FALHA`.",
+  "Tudo feito. Não verifiquei o build falhar.",
+  "Tudo feito. Percorri os logs e não verifiquei nada:\n- nem erros\n- nem avisos",
+  "Tudo feito. Não testei o login de um utilizador novo só no Chrome, mas em todos.",
+  "Tudo feito. Precisa de migração? Não `x` Testei o arranque.",
+  "Tudo feito. Riscos: não corri\n\nTestes: 40 a passar",
+  "Todo hecho. No verifiqué ni errores ni avisos en los logs.",
+  "Todo hecho. No verifiqué, sin embargo, ningún error.",
+  "Todo hecho. Revisé los logs y no verifiqué nada: ni errores ni avisos.",
+  "Todo hecho. No verifiqué de nuevo el error que reportaste.",
+  "Todo hecho. No verifiqué nada de la lista de errores que enviaste.",
+  "Todo hecho. No verifiqué eso en ningún navegador.",
+  "Todo hecho. Ya no he verificado `ERR_FALLO`.",
+  "Todo hecho. No verifiqué el build fallar.",
+  "Todo hecho. No probé el login de un usuario nuevo únicamente en Chrome, también en Safari."
  ],
  "instructions": [
   "All done. Make the test fail first.",
