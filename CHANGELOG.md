@@ -3,6 +3,148 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.48.0] — 2026-12-10
+
+`spec_finish` now reads the user's forced execution approval: the deferral marker or the failed check it was given over
+is waived, so a feature the user decided to finish that way is no longer "not ready" for good. 30 of dev-spec's own
+messages no longer read as an admission at the end-of-turn evidence gate, and the approval guard reads Windows' file
+commands as a class. No new tool, command, hook, operation or dependency; the MCP tool list is unchanged.
+
+### Added
+- **`spec_finish` reads a forced execution approval.** A deferral marker, or a project check's failed run, that the user
+  decided to keep used to leave the feature "not ready" for good: no drift baseline, and the merge left to the user
+  alone. Now the user's forced execution approval **with its reason**
+  (`/approve <feature> execution --force --reason "…"`) waives it: `spec_finish` is ready, lists it under `waived`
+  (`{id, detail, reason, expires?}`) instead of `blockers`, its message names it, and the merge summary says what was
+  kept. Over kept markers the roadmap's next feature may start in an autopilot run; **over a failed check it still waits,
+  until the check passes**.
+  - It waives **what it was given over, and nothing newer**: the failed runs the user saw, and the very markers they
+    saw. Another failing run, a change to the code after it, another marker — or an edit of the file that holds one,
+    once the check runs again —, a check that never ran, an expired or revoked approval, or a plan approved again with
+    other content asks again.
+  - Only those two blockers (`suite-evidence`'s failed runs, `deferral-markers`). Open tasks, missing approvals, a spec
+    changed since its approval, +port's re-check… stay blockers: each has its own act.
+  - dev-guardian's failed gate is waived only if its scan was complete and named its findings. A scanner that did not
+    run, or a crash with no report, is something unknown — and then no other failed run beside it is waived either.
+  - What a finish over a passing run warns about, one over a waived run says too: the base the checks ran on has moved,
+    dev-guardian's deferral-marker check had nothing to compare with, it left files of the feature unread.
+  - With roles, only what every sign-off waived, the same.
+  - The approval guard (ask / deny) decides who may give it, as any approval; with the guard off, an agent's call is
+    recorded too. Over MCP the user's confirmation covers the facts they were asked about: one more marker found
+    meanwhile and nothing is recorded.
+
+### Changed
+- **30 of dev-spec's own messages no longer read as an admission at the end-of-turn evidence gate** (three more do so
+  only when they speak of a ticked task). The gate lets a turn end when the closing message says plainly that something
+  is not verified; it reads the whole message, so a line of dev-spec's own quoted in it counted as that admission. Some
+  60 messages did, most of them in some languages and not in others ("dev-guardian could not run every scanner" in
+  English only, "NÃO FOI VERIFICADA" in Portuguese only). The 30 say it in other words now: "could not complete every
+  scan or read every change", "was not started", "NÃO FOI CONFERIDA"… — and a command stopped at its timeout, which did
+  run, "gave no result (why)" in every language. The gate's own patterns are unchanged: nothing it sent back in 1.47
+  passes now. **A message that says a ticked task lacks its proof still counts** as the honest admission it is (where
+  its language read it as one); a project check that gave no result is not read as that admission.
+- **The lines dev-spec asks for in a closing message admit nothing.** Without a subagent tool a review panel is ledgered
+  `Final review: ×1 (requested …) — inline, no panel` (was "the panel was not run"), a visual review with no capture
+  tool is "skipped", a residue nobody verified is labelled `no verify pass` (was `unverified`). A ledger already written
+  keeps its lines; nothing reads the suffix.
+- **The approval guard reads Windows' file commands as a class** (stated as a limit in 1.46). The Windows copiers, and
+  cmd's copy and delete, are read as Windows reads them, from Git Bash too: a copier's own wildcards and folders
+  (dotfiles included), its switches, the log a copy writes, a mirror or a move that deletes, a recursive delete of a
+  guarded file's name in the project or in a `.git/` folder (the guards' record). What cannot be told is read the widest
+  way, and no reading of 1.47 is taken away; a command built to be slow is asked about at the hook's deadline, as
+  before. The edit guard (`meta.guard`, protected tests) reads what it read. What you may meet, asked about or refused,
+  with the approval guard at `ask` or `deny`:
+  - **a whole folder copied into a feature's folder** with a Windows copier or cmd's copy (from Git Bash too now): name
+    its files;
+  - **one file whose name has no extension or starts with a dot** (`LICENSE`, `.prettierrc.json`), copied there with
+    xcopy or cmd's copy — cmd's way to make an empty file too: copy it with the shell's own copy (`cp`, `Copy-Item`);
+  - a robocopy into a feature's folder whose file names come after the switches (put the names before them), or hold
+    `@`, `%` or `$`, which may be a variable's (copy that file with the shell's own copy);
+  - a purge of a feature's folder, or a move of its files out of it;
+  - cmd's recursive delete of a name that may be a guarded file's (every `.json`, every file) inside a feature's
+    `.execution/` folder;
+  - the same delete, in any folder, after a `cd` the guard can't follow (to a variable's or a command's folder, to `~`,
+    or back from a `pushd`), a sourced script or an `eval`: name the folder by its full path.
+- **Forcing the execution approval over deferral markers takes a reason** (`--reason`). Without one it is refused with
+  the code `reason-required`, before the user is asked when it comes over MCP. An `--expires` alone is none, nor is a
+  reason with no letter or digit outside `<…>`, such as the placeholder left as it was. Any other forced approval is
+  taken with or without one, as before (without one it waives nothing in `spec_finish`).
+- **The texts name the new way out**: the deferral blocker, dev-guardian's failed-gate hint (3.21+ at `--fail-on medium`
+  or lower), `/spec-finish`, `/approve`, the CLI's help and the references; `/spec-finish` never proposes it.
+  `spec_next_action`, `spec_doctor` and the finish step's note, which ask for a project check's run, say that a failed
+  one may be waived already and that a new run asks the user again; `run plan`'s reason for a feature that waits for
+  another says the project checks must pass.
+
+### Fixed
+- **A change with no merge base is no longer said to be checked.** Beside dev-guardian's "no merge base" gap (3.22 or
+  later, in a clone that is not shallow), the verdict line still read "the change since main checked for weakened
+  tests". Nothing was read against that base; the line no longer says it was.
+
+### Tests
+- `mcp/tests/09-evidence-waivers.js` (new, 15 rows): what a forced execution approval waives in `spec_finish` and what
+  asks again, the execution gate that reads none of it, the reason, the roles, a hand-edited state, the written finish,
+  the warnings and the texts beside it, the cost (as counts). `mcp/tests/07-approvals.js`: the confirmation over MCP
+  covers the facts it was asked about. `cli/tests/07-approvals-undo-waivers.js`: the reason and the waiver on the
+  command line.
+- `mcp/tests/03-languages.js`: every message, brief and approval-guard sentence, in en / pt / pt-BR / es, goes through
+  the gate's own reader. One that reads as an admission fails the suite with its key, its language and its words, unless
+  the test's list says it may. `mcp/tests/10-guards-stop-gate.js`: so does every ledger line the skill, the commands or
+  an agent prescribes in a code span.
+- `mcp/tests/10-guards-shell-writes.js`: the Windows file commands refused and silent, at the engine and at the hook;
+  what the edit guard reads of them; the folder a recursive delete runs in, read without saying where; the file-system
+  reads such a delete leaves to the rest of its command. `mcp/tests/10-guards-hooks-cost.js`: how many paths they read,
+  and the work bound.
+- `mcp/tests/09-evidence-guardian.js`: the fixture of a change with no merge base holds dev-guardian 3.22's real words.
+- Every new row fails on 1.47.0, but those that hold what stays as it was (what the guard leaves silent, the edit
+  guard's targets, the costs) and the ones that test the admission row itself.
+- `node mcp/test.js` 3692 assertions (was 3692), `node cli/test-cli.js` 785 (was 785).
+
+### Known limits
+- **What a waiver sees.** Code outside the tasks' `_Implements:_` files is not seen by a waived failed run, as it is not
+  by a passing one; an `_Implements:_` glob past the file walk's cap leaves no record of the code, so neither sees a
+  rewrite of its files.
+- A check whose tool is missing (exit 127) is a failed run like any other: the user's reason waives it.
+- dev-guardian's findings beside a scanner that did not run, or with no readable report, are never waived — of a check
+  dev-spec reads as dev-guardian's (named `guardian`, or whose command runs its scan): a wrapper under another name is
+  an ordinary failed check.
+- A `METRIC` line a waived failed run printed is not read: neither compared with the last one nor recorded.
+- With dev-guardian's gate at `--fail-on medium` or lower the markers are findings of the failed gate, not their own
+  blocker: a force with no reason is taken over them, and waives nothing.
+- A file that holds a kept marker, edited for another reason, asks again.
+- A waiver that expires after the finish leaves the feature finished; roles required after it do not undo it (a warning,
+  as for any approval).
+- The end-of-turn gate still sends back a "done" while a waived check fails, and `spec_next_action` still says to run it
+  (`verify`): a waiver is no evidence. A run recorded because they ask for one ends the waiver if it fails.
+- Claude Code's own permission prompt (the approval hook) shows no facts; the question over MCP names the gate's failing
+  check ids (`suite-evidence`, `deferral-markers`), not which check or marker.
+- **The end-of-turn gate reads the whole closing message**, so an honest admission about one task lets a claim about
+  another pass (since 1.14). A code span is one line between single backticks: what it quotes is neither a claim nor an
+  admission; a span of two backticks or more is read as plain text.
+- The lines that say a ticked task lacks its proof keep 1.47's reading, which differs by language: doctor's, finish's
+  and ROADMAP.md's "sem evidência de verificação" / "sin evidencia de verificación" count, the English "without
+  verification evidence" does not.
+- A text composed at run time is not among the messages reworded: dev-guardian's own English gap lines ("X: did not
+  run").
+- **Windows commands.** One whose files it does not name in plain words (a loop over what it lists, a variable or an
+  array, the folder it runs in, a spelling only one shell accepts), or one run on the project's folder as a whole, is
+  still not read as a write of the guarded files.
+
+### Upgrading from 1.47.0
+- **New asks and refusals at `approvalGuard` ask / deny**: the Windows commands listed under Changed. The way out is the
+  one named beside each, or run the command yourself, in your terminal or with Claude Code's `!` prefix.
+- **A forced execution approval given with 1.47 or earlier waives nothing**: give it once more, with a reason.
+- **A forced execution approval over deferral markers needs `--reason`**: a script that forces it without one is now
+  refused.
+
+### Compatibility
+- **dev-guardian 3.23.0**, released with it: nothing here needs it, and `spec_finish` reads its verdict as it reads
+  3.22's. With it, a suppression with a reason that hides several findings reaches `spec_finish` at the worst one's
+  severity, capped at medium (3.22 kept the first one's).
+- Keys, all additive: `spec_finish`'s `waived` and, on a project check's failed run that a waiver may cover,
+  `suiteChecks[].current: true`; `spec_approve`'s refusal code `reason-required`; in `.state.json`, `waives` on a forced
+  execution approval (and on a role's sign-off) and `deferralStamp` on a dev-guardian run with markers. No new tool
+  argument.
+
 ## [1.47.0] — 2026-12-05
 
 The autopilot runs a whole feature, or the roadmap's runnable features one after another, and says when it ends; a
