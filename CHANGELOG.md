@@ -51,6 +51,7 @@ tool list is unchanged.
   and the folders a recursive delete asks the file system about.
 - `mcp/tests/09-evidence-guardian.js`, `mcp/tests/09-evidence-waivers.js`: two dev-guardian checks, a blocked gate with
   an incomplete scan.
+- `node mcp/test.js` 3720 assertions (was 3720), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
 - The approval guard still does not read: a removal that picks its files by itself (`find`'s own), by a shell option, or
