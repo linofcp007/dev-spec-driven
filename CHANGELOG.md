@@ -47,7 +47,7 @@ tool list is unchanged.
   than one of the three places the warning names.
 
 ### Tests
-- `mcp/tests/fixtures/stop-first-person.json` (new): 224 closing messages in Portuguese, Spanish and English — honest
+- `mcp/tests/fixtures/stop-first-person.json` (new): 227 closing messages in Portuguese, Spanish and English — honest
   ones, what the same words say of something else, instructions, failures — judged by `mcp/tests/10-guards-stop-gate.js`.
 - `mcp/tests/10-guards-guard-downs.js`: every short name of a guarded file, in 14 places, reaches the engine through the
   hook's pre-check. `mcp/tests/10-guards-hooks-cost.js`: the number of operations in a command, and the paths a copy into
@@ -58,15 +58,16 @@ tool list is unchanged.
 - `node mcp/test.js` 3739 assertions (was 3720), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
-- The approval guard still does not read every removal: one that picks its files by itself (`find`'s own, PowerShell's
-  own), by a shell option, or through a stage between a listing and the remover. It takes every `cd` it reads as done. It
-  refuses a few commands that reach nothing of dev-spec's: a removal of every `.json` that `find` or a filtered
-  PowerShell listing names, whatever the folder.
+- The approval guard still does not read every removal, such as one by `find`'s or PowerShell's own filter. It assumes
+  every `cd` works. It refuses a few commands that reach nothing of dev-spec's: a removal of every `.json` that `find` or
+  a filtered PowerShell listing names, whatever the folder.
+- The end-of-turn gate reads the plain form in Portuguese and Spanish: the words together, with no bold between them.
+  Said another way ("nenhum dos testes", "não verifiquei o login"), the message is sent back once, as before.
 - "Make the test fail" in a list whose lead-in says what fails ("Known issues:") is sent back.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
   project with no guard on.
-- A folder on a network drive that never answers (a mapped drive, a link) can still hold the approval hook past Claude
-  Code's timeout, and the call then goes through.
+- A folder on a network drive that never answers can still hold the approval hook past Claude Code's timeout, and the
+  call then goes through.
 
 ### Compatibility
 - **dev-guardian 3.24.0**, released with it: nothing here needs it. It gives one finding per kind of suppression on a
