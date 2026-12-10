@@ -1156,8 +1156,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   reading in `.specs/` takes none of the command's file-system reads of short names (no `disk`: their rule alone, fail closed); a
   copier's `more` ops, and cmd's reading of its wildcards, take theirs out of a second 32 (`ctx.moreDisk`, swapped in on the SAME
   ctx — a clone would lose its `tooLong`), so a path the command names later finds what it found in 1.47.
-  A copy into a brace list of folders counts each reading of each name toward `shellWork` (1.49; each name once before: slow, it asked
-  at the deadline): too long, refused. `native` on
+  A copy into a brace list of folders counts each reading of each name toward `shellWork` (1.49; each name once before): past it too
+  long, refused; very long names still reach the deadline first. `native` on
   an `into` op: the program reads its own wildcards, so in Git Bash a wildcard name is read as cmd's too. `more`: the approval
   guard's own reading — the edit guard keeps the one before (`shellOpPaths`: one predicate for two rules would give it switch
   values as targets). A file filter of robocopy's counts as one only when a literal name stands right after the destination
@@ -1395,8 +1395,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   does not name in plain words (a loop over what it lists, a variable or an array, the folder it runs in, a spelling only one
   shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
   commands), a removal by find's own delete, by a wildcard once Bash's dotglob is set, by a listing handed on through a stage between or
-  after a cd in a subshell or one that fails (1.49, stated), what the pre-check can't tell from a command's words (1.49: it goes by them — a program it has no name for, a character
-  a string spells by its code), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  after a cd in a subshell or one that fails (1.49, stated), what the pre-check can't tell from a command's words (1.49: it goes by them — a program it has no name for, or whose name is
+  glued to a brace, a sign or a quote, a character a string spells by its code), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
   by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it), and a file
   the approval hook's worker reads that never answers — a FIFO, a device or a pipe the agent made by such an inline script where
@@ -1404,7 +1404,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   network share, on Windows a file swapped for a FIFO between the readers' lstat and their open (a race: win32 opens with no
   `O_NONBLOCK`): the worker blocks in one native call, Node joins it at exit, and Claude Code's timeout lets the call through
   (Human approval guard → The deadline); and a command built to be slow for the guard's readers (brace expansions over a long
-  tracked value, very long `cd` folds): the approval hook answers `ask` at the deadline instead of
+  tracked value or of a copy's destination, very long `cd` folds): the approval hook answers `ask` at the deadline instead of
   `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
   Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
   below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval
@@ -2104,7 +2104,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   again, R2-WIN-01): `ctx.moreDisk`. Ask of every reading ADDED what it spends of what the others share.
 - **1.49 HOOK** — the pre-filter read a command with its backslashes taken out (`approvalPlain`: an escape inside a word), so a Windows
   short name after one no longer started a word and the command was dropped unread, silent at deny: `approvalCommandMayBe` tests the text
-  once more with them as blanks, `mayShortIn` finds the name wherever it stands. Two of the engine's bounds with it: an operations list
+  once more with them as blanks, `mayShortIn` finds the name wherever it stands. **Review 1 (HIGH):** the wider test also gates the
+  NESTED scripts, read on the command's own state: one 1.48 left unread (a regex with an escaped dot, `HEAD~1`) now moved the folder and
+  the variables of the command around it, and a removal after it went silent. Such a script — `approvalReadBefore` says no — is read on
+  a copy of the state, with file-system reads of its own (`readScript`): lesson again, what an added reading SPENDS. Two of the engine's bounds with it: an operations list
   spread into a call threw past ~125,000 (the hook asked, at deny), a copy into a brace list of folders paid its destination once a name.
 - **1.49 SHELL** — 1.48's leftovers as one piece (Windows' file commands → 1.49 SHELL). The design took back four refusals as false; run
   for real, two of its accepts let the spec state go, and its real-path question, asked at once, let a refused command through by time (a

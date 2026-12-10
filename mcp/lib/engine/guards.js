@@ -25,7 +25,7 @@ const { fsTargetPath: guardTargetPath, editTargets: approvalEditTargets } = requ
 // file tools and their path arguments (isMcpFileTool, mcpPathArgs), a trailing-separator trim (trimSlashEnd), git's writers by
 // pathspec (GIT_PATHSPEC_WRITERS — the pre-filter's list, 1.45), git's options that take a value and the commands git ships (FX1:
 // GIT_VALUE_OPTIONS, GIT_COMMANDS — one list each, the pre-filter's too).
-const { approvalPlain, approvalCommandMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFileTool, mcpPathArgs: approvalPathArgs, trimSlashEnd,
+const { approvalPlain, approvalMayBe, approvalCommandMayBe, gitTickWrite, RE_APPROVAL_VERB, guardedFileOf, isMcpFileTool, mcpPathArgs: approvalPathArgs, trimSlashEnd,
   RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, isGitWord, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
 // Windows' own readings of a path (1.30.1, probe.js — the edit tools' reading above walks the same way): an 8.3 alias of a guarded name
 // (mayShortName / shortNamesRead — the rule; longPath — through the file system), Win32's trailing dots and spaces (winPathTrim).
@@ -542,21 +542,26 @@ const RE_COMSPEC_WORD = /^(?:\$env:comspec|\$\{env:comspec\}|%comspec%)$/i;
 // through (review 8). The hook adds any encoded-looking pwsh call (a superset); here the decoded script is read.
 // …and a PowerShell -EncodedCommand / -ec / -e value whose decoded script names dev-spec (`powershell -enc <base64>`).
 const RE_PWSH_ENCODED = /(?:^|\s)[-/]e[a-z]*\s+([A-Za-z0-9+/]{8,}={0,2})(?=\s|$)/gi;
-const approvalCandidate = (text) => {
-  if (approvalCommandMayBe(text)) return true;
+const approvalCandidate = (text) => approvalCommandMayBe(text) || approvalEncodedMayBe(text, approvalCommandMayBe);
+const approvalEncodedMayBe = (text, test) => {
   const t = approvalPlain(text);
   if (!/powershell|pwsh/i.test(t)) return false;
   let n = 0;
   for (const m of t.matchAll(RE_PWSH_ENCODED)) {
     if (++n > 8) break;
     const s = decodePwshEncoded(m[1]);
-    if (s && approvalCommandMayBe(s)) return true;
+    if (s && test(s)) return true;
   }
   return false;
 };
 // …as a decision reads a path on `win` (approvalGuardDecision's opts.win — the platform's by default, where approvalMayBe's own 8.3
 // test already holds): an 8.3 alias of a guarded name makes it a candidate there too.
 const approvalCandidateOn = (text, win) => approvalCandidate(text) || (win === true && mayShortIn(approvalPlain(text)));
+// …and the test before 1.49: a nested script only the wider one takes is read all the same, but leaves nothing behind (shellApprovalActions).
+const approvalReadBefore = (text, win) => {
+  const t = approvalPlain(text);
+  return approvalMayBe(t) || gitTickWrite(text) || (win === true && mayShortName(t)) || approvalEncodedMayBe(text, (s) => approvalMayBe(approvalPlain(s)));
+};
 // fail closed: the programs whose arguments are only text or files read — a simple command run by one of
 // them never runs the CLI (`echo dev-spec approve x`, `git commit -m "…approve…"`, `grep -r "dev-spec.js approve" .`).
 const APPROVAL_TEXT_PROGRAMS = new Set(["echo", "printf", "print", "git", "gh", "grep", "egrep", "fgrep", "rg", "ag", "ack", "findstr",
@@ -2606,6 +2611,21 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const namesCli = /dev-?spec/i.test(approvalPlain(command));
   const c = ctx || { vars: Object.create(null), cwd: "" };
   const want = (script) => !!script && (c.collect ? true : approvalCandidateOn(script, c.win));
+  // A nested script's actions. (1.49) Those only the wider pre-check takes (approvalReadBefore says no) were not read before: what one sets —
+  // its cd, its variables — and the file-system reads it takes must not change how the REST of the command is read, so each gets a copy of the
+  // state (counted toward the work bound: past it the command is too long, whatever else is read) and reads of their own.
+  const readScript = (script, m) => {
+    const go = () => shellApprovalActions(script, level, depth + 1, m, meta, c);
+    if (c.collect || approvalReadBefore(script, c.win)) return go();
+    const { cwd, lost, vars, unseen, arrays, defs, disk, moreDisk } = c;
+    if (!shellWork(c, 4 * (Object.keys(vars).length + (unseen ? unseen.size : 0)))) return go(); // (an entry copied costs about what 4 characters read do)
+    const dict = (o) => o && Object.assign(Object.create(null), o), set = (s) => s && new Set(s);
+    Object.assign(c, { vars: dict(vars), unseen: set(unseen), arrays: dict(arrays), defs: set(defs) });
+    if (disk) c.disk = c.moreDisk = c.newDisk || (c.newDisk = { left: SHORT_DISK_PATHS });
+    const acts = go();
+    Object.assign(c, { cwd, lost, vars, unseen, arrays, defs, disk, moreDisk });
+    return acts;
+  };
   // (FX2) the tool's whole command is ONE simple command starting with `git` — no other statement, pipeline, subshell or group around
   // it (gitPathspecs' exact: the redo's restore); and whether the command names git anywhere (shellOpActions' maybe-git "args")
   if (depth === 0 && segs.length === 1 && /^git[ \t]/.test(String(command).trim())) segs[0].single = true;
@@ -2631,7 +2651,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (depth >= APPROVAL_SHELL_DEPTH) return;
     const nested = [], seen = new Set();
     const add = (acts) => { for (const a of acts) { const k = JSON.stringify(a); if (!seen.has(k)) { seen.add(k); nested.push(a); } } };
-    const lex = (script, m) => { if (want(script)) add(shellApprovalActions(script, level, depth + 1, m, meta, c)); };
+    const lex = (script, m) => { if (want(script)) add(readScript(script, m)); };
     const fed = shellFedScript(words, raw);
     if (fed && fed.script != null) lex(fed.script, fed.mode);
     else if (fed && fed.unknown && !c.collect) add([{ kind: "unreadable", why: "fed", source: "shell" }]);
@@ -2639,7 +2659,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     const prog = at >= 0 ? -1 : programAt(words, raw);
     let shell = null, posix = false;
     for (let j = 0; j < end; j++) {
-      if (shell && /\s/.test(words[j]) && want(words[j])) add(shellApprovalActions(words[j], level, depth + 1, shell, meta, c));
+      if (shell && /\s/.test(words[j]) && want(words[j])) add(readScript(words[j], shell));
       // `sh -c 'node "$0" approve x tasks' cli/dev-spec.js` — a POSIX shell's -c script with its positional
       // parameters ($0 … $9, "$@", $*) taken from the words after it, then read as a script.
       if (posix && words[j] === "-c" && j + 1 < end && /\$(?:[0-9@*]|\{[0-9@*]\})/.test(words[j + 1])) lex(withPositionals(words[j + 1], raw.slice(j + 2, end), c), "bash");
@@ -2661,7 +2681,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       }
     }
     add(findExecActions(words, raw, level, meta));
-    if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(shellApprovalActions(h, level, depth + 1, words.stdinShell, meta, c));
+    if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
     out.push(...nested);
   });
   return out;
