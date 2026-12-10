@@ -301,7 +301,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["K12", K_ + " (a mirror into a folder whose name holds a dot)", PS, R`robocopy evil .specs\v1.2\ stage /MIR`],
       // (review 1, R1-WINDOWS-09) the operand reading of 1.47 — a switch that takes the next word, rsync's own reading
       ["K13", K_ + " (a switch read with the word after it)", PS, R`robocopy -B x evil .specs roadmap.json`],
-      ["K14", K_ + " (rsync: a dotted folder's files into a feature's folder a variable names)", B, R`rsync -a stage/.hidden/ ".specs/$F/"`],
+      ["K14", K_ + " (rsync: a dotted folder's files, into a feature a variable names)", B, R`rsync -a stage/.hidden/ ".specs/$F/docs/"`],
       ["K15", K_ + " (rsync: a word that starts with a slash is a path)", B, R`rsync -a /opt .specs/alpha/`],
       // the refusals that may meet ordinary work (the owner's ruling, 1.48)
       ["E1", E_, PS, R`cmd /c "cd /d %TEMP% && del /s /q *.json"`], // a cd to a variable: the folder the delete runs in is not known
