@@ -39,6 +39,35 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
       js(wrong) + ", gate " + js([s.block, s.why]) + ", " + ms + " ms)");
   }
 
+  // 1.49 — a first person's plain "I did not run / have not tested it" admits in PT and ES as in EN (both sent it back: one more turn for an
+  // honest answer), and EN's "Make the test fail" is an instruction (it admitted). The rows (fixtures/stop-first-person.json) are complete
+  // closing messages, a done claim in each: honest — admitted (none was); namesakes — what the same words say of something else (a line that
+  // ends with the answer "não", a defect not noticed, a risk not run, "not only"…), sent back as before; instructions — sent back (each
+  // admitted); failing — admitted as before. Every one reads the same past U+00FF (the one-byte scan) and with no filter.
+  {
+    const rows = require(path.join(__dirname, "tests", "fixtures", "stop-first-person.json"));
+    const want = { honest: true, namesakes: false, instructions: false, failing: true };
+    const judge = (m, o) => { const c = S.stopClaims(m, o); return c.claim ? c.admitted : "no claim"; };
+    const wrong = Object.entries(want).flatMap(([k, w]) => rows[k].filter((m) => [judge(m), judge(m, { plain: true }), judge(m + " \u2014 \u{1F600}")].some((v) => v !== w)).map((m) => k + ": " + m));
+    const p = path.join(tmp, "g149-person");
+    S.initProject(p, ["core"], "pt");
+    const f = S.createFeature(p, "Billing", ["core"], "", undefined, "pt");
+    fs.writeFileSync(path.join(f.dir, "tasks.md"), "- [ ] 1. [US1] Charge\n  - _Verify: npm test_\n");
+    S.completeTask(p, "billing", 1);
+    const end = (message) => { const s = S.stopCheck(p, { message }); return (s.block ? "block " : "") + s.why; };
+    const gate = ["Tudo feito. Não corri os testes.", "Todo hecho. No he probado el login.", "Tudo feito. Não corri a migração.", "All done. Make the test fail first."].map(end);
+    // linear, on texts that never admit (an admission ends the scan: a text that admits measures its first match)
+    const { ms, admitted } = remeasure(() => {
+      const t0 = Date.now();
+      const a = ["Tudo feito. " + "não testei a b c só d ".repeat(430) + "no pude ejecutar las pruebas pero ".repeat(290), "All done. " + "Make the new test fail. ".repeat(800)].map((m) => S.stopClaims(m).admitted);
+      return { ms: Date.now() - t0, admitted: a };
+    }, (s) => s.ms < 3000);
+    all("1.49: the end-of-turn gate — a first person's plain 'I did not run / test / verify it' is an admission in PT / PT-BR / ES, its namesakes and an instruction are none (wrong: " + js(wrong) + ", the gate: " + js(gate) + ", " + ms + " ms)", {
+      rows: wrong.length === 0, "the rows are there": rows.honest.length > 80 && rows.namesakes.length > 60 && rows.instructions.length > 10 && rows.failing.length > 15,
+      "end to end": js(gate) === js(["admitted", "admitted", "block unverified", "block unverified"]), linear: ms < 3000, "the timed texts never admit": admitted.every((a) => a === false),
+    });
+  }
+
   // 1.22 review (finding 3) — tasks ticked by hand (the Edit tool) never counted as activity: "All tasks done and verified." read
   // `no-recent` while #1 #2 had no evidence. The PostToolUse spec-hook now stamps .state.json lastEditAt (never a file date).
   {

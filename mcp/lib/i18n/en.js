@@ -3830,7 +3830,9 @@ const msg = {
         String.raw`unverified|untested`,
         String.raw`(?:without|no)\s+(?:passing\s+)?evidence`,
         String.raw`[1-9]\d*\s+(?:tests?\s+|of\s+(?:them|the\s+tests)\s+)?(?:(?:are|is|still|remain)\s+)*(?:failing|failed|failures?)`,
-        String.raw`tests?\s+(?:(?:are|is|still)\s+)*(?:failing|fail|fails|failed)`,
+        String.raw`tests?\s+(?:(?:are|is|still)\s+)*(?:failing|failed)`,
+        // …never an instruction (1.49) — a clause that opens with the bare verb: "Make the test fail first"; "these changes make the tests fail" stays one
+        String.raw`(?<!(?:^[ \t]*(?:[-*+][ \t]+)?|[.!?:;]\**[ \t]+)\**(?:(?:first|then|now),?\s+)?make\s+(?:sure\s+(?:that\s+)?)?(?:the|an?|your|each|this)\s+(?:\w+\s+){0,2})tests?\s+(?:(?:are|is|still)\s+)*fails?`,
       ],
       // A failure named after (or before) one of these words is history, not an admission: "I fixed the 2 failing tests",
       // "Previously 4 tests failed", "the 3 failures from yesterday are fixed" (stopPastFailure — a negator before the word keeps it).

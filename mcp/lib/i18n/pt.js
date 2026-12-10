@@ -998,6 +998,15 @@ const STOP_PT_END1 = String.raw`(?=[ \t]*(?:[.!;)]|$|\p{Extended_Pictographic}|\
 const STOP_PT_NOT_WHERE = String.raw`(?!\s+(?:em|no|na|nos|nas|num|numa|por|pel[oa]s?|via|com|através|dentro|desde|para|pra)(?![\p{L}\p{N}_]))`;
 // The work a first person finished: a tarefa (tarefa 3, tarefas 1-3), a feature, a correção, as alterações, tudo…
 const STOP_PT_WORK = String.raw`(?:(?:(?:a|as|o|os|toda|todas|todo|todos|esta|estas|este|estes|essa|essas|esse|esses|ambas|ambos|minha|minhas|nossa|nossas|última|últimas|restantes)\s+)*(?:\d+\s+)?(?:tarefas?(?:\s+#?\d+(?:\s*(?:,|e|[-–]|a)\s*#?\d+)*)?|passos?(?:\s+#?\d+)?|features?|funcionalidades?|hist[óo]rias?|implementa[çc][ãa]o|corre[çc](?:[ãa]o|[õo]es)|altera[çc](?:[ãa]o|[õo]es)|mudan[çc]as?|trabalho|plano|bugfix)|tudo)(?![\p{L}\p{N}_])`;
+// What a first person says plainly it did NOT do — the admissions below, EN's "did not run" / "have not tested" in the active voice (1.49).
+// A run counts only of a CHECK named right after it: "não corri riscos", "não executei a migração" tell nothing of the checks.
+const STOP_PT_CHECK = String.raw`(?:(?:os?|as?|uma?|nenhuma?|tod[oa]s)\s+){0,2}(?:testes?|su[ií]tes?|bateria|verifica[çc](?:[ãa]o|[õo]es)|typecheck|lint|build|e2e|_verify)`;
+// Tested or checked what: all of it (its clause ends), what follows here — "não verifiquei erros", "…a menor falha", "…nada demais" noticed none.
+const STOP_PT_OF = String.raw`(?:${STOP_PT_END}|(?=\s+(?:isto|isso|se|nem|porque|por\s+mim|de\s+novo|nada(?:${STOP_PT_END}|\s+d(?:[oa]s?|est[ae]s?|isto|isso)))(?=[\s.,;:!?)*]|$)))`;
+// "…only": "não testei o login só no Chrome: também no Safari" tested it.
+const STOP_PT_ONLY = String.raw`(?![^.!?,;:\n]{0,80}[\s(](?:só|apenas|somente)(?=[\s.,;:!?)*]|$))`;
+// An obstacle its own sentence says is over ("não consegui correr os testes à primeira", "…, mas já passam") is none.
+const STOP_PT_STILL = String.raw`(?![^.!?\n]{0,160}[\s(](?:mas|até|primeira)(?=[\s.,;:!?)*]|$))`;
 // What the rest of a "Feito." line names when it claims the work (common.js stopLineClaim).
 const STOP_PT_TESTED = String.raw`(?:testes?|tarefas?|suites?|verificad[oa]s?|passam|passaram|passou|passando|verdes?|implementad[oa]s?|implementei|build|lint)`;
 // A first person's completion verb (singular and plural).
@@ -3500,6 +3509,10 @@ const msg = {
         String.raw`por\s+verificar|sem\s+evid[êe]ncia|sem\s+verifica[çc][ãa]o`,
         String.raw`[1-9]\d*\s+(?:testes?\s+)?(?:a\s+falhar|falharam|falhas?)`,
         String.raw`testes?\s+(?:(?:ainda|estão)\s+)*(?:falham|falharam|a\s+falhar)`,
+        // …in the first person (1.49). [ \t]+ after the "não": a line that ends with the answer "não" ("Migração: não") says nothing of the next one.
+        String.raw`(?:não|nunca)[ \t]+(?:[oa]s?\s+(?:testei|verifiquei)|(?:testei|verifiquei)${STOP_PT_OF}|verifiquei\s+[oa]s?\s+(?:tarefas?|testes?|lint|build)|testei(?=\s+(?:[oa]s?|est[ae]s?|em|n[oa]s?)(?=[\s.,;:!?)*]|$)))${STOP_PT_ONLY}`,
+        String.raw`(?:não|nunca)[ \t]+(?:corri|rodei|executei)\s+(?:ainda\s+)?(?:${STOP_PT_CHECK}|nada(?:\s+dist[oa]|${STOP_PT_END}))${STOP_PT_ONLY}`,
+        String.raw`não[ \t]+(?:consegui|consigo|pude|posso)\s+(?:correr|rodar|executar)\s+${STOP_PT_CHECK}${STOP_PT_STILL}`,
       ],
       fixed: ["corrigi", "corrigimos", "corrigido", "corrigida", "corrigidos", "corrigidas", "resolvi", "resolvemos", "resolvido", "resolvida", "resolvidos", "resolvidas",
         "reparei", "reparado", "reparada", "anteriormente"],
