@@ -5961,6 +5961,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "e98c88ec6ce2816e46521da879d97fd59b4c5ad3282aa4c1e90142336b27eff0",
+      "match_id": "b1f5fd760862828bf8b4436e7ff815a7f79e833a79ee793d35a42e6662fd3d06",
+      "fingerprint": "6896732327f742e595b48cdcb8a83a74bdc5bf5e7d912e10190f6aeab4274d24",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/guards.js",
+      "added": "2026-12-10T23:25:21.561Z"
+    },
+    {
       "identity": "e9996870c3db38c1143e8b3d08ec43c2cc81e00583ea33c6f13323955867b615",
       "match_id": "b6239a77eac74801370444ed075b0d28df3837d8b3076b4a31d825710957640b",
       "fingerprint": "ac43e2f9ad073bcf9e185100b8b77ef2b7c5138bb66ac39bbd2f4d922dd402a1",
