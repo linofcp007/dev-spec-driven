@@ -191,6 +191,9 @@ exports.run = async ({ all, eq, rpc, payload, S, tmp, fsCalls, require, __dirnam
     x = mk("untick"); fin(x, [one]); force(x); S.completeTask(x.p, x.slug, 1, undefined, { undo: true, reason: "r" }); edit(x, "- [ ] 1.", "- [x] 1."); nextMs();
     fin(x, [one]); row("a task unticked since, ticked by hand", NO, say(x));
     x = mk("revoked"); fin(x, [one]); force(x); S.approvePhase(x.p, x.slug, "execution", "u", { revoke: true, reason: "r" }); row("revoked", NO, say(x));
+    // a forced approval of ANOTHER phase is none of the execution's (the plan forced with a reason, the execution not approved)
+    x = mk("other-phase"); edit(x, "US-1.AC-1", "AC"); S.approvePhase(x.p, x.slug, "tasks", "u", { force: true, reason: "later" }); fin(x, [one]);
+    row("the plan forced, the execution not approved", NO, say(x));
     // an approval recorded by 1.47 (no facts) or over a run 1.47 recorded (no stamp): approve again, then run as usual
     x = mk("v147"); fin(x, [one]); force(x); setState(x, (s) => { delete s.approvals.execution.waives; delete s.finishChecks.guardian.guardian.deferralStamp; });
     row("a 1.47 approval", NO, say(x)); force(x); row("... given again over the 1.47 run", MARKERS, say(x)); row("... a new run", NO, say(x, [one]));
