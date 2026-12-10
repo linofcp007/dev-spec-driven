@@ -557,7 +557,6 @@ function deferralFindings(fresh, rel, blocked, keep) {
 function deferralStamp(root, found) {
   const real = realRootOf(root), hashes = new Map();
   for (const { file } of found) {
-    if (!file) return null;
     if (!hashes.has(file)) { const abs = projectFileReal(root, real, file); hashes.set(file, abs && fileHash(abs)); }
     if (!hashes.get(file)) return null;
   }

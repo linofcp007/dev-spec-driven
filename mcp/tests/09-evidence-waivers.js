@@ -76,7 +76,7 @@ exports.run = async ({ all, eq, rpc, payload, S, tmp, fsCalls, require, __dirnam
       message: () => r.message.startsWith(ready + " " + clause) && !r.message.includes("kept"),
     });
     const noExpiry = mk("no-expiry"); fin(noExpiry, [one]); force(noExpiry);
-    const bare = fin(noExpiry).waived[0];
+    const bare = (fin(noExpiry).waived || [])[0] || {};
     // what holds: the same markers, whatever ran or moved around them
     const got = { "the same run": say(x), "a new run, the same markers": say(x, [one]) };
     put(x, "src/other.js", "x\n");
@@ -119,7 +119,7 @@ exports.run = async ({ all, eq, rpc, payload, S, tmp, fsCalls, require, __dirnam
     }
     x = mk("again"); fin(x, [one]); force(x); fin(x, [clean]); S.approvePhase(x.p, x.slug, "execution", "u");
     row("the markers gone, the approval given again without force", "ready", say(x)); row("... and the markers back", NO, say(x, [one]));
-    eq(got, want, "1.48 FIN: a marker the approval did not see asks again — another comment, line, file or check; one whose file can't be hashed on the next run (got every case)");
+    eq(got, want, "1.48 FIN: a marker the approval did not see asks again — another comment, line, file or check; one whose file can't be hashed on the next run");
   }
 
   { // F3 — the failed runs: waived by the run itself, and only where a pass of that same run would count now
