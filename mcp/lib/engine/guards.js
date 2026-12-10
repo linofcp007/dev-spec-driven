@@ -1831,12 +1831,12 @@ function shellWinReading(x, ctx) {
 // The operands of a POSIX-style command from words[from] → { pos: [indices], val: {option: {i} | {text}}, flags: [words] }: `--` ends the
 // options, `--x=v` carries its value, an option in `takes` takes the next word; `slash` (cmd.exe, robocopy, xcopy): `/x` is an option —
 // `//x` too, Git Bash's spelling of it (MSYS turns a leading // into /, as restScript reads `cmd //c`; fix round 2, R2-GUARD-02: `//H`
-// read as an operand shifted mklink's link and target).
+// read as an operand shifted mklink's link and target); a RegExp (1.48): the words it matches are the options.
 function shellOperands(words, from, takes, slash) {
   const pos = [], val = Object.create(null), flags = [];
   for (let i = from, dd = false; i < words.length; i++) {
     const w = words[i];
-    const opt = !dd && w.length > 1 && (w[0] === "-" || (slash && /^\/\/?(?:[A-Za-z?]{1,3}|[A-Z]{2,})(?::\S*)?$/.test(w)));
+    const opt = !dd && w.length > 1 && (w[0] === "-" || (slash && (slash === true ? /^\/\/?(?:[A-Za-z?]{1,3}|[A-Z]{2,})(?::\S*)?$/ : slash).test(w)));
     if (!opt) { pos.push(i); continue; }
     if (w === "--") { dd = true; continue; }
     const eq = /^(--?[A-Za-z][\w-]*)=([\s\S]*)$/.exec(w);
@@ -1952,6 +1952,8 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (["rm", "unlink", "rmdir", "del", "erase", "rd"].includes(p)) {
     const pos = posOf(shellOperands(words, k + 1, null, slash));
     if (pos.length) ops.push({ op: "replace", paths: pos.map(pair) }); else if (xargs) piped("replace");
+    // (1.48) cmd.exe's recursive delete takes each name it is given in every folder below the one named too
+    if ((p === "del" || p === "erase") && words.slice(k + 1).some((w) => /^\/(?:\S*\/)?s(?:\/|$)/i.test(w))) ops.push({ op: "under", paths: pos.map(pair) });
     return ops;
   }
   if (["mv", "move", "cp", "install", "scp", "copy", "ln"].includes(p)) {
@@ -1963,7 +1965,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
     const recursive = p === "mv" || p === "move" || o.flags.some((f) => /^-[A-Za-z]*[rRa]/.test(f) && !f.startsWith("--")) || o.flags.some((f) => /^--(?:recursive|archive)$/.test(f));
     if (p === "ln") { if (src.length) ops.push({ op: "link", paths: src }); }
     else if ((p === "mv" || p === "move") && src.length) ops.push({ op: "replace", paths: src });
-    if (dest) ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: src, recursive });
+    if (dest) ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: src, recursive, contents: mode === "cmd" && p === "copy" }); // (cmd's copy of a folder takes its files)
     else if (!pos.length && xargs && p !== "ln") piped(p === "mv" || p === "move" ? "replace" : "write");
     return ops;
   }
@@ -1975,19 +1977,12 @@ function shellSegOps(words, raw, mode, nextSeg) {
     } else if (pos.length) ops.push({ op: "replace", paths: pos.map(pair) }); // rename <expression | from to> <files…>: superset
     return ops;
   }
-  if (p === "rsync" || p === "xcopy" || p === "robocopy") {
-    const o = shellOperands(words, k + 1, SHELL_TAKES.rsync, p !== "rsync");
-    if (p === "rsync" && o.pos.length > 1) {
-      const dest = pair(o.pos[o.pos.length - 1]);
-      ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: o.pos.slice(0, -1).map(pair), recursive: true, contents: true });
-    } else if (p === "xcopy" && o.pos.length > 1) {
-      ops.push({ op: "write", paths: [pair(o.pos[1])] }, { op: "into", paths: [pair(o.pos[1])], sources: [pair(o.pos[0])], recursive: o.flags.some((f) => /^\/\/?[se]$/i.test(f)), contents: true });
-    } else if (p === "robocopy" && o.pos.length > 1) { // robocopy <source> <destination> [<files>…]: the files (else all) land in the destination
-      const files = o.pos.slice(2).map(pair);
-      ops.push({ op: "into", paths: [pair(o.pos[1])], sources: files.length ? files : [["*", "*"]], recursive: o.flags.some((f) => /^\/\/?(?:s|e|mir)$/i.test(f)) });
-    }
+  if (p === "rsync") {
+    const pos = shellOperands(words, k + 1, SHELL_TAKES.rsync, false).pos, dest = pos.length > 1 && pair(pos[pos.length - 1]);
+    if (dest) ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: pos.slice(0, -1).map(pair), recursive: true, contents: true });
     return ops;
   }
+  if (p === "xcopy" || p === "robocopy") return ops.concat(winCopyOps(p, words, k, mode, pair));
   if (p === "mklink" || p === "junction") { // mklink [/D|/H|/J] <link> <target>
     const pos = shellOperands(words, k + 1, null, true).pos;
     if (pos.length >= 2) ops.push({ op: "write", paths: [pair(pos[0])] }, { op: "link", paths: [pair(pos[1])] });
@@ -2115,6 +2110,35 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (vias.length) ops.push({ op: "maybe-git", kind: "var", vias, writer: writerWord(p), targets: gitOf(k) });
   else if (writerWord(p) && !known) ops.push({ op: "maybe-git", kind: "args", targets: gitOf(k) });
   else if (writerWord(words[k + 1]) && !known) ops.push({ op: "maybe-git", kind: "name", name: p, targets: gitOf(k + 1) });
+  return ops;
+}
+// (1.48) Windows' own copiers (xcopy, robocopy) read their words themselves, whatever shell starts them: a wildcard takes dotfiles
+// (native), a word that starts with a slash or a dash is a switch, the value after a switch's colon a file it may write (a log), a mirror
+// deletes in the destination, a move at the source. Their operands are read twice and BOTH readings count: the one before 1.48, whole
+// (so the guard is never quieter than it was), and one with every slash word a switch (the first takes a long one for an operand, which
+// shifts the destination; in Git Bash a // word only — a one-slash word may be a path there). `more`: the approval guard's own reading —
+// the edit guard keeps the one before 1.48 (shellOpPaths).
+function winCopyOps(p, words, k, mode, pair) {
+  const ops = [];
+  const value = (w) => String(w).replace(/^(?:\/{1,2}|-)[A-Za-z]\w*\+?:/, "");
+  for (let i = k + 1; i < words.length; i++) if (value(words[i]) !== words[i]) ops.push({ op: "write", paths: [pair(i).map(value)], more: true });
+  const switches = new Set(words.slice(k + 1).map((w) => (/^(?:\/{1,2}|-)([a-z]+)$/i.exec(w) || ["", ""])[1].toLowerCase()));
+  const has = (...names) => names.some((x) => switches.has(x));
+  const shipped = shellOperands(words, k + 1, SHELL_TAKES.rsync, true).pos;
+  const wide = shellOperands(words, k + 1, null, mode === "bash" ? /^\/\// : /^\//).pos;
+  for (const pos of String(wide) === String(shipped) ? [shipped] : [shipped, wide]) {
+    if (pos.length < 2) continue;
+    const src = pair(pos[0]), dest = pair(pos[1]), more = pos === wide;
+    if (p === "xcopy") ops.push({ op: "write", paths: [dest], more });
+    // (robocopy: the files named — those the first reading put in the same folder are read once — and, unless a literal name stands right
+    // after the destination, every file: after a switch a word may be that switch's value, a variable may hold switches alone)
+    const read = new Set(more && pos[1] === shipped[1] ? shipped : []);
+    const files = pos.slice(2).filter((j) => !read.has(j)).map(pair);
+    if (pos[2] !== pos[1] + 1 || /[$%@]/.test(words[pos[2]])) files.push(["*", "*"]);
+    ops.push({ op: "into", paths: [dest], sources: p === "xcopy" ? [src] : files, recursive: has("s", "e", "mir"), contents: p === "xcopy", native: true, more });
+    if (has("mir", "purge")) ops.push({ op: "replace", paths: [dest], more: true });
+    if (has("mov", "move")) ops.push({ op: "replace", paths: [src], more: true });
+  }
   return ops;
 }
 // A program the approval guard knows what it does with the files it names (a reader, a writer read above, a shell, a launcher, the CLI).
@@ -2302,6 +2326,15 @@ function shellOpActions(o, mode, ctx) {
     for (const t of shellProducedPaths(o.producer)) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
     return out;
   }
+  if (o.op === "under") {
+    // (1.48) a name deleted in every folder below one that may hold .specs/: read as that name written in .specs/ and in any folder of it
+    // (a write's reading: only a name that is — or may be — a guarded file's counts, whatever else the delete takes there)
+    for (const t of new Set(o.paths.flat())) {
+      const v = shellVarText(t, ctx && ctx.vars, ctx, true), dir = dirPart(v), name = v.slice(dir.length);
+      if (shellHoldsSpecs(dir, ctx)) out.push(...shellOpActions({ op: "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base, disk: ctx.disk }));
+    }
+    return out;
+  }
   for (const pr of o.paths || []) {
     for (const f of [...new Set(pr)].flatMap((t) => shellPathReadings(t, mode, ctx))) {
       if (o.op === "write") {
@@ -2327,7 +2360,9 @@ function shellOpActions(o, mode, ctx) {
           // (the destination's reading already holds its cd; Windows' reading of the name landing there — BASELI~1.JSO — too)
           const into = ctx ? { win: ctx.win, base: ctx.base, disk: ctx.disk } : null;
           for (const name of names) {
-            for (const sf of shellPathReadings(f.text + "/" + name, mode, into)) {
+            // (native, 1.48: a Windows program reads its own wildcards — a leading one takes a dotfile, whatever shell started it)
+            const modes = o.native && mode === "bash" && RE_SHELL_WILD.test(f.text + name) ? ["bash", "cmd"] : [mode];
+            for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into))) {
               if (sf.guarded) out.push(shellHit(sf.guarded));
               else if (specsDest && (sf.may || (o.recursive && sf.folder))) out.push(shellDown("specs"));
               if (sf.guardianFile) out.push(shellHit(sf.guardianFile));
@@ -2348,11 +2383,23 @@ function shellOpActions(o, mode, ctx) {
   }
   return out;
 }
+// (1.48) May the folder a command names ("": the one it runs in) hold the project's .specs/ — it is the project's, one above it, or one
+// in .specs/? Uncertain, it may: no project or no folder known, a cd the tracker could not follow (gitRoots' null), another kind of
+// absolute path (a share, a drive's root), the work bound passed (shellWork: the cd folder is read again for each name). A folder an
+// unknown variable names is not judged (the shell paths' own rule). gitRoots gets where the command runs alone, none of its variables:
+// git's own (GIT_WORK_TREE) say nothing of it, and a long one would be read again for each name.
+function shellHoldsSpecs(dir, ctx) {
+  if (dir.includes(SHELL_VAR)) return false;
+  if (!ctx || !ctx.project || typeof ctx.cwd !== "string" || !shellWork(ctx, ctx.cwd.length + 1)) return true;
+  const R = gitPosix(ctx.project, ctx.win);
+  const { roots } = gitRoots({ dirs: dir ? [dir] : [], tree: null }, { base: ctx.base, cwd: ctx.cwd, lost: ctx.lost, win: ctx.win });
+  return !roots || !roots.length || roots.some((g) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(g, R) || gitAtOrAbove(R + "/.specs", g));
+}
 // The paths of an operation that a code edit is (the edit guard — shellWriteTargets): written, replaced, received (the sources' names
 // in the folder). Variables put in; one standing first ($TMP/x.ts) — anywhere — is left out. git's restores are not read here: the edit
 // guard leaves git to the user (`git checkout -- src/a.ts`, a stash, a merge — no prompt on git).
 function shellOpPaths(o, mode, ctx) {
-  if (!["write", "replace", "into"].includes(o.op)) return [];
+  if (o.more || !["write", "replace", "into"].includes(o.op)) return []; // (more, 1.48: the approval guard's own reading)
   const out = [];
   const read = (t) => {
     const v = shellVarText(t, ctx && ctx.vars, ctx, true);
