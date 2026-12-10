@@ -1150,7 +1150,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   every slash word a switch): no reading is taken away. A piece that REPLACES or drops one (in the lexer, in a pattern both
   guards share) is what made the guard quieter each time on the way: don't. And **a reading added spends what the readings
   share** (review 1): the folder a copy's files land in, read again for each, counts toward `shellWork`; the recursive delete's
-  reading in `.specs/` takes none of the command's file-system reads of short names (no `disk`: their rule alone, fail closed).
+  reading in `.specs/` takes none of the command's file-system reads of short names (no `disk`: their rule alone, fail closed); a
+  copier's `more` ops, and cmd's reading of its wildcards, take theirs out of a second 32 (`ctx.moreDisk`, swapped in on the SAME
+  ctx — a clone would lose its `tooLong`), so a path the command names later finds what it found in 1.47.
   A copy into a brace list of folders is still slow — it asks at the deadline (Human approval guard → The deadline). `native` on
   an `into` op: the program reads its own wildcards, so in Git Bash a wildcard name is read as cmd's too. `more`: the approval
   guard's own reading — the edit guard keeps the one before (`shellOpPaths`: one predicate for two rules would give it switch
@@ -2078,7 +2080,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   destination past the deadline (deny → ask: R1-WINDOWS-01, its destination now pays the work bound), the delete's two took the
   file-system reads a later path needed (deny → silent: R1-WINDOWS-02, none now; no random command has a file system behind it, so no
   fuzz saw it). A delete in `.git/` reaches the guards' record (R1-WINDOWS-04). The two accepts the review offered — inside
-  `.execution/`, a robocopy name with a variable's sign — were not taken: a fix round adds no accept to a guard.
+  `.execution/`, a robocopy name with a variable's sign — were not taken: a fix round adds no accept to a guard. **Review 2:** the
+  first fix closed the instance (the delete's reads), not the class — the copiers' second reading spent the same 32 (deny → silent
+  again, R2-WIN-01): `ctx.moreDisk`. Ask of every reading ADDED what it spends of what the others share.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

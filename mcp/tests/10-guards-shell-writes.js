@@ -374,8 +374,17 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const names = Array.from({ length: 11 }, (_, i) => "r~" + (i + 1)).join(" ");
       const at = (c) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: PS, tool_input: { command: c }, cwd: lp }, "deny", { meta: {}, lang: "en", project: lp, win: true }).decision;
       const got = [at(R`cmd /c "del ${names} & del r~1x\roadmap.json"`), at(R`cmd /c "del /s ${names} & del r~1x\roadmap.json"`), at("cmd /c del /s " + names)];
-      if (!linked) skip("1.48 WIN: a recursive delete leaves the command's file-system reads to its own paths", "no junction / directory link can be made here");
-      else ok(js(got) === js(["deny", "deny", "allow"]), "1.48 WIN: a recursive delete leaves the command's file-system reads to its own paths (got " + js(got) + ")");
+      // (review 2, R2-WIN-01) a Windows copier's second reading, and cmd's reading of its wildcards, spend reads of their own
+      const copies = (n) => Array.from({ length: n }, (_, i) => "xcopy /y a b~" + (i + 1)).join("; "), globs = Array.from({ length: 16 }, (_, i) => "r~" + (i + 1) + "*.md").join(" ");
+      const sh = (c) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: B, tool_input: { command: c }, cwd: lp }, "deny", { meta: {}, lang: "en", project: lp, win: true }).decision;
+      const copied = [at(copies(8) + R`; del r~1x\roadmap.json`), at(copies(15) + R`; del r~1x\roadmap.json`), at(copies(15)), sh("robocopy a .specs/x " + globs + "; rm r~1x/roadmap.json"), sh("robocopy a .specs/x " + globs),
+        // (the reading added still asks: its destination, a link after a long switch, is told by the file system alone)
+        at(R`xcopy /exclude:list.txt a r~1x\roadmap.json`)];
+      if (!linked) for (const t of ["a recursive delete leaves", "a Windows copier's added readings leave"]) skip("1.48 WIN: " + t + " the command's file-system reads to its own paths", "no junction / directory link can be made here");
+      else {
+        ok(js(got) === js(["deny", "deny", "allow"]), "1.48 WIN: a recursive delete leaves the command's file-system reads to its own paths (got " + js(got) + ")");
+        ok(js(copied) === js(["deny", "deny", "allow", "deny", "allow", "deny"]), "1.48 WIN: a Windows copier's added readings leave the command's file-system reads to its own paths (got " + js(copied) + ")");
+      }
     }
 
     // the edit guard keeps its own reading of them (the new one is the approval guard's alone): the targets of 1.47
