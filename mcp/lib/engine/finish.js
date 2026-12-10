@@ -35,7 +35,7 @@ let existsRaw, specsStat, entryAt, specsReadBlocked, projectFileReal, realRootOf
 let duplicationReport; // dupes.js — the duplicate-code detector (1.28: finish's warning)
 let designSystemFinish; // design-system.js — raw values in a +ui feature's view files, its New components into the registry (1.35), its UI checks (1.37)
 let DESIGN_SYSTEM_FILE; // quality.js — the registry's file name (a rename follows its `_From:_` rows)
-let suiteBlocker, guardianWarnings, deferralBlocker, deferralFacts, failedRunFacts, shortRef; // guardian.js — the suite blocker (with dev-guardian's gate: its verdict and what to do) · update dev-guardian, accepted gaps · 1.45: the deferral-markers blocker, a ref as a line names it · 1.48: the two waivable blockers' facts
+let suiteBlocker, guardianWarnings, deferralBlocker, deferralNames, deferralFacts, failedRunFacts, shortRef; // guardian.js — the suite blocker (with dev-guardian's gate: its verdict and what to do) · update dev-guardian, accepted gaps · 1.45: the deferral-markers blocker, a ref as a line names it · 1.48: the two waivable blockers' facts, the markers by name
 let today, dayOf; // core.js — the local calendar date (today / dayOf)
 let phaseFile; // state.js — the file a phase writes (tasks: an xs change's change.md)
 let protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines; // protect.js — 1.36 guard tests: protect / unprotect, finish's check
@@ -43,10 +43,10 @@ let portOn, portFinishRecheck, evidenceRule; // port.js — +port's re-check of 
 let frictionStatus, frictionLines; // friction.js — 1.41 the friction budget: spec_metrics' project `friction` and its CLI lines
 let agentCosts, agentLines; // agents.js — 1.42 the plugin subagents' cost: spec_metrics' project `agents` and its CLI lines
 let finishMetrics, walkFeatureStates, measuredBlock, measuredLines; // metric.js — 1.41: the METRIC readings at finish, spec_metrics' walk
-let baseStanding, gitRepoFacts, featureBranchRecord; // evidence.js · state.js — 1.45 the base the project checks ran on (finish's standing), the repository's files
+let baseStanding, suiteLabel, gitRepoFacts, featureBranchRecord; // evidence.js · state.js — 1.45 the base the project checks ran on (finish's standing), the checks as a line names them, the repository's files
 let revertsBlock, featureReverts, revertsLines; // metric.js — 1.45 (TRUST T3): reverts after a finish (git, the CLI's)
 let lessonView, lessonCounts, lessonsBlock; // decisions.js — 1.41 the lessons (finish's `lessons`, spec_metrics' counts and project block)
-function __link(E) { ({ deferralBlocker, deferralFacts, failedRunFacts, shortRef, baseStanding, gitRepoFacts, featureBranchRecord, revertsBlock, featureReverts, revertsLines, frictionStatus, frictionLines, agentCosts, agentLines, finishMetrics, walkFeatureStates, measuredBlock, measuredLines, lessonView, lessonCounts, lessonsBlock, protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, portOn, portFinishRecheck, evidenceRule,
+function __link(E) { ({ deferralBlocker, deferralNames, deferralFacts, failedRunFacts, shortRef, baseStanding, suiteLabel, gitRepoFacts, featureBranchRecord, revertsBlock, featureReverts, revertsLines, frictionStatus, frictionLines, agentCosts, agentLines, finishMetrics, walkFeatureStates, measuredBlock, measuredLines, lessonView, lessonCounts, lessonsBlock, protectTests, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, portOn, portFinishRecheck, evidenceRule,
   phaseFile, duplicationReport, designSystemFinish, DESIGN_SYSTEM_FILE, suiteBlocker, guardianWarnings, today, dayOf, acIndex, activeDesign, activeTasks, artifactReport, bugSectionFilled, catalogDecisions,
   chainArtifacts, changedSinceApproval, clarificationMarkers, cleanTaskText, commitTag, criterionBlocks,
   crossFeatureAcs, DECISIONS_FILE, decisionSummaryLines, detectPhase, detectTracks, duplicateTaskNumbers, ensureDir,
@@ -360,7 +360,9 @@ function finishFeature(projectDir, name, opts = {}) {
   if (testIds.length) body.push(F.prTests, testIds.join(", "), "");
   const decLines = decisionSummaryLines(dir, lng); // decisions.md
   if (decLines.length) body.push(...decLines, "");
-  if (forcedList.length) body.push(...waiverSummaryLines(forcedList, lng), ""); // the waived gates
+  // the waived gates; under the last, execution's, what finish waived by name (1.48): the blocker that named it is gone
+  const kept = (id) => (id === "deferral-markers" ? deferralNames(suite.items, lng) : suiteLabel(suite.missing, lng));
+  if (forcedList.length) body.push(...waiverSummaryLines(forcedList, lng), ...waived.map((w) => `  - ${w.id}: ${kept(w.id)}`), "");
   if (protectedTests) body.push(...protectedSummaryLines(protectedTests, lng), ""); // 1.36 guard tests: the list, what changed, the lifts
   body.push(F.prChecks, ...checks.map((c) => "- [ ] " + c), "");
   const specFiles = ["requirements.md", "change.md", "bug.md", "design.md", "test-plan.md", "eval-plan.md", "load-test.md", "tasks.md", DECISIONS_FILE] // a change's one file
