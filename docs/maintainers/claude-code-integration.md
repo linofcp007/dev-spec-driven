@@ -629,9 +629,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   The observe hook's SubagentStop reader opens an agent's transcript (outside the project) by the same rule — an lstat, then
   `openRegular` —, never a copy of `readRegularJson`'s body (it reads in chunks).
 - **What the hooks and the engine both read — mcp/lib/probe.js, ONE copy** (never a renamed copy in a hook: the 8-line duplication
-  guard can't see one — review 8): the approval pre-filter (`approvalPlain`, `approvalMayBe` over `APPROVAL_CANDIDATE_TESTS`,
-  `RE_APPROVAL_VERB` — the engine's `approvalCandidate` adds a PowerShell `-EncodedCommand`'s decoded script, the hook passes any
-  encoded-looking call on), the guarded files by path (`guardedFileOf`, `specsParentOf`), dev-spec's approval-shaped tools
+  guard can't see one — review 8): the approval pre-filter (`approvalCommandMayBe`, the one test of a command as it came —
+  `approvalMayBe` over `APPROVAL_CANDIDATE_TESTS` on its plain text (`approvalPlain`), `gitTickWrite`, and (1.49) the text once more
+  with its backslashes as blanks: a separator taken out joins two words —, `RE_APPROVAL_VERB`; the engine's `approvalCandidate` adds
+  a PowerShell `-EncodedCommand`'s decoded script, the hook passes any encoded-looking call on), the guarded files by path (`guardedFileOf`, `specsParentOf`), dev-spec's approval-shaped tools
   (`RE_APPROVAL_MCP`), every other MCP server's tool (`approvalHookMatcher()` — hooks.json's matcher: every `mcp__` tool but those of
   `OWN_MCP_PREFIX`, 1.46 X-1 — and `mcpPathArgs`, its input's strings), the file tools by their verb (`MCP_FILE_VERBS` →
   `isMcpFileTool`: the engine's covering split and the hook's early exit), the observe pre-filter (`observedNorm` / `observedBodies`),
@@ -760,7 +761,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   plugin.json's name and mcp/servers.json's key (a rename can only make the exclusion stop excluding); mcp/tests/10-guards.js checks
   hooks.json holds the built matcher). Monitor runs its command in the Bash tool's shell. A call that can't be an approval exits
   before any file read (the hook's `candidate()` — hook-utils.js's, which approvalProjects also runs on the unread tail past 64 KB:
-  one predicate, 1.45 review 3 R3G-4 — is the probe's `approvalMayBe` + `gitTickWrite` — the engine's `approvalCandidate`, a superset: a
+  one predicate, 1.45 review 3 R3G-4 — is the probe's `approvalCommandMayBe` — the engine's `approvalCandidate`, a superset: a
   command naming `dev-spec`, `.specs` or a guarded file; a path naming `.specs`, a `~N` short name or a guarded file —
   `RE_EDIT_MAYBE`); else ONE raw roadmap.json read per candidate project, and only then the engine — EACH candidate with the
   guard on judges the call with its own level and meta (its checks: dev-guardian's files are guarded only where a check runs the
@@ -851,8 +852,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `SHORT_NAME_LONGS` (the guarded files, `.specs` / `.guardian` / `.execution`, dev-guardian's CLI): `<base>~<N>[.<ext>]`, base 1–6
   characters starting the long name's (dots but the last and a leading run dropped, upper case) or, past four collisions, its first 2 +
   4 hex (`SP1A2B~1`), ext its first 3 — fail closed (an alias of a missing file may be made for it). `mayShortName(text)` is the
-  pre-filters' superset (`APPROVAL_CANDIDATE_TESTS` on win32, the hook's `partial`, hook-utils `approvalProjects` through `shortDirAt` /
-  `specsParentOf`: `cp evil sub/SPECS~1/guardian.cjs` makes sub/ a candidate). **Win32's trimming** (`winPathTrim`): a segment ending in
+  pre-filters' superset for a path (the hook's `partial`, hook-utils `approvalProjects` through `shortDirAt` / `specsParentOf`:
+  `cp evil sub/SPECS~1/guardian.cjs` makes sub/ a candidate); a COMMAND's is `mayShortIn` (1.49: `APPROVAL_CANDIDATE_TESTS` on win32,
+  `approvalCandidateOn`) — the same rule wherever the alias stands, since the plain text glues it to the word before its separator.
+  Never `mayShortIn` on a path: it would spend the command's 32 file-system reads on names that are no alias. **Win32's trimming** (`winPathTrim`): a segment ending in
   one period loses it (`.specs.\x`), the last segment its trailing periods and spaces (cmd.exe, PowerShell and native programs write
   `.specs\roadmap.json.` as roadmap.json; Node and Git Bash keep the name), and NTFS reads a folder segment's stream designation as the
   folder (`.specs::$INDEX_ALLOCATION\roadmap.json` IS .specs\roadmap.json — cmd.exe, .NET, Node): an inner segment's `:<stream>` is
@@ -1153,7 +1156,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   reading in `.specs/` takes none of the command's file-system reads of short names (no `disk`: their rule alone, fail closed); a
   copier's `more` ops, and cmd's reading of its wildcards, take theirs out of a second 32 (`ctx.moreDisk`, swapped in on the SAME
   ctx — a clone would lose its `tooLong`), so a path the command names later finds what it found in 1.47.
-  A copy into a brace list of folders is still slow — it asks at the deadline (Human approval guard → The deadline). `native` on
+  A copy into a brace list of folders counts each reading of each name toward `shellWork` (1.49; each name once before: slow, it asked
+  at the deadline): too long, refused. `native` on
   an `into` op: the program reads its own wildcards, so in Git Bash a wildcard name is read as cmd's too. `more`: the approval
   guard's own reading — the edit guard keeps the one before (`shellOpPaths`: one predicate for two rules would give it switch
   values as targets). A file filter of robocopy's counts as one only when a literal name stands right after the destination
@@ -1377,7 +1381,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   extracted into the project root without naming `.specs/`, `patch` without a file operand, a Windows command whose files it
   does not name in plain words (a loop over what it lists, a variable or an array, the folder it runs in, a spelling only one
   shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
-  commands), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  commands), what the pre-check can't tell from a command's words (1.49: it goes by them — a program it has no name for, a character
+  a string spells by its code), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
   by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it), and a file
   the approval hook's worker reads that never answers — a FIFO, a device or a pipe the agent made by such an inline script where
@@ -1385,7 +1390,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   network share, on Windows a file swapped for a FIFO between the readers' lstat and their open (a race: win32 opens with no
   `O_NONBLOCK`): the worker blocks in one native call, Node joins it at exit, and Claude Code's timeout lets the call through
   (Human approval guard → The deadline); and a command built to be slow for the guard's readers (brace expansions over a long
-  tracked value or of a copy's destination, very long `cd` folds): the approval hook answers `ask` at the deadline instead of
+  tracked value, very long `cd` folds): the approval hook answers `ask` at the deadline instead of
   `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
   Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
   below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval

@@ -21,15 +21,15 @@ const i18n = require("../i18n.js");
 // pre-check reads the same functions before the engine loads.
 const { fsTargetPath: guardTargetPath, editTargets: approvalEditTargets } = require("../probe.js");
 // The guards' shared readings (probe.js — the hooks read the same ones before the engine loads, every one linear in its input): the
-// approval pre-filter (approvalPlain, approvalMayBe, RE_APPROVAL_VERB), the guarded files by path (guardedFileOf), another MCP server's
+// approval pre-filter (approvalPlain, approvalCommandMayBe, RE_APPROVAL_VERB), the guarded files by path (guardedFileOf), another MCP server's
 // file tools and their path arguments (isMcpFileTool, mcpPathArgs), a trailing-separator trim (trimSlashEnd), git's writers by
 // pathspec (GIT_PATHSPEC_WRITERS — the pre-filter's list, 1.45), git's options that take a value and the commands git ships (FX1:
 // GIT_VALUE_OPTIONS, GIT_COMMANDS — one list each, the pre-filter's too).
-const { approvalPlain, approvalMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFileTool, mcpPathArgs: approvalPathArgs, trimSlashEnd,
-  RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, isGitWord, gitTickWrite, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
+const { approvalPlain, approvalCommandMayBe, RE_APPROVAL_VERB, guardedFileOf, isMcpFileTool, mcpPathArgs: approvalPathArgs, trimSlashEnd,
+  RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, isGitWord, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
 // Windows' own readings of a path (1.30.1, probe.js — the edit tools' reading above walks the same way): an 8.3 alias of a guarded name
 // (mayShortName / shortNamesRead — the rule; longPath — through the file system), Win32's trailing dots and spaces (winPathTrim).
-const { mayShortName, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
+const { mayShortName, mayShortIn, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
 // 1.46 the guards' floor (probe.js — the hooks read the same, before the engine loads): the repositories holding a project (gitSites), a
 // site's record read raw (siteRecordRead), THE parse of an entry and the max over the sites (ratchetFloorOf), the ladders' order.
 const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS, specsHoldProject } = require("../probe.js"); // load time
@@ -537,26 +537,26 @@ const RE_COMSPEC_WORD = /^(?:\$env:comspec|\$\{env:comspec\}|%comspec%)$/i;
 // hook's own pre-check is the same test.
 // or the files the guard stands on by name (`find . -name roadmap.json -delete`), or a glob / brace expansion that
 // may name .specs (`.s*/road*.json`, `.spec?/…`) or stand beside a writer / remover (PowerShell's `Remove-Item * -Recurse` reaches
-// .specs/). ONE test, the approval hook's pre-check too: probe.js approvalMayBe (APPROVAL_CANDIDATE_TESTS, on approvalPlain's text) —
+// .specs/). ONE test, the approval hook's pre-check too: probe.js approvalCommandMayBe (APPROVAL_CANDIDATE_TESTS, on the plain text) —
 // a linear scan: the dot-glob regex it replaced rescanned a run of `=.=.…` from every start, and a hook past its timeout lets the call
 // through (review 8). The hook adds any encoded-looking pwsh call (a superset); here the decoded script is read.
 // …and a PowerShell -EncodedCommand / -ec / -e value whose decoded script names dev-spec (`powershell -enc <base64>`).
 const RE_PWSH_ENCODED = /(?:^|\s)[-/]e[a-z]*\s+([A-Za-z0-9+/]{8,}={0,2})(?=\s|$)/gi;
 const approvalCandidate = (text) => {
+  if (approvalCommandMayBe(text)) return true;
   const t = approvalPlain(text);
-  if (approvalMayBe(t) || gitTickWrite(text)) return true; // (FX2: a backtick substitution beside a git writer — on the raw text)
   if (!/powershell|pwsh/i.test(t)) return false;
   let n = 0;
   for (const m of t.matchAll(RE_PWSH_ENCODED)) {
     if (++n > 8) break;
     const s = decodePwshEncoded(m[1]);
-    if (s && approvalMayBe(approvalPlain(s))) return true;
+    if (s && approvalCommandMayBe(s)) return true;
   }
   return false;
 };
 // …as a decision reads a path on `win` (approvalGuardDecision's opts.win — the platform's by default, where approvalMayBe's own 8.3
 // test already holds): an 8.3 alias of a guarded name makes it a candidate there too.
-const approvalCandidateOn = (text, win) => approvalCandidate(text) || (win === true && mayShortName(approvalPlain(text)));
+const approvalCandidateOn = (text, win) => approvalCandidate(text) || (win === true && mayShortIn(approvalPlain(text)));
 // fail closed: the programs whose arguments are only text or files read — a simple command run by one of
 // them never runs the CLI (`echo dev-spec approve x`, `git commit -m "…approve…"`, `grep -r "dev-spec.js approve" .`).
 const APPROVAL_TEXT_PROGRAMS = new Set(["echo", "printf", "print", "git", "gh", "grep", "egrep", "fgrep", "rg", "ag", "ack", "findstr",
@@ -1583,7 +1583,7 @@ function gitPathspecActions(o, mode, ctx) {
     const specs = words.map((w) => gitPathspecMagic(w));
     const inc = specs.filter((s) => !s.exclude);
     const named = inc.filter((s) => s.magic && !s.unknown && s.path && !s.path.includes(SHELL_VAR)).map((s) => s.path);
-    if (named.length) out.push(...shellOpActions({ op: "git", paths: named.map((p) => [p, p]).concat(cdir ? named.map((p) => [cdir + "/" + p, cdir + "/" + p]) : []) }, mode, ctx));
+    if (named.length) for (const a of shellOpActions({ op: "git", paths: named.map((p) => [p, p]).concat(cdir ? named.map((p) => [cdir + "/" + p, cdir + "/" + p]) : []) }, mode, ctx)) out.push(a);
     if (root.roots && root.roots.length) {
       const abs = [];
       for (const s of inc) {
@@ -1616,10 +1616,9 @@ function gitPathspecActions(o, mode, ctx) {
 // roadmap.json or a .state.json (`unreadable`, why "specs-arg": ask). ctx: { vars (assigned earlier in the command), cwd (an earlier cd) }.
 function specsWriteActions(words, raw, ctx, mode, nextSeg) {
   const m = mode === "ps" || mode === "cmd" ? mode : "bash";
-  const out = [];
-  for (const o of shellSegOps(words, raw || words, m, nextSeg)) out.push(...shellOpActions(o, m, ctx));
-  const seen = new Set();
-  return out.filter((a) => { const key = JSON.stringify(a); return !seen.has(key) && seen.add(key); });
+  const out = new Map(); // (each action once, as it comes — never spread into a call: a command can hold more than a call takes)
+  for (const o of shellSegOps(words, raw || words, m, nextSeg)) for (const a of shellOpActions(o, m, ctx)) out.set(JSON.stringify(a), a);
+  return [...out.values()];
 }
 
 // --- the shell's file operations ---------------------------------------------------------------------------
@@ -2368,11 +2367,11 @@ function shellOpActions(o, mode, ctx) {
           // (the destination's reading already holds its cd; Windows' reading of the name landing there — BASELI~1.JSO — too)
           const into = ctx ? { win: ctx.win, base: ctx.base, disk: ctx.disk } : null;
           for (const name of names) {
-            // (the destination is read again for each name: it counts toward the command's read, as a cd folder does)
-            if (!shellWork(ctx, f.text.length + 1)) return out;
             // (native, 1.48: a Windows program reads its own wildcards — a leading one takes a dotfile, whatever shell started it)
             const modes = o.native && mode === "bash" && RE_SHELL_WILD.test(name) ? ["bash", "cmd"] : [mode];
             for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into && m !== mode ? { ...into, disk: ctx.moreDisk } : into))) {
+              // (the destination is read again for each reading of each name: it counts toward the command's read, as a cd folder does)
+              if (!shellWork(ctx, f.text.length + 1)) return out;
               if (sf.guarded) out.push(shellHit(sf.guarded));
               else if (specsDest && (sf.may || (o.recursive && sf.folder))) out.push(shellDown("specs"));
               if (sf.guardianFile) out.push(shellHit(sf.guardianFile));

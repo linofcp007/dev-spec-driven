@@ -144,7 +144,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     all("1.23 review 5 / review 8: the approval hook's pre-check lets through every command the engine's approvalCandidate would read (joined strings, globs with an approval word, a dot-led glob, -EncodedCommand) — the probe's one test, no copy of its patterns in the hook", {
       missed: () => !bad.length, plainLs: () => hookCand("ls *.md") === false, encoded: () => E.approvalCandidate("powershell -enc " + enc) === true,
       dotGlob: () => E.approvalCandidate("cp /tmp/x.json .s*/roadmap.jso?") === true && E.approvalCandidate("x=.spec?/roadmap.json") === true,
-      noCopy: () => !/const RE_(?:CANDIDATE|VERB|DOT_GLOB|WRITE_WORD) =/.test(src) && /approvalMayBe\(/.test(src),
+      noCopy: () => !/const RE_(?:CANDIDATE|VERB|DOT_GLOB|WRITE_WORD) =/.test(src) && /approvalCommandMayBe\(/.test(src),
     });
   }
 
