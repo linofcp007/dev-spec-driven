@@ -168,7 +168,7 @@ form they can't follow. Known limits: an inline script or a script file the agen
 (`git apply`, `git stash pop`, `git reset --hard`, a branch switch), an archive extracted into the project root, a
 Windows command whose files it does not name in plain words (a loop over what it lists, a variable or an array, the
 folder it runs in, a spelling only one shell accepts or they cannot tell from a path), or one run on the project's
-folder as a whole, and a link to `.specs/` made by one of those routes. Such a restore of older spec files no longer lowers the guards, unless the git
+folder as a whole, a removal that picks its files by itself, and a link to `.specs/` made by one of those routes. Such a restore of older spec files no longer lowers the guards, unless the git
 dir (or the file pointing to it) is removed or replaced, or a sub-project's folder is renamed or moved (its entry stays
 under the old path): each repository keeps the strictest approval guard, edit guard and evidence mode it has seen in
 `.git/.specs/roadmap.json`, and with the approval guard on (`ask` or `deny`) only `init`, run by you, lowers it (per

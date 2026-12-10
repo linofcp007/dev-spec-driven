@@ -2102,6 +2102,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `.execution/`, a robocopy name with a variable's sign — were not taken: a fix round adds no accept to a guard. **Review 2:** the
   first fix closed the instance (the delete's reads), not the class — the copiers' second reading spent the same 32 (deny → silent
   again, R2-WIN-01): `ctx.moreDisk`. Ask of every reading ADDED what it spends of what the others share.
+- **1.49 HOOK** — the pre-filter read a command with its backslashes taken out (`approvalPlain`: an escape inside a word), so a Windows
+  short name after one no longer started a word and the command was dropped unread, silent at deny: `approvalCommandMayBe` tests the text
+  once more with them as blanks, `mayShortIn` finds the name wherever it stands. Two of the engine's bounds with it: an operations list
+  spread into a call threw past ~125,000 (the hook asked, at deny), a copy into a brace list of folders paid its destination once a name.
+- **1.49 SHELL** — 1.48's leftovers as one piece (Windows' file commands → 1.49 SHELL). The design took back four refusals as false; run
+  for real, two of its accepts let the spec state go, and its real-path question, asked at once, let a refused command through by time (a
+  link to a dead share: 21 s). The critic's cut keeps one accept, a closed list of words, and asks the file system last.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
