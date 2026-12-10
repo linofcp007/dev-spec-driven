@@ -369,6 +369,7 @@ function judge(payload, pre, opts) {
 // such a file the agent made by an inline script where neither of them looks, `.specs` linked to `\\.\pipe\`, a dead network share.
 // DEV_SPEC_TEST_APPROVAL_DEADLINE_MS lowers the deadline (tests only: the hermetic chains keep DEV_SPEC_TEST_*; it never raises it).
 const DEADLINE_MS = 6000;
+const STUCK_MS = 500; // past the deadline: how long the worker has to end before the hook answers without it
 const MAX_INPUT = 16 * 1024 * 1024; // past this many characters the main thread parses nothing: the worker gets the payload whole
 const MAX_PAYLOAD = 64 * 1024 * 1024; // past this many, the hook does not hold the payload (runHook drains the rest): ask
 const WORKER_LIMITS = { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64, stackSizeMb: 8 };
@@ -397,7 +398,16 @@ function runAsProcess() {
   // the answer without the worker's: silent once it said no project has the guard on (level 0), else ask — in the project's language
   // once the worker named it
   const failed = (why) => (known && known.level === 0 ? null : failClosed(known && known.meta, why, Math.ceil(deadline / 1000)));
-  setTimeout(() => { late = true; if (settle) settle(failed("timeout")); }, Math.max(0, deadline - process.uptime() * 1000));
+  // Past the deadline the worker is ended first, then the answer is written. (1.50) One held in a native call does not end (STUCK_MS), and
+  // Node joins its workers at exit — past Claude Code's timeout, which lets the call through: this process then ends itself the hard way,
+  // the answer already flushed (runHook). Its exit code is not 0; Claude Code reads the answer all the same.
+  let worker = null;
+  setTimeout(() => {
+    late = true;
+    if (worker) worker.terminate();
+    if (settle) setTimeout(() => { if (settle) settle(failed("timeout")); }, worker ? STUCK_MS : 0);
+  }, Math.max(0, deadline - process.uptime() * 1000));
+  process.on("exit", () => { if (late && worker) process.kill(process.pid, "SIGKILL"); });
   runHook((raw, opts) => {
     if (opts.tooBig) return failClosed(undefined, "partial"); // past MAX_PAYLOAD: not held, so not read — ask, whatever the level
     const timedOut = !!opts.timedOut;
@@ -411,12 +421,13 @@ function runAsProcess() {
       } catch {
         return settle(failed("error"));
       }
+      worker = w;
       w.on("message", (m) => {
         if (isObj(m) && isObj(m.known)) known = m.known;
         else if (isObj(m) && "out" in m && settle) settle(m.out);
       });
-      w.on("error", () => { if (settle) settle(failed("error")); });
-      w.on("exit", () => { if (settle) settle(failed("error")); });
+      w.on("error", () => { if (settle) settle(failed(late ? "timeout" : "error")); });
+      w.on("exit", () => { worker = null; if (settle) settle(failed(late ? "timeout" : "error")); });
     });
   }, { maxInput: MAX_PAYLOAD });
 }

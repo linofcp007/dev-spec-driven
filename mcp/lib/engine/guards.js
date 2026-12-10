@@ -940,6 +940,8 @@ const PS_ESCAPES = { 0: "\0", a: "\x07", b: "\b", e: "\x1b", f: "\f", n: "\n", r
 function shellCommandWords(cmd, mode) {
   const segs = [];
   shellLexList(String(cmd), 0, mode === "ps" || mode === "cmd" ? mode : "bash", segs, false, 0);
+  // (1.50) openList → listNext: the simple command that may be the rest of this one's list (psLists)
+  segs.forEach((sg, i) => { if (sg.openList && segs[i + 1]) { sg.listNext = segs[i + 1]; segs[i + 1].listTail = true; } });
   return segs;
 }
 // The first word that is the program run (after launchers, their options and values, env assignments, timeouts, shell keywords,
@@ -993,6 +995,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   let subIn = false, substAt = [], quotedAt = [];
   // the pipeline — the simple command a `|` feeds (pipeIn: the one before it, lastSeg: the last one this list ended)
   let pipeIn = null, lastSeg = null;
+  let comma = false; // (1.50) PowerShell: a comma was the last thing read but blanks, line ends and comments — a list goes on in the next line
   const heredocs = []; // bash: bodies waiting for the next newline — { delim, strip, quoted, shell, body }
   const add = (t, r) => { cur += t; raw += r === undefined ? t : r; has = true; };
   const endWord = () => {
@@ -1073,6 +1076,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   let i = start;
   for (; i < s.length; i++) {
     const c = s[i], n = s[i + 1];
+    if (comma && !" \t\r\n#".includes(c)) comma = false;
     if (c === "'" && !cmdm) { // single quotes: literal ('' is a quote in PowerShell)
       quoted = true; has = true;
       let j = i + 1;
@@ -1187,7 +1191,8 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       continue;
     }
     if (c === "\n" || c === "\r") {
-      endSeg();
+      const sg = endSeg();
+      if (comma && sg) sg.openList = true;
       if (c === "\n" && heredocs.length) i = heredocBodies(i + 1) - 1;
       continue;
     }
@@ -1248,6 +1253,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       continue;
     }
     if (";&{}".includes(c)) { endSeg(); if (c === ";" || c === "&") pipeIn = null; continue; }
+    if (ps && c === ",") comma = true;
     add(c);
   }
   endSeg();
@@ -1714,7 +1720,7 @@ function braceInto(s, out, b) {
 // A word with each brace group (one braceExpand would expand) as any text — three SHELL_ANY segments (a group may hold separators:
 // `{…,.specs/roadmap.json}`; three reach the deepest guarded name, an observed log): the superset of its alternatives past the bound.
 countReads(braceExpand);
-function braceAny(s) {
+function braceAny(s, any = SHELL_ANY + "/" + SHELL_ANY + "/" + SHELL_ANY) {
   let out = "", depth = 0, open = -1, from = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
@@ -1722,7 +1728,7 @@ function braceAny(s) {
     else if (c === "}" && depth && --depth === 0) {
       let comma = false;
       for (let j = open + 1, d = 0; j < i && !comma; j++) { if (s[j] === "{") d++; else if (s[j] === "}" && d) d--; else if (s[j] === "," && d === 0) comma = true; }
-      if (comma) { out += s.slice(from, open) + SHELL_ANY + "/" + SHELL_ANY + "/" + SHELL_ANY; from = i + 1; }
+      if (comma) { out += s.slice(from, open) + any; from = i + 1; }
     }
   }
   return out + s.slice(from);
@@ -1791,11 +1797,18 @@ function shellPathFacts(t0, mode) {
 countReads(shellPathFacts);
 // A path word → its readings: each brace expansion (Bash), as written and — after a `cd` earlier in the same command — under that folder;
 // on win32 (ctx.win) each also as Windows reads it (shellWinReading: an 8.3 alias, a trailing dot / space).
-function shellPathReadings(w, mode, ctx) {
+function shellPathReadings(w, mode, ctx, removed) {
   const t = shellVarText(w, ctx && ctx.vars, ctx, true);
   const out = [];
   const alts = mode === "bash" ? braceExpand(t) : [t];
-  for (const a of alts.over ? alts.concat(braceAny(t)) : alts) {
+  // (1.50) read by their text alone, beside the rest: past Bash's bound, each group as one segment (a name at a fixed depth behind it); the
+  // elements of a list a PowerShell variable holds; what a loop's variable may hold (ctx.loops), where it is removed
+  const added = alts.over ? [braceAny(t, SHELL_ANY)] : mode === "ps" && t !== w && t.includes(",") ? t.split(",").map((x) => x.trim()).filter(Boolean) : [];
+  const held = removed && ctx && ctx.loops ? shellLoopText(w, ctx) : null;
+  if (held !== null) added.push(...(mode === "bash" ? braceExpand(held) : [held]));
+  const disk = ctx && ctx.disk, all = alts.over ? alts.concat(braceAny(t)) : alts;
+  for (const [i, a] of all.concat(added).entries()) {
+    if (ctx && i === all.length) ctx.disk = null;
     const texts = [a];
     // (the cd folder put before it counts toward the command's read: `cd <60 K>; cp a b; cp a b; …` read it again for every path)
     if (ctx && ctx.cwd && !/^(?:[\\/~]|[A-Za-z]:|\u0001)/.test(a) && shellWork(ctx, ctx.cwd.length + 1)) texts.push(ctx.cwd + "/" + a);
@@ -1805,7 +1818,22 @@ function shellPathReadings(w, mode, ctx) {
       if (wr !== null) out.push(shellPathFacts(wr, mode));
     }
   }
+  if (ctx) ctx.disk = disk;
   return out;
+}
+// (1.50) A word with the loop variables it names put in (shellTrack's loop), or null where it names none.
+function shellLoopText(w, ctx) {
+  let size = w.length, held = false;
+  const t = w.replace(RE_SHELL_VAR_REF, (m, a, b, c) => {
+    const k = String(a || b || c || "").toLowerCase();
+    if (!k || !own(ctx.loops, k)) return m;
+    const v = ctx.loops[k];
+    size += v.length;
+    if (!shellBuilt(ctx, size) || !shellWork(ctx, v.length)) return m;
+    held = true;
+    return v;
+  });
+  return held ? shellVarText(t, ctx.vars, ctx, true) : null;
 }
 // A shell path as Windows reads it, when that differs from its text (ctx.win — the approval guard's on win32; null otherwise): Win32's
 // trailing dots / spaces dropped (winPathTrim — cmd.exe and PowerShell write `.specs\roadmap.json.` as roadmap.json), and each 8.3 alias
@@ -1870,7 +1898,7 @@ const PS_FILE_ALIASES = { rm: "remove-item", del: "remove-item", erase: "remove-
 const PS_FILE_CMDLETS = new Set(["remove-item", "copy-item", "move-item", "rename-item", "new-item", "set-content", "add-content", "clear-content",
   "out-file", "tee-object", "export-csv", "export-clixml", "expand-archive"]);
 const PS_SWITCHES = new Set(["recurse", "force", "confirm", "whatif", "passthru", "nonewline", "append", "noclobber", "container", "asbytestream",
-  "verbose", "debug", "usetransaction", "wait", "r", "fo"]);
+  "verbose", "debug", "usetransaction", "wait", "r", "re", "fo", "cf", "wi", "vb", "db"]);
 // A PowerShell command's parameters from words[from] → { named: {name: {i} | {text} | {sw} | {missing}}, pos: [indices] }. `-Name:value`
 // carries its value; a parameter whose value is a ( … ) expression ends the lexer's simple command (missing).
 function psParams(words, from) {
@@ -1887,29 +1915,50 @@ function psParams(words, from) {
   }
   return { named, pos };
 }
+// (1.50) A list may have blanks around its commas and go on in the next lines (`dist, src,⏎ .specs`): those words as one argument (a word
+// that ends in a comma, or starts with one, and its neighbour) → { words, raw }, or null where there is no such list. One pass over the
+// lines it goes on in, for the first of them alone (listTail).
+function psLists(words, raw, k) {
+  const out = { words: [], raw: [] };
+  let last = "", joined = false;
+  const take = (w, r) => {
+    const i = out.words.length - 1;
+    if (i > k && (last.endsWith(",") || w.startsWith(","))) { out.words[i] += w; out.raw[i] += r; joined = true; } else { out.words.push(w); out.raw.push(r); }
+    last = w;
+  };
+  for (let sg = words, rw = raw || words; sg; sg = words.listTail ? null : sg.listNext, rw = sg && (sg.raw || sg)) sg.forEach((w, i) => take(w, rw[i]));
+  return joined ? out : null;
+}
+// cmd.exe's own commands that take files: a comma or an equals sign separates their words. (PowerShell hands git each element of a list.)
+const CMD_LISTS = /^(?:del|erase|rd|rmdir|copy|move|ren|rename|mklink)$/;
 const RE_NET_FILE = /^\[(?:system\.)?io\.(file|directory)\]::(\w+)$/i;
 // find's options that take the next word (its producer side: `find .specs -maxdepth 1 -name roadmap.json`), Get-ChildItem's too.
 const RE_FIND_VALUE = /^-(?:maxdepth|mindepth|type|newer|anewer|cnewer|size|[acm]time|[acm]min|user|group|uid|gid|perm|regextype|printf|fstype|links|inum|samefile|depth|exclude|attributes|d)$/i;
 const RE_NAME_FILTER = /^-(?:i?name|i?path|i?wholename|i?regex|filter|include|fi|inc)$/i;
 // The paths a command lists (the producer of a pipe — `find .specs -name roadmap.json`, `gci .specs -Filter roadmap.json`, `echo …`):
-// each named folder, with a name filter below it (directly and deeper — SHELL_ANY).
+// each named folder, with a name filter below it (directly and deeper — SHELL_ANY). (1.50) PowerShell's listing: its -Path is a folder,
+// not find's test — only where its text says which (no variable, no wildcard; -Name's output is read from where the command runs), else as
+// before; a list of names or folders, each one.
 function shellProducedPaths(seg) {
   const words = seg, raw = seg.raw || seg;
   const k = programAt(words, raw);
   if (k < 0) return [];
-  const paths = [], filters = [];
+  const paths = [], filters = [], listing = /^(?:get-childitem|gci|ls|dir)$/i.test(words[k]), list = (w) => (listing && w.includes(",") ? w.split(",").map((x) => x.trim()).filter(Boolean) : []);
+  const listedSelf = []; // (1.50) what follows -d: a depth, or (ls -d) the folder itself
+  const named = listing && !words.slice(k + 1).some((w) => /^-n/i.test(w));
   for (let i = k + 1; i < words.length; i++) {
     const w = words[i];
-    if (RE_NAME_FILTER.test(w) && i + 1 < words.length) { filters.push(words[++i]); continue; }
+    if (named && /^-path$/i.test(w) && i + 1 < words.length && /^(?!-)[^$%*?[\]{}()@~,`]+$/.test(words[i + 1])) { paths.push(words[++i]); continue; }
+    if (RE_NAME_FILTER.test(w) && i + 1 < words.length) { filters.push(words[++i], ...list(words[i])); continue; }
     if (/^-(?:path|literalpath|lp)$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
-    if (/^[-(!)]/.test(w)) { if (RE_FIND_VALUE.test(w)) i++; continue; }
+    if (/^[-(!)]/.test(w)) { if (RE_FIND_VALUE.test(w) && ++i < words.length && w === "-d") listedSelf.push(words[i]); continue; }
     paths.push(w);
   }
   if (!paths.length) paths.push(".");
   const out = paths.flatMap((p) => (filters.length ? filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]) : [p]));
   // (1.49) PowerShell's listing, recursive, no filter: below — the first path's names (and the second in it: -Path, -Filter by position) are
   // taken in every folder under it. A folder a variable names is not judged
-  if (!filters.length && /^(?:get-childitem|gci|ls|dir)$/i.test(words[k]) && words.slice(k + 1).some((w) => /^-(?:s|r|dep)/i.test(w))) {
+  if (!filters.length && listing && words.slice(k + 1).some((w) => /^-(?:s|r|dep)/i.test(w))) {
     let n = 0, first = paths[0]; // (`dist, build`: one list, however its commas are spaced)
     while (n + 1 < paths.length && (first.endsWith(",") || paths[n + 1].startsWith(","))) first += paths[++n];
     const second = paths[n + 1];
@@ -1917,11 +1966,27 @@ function shellProducedPaths(seg) {
     const inIt = (p) => RE_SHELL_WILD.test(second) && /(?:^|[\\/])\.{0,2}$/.test(p);
     out.below = first.split(",").filter(Boolean).flatMap((p) => (!second ? [p] : inIt(p) ? [p + "/" + second] : [p, p + "/" + second])).filter((p) => !p.includes("$"));
   }
+  out.self = listedSelf;
+  // (1.50) with no filter at all (no word with a wildcard: by position it is one), recursive or not: everything in each folder it names
+  if (!filters.length && listing && !paths.some((p) => RE_SHELL_WILD.test(p))) out.all = paths.flatMap((p) => p.split(",")).map((p) => p.trim()).filter((p) => p && !p.includes("$")).map((p) => p + "/*");
   return out;
 }
+// (1.50) The strings a PowerShell pipeline starts with (`'dist', '.specs' | …`, `$paths | …`), each element: [] where a command does.
+const psStrings = (sg) => ((sg.quoted || []).includes(0) || /^\$/.test(sg[0] || "") ? [...sg].flatMap((w) => w.split(",")).map((w) => w.trim()).filter(Boolean) : []);
 // A path's folder part — up to its last / or \ (one pass: /[^\\/]*$/ rescanned a separator-free run from each of its characters — 64 K
 // of them took 3.5 s, review 1 of 1.41.1's sweep).
 const dirPart = (s) => { const t = String(s); return t.slice(0, Math.max(t.lastIndexOf("/"), t.lastIndexOf("\\")) + 1); };
+// The command a PowerShell assignment runs (its right side, as a simple command of its own), or null.
+function psAssigned(words, raw) {
+  const g = /^\$[\w:]+[-+*/%]?=([\s\S]+)$/.exec(String(words[0] || ""));
+  const from = g ? 0 : RE_APPROVAL_VAR_WORD.test(String(words[0] || "")) && /^[-+*/%]?=$/.test(String(words[1] || "")) && words.length > 2 ? 2 : -1;
+  if (from < 0) return null;
+  const shift = (list) => (list || []).filter((i) => i >= from).map((i) => i - from);
+  const rhs = (g ? [g[1]] : []).concat(words.slice(g ? 1 : from));
+  rhs.raw = (g ? [g[1]] : []).concat((raw || words).slice(g ? 1 : from));
+  rhs.subst = shift(words.subst); rhs.quoted = shift(words.quoted); rhs.openParen = words.openParen;
+  return rhs;
+}
 // A simple command → its file operations: [{ op, paths: [[cooked, raw]], sources?, recursive?, archive?, kind?, producer? }] — op: write
 // (its content), replace (removed or replaced as a whole: rm, a move's source, an extracted member, git's restores — op git), into (a
 // folder receiving files: the sources, or everything — archive), link (the target a link is made to), piped (the targets come from the
@@ -1939,15 +2004,8 @@ function shellSegOps(words, raw, mode, nextSeg) {
   // -S -- .`, `$out = git checkout <old> -- .` restored roadmap.json at deny on every tree) its command, read as a simple command of
   // its own, is ADDED to this reading (`$x = <value>` glued too: `$x=git …`)
   if (mode === "ps") {
-    const g = /^\$[\w:]+[-+*/%]?=([\s\S]+)$/.exec(String(words[0] || ""));
-    const from = g ? 0 : RE_APPROVAL_VAR_WORD.test(String(words[0] || "")) && /^[-+*/%]?=$/.test(String(words[1] || "")) && words.length > 2 ? 2 : -1;
-    if (from >= 0) {
-      const shift = (list) => (list || []).filter((i) => i >= from).map((i) => i - from);
-      const rhs = (g ? [g[1]] : []).concat(words.slice(g ? 1 : from));
-      rhs.raw = (g ? [g[1]] : []).concat((raw || words).slice(g ? 1 : from));
-      rhs.subst = shift(words.subst); rhs.quoted = shift(words.quoted); rhs.openParen = words.openParen;
-      ops.push(...shellSegOps(rhs, rhs.raw, mode, nextSeg));
-    }
+    const rhs = psAssigned(words, raw);
+    if (rhs) ops.push(...shellSegOps(rhs, rhs.raw, mode, nextSeg));
   }
   const k = programAt(words, raw);
   if (k < 0) return ops;
@@ -1963,7 +2021,18 @@ function shellSegOps(words, raw, mode, nextSeg) {
   const piped = (kind, report) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom, report }); };
   const posOf = (o) => o.pos.filter((i) => !(xargs && /^(?:\{\}|%|@)$/.test(words[i])));
   const slash = mode !== "bash";
-  if (PS_FILE_CMDLETS.has(p)) return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped));
+  // (1.50) PowerShell's file cmdlets, git run by PowerShell and cmd.exe's own commands are read once more with the lists their words are (a
+  // comma separates; for cmd.exe an equals sign too): ADDED to the reading of the words as they come, by the text alone (more: "text")
+  const lists = mode === "ps" ? psLists(words, raw, k) : null, text = (list) => list.map((o) => ({ ...o, more: "text" }));
+  if (PS_FILE_CMDLETS.has(p)) {
+    const open = !!words.openParen, l = lists || { words, raw };
+    return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped), lists || open ? text(psFileOps(p, l.words, l.raw, k, nextSeg, () => {}, open)) : []);
+  }
+  const cut = lists && p === "git" ? lists.words : mode === "cmd" && CMD_LISTS.test(p) ? words : [], re = lists ? /,/ : /[,=]/;
+  if (cut.some((w, n) => n > k && re.test(w))) {
+    const each = cut.flatMap((w, n) => (n > k ? w.split(re).filter(Boolean) : [w]));
+    ops.push(...text(shellSegOps(each, each.slice(), mode, nextSeg)));
+  }
   if (p === "dd") { for (let i = k + 1; i < words.length; i++) if (/^of=/i.test(words[i])) ops.push({ op: "write", paths: [pair(i)] }); return ops; }
   if (["tee", "truncate", "shred", "sponge", "dos2unix", "unix2dos"].includes(p)) {
     const pos = posOf(shellOperands(words, k + 1, SHELL_TAKES[p]));
@@ -2234,7 +2303,7 @@ function findFileOps(words, raw, k, pair) {
 }
 // PowerShell's file cmdlets, read by their parameters (unique prefixes and aliases included): the paths they remove, write, move or
 // link to; a value given as a `( … )` expression is the next simple command — Join-Path is read, any other one is unknown.
-function psFileOps(p, words, raw, k, nextSeg, piped) {
+function psFileOps(p, words, raw, k, nextSeg, piped, open) {
   const ops = [];
   const { named, pos } = psParams(words, k + 1);
   const split = (pr) => { const a = String(pr[0]).split(","), b = String(pr[1]).split(","); return a.map((x, j) => [x.trim(), (b.length === a.length ? b[j] : x).trim()]).filter((x) => x[0]); };
@@ -2252,15 +2321,23 @@ function psFileOps(p, words, raw, k, nextSeg, piped) {
     const out = [];
     for (const [k2, v] of Object.entries(named)) {
       if (!names.some((n) => n === k2 || (k2.length >= 3 && n.startsWith(k2)))) continue;
-      if (v.i !== undefined) out.push(...split([words[v.i], (raw && raw[v.i]) || words[v.i]]));
+      if (v.i !== undefined) out.push(...(open && words[v.i] === "@" ? elements() : split([words[v.i], (raw && raw[v.i]) || words[v.i]])));
       else if (v.text !== undefined) out.push(...split([v.text, v.text]));
       else if (v.missing) out.push(...exprPath());
     }
     return out;
   };
-  const at = (j) => (pos[j] !== undefined ? split([words[pos[j]], (raw && raw[pos[j]]) || words[pos[j]]]) : []);
+  const at = (j) => (pos[j] === undefined ? [] : open && words[pos[j]] === "@" ? elements() : split([words[pos[j]], (raw && raw[pos[j]]) || words[pos[j]]]));
+  // (1.50) open — the words end at a parenthesis: `@( … )`, its elements; a ( … ) where the path stands by position
+  const elements = () => (nextSeg ? nextSeg.flatMap((w) => w.split(",")).map((w) => w.trim()).filter(Boolean).map((w) => [w, w]) : []);
   const path0 = get("path", "literalpath", "lp", "pspath", "filepath", "fullname").concat(at(0));
-  if (p === "remove-item") { if (path0.length) ops.push({ op: "replace", paths: path0 }); else piped("replace"); }
+  if (!path0.length && open && p !== "copy-item") path0.push(...exprPath());
+  if (p === "remove-item") {
+    if (path0.length) ops.push({ op: "replace", paths: path0 }); else piped("replace");
+    // (1.50) with -Recurse, the names its own filter takes in every folder below the ones it is given
+    const names = Object.keys(named).some((n) => "recurse".startsWith(n)) ? get("include", "filter", "fi") : [];
+    if (names.length) ops.push({ op: "under", kind: "replace", paths: [path0.flatMap((d) => (path0.length * names.length > 1000 ? [d[0] + "/*"] : names.map((n) => d[0] + "/" + n[0])))] });
+  }
   else if (["set-content", "add-content", "clear-content", "out-file", "tee-object", "export-csv", "export-clixml"].includes(p)) {
     if (path0.length) ops.push({ op: "write", paths: path0 }); else piped("write", !p.endsWith("-content")); // (1.49: the others take no path from the pipe — a report)
   } else if (p === "new-item") {
@@ -2271,6 +2348,7 @@ function psFileOps(p, words, raw, k, nextSeg, piped) {
     if (/symbolic|junction|hard/i.test(get("itemtype", "type").map((x) => x[0]).join(" "))) { const t = get("value", "target"); if (t.length) ops.push({ op: "link", paths: t }); }
   } else if (p === "copy-item" || p === "move-item") {
     const dest = get("destination").concat(at(1));
+    if (!dest.length && open && pos.length === 1) dest.push(...exprPath());
     const recursive = p === "move-item" || Object.keys(named).some((n) => n === "r" || (n.length >= 3 && "recurse".startsWith(n)));
     if (p === "move-item") { if (path0.length) ops.push({ op: "replace", paths: path0 }); else piped("replace"); }
     if (dest.length) ops.push({ op: "write", paths: dest }, { op: "into", paths: dest, sources: path0.length ? path0 : [["*", "*"]], recursive });
@@ -2352,18 +2430,21 @@ function shellOpActions(o, mode, ctx) {
     return shellOpActions({ op: "git", paths: o.targets.map((t) => [t, t]) }, mode, ctx).concat([shellDown("specs")]);
   }
   if (o.op === "piped") {
-    const listed = shellProducedPaths(o.producer);
+    const listed = shellProducedPaths(o.producer), also = (listed.self || []).concat(mode === "ps" ? psStrings(o.producer) : []);
+    if (also.length) out.push(...shellOpActions({ op: o.kind, paths: [also], more: "text" }, mode, ctx));
     for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
     if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
+    if (mode === "ps" && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", paths: [listed.all] }, mode, ctx));
     return out;
   }
   if (o.op === "under") {
     // (1.48) a name deleted in every folder below one that may hold .specs/: read as that name written in .specs/ and in any folder of it
     // (a write's reading: only a name that is — or may be — a guarded file's counts, whatever else the delete takes there; an 8.3 name by
     // its rule alone — no `disk`: the reads the command may make are its own paths')
+    // (1.50) kind: what is done to it (PowerShell's remover takes a folder of that name whole); a folder a wildcard names is the one above it
     for (const t of new Set(o.paths.flat())) {
-      const v = shellVarText(t, ctx && ctx.vars, ctx, true), dir = dirPart(v), name = v.slice(dir.length);
-      const at = shellHoldsSpecs(dir, ctx), got = at && shellOpActions({ op: "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base });
+      const v = shellVarText(t, ctx && ctx.vars, ctx, true), dir = dirPart(v), name = v.slice(dir.length), wild = dir.search(/[*?[]/);
+      const at = shellHoldsSpecs(wild < 0 ? dir : dirPart(dir.slice(0, wild)), ctx), got = at && shellOpActions({ op: o.kind || "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base });
       // (1.49) a folder for the file system to tell: kept for the decision's end (ctx.later), SHORT_DISK_PATHS of them; past that, it may
       if (!got || !got.length) continue;
       if (at !== true && ctx.later.has(at)) ctx.later.get(at).push(...got);
@@ -2373,7 +2454,7 @@ function shellOpActions(o, mode, ctx) {
     return out;
   }
   for (const pr of o.paths || []) {
-    for (const f of [...new Set(pr)].flatMap((t) => shellPathReadings(t, mode, ctx))) {
+    for (const f of [...new Set(pr)].flatMap((t) => shellPathReadings(t, mode, ctx, o.op === "replace"))) {
       if (o.op === "write") {
         if (f.guarded) out.push(shellHit(f.guarded));
         else if (f.may) out.push(shellDown("specs"));
@@ -2685,6 +2766,10 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
         if (away) c.lost = was;
       }
     }
+    // (1.50) the shell a PowerShell assignment starts (its output taken): the script it is given
+    const rhs = mode === "ps" ? psAssigned(words, raw) : null, rk = rhs ? programAt(rhs, rhs.raw) : -1;
+    const assigned = rk >= 0 ? restScript(rhs, rhs.raw, rk, approvalProgram(rhs[rk])) : null;
+    if (assigned) lex(assigned.script, assigned.mode);
     add(findExecActions(words, raw, level, meta));
     if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
     out.push(...nested);
@@ -2709,6 +2794,12 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
     ctx.vars[k] = shellVarText(String(value), ctx.vars, ctx);
     if (hidden || shellVarNames(String(value)).some((n) => unseen.has(n))) unseen.add(k); else unseen.delete(k);
   };
+  // a loop's variable: out of sight — and (1.50: ctx.loops, a reading added) the first of the values written there a remover is stopped at
+  const loop = (name, list) => {
+    unseen.add(name.toLowerCase());
+    const hit = list.flatMap((w) => (mode === "ps" ? w.split(",") : [w])).find((w) => { const f = shellPathFacts(shellVarText(w.trim(), ctx.vars, ctx, true), mode); return f.guarded || f.dir || f.may || (f.specs >= 0 && f.folder); });
+    if (hit !== undefined) (ctx.loops || (ctx.loops = Object.create(null)))[name.toLowerCase()] = shellVarText(hit.trim(), ctx.vars, ctx);
+  };
   const subst = words.subst || [], quoted = words.quoted || [];
   let m;
   if (mode === "ps") {
@@ -2719,7 +2810,8 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
       set(m[1], v || "", v === undefined || subst.includes(i) || words.length > i + 1 || !lit(i, v));
     } else if ((m = /^\$([A-Za-z_][\w:]*)$/.exec(words[0])) && words[1] === "=") {
       set(m[1], words[2] || "", words.length !== 3 || subst.includes(2) || !lit(2, words[2]));
-    } else if ((m = /^\$([A-Za-z_]\w*)$/.exec(words[0])) && /^in$/i.test(words[1] || "")) unseen.add(m[1].toLowerCase()); // foreach ($x in …)
+    } else if ((m = /^\$([A-Za-z_]\w*)$/.exec(words[0])) && /^in$/i.test(words[1] || "")) loop(m[1], words.slice(2)); // foreach ($x in …)
+    else if (/^(?:%|foreach|foreach-object)$/i.test(words[0]) && words.pipeFrom) loop("_", psStrings(words.pipeFrom));
   } else {
     const lead = /^(?:export|declare|local|readonly|typeset|set)$/i.test(words[0]) ? 1 : 0;
     if (lead || /^[A-Za-z_]\w*=/.test(words[0])) {
@@ -2733,7 +2825,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
     }
     // a loop's variable, `read`'s, getopts' (`for X in . ; do git checkout -- "$X"; done` after `X=src`): the value is out of sight —
     // unseen only (the text tracked so far, or none, stays what every other reading reads)
-    if (/^(?:for|select)$/.test(words[0]) && /^[A-Za-z_]\w*$/.test(words[1] || "")) unseen.add(words[1].toLowerCase());
+    if (/^(?:for|select)$/.test(words[0]) && /^[A-Za-z_]\w*$/.test(words[1] || "")) loop(words[1], words.slice(3));
     else if (/^(?:read|mapfile|readarray)$/.test(words[0])) for (const w of words.slice(1)) { if (/^[A-Za-z_]\w*$/.test(w)) unseen.add(w.toLowerCase()); }
     else if (words[0] === "getopts" && /^[A-Za-z_]\w*$/.test(words[2] || "")) unseen.add(words[2].toLowerCase());
   }
