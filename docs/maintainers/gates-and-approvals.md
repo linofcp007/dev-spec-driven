@@ -407,7 +407,7 @@ review findings — is in History at the end.
   as it is): `reasonInput()` is every approval's and takes it. **While `suite-evidence` is waived**, what a passing run would
   say is said of the failed one too (`failedToo`, finish.js's): the base's standing, the deferral check that had no base, the
   feature's own unread files — never "the gate passed with…" —, and the merge summary's `execution` line names what was kept
-  (`deferralNames`, `suiteLabel`). A METRIC the waived run printed is neither compared nor recorded (a finding is a pass's).
+  (`deferralNames`, `suiteLabel`). A METRIC the waived run printed is neither compared nor recorded (a reading is a pass's).
 - **Lifts of protected tests (1.36, guard tests)** sit beside waivers: a waiver records why a GATE was forced, a lift why ONE
   protected test may change — `spec_feature {action: "unprotect", file, reason}` / `feature unprotect` (`reason` required:
   `reasonInput()`; no expiry — it lasts until `feature protect <f> <file>` of any feature, whatever its own feature's tasks or
@@ -437,12 +437,13 @@ review findings — is in History at the end.
   — the phases it would walk); a refusal comes back unchanged. Server-only — its preview before asking (a refusing gate asks
   nobody); never a tool argument or CLI flag.
 - **The preview (`opts.preview`)** — the server hands back what the dry run judged (`{fingerprint, designFingerprint?,
-  failing, waives?}` / `{chain, fingerprints}`). The artifact is read ONCE: the fingerprint and the snapshot an approval records are
-  that version. `previewMismatch()`: other content, or — forced — a newly failing check or other facts to waive (1.48) → `{ok: false, changedSincePreview:
-  true, code: "changed-since-preview", newFailing?}` + `gates.changedSincePreview`, nothing written; a fast-forward checks
-  the chain and every phase BEFORE approving any (then each phase again, stopReason `changed-since-preview`). A revocation's preview is `{approvedAt, withdrawn}`
-  (server.js `elicitApproval`): changed since → `changedSincePreview` + `revoke.changedSincePreview`. `spec_feature` remove
-  has its own (`removePreview`, `featureFolderFingerprint()` — mcp.md → Human approvals over MCP elicitation).
+  failing, waives?}` / `{chain, fingerprints}`). The artifact is read ONCE: the fingerprint and the snapshot an approval
+  records are that version. `previewMismatch()`: other content, or — forced — a newly failing check or other facts to waive
+  (1.48) → `{ok: false, changedSincePreview: true, code: "changed-since-preview", newFailing?}` + `gates.changedSincePreview`,
+  nothing written; a fast-forward checks the chain and every phase BEFORE approving any (then each phase again, stopReason
+  `changed-since-preview`). A revocation's preview is `{approvedAt, withdrawn}` (server.js `elicitApproval`): changed since →
+  `changedSincePreview` + `revoke.changedSincePreview`. `spec_feature` remove has its own (`removePreview`,
+  `featureFolderFingerprint()` — mcp.md → Human approvals over MCP elicitation).
 - **What the approval guard gates:** claude-code-integration.md → Human approval guard (the approvals, a removal, the init
   guard-downs, turning +tdd / +ai off, `dev-spec merge-state` and git's in-place writes under `.specs/`, any write of
   `.execution/observed.jsonl`). The MCP elicitation path (`approvalPolicy`, `APPROVAL_TOOLS`: spec_approve / spec_feature /
@@ -730,10 +731,11 @@ here. "r5 review" is 1.23's fifth review.
   deferral marker "fails" — dsd's half; dev-guardian's review_pr verdict the other), right after `suite-evidence` and before the
   gateOnly return, so the execution gate refuses on it too; as for any blocker, a forced execution approval passes that gate
   over it (listed as a waived gate) while finish keeps naming it — `ready = blockers.length === 0` reads no waiver, so the
-  merge is the user's own (1.46, XPLUG-R2-04: the owner kept finish strict, the texts say so — a Known limit). And a
-  warning, the base the checks ran on (`behind` / `moved`), between W and the metrics in the batch order, computed after the gateOnly return — a warning, not a
-  blocker: its record is CLI-only, so a blocker would be cleared by any MCP report of a pass without the user's act, and `moved`
-  would block every finish of a team repository each time main moves.
+  merge is the user's own (1.46, XPLUG-R2-04: the owner kept finish strict, the texts say so — a Known limit; finish reads
+  that approval since 1.48, its History bullet under Undo). And a warning, the base the checks ran on (`behind` / `moved`),
+  between W and the metrics in the batch order, computed after the gateOnly return — a warning, not a blocker: its record is
+  CLI-only, so a blocker would be cleared by any MCP report of a pass without the user's act, and `moved` would block every
+  finish of a team repository each time main moves.
 
 ### Approval fingerprints and pending gates
 - **1.12 / 1.13** — approvals before 1.13 have no `.history/` snapshot (the fingerprint alone decides); an upgraded 1.12

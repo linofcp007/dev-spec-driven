@@ -428,26 +428,26 @@ launcher are committed, so every machine that finishes a feature needs dev-guard
   or issue (`guardian-deferrals`, rule `deferral-added`, medium) is a **finish blocker** (`deferral-markers`) even below the
   gate: name what tracks it right after the word — `TODO(T-<n>)` for one of this feature's test IDs, `TODO(#<issue>)` for an
   issue (the id is not looked up) — or remove it, then run the check again; for a marker the user keeps, the user's forced
-  execution approval with its reason (required) waives it: `spec_finish` lists it under `waived` until there is another marker
-  or its file changes. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this way
-  out. dev-guardian looks for them only in a run with
-  the feature's base (`finish <feature> --run` on its branch): a passing run without one says so in a warning, and so does a
-  run whose deferral check left changed files unread, or read none of the change (a clone with no merge base: its note names
-  no file) — neither blocks. A `.guardianignore` line the change itself adds no longer takes its files out of this check with
-  dev-guardian 3.22 or later: the check skips a changed file only when the base's `.guardianignore` lists it too, so the marker
-  blocks, and the edit itself stays dev-guardian's `scanner-config-changed` medium (the warning above; at `--fail-on medium`,
-  the gate's own blocker). An ignore line counts once it is on the base, whoever committed it there, and then covers whatever
-  the change adds or moves under it. A marker the user keeps: a forced execution approval with its reason waives it (above). With dev-guardian 3.21 the change's own line still takes its files out: the marker is no
-  blocker, the edit only that medium (none when the list names itself — dev-guardian 3.22 reports that edit too: update it),
-  for the user to confirm by hand. On the branch the feature already merged into, checked
-  out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold other work merged
-  since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one warning — a feature whose
-  tasks name no file has none of its own there, so all of them are. A fast-forward of that branch onto the feature is such a
-  merge whichever git command made it (`git switch -C <base>` from the feature's branch too: it discards a diverged base's
-  commits — ask before it, as before any merge). Anywhere else (the feature's own branch, also once the base
-  holds it) every marker in the range blocks. dev-guardian 3.21's personal-data check (this machine's
-  home path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or
-  an invented one.
+  execution approval with its reason (required) waives it: `spec_finish` lists it under `waived` until there is another
+  marker or its file changes. At `--fail-on medium` it blocks as any medium finding, and the blocked gate's hint prints this
+  way out. dev-guardian looks for them only in a run with the feature's base (`finish <feature> --run` on its branch): a
+  passing run without one says so in a warning, and so does a run whose deferral check left changed files unread, or read
+  none of the change (a clone with no merge base: its note names no file) — neither blocks. A `.guardianignore` line the
+  change itself adds no longer takes its files out of this check with dev-guardian 3.22 or later: the check skips a changed
+  file only when the base's `.guardianignore` lists it too, so the marker blocks, and the edit itself stays dev-guardian's
+  `scanner-config-changed` medium (the warning above; at `--fail-on medium`, the gate's own blocker). An ignore line counts
+  once it is on the base, whoever committed it there, and then covers whatever the change adds or moves under it. A marker
+  the user keeps: a forced execution approval with its reason waives it (above). With dev-guardian 3.21 the change's own line
+  still takes its files out: the marker is no blocker, the edit only that medium (none when the list names itself —
+  dev-guardian 3.22 reports that edit too: update it), for the user to confirm by hand. On the branch the feature already
+  merged into, checked out (`finish --run` there: the check reads from the feature's start commit, a range that may also hold
+  other work merged since), only a marker in the feature's own `_Implements:_` files blocks; the others are named in one
+  warning — a feature whose tasks name no file has none of its own there, so all of them are. A fast-forward of that branch
+  onto the feature is such a merge whichever git command made it (`git switch -C <base>` from the feature's branch too: it
+  discards a diverged base's commits — ask before it, as before any merge). Anywhere else (the feature's own branch, also
+  once the base holds it) every marker in the range blocks. dev-guardian 3.21's personal-data check (this machine's home
+  path, the git email, a term of the private list) joins the warning above: replace the value with a relative path, `~` or an
+  invented one.
 - **Duplication budget:** when `.guardian/budgets.yml` sets `quality.duplication_pct`, `dev-spec dupes` (no feature) /
   `spec_scan {duplicates: true}` shows the project's duplicated share beside it (`budget`), and finish's duplicate warning
   says when the project is over it. dev-spec counts windows of code lines, dev-guardian measures with jscpd — close, not

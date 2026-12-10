@@ -166,17 +166,17 @@ form they can't follow. Known limits: an inline script or a script file the agen
 `./x.sh`), a variable, alias or function defined in an earlier command, encoded or downloaded text fed to a shell
 (`… | base64 -d | bash`), a copy of the CLI under another name, git forms whose files can't be known from the command
 (`git apply`, `git stash pop`, `git reset --hard`, a branch switch), an archive extracted into the project root, a
-Windows command whose files it does not name in plain words (a loop over what it lists, a variable or an array, the folder
-it runs in, a spelling only cmd.exe accepts), or one run on the project's folder as a whole, and a link to `.specs/` made
-by one of those routes. Such a restore of older spec files no longer lowers the guards, unless the git dir (or the file pointing to it) is removed or
-replaced, or a sub-project's folder is renamed or moved (its entry stays under the old path): each repository keeps the
-strictest approval guard, edit guard and evidence mode it has seen in `.git/.specs/roadmap.json`, and with the approval
-guard on (`ask` or `deny`) only `init`, run by you, lowers it (per clone — a lowering pulled from a teammate holds until
-you run it too); approvals you revoked at ask or deny stay revoked. It can still roll back other spec state: ticks,
-evidence, the protected-test list. A project with no git keeps no record. In other MCP clients the MCP server enforces the
-same setting itself: a client that supports MCP elicitation shows you the question (Approve + an optional note) and only
-your explicit approve records it; a client without it runs `ask` as before and refuses `deny` with the command to run
-yourself.
+Windows command whose files it does not name in plain words (a loop over what it lists, a variable or an array, the
+folder it runs in, a spelling only one shell accepts), or one run on the project's folder as a whole, and a link to
+`.specs/` made by one of those routes. Such a restore of older spec files no longer lowers the guards, unless the git
+dir (or the file pointing to it) is removed or replaced, or a sub-project's folder is renamed or moved (its entry stays
+under the old path): each repository keeps the strictest approval guard, edit guard and evidence mode it has seen in
+`.git/.specs/roadmap.json`, and with the approval guard on (`ask` or `deny`) only `init`, run by you, lowers it (per
+clone — a lowering pulled from a teammate holds until you run it too); approvals you revoked at ask or deny stay
+revoked. It can still roll back other spec state: ticks, evidence, the protected-test list. A project with no git keeps
+no record. In other MCP clients the MCP server enforces the same setting itself: a client that supports MCP elicitation
+shows you the question (Approve + an optional note) and only your explicit approve records it; a client without it runs
+`ask` as before and refuses `deny` with the command to run yourself.
 
 **Teams: a merge driver for the spec state (opt-in, once per clone).** Two branches that both approve phases, tick tasks
 or record evidence change the same `.state.json` / `roadmap.json`; `merge-state --install` makes git merge them

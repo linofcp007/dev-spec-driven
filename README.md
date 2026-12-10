@@ -233,7 +233,7 @@ calls the same engine:
 | `trace_check` | Every AC covered by a task (and a test on +tdd), phantom refs; `code` finds T-IDs in test files, `matrix` the traceability matrix |
 | `spec_doctor` | One health check → "ready to advance?" (EARS, placeholders, trace, sections, evidence, gates, steering); `all: true` — the garden: every feature and the project in one report, by priority |
 | `spec_clarify` | The requirements' ambiguities and gaps, as questions, before design |
-| `spec_finish` | Close a feature: blockers, warnings, the checks to run fresh, a merge summary from the spec; `write` records the drift baseline |
+| `spec_finish` | Close a feature: blockers (and what your forced approval, with its reason, waives), warnings, the checks to run fresh, a merge summary from the spec; `write` records the drift baseline |
 | `spec_drift` | The files of finished features changed, missing or new since `spec_finish` |
 | `spec_stop_check` | The end-of-turn evidence gate for MCP-only clients: would this "done" message be sent back? |
 | `spec_log` | The commits citing each task (+ the +tdd red-first check) from the `git log` text you pass — the server never runs git |

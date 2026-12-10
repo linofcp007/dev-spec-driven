@@ -155,11 +155,11 @@ A guardrail on the approve paths, like the approval hook — not a sandbox.
   the same path — its dry run carries `accept: true` and the file's `hash`, passed back as `preview` {hash}: a test rewritten
   while the question waits is refused `changed-since-preview` (1.36.0 review 4) —, its question `elicit.accept`.
   `requestedSchema`: `approve` (boolean, default false, required) + `note` (≤ 500).
-- **Only `action: "accept"` with `content.approve === true` runs the call**, recording `confirmation` {via: "elicitation", at,
-  note?} as `confirmed` (`confirmationOf()`, gates.js — never a tool argument) and passing `preview`, what the dry run judged:
-  content edited, another approval recorded or an unnamed check failing by then records nothing (`changed-since-preview`). A
-  remove's preview is its folder's `featureFolderFingerprint()` (identity kept across a rename, every entry), compared under
-  the folder's lock (`removeFeatureLocked`).
+- **Only `action: "accept"` with `content.approve === true` runs the call**, recording `confirmation` {via: "elicitation",
+  at, note?} as `confirmed` (`confirmationOf()`, gates.js — never a tool argument) and passing `preview`, what the dry run
+  judged: content edited, another approval recorded, an unnamed check failing or other facts to waive (1.48) by then records
+  nothing (`changed-since-preview`). A remove's preview is its folder's `featureFolderFingerprint()` (identity kept across a
+  rename, every entry), compared under the folder's lock (`removeFeatureLocked`).
 - **Any other answer** — decline, cancel, accept without approve (`elicit.unapproved`), a client error, none within
   `DEV_SPEC_ELICIT_TIMEOUT_MS` (5 min, ≤ 1 h) — is `{ok: false, declined: true, …}`, nothing recorded. `confirmed` goes only
   on a result that isn't `ok: false`.

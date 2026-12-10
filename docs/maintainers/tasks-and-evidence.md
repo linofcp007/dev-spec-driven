@@ -703,12 +703,13 @@ Engine: the `B5` block of `engine/evidence.js`.
     reader) that are not among `blocking_findings` (`blockedFacts`, W's own test) — and finish raises `deferral-markers`
     (`deferralBlocker`, the first guardian item that has one, whatever its verdict) right after `suite-evidence`, before the gateOnly
     return. Beside them (1.48) `deferralStamp`, all of the markers as one value — what a forced execution approval waives
-    (gates-and-approvals.md → Waivers). dev-guardian 3.21's `--compact` keeps every `deferral-added` finding in `new_findings` (its side of the contract), so a
-    compact report is read too; at `--fail-on medium` the finding blocks in the suite blocker and is not counted twice. The way out
-    it prints (`guardian.deferralBlocker`, en / pt / es): name what tracks it right after the word — `TODO(T-<n>)` (one of the
-    feature's test IDs — a task is numbered N, never T-<n>) / `TODO(#<issue>)`, placeholders dev-guardian's rule still reports
-    when copied as printed (lesson 11), "the id is not looked up" — or remove it; a marker the user keeps: their
-    forced execution approval with its reason waives it. **On the base after the feature merged (1.45 review 1, FIN-1):** `guardianDiffBase`'s
+    (gates-and-approvals.md → Waivers). dev-guardian 3.21's `--compact` keeps every `deferral-added` finding in `new_findings`
+    (its side of the contract), so a compact report is read too; at `--fail-on medium` the finding blocks in the suite blocker
+    and is not counted twice. The way out it prints (`guardian.deferralBlocker`, en / pt / es): name what tracks it right after
+    the word — `TODO(T-<n>)` (one of the feature's test IDs — a task is numbered N, never T-<n>) / `TODO(#<issue>)`,
+    placeholders dev-guardian's rule still reports when copied as printed (lesson 11), "the id is not looked up" — or remove it;
+    a marker the user keeps: their forced execution approval with its reason waives it. **On the base after the feature merged
+    (1.45 review 1, FIN-1):** `guardianDiffBase`'s
     start commit that goes because the recorded base already holds HEAD is `merged: true` — only while HEAD is ON that base
     (`currentRef` — HEAD's FULL ref name, review 3 R3R-4: `--short` reads `heads/main` once a tag `main` exists — is
     `refs/heads/<the recorded base>`; review 2, R2R-2: the feature's own branch with the base moved to it — `git branch -f main HEAD`,
