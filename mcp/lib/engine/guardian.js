@@ -964,14 +964,14 @@ function suiteBlocker(missing, slug, lng) {
 // weakened test or an added suppression below the gate (testIntegrity — whatever the verdict, LAST: the finish batch's order is
 // dev-guardian, W, …); 1.45, right after "update": the deferral-marker check's two blind spots (deferralsUnchecked — a passing run of
 // a dev-guardian 3.21 or later with no feature base: the pass did not run; 1.48: this and the feature's own unread files are said of
-// a failed run a forced execution approval may waive too — suiteStatus `current` —, "the gate passed with…" of a pass alone;
+// a failed run too while finish waives it — `failedToo` —, "the gate passed with…" of a pass alone;
 // deferralsPartial — its coverage note: it left changed files unread; 1.45 review 1, FIN-1: deferralsOutside — run on the base after the feature merged, the markers outside its own files). Warnings,
 // never blockers. slug: the feature (the runnable line). → the localized lines
-function guardianWarnings(items, lng, slug) {
+function guardianWarnings(items, lng, slug, failedToo) {
   const G = i18n.msg(lng).guardian;
   const mine = (items || []).filter((i) => isRecord(i.guardian) && isGuardianCheck(i.name, i.command));
   const up = mine.find((i) => i.guardian.update);
-  const stands = (i) => i.guardian.verdict === "pass" || i.current === true; // a run finish may be ready on
+  const stands = (i) => i.guardian.verdict === "pass" || failedToo;
   // (FIN-4: never "did not run" when the record itself shows the pass ran — its findings, or its own coverage note)
   const unchecked = mine.find((i) => stands(i) && typeof i.guardian.tool === "string" && !versionBelow(i.guardian.tool, GUARDIAN_DEFERRALS_MIN) &&
     !i.guardian.diffBase && !i.guardian.deferrals && !i.guardian.deferralsOutside && i.guardian.deferralsNoted !== true &&

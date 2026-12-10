@@ -551,7 +551,7 @@ Engine: the `B5` block of `engine/evidence.js`.
   `cleanLine`d (≤ 300; past 20 counted into `conflictsMore`), `unknown` partial | git; anything else → none. `upstream` kept only as
   `{ref: refs/remotes/<branchNameOk>, beyond: a safe integer ≥ 0}` and `sameTree` only as `true` — a bad one drops THAT FIELD, the
   record stays (never quieter than the record without it). `baseStanding(items,
-  repoFacts)` reads the records of the PASSING items and (1.48) of the failed ones a forced approval may waive (`current`)
+  repoFacts)` reads the PASSING items' records (1.48: every item's while `suite-evidence` is waived, `failedToo`)
   against the base's tip now (`gitRefSha` in the common dir, following `ref:` symrefs as git does — lifecycle.md; null on
   reftable or an unreadable ref) → `behind` (a record behind > 0 or null and not `sameTree`: the largest known count, its
   conflicts and unknown) · else `moved` (over EVERY record: the tip now readable and neither a record's tip nor its head — the
@@ -725,8 +725,8 @@ Engine: the `B5` block of `engine/evidence.js`.
     feature whose tasks name no file has no own file there — every marker is the warning (finish's `noImplements` warns too).
     Every other base (the branch, a base gone — the start
     commit unmarked —, uncommitted, the default, an MCP run, a command naming its own base) reads as before. **Its blind spots, two
-    warnings (never blockers), right after "update dev-guardian":** `deferralsUnchecked` — a PASSING record (or, 1.48, a failed
-    one a forced approval may waive: `current`) of a dev-guardian ≥ 3.21.0 (`GUARDIAN_DEFERRALS_MIN`) with no `diffBase` (the
+    warnings (never blockers), right after "update dev-guardian":** `deferralsUnchecked` — a PASSING record (1.48: a failed
+    one too while finish waives it, `failedToo`) of a dev-guardian ≥ 3.21.0 (`GUARDIAN_DEFERRALS_MIN`) with no `diffBase` (the
     launcher announced none: an MCP-reported run, or `finish --run` with no feature base — work on main without a record) and no
     sign of the pass in the record itself (FIN-4: no `deferrals`, `deferralsOutside` or `deferralsNoted`, no `deferral-added`
     among a blocked run's `top`), unless the check's command names its own `--diff-base` / `--baseline-ref` / `--rules-ref`
@@ -2133,7 +2133,7 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   line, so another comment on that line has the same one: the stamp takes the file's content. XPLUG-R2-01: on a change with no
   merge base the head said "the change since main was checked for weakened tests" right beside the gap that denies it. The §3.9
   fixture's -08 strings are dev-guardian 3.22's real ones now (it held the design's). Review 1: `baseStanding` and guardianWarnings
-  read a waivable failed run too (gates-and-approvals.md → Waivers).
+  read a waived failed run too (gates-and-approvals.md → Waivers).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
@@ -2274,18 +2274,18 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   reader and tuples, run on 1.47.0): 61 message keys read as an admission, 25 in all four languages and 36 in some ("could not run",
   "is no evidence", "test fails" in EN alone; "a falhar", "não verificada" in PT alone; "sem evidência de verificação" in PT / ES
   alone). Reviewers had found three by hand in 1.46 (`guardian.incomplete`'s EN head, the read-only check's PT
-  `controllerUnchecked` / `moreReviews`). 30 keys are reworded so they admit nowhere (never a pattern), three (`redGreen.cantRun`, `cantRunOutput`, `crashNotRed`) so they admit
-  only of a ticked task, and the 31 that still admit are listed with their languages (rewording `finish.unverified` toward
-  silence would send an honest quote back): the row in mcp/tests/03-languages.js pins it. Review 1 (R1-ADM-01): EN
-  `evidence.missing`, reworded with the rest, IS the gate's own fact ("ticked … but no evidence was recorded") — its 1.47 words
-  are back, listed `en`; `guardian.config` and runGate's two lines say the same in the three languages. Run over the 19 releases
-  from 1.30.1 it fails on 8 keys, each a real member (two of them were the reviewers' 1.46 findings), and on two that admit in
-  all four (a list entry), in ~2,200 new strings. The prescribed lines R3R-2 stated above are settled: "no panel", "say it was
-  skipped" (the visual review), the residue's label `no verify pass` ("unrated" was tried and is false of a pre-existing line
-  the reviewer rated 0–100). Cut, with the measure: reading code spans of two backticks or more (above). A first draft of PT
-  `redGreen.notRed` ("o teste nem chegou a correr") came out of `toPtBr` as broken Portuguese that no lint sees — every reworded
-  key was read in the four languages. Reach: of 86 real closing messages that claim and admit, all 86 admit in the model's own
-  words; the rewordings move none of them.
+  `controllerUnchecked` / `moreReviews`). 30 keys are reworded so they admit nowhere (never a pattern), three
+  (`redGreen.cantRun`, `cantRunOutput`, `crashNotRed`) so they admit only of a ticked task, and the 31 that still admit are
+  listed with their languages (rewording `finish.unverified` toward silence would send an honest quote back): the row in
+  mcp/tests/03-languages.js pins it. Review 1 (R1-ADM-01): EN `evidence.missing`, reworded with the rest, IS the gate's own fact
+  ("ticked … but no evidence was recorded") — its 1.47 words are back, listed `en`; `guardian.config` and runGate's two lines
+  say the same in the three languages. Run over the 19 releases from 1.30.1 it fails on 8 keys, each a real member (two of them
+  were the reviewers' 1.46 findings), and on two that admit in all four (a list entry), in ~2,200 new strings. The prescribed
+  lines R3R-2 stated above are settled: "no panel", "say it was skipped" (the visual review), the residue's label `no verify
+  pass` ("unrated" was tried and is false of a pre-existing line the reviewer rated 0–100). Cut, with the measure: reading code
+  spans of two backticks or more (above). A first draft of PT `redGreen.notRed` ("o teste nem chegou a correr") came out of
+  `toPtBr` as broken Portuguese that no lint sees — every reworded key was read in the four languages. Reach: of 86 real closing
+  messages that claim and admit, all 86 admit in the model's own words; the rewordings move none of them.
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before

@@ -249,7 +249,6 @@ function finishFeature(projectDir, name, opts = {}) {
   const deferred = deferralBlocker(suite.items, slug, lng);
   if (deferred) block("deferral-markers", deferred, deferralFacts(suite.items));
   if (suite.invalid.length) warnings.push(i18n.msg(lng).projectChecks.invalidStored(suite.invalid.join(", ")));
-  warnings.push(...guardianWarnings(suite.items, lng, slug)); // 1.30: dev-guardian should be updated (older than 3.2.1, no version reported) · 1.30.2: a pass that left files the project accepted unread
   if (pendingGates.length) block("approval-gates", F.gates(pendingGates.map((p) => roleLabel(doc.pendingRoles, p, lng)).join(", "))); // + the roles a phase waits for
   if (opts.gateOnly) return { ok: true, checks: blocked };
   // 1.48 (XPLUG-R2-04): the user's forced execution approval waives a blocker while EVERY fact it has now is one that approval recorded
@@ -261,10 +260,13 @@ function finishFeature(projectDir, name, opts = {}) {
   const covered = (b) => !!b.facts && Array.isArray(given[b.id]) && b.facts.every((x) => given[b.id].includes(x));
   const waived = blocked.filter(covered).map((b) => ({ id: b.id, detail: b.detail, reason: ex.waiver.reason, ...(ex.waiver.expires ? { expires: ex.waiver.expires } : {}) }));
   const blockers = blocked.filter((b) => !covered(b)).map((b) => b.detail);
+  // the failed runs waived: what a passing run would say of what it read and of its base is said of them too (below: the base)
+  const failedToo = waived.some((w) => w.id === "suite-evidence");
+  warnings.push(...guardianWarnings(suite.items, lng, slug, failedToo)); // 1.30: dev-guardian should be updated (older than 3.2.1, no version reported) · 1.30.2: a pass that left files the project accepted unread
   // 1.45 the base the project checks ran on: finish --run's onBase records (its passing runs) against the base's tip NOW, read from the
   // refs files — ONE warning for behind / moved, the batch's order (dev-guardian, W, base, upstream — 1.46 —, metrics, lessons), never a blocker
   // (readyToFinish ignores it), `baseCheck` and a merge-summary line. After the gateOnly return: the execution gate reads no ref file.
-  const standing = baseStanding(suite.items, repo);
+  const standing = baseStanding(suite.items, repo, failedToo);
   const B = i18n.msg(lng).branch;
   const baseName = standing && branchNameOk(shortRef(standing.ref)) ? shortRef(standing.ref) : null;
   const short = (sha) => (typeof sha === "string" ? sha.slice(0, 7) : null);

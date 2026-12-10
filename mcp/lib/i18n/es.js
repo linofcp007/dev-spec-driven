@@ -2351,7 +2351,7 @@ const msg = {
       label: "verificación rápida",
       skipClean: (name) => `verificación rápida ${name}: limpia desde la última edición — no se vuelve a ejecutar`,
       runFailed: (cmd, code) => `la verificación rápida \`${cmd}\` falló (exit ${code}) — corrígela antes de la próxima edición; el _Verify:_ de la tarea se ejecuta igualmente, y la tarea marcada recibe una nota.`,
-      cantRun: (cmd, why) => `la verificación rápida \`${cmd}\` no se pudo ejecutar (${why}) — el _Verify:_ de la tarea se ejecuta igualmente.`,
+      cantRun: (cmd, why) => `la verificación rápida \`${cmd}\` no dio resultado (${why}) — el _Verify:_ de la tarea se ejecuta igualmente.`,
       metrics: (name, runs, clean, rate, ticks, ticksClean) => `  verificación rápida (${name}): ${runs} ejecución(es), ${clean} limpia(s)${rate == null ? "" : ` (${rate}%)`} · ${ticksClean} de ${ticks} tarea(s) de código marcada(s) después de una ejecución limpia en el código final`,
       metricsTotals: (ticks, ticksClean) => `  verificación rápida: ${ticksClean} de ${ticks} tarea(s) de código marcada(s) después de una ejecución limpia en el código final`,
       doctorInvalid: (name, why) => `meta.fastCheck nombra '${name}', ${({ missing: "que no es una verificación del proyecto (meta.checks)", guardian: "que ejecuta el gate de dev-guardian (un análisis de minutos)", fixer: "cuyo comando reescribe ficheros (--fix, --write, un comando fmt / format con -w o sin una opción de comprobación)" })[why]} — no se ejecuta ninguna verificación rápida. Define otra: ${DEV_SPEC} init --fast-check <verificación> (u off).`,

@@ -2069,10 +2069,10 @@ function onBaseOf(v) {
   if (v.sameTree === true) out.sameTree = true;
   return out;
 }
-// finish's base standing (1.45): the onBase records of the PASSING items — and (1.48) of a failed one a pass of which would count now
-// (suiteStatus `current`): a forced execution approval may waive it, and the feature is merged on that run — against the base's tip
-// NOW, read from the refs files (state.js gitRefSha in the common dir finish's one walk found — repoFacts, a value or a function
-// giving it, read only when a record exists; null on a reftable repository or an unreadable ref). → null (no such record) |
+// finish's base standing (1.45): the PASSING items' onBase records (a failing check is the suite-evidence blocker already — and, 1.48,
+// `failedToo`: that blocker waived, every item's: the feature is merged on those runs) against the base's tip NOW, read from the refs
+// files (state.js gitRefSha in the common dir finish's one walk found — repoFacts, a value or a function giving it, read only when a
+// record exists; null on a reftable repository or an unreadable ref). → null (no such record) |
 // { status, ref, tip, runTip, behind, conflicts, conflictsMore, unknown, upstream } — status (stable): behind (a record has behind > 0
 // or null and no sameTree: the largest known count is kept, with its conflicts and its unknown) · moved (else: the tip now is readable
 // and is neither a record's tip nor that record's head — the feature's own fast-forward into its base makes the tip the checked head:
@@ -2080,8 +2080,8 @@ function onBaseOf(v) {
 // tree — what lands is the checked tree; quiet like current) · current (else). tip: the base's tip now (null: unreadable), runTip:
 // the one the run saw; upstream (1.46 BASE-U): the record's {ref, beyond} | null. (`same-tree` is a statement about CONTENT; the
 // namesake guardian.js guardianDiffBase's `merged` — HEAD on a base that holds it — is about WHERE the run was: another rule, kept apart.)
-function baseStanding(items, repoFacts) {
-  const recs = (items || []).filter((i) => i && (i.status === "pass" || i.current === true) && isRecord(i.onBase)).map((i) => i.onBase);
+function baseStanding(items, repoFacts, failedToo) {
+  const recs = (items || []).filter((i) => i && (i.status === "pass" || failedToo) && isRecord(i.onBase)).map((i) => i.onBase);
   if (!recs.length) return null;
   const facts = typeof repoFacts === "function" ? repoFacts() : repoFacts;
   const dir = isRecord(facts) && !facts.reftable && typeof facts.commonDir === "string" ? facts.commonDir : null;
