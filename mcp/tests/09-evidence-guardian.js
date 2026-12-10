@@ -1190,6 +1190,9 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
     const gS = E.guardianRecord(x.p, null, CMD, 0, r(0, [], [SU("low", "suppression-added", "src/c.ts", 2)]), "");
     const gB = E.guardianRecord(x.p, null, CMD, 0, r(0, [], [TI("medium", "t1", "tests/1.test.js", 1), TI("medium", "t2", "tests/2.test.js", 2), TI("medium", "t3", "tests/3.test.js", 3),
       SU("low", "s4", "src/4.ts", 4)]), "");
+    // 1.49: one line's directives of three scanners, a finding each (dev-guardian 3.24), are said once — and hide no other finding
+    const three = SU("medium", "suppressed-finding-added", "src/3.py", 1);
+    const gO = E.guardianRecord(x.p, null, CMD, 0, r(0, [], [three, three, three, SU("low", "suppressed-finding-added", "src/3.py", 1), SU("medium", "suppressed-finding-added", "src/3.py", 2)]), "").testIntegrity;
     const hand = (ti) => warnOf({ verdict: "pass", testIntegrity: ti });
     const T1 = [{ severity: "low", rule: "r", file: "f.js", line: 1, kind: "test" }];
     const head = (l, only) => S.msg(l).guardian.integrityWarn(1, "high", "", only ? [only] : only); // (1.45: the kinds are an array)
@@ -1215,6 +1218,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       notBlocking: g4.failOn === "high" && g4.verdict === "blocked" && g4.top[0].rule === "test-skipped" && g4.top[0].file === "tests/a.test.js" && g4.top[0].line === 3 &&
         js(g4.testIntegrity) === js({ count: 2, top: [{ severity: "low", rule: "test-skipped", file: "tests/a.test.js", line: 4, kind: "test" },
           { severity: "low", rule: "test-skipped", file: "tests/b.test.js", line: 3, kind: "test" }], kinds: ["test"] }) && w4.length === 1 && !w4[0].includes("tests/a.test.js:3"),
+      onceEach: gO.count === 5 && js(gO.top.map((f) => [f.severity, f.file, f.line])) === js([["medium", "src/3.py", 1], ["medium", "src/3.py", 2], ["low", "src/3.py", 1]]),
       testsOnly: js(gT.testIntegrity.kinds) === '["test"]' && js(warnOf(gT)) === js([G.integrityWarn(1, "high", "tests/b.test.js:9 weakened test: test-skipped (medium)", ["test"])]) &&
         warnOf(gT)[0].startsWith("dev-guardian: 1 new finding(s) of its test-integrity check below --fail-on high — ") && !/suppression/.test(warnOf(gT)[0].split(" — ")[0]),
       suppressionsOnly: js(gS.testIntegrity.kinds) === '["suppression"]' && warnOf(gS)[0].startsWith("dev-guardian: 1 new finding(s) of its suppression check below --fail-on high — ") &&

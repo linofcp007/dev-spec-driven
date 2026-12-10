@@ -507,7 +507,8 @@ function findingFacts(f, rel) {
     file, line: Number.isSafeInteger(f.line_start) && f.line_start > 0 ? f.line_start : null };
 }
 // W: the report's new findings of GUARDIAN_INTEGRITY_KINDS' passes whose severity is under --fail-on (the gate's own rule: none of them
-// blocks) → { count, top: ≤ GUARDIAN_INTEGRITY_TOP [{severity, rule, file, line, kind}], by severity, then the report's order, kinds: the
+// blocks) → { count, top: ≤ GUARDIAN_INTEGRITY_TOP [{severity, rule, file, line, kind}], by severity, then the report's order, each place
+// and rule once (dev-guardian 3.24 gives one finding per kind of directive on a line, alike here), kinds: the
 // kinds among ALL of them, GUARDIAN_INTEGRITY_KINDS' order — the warning's head names those checks only } | null.
 // A --compact report lists the blocking findings only: none to read there (newFindings still counts them). blocked(facts): one of the
 // report's blocking_findings (blockedFacts) — never W's (1.41.0 review 1: dev-spec read the command's FIRST --fail-on, dev-guardian its
@@ -532,7 +533,9 @@ function integrityFindings(fresh, failOn, rel, blocked, noted, passes) {
   if (!below.length) return null;
   below.sort((a, b) => severityRank(b.severity) - severityRank(a.severity)); // stable: the report's order next
   const order = [...GUARDIAN_INTEGRITY_KINDS, ...[...listed].filter((t) => !GUARDIAN_INTEGRITY_KINDS.has(t)).map((t) => [t, t])];
-  return { count: below.length, top: below.slice(0, GUARDIAN_INTEGRITY_TOP),
+  const said = new Set();
+  const top = below.filter((x) => !said.has(JSON.stringify(x)) && said.add(JSON.stringify(x))).slice(0, GUARDIAN_INTEGRITY_TOP);
+  return { count: below.length, top,
     kinds: order.filter(([tool, k]) => below.some((x) => x.kind === k) || noted.has(tool)).map(([, k]) => k) };
 }
 // 1.45: the report's new findings of dev-guardian's deferral-marker rule — keyed on its rule id alone (dev-spec never reads a marker:
