@@ -104,7 +104,7 @@ exports.run = ({ ok, skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
     () => tk.code === 1, () => /A git branch named taken already exists — not recorded, and never switched to/.test(tk.out),
     () => current(repo) === "main", () => !("branch" in st(repo, "taken")),
     () => fs.existsSync(path.join(repo, ".specs", "taken", "requirements.md")), () => df.code === 1,
-    () => /▲ git switch -c zz\/clash failed: .+ — the branch is recorded; run the command once that is fixed\./.test(df.out),
+    () => /▲ `git switch -c zz\/clash` failed: .+ — the branch is recorded; run the command once that is fixed\./.test(df.out),
     () => current(repo) === "main", () => st(repo, "clash").branch.name === "zz/clash", () => dfJ.code === 1, () => dfR, () => dfR.ok === true,
     () => dfR.branch.kept === true, () => dfR.branch.switched === false, () => typeof dfR.branch.error === "string",
     () => dfR.branch.error.length > 0,
@@ -115,7 +115,7 @@ exports.run = ({ ok, skip, all, spawnIn, tmp, CLI, require, __dirname }) => {
   const probe = spawnSync("git", ["--version"], { encoding: "utf8", env: noGitEnv });
   if (probe.error) {
     const gm = cli(["create", "No tool", "core", "--branch", "--project", repo], noGitEnv);
-    ok(gm.code === 1 && /▲ git could not run here — the branch is recorded but was not created: git switch -c feature\/no-tool/.test(gm.out) &&
+    ok(gm.code === 1 && /▲ git could not be started here — the branch is recorded but was not created: git switch -c feature\/no-tool/.test(gm.out) &&
       st(repo, "no-tool").branch.name === "feature/no-tool" && st(repo, "no-tool").branch.base === "main" && current(repo) === "main",
       "1.25 create --branch: git not on PATH — the record is made from the repository's files (base main), nothing switched, the command printed, exit 1 (got " + js([gm.code, gm.out.slice(-200)]) + ")");
   } else skip("1.25 create --branch: git missing", "git found beside node");

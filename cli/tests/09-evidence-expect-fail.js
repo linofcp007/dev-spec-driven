@@ -44,7 +44,7 @@ all("done --run on an _Expect: fail_ task: a passing _Verify:_ is refused (task 
   JSON.stringify([dPass.out.slice(0, 160), dRed.out.slice(0, 240)]) + ")", [
   () => dPass.code === 1, () => /Task 1 expects its test to FAIL \(_Expect: fail_\), but the run passed \(exit 0\)/.test(dPass.out),
   () => /- \[ \] 1\./.test(tasksB5), () => dRed.code === 0, () => /Task 2 done \(verified\)/.test(dRed.out),
-  () => /✓ red run recorded for task 2 \(exit 3\) — the test fails before its fix/.test(dRed.out), () => /- \[x\] 2\./.test(tasksB5),
+  () => /✓ red run recorded for task 2 \(exit 3\) — the test is red before its fix/.test(dRed.out), () => /- \[x\] 2\./.test(tasksB5),
   () => dRedJ.code === 0, () => dRedJr, () => dRedJr.redRecorded === true, () => dRedJr.expected === "fail", () => dRedJr.alreadyDone === true,
   () => !/red run recorded/.test(dRedJ.stdout), () => ev2B5.expected === "fail", () => ev2B5.exitCode === 3,
   () => (!("commit" in ev2B5) || gitB5(pb, "rev-parse", "HEAD").status === 0),

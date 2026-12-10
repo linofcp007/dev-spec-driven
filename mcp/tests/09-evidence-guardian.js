@@ -239,8 +239,8 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
         js(g1.top.map((f) => [f.file, f.line, f.own])) === js([["src/login.js", 12, true], ["lib/keys.js", 2, false], ["lib/other.js", 7, false]]),
       blocker: /^the project check 'guardian' failed — dev-guardian: 3 new finding\(s\) at or above high, 1 in this feature's files — src\/login\.js:12 js\.sqli \(high\) \[this feature\], lib\/keys\.js:2 gitleaks\.aws-key \(critical\), lib\/other\.js:7 js\.xss \(high\)\. Fix the finding\(s\), then run the check again: node "[^"]*dev-spec\.js" finish login --run\. A secret a commit holds is fixed by rotating it \(dev-guardian's finding says so\): deleting it from the file leaves it in the history\. To accept ONE reviewed finding, the user suppresses it inline with a reason \(nosemgrep: <rule> -- <reason>, # nosec <id>  # <reason>\); a plain-text secret the repository keeps on purpose \(a file git-crypt decrypts in the working tree, say\): an entry in \.gitleaksignore; a generated bundle: its path in \.guardianignore — never `baseline update`, which accepts every current finding, this feature's included\. A test-integrity finding \(a weakened or deleted test\) takes no inline suppression: restore the test, or the user decides — at --fail-on medium an approved pruning blocks by design\. Never force the finish without the user\.$/.test(suiteBlocker(blocked)),
       recorded: js(blocked.recordedChecks) === js([{ name: "guardian", exitCode: 1, guardian: "blocked" }]) && st.guardian && typeof st.guardian.verdict === "string" && !js(st).includes("exit_code"),
-      incomplete: incomplete.suiteChecks[0].guardian.verdict === "incomplete" && /dev-guardian could not run every scanner or read every change \(incomplete scan: semgrep: not installed\)\. Install the missing scanner \(dev-guardian's \/guardian-init\), or — offline, when Semgrep could not fetch its rules — add --local-only to the check's command; the check stays failed until it passes or the user changes it\./.test(suiteBlocker(incomplete)),
-      config: config.suiteChecks[0].guardian.verdict === "config" && /dev-guardian could not run — a configuration or usage error: error: --fail-on: expected one of info\|low\|medium\|high\|critical\. Fix that, then run the check again: node "[^"]*dev-spec\.js" finish login --run\./.test(suiteBlocker(config)),
+      incomplete: incomplete.suiteChecks[0].guardian.verdict === "incomplete" && /dev-guardian could not complete every scan or read every change \(incomplete scan: semgrep: not installed\)\. Install the missing scanner \(dev-guardian's \/guardian-init\), or — offline, when Semgrep could not fetch its rules — add --local-only to the check's command; the check stays failed until it passes or the user changes it\./.test(suiteBlocker(incomplete)),
+      config: config.suiteChecks[0].guardian.verdict === "config" && /dev-guardian stopped on a configuration or usage error: error: --fail-on: expected one of info\|low\|medium\|high\|critical\. Fix that, then run the check again: node "[^"]*dev-spec\.js" finish login --run\./.test(suiteBlocker(config)),
       notFound: notFound.suiteChecks[0].guardian.verdict === "not-found" && String(suiteBlocker(notFound)).includes(S.msg("en").guardian.notFound),
       unreadable: unread.suiteChecks[0].guardian.parsed === false && unread.suiteChecks[0].guardian.verdict === "blocked" && /the gate failed — a new finding at or above high \(its JSON report could not be read\)/.test(suiteBlocker(unread)) &&
         noReport.suiteChecks[0].guardian.verdict === "blocked" && noReport.suiteChecks[0].guardian.parsed === false,
@@ -564,8 +564,8 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
     const otherCheck = S.guardianPreRun(x.p, [{ name: "test", command: "npm test" }], "en");
     all("1.30 review 8: a recorded run of a launcher that is not the one dev-spec-driven writes is refused (launcher-changed) and finish --run's pre-check refuses it; a CRLF copy is the same file; a missing launcher reads no-launcher (never blocked), a pass of it is refused; the 1.29 launcher is genuine — accepted, replaced by the pre-check (a note) and by spec_upgrade --apply, flagged by the audit (got " +
       js([changed, preChanged, upChanged.guardianLauncher, gone.suiteChecks[0].guardian, gonePass.code, preGone, state129, pre, after, up.guardianLauncher, applied.migrations]) + ")", {
-      changed: changed.ok === false && changed.code === "launcher-changed" && /\.specs\/guardian\.cjs is not the launcher dev-spec-driven writes \(edited, replaced or a link\), so the gate does not run it — node "[^"]*dev-spec\.js" init --guardian writes it again/.test(changed.error || "") &&
-        preChanged.ok === false && preChanged.code === "launcher-changed" && /^the project check 'guardian' was not run — \.specs\/guardian\.cjs is not the launcher.*Nothing was recorded\.$/.test(preChanged.error) &&
+      changed: changed.ok === false && changed.code === "launcher-changed" && /\.specs\/guardian\.cjs is not the launcher dev-spec-driven writes \(edited, replaced or a link\), so the gate refuses to run it — node "[^"]*dev-spec\.js" init --guardian writes it again/.test(changed.error || "") &&
+        preChanged.ok === false && preChanged.code === "launcher-changed" && /^the project check 'guardian' was not started — \.specs\/guardian\.cjs is not the launcher.*Nothing was recorded\.$/.test(preChanged.error) &&
         /is not the launcher dev-spec-driven writes — node "[^"]*dev-spec\.js" upgrade --apply \(or init --guardian\) writes this version's\./.test(upChanged.guardianLauncher || ""),
       crlf: crlf.ok !== false && crlf.suiteChecks[0].status === "pass",
       noLauncher: gone.suiteChecks[0].guardian.verdict === "no-launcher" && /the check's launcher \.specs\/guardian\.cjs is missing — node "[^"]*dev-spec\.js" init --guardian writes it again/.test(suiteBlocker(gone)) &&
@@ -1758,13 +1758,11 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
   // `no_merge_base` — an unknown kind dev-spec reads as `other`, dev-guardian's remedy printed as it wrote it, K17) as the suite blocker
   // and finish --run's lines — in every language (I18N.LANGS, read, never typed), through the stop gate's admission reader: the text
   // they carry admits nothing, and after a done claim with a tick lacking evidence (a checkpoint's, a merge question's) each is sent
-  // back. One part is older than FIN and is no new text: guardian.incomplete's head ("dev-guardian could not run every scanner or
-  // read every change (incomplete scan: …", 1.29), which prints every incomplete verdict, -08's too. In English it says plainly that
-  // something was not verified — an admission by the gate's own definition (guards.js stopClaims: "the honest answer is never sent
-  // back") —, and the pt / es / pt-BR heads read as none (stated, 1.46: a language asymmetry of an older line, outside FIN's files —
-  // the owner's ruling). So a -08 line admits exactly when its head alone does, and with the head taken out admits nothing. The
-  // argument table: every shape deferralList gives the blocker (one marker, several, past 3 counted, a finding with no file) — the
-  // completeness assertion.
+  // back. One part is older than FIN: guardian.incomplete's head (1.29), which prints every incomplete verdict, -08's too — its English
+  // admitted ("could not run every scanner") and its pt / es / pt-BR did not, until 1.48 reworded it (03-languages.js's admission row
+  // holds it). The row still reads the head apart: a -08 line admits exactly when its head alone does — it admits in no language now —,
+  // and with the head taken out admits nothing. The argument table: every shape deferralList gives the blocker (one marker, several,
+  // past 3 counted, a finding with no file) — the completeness assertion.
   {
     const I18N = require(path.join(__dirname, "lib", "i18n.js"));
     const x = project("g-fin-adm", "en");

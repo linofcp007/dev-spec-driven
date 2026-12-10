@@ -1152,6 +1152,23 @@ Engine: the `B5` block of `engine/evidence.js`.
     line-start "Done." (`stopLineClaim()`) only alone, before an emoji, tests / tasks (`…_TESTED`) or the work — "Done. I updated
     the README as you asked." claims nothing. mcp/tests/10-guards-hooks-cost.js holds the non-claims and the claims to keep;
     mcp/tests/03-languages.js's pt-BR lint skips these raw keys.
+  - *What the plugin writes is no admission* (1.48). An admission is message-wide, so one line of the plugin's own in a closing message
+    silences the gate on every done claim around it. **A message admits in no language unless its key is on `ADMITS`** — the list
+    in mcp/tests/03-languages.js, which says in which languages it does — per key and argument tuple, judged by `stopClaims` itself
+    over `msg`, `brief` and `text.approvalActions`, en / pt / pt-BR / es. On the list: the gate's own fact (a ticked task lacks its
+    proof — quoted, it IS the honest answer, so it is never reworded toward silence), the gate's own text, a legend that names the mark.
+    Any other message that fails the row says what happened in other words; never a new pattern, which would make the gate quieter.
+    The lines the prose prescribes for a closing message: R3R-1 (mcp/tests/10-guards-stop-gate.js). The row doesn't read a text
+    composed at run time (dev-guardian's own English gap lines after `guardian.incomplete`'s head), `ROADMAP_I18N`, a branch no
+    tuple reaches.
+  - *The model's own words stay its own* (stated, 1.48). Free text of the review ledger reaches a closing message in three places —
+    the `Ruling:` lines the final message collects, the two rounds' verdicts of Where autonomy stops' item 6, the `E2E:` line
+    /spec-finish shows as ledgered (the reason of its count is free) —, and what it says there ("task 4's check can't run here") is
+    an honest admission: no code span is put over it, which would hide it and send the answer back.
+  - *A code span* is one line between single backticks (`RE_STOP_CODE`): what it quotes is no claim and no admission — an honest
+    `not tried` in one is sent back —, and a span of two backticks or more is read bare (stated, 1.48: 2 of 4,309 real closing
+    messages hold one and no verdict changes). A line the prose prescribes with a free slot puts it in single backticks (the
+    edge-case line, R1-PROSE-01).
   - No session scoping: `.state.json` records no session (an MCP tick has none), and a new state key would need the merge driver.
 - **Trigger words.** Each language's `stopGate.triggers` (pt-BR keeps pt's raw, with its own `funcionando` / `passando` / `rodando`)
   lists words EVERY claim pattern of the language holds one of; `stopPatterns().triggers` runs a pattern only when the text holds a
@@ -2240,6 +2257,19 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   admits. Stated (R3R-2, older — an admission is message-wide since 1.14): item 5's own words, "`_Verify:_` of task N can't run",
   admit, so a message ending with it is silent on every tick of it (in PT / ES its words admit nothing); the older prescribed
   wordings too — Model selection's "the panel was not run" (1.36), a residue's `unverified` label in the final message's list.
+- **1.48 (ADM)** — the class, over every localized string. A census through the real `stopClaims`: 38 message keys read as an
+  admission in some languages and not in others ("could not run", "is no evidence", "test fails" in EN alone; "a falhar", "não
+  verificada" in PT alone; "sem evidência de verificação" in PT / ES alone), 25 in all four. Reviewers had found three by
+  hand in 1.46 (`guardian.incomplete`'s EN head, the read-only check's PT `controllerUnchecked` / `moreReviews`). 34 keys are
+  reworded so they admit nowhere (38 edits of en.js / pt.js; never a pattern), five that state the gate's own fact stay, listed
+  with their languages (rewording `finish.unverified` toward silence would send an honest quote back), and the row in
+  mcp/tests/03-languages.js pins it. Run over the 19 releases from 1.30.1 it fails on 8 keys, each a real member (two of them
+  were the reviewers' 1.46 findings), and on two that admit in all four (a list entry), in ~2,200 new strings. The prescribed
+  lines R3R-2 stated above are settled: "no panel", "say it was skipped" (the visual review), the residue's label
+  `no verify pass` ("unrated" was tried and is false of a pre-existing line the reviewer rated 0–100). Cut, with the measure:
+  reading code spans of two backticks or more (above). A first draft of PT `redGreen.notRed` ("o teste nem chegou a correr")
+  came out of `toPtBr` as broken Portuguese that no lint sees — every reworded key was read in the four languages. Reach: of 86 real
+  closing messages that claim and admit, all 86 admit in the model's own words; the rewordings move none of them.
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before

@@ -1263,7 +1263,7 @@ exports.run = async ({
       ["subagent-execution: the ledger line, requested", sub, /Final review: ×2 \(requested opus, sonnet\) — 1 agreed, 3 single, 2 minor/],
       // (by fragments: the full names are Claude Code's, allowlisted by 17-docs-identifiers.js as names no code holds)
       ["subagent-execution: the collapse paths", sub, /_MODEL_FORCE` \(no `model` parameter\), a mod's `agent\.spawn` hook.*allowlist that substitutes it.*whose family the provider can't tell/],
-      ["subagent-execution: no subagent tool", sub, /review inline and say the panel was not run/],
+      ["subagent-execution: no subagent tool", sub, /review inline and say there was no panel/],
       ["subagent-execution: the task reviewer on another model", sub, /this ONE reviewer runs on the first panel model that differs from the implementer's/],
       ["subagent-execution: the 'reviewer is sure' row kept", sub, /"The reviewer is sure — skip the verifier"/],
       ["subagent-execution: no vote", sub, /"The models disagree — take the majority" \| There is no vote/],
@@ -1332,10 +1332,10 @@ exports.run = async ({
       ["subagent-execution: the Ledger bullet", sub, /\*\*Ledger\*\* `Final review: ×2 \(requested opus, sonnet\) — 1 agreed, 3 single, 2 minor` \(agreed = raised by two or more models\)\. Name the models you REQUESTED/],
       ["subagent-execution: Resume — since the last task, an inline task → again", sub, new RegExp("\\*\\*Resume:\\*\\* the ledger already has a `Final review: ×N` line since the last task \\(any of its forms, below too\\) → the panel review ran; don't dispatch it again\\. A " + INLINE.slice(2) + "\\.")],
       ["subagent-execution: the collapsed form", sub, /\(`Final review: ×2 \(requested opus, sonnet\) — the host ran one model`\): fresh contexts, no model diversity/],
-      ["subagent-execution: the inline form", sub, /review inline and say the panel was not run — ledger `Final review: ×1 \(requested opus, sonnet\) — inline, the panel was not run`, so a resumed session doesn't run it again\./],
+      ["subagent-execution: the inline form", sub, /review inline and say there was no panel — ledger `Final review: ×1 \(requested opus, sonnet\) — inline, no panel`, so a resumed session doesn't run it again\./],
       ["subagent-execution: no `@ <HEAD>` form", sub, noHead],
       ["spec-review: the panel line", review, /each merged finding once \(`subagent-execution\.md` → Review on more than one model\)\. Ledger `Final review: ×N \(requested …\)`\. Without/],
-      ["spec-review: the inline form", review, /Without a subagent tool: review yourself as above, say the panel was not run, and ledger `Final review: ×1 \(requested …\) — inline, the panel was not run`\./],
+      ["spec-review: the inline form", review, /Without a subagent tool: review yourself as above, say there was no panel, and ledger `Final review: ×1 \(requested …\) — inline, no panel`\./],
       ["spec-review: the ledger's path", review, /The ledger: `\.specs\/<feature>\/\.execution\/ledger\.md` \(no `\.execution\/` yet: create it with a `\.gitignore` holding `\*`\)\./],
       ["spec-review: an inline task after the review → again", review, new RegExp("holding `\\*`\\)\\. A " + INLINE.slice(2) + "\\.")],
       ["spec-review: no `@ <HEAD>` form", review, noHead],
@@ -1563,7 +1563,7 @@ exports.run = async ({
       ["subagent-execution: a UI taste → ui.md's ## Taste", X, /a UI taste under `ui\.md`'s `## Taste`, `references\/review-feedback\.md` → A UI taste/],
       // the command, the critic, the checklists, the index
       ["executeTask: the floor alone without a reference; the verdict pass after a fix", E, /after a fix round, a verdict pass on what was found/,
-        /No reference: the floor alone \(`ui-review\.md` → 1\) — never "matches the design"; no capture tool or no subagent tool: say it was not run — never that it passed\./],
+        /No reference: the floor alone \(`ui-review\.md` → 1\) — never "matches the design"; no capture tool or no subagent tool: say it was skipped — never that it passed\./],
       ["spec-critic: the state matrix's worst case", C, /and the worst case — each field's realistic extreme and where its limit comes from/],
       ["spec-critic: no reference → the floor alone, the old \"never runs\" gone", C, /none means the build is held to the accessibility floor alone/, { not: /none means that review never runs/ }],
       ["spec-critic: a New / Extend component's contract", C, /each New \/ Extend one with its contract — states, APG keys, role and name, one enumerated prop per variant axis, slots/],
@@ -2817,8 +2817,12 @@ exports.run = async ({
       inlineOrder: (() => { const m = REVIEW.match(/\(checked yourself: your answers to the first two questions, and none of (.*?) applies\)/);
         return !!m && m[1] === otherReasons.join(", "); })(),
       name: /name: "residue-<feature>"/.test(closing) && /dev-spec backlog add residue-<feature> "residues: …"/.test(closing) && !/residue-<topic>/.test(SUB),
-      ownWords: /<the defect, in your own words, never the reviewer's text>/.test(closing) && /<confidence NN \| ruling: why it shipped \| real at HEAD \| unverified>/.test(closing) &&
-        /a pre-existing line or a class place never had a verify pass: `unverified`; a refutation real at HEAD: `real at HEAD` \(its confidence rated a fix round, not the defect\)/.test(closing),
+      ownWords: /<the defect, in your own words, never the reviewer's text>/.test(closing) && /<confidence NN \| ruling: why it shipped \| real at HEAD \| no verify pass>/.test(closing) &&
+        /a pre-existing line or a class place never had a verify pass: `no verify pass`; a refutation real at HEAD: `real at HEAD` \(its confidence rated a fix round, not the defect\)/.test(closing),
+      // 1.48 (ADM): the final message lists the residues, and an admission in it is message-wide: no label of the template reads as one
+      // (`unverified` did — every feature that filed a pre-existing residue silenced the end-of-turn gate)
+      labelsAdmitNothing: (() => { const t = (/<(confidence NN \| [^>]+)>/.exec(closing) || [])[1] || ""; const labels = t.split(" | ");
+        return labels.length === 4 && labels.every((l) => !S.stopClaims(l).admitted); })(),
       // R1-PROMPTS-10 + R2-PROMPTS-03: the ledger line is the mark (the engine dedupes a backlog note only on its exact text) — the
       // lines after the LAST one are the ones filed (kept the branch, ran more tasks, closed again: its later residues are new)
       once: closing.includes("**File the residues before the merge** — the residue lines after the ledger's last `Residues filed:` line (the ones above it are filed; no such line: every one).") &&
@@ -2967,7 +2971,7 @@ exports.run = async ({
         !/edge case/i.test(readOnlyRule),
       l3p3: finalReview.includes("Each final reviewer names one case no test exercises (`### Edge case`: the input or state, its AC, how to try it) and runs nothing: that is the case `/spec-finish` step 2 tries") &&
         // (1.46 fix round 1, R1-PROSE-01: the pick in a code span — bare, a real case reads as an admission; R3R-1 fills it)
-        finalReview.includes("Ledger each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state as a code span (bare, \"an unverified email\" reads as an admission at the end-of-turn gate) and its AC, never a status word") &&
+        finalReview.includes("Ledger each ``Final review: edge case — `<the input or state>` (<AC>)``: the input or state in single backticks (bare, \"an unverified email\" reads as an admission at the end-of-turn gate) and its AC, never a status word") &&
         ledger.includes("\nFinal review: edge case — `<the input or state>` (<AC>)\n"),
       l3p4: FIN.includes("`.specs/<feature>/.execution/`). The final review's `### Edge case` (one per panel model — try each) is the case to try.") &&
         FIN.includes("every check the report lists for the active tracks (its edge case after every review is back, its files in the OS temp folder or `.specs/<feature>/.execution/`)."),

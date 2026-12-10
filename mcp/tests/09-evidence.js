@@ -135,7 +135,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     all("B5 _Expect: fail_ edges: exit 127 is refused (no red test); a note never proves a runnable _Verify:_; a ticked task whose run passes with no red run before it becomes unverified (reason unexpected-pass, labelled in doctor); without a runnable _Verify:_ nothing recorded is nothingToVerify (got " +
       JSON.stringify([cant.error, docV2.detail]).slice(0, 300) + ")", [
       () => cant.ok === false, () => cant.recorded, () => !cant.unexpectedPass,
-      () => /exit 127 means the command itself could not run/.test(cant.error), () => /Not marking it done/.test(cant.error), () => note2.ok,
+      () => /exit 127 means the command itself could not be executed/.test(cant.error), () => /Not marking it done/.test(cant.error), () => note2.ok,
       () => note2.verified === false, () => note2.unverifiedReason === "manual-note-on-runnable-verify", () => tick3.ok === false,
       () => tick3.unexpectedPass, () => String(tick3.error).includes(S.msg("en").redGreen.passTicked(3)),
       () => vs2.unverifiedDetail.some((x) => x.number === 3 && x.reason === "unexpected-pass"),
@@ -166,7 +166,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     const he2 = S.completeTask(d3, fhe.slug, 2, { command: "node t.js", exitCode: 0 });
     const hpNote = S.completeTask(d3, fhp.slug, 2, { command: "node t.js", exitCode: 9009 });
     ok(h1.ok === false && h1.redPhaseVerify && /Mark task 1 with _Expect: fail_/.test(h1.error) && h2.ok && h2.redRecorded && !h2.redPhaseVerify &&
-      /Marca a tarefa 1 com _Expect: fail_ — uma execução que FALHE passa a ser a prova \(T-01 falha antes da correção\)/.test(hp.error) &&
+      /Marca a tarefa 1 com _Expect: fail_ — uma execução que FALHE passa a ser a prova \(T-01 vermelho antes da correção\)/.test(hp.error) &&
       /Marca la tarea 1 con _Expect: fail_ — una ejecución que FALLE es entonces su prueba \(T-01 falla antes del arreglo\)/.test(he.error) &&
       /A tarefa 2 espera que o seu teste FALHE \(_Expect: fail_\), mas a execução passou \(exit 0\) — o teste ainda não falha, por isso não testa nada/.test(hp2.error) &&
       /La tarea 2 espera que su prueba FALLE \(_Expect: fail_\), pero la ejecución pasó \(exit 0\) — la prueba aún no falla, así que no prueba nada/.test(he2.error) &&
@@ -231,7 +231,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     S.initProject(d10, ["core"], "en");
     const reEn = redExpect(d10, "en"), rePt = redExpect(d10, "pt");
     ok(reEn.pass1.unexpectedPass === true && reEn.na.step === "verify" && /#1 \(run passed, but _Expect: fail_ needs a red run\)/.test(reEn.na.recommendation) &&
-      /Task 1 is marked _Expect: fail_: its proof is a run that FAILS .*\(node "[^"]*dev-spec\.js" done red-expect-en 1 --run while the test fails/.test(reEn.na.recommendation) &&
+      /Task 1 is marked _Expect: fail_: its proof is a run that FAILS .*\(node "[^"]*dev-spec\.js" done red-expect-en 1 --run while the test is red/.test(reEn.na.recommendation) &&
       !/Mark task 1 with _Expect: fail_/.test(reEn.na.recommendation) && rePt.na.step === "verify" && /A tarefa 1 tem _Expect: fail_: a prova é uma execução que FALHA/.test(rePt.na.recommendation),
       "B5 next_action verify: an _Expect: fail_ task whose run passed (unexpected-pass) is told its proof is a FAILING run — no 'add the marker' red-phase hint; PT (got " +
       JSON.stringify([reEn.na.step, reEn.na.recommendation]).slice(0, 400) + ")");
@@ -510,7 +510,7 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
       /the run exited 1, but its output shows the test never ran \(Could not find 'test\/uppercase\.test\.js'\) — that is no red test/.test(miss2.error) &&
       red2.ok === true && red2.redRecorded === true && red2.verified === true && /- \[x\] 1\./.test(gaTasks(f2)) &&
       vs2b.unverifiedDetail.some((d) => d.number === 1 && d.reason === "failed-run") &&
-      pt2.ok === false && pt2.couldNotRun === "output" && /o output mostra que o teste nunca foi executado \(Missing script: "test"\)/.test(pt2.error),
+      pt2.ok === false && pt2.couldNotRun === "output" && /o output mostra que o teste nem começou \(Missing script: "test"\)/.test(pt2.error),
       "full review Ga2: an _Expect: fail_ run whose summary shows the test never ran is refused (recorded, couldNotRun: output, task open; PT); an assertion failure is the red proof; an old 'spawnSync … ENOENT' record proves nothing (got " +
       JSON.stringify([miss2.couldNotRun, miss2.error && miss2.error.slice(0, 120), red2.redRecorded, vs2b.unverifiedDetail, pt2.error && pt2.error.slice(0, 80)]) + ")");
 
