@@ -97,17 +97,32 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
     // probe arguments): no European-only word, English-stable tokens identical to pt's, idempotent, same key tree as pt
     const probes = [["ARGA", "ARGB", "ARGC", "ARGD"], [2, 3, 4, 5], [["ARGA", "ARGB"], ["ARGC"], ["ARGD"], ["ARGE"]], [true, "ARGB", "ARGC", "ARGD"], [false, false, false, false]];
     const brPairs = [];
-    const walk = (a, b, where, depth) => {
-      if (depth > 8) return;
-      if (typeof a === "string") return void brPairs.push([where, a, b]);
-      if (Array.isArray(a)) return void a.forEach((x, k) => walk(x, Array.isArray(b) ? b[k] : undefined, where + "[" + k + "]", depth + 1));
-      if (typeof a === "function") {
-        return void probes.forEach((p, k) => { let ra; try { ra = a(...p); } catch { return; } let rb; try { rb = b(...p); } catch (e) { rb = "THROW " + e.message; } walk(ra, rb, where + "()" + k, depth + 1); });
-      }
-      if (a && typeof a === "object" && !(a instanceof RegExp)) for (const k of Object.keys(a)) walk(a[k], b ? b[k] : undefined, where + "." + k, depth + 1);
+    const keyOf = (where) => where.replace(/\(\)\d+/g, "").replace(/^[A-Z]+/, (m) => m.toLowerCase()); // "MSG.f()0[1]" → "msg.f[1]"
+    // (1.48) functions the five tuples make throw: their own arguments — the admission row below wants a string from every one
+    const FN_ARGS = {
+      "msg.classify.explainMatch": [["shadowed", "before"], ["none", "after"], ["unbacked", "list"], ["strong", ""]].map(([tier, negation]) =>
+        [{ track: "tdd", keyword: "login", text: "Login", base: "strong", tier, cue: tier === "none", override: tier === "strong", negated: !!negation, negation }]),
+      "msg.metrics.retro": [[{ feature: "x", leadTime: { design: { hours: 3 } }, reworkByPhase: { design: 1 }, rework: 1, evidence: { runs: 2, passing: 1, passRate: 50 }, tasks: { done: 1, total: 2 },
+        openClarifications: 1, forcedApprovals: 1, changeRequests: 1, reopenedTasks: 1 }, { dur: (h) => h + " h", today: "2026-01-01" }]],
+      "msg.claudeCode.statusLine.steps.re-review": [[{ files: ["design.md"] }]],
+      "msg.projectChecks.status": ["no-run", "failed", "changed", "before-last-tick", "code-changed", "unobserved"].map((status) => [{ status, exitCode: 1 }]),
     };
-    walk(I.msg("pt"), I.msg("pt-BR"), "MSG", 0);
-    walk(I.brief("pt"), I.brief("pt-BR"), "BRIEF", 0);
+    // (into: where the [where, a, b] triples go; gave: each function's key → whether some tuple gave it a string)
+    const walk = (a, b, where, depth, into = brPairs, gave = new Map()) => {
+      if (depth > 8) return;
+      if (typeof a === "string") return void into.push([where, a, b]);
+      if (Array.isArray(a)) return void a.forEach((x, k) => walk(x, Array.isArray(b) ? b[k] : undefined, where + "[" + k + "]", depth + 1, into, gave));
+      if (typeof a === "function") {
+        const n = into.length, key = keyOf(where);
+        probes.concat(FN_ARGS[key] || []).forEach((p, k) => { let ra; try { ra = a(...p); } catch { return; } let rb; try { rb = b(...p); } catch (e) { rb = "THROW " + e.message; } walk(ra, rb, where + "()" + k, depth + 1, into, gave); });
+        return void gave.set(key, gave.get(key) || into.length > n);
+      }
+      if (a && typeof a === "object" && !(a instanceof RegExp)) for (const k of Object.keys(a)) walk(a[k], b ? b[k] : undefined, where + "." + k, depth + 1, into, gave);
+    };
+    const msgGave = new Map();
+    walk(I.msg("pt"), I.msg("pt-BR"), "MSG", 0, brPairs, msgGave);
+    walk(I.brief("pt"), I.brief("pt-BR"), "BRIEF", 0, brPairs, msgGave);
+    const brMessages = brPairs.slice(); // the messages alone (1.48's admission row): what follows goes into the user's files
     for (const n of I.steeringKnownFiles()) brPairs.push(["STEERING." + n, I.steeringStub(n, "pt"), I.steeringStub(n, "pt-BR")]);
     brPairs.push(["EVALS_README", I.evalsReadme("pt"), I.evalsReadme("pt-BR")]);
     // every built-in track (1.25.1 review: the five of 1.14 left +dist / +api / +ui / +obs / +data's builders unlinted), and size s
@@ -280,6 +295,93 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
     const enVars = varText("en");
     ok(enVars.join(" ").includes("{{variables}}") && ["pt", "es", "pt-BR"].every((l) => JSON.stringify(varText(l)) === JSON.stringify(enVars)),
       "1.25.1 review: {{template variables}} are English-stable — every builder and steering stub names the same ones in PT / ES / pt-BR as in EN (got pt " + JSON.stringify(varsOf(I.promptStub("n", "pt"))) + ")");
+
+    // 1.48 (ADM) — the stop gate's ADMISSION reader over every message (guards.js stopClaims: a closing message that says something is
+    // not verified is never sent back — and an admission is message-wide). A message the plugin prints, quoted in a closing message,
+    // is the plugin's words, not the model's: one that admits silences the gate on every done claim around it — and, worded apart in
+    // the language files, in one language alone. The rule (docs/maintainers/tasks-and-evidence.md → Claims): a string admits in NO
+    // language unless its key is on ADMITS, which says in which languages it does. Per key AND argument tuple (a branch that admits in
+    // one language hides behind one that admits in all). Not read here: a text composed at run time (dev-guardian's own English gap
+    // lines after msg.guardian.incomplete's head), engine/roadmap-md.js's ROADMAP_I18N, and a branch no tuple reaches.
+    {
+      const E = require("./lib/engine/index.js"); // engine internals (stopProse)
+      const LANGS4 = ["en", "pt", "pt-BR", "es"], ALL = LANGS4.join(" ");
+      const ADMITS = {};
+      const list = (langs, prefix, names) => { for (const n of names.split(" ")) ADMITS["msg." + prefix + n] = langs; };
+      // the gate's own fact — a ticked task's work is unverified or failed: an honest admission, quoted or not
+      list(ALL, "evidenceGate.", "manualOnRunnable failedRun duplicateNumber staleEvidence commandMismatch reason.no-evidence");
+      list(ALL, "redGreen.", "passTicked unexpectedPassNote cantRun cantRunOutput crashNotRed"); // (the last three: on a ticked task)
+      list(ALL, "", "evidence.failedTicked finish.noEvidence gates.portHeldUnverified port.naHeld impact.staleNote undo.staleNote " +
+        "claudeCode.statusLine.unverified stakeholderExport.verification.unverified rtm.task.unverified");
+      // …the same fact, in words only these languages' patterns know: worded apart they would send an honest quote back
+      list("pt pt-BR es", "", "finish.unverified doctor.unverified stopGate.head stopGate.on");
+      list("en", "", "evidenceGate.reason.manual-note-on-runnable-verify");
+      // the gate's own text: how to say so, why it let the turn end
+      list(ALL, "stopGate.", "plainly allow.admitted");
+      // a legend that names the mark
+      list(ALL, "", "rtm.legend rtm.cli.legend claudeCode.statusLine.config.after");
+
+      // texts: [[where, lang, text]…]; admits(text) → the words that admit, or ""; gave: each function's key → did it give a string
+      const admissionFaults = (texts, admits, listed, gave) => {
+        const at = new Map(), seen = new Set(), faults = []; // at: where (a key and its tuple) → Map lang → the words
+        for (const [where, l, text] of texts) { const w = admits(text); if (w) (at.get(where) || at.set(where, new Map()).get(where)).set(l, w); }
+        for (const [where, by] of at) {
+          const key = keyOf(where), tuple = [...where.matchAll(/\(\)(\d+)/g)].map((m) => m[1]).join("/"), want = listed[key] || "";
+          seen.add(key);
+          if (LANGS4.filter((l) => by.has(l)).join(" ") === want) continue;
+          faults.push(key + (tuple ? " (tuple " + tuple + ")" : "") + ": the stop gate reads " + [...by].map(([l, w]) => l + " «" + w + "»").join(", ") + " as an admission" + (want ? " (listed for " + want + ")" : "") +
+            " — say what happened in other words, or list the key in ADMITS with its languages and why (tasks-and-evidence.md → Claims)");
+        }
+        for (const key of Object.keys(listed)) if (!seen.has(key)) faults.push(key + ": in ADMITS, and no language admits");
+        for (const [key, gaveOne] of gave) if (!gaveOne) faults.push(key + ": no argument tuple gives it a string — give it its own in FN_ARGS");
+        return faults;
+      };
+      const textsOf = (pairs, la, lb) => pairs.flatMap(([w, a, b]) => [[w, la, a], [w, lb, b]]).filter(([, , t]) => typeof t === "string");
+
+      // the judge on a planted table: a key unlisted, EN alone · one listed for all four, PT alone in one tuple · one listed, silent ·
+      // one listed, as listed (no fault) · a function that gives no string → exactly those four faults
+      const BAD = "not verified", planted = (l) => ({
+        unlisted: l === "en" ? BAD : "fine", oneTuple: (x) => (x === 2 || (x === "ARGA" && l === "pt") ? BAD : "fine"), silent: "fine",
+        asListed: (x) => (l !== "en" && x === 2 ? BAD : "fine"), mute: (x) => x.nope.nope });
+      const plantedPairs = [[], []], plantedGave = new Map();
+      walk(planted("pt"), planted("pt-BR"), "P", 0, plantedPairs[0], plantedGave);
+      walk(planted("es"), planted("en"), "P", 0, plantedPairs[1], plantedGave);
+      const plantedFaults = admissionFaults([...textsOf(plantedPairs[0], "pt", "pt-BR"), ...textsOf(plantedPairs[1], "es", "en")], (t) => (t === BAD ? BAD : ""),
+        { "p.oneTuple": ALL, "p.silent": ALL, "p.asListed": "pt pt-BR es" }, plantedGave);
+      ok(plantedFaults.length === 4 && [/^p\.unlisted: the stop gate reads en «not verified» as an admission — say what happened in other words, or list the key in ADMITS/,
+        /^p\.oneTuple \(tuple 0\): the stop gate reads pt «not verified» as an admission \(listed for en pt pt-BR es\)/,
+        /^p\.silent: in ADMITS, and no language admits/, /^p\.mute: no argument tuple gives it a string/].every((re) => plantedFaults.some((f) => re.test(f))),
+        "1.48 (ADM): the admission row's judge — an unlisted key that admits in one language, a listed one that admits in one of its languages under one tuple, a listed one that admits nowhere, a function no tuple makes give a string: " +
+        "four faults, each naming the key (and its tuple, its language, its words); a listed key that admits as listed: none (got " + JSON.stringify(plantedFaults) + ")");
+
+      const esPairs = [], actionPairs = [];
+      walk(I.msg("es"), I.msg("en"), "MSG", 0, esPairs, msgGave);
+      walk(I.brief("es"), I.brief("en"), "BRIEF", 0, esPairs, msgGave);
+      // the approval guard's sentences (text.approvalActions — no tuple of msg reaches them), pt-BR derived as the engine derives them
+      const actions = (l) => require("./lib/i18n/" + l + ".js").text.approvalActions;
+      walk(actions("es"), actions("en"), "TEXT.approvalActions", 0, esPairs, msgGave);
+      walk(actions("pt"), actions("pt"), "TEXT.approvalActions", 0, actionPairs, msgGave);
+      const texts = [...textsOf(brMessages, "pt", "pt-BR"), ...textsOf(esPairs, "es", "en"), ...textsOf(actionPairs.map(([w, a]) => [w, a, I.toPtBr(a)]), "pt", "pt-BR")]
+        .filter(([w]) => !/^MSG\.stopGate\.(?:claims|triggers|negators|admissions|fixed|zeroes|passNow)\[/.test(w)); // the gate's own patterns
+      // only a text that holds one of the admission patterns is asked of the engine: their alternation with no word boundary, on the prose
+      // the engine reads — a superset of what admits, and the words the fault prints
+      const anyAdmission = new RegExp(I.stopGateLists().admissions.map((x) => "(?:" + x + ")").join("|"), "imu");
+      const read = new Map();
+      let calls = 0;
+      const admits = (text) => {
+        if (!read.has(text)) { const m = anyAdmission.exec(E.stopProse(text)); read.set(text, m && (calls++, S.stopClaims(text).admitted) ? m[0] : ""); }
+        return read.get(text);
+      };
+      const faults = admissionFaults(texts, admits, ADMITS, msgGave);
+      const count = (l, prefix) => texts.filter(([w, x]) => x === l && w.startsWith(prefix)).length;
+      const floors = LANGS4.map((l) => [count(l, "MSG."), count(l, "BRIEF."), count(l, "TEXT.approvalActions.")]);
+      ok(faults.length === 0, "1.48 (ADM): no message reads as an admission at the end-of-turn gate in any language, unless ADMITS lists its key — and then in the languages it says (" + texts.length + " strings, en / pt / pt-BR / es) (" +
+        faults.length + ": " + faults.slice(0, 6).join(" · ") + ")");
+      ok(texts.length > 30000 && floors.every(([m, b, a]) => m > 8000 && b > 100 && a > 100) && msgGave.size > 1000,
+        "1.48 (ADM): the admission row reads every message, brief and approval-action string of the four languages (got " + JSON.stringify({ n: texts.length, floors, functions: msgGave.size }) + ")");
+      // the cost, as a count (the property is a count): the claim scan runs on the few texts that hold an admission pattern
+      ok(calls > 0 && calls < read.size / 10, "1.48 (ADM): the admission row asks the engine only about the texts that hold an admission pattern (" + calls + " of " + read.size + ")");
+    }
 
     // 4. the classifier: Brazilian words still read as Portuguese ('no' = em+o, never a negator); an explicit pt-BR answers in pt-BR
     // (only Brazilian markers here — cadastro, usuário, senha, arquivo, tela: before D1 this read as English and "no LLM" negated +ai)

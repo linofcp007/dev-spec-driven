@@ -1033,7 +1033,7 @@ const msg = {
       failed: (n, code) => `Task ${n}: the verification failed (exit ${code}) — not marking it done.`,
       // 1.45 (TRUST T1): a tick of a task with a brief whose ledger states no review rounds — spec_metrics reads it as not stated
       reviewNotStated: (n) => `Task ${n}'s review rounds are not recorded: ledger \`Task ${n}: review rounds <R>\` (the fix rounds it took; 0 = its first review was clean) before its tick — spec_metrics counts it as not stated, never as a first pass.`,
-      missing: (n, slug) => `Task ${n} has a _Verify:_ command but no evidence was recorded — pass the evidence (command, exit code, summary) or run: ${DEV_SPEC} done ${slug} ${n} --run`,
+      missing: (n, slug) => `Task ${n} has a _Verify:_ command but its evidence is missing — pass the evidence (command, exit code, summary) or run: ${DEV_SPEC} done ${slug} ${n} --run`,
       ran: (cmd, code) => `ran: ${cmd} → exit ${code}`,
       failedTicked: (n, code) => `Task ${n} is already ticked, but its re-verification failed (exit ${code}) — recorded; it now counts as unverified until a passing run is recorded.`,
       badExit: (v) => `exitCode must be an integer (got '${v}').`,
@@ -1423,7 +1423,7 @@ const msg = {
       next: (n, text) => `  next → #${n} ${text}`,
       allDone: "  — all done ✓",
       noRunnable: (n) => `task ${n} has no runnable _Verify: <command>_ marker`,
-      shellHint: "Hint: the default Windows shell (cmd.exe) could not run this command line as written. If the _Verify:_ command is written for a POSIX shell, retry with --shell bash (or set DEV_SPEC_SHELL=bash).",
+      shellHint: "Hint: the default Windows shell (cmd.exe) could not execute this command line as written. If the _Verify:_ command is written for a POSIX shell, retry with --shell bash (or set DEV_SPEC_SHELL=bash).",
       posixOnWindows: (cmd, kinds) => `the _Verify:_ command \`${cmd}\` uses POSIX shell syntax (${kinds.map((k) => ({ "single-quotes": "single quotes '…'", variable: "$VARIABLES" })[k] || k).join(", ")}) that cmd.exe — the default shell of --run on Windows — reads differently, often without failing: it has no single quotes and never expands $VAR, so a broken check could be recorded as a passing run. Nothing was run; the task stays open. Re-run with --shell bash (Git Bash; or set DEV_SPEC_SHELL=bash), with --shell pwsh for a PowerShell command (or hand PowerShell the script in double quotes: pwsh -NoProfile -Command "…") — or --shell cmd to run it under cmd.exe anyway.`,
       pwshInPosix: (cmd, kinds, shell) => `the _Verify:_ command \`${cmd}\` hands PowerShell a script holding ${kinds.map((k) => ({ variable: "$VARIABLES", backtick: "backticks" })[k] || k).join(" and ")} outside single quotes, but a POSIX shell (${shell}) runs the line and expands them first — \`exit $LASTEXITCODE\` becomes a bare \`exit\` (exit 0), so a failing check could be recorded as passing. Nothing was run; the task stays open. For a POSIX shell put the script in single quotes (pwsh -NoProfile -Command '…; exit $LASTEXITCODE'), or run it with --shell pwsh (or DEV_SPEC_SHELL=pwsh) and write the bare PowerShell (_Verify: Invoke-Pester -Path tests -CI_).`,
     },
@@ -2184,7 +2184,7 @@ const msg = {
       missing: (file, slug) => `${file} not found for '${slug}' — nothing to compare.`,
       neverApproved: (phase, slug) => `'${phase}' was never approved for '${slug}' — there is no approved version to compare with. Approve it first: /approve ${slug} ${phase}.`,
       fingerprintOnly: (phase, slug) => `This approval predates the change history: only its fingerprint was recorded, so what changed can't be listed. Re-approve to start the history: /approve ${slug} ${phase}.`,
-      noFingerprint: (phase, slug) => `This approval predates content fingerprints: nothing about the approved version was recorded, so neither whether nor what it changed can be told (a file date is no evidence — a clone or copy resets it). Re-approve to start tracking it: /approve ${slug} ${phase}.`,
+      noFingerprint: (phase, slug) => `This approval predates content fingerprints: nothing about the approved version was recorded, so neither whether nor what it changed can be told (a file date proves nothing — a clone or copy resets it). Re-approve to start tracking it: /approve ${slug} ${phase}.`,
       reopenNeedsSnapshot: (phase) => `Nothing was reopened: without a snapshot of the approved '${phase}' the affected tasks can't be determined.`,
       nothingNew: "Nothing new since the last reopen against this approval — nothing was changed.",
       nothingToReopen: (changed) => (changed ? "Nothing to reopen: the edit changed no criterion or section (only text outside them) — nothing was changed."
@@ -2517,9 +2517,9 @@ const msg = {
       // review 1). pwsh: its latest logged run came from the PowerShell tool (a later pass there may be unlogged).
       tickNote: (n, name, cmd, status, pwsh) => `Task ${n}: the fast check ${name} (\`${cmd}\`) ${({ stale: "is older than the last edit of the planned files", failed: "failed on its last run", missing: "was never logged running on its own" })[status]} — run it on its own now (not piped, not chained) and fix what it reports.${status === "missing" || pwsh ? " A pass of the PowerShell tool is logged only with an explicit exit code: run it with the Bash tool." : ""}`,
       label: "fast check",
-      skipClean: (name) => `fast check ${name}: clean since the last edit — not run again`,
+      skipClean: (name) => `fast check ${name}: clean since the last edit — skipped`,
       runFailed: (cmd, code) => `the fast check \`${cmd}\` failed (exit ${code}) — fix it before the next edit; the task's _Verify:_ runs anyway, and the tick gets a note.`,
-      cantRun: (cmd, why) => `the fast check \`${cmd}\` could not run (${why}) — the task's _Verify:_ runs anyway.`,
+      cantRun: (cmd, why) => `the fast check \`${cmd}\` gave no result (${why}) — the task's _Verify:_ runs anyway.`,
       metrics: (name, runs, clean, rate, ticks, ticksClean) => `  fast check (${name}): ${runs} run(s), ${clean} clean${rate == null ? "" : ` (${rate}%)`} · ${ticksClean} of ${ticks} code-task tick(s) after a clean run on the final code`,
       metricsTotals: (ticks, ticksClean) => `  fast check: ${ticksClean} of ${ticks} code-task tick(s) after a clean run on the final code`,
       doctorInvalid: (name, why) => `meta.fastCheck names '${name}', ${({ missing: "which is no project check (meta.checks)", guardian: "which runs dev-guardian's gate (a scan of minutes)", fixer: "whose command rewrites files (--fix, --write, a fmt / format command with -w or without a check flag)" })[why]} — no fast check runs. Set another: ${DEV_SPEC} init --fast-check <check> (or off).`,
@@ -3001,7 +3001,7 @@ const msg = {
         api: ["+api: contract tests and the breaking-change diff against the published contract green on a fresh local run.",
           "+api: the contract file matches the shipped behaviour — every documented status code, error code and header is what the handlers return; anything removed is deprecated with its Sunset date."],
         ui: ["+ui: the automated accessibility check clean and the keyboard / screen-reader pass done on the final build; every state of the state matrix reachable and shown.",
-          "+ui: the performance budget measured on the final build (LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1) and the visual regression of the states reviewed; each built state, the worst case included, passed its visual review — against its reference, or on the accessibility floor where it has none (320 px, 200 % zoom, focus) —, or the reason it was not run is on record."],
+          "+ui: the performance budget measured on the final build (LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1) and the visual regression of the states reviewed; each built state, the worst case included, passed its visual review — against its reference, or on the accessibility floor where it has none (320 px, 200 % zoom, focus) —, or the reason it was skipped is on record."],
         obs: ["+obs: an alert fired in a staged failure and the rollback drill done on the final build; the dashboards and runbooks the alerts link exist.",
           "+obs: the metrics, logs and traces the design names seen emitting from the final build — no personal data in logs or traces."],
         data: ["+data: the data-quality checks, a partition re-run and a backfill rehearsal green on a fresh run against real-sized data — the same rows as one run, bad rows quarantined.",
@@ -3511,7 +3511,7 @@ const msg = {
       duplicateTicked: (n, list) => `Several ticked tasks share number ${n} (${list}) — undo can't tell which tick was the mistake. Renumber them first so each number is unique (doctor: duplicate-tasks), then undo the one ticked by mistake. Nothing was changed.`,
       duplicateItem: (line, text) => `line ${line}: "${text}"`,
       reopened: (slug) => `'${slug}' was finished or signed off — once the task is done again, finish it again (/spec-finish ${slug}) and sign it off again (/approve ${slug} execution).`,
-      noEvidence: "undo takes no evidence — it only unticks the task (record the new run when you tick it again).",
+      noEvidence: "undo doesn't take evidence — it only unticks the task (record the new run when you tick it again).",
       reasonNeedsUndo: "reason goes with undo (spec_complete_task {undo: true, reason} / " + DEV_SPEC + " undone <feature> <n> --reason \"…\") — a tick records evidence instead.",
       badReason: (max) => `reason must be text (one line, at most ${max} characters).`,
       staleNote: (n, slug, runnable) => `Task ${n}: it was unticked after this evidence was recorded — it stays unverified until ` +
@@ -3580,11 +3580,11 @@ const msg = {
     redGreen: {
       passRefused: (n) => `Task ${n} expects its test to FAIL (_Expect: fail_), but the run passed (exit 0) — the test doesn't fail yet, so it tests nothing. Make it fail for the right reason (an assertion, "not implemented" — not a typo or a missing import), then record that run. Not marking it done.`,
       passTicked: (n) => `Task ${n} is ticked, but it expects its test to FAIL (_Expect: fail_) and this run passed (exit 0) with no red run recorded before it — the test tests nothing: recorded; the task now counts as unverified until a failing (red) run is recorded.`,
-      cantRun: (n, code, ticked) => `Task ${n}: exit ${code} means the command itself could not run (not found / not executable) — that is no red test (_Expect: fail_). Fix the _Verify:_ command, then record the failing run. ` + (ticked ? "Recorded; the task now counts as unverified." : "Not marking it done."),
+      cantRun: (n, code, ticked) => `Task ${n}: exit ${code} means the command itself could not be executed (not found / not executable) — that is no red test (_Expect: fail_). Fix the _Verify:_ command, then record the failing run. ` + (ticked ? "Recorded; the task now counts as unverified." : "Not marking it done."),
       passAfterRed: (n, day) => `Task ${n}: its test passes now — expected once the fix is in; the red run recorded on ${day} stays the proof (_Expect: fail_).`,
       unexpectedPassNote: (n, slug) => `Task ${n} expects its test to FAIL (_Expect: fail_), but its latest run passed with no red run before it — it stays unverified until a failing run is recorded: ${DEV_SPEC} done ${slug} ${n} --run`,
-      redRecorded: (n, code) => `  ✓ red run recorded for task ${n} (exit ${code}) — the test fails before its fix, as _Expect: fail_ expects.`,
-      shellNotRed: (cmd) => `the default Windows shell (cmd.exe) could not run \`${cmd}\` as written — that is no red test (_Expect: fail_). Nothing was recorded; the task stays open.`,
+      redRecorded: (n, code) => `  ✓ red run recorded for task ${n} (exit ${code}) — the test is red before its fix, as _Expect: fail_ expects.`,
+      shellNotRed: (cmd) => `the default Windows shell (cmd.exe) could not execute \`${cmd}\` as written — that is no red test (_Expect: fail_). Nothing was recorded; the task stays open.`,
       pwshNotRed: (cmd, what) => `PowerShell could not parse \`${cmd}\` (${what}) — the command never ran, so that is no red test (_Expect: fail_). Nothing was recorded; the task stays open. Windows PowerShell 5.1 has no && / || (use ; or pwsh 7).`,
       // 1.45 (GLEFT B1): a POSIX shell's own `-n` verdict (cli/run.js posixParseFailure) — `what` is the shell's first output line
       shParseNotRed: (cmd, what, shell) => `the shell ${shell} could not parse \`${cmd}\` (${what}) — the command never ran, so that is no red test (_Expect: fail_). Nothing was recorded; the task stays open. Fix the _Verify:_ line so the shell parses it as written — e.g. a <…> slot left in it reads as a redirect: write the real command.`,
@@ -3592,14 +3592,14 @@ const msg = {
       cantRunOutput: (n, code, what, ticked) => `Task ${n}: the run exited ${code}, but its output shows the test never ran (${what}) — that is no red test (_Expect: fail_): a missing test file, module or script is not the right reason. Write the test so it fails on an assertion (or "not implemented"), then record that run. ` + (ticked ? "Recorded; the task now counts as unverified." : "Not marking it done."),
       notRed: (cmd, what) => `\`${cmd}\` failed, but its output shows the test never ran (${what}) — that is no red test (_Expect: fail_): a missing test file, module or script is not the right reason. Nothing was recorded; the task stays open. Write the test so it fails on an assertion (or "not implemented"); then run done --run again.`,
       // a crash (exit 128 + SIGSEGV / SIGABRT…, a Windows crash code such as 0xC0000005) is a failed run, never a red test
-      crashNotRed: (n, code, ticked) => `Task ${n}: the run crashed (exit ${code} — a signal such as SIGSEGV / SIGABRT, or a Windows crash code) — that is no red test (_Expect: fail_): a crash is not the test failing for the right reason. Make the test fail on an assertion (or "not implemented"), then record that run. ` + (ticked ? "Recorded; the task now counts as unverified." : "Not marking it done."),
+      crashNotRed: (n, code, ticked) => `Task ${n}: the run crashed (exit ${code} — a signal such as SIGSEGV / SIGABRT, or a Windows crash code) — that is no red test (_Expect: fail_): a crash is not the right reason. Make the run fail on an assertion (or "not implemented"), then record that run. ` + (ticked ? "Recorded; the task now counts as unverified." : "Not marking it done."),
       prRed: "the expected red run (_Expect: fail_)",
       prRedKept: (code, day) => `red run before the fix: exit ${code}${day ? " on " + day : ""}`,
       doctorMissing: (list) => `T-IDs made green by done tasks without a recorded red run: ${list} — a test that never failed proves nothing. Mark the task that writes it with _Expect: fail_ and record its failing run before the fix (${DEV_SPEC} done <feature> <n> --run).`,
       doctorOk: (n) => `every T-ID made green by a done task (${n}) has a recorded red run`,
-      briefExpect: "**Expected result: FAIL** (_Expect: fail_) — the run must exit non-zero: the test fails for the right reason before the fix (an assertion / not implemented — not a typo, a missing import or a command that doesn't run). A passing run is refused: it would mean the test tests nothing.",
+      briefExpect: "**Expected result: FAIL** (_Expect: fail_) — the run must exit non-zero: the test is red for the right reason before the fix (an assertion / not implemented — not a typo, a missing import or a command that can't start). A passing run is refused: it would mean the test tests nothing.",
       dodExpect: "The _Verify:_ run must FAIL (non-zero exit) for the right reason — put the command, its exit code and the failure in the report; it is recorded as the task's red run.",
-      naVerify: (n, slug) => `Task ${n} is marked _Expect: fail_: its proof is a run that FAILS (its test red before the fix) — a passing run doesn't count. Record the red run (${DEV_SPEC} done ${slug} ${n} --run while the test fails — before the fix, or with the fix stashed), or drop _Expect: fail_ if the task is no red test.`,
+      naVerify: (n, slug) => `Task ${n} is marked _Expect: fail_: its proof is a run that FAILS (its test red before the fix) — a passing run doesn't count. Record the red run (${DEV_SPEC} done ${slug} ${n} --run while the test is red — before the fix, or with the fix stashed), or drop _Expect: fail_ if the task is no red test.`,
     },
     // 1.29: dev-guardian's gate as the project check 'guardian' (init --guardian; finish --run reads its exit code and JSON report)
     // and its duplication budget (.guardian/budgets.yml quality.duplication_pct) beside the duplicate detector's measure
@@ -3617,8 +3617,8 @@ const msg = {
         : `dev-guardian: ${n} new finding(s) at or above ${failOn}` + (own ? `, ${own} in this feature's files` : "")),
       // 1.44 fix round 3 (R1-DGMX-05): a gap is a scanner that did not run OR a step that could not read the whole change
       // (dev-guardian's test-integrity gaps: a file it could not read, a failed flags listing)
-      incomplete: (gaps) => `dev-guardian could not run every scanner or read every change (incomplete scan${gaps ? ": " + gaps : ""})`,
-      config: (m) => `dev-guardian could not run — a configuration or usage error${m ? ": " + m : ""}`,
+      incomplete: (gaps) => `dev-guardian could not complete every scan or read every change (incomplete scan${gaps ? ": " + gaps : ""})`,
+      config: (m) => `dev-guardian stopped on a configuration or usage error${m ? ": " + m : ""}`,
       notFound: "dev-guardian was not found — install the dev-guardian plugin, or set DEV_GUARDIAN_CLI to the path of its cli/dev-guardian.mjs",
       noLauncher: `the check's launcher .specs/guardian.cjs is missing — ${DEV_SPEC} init --guardian writes it again`,
       exited: (code) => `dev-guardian exited ${code == null ? "?" : code}`,
@@ -3663,7 +3663,7 @@ const msg = {
       // its two blind spots, said where the user reads them — warnings, never blockers: a passing run of dev-guardian 3.21+ with no
       // feature base (the pass did not run) · its coverage note (it left changed files unread, or — no merge base in the clone, a
       // base that names no commit — read none of the change: that note names no file — XP-4)
-      deferralsUnchecked: (slug) => `dev-guardian's deferral-marker check did not run: the run had no feature base, so a TODO / FIXME / XXX / HACK this change adds blocks nothing — ${DEV_SPEC} finish ${slug} --run on the feature's branch hands it one (through .specs/guardian.cjs).`,
+      deferralsUnchecked: (slug) => `dev-guardian's deferral-marker check had nothing to compare with: the run had no feature base, so a TODO / FIXME / XXX / HACK this change adds blocks nothing — ${DEV_SPEC} finish ${slug} --run on the feature's branch hands it one (through .specs/guardian.cjs).`,
       deferralsPartial: "dev-guardian's deferral-marker check left changed files unread, or could not read the change at all (finish --run prints its note, which may name no file): review by hand the TODO / FIXME / XXX / HACK comments the change adds where it did not read — none of them blocks.",
       // 1.45 review 1 (FIN-1): finish --run on the branch the feature merged into — the check read from the feature's start commit, a
       // range that holds the other work merged since: the markers outside the feature's own _Implements:_ files (list) block nothing
@@ -3691,7 +3691,7 @@ const msg = {
         timeoutChanged: (tools) => `${tools} timed out on a file .guardian/scan.yml accepts, but the file changed since it was accepted, so the acceptance no longer covers it — review the change by hand as if no scanner read it, or raise semgrep.timeout.`,
         pathTooLong: "A path is too long for this system — enable long paths (Windows) or shorten it.",
         remedy: (tool, r) => `${tool}: ${r}`,
-        other: (tool) => `${tool} did not run in full — dev-guardian's report says why.`,
+        other: (tool) => `${tool} did not complete its run — dev-guardian's report says why.`,
         tail: "The check stays failed until it passes or the user changes it.",
       },
       configHint: (slug) => `Fix that, then run the check again: ${DEV_SPEC} finish ${slug} --run.`,
@@ -3699,9 +3699,9 @@ const msg = {
       // tool's 2-minute default is too short); another MCP client reports the run, a pass with its report (--compact keeps it short)
       mcpRun: (name, cmd, slug) => `The '${name}' check runs dev-guardian's scan (minutes). In Claude Code run ${DEV_SPEC} finish ${slug} --run (Bash timeout 600000, or in the background): it runs the check and records its report itself. Elsewhere run \`${cmd}\` from the project root (dev-guardian 3.3+: add --compact for a short report) and report it with spec_finish {evidence: [{name: "${name}", command, exitCode, summary: its stderr's last lines, report: its JSON stdout}]} — a pass needs its report. dev-guardian looks for its findings below the gate (a weakened test, an added suppression) only in a run with the feature's base, which only ${DEV_SPEC} finish ${slug} --run hands its launcher: a run reported this way names none, and no deferral marker.`,
       // the launcher verified before a run and when one is recorded (1.30)
-      launcherChanged: `.specs/guardian.cjs is not the launcher dev-spec-driven writes (edited, replaced or a link), so the gate does not run it — ${DEV_SPEC} init --guardian writes it again (if a newer dev-spec wrote it, update dev-spec instead)`,
+      launcherChanged: `.specs/guardian.cjs is not the launcher dev-spec-driven writes (edited, replaced or a link), so the gate refuses to run it — ${DEV_SPEC} init --guardian writes it again (if a newer dev-spec wrote it, update dev-spec instead)`,
       launcherRefreshed: ".specs/guardian.cjs replaced by this version's launcher (it was an earlier version's).",
-      notRun: (name, why) => `the project check '${name}' was not run — ${why}. Nothing was recorded.`,
+      notRun: (name, why) => `the project check '${name}' was not started — ${why}. Nothing was recorded.`,
       reportMismatch: (exit, reported, blocking) => `dev-guardian's report contradicts the exit code ${exit}` + (reported != null ? ` (the report says exit ${reported})` : "") + (blocking ? ` — it lists ${blocking} blocking finding(s)` : "") + `; report the run as it is (or let finish --run record it) — nothing was recorded`,
       reportMissing: "a pass of dev-guardian's gate needs its JSON report — `report`: the run's stdout (dev-guardian 3.3+: add --compact for a short one) — or let finish --run record it; nothing was recorded",
       upgradeLauncher: (state) => `.specs/guardian.cjs ${state === "missing" ? "is missing" : state === "outdated" ? "is an earlier version's launcher" : "is not the launcher dev-spec-driven writes"} — ${DEV_SPEC} upgrade --apply (or init --guardian) writes this version's.`,
@@ -3742,8 +3742,8 @@ const msg = {
     // `done --run` / `finish --run`: a command that could not run (the shell never started, a
     // signal, --timeout, output over the buffer, WSL's bash launcher) is refused and NOTHING is recorded (never an exit 1).
     runGate: {
-      taskRefused: (cmd, why) => `\`${cmd}\` could not run (${why}) — nothing was recorded; the task stays open.`,
-      checkRefused: (name, cmd, why) => `the project check '${name}' (\`${cmd}\`) could not run (${why}) — nothing was recorded; fix that and run finish --run again.`,
+      taskRefused: (cmd, why) => `\`${cmd}\` gave no result (${why}) — nothing was recorded; the task stays open.`,
+      checkRefused: (name, cmd, why) => `the project check '${name}' (\`${cmd}\`) gave no result (${why}) — nothing was recorded; fix that and run finish --run again.`,
       why: {
         spawn: (shell, code) => `the shell '${shell}' could not be started: ${code}`,
         signal: (sig) => `it was killed by signal ${sig}`,
@@ -4118,8 +4118,8 @@ _Outcome: [go | no-go | pivot]_
       cliCreated: (name, base, short) => `  Branch ${name} created${base ? ` from ${base}` : ""}${short ? ` (${short})` : ""} — you are on it now.`,
       cliSwitched: (name) => `  Now on the feature's branch ${name}.`,
       cliOn: (name) => `  On the feature's branch ${name}.`,
-      cliGitMissing: (command) => `  ▲ git could not run here — the branch is recorded but was not created: ${command}`,
-      cliFailed: (command, why) => `  ▲ ${command} failed${why ? `: ${why}` : ""} — the branch is recorded; run the command once that is fixed.`,
+      cliGitMissing: (command) => `  ▲ git could not be started here — the branch is recorded but was not created: ${command}`,
+      cliFailed: (command, why) => `  ▲ \`${command}\` failed${why ? `: ${why}` : ""} — the branch is recorded; run the command once that is fixed.`,
       cliTrackWord: (word) => `--branch ${word}: '${word}' is a track — put the tracks before --branch (create "<name>" ${word} --branch), or write --branch=${word} for a branch of that name.`,
       // 1.45 the base the project checks ran on (finish --run measures it before the checks; every finish compares that record with the
       // base's tip now, read from the refs files): ONE finish warning for behind / moved — never a blocker — and one merge-summary line.
@@ -4442,7 +4442,7 @@ const brief = {
     // the definition of done of an _Expect: fail_ (red) task — replaces the loop's green-making rules.
     redRules: [
       "This is a RED task: write (or keep) the planned test(s) exactly as the test plan describes them — no production code and no fix in this task.",
-      "Run them: they must FAIL for the right reason — an assertion or \"not implemented\". A missing test file, module or script, a typo or a command that doesn't run is no red test (it is refused as one).",
+      "Run them: they must FAIL for the right reason — an assertion or \"not implemented\". A missing test file, module or script, a typo or a command that can't start is no red test (it is refused as one).",
       "Tests that passed before stay green: only this task's new test(s) may fail. Never edit an existing test.",
       "Commit the failing test citing the task and its T-IDs (`test(scope): T-01 red — task #N`).",
     ],

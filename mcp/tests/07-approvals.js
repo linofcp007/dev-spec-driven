@@ -427,7 +427,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, libSources, list, __dirnam
     all("1.16 U1: undoing an open task answers ok with a note and records nothing; undo with evidence, reason without undo, an unknown task, a reason over 500 characters and a non-boolean undo are refused — nothing changed (got " +
       js([a1.note, e1.p.error, e2.p.error, e4.p.error]) + ")", [
       () => a1.ok, () => a1.alreadyOpen === true, () => a1.unticked === false, () => /Task 2 is not ticked — nothing to undo\./.test(a1.note),
-      () => uSt(f1.dir).unticks.length === 1, () => e1.isError, () => /undo takes no evidence/.test(e1.p.error), () => e2.isError,
+      () => uSt(f1.dir).unticks.length === 1, () => e1.isError, () => /undo doesn't take evidence/.test(e1.p.error), () => e2.isError,
       () => /reason goes with undo/.test(e2.p.error), () => e3.isError, () => e4.isError, () => /at most 500 characters/.test(e4.p.error),
       () => e5.result.isError === true, () => /- \[x\] 1\./.test(uR(f1.dir, "tasks.md")), () => uSt(f1.dir).unticks.length === 1,
     ]);
@@ -880,8 +880,8 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, libSources, list, __dirnam
       js([l5a.p.error, s5a.p.why, n5a.p.error, u5.map((r) => r.code), u5jj]) + ")", [
       () => !l5a.isError, () => l5a.p.ok, () => l5a.p.commits === 0, () => js(l5a.p) === js(l5j), () => !l5b.isError, () => l5b.p.commits === 0,
       () => !s5a.isError, () => s5a.p.ok, () => s5a.p.block === false, () => s5a.p.why === "no-claim", () => n5a.isError,
-      () => /Missing required argument\(s\): name/.test(n5a.p.error), () => u5.every((r) => r.code === 1 && /undo takes no evidence/.test(r.err)),
-      () => u5j.code === 1, () => u5jj, () => u5jj.ok === false, () => /undo takes no evidence/.test(u5jj.error),
+      () => /Missing required argument\(s\): name/.test(n5a.p.error), () => u5.every((r) => r.code === 1 && /undo doesn't take evidence/.test(r.err)),
+      () => u5j.code === 1, () => u5jj, () => u5jj.ok === false, () => /undo doesn't take evidence/.test(u5jj.error),
       () => uR(fR5.dir, "tasks.md") === tR5, () => !uSt(fR5.dir).unticks,
     ]);
   }

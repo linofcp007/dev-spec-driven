@@ -99,7 +99,7 @@ exports.run = async ({ all, runIn, runAsync, tmp, require, __dirname }) => {
       failingWarns: () => got.failing.code === 0 && got.failingRuns === 3 && got.failing.out.includes(FC.runFailed("node tc.js", 2)) && got.failing.j.verified === true &&
         got.failing.j.fastCheck.status === "failed" && got.failing.j.note === FC.tickNote(5, "tc", "node tc.js", "failed", false),
       startStamp: () => got.rewrites.code === 0 && got.rewrites.j.fastCheck.status === "stale",
-      cantRunWarns: () => got.cantRun.code === 0 && /could not run/.test(got.cantRun.out) && got.cantRun.out.includes("`node tc.js`") && got.cantRun.j.completed === 7,
+      cantRunWarns: () => got.cantRun.code === 0 && /gave no result/.test(got.cantRun.out) && got.cantRun.out.includes("`node tc.js`") && got.cantRun.j.completed === 7,
     });
   }
 
