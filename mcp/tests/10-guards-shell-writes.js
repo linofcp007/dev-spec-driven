@@ -257,6 +257,12 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["U3", B_ + " (another kind of path: a share)", PS, R`cmd /c del /s /q \\localhost\c$\proj\p\*.json`],
       ["N1", B_ + " (no folder known)", PS, R`cmd /c del /s /q roadmap.json`, { cwd: null }],
       ["N2", B_ + " (no project known)", PS, R`cmd /c "cd dist & del /s /q *.json"`, { project: null }],
+      // (review 1, R1-WINDOWS-04) the guards' record is below .git/ (.git/.specs/roadmap.json): the project's, or a worktree's common one
+      ["B13", B_ + " (the guards' record, below .git/)", PS, R`cmd /c del /s /q .git\roadmap.json`],
+      ["B14", B_ + " (the same, run in it)", PS, R`cmd /c "cd .git & del /s /q *.json"`],
+      ["B15", B_ + " (the same from Git Bash, a folder of it)", B, R`cd .GIT/.specs/.. && cmd //c 'del /s /q roadmap.json'`],
+      ["B16", B_ + " (another checkout's .git/: a worktree's record)", PS, R`cmd /c del /s /q C:\main\.git\worktrees\..\*.json`],
+      ["B17", B_ + " (a folder of .git/: a submodule's record)", PS, R`cmd /c del /s /q .git\modules\a\roadmap.json`],
       ["C1", C_, PS, R`robocopy src dist /LOG:.specs\roadmap.json`],
       ["C2", C_, PS, R`robocopy src dist /unilog+:.specs\alpha\.state.json`],
       ["C3", C_, PS, R`robocopy src dist -LOG:.specs\roadmap.json`],
@@ -293,6 +299,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["K10", K_, B, R`rsync -a stage/ .specs/alpha/`],
       ["K11", K_ + " (Bash's own brace expansion of a copier's name)", B, R`robocopy stage .specs *{p.json,x}`],
       ["K12", K_ + " (a mirror into a folder whose name holds a dot)", PS, R`robocopy evil .specs\v1.2\ stage /MIR`],
+      // (review 1, R1-WINDOWS-09) the operand reading of 1.47 — a switch that takes the next word, rsync's own reading
+      ["K13", K_ + " (a switch read with the word after it)", PS, R`robocopy -B x evil .specs roadmap.json`],
+      ["K14", K_ + " (rsync: a dotted folder's files, into a feature a variable names)", B, R`rsync -a stage/.hidden/ ".specs/$F/docs/"`],
+      ["K15", K_ + " (rsync: a word that starts with a slash is a path)", B, R`rsync -a /opt .specs/alpha/`],
       // the refusals that may meet ordinary work (the owner's ruling, 1.48)
       ["E1", E_, PS, R`cmd /c "cd /d %TEMP% && del /s /q *.json"`], // a cd to a variable: the folder the delete runs in is not known
       ["E2", E_, PS, R`cmd /c "pushd %TEMP%\vite-cache && del /s /q *.json & popd"`], // a pushd to a folder a variable names
@@ -332,6 +342,11 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["L75", B, R`cd /c/temp/x && cmd //c 'del /s /q *.json'`, { win: true }], ["L76", PS, R`cmd /c del /q /scratch/*.json`],
       // (robocopy's words after the destination are files; another shell's copy of a file with no extension; a listing; a folder's removal)
       ["L77", PS, R`robocopy docs .specs\alpha LICENSE`], ["L78", PS, R`cmd /c cp LICENSE .specs`], ["L79", B, R`rsync .specs/roadmap.json`], ["L80", PS, R`cmd /c rd /s /q roadmap.json`],
+      // (.git/: names that can be no guarded file's; a folder whose name only holds it)
+      ["L81", PS, R`cmd /c del /s /q .git\*.lock`], ["L82", PS, R`cmd /c "cd .git & del /s /q *.orig *.sample gc.log"`], ["L83", PS, R`cmd /c del /s /q .github\*.json`],
+      ["L84", PS, R`cmd /c "cd C:\temp\x.git & del /s /q roadmap.json"`], ["L85", PS, R`cmd /c del /s /q .gitlab\x\roadmap.json`],
+      // (a name that only looks like a Windows short name)
+      ["L86", PS, R`cmd /c del /s /q roadma~1.bak spec~1.md state~1.txt`, { win: true }], ["L87", PS, R`cmd /c del /s /q report~1.jso *.~js ~$x.docx`, { win: true }],
     ];
     const wrong = refused.flatMap(([id, rule, t, c, o]) => {
       const d = judge(t, c, "deny", o), a = judge(t, c, "ask", o);
@@ -348,6 +363,20 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const hooked = { A: hk(B, "xcopy //Y stage .specs/alpha"), B: hk(PS, "cmd /c del /s /q roadmap.json"), C: hk(PS, R`robocopy src dist /LOG:.specs\roadmap.json`),
       D: hk(PS, "robocopy evil .specs .state.json -S"), F: hk(PS, "robocopy .specs out /E /MOVE"), "elsewhere": hk(PS, R`cmd /c del /s /q dist\*.json`) };
     ok(js(hooked) === js({ A: "deny", B: "deny", C: "deny", D: "deny", F: "deny", elsewhere: "silent" }), "1.48 WIN: the approval hook at deny refuses one command of each rule, and stays silent on a recursive delete of a folder elsewhere (got " + js(hooked) + ")");
+
+    // (review 1, R1-WINDOWS-02) a recursive delete's reading in .specs/ asks the file system nothing: the reads a command may make of names
+    // that look like Windows short ones (32) are its own paths' — eleven such names, then a path only the file system tells (its folder a
+    // link to .specs/ whose name the rule cannot read): refused, as with no switch
+    {
+      const lp = project("r148-win-disk", { approvalGuard: "deny" }, ["alpha"]);
+      let linked = true;
+      try { fs.symlinkSync(path.join(lp, ".specs"), path.join(lp, "r~1x"), WIN ? "junction" : "dir"); } catch { linked = false; }
+      const names = Array.from({ length: 11 }, (_, i) => "r~" + (i + 1)).join(" ");
+      const at = (c) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: PS, tool_input: { command: c }, cwd: lp }, "deny", { meta: {}, lang: "en", project: lp, win: true }).decision;
+      const got = [at(R`cmd /c "del ${names} & del r~1x\roadmap.json"`), at(R`cmd /c "del /s ${names} & del r~1x\roadmap.json"`), at("cmd /c del /s " + names)];
+      if (!linked) skip("1.48 WIN: a recursive delete leaves the command's file-system reads to its own paths", "no junction / directory link can be made here");
+      else ok(js(got) === js(["deny", "deny", "allow"]), "1.48 WIN: a recursive delete leaves the command's file-system reads to its own paths (got " + js(got) + ")");
+    }
 
     // the edit guard keeps its own reading of them (the new one is the approval guard's alone): the targets of 1.47
     const edits = [S.shellWriteTargets(R`robocopy a b c.ts /LOG:src\a.ts /purge`, "ps", true), S.shellWriteTargets(R`robocopy .specs out /MIR /MOVE`, "ps", true),

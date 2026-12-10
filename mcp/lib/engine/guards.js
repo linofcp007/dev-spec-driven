@@ -2115,7 +2115,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
 // (1.48) Windows' own copiers (xcopy, robocopy) read their words themselves, whatever shell starts them: a wildcard takes dotfiles
 // (native), a word that starts with a slash or a dash is a switch, the value after a switch's colon a file it may write (a log), a mirror
 // deletes in the destination, a move at the source. Their operands are read twice and BOTH readings count: the one before 1.48, whole
-// (so the guard is never quieter than it was), and one with every slash word a switch (the first takes a long one for an operand, which
+// (no reading is taken away), and one with every slash word a switch (the first takes a long one for an operand, which
 // shifts the destination; in Git Bash a // word only — a one-slash word may be a path there). `more`: the approval guard's own reading —
 // the edit guard keeps the one before 1.48 (shellOpPaths).
 function winCopyOps(p, words, k, mode, pair) {
@@ -2328,10 +2328,11 @@ function shellOpActions(o, mode, ctx) {
   }
   if (o.op === "under") {
     // (1.48) a name deleted in every folder below one that may hold .specs/: read as that name written in .specs/ and in any folder of it
-    // (a write's reading: only a name that is — or may be — a guarded file's counts, whatever else the delete takes there)
+    // (a write's reading: only a name that is — or may be — a guarded file's counts, whatever else the delete takes there; an 8.3 name by
+    // its rule alone — no `disk`: the reads the command may make are its own paths')
     for (const t of new Set(o.paths.flat())) {
       const v = shellVarText(t, ctx && ctx.vars, ctx, true), dir = dirPart(v), name = v.slice(dir.length);
-      if (shellHoldsSpecs(dir, ctx)) out.push(...shellOpActions({ op: "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base, disk: ctx.disk }));
+      if (shellHoldsSpecs(dir, ctx)) out.push(...shellOpActions({ op: "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base }));
     }
     return out;
   }
@@ -2360,6 +2361,8 @@ function shellOpActions(o, mode, ctx) {
           // (the destination's reading already holds its cd; Windows' reading of the name landing there — BASELI~1.JSO — too)
           const into = ctx ? { win: ctx.win, base: ctx.base, disk: ctx.disk } : null;
           for (const name of names) {
+            // (the destination is read again for each name: it counts toward the command's read, as a cd folder does)
+            if (!shellWork(ctx, f.text.length + 1)) return out;
             // (native, 1.48: a Windows program reads its own wildcards — a leading one takes a dotfile, whatever shell started it)
             const modes = o.native && mode === "bash" && RE_SHELL_WILD.test(name) ? ["bash", "cmd"] : [mode];
             for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into))) {
@@ -2384,16 +2387,17 @@ function shellOpActions(o, mode, ctx) {
   return out;
 }
 // (1.48) May the folder a command names ("": the one it runs in) hold the project's .specs/ — it is the project's, one above it, or one
-// in .specs/? Uncertain, it may: no project or no folder known, a cd the tracker could not follow (gitRoots' null), another kind of
-// absolute path (a share, a drive's root), the work bound passed (shellWork: the cd folder is read again for each name). A folder an
-// unknown variable names is not judged (the shell paths' own rule). gitRoots gets where the command runs alone, none of its variables:
-// git's own (GIT_WORK_TREE) say nothing of it, and a long one would be read again for each name.
+// in .specs/ — or the guards' record, in a .git/ folder's .specs/? Uncertain, it may: no project or no folder known, a cd the tracker
+// could not follow (gitRoots' null), another kind of absolute path (a share, a drive's root), the work bound passed (shellWork: the cd
+// folder is read again for each name). A folder an unknown variable names is not judged (the shell paths' own rule). gitRoots gets where
+// the command runs alone, none of its variables: git's own (GIT_WORK_TREE) say nothing of it, and a long one would be read again for
+// each name.
 function shellHoldsSpecs(dir, ctx) {
   if (dir.includes(SHELL_VAR)) return false;
   if (!ctx || !ctx.project || typeof ctx.cwd !== "string" || !shellWork(ctx, ctx.cwd.length + 1)) return true;
   const R = gitPosix(ctx.project, ctx.win);
   const { roots } = gitRoots({ dirs: dir ? [dir] : [], tree: null }, { base: ctx.base, cwd: ctx.cwd, lost: ctx.lost, win: ctx.win });
-  return !roots || !roots.length || roots.some((g) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(g, R) || gitAtOrAbove(R + "/.specs", g));
+  return !roots || !roots.length || roots.some((g) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(g, R) || gitAtOrAbove(R + "/.specs", g) || /\/\.git(?:\/|$)/i.test(g));
 }
 // The paths of an operation that a code edit is (the edit guard — shellWriteTargets): written, replaced, received (the sources' names
 // in the folder). Variables put in; one standing first ($TMP/x.ts) — anywhere — is left out. git's restores are not read here: the edit
