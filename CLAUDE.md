@@ -36,7 +36,7 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   Argument validation · Protocol (server-initiated requests).
 - **`docs/maintainers/gates-and-approvals.md`** — before changing an approval gate or stamp, next_action's steps, finish's
   blockers and warnings (their order — the finish batch's), placeholders, spec_impact / the approval history, roles, undo /
-  revoke / waivers, flows, the bugfix kind or feature sizes / the change
+  revoke / waivers (what finish waives, 1.48), flows, the bugfix kind or feature sizes / the change
   kind / the track sections' filled rule: Gates (the check registry) · Approval fingerprints and pending gates · Change
   history · Team governance · Undo, revoke, waivers, MCP-only gates · Approvals the user confirmed over MCP, and the dry run ·
   Flows · Right-sized rigor · Bugfix and finish.
@@ -74,7 +74,7 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
 - **`docs/maintainers/claude-code-integration.md`** — before changing a hook (the one UserPromptSubmit process, the
   autopilot and away's raise — its `all` / `run`, the run's record and the end notice, 1.47 —, the read-only check, the e2e
   fence, the schedule fence — each hook's fail mode), a command name, guard mode, the
-  approval guard (git's pathspecs, other MCP servers' tools, the floor — the guards' record in git's common dir, 1.46), the
+  approval guard (git's pathspecs, Windows' file commands, other MCP servers' tools, the floor — the guards' record in git's common dir, 1.46), the
   status line, user defaults, the dev-spec project probe or the plan-mode bridge: Hooks and commands · Guard mode · Human
   approval guard · Claude Code integration.
 - **`docs/maintainers/conventions.md`** — before touching feature folders, `.state.json` / roadmap.json writes (or adding a key

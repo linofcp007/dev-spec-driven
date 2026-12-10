@@ -1121,51 +1121,54 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   piece by piece) —
   past `APPROVAL_COMMAND_MAX` (64 K) is `too-long`, `expanded: "value"` (`A=$A$A` doubles: 21 doublings of 8 characters are 16 M;
   `sh -c '$1'`×16,000 with a 30 K argument built 480 M). `shellWork`: the text the PATHS are read with — each value put in a path
-  word, each cd folder put before a relative one, (1.48) the folder a copy's files land in, again for each — past `APPROVAL_TRACK_WORK` (2 M; measured ~0.3 µs a character through the path
-  readers on Windows 11, so ≤ 0.6 s at the bound for a word read once: a brace expansion reads it up to 32 times, uncharged — a shape
-  built on that asks at the deadline, Human approval guard → The deadline) is `too-long`, `expanded: "total"`. An assignment copies its value and reads nothing
-  (a 32 K value copied by 10,000 assignments: 0.2 s), so it costs no work: round 1 counted every re-read against the 64 K read limit
-  and refused monorepo commands of 3–4 K (`FLAGS="$FLAGS --x"` ×76, a `cd ../next` chain ×80). Either is denied at deny, as a command
-  past the limit — never only an unknown variable (`$D/..` of a long `.specs/…` value would miss the removal of .specs); the reason
-  names the first bound passed (`tooLongExpanded(what, max)`). Past the value bound only that reference reads as unknown (the value
-  stops growing there; `D=tests` after a doubling is still read), past the work bound every variable does (`ctx.workOut`).
-  mcp/tests/10-guards-hooks-cost.js pins 19 legit monorepo / CI / PowerShell commands (3–28 K) to ed680c92's four decisions and the
-  edit guard's targets, the hostile shapes to too-long, and the work bound from both sides (2,097 × 1,000 characters read, 2,098 not).
-  The edit guard shares the bounds: on the legit corpus it reports exactly ed680c92's targets, and after a value past the bound it
-  still reads the other variables (a test write through `$D` after a doubling ×14 is kept); past the WORK bound (hostile shapes
-  only) its variables read as unknown and a path starting with one is left out — its fail-open policy, unchanged. Actions: an
-  exact guarded file → its setting; `.specs/` removed / moved → `roadmap`; a write that may hit a guarded file, or a removal /
-  move / extraction / recursive copy on `.specs/` or under it (`rm -rf .specs/*`) → **`specs`**; a link to `.specs/` or under it
-  → **`link`**. Allowed: spec documents, `.execution/` (but the observed log), lock files, read-only git. **Fail closed:** a
-  program `shellKnownProgram()` doesn't know (not text-only, `APPROVAL_READERS`, a writer, a shell, a launcher or the CLI) run on
-  `.specs/` or a guarded file is `unreadable` why `specs-arg` (`npx prettier --write .specs/roadmap.json`).
-  mcp/tests/10-guards-shell-writes.js holds 33 legitimate commands that stay allowed; mcp/tests/10-guards-hooks.js checks the hook's
-  `candidate()` constants match the engine's.
-- **Windows' file commands (1.48 WIN).** THE RULE: xcopy, robocopy and cmd's copy and del are read as Windows reads them, whatever
-  shell starts them — a wildcard or a folder takes dotfiles, a word starting with `/` or `-` is a switch and its `:value` a file, a
-  mirror or a move deletes, a recursive delete covers its name at any depth; what cannot be told is read the widest way (but for a
-  copier's word that may be a path in Git Bash, read as that path: stated). **Every reading is ADDED to the one before 1.48, never in
-  its place** (`winCopyOps()` keeps that operand reading whole and reads the words once more with every slash word a switch): no
-  reading is taken away. A piece that REPLACES or drops one (in the lexer, in a pattern both guards share) is what made the guard
-  quieter each time on the way: don't. And **a reading added spends what the readings share** (review 1): the folder a copy's files
-  land in, read again for each, counts toward `shellWork`; the recursive delete's reading in `.specs/` takes none of the command's
-  file-system reads of short names (no `disk`: their rule alone, fail closed). A copy into a brace list of folders is still slow — it
-  asks at the deadline (Human approval guard → The deadline). `native` on an `into` op: the program reads its own wildcards, so in
-  Git Bash a wildcard name is read as cmd's too. `more`: the approval guard's own reading — the edit guard keeps
-  the one before (`shellOpPaths`: one predicate for two rules would give it switch values as targets). A file filter of robocopy's
-  counts as one only when a literal name stands right after the destination (after a switch a word may be that switch's value, a
-  variable may hold switches alone); else every file lands. `under` (cmd's recursive delete): each name read as written in `.specs/`
-  and in any folder of it — a write's reading, so only a name that is or may be a guarded file's counts — when the folder it is
-  deleted from may hold `.specs/`: `shellHoldsSpecs()`, on `gitRoots()`'s reading of where the command runs (every cd the tracker
-  could follow taken as done) — the project's, above it, inside `.specs/`; uncertain (no folder or project known, a cd it could not
-  follow, another kind of absolute path, the work bound passed) it may, and so may any `.git/` folder (the guards' record is below the
-  project's, or its main checkout's); a folder an unknown variable names is not judged, as in every shell path. That folder's text counts toward `shellWork` for each name, and none of the command's variables reach `gitRoots` there:
-  git's own say nothing of it. Refusals ordinary work may meet, accepted (10-guards-shell-writes.js, the E rows, each with its
-  reason): a folder or an extensionless file copied into a feature's folder, a purge of one or a move out of one, a robocopy filter
-  after its switches, a recursive delete of a name that may be a guarded file after a cd the guard can't follow. Stated with them
-  (review 1): that delete inside an `.execution/` folder — the guard's rule lets the rest of the folder go, but the observed log is
-  there, and a narrowing is an accept —, a copy of a file whose name starts with a dot (xcopy, cmd's copy) or holds a variable's sign
-  (robocopy), and a delete after a sourced script or an `eval`, as after a cd not followed.
+  word, each cd folder put before a relative one, (1.48) the folder a copy's files land in, again for each — past
+  `APPROVAL_TRACK_WORK` (2 M; measured ~0.3 µs a character through the path readers on Windows 11, so ≤ 0.6 s at the bound for a
+  word read once: a brace expansion reads it up to 32 times, uncharged — a shape built on that asks at the deadline, Human
+  approval guard → The deadline) is `too-long`, `expanded: "total"`. An assignment copies its value and reads nothing (a 32 K
+  value copied by 10,000 assignments: 0.2 s), so it costs no work: round 1 counted every re-read against the 64 K read limit and
+  refused monorepo commands of 3–4 K (`FLAGS="$FLAGS --x"` ×76, a `cd ../next` chain ×80). Either is denied at deny, as a command
+  past the limit — never only an unknown variable (`$D/..` of a long `.specs/…` value would miss the removal of .specs); the
+  reason names the first bound passed (`tooLongExpanded(what, max)`). Past the value bound only that reference reads as unknown
+  (the value stops growing there; `D=tests` after a doubling is still read), past the work bound every variable does
+  (`ctx.workOut`). mcp/tests/10-guards-hooks-cost.js pins 19 legit monorepo / CI / PowerShell commands (3–28 K) to ed680c92's four
+  decisions and the edit guard's targets, the hostile shapes to too-long, and the work bound from both sides (2,080 × 1,008
+  characters read, 2,081 not). The edit guard shares the bounds: on the legit corpus it reports exactly ed680c92's targets, and
+  after a value past the bound it still reads the other variables (a test write through `$D` after a doubling ×14 is kept); past
+  the WORK bound (hostile shapes only) its variables read as unknown and a path starting with one is left out — its fail-open
+  policy, unchanged. Actions: an exact guarded file → its setting; `.specs/` removed / moved → `roadmap`; a write that may hit a
+  guarded file, or a removal / move / extraction / recursive copy on `.specs/` or under it (`rm -rf .specs/*`) → **`specs`**; a
+  link to `.specs/` or under it → **`link`**. Allowed: spec documents, `.execution/` (but the observed log), lock files, read-only
+  git. **Fail closed:** a program `shellKnownProgram()` doesn't know (not text-only, `APPROVAL_READERS`, a writer, a shell, a
+  launcher or the CLI) run on `.specs/` or a guarded file is `unreadable` why `specs-arg` (`npx prettier --write
+  .specs/roadmap.json`). mcp/tests/10-guards-shell-writes.js holds 33 legitimate commands that stay allowed;
+  mcp/tests/10-guards-hooks.js checks the hook's `candidate()` constants match the engine's.
+- **Windows' file commands (1.48 WIN).** THE RULE: xcopy, robocopy and cmd's copy and del are read as Windows reads them,
+  whatever shell starts them — a wildcard or a folder takes dotfiles, a word starting with `/` or `-` is a switch and its
+  `:value` a file, a mirror or a move deletes, a recursive delete covers its name at any depth; what cannot be told is read the
+  widest way (but for a copier's word that may be a path in Git Bash, read as that path: stated). **Every reading is ADDED to
+  the one before 1.48, never in its place** (`winCopyOps()` keeps that operand reading whole and reads the words once more with
+  every slash word a switch): no reading is taken away. A piece that REPLACES or drops one (in the lexer, in a pattern both
+  guards share) is what made the guard quieter each time on the way: don't. And **a reading added spends what the readings
+  share** (review 1): the folder a copy's files land in, read again for each, counts toward `shellWork`; the recursive delete's
+  reading in `.specs/` takes none of the command's file-system reads of short names (no `disk`: their rule alone, fail closed).
+  A copy into a brace list of folders is still slow — it asks at the deadline (Human approval guard → The deadline). `native` on
+  an `into` op: the program reads its own wildcards, so in Git Bash a wildcard name is read as cmd's too. `more`: the approval
+  guard's own reading — the edit guard keeps the one before (`shellOpPaths`: one predicate for two rules would give it switch
+  values as targets). A file filter of robocopy's counts as one only when a literal name stands right after the destination
+  (after a switch a word may be that switch's value, a variable may hold switches alone); else every file lands. `under` (cmd's
+  recursive delete): each name read as written in `.specs/` and in any folder of it — a write's reading, so only a name that is
+  or may be a guarded file's counts — when the folder it is deleted from may hold `.specs/`: `shellHoldsSpecs()`, on
+  `gitRoots()`'s reading of where the command runs (every cd the tracker could follow taken as done) — the project's, above it,
+  inside `.specs/`; uncertain (no folder or project known, a cd it could not follow, another kind of absolute path, the work
+  bound passed) it may, and so may any `.git/` folder (the guards' record is below the project's, or its main checkout's); a
+  folder an unknown variable names is not judged, as in every shell path. That folder's text counts toward `shellWork` for each
+  name, and none of the command's variables reach `gitRoots` there: git's own say nothing of it. Refusals ordinary work may
+  meet, accepted (10-guards-shell-writes.js, the E rows, each with its reason): a folder or an extensionless file copied into a
+  feature's folder, a purge of one or a move out of one, a robocopy filter after its switches, a recursive delete of a name that
+  may be a guarded file after a cd the guard can't follow. Stated with them (review 1): that delete inside an `.execution/`
+  folder — the guard's rule lets the rest of the folder go, but the observed log is there, and a narrowing is an accept —, a
+  copy of a file whose name starts with a dot (xcopy, cmd's copy) or holds a variable's sign (robocopy), and a delete after a
+  sourced script or an `eval`, as after a cd not followed.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1368,19 +1371,20 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   that runs git with its own subcommand (`co(){ git checkout "$@"; }; co <old> -- .`); `find … -exec git …` / `-execdir git …`
   whatever its operands (`find .. -name app -execdir git checkout HEAD~1 -- . ';'` runs git in another folder: R2G-10); a variable
   built from pieces into git (`A=gi; B=${A}t; $B $S -- .`: the engine reads it, the text pre-filter does not); and `.guardian/`
-  reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive extracted into the project root without naming
-  `.specs/`, `patch` without a file operand, a Windows command whose files it does not name in plain words (a loop over what it lists,
-  a variable or an array, the folder it runs in, a spelling only cmd.exe accepts), or one run on the project's folder as a whole (1.48,
-  stated: the rest of that class is read — Windows' file commands), a program that shares a reader's name (`APPROVAL_READERS` goes
-  by the name alone), a link to a guarded FILE (not a folder) made by one of those routes and then
-  edited through (only its folder's real path is read), and an 8.3 short name SET by hand (`fsutil file setshortname .specs ZZZ` —
-  administrator rights; any name, no `~N`: the rule can't know it), and a file the approval hook's worker reads that never answers —
-  a FIFO, a device or a pipe the agent made by such an inline script where neither the hook's readers nor the read gate look, `.specs`
-  itself linked to `\\.\pipe\` (Windows, a link privilege), a dead network share, on Windows a file swapped for a FIFO between the
-  readers' lstat and their open (a race: win32 opens with no `O_NONBLOCK`): the worker blocks in one native call, Node joins it at
-  exit, and Claude Code's timeout lets the call through (Human approval guard → The deadline); and a command built to be slow for the
-  guard's readers (brace expansions over a long tracked value or of a copy's destination, very long `cd` folds): the approval hook answers `ask` at the deadline
-  instead of `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
+  reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive
+  extracted into the project root without naming `.specs/`, `patch` without a file operand, a Windows command whose files it
+  does not name in plain words (a loop over what it lists, a variable or an array, the folder it runs in, a spelling only one
+  shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
+  commands), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
+  by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it), and a file
+  the approval hook's worker reads that never answers — a FIFO, a device or a pipe the agent made by such an inline script where
+  neither the hook's readers nor the read gate look, `.specs` itself linked to `\\.\pipe\` (Windows, a link privilege), a dead
+  network share, on Windows a file swapped for a FIFO between the readers' lstat and their open (a race: win32 opens with no
+  `O_NONBLOCK`): the worker blocks in one native call, Node joins it at exit, and Claude Code's timeout lets the call through
+  (Human approval guard → The deadline); and a command built to be slow for the guard's readers (brace expansions over a long
+  tracked value or of a copy's destination, very long `cd` folds): the approval hook answers `ask` at the deadline instead of
+  `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
   Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
   below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval
   revoked at ask / deny: what they still roll back is the rest of the spec state (ticks, evidence records, the protected-test list),
