@@ -620,7 +620,7 @@ Engine: the `B5` block of `engine/evidence.js`.
     did; `severityRank`: dev-guardian's own blocking rule, gate.ts; unknown → under every
     level) and that is not one of the report's `blocking_findings` (by rule + file + line, `blockedFacts` — review 1: dev-spec
     read the first `--fail-on`; dev-guardian also unquotes a shell-quoted one dev-spec does not read):
-    `{count, top ≤ 3: [{severity, rule, file, line, kind}], kinds}` (`kinds`, review 1: the kinds among ALL of them — the
+    `{count, top ≤ 3: [{severity, rule, file, line, kind}] (each alike once, 1.49), kinds}` (`kinds`, review 1: the kinds among ALL of them — the
     warning's head names those checks —, plus `suppression` while a `coverage_notes` line starts `guardian-suppressions: `, the
     pass having left changed files unread — review 2, RX-7), by severity then the report's order; no fs call — `findingFacts` is
     the blocking items' reader, `mine()` never runs for it; a `--compact` report lists only the blocking findings, so none is
@@ -680,7 +680,9 @@ Engine: the `B5` block of `engine/evidence.js`.
     dev-guardian's own remedy, unless that remedy says to list the file (`RE_LIST_REMEDY`); a distinct kind dev-guardian might
     give that case without the cause reads as `other`; …, dev-guardian's
     `remedy` for the rest (another scanner's timeout, `taint_timeout`, `scanner_failed`, `skipped`, `other`), the generic
-    `incompleteHint` without details · `updateHint` · `configHint`); a guardian check still
+    `incompleteHint` without details (1.49: a BLOCKED run whose scan was incomplete too names those scanners in its head — `gapNames`, the
+    names alone, since a gap's own text can read as an admission, §3.9 — and gets no such hint) · `updateHint` · `configHint`); a guardian
+    check still
     needing a run adds `guardian.mcpRun` (Claude Code: `finish <f> --run` with the Bash tool's 600000 timeout or in the
     background — it records the report itself; elsewhere run the command, `--compact`, report it with `report`; W's findings
     come only from a run with the feature's base, which only `finish --run` hands the launcher (`DEV_SPEC_DIFF_BASE`), so a
@@ -695,13 +697,18 @@ Engine: the `B5` block of `engine/evidence.js`.
     ONE line (`integrityWarning` → `guardian.integrityWarn`: the count, `--fail-on`, the top 3 each labelled by its pass —
     `guardian.finding`'s fifth argument is a kind, `test` · `suppression` · none, never one label for both —, the rest counted;
     the head names the one check `kinds` holds, else both — `integrityWarn`'s fourth argument, review 1: a dev-guardian before
-    3.17 has no suppressions check; the first guardian check that has one) — warnings, never blockers (`guardianWarnings`). The merge summary and finish
+    3.17 has no suppressions check) — warnings, never blockers (`guardianWarnings`). Where a project has several dev-guardian checks
+    (1.49), what the CHANGE holds — W, the markers outside the feature's files, the feature's own unread files — is said of every
+    check, the same line once; what is the tool's or the project's (an update, the accepted files, stale entries, the deferral
+    pass's two blind spots) of the first one that has it. Stated: at two `--fail-on`, W's line of one check may list what the other
+    blocks on. The merge summary and finish
     --run's own lines are unchanged ("(N new below it)" still counts every new finding below the bar).
   - *dev-guardian 3.21's passes (1.45 — the contract by RULE id and tool name, INTEGRATION §3.9).* **The deferral blocker:**
     `guardianRecord` stores `deferrals {count, top ≤ 3 [{file, line}]}` — the report's `new_findings` whose `rule_id ===
     "deferral-added"` (`GUARDIAN_DEFERRAL_RULE`; keyed on the rule id alone, never a marker read: dev-guardian's rule is the one
     reader) that are not among `blocking_findings` (`blockedFacts`, W's own test) — and finish raises `deferral-markers`
-    (`deferralBlocker`, the first guardian item that has one, whatever its verdict) right after `suite-evidence`, before the gateOnly
+    (`deferralBlocker`, every guardian item that has some — 1.49: each list after its check's name where two lists differ —, whatever
+    its verdict) right after `suite-evidence`, before the gateOnly
     return. Beside them (1.48) `deferralStamp`, all of the markers as one value — what a forced execution approval waives
     (gates-and-approvals.md → Waivers). dev-guardian 3.21's `--compact` keeps every `deferral-added` finding in `new_findings`
     (its side of the contract), so a compact report is read too; at `--fail-on medium` the finding blocks in the suite blocker
@@ -1169,6 +1176,16 @@ Engine: the `B5` block of `engine/evidence.js`.
     The lines the prose prescribes for a closing message: R3R-1 (mcp/tests/10-guards-stop-gate.js). The row doesn't read a text
     composed at run time (dev-guardian's own English gap lines after `guardian.incomplete`'s head), `ROADMAP_I18N`, a branch no
     tuple reaches.
+  - *A first person's plain "I did not run / have not tested it" admits in every language* (1.49). PT and ES read the passive alone before
+    and sent the active back. What counts: a run of a NAMED check or of everything (`STOP_PT_CHECK`), a test of everything or of
+    something definite (`STOP_PT_OF`; es: `STOP_ES_*`), "não verifiquei" of nothing more, a task or a check alone (`STOP_PT_SEEN`:
+    verificar is also "to notice" — review 1's HIGH, "não verifiquei nem erros nem avisos" was let pass). What doesn't: the answer "não"
+    on its own (more than one blank, or a line break, after it), a defect not noticed (but "verifiquei o build / os testes" + "da …": stated), "not only" (`STOP_PT_ONLY`), an obstacle its own sentence says
+    is over (`STOP_PT_STILL`). **The ceiling is what EN admits** in "have not tested", "did not run": a new admission comes with its
+    namesakes and their EN twin, as rows of mcp/tests/fixtures/stop-first-person.json. Stated: an admission is message-wide, so a past
+    lapse, an obstacle since solved or a harmless scope note admits too, as EN's present perfect does. And EN's "make the test fail" that
+    opens a line, a bullet or a sentence is an instruction, no admission (after `1)` or a checkbox it still admits; under a lead-in that
+    says what fails — "Known issues:" — it is sent back: stated).
   - *The model's own words stay its own* (stated, 1.48). Free text of the review ledger reaches a closing message in three places —
     the `Ruling:` lines the final message collects, the two rounds' verdicts of Where autonomy stops' item 6, the `E2E:` line
     /spec-finish shows as ledgered (the reason of its count is free) —, and what it says there ("task 4's check can't run here") is
@@ -2135,6 +2152,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   merge base the head said "the change since main was checked for weakened tests" right beside the gap that denies it. The §3.9
   fixture's -08 strings are dev-guardian 3.22's real ones now (it held the design's). Review 1: `baseStanding` and guardianWarnings
   read a waived failed run too (gates-and-approvals.md → Waivers).
+- **1.49 (DGX)** — two dev-guardian checks in one project: the deferral blocker, the waived list and the merge summary named the first
+  check's markers while a forced approval waived every check's (`withMarkers` is the one predicate now); three of the warnings said
+  the first's alone. The other five stay the first's: doubled, two checks gave lines that contradict each other. And a blocked run's
+  gaps are named beside its findings: fixing the findings alone does not pass it, and a forced approval does not waive it.
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful
@@ -2287,6 +2308,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   spans of two backticks or more (above). A first draft of PT `redGreen.notRed` ("o teste nem chegou a correr") came out of
   `toPtBr` as broken Portuguese that no lint sees — every reworded key was read in the four languages. Reach: of 86 real closing
   messages that claim and admit, all 86 admit in the model's own words; the rewordings move none of them.
+- **1.49 (GATE)** — the user's explicit yes (2026-12-10) to a quieter gate, for honest PT / ES sentences EN lets through and for those
+  only. The design's form admitted twice as much: a `\s+` after "não" crossed the line break (a line that answers "não", then one that says
+  it WAS tested), "nada d…" took "nada demais", "não verifiquei" + an article read "I noticed no …" as a confession. Of 4,321 real
+  closing messages 7 change verdict, each rightly (6 of them in projects with no `.specs/`, where the gate is silent). Older and not changed: the passive pattern crosses the line break too.
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before

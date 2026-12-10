@@ -1198,6 +1198,33 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       decided: () => r0.decision === "deny" && r1.decision === "deny" && r2.decision === "deny",
     });
   }
+  // 1.49 — a decision never fails on the NUMBER of what it found: 2,500 words of 32 spellings each (a brace expansion) under .specs/ give
+  // more operations than a call takes arguments, and the decision is taken in this process, on its own stack (the hook's worker has 8 MB).
+  // And a destination read again for each reading of each name landing in it counts each of them toward the work bound — not each name once:
+  // brace-list names copied into a brace list of folders are too long to read (refused, the reason says why). Counts, never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const { candidate } = require("../hooks/approval-hook.js");
+    const P = "C:/Users/fixture-user/proj";
+    const L = "{a,b}{a,b}{a,b}{a,b}{a,b}", N = "{,}{,}{,}{,}{,}";
+    const run = (command) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision, tooLong: (d.actions || []).some((a) => a.why === "too-long" && a.expanded === "total") };
+    };
+    const many = {}, MANY = { rm: "cd a; rm -r " + (N + "../.specs ").repeat(2500), git: "git -C x checkout HEAD -- " + (":/" + N + ".specs ").repeat(2500) };
+    for (const [k, c] of Object.entries(MANY)) try { many[k] = run(c).decision; } catch (e) { many[k] = e.message; }
+    const bound = (2 * 1024 * 1024) / 8; // (the shortest folder a file lands in, `.specs/`, and the character between)
+    const into = (src, n) => { try { return run("cp -r -t .specs/" + L + " " + src.repeat(n)); } catch (e) { return { decision: e.message }; } };
+    const got = { many, braces: into(L + " ", 300), short: into("*a ", 100) };
+    all("1.49: the number of operations a command holds never fails its decision, and a copy into a brace list of folders counts each path it reads toward the work bound (got " + js(got) + ")", {
+      "2,500 words of 32 spellings: decided": () => many.rm === "deny" && many.git === "deny",
+      "brace lists into a brace list: too long, the paths read bounded": () => got.braces.decision === "deny" && got.braces.tooLong && got.braces.reads <= bound,
+      "a hundred names: read": () => !got.short.tooLong && got.short.reads > 3200,
+      // (the approval hook's pre-check, on its main thread: a text past 1 M characters holding a backslash goes on to the engine unread)
+      "past 1 M characters: sent on unread with a backslash or a continued line, read without one": () => candidate("x\\".repeat(1 << 20)) === true && candidate("x^\n".repeat(1 << 20)) === true && candidate("x ".repeat(1 << 20)) === false,
+    });
+  }
   // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —
   // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
   // operands makes them differ); three a name a recursive delete takes (its own, and the two in .specs/). And the folder such a delete runs

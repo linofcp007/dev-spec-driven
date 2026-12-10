@@ -46,7 +46,7 @@
  *   utf16OrUtf8 · textOf · jsonOf · readText · readJsonFile · isUtf16   a file as the engine reads it (files.js decodeText)
  *   openRegular · readRegularText · readRegularJson   a regular file only (1.41.1, 1.42): never a link, a FIFO, a device, a folder
  *   the guards' shared readings (one copy for the hooks, before the engine loads, and the engine):
- *     trimSlashEnd · approvalPlain · approvalMayBe (APPROVAL_CANDIDATE_TESTS) · RE_APPROVAL_VERB   the approval guard's pre-filter
+ *     trimSlashEnd · approvalPlain · approvalMayBe (APPROVAL_CANDIDATE_TESTS) · approvalCommandMayBe · RE_APPROVAL_VERB   the approval guard's pre-filter
  *     GIT_PATHSPEC_WRITERS · gitPathspecWrite   its git word (1.45): a work-tree write by a pathspec that may cover .specs/
  *     guardedFileOf · specsParentOf    the files the approval guard stands on, by path; the project a .specs/ path belongs to
  *     RATCHET_LADDERS · ladderRank · gitSites · siteRecordRead · ratchetEntryOf · ratchetFloorOf · ratchetFloorRaw · userGuardDefault ·
@@ -195,6 +195,10 @@ const RE_SHORT_MAYBE = new RegExp("(?<![A-Za-z0-9])(?:" + [...new Set(SHORT_PART
   return [escapeRe(b[0]) + chain, escapeRe(L.base.slice(0, 2)) + "[0-9A-Fa-f]{4}"];
 }))].join("|") + ")~\\d", "i");
 const mayShortName = (text) => RE_SHORT_MAYBE.test(String(text));
+// …anywhere in a command's plain text, whatever stands before it (approvalPlain takes the separator out; an option's letter). The
+// pre-filter's only: a path's own segment is read by mayShortName — on a path this one would spend the command's file-system reads.
+const RE_SHORT_IN = new RegExp(RE_SHORT_MAYBE.source.replace("(?<![A-Za-z0-9])", ""), "i");
+const mayShortIn = (text) => RE_SHORT_IN.test(String(text));
 // A path with each segment that is such an alias read as its long name (text only — the 8.3 rule), separators kept.
 function shortNamesRead(p) {
   const s = String(p);
@@ -702,6 +706,19 @@ const APPROVAL_CANDIDATE_TESTS = [
 ];
 // plain: approvalPlain(command) → may it be an approval / a guard-down?
 const approvalMayBe = (plain) => APPROVAL_CANDIDATE_TESTS.some((test) => test(plain));
+// A command as it came → may it be one? THE test of the hook's pre-check and the engine's approvalCandidate: its plain text (approvalPlain:
+// a backslash an escape inside a word) and, its backslashes blanks and its lines kept, once more — a separator taken out joins two words
+// (a module and its cmdlet, a folder and a dot-led glob, a line's end and the next line); on win32 an 8.3 alias whatever stands before it
+// (mayShortIn). Past 1 M characters a text holding one goes on unread (the engine's too-long rule): the hook's main thread reads it,
+// outside the deadline. approvalMayBe alone, with gitTickWrite, is the test before 1.49 (guards.js approvalReadBefore).
+const RE_APART = /\\|[`^](?=\r?\n)/g;
+function approvalCommandMayBe(raw) {
+  const s = String(raw), holds = s.search(RE_APART) >= 0;
+  if (s.length > 1 << 20 && holds) return true;
+  const plain = approvalPlain(s);
+  if (approvalMayBe(plain) || gitTickWrite(s) || (WIN && mayShortIn(plain))) return true;
+  return holds && approvalMayBe(approvalPlain(s.replace(RE_APART, " ")));
+}
 
 // The files the approval guard stands on, by their path (any separators, case-blind) → { setting, feature? } | null:
 // .specs/roadmap.json ("roadmap": the guard and the project's gates), a .state.json anywhere below .specs/ ("state": a feature's
@@ -1066,9 +1083,9 @@ function isLoopbackUrl(u) {
 module.exports = {
   SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
-  SHORT_NAME_LONGS, shortNameOf, mayShortName, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
+  SHORT_NAME_LONGS, shortNameOf, mayShortName, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
-  trimSlashEnd, approvalPlain, approvalMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
+  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
   RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,

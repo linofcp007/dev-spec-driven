@@ -553,8 +553,8 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       cdVarQuiet: hk5("cd \"$WT\" && git checkout -b feat/x"), cdVarList: hk5("cd \"$C\" && ls .specs/roadmap.json"),
       // (1.45 review 3, R3G-4) the unread tail past 64 KB is read with the hook's own pre-check — its backtick writer test too
       // (gitTickWrite: approvalPlain drops backticks, so approvalMayBe alone let `git -C app checkout HEAD~1 -- \`pwd\`` through)
-      longTick: hk5("echo " + "a".repeat(66 * 1024) + "; git -C app checkout HEAD~1 -- `pwd`"),
-      longTickCd: hk5("echo " + "a".repeat(66 * 1024) + "; cd app && git checkout HEAD~1 -- `pwd`"),
+      longTick: hk5("echo " + "a".repeat(66 * 1024) + "; git -C app checkout main -- `pwd`"),
+      longTickCd: hk5("echo " + "a".repeat(66 * 1024) + "; cd app && git checkout main -- `pwd`"),
     };
     const HUX = require("../hooks/hook-utils.js"), AHX = require("../hooks/approval-hook.js");
     all("FX2 (R2G-2 / R2G-7 / R2G-8): from a monorepo's root, the approval hook asks past each bound of its reading — 16 spellings of one .specs folder, 64 KB (review 3, R3G-4: a backtick git writer in the tail too — ONE predicate, the hook's own pre-check), 16 -C folders, 16 cd targets — and on a cd / -C folder it cannot read (a variable, a substitution, a PowerShell ( … )); a long command naming nothing of the guard's and 15 cd targets before a named code file stay silent (got " +
@@ -589,6 +589,61 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     all("FX1 the pre-filter property: over " + lits.size + " guard-test literals and the review's shapes (Bash, PowerShell, this platform's reading), every command the pre-filter drops (" + dropped + ") is one the engine finds no guard-down in, and everyday git commands stay dropped (leaks: " + js(leak.slice(0, 20)) + "; let through: " + js(wide) + ")", {
       leaks: leak.length === 0, read: dropped > 1000,
       narrow: wide.length === 0,
+    });
+    // 1.49 — the pre-filter reads a command's backslashes as separators too (probe.js approvalCommandMayBe): taken out, they join two words. An
+    // 8.3 alias of a guarded name reaches the engine wherever it stands — every alias the rule reads × its place × its case —, and so does a
+    // cmdlet, a dot-led glob or git after a separator, or on the line after one: the answer as the hook makes it (its own pre-check, then
+    // the engine). Everyday commands full of backslashes stay dropped.
+    const PB = require("./lib/probe.js");
+    const aliases = PB.SHORT_NAME_LONGS.flatMap((long) => {
+      const s = long.replace(/^\.+/, "").toUpperCase(), dot = s.lastIndexOf("."), base = (dot < 0 ? s : s.slice(0, dot)).replace(/\./g, ""), ext = dot < 0 ? "" : s.slice(dot, dot + 4);
+      return [base.slice(0, 6) + "~1" + ext, base.slice(0, 2) + "1A2B~1" + ext].filter((a) => PB.shortNameOf(a) === long);
+    });
+    const cut = (a, x) => a.slice(0, 2) + x + a.slice(2);
+    const PLACES = { bare: (a) => a, drive: (a) => "C:" + a, folder: (a) => "C:" + BS + "w" + BS + a, relative: (a) => "sub" + BS + a, slash: (a) => "sub/" + a, quoted: (a) => "'C:" + BS + "w" + BS + a + "'",
+      doubled: (a) => "C:" + BS + BS + "w" + BS + BS + a, device: (a) => BS + BS + "?" + BS + "C:" + BS + a, option: (a) => "--out=" + a, tick: (a) => "w" + BS + cut(a, "`"), caret: (a) => "w" + BS + cut(a, "^"), empty: (a) => "\"w" + BS + cut(a, "\"\"") + "\"", escaped: (a) => "w" + BS + BS + cut(a, BS), glued: (a) => "-d" + a };
+    const unseen = [];
+    if (WIN) for (const a of aliases) for (const [k, at] of Object.entries(PLACES)) for (const x of [a, a.toLowerCase()]) if (!candidate("some-tool " + at(x))) unseen.push(k + " " + x);
+    const hookSays = (tool, c, win) => (WIN || !win) && !candidate(c) ? "silent" : S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: c }, cwd: P }, "deny", { meta: {}, lang: "en", win: WIN || !!win, project: P }).decision;
+    const pwshEnc = (c) => "powershell -enc " + Buffer.from(c, "utf16le").toString("base64");
+    const SEPARATORS = [
+      // an alias (1: read as Windows reads it)
+      ["PowerShell", "Remove-Item C:\\w\\SPECS~1\\ROADMA~1.JSO", 1], ["PowerShell", "Set-Content sub\\SPECS~1\\alpha\\STATE~1.JSO x", 1], ["Bash", "rm \"C:\\w\\SPECS~1\\ROADMA~1.JSO\"", 1], ["Bash", "rm -rf C:\\\\w\\\\SPECS~1", 1],
+      ["Bash", "cmd //c \"del C:\\w\\SPECS~1\\ROADMA~1.JSO\"", 1], ["Bash", "pwsh -c 'Remove-Item C:\\w\\SPECS~1'", 1], ...(WIN ? [["PowerShell", pwshEnc("Remove-Item C:\\w\\SPECS~1"), 1]] : []), // (decoded: read as the platform does)
+      // a cmdlet, a dot-led glob, git after a separator; the line after one
+      ["PowerShell", "Microsoft.PowerShell.Management\\Remove-Item * -Recurse"], ["PowerShell", "Rename-Item C:\\w\\.s* gone"], ["PowerShell", pwshEnc("Rename-Item C:\\w\\.s* gone")], ["PowerShell", ".\\git checkout main -- ."],
+      ["PowerShell", "cd C:\\w\\\nRemove-Item * -Recurse"], ["Bash", "D=`date`\nrm -rf {.,}specs"], ["Bash", "echo x^\nrm -rf {.,}specs"],
+    ];
+    const silent = SEPARATORS.filter(([tool, c, win]) => !["deny", "ask"].includes(hookSays(tool, c, win)));
+    const everyday = ["Get-ChildItem C:\\w\\src\\*.ts", "Get-Content C:\\w\\src\\new.txt", "cd C:\\w\\src; node build.js", "type notes\\todo.txt", "rg '\\bnew\\w*' src", "$p = 'C:\\w\\src\\'\nGet-ChildItem $p\\*.ts", "[Array]::Copy($a, $i * 512, $b, 0, 512)", "echo `date` src/*"];
+    const widened = everyday.filter((c) => candidate(c));
+    all("1.49 the pre-filter reads what a backslash separates: " + aliases.length + " short names × " + Object.keys(PLACES).length + " places × 2 cases reach the engine on Windows (unseen: " + js(unseen.slice(0, 12)) + " of " + unseen.length + "), " +
+      SEPARATORS.length + " commands whose plain text joins a word to the one before it are not let by in silence (silent: " + silent.length + " " + js(silent) + "), everyday commands stay dropped (let through: " + js(widened) + ")", {
+      aliases: aliases.length === 2 * PB.SHORT_NAME_LONGS.length && unseen.length === 0, separators: silent.length === 0, narrow: widened.length === 0,
+    });
+    // …and a nested script only that wider reading takes leaves nothing behind (review 1): its cd, popd and variables, and the file-system
+    // reads it makes, changed how the rest of the command was read — a guarded file's removal after it went silent
+    const after = ["grep -n \"a\\.[jt]s\" f", "git show HEAD~1"].flatMap((w) => [
+      ["Bash", "cd .specs/alpha; bash -c 'cd out; " + w + "'; rm .state.json"], ["Bash", "cd .specs; docker exec app sh -c 'popd; " + w + "'; rm roadmap.json"], ["Bash", "cd .specs; sh -c 'eval \"$X\"; cd \"$X\"; " + w + "'; rm roadmap.json"],
+      ["Bash", "cd .specs; bash <<< 'cd out; " + w + "'; rm roadmap.json"], ["Bash", "D=.specs; sh -c 'D=out; " + w + "'; rm $D/roadmap.json"],
+      ["Bash", "X=$(echo .); sh -c 'X=src; " + w + "'; git checkout main -- $X"], ["Bash", "X=src; read X < f; sh -c 'X=src; " + w + "'; git checkout main -- $X"], ["Bash", "G=(git checkout main); sh -c 'G=(echo); " + w + "'; \"${G[@]}\" -- ."], ["Bash", "sh -c 'cd out; " + w + "'; cmd //c \"del /s /q roadmap.json\""], ["PowerShell", "cd .specs; powershell -c 'cd out; " + w + "'; Remove-Item roadmap.json"],
+      ["PowerShell", "$d = '.specs'; powershell -c '$d = \"out\"; " + w + "'; Remove-Item $d\\roadmap.json"],
+    ]).flatMap(([t, c]) => [[t, c], [t, c, 1]]).filter(([t, c, win]) => hookSays(t, c, win) !== "deny");
+    // (a script its own text names is read as ever: what it sets — eval, iex, a shell — stays for the rest)
+    const stays = [["Bash", "eval 'cd .specs; ls'; rm roadmap.json"], ["Bash", "source <(echo 'cd .specs'); rm roadmap.json"], ["PowerShell", "iex 'cd .specs'; Remove-Item roadmap.json"], ["Bash", "eval 'D=.specs; ls'; rm $D/roadmap.json"]].filter(([t, c]) => hookSays(t, c) !== "deny");
+    // (no file-system read in such a script: a folder that never answers would hold up what the text after it refuses — review 2)
+    const real = fs.realpathSync.native, asked = [];
+    fs.realpathSync.native = (...a) => { asked.push(String(a[0])); return real(...a); };
+    let late; try { late = ["bash -c 'cat lnk\\\\SPECS~1/x'; rm .specs/roadmap.json", "cmd //c 'del lnk\\BASELI~1.TMP'; rm .specs/roadmap.json"].map((c) => hookSays("Bash", c, true)); } finally { fs.realpathSync.native = real; }
+    // (the file-system reads: forty short names in a nested script, then one only the file system can tell)
+    let reads = "deny", linkMade = true;
+    const p8 = project("g149-nested", "en", { approvalGuard: "deny" }, []);
+    try { fs.symlinkSync(path.join(p8, ".specs"), path.join(p8, "e~1x"), WIN ? "junction" : "dir"); } catch { linkMade = false; }
+    if (linkMade) reads = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "cmd //c \"" + Array.from({ length: 40 }, (_, i) => "copy a C:\\x\\E~" + (i % 9 + 1)).join(" & ") + "\"; rm e~1x/roadmap.json" }, cwd: p8 }, "deny", { meta: {}, lang: "en", win: true, project: p8 }).decision;
+    // (what a script's copy of the state costs is counted: thousands of variables beside hundreds of such scripts are too long to read)
+    const dear = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: Array.from({ length: 4000 }, (_, i) => "v" + i.toString(36) + "=1").join(";") + ";" + "sh -c 'grep a\\.[y]';".repeat(1500) }, cwd: P }, "deny", { meta: {}, lang: "en", win: true, project: P });
+    all("1.49 review 1: a nested script only the wider pre-check takes leaves nothing behind — the command around it is read as before (not refused: " + js(after) + js(stays) + "; the file-system reads: " + reads + " " + js([late, asked]) + "; the copies: " + js((dear.actions || []).map((a) => [a.why, a.expanded])) + ")", {
+      state: after.length === 0, "a script read before": stays.length === 0, reads: reads === "deny", "no read in it": js(late) === js(["deny", "deny"]) && asked.length === 0, "the copies are counted": dear.decision === "deny" && (dear.actions || []).some((a) => a.why === "too-long" && a.expanded === "total"),
     });
   }
 

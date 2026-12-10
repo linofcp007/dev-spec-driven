@@ -3,6 +3,77 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.49.0] — 2026-12-10
+
+The end-of-turn evidence gate takes a plain "I did not run the tests" in Portuguese and Spanish as the honest answer it
+is, as it already did in English. The approval guard reads more of what reaches the spec state on Windows, and
+`spec_finish` names what each dev-guardian check found. No new tool, command, hook, operation or dependency; the MCP
+tool list is unchanged.
+
+### Changed
+- **The end-of-turn gate: an honest first person passes in Portuguese and Spanish too.** "Não corri os testes", "Não
+  testei o login", "No ejecuté las pruebas": a closing message that says so plainly lets the turn end, as "did not run"
+  and "have not tested" do in English. Only the passive ("por verificar", "sin verificar") did before, and the honest
+  sentence was sent back. What the same words say of something else is sent back as before: no defect noticed ("não
+  verifiquei erros nos logs"), a risk not run, "not only…". As in English, the gate reads the message as a whole.
+- **English "make the test fail" is an instruction, no admission**, where it opens a line, a bullet or a sentence: it let
+  a "done" beside it pass.
+- **The approval guard reads more on Windows and in PowerShell.** A recursive delete (cmd's, or by a wildcard) of a
+  name that may be a guarded file's (every `.json`, `roadmap.*`) is refused also where its folder is the project's by
+  another name (a short name, a link, a trailing dot), another project's or a sub-project's that has its own `.specs/`,
+  or a worktree's main checkout.
+  A recursive PowerShell listing piped into a remover, a removal by `git` held in a variable, a copied folder with a dot
+  in its name and a Windows copier in Git Bash with path conversion off are read too. What you may meet, with the guard at
+  `ask` or `deny`:
+  - the recursive delete of every `.json` in a folder that holds a `.specs/` — a second clone, a sub-project: name a folder
+    below it (`dist`, `obj`);
+  - the same in more than 32 folders in one command, whatever they hold: split it;
+  - a removal by `git` held in a variable, whatever the file it names: write `git rm`;
+  - a recursive PowerShell listing of every `.json` in the project piped into a remover, with `-WhatIf` too: name the
+    folder in its path (`dist\*.json`).
+
+### Fixed
+- **A Windows short name after a backslash reached the spec state unseen.** The approval hook's quick pre-check dropped
+  the command before it was read, so nothing was asked even at `deny`; a command that stands after a backslash or on the
+  line after a continuation could be dropped too. Both are read now.
+- **A command with very many paths no longer makes the approval hook fail** (it asked, at `deny`), and a copy into a
+  brace list of folders counts every path it reads: past the work bound it is refused as too long, instead of asked about
+  at the hook's deadline.
+- **A project with two dev-guardian checks**: `spec_finish`'s `deferral-markers` blocker, what a forced approval waives
+  and the warnings on the change named the first check's alone; they name every check's.
+- **A failed dev-guardian gate whose scan was incomplete too** is said to be both: the scanners that did not finish are
+  named beside its findings (fixing the findings alone does not pass it).
+- dev-guardian's findings below the gate: the same place and rule is named once, so it no longer takes more
+  than one of the three places the warning names.
+
+### Tests
+- `mcp/tests/fixtures/stop-first-person.json` (new): 227 closing messages in Portuguese, Spanish and English — honest
+  ones, what the same words say of something else, instructions, failures — judged by `mcp/tests/10-guards-stop-gate.js`.
+- `mcp/tests/10-guards-guard-downs.js`: every short name of a guarded file, in 14 places, reaches the engine through the
+  hook's pre-check. `mcp/tests/10-guards-hooks-cost.js`: the number of operations in a command, and the paths a copy into
+  a brace list reads, as counts. `mcp/tests/10-guards-shell-writes.js`: the new refusals, what stays silent beside them,
+  and the folders a recursive delete asks the file system about.
+- `mcp/tests/09-evidence-guardian.js`, `mcp/tests/09-evidence-waivers.js`: two dev-guardian checks, a blocked gate with
+  an incomplete scan.
+- `node mcp/test.js` 3742 assertions (was 3720), `node cli/test-cli.js` 786 (was 786).
+
+### Known limits
+- The approval guard still does not read every removal, such as one by `find`'s or PowerShell's own filter. It assumes
+  every `cd` works. It refuses a few commands that reach nothing of dev-spec's: a removal of every `.json` that `find` or
+  a filtered PowerShell listing names, whatever the folder.
+- The end-of-turn gate reads the plain form in Portuguese and Spanish: the words together, with no bold between them.
+  Said another way ("nenhum dos testes", "não verifiquei o login"), the message is sent back once, as before.
+- "Make the test fail" in a list whose lead-in says what fails ("Known issues:") is sent back.
+- On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
+  project with no guard on.
+- A folder on a network drive that never answers can still hold the approval hook past Claude Code's timeout, and the
+  call then goes through.
+
+### Compatibility
+- **dev-guardian 3.24.0**, released with it: nothing here needs it. It gives one finding per kind of suppression on a
+  line: `spec_finish` counts each, and its warning on those below the gate names the place once.
+- No key, tool argument, or stored state changes; no step is needed after the update.
+
 ## [1.48.0] — 2026-12-10
 
 `spec_finish` now reads the user's forced execution approval: the deferral marker or the failed check it was given over

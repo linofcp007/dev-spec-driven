@@ -997,6 +997,12 @@ const STOP_ES_END1 = String.raw`(?=[ \t]*(?:[.!;)]|$|\p{Extended_Pictographic}|\
 const STOP_ES_NOT_WHERE = String.raw`(?!\s+(?:en|por|con|v[ií]a|desde|dentro|mediante|para)(?![\p{L}\p{N}_]))`;
 // The work a first person finished: la tarea (tarea 3, tareas 1-3), la función, la corrección, los cambios, todo…
 const STOP_ES_WORK = String.raw`(?:(?:(?:la|las|el|los|toda|todas|todo|todos|esta|estas|este|estos|esa|esas|ese|esos|ambas|ambos|mi|mis|nuestra|nuestras|nuestro|nuestros|última|últimas|restantes)\s+)*(?:\d+\s+)?(?:tareas?(?:\s+#?\d+(?:\s*(?:,|y|[-–]|a)\s*#?\d+)*)?|pasos?(?:\s+#?\d+)?|funcionalidad(?:es)?|funci[óo]n|historias?|implementaci[óo]n|correcci[óo]n(?:es)?|cambios?|trabajo|plan|bugfix)|todo)(?![\p{L}\p{N}_])`;
+// What a first person says plainly it did NOT do (the admissions below): see pt.js (STOP_PT_CHECK…).
+const STOP_ES_CHECK = String.raw`(?:(?:el|las?|los|una?|ning[uú]na?|tod[oa]s)\s+){0,2}(?:pruebas?|tests?|suites?|bater[íi]a|verificaci(?:[óo]n|ones)|typecheck|lint|build|e2e|_verify)`;
+const STOP_ES_OF = String.raw`(?:${STOP_ES_END}|(?=\s+(?:esto|eso|si|ni|porque|nada(?:${STOP_ES_END}|\s+de\s+(?:la|est[aeo]|es[ao])))(?=[\s.,;:!?)*]|$)))`;
+const STOP_ES_SEEN = String.raw`(?:(?:\s+(?:de\s+nuevo|esto|eso|nada(?:\s+de\s+(?:esto|eso))?))?(?=[ \t]?(?:[.!)]|$|\p{Extended_Pictographic}|\u2713|\u2714))|(?:\s+de\s+nuevo)?:[ \t]*$|\s+(?:nada\s+de\s+)?(?:el|l[oa]s?|est[ae]s?)\s+(?:tareas?|pruebas?|tests?|lint|build)(?=[ \t]*(?:[.!,;:)]|$|\d)|\s+(?:del?|ni|y)\s)|(?=\s+(?:si|porque)(?=[\s.,;:!?)*]|$)))`;
+const STOP_ES_ONLY = String.raw`(?![^.!?,;:\n]{0,80}[\s(](?:s[óo]lo|solamente|[úu]nicamente)(?=[\s.,;:!?)*]|$))`;
+const STOP_ES_STILL = String.raw`(?![^.!?\n]{0,160}[\s(](?:pero|hasta|primera)(?=[\s.,;:!?)*]|$))`;
 // What the rest of a "Hecho." line names when it claims the work (common.js stopLineClaim).
 const STOP_ES_TESTED = String.raw`(?:pruebas?|tests?|tareas?|suites?|verificad[oa]s?|pasan|pasaron|pasó|pasando|verdes?|implementad[oa]s?|implementé|build|lint)`;
 // A first person's completion verb (singular and plural).
@@ -3500,6 +3506,10 @@ const msg = {
         String.raw`sin\s+verificar|sin\s+evidencia|sin\s+verificación`,
         String.raw`[1-9]\d*\s+(?:pruebas?\s+|tests?\s+)?(?:fallan|fallaron|fallando|fallos?)`,
         String.raw`(?:pruebas|tests?)\s+(?:(?:todavía|aún|están)\s+)*(?:fallan|fallaron|fallando)`,
+        // …in the first person (1.49): see pt.js (one blank after the "no" too)
+        String.raw`(?:no|nunca) (?:l[oa]s?\s+(?:probé|verifiqué|he\s+(?:probado|verificado))|(?:probé|he\s+probado)${STOP_ES_OF}|(?:verifiqué|he\s+verificado)${STOP_ES_SEEN}|(?:probé|he\s+probado)(?=\s+(?:el|l[oa]s?|est[ae]s?|en)(?=[\s.,;:!?)*]|$)))${STOP_ES_ONLY}`,
+        String.raw`(?:no|nunca) (?:ejecuté|corrí|he\s+(?:ejecutado|corrido))[^\S\n]+(?:(?:todavía|aún)\s+)?(?:${STOP_ES_CHECK}|nada(?:\s+de\s+est[oa]|${STOP_ES_END}))${STOP_ES_ONLY}`,
+        String.raw`no (?:pude|puedo|he\s+podido)\s+(?:ejecutar|correr)\s+${STOP_ES_CHECK}${STOP_ES_STILL}`,
       ],
       fixed: ["corregí", "corregimos", "corregido", "corregida", "corregidos", "corregidas", "arreglé", "arreglamos", "arreglado", "arreglada", "arreglados", "arregladas",
         "resolví", "resolvimos", "resuelto", "resuelta", "resueltos", "resueltas", "anteriormente"],

@@ -1190,6 +1190,9 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
     const gS = E.guardianRecord(x.p, null, CMD, 0, r(0, [], [SU("low", "suppression-added", "src/c.ts", 2)]), "");
     const gB = E.guardianRecord(x.p, null, CMD, 0, r(0, [], [TI("medium", "t1", "tests/1.test.js", 1), TI("medium", "t2", "tests/2.test.js", 2), TI("medium", "t3", "tests/3.test.js", 3),
       SU("low", "s4", "src/4.ts", 4)]), "");
+    // 1.49: one line's directives of three scanners, a finding each (dev-guardian 3.24), are said once — and hide no other finding
+    const three = SU("medium", "suppressed-finding-added", "src/3.py", 1);
+    const gO = E.guardianRecord(x.p, null, CMD, 0, r(0, [], [three, three, three, SU("low", "suppressed-finding-added", "src/3.py", 1), SU("medium", "suppressed-finding-added", "src/3.py", 2)]), "").testIntegrity;
     const hand = (ti) => warnOf({ verdict: "pass", testIntegrity: ti });
     const T1 = [{ severity: "low", rule: "r", file: "f.js", line: 1, kind: "test" }];
     const head = (l, only) => S.msg(l).guardian.integrityWarn(1, "high", "", only ? [only] : only); // (1.45: the kinds are an array)
@@ -1215,6 +1218,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       notBlocking: g4.failOn === "high" && g4.verdict === "blocked" && g4.top[0].rule === "test-skipped" && g4.top[0].file === "tests/a.test.js" && g4.top[0].line === 3 &&
         js(g4.testIntegrity) === js({ count: 2, top: [{ severity: "low", rule: "test-skipped", file: "tests/a.test.js", line: 4, kind: "test" },
           { severity: "low", rule: "test-skipped", file: "tests/b.test.js", line: 3, kind: "test" }], kinds: ["test"] }) && w4.length === 1 && !w4[0].includes("tests/a.test.js:3"),
+      onceEach: gO.count === 5 && js(gO.top.map((f) => [f.severity, f.file, f.line])) === js([["medium", "src/3.py", 1], ["medium", "src/3.py", 2], ["low", "src/3.py", 1]]),
       testsOnly: js(gT.testIntegrity.kinds) === '["test"]' && js(warnOf(gT)) === js([G.integrityWarn(1, "high", "tests/b.test.js:9 weakened test: test-skipped (medium)", ["test"])]) &&
         warnOf(gT)[0].startsWith("dev-guardian: 1 new finding(s) of its test-integrity check below --fail-on high — ") && !/suppression/.test(warnOf(gT)[0].split(" — ")[0]),
       suppressionsOnly: js(gS.testIntegrity.kinds) === '["suppression"]' && warnOf(gS)[0].startsWith("dev-guardian: 1 new finding(s) of its suppression check below --fail-on high — ") &&
@@ -1828,6 +1832,50 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       "a line admits exactly when the older head alone does": () => res.every((x) => x.admits === x.expect),
       "each, after a checkpoint's claim and after a merge question's: sent back — admitted only by the older head; its own text always sent back": () =>
         res.every((x) => (x.expect ? admitted(x.claimed) && admitted(x.merged) : unverified(x.claimed) && unverified(x.merged)) && unverified(x.ownClaimed) && unverified(x.ownMerged)),
+    });
+  }
+
+  { // 1.49 — two dev-guardian checks: what the change holds is said of both; what is the tool's or the project's, of the first
+    const rec = (o) => ({ verdict: "pass", exit: 0, failOn: "high", tool: "3.24.0", diffBase: "main", ...o });
+    const W = (...recs) => E.guardianWarnings(recs.map((r, i) => ({ name: "c" + i, command: CMD, guardian: rec(r) })), "en", "pay");
+    const own = (file) => ({ accepted: { timeout: 1 }, acceptedOwn: { count: 1, files: [{ file, kind: "timeout" }] } });
+    const weak = (file) => ({ testIntegrity: { count: 1, top: [{ file, line: 1, rule: "test-skipped", severity: "low", kind: "test" }], kinds: ["test"] } });
+    const out = (file) => ({ deferralsOutside: { count: 1, top: [{ file, line: 1 }] } });
+    const both = { outside: [out("a.js"), out("b.js")], unread: [own("a.js"), own("b.js")], integrity: [weak("a.test.js"), weak("b.test.js")] };
+    const first = { update: [{ update: true, tool: "3.1.0" }, { update: true, tool: "3.2.0" }], accepted: [{ accepted: { timeout: 1 } }, { accepted: { timeout: 2 } }],
+      stale: [{ staleTimeouts: { count: 1, files: ["a.js"] } }, { staleTimeouts: { count: 2, files: ["b.js"] } }] };
+    const every = Object.assign({}, ...[both, first].flatMap((o) => Object.values(o).map(([a]) => a)), { deferralsNoted: true });
+    const names = (ws, f) => ws.filter((w) => w.includes(f)).length;
+    all("1.49: two dev-guardian checks — a warning about the change is said of each (the same line once), one about the tool or the project of the first (got " + js(Object.fromEntries(Object.entries(both).map(([k, [a, b]]) => [k, W(a, b)]))) + ")", {
+      ...Object.fromEntries(Object.entries(both).map(([k, [a, b]]) => [k, names(W(a, b), "a.") === 1 && names(W(a, b), "b.") === 1 && names(W(a), "b.") === 0 && js(W(a, a)) === js(W(a)) && js(W(a, b).slice(0, 1)) === js(W(a).slice(0, 1))])),
+      ...Object.fromEntries(Object.entries(first).map(([k, [a, b]]) => [k, W(a).length === 1 && js(W(a, b)) === js(W(a))])),
+      order: W(every).length === 7 && js(W(every, every)) === js(W(every)),
+      "a zero count says nothing": js(W({ testIntegrity: { count: 0 }, deferralsOutside: { count: 0 } }, weak("b.test.js"))) === js(W(weak("b.test.js"))),
+    });
+  }
+  { // 1.49 — a blocked run whose scan was incomplete too (dev-guardian's exit 1 outranks its exit 2): the incomplete verdict's own sentence beside it
+    const I18N = require(path.join(__dirname, "lib", "i18n.js"));
+    const p = path.join(tmp, "g-also"); S.initProject(p, [], "en", { guardian: true });
+    const XSS = { fingerprint: "x", tool: "semgrep", severity: "high", category: "security", title: "js.xss", rule_id: "js.xss", file_path: "src/pay.js", line_start: 1, fix_available: false };
+    const gap = (tool, gating) => ({ tool, kind: "missing_tool", detail: tool + " did not run", remedy: "r", gating: gating !== false });
+    const R = (exit, gaps, details, blocking) => E.guardianRecord(p, null, CMD, exit, js({ exit_code: exit, tool_version: "3.24.0", baseline_status: "present", coverage: "partial", coverage_gaps: gaps, coverage_gap_details: details,
+      new_findings: blocking, blocking_findings: blocking, baseline_absent: false }), "");
+    const L = (g, l) => E.suiteBlocker([{ name: "guardian", command: CMD, status: "failed", guardian: g }], "pay", l || "en");
+    const also = (l, names) => " · " + S.msg(l).guardian.incomplete(names);
+    const two = R(1, ["semgrep: did not run", "x"], [gap("semgrep"), gap("gitleaks"), gap("semgrep"), gap("guardian-deferrals", false)], [XSS]);
+    const six = R(1, ["x"], ["a", "b", "c", "d", "e", "f"].map((t) => gap(t)), [XSS]), old = R(1, ["semgrep: not installed"], undefined, [XSS]);
+    const whole = R(1, [], [], [XSS]), note = R(1, [], [gap("guardian-deferrals", false)], [XSS]), alone = R(2, ["semgrep: x"], [gap("semgrep")], []);
+    const heads = Object.fromEntries(I18N.LANGS.map((l) => [l, E.guardianLines(two, l)[0]]));
+    const waives = (g) => E.failedRunFacts([{ name: "guardian", command: CMD, status: "failed", current: true, at: "T", guardian: g }]).length;
+    const claim = "All tasks are done and verified; the project checks pass.";
+    all("1.49: a blocked dev-guardian run whose scan was incomplete too says so, its scanners by name, in every language, and admits nothing at the end-of-turn gate — not a whole scan's, a note's or an incomplete run's (got " + js({ heads, six: L(six).slice(0, 260), alone: L(alone).slice(0, 260) }) + ")", {
+      ...Object.fromEntries(I18N.LANGS.map((l) => [l, heads[l] === S.msg(l).guardian.blocked(1, "high", 0) + also(l, "semgrep, gitleaks")])),
+      blocker: L(two).includes(also("en", "semgrep, gitleaks")) && !L(two).includes("did not run"),
+      "past the gaps a summary keeps": L(six).includes(also("en", "a, b, c, d, e, …")), "an older dev-guardian's gaps, unnamed": L(old).includes(also("en", "")),
+      garbled: ["x", [null, 5, { tool: 5 }]].every((gapDetails) => E.guardianLines({ ...two, gapDetails }, "en")[0].endsWith(also("en", ""))) && E.guardianLines({ ...two, gaps: "x" }, "en")[0] === E.guardianLines(whole, "en")[0],
+      none: [whole, note].every((g) => !L(g).includes(also("en", "").slice(0, 60))) && L(alone).split("incomplete scan").length === 2 && two.verdict === "blocked" && alone.verdict === "incomplete",
+      "what it says is what a forced approval does not waive": js([two, six, old, whole, note].map(waives)) === js([0, 0, 0, 1, 1]),
+      "admits nothing": I18N.LANGS.every((l) => [two, six, old].every((g) => [E.guardianLines(g, l)[0], L(g, l)].every((h) => !S.stopClaims(h).admitted && S.stopClaims(claim + "\n\n" + h).claim === true && !S.stopClaims(claim + "\n\n" + h).admitted))),
     });
   }
 

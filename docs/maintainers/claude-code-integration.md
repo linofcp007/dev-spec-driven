@@ -629,9 +629,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   The observe hook's SubagentStop reader opens an agent's transcript (outside the project) by the same rule — an lstat, then
   `openRegular` —, never a copy of `readRegularJson`'s body (it reads in chunks).
 - **What the hooks and the engine both read — mcp/lib/probe.js, ONE copy** (never a renamed copy in a hook: the 8-line duplication
-  guard can't see one — review 8): the approval pre-filter (`approvalPlain`, `approvalMayBe` over `APPROVAL_CANDIDATE_TESTS`,
-  `RE_APPROVAL_VERB` — the engine's `approvalCandidate` adds a PowerShell `-EncodedCommand`'s decoded script, the hook passes any
-  encoded-looking call on), the guarded files by path (`guardedFileOf`, `specsParentOf`), dev-spec's approval-shaped tools
+  guard can't see one — review 8): the approval pre-filter (`approvalCommandMayBe`, the one test of a command as it came —
+  `approvalMayBe` over `APPROVAL_CANDIDATE_TESTS` on its plain text (`approvalPlain`), `gitTickWrite`, and (1.49) the text once more
+  with its backslashes as blanks: a separator taken out joins two words —, `RE_APPROVAL_VERB`; the engine's `approvalCandidate` adds
+  a PowerShell `-EncodedCommand`'s decoded script, the hook passes any encoded-looking call on), the guarded files by path (`guardedFileOf`, `specsParentOf`), dev-spec's approval-shaped tools
   (`RE_APPROVAL_MCP`), every other MCP server's tool (`approvalHookMatcher()` — hooks.json's matcher: every `mcp__` tool but those of
   `OWN_MCP_PREFIX`, 1.46 X-1 — and `mcpPathArgs`, its input's strings), the file tools by their verb (`MCP_FILE_VERBS` →
   `isMcpFileTool`: the engine's covering split and the hook's early exit), the observe pre-filter (`observedNorm` / `observedBodies`),
@@ -760,7 +761,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   plugin.json's name and mcp/servers.json's key (a rename can only make the exclusion stop excluding); mcp/tests/10-guards.js checks
   hooks.json holds the built matcher). Monitor runs its command in the Bash tool's shell. A call that can't be an approval exits
   before any file read (the hook's `candidate()` — hook-utils.js's, which approvalProjects also runs on the unread tail past 64 KB:
-  one predicate, 1.45 review 3 R3G-4 — is the probe's `approvalMayBe` + `gitTickWrite` — the engine's `approvalCandidate`, a superset: a
+  one predicate, 1.45 review 3 R3G-4 — is the probe's `approvalCommandMayBe` — the engine's `approvalCandidate`, a superset: a
   command naming `dev-spec`, `.specs` or a guarded file; a path naming `.specs`, a `~N` short name or a guarded file —
   `RE_EDIT_MAYBE`); else ONE raw roadmap.json read per candidate project, and only then the engine — EACH candidate with the
   guard on judges the call with its own level and meta (its checks: dev-guardian's files are guarded only where a check runs the
@@ -851,8 +852,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `SHORT_NAME_LONGS` (the guarded files, `.specs` / `.guardian` / `.execution`, dev-guardian's CLI): `<base>~<N>[.<ext>]`, base 1–6
   characters starting the long name's (dots but the last and a leading run dropped, upper case) or, past four collisions, its first 2 +
   4 hex (`SP1A2B~1`), ext its first 3 — fail closed (an alias of a missing file may be made for it). `mayShortName(text)` is the
-  pre-filters' superset (`APPROVAL_CANDIDATE_TESTS` on win32, the hook's `partial`, hook-utils `approvalProjects` through `shortDirAt` /
-  `specsParentOf`: `cp evil sub/SPECS~1/guardian.cjs` makes sub/ a candidate). **Win32's trimming** (`winPathTrim`): a segment ending in
+  pre-filters' superset for a path (the hook's `partial`, hook-utils `approvalProjects` through `shortDirAt` / `specsParentOf`:
+  `cp evil sub/SPECS~1/guardian.cjs` makes sub/ a candidate); a COMMAND's adds `mayShortIn` (1.49: `approvalCommandMayBe` on win32,
+  the engine's `approvalCandidateOn`) — the same rule wherever the alias stands, since the plain text glues it to the word before its
+  separator. `APPROVAL_CANDIDATE_TESTS` keeps `mayShortName`: `approvalReadBefore` goes by it (R1-HOOK-01).
+  Never `mayShortIn` on a path: it would spend the command's 32 file-system reads on names that are no alias. **Win32's trimming** (`winPathTrim`): a segment ending in
   one period loses it (`.specs.\x`), the last segment its trailing periods and spaces (cmd.exe, PowerShell and native programs write
   `.specs\roadmap.json.` as roadmap.json; Node and Git Bash keep the name), and NTFS reads a folder segment's stream designation as the
   folder (`.specs::$INDEX_ALLOCATION\roadmap.json` IS .specs\roadmap.json — cmd.exe, .NET, Node): an inner segment's `:<stream>` is
@@ -1153,7 +1157,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   reading in `.specs/` takes none of the command's file-system reads of short names (no `disk`: their rule alone, fail closed); a
   copier's `more` ops, and cmd's reading of its wildcards, take theirs out of a second 32 (`ctx.moreDisk`, swapped in on the SAME
   ctx — a clone would lose its `tooLong`), so a path the command names later finds what it found in 1.47.
-  A copy into a brace list of folders is still slow — it asks at the deadline (Human approval guard → The deadline). `native` on
+  A copy into a brace list of folders counts each reading of each name toward `shellWork` (1.49; each name once before): past it too
+  long, refused; very long names still reach the deadline first. `native` on
   an `into` op: the program reads its own wildcards, so in Git Bash a wildcard name is read as cmd's too. `more`: the approval
   guard's own reading — the edit guard keeps the one before (`shellOpPaths`: one predicate for two rules would give it switch
   values as targets). A file filter of robocopy's counts as one only when a literal name stands right after the destination
@@ -1171,6 +1176,23 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   folder — the guard's rule lets the rest of the folder go, but the observed log is there, and a narrowing is an accept —, a
   copy of a file whose name starts with a dot (xcopy, cmd's copy) or holds a variable's sign (robocopy), and a delete after a
   sourced script or an `eval`, as after a cd not followed.
+  **1.49 SHELL** — five readings more. **A recursive delete's folder by its real path** (`shellFolderHolds()`: a short name, a link,
+  Windows' trailing dot — and a `.specs/`, or a main checkout's `.git/.specs`, the folder itself holds: a sub-project, a worktree's
+  main), asked **LAST and only where nothing else stops the call, in any project it may act on** (`ctx.later`, read at the end of
+  `approvalGuardDecision`; `opts.later: false` leaves it out — the hook reads the text for every candidate project first, then asks in
+  a second round): a folder that never answers (a link to a dead share) must not hold up a refusal the text already gives — asked at
+  once, or at the end of EACH project's reading, the hook ran past Claude Code's timeout and a command 1.48 refused went through.
+  SHORT_DISK_PATHS (32) folders a command, each once, only for a name a guarded file may have (a name only dev-guardian's filter
+  drops never stands for the others of its folder); past them it may hold `.specs/`: refused. Never a file-system call on a folder NAMED
+  as a share (its text alone; a mapped drive or a link to one is asked). **A recursive PowerShell listing handed to a remover or a
+  writer of what it lists** is `under` (`shellProducedPaths`' `below`, its first path a comma list however spaced; a word that ends in a folder — `.`, `src\` — beside a wildcard names no file itself; a folder a variable
+  names is not judged; a report — Out-File, Export-Csv — takes no path from the pipe). **Git held in a variable** runs its `rm` (only
+  where the value is known to be git; whatever the file, as the pathspec reading). **A copied folder with a dot in its name** is a folder
+  where the command says so (a separator after it, xcopy's recursion; that name's reading by its text alone). **A Windows copier in Git
+  Bash with its path conversion off**: its words read a third time, a one-slash word a switch (`more: "text"`, on every operation it
+  adds: no file-system read of its own). **No accept**: find's clean-up of node_modules was one, a closed list of words, until review 1
+  ran four namesakes of it for real (R1-SHELL-01). Cut by the critic, stated: two wider accepts of find's and the listing's (14
+  shapes run for real deleted the spec state), a cd in a subshell (4 everyday commands of 84 newly refused).
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1377,7 +1399,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   extracted into the project root without naming `.specs/`, `patch` without a file operand, a Windows command whose files it
   does not name in plain words (a loop over what it lists, a variable or an array, the folder it runs in, a spelling only one
   shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
-  commands), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  commands), a removal by find's own delete, by a wildcard a shell option widens, by a listing handed on through a stage between or
+  after a cd in a subshell or one that fails (1.49, stated), what the pre-check can't tell from a command's words (1.49: it goes by them), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
   by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it), and a file
   the approval hook's worker reads that never answers — a FIFO, a device or a pipe the agent made by such an inline script where
@@ -2083,6 +2106,21 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   `.execution/`, a robocopy name with a variable's sign — were not taken: a fix round adds no accept to a guard. **Review 2:** the
   first fix closed the instance (the delete's reads), not the class — the copiers' second reading spent the same 32 (deny → silent
   again, R2-WIN-01): `ctx.moreDisk`. Ask of every reading ADDED what it spends of what the others share.
+- **1.49 HOOK** — the pre-filter read a command with its backslashes taken out (`approvalPlain`: an escape inside a word), so a Windows
+  short name after one no longer started a word and the command was dropped unread, silent at deny: `approvalCommandMayBe` tests the text
+  once more with them as blanks, `mayShortIn` finds the name wherever it stands. **Review 1 (HIGH):** the wider test also gates the
+  NESTED scripts, read on the command's own state: one 1.48 left unread (a regex with an escaped dot, `HEAD~1`) now moved the folder and
+  the variables of the command around it, and a removal after it went silent. Such a script — `approvalReadBefore` says no — is read on
+  a copy of the state (`readScript`): lesson again, what an added reading SPENDS. **Review 2 (HIGH):** that fix gave it file-system
+  reads of its own, asked while the text was still being read — behind a link that never answers, what the text after it refuses came
+  too late: none now, its short names by their rule alone. What an added reading spends is TIME too. Two of the engine's bounds with it: an operations list
+  spread into a call threw past ~125,000 (the hook asked, at deny), a copy into a brace list of folders paid its destination once a name.
+- **1.49 SHELL** — 1.48's leftovers as one piece (Windows' file commands → 1.49 SHELL). The design took back four refusals as false; run
+  for real, two of its accepts let the spec state go, and its real-path question, asked at once, let a refused command through by time (a
+  link to a dead share: 21 s). The critic's cut kept one accept, a closed list of words, and asked the file system last. **Review 1 (two
+  HIGH):** the accept went the way of every other (a variable, a word an expansion splits, xargs, a project below node_modules): OUT, as
+  the critic's own rule says; and "last" was last in one project's reading — with two guarded projects the first one's question held up
+  the second one's refusal. What an added reading SPENDS, once more: the third reading's mirror and move took the second's reads.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
