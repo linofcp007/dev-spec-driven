@@ -2126,7 +2126,7 @@ function winCopyOps(p, words, k, mode, pair) {
   const has = (...names) => names.some((x) => switches.has(x));
   const shipped = shellOperands(words, k + 1, SHELL_TAKES.rsync, true).pos;
   const wide = shellOperands(words, k + 1, null, mode === "bash" ? /^\/\// : /^\//).pos;
-  for (const pos of String(wide) === String(shipped) ? [shipped] : [shipped, wide]) {
+  for (const pos of [shipped, wide]) {
     if (pos.length < 2) continue;
     const src = pair(pos[0]), dest = pair(pos[1]), more = pos === wide;
     if (p === "xcopy") ops.push({ op: "write", paths: [dest], more });
@@ -2361,7 +2361,7 @@ function shellOpActions(o, mode, ctx) {
           const into = ctx ? { win: ctx.win, base: ctx.base, disk: ctx.disk } : null;
           for (const name of names) {
             // (native, 1.48: a Windows program reads its own wildcards — a leading one takes a dotfile, whatever shell started it)
-            const modes = o.native && mode === "bash" && RE_SHELL_WILD.test(f.text + name) ? ["bash", "cmd"] : [mode];
+            const modes = o.native && mode === "bash" && RE_SHELL_WILD.test(name) ? ["bash", "cmd"] : [mode];
             for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into))) {
               if (sf.guarded) out.push(shellHit(sf.guarded));
               else if (specsDest && (sf.may || (o.recursive && sf.folder))) out.push(shellDown("specs"));
@@ -4052,6 +4052,7 @@ module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, AP
   stopClaimSources, STOP_FILTER_SOURCES, stopClaimFilter, stopClaims, stopActivity, recordSpecEdit, stopCheck, devSpecGlob, shellGlob,
   globMayName, DEVSPEC_GLOB, // 1.41.1 the guard's one glob matcher (its devSpecGlob reading — tested where no CLI name reaches it)
   shellPathFacts, // 1.41.1 fix round 1: its `reads` beside globMayName's (each segment's glob read once per path)
+  shellHoldsSpecs, // 1.48 (tested with a reading's ctx no caller makes: one that says nothing of the folder it runs in)
   guardTargetPath, SESSION_MAX_UP, worktreeProject, sessionProject, sessionPath, sessionSame, readStopReport, approvalEditTargets,
   approvalCommand, // 1.36 guard tests: the lift line a protected test's ask names (protect.js) — the approval guard's own builder
   // the shell's file operations, fed scripts, MCP file tools, the edit guard on the shell
