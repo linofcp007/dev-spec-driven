@@ -97,7 +97,7 @@ commands as a class. No new tool, command, hook, operation or dependency; the MC
 - `mcp/tests/09-evidence-guardian.js`: the fixture of a change with no merge base holds dev-guardian 3.22's real words.
 - Every new row fails on 1.47.0, but those that hold what stays as it was (what the guard leaves silent, the edit
   guard's targets, the costs) and the ones that test the admission row itself.
-- `node mcp/test.js` 3692 assertions (was 3692), `node cli/test-cli.js` 785 (was 785).
+- `node mcp/test.js` 3719 assertions (was 3692), `node cli/test-cli.js` 786 (was 785).
 
 ### Known limits
 - **What a waiver sees.** Code outside the tasks' `_Implements:_` files is not seen by a waived failed run, as it is not
