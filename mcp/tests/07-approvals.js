@@ -1158,6 +1158,34 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, libSources, list, __dirnam
       () => st22("same").approvals.classification.fingerprint === S.approvePhase(pEn, "same", "classification", "u", { dryRun: true }).fingerprint,
     ]);
 
+    // 1.48 — a forced execution approval waives, in spec_finish, the facts it saw (gates.js `waives`), so its confirmation covers them too:
+    // one more deferral marker found while the question waits — the same failing id — is refused and nothing is recorded; the same
+    // marker when the user answers is recorded, with what it waives.
+    const pKeep = path.join(fbRoot, "keep");
+    S.initProject(pKeep, [], "en", { approvalGuard: "ask", guardian: true });
+    const keep = S.createFeature(pKeep, "Pay", undefined, "x", undefined, "en", "change"), pay = path.join(pKeep, "src", "pay.js");
+    fs.mkdirSync(path.dirname(pay));
+    fs.writeFileSync(pay, "module.exports = 1;\n// TODO later\n");
+    fs.writeFileSync(path.join(keep.dir, "change.md"), "# Change: Pay\n\n## Summary\nPay in cents.\n\n## Acceptance Criteria (EARS)\n1. **US-1.AC-1** — WHEN any page renders THE SYSTEM SHALL show the total in cents.\n\n## Approach\nOne string.\n\n## Tasks\n- [x] 1. [US1] Do it\n  - _Requirements: US-1.AC-1_\n  - _Implements: src/pay.js_\n");
+    const planned = S.approvePhase(pKeep, keep.slug, "tasks", "u");
+    const scan = (...lines) => S.finishFeature(pKeep, keep.slug, { evidence: [{ name: "guardian", command: "node .specs/guardian.cjs scan --project . --fail-on high --format json", exitCode: 0, summary: "", report: js({ exit_code: 0, tool_version: "3.22.0", baseline_status: "present",
+      coverage: "full", coverage_gaps: [], blocking_findings: [], baseline_absent: false, new_findings: lines.map((n) => ({ tool: "guardian-deferrals", severity: "medium", category: "quality", title: "deferral-added", rule_id: "deferral-added", file_path: "src/pay.js", line_start: n })) }) }] });
+    scan(2);
+    const keepArgs = { name: keep.slug, phase: "execution", force: true, reason: "kept for the release", projectDir: pKeep };
+    A.setAnswer(() => { fs.appendFileSync(pay, "// FIXME two\n"); scan(2, 3); return accept()(); });
+    const rMore = await A.call("spec_approve", keepArgs);
+    const stMore = stateOf(pKeep, keep.slug);
+    A.setAnswer(accept());
+    const rKeep = await A.call("spec_approve", keepArgs);
+    const stKeep = stateOf(pKeep, keep.slug), finKeep = S.finishFeature(pKeep, keep.slug);
+    all("1.48: a forced execution approval confirmed over MCP records only the markers its question was asked over — one more found while it waited is refused (changed-since-preview, nothing recorded, though the failing check is the same); the same ones are recorded and spec_finish lists them as waived (got " +
+      js([planned.ok, rMore, rKeep.ok, rKeep.error, finKeep.readyToFinish]) + ")", [
+      () => planned.ok === true, () => rMore.ok === false, () => rMore.changedSincePreview === true, () => rMore.code === "changed-since-preview", () => !("newFailing" in rMore),
+      () => !stMore.approvals.execution, () => !(stMore.approvalHistory || []).some((h) => h.phase === "execution"), () => rKeep.ok === true, () => rKeep.confirmed, () => js(rKeep.failing) === '["deferral-markers"]',
+      () => js(Object.keys(stKeep.approvals.execution.waives)) === '["deferral-markers"]', () => stKeep.approvals.execution.waiver.reason === "kept for the release",
+      () => finKeep.readyToFinish === true, () => js(finKeep.waived.map((w) => [w.id, w.reason])) === '[["deferral-markers","kept for the release"]]',
+    ]);
+
     // 1.23 — a remove the user confirmed deletes only the folder they were asked about: another feature renamed into the name while
     // the question waited (the confirmation used to delete it), or files edited meanwhile, is refused (changedSincePreview, code
     // changed-since-preview, nothing deleted); an unchanged one is removed. The engine compares remove's preview fingerprint under
