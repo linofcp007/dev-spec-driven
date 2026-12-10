@@ -66,7 +66,7 @@ tool list is unchanged.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
   project with no guard on.
 - A folder on a network drive that never answers (a mapped drive, a link) can still hold the approval hook past Claude
-  Code's timeout, and the call then goes through. A command the guard refuses by its text is refused first.
+  Code's timeout, and the call then goes through.
 
 ### Compatibility
 - **dev-guardian 3.24.0**, released with it: nothing here needs it. It gives one finding per kind of suppression on a
