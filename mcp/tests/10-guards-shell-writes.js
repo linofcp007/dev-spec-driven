@@ -424,7 +424,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ];
     const kept = [
       ["k1", B, R`find . ! -name node_modules -exec rm -rf {} +`], ["k2", B, R`find . -name node_modules -o -name alpha -exec rm -rf {} +`], ["k3", B, R`find . -name node_modules -exec rm -rf {}/../alpha \;`], ["k4", B, R`find .specs -name node_modules -exec rm -rf {} +`], ["k5", B, R`find . -name alpha -exec rm -rf {} +`],
-      ["k6", B, R`find . -name node_modules -exec rm -rf {} + -exec rm -rf {} +`], ["k7", B, R`find . -name '__pycache_*' -exec rm -rf {} +`], ["k8", B, R`find . -name _archive -exec rm -rf {} +`], ["k9", B, R`find . -name node_modules -exec sh -c 'rm -rf "$1/../alpha"' _ {} \;`],
+      ["k6", B, R`find . -name node_modules -exec rm -rf {} + -exec rm -rf {} +`], ["k7", B, R`find . -name '__pycache_*' -exec rm -rf {} +`], ["k8", B, R`find . -name _archive -exec rm -rf {} +`], ["k9", B, R`find . -name node_modules -exec sh -c 'rm -rf $1/../alpha' _ {} \;`],
       ["k10", B, R`for d in .spe*; do find "$d" -maxdepth 1 -name 'a*' -exec rm -rf {} +; done`], ["k11", PS, R`gci -Force -Directory | % { gci $_.FullName -Filter a* | ri -r }`], ["k12", B, R`rm -f 'x*'; find . -path '*/alpha/*' -delete`],
       ["k13", PS, R`cmd /c del /s /q \\srv\x\*.json`, { win: true }], ["k14", PS, R`gci -r -Filter *.json | ri`], ["k15", PS, R`cd $x; cmd /c del /s /q *.json`], ["k16", PS, R`cmd /c del /s /q .specs\alpha\*.json`],
     ];
