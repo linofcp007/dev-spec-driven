@@ -258,7 +258,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       // 1.44 fix round 3 (R1-DGMX-05): an exit 2 is a scanner that did not run OR a step that could not read the whole change
       ptIncomplete: S.msg("pt").guardian.incomplete("semgrep: not installed") === "o dev-guardian não conseguiu correr todos os scanners ou ler todas as alterações (scan incompleto: semgrep: not installed)" &&
         /^o dev-guardian não conseguiu executar todos os scanners ou ler todas as alterações \(scan incompleto: semgrep: not installed\)$/.test(S.msg("pt-BR").guardian.incomplete("semgrep: not installed")),
-      ptConfig: /o dev-guardian não conseguiu correr — um erro de configuração ou de utilização: error: unknown flag\. Corrige isso e volta a correr a verificação/.test(cPt),
+      ptConfig: /o dev-guardian não deu resultado — um erro de configuração ou de utilização: error: unknown flag\. Corrige isso e volta a correr a verificação/.test(cPt),
       // 1.30 review 8: "función" next to a file and a rule read as a code function — the code-level text says "funcionalidad"
       esBlocked: /\[esta funcionalidad\]/.test(bEs) && /en los ficheros de esta funcionalidad/.test(bEs) && !/función/.test(bEs) && /Nunca fuerces el finish sin el usuario\./.test(bEs),
     });

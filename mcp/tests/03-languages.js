@@ -314,10 +314,11 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       list(ALL, "", "evidence.failedTicked finish.noEvidence gates.portHeldUnverified port.naHeld impact.staleNote undo.staleNote " +
         "claudeCode.statusLine.unverified stakeholderExport.verification.unverified rtm.task.unverified");
       // …the same fact, which only these languages' patterns read as an admission: worded toward silence, an honest quote is sent back
-      list("pt pt-BR es", "", "finish.unverified doctor.unverified stopGate.head stopGate.on");
-      list("en", "", "evidenceGate.reason.manual-note-on-runnable-verify");
-      // the gate's own text: how to say so, why it let the turn end
+      list("pt pt-BR es", "", "finish.unverified doctor.unverified stopGate.head");
+      list("en", "", "evidenceGate.reason.manual-note-on-runnable-verify evidence.missing");
+      // the gate's own text: how to say so, why it let the turn end; the notice that turns it on (it names the fact, and says none is so)
       list(ALL, "stopGate.", "plainly allow.admitted");
+      list("pt pt-BR es", "stopGate.", "on");
       // a legend that names the mark
       list(ALL, "", "rtm.legend rtm.cli.legend claudeCode.statusLine.config.after");
 
