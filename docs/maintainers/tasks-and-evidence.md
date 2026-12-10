@@ -672,8 +672,7 @@ Engine: the `B5` block of `engine/evidence.js`.
     the run found in finish (1.48, gates-and-approvals.md → Waivers), the merge putting it there) and the
     deferral blocker's way out; at high / critical (the reasoned route passes, W lists it), an older or no
     version: the shipped text, byte for byte · + `baselineHint` with no baseline · an incomplete scan (`guardian.incomplete`: a scanner that did not run or a
-    step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05; 1.49: said of a blocked run too, whose
-    exit 1 outranks exit 2, its scanners by name alone — `gapNames`: a gap's own text can read as an admission, §3.9) by
+    step that could not read every change — dev-guardian's test-integrity gaps, R1-DGMX-05) by
     its gaps' kinds — `incompleteHint(g)`: install only a `missing_tool`, a lockfile for `no_lockfile`, a Semgrep `file_timeout`
     → `gap.timeout` (dev-guardian's own remedy, localized: a larger `semgrep.timeout`, or the reviewed file under
     `semgrep.accept_timeouts`, in the committed `.guardian/scan.yml` — whose settings are Semgrep's); a `changed` one (listed,
@@ -681,7 +680,9 @@ Engine: the `B5` block of `engine/evidence.js`.
     dev-guardian's own remedy, unless that remedy says to list the file (`RE_LIST_REMEDY`); a distinct kind dev-guardian might
     give that case without the cause reads as `other`; …, dev-guardian's
     `remedy` for the rest (another scanner's timeout, `taint_timeout`, `scanner_failed`, `skipped`, `other`), the generic
-    `incompleteHint` without details · `updateHint` · `configHint`); a guardian check still
+    `incompleteHint` without details (1.49: a BLOCKED run whose scan was incomplete too names those scanners in its head — `gapNames`, the
+    names alone, since a gap's own text can read as an admission, §3.9 — and gets no such hint) · `updateHint` · `configHint`); a guardian
+    check still
     needing a run adds `guardian.mcpRun` (Claude Code: `finish <f> --run` with the Bash tool's 600000 timeout or in the
     background — it records the report itself; elsewhere run the command, `--compact`, report it with `report`; W's findings
     come only from a run with the feature's base, which only `finish --run` hands the launcher (`DEV_SPEC_DIFF_BASE`), so a

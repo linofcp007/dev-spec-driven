@@ -853,8 +853,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   characters starting the long name's (dots but the last and a leading run dropped, upper case) or, past four collisions, its first 2 +
   4 hex (`SP1A2B~1`), ext its first 3 — fail closed (an alias of a missing file may be made for it). `mayShortName(text)` is the
   pre-filters' superset for a path (the hook's `partial`, hook-utils `approvalProjects` through `shortDirAt` / `specsParentOf`:
-  `cp evil sub/SPECS~1/guardian.cjs` makes sub/ a candidate); a COMMAND's is `mayShortIn` (1.49: `APPROVAL_CANDIDATE_TESTS` on win32,
-  `approvalCandidateOn`) — the same rule wherever the alias stands, since the plain text glues it to the word before its separator.
+  `cp evil sub/SPECS~1/guardian.cjs` makes sub/ a candidate); a COMMAND's adds `mayShortIn` (1.49: `approvalCommandMayBe` on win32,
+  the engine's `approvalCandidateOn`) — the same rule wherever the alias stands, since the plain text glues it to the word before its
+  separator. `APPROVAL_CANDIDATE_TESTS` keeps `mayShortName`: `approvalReadBefore` goes by it (R1-HOOK-01).
   Never `mayShortIn` on a path: it would spend the command's 32 file-system reads on names that are no alias. **Win32's trimming** (`winPathTrim`): a segment ending in
   one period loses it (`.specs.\x`), the last segment its trailing periods and spaces (cmd.exe, PowerShell and native programs write
   `.specs\roadmap.json.` as roadmap.json; Node and Git Bash keep the name), and NTFS reads a folder segment's stream designation as the
@@ -1398,9 +1399,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   extracted into the project root without naming `.specs/`, `patch` without a file operand, a Windows command whose files it
   does not name in plain words (a loop over what it lists, a variable or an array, the folder it runs in, a spelling only one
   shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
-  commands), a removal by find's own delete, by a wildcard once Bash's dotglob is set, by a listing handed on through a stage between or
-  after a cd in a subshell or one that fails (1.49, stated), what the pre-check can't tell from a command's words (1.49: it goes by them — a program it has no name for, or whose name is
-  glued to a brace, a sign or a quote, a character a string spells by its code), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  commands), a removal by find's own delete, by a wildcard a shell option widens, by a listing handed on through a stage between or
+  after a cd in a subshell or one that fails (1.49, stated), what the pre-check can't tell from a command's words (1.49: it goes by them), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
   by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it), and a file
   the approval hook's worker reads that never answers — a FIFO, a device or a pipe the agent made by such an inline script where

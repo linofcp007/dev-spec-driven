@@ -13,24 +13,24 @@ tool list is unchanged.
 ### Changed
 - **The end-of-turn gate: an honest first person passes in Portuguese and Spanish too.** "Não corri os testes", "Não
   testei o login", "No ejecuté las pruebas": a closing message that says so plainly lets the turn end, as "did not run"
-  and "have not tested" do in English. Only the passive ("por testar", "sin verificar") did before, and the honest
+  and "have not tested" do in English. Only the passive ("por verificar", "sin verificar") did before, and the honest
   sentence was sent back. What the same words say of something else is sent back as before: no defect noticed ("não
-  verifiquei erros nos logs"), a risk not run, "not only…". As in English, the gate reads the whole message: one such
-  sentence lets the message's other claims pass.
+  verifiquei erros nos logs"), a risk not run, "not only…". As in English, the gate reads the message as a whole.
 - **English "make the test fail" is an instruction, no admission**, where it opens a line, a bullet or a sentence: it let
   a "done" beside it pass.
-- **The approval guard reads more on Windows and in PowerShell.** A recursive delete of a name that may be a guarded
-  file's (every `.json`, `roadmap.*`) is refused also where its folder is the project's by another name (a short name, a
-  link, a trailing dot), another project's or a sub-project's that has its own `.specs/`, or a worktree's main checkout.
+- **The approval guard reads more on Windows and in PowerShell.** A recursive delete (cmd's, or by a wildcard) of a
+  name that may be a guarded file's (every `.json`, `roadmap.*`) is refused also where its folder is the project's by
+  another name (a short name, a link, a trailing dot), another project's or a sub-project's that has its own `.specs/`,
+  or a worktree's main checkout.
   A recursive PowerShell listing piped into a remover, a removal by `git` held in a variable, a copied folder with a dot
   in its name and a Windows copier in Git Bash with path conversion off are read too. What you may meet, with the guard at
   `ask` or `deny`:
   - the recursive delete of every `.json` in a folder that holds a `.specs/` — a second clone, a sub-project: name a folder
     below it (`dist`, `obj`);
-  - the same in more than 32 folders in one command: split it;
+  - the same in more than 32 folders in one command, whatever they hold: split it;
   - a removal by `git` held in a variable, whatever the file it names: write `git rm`;
-  - a recursive listing of every `.json` under the project piped into a remover, with `-WhatIf` too, or after a `cd` the
-    guard cannot follow.
+  - a recursive PowerShell listing of every `.json` in the project piped into a remover, with `-WhatIf` too: name the
+    folder in its path (`dist\*.json`).
 
 ### Fixed
 - **A Windows short name after a backslash reached the spec state unseen.** The approval hook's quick pre-check dropped
@@ -43,7 +43,8 @@ tool list is unchanged.
   and the warnings on the change named the first check's alone; they name every check's.
 - **A failed dev-guardian gate whose scan was incomplete too** is said to be both: the scanners that did not finish are
   named beside its findings (fixing the findings alone does not pass it).
-- dev-guardian's findings below the gate: the same place and rule is named once, so it no longer fills the line's three.
+- dev-guardian's findings below the gate: the same place and rule is named once, so it no longer takes more
+  than one of the three places the warning names.
 
 ### Tests
 - `mcp/tests/fixtures/stop-first-person.json` (new): 224 closing messages in Portuguese, Spanish and English — honest
@@ -57,12 +58,11 @@ tool list is unchanged.
 - `node mcp/test.js` 3739 assertions (was 3720), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
-- The approval guard still does not read: a removal that picks its files by itself (`find`'s own), by a shell option, or
-  through a stage between a listing and the remover; a `cd` in a subshell or one that fails, taken as done. It refuses a
-  few commands that reach nothing of dev-spec's: a removal of what `find` names anywhere below the project, a
-  PowerShell listing of a folder only a variable names.
-- "make the test fail" still reads as an admission after `1)` or a checkbox; in a list whose lead-in says what fails
-  ("Known issues:") it is sent back.
+- The approval guard still does not read every removal: one that picks its files by itself (`find`'s own, PowerShell's
+  own), by a shell option, or through a stage between a listing and the remover. It takes every `cd` it reads as done. It
+  refuses a few commands that reach nothing of dev-spec's: a removal of every `.json` that `find` or a filtered
+  PowerShell listing names, whatever the folder.
+- "Make the test fail" in a list whose lead-in says what fails ("Known issues:") is sent back.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
   project with no guard on.
 - A folder on a network drive that never answers (a mapped drive, a link) can still hold the approval hook past Claude
@@ -70,7 +70,7 @@ tool list is unchanged.
 
 ### Compatibility
 - **dev-guardian 3.24.0**, released with it: nothing here needs it. It gives one finding per kind of suppression on a
-  line, which `spec_finish` counts each and names once.
+  line: `spec_finish` counts each, and its warning on those below the gate names the place once.
 - No key, tool argument, or stored state changes; no step is needed after the update.
 
 ## [1.48.0] — 2026-12-10
