@@ -50,9 +50,9 @@ commands as a class. No new tool, command, hook, operation or dependency; the MC
 - **The approval guard reads Windows' file commands as a class** (stated as a limit in 1.46). The Windows copiers, and
   cmd's copy and delete, are read as Windows reads them, from Git Bash too: a copier's own wildcards and folders
   (dotfiles included), its switches, the log a copy writes, a mirror or a move that deletes, a recursive delete of a
-  guarded file's name in the project or in a `.git/` folder (the guards' record). What cannot be told is read the widest
-  way, and no reading of 1.47 is taken away; a command built to be slow is asked about at the hook's deadline, as
-  before. The edit guard (`meta.guard`, protected tests) reads what it read. What you may meet, asked about or refused,
+  guarded file's name where it may reach the project's `.specs/` or a `.git/` folder (the guards' record). What cannot
+  be told is mostly read the widest way, and no reading of 1.47 is taken away; a command built to be slow is asked
+  about at the hook's deadline, as before. The edit guard (`meta.guard`, protected tests) reads what it read. What you may meet, asked about or refused,
   with the approval guard at `ask` or `deny`:
   - **a whole folder copied into a feature's folder** with a Windows copier or cmd's copy (from Git Bash too now): name
     its files;
@@ -92,12 +92,12 @@ commands as a class. No new tool, command, hook, operation or dependency; the MC
   an agent prescribes in a code span.
 - `mcp/tests/10-guards-shell-writes.js`: the Windows file commands refused and silent, at the engine and at the hook;
   what the edit guard reads of them; the folder a recursive delete runs in, read without saying where; the file-system
-  reads such a delete leaves to the rest of its command. `mcp/tests/10-guards-hooks-cost.js`: how many paths they read,
+  reads such a delete, and a Windows copier, leave to the rest of their command. `mcp/tests/10-guards-hooks-cost.js`: how many paths they read,
   and the work bound.
 - `mcp/tests/09-evidence-guardian.js`: the fixture of a change with no merge base holds dev-guardian 3.22's real words.
 - Every new row fails on 1.47.0, but those that hold what stays as it was (what the guard leaves silent, the edit
   guard's targets, the costs) and the ones that test the admission row itself.
-- `node mcp/test.js` 3719 assertions (was 3692), `node cli/test-cli.js` 786 (was 785).
+- `node mcp/test.js` 3720 assertions (was 3692), `node cli/test-cli.js` 786 (was 785).
 
 ### Known limits
 - **What a waiver sees.** Code outside the tasks' `_Implements:_` files is not seen by a waived failed run, as it is not
@@ -126,8 +126,8 @@ commands as a class. No new tool, command, hook, operation or dependency; the MC
 - A text composed at run time is not among the messages reworded: dev-guardian's own English gap lines ("X: did not
   run").
 - **Windows commands.** One whose files it does not name in plain words (a loop over what it lists, a variable or an
-  array, the folder it runs in, a spelling only one shell accepts), or one run on the project's folder as a whole, is
-  still not read as a write of the guarded files.
+  array, the folder it runs in, a spelling only one shell accepts or the guard cannot tell from a path), or one run on
+  the project's folder as a whole, is still not read as a write of the guarded files.
 
 ### Upgrading from 1.47.0
 - **New asks and refusals at `approvalGuard` ask / deny**: the Windows commands listed under Changed. The way out is the

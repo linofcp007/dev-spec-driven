@@ -1807,8 +1807,8 @@ function shellPathReadings(w, mode, ctx) {
 // trailing dots / spaces dropped (winPathTrim — cmd.exe and PowerShell write `.specs\roadmap.json.` as roadmap.json), and each 8.3 alias
 // of a guarded name (`SPECS~1`, `GUARDI~1/BASELI~1.JSO`) read as its long name — through the file system when the path is local
 // (longPath: the real path of its deepest existing folder, ≤ SHORT_DISK_UP levels — an alias the volume made is expanded, a real folder
-// that merely looks like one stays itself), at most SHORT_DISK_PATHS paths a call (ctx.disk); else, or past that, by the 8.3 rule (fail
-// closed: a missing SPECS~1 is read as .specs). Never a disk call on a network path, nor on one an unknown variable / glob leads.
+// that merely looks like one stays itself), at most SHORT_DISK_PATHS paths a call (ctx.disk; as many again for the readings 1.48 added:
+// ctx.moreDisk); else, or past that, by the 8.3 rule (fail closed: a missing SPECS~1 is read as .specs). Never a disk call on a network path, nor on one an unknown variable / glob leads.
 const SHORT_DISK_PATHS = 32;
 const SHORT_DISK_UP = 8;
 function shellWinReading(x, ctx) {
@@ -2293,6 +2293,13 @@ const shellHit = (h) => shellDown(h.setting, h.setting === "roadmap" ? {} : { fe
 const guardianFolderDown = () => shellDown("guardian-baseline");
 const guardianDowns = (f) => (f.guardianFile ? [shellHit(f.guardianFile)] : f.guardianHit ? [guardianFolderDown()] : []);
 function shellOpActions(o, mode, ctx) {
+  // (1.48, review 2) a reading ADDED to the one before (`more`) asks the file system out of a bound of its own (ctx.moreDisk): out of the
+  // command's it took what a later path needed — 8 xcopies, then a path through a link to .specs/. The same ctx, never a clone (tooLong)
+  if (o.more && ctx && ctx.disk !== ctx.moreDisk) {
+    const own = ctx.disk;
+    ctx.disk = ctx.moreDisk;
+    try { return shellOpActions(o, mode, ctx); } finally { ctx.disk = own; }
+  }
   const out = [];
   if (o.op === "pathspec") return gitPathspecActions(o, mode, ctx); // (1.45) git's pathspecs, as git reads them
   if (o.op === "maybe-git") {
@@ -2365,7 +2372,7 @@ function shellOpActions(o, mode, ctx) {
             if (!shellWork(ctx, f.text.length + 1)) return out;
             // (native, 1.48: a Windows program reads its own wildcards — a leading one takes a dotfile, whatever shell started it)
             const modes = o.native && mode === "bash" && RE_SHELL_WILD.test(name) ? ["bash", "cmd"] : [mode];
-            for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into))) {
+            for (const sf of modes.flatMap((m) => shellPathReadings(f.text + "/" + name, m, into && m !== mode ? { ...into, disk: ctx.moreDisk } : into))) {
               if (sf.guarded) out.push(shellHit(sf.guarded));
               else if (specsDest && (sf.may || (o.recursive && sf.folder))) out.push(shellDown("specs"));
               if (sf.guardianFile) out.push(shellHit(sf.guardianFile));
@@ -3094,7 +3101,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // ctx: the payload's cwd (a relative path's folder for Windows' reading of it) and that reading's disk budget
       // (1.45) project: the folder whose guard judges the call (opts.project — the approval hook's candidate): where a git pathspec
       // resolves to, and the -C folder of the one command whose exclude counts (gitCovers, gitRedoExact)
-      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS },
+      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS },
         project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null };
       actions = keep(shellApprovalActions(head, readLvl, 0, mode, meta, ctx));
       // (1.41.1, review 1 S1-F3 / review 2 R2H-F2) what its tracking builds passed the read limit, or what its paths are read with passed
