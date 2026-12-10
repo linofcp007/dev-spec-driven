@@ -1758,13 +1758,11 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
   // `no_merge_base` — an unknown kind dev-spec reads as `other`, dev-guardian's remedy printed as it wrote it, K17) as the suite blocker
   // and finish --run's lines — in every language (I18N.LANGS, read, never typed), through the stop gate's admission reader: the text
   // they carry admits nothing, and after a done claim with a tick lacking evidence (a checkpoint's, a merge question's) each is sent
-  // back. One part is older than FIN and is no new text: guardian.incomplete's head ("dev-guardian could not run every scanner or
-  // read every change (incomplete scan: …", 1.29), which prints every incomplete verdict, -08's too. In English it says plainly that
-  // something was not verified — an admission by the gate's own definition (guards.js stopClaims: "the honest answer is never sent
-  // back") —, and the pt / es / pt-BR heads read as none (stated, 1.46: a language asymmetry of an older line, outside FIN's files —
-  // the owner's ruling). So a -08 line admits exactly when its head alone does, and with the head taken out admits nothing. The
-  // argument table: every shape deferralList gives the blocker (one marker, several, past 3 counted, a finding with no file) — the
-  // completeness assertion.
+  // back. One part is older than FIN: guardian.incomplete's head (1.29), which prints every incomplete verdict, -08's too — its English
+  // admitted ("could not run every scanner") and its pt / es / pt-BR did not, until 1.48 reworded it (03-languages.js's admission row
+  // holds it). The row still reads the head apart: a -08 line admits exactly when its head alone does — it admits in no language now —,
+  // and with the head taken out admits nothing. The argument table: every shape deferralList gives the blocker (one marker, several,
+  // past 3 counted, a finding with no file) — the completeness assertion.
   {
     const I18N = require(path.join(__dirname, "lib", "i18n.js"));
     const x = project("g-fin-adm", "en");
