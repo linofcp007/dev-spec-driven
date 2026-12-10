@@ -262,6 +262,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["B14", B_ + " (the same, run in it)", PS, R`cmd /c "cd .git & del /s /q *.json"`],
       ["B15", B_ + " (the same from Git Bash, a folder of it)", B, R`cd .GIT/.specs/.. && cmd //c 'del /s /q roadmap.json'`],
       ["B16", B_ + " (another checkout's .git/: a worktree's record)", PS, R`cmd /c del /s /q C:\main\.git\worktrees\..\*.json`],
+      ["B17", B_ + " (a folder of .git/: a submodule's record)", PS, R`cmd /c del /s /q .git\modules\a\roadmap.json`],
       ["C1", C_, PS, R`robocopy src dist /LOG:.specs\roadmap.json`],
       ["C2", C_, PS, R`robocopy src dist /unilog+:.specs\alpha\.state.json`],
       ["C3", C_, PS, R`robocopy src dist -LOG:.specs\roadmap.json`],
