@@ -440,7 +440,7 @@ function runAsWorker() {
   parentPort.postMessage({ out: decide(workerData.raw, { timedOut: workerData.timedOut, onLevel }) });
 }
 
-module.exports = { decide, candidate, needsDecision, deadlineMs, knownOf, DEADLINE_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS };
+module.exports = { decide, candidate, needsDecision, deadlineMs, knownOf, DEADLINE_MS, STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS };
 // As a process: the main thread (runAsProcess), or the worker it starts (the same file, its workerData marked — whatever require.main
 // says there).
 {

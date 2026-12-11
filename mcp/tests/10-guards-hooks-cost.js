@@ -611,7 +611,9 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     all("1.41.1 fix round 1 (Q4): the approval hook answers by its deadline (" + D + " ms of hooks.json's " + T + ") — a worker only past the pre-check, ask on a late, failed, " +
       "out-of-memory, exited or absent worker, the deadline never raised by the test variable, a stdin past MAX_INPUT decided whole, past MAX_PAYLOAD asked; silent after a level-0 " +
       "report; a candidate folder's roadmap.json that is no regular file never opened (got " + js(brief) + ")", {
-      "the margin: hooks.json's timeout − the deadline ≥ 3 s (measured past the deadline under 4 suites: ≤ 1.8 s with the process's start)": () => D < T && T - D >= 3000,
+      "the margin: hooks.json's timeout − the deadline − the stuck worker's wait ≥ 3 s (measured past the deadline under 4 suites: ≤ 1.8 s with the process's start)": () => D < T && T - D - AH.STUCK_MS >= 3000,
+      // (1.50, review 1: R1-REST-06) the wait a worker held in a native call is given past the deadline, pinned
+      "the stuck worker's wait: 0 < STUCK_MS ≤ 1 s": () => AH.STUCK_MS > 0 && AH.STUCK_MS <= 1000,
       "a normal approve at deny: deny, through one worker": () => R.approve.d === "deny" && R.approve.workers === 1 && R.approve.status === 0,
       // (fix round 2, R2H-F6: the numbers themselves — compared with the hook's own export, a 4,096 MB limit passed)
       "…that worker runs under a 512 MB old space, 64 MB young, an 8 MB stack": () => { const l = JSON.parse(fs.readFileSync(LIMITS, "utf8")); return l.maxOldGenerationSizeMb === 512 && l.maxYoungGenerationSizeMb === 64 && l.stackSizeMb === 8; },
@@ -622,8 +624,9 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "the deadline past before the pre-check: ask, no worker started": () => R.late.d === "ask" && R.late.workers === 0 && R.late.reason === ask("en", "timeout", 1),
       "…and a non-candidate then: silent": () => R.lateNot.d === "silent" && R.lateNot.workers === 0,
       "a worker past the deadline: ask, the timeout's sentence, before hooks.json's timeout": () => R.busy.d === "ask" && R.busy.workers === 1 && R.busy.reason === ask("en", "timeout", 2) && R.busy.ms < 1500 + (T - D) && R.busy.status === 0,
-      // (1.50) …nor one held in a native call, which no terminate() ends: Node joined it at exit (its 9 s here; a network folder's 20)
-      "…one held in a native call: the same ask, and the process ended with it": () => R.native.d === "ask" && R.native.reason === ask("en", "timeout", 2) && R.native.ms < 1500 + (T - D),
+      // (1.50) …nor one held in a native call, which no terminate() ends: Node joins it at exit (its 9 s here; a network folder's 20) — the
+      // process ends itself, its answer written (its exit code is not 0: Claude Code 2.1.335 reads the answer all the same, tried on Windows)
+      "…one held in a native call: the same ask, the process ended STUCK_MS after the deadline": () => R.native.d === "ask" && R.native.reason === ask("en", "timeout", 2) && R.native.ms < 1500 + AH.STUCK_MS + 2500,
       "…past it once it named the project: the project's language and level (pt, deny)": () => R.slowEngine.d === "ask" && R.slowEngine.reason === ask("pt", "timeout", 3, "deny"),
       "the test variable never raises the deadline: ask by the default one": () => R.raise.d === "ask" && R.raise.reason === ask("en", "timeout", secs(D)) && R.raise.ms < T,
       // (node 22+ ends the worker at its heap limit within ~0.4 s — the failure's sentence; node 18 kept it collecting past the deadline

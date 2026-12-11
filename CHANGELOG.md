@@ -5,46 +5,58 @@ this project versions the plugin as a whole.
 
 ## [1.50.0] — 2026-12-11
 
-The approval guard reads PowerShell's lists, filters and loops: a removal that named the spec state in a list could go
-through, even at `deny`. A network folder that never answers no longer lets a call past the guard, and
-cleaning a folder with a filtered PowerShell listing is no longer refused. No new tool, command, hook, operation or
-dependency; the MCP tool list is unchanged.
+The approval guard reads PowerShell's lists, filters and loops, and the lists of Windows' own file commands: a removal
+that named the spec state in a list could go through, even at `deny`. A network folder that never answers no longer lets
+a call past the guard. No new tool, command, hook, operation or dependency; the MCP tool list is unchanged.
 
 ### Fixed
 - **A removal, move or overwrite of the spec state named in a PowerShell list could go through** at `ask` and at `deny`:
-  the guard did not read every name of it. The whole list is read now, however it is written; so are the lists of
-  Windows' own file commands. If you rely on the guard and use PowerShell, update.
-- **PowerShell's remover with a filter of its own** (`-Recurse` with `-Include` or `-Filter`) is read: a name that may be
-  a guarded file's, in a folder that holds `.specs/`, is refused.
+  the guard did not read every name of it. A list is read whole now: its commas spaced or not, over several lines,
+  inside `@( … )` or `( … )`, its names between `;`s too. So are the lists of Windows' own file commands (`del`, `rd`,
+  `copy`, `move` and the like), whatever stands between the names. If you rely on the guard and use PowerShell, update.
+- **PowerShell's remover with a filter of its own** (`-Recurse` with `-Include` or `-Filter`) went through. It is read
+  as a listing with the same filter is: a name that may be a guarded file's or a feature's folder, at any depth below the
+  folder it is given, is refused.
 - **A folder on a network drive that never answers** held the approval hook past Claude Code's timeout, and the call went
-  through. The hook now asks in under 7 seconds.
-- **Cleaning a folder named by `-Path`** (every `.tmp` under `src`, say) with a PowerShell listing piped into a remover
-  was refused whatever the folder. It passes, unless the folder or the name reaches `.specs/`.
+  through. The hook now answers before that 10-second timeout, in about 6.5 seconds.
 
 ### Changed
 - **The approval guard reads more of what removes the spec state:** a path in parentheses, a listing with no filter piped
-  into a remover, a shell whose output a PowerShell variable takes, the names a loop removes, and a brace list in Bash
-  past its size limit. What you may meet, with the guard at `ask` or `deny`:
+  into a remover, a shell whose output a PowerShell variable takes, the names a loop removes (a list a variable holds
+  included), and a brace list in Bash past its size limit. What you may meet, with the guard at `ask` or `deny`:
   - a loop that removes the names it runs over, where one of them is `.specs/` or in it: leave that name out of the list;
-  - a PowerShell listing of the whole project piped into a remover (`-Directory` too): name the folder;
-  - `bin` or `obj` removed from the whole project with the remover's own filter, as with a listing before: name the folder.
+  - a PowerShell listing with no filter piped into a remover, of a folder that holds the project (`-File` too): name the
+    folder below it that you mean;
+  - every `.json`, or a name such as `bin`, removed everywhere below a folder by the remover's own filter: refused as the
+    same filtered listing is since 1.49 — name the folder.
+- The guard's reading of a listing with no filter asks the file system, once the rest is read, whether the folder holds
+  a project, as 1.49's readings of a folder do. Every other new reading goes by the command's text alone.
 
 ### Tests
-- `mcp/tests/10-guards-shell-writes.js`: the new refusals, what stays refused and what stays silent beside them, and that
-  none of the new readings asks the file system anything. `mcp/tests/10-guards-hooks-cost.js`: a hook held in a call
-  that does not return still answers.
+- `mcp/tests/10-guards-shell-writes.js`: the new refusals, what stays refused and what stays silent beside them; that the
+  readings by the text alone make no file-system call; that the edit guard keeps a target written after a loop.
+  `mcp/tests/10-guards-hooks-cost.js`: a hook held in a call that never returns still answers, before Claude Code's timeout.
 - `node mcp/test.js` 3742 assertions (was 3742), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
-- The approval guard still does not read every removal: one by `find`'s own delete, one whose names pass through a script
-  block or another program, or a write at a loop's variable. It assumes every `cd` works.
-- It refuses a few commands that reach nothing of dev-spec's: removing a folder name such as `node_modules` or `bin`
-  everywhere in the project, by `find` or a filtered PowerShell listing.
+- The approval guard still does not read every removal: one by `find`'s own delete; one whose names pass through a
+  script block, another program or a loop of cmd.exe's; a list a variable holds over several lines; a variable assigned
+  with a type; a loop over a script's own arguments; a parameter written after a path in parentheses; a recursive
+  listing with no filter, its folder given by position; Bash's brace sequences. It assumes every `cd` works.
+- It refuses a few commands that reach nothing of dev-spec's: a removal of every `.json`, or of one name everywhere below
+  a folder, by `find`, a filtered PowerShell listing or the remover's own filter, whatever the folder; the files of a
+  project's own folder removed by a listing with no filter; a loop variable set inside another shell, read in the rest
+  of the command.
+- Cleaning a folder named by `-Path` with a filtered PowerShell listing piped into a remover (every `.tmp` under `src`,
+  say) is still refused, as in 1.49.
 - The end-of-turn gate reads the plain form in Portuguese and Spanish: the words together, with no bold between them.
   Said another way ("nenhum dos testes", "não verifiquei o login"), the message is sent back once, as before.
 - "Make the test fail" in a list whose lead-in says what fails ("Known issues:") is sent back.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
   project with no guard on.
+- The approval hook ends itself when a read never returns, its answer written: Claude Code reads that answer on Windows
+  (tried). On Linux and macOS this is untried, and a read the system itself holds (a hard network mount) can still keep
+  the hook until Claude Code's timeout.
 
 ### Compatibility
 - No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.
