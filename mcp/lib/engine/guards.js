@@ -2082,8 +2082,9 @@ function shellSegOps(words, raw, mode, nextSeg) {
     const l = lists || { words, raw }, again = lists || words.openParen || words.some((w) => RE_PS_SHORT_SWITCH.test(w.slice(1)));
     return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped), again ? text(psFileOps(p, l.words, l.raw, k, nextSeg, () => {}, true, words.openParen ? words : null)) : []);
   }
-  const chain = mode === "cmd" && CMD_LISTS.test(p) ? cmdChain(words) : null;
-  const cut = lists && p === "git" ? lists.words : chain || (mode === "cmd" && CMD_LISTS.test(p) ? words : []), re = lists ? /,/ : /[,=]/;
+  const cmdList = mode === "cmd" && (CMD_LISTS.test(p) || CMD_LISTS.test(String(words[k]).toLowerCase().replace(/\/.*$/, ""))); // (its switches glued on: `rd/s/q`)
+  const chain = cmdList ? cmdChain(words) : null;
+  const cut = lists && p === "git" ? lists.words : chain || (cmdList ? words : []), re = lists ? /,/ : /[,=]/;
   if (chain || cut.some((w, n) => n > k && re.test(w))) {
     const each = cut.flatMap((w, n) => (n > k ? w.split(re).filter(Boolean) : [w]));
     ops.push(...text(shellSegOps(each, each.slice(), mode, nextSeg)));
@@ -2395,8 +2396,10 @@ function psFileOps(p, words, raw, k, nextSeg, piped, again, open) {
     const names = Object.keys(named).some((n) => "recurse".startsWith(n)) ? get("include", "filter", "fi") : [];
     // — read by the text alone, as a listing of them is (each name in each folder and at any depth below it: no file-system read;
     // past PRODUCED_PAIRS pairs, any name)
-    const each = path0.length * names.length > PRODUCED_PAIRS ? [["*", "*"]] : names;
-    if (names.length) ops.push({ op: "replace", more: "text", paths: path0.flatMap((d) => each.flatMap((n) => [d[0] + "/" + n[0], d[0] + "/" + SHELL_ANY + "/" + n[0]])).map((t) => [t, t]) });
+    // (a folder a command's output names — `(Get-Location)` —: any folder)
+    const dirs = path0.length ? path0 : words.openParen ? [[SHELL_ANY, SHELL_ANY]] : [];
+    const each = dirs.length * names.length > PRODUCED_PAIRS ? [["*", "*"]] : names;
+    if (names.length) ops.push({ op: "replace", more: "text", paths: dirs.flatMap((d) => each.flatMap((n) => [d[0] + "/" + n[0], d[0] + "/" + SHELL_ANY + "/" + n[0]])).map((t) => [t, t]) });
   }
   else if (["set-content", "add-content", "clear-content", "out-file", "tee-object", "export-csv", "export-clixml"].includes(p)) {
     if (path0.length) ops.push({ op: "write", paths: path0 }); else piped("write", !p.endsWith("-content")); // (1.49: the others take no path from the pipe — a report)

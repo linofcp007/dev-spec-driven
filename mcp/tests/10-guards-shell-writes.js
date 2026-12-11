@@ -546,7 +546,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["m1", M_, PS, "Remove-Item @(\n'top.json',\n'.specs/roadmap.json'\n)"], ["m2", M_, PS, "Remove-Item @(\n  'dist'\n  '.specs'\n) -Recurse"], ["m3", M_, PS, "Remove-Item -Path ('dist',\n'.specs') -Recurse"], ["m4", M_, PS, "Remove-Item @('dist'; '.specs') -Recurse"],
       ["m5", M_, PS, "Remove-Item ('dist','.specs') -Recurse -Force"], ["m6", M_, PS, "@(\n 'dist',\n '.specs'\n) | Remove-Item -Recurse"], ["m7", M_, PS, "foreach ($d in @(\n 'dist',\n '.specs'\n)) { Remove-Item $d -Recurse -Force }"], ["m8", M_, PS, "Remove-Item @($(Get-Location), '.specs') -Recurse"],
       ["m9", M_, PS, "foreach ($d in ('dist', '.specs')) { Remove-Item $d -Recurse -Force }"], ["c1", C_, PS, "cmd /c \"rd /s /q dist;.specs\""], ["c2", C_, B, "cmd //c 'rd /s /q dist;.specs'"], ["c3", C_, PS, "cmd /c \"del /q a.txt;.specs/roadmap.json\""],
-      ["f10", F_, PS, "Remove-Item -Path examples -Recurse -Filter roadmap.json"], ["f11", F_, PS, "Remove-Item dist -Recurse -Include *.json"], ["f12", F_, PS, "Remove-Item dist -Recurse -Include alpha; ls *.x"],
+      ["f10", F_, PS, "Remove-Item -Path examples -Recurse -Filter roadmap.json"], ["f11", F_, PS, "Remove-Item dist -Recurse -Include *.json"], ["f12", F_, PS, "Remove-Item dist -Recurse -Include alpha; ls *.x"], ["f13", F_, PS, "Remove-Item -Recurse -Include *.json (Get-Location)"],
       ["o8", O_, PS, "$dirs = 'dist','.specs'; foreach ($d in $dirs) { Remove-Item $d -Recurse -Force }"], ["o9", O_, PS, "$dirs = 'dist','.specs'; $dirs | % { Remove-Item $_ -Recurse -Force }"], ["o10", O_, B, "DIRS=\"dist build .specs\"; for d in $DIRS; do rm -rf \"$d\"; done"],
     ];
     const kept = [
@@ -581,6 +581,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ok(!lost.length, "1.50 SHELL: [pin] refused as before, beside it — a folder a listing is given by name too (wrong: " + js(lost) + ")");
     ok(!loud.length, "1.50 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
 
+    // cmd.exe's command with its switches glued on reads its list as it reads one name (review 1)
+    const glued = [judge(PS, "cmd /c rd/s/q dist,.specs"), judge(PS, "cmd /c rd/s/q .specs")];
+    ok(glued[0] === glued[1] && glued[0] !== "allow", "1.50 SHELL: cmd.exe's rd/s/q reads a list of names as it reads one (got " + js(glued) + ")");
     const apart = judge(PS, "$x = cmd /c cd .specs; Remove-Item roadmap.json");
     ok(apart === "ask", "1.50 SHELL: [pin] and where that shell moves to says nothing of the rest of the command (got " + apart + ")");
     const p = project("r150-shell-project", { approvalGuard: "deny" }, ["alpha"]);
