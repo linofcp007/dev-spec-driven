@@ -557,7 +557,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       let workers = null;
       try { workers = Number(fs.readFileSync(COUNT, "utf8")); } catch { workers = null; }
       const d = o ? o.permissionDecision : r.status === null ? "killed by " + r.signal : r.stdout ? "unparsed: " + r.stdout.slice(0, 60) : "silent";
-      return { ms: Date.now() - t, d, reason: o ? o.permissionDecisionReason : null, workers };
+      return { ms: Date.now() - t, d, reason: o ? o.permissionDecisionReason : null, workers, status: r.status };
     };
     const ask = (lang, why, seconds, level) => { const A = M.msg(lang).approvalGuard; return A.ask(A.action({ kind: "unreadable", why, seconds }), false, level); };
     const D = AH.DEADLINE_MS, secs = (ms) => Math.ceil(ms / 1000);
@@ -612,7 +612,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "out-of-memory, exited or absent worker, the deadline never raised by the test variable, a stdin past MAX_INPUT decided whole, past MAX_PAYLOAD asked; silent after a level-0 " +
       "report; a candidate folder's roadmap.json that is no regular file never opened (got " + js(brief) + ")", {
       "the margin: hooks.json's timeout − the deadline ≥ 3 s (measured past the deadline under 4 suites: ≤ 1.8 s with the process's start)": () => D < T && T - D >= 3000,
-      "a normal approve at deny: deny, through one worker": () => R.approve.d === "deny" && R.approve.workers === 1,
+      "a normal approve at deny: deny, through one worker": () => R.approve.d === "deny" && R.approve.workers === 1 && R.approve.status === 0,
       // (fix round 2, R2H-F6: the numbers themselves — compared with the hook's own export, a 4,096 MB limit passed)
       "…that worker runs under a 512 MB old space, 64 MB young, an 8 MB stack": () => { const l = JSON.parse(fs.readFileSync(LIMITS, "utf8")); return l.maxOldGenerationSizeMb === 512 && l.maxYoungGenerationSizeMb === 64 && l.stackSizeMb === 8; },
       "the deadline's and the failure's sentences, as their locale tables write them (en, pt)": () => R.late.reason.includes(ACT.en.timeout(1)) && R.slowEngine.reason.includes(ACT.pt.timeout(3)) &&
@@ -621,7 +621,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "a payload that is no JSON (stdin ended): silent, no worker": () => R.garbage.d === "silent" && R.garbage.workers === 0,
       "the deadline past before the pre-check: ask, no worker started": () => R.late.d === "ask" && R.late.workers === 0 && R.late.reason === ask("en", "timeout", 1),
       "…and a non-candidate then: silent": () => R.lateNot.d === "silent" && R.lateNot.workers === 0,
-      "a worker past the deadline: ask, the timeout's sentence, before hooks.json's timeout": () => R.busy.d === "ask" && R.busy.workers === 1 && R.busy.reason === ask("en", "timeout", 2) && R.busy.ms < 1500 + (T - D),
+      "a worker past the deadline: ask, the timeout's sentence, before hooks.json's timeout": () => R.busy.d === "ask" && R.busy.workers === 1 && R.busy.reason === ask("en", "timeout", 2) && R.busy.ms < 1500 + (T - D) && R.busy.status === 0,
       // (1.50) …nor one held in a native call, which no terminate() ends: Node joined it at exit (its 9 s here; a network folder's 20)
       "…one held in a native call: the same ask, and the process ended with it": () => R.native.d === "ask" && R.native.reason === ask("en", "timeout", 2) && R.native.ms < 1500 + (T - D),
       "…past it once it named the project: the project's language and level (pt, deny)": () => R.slowEngine.d === "ask" && R.slowEngine.reason === ask("pt", "timeout", 3, "deny"),

@@ -426,7 +426,7 @@ function runAsProcess() {
         if (isObj(m) && isObj(m.known)) known = m.known;
         else if (isObj(m) && "out" in m && settle) settle(m.out);
       });
-      w.on("error", () => { if (settle) settle(failed(late ? "timeout" : "error")); });
+      w.on("error", () => { if (settle) settle(failed("error")); });
       w.on("exit", () => { worker = null; if (settle) settle(failed(late ? "timeout" : "error")); });
     });
   }, { maxInput: MAX_PAYLOAD });
