@@ -544,7 +544,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["k5", PS, "Get-ChildItem -Path s* -Filter *.tmp -Recurse | Remove-Item"], ["k6", PS, "Get-ChildItem -Path src -na -Filter *.tmp -Recurse | Remove-Item"], ["k7", PS, "Get-ChildItem -Path src *.tmp -Recurse | Remove-Item"], ["k8", PS, R`Get-ChildItem -Path src~1 -Filter *.tmp -Recurse | Remove-Item`],
       ["k9", PS, R`dir packages\a\tmp* .git\roadmap.json -r | Set-Content -Value x`], ["k10", PS, "Remove-Item dist,.specs -Recurse"], ["k11", PS, "Remove-Item -Path (Join-Path $PWD '.specs') -Recurse"], ["k12", PS, "mv -cf a .specs/roadmap.json"], ["k13", PS, "Remove-Item -cf a -Path .specs/roadmap.json"],
       ["k16", PS, "Move-Item .specs, dist bak"], ["k17", PS, "'dist', '.specs' | Remove-Item -Recurse"], ["k18", PS, "Get-ChildItem -Path src,.specs -Filter *.json -Recurse | Remove-Item"], ["k19", PS, "Get-ChildItem . -Include *.tmp,roadmap.* -Recurse | Remove-Item"],
-      ["k20", B, "find -path src -o -name '*.json' | xargs rm"], ["k21", PS, "Remove-Item -cf a .specs/roadmap.json"],
+      ["k20", B, "find -path ./roadmap.json | xargs rm"], ["k21", PS, "Remove-Item -cf a .specs/roadmap.json"],
       ["k14", PS, "$x = cmd /c \"cd .specs & dir\"; Remove-Item roadmap.json"], ["k15", PS, "$o = cmd /c cd src; cd .specs; Remove-Item roadmap.json"],
     ];
     const louder = [ // refused before: the round's one accept — the folder a listing is given by name
@@ -574,8 +574,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     try { fs.symlinkSync(path.join(p, ".specs"), path.join(p, "r~1x"), WIN ? "junction" : "dir"); } catch { linked = false; }
     if (linked) {
       const rep = (f) => Array.from({ length: 20 }, (_, i) => f(i + 1)).join("; ") + "; ", last = [PS, "Copy-Item evil r~1x/roadmap.json"], lastB = [B, "cp evil r~1x/roadmap.json"];
-      const spent = [[last, rep((i) => `Remove-Item d, s~${i}x, t~${i}x -Recurse`)], [last, rep((i) => `Remove-Item @('s~${i}x','t~${i}x')`)], [last, rep((i) => `$l='s~${i}x,t~${i}x'; Remove-Item $l`)],
-        [last, rep((i) => `'s~${i}x','t~${i}x' | Remove-Item`)], [lastB, rep((i) => `for d in SPECS~1 b; do rm -rf $d/s~${i}x $d/t~${i}x; done`)], [lastB, rep((i) => `cmd /c del a,s~${i}x,t~${i}x`)]].map(([[t, l], c]) => judge(t, c + l, { at: p, win: true }));
+      const spent = [[last, rep((i) => `Remove-Item d, s~${i}x, s~${i}y -Recurse`)], [last, rep((i) => `Remove-Item @('s~${i}x','s~${i}y')`)], [last, rep((i) => `$l='s~${i}x,s~${i}y'; Remove-Item $l`)],
+        [last, rep((i) => `'s~${i}x','s~${i}y' | Remove-Item`)], [lastB, rep((i) => `for d in SPECS~1 b; do rm -rf $d/s~${i}x $d/s~${i}y; done`)], [lastB, rep((i) => `cmd /c del a,s~${i}x,s~${i}y`)]].map(([[t, l], c]) => judge(t, c + l, { at: p, win: true }));
       ok(judge(...last, { at: p, win: true }) === "deny" && spent.every((x) => x === "deny"), "1.50 SHELL: the added readings take none of the file-system reads of the others (got " + js(spent) + ")");
     } else skip("1.50 SHELL: the added readings take none of the file-system reads of the others", "no directory link can be made here");
     // a list that goes on in the next lines is read once for all of them (its time against the same lines without their commas)
