@@ -7,7 +7,7 @@
   "mcp/lib/i18n/es.js": 512996,
   "mcp/lib/i18n/pt-br.js": 55496,
   "mcp/lib/i18n/pt.js": 510591,
-  "mcp/lib/engine/guards.js": 324106
+  "mcp/lib/engine/guards.js": 327131
  },
  "word": {
   "pre": "(?<![\\p{L}\\p{N}_])(?:",

@@ -1204,23 +1204,30 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   **1.50 SHELL** — the LISTS. PowerShell's comma lists, spaced or over several lines, were read up to their first comma: a removal of
   `a, b` was one of `a`, so `.specs` second in it went silent at deny, on every release (the hook as a process, run for real on
   PowerShell 7 and 5.1). Every reading below is ADDED to the shipped one and, where it names paths of its own, marked `more: "text"` —
-  read by the text alone (a listing's names split from its filter too, `out.names` — review 2, R2-REST-01: read with the list as
-  written, their 8.3-looking names spent the short-name reads a later path through a link needed), but the listing with no filter
-  (`out.all`), whose folder the file system is asked about at the decision's
-  end (`under` → `ctx.later`, as 1.49's readings of a folder; a test counts the calls — review 1, R1-REST-04 / R1-GUARD-07):
+  read by the text alone (a listing's names split from its filter too, `out.produced` — review 2, R2-REST-01: read with the list as
+  written, their 8.3-looking names spent the short-name reads a later path through a link needed), but the folders a recursive delete
+  of theirs reaches — the listing with no filter (`out.all`), a list re-read whole, cmd.exe's lists and glued switches — which the file
+  system is asked about at the decision's end (`under`, as 1.49's readings of a folder; a test counts the calls — review 1, R1-REST-04 /
+  R1-GUARD-07), in a map of their own (`ctx.laterMore`, an op's `more` or `late`), after 1.49's (`ctx.later`; see **An ask leaves no
+  folder unasked** below):
   - **`psLists()`** — the words of a list as one argument, its next lines too (the lexer's `comma` → `openList` → `listNext`; a line that goes
     on is read from its first alone, `listTail`: one pass) for the file cmdlets and PowerShell's git (a native program gets an unspaced
     list as ONE argument: not split); `@( … )` elements and a `( … )` by position or holding a list (`psFileOps`' `open`: `elements()`,
     `exprPath()`) — over every line and statement in it (**`psGroup()`**: the lexer's `depth` per simple command and `groupOf` / `from`,
     a substitution's own commands skipped by their lexer level `lex`; past `PS_GROUP_WORDS` words read in the command, a group in a group
-    read again, `[SHELL_ANY]` — review 1, R1-REST-02 / R1-GUARD-08; a group ends where its `)` does: the lexer's `low`, the lowest
-    level a `)` left since the simple command before — a `( … )` in a later statement is its own, review 2, R2-GUARD-07); the strings a
-    pipeline starts with (`psStrings`, an `@( … )`'s whole group) and a `foreach`'s list, over all their lines (**`psListWhole()`**:
-    from the list's head, `listPrev`, through `listNext` — review 2, R2-GUARD-03: read from their last line alone); a list a variable
-    holds; an `@( … )` after a parameter and a colon (`-Path:@(…)`, R2-GUARD-06); **cmd.exe's own commands** (`CMD_LISTS`, its
-    switches glued on too — `rd/s/q`: the word split at its slashes and read again as if written apart, review 2, R2-GUARD-04: the
-    fix round read the last switch as the program; a comma, an equals sign, and a `;` — the lexer's `semi` → `semiNext`,
-    `cmdChain()` from the head alone, `semiTail`: one pass; R1-REST-03).
+    read again, `[SHELL_ANY]` — review 1, R1-REST-02 / R1-GUARD-08; a group ends where its statement does: the lexer's `low`, the
+    lowest level a statement ended at — a line end, `;`, `&`, `{`, `}` — since the simple command before: a `( … )` in a later statement
+    is its own, review 2, R2-GUARD-07; one after another in the same statement is the command's next argument — `Copy-Item @('x.json')
+    ('.specs\roadmap.json')`, review 3, R3-GUARD-02: review 2's `low` was the level a `)` left, and cut it); the strings a pipeline
+    starts with (`psStrings`, an `@( … )`'s whole group) and a `foreach`'s list, over all their lines (**`psListWhole()`**: from the
+    list's head, `listPrev`, through `listNext` — review 2, R2-GUARD-03: read from their last line alone; `psStrings` reads the line the
+    pipe takes too — review 3, R3-GUARD-01: a list whose first line is a command, `Write-Output dist,⏎'.specs' | % {…}`, gave no
+    string whole); a list a variable holds; an `@( … )` after a parameter and a colon (`-Path:@(…)`, R2-GUARD-06); **cmd.exe's own
+    commands** (`CMD_LISTS`, its switches glued on too — `rd/s/q`: the word split at its slashes and read again as if written apart,
+    review 2, R2-GUARD-04: the fix round read the last switch as the program; a word with a blank is no glued switch — a quoted
+    program word, review 3, R3-GUARD-07; the pre-check's remover word may end at a `/` — `RE_APPROVAL_WRITE_WORD`, review 3,
+    R3-GUARD-04: `cmd /c "del/s/q *.json"` never woke the guard, on 1.49 either; a comma, an equals sign, and a `;` — the lexer's
+    `semi` → `semiNext`, `cmdChain()` from the head alone, `semiTail`: one pass; R1-REST-03).
     The switches' short names (`-re`, `-cf`…) are switches in this reading alone: in the shipped one they take a word, and changing it
     there was quieter in 8 of 60,000 generated commands.
   - **PowerShell's remover with -Recurse and a filter of its own** is read as a listing with that filter is: each name in each folder and
@@ -1232,11 +1239,19 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     R2-GUARD-02 — one group a path and the statement's bound alone took 6 to 12 s over 64 K of statements, past the hook's deadline
     (deny became ask); the command's bound matters only with names apart (the same name twice is one path — the hostile rows
     must use distinct names, or the bound has no row). 64 K of statements now decide in 0.1–0.4 s in process, under 1 s through
-    the hook (the parent: 0.05–0.35 s).
+    the hook with one project (the parent: 0.05–0.35 s). A glob segment's answers are kept by name (`SEG_MAY` in `shellSegReader`:
+    up to 4,096 segments of up to 256 characters, then emptied — a long-lived MCP server reads too; a longer one is read once per path
+    as before, S1-F1's row): a list re-read whole asked the same `*.tmp` the same names once per folder (review 3, R3-GUARD-06: 3 to 5
+    times the parent; with 12 candidate projects, the hook's bound by `cd`, a 64 K command of 40-line lists passed the deadline —
+    6.1–6.4 s, ask). Through the hook with 12 projects now: that command 4.0 s (the parent 1.5 s), all deny; the parent's own worst,
+    a spaced one-line list, 3.5 s (the parent 6.1 s, ask). Stated, older: the hook reads the command once per project and round, so a
+    long enough command over enough projects still passes the deadline — it is then asked, never let through.
   - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone; a folder a variable names is not
     judged, as `below` — R1-GUARD-05); `ls -d`'s word is the folder itself.
   - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's);
-    `=` with no blank around it too (the assignment is then one word, `$o=cmd` — review 2, R2-GUARD-05).
+    `=` with no blank around it too (the assignment is then one word, `$o=cmd` — review 2, R2-GUARD-05), in every spelling of the
+    left side `RE_PS_GLUED_ASSIGN` reads: `$a,$b=`, `[void]$o=`, `$h.x=`, `$a[0]=`, `??=` (review 3, R3-GUARD-05: review 2 read
+    `$name=` alone). `${o}=` is the stated limit of a variable in braces: the lexer cuts a PowerShell word at a brace.
   - **A loop's names** (Bash `for` / `select`, PowerShell `foreach`, `%` over strings — `ctx.loops`: the first a remover is refused
     for) at the variable's uses in a REMOVAL alone: for a write too, 14 real commands of 166,601 were newly refused, all ordinary edits.
     Each value has its variables put in before it is split (R1-GUARD-09); a PowerShell `foreach` reads literal names only (`psLoopList`:
@@ -1252,7 +1267,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   and an ask returned before `ctx.later` was read, so a removal in a project beside this one, refused by 1.49, was only asked about;
   the fuzz found 84 such rows). The engine asks the folders after an ask made of unreadable parts too (`APPROVAL_ASK_WHYS`); with
   `later: false` it returns that ask marked `later`, and the hook's second round asks them (`approval-hook.js`: a round goes on unless
-  deny, or no project has folders left). A folder that never answers now holds an ask up to the deadline, as it held a silence.
+  deny, or no project has folders left). **1.49's folders first** (review 3, R3-GUARD-03 — HIGH, the round's own: an added reading's
+  folder went into `ctx.later` ahead of 1.49's, and a link to a share that never answers held a sibling project's deny, 0.2 s on 1.49,
+  until the deadline: ask): the added readings keep theirs in `ctx.laterMore`, asked after `ctx.later`; the hook asks in three rounds
+  — `later: false` (the text), `"first"` (1.49's folders, every project; marked `later` when added ones are left), `true` (all of
+  them, 1.49's first again: the mutant that skipped them there answered the same). A folder only an added reading asks about, that
+  never answers, holds an ask up to the deadline where 1.49 was silent; it no longer holds a refusal 1.49 gave.
+  Stated, older (review 3): a command line cmd.exe is given in quotes with more words after the quotes — cmd.exe strips the outer
+  quotes and runs the whole line — is read without those words, spaced or glued, as in 1.49 (review 2's tree refused the glued form
+  only by splitting the blank word at its slashes, R3-GUARD-07; the fuzz's 3 rows quieter than that tree are this class).
   Stated, louder (review 2): the loop and filter readings spend the shared work bound, so a very long command of many loops or filters
   is refused as too long sooner (R2-GUARD-10); cmd.exe's `;` chain read across a `&` or `|`, and a remover's `-Include *` refused, as
   every name (R2-GUARD-12).
@@ -2209,6 +2232,16 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   another reason; each row now fails on the tree before its fix. The fix round's own first draft added a command-wide pair bound
   whose row used one name repeated (two paths, the bound idle: the mutant survived) and a group-stack test no answer needed (32,000
   fuzzed commands the same without it: reverted).
+  Review 3 (GUARD alone, on review 2's fix round) found three HIGHs that round made: the whole list read IN PLACE of the pipe's line
+  (a list whose first line is a command gave no strings: R3-GUARD-01 — read both, never one for the other), a group's end at a `)`
+  where a statement's end was meant (a second group of the same statement read by nothing: R3-GUARD-02 — name the boundary the rule
+  is about, here the statement, not a character near it), and the added readings' folders asked BEFORE 1.49's (R3-GUARD-03 — an added
+  reading that asks the file system must ask after the parent, in the hook after every project's). Older, made true: the pre-check
+  never woke on a glued remover with a bare wildcard (R3-GUARD-04: the claim "glued on" held only for commands that named `.specs`),
+  `$o=` was one spelling of the left side (R3-GUARD-05). Introduced, cured: the whole list's cost, mostly the same glob asked the same
+  names per folder (R3-GUARD-06), a quoted word with a blank split as glued (R3-GUARD-07). The fix round's own drafts dropped a `|`
+  and an after-a-comma condition from the statement's end (no row needed them: a `,` word ends the walk anyway), and a `${o}` branch
+  of the assignment pattern the lexer never reaches.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

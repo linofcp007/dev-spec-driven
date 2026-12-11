@@ -32,14 +32,16 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
   - every `.json`, every name, or a name such as `bin`, removed everywhere below a folder by the remover's own filter:
     refused as the same filtered listing is since 1.49 — name the folder. A filter over a great many folders and names
     is read as every name.
-- The guard's reading of a listing with no filter asks the file system, once the rest is read, whether the folder holds
-  a project, as 1.49's readings of a folder do. Every other new reading goes by the command's text alone.
+- The guard's readings of a listing with no filter and of Windows' own file commands ask the file system, once the rest
+  is read, whether a folder a recursive delete reaches holds a project, as 1.49's readings of a folder do. They ask after
+  every folder 1.49's readings ask about, so a folder that never answers does not hold up a refusal 1.49 gave. Every other
+  new reading goes by the command's text alone.
 
 ### Tests
 - `mcp/tests/10-guards-shell-writes.js`: the new refusals, what stays refused and what stays silent beside them; that the
   readings by the text alone make no file-system call; that the edit guard keeps a target written after a loop; that a
-  question the guard asks about one part of a command still lets the hook refuse another part; the time a remover's filter
-  takes over thousands of statements.
+  question the guard asks about one part of a command still lets the hook refuse another part; that the folders the new
+  readings ask the file system about come after 1.49's; the time a remover's filter takes over thousands of statements.
   `mcp/tests/10-guards-hooks-cost.js`: a hook held in a call that never returns still answers, before Claude Code's timeout.
 - `node mcp/test.js` 3742 assertions (was 3742), `node cli/test-cli.js` 786 (was 786).
 
@@ -48,8 +50,8 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
   script block, another program or a loop of cmd.exe's; a list a variable holds over several lines; a variable or a
   loop's list given a type; a variable written in braces with an operator in Bash, or in braces in PowerShell; a loop
   over a script's own arguments; a parameter written after a path in parentheses; a recursive listing with no filter,
-  its folder given by position; Bash's brace sequences; a separator only cmd.exe takes as one. It assumes every `cd`
-  works.
+  its folder given by position; Bash's brace sequences; a separator only cmd.exe takes as one; a command line cmd.exe
+  is given in quotes with more words after the quotes. It assumes every `cd` works.
 - The guard wakes on a command's words: one that names neither `.specs`, a dev-spec file's name nor a wildcard is not read. A
   removal by the remover's own filter of a feature's folder by its name alone, or by a listing with no filter of the project's
   own folder, still goes through, as in 1.49.
@@ -57,9 +59,12 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
   a folder, by `find`, a filtered PowerShell listing or the remover's own filter, whatever the folder; the files of a
   project's own folder removed by a listing with no filter; a loop variable set inside another shell, read in the rest
   of the command; a very long command made of many loops or filters, as too long, sooner than 1.49; a few of cmd.exe's
-  names after `&` or `|`, read as the command before them.
+  names after `&` or `|`, read as the command before them; a Windows command with its switches glued on (`del/q`), where
+  the same command with blanks is refused.
 - Cleaning a folder named by `-Path` with a filtered PowerShell listing piped into a remover (every `.tmp` under `src`,
   say) is still refused, as in 1.49.
+- A very long command (near 64 K) that moves through many projects with `cd` can take the approval hook past its deadline,
+  as in 1.49: the hook reads it once for each project. It is then asked about, never let through.
 - The end-of-turn gate reads the plain form in Portuguese and Spanish: the words together, with no bold between them.
   Said another way ("nenhum dos testes", "não verifiquei o login"), the message is sent back once, as before.
 - "Make the test fail" in a list whose lead-in says what fails ("Known issues:") is sent back.
