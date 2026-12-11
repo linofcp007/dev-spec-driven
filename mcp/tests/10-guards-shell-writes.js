@@ -630,8 +630,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); judge(PS, c); return Number(process.hrtime.bigint() - t) / 1e6; }));
     const lines = (x) => "# .specs\n" + Array.from({ length: 5000 }, (_, i) => "ri a" + i + x + "\n").join(""), t1 = time(lines("")), t2 = time(lines(","));
     ok(t2 < 8 * t1 + 50, "1.50 SHELL: a list that goes on for thousands of lines is read in one pass (got " + js([t1, t2].map(Math.round)) + " ms)");
-    // …and cmd.exe's names between ;s, from the first simple command of them alone (its time against the same names between blanks)
-    const semis = (x) => "cmd /c \"del " + Array.from({ length: 4000 }, (_, i) => "a" + i).join(x) + " .specs/roadmap.json\"", t3 = time(semis(" ")), t4 = time(semis(";"));
+    // …and cmd.exe's names between ;s, from the first simple command of them alone — each name a command's own (its time against the
+    // same names between blanks)
+    const semis = (x) => "cmd /c \"del " + Array.from({ length: 4000 }, () => "del").join(x) + " .specs/roadmap.json\"", t3 = time(semis(" ")), t4 = time(semis(";"));
     ok(t4 < 8 * t3 + 50, "1.50 SHELL: cmd.exe's names between thousands of ;s are read in one pass (got " + js([t3, t4].map(Math.round)) + " ms)");
     // the hook at deny, one row a piece
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
