@@ -546,7 +546,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["m1", M_, PS, "Remove-Item @(\n'top.json',\n'.specs/roadmap.json'\n)"], ["m2", M_, PS, "Remove-Item @(\n  'dist'\n  '.specs'\n) -Recurse"], ["m3", M_, PS, "Remove-Item -Path ('dist',\n'.specs') -Recurse"], ["m4", M_, PS, "Remove-Item @('dist'; '.specs') -Recurse"],
       ["m5", M_, PS, "Remove-Item ('dist','.specs') -Recurse -Force"], ["m6", M_, PS, "@(\n 'dist',\n '.specs'\n) | Remove-Item -Recurse"], ["m7", M_, PS, "foreach ($d in @(\n 'dist',\n '.specs'\n)) { Remove-Item $d -Recurse -Force }"], ["m8", M_, PS, "Remove-Item @($(Get-Location), '.specs') -Recurse"],
       ["m9", M_, PS, "foreach ($d in ('dist', '.specs')) { Remove-Item $d -Recurse -Force }"],
-      ["m10", M_, PS, "Remove-Item @(".repeat(400) + "'x'" + ")".repeat(400) + "; ls *.x"], // (past the words a command's groups may read: any name) ["c1", C_, PS, "cmd /c \"rd /s /q dist;.specs\""], ["c2", C_, B, "cmd //c 'rd /s /q dist;.specs'"], ["c3", C_, PS, "cmd /c \"del /q a.txt;.specs/roadmap.json\""],
+      // (m10: past the words a command's groups may read, any name)
+      ["m10", M_, PS, "Remove-Item @(".repeat(400) + "'x'" + ")".repeat(400) + "; ls *.x"], ["m6b", M_, PS, "@(\n '.specs',\n 'dist'\n) | Remove-Item -Recurse"],
+      ["c1", C_, PS, "cmd /c \"rd /s /q dist;.specs\""], ["c2", C_, B, "cmd //c 'rd /s /q dist;.specs'"], ["c3", C_, PS, "cmd /c \"del /q a.txt;.specs/roadmap.json\""],
       ["f10", F_, PS, "Remove-Item -Path examples -Recurse -Filter roadmap.json"], ["f11", F_, PS, "Remove-Item dist -Recurse -Include *.json"], ["f12", F_, PS, "Remove-Item dist -Recurse -Include alpha; ls *.x"], ["f13", F_, PS, "Remove-Item -Recurse -Include *.json (Get-Location)"],
       ["f14", G_, PS, "Get-ChildItem " + nums(15, (i) => "d" + i).split(",").join(" ") + " -Recurse -Include " + nums(15, (i) => "n" + i + ".txt") + " | Remove-Item; ls *.x"],
       ["o8", O_, PS, "$dirs = 'dist','.specs'; foreach ($d in $dirs) { Remove-Item $d -Recurse -Force }"], ["o9", O_, PS, "$dirs = 'dist','.specs'; $dirs | % { Remove-Item $_ -Recurse -Force }"], ["o10", O_, B, "DIRS=\"dist build .specs\"; for d in $DIRS; do rm -rf \"$d\"; done"],
@@ -628,6 +630,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); judge(PS, c); return Number(process.hrtime.bigint() - t) / 1e6; }));
     const lines = (x) => "# .specs\n" + Array.from({ length: 5000 }, (_, i) => "ri a" + i + x + "\n").join(""), t1 = time(lines("")), t2 = time(lines(","));
     ok(t2 < 8 * t1 + 50, "1.50 SHELL: a list that goes on for thousands of lines is read in one pass (got " + js([t1, t2].map(Math.round)) + " ms)");
+    // …and cmd.exe's names between ;s, from the first simple command of them alone (its time against the same names between blanks)
+    const semis = (x) => "cmd /c \"del " + Array.from({ length: 4000 }, (_, i) => "a" + i).join(x) + " .specs/roadmap.json\"", t3 = time(semis(" ")), t4 = time(semis(";"));
+    ok(t4 < 8 * t3 + 50, "1.50 SHELL: cmd.exe's names between thousands of ;s are read in one pass (got " + js([t3, t4].map(Math.round)) + " ms)");
     // the hook at deny, one row a piece
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
     const hooked = { l: hk(PS, "Remove-Item dist, .specs -Recurse"), x: hk(PS, "Remove-Item (Join-Path $PWD '.specs') -Recurse"), f: hk(PS, "Remove-Item . -Recurse -Include *.json"), v: hk(PS, "$x = cmd /c del /s /q *.json"), o: hk(B, "for d in dist .specs; do rm -rf \"$d\"; done"), p: hk(PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item") };
