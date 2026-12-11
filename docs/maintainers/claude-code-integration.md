@@ -800,8 +800,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the worker is terminated, then — it ended, or `STUCK_MS` (0.5 s) passed — the answer is written, and on the process's `exit` a worker
   still there has the process end itself (SIGKILL, TerminateProcess on Windows): the same case is an ask at 6.6 s, before hooks.json's
   10 s. The exit code is then not 0; Claude Code (2.1.335, tried on Windows: a hook that printed its answer and killed itself) goes by
-  the JSON it printed, deny and ask alike — silent (level 0) it is a hook error that blocks nothing. Its documentation promises the JSON
-  only on exit code 0: a Claude Code that keeps to that would let such a call through, as the timeout did before 1.50. Untried on
+  the JSON it printed, deny and ask alike — silent (level 0) it is a hook error that blocks nothing. Its documentation says so: a
+  PreToolUse hook that exits with another code than 0 or 2 but prints JSON that passes validation is decided by that JSON (hooks.json
+  sets no `onFailure`; read 2026-12-11, review 2: R2-REST-03). It says nothing of a hook ended by a signal: untried on
   POSIX (SIGKILL); a process held in an uninterruptible wait (a hard network mount) is not ended by it until that wait ends — Claude
   Code's timeout then decides, as before. `STUCK_MS` is exported and pinned (0 < it ≤ 1 s, the margin `T − D − STUCK_MS ≥ 3 s`; review
   1, R1-REST-06). The readers before the engine still open a
@@ -1203,7 +1204,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   **1.50 SHELL** — the LISTS. PowerShell's comma lists, spaced or over several lines, were read up to their first comma: a removal of
   `a, b` was one of `a`, so `.specs` second in it went silent at deny, on every release (the hook as a process, run for real on
   PowerShell 7 and 5.1). Every reading below is ADDED to the shipped one and, where it names paths of its own, marked `more: "text"` —
-  read by the text alone, but the listing with no filter (`out.all`), whose folder the file system is asked about at the decision's
+  read by the text alone (a listing's names split from its filter too, `out.names` — review 2, R2-REST-01: read with the list as
+  written, their 8.3-looking names spent the short-name reads a later path through a link needed), but the listing with no filter
+  (`out.all`), whose folder the file system is asked about at the decision's
   end (`under` → `ctx.later`, as 1.49's readings of a folder; a test counts the calls — review 1, R1-REST-04 / R1-GUARD-07):
   - **`psLists()`** — the words of a list as one argument, its next lines too (the lexer's `comma` → `openList` → `listNext`; a line that goes
     on is read from its first alone, `listTail`: one pass) for the file cmdlets and PowerShell's git (a native program gets an unspaced
@@ -1219,7 +1222,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     at any depth below (`d/n`, `d/SHELL_ANY/n`, `replace`, by the text alone — review 1: its first form, `under`, asked the file system
     and missed a project nested deeper, R1-REST-04 / 05); past `PRODUCED_PAIRS` (200) folder × name pairs, any name; a folder a command's
     output names (`(Get-Location)`), any folder. A listing's split filter names are bounded the same way, beside the list as written
-    (R1-GUARD-04: 300 folders × 1,500 names took 8.9 s).
+    (R1-GUARD-04: 300 folders × 1,500 names took 8.9 s). The bound is a statement's, not the command's: 64 K of statements at 14 × 14
+    pairs each decide in up to about 1.3 s (the parent: 30–160 ms; R1-GUARD-13, R2-REST-09) — under the deadline, stated.
   - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone; a folder a variable names is not
     judged, as `below` — R1-GUARD-05); `ls -d`'s word is the folder itself.
   - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's).
@@ -1445,16 +1449,18 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   script block between, by a method of an object, by words a program reads from its input, of names a variable holds in a form the
   tracker does not follow, under a provider's full name, through a separator only cmd.exe takes as one, or
   after a cd in a subshell or one that fails (1.49, 1.50, stated), a write (not a removal) at a loop's variable, a list a variable holds
-  over several lines, a variable assigned with a type (`[string[]]$a = …`), a loop over a script's own arguments or one of cmd.exe's, a
+  over several lines, a variable assigned with a type, a loop over a script's own arguments or one of cmd.exe's, a
   parameter written after a path in parentheses (the lexer starts a simple command after the `)`), a recursive listing with no filter
-  given its folder by position (R1-GUARD-02: a leaf PowerShell cannot find is searched below), Bash's brace sequences (`{a..z}`, R1-GUARD-10)
-  (1.50 review 1, stated), what the pre-check can't tell from a command's words (1.49: it goes by them), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  given its folder by position (R1-GUARD-02: a leaf PowerShell cannot find is searched below), Bash's brace sequences (R1-GUARD-10)
+  (1.50 review 1, stated), what the pre-check can't tell from a command's words (1.49: it goes by them — 1.50's readings too: a
+  remover's own filter of a feature's folder by its name alone, a listing with no filter of the project's own folder, R2-REST-02), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
   by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it); and a command
   built to be slow for the guard's readers (brace expansions over a long tracked value or of a copy's destination, very long `cd`
   folds), or a file or folder it reads that never answers (a FIFO, a device, a dead network share: 1.50 — it went through before; Human
   approval guard → The deadline): the approval hook answers `ask` at the deadline instead of
-  `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
+  `deny` — never silent, never past the timeout on Windows (untried on Linux / macOS; a hard network mount's uninterruptible wait
+  still reaches Claude Code's timeout, and the call goes through); the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
   Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
   below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval
   revoked at ask / deny: what they still roll back is the rest of the spec state (ticks, evidence records, the protected-test list),

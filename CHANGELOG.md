@@ -13,7 +13,8 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
 - **A removal, move or overwrite of the spec state named in a PowerShell list could go through** at `ask` and at `deny`:
   the guard did not read every name of it. A list is read whole now: its commas spaced or not, over several lines,
   inside `@( … )` or `( … )`, its names between `;`s too. So are the lists of Windows' own file commands (`del`, `rd`,
-  `copy`, `move` and the like), whatever stands between the names. If you rely on the guard and use PowerShell, update.
+  `copy`, `move` and the like), their names apart by commas, semicolons, equals signs or blanks. If you rely on the guard
+  and use PowerShell, update.
 - **PowerShell's remover with a filter of its own** (`-Recurse` with `-Include` or `-Filter`) went through. It is read
   as a listing with the same filter is: a name that may be a guarded file's or a feature's folder, at any depth below the
   folder it is given, is refused.
@@ -42,7 +43,11 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
 - The approval guard still does not read every removal: one by `find`'s own delete; one whose names pass through a
   script block, another program or a loop of cmd.exe's; a list a variable holds over several lines; a variable assigned
   with a type; a loop over a script's own arguments; a parameter written after a path in parentheses; a recursive
-  listing with no filter, its folder given by position; Bash's brace sequences. It assumes every `cd` works.
+  listing with no filter, its folder given by position; Bash's brace sequences; a separator only cmd.exe takes as one. It
+  assumes every `cd` works.
+- The guard wakes on a command's words: one that names neither `.specs`, a dev-spec file's name nor a wildcard is not read. A
+  removal by the remover's own filter of a feature's folder by its name alone, or by a listing with no filter of the project's
+  own folder, still goes through, as in 1.49.
 - It refuses a few commands that reach nothing of dev-spec's: a removal of every `.json`, or of one name everywhere below
   a folder, by `find`, a filtered PowerShell listing or the remover's own filter, whatever the folder; the files of a
   project's own folder removed by a listing with no filter; a loop variable set inside another shell, read in the rest
@@ -56,7 +61,7 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
   project with no guard on.
 - The approval hook ends itself when a read never returns, its answer written: Claude Code reads that answer on Windows
   (tried). On Linux and macOS this is untried, and a read the system itself holds (a hard network mount) can still keep
-  the hook until Claude Code's timeout.
+  the hook until Claude Code's timeout, and the call then goes through.
 
 ### Compatibility
 - No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.

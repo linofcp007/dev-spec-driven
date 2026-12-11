@@ -521,7 +521,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const judge = (tool, command, o = {}) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: o.at || P }, "deny",
       Object.assign({ meta: {}, lang: "en", project: o.at || P }, o.win === undefined ? {} : { win: o.win })).decision;
     const L_ = "a list counts whole, however its commas are spaced", X_ = "a path given in parentheses is read where it stands by position", W_ = "a switch by its short name takes no word",
-      F_ = "a remover's own filter is read in every folder below", G_ = "a listing with no filter hands on all a folder holds", V_ = "a shell whose output a variable takes is read",
+      F_ = "a remover's own filter is read in every folder below (once the command wakes the guard: a feature's name alone does not, stated)",
+      G_ = "a listing with no filter hands on all a folder holds (once the command wakes the guard: alone it does not, stated)", V_ = "a shell whose output a variable takes is read",
       O_ = "a loop's remover is read with the names it runs over", T_ = "past the bound of a word's alternatives, a name behind them is read",
       M_ = "an @( … ) or ( … ) is read whole, over its lines and statements", C_ = "cmd.exe's ; between names counts as a blank";
     const abc = "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,0,1,2,3,4,5,6", nums = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join(",");
