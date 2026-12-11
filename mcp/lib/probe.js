@@ -594,7 +594,8 @@ const RE_APPROVAL_NAMES = /dev-?spec|\.specs|roadmap\.json|\.state\.json|observe
 // --remove — a gated track turned off —, feature unprotect — a protected test's lift; 1.36.0 review 3: feature protect --accept — a
 // protected test's content accepted).
 const RE_APPROVAL_VERB = /(?:^|[^\w-])(?:approve|remove|unprotect|--remove|--accept|--approval-guard|--stop-check|--evidence|--guard|--guardian|--roles|--check)(?![\w-])/i;
-const RE_APPROVAL_WRITE_WORD = /(?:^|[\s;&|(])(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|cp|copy|copy-item|cpi|set-content|sc|add-content|ac|clear-content|clc|out-file|new-item|ni|tee|robocopy|xcopy|rsync)(?=[\s;&|)]|$)/i;
+// (1.50, review 3: R3-GUARD-04) the word may end at a `/` too: cmd.exe's switches glued on (`del/s/q *.json`) — never read, they were
+const RE_APPROVAL_WRITE_WORD = /(?:^|[\s;&|(])(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|cp|copy|copy-item|cpi|set-content|sc|add-content|ac|clear-content|clc|out-file|new-item|ni|tee|robocopy|xcopy|rsync)(?=[\s;&|)/]|$)/i;
 const RE_GLOB_CHAR = /[*?[{]/;
 const approvalPlain = (text) => String(text).replace(/(["'])\s*\+\s*\1/g, "").replace(/[\\`^]\r?\n|['"\\`^]/g, "");
 // A dot-led word — a `.` after the start, a blank, a quote, a slash, `=`, `,`, `(` or a separator — holding a glob / brace character

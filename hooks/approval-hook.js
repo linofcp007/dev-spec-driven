@@ -28,8 +28,7 @@
  *
  * It NEVER blocks on its own trouble BEFORE the pre-check passes: a malformed payload or any error there exits 0 silently — past it
  * (a guarded project, a call that may be an approval) an engine failure ASKS. As a process (1.41.1) it decides in a worker under a
- * deadline, and no answer by it asks (runAsProcess, below) — except a worker held in one native call that never returns, which keeps
- * the process alive past Claude Code's timeout (a known limit: claude-code-integration.md). It FAILS CLOSED on a
+ * deadline, and no answer by it asks (runAsProcess, below), a worker held in a native call that never returns included (1.50). It FAILS CLOSED on a
  * roadmap.json that exists and doesn't parse: the strictest "approvalGuard": "ask" | "deny" its raw text names still holds
  * (appending a byte to the file must not switch the guard off; a BOM-less UTF-16 file is read through its NULs), on a missing one
  * while the .specs/ holds features (ask), on a projectDir that is no local path (a bad file:// URI — ask), and
@@ -330,8 +329,10 @@ function judge(payload, pre, opts) {
       return spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
         uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later });
     };
+    // (1.50, review 3: R3-GUARD-03) 1.49's folders in the second ("first"), the folders 1.50's added readings ask about in a third,
+    // after every project's second: one of theirs that never answers must not hold up a refusal 1.49 gave
     let r = null, round = [s, ...levels.filter((l) => l.level > 0 && l.dir !== s.dir)];
-    for (const later of [false, true]) {
+    for (const later of [false, "first", true]) {
       const left = [];
       for (const j of round) {
         const one = ask(j, later);
@@ -339,7 +340,8 @@ function judge(payload, pre, opts) {
         if (!r || rank(one.decision) > rank(r.decision)) r = one;
         if (r.decision === "deny") break;
       }
-      if (rank(r.decision) > 0 || cands.truncated) break;
+      // (1.50, review 2: R2-GUARD-01) an ask with folders left to ask about goes on to them: a refusal they give is the answer
+      if (r.decision === "deny" || cands.truncated || !left.length) break;
       round = left;
     }
     if (r.decision !== "ask" && r.decision !== "deny") return cands.truncated ? failClosed(s.meta, "projects") : null;
@@ -362,13 +364,13 @@ function judge(payload, pre, opts) {
 // "error", in the project's language once the worker named it — the worker tells the candidate projects' strictest level before it
 // loads the engine; silent when it told level 0: no project the call may act on has the guard on). A payload past MAX_PAYLOAD — more
 // than the hook holds — asks whatever the level (why "partial"). hooks.json's timeout (10 s) minus DEADLINE_MS is the margin for the
-// process's start and the answer's write (measured: claude-code-integration.md → Human approval guard). What the deadline does NOT
-// cover — the process ends only when its worker does (Node joins its workers at exit): a worker inside one native call that never
-// returns. The readers before the engine open no file that is not a regular one (probe.js openRegular: a FIFO, a device), and the
-// engine's read gate reads none below .specs/ (files.js) — what is left is the known limit (claude-code-integration.md → Known limits):
-// such a file the agent made by an inline script where neither of them looks, `.specs` linked to `\\.\pipe\`, a dead network share.
+// process's start and the answer's write (measured: claude-code-integration.md → Human approval guard). Node ends a
+// process only once its workers have: one held in a native call that never returns (a dead network share, a device made where no reader
+// looks) kept it past Claude Code's timeout — since 1.50 the process ends itself, its answer written. The readers before the engine
+// still open no file that is not a regular one (probe.js openRegular), and the engine's read gate reads none below .specs/ (files.js).
 // DEV_SPEC_TEST_APPROVAL_DEADLINE_MS lowers the deadline (tests only: the hermetic chains keep DEV_SPEC_TEST_*; it never raises it).
 const DEADLINE_MS = 6000;
+const STUCK_MS = 500; // past the deadline: how long the worker has to end before the hook answers without it
 const MAX_INPUT = 16 * 1024 * 1024; // past this many characters the main thread parses nothing: the worker gets the payload whole
 const MAX_PAYLOAD = 64 * 1024 * 1024; // past this many, the hook does not hold the payload (runHook drains the rest): ask
 const WORKER_LIMITS = { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64, stackSizeMb: 8 };
@@ -397,7 +399,16 @@ function runAsProcess() {
   // the answer without the worker's: silent once it said no project has the guard on (level 0), else ask — in the project's language
   // once the worker named it
   const failed = (why) => (known && known.level === 0 ? null : failClosed(known && known.meta, why, Math.ceil(deadline / 1000)));
-  setTimeout(() => { late = true; if (settle) settle(failed("timeout")); }, Math.max(0, deadline - process.uptime() * 1000));
+  // Past the deadline the worker is ended first, then the answer is written. (1.50) One held in a native call does not end (STUCK_MS), and
+  // Node joins its workers at exit — past Claude Code's timeout, which lets the call through: this process then ends itself the hard way,
+  // the answer already flushed (runHook). Its exit code is not 0; Claude Code reads the answer all the same.
+  let worker = null;
+  setTimeout(() => {
+    late = true;
+    if (worker) worker.terminate();
+    if (settle) setTimeout(() => { if (settle) settle(failed("timeout")); }, worker ? STUCK_MS : 0);
+  }, Math.max(0, deadline - process.uptime() * 1000));
+  process.on("exit", () => { if (late && worker) process.kill(process.pid, "SIGKILL"); });
   runHook((raw, opts) => {
     if (opts.tooBig) return failClosed(undefined, "partial"); // past MAX_PAYLOAD: not held, so not read — ask, whatever the level
     const timedOut = !!opts.timedOut;
@@ -411,12 +422,13 @@ function runAsProcess() {
       } catch {
         return settle(failed("error"));
       }
+      worker = w;
       w.on("message", (m) => {
         if (isObj(m) && isObj(m.known)) known = m.known;
         else if (isObj(m) && "out" in m && settle) settle(m.out);
       });
       w.on("error", () => { if (settle) settle(failed("error")); });
-      w.on("exit", () => { if (settle) settle(failed("error")); });
+      w.on("exit", () => { worker = null; if (settle) settle(failed(late ? "timeout" : "error")); });
     });
   }, { maxInput: MAX_PAYLOAD });
 }
@@ -431,7 +443,7 @@ function runAsWorker() {
   parentPort.postMessage({ out: decide(workerData.raw, { timedOut: workerData.timedOut, onLevel }) });
 }
 
-module.exports = { decide, candidate, needsDecision, deadlineMs, knownOf, DEADLINE_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS };
+module.exports = { decide, candidate, needsDecision, deadlineMs, knownOf, DEADLINE_MS, STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS };
 // As a process: the main thread (runAsProcess), or the worker it starts (the same file, its workerData marked — whatever require.main
 // says there).
 {

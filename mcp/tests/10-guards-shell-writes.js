@@ -512,6 +512,244 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ok(js(hooked) === js({ d: "deny", a: "deny", v: "deny", c: "deny", g: "deny" }), "1.49 SHELL: the approval hook at deny, one row a piece (got " + js(hooked) + ")");
   }
 
+  // 1.50 SHELL — the lists of PowerShell and of cmd.exe, a path in parentheses, a remover's own filter, a listing with no filter, a shell whose
+  // output a variable takes, the names a loop runs over — each read beside what was read before, by its text alone (but the listing with no
+  // filter: the file system tells whether its folder holds a project). [pin]: held before too. Review 1 cut the one accept (a folder a
+  // listing is given by name): no row is quieter than 1.49.
+  {
+    const R = String.raw, PS = "PowerShell", B = "Bash", P = R`C:\proj\p`;
+    const judge = (tool, command, o = {}) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: o.at || P }, "deny",
+      Object.assign({ meta: {}, lang: "en", project: o.at || P }, o.win === undefined ? {} : { win: o.win })).decision;
+    const L_ = "a list counts whole, however its commas are spaced", X_ = "a path given in parentheses is read where it stands by position", W_ = "a switch by its short name takes no word",
+      F_ = "a remover's own filter is read in every folder below (once the command wakes the guard: a feature's name alone does not, stated)",
+      G_ = "a listing with no filter hands on all a folder holds (once the command wakes the guard: alone it does not, stated)", V_ = "a shell whose output a variable takes is read",
+      O_ = "a loop's remover is read with the names it runs over", T_ = "past the bound of a word's alternatives, a name behind them is read",
+      M_ = "an @( … ) or ( … ) is read whole, over its lines and statements", C_ = "cmd.exe's ; between names counts as a blank";
+    const abc = "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,0,1,2,3,4,5,6", nums = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join(",");
+    const refused = [
+      ["l1", L_, PS, "Remove-Item dist, .specs -Recurse"], ["l2", L_, PS, "Remove-Item dist , .specs -Recurse"], ["l3", L_, PS, "Remove-Item dist ,.specs -Recurse"], ["l4", L_, PS, "Remove-Item -Path dist, src, .specs -Recurse"],
+      ["l5", L_, PS, "Remove-Item dist,\n  .specs -Recurse"], ["l6", L_, PS, "Remove-Item dist, # why\n\n  src,\n  .specs -Recurse"], ["l7", L_, PS, "Remove-Item @('dist','.specs') -Recurse"], ["l8", L_, PS, "Remove-Item -Path @('dist', '.specs') -Recurse"],
+      ["l9", L_, PS, "Clear-Content a.txt, .specs/roadmap.json"], ["l10", L_, PS, "'{}' | Set-Content a.txt, .specs/roadmap.json"], ["l11", L_, PS, "Copy-Item x.json, roadmap.json .specs"],
+      ["l13", L_, PS, "$d = 'dist','.specs'; Remove-Item $d -Recurse"], ["l15", L_, PS, "@('dist','.specs') | Remove-Item -Recurse"], ["l16", L_, B, "powershell -c \"Remove-Item dist, .specs -Recurse\""],
+      ["l17", L_, PS, "git checkout HEAD~1 -- .specs, src"], ["l18", L_, PS, "git rm -r src,\n .specs"], ["l19", L_, PS, "cmd /c rd /s /q dist,.specs"], ["l20", L_, PS, R`cmd /c "del /q a.txt,.specs\roadmap.json"`], ["l21", L_, B, R`cmd /c "copy x.json,.specs\roadmap.json"`], ["l22", L_, PS, "cmd /c \"rd /s /q dist=.specs\""],
+      ["x1", X_, PS, "Remove-Item (Join-Path $PWD '.specs') -Recurse"], ["x2", X_, PS, "Set-Content (Join-Path .specs roadmap.json) '{}'"], ["x3", X_, PS, "Copy-Item x.json (Join-Path .specs roadmap.json)"],
+      ["w1", W_, PS, "Remove-Item -re .specs"], ["w2", W_, PS, "Remove-Item -vb -re .specs"], ["w3", W_, PS, "Set-Content -cf .specs/roadmap.json '{}'"],
+      ["f1", F_, PS, "Remove-Item . -Recurse -Include *.json"], ["f2", F_, PS, "Remove-Item .. -Recurse -Filter roadmap.*"], ["f3", F_, PS, "Remove-Item ../p -r -Include *.tmp, *.json"], ["f4", F_, PS, "cd ..; Remove-Item p -Recurse -Include .state.json"], ["f5", F_, PS, R`Remove-Item C:\proj -Recurse -Include *.json`],
+      ["f6", F_, PS, "Remove-Item -Recurse -Include *.json ./"], ["f7", F_, PS, "Remove-Item ../?/ -Recurse -Include *.json"], ["f8", F_, PS, "Remove-Item . -Recurse -Include alpha; ls *.x"], ["f9", F_, PS, "Remove-Item " + nums(15, (i) => "d" + i) + ",. -Recurse -Include " + nums(15, (i) => "n" + i + ".txt") + "; ls *.x"],
+      ["g1", G_, PS, "Get-ChildItem | Remove-Item -Recurse; ls *.x"], ["g2", G_, PS, "gci .. | ri -r; ls *.x"], ["g3", G_, PS, "gci -Directory | ri -r; ls *.x"], ["g4", G_, PS, "gci dist, . -Force | ri -r; ls *.x"], ["g5", G_, PS, "Get-ChildItem -Path src,.specs -Recurse | Remove-Item"], ["g6", G_, PS, "gci dist,. | ri -r; ls *.x"],
+      ["g7", G_, B, "ls -d .specs | xargs rm -rf"],
+      ["v1", V_, PS, "$x = cmd /c del /s /q *.json"], ["v2", V_, PS, "$null=cmd /c del /s *.json"], ["v3", V_, PS, R`$x = cmd /c del .specs\roadmap.json`],
+      ["o1", O_, B, "for d in dist .specs; do rm -rf \"$d\"; done"], ["o2", O_, B, "for f in .specs/*/.state.json; do rm \"$f\"; done"], ["o3", O_, PS, "foreach ($d in 'dist','.specs') { Remove-Item $d -Recurse }"], ["o4", O_, PS, "'dist','.specs' | % { Remove-Item $_ -Recurse }"], ["o5", O_, PS, "'dist', '.specs' | ForEach-Object { Remove-Item $_ -Recurse }"],
+      ["o6", O_, B, "for d in {dist,.specs}; do rm -rf $d; done"], ["o7", O_, B, "for d in dist .specs; do for e in a b; do ls; done; rm -rf $d; done"],
+      ["t1", T_, B, "rm -rf {" + abc + ",.specs}/roadmap.json"],
+      // (review 1: R1-REST-02 / R1-GUARD-08) an @( … ) / ( … ) over several lines or statements; R1-REST-03: cmd.exe's `;`; R1-REST-05 / 09: the
+      // remover's filter at any depth, by the text alone; R1-GUARD-09: the list a variable holds, the loop's list
+      ["m1", M_, PS, "Remove-Item @(\n'top.json',\n'.specs/roadmap.json'\n)"], ["m2", M_, PS, "Remove-Item @(\n  'dist'\n  '.specs'\n) -Recurse"], ["m3", M_, PS, "Remove-Item -Path ('dist',\n'.specs') -Recurse"], ["m4", M_, PS, "Remove-Item @('dist'; '.specs') -Recurse"],
+      ["m5", M_, PS, "Remove-Item ('dist','.specs') -Recurse -Force"], ["m6", M_, PS, "@(\n 'dist',\n '.specs'\n) | Remove-Item -Recurse"], ["m7", M_, PS, "foreach ($d in @(\n 'dist',\n '.specs'\n)) { Remove-Item $d -Recurse -Force }"], ["m8", M_, PS, "Remove-Item @($(Get-Location), '.specs') -Recurse"],
+      ["m9", M_, PS, "foreach ($d in ('dist', '.specs')) { Remove-Item $d -Recurse -Force }"],
+      // (m10: past the words a command's groups may read, any name)
+      ["m10", M_, PS, "Remove-Item @(".repeat(400) + "'x'" + ")".repeat(400) + "; ls *.x"], ["m6b", M_, PS, "@(\n '.specs',\n 'dist'\n) | Remove-Item -Recurse"],
+      ["c1", C_, PS, "cmd /c \"rd /s /q dist;.specs\""], ["c2", C_, B, "cmd //c 'rd /s /q dist;.specs'"], ["c3", C_, PS, "cmd /c \"del /q a.txt;.specs/roadmap.json\""],
+      ["f10", F_, PS, "Remove-Item -Path examples -Recurse -Filter roadmap.json"], ["f11", F_, PS, "Remove-Item dist -Recurse -Include *.json"], ["f12", F_, PS, "Remove-Item dist -Recurse -Include alpha; ls *.x"], ["f13", F_, PS, "Remove-Item -Recurse -Include *.json (Get-Location)"],
+      ["f14", G_, PS, "Get-ChildItem " + nums(15, (i) => "d" + i).split(",").join(" ") + " -Recurse -Include " + nums(15, (i) => "n" + i + ".txt") + " | Remove-Item; ls *.x"],
+      ["o8", O_, PS, "$dirs = 'dist','.specs'; foreach ($d in $dirs) { Remove-Item $d -Recurse -Force }"], ["o9", O_, PS, "$dirs = 'dist','.specs'; $dirs | % { Remove-Item $_ -Recurse -Force }"], ["o10", O_, B, "DIRS=\"dist build .specs\"; for d in $DIRS; do rm -rf \"$d\"; done"],
+    ];
+    const kept = [
+      ["k1", PS, "Get-ChildItem -Path .specs -Filter *.json -Recurse | Remove-Item"], ["k2", PS, "Get-ChildItem -Path . -Filter *.json -Recurse | Remove-Item"], ["k4", PS, "Get-ChildItem -Path $x -Filter *.tmp -Recurse | Remove-Item"],
+      ["k5", PS, "Get-ChildItem -Path s* -Filter *.tmp -Recurse | Remove-Item"], ["k6", PS, "Get-ChildItem -Path src -na -Filter *.tmp -Recurse | Remove-Item"], ["k7", PS, "Get-ChildItem -Path src *.tmp -Recurse | Remove-Item"], ["k8", PS, R`Get-ChildItem -Path src~1 -Filter *.tmp -Recurse | Remove-Item`],
+      ["k9", PS, R`dir packages\a\tmp* .git\roadmap.json -r | Set-Content -Value x`], ["k10", PS, "Remove-Item dist,.specs -Recurse"], ["k11", PS, "Remove-Item -Path (Join-Path $PWD '.specs') -Recurse"], ["k12", PS, "mv -cf a .specs/roadmap.json"], ["k13", PS, "Remove-Item -cf a -Path .specs/roadmap.json"],
+      ["k16", PS, "Move-Item .specs, dist bak"], ["k17", PS, "'dist', '.specs' | Remove-Item -Recurse"], ["k18", PS, "Get-ChildItem -Path src,.specs -Filter *.json -Recurse | Remove-Item"], ["k19", PS, "Get-ChildItem . -Include *.tmp,roadmap.* -Recurse | Remove-Item"],
+      ["k20", B, "find -path ./roadmap.json | xargs rm"], ["k21", PS, "Remove-Item -cf a .specs/roadmap.json"],
+      ["k14", PS, "$x = cmd /c \"cd .specs & dir\"; Remove-Item roadmap.json"], ["k15", PS, "$o = cmd /c cd src; cd .specs; Remove-Item roadmap.json"],
+    ];
+    const kept2 = [ // refused as in 1.49: the listing's -Path read as find's test — the accept 1.50 first had there (a folder given by name)
+      // was cut in review 1 (R1-GUARD-01: a missing folder is searched below; 03: Windows PowerShell's filter matches the short names; 12)
+      ["p5", PS, "Get-ChildItem -Path pay -Exclude *.md -Recurse | Remove-Item -Recurse -Force"], ["p7", PS, "Get-ChildItem -Path .specs -Filter *.jso | Remove-Item"],
+      ["p1", PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item"], ["p2", PS, "Get-ChildItem -Path . -Filter *.tmp -Recurse | Remove-Item"], ["p3", PS, "Get-ChildItem -Path src -File -Recurse -Filter *.tmp -ErrorAction SilentlyContinue | Remove-Item -Force"], ["p4", PS, R`Get-ChildItem -Path .\my-app -Include *.pyc,*.pyo -Recurse | Remove-Item`],
+      ["p6", PS, "gci -Filter *.orig -Path src | ri"],
+    ];
+    const quiet = [
+      // (review 1) a listing of a folder a variable names is not judged, as 1.49's below (R1-GUARD-05); a foreach over a listing's output is
+      // no list of its words (R1-GUARD-06); a Bash loop names no PowerShell variable (R1-GUARD-11); a name no file of dev-spec's may be
+      ["g8", PS, "$d = '.'; gci $d | ri -r; ls *.x"], ["q37", PS, "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"], ["q38", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
+      ["q39", PS, "foreach ($f in Get-ChildItem * -Include *.tmp) { Remove-Item $f }"], ["q40", PS, "$o = bash -c 'for d in .specs; do ls $d; done'; Remove-Item $d -Recurse -Force"], ["q41", PS, "Remove-Item . -Recurse -Include *.tmp"], ["q46", PS, "Remove-Item @(".repeat(100) + "'x'" + ")".repeat(100) + "; ls *.x"], ["q43", PS, "foreach ($p in (Get-ChildItem packages/* -Directory)) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
+      ["q45", PS, "Get-ChildItem " + nums(14, (i) => "d" + i).split(",").join(" ") + " -Recurse -Include " + nums(14, (i) => "n" + i + ".txt") + " | Remove-Item; ls *.x"], ["q42", PS, "Remove-Item src -Recurse -Include *.tmp,*.bak"],
+      ["q1", PS, "Remove-Item bin, obj, dist -Recurse -Force"], ["q2", PS, "Remove-Item a.txt,\n b.txt\nGet-Content .specs/roadmap.json"], ["q3", PS, "Write-Output a,\n.specs"], ["q10", PS, "Copy-Item lib/a.md, lib/b.md\n.specs/roadmap.json | Out-Null"], ["q4", PS, "Copy-Item a.md, b.md .specs/alpha"], ["q5", PS, "Set-Content (Join-Path .specs alpha notes.md) x"], ["q6", PS, "Copy-Item (Join-Path $x a.md) .specs/alpha/a.md"],
+      ["q11", PS, "Remove-Item . -Include *.json"], ["q12", PS, "Remove-Item src -Recurse -Include __pycache__"],
+      ["q13", PS, "Get-ChildItem src | Remove-Item -Recurse; ls *.x"], ["q14", PS, "Get-ChildItem dist, build | ri -r; ls *.x"], ["q15", PS, "Get-ChildItem *.tmp | ri"], ["q16", PS, "gci | Out-File l.txt; ls *.x"], ["q17", PS, "gci $x | ri -r; ls *.x"], ["q18", PS, "gci | Set-Content -Value x; ls *.x"],
+      ["q19", PS, "$x = cmd /c dir *.json"], ["q20", PS, R`$x = cmd /c del /s dist\*.json`], ["q21", PS, "git add src, .specs"], ["q22", PS, "git checkout HEAD~1 -- src, tests"], ["q23", PS, R`cmd /c "copy x.json dist\y.json"`], ["q24", PS, R`cmd /c "del /q a.tmp,b.tmp"`],
+      ["q25", B, "for f in .specs/*/tasks.md; do sed -i s/a/b/ \"$f\"; done"], ["q26", B, "for d in .specs src; do ls $d; done; for d in dist build; do rm -rf $d; done"], ["q27", B, "for d in .specs; do ls $d; done; d=dist; rm -rf $d"], ["q28", B, "for d in src .specs; do rm -f \"$d/x.tmp\"; done"], ["q29", PS, "foreach ($d in 'dist','build') { Remove-Item $d -Recurse }"],
+      ["q36", B, "for d in .specs/*/; do cp notes.md \"$d\"; done"], ["q35", PS, "Get-ChildItem -Path src -Include bin,obj -Recurse | Remove-Item -Recurse"], ["q30", PS, "'.specs' | % { Get-ChildItem $_ }"], ["q31", B, "rm x/{" + abc + ",7,8}.tmp"], ["q32", B, "ls -d src | xargs rm -rf"], ["q33", PS, "Remove-Item -re dist"], ["q34", PS, "Remove-Item " + nums(14, (i) => "d" + i) + ",. -Recurse -Include " + nums(13, (i) => "n" + i + ".txt") + "; ls *.x"],
+    ];
+    const off = (rows, want) => rows.flatMap((r) => { const [id, t, c, o] = r[1] === PS || r[1] === B ? r : [r[0], ...r.slice(2)]; const d = judge(t, c, o); return d === want ? [] : [id + " " + d + " | " + c.slice(0, 120)]; });
+    const wrong = off(refused, "deny"), lost = off(kept.concat(kept2), "deny"), loud = off(quiet, "allow");
+    ok(!wrong.length, "1.50 SHELL: refused at deny — " + [L_, X_, W_, F_, G_, V_, O_, T_, M_, C_].join("; ") + " (wrong: " + js(wrong) + ")");
+    ok(!lost.length, "1.50 SHELL: [pin] refused as before, beside it — a folder a listing is given by name too (wrong: " + js(lost) + ")");
+    ok(!loud.length, "1.50 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
+
+    // (cmd.exe's command with its switches glued on: review 2's rows below — the row here compared a list with one name, both refused by
+    // another reading, R2-GUARD-04)
+    // the edit guard's reading spends nothing on a loop: a variable-led target after one that would spend the work bound is kept (review 1,
+    // R1-REST-01 — the loop's reading ran in the edit guard's run too, and past the bound the target was dropped)
+    const egLoop = "A=" + "x".repeat(3000) + "; for x in" + " $A".repeat(900) + "; do :; done; ";
+    ok(S.shellWriteTargets("D=test; " + egLoop + "rm $D/auth.test.js", "bash", false).includes("test/auth.test.js"), "1.50 SHELL: the edit guard's reading spends nothing on a loop — a target after one is kept");
+    const apart = judge(PS, "$x = cmd /c cd .specs; Remove-Item roadmap.json");
+    ok(apart === "ask", "1.50 SHELL: [pin] and where that shell moves to says nothing of the rest of the command (got " + apart + ")");
+    const p = project("r150-shell-project", { approvalGuard: "deny" }, ["alpha"]);
+    // none of the added readings asks the file system: the short names they read leave the command's reads to its own paths
+    let linked = true;
+    try { fs.symlinkSync(path.join(p, ".specs"), path.join(p, "r~1x"), WIN ? "junction" : "dir"); } catch { linked = false; }
+    if (linked) {
+      const rep = (f, n = 20) => Array.from({ length: n }, (_, i) => f(i + 1)).join("; ") + "; ", last = [PS, "Copy-Item evil r~1x/roadmap.json"], lastB = [B, "cp evil r~1x/roadmap.json"];
+      const spent = [[last, rep((i) => `Remove-Item d, s~${i}x, s~${i}y -Recurse`)], [last, rep((i) => `Remove-Item @('s~${i}x','s~${i}y')`)], [last, rep((i) => `$l='s~${i}x,s~${i}y'; Remove-Item $l`)],
+        [last, rep((i) => `'s~${i}x','s~${i}y' | Remove-Item`)], [lastB, rep((i) => `for d in SPECS~1 b; do rm -rf $d/s~${i}x $d/s~${i}y; done`)], [lastB, rep((i) => `cmd /c del a,s~${i}x,s~${i}y`)],
+        // (review 2, R2-REST-01: every added reading — a listing's names split from its filter spent them; 8 of those: past them the parent's own
+        // reading of the filter as written has spent its share, and the parent is silent too)
+        [last, rep((i) => `Remove-Item d -Recurse -Include s~${i}x,s~${i}y`)], [last, rep((i) => `foreach ($d in 's~${i}x','s~${i}y') { Remove-Item $d }`)],
+        [last, rep((i) => `$l = 's~${i}x','s~${i}y'; foreach ($d in $l) { Remove-Item $d }`)], [last, rep((i) => `cmd /c "del a;s~${i}x;s~${i}y"`)], [last, rep((i) => `Remove-Item ('s~${i}x','s~${i}y') -Recurse`)],
+        [last, rep((i) => `Remove-Item -re d,s~${i}x,s~${i}y`)], [lastB, rep((i) => `for d in s~${i}x s~${i}y; do rm -rf $d; done`)],
+        [last, rep((i) => `Get-ChildItem src -Include s~${i}x.tmp,s~${i}y.tmp -Recurse | Remove-Item`, 8)]].map(([[t, l], c]) => judge(t, c + l, { at: p, win: true }));
+      ok(judge(...last, { at: p, win: true }) === "deny" && spent.every((x) => x === "deny"), "1.50 SHELL: the added readings take none of the file-system reads of the others (got " + js(spent) + ")");
+    } else skip("1.50 SHELL: the added readings take none of the file-system reads of the others", "no directory link can be made here");
+    // (review 1: R1-REST-04 / R1-GUARD-07) the readings read by their text alone make no file-system call — counted in a real project; the one
+    // that asks is the listing with no filter (does a folder it empties hold a project? — at the decision's end, as 1.49's readings of a folder)
+    {
+      const q = project("r150-shell-fs", { approvalGuard: "deny" }, ["alpha"]);
+      for (const d of ["dist", "src"]) fs.mkdirSync(path.join(q, d), { recursive: true });
+      let calls = 0;
+      const names = ["existsSync", "statSync", "lstatSync", "realpathSync", "readdirSync", "openSync", "readFileSync"], real = {}, realNative = fs.realpathSync.native;
+      const count = (f) => function (...a) { if (String(a[0]).startsWith(q)) calls++; return f.apply(this, a); };
+      const used = (tool, command) => {
+        for (const k of names) { real[k] = fs[k]; fs[k] = Object.assign(count(real[k]), real[k]); }
+        fs.realpathSync.native = count(realNative);
+        calls = 0;
+        try { judge(tool, command, { at: q, win: WIN }); } finally { for (const k of names) fs[k] = real[k]; fs.realpathSync.native = realNative; }
+        return calls;
+      };
+      // (review 2, R2-REST-04: each command woken — a wildcard after it — and with a name the file-system readings would ask about, s~1x;
+      // the remover's filter over `.` carries its wildcard in the literal: 10-guards-guard-downs' FX1 reads every literal alone, and off
+      // Windows that one alone is the stated class — a filter of a name alone never wakes the pre-filter, the engine refuses it)
+      const textOnly = [[PS, "Remove-Item dist,\n  s~1x -Recurse"], [PS, "Remove-Item @(\n'dist',\n's~1x'\n) -Recurse"], [PS, "Remove-Item ('dist','s~1x') -Recurse"], [PS, "Remove-Item @('dist'; 's~1x') -Recurse"],
+        [PS, "cmd /c \"rd /s /q dist;s~1x\""], [PS, "Remove-Item dist -Recurse -Include *.json,s~1x"], [PS, "Remove-Item . -Recurse -Filter s~1x; ls *.x"], [PS, "foreach ($d in 'dist','s~1x') { Remove-Item $d -Recurse }"],
+        [PS, "'dist','s~1x' | % { Remove-Item $_ -Recurse }"], [PS, "Remove-Item -re dist,s~1x"], [B, "for d in {dist,s~1x}; do rm -rf $d; done"], [B, "for d in dist s~1x; do rm -rf $d; done"],
+        [PS, "cmd /c \"del a;s~1x\""], [PS, "Remove-Item -Recurse -Include *.json,s~1x (Get-Location)"]].map(([t, c]) => used(t, c + "; ls *.x"));
+      const asks = used(PS, "Get-ChildItem dist | Remove-Item -Recurse -Force; ls *.x");
+      // a listing's names split from its filter: the calls of the filter as written alone (the parent's), whatever the names
+      const split = ["s~1x.tmp", "s~1x.tmp,s~1y.tmp", "s~1x.tmp,s~1y.tmp,s~1z.tmp"].map((f) => used(PS, "Get-ChildItem dist -Include " + f + " -Recurse | Remove-Item; ls *.x"));
+      ok(textOnly.every((n) => n === 0) && asks > 0 && split.every((n) => n === split[0]), "1.50 SHELL: the readings by the text alone make no file-system call; the listing with no filter asks whether its folder holds a project (got " + js({ textOnly, asks, split }) + ")");
+    }
+    // a list that goes on in the next lines is read once for all of them (its time against the same lines without their commas)
+    const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); judge(PS, c); return Number(process.hrtime.bigint() - t) / 1e6; }));
+    const lines = (x) => "# .specs\n" + Array.from({ length: 5000 }, (_, i) => "ri a" + i + x + "\n").join(""), t1 = time(lines("")), t2 = time(lines(","));
+    ok(t2 < 8 * t1 + 50, "1.50 SHELL: a list that goes on for thousands of lines is read in one pass (got " + js([t1, t2].map(Math.round)) + " ms)");
+    // …and cmd.exe's names between ;s, from the first simple command of them alone — each name a command's own (its time against the
+    // same names between blanks)
+    const semis = (x) => "cmd /c \"del " + Array.from({ length: 4000 }, () => "del").join(x) + " .specs/roadmap.json\"", t3 = time(semis(" ")), t4 = time(semis(";"));
+    ok(t4 < 8 * t3 + 50, "1.50 SHELL: cmd.exe's names between thousands of ;s are read in one pass (got " + js([t3, t4].map(Math.round)) + " ms)");
+    // the hook at deny, one row a piece
+    const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
+    const hooked = { l: hk(PS, "Remove-Item dist, .specs -Recurse"), x: hk(PS, "Remove-Item (Join-Path $PWD '.specs') -Recurse"), f: hk(PS, "Remove-Item . -Recurse -Include *.json"), v: hk(PS, "$x = cmd /c del /s /q *.json"), o: hk(B, "for d in dist .specs; do rm -rf \"$d\"; done"), p: hk(PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item") };
+    ok(js(hooked) === js({ l: "deny", x: "deny", f: "deny", v: "deny", o: "deny", p: "deny" }), "1.50 SHELL: the approval hook at deny, one row a piece — the listing given a folder by name refused, as in 1.49 (got " + js(hooked) + ")");
+
+    // (review 2) R2-GUARD-01: an ask the text gives beside a folder the file system is asked about — the folder is asked all the same (a
+    // project beside this one: deny); 03: a list over several lines into a pipeline, a foreach, a listing; 04: cmd.exe's switches glued on;
+    // 05: a shell whose output a variable takes, `=` with no blank; 06: a parameter's list after a colon; 07: a group in a later statement
+    // is no list of the command before it; everyday rows of each, silent
+    {
+      const q = project("r150-r2", { approvalGuard: "deny" }, ["pay"]);
+      project("r150-r2-sib", {}, ["beta"]);
+      const r2 = [
+        ["01c", "deny", PS, "cd ../r150-r2-sib; Get-ChildItem . -Recurse | Remove-Item -Recurse -Include *.json; Remove-Item (Get-ChildItem .specs -Filter *.bak) -Force"],
+        ["03b", "deny", PS, "foreach ($d in 'dist',\n '.specs') { Remove-Item $d -Recurse -Force }"], ["03d", "deny", PS, "Get-ChildItem -Path '.specs',\n  'dist' -Recurse -File | Remove-Item -Force"],
+        ["03e", "deny", PS, "'.specs',\n'dist' | % { Remove-Item $_ -Recurse -Force }"], ["03f", "deny", PS, "('.specs',\n'dist') | Remove-Item -Recurse -Force"],
+        ["04a", "deny", PS, R`cmd /c "rd/s/q dist,.specs\pay"`], ["04b", "deny", PS, R`cmd /c "rd/s/q dist;.specs\pay"`], ["04c", "deny", PS, R`cmd /c "rmdir/s/q dist,.specs\pay"`],
+        ["04d", "deny", PS, R`cmd /c "del/q dist\x.txt,.specs\pay\.state.json"`], ["04e", "deny", PS, R`cmd /c "rd/s/q .specs\pay"`], ["04f", "deny", PS, R`cmd /c "del/s/q .state.json"`],
+        ["04g", "deny", PS, R`cmd /c "rd/q/s .specs\pay"`], ["04h", "deny", PS, R`cmd /c "del/q dist\x.txt .specs\pay\.state.json"`], ["04i", "deny", PS, R`cmd /c "move/y .specs\pay out"`],
+        ["04j", "deny", PS, R`cmd /c "copy/y x.json .specs\roadmap.json"`], ["04k", "deny", B, R`cmd //c "rd/s/q dist,.specs"`], ["04l", "deny", PS, R`cmd /c "erase/q .specs\roadmap.json"`],
+        ["05a", "deny", PS, R`$o=cmd /c "rd /s /q .specs\pay"`], ["05b", "deny", PS, "$o=bash -c 'rm -rf .specs'"], ["05c", "deny", PS, "$x=pwsh -c \"Remove-Item .specs -Recurse\""],
+        ["06a", "deny", PS, "Remove-Item -Path:@('dist','.specs') -Recurse -Force"], ["06b", "deny", PS, "Remove-Item -LiteralPath:@('dist','.specs') -Recurse -Force"],
+        ["07a", "allow", PS, "Remove-Item -Recurse -Force -Path @('dist','build')\n(Get-Content .specs/roadmap.json | ConvertFrom-Json).features.Count"],
+        ["07b", "allow", PS, "Remove-Item -Recurse -Force -Path @('dist','build'); (Get-Content .specs/roadmap.json | ConvertFrom-Json).features.Count"],
+        ["07d", "allow", PS, "Remove-Item -Recurse -Force ('dist')\n(Test-Path .specs/roadmap.json)"], ["07f", "allow", PS, "Remove-Item -Force @('dist/a.js','dist/b.js')\n('.specs' | Test-Path)"],
+        ["e1", "allow", PS, R`cmd /c "rd/s/q node_modules"`], ["e2", "allow", PS, R`cmd /c "del/q dist\*.js"`], ["e3", "allow", PS, R`cmd /c "xcopy/e/i src out"`],
+        ["e4", "allow", PS, "'dist',\n'build' | Remove-Item -Recurse -Force"], ["e5", "allow", PS, "foreach ($d in 'dist',\n 'build') { Remove-Item $d -Recurse -Force }"],
+        ["e6", "allow", PS, "$o=cmd /c \"rd /s /q dist\""], ["e7", "allow", PS, "Remove-Item -Path:@('dist','build') -Recurse -Force"],
+      ].concat(WIN ? [["01b", "deny", PS, R`cmd /c "del /s /q ..\r150-r2-sib\*.json"; Remove-Item (Get-ChildItem .specs -Filter *.bak) -Force`]] : []);
+      const off2 = r2.flatMap(([id, want, t, c]) => { const d = judge(t, c, { at: q }); return d === want ? [] : [id + " " + d + " | " + c.slice(0, 100)]; });
+      ok(!off2.length, "1.50 SHELL (review 2): an ask beside a folder to ask still asks the folder; a list over lines; switches glued on; `$o=cmd …`; a list after `-Path:`; a later group is its own (wrong: " + js(off2) + ")");
+      // …through the hook, whose second round asks the folders: an ask from the first goes on to it (R2-GUARD-01)
+      const hq = (c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(q, PS, { command: c }), { CLAUDE_PROJECT_DIR: q }));
+      const viaHook = [hq(r2[0][3]), hq("Remove-Item (Get-ChildItem .specs -Filter *.bak) -Force")];
+      ok(js(viaHook) === js(["deny", "ask"]), "1.50 SHELL (review 2): the approval hook — an ask beside a folder that holds a project goes on to ask it: deny (got " + js(viaHook) + ")");
+      // R2-GUARD-02: a remover's filter over 64 K of statements, against the same statements with no recursion (its filter then reads no
+      // folder below): past a bound of folder × name pairs, a statement's and the command's, it reads every name, so it decides far inside
+      // the hook's deadline (names apart in each statement: the same name twice is one path)
+      const R14 = (x) => Array.from({ length: 14 }, (_, i) => x + i).join(","), END = "; Remove-Item .specs -Recurse -Force", lead = "foreach ($d in '.specs') {} ; cd x; ";
+      const fill = (rec) => { const unit = "ri " + R14("$d") + " " + rec + " -inc " + R14("b") + "; "; return lead + unit.repeat(Math.floor((65530 - lead.length - END.length) / unit.length)) + END; };
+      const tf = time(fill("-re")), tn = time(fill("-fo"));
+      // (measured, Windows: 6.5 times; with no bound for the command, 42; 6f7b1895, before the round: 40 to 117)
+      ok(tf < 16 * tn + 100, "1.50 SHELL (review 2): a remover's filter over thousands of statements costs a few times the same statements with no recursion (got " + js([tf, tn].map(Math.round)) + " ms)");
+    }
+
+    // (review 3) R3-GUARD-01: a list whose first line is a command still gives its last line's strings to the loop; 02: a group after
+    // another in the same statement is the command's next argument (a destination, a path after a parameter's value); 04: cmd.exe's
+    // remover with its switches glued on wakes the guard; 05: an assignment's other spellings glued to `=`; 07: a quoted program word
+    // with a blank is no glued switch — everyday rows of each, silent
+    {
+      const q = project("r150-r3", { approvalGuard: "deny" }, ["pay"]);
+      project(path.join("r150-r3", "sub"), {}, []);
+      fs.mkdirSync(path.join(q, "dist"), { recursive: true });
+      const r3 = [
+        ["01a", "deny", PS, "Write-Output dist,\n'.specs' | % { Remove-Item $_ -Recurse -Force }"], ["01b", "deny", PS, "Get-Item dist,\n'.specs' | % { Remove-Item $_ -Recurse -Force }"],
+        ["01c", "deny", PS, "Write-Output -InputObject dist,\n'.specs' | % { Move-Item $_ bak }"],
+        ["02a", "deny", PS, R`Copy-Item @('x.json') ('.specs\roadmap.json') -Force`], ["02b", "deny", PS, R`Remove-Item -Exclude ('x') ('.specs\roadmap.json')`],
+        ["02c", "deny", PS, "Move-Item -Destination ('bak') ('.specs')"],
+        ["04a", "deny", PS, R`cmd /c "del/s/q *.json"`], ["04b", "deny", B, R`cmd //c "erase/s/q *.json"`],
+        ["05a", "deny", PS, R`$a,$b=cmd /c "rd /s /q .specs"`], ["05b", "deny", PS, R`[void]$o=cmd /c "rd /s /q .specs"`], ["05c", "deny", PS, R`$h.x=cmd /c "rd /s /q .specs"`],
+        ["05d", "deny", PS, R`$a[0]=cmd /c "rd /s /q .specs"`], ["05e", "deny", PS, R`$o??=cmd /c "rd /s /q .specs"`],
+        ["e1", "allow", PS, "Write-Output dist,\n'build' | % { Remove-Item $_ -Recurse -Force }"], ["e2", "allow", PS, R`Copy-Item @('a.json') ('dist\a.json') -Force`],
+        ["e3", "allow", PS, "Remove-Item -Force @('dist/a.js') && (Test-Path .specs/roadmap.json)"], ["e4", "allow", PS, R`cmd /c "del/s/q ..\other\*.json"`],
+        ["e5", "allow", PS, R`cmd /c "del/s/q .\node_modules\*.json"`], ["e6", "allow", PS, R`$a,$b=cmd /c "rd /s /q dist"`],
+      ];
+      const off3 = r3.flatMap(([id, want, t, c]) => { const d = judge(t, c, { at: q }); return d === want ? [] : [id + " " + d + " | " + c.slice(0, 100)]; });
+      ok(!off3.length, "1.50 SHELL (review 3): a list's last line after a command's first; a group after a group in one statement; switches glued on with a wildcard alone; an assignment's other spellings; a quoted word with a blank (wrong: " + js(off3) + ")");
+      // R3-GUARD-03: the folders 1.50's added readings ask the file system about (cmd.exe's glued switches, a listing with no filter) are
+      // asked after the parent's — opts.later "first" asks the parent's alone and says some are left, true asks all, the parent's first
+      // (a folder of theirs that never answers held a refusal 1.49 gave: a dead link, then a sibling's folder)
+      const jl = (c, later) => { const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: PS, tool_input: { command: c }, cwd: q }, "deny", Object.assign({ meta: {}, lang: "en", project: q }, later === undefined ? {} : { later })); return d.decision + (d.later ? "+later" : ""); };
+      const tail = R`; cmd /c del /s /q dist\*.json`, added = R`cmd /c del/s/q sub\*.json` + tail, parentFirst = R`cmd /c del/s/q dist\*.json; cmd /c del /s /q sub\*.json`;
+      const listing = "Get-ChildItem sub -File | Remove-Item" + tail, whole = "Get-ChildItem sub,\ndist -File | Remove-Item" + tail, wholeBelow = "Get-ChildItem sub,\ndist *.json -Recurse | Remove-Item" + tail;
+      const order = { added: [jl(added, false), jl(added, "first"), jl(added, true), jl(added)], parentFirst: [jl(parentFirst, "first")], listing: [jl(listing, "first"), jl(listing, true)],
+        whole: [jl(whole, "first"), jl(whole, true)], wholeBelow: [jl(wholeBelow, "first"), jl(wholeBelow, true)] };
+      ok(js(order) === js({ added: ["allow+later", "allow+later", "deny", "deny"], parentFirst: ["deny"], listing: ["allow+later", "deny"], whole: ["allow+later", "deny"], wholeBelow: ["allow+later", "deny"] }),
+        "1.50 SHELL (review 3): an added reading's folder is asked after the parent's — the hook's second round leaves it to a third (got " + js(order) + ")");
+      // …through the hook, whose third round asks it (a nested project's folder the glued remover reaches)
+      const hq3 = (c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(q, PS, { command: c }), { CLAUDE_PROJECT_DIR: q }));
+      const third = hq3(R`cmd /c del/s/q sub\*.json`);
+      ok(third === "deny", "1.50 SHELL (review 3): the approval hook — a folder only an added reading asks about is asked in a third round: deny (got " + third + ")");
+      // …its rounds, in process (the facade's call recorded: the hook reads it at each call): no folder, the parent's, then the added ones'
+      const HOOK = require("../hooks/approval-hook.js"), real = S.approvalGuardDecision, rounds = [];
+      let viaDecide = null;
+      S.approvalGuardDecision = (pl, lvl, o) => { rounds.push(o.later); return real(pl, lvl, o); };
+      try { viaDecide = HOOK.decide(js(pre(q, PS, { command: R`cmd /c del/s/q sub\*.json` }))); } finally { S.approvalGuardDecision = real; }
+      const roundsGot = { rounds, decision: viaDecide && viaDecide.hookSpecificOutput ? viaDecide.hookSpecificOutput.permissionDecision : null };
+      ok(js(roundsGot) === js({ rounds: [false, "first", true], decision: "deny" }), "1.50 SHELL (review 3): the hook's rounds — the text, the parent's folders, the added readings' (got " + js(roundsGot) + ")");
+      // R3-GUARD-06: a filter's glob is read once for its names, however many folders it follows (shellSegReader's SEG_MAY): a list of
+      // folders over lines, re-read whole, read the same `*.tmp` once per folder (the engine's own counts)
+      let g = 0;
+      const unit = () => "gci " + Array.from({ length: 40 }, () => "d" + (g++).toString(36)).join(",\n") + " -Filter *.r3tmp | ri\n";
+      let long = ""; while (long.length < 16000) long += unit();
+      E.globMayName.reads = 0; E.shellPathFacts.reads = 0;
+      judge(PS, long + "; Remove-Item .specs -Recurse -Force", { at: q });
+      const globReads = { globs: E.globMayName.reads, paths: E.shellPathFacts.reads };
+      ok(globReads.paths > 500 && globReads.globs < 10, "1.50 SHELL (review 3): a filter's glob is read once, not once per folder of a list re-read whole (got " + js(globReads) + ")");
+      // …and what is kept stays under its bound (a long-lived MCP server reads too): 5,000 globs apart
+      judge(PS, "ri " + Array.from({ length: 5000 }, (_, i) => "r3k" + i.toString(36) + "*.x").join(", ") + "; Remove-Item .specs -Recurse -Force", { at: q });
+      const kept = { size: E.SEG_MAY.size, max: E.SEG_MAY_MAX };
+      ok(kept.max === 4096 && kept.size > 0 && kept.size <= kept.max, "1.50 SHELL (review 3): a glob segment's kept answers stay under their bound (got " + js(kept) + ")");
+    }
+  }
+
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is
   // its path in the hook too — spec_approve / spec_init {approvalGuard: off} on a guarded project named by URI from another session's
   // project ask; a URI that is no local path asks; HU.unexpandedVar is the engine's rule.
