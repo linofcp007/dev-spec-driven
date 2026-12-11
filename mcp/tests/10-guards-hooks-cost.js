@@ -532,6 +532,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "  if (process.env.R1411H_LIMITS) fs.writeFileSync(process.env.R1411H_LIMITS, JSON.stringify(wt.resourceLimits));",
       "  const mode = process.env.R1411H_WORKER;",
       "  if (mode === 'busy') spin(20000);",
+      "  if (mode === 'native') require('child_process').spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 9000)'], { stdio: 'ignore', cwd: require('path').parse(process.execPath).root });",
       "  if (mode === 'oom') { const a = []; for (;;) a.push(new Array(1e6).fill(Math.random())); }",
       "  if (mode === 'throw') throw new Error('preload: boom');",
       "  if (mode === 'exit') process.exit(0);",
@@ -588,6 +589,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       late: run(bash(APPROVE), { DEV_SPEC_TEST_APPROVAL_DEADLINE_MS: "1" }),
       lateNot: run(bash("ls -la src"), { DEV_SPEC_TEST_APPROVAL_DEADLINE_MS: "1" }),
       busy: run(bash(APPROVE), { R1411H_WORKER: "busy", DEV_SPEC_TEST_APPROVAL_DEADLINE_MS: "1500" }),
+      native: run(bash(APPROVE), { R1411H_WORKER: "native", DEV_SPEC_TEST_APPROVAL_DEADLINE_MS: "1500" }),
       slowEngine: run(bash(APPROVE), { R1411H_WORKER: "slowengine", DEV_SPEC_TEST_APPROVAL_DEADLINE_MS: "3000" }),
       raise: run(bash(APPROVE), { R1411H_WORKER: "busy", DEV_SPEC_TEST_APPROVAL_DEADLINE_MS: "60000" }),
       oom: run(bash(APPROVE), { R1411H_WORKER: "oom" }),
@@ -620,6 +622,8 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "the deadline past before the pre-check: ask, no worker started": () => R.late.d === "ask" && R.late.workers === 0 && R.late.reason === ask("en", "timeout", 1),
       "…and a non-candidate then: silent": () => R.lateNot.d === "silent" && R.lateNot.workers === 0,
       "a worker past the deadline: ask, the timeout's sentence, before hooks.json's timeout": () => R.busy.d === "ask" && R.busy.workers === 1 && R.busy.reason === ask("en", "timeout", 2) && R.busy.ms < 1500 + (T - D),
+      // (1.50) …nor one held in a native call, which no terminate() ends: Node joined it at exit (its 9 s here; a network folder's 20)
+      "…one held in a native call: the same ask, and the process ended with it": () => R.native.d === "ask" && R.native.reason === ask("en", "timeout", 2) && R.native.ms < 1500 + (T - D),
       "…past it once it named the project: the project's language and level (pt, deny)": () => R.slowEngine.d === "ask" && R.slowEngine.reason === ask("pt", "timeout", 3, "deny"),
       "the test variable never raises the deadline: ask by the default one": () => R.raise.d === "ask" && R.raise.reason === ask("en", "timeout", secs(D)) && R.raise.ms < T,
       // (node 22+ ends the worker at its heap limit within ~0.4 s — the failure's sentence; node 18 kept it collecting past the deadline

@@ -1898,16 +1898,17 @@ const PS_FILE_ALIASES = { rm: "remove-item", del: "remove-item", erase: "remove-
 const PS_FILE_CMDLETS = new Set(["remove-item", "copy-item", "move-item", "rename-item", "new-item", "set-content", "add-content", "clear-content",
   "out-file", "tee-object", "export-csv", "export-clixml", "expand-archive"]);
 const PS_SWITCHES = new Set(["recurse", "force", "confirm", "whatif", "passthru", "nonewline", "append", "noclobber", "container", "asbytestream",
-  "verbose", "debug", "usetransaction", "wait", "r", "re", "fo", "cf", "wi", "vb", "db"]);
+  "verbose", "debug", "usetransaction", "wait", "r", "fo"]);
+const RE_PS_SHORT_SWITCH = /^(?:re|cf|wi|vb|db)$/; // (1.50) their other short names: read as switches by the added reading alone
 // A PowerShell command's parameters from words[from] → { named: {name: {i} | {text} | {sw} | {missing}}, pos: [indices] }. `-Name:value`
 // carries its value; a parameter whose value is a ( … ) expression ends the lexer's simple command (missing).
-function psParams(words, from) {
+function psParams(words, from, short) {
   const named = Object.create(null), pos = [];
   for (let i = from; i < words.length; i++) {
     const m = /^-([A-Za-z][\w-]*)(?::([\s\S]*))?$/.exec(words[i]);
     if (!m) { pos.push(i); continue; }
     const n = m[1].toLowerCase();
-    const isSwitch = PS_SWITCHES.has(n) || (n.length >= 3 && [...PS_SWITCHES].some((s) => s.startsWith(n)));
+    const isSwitch = PS_SWITCHES.has(n) || (short && RE_PS_SHORT_SWITCH.test(n)) || (n.length >= 3 && [...PS_SWITCHES].some((s) => s.startsWith(n)));
     if (m[2]) named[n] = { text: m[2] };
     else if (isSwitch && m[2] === undefined) named[n] = { sw: true };
     else if (i + 1 < words.length && /^-[A-Za-z]/.test(words[i + 1])) named[n] = { sw: true }; // followed by another parameter
@@ -1937,15 +1938,15 @@ const RE_FIND_VALUE = /^-(?:maxdepth|mindepth|type|newer|anewer|cnewer|size|[acm
 const RE_NAME_FILTER = /^-(?:i?name|i?path|i?wholename|i?regex|filter|include|fi|inc)$/i;
 // The paths a command lists (the producer of a pipe — `find .specs -name roadmap.json`, `gci .specs -Filter roadmap.json`, `echo …`):
 // each named folder, with a name filter below it (directly and deeper — SHELL_ANY). (1.50) PowerShell's listing: its -Path is a folder,
-// not find's test — only where its text says which (no variable, no wildcard; -Name's output is read from where the command runs), else as
-// before; a list of names or folders, each one.
+// not find's test — only where the text says which one (no variable, no wildcard; -Name's output is read from where the command runs) and
+// no word stands by position (it would be a name in that folder), else as before; a list of names or folders, each one.
 function shellProducedPaths(seg) {
   const words = seg, raw = seg.raw || seg;
   const k = programAt(words, raw);
   if (k < 0) return [];
   const paths = [], filters = [], listing = /^(?:get-childitem|gci|ls|dir)$/i.test(words[k]), list = (w) => (listing && w.includes(",") ? w.split(",").map((x) => x.trim()).filter(Boolean) : []);
   const listedSelf = []; // (1.50) what follows -d: a depth, or (ls -d) the folder itself
-  const named = listing && !words.slice(k + 1).some((w) => /^-n/i.test(w));
+  const named = listing && !words.slice(k + 1).some((w, j) => /^-n/i.test(w) || (!w.startsWith("-") && !/^-(?:path|filter|include|exclude|depth|erroraction|ea)$/i.test(words[k + j])));
   for (let i = k + 1; i < words.length; i++) {
     const w = words[i];
     if (named && /^-path$/i.test(w) && i + 1 < words.length && /^(?!-)[^$%*?[\]{}()@~,`]+$/.test(words[i + 1])) { paths.push(words[++i]); continue; }
@@ -2025,8 +2026,8 @@ function shellSegOps(words, raw, mode, nextSeg) {
   // comma separates; for cmd.exe an equals sign too): ADDED to the reading of the words as they come, by the text alone (more: "text")
   const lists = mode === "ps" ? psLists(words, raw, k) : null, text = (list) => list.map((o) => ({ ...o, more: "text" }));
   if (PS_FILE_CMDLETS.has(p)) {
-    const open = !!words.openParen, l = lists || { words, raw };
-    return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped), lists || open ? text(psFileOps(p, l.words, l.raw, k, nextSeg, () => {}, open)) : []);
+    const l = lists || { words, raw }, again = lists || words.openParen || words.some((w) => RE_PS_SHORT_SWITCH.test(w.slice(1)));
+    return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped), again ? text(psFileOps(p, l.words, l.raw, k, nextSeg, () => {}, true, !!words.openParen)) : []);
   }
   const cut = lists && p === "git" ? lists.words : mode === "cmd" && CMD_LISTS.test(p) ? words : [], re = lists ? /,/ : /[,=]/;
   if (cut.some((w, n) => n > k && re.test(w))) {
@@ -2303,9 +2304,9 @@ function findFileOps(words, raw, k, pair) {
 }
 // PowerShell's file cmdlets, read by their parameters (unique prefixes and aliases included): the paths they remove, write, move or
 // link to; a value given as a `( … )` expression is the next simple command — Join-Path is read, any other one is unknown.
-function psFileOps(p, words, raw, k, nextSeg, piped, open) {
+function psFileOps(p, words, raw, k, nextSeg, piped, again, open) {
   const ops = [];
-  const { named, pos } = psParams(words, k + 1);
+  const { named, pos } = psParams(words, k + 1, again);
   const split = (pr) => { const a = String(pr[0]).split(","), b = String(pr[1]).split(","); return a.map((x, j) => [x.trim(), (b.length === a.length ? b[j] : x).trim()]).filter((x) => x[0]); };
   const exprPath = () => {
     if (!nextSeg) return [];
@@ -2336,7 +2337,7 @@ function psFileOps(p, words, raw, k, nextSeg, piped, open) {
     if (path0.length) ops.push({ op: "replace", paths: path0 }); else piped("replace");
     // (1.50) with -Recurse, the names its own filter takes in every folder below the ones it is given
     const names = Object.keys(named).some((n) => "recurse".startsWith(n)) ? get("include", "filter", "fi") : [];
-    if (names.length) ops.push({ op: "under", kind: "replace", paths: [path0.flatMap((d) => (path0.length * names.length > 1000 ? [d[0] + "/*"] : names.map((n) => d[0] + "/" + n[0])))] });
+    if (names.length) ops.push({ op: "under", kind: "replace", paths: [path0.flatMap((d) => (path0.length * names.length > 200 ? [d[0] + "/*"] : names.map((n) => d[0] + "/" + n[0])))] });
   }
   else if (["set-content", "add-content", "clear-content", "out-file", "tee-object", "export-csv", "export-clixml"].includes(p)) {
     if (path0.length) ops.push({ op: "write", paths: path0 }); else piped("write", !p.endsWith("-content")); // (1.49: the others take no path from the pipe — a report)
@@ -2441,10 +2442,12 @@ function shellOpActions(o, mode, ctx) {
     // (1.48) a name deleted in every folder below one that may hold .specs/: read as that name written in .specs/ and in any folder of it
     // (a write's reading: only a name that is — or may be — a guarded file's counts, whatever else the delete takes there; an 8.3 name by
     // its rule alone — no `disk`: the reads the command may make are its own paths')
-    // (1.50) kind: what is done to it (PowerShell's remover takes a folder of that name whole); a folder a wildcard names is the one above it
+    // (1.50) kind: what is done to it (PowerShell's remover takes a folder of that name whole); a folder a wildcard names: as it is written,
+    // and the one above it
     for (const t of new Set(o.paths.flat())) {
       const v = shellVarText(t, ctx && ctx.vars, ctx, true), dir = dirPart(v), name = v.slice(dir.length), wild = dir.search(/[*?[]/);
-      const at = shellHoldsSpecs(wild < 0 ? dir : dirPart(dir.slice(0, wild)), ctx), got = at && shellOpActions({ op: o.kind || "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base });
+      const whole = shellHoldsSpecs(dir, ctx), at = wild < 0 || whole === true ? whole : shellHoldsSpecs(dirPart(dir.slice(0, wild)), ctx);
+      const got = at && shellOpActions({ op: o.kind || "write", paths: [[".specs/" + name, ".specs/" + SHELL_ANY + "/" + name]] }, "cmd", ctx && { win: ctx.win, base: ctx.base });
       // (1.49) a folder for the file system to tell: kept for the decision's end (ctx.later), SHORT_DISK_PATHS of them; past that, it may
       if (!got || !got.length) continue;
       if (at !== true && ctx.later.has(at)) ctx.later.get(at).push(...got);
@@ -2701,9 +2704,9 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // its cd, its variables — must not change how the REST of the command is read, so each gets a copy of the state (counted, with its text, toward
   // the work bound: past it the command is too long, whatever else is read) — and no file-system read: a short name is read by its rule alone
   // (review 2: a folder that never answers held up what the text after it refuses).
-  const readScript = (script, m) => {
+  const readScript = (script, m, apart) => {
     const go = () => shellApprovalActions(script, level, depth + 1, m, meta, c);
-    if (c.collect || approvalReadBefore(script, c.win)) return go();
+    if (!apart && (c.collect || approvalReadBefore(script, c.win))) return go();
     const { cwd, lost, vars, unseen, arrays, defs, disk, moreDisk } = c;
     if (!shellWork(c, script.length + 4 * (Object.keys(vars).length + (unseen ? unseen.size : 0)))) return []; // (an entry copied costs about what 4 characters read do)
     const dict = (o) => o && Object.assign(Object.create(null), o), set = (s) => s && new Set(s);
@@ -2769,7 +2772,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     // (1.50) the shell a PowerShell assignment starts (its output taken): the script it is given
     const rhs = mode === "ps" ? psAssigned(words, raw) : null, rk = rhs ? programAt(rhs, rhs.raw) : -1;
     const assigned = rk >= 0 ? restScript(rhs, rhs.raw, rk, approvalProgram(rhs[rk])) : null;
-    if (assigned) lex(assigned.script, assigned.mode);
+    if (assigned && !c.collect && !words.includes(assigned.script) && want(assigned.script)) add(readScript(assigned.script, assigned.mode, true));
     add(findExecActions(words, raw, level, meta));
     if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
     out.push(...nested);
@@ -2792,12 +2795,14 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
   const set = (name, value, hidden) => {
     const k = String(name).replace(/^env:/i, "").toLowerCase();
     ctx.vars[k] = shellVarText(String(value), ctx.vars, ctx);
+    if (ctx.loops) delete ctx.loops[k];
     if (hidden || shellVarNames(String(value)).some((n) => unseen.has(n))) unseen.add(k); else unseen.delete(k);
   };
   // a loop's variable: out of sight — and (1.50: ctx.loops, a reading added) the first of the values written there a remover is stopped at
   const loop = (name, list) => {
     unseen.add(name.toLowerCase());
-    const hit = list.flatMap((w) => (mode === "ps" ? w.split(",") : [w])).find((w) => { const f = shellPathFacts(shellVarText(w.trim(), ctx.vars, ctx, true), mode); return f.guarded || f.dir || f.may || (f.specs >= 0 && f.folder); });
+    const hit = list.flatMap((w) => (mode === "ps" ? w.split(",") : braceExpand(w))).find((w) => { const f = shellPathFacts(shellVarText(w.trim(), ctx.vars, ctx, true), mode); return f.guarded || f.dir || f.may || (f.specs >= 0 && f.folder); });
+    if (ctx.loops) delete ctx.loops[name.toLowerCase()];
     if (hit !== undefined) (ctx.loops || (ctx.loops = Object.create(null)))[name.toLowerCase()] = shellVarText(hit.trim(), ctx.vars, ctx);
   };
   const subst = words.subst || [], quoted = words.quoted || [];
