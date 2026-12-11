@@ -43,7 +43,7 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
   question the guard asks about one part of a command still lets the hook refuse another part; that the folders the new
   readings ask the file system about come after 1.49's; the time a remover's filter takes over thousands of statements.
   `mcp/tests/10-guards-hooks-cost.js`: a hook held in a call that never returns still answers, before Claude Code's timeout.
-- `node mcp/test.js` 3742 assertions (was 3742), `node cli/test-cli.js` 786 (was 786).
+- `node mcp/test.js` 3761 assertions (was 3742), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
 - The approval guard still does not read every removal: one by `find`'s own delete; one whose names pass through a
