@@ -532,7 +532,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "  if (process.env.R1411H_LIMITS) fs.writeFileSync(process.env.R1411H_LIMITS, JSON.stringify(wt.resourceLimits));",
       "  const mode = process.env.R1411H_WORKER;",
       "  if (mode === 'busy') spin(20000);",
-      "  if (mode === 'native') require('child_process').spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 9000)'], { stdio: 'ignore', cwd: require('path').parse(process.execPath).root });",
+      "  if (mode === 'native') require('child_process').spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { stdio: 'ignore', cwd: require('path').parse(process.execPath).root });",
       "  if (mode === 'oom') { const a = []; for (;;) a.push(new Array(1e6).fill(Math.random())); }",
       "  if (mode === 'throw') throw new Error('preload: boom');",
       "  if (mode === 'exit') process.exit(0);",
@@ -622,8 +622,9 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "the deadline past before the pre-check: ask, no worker started": () => R.late.d === "ask" && R.late.workers === 0 && R.late.reason === ask("en", "timeout", 1),
       "…and a non-candidate then: silent": () => R.lateNot.d === "silent" && R.lateNot.workers === 0,
       "a worker past the deadline: ask, the timeout's sentence, before hooks.json's timeout": () => R.busy.d === "ask" && R.busy.workers === 1 && R.busy.reason === ask("en", "timeout", 2) && R.busy.ms < 1500 + (T - D) && R.busy.status === 0,
-      // (1.50) …nor one held in a native call, which no terminate() ends: Node joined it at exit (its 9 s here; a network folder's 20)
-      "…one held in a native call: the same ask, and the process ended with it": () => R.native.d === "ask" && R.native.reason === ask("en", "timeout", 2) && R.native.ms < 1500 + (T - D),
+      // (1.50, review 1) …and one held in a native call (4 s here): the same ask, read — Claude Code reads a hook's answer only when it exits
+      // with 0, so the process is never ended by force (1.50's first fix did: its exit code dropped the answer); it ends once the worker does
+      "…one held in a native call: the same ask, exit code 0, once the worker ended": () => R.native.d === "ask" && R.native.reason === ask("en", "timeout", 2) && R.native.status === 0 && R.native.ms >= 4000 && R.native.ms < T,
       "…past it once it named the project: the project's language and level (pt, deny)": () => R.slowEngine.d === "ask" && R.slowEngine.reason === ask("pt", "timeout", 3, "deny"),
       "the test variable never raises the deadline: ask by the default one": () => R.raise.d === "ask" && R.raise.reason === ask("en", "timeout", secs(D)) && R.raise.ms < T,
       // (node 22+ ends the worker at its heap limit within ~0.4 s — the failure's sentence; node 18 kept it collecting past the deadline
