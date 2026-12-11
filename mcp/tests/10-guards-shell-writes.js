@@ -587,9 +587,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ok(!lost.length, "1.50 SHELL: [pin] refused as before, beside it — a folder a listing is given by name too (wrong: " + js(lost) + ")");
     ok(!loud.length, "1.50 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
 
-    // cmd.exe's command with its switches glued on reads its list as it reads one name (review 1)
-    const glued = [judge(PS, "cmd /c rd/s/q dist,.specs"), judge(PS, "cmd /c rd/s/q .specs")];
-    ok(glued[0] === glued[1] && glued[0] !== "allow", "1.50 SHELL: cmd.exe's rd/s/q reads a list of names as it reads one (got " + js(glued) + ")");
+    // (cmd.exe's command with its switches glued on: review 2's rows below — the row here compared a list with one name, both refused by
+    // another reading, R2-GUARD-04)
     // the edit guard's reading spends nothing on a loop: a variable-led target after one that would spend the work bound is kept (review 1,
     // R1-REST-01 — the loop's reading ran in the edit guard's run too, and past the bound the target was dropped)
     const egLoop = "A=" + "x".repeat(3000) + "; for x in" + " $A".repeat(900) + "; do :; done; ";
@@ -649,6 +648,46 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
     const hooked = { l: hk(PS, "Remove-Item dist, .specs -Recurse"), x: hk(PS, "Remove-Item (Join-Path $PWD '.specs') -Recurse"), f: hk(PS, "Remove-Item . -Recurse -Include *.json"), v: hk(PS, "$x = cmd /c del /s /q *.json"), o: hk(B, "for d in dist .specs; do rm -rf \"$d\"; done"), p: hk(PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item") };
     ok(js(hooked) === js({ l: "deny", x: "deny", f: "deny", v: "deny", o: "deny", p: "deny" }), "1.50 SHELL: the approval hook at deny, one row a piece — the listing given a folder by name refused, as in 1.49 (got " + js(hooked) + ")");
+
+    // (review 2) R2-GUARD-01: an ask the text gives beside a folder the file system is asked about — the folder is asked all the same (a
+    // project beside this one: deny); 03: a list over several lines into a pipeline, a foreach, a listing; 04: cmd.exe's switches glued on;
+    // 05: a shell whose output a variable takes, `=` with no blank; 06: a parameter's list after a colon; 07: a group in a later statement
+    // is no list of the command before it; everyday rows of each, silent
+    {
+      const q = project("r150-r2", { approvalGuard: "deny" }, ["pay"]);
+      project("r150-r2-sib", {}, ["beta"]);
+      const r2 = [
+        ["01c", "deny", PS, "cd ../r150-r2-sib; Get-ChildItem . -Recurse | Remove-Item -Recurse -Include *.json; Remove-Item (Get-ChildItem .specs -Filter *.bak) -Force"],
+        ["03b", "deny", PS, "foreach ($d in 'dist',\n '.specs') { Remove-Item $d -Recurse -Force }"], ["03d", "deny", PS, "Get-ChildItem -Path '.specs',\n  'dist' -Recurse -File | Remove-Item -Force"],
+        ["03e", "deny", PS, "'.specs',\n'dist' | % { Remove-Item $_ -Recurse -Force }"], ["03f", "deny", PS, "('.specs',\n'dist') | Remove-Item -Recurse -Force"],
+        ["04a", "deny", PS, R`cmd /c "rd/s/q dist,.specs\pay"`], ["04b", "deny", PS, R`cmd /c "rd/s/q dist;.specs\pay"`], ["04c", "deny", PS, R`cmd /c "rmdir/s/q dist,.specs\pay"`],
+        ["04d", "deny", PS, R`cmd /c "del/q dist\x.txt,.specs\pay\.state.json"`], ["04e", "deny", PS, R`cmd /c "rd/s/q .specs\pay"`], ["04f", "deny", PS, R`cmd /c "del/s/q .state.json"`],
+        ["04g", "deny", PS, R`cmd /c "rd/q/s .specs\pay"`], ["04h", "deny", PS, R`cmd /c "del/q dist\x.txt .specs\pay\.state.json"`], ["04i", "deny", PS, R`cmd /c "move/y .specs\pay out"`],
+        ["04j", "deny", PS, R`cmd /c "copy/y x.json .specs\roadmap.json"`], ["04k", "deny", B, R`cmd //c "rd/s/q dist,.specs"`], ["04l", "deny", PS, R`cmd /c "erase/q .specs\roadmap.json"`],
+        ["05a", "deny", PS, R`$o=cmd /c "rd /s /q .specs\pay"`], ["05b", "deny", PS, "$o=bash -c 'rm -rf .specs'"], ["05c", "deny", PS, "$x=pwsh -c \"Remove-Item .specs -Recurse\""],
+        ["06a", "deny", PS, "Remove-Item -Path:@('dist','.specs') -Recurse -Force"], ["06b", "deny", PS, "Remove-Item -LiteralPath:@('dist','.specs') -Recurse -Force"],
+        ["07a", "allow", PS, "Remove-Item -Recurse -Force -Path @('dist','build')\n(Get-Content .specs/roadmap.json | ConvertFrom-Json).features.Count"],
+        ["07b", "allow", PS, "Remove-Item -Recurse -Force -Path @('dist','build'); (Get-Content .specs/roadmap.json | ConvertFrom-Json).features.Count"],
+        ["07d", "allow", PS, "Remove-Item -Recurse -Force ('dist')\n(Test-Path .specs/roadmap.json)"], ["07f", "allow", PS, "Remove-Item -Force @('dist/a.js','dist/b.js')\n('.specs' | Test-Path)"],
+        ["e1", "allow", PS, R`cmd /c "rd/s/q node_modules"`], ["e2", "allow", PS, R`cmd /c "del/q dist\*.*"`], ["e3", "allow", PS, R`cmd /c "xcopy/e/i src out"`],
+        ["e4", "allow", PS, "'dist',\n'build' | Remove-Item -Recurse -Force"], ["e5", "allow", PS, "foreach ($d in 'dist',\n 'build') { Remove-Item $d -Recurse -Force }"],
+        ["e6", "allow", PS, "$o=cmd /c \"rd /s /q dist\""], ["e7", "allow", PS, "Remove-Item -Path:@('dist','build') -Recurse -Force"],
+      ].concat(WIN ? [["01b", "deny", PS, R`cmd /c "del /s /q ..\r150-r2-sib\*.json"; Remove-Item (Get-ChildItem .specs -Filter *.bak) -Force`]] : []);
+      const off2 = r2.flatMap(([id, want, t, c]) => { const d = judge(t, c, { at: q }); return d === want ? [] : [id + " " + d + " | " + c.slice(0, 100)]; });
+      ok(!off2.length, "1.50 SHELL (review 2): an ask beside a folder to ask still asks the folder; a list over lines; switches glued on; `$o=cmd …`; a list after `-Path:`; a later group is its own (wrong: " + js(off2) + ")");
+      // …through the hook, whose second round asks the folders: an ask from the first goes on to it (R2-GUARD-01)
+      const hq = (c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(q, PS, { command: c }), { CLAUDE_PROJECT_DIR: q }));
+      const viaHook = [hq(r2[0][3]), hq("Remove-Item (Get-ChildItem .specs -Filter *.bak) -Force")];
+      ok(js(viaHook) === js(["deny", "ask"]), "1.50 SHELL (review 2): the approval hook — an ask beside a folder that holds a project goes on to ask it: deny (got " + js(viaHook) + ")");
+      // R2-GUARD-02: a remover's filter over 64 K of statements, against the same statements with no recursion (its filter then reads no
+      // folder below): past a bound of folder × name pairs, a statement's and the command's, it reads every name, so it decides far inside
+      // the hook's deadline (names apart in each statement: the same name twice is one path)
+      const R14 = (x) => Array.from({ length: 14 }, (_, i) => x + i).join(","), END = "; Remove-Item .specs -Recurse -Force", lead = "foreach ($d in '.specs') {} ; cd x; ";
+      const fill = (rec) => { const unit = "ri " + R14("$d") + " " + rec + " -inc " + R14("b") + "; "; return lead + unit.repeat(Math.floor((65530 - lead.length - END.length) / unit.length)) + END; };
+      const tf = time(fill("-re")), tn = time(fill("-fo"));
+      // (measured, Windows: 6.5 times; with no bound for the command, 42; 6f7b1895, before the round: 40 to 117)
+      ok(tf < 16 * tn + 100, "1.50 SHELL (review 2): a remover's filter over thousands of statements costs a few times the same statements with no recursion (got " + js([tf, tn].map(Math.round)) + " ms)");
+    }
   }
 
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is

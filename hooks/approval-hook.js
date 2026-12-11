@@ -338,7 +338,8 @@ function judge(payload, pre, opts) {
         if (!r || rank(one.decision) > rank(r.decision)) r = one;
         if (r.decision === "deny") break;
       }
-      if (rank(r.decision) > 0 || cands.truncated) break;
+      // (1.50, review 2: R2-GUARD-01) an ask with folders left to ask about goes on to them: a refusal they give is the answer
+      if (r.decision === "deny" || cands.truncated || !left.length) break;
       round = left;
     }
     if (r.decision !== "ask" && r.decision !== "deny") return cands.truncated ? failClosed(s.meta, "projects") : null;

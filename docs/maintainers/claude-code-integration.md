@@ -1213,20 +1213,30 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     list as ONE argument: not split); `@( … )` elements and a `( … )` by position or holding a list (`psFileOps`' `open`: `elements()`,
     `exprPath()`) — over every line and statement in it (**`psGroup()`**: the lexer's `depth` per simple command and `groupOf` / `from`,
     a substitution's own commands skipped by their lexer level `lex`; past `PS_GROUP_WORDS` words read in the command, a group in a group
-    read again, `[SHELL_ANY]` — review 1, R1-REST-02 / R1-GUARD-08); the strings a pipeline starts with (`psStrings`, an `@( … )`'s
-    whole group); a list a variable holds; **cmd.exe's own commands** (`CMD_LISTS`, its switches glued on too — `rd/s/q`: a comma, an
-    equals sign, and a `;` — the lexer's `semi` → `semiNext`, `cmdChain()` from the head alone, `semiTail`: one pass; R1-REST-03).
+    read again, `[SHELL_ANY]` — review 1, R1-REST-02 / R1-GUARD-08; a group ends where its `)` does: the lexer's `low`, the lowest
+    level a `)` left since the simple command before — a `( … )` in a later statement is its own, review 2, R2-GUARD-07); the strings a
+    pipeline starts with (`psStrings`, an `@( … )`'s whole group) and a `foreach`'s list, over all their lines (**`psListWhole()`**:
+    from the list's head, `listPrev`, through `listNext` — review 2, R2-GUARD-03: read from their last line alone); a list a variable
+    holds; an `@( … )` after a parameter and a colon (`-Path:@(…)`, R2-GUARD-06); **cmd.exe's own commands** (`CMD_LISTS`, its
+    switches glued on too — `rd/s/q`: the word split at its slashes and read again as if written apart, review 2, R2-GUARD-04: the
+    fix round read the last switch as the program; a comma, an equals sign, and a `;` — the lexer's `semi` → `semiNext`,
+    `cmdChain()` from the head alone, `semiTail`: one pass; R1-REST-03).
     The switches' short names (`-re`, `-cf`…) are switches in this reading alone: in the shipped one they take a word, and changing it
     there was quieter in 8 of 60,000 generated commands.
   - **PowerShell's remover with -Recurse and a filter of its own** is read as a listing with that filter is: each name in each folder and
     at any depth below (`d/n`, `d/SHELL_ANY/n`, `replace`, by the text alone — review 1: its first form, `under`, asked the file system
-    and missed a project nested deeper, R1-REST-04 / 05); past `PRODUCED_PAIRS` (200) folder × name pairs, any name; a folder a command's
-    output names (`(Get-Location)`), any folder. A listing's split filter names are bounded the same way, beside the list as written
-    (R1-GUARD-04: 300 folders × 1,500 names took 8.9 s). The bound is a statement's, not the command's: 64 K of statements at 14 × 14
-    pairs each decide in up to about 1.3 s (the parent: 30–160 ms; R1-GUARD-13, R2-REST-09) — under the deadline, stated.
+    and missed a project nested deeper, R1-REST-04 / 05); past `PRODUCED_PAIRS` (200) folder × name pairs in a statement, or
+    `PRODUCED_ALL` (2,000) in the command (`ctx.produced`), any name; a folder a command's output names (`(Get-Location)`), any folder.
+    A listing's split filter names are bounded the same way, beside the list as written (R1-GUARD-04: 300 folders × 1,500 names took
+    8.9 s). The pairs are made where they are judged (`produced` → `shellOpActions`), one group of alternatives a statement: review 2,
+    R2-GUARD-02 — one group a path and the statement's bound alone took 6 to 12 s over 64 K of statements, past the hook's deadline
+    (deny became ask); the command's bound matters only with names apart (the same name twice is one path — the hostile rows
+    must use distinct names, or the bound has no row). 64 K of statements now decide in 0.1–0.4 s in process, under 1 s through
+    the hook (the parent: 0.05–0.35 s).
   - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone; a folder a variable names is not
     judged, as `below` — R1-GUARD-05); `ls -d`'s word is the folder itself.
-  - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's).
+  - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's);
+    `=` with no blank around it too (the assignment is then one word, `$o=cmd` — review 2, R2-GUARD-05).
   - **A loop's names** (Bash `for` / `select`, PowerShell `foreach`, `%` over strings — `ctx.loops`: the first a remover is refused
     for) at the variable's uses in a REMOVAL alone: for a write too, 14 real commands of 166,601 were newly refused, all ordinary edits.
     Each value has its variables put in before it is split (R1-GUARD-09); a PowerShell `foreach` reads literal names only (`psLoopList`:
@@ -1238,7 +1248,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     feature>` emptied `.specs/<feature>`), Windows PowerShell's `-Filter` matches the 8.3 names (R1-GUARD-03: `*.jso`), and a junction
     moved deny to ask (12). `-Path` is find's test again, as in 1.49: no reading of 1.50 is quieter than 1.49's.
   Of 168,591 real commands one answer changed (a folder made below a feature's, its last name a variable: now the same as with `-Path`).
-  An ask the text gives still leaves the folder for the file system unasked (`ctx.later`): ask, not deny, as in 1.49.
+  **An ask leaves no folder unasked** (review 2, R2-GUARD-01 — HIGH, the round's own: 1.50's added readings ask where 1.49 was silent,
+  and an ask returned before `ctx.later` was read, so a removal in a project beside this one, refused by 1.49, was only asked about;
+  the fuzz found 84 such rows). The engine asks the folders after an ask made of unreadable parts too (`APPROVAL_ASK_WHYS`); with
+  `later: false` it returns that ask marked `later`, and the hook's second round asks them (`approval-hook.js`: a round goes on unless
+  deny, or no project has folders left). A folder that never answers now holds an ask up to the deadline, as it held a silence.
+  Stated, louder (review 2): the loop and filter readings spend the shared work bound, so a very long command of many loops or filters
+  is refused as too long sooner (R2-GUARD-10); cmd.exe's `;` chain read across a `&` or `|`, and a remover's `-Include *` refused, as
+  every name (R2-GUARD-12).
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1447,9 +1464,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
   commands), a removal by find's own delete, by a wildcard a shell option widens, by a listing handed on through a stage or a
   script block between, by a method of an object, by words a program reads from its input, of names a variable holds in a form the
-  tracker does not follow, under a provider's full name, through a separator only cmd.exe takes as one, or
+  tracker does not follow (an operator in Bash's braces, PowerShell's braces — review 2, R2-GUARD-09, older), under a provider's full
+  name, through a separator only cmd.exe takes as one (an escaped one too, R2-GUARD-08), or
   after a cd in a subshell or one that fails (1.49, 1.50, stated), a write (not a removal) at a loop's variable, a list a variable holds
-  over several lines, a variable assigned with a type, a loop over a script's own arguments or one of cmd.exe's, a
+  over several lines, a variable or a loop's list given a type (R2-GUARD-11), a loop over a script's own arguments or one of cmd.exe's, a
   parameter written after a path in parentheses (the lexer starts a simple command after the `)`), a recursive listing with no filter
   given its folder by position (R1-GUARD-02: a leaf PowerShell cannot find is searched below), Bash's brace sequences (R1-GUARD-10)
   (1.50 review 1, stated), what the pre-check can't tell from a command's words (1.49: it goes by them — 1.50's readings too: a
@@ -2182,7 +2200,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   remover's filter asked the file system and missed a nested project — read by its text, as the listing is. The fix round's own slips,
   caught before review 2: a row inserted before a line's `//` comment hid three rows behind it (the mutants survived — a surviving
   mutant is first a question about its row), and the hook's end of a stuck worker was nearly reverted on a recollection of Claude
-  Code's documentation (JSON on exit 0 only) — this note's own record of a real try outranked it.
+  Code's documentation (JSON on exit 0 only) — this note's own record of a real try outranked it. Review 2 (REST 9 + GUARD 12) found
+  two HIGHs the round made: an ASK an added reading gives is a decision too — it returned before the folders `ctx.later` keeps for the
+  end, and a deny of 1.49 became an ask (R2-GUARD-01; ask what an added answer pre-empts, not only what it spends); a listing's split
+  names spent the short-name reads (R2-REST-01). And two claims of the round that held for one shape: "over several lines" (a pipeline,
+  a foreach and a listing read their last line alone, R2-GUARD-03) and "glued switches" (`rd/s/q` read `q` as the program,
+  R2-GUARD-04). Its rows had been vacuous: a split count compared with itself, a list's answer with one name's — both refused for
+  another reason; each row now fails on the tree before its fix. The fix round's own first draft added a command-wide pair bound
+  whose row used one name repeated (two paths, the bound idle: the mutant survived) and a group-stack test no answer needed (32,000
+  fuzzed commands the same without it: reverted).
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
