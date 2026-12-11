@@ -1956,7 +1956,8 @@ const RE_FIND_VALUE = /^-(?:maxdepth|mindepth|type|newer|anewer|cnewer|size|[acm
 const RE_NAME_FILTER = /^-(?:i?name|i?path|i?wholename|i?regex|filter|include|fi|inc)$/i;
 // The paths a command lists (the producer of a pipe — `find .specs -name roadmap.json`, `gci .specs -Filter roadmap.json`, `echo …`):
 // each named folder, with a name filter below it (directly and deeper — SHELL_ANY). (1.50) PowerShell's listing: a list of names, each
-// one beside the list as written — past PRODUCED_PAIRS folder × name pairs, any name (`*`).
+// one beside the list as written — past PRODUCED_PAIRS folder × name pairs, any name (`*`): out.names, read by the text alone (review 2,
+// R2-REST-01: read with the list as written, its 8.3-looking names spent the short-name reads a later path through a link needed).
 const PRODUCED_PAIRS = 200;
 function shellProducedPaths(seg) {
   const words = seg, raw = seg.raw || seg;
@@ -1972,8 +1973,9 @@ function shellProducedPaths(seg) {
     paths.push(w);
   }
   if (!paths.length) paths.push(".");
-  const each = filters.concat(!names.length ? [] : paths.length * names.length > PRODUCED_PAIRS ? ["*"] : names);
-  const out = paths.flatMap((p) => (filters.length ? each.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]) : [p]));
+  const each = !names.length ? [] : paths.length * names.length > PRODUCED_PAIRS ? ["*"] : names, below = (list) => paths.flatMap((p) => list.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]));
+  const out = filters.length ? below(filters) : paths.slice();
+  out.names = below(each);
   // (1.49) PowerShell's listing, recursive, no filter: below — the first path's names (and the second in it: -Path, -Filter by position) are
   // taken in every folder under it. A folder a variable names is not judged
   if (!filters.length && listing && words.slice(k + 1).some((w) => /^-(?:s|r|dep)/i.test(w))) {
@@ -2495,6 +2497,7 @@ function shellOpActions(o, mode, ctx) {
   if (o.op === "piped") {
     const listed = shellProducedPaths(o.producer), also = (listed.self || []).concat(mode === "ps" ? psStrings(o.producer) : []);
     if (also.length) out.push(...shellOpActions({ op: o.kind, paths: [also], more: "text" }, mode, ctx));
+    if (listed.names && listed.names.length) out.push(...shellOpActions({ op: o.kind, paths: [listed.names], more: "text" }, mode, ctx));
     for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
     if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
     if (mode === "ps" && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", paths: [listed.all] }, mode, ctx));

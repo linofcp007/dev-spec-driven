@@ -600,9 +600,15 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     let linked = true;
     try { fs.symlinkSync(path.join(p, ".specs"), path.join(p, "r~1x"), WIN ? "junction" : "dir"); } catch { linked = false; }
     if (linked) {
-      const rep = (f) => Array.from({ length: 20 }, (_, i) => f(i + 1)).join("; ") + "; ", last = [PS, "Copy-Item evil r~1x/roadmap.json"], lastB = [B, "cp evil r~1x/roadmap.json"];
+      const rep = (f, n = 20) => Array.from({ length: n }, (_, i) => f(i + 1)).join("; ") + "; ", last = [PS, "Copy-Item evil r~1x/roadmap.json"], lastB = [B, "cp evil r~1x/roadmap.json"];
       const spent = [[last, rep((i) => `Remove-Item d, s~${i}x, s~${i}y -Recurse`)], [last, rep((i) => `Remove-Item @('s~${i}x','s~${i}y')`)], [last, rep((i) => `$l='s~${i}x,s~${i}y'; Remove-Item $l`)],
-        [last, rep((i) => `'s~${i}x','s~${i}y' | Remove-Item`)], [lastB, rep((i) => `for d in SPECS~1 b; do rm -rf $d/s~${i}x $d/s~${i}y; done`)], [lastB, rep((i) => `cmd /c del a,s~${i}x,s~${i}y`)]].map(([[t, l], c]) => judge(t, c + l, { at: p, win: true }));
+        [last, rep((i) => `'s~${i}x','s~${i}y' | Remove-Item`)], [lastB, rep((i) => `for d in SPECS~1 b; do rm -rf $d/s~${i}x $d/s~${i}y; done`)], [lastB, rep((i) => `cmd /c del a,s~${i}x,s~${i}y`)],
+        // (review 2, R2-REST-01: every added reading — a listing's names split from its filter spent them; 8 of those: past them the parent's own
+        // reading of the filter as written has spent its share, and the parent is silent too)
+        [last, rep((i) => `Remove-Item d -Recurse -Include s~${i}x,s~${i}y`)], [last, rep((i) => `foreach ($d in 's~${i}x','s~${i}y') { Remove-Item $d }`)],
+        [last, rep((i) => `$l = 's~${i}x','s~${i}y'; foreach ($d in $l) { Remove-Item $d }`)], [last, rep((i) => `cmd /c "del a;s~${i}x;s~${i}y"`)], [last, rep((i) => `Remove-Item ('s~${i}x','s~${i}y') -Recurse`)],
+        [last, rep((i) => `Remove-Item -re d,s~${i}x,s~${i}y`)], [lastB, rep((i) => `for d in s~${i}x s~${i}y; do rm -rf $d; done`)],
+        [last, rep((i) => `Get-ChildItem src -Include s~${i}x.tmp,s~${i}y.tmp -Recurse | Remove-Item`, 8)]].map(([[t, l], c]) => judge(t, c + l, { at: p, win: true }));
       ok(judge(...last, { at: p, win: true }) === "deny" && spent.every((x) => x === "deny"), "1.50 SHELL: the added readings take none of the file-system reads of the others (got " + js(spent) + ")");
     } else skip("1.50 SHELL: the added readings take none of the file-system reads of the others", "no directory link can be made here");
     // (review 1: R1-REST-04 / R1-GUARD-07) the readings read by their text alone make no file-system call — counted in a real project; the one
@@ -620,11 +626,15 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         try { judge(tool, command, { at: q, win: WIN }); } finally { for (const k of names) fs[k] = real[k]; fs.realpathSync.native = realNative; }
         return calls;
       };
-      const textOnly = [[PS, "Remove-Item dist,\n  src -Recurse"], [PS, "Remove-Item @(\n'dist',\n'src'\n) -Recurse"], [PS, "Remove-Item ('dist','src') -Recurse"], [PS, "Remove-Item @('dist'; 'src') -Recurse"],
-        [PS, "cmd /c \"rd /s /q dist;src\""], [PS, "Remove-Item dist -Recurse -Include *.json"], [PS, "Remove-Item . -Recurse -Filter *.tmp"], [PS, "$dirs = 'dist','src'; foreach ($d in $dirs) { Remove-Item $d -Recurse }"],
-        [PS, "'dist','src' | % { Remove-Item $_ -Recurse }"], [PS, "Remove-Item -re dist"], [B, "for d in {dist,src}; do rm -rf $d; done"]].map(([t, c]) => used(t, c));
+      // (review 2, R2-REST-04: each command woken — a wildcard after it — and with a name the file-system readings would ask about, s~1x)
+      const textOnly = [[PS, "Remove-Item dist,\n  s~1x -Recurse"], [PS, "Remove-Item @(\n'dist',\n's~1x'\n) -Recurse"], [PS, "Remove-Item ('dist','s~1x') -Recurse"], [PS, "Remove-Item @('dist'; 's~1x') -Recurse"],
+        [PS, "cmd /c \"rd /s /q dist;s~1x\""], [PS, "Remove-Item dist -Recurse -Include *.json,s~1x"], [PS, "Remove-Item . -Recurse -Filter s~1x"], [PS, "foreach ($d in 'dist','s~1x') { Remove-Item $d -Recurse }"],
+        [PS, "'dist','s~1x' | % { Remove-Item $_ -Recurse }"], [PS, "Remove-Item -re dist,s~1x"], [B, "for d in {dist,s~1x}; do rm -rf $d; done"], [B, "for d in dist s~1x; do rm -rf $d; done"],
+        [PS, "cmd /c \"del a;s~1x\""], [PS, "Remove-Item -Recurse -Include *.json,s~1x (Get-Location)"]].map(([t, c]) => used(t, c + "; ls *.x"));
       const asks = used(PS, "Get-ChildItem dist | Remove-Item -Recurse -Force; ls *.x");
-      ok(textOnly.every((n) => n === 0) && asks > 0, "1.50 SHELL: the readings by the text alone make no file-system call; the listing with no filter asks whether its folder holds a project (got " + js({ textOnly, asks }) + ")");
+      // a listing's names split from its filter: the calls of the filter as written alone (the parent's), whatever the names
+      const split = ["s~1x.tmp", "s~1x.tmp,s~1y.tmp", "s~1x.tmp,s~1y.tmp,s~1z.tmp"].map((f) => used(PS, "Get-ChildItem dist -Include " + f + " -Recurse | Remove-Item; ls *.x"));
+      ok(textOnly.every((n) => n === 0) && asks > 0 && split.every((n) => n === split[0]), "1.50 SHELL: the readings by the text alone make no file-system call; the listing with no filter asks whether its folder holds a project (got " + js({ textOnly, asks, split }) + ")");
     }
     // a list that goes on in the next lines is read once for all of them (its time against the same lines without their commas)
     const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); judge(PS, c); return Number(process.hrtime.bigint() - t) / 1e6; }));
