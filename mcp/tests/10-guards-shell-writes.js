@@ -545,8 +545,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // remover's filter at any depth, by the text alone; R1-GUARD-09: the list a variable holds, the loop's list
       ["m1", M_, PS, "Remove-Item @(\n'top.json',\n'.specs/roadmap.json'\n)"], ["m2", M_, PS, "Remove-Item @(\n  'dist'\n  '.specs'\n) -Recurse"], ["m3", M_, PS, "Remove-Item -Path ('dist',\n'.specs') -Recurse"], ["m4", M_, PS, "Remove-Item @('dist'; '.specs') -Recurse"],
       ["m5", M_, PS, "Remove-Item ('dist','.specs') -Recurse -Force"], ["m6", M_, PS, "@(\n 'dist',\n '.specs'\n) | Remove-Item -Recurse"], ["m7", M_, PS, "foreach ($d in @(\n 'dist',\n '.specs'\n)) { Remove-Item $d -Recurse -Force }"], ["m8", M_, PS, "Remove-Item @($(Get-Location), '.specs') -Recurse"],
-      ["m9", M_, PS, "foreach ($d in ('dist', '.specs')) { Remove-Item $d -Recurse -Force }"], ["c1", C_, PS, "cmd /c \"rd /s /q dist;.specs\""], ["c2", C_, B, "cmd //c 'rd /s /q dist;.specs'"], ["c3", C_, PS, "cmd /c \"del /q a.txt;.specs/roadmap.json\""],
+      ["m9", M_, PS, "foreach ($d in ('dist', '.specs')) { Remove-Item $d -Recurse -Force }"],
+      ["m10", M_, PS, "Remove-Item @(".repeat(400) + "'x'" + ")".repeat(400) + "; ls *.x"], // (past the words a command's groups may read: any name) ["c1", C_, PS, "cmd /c \"rd /s /q dist;.specs\""], ["c2", C_, B, "cmd //c 'rd /s /q dist;.specs'"], ["c3", C_, PS, "cmd /c \"del /q a.txt;.specs/roadmap.json\""],
       ["f10", F_, PS, "Remove-Item -Path examples -Recurse -Filter roadmap.json"], ["f11", F_, PS, "Remove-Item dist -Recurse -Include *.json"], ["f12", F_, PS, "Remove-Item dist -Recurse -Include alpha; ls *.x"], ["f13", F_, PS, "Remove-Item -Recurse -Include *.json (Get-Location)"],
+      ["f14", G_, PS, "Get-ChildItem " + nums(15, (i) => "d" + i).split(",").join(" ") + " -Recurse -Include " + nums(15, (i) => "n" + i + ".txt") + " | Remove-Item; ls *.x"],
       ["o8", O_, PS, "$dirs = 'dist','.specs'; foreach ($d in $dirs) { Remove-Item $d -Recurse -Force }"], ["o9", O_, PS, "$dirs = 'dist','.specs'; $dirs | % { Remove-Item $_ -Recurse -Force }"], ["o10", O_, B, "DIRS=\"dist build .specs\"; for d in $DIRS; do rm -rf \"$d\"; done"],
     ];
     const kept = [
@@ -567,7 +569,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // (review 1) a listing of a folder a variable names is not judged, as 1.49's below (R1-GUARD-05); a foreach over a listing's output is
       // no list of its words (R1-GUARD-06); a Bash loop names no PowerShell variable (R1-GUARD-11); a name no file of dev-spec's may be
       ["g8", PS, "$d = '.'; gci $d | ri -r; ls *.x"], ["q37", PS, "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"], ["q38", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
-      ["q39", PS, "foreach ($f in Get-ChildItem * -Include *.tmp) { Remove-Item $f }"], ["q40", PS, "$o = bash -c 'for d in .specs; do ls $d; done'; Remove-Item $d -Recurse -Force"], ["q41", PS, "Remove-Item . -Recurse -Include *.tmp"], ["q42", PS, "Remove-Item src -Recurse -Include *.tmp,*.bak"],
+      ["q39", PS, "foreach ($f in Get-ChildItem * -Include *.tmp) { Remove-Item $f }"], ["q40", PS, "$o = bash -c 'for d in .specs; do ls $d; done'; Remove-Item $d -Recurse -Force"], ["q41", PS, "Remove-Item . -Recurse -Include *.tmp"], ["q46", PS, "Remove-Item @(".repeat(100) + "'x'" + ")".repeat(100) + "; ls *.x"], ["q43", PS, "foreach ($p in (Get-ChildItem packages/* -Directory)) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
+      ["q45", PS, "Get-ChildItem " + nums(14, (i) => "d" + i).split(",").join(" ") + " -Recurse -Include " + nums(14, (i) => "n" + i + ".txt") + " | Remove-Item; ls *.x"], ["q42", PS, "Remove-Item src -Recurse -Include *.tmp,*.bak"],
       ["q1", PS, "Remove-Item bin, obj, dist -Recurse -Force"], ["q2", PS, "Remove-Item a.txt,\n b.txt\nGet-Content .specs/roadmap.json"], ["q3", PS, "Write-Output a,\n.specs"], ["q10", PS, "Copy-Item lib/a.md, lib/b.md\n.specs/roadmap.json | Out-Null"], ["q4", PS, "Copy-Item a.md, b.md .specs/alpha"], ["q5", PS, "Set-Content (Join-Path .specs alpha notes.md) x"], ["q6", PS, "Copy-Item (Join-Path $x a.md) .specs/alpha/a.md"],
       ["q11", PS, "Remove-Item . -Include *.json"], ["q12", PS, "Remove-Item src -Recurse -Include __pycache__"],
       ["q13", PS, "Get-ChildItem src | Remove-Item -Recurse; ls *.x"], ["q14", PS, "Get-ChildItem dist, build | ri -r; ls *.x"], ["q15", PS, "Get-ChildItem *.tmp | ri"], ["q16", PS, "gci | Out-File l.txt; ls *.x"], ["q17", PS, "gci $x | ri -r; ls *.x"], ["q18", PS, "gci | Set-Content -Value x; ls *.x"],
@@ -584,6 +587,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     // cmd.exe's command with its switches glued on reads its list as it reads one name (review 1)
     const glued = [judge(PS, "cmd /c rd/s/q dist,.specs"), judge(PS, "cmd /c rd/s/q .specs")];
     ok(glued[0] === glued[1] && glued[0] !== "allow", "1.50 SHELL: cmd.exe's rd/s/q reads a list of names as it reads one (got " + js(glued) + ")");
+    // the edit guard's reading spends nothing on a loop: a variable-led target after one that would spend the work bound is kept (review 1,
+    // R1-REST-01 — the loop's reading ran in the edit guard's run too, and past the bound the target was dropped)
+    const egLoop = "A=" + "x".repeat(3000) + "; for x in" + " $A".repeat(900) + "; do :; done; ";
+    ok(S.shellWriteTargets("D=test; " + egLoop + "rm $D/auth.test.js", "bash", false).includes("test/auth.test.js"), "1.50 SHELL: the edit guard's reading spends nothing on a loop — a target after one is kept");
     const apart = judge(PS, "$x = cmd /c cd .specs; Remove-Item roadmap.json");
     ok(apart === "ask", "1.50 SHELL: [pin] and where that shell moves to says nothing of the rest of the command (got " + apart + ")");
     const p = project("r150-shell-project", { approvalGuard: "deny" }, ["alpha"]);
