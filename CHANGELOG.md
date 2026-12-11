@@ -11,9 +11,11 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
 
 ### Fixed
 - **A removal, move or overwrite of the spec state named in a PowerShell list could go through** at `ask` and at `deny`:
-  the guard did not read every name of it. A list is read whole now: its commas spaced or not, over several lines,
-  inside `@( … )` or `( … )`, its names between `;`s too. So are the lists of Windows' own file commands (`del`, `rd`,
-  `copy`, `move` and the like), whatever stands between the names. If you rely on the guard and use PowerShell, update.
+  the guard did not read every name of it. A list is read whole now: its commas spaced or not, over several lines (into
+  a pipeline or a loop too), inside `@( … )` or `( … )`, after a parameter and a colon, its names between `;`s too. So
+  are the lists of Windows' own file commands (`del`, `rd`, `copy`, `move` and the like), their switches apart or glued
+  on, their names apart by commas, semicolons, equals signs or blanks. If you rely on the guard and use PowerShell,
+  update.
 - **PowerShell's remover with a filter of its own** (`-Recurse` with `-Include` or `-Filter`) went through. It is read
   as a listing with the same filter is: a name that may be a guarded file's or a feature's folder, at any depth below the
   folder it is given, is refused.
@@ -27,28 +29,42 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
   - a loop that removes the names it runs over, where one of them is `.specs/` or in it: leave that name out of the list;
   - a PowerShell listing with no filter piped into a remover, of a folder that holds the project (`-File` too): name the
     folder below it that you mean;
-  - every `.json`, or a name such as `bin`, removed everywhere below a folder by the remover's own filter: refused as the
-    same filtered listing is since 1.49 — name the folder.
-- The guard's reading of a listing with no filter asks the file system, once the rest is read, whether the folder holds
-  a project, as 1.49's readings of a folder do. Every other new reading goes by the command's text alone.
+  - every `.json`, every name, or a name such as `bin`, removed everywhere below a folder by the remover's own filter:
+    refused as the same filtered listing is since 1.49 — name the folder. A filter over a great many folders and names
+    is read as every name.
+- The guard's readings of a listing with no filter and of Windows' own file commands ask the file system, once the rest
+  is read, whether a folder a recursive delete reaches holds a project, as 1.49's readings of a folder do. They ask after
+  every folder 1.49's readings ask about, so a folder that never answers does not hold up a refusal 1.49 gave. Every other
+  new reading goes by the command's text alone.
 
 ### Tests
 - `mcp/tests/10-guards-shell-writes.js`: the new refusals, what stays refused and what stays silent beside them; that the
-  readings by the text alone make no file-system call; that the edit guard keeps a target written after a loop.
+  readings by the text alone make no file-system call; that the edit guard keeps a target written after a loop; that a
+  question the guard asks about one part of a command still lets the hook refuse another part; that the folders the new
+  readings ask the file system about come after 1.49's; the time a remover's filter takes over thousands of statements.
   `mcp/tests/10-guards-hooks-cost.js`: a hook held in a call that never returns still answers, before Claude Code's timeout.
 - `node mcp/test.js` 3742 assertions (was 3742), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
 - The approval guard still does not read every removal: one by `find`'s own delete; one whose names pass through a
-  script block, another program or a loop of cmd.exe's; a list a variable holds over several lines; a variable assigned
-  with a type; a loop over a script's own arguments; a parameter written after a path in parentheses; a recursive
-  listing with no filter, its folder given by position; Bash's brace sequences. It assumes every `cd` works.
+  script block, another program or a loop of cmd.exe's; a list a variable holds over several lines; a variable or a
+  loop's list given a type; a variable written in braces with an operator in Bash, or in braces in PowerShell; a loop
+  over a script's own arguments; a parameter written after a path in parentheses; a recursive listing with no filter,
+  its folder given by position; Bash's brace sequences; a separator only cmd.exe takes as one; a command line cmd.exe
+  is given in quotes with more words after the quotes. It assumes every `cd` works.
+- The guard wakes on a command's words: one that names neither `.specs`, a dev-spec file's name nor a wildcard is not read. A
+  removal by the remover's own filter of a feature's folder by its name alone, or by a listing with no filter of the project's
+  own folder, still goes through, as in 1.49.
 - It refuses a few commands that reach nothing of dev-spec's: a removal of every `.json`, or of one name everywhere below
   a folder, by `find`, a filtered PowerShell listing or the remover's own filter, whatever the folder; the files of a
   project's own folder removed by a listing with no filter; a loop variable set inside another shell, read in the rest
-  of the command.
+  of the command; a very long command made of many loops or filters, as too long, sooner than 1.49; a few of cmd.exe's
+  names after `&` or `|`, read as the command before them; a Windows command with its switches glued on (`del/q`), where
+  the same command with blanks is refused.
 - Cleaning a folder named by `-Path` with a filtered PowerShell listing piped into a remover (every `.tmp` under `src`,
   say) is still refused, as in 1.49.
+- A very long command (near 64 K) that moves through many projects with `cd` can take the approval hook past its deadline,
+  as in 1.49: the hook reads it once for each project. It is then asked about, never let through.
 - The end-of-turn gate reads the plain form in Portuguese and Spanish: the words together, with no bold between them.
   Said another way ("nenhum dos testes", "não verifiquei o login"), the message is sent back once, as before.
 - "Make the test fail" in a list whose lead-in says what fails ("Known issues:") is sent back.
@@ -56,7 +72,7 @@ a call past the guard. No new tool, command, hook, operation or dependency; the 
   project with no guard on.
 - The approval hook ends itself when a read never returns, its answer written: Claude Code reads that answer on Windows
   (tried). On Linux and macOS this is untried, and a read the system itself holds (a hard network mount) can still keep
-  the hook until Claude Code's timeout.
+  the hook until Claude Code's timeout, and the call then goes through.
 
 ### Compatibility
 - No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.

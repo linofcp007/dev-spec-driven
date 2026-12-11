@@ -329,8 +329,10 @@ function judge(payload, pre, opts) {
       return spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
         uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later });
     };
+    // (1.50, review 3: R3-GUARD-03) 1.49's folders in the second ("first"), the folders 1.50's added readings ask about in a third,
+    // after every project's second: one of theirs that never answers must not hold up a refusal 1.49 gave
     let r = null, round = [s, ...levels.filter((l) => l.level > 0 && l.dir !== s.dir)];
-    for (const later of [false, true]) {
+    for (const later of [false, "first", true]) {
       const left = [];
       for (const j of round) {
         const one = ask(j, later);
@@ -338,7 +340,8 @@ function judge(payload, pre, opts) {
         if (!r || rank(one.decision) > rank(r.decision)) r = one;
         if (r.decision === "deny") break;
       }
-      if (rank(r.decision) > 0 || cands.truncated) break;
+      // (1.50, review 2: R2-GUARD-01) an ask with folders left to ask about goes on to them: a refusal they give is the answer
+      if (r.decision === "deny" || cands.truncated || !left.length) break;
       round = left;
     }
     if (r.decision !== "ask" && r.decision !== "deny") return cands.truncated ? failClosed(s.meta, "projects") : null;

@@ -625,8 +625,11 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "…and a non-candidate then: silent": () => R.lateNot.d === "silent" && R.lateNot.workers === 0,
       "a worker past the deadline: ask, the timeout's sentence, before hooks.json's timeout": () => R.busy.d === "ask" && R.busy.workers === 1 && R.busy.reason === ask("en", "timeout", 2) && R.busy.ms < 1500 + (T - D) && R.busy.status === 0,
       // (1.50) …nor one held in a native call, which no terminate() ends: Node joins it at exit (its 9 s here; a network folder's 20) — the
-      // process ends itself, its answer written (its exit code is not 0: Claude Code 2.1.335 reads the answer all the same, tried on Windows)
-      "…one held in a native call: the same ask, the process ended STUCK_MS after the deadline": () => R.native.d === "ask" && R.native.reason === ask("en", "timeout", 2) && R.native.ms < 1500 + AH.STUCK_MS + 2500,
+      // process ends itself, its answer written (its exit code is not 0: Claude Code 2.1.335 reads the answer all the same, tried on Windows).
+      // (review 2, R2-REST-06) the wait pinned from below too: the deadline counts from the process's start, after this clock's — an answer
+      // with no wait for the worker comes at the deadline itself
+      "…one held in a native call: the same ask, the process ended STUCK_MS after the deadline": () => R.native.d === "ask" && R.native.reason === ask("en", "timeout", 2) &&
+        R.native.ms >= 1500 + AH.STUCK_MS - 50 && R.native.ms < 1500 + AH.STUCK_MS + 2500,
       "…past it once it named the project: the project's language and level (pt, deny)": () => R.slowEngine.d === "ask" && R.slowEngine.reason === ask("pt", "timeout", 3, "deny"),
       "the test variable never raises the deadline: ask by the default one": () => R.raise.d === "ask" && R.raise.reason === ask("en", "timeout", secs(D)) && R.raise.ms < T,
       // (node 22+ ends the worker at its heap limit within ~0.4 s — the failure's sentence; node 18 kept it collecting past the deadline
