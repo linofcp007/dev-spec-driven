@@ -3,6 +3,52 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.50.0] — 2026-12-11
+
+The approval guard reads PowerShell's lists, filters and loops: a removal that named the spec state in a list could go
+through, even at `deny`. A network folder that never answers no longer lets a call past the guard, and
+cleaning a folder with a filtered PowerShell listing is no longer refused. No new tool, command, hook, operation or
+dependency; the MCP tool list is unchanged.
+
+### Fixed
+- **A removal, move or overwrite of the spec state named in a PowerShell list could go through** at `ask` and at `deny`:
+  the guard did not read every name of it. The whole list is read now, however it is written; so are the lists of
+  Windows' own file commands. If you rely on the guard and use PowerShell, update.
+- **PowerShell's remover with a filter of its own** (`-Recurse` with `-Include` or `-Filter`) is read: a name that may be
+  a guarded file's, in a folder that holds `.specs/`, is refused.
+- **A folder on a network drive that never answers** held the approval hook past Claude Code's timeout, and the call went
+  through. The hook now asks in under 7 seconds.
+- **Cleaning a folder named by `-Path`** (every `.tmp` under `src`, say) with a PowerShell listing piped into a remover
+  was refused whatever the folder. It passes, unless the folder or the name reaches `.specs/`.
+
+### Changed
+- **The approval guard reads more of what removes the spec state:** a path in parentheses, a listing with no filter piped
+  into a remover, a shell whose output a PowerShell variable takes, the names a loop removes, and a brace list in Bash
+  past its size limit. What you may meet, with the guard at `ask` or `deny`:
+  - a loop that removes the names it runs over, where one of them is `.specs/` or in it: leave that name out of the list;
+  - a PowerShell listing of the whole project piped into a remover (`-Directory` too): name the folder;
+  - `bin` or `obj` removed from the whole project with the remover's own filter, as with a listing before: name the folder.
+
+### Tests
+- `mcp/tests/10-guards-shell-writes.js`: the new refusals, what stays refused and what stays silent beside them, and that
+  none of the new readings asks the file system anything. `mcp/tests/10-guards-hooks-cost.js`: a hook held in a call
+  that does not return still answers.
+- `node mcp/test.js` 3742 assertions (was 3742), `node cli/test-cli.js` 786 (was 786).
+
+### Known limits
+- The approval guard still does not read every removal: one by `find`'s own delete, one whose names pass through a script
+  block or another program, or a write at a loop's variable. It assumes every `cd` works.
+- It refuses a few commands that reach nothing of dev-spec's: removing a folder name such as `node_modules` or `bin`
+  everywhere in the project, by `find` or a filtered PowerShell listing.
+- The end-of-turn gate reads the plain form in Portuguese and Spanish: the words together, with no bold between them.
+  Said another way ("nenhum dos testes", "não verifiquei o login"), the message is sent back once, as before.
+- "Make the test fail" in a list whose lead-in says what fails ("Known issues:") is sent back.
+- On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
+  project with no guard on.
+
+### Compatibility
+- No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.
+
 ## [1.49.0] — 2026-12-10
 
 The end-of-turn evidence gate takes a plain "I did not run the tests" in Portuguese and Spanish as the honest answer it

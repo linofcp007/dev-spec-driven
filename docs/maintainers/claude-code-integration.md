@@ -794,22 +794,25 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `worker_threads` (~1.5 ms); a Write whose path passes the text pre-check but is no guarded file (a `~1` short name in it) now
   starts a worker to read its real path: +18 ms.
   `DEV_SPEC_TEST_APPROVAL_DEADLINE_MS` LOWERS the deadline (tests: the hermetic chains keep `DEV_SPEC_TEST_*`; a higher or malformed
-  value is the default). **What the deadline does not cover:** the process ends only when its worker does — Node joins its workers at
-  exit — so a worker inside ONE native call that never returns keeps it alive past Claude Code's timeout, and the call goes through
-  (review 2, R2H-F1: a FIFO named roadmap.json under a folder a command `cd`s into). The readers before the engine therefore open a
+  value is the default). **A worker held in a native call (1.50):** Node joins its workers at exit, so one inside ONE
+  native call that never returns kept the process alive past Claude Code's timeout, and the call went through (review 2, R2H-F1: a
+  FIFO named roadmap.json under a folder a command `cd`s into; a link to a network share that never answers: 21 s). Past the deadline
+  the worker is terminated, then — it ended, or `STUCK_MS` (0.5 s) passed — the answer is written, and on the process's `exit` a worker
+  still there has the process end itself (SIGKILL, TerminateProcess on Windows): the same case is an ask at 6.6 s. The exit code is then not
+  0; Claude Code (2.1.335, tried) goes by the JSON it printed, deny and ask alike — silent (level 0) it is a hook error that
+  blocks nothing. The readers before the engine still open a
   file only when its lstat says a regular one — rawLevel's roadmap.json, the rule's ROADMAP.md head (probe.js `head`) —, and an lstat
   that THROWS reads as no file, never opened (review 3, R3H-F3: through `\\wsl.localhost\` a Linux FIFO's lstat throws EISDIR, and
   win32 has no `O_NONBLOCK`, so the open waited for a writer — round 2 opened on a throw, and the process ended at 10.3 s); then
   `openRegular` opens with `O_NONBLOCK` where the platform has it and judges the fd's own `fstat` (a swap after the lstat: answered on
-  POSIX; on win32 a swap to a FIFO between the lstat and the open is a race — a known limit). The engine's read gate reads none below
-  `.specs/` (files.js — conventions.md → The read gate); what is left is a known limit (below), as is the process failing to start in
-  10 s. **What the deadline answers by choice (review 3, the owner's ruling):** a command BUILT to be slow for the guard's readers —
+  POSIX; on win32 a swap to a FIFO between the lstat and the open is a race: the deadline's ask). The engine's read gate reads none below
+  `.specs/` (files.js — conventions.md → The read gate); what is left is the process failing to start in 10 s. **What the deadline answers by choice (review 3, the owner's ruling):** a command BUILT to be slow for the guard's readers —
   brace expansions over a long tracked value (R3H-F1: `rm -f $A{a,b}{c,d}{e,f}{g,h}{i,j}` ×18 / ×36 after `A=$A$A` ×13: under both
   tracking bounds, read 32–128 times over the work charged), a very long `cd` fold (R3H-F2: `cd x/..` ×6,900 under a 57 K folder, each
   one folding it again) — can make the hook answer `ask` at the deadline instead of `deny`. Never silent, never past the timeout: the
   prompt shows, and the human refuses it. The tracking bounds and `cdJoin` are not tuned again to turn such shapes into too-long.
   mcp/tests/10-guards-hooks-cost.js drives each path through the process (a `-r` preload counts the workers and makes the worker
-  slow, out of memory, throw, exit, print or hold after its level-0 report; a FOLDER named roadmap.json in a candidate project with
+  slow, out of memory, throw, exit, print, hold after its level-0 report or sit in a native call; a FOLDER named roadmap.json in a candidate project with
   features asks — gone —; on POSIX a FIFO roadmap.json / ROADMAP.md under a cd target is answered and the process ends well before T;
   an lstat that throws — stubbed, EISDIR — opens neither file; the three hostile shapes above, at once: ask or deny, ended before T − 3 s).
 - **The candidate projects** (hook-utils.js `approvalProjects`, ≤ 12 the call names, then the session's own — always kept) follow
@@ -1193,6 +1196,27 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   adds: no file-system read of its own). **No accept**: find's clean-up of node_modules was one, a closed list of words, until review 1
   ran four namesakes of it for real (R1-SHELL-01). Cut by the critic, stated: two wider accepts of find's and the listing's (14
   shapes run for real deleted the spec state), a cd in a subshell (4 everyday commands of 84 newly refused).
+  **1.50 SHELL** — the LISTS. PowerShell's comma lists, spaced or over several lines, were read up to their first comma: a removal of
+  `a, b` was one of `a`, so `.specs` second in it went silent at deny, on every release (the hook as a process, run for real on
+  PowerShell 7 and 5.1). Every reading below is ADDED to the shipped one and, where it names paths of its own, marked `more: "text"` —
+  no file-system read:
+  - **`psLists()`** — the words of a list as one argument, its next lines too (the lexer's `comma` → `openList` → `listNext`; a line that goes
+    on is read from its first alone, `listTail`: one pass) for the file cmdlets and PowerShell's git (a native program gets an unspaced
+    list as ONE argument: not split); `@( … )` elements and a `( … )` by position (`psFileOps`' `open`: `elements()`, `exprPath()`); the
+    strings a pipeline starts with (`psStrings`); a list a variable holds; **cmd.exe's own commands** (`CMD_LISTS`: a comma, an equals sign).
+    The switches' short names (`-re`, `-cf`…) are switches in this reading alone: in the shipped one they take a word, and changing it
+    there was quieter in 8 of 60,000 generated commands.
+  - **PowerShell's remover with -Recurse and a filter of its own** is `under`, `kind: "replace"` (it takes a folder of that name whole), past
+    200 folder × name pairs everything in each folder; `under`'s folder with a wildcard in it is read as written AND as the one above it.
+  - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone); `ls -d`'s word is the folder itself.
+  - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's).
+  - **A loop's names** (Bash `for` / `select`, PowerShell `foreach`, `%` over strings — `ctx.loops`: the first a remover is refused
+    for) at the variable's uses in a REMOVAL alone: for a write too, 14 real commands of 166,601 were newly refused, all ordinary edits.
+  - **The one accept:** a listing's `-Path <word>` is its folder, not find's `-path` test — only as literal text (no variable, no wildcard, no
+    short name, no list), with no `-Name` and no word by position (it would be the filter, in that folder). Cleaning `*.tmp` under
+    `-Path src` was refused. Run for real: each accepted shape leaves the state alone.
+  Of 166,713 real commands one answer changed (a folder made below a feature's, its last name a variable: now the same as with `-Path`).
+  An ask the text gives still leaves the folder for the file system unasked (`ctx.later`): ask, not deny, as in 1.49.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1399,16 +1423,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   extracted into the project root without naming `.specs/`, `patch` without a file operand, a Windows command whose files it
   does not name in plain words (a loop over what it lists, a variable or an array, the folder it runs in, a spelling only one
   shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
-  commands), a removal by find's own delete, by a wildcard a shell option widens, by a listing handed on through a stage between or
-  after a cd in a subshell or one that fails (1.49, stated), what the pre-check can't tell from a command's words (1.49: it goes by them), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  commands), a removal by find's own delete, by a wildcard a shell option widens, by a listing handed on through a stage or a
+  script block between, by a method of an object, by words a program reads from its input, of names a variable holds in a form the
+  tracker does not follow, under a provider's full name, through a separator only cmd.exe takes as one, or
+  after a cd in a subshell or one that fails (1.49, 1.50, stated), a write (not a removal) at a loop's variable, what the pre-check can't tell from a command's words (1.49: it goes by them), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
-  by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it), and a file
-  the approval hook's worker reads that never answers — a FIFO, a device or a pipe the agent made by such an inline script where
-  neither the hook's readers nor the read gate look, `.specs` itself linked to `\\.\pipe\` (Windows, a link privilege), a dead
-  network share, on Windows a file swapped for a FIFO between the readers' lstat and their open (a race: win32 opens with no
-  `O_NONBLOCK`): the worker blocks in one native call, Node joins it at exit, and Claude Code's timeout lets the call through
-  (Human approval guard → The deadline); and a command built to be slow for the guard's readers (brace expansions over a long
-  tracked value or of a copy's destination, very long `cd` folds): the approval hook answers `ask` at the deadline instead of
+  by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it); and a command
+  built to be slow for the guard's readers (brace expansions over a long tracked value or of a copy's destination, very long `cd`
+  folds), or a file or folder it reads that never answers (a FIFO, a device, a dead network share: 1.50 — it went through before; Human
+  approval guard → The deadline): the approval hook answers `ask` at the deadline instead of
   `deny` — never silent, never past the timeout; the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
   Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
   below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval
@@ -2121,6 +2144,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   HIGH):** the accept went the way of every other (a variable, a word an expansion splits, xargs, a project below node_modules): OUT, as
   the critic's own rule says; and "last" was last in one project's reading — with two guarded projects the first one's question held up
   the second one's refusal. What an added reading SPENDS, once more: the third reading's mirror and move took the second's reads.
+- **1.50 SHELL, the stuck worker** — the round opened on two HIGHs 1.49 had stated (PowerShell's remover with its own filter, a network
+  folder that never answers) and found a wider, older one while trying the first for real: PowerShell's lists (above). The first draft
+  changed the shipped reading in two places (the short switches, a wildcard folder cut to the one above it): a fuzz with the round's own grammar
+  (lists, loops, listings) caught both — an added reading is added, a word table included. And a worker Node joins at exit is ended
+  with the process, its answer written.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

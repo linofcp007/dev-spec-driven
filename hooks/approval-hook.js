@@ -28,8 +28,7 @@
  *
  * It NEVER blocks on its own trouble BEFORE the pre-check passes: a malformed payload or any error there exits 0 silently — past it
  * (a guarded project, a call that may be an approval) an engine failure ASKS. As a process (1.41.1) it decides in a worker under a
- * deadline, and no answer by it asks (runAsProcess, below) — except a worker held in one native call that never returns, which keeps
- * the process alive past Claude Code's timeout (a known limit: claude-code-integration.md). It FAILS CLOSED on a
+ * deadline, and no answer by it asks (runAsProcess, below), a worker held in a native call that never returns included (1.50). It FAILS CLOSED on a
  * roadmap.json that exists and doesn't parse: the strictest "approvalGuard": "ask" | "deny" its raw text names still holds
  * (appending a byte to the file must not switch the guard off; a BOM-less UTF-16 file is read through its NULs), on a missing one
  * while the .specs/ holds features (ask), on a projectDir that is no local path (a bad file:// URI — ask), and
@@ -362,11 +361,10 @@ function judge(payload, pre, opts) {
 // "error", in the project's language once the worker named it — the worker tells the candidate projects' strictest level before it
 // loads the engine; silent when it told level 0: no project the call may act on has the guard on). A payload past MAX_PAYLOAD — more
 // than the hook holds — asks whatever the level (why "partial"). hooks.json's timeout (10 s) minus DEADLINE_MS is the margin for the
-// process's start and the answer's write (measured: claude-code-integration.md → Human approval guard). What the deadline does NOT
-// cover — the process ends only when its worker does (Node joins its workers at exit): a worker inside one native call that never
-// returns. The readers before the engine open no file that is not a regular one (probe.js openRegular: a FIFO, a device), and the
-// engine's read gate reads none below .specs/ (files.js) — what is left is the known limit (claude-code-integration.md → Known limits):
-// such a file the agent made by an inline script where neither of them looks, `.specs` linked to `\\.\pipe\`, a dead network share.
+// process's start and the answer's write (measured: claude-code-integration.md → Human approval guard). Node ends a
+// process only once its workers have: one held in a native call that never returns (a dead network share, a device made where no reader
+// looks) kept it past Claude Code's timeout — since 1.50 the process ends itself, its answer written. The readers before the engine
+// still open no file that is not a regular one (probe.js openRegular), and the engine's read gate reads none below .specs/ (files.js).
 // DEV_SPEC_TEST_APPROVAL_DEADLINE_MS lowers the deadline (tests only: the hermetic chains keep DEV_SPEC_TEST_*; it never raises it).
 const DEADLINE_MS = 6000;
 const STUCK_MS = 500; // past the deadline: how long the worker has to end before the hook answers without it
