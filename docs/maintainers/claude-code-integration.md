@@ -798,9 +798,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   native call that never returns kept the process alive past Claude Code's timeout, and the call went through (review 2, R2H-F1: a
   FIFO named roadmap.json under a folder a command `cd`s into; a link to a network share that never answers: 21 s). Past the deadline
   the worker is terminated, then — it ended, or `STUCK_MS` (0.5 s) passed — the answer is written, and on the process's `exit` a worker
-  still there has the process end itself (SIGKILL, TerminateProcess on Windows): the same case is an ask at 6.6 s. The exit code is then not
-  0; Claude Code (2.1.335, tried) goes by the JSON it printed, deny and ask alike — silent (level 0) it is a hook error that
-  blocks nothing. The readers before the engine still open a
+  still there has the process end itself (SIGKILL, TerminateProcess on Windows): the same case is an ask at 6.6 s, before hooks.json's
+  10 s. The exit code is then not 0; Claude Code (2.1.335, tried on Windows: a hook that printed its answer and killed itself) goes by
+  the JSON it printed, deny and ask alike — silent (level 0) it is a hook error that blocks nothing. Its documentation promises the JSON
+  only on exit code 0: a Claude Code that keeps to that would let such a call through, as the timeout did before 1.50. Untried on
+  POSIX (SIGKILL); a process held in an uninterruptible wait (a hard network mount) is not ended by it until that wait ends — Claude
+  Code's timeout then decides, as before. `STUCK_MS` is exported and pinned (0 < it ≤ 1 s, the margin `T − D − STUCK_MS ≥ 3 s`; review
+  1, R1-REST-06). The readers before the engine still open a
   file only when its lstat says a regular one — rawLevel's roadmap.json, the rule's ROADMAP.md head (probe.js `head`) —, and an lstat
   that THROWS reads as no file, never opened (review 3, R3H-F3: through `\\wsl.localhost\` a Linux FIFO's lstat throws EISDIR, and
   win32 has no `O_NONBLOCK`, so the open waited for a writer — round 2 opened on a throw, and the process ended at 10.3 s); then
@@ -1199,23 +1203,37 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   **1.50 SHELL** — the LISTS. PowerShell's comma lists, spaced or over several lines, were read up to their first comma: a removal of
   `a, b` was one of `a`, so `.specs` second in it went silent at deny, on every release (the hook as a process, run for real on
   PowerShell 7 and 5.1). Every reading below is ADDED to the shipped one and, where it names paths of its own, marked `more: "text"` —
-  no file-system read:
+  read by the text alone, but the listing with no filter (`out.all`), whose folder the file system is asked about at the decision's
+  end (`under` → `ctx.later`, as 1.49's readings of a folder; a test counts the calls — review 1, R1-REST-04 / R1-GUARD-07):
   - **`psLists()`** — the words of a list as one argument, its next lines too (the lexer's `comma` → `openList` → `listNext`; a line that goes
     on is read from its first alone, `listTail`: one pass) for the file cmdlets and PowerShell's git (a native program gets an unspaced
-    list as ONE argument: not split); `@( … )` elements and a `( … )` by position (`psFileOps`' `open`: `elements()`, `exprPath()`); the
-    strings a pipeline starts with (`psStrings`); a list a variable holds; **cmd.exe's own commands** (`CMD_LISTS`: a comma, an equals sign).
+    list as ONE argument: not split); `@( … )` elements and a `( … )` by position or holding a list (`psFileOps`' `open`: `elements()`,
+    `exprPath()`) — over every line and statement in it (**`psGroup()`**: the lexer's `depth` per simple command and `groupOf` / `from`,
+    a substitution's own commands skipped by their lexer level `lex`; past `PS_GROUP_WORDS` words read in the command, a group in a group
+    read again, `[SHELL_ANY]` — review 1, R1-REST-02 / R1-GUARD-08); the strings a pipeline starts with (`psStrings`, an `@( … )`'s
+    whole group); a list a variable holds; **cmd.exe's own commands** (`CMD_LISTS`, its switches glued on too — `rd/s/q`: a comma, an
+    equals sign, and a `;` — the lexer's `semi` → `semiNext`, `cmdChain()` from the head alone, `semiTail`: one pass; R1-REST-03).
     The switches' short names (`-re`, `-cf`…) are switches in this reading alone: in the shipped one they take a word, and changing it
     there was quieter in 8 of 60,000 generated commands.
-  - **PowerShell's remover with -Recurse and a filter of its own** is `under`, `kind: "replace"` (it takes a folder of that name whole), past
-    200 folder × name pairs everything in each folder; `under`'s folder with a wildcard in it is read as written AND as the one above it.
-  - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone); `ls -d`'s word is the folder itself.
+  - **PowerShell's remover with -Recurse and a filter of its own** is read as a listing with that filter is: each name in each folder and
+    at any depth below (`d/n`, `d/SHELL_ANY/n`, `replace`, by the text alone — review 1: its first form, `under`, asked the file system
+    and missed a project nested deeper, R1-REST-04 / 05); past `PRODUCED_PAIRS` (200) folder × name pairs, any name; a folder a command's
+    output names (`(Get-Location)`), any folder. A listing's split filter names are bounded the same way, beside the list as written
+    (R1-GUARD-04: 300 folders × 1,500 names took 8.9 s).
+  - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone; a folder a variable names is not
+    judged, as `below` — R1-GUARD-05); `ls -d`'s word is the folder itself.
   - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's).
   - **A loop's names** (Bash `for` / `select`, PowerShell `foreach`, `%` over strings — `ctx.loops`: the first a remover is refused
     for) at the variable's uses in a REMOVAL alone: for a write too, 14 real commands of 166,601 were newly refused, all ordinary edits.
-  - **The one accept:** a listing's `-Path <word>` is its folder, not find's `-path` test — only as literal text (no variable, no wildcard, no
-    short name, no list), with no `-Name` and no word by position (it would be the filter, in that folder). Cleaning `*.tmp` under
-    `-Path src` was refused. Run for real: each accepted shape leaves the state alone.
-  Of 166,713 real commands one answer changed (a folder made below a feature's, its last name a variable: now the same as with `-Path`).
+    Each value has its variables put in before it is split (R1-GUARD-09); a PowerShell `foreach` reads literal names only (`psLoopList`:
+    quoted, a variable, an `@( … )` / `( … )` of them — a listing's output is no list of its words, R1-GUARD-06); a loop is its shell's
+    (`ctx.loops` keyed `mode:name`: Bash's `d` is not PowerShell's `$d`, R1-GUARD-11); the edit guard's run reads no loop
+    (`ctx.collect`: it spent the shared work bound there, and a target after it was dropped — R1-REST-01).
+  - **No accept.** The first draft read a listing's `-Path <word>` as its folder (cleaning `*.tmp` under `-Path src` is refused); review 1
+    cut it: with recursion and no filter PowerShell searches a leaf it cannot find in every folder below (R1-GUARD-01: `-Path <a
+    feature>` emptied `.specs/<feature>`), Windows PowerShell's `-Filter` matches the 8.3 names (R1-GUARD-03: `*.jso`), and a junction
+    moved deny to ask (12). `-Path` is find's test again, as in 1.49: no reading of 1.50 is quieter than 1.49's.
+  Of 168,591 real commands one answer changed (a folder made below a feature's, its last name a variable: now the same as with `-Path`).
   An ask the text gives still leaves the folder for the file system unasked (`ctx.later`): ask, not deny, as in 1.49.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
@@ -1426,7 +1444,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   commands), a removal by find's own delete, by a wildcard a shell option widens, by a listing handed on through a stage or a
   script block between, by a method of an object, by words a program reads from its input, of names a variable holds in a form the
   tracker does not follow, under a provider's full name, through a separator only cmd.exe takes as one, or
-  after a cd in a subshell or one that fails (1.49, 1.50, stated), a write (not a removal) at a loop's variable, what the pre-check can't tell from a command's words (1.49: it goes by them), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  after a cd in a subshell or one that fails (1.49, 1.50, stated), a write (not a removal) at a loop's variable, a list a variable holds
+  over several lines, a variable assigned with a type (`[string[]]$a = …`), a loop over a script's own arguments or one of cmd.exe's, a
+  parameter written after a path in parentheses (the lexer starts a simple command after the `)`), a recursive listing with no filter
+  given its folder by position (R1-GUARD-02: a leaf PowerShell cannot find is searched below), Bash's brace sequences (`{a..z}`, R1-GUARD-10)
+  (1.50 review 1, stated), what the pre-check can't tell from a command's words (1.49: it goes by them), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
   by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it); and a command
   built to be slow for the guard's readers (brace expansions over a long tracked value or of a copy's destination, very long `cd`
@@ -2148,7 +2170,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   folder that never answers) and found a wider, older one while trying the first for real: PowerShell's lists (above). The first draft
   changed the shipped reading in two places (the short switches, a wildcard folder cut to the one above it): a fuzz with the round's own grammar
   (lists, loops, listings) caught both — an added reading is added, a word table included. And a worker Node joins at exit is ended
-  with the process, its answer written.
+  with the process, its answer written. Review 1 (REST + GUARD, 23 findings): the one accept lost three classes in its first review
+  (a leaf searched below, the 8.3 filter, a junction) — cut, back to 1.49's rule, as the stopping rule says; the loop's reading ran
+  in the edit guard's run and spent its shared work bound (an added reading in a SHARED run spends: `ctx.collect` returns first); the
+  remover's filter asked the file system and missed a nested project — read by its text, as the listing is. The fix round's own slips,
+  caught before review 2: a row inserted before a line's `//` comment hid three rows behind it (the mutants survived — a surviving
+  mutant is first a question about its row), and the hook's end of a stuck worker was nearly reverted on a recollection of Claude
+  Code's documentation (JSON on exit 0 only) — this note's own record of a real try outranked it.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

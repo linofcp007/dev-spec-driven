@@ -6,8 +6,8 @@ this project versions the plugin as a whole.
 ## [1.50.0] — 2026-12-11
 
 The approval guard reads PowerShell's lists, filters and loops, and the lists of Windows' own file commands: a removal
-that named the spec state in a list could go through, even at `deny`. No new tool, command, hook, operation or
-dependency; the MCP tool list is unchanged.
+that named the spec state in a list could go through, even at `deny`. A network folder that never answers no longer lets
+a call past the guard. No new tool, command, hook, operation or dependency; the MCP tool list is unchanged.
 
 ### Fixed
 - **A removal, move or overwrite of the spec state named in a PowerShell list could go through** at `ask` and at `deny`:
@@ -17,6 +17,8 @@ dependency; the MCP tool list is unchanged.
 - **PowerShell's remover with a filter of its own** (`-Recurse` with `-Include` or `-Filter`) went through. It is read
   as a listing with the same filter is: a name that may be a guarded file's or a feature's folder, at any depth below the
   folder it is given, is refused.
+- **A folder on a network drive that never answers** held the approval hook past Claude Code's timeout, and the call went
+  through. The hook now answers before that 10-second timeout, in about 6.5 seconds.
 
 ### Changed
 - **The approval guard reads more of what removes the spec state:** a path in parentheses, a listing with no filter piped
@@ -33,7 +35,7 @@ dependency; the MCP tool list is unchanged.
 ### Tests
 - `mcp/tests/10-guards-shell-writes.js`: the new refusals, what stays refused and what stays silent beside them; that the
   readings by the text alone make no file-system call; that the edit guard keeps a target written after a loop.
-  `mcp/tests/10-guards-hooks-cost.js`: a hook whose worker is held in a call past the deadline answers with exit code 0.
+  `mcp/tests/10-guards-hooks-cost.js`: a hook held in a call that never returns still answers, before Claude Code's timeout.
 - `node mcp/test.js` 3742 assertions (was 3742), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
@@ -52,8 +54,9 @@ dependency; the MCP tool list is unchanged.
 - "Make the test fail" in a list whose lead-in says what fails ("Known issues:") is sent back.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may be asked about in a
   project with no guard on.
-- A folder on a network drive that never answers can still hold the approval hook past Claude Code's timeout, and the
-  call then goes through.
+- The approval hook ends itself when a read never returns, its answer written: Claude Code reads that answer on Windows
+  (tried). On Linux and macOS this is untried, and a read the system itself holds (a hard network mount) can still keep
+  the hook until Claude Code's timeout.
 
 ### Compatibility
 - No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.
