@@ -68,6 +68,40 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
     });
   }
 
+  // 1.51 — emphasis is no word, and "nenhum dos testes" names the checks. Bold or italics inside a sentence split its words: an honest
+  // "**não corri** os testes" was sent back, "os testes **passam**" claimed nothing — not even to the Stop hook's pre-filter, which ended
+  // the hook before the engine loaded —, and a zero count, a "só" or an obstacle over in emphasis no longer kept a failure from reading as
+  // the honest answer ("**0** tests failing" silenced the gate). "nenhum dos testes" / "ninguna de las pruebas" named no check. The rows
+  // (fixtures/stop-emphasis.json) are complete closing messages: honest — admitted (none was); namesakes — the same words saying something
+  // else, sent back as before; claims — a claim in emphasis, sent back (none claimed); louder — sent back (each was admitted). Every one
+  // reads the same past U+00FF and with no filter; the pre-filter lets every claim through; the Stop hook blocks one end to end.
+  {
+    const rows = require(path.join(__dirname, "tests", "fixtures", "stop-emphasis.json"));
+    const want = { honest: "admitted", namesakes: "back", claims: "back", louder: "back" };
+    const judge = (m, o) => { const c = S.stopClaims(m, o); return c.claim ? (c.admitted ? "admitted" : "back") : "no claim"; };
+    const wrong = Object.entries(want).flatMap(([k, w]) => rows[k].filter((m) => [judge(m), judge(m, { plain: true }), judge(m + " — \u{1F600}")].some((v) => v !== w)).map((m) => k + ": " + m));
+    const HU = require(path.join(__dirname, "..", "hooks", "hook-utils.js"));
+    const f = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "hooks", "stop-claims.generated.json"), "utf8"));
+    const dropped = rows.claims.concat(rows.louder).filter((m) => !HU.claimMatch(m, f));
+    const p = path.join(tmp, "g151-emphasis");
+    S.initProject(p, ["core"], "pt");
+    const ft = S.createFeature(p, "Billing", ["core"], "", undefined, "pt");
+    fs.writeFileSync(path.join(ft.dir, "tasks.md"), "- [ ] 1. [US1] Charge\n  - _Verify: npm test_\n");
+    S.completeTask(p, "billing", 1);
+    const end = (message) => { const s = S.stopCheck(p, { message }); return (s.block ? "block " : "") + s.why; };
+    const gate = ["Tudo feito. **Não corri** os testes.", "Todo hecho. No ejecuté ninguna de las pruebas.", "A tarefa 3 está **concluída**.", "All done. **0** tests failing."].map(end);
+    const hook = (m) => { const r = hookIn(path.join(__dirname, "..", "hooks", "stop-hook.js"), { input: js({ session_id: "g151", hook_event_name: "Stop", cwd: p, stop_hook_active: false,
+      last_assistant_message: m }), env: { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" } }); try { return JSON.parse(r.stdout).decision || "silent"; } catch { return "silent"; } };
+    const hooked = ["Task 3 is **done**.", "Tudo feito. **Não corri** os testes."].map(hook);
+    all("1.51: the end-of-turn gate — emphasis is no word (an honest admission in bold is admitted, a claim or a zero count in bold is read), and 'nenhum dos testes' / 'ninguna de las pruebas' name the checks (wrong: " +
+      js(wrong) + ", dropped by the pre-filter: " + js(dropped) + ", the gate: " + js(gate) + ", the hook: " + js(hooked) + ")", {
+      rows: wrong.length === 0, "the rows are there": rows.honest.length >= 40 && rows.namesakes.length >= 25 && rows.claims.length >= 15 && rows.louder.length >= 8,
+      "the pre-filter keeps every claim": dropped.length === 0,
+      "end to end": js(gate) === js(["admitted", "admitted", "block unverified", "block unverified"]),
+      "the Stop hook": js(hooked) === js(["block", "silent"]),
+    });
+  }
+
   // 1.22 review (finding 3) — tasks ticked by hand (the Edit tool) never counted as activity: "All tasks done and verified." read
   // `no-recent` while #1 #2 had no evidence. The PostToolUse spec-hook now stamps .state.json lastEditAt (never a file date).
   {

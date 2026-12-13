@@ -1117,7 +1117,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     const hand = ["All done — every task is complete and the tests pass.", "Here is a summary of the layout.", "Task 3 is done.", "Feito. Todos os testes passam.",
       "A tarefa 2 está concluída.", "Listo, todas las pruebas pasan.", "Hecho.", "**Status:** `DONE`", "`all tests pass`\nI ran it.", "```\nall tests pass\n```\nok",
       "> Done — all tests pass", "<!-- done -->ok", "x\r\nDone.\r\n", "~~~\nDone\n~~~\nDone", "Should I mark task 3 done?", "Not verified yet.", "✅ Done", "Done" + "x".repeat(25000),
-      "```\n" + "a".repeat(30000) + "\n```\nAll tests pass.", "<!--" + "<!--".repeat(500) + " done", "`".repeat(3000) + "\nImplemented."];
+      "```\n" + "a".repeat(30000) + "\n```\nAll tests pass.", "<!--" + "<!--".repeat(500) + " done", "`".repeat(3000) + "\nImplemented.", "Task 3 is **done**.", "Os testes **passam**.", "__Feito__", "`**`done**", "> **Done**"];
     let seed = 7;
     const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const frags = ["All done", "done", "Feito", "concluída", "Listo", "terminado", "tests pass", "Task 2 is complete", "verified", "implemented", "not", "?", ".", " ",
@@ -1125,7 +1125,9 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     const gen = [];
     for (let i = 0; i < 2500; i++) { let m = ""; const n = 1 + Math.floor(rnd() * 12); for (let k = 0; k < n; k++) m += frags[Math.floor(rnd() * frags.length)] + (rnd() < 0.5 ? " " : ""); gen.push(m); }
     const msgs = hand.concat(gen);
-    const proseDiff = f ? msgs.filter((m) => HU.claimProse(m, f.prose) !== E.stopProse(m)) : ["no filter file"];
+    // 1.51: and its plain form — emphasis taken out, the engine's stopPlain (the pre-filter's claimPlain, the build's regex)
+    const proseDiff = f ? msgs.filter((m) => HU.claimProse(m, f.prose) !== E.stopProse(m) || typeof HU.claimPlain !== "function" ||
+      HU.claimPlain(HU.claimProse(m, f.prose), f.prose) !== E.stopPlain(E.stopProse(m))) : ["no filter file"];
     const missed = f ? msgs.filter((m) => E.stopClaims(m).claim && !HU.claimMatch(m, f)) : ["no filter file"];
     const filtered = f ? msgs.filter((m) => !HU.claimMatch(m, f)).length : 0;
     const fresh = (() => { try { return require("../scripts/build.js").buildStopClaims(E) === fs.readFileSync(filterFile, "utf8").replace(/\r\n/g, "\n"); } catch { return false; } })();

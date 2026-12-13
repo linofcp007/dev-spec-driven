@@ -373,9 +373,11 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       const read = new Map();
       let calls = 0;
       const admits = (text) => {
-        if (!read.has(text)) { const m = anyAdmission.exec(E.stopProse(text)); read.set(text, m && (calls++, S.stopClaims(text).admitted) ? m[0] : ""); }
+        if (!read.has(text)) { const m = anyAdmission.exec(E.stopPlain(E.stopProse(text))); read.set(text, m && (calls++, S.stopClaims(text).admitted) ? m[0] : ""); }
         return read.get(text);
       };
+      // 1.51: the pre-check reads the prose as stopClaims does — emphasis out (stopPlain): an admission with bold inside is asked of the engine
+      ok(admits("A tarefa 3 **não** foi verificada.") !== "", "1.51 (ADM): the admission row's pre-check reads a message without its emphasis, as the gate does (got " + JSON.stringify(admits("A tarefa 3 **não** foi verificada.")) + ")");
       const faults = admissionFaults(texts, admits, ADMITS, msgGave);
       const count = (l, prefix) => texts.filter(([w, x]) => x === l && w.startsWith(prefix)).length;
       const floors = LANGS4.map((l) => [count(l, "MSG."), count(l, "BRIEF."), count(l, "TEXT.approvalActions.")]);

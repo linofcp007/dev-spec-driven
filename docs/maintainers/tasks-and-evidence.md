@@ -1185,7 +1185,19 @@ Engine: the `B5` block of `engine/evidence.js`.
     namesakes and their EN twin, as rows of mcp/tests/fixtures/stop-first-person.json. Stated: an admission is message-wide, so a past
     lapse, an obstacle since solved or a harmless scope note admits too, as EN's present perfect does. And EN's "make the test fail" that
     opens a line, a bullet or a sentence is an instruction, no admission (after `1)` or a checkbox it still admits; under a lead-in that
-    says what fails — "Known issues:" — it is sent back: stated).
+    says what fails — "Known issues:" — it is sent back: stated). 1.51: "nenhum dos testes" / "nenhuma das verificações" / "ninguna de
+    las pruebas" name the checks after a run or "testei" / "probé" (`STOP_PT_CHECK`, the testei look-ahead) — never after "verifiquei"
+    (`STOP_PT_SEEN` / `STOP_ES_SEEN` unchanged: "I saw none of the tests fail" is the natural reading there). Stated: "não verifiquei" /
+    "no verifiqué" + a thing of the product ("o login") is still sent back once — nothing in the sentence's shape tells it from a defect
+    not noticed ("o erro"), and every smaller form is a word list; EN's "did not verify the login" is sent back too.
+  - *Emphasis is no word* (1.51, `stopPlain` / `RE_STOP_EMPHASIS`): every `*` and every run of two or more `_` is taken out of the
+    prose (after its code spans, comments and quotes) before any pattern runs — the claims and the admissions alike, in every language,
+    and in the Stop hook's pre-filter with the build's same regex (`claimPlain`, stop-claims.generated.json `prose.emphasis`). On 1.50 a
+    claim with bold inside ("the tests **pass**") was never read, and bold hid the zero-count / "only" guards; an honest "**não corri**
+    os testes" was sent back. Every answer is now the parent's answer on the message without its emphasis (mcp/tests/fixtures/
+    stop-emphasis.json). Stated: an asterisk that is no emphasis goes too (two digits around one join into one number); one
+    underscore is no emphasis (`_Verify:_` names a check); a one-word "não" in emphasis followed on the same line by a new sentence
+    reads as that sentence's start, as without emphasis. 03-languages' ADMITS pin reads the plain prose too.
   - *The model's own words stay its own* (stated, 1.48). Free text of the review ledger reaches a closing message in three places —
     the `Ruling:` lines the final message collects, the two rounds' verdicts of Where autonomy stops' item 6, the `E2E:` line
     /spec-finish shows as ledgered (the reason of its count is free) —, and what it says there ("task 4's check can't run here") is

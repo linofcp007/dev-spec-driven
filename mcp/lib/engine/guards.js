@@ -3808,6 +3808,11 @@ function stopZeroCount(text, start) {
 const RE_STOP_FENCE = /(^|\n)[ \t]*(?=(`{3,}|~{3,}))\2[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[^\n]*(?=\n|$)|$)/g;
 const RE_STOP_CODE = /`[^`\n]*`/g;
 const RE_STOP_QUOTE = /^[ \t]*>/;
+// Emphasis is no word (1.51): "**não corri** os testes", "the tests **pass**" read as they do without it, the claims and the admissions
+// alike. Every asterisk goes, and a run of two underscores or more (one underscore stays: `_Verify:_` names a check). Taken out of the
+// prose (after its code spans and quoted lines) before any pattern runs: stopClaims, and the Stop hook's pre-filter with the same regex.
+const RE_STOP_EMPHASIS = /\*+|_{2,}/g;
+const stopPlain = (prose) => prose.replace(RE_STOP_EMPHASIS, "");
 function stopProse(message) {
   const s = String(message == null ? "" : message).replace(/\r\n?/g, "\n");
   const unfenced = s.slice(-STOP_MESSAGE_MAX).replace(RE_STOP_FENCE, "$1");
@@ -3836,7 +3841,7 @@ function stopClaimFilter() {
     return { lang: b, source, claims: claims.map((c, i) => (mine.has(c) ? i : -1)).filter((i) => i >= 0) };
   });
   // A language without triggers: its patterns always run — no trigger group may then gate them (the hook reads `triggers` only whole).
-  return { word: { ...STOP_WORD }, prose: { max: STOP_MESSAGE_MAX, fence: re(RE_STOP_FENCE), code: re(RE_STOP_CODE), quote: re(RE_STOP_QUOTE) },
+  return { word: { ...STOP_WORD }, prose: { max: STOP_MESSAGE_MAX, fence: re(RE_STOP_FENCE), code: re(RE_STOP_CODE), quote: re(RE_STOP_QUOTE), emphasis: re(RE_STOP_EMPHASIS) },
     claims, ...(triggers.every((t) => t.source) ? { triggers } : {}) };
 }
 // The mcp/lib files that make that filter (the patterns, the wrapper, the prose) — the generated file stamps their sizes, and the
@@ -3881,7 +3886,7 @@ function stopScan(prose, plain) {
 // opts.allPatterns (tests): run every claim pattern, whatever the triggers say — the answer must be the same. opts.plain (tests): scan
 // the prose as it is, never its one-byte projection (stopScan) — the answer must be the same.
 function stopClaims(message, opts = {}) {
-  const scan = stopScan(stopProse(message), opts.plain === true);
+  const scan = stopScan(stopPlain(stopProse(message)), opts.plain === true);
   const P = scan.P, text = scan.orig; // the patterns run on scan.text; what follows reads the prose itself
   const pos = (k) => (scan.at ? scan.at[k] : k); // a scanned index → the prose's
   const lang = guessLang(text); // decides "no" (a PT text: em + o) and "se" (an ES text: reflexive) — see stopNegates
@@ -4376,7 +4381,7 @@ module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, AP
   approvalCandidate, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, approvalGuardInput, rawApprovalGuard, approvalGuardLevel, setApprovalGuard, shellCommandWords,
   approvalGuardState, guardTracked, guardFloor, setFloor, recordRevocation, floorRecordNote, ratchetedMeta, // 1.46 the guards' floor
-  approvalGuardDecision, STOP_RECENT_HOURS, guardLevel, guardInput, stopCheckEnabled, setStopCheck, stopProse,
+  approvalGuardDecision, STOP_RECENT_HOURS, guardLevel, guardInput, stopCheckEnabled, setStopCheck, stopProse, stopPlain,
   reviewModelsInput, reviewModelsSetting, setReviewModels, // 1.36 the review panel (meta.reviewModels)
   stopClaimSources, STOP_FILTER_SOURCES, stopClaimFilter, stopClaims, stopActivity, recordSpecEdit, stopCheck, devSpecGlob, shellGlob,
   globMayName, DEVSPEC_GLOB, // 1.41.1 the guard's one glob matcher (its devSpecGlob reading — tested where no CLI name reaches it)
