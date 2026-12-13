@@ -124,7 +124,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const HU = require("../hooks/hook-utils.js");
     const f = JSON.parse(fs.readFileSync(path.join(HOOKS, "stop-claims.generated.json"), "utf8"));
     const gated = (m) => {
-      const prose = HU.claimProse(m, f.prose), idx = new Set();
+      const prose = HU.claimPlain(HU.claimProse(m, f.prose), f.prose), idx = new Set(); // 1.51: mayClaim reads the prose without its emphasis
       for (const t of f.triggers || []) if (new RegExp(f.word.pre + t.source + f.word.post, "iu").test(prose)) t.claims.forEach((i) => idx.add(i));
       return idx.size > 0 && HU.claimMatch(m, { ...f, claims: [...idx].sort((a, b) => a - b).map((i) => f.claims[i]) });
     };

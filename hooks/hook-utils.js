@@ -310,6 +310,10 @@ function claimProse(message, p) {
   return (at ? out + unfenced.slice(at) : unfenced).replace(new RegExp(p.code.source, p.code.flags), " ")
     .split("\n").filter((l) => !quote.test(l)).join("\n");
 }
+// the engine's stopPlain over that prose: emphasis is no word (the build's regex — a filter without one throws: the engine decides).
+function claimPlain(prose, p) {
+  return prose.replace(new RegExp(p.emphasis.source, p.emphasis.flags), "");
+}
 // what the pre-filter's regexes scan, as the engine's stopScan: a prose holding a character past U+00FF → its exact one-byte
 // projection, each pattern source rewritten for it (mcp/lib/latin1-scan.js — the regexes' two-byte code cost ~30 ms more here);
 // else the prose as a one-byte copy (a wide character inside a code fence left it two-byte). → { text, source(src) → the source to
@@ -327,11 +331,11 @@ function claimScan(prose, f) {
 // scan: claimScan's (the caller made it for the trigger test already), else made here from the message.
 function claimMatch(message, f, scan) {
   if (!f.claims.length) return false;
-  const sc = scan || claimScan(claimProse(message, f.prose), f);
+  const sc = scan || claimScan(claimPlain(claimProse(message, f.prose), f.prose), f);
   return new RegExp(sc.source(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post), String(f.word.flags).replace("g", "")).test(sc.text);
 }
 
-module.exports = { runHook, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimScan, claimMatch,
+module.exports = { runHook, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
   unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

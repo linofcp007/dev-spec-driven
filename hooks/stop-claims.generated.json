@@ -4,10 +4,10 @@
   "mcp/lib/i18n.js": 46313,
   "mcp/lib/i18n/common.js": 19336,
   "mcp/lib/i18n/en.js": 504376,
-  "mcp/lib/i18n/es.js": 512996,
+  "mcp/lib/i18n/es.js": 513148,
   "mcp/lib/i18n/pt-br.js": 55496,
-  "mcp/lib/i18n/pt.js": 510591,
-  "mcp/lib/engine/guards.js": 327131
+  "mcp/lib/i18n/pt.js": 510865,
+  "mcp/lib/engine/guards.js": 327702
  },
  "word": {
   "pre": "(?<![\\p{L}\\p{N}_])(?:",
@@ -27,6 +27,10 @@
   "quote": {
    "source": "^[ \\t]*>",
    "flags": ""
+  },
+  "emphasis": {
+   "source": "\\*+|_{2,}",
+   "flags": "g"
   }
  },
  "claims": [
