@@ -598,7 +598,8 @@ Engine: the `B5` block of `engine/evidence.js`.
     `guardianStored(guardianRecord(projectDir, dir, command, exitCode, report, output))`: `{verdict, exit, failOn (the command's
     --fail-on, else high), parsed, newFindings? (the report's `new_findings_count` — `--compact` —, else `new_findings`),
     blocking?, own?, top? (≤ 5: {severity, rule, file, line, own} — the feature's `_Implements:_` files (`baselineFiles`) first,
-    then severity, then the report's order), gaps? (≤ 3, each whole up to `GUARDIAN_LINE_MAX` 1000 characters, then cut at its
+    then severity, then the report's order; each alike once, with `times` where it stands for more findings, and a "+N more"
+    counts the findings at no place named — 1.51, `onceEach` / `standsFor`), gaps? (≤ 3, each whole up to `GUARDIAN_LINE_MAX` 1000 characters, then cut at its
     end with "…" — `wholeLine`; review 12 R2: at 200 the "changed since BASE" at a line's end was lost), gapDetails? (the gating
     `coverage_gap_details`, ≤ 5: {tool, kind, remedy?, changed? — a timeout on a file accept_timeouts lists that changed since
     (`acceptChanged`): dev-guardian 3.4.0's `cause: "accepted_file_changed"`; a report without `cause`, a `file_timeout` whose
@@ -620,7 +621,7 @@ Engine: the `B5` block of `engine/evidence.js`.
     did; `severityRank`: dev-guardian's own blocking rule, gate.ts; unknown → under every
     level) and that is not one of the report's `blocking_findings` (by rule + file + line, `blockedFacts` — review 1: dev-spec
     read the first `--fail-on`; dev-guardian also unquotes a shell-quoted one dev-spec does not read):
-    `{count, top ≤ 3: [{severity, rule, file, line, kind}] (each alike once, 1.49), kinds}` (`kinds`, review 1: the kinds among ALL of them — the
+    `{count, top ≤ 3: [{severity, rule, file, line, kind}] (each alike once, 1.49; `times`, 1.51), kinds}` (`kinds`, review 1: the kinds among ALL of them — the
     warning's head names those checks —, plus `suppression` while a `coverage_notes` line starts `guardian-suppressions: `, the
     pass having left changed files unread — review 2, RX-7), by severity then the report's order; no fs call — `findingFacts` is
     the blocking items' reader, `mine()` never runs for it; a `--compact` report lists only the blocking findings, so none is
@@ -634,7 +635,17 @@ Engine: the `B5` block of `engine/evidence.js`.
     folded, control characters spaces — review 8: a `file_path` holding "\n## Approved…" wrote lines into the merge summary;
     the bidi controls and the zero-width space dropped — U+200B, U+200E–U+200F, U+202A–U+202E, U+2066–U+2069, 1.41.0 review
     1, `RE_REPORT_FORMAT`, tested first; ZWNJ / ZWJ kept, review 2: they spell names, a Persian word, an emoji sequence; the `own`
-    set reads each `_Implements:_` file through `cleanLine` too, so a name holding one still matches the report's).
+    set reads each `_Implements:_` file through `cleanLine` too, so a name holding one still matches the report's). A report's
+    file is read project-relative (`rel()`): an absolute one inside the project made relative; 1.51 (DGX) a relative one of a
+    check over a sub-project with that folder in front, where the command alone settles it — `scanFolder`: the command's ONE
+    dev-guardian scan, in its FIRST segment (cut at every separator of sh / cmd.exe / PowerShell, a single `&` too: nothing ran
+    before it), no option word before its `scan`, its words as the shell cuts them up to `--start-command` (the rest is the
+    started app's), the LAST `--project` as dev-guardian reads it, its quotes off; a value the shell would change (a variable, an
+    expression, a glob, a leading `~`) or a folder not below the project reads as before. dev-guardian names a finding's file
+    from its `--project` in every pass (3.24, measured). So `own`, `top`, W, the deferral split and its stamp and `acceptedOwn`
+    read the project's file. Stated: a check that names its folder through the shell, runs another command or a launcher option
+    before its scan, or runs two scans is read from the project's root, as before 1.51 (critic DGX: 14 such shapes scan the
+    project itself); a `--project` that is a link to the project itself; dev-guardian's own lines stay as it wrote them.
     Verdicts (stable): `pass` (0) · `blocked` (1) · `incomplete` (2) · `config` (3, dev-guardian's own "error: …" /
     "dev-guardian: …" lines — never the launcher's DEV_GUARDIAN_CLI line) · `not-found` (3 + the launcher's "dev-guardian not
     found") · `no-launcher` (a run of `.specs/guardian.cjs` while it is missing, any non-zero exit; or 1 + node's "Cannot find
@@ -2168,6 +2179,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   check's markers while a forced approval waived every check's (`withMarkers` is the one predicate now); three of the warnings said
   the first's alone. The other five stay the first's: doubled, two checks gave lines that contradict each other. And a blocked run's
   gaps are named beside its findings: fixing the findings alone does not pass it, and a forced approval does not waive it.
+- **1.51 (DGX)** — a check over a sub-project (`--project api`): dev-guardian's `src/pay.js` was compared with the project's files
+  as written, so after a merge the feature's own deferral marker was a warning, not the blocker (r149 CRITIQUE-DGX). R1-PROSE-05
+  of 1.49: the failed gate's lists named one place once per finding (dev-guardian 3.24's one finding per kind of directive), and
+  W's "+N more" counted the twins. The component-files timing row measures CPU time (it failed under load).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

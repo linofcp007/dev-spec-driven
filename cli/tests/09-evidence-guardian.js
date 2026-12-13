@@ -35,10 +35,15 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
   const CHANGED ={ tool: "semgrep", kind: "file_timeout", detail: "security_scan_full: semgrep ran with reduced coverage (partial) — not accepted: Timeout on src/huge.js, listed in .guardian/scan.yml semgrep.accept_timeouts, but changed since BASE: …",
     remedy: "The file is listed in .guardian/scan.yml semgrep.accept_timeouts, but it changed since that acceptance was reviewed (…): review the change as if no SAST ran on it, then raise semgrep.timeout … — or, after review, commit .guardian/scan.yml again … to accept the file as it is now.",
     gating: true, cause: "accepted_file_changed" };
+  // 1.51: dev-guardian 3.24's two findings of one line (a directive of each of two scanners) beside another file's, named from the scan's
+  // --project (a sub-project's check reports src/login.js for api/src/login.js)
+  const SUP = (line) => ({ fingerprint: "s" + line, tool: "guardian-suppressions", severity: "medium", category: "quality", title: "s", rule_id: "scanner-suppression-added", file_path: "src/login.js", line_start: 4, fix_available: false });
+  const TWINS = [SUP(1), SUP(2), { fingerprint: "o", tool: "semgrep", severity: "high", category: "security", title: "js.sqli", rule_id: "js.sqli", file_path: "lib/other.js", line_start: 7, fix_available: false }];
   const fake = path.join(tmp, "dg-fake", "dev-guardian.mjs");
   write(tmp, "dg-fake/dev-guardian.mjs", [
     "const CHANGED = " + JSON.stringify(CHANGED) + ";",
     "const INTEGRITY = " + JSON.stringify(INTEGRITY) + ";",
+    "const TWINS = " + JSON.stringify(TWINS) + ";",
     "import fs from \"node:fs\";",
     "const code = Number(process.env.FAKE_EXIT || 0);",
     "const steps = (l) => [\"security_scan_full: \" + l, \"map_attack_surface: \" + l];",
@@ -59,7 +64,7 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
     "    accepted_gap_details: [0, 1].map(() => ({ tool: \"semgrep\", kind: \"file_timeout\", file: \"src/login.js\", reason: \"Timeout — accepted by .guardian/scan.yml semgrep.accept_timeouts\" })) },",
     "  changed: { coverage_gaps: [CHANGED.detail], coverage_gap_details: [CHANGED] },",
     "  changedWording: { coverage_gaps: CHG, coverage_gap_details: CHG.map((l) => det(\"semgrep\", \"file_timeout\", l, TR, true)) },",
-    "  integrity: { tool_version: \"3.17.0\", new_findings: INTEGRITY } })[process.env.FAKE_V34 || \"\"] || {};",
+    "  integrity: { tool_version: \"3.17.0\", new_findings: INTEGRITY }, twins: { tool_version: \"3.24.0\", new_findings: TWINS, blocking_findings: TWINS } })[process.env.FAKE_V34 || \"\"] || {};",
     "if (process.env.FAKE_MARK) fs.writeFileSync(process.env.FAKE_MARK, process.argv.slice(2).join(\" \"));",
     "if (process.env.FAKE_REPORTS) { fs.mkdirSync(\".guardian/reports\", { recursive: true }); fs.writeFileSync(\".guardian/reports/\" + Date.now() + \".json\", \"{}\"); }",
     "const f = (severity, rule, file, line) => ({ fingerprint: \"x\", tool: \"semgrep\", severity, category: \"security\", title: rule, rule_id: rule, file_path: file, line_start: line, fix_available: false });",
@@ -213,6 +218,25 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
       stored: !!stW && stW.exitCode === 0 && js(stW.guardian.testIntegrity) === js({ count: 2, top: [{ severity: "medium", rule: "test-skipped", file: "tests/b.test.js", line: 9, kind: "test" },
         { severity: "low", rule: "scanner-suppression-added", file: "src/c.py", line: 4, kind: "suppression" }], kinds: ["test", "suppression"] }), // (kinds: review 1, R1-PZ-5)
       json: !!jW && (jW.warnings || []).filter((w) => w === WARN).length === 1 && !(jW.blockers || []).some((b) => /weakened|suppression/.test(b)),
+    });
+  }
+  // 1.51 (DGX, R1-PROSE-05): finish --run over a sub-project's check (--project api): dev-guardian's src/login.js is the project's
+  // api/src/login.js — the feature's own, first; one line's two findings are named once, and no "+N more" counts the twin
+  {
+    const x = project("dg-fin-sub", "en");
+    write(x.p, "api/src/login.js", "module.exports = 1;\n");
+    write(path.join(x.p, ".specs", x.slug), "tasks.md", "- [x] 1. Build it\n  _Implements: api/src/login.js_\n");
+    S.initProject(x.p, [], undefined, { guardian: true });
+    S.initProject(x.p, [], undefined, { checks: { guardian: CMD.replace("--project . --fail-on high", "--project api --fail-on medium") } });
+    const r = await finishRun(x.p, x.slug, env(1, { FAKE_V34: "twins" }));
+    const G = MSG("en").guardian, lines = r.out.split("\n");
+    const own = "    " + G.finding("api/src/login.js:4", "scanner-suppression-added", "medium", true, ""), other = "    " + G.finding("api/lib/other.js:7", "js.sqli", "high", false, "");
+    all("1.51: finish --run over a sub-project's dev-guardian check (--project api) — its findings named as the project's api/… files, the feature's own first and counted; one line's two findings named once, no '+N more' for the twin (got " +
+      js(lines.filter((l) => /dev-guardian|login|other|more/.test(l))) + ")", {
+      head: lines.some((l) => l.startsWith("  " + G.blocked(3, "medium", 2))),
+      own: lines.filter((l) => l === own).length === 1 && lines.indexOf(own) < lines.indexOf(other),
+      other: lines.includes(other),
+      more: !lines.some((l) => l.trim() === G.more(1)),
     });
   }
 
