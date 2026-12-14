@@ -132,7 +132,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     marker), and a find listing of only its start (`-maxdepth 0`) piped into a remover: read as every name below;
   - a find path test that starts with a wildcard, read as every name below each start; one with `-ipath` or `-iwholename`,
     read with no leading folder; and one with no wildcard or behind a negation (`-path ./dist -prune`, `-not -path
-    './.git/*'`), read as that path below every start;
+    './.git/*'`), read as that path below every start (behind a negation, in a listing piped into a remover, as every name
+    below);
   - a find listing or delete confined to one folder by a path test with a wildcard, piped into a remover or behind `-exec`,
     still refused as 1.50 refuses it, and behind find's own delete too.
 - A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline

@@ -1072,6 +1072,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         ["p17", B, "find . -path './*/roadmap.json' | xargs rm"], ["p22", B, "find . -not -path './dist/*' -delete"], ["a9", B, "find packages/api -path 'packages/api/*' -delete"],
         ["p26", B, "find . -ipath './DIST/*' -delete"], ["p15", B, "find src -path 'src/*' -delete"], ["p16", B, "find . -path './dist/*' -delete"],
         ["p35", B, "find dist -ipath 'DIST/*' -delete"], ["e1", B, "find packages -path 'packages/*' -delete"],
+        ["p36", B, "find . ! -path './src/*.tmp' -name '*.log' | xargs rm -f"], ["p37", B, "find . ! \\( -path './src/*.tmp' \\) -name '*.log' | xargs rm -f"],
+        ["p38", B, "find . -ipath './PKG/*/ROADMAP.JSON' | xargs rm"],
         // [pin] 1.51's parent's refusals — a path test confined to one folder, piped into a remover or behind -exec, among them
         ["p20", B, "find . -path './.s*' -prune -exec rm -rf {} +"], ["k28", B, "find . -path ./roadmap.json | xargs rm"], ["p21", B, "find . ! -path './dist/*' | xargs rm -rf"],
         ["L18", B, "find . -path './dist/*' | xargs rm -rf"], ["E14", B, "find . -path './dist/*' -exec rm -rf {} +"], ["L19", B, "find . ! -type d -path './dist/*' | xargs rm -rf"],
@@ -1081,10 +1083,13 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         ["p31", B, "find . -not -path './dist/*' -name '*.log' -exec rm {} +"], ["p32", B, "find packages/api/.specs -delete"],
       ];
       // a path test confined to names no guarded file has, piped into a remover, allowed as 1.50 allows it (review 1, R1-PRE-10: never every
-      // name); [pin] everyday listings and writers, a cmd.exe switch glued before /c on a listing, a second reading short of its bound, an
-      // empty substitution, find's group of name tests, an action that prints nothing, an option's value whatever it reads as
+      // name), a path test after a negation that ends at its own test too; [pin] everyday listings and writers, a cmd.exe switch glued before
+      // /c on a listing, a second reading short of its bound, an empty substitution, find's group of name tests, an action that prints
+      // nothing, an option's value whatever it reads as, a negated path test into a project's folder behind -exec
       const quiet1 = [
         ["p33", B, "find .specs -path '.specs/*.md' | xargs rm -rf"], ["p34", B, "find .specs/alpha -path '.specs/alpha/*.md' | xargs rm -rf"],
+        ["p39", B, "find . ! -name '*.log' -path './src/*.tmp' | xargs rm -f"], ["p40", B, "find . ! -type d -path './src/*.tmp' | xargs rm -f"],
+        ["k46", B, "find packages ! -path 'packages/api/*.json' -name '*.log' -exec rm {} +"],
         ["k32", B, "find src -type f | xargs sed -i s/a/b/"], ["k33", B, "ls | xargs wc -l"], ["k34", B, "find . -name '*.log' | xargs rm -f"], ["k35", B, "find . -type f | xargs grep -l x"],
         ["k36", PS, "cmd /q/c dir /b"], ["k37", B, "v0=s0; " + rep(1500, () => "(x=1;l)") + "; cat .specs/roadmap.json"],
         ["k38", B, "x=$(); cat .specs/roadmap.json"], ["k39", B, "echo ``; cat .specs/roadmap.json"], ["k40", B, "bash <<EOF" + N + "# only a comment" + N + "EOF" + N + "cat .specs/roadmap.json"],
@@ -1093,8 +1098,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ];
       const wrong1 = off(refused1, "deny"), lost1 = off(kept1, "deny"), loud1 = off(quiet1, "allow");
       ok(!wrong1.length, "1.51 review 1: refused at deny — " + [P1, A1, K1, H1, O1, X1, F1].join("; ") + " (wrong: " + js(wrong1) + ")");
-      ok(!lost1.length, "1.51 review 1: [kept] refused as on the head — where the second reading parts from the first, a path test's negation, a project below it, a name beside it, -ipath, a path test confined to one folder behind find's delete; [pin] the parent's refusals, a confined path test piped into a remover or behind -exec among them (wrong: " + js(lost1) + ")");
-      ok(!loud1.length, "1.51 review 1: a path test confined to names no guarded file has, piped into a remover: allowed as by the parent; [pin] everyday listings and writers, a switch glued on a listing, a second reading short of its bound, an empty substitution, a group of name tests, an action that prints nothing, an option's value (wrong: " + js(loud1) + ")");
+      ok(!lost1.length, "1.51 review 1: [kept] refused as on the head — where the second reading parts from the first, a path test's negation, a project below it, a name beside it, -ipath, a negated path test in a listing, a path test confined to one folder behind find's delete; [pin] the parent's refusals, a confined path test piped into a remover or behind -exec among them (wrong: " + js(lost1) + ")");
+      ok(!loud1.length, "1.51 review 1: a path test confined to names no guarded file has, piped into a remover, or after a negation that ends at its own test: allowed as by the parent; [pin] everyday listings and writers, a switch glued on a listing, a second reading short of its bound, an empty substitution, a group of name tests, an action that prints nothing, an option's value, a negated path test into a project's folder behind -exec (wrong: " + js(loud1) + ")");
       // [pin] the parent's refusal through the real hook: a path test confined to a folder whose project is a level below, piped into a remover
       const hook19 = decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, B, { command: "find packages -path 'packages/*' | xargs rm -rf" }), { CLAUDE_PROJECT_DIR: p }));
       ok(hook19 === "deny", "1.51 review 1: [pin] through the approval hook, a path test confined to a folder whose project is a level below, piped into a remover: refused as by the parent (got " + hook19 + ")");
