@@ -24,15 +24,20 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   - in both: a blank that cmd.exe or PowerShell splits words at but that is no plain space (a Unicode space, a vertical tab, a
     form feed);
   - a file operation whose names are none of the command's words never reached the guard: find's own delete or `-exec`, a
-    listing piped into a remover, PowerShell's remover with a filter of its own, a remover written right after a brace, a sign
-    or cmd.exe's `@`, and a blank the hook's first check did not take for one (U+0085, U+180E);
-  - find's tests, as find matches them: a name test's leading wildcard matches a leading dot, a path test or a regex any name
-    below, and a delete or a command reached with no name test before it acts on every file;
+    listing piped into a remover or into a writer in place (behind another command, a folder or `.exe` too), PowerShell's
+    remover with a filter of its own or named with its module, a remover written right after a brace, a sign or cmd.exe's `@`,
+    cmd.exe's switches written right before its `/c`, and a blank the hook's first check did not take for one (U+0085, U+180E);
+  - find's tests, as find matches them: a name test's leading wildcard matches a leading dot; a path test with a wildcard
+    matches across folders, a regex any name below; a delete or a command reached with no name test before it acts on every
+    file; and a Bash listing of every name (find with no name test, `ls -a` or `-A`) handed to a remover, or find's to a writer
+    in place, hands it every name below;
   - Bash's brace sequences of letters or numbers, in either direction, in a loop's list too; past the bound of a word's
     alternatives, each group is read as any text;
-  - a script another process runs (a child shell, a subshell, a command substitution, a heredoc fed to a shell) keeps its own
-    `cd` and variables: where one changed them, the command is read a second time that way and what that reading refuses is
-    added. A script a shell sources from its standard input is read as the shell's own.
+  - a script another process runs (a child shell, a subshell — after `if`, `while`, `!` or `time` too —, a command
+    substitution in either spelling, a heredoc fed to a shell, a simple command or a group in a pipeline, a command sent to the
+    background) keeps its own `cd`, variables and lists: where one changed them, the command is read a second time that way and
+    what that reading refuses is added. A script a shell sources from its standard input is read as the shell's own (the edit
+    guard reads it as 1.50 did).
 - **The approval guard reads the 8.3 short names Windows' own file search matches.** cmd.exe's wildcards, and Windows
   PowerShell's `-Filter` of a listing handed to a remover, match a file's short name as well as its long one: a wildcard that
   matched only a dev-spec file's short name removed it with no refusal, even at deny (older). PowerShell's own path wildcards,
@@ -61,6 +66,10 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
 - A find delete after a plain name test in every branch is read as a write of that name, no longer as a removal of everything
   below: find removes a folder only when it is empty, so a feature's folder of that name stays. It ships with find's leading-dot
   reading above, without which it would let a dot file go.
+- A find path test with a wildcard is read as the path it names and the names below its leading folder, no longer as every
+  name: a listing or a delete confined to one folder (`-path './dist/*'`), piped into a remover or behind `-exec`, goes through
+  where 1.50 refused it. A dev-spec project in a folder below that one is not looked for, as with a removal of the folder
+  itself.
 
 ### Tests
 - `mcp/tests/10-guards-shell-writes.js`: the approval guard's new refusals, each answered otherwise by 1.50, in Windows' reading
@@ -69,7 +78,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   a `.specs` or dev-guardian folder after a wildcard folder, find's deletes and tests, piped and filtered removals, brace
   sequences, a child's `cd` and variables; what stays refused, asked, allowed or silent beside them (two of 1.50's silent rows
   now refused); a listing with its own filter given its folder by `-Path`, and the pins that tie that reading to the others; the
-  edit guard's reading; the approval hook at `deny`; the readings by the text alone make no file-system call.
+  edit guard's reading; the approval hook at `deny`; the readings by the text alone make no file-system call; the second
+  reading's cost as counts, and the hook's rounds sharing it.
 - `mcp/tests/10-guards-guard-downs.js`: the hook's first check wakes the new shapes in both platforms' readings.
 - `mcp/tests/10-guards-hooks-cost.js`: a path's facts are read once across projects, kept by shell, never past their bound; a
   child that changes nothing is read once; what the new readings cost (counts, not times).
@@ -91,7 +101,10 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     after the quotes is read by its text alone: a project inside a folder it removes in is not looked for;
   - in Bash, a variable set inside `eval`, by `read`, by `set --` or from the output of a command `eval` runs is not followed; a
     loop's variable written inside a word and a brace list right after a variable are not expanded; a function called in a
-    child shell is read as if its `cd` reached the caller (older);
+    child shell is read as if its `cd` reached the caller (older); a list of commands joined by `&&` or `||` and sent to the
+    background is read as if it ran in the shell itself;
+  - a remover run through a multi-call program (`busybox rm`), through PowerShell's call operator where a pipe feeds it, or
+    given a switch spelled with a dash other than `-`; rsync's own deletions; and the files xargs hands to a mover (older);
   - a recursive PowerShell listing with no filter, of a folder that does not exist, is read as that folder's listing:
     PowerShell then searches every folder below for that name;
   - a dev-spec project more than one level below a removed folder is not looked for; from a session where no project the
@@ -100,7 +113,10 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     another `cd` than its own), nor one inside a folder the command removes whole (older);
   - a short name in the hashed form Windows gives past four names that share a prefix is not read.
 - A command whose child changes the folder or a variable is read a second time without asking the file system: a Windows short
-  name there is read by its rule alone. Past that reading's own work bound the command is too long, and refused at deny.
+  name there is read by its rule alone. That reading starts at the first child that changed something and has its own work
+  bound (256 K: each command it reads after that child counts 64, each value of the state it copies counts 2, besides the paths
+  it reads); past it the command is too long, and refused at deny — about 2,000 child groups after such a child, which 1.50
+  read.
 - The approval guard refuses a few more commands that reach nothing of dev-spec's:
   - a recursive removal by PowerShell's own filter of a bare name, or a listing filtered by one and piped into a remover, at
     deny in any folder: the name may be a feature's folder in a project below (1.50 let it through when the command named
@@ -115,11 +131,18 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     and a removal of a folder's entries by a wildcard with `-Recurse` in PowerShell and cmd.exe, whose wildcard matches
     `.specs`: the guard does not look inside the folder, as before;
   - a `*` between blanks in a PowerShell expression is still read as a wildcard where the statement may name a dev-spec file,
-    and asked about.
+    and asked about;
+  - find's own delete or `-exec` with no name test, whatever its other tests (empty files or folders, a size, newer than a
+    marker), and a find listing of only its start (`-maxdepth 0`) piped into a remover: read as every name below;
+  - a find path test that starts with a wildcard, read as every name below each start; one with `-ipath` or `-iwholename`,
+    read with no leading folder; and one with no wildcard or behind a negation (`-path ./dist -prune`, `-not -path
+    './.git/*'`), read as that path below every start.
 - A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
-  on a slow or busy machine, though later than in 1.50: each project still judges the command. It is then asked about, never let
-  through. A long command that reaches one project only takes a little longer than in 1.50 (up to about 0.15 s near 64 K). A
-  very long chain of PowerShell assignments is asked about at the hook's deadline, at deny too.
+  on a slow or busy machine: each project still judges the command, and one whose children change the folder or a variable is
+  read a second time once for each project (up to about twice 1.50's time just under that reading's bound; past it, refused at
+  once). It is then asked about, never let through. A long command that reaches one project only takes a little longer than in
+  1.50 (up to about 0.15 s near 64 K). A very long chain of PowerShell assignments is asked about at the hook's deadline, at deny
+  too.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may still be asked about in
   a project with no guard on.
 - The approval hook's own end when a read never returns was tried on Linux, in containers: it answers before Claude Code's
