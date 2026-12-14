@@ -1833,16 +1833,18 @@ function shellSegReader(seg, mode) {
 // dev-guardian's files are a fact of their OWN, never `guarded` (review 9): its actions count only while a check runs the gate
 // (guardianGuardFilter drops them), so every reading takes them as an action ADDED to what the path is without them — `git restore
 // .specs/guardian.cjs` stays a feature folder's restore (approvalGuardedDir) as in 1.29, the launcher's guard-down beside it.
-// (1.51) A path's facts kept by shell and text (SHELL_FACTS: SHELL_FACTS_MAX texts of up to SEG_MAY_LEN characters, then emptied;
-// never changed by a reader). shellPathFactsOf is pure in its two parameters (and the process's platform): a new input joins the key.
-// The approval hook reads one command once per candidate project and round — 12 projects read its paths 12 to 36 times.
+// (1.51) A path's facts kept by shell and text (SHELL_FACTS: the first SHELL_FACTS_MAX texts of up to SEG_MAY_LEN characters, never
+// emptied — past the bound a new text is made each time and the kept ones are still served: an emptied memo re-read in the same order
+// made every text again, review 1 R1-REST-01; never changed by a reader). shellPathFactsOf is pure in its two parameters (and the
+// process's platform): a new input joins the key. The approval hook reads one command once per candidate project and round — 12
+// projects read its paths 12 to 36 times.
 const SHELL_FACTS = new Map(), SHELL_FACTS_MAX = 65536;
 function shellPathFacts(t0, mode) {
   shellPathFacts.reads++;
   const k = t0.length <= SEG_MAY_LEN ? mode + "\u0000" + t0 : null, kept = k && SHELL_FACTS.get(k);
   if (kept) return kept;
   const f = shellPathFactsOf(t0, mode);
-  if (k) { if (SHELL_FACTS.size >= SHELL_FACTS_MAX) SHELL_FACTS.clear(); SHELL_FACTS.set(k, f); }
+  if (k && SHELL_FACTS.size < SHELL_FACTS_MAX) SHELL_FACTS.set(k, f);
   return f;
 }
 function shellPathFactsOf(t0, mode) {

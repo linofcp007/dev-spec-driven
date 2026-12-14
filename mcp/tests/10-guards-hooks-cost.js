@@ -1238,8 +1238,10 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
   // 1.51 — a path's facts are kept by shell and text (guards.js SHELL_FACTS): the approval hook reads one command once per candidate project
   // and round (12 projects, up to 3 rounds), and a reading of it for another project makes none of them again — COUNTS: shellPathFacts.reads
   // (asked) and shellPathFactsOf.reads (made). Kept by shell: Bash's leading `*` takes no dot, PowerShell's does. A text past SEG_MAY_LEN
-  // is never kept; past SHELL_FACTS_MAX the kept ones are dropped (the first is made again). The memo is emptied first: what ran before
-  // in this process never decides the counts; and shellPathFactsOf keeps two parameters — a new input must join the key.
+  // is never kept; past SHELL_FACTS_MAX nothing more is kept — a new text is made each time, a kept one is still served, the memo is never
+  // emptied (review 1, R1-REST-01: emptied at the bound, a command past it re-read in the same order made every text again). The memo is
+  // emptied first and after: what ran before in this process never decides the counts, and the rows after it start as they did; and
+  // shellPathFactsOf keeps two parameters — a new input must join the key.
   {
     const E = require("./lib/engine/index.js");
     if (E.SHELL_FACTS) E.SHELL_FACTS.clear();
@@ -1254,14 +1256,17 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       again: step(() => dec("PowerShell", cmd, pk)),
       bashFirst: step(() => dec("Bash", "rm r151s/*/roadmap.json", pk)), psAfter: step(() => dec("PowerShell", "Remove-Item r151s/*/roadmap.json", pk)),
       long: [0, 1].map(() => step(() => E.shellPathFacts("r151l/" + "a".repeat(300), "bash"))) };
-    const MAX = E.SHELL_FACTS_MAX || 0, first = "r151m/0";
-    const over = step(() => { E.shellPathFacts(first, "bash"); for (let i = 1; i <= MAX; i++) E.shellPathFacts("r151m/" + i, "bash"); return E.shellPathFacts(first, "bash").text; });
-    all("1.51: a path's facts are kept by shell and text — a second and third project's reading of one 400-path command asks the same facts and makes none again (the same answer); Bash's and PowerShell's readings of one text stay their own; a 300-character text is made each time; past SHELL_FACTS_MAX the first is made again; the reading keeps its two parameters (got " +
-      js({ ...K, long: K.long.map((x) => x.made), over: { asked: over.asked, made: over.made }, MAX }) + ")", {
+    // (the memo holds the readings above: MAX more texts fill it to its bound, and the last of them is past it)
+    const MAX = E.SHELL_FACTS_MAX || 0, first = "r151m/0", past = "r151m/" + MAX;
+    const over = step(() => { E.shellPathFacts(first, "bash"); for (let i = 1; i <= MAX; i++) E.shellPathFacts("r151m/" + i, "bash"); return E.SHELL_FACTS.size; });
+    const firstAgain = step(() => E.shellPathFacts(first, "bash").text), pastAgain = [0, 1].map(() => step(() => E.shellPathFacts(past, "bash").text));
+    E.SHELL_FACTS.clear();
+    all("1.51: a path's facts are kept by shell and text — a second and third project's reading of one 400-path command asks the same facts and makes none again (the same answer); Bash's and PowerShell's readings of one text stay their own; a 300-character text is made each time; past SHELL_FACTS_MAX a new text is made each time and a kept one is still served, never past the bound; the reading keeps its two parameters (got " +
+      js({ ...K, long: K.long.map((x) => x.made), over: { size: over.d, made: over.made, first: firstAgain.made, past: pastAgain.map((x) => x.made) }, MAX }) + ")", {
       "kept across projects": () => K.again.d === "deny" && K.warm0.d === "deny" && K.again.asked === K.warm0.asked && K.again.asked > 400 && K.warm0.made > 0 && K.again.made === 0,
       "by shell": () => K.bashFirst.d === "allow" && K.psAfter.d === "deny",
       "a long text is not kept": () => K.long.every((x) => x.made === 1),
-      "bounded": () => MAX >= 4096 && over.made === MAX + 2,
+      "bounded": () => MAX >= 4096 && over.d === MAX && over.made === MAX + 1 && firstAgain.made === 0 && firstAgain.d === first && pastAgain.every((x) => x.made === 1 && x.d === past),
       "its key is its parameters": () => typeof E.shellPathFactsOf === "function" && E.shellPathFactsOf.length === 2,
     });
   }

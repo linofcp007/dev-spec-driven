@@ -239,6 +239,21 @@ exports.run = async ({ ok, skip, all, runIn, spawnIn, spawnAsync, tmp, CLI, requ
       more: !lines.some((l) => l.trim() === G.more(1)),
     });
   }
+  // 1.51 (review 1, R1-REST-02): a scan's segment whose separator sits inside a quote is no settled folder — the check's LAST --project
+  // (the project itself, after a quoted value holding the separator) is read from the project's root, as before: the feature's own file
+  {
+    const x = project("dg-fin-quoted", "en");
+    S.initProject(x.p, [], undefined, { guardian: true });
+    S.initProject(x.p, [], undefined, { checks: { guardian: CMD.replace("--project . --fail-on high", "--project api --base-url \"http://localhost:3000/?a=1&b=2\" --project . --fail-on medium") } });
+    const r = await finishRun(x.p, x.slug, env(1, { FAKE_V34: "twins" }));
+    const G = MSG("en").guardian, lines = r.out.split("\n");
+    const own = "    " + G.finding("src/login.js:4", "scanner-suppression-added", "medium", true, "");
+    all("1.51 (R1-REST-02): finish --run over a check whose scan segment holds a separator inside a quote — read from the project's root, as before: the feature's own file named as its own, nothing put under the first --project's folder (got " +
+      js(lines.filter((l) => /dev-guardian|login|other|more/.test(l))) + ")", {
+      own: lines.filter((l) => l === own).length === 1,
+      root: lines.includes("    " + G.finding("lib/other.js:7", "js.sqli", "high", false, "")) && !lines.some((l) => l.includes("api/")),
+    });
+  }
 
   // 1.30 (review 8): finish --run verifies the launcher BEFORE it runs anything — any other file (a stub printing a pass) refuses the
   // run, nothing runs, nothing is recorded; a missing one refuses it (no-launcher); the 1.29 launcher (genuine) is replaced first and

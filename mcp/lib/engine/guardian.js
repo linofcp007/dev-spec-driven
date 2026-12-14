@@ -659,23 +659,31 @@ const wholeLine = (v) => {
 };
 // 1.51 (DGX): the folder a check's scan read, when it is one below the project — dev-guardian names a finding's file from its
 // --project ("src/pay.js" for api/src/pay.js), so guardianRecord's rel() puts this in front. Read only where the text settles it:
-// the command's ONE scan, in its FIRST segment (cut at every separator of sh / cmd.exe / PowerShell, a single & too — nothing ran
-// before it, so it ran in the project root), no option before its `scan` word (a launcher's own option may change folder); its
-// words as the shell cuts them (a quoted part stays in its word); dev-guardian's own words end at --start-command (the rest is the
-// started app's); the LAST --project, as dev-guardian reads it, its quotes off. A value the shell would change (a variable, an
-// expression, a glob, a leading ~) or a folder not below the project → "" (as before 1.51).
+// the command's ONE scan, in its FIRST segment (cut at every separator character of sh / cmd.exe / PowerShell, a single & too —
+// nothing ran before it, so it ran in the project root), no option before its `scan` word (a launcher's own option may change
+// folder); its words cut at blanks outside a pair of quotes — `scan` the first plain one, the options before it, --project and
+// --start-command (dev-guardian's own words end there — the rest is the started app's) each read with its quote marks off —; the
+// LAST --project, as dev-guardian reads it. Where the shells may cut or quote it otherwise → "" (as before 1.51 — review 1,
+// R1-REST-02): a quote still open at the cut (the separator sat inside it), an escape character (\ ` ^) before a blank, a quote or
+// the cut, a word that starts with # (a comment in sh and PowerShell, words in cmd.exe), a value whose quotes are not one pair
+// around the whole of it, or one with a quote inside once that pair is off. A value the shell would change (a variable, an
+// expression, a glob, a leading ~) or a folder not below the project → "" too.
 const RE_SHELL_WORD = /(?:"[^"]*"|'[^']*'|[^\s"'])+/g;
 const RE_SHELL_EXPANDS = /^~|[$%`(){}[\]*?!^]/;
+const RE_QUOTE_UNSURE = /[\\`^](?:[\s"']|$)/;
+const quotesOff = (w) => w.replace(/"([^"]*)"|'([^']*)'/g, (m, d, s) => (d === undefined ? s : d));
 function scanFolder(root, cmd) {
-  const segs = cmd.split(/[;&|\r\n]/), words = segs[0].match(RE_SHELL_WORD) || [], at = words.indexOf("scan");
-  if (!RE_GUARDIAN_SCAN.test(segs[0]) || segs.slice(1).some((s) => RE_GUARDIAN_SCAN.test(s)) || words.slice(0, at).some((w) => w.startsWith("-"))) return "";
+  const segs = cmd.split(/[;&|\r\n]/), words = segs[0].match(RE_SHELL_WORD) || [], bare = words.map(quotesOff), at = words.indexOf("scan");
+  if (!RE_GUARDIAN_SCAN.test(segs[0]) || segs.slice(1).some((s) => RE_GUARDIAN_SCAN.test(s)) || at < 0 || bare.slice(0, at).some((w) => w.startsWith("-"))
+    || RE_QUOTE_UNSURE.test(segs[0]) || /["']/.test(quotesOff(segs[0])) || words.some((w) => w[0] === "#")) return "";
   let v = "";
-  for (let i = at + 1; i < words.length && words[i] !== "--start-command"; i++) {
-    if (words[i] === "--project") v = words[++i] || "";
-    else if (words[i].startsWith("--project=")) v = words[i].slice(10);
+  for (let i = at + 1; i < words.length && bare[i] !== "--start-command"; i++) {
+    if (bare[i] === "--project") v = words[++i] || "";
+    else if (bare[i].startsWith("--project=")) v = words[i].slice(words[i].indexOf("=") + 1);
   }
-  v = v.replace(/["']/g, "");
-  const r = v && !RE_SHELL_EXPANDS.test(v) ? path.relative(root, path.resolve(root, v)) : "";
+  const pair = /^(["'])([^]*)\1$/.exec(v);
+  if (pair) v = pair[2];
+  const r = v && !/["']/.test(v) && !RE_SHELL_EXPANDS.test(v) ? path.relative(root, path.resolve(root, v)) : "";
   return r && r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r) ? toPosix(r) : "";
 }
 // A guardian check's run → its summary (finishChecks[name].guardian, suiteChecks[].guardian): { verdict — stable: pass · blocked ·

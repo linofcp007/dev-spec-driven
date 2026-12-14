@@ -41,10 +41,11 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   with no refusal (older).
 - A path that reaches the project's `.specs` folder, or dev-guardian's, through a wildcard folder above it was not read as
   reaching it, even at deny (older).
-- **The end-of-turn gate read a claim in bold as no claim** ("the tests **pass**"), in every language, and bold hid the checks
-  that keep an honest count from passing as a claim. Emphasis is now taken out before the gate reads a closing message: every
-  answer is the one the same message gets without its emphasis. An honest answer in bold ("**não corri** os testes") is no
-  longer sent back.
+- **The end-of-turn gate read a claim in bold as no claim** ("the tests **pass**"), in every language. Bold also hid the checks
+  that keep a zero count from passing as an admission: on 1.50 a claim of finished work beside a bold zero count of failures
+  was taken as an honest admission and the gate stayed silent, in all three languages. Emphasis is now taken out before the
+  gate reads a closing message, so both are sent back: every answer is the one the same message gets without its emphasis. An
+  honest answer in bold ("**não corri** os testes") is no longer sent back.
 - In Portuguese and Spanish, "não corri nenhum dos testes" / "no ejecuté ninguna de las pruebas" (and after "testei" / "probé")
   name the checks, as "os testes" / "las pruebas" do.
 - **A dev-guardian check over a sub-project** (`--project api`) names its findings from that folder; `spec_finish` compared them
@@ -54,8 +55,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   on a line), and "+N more" counted those twins: each place and rule is named once, and "+N more" counts the others.
 
 ### Changed
-- The approval hook judges a long command that moves through many projects in less time: what it reads from a path is kept for
-  every project after the first (about 0.55 to 0.75 of 1.50's time on the slowest commands measured, Windows and Linux).
+- The approval hook judges a long command that moves through many projects in less time: what it reads from a path is kept, up
+  to a bound, for every project after the first (@RATIO@ of 1.50's time on the slowest commands measured, Windows and Linux).
 - A filtered PowerShell listing whose folder is given by `-Path` and handed to a remover is answered as the same listing with the
   folder given by position (1.50 refused it). A listing with no filter of its own is still refused.
 - A find delete after a plain name test in every branch is read as a write of that name, no longer as a removal of everything
@@ -75,7 +76,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   child that changes nothing is read once; what the new readings cost (counts, not times).
 - `mcp/tests/10-guards-stop-gate.js` + `fixtures/stop-emphasis.json`: honest answers with emphasis, their dishonest namesakes,
   claims in bold; the admission pin reads a message without its emphasis (`03-languages.js`).
-- `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project; each place and rule once.
+- `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project, and one whose scan the
+  shells may cut or quote otherwise (read from the project's root); each place and rule once.
 - `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load).
 - `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
 
@@ -117,9 +119,9 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   - a `*` between blanks in a PowerShell expression is still read as a wildcard where the statement may name a dev-spec file,
     and asked about.
 - A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
-  on a slow or busy machine, though later than in 1.50: each project still judges the command. It is then asked about, never let
-  through. A long command that reaches one project only takes a little longer than in 1.50 (up to about 0.15 s near 64 K). A
-  very long chain of PowerShell assignments is asked about at the hook's deadline, at deny too.
+  on a slow or busy machine (@RATIO@): each project still judges the command. It is then asked about, never let through. A long
+  command that reaches one project only takes a little longer than in 1.50 (up to about @RATIO@ near 64 K). A very long chain
+  of PowerShell assignments is asked about at the hook's deadline, at deny too.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may still be asked about in
   a project with no guard on.
 - The approval hook's own end when a read never returns was tried on Linux, in containers: it answers before Claude Code's
@@ -129,12 +131,17 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
 - The edit guard does not take a blank that only cmd.exe or PowerShell splits words at as a blank.
 - The end-of-turn gate in Portuguese and Spanish still sends back once "não verifiquei" / "no verifiqué" followed by a thing of
   the product or by "nenhum dos testes": verificar also means "to notice", and nothing in the sentence tells the two apart.
-  Asterisks that are not emphasis are taken out too; one underscore is not read as emphasis.
-- A dev-guardian check that names its folder through the shell, runs another command or a launcher option before its scan, or
-  runs two scans is read from the project's root, as before.
+  An asterisk, or a run of two or more underscores, that is not emphasis is taken out too, so the digits around one can join
+  into one number and change what a count says; one underscore is not read as emphasis.
+- A dev-guardian check that names its folder through the shell, runs another command or a launcher option before its scan,
+  runs two scans, or whose scan the shells may cut or quote otherwise (a separator or a blank escaped or inside quotes, quotes
+  that are not one pair around the folder's whole name, a quote inside it, a comment) is read from the project's root, as before.
 
 ### Compatibility
-- No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.
+- No tool argument changes. One key is added: an entry of a dev-guardian check's record (its `top` findings and its test-integrity
+  ones), stored with a feature's finish checks and returned by `spec_finish` and `finish --json`, may carry an optional `times`
+  count, the findings it stands for; earlier versions ignore it, and a record without it counts as one. No step is needed after
+  the update. dev-guardian stays at 3.24.0.
 
 ## [1.50.0] — 2026-12-11
 
