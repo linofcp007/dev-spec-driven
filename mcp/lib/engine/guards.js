@@ -373,6 +373,7 @@ const APPROVAL_ASK_WHYS = ["unparsed", "partial", "fed", "specs-arg", "pathspec-
 const APPROVAL_GATED_TRACKS = ["tdd", "ai"];
 const APPROVAL_COMMAND_MAX = 64 * 1024; // characters of a shell command read (the hook's payload may be anything)
 const APPROVAL_SHELL_DEPTH = 3; // nested scripts (bash -c "cmd /c \"…\"") read at most this deep
+const RE_BASH_GROUP_WORD = /^(?:if|then|else|elif|do|while|until|!|time)$/; // (1.51) a Bash ( … ) after one of these is a subshell too
 const APPROVAL_LEX_DEPTH = 32; // $( … ) / `…` / heredoc scripts lexed at most this deep (deeper: read as a plain subshell)
 // Words that may come before the CLI's script in the same simple command (a launcher, an env assignment, an option, a timeout, a
 // shell keyword — `! node … approve`, the very line the deny reason suggests, run by the agent itself is still an approval).
@@ -1063,7 +1064,10 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       low = Infinity;
       pipeIn = null;
       lastSeg = seg;
+      seg.idx = segs.length;
       segs.push(seg);
+      // (review 1, R1-PRE-08) a Bash pipeline's element runs in a subshell: the command a pipe feeds is another process's (ownSegs)
+      if (bash && seg.pipeFrom) ownSegs(segs, seg.idx, mode);
     }
     words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = []; quotedAt = [];
     return segs.length ? segs[segs.length - 1] : null;
@@ -1076,7 +1080,9 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     let k = at + 1;
     while (k < s.length && s[k] !== "`") k += s[k] === "\\" ? 2 : 1;
     k = Math.min(k, s.length);
+    const from = segs.length; // (review 1, R1-PRE-08) a backtick substitution runs in a subshell, as $( … ) does
     shellLexList(s.slice(at + 1, k), 0, mode, segs, false, depth + 1);
+    ownSegs(segs, from, mode);
     return k;
   };
   // After a newline: the pending heredoc bodies, in order → the index where the command text resumes.
@@ -1264,9 +1270,11 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     if (c === "(") {
       // a simple command ended by `(` — its next one is a ( … ) argument list (PowerShell: `New-Object X('…')`)
       const had = words.length > 0 || has;
+      // (review 1, R1-PRE-08) after a reserved word that starts a command list (if, then, do, …): a subshell too
+      const kw = bash && words.length + (has ? 1 : 0) === 1 && RE_BASH_GROUP_WORD.test(words.length ? words[0] : cur);
       const sg = endSeg();
       if (had && sg) sg.openParen = true;
-      groups.push(!had && n !== "(" ? segs.length : -1); // (a Bash subshell: another process — ownSegs at its `)`)
+      groups.push((!had || kw) && n !== "(" ? segs.length : -1); // (a Bash subshell: another process — ownSegs at its `)`)
       paren++; if (n === "(" && !arith) arith = paren + 1;
       continue;
     }
@@ -1287,11 +1295,14 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       if (n === "|") { i++; pipeIn = null; continue; }
       if (bash && n === "&") i++;
       pipeIn = lastSeg;
+      if (bash && lastSeg) ownSegs(segs, lastSeg.idx, mode); // (review 1, R1-PRE-08) the element the pipe takes from: a subshell
       continue;
     }
     if (";&{}".includes(c)) {
       const had = words.length > 0 || has, sg = endSeg();
       if (cmdm && c === ";" && had && sg) sg.semi = true; // (1.50) cmd.exe: a separator of words too, as a blank is (cmdChain)
+      // (review 1, R1-PRE-08) Bash: the command a single `&` ends runs in the background — a subshell (`&&` is no such end)
+      if (bash && c === "&" && n !== "&" && s[i - 1] !== "&" && had && sg) ownSegs(segs, sg.idx, mode);
       if (c === ";" || c === "&") pipeIn = null;
       if (paren < low) low = paren;
       continue;
@@ -1331,7 +1342,9 @@ function shellSubstitutionsIn(t, mode, segs, depth) {
       let k = i + 1;
       while (k < t.length && t[k] !== "`") k += t[k] === "\\" ? 2 : 1;
       k = Math.min(k, t.length);
+      const from = segs.length; // (review 1, R1-PRE-08: a subshell, as $( … ))
       shellLexList(t.slice(i + 1, k), 0, mode, segs, false, depth + 1);
+      ownSegs(segs, from, mode);
       i = k;
     }
   }
@@ -1710,6 +1723,10 @@ const RE_SHELL_WILD = /[*?[\u0001\u0002]/;
 // against the read limit refused monorepo commands of 3–4 K). APPROVAL_TRACK_WORK, measured (claude-code-integration.md → Human
 // approval guard): ~0.3 µs a character through the path readers on Windows 11 — 2 M is ≤ 1 s at the bound, under the hook's deadline.
 const APPROVAL_TRACK_WORK = 2 * 1024 * 1024;
+// (1.51, review 1 R1-PRE-09) the second reading's own bound (its ctx.workMax — the state copies it makes at each child, the paths it reads
+// again): past it the command is too long, refused, and that reading stops. It runs in every project's every round where the first
+// refused nothing — 12 projects, up to 3 rounds each: measured (claude-code-integration.md → Human approval guard), a few ms a reading
+const APPROVAL_CHILD_WORK = 256 * 1024;
 // A word with the variables the same command assigned put in (`D=.specs; … $D/roadmap.json`), any other one marked SHELL_VAR. inPath:
 // a path word (the work budget too). unseen (FX2, git's pathspec and root readings): a variable whose value the reading could not
 // read (ctx.unseen — shellTrack) is put in followed by SHELL_VAR — uncertain, it covers.
@@ -1738,7 +1755,7 @@ function shellBuilt(ctx, size) {
 function shellWork(ctx, n) {
   if (!ctx) return true;
   ctx.work = (ctx.work || 0) + n; // (it only grows: once past the bound, every later call is past it too)
-  if (ctx.work <= APPROVAL_TRACK_WORK) return true;
+  if (ctx.work <= (ctx.workMax || APPROVAL_TRACK_WORK)) return true;
   ctx.workOut = true;
   if (!ctx.tooLong) ctx.tooLong = "total";
   return false;
@@ -3095,6 +3112,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (!c.collect && !c.own) { if (fedSig !== null && shellStateSig(c) !== fedSig) c.kids = true; fedSig = words.fed ? shellStateSig(c) : null; if (words.srcFed) c.kids = true; }
     // (1.51) the first reading reads a heredoc the shell sources as the parent did (an unquoted one's substitutions); the second, whole
     if (!c.collect && !c.own && words.srcFed && !(words.fed && !words.srcFed.quoted)) return;
+    if (c.own && c.workOut) return; // (review 1, R1-PRE-09) the second reading past a bound: too long, refused — it reads no more
     if (!c.collect && c.own && (words.fed || stack.length)) {
       // (review 1, R1-PRE-01) its marks, innermost first, up to the innermost one the stack holds (onStack: where — the stack is an
       // outermost-first chain of marks): those are entered, the stack's others left — each mark walked once while it is entered
@@ -3159,7 +3177,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     }
     // (1.50) the shell a PowerShell assignment starts (its output taken): the script it is given
     const rhs = mode === "ps" ? psAssigned(words, raw) : null, rk = rhs ? programAt(rhs, rhs.raw) : -1;
-    const assigned = rk >= 0 ? restScript(rhs, rhs.raw, rk, approvalProgram(rhs[rk])) : null;
+    const assigned = rk >= 0 ? restScript(rhs, rhs.raw, rk, approvalProgram(rhs[rk]), !c.collect) : null; // (review 1, R1-PRE-05: glued as spaced)
     if (assigned && !c.collect && !words.includes(assigned.script) && want(assigned.script)) add(readScript(assigned.script, assigned.mode, true));
     // (review 2, R2-GUARD-05) glued to the assignment (`$o=cmd /c "…"`, `$o=bash -c '…'`) the shell is no word of its own: the words after
     // it read as the loop below reads them after a shell (a word with blanks, a script), on a copy of the state
@@ -3200,6 +3218,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
   // (1.51) key: a loop's (mode:name) or a list a variable takes (mode:=name — its own: an assignment never drops what a loop holds)
   const hold = (key, list) => {
     if (ctx.collect) return; // (the edit guard's run: it reads no loop, and spends none of the work bound on one — review 1, R1-REST-01)
+    ctx.setN = (ctx.setN || 0) + 1; // (1.51, review 1 R1-PRE-07) a write to what is tracked: the state's word changes (shellStateSig)
     // each value with its variables put in first, then split — a list a variable holds is the loop's list too (review 1, R1-GUARD-09); (1.51)
     // and what a variable holding a list holds (hold: psListHeld, below)
     const each = list.flatMap((w) => { const t = shellVarText(w.trim(), ctx.vars, ctx, true), l = mode === "ps" && ctx.loops ? shellLoopText(w.trim(), ctx, mode) : null; return (mode === "ps" ? t.split(",") : t.split(/\s+/).flatMap((x) => { const e = braceExpand(x, 32, true); return e.over ? e.concat(braceAny(x, SHELL_ANY, true)) : e; })).concat(l === null ? [] : [l]); }); // (1.51) a sequence's words; past the bound, each group as any text too
@@ -3450,14 +3469,19 @@ function decodePwshEncoded(word) {
 // cmd's /c /k /r — or pwsh / powershell's -Command / -c (any abbreviation, `-` or `/`), -CommandWithArgs, -EncodedCommand
 // (pwshOption), Windows PowerShell's first positional (its default is -Command; pwsh 7's is -File: none) — at words[j] (program
 // p): the rest of the words is the script, joined (the raw words: a Windows path keeps its backslashes). → { script, mode } | null
+// (1.51) RE_CMD_GLUED_SWITCHES: cmd.exe's other switches glued before its /c /k /r (`/q`, `/d`, `/v:on`, …) — taken off, as spaced
+const RE_CMD_GLUED_SWITCHES = /^(?:\/\/?(?![ckr])[a-z](?::[^/\s"]*)?)+(?=\/\/?[ckr])/i;
 function restScript(words, raw, j, p, glued) {
   if (p === "cmd") {
     // (`cmd //c …`: Git Bash's spelling of /c — MSYS turns // into /)
     for (let k = j + 1; k < words.length && /^\//.test(words[k]); k++) {
-      if (/^\/\/?[ckr]$/i.test(words[k])) return k + 1 < words.length ? { script: joinScriptWords(raw.slice(k + 1)), mode: "cmd" } : null;
+      // (1.51, review 1 R1-PRE-05) switches glued before /c (`/q/c`, `/d/c…`): read as the same switches spaced (the approval reading)
+      const lead = (x) => { const m = glued && RE_CMD_GLUED_SWITCHES.exec(x); return m ? x.slice(m[0].length) : x; };
+      const w = lead(words[k]), r = lead(String(raw[k]));
+      if (/^\/\/?[ckr]$/i.test(w)) return k + 1 < words.length ? { script: joinScriptWords(raw.slice(k + 1)), mode: "cmd" } : null;
       // (1.51) the script glued to the switch (`/c"…"`, `/cdel …`): cmd reads it so
-      const g = glued && /^(\/\/?[ckr])(?=.)/i.exec(String(raw[k])); // (the approval guard's reading alone)
-      if (g) return { script: [String(raw[k]).slice(g[1].length)].concat(joinScriptWords(raw.slice(k + 1)) || []).join(" "), mode: "cmd" };
+      const g = glued && /^(\/\/?[ckr])(?=.)/i.exec(r); // (the approval guard's reading alone)
+      if (g) return { script: [r.slice(g[1].length)].concat(joinScriptWords(raw.slice(k + 1)) || []).join(" "), mode: "cmd" };
     }
     return null;
   }
@@ -3679,14 +3703,14 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // after the first's; past its bound, too long as the first reading would be
       if (ctx.kids && !ctx.tooLong && actions.every((x) => x.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(x.why))) {
         const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: ctx.laterMore, laterMore: ctx.laterMore,
-          project: ctx.project, own: true };
+          project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK };
         actions = actions.concat(keep(shellApprovalActions(head, readLvl, 0, mode, meta, own)));
-        if (own.tooLong && !ctx.tooLong) ctx.tooLong = own.tooLong;
+        if (own.tooLong && !ctx.tooLong) { ctx.tooLong = own.tooLong; if (own.workOut) ctx.workMax = APPROVAL_CHILD_WORK; }
       }
       // (1.41.1, review 1 S1-F3 / review 2 R2H-F2) what its tracking builds passed the read limit, or what its paths are read with passed
       // the work bound (shellBuilt / shellWork — `A=$A$A`, `sh -c '$1'…`): too long to read, as a command past the limit is — refused
       // at deny; every variable after it was read as unknown. `expanded` names which, `length` the bound it passed (the reason says it).
-      if (ctx.tooLong) actions.push({ kind: "unreadable", why: "too-long", expanded: ctx.tooLong, length: ctx.tooLong === "total" ? APPROVAL_TRACK_WORK : APPROVAL_COMMAND_MAX, source: "shell" });
+      if (ctx.tooLong) actions.push({ kind: "unreadable", why: "too-long", expanded: ctx.tooLong, length: ctx.tooLong === "total" ? ctx.workMax || APPROVAL_TRACK_WORK : APPROVAL_COMMAND_MAX, source: "shell" });
       // fail closed: the CLI named with an approval word, in a form the lexer can't follow (a launcher it doesn't
       // know, a string built by concatenation, a glob, a variable) — the user is asked instead of the call being allowed.
       if (!actions.length && approvalUnparsed(head, mode)) actions = [{ kind: "unreadable", why: "unparsed", source: "shell" }];

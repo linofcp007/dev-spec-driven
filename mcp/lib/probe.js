@@ -722,12 +722,17 @@ const RE_FILE_OP_WORD = new RegExp("(?:^|[\\s;&|(])" + FILE_OP_WORDS, "i");
 // (a pipe hands its paths to a remover, a mover or a PowerShell content writer — the others take none from it, or only name it)
 const RE_PIPE_INTO = new RegExp("\\|(?!\\|)\\s*(?:xargs\\b[^|;&\\r\\n]*?\\s)?(?:[^\\s|;&]*/)?(?:rm|rmdir|rd|del|erase|unlink|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|" +
   "set-content|sc|add-content|ac|clear-content|clc|shred|truncate|sponge|dos2unix|unix2dos)(?=[\\s;&|)/]|$)", "i");
+// (1.51, review 1 R1-PRE-06) ADDED: the same words anywhere in the command the pipe feeds (|& too) — behind whatever stands before them
+// (a wrapper, a group, a folder, a `$`), with .exe or without — and an in-place writer (-i / --in-place) there: the engine unwraps them
+const RE_PIPE_TARGET = new RegExp("\\|(?!\\|)&?(?:[^|;&\\r\\n]*?[\\s({/$=])?(?:rm|rmdir|rd|del|erase|unlink|remove-item|ri|mv|move|move-item|mi|ren|rename|" +
+  "rename-item|rni|set-content|sc|add-content|ac|clear-content|clc|shred|truncate|sponge|dos2unix|unix2dos)(?:\\.exe)?(?=[\\s;&|)}/]|$)", "i");
+const RE_PIPE_INPLACE = /\|(?!\|)&?(?:[^|;&\r\n]*?[\s({/$=])?(?:sed|perl|ruby)(?:\.exe)?(?:\s[^|;&\r\n]*?)?\s(?:-[A-Za-z0-9]*i|--in-place)/i;
 const RE_OWN_FILTER = /(?:^|\s)-(?:fi(?:l(?:t(?:er?)?)?)?|inc(?:l(?:u(?:de?)?)?)?)(?=[\s:]|$)/i;
 const RE_FIND_DELETE = /(?:^|[\s;&|(])-delete(?=[\s;&|)]|$)/i;
 const RE_FIND_EXEC = /(?:^|\s)-(?:exec|execdir|ok|okdir)(?=\s)/i;
-const RE_OP_GLUED = new RegExp("(?:[{}=,/>@]|(?:^|[\\s;&|(])\\/\\/?[ckr])" + FILE_OP_WORDS, "i");
+const RE_OP_GLUED = new RegExp("(?:[{}=,/>@]|(?:^|[\\s;&|(])(?:\\/\\/?[a-z](?::[^/\\s]*)?)*\\/\\/?[ckr])" + FILE_OP_WORDS, "i"); // (review 1, R1-PRE-05: switches glued before /c)
 const fileOpMayReach = (t) => RE_FIND_DELETE.test(t) || RE_PIPE_INTO.test(t) || RE_FIND_EXEC.test(t) || (RE_OWN_FILTER.test(t) && RE_FILE_OP_WORD.test(t)) ||
-  (RE_GLOB_CHAR.test(t) && RE_OP_GLUED.test(t));
+  (RE_GLOB_CHAR.test(t) && RE_OP_GLUED.test(t)) || RE_PIPE_TARGET.test(t) || RE_PIPE_INPLACE.test(t);
 // A command as it came → may it be one? THE test of the hook's pre-check and the engine's approvalCandidate: its plain text (approvalPlain:
 // a backslash an escape inside a word) and, its backslashes blanks and its lines kept, once more — a separator taken out joins two words
 // (a module and its cmdlet, a folder and a dot-led glob, a line's end and the next line); on win32 an 8.3 alias whatever stands before it
@@ -739,7 +744,8 @@ function approvalCommandMayBe(raw, win = WIN) {
   if (s.length > 1 << 20 && holds) return true;
   const plain = approvalPlain(s);
   if (approvalMayBe(plain, win) || gitTickWrite(s) || (win && mayShortIn(plain)) || fileOpMayReach(plain)) return true;
-  if (holds && approvalMayBe(approvalPlain(s.replace(RE_APART, " ")), win)) return true;
+  // (review 1, R1-PRE-06: the file operations' test too — a module's remover, `Microsoft.PowerShell.Management\Remove-Item`)
+  if (holds) { const apart = approvalPlain(s.replace(RE_APART, " ")); if (approvalMayBe(apart, win) || fileOpMayReach(apart)) return true; }
   // (1.51) a blank cmd.exe and PowerShell split words at and JS's \s is not (U+0085, U+180E): the command read once more with each a space
   return RE_SHELL_BLANK_X.test(s) && approvalCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), win);
 }
