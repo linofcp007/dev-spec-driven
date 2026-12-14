@@ -1726,7 +1726,7 @@ const APPROVAL_TRACK_WORK = 2 * 1024 * 1024;
 // (1.51, review 1 R1-PRE-09) the second reading's own bound (its ctx.workMax — the state copies it makes at each child, the paths it reads
 // again): past it the command is too long, refused, and that reading stops. It runs in every project's every round where the first
 // refused nothing — 12 projects, up to 3 rounds each: measured (claude-code-integration.md → Human approval guard), a few ms a reading
-const APPROVAL_CHILD_WORK = 256 * 1024;
+const APPROVAL_CHILD_WORK = 256 * 1024, APPROVAL_CHILD_SEG = 64; // (a segment the second reading reads, charged as 64 characters read)
 // A word with the variables the same command assigned put in (`D=.specs; … $D/roadmap.json`), any other one marked SHELL_VAR. inPath:
 // a path word (the work budget too). unseen (FX2, git's pathspec and root readings): a variable whose value the reading could not
 // read (ctx.unseen — shellTrack) is put in followed by SHELL_VAR — uncertain, it covers.
@@ -2079,15 +2079,21 @@ function shellProducedPaths(seg) {
   // (1.51) PowerShell's own -Filter is Windows' file search (fsFilters: read again as cmd.exe reads a wildcard, an 8.3 alias too); a
   // listing with its own -Filter takes -Path as its folder, as by position (without one a missing leaf is searched below: still a filter)
   const fsFilters = [], byFolder = listing && words.some((w, j) => j > k && /^-fi(?:lter)?$/i.test(w));
-  const find = /^find$/i.test(words[k]), fnm = []; // (review 1, R1-PRE-03) find's path tests: [test, pattern]
+  // (review 1, R1-PRE-03) find's path tests with a wildcard, not negated (fneg: each open group's, fnot: a ! / -not before the test):
+  // [test, pattern] — read as find matches them (below); any other test as before
+  const find = /^find$/i.test(words[k]), fnm = [], fneg = [false];
+  let fnot = false;
   for (let i = k + 1; i < words.length; i++) {
     const w = words[i];
     if (byFolder && /^-path$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
-    if (find && /^-i?(?:path|wholename)$/i.test(w) && i + 1 < words.length) { if (!/^(?:!|-not)$/.test(words[i - 1])) fnm.push([w, words[i + 1]]); i++; continue; }
+    if (find && /^(?:!|-not|\(|\))$/.test(w)) { if (w === "(") fneg.push(fneg[fneg.length - 1] !== fnot); else if (w === ")" && fneg.length > 1) fneg.pop(); fnot = /^(?:!|-not)$/.test(w); continue; }
+    const neg = fneg[fneg.length - 1] !== fnot;
+    fnot = false;
+    if (find && !neg && /^-i?(?:path|wholename)$/i.test(w) && RE_SHELL_WILD.test(words[i + 1] || "")) { fnm.push([w, words[++i]]); continue; }
     if (RE_NAME_FILTER.test(w) && i + 1 < words.length) {
       if (/^-fi(?:lter)?$/i.test(w)) fsFilters.push(words[i + 1]); filters.push(words[++i]); names.push(...list(words[i]));
-      // (1.51) find's name matches a leading dot with a wildcard; its regex, any name below
-      if (find) { if (/name$/i.test(w)) filters.push(...findDotNames(words[i])); if (/regex/i.test(w)) filters.push("*", ".*"); }
+      // (1.51) find's name matches a leading dot with a wildcard; its whole-path test or regex with one, any name below
+      if (/^find$/i.test(words[k])) { if (/name$/i.test(w)) filters.push(...findDotNames(words[i])); if (!/name$/i.test(w) && (/regex/i.test(w) || RE_SHELL_WILD.test(words[i]))) filters.push("*", ".*"); }
       continue;
     }
     if (/^-(?:path|literalpath|lp)$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
@@ -2096,11 +2102,11 @@ function shellProducedPaths(seg) {
   }
   if (!paths.length) paths.push(".");
   const out = filters.length ? paths.flatMap((p) => filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f])) : fnm.length ? [] : paths.slice();
-  // (review 1, R1-PRE-03) a path test as find matches it: the pattern as the path it names and, with a wildcard, each name below its
-  // leading folder its last name may be (out.under); a negated one names what is kept. (R1-PRE-04) What find prints reached with no name
+  // (review 1, R1-PRE-03) a path test with a wildcard as find matches it: the pattern as the path it names, and each name below its
+  // leading folder its last name may be (out.under) — never every name below the start. (R1-PRE-04) What find prints reached with no name
   // test met: every name below each start (out.all, allNames — as PowerShell's recursive listing with no filter; findListsAll)
   if (fnm.length) { out.push(...fnm.map(([, p]) => p)); out.under = fnm.flatMap(([t, p]) => findPathUnder(t, p, paths) || []); }
-  if (find && findListsAll(words, k + 1)) { out.all = paths.map((p) => p + "/*"); out.allNames = true; }
+  if (find && findListsAll(words, k + 1)) { out.all = paths.map((p) => p + "/*"); out.allNames = true; out.deep = true; }
   if (names.length) out.produced = { dirs: paths, names }; // (read as shellOpActions' `produced`: the pairs bound there, the command's too)
   if (fsFilters.length) out.fsFiltered = paths.flatMap((p) => fsFilters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]));
   // (1.51) a listing's filter keeps what a path's last-name wildcard matches (a filter on a folder's `*`): each name in that
@@ -2609,22 +2615,22 @@ function findFileOps(words, raw, k, pair) {
   if (del && kind !== "replace") kind = bare || pathy ? "replace" : "write";
   if (!kind) return ops;
   const below = (list) => (starts.length ? starts : ["."]).flatMap((s) => (list.length ? list.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n]) : [s])).map((t) => [t, t]);
-  const pi = new Set(pt.map(([j]) => j)), plain = names.filter((n, j) => !pi.has(j)), pos = pt.filter(([, , neg]) => !neg);
-  const under = pos.flatMap(([j, t]) => findPathUnder(t, names[j], starts) || []);
-  if (!pt.length) ops.push({ op: kind, paths: below(names) });
+  const wild = pt.filter(([j, , neg]) => !neg && RE_SHELL_WILD.test(names[j])), wi = new Set(wild.map(([j]) => j)), plain = names.filter((n, j) => !wi.has(j));
+  const under = wild.flatMap(([j, t]) => findPathUnder(t, names[j], starts) || []);
+  if (!wild.length) ops.push({ op: kind, paths: below(names) });
   else {
-    // (review 1, R1-PRE-03) the edit guard reads every test as before (edit); the approval guard reads a path test as find matches it
-    // — the pattern as the path it names from here (find prints its starts' paths, never a name at any depth) and, with a wildcard, every
-    // name below its leading folder that its last name may be (under, asked at the decision's end after the parent's folders); a negated
-    // one names what is kept (a delete with no other test reads as every name: bare) — its name tests as before
+    // (review 1, R1-PRE-03) the edit guard reads every test as before (edit); the approval guard reads a path test with a wildcard, not
+    // negated, as find matches it — the pattern as the path it names from here (find prints its starts' paths) and every name below its
+    // leading folder that its last name may be (under, asked at the decision's end after the parent's folders), never every name below
+    // the start — its other tests as before
     ops.push({ op: kind, edit: true, paths: below(names) });
     if (plain.length) ops.push({ op: kind, approval: true, paths: below(plain) });
-    if (pos.length) ops.push({ op: kind, approval: true, paths: pos.map(([j]) => [names[j], names[j]]) });
+    ops.push({ op: kind, approval: true, paths: wild.map(([j]) => [names[j], names[j]]) });
     if (under.length) ops.push({ op: "under", kind, late: true, paths: [under] });
   }
   // (1.51) find matches a leading dot with a wildcard (fnmatch with no FNM_PERIOD): a name that starts with one, ADDED once more
   // with that dot (the approval reading alone: more)
-  const dots = names.filter((n, j) => !pt.some(([x, , neg]) => neg && x === j)).flatMap(findDotNames);
+  const dots = names.flatMap(findDotNames);
   if (dots.length) ops.push({ op: kind, more: "text", paths: (starts.length ? starts : ["."]).flatMap((s) => dots.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n])).map((t) => [t, t]) });
   // (a delete reached with no name test: every name in every folder below each start — read as a listing with no filter is (`under`:
   // a start that holds the project, or may — the file system asked at the decision's end, after the parent's folders)
@@ -2781,6 +2787,8 @@ function shellOpActions(o, mode, ctx) {
     for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
     if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
     if ((mode === "ps" || listed.allNames) && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [listed.all] }, mode, ctx));
+    // (review 1, R1-PRE-04) every file find lists below a folder, written in place (sed -i, truncate, …): written in every folder below
+    if (listed.deep && listed.all && o.kind === "write") out.push(...shellOpActions({ op: "under", kind: "write", late: true, paths: [listed.all] }, mode, ctx));
     // (1.51, review 1 R1-PRE-03) find's path test with a wildcard: the names below its folder (asked at the decision's end, after the parent's)
     if (listed.under && !o.report) out.push(...shellOpActions({ op: "under", kind: o.kind, late: true, paths: [listed.under] }, mode, ctx));
     // (1.51) a listing's own -Filter once more as Windows' file search reads it (Windows PowerShell's: an 8.3 alias too) — ADDED, by the text
@@ -3061,10 +3069,10 @@ function cliApprovalAction(args, level, meta) {
 // (1.51) what a reading tracks, in one word: it changes when a cd, a variable, a loop, a read or a function changed it (setN: shellTrack's
 // set / loop count their writes) — the first reading notes (kids) a child that changed it, and only then is the command read a second time
 const shellStateSig = (c) => JSON.stringify([c.cwd, !!c.lost, c.setN || 0, c.unseen ? c.unseen.size : 0, c.defs ? c.defs.size : 0]);
-// (1.51) a copy of what a reading tracks (cwd, variables, …), for the second reading alone — charged to ITS work count as readScript's
-// copies are; null past the bound
+// (1.51) a copy of what a reading tracks (cwd, variables, …), for the second reading alone — charged to ITS work count (review 1,
+// R1-PRE-09: 2 an entry against its own bound, APPROVAL_CHILD_WORK — about what an entry copied costs beside a segment read); null past it
 function shellStateCopy(c) {
-  if (c.workOut || !shellWork(c, 4 * (Object.keys(c.vars).length + (c.unseen ? c.unseen.size : 0)))) return null; // (past the bound: no count either)
+  if (c.workOut || !shellWork(c, 2 * (Object.keys(c.vars).length + (c.unseen ? c.unseen.size : 0)))) return null; // (past the bound: no count either)
   const dict = (o) => o && Object.assign(Object.create(null), o), set = (x) => x && new Set(x);
   return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops) };
 }
@@ -3087,10 +3095,11 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const readScript = (script, m, apart) => {
     const go = () => shellApprovalActions(script, level, depth + 1, m, meta, c);
     if (c.collect) return go();
+    if (c.own && !c.div) return []; // (review 1, R1-PRE-09) the second reading before it parts from the first: the first's actions, no effect
     // (1.51) the first reading reads it on the shared state as before and notes (kids) that it changed what is tracked; the second
     // reads it as another process's — what it sets stays in it, the state put back after
     if (!apart && approvalReadBefore(script, c.win)) {
-      if (!c.own) { const s0 = shellStateSig(c), acts = go(); if (shellStateSig(c) !== s0) c.kids = true; return acts; }
+      if (!c.own) { const s0 = shellStateSig(c), acts = go(); if (shellStateSig(c) !== s0) kid(depth ? c.seg0 : c.seg0 + 1); return acts; }
       const back = shellStateCopy(c), acts = go(); if (back) Object.assign(c, back); return acts;
     }
     const { cwd, lost, vars, unseen, arrays, defs, disk, moreDisk, loops } = c;
@@ -3105,11 +3114,17 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // it (gitPathspecs' exact: the redo's restore); and whether the command names git anywhere (shellOpActions' maybe-git "args")
   if (depth === 0 && segs.length === 1 && /^git[ \t]/.test(String(command).trim())) segs[0].single = true;
   if (!c.gitWord) c.gitWord = segs.some((s) => s.some((w) => isGitWord(String(w))));
+  // (review 1, R1-PRE-09) the first reading notes where the second parts from it (kidAt: the first top-level segment the second must read —
+  // after the child that changed what is tracked, at a heredoc stdin sources); before it the second reads the same state, so its actions
+  // are the first's: it tracks the state there (its children entered and left) and reads nothing (div: past kidAt)
+  const kid = (from) => { c.kids = true; if (!(c.kidAt <= from)) c.kidAt = from; };
   const stack = []; // (1.51) the second reading: the children it is inside, outermost first, each with the state before it (what is left at its end is never read: a nested script's own copy puts the state back)
   let fedSig = null; // (1.51) the first reading: the state at the start of a child's segment
   segs.forEach((words, si) => {
     const raw = words.raw || words;
-    if (!c.collect && !c.own) { if (fedSig !== null && shellStateSig(c) !== fedSig) c.kids = true; fedSig = words.fed ? shellStateSig(c) : null; if (words.srcFed) c.kids = true; }
+    if (depth === 0) c.seg0 = si;
+    if (!c.collect && !c.own) { if (fedSig !== null && shellStateSig(c) !== fedSig) kid(depth ? c.seg0 : si); fedSig = words.fed ? shellStateSig(c) : null; if (words.srcFed) kid(c.seg0); }
+    if (c.own && depth === 0 && !c.div && !(si < c.kidAt)) c.div = true;
     // (1.51) the first reading reads a heredoc the shell sources as the parent did (an unquoted one's substitutions); the second, whole
     if (!c.collect && !c.own && words.srcFed && !(words.fed && !words.srcFed.quoted)) return;
     if (c.own && c.workOut) return; // (review 1, R1-PRE-09) the second reading past a bound: too long, refused — it reads no more
@@ -3124,6 +3139,8 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
     }
     shellTrack(words, raw, mode, c, segs[si + 1]);
+    // (review 1, R1-PRE-09) the second reading: nothing read before it parts from the first; past it each segment costs its own work
+    if (c.own && (!c.div || !shellWork(c, APPROVAL_CHILD_SEG))) return;
     const at = devSpecWordAt(words, raw);
     for (const read of approvalShellReaders()) out.push(...read(words, programAt(words, raw), at, c)); // another concern's (dev-guardian's, 1.30)
     if (at >= 0) {
@@ -3701,11 +3718,19 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // (1.51) a script another process runs keeps its cd and variables: where a child changed what the reading tracks (kids) and the
       // reading refused nothing, the command read once more so, ADDED — its own work count, no file-system question, its folders queued
       // after the first's; past its bound, too long as the first reading would be
+      // (review 1, R1-PRE-09) once a project: the hook's later rounds (the same command, project and level — opts.memo, the hook's for that
+      // project) take back what it gave in the first — its actions, the folders it queued (by key: those new, those added to) and its bound
       if (ctx.kids && !ctx.tooLong && actions.every((x) => x.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(x.why))) {
-        const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: ctx.laterMore, laterMore: ctx.laterMore,
-          project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK };
-        actions = actions.concat(keep(shellApprovalActions(head, readLvl, 0, mode, meta, own)));
-        if (own.tooLong && !ctx.tooLong) { ctx.tooLong = own.tooLong; if (own.workOut) ctx.workMax = APPROVAL_CHILD_WORK; }
+        const memo = opts.memo && typeof opts.memo === "object" ? opts.memo : {}, key = JSON.stringify([head, mode, readLvl, win, ctx.project]), lm = ctx.laterMore;
+        if (memo.key !== key) {
+          const before = new Map([...lm].map(([d, g]) => [d, g.length]));
+          const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: lm, laterMore: lm,
+            project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK, kidAt: ctx.kidAt };
+          const acts = keep(shellApprovalActions(head, readLvl, 0, mode, meta, own));
+          Object.assign(memo, { key, acts, queued: [...lm].map(([d, g]) => [d, g.slice(before.get(d) || 0)]).filter(([, g]) => g.length), tooLong: own.tooLong, out: !!own.workOut });
+        } else for (const [d, g] of memo.queued) { if (lm.has(d)) lm.get(d).push(...g); else lm.set(d, g.slice()); }
+        actions = actions.concat(memo.acts);
+        if (memo.tooLong && !ctx.tooLong) { ctx.tooLong = memo.tooLong; if (memo.out) ctx.workMax = APPROVAL_CHILD_WORK; }
       }
       // (1.41.1, review 1 S1-F3 / review 2 R2H-F2) what its tracking builds passed the read limit, or what its paths are read with passed
       // the work bound (shellBuilt / shellWork — `A=$A$A`, `sh -c '$1'…`): too long to read, as a command past the limit is — refused
