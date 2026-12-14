@@ -15,12 +15,15 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   read. Each is read now:
   - in PowerShell: a list a variable takes, spaced, over several lines, inside `@( … )` or `( … )`, behind a type or glued to
     its `=`, where the variable is removed; a loop's list behind a type; a loop's variable given its own value again, or copied;
-    a path in parentheses with its parameters written after the `)`; a listing's filter, in every folder its path's last-name
-    wildcard matches; an assignment whose type holds a bracket (an array or a generic type), glued to the command it runs — it
-    went through where the same with blanks was refused;
-  - in cmd.exe: its `for` loop variable, each word of its list (below the folder `/r` walks); a command after `@`, glued or
-    spaced; an escaped `;` between names; a quoted command line, spaced from `/c` or written right after it, with more words
-    after its last quote or not, read as cmd.exe runs it;
+    a path in parentheses with its parameters written after the `)` (not a Join-Path built from a group of its own: Known
+    limits); a listing's filter, in every folder its path's last-name wildcard matches; an assignment whose type holds a bracket
+    (an array or a generic type), glued to the command it runs — it went through where the same with blanks was refused; an
+    assignment with a blank on one side of its `=` or inside its left side, read as its spaced spelling: the command it runs and
+    the value it gives (older);
+  - in cmd.exe: its `for` loop variable, each word of its list split at blanks, `,`, `;` and `=` (below the folder `/r` walks),
+    in a `for` or a `cmd /c` of a loop's body too; a command after `@`, glued or spaced, or after an `if` condition, in a loop's
+    body or not; an escaped `;` or blank between names; a quoted command line, spaced from `/c` or written right after it, with
+    more words after its last quote or not, read as cmd.exe runs it;
   - in both: a blank that cmd.exe or PowerShell splits words at but that is no plain space (a Unicode space, a vertical tab, a
     form feed);
   - a file operation whose names are none of the command's words never reached the guard: find's own delete or `-exec`, a
@@ -57,8 +60,6 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
 ### Changed
 - The approval hook judges a long command that moves through many projects in less time: what it reads from a path is kept, up
   to a bound, for every project after the first (@RATIO@ of 1.50's time on the slowest commands measured, Windows and Linux).
-- A filtered PowerShell listing whose folder is given by `-Path` and handed to a remover is answered as the same listing with the
-  folder given by position (1.50 refused it). A listing with no filter of its own is still refused.
 - A find delete after a plain name test in every branch is read as a write of that name, no longer as a removal of everything
   below: find removes a folder only when it is empty, so a feature's folder of that name stays. It ships with find's leading-dot
   reading above, without which it would let a dot file go.
@@ -69,11 +70,14 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   `@` and quoted lines, the 8.3 short names of cmd.exe's wildcards and of a listing's `-Filter`, the observed log at any depth,
   a `.specs` or dev-guardian folder after a wildcard folder, find's deletes and tests, piped and filtered removals, brace
   sequences, a child's `cd` and variables; what stays refused, asked, allowed or silent beside them (two of 1.50's silent rows
-  now refused); a listing with its own filter given its folder by `-Path`, and the pins that tie that reading to the others; the
-  edit guard's reading; the approval hook at `deny`; the readings by the text alone make no file-system call.
+  now refused); a filtered listing given its folder by `-Path` still refused, beside a `-Filter` word that is another parameter's
+  value or a filter with no name; PowerShell assignments with a blank by their `=`, cmd.exe's `if` conditions, `;` lists, nested
+  loops and escaped blanks; the edit guard's reading; the approval hook at `deny`; the readings by the
+  text alone make no file-system call.
 - `mcp/tests/10-guards-guard-downs.js`: the hook's first check wakes the new shapes in both platforms' readings.
 - `mcp/tests/10-guards-hooks-cost.js`: a path's facts are read once across projects, kept by shell, never past their bound; a
-  child that changes nothing is read once; what the new readings cost (counts, not times).
+  child that changes nothing is read once; what the new readings cost (counts: a run of `@`s or `if` conditions, a listing's
+  `-Filter` past its bound, an assignment's spaced spelling), and a run of lone `@`s against glued ones (a ratio of times).
 - `mcp/tests/10-guards-stop-gate.js` + `fixtures/stop-emphasis.json`: honest answers with emphasis, their dishonest namesakes,
   claims in bold; the admission pin reads a message without its emphasis (`03-languages.js`).
 - `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project, and one whose scan the
@@ -85,10 +89,12 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
 - The approval guard still does not read every removal:
   - a name passed into a script block (as its arguments, through a pipe, or to a block a variable holds) is not followed into
     it; a loop's or a list's value carried into another variable through another command's output is not read where it is
-    removed; two paths each in its own parentheses given by position, and a path built by a subexpression, are not read; a
-    PowerShell variable written in braces on the left of an assignment is not read as that variable's value; a remover held in
-    a PowerShell variable and called through it is not read as a remover; words after a `)` in a command, or on a list's next
-    line, are read as a command of their own;
+    removed; two paths each in its own parentheses given by position, a path built by a subexpression, and a path a Join-Path
+    builds from a group of its own (another command's output, a variable in parentheses) are not read (older); a PowerShell
+    variable written in braces on the left of an assignment is not read as that variable's value, and a value given with a scope
+    prefix (`$script:`, `$global:`) or to several variables at once is not followed to where it is removed (older); a remover
+    held in a PowerShell variable and called through it is not read as a remover; words after a `)` in a command, or on a list's
+    next line, are read as a command of their own;
   - cmd.exe's loop over a file's lines or a command's output is not read; cmd.exe given a quoted command line with more words
     after the quotes is read by its text alone: a project inside a folder it removes in is not looked for;
   - in Bash, a variable set inside `eval`, by `read`, by `set --` or from the output of a command `eval` runs is not followed; a
@@ -109,15 +115,19 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     nothing else of dev-spec's);
   - a filter that may match a dev-spec file's short name, in PowerShell 7 too: its `-Filter` never matches a short name, but
     the guard cannot tell it from Windows PowerShell 5.1's;
-  - a listing piped into a remover whose filter names and wildcard folders make more than 200 pairs, read as every name in
-    those folders; a very long command made of many loops, filters or lists a variable takes, as too long, sooner than 1.50;
+  - a listing piped into a remover whose filter names and wildcard folders, or whose folders and own `-Filter` values, make
+    more than 200 pairs, read as every name in those folders; a very long command made of many loops, filters or lists a
+    variable takes, as too long, sooner than 1.50;
+  - a cmd.exe wildcard that may match the short name of a dev-spec file or folder, in any folder, and cmd.exe's `for /r` over a
+    folder: the guard does not know what the folders below hold;
   - a child shell's or subshell's `cd` or assignment followed by a removal that its change would have made harmless, as before:
     the second reading only adds refusals;
   - a filtered PowerShell listing of another folder handed to a remover, when its filter may name a dev-spec file or folder,
     and a removal of a folder's entries by a wildcard with `-Recurse` in PowerShell and cmd.exe, whose wildcard matches
     `.specs`: the guard does not look inside the folder, as before;
   - a `*` between blanks in a PowerShell expression is still read as a wildcard where the statement may name a dev-spec file,
-    and asked about.
+    and asked about;
+  - a filtered PowerShell listing whose folder is given by `-Path` and handed to a remover is still refused, as in 1.50.
 - A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
   on a slow or busy machine (@RATIO@): each project still judges the command. It is then asked about, never let through. A long
   command that reaches one project only takes a little longer than in 1.50 (up to about @RATIO@ near 64 K). A very long chain

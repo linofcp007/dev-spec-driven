@@ -555,19 +555,18 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["o8", O_, PS, "$dirs = 'dist','.specs'; foreach ($d in $dirs) { Remove-Item $d -Recurse -Force }"], ["o9", O_, PS, "$dirs = 'dist','.specs'; $dirs | % { Remove-Item $_ -Recurse -Force }"], ["o10", O_, B, "DIRS=\"dist build .specs\"; for d in $DIRS; do rm -rf \"$d\"; done"],
     ];
     const kept = [
-      // (1.51: k4, k5, k6, k8 — a listing with its own -Filter given its folder by -Path — are answered as by position: the 1.51 FALSE block)
-      ["k1", PS, "Get-ChildItem -Path .specs -Filter *.json -Recurse | Remove-Item"], ["k2", PS, "Get-ChildItem -Path . -Filter *.json -Recurse | Remove-Item"],
-      ["k7", PS, "Get-ChildItem -Path src *.tmp -Recurse | Remove-Item"],
+      ["k1", PS, "Get-ChildItem -Path .specs -Filter *.json -Recurse | Remove-Item"], ["k2", PS, "Get-ChildItem -Path . -Filter *.json -Recurse | Remove-Item"], ["k4", PS, "Get-ChildItem -Path $x -Filter *.tmp -Recurse | Remove-Item"],
+      ["k5", PS, "Get-ChildItem -Path s* -Filter *.tmp -Recurse | Remove-Item"], ["k6", PS, "Get-ChildItem -Path src -na -Filter *.tmp -Recurse | Remove-Item"], ["k7", PS, "Get-ChildItem -Path src *.tmp -Recurse | Remove-Item"], ["k8", PS, R`Get-ChildItem -Path src~1 -Filter *.tmp -Recurse | Remove-Item`],
       ["k9", PS, R`dir packages\a\tmp* .git\roadmap.json -r | Set-Content -Value x`], ["k10", PS, "Remove-Item dist,.specs -Recurse"], ["k11", PS, "Remove-Item -Path (Join-Path $PWD '.specs') -Recurse"], ["k12", PS, "mv -cf a .specs/roadmap.json"], ["k13", PS, "Remove-Item -cf a -Path .specs/roadmap.json"],
       ["k16", PS, "Move-Item .specs, dist bak"], ["k17", PS, "'dist', '.specs' | Remove-Item -Recurse"], ["k18", PS, "Get-ChildItem -Path src,.specs -Filter *.json -Recurse | Remove-Item"], ["k19", PS, "Get-ChildItem . -Include *.tmp,roadmap.* -Recurse | Remove-Item"],
       ["k20", B, "find -path ./roadmap.json | xargs rm"], ["k21", PS, "Remove-Item -cf a .specs/roadmap.json"],
       ["k14", PS, "$x = cmd /c \"cd .specs & dir\"; Remove-Item roadmap.json"], ["k15", PS, "$o = cmd /c cd src; cd .specs; Remove-Item roadmap.json"],
     ];
     const kept2 = [ // refused as in 1.49: the listing's -Path read as find's test — the accept 1.50 first had there (a folder given by name)
-      // was cut in review 1 (R1-GUARD-01: a missing folder is searched below; 03: Windows PowerShell's filter matches the short names; 12).
-      // (1.51: with its own -Filter the listing's -Path is its folder — p1, p2, p3, p6 in the 1.51 FALSE block; without one, still refused)
+      // was cut in review 1 (R1-GUARD-01: a missing folder is searched below; 03: Windows PowerShell's filter matches the short names; 12)
       ["p5", PS, "Get-ChildItem -Path pay -Exclude *.md -Recurse | Remove-Item -Recurse -Force"], ["p7", PS, "Get-ChildItem -Path .specs -Filter *.jso | Remove-Item"],
-      ["p4", PS, R`Get-ChildItem -Path .\my-app -Include *.pyc,*.pyo -Recurse | Remove-Item`],
+      ["p1", PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item"], ["p2", PS, "Get-ChildItem -Path . -Filter *.tmp -Recurse | Remove-Item"], ["p3", PS, "Get-ChildItem -Path src -File -Recurse -Filter *.tmp -ErrorAction SilentlyContinue | Remove-Item -Force"], ["p4", PS, R`Get-ChildItem -Path .\my-app -Include *.pyc,*.pyo -Recurse | Remove-Item`],
+      ["p6", PS, "gci -Filter *.orig -Path src | ri"],
     ];
     // (1.51) silent on 1.50: the pre-check now wakes a remover's own filter whatever its names, and a bare name is refused in any folder —
     // it may be a feature's folder in a project below (stated)
@@ -657,7 +656,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     // the hook at deny, one row a piece
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
     const hooked = { l: hk(PS, "Remove-Item dist, .specs -Recurse"), x: hk(PS, "Remove-Item (Join-Path $PWD '.specs') -Recurse"), f: hk(PS, "Remove-Item . -Recurse -Include *.json"), v: hk(PS, "$x = cmd /c del /s /q *.json"), o: hk(B, "for d in dist .specs; do rm -rf \"$d\"; done"), p: hk(PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item") };
-    ok(js(hooked) === js({ l: "deny", x: "deny", f: "deny", v: "deny", o: "deny", p: "silent" }), "1.50 SHELL: the approval hook at deny, one row a piece — (1.51) a listing with its own filter given its folder by name answered as by position (got " + js(hooked) + ")");
+    ok(js(hooked) === js({ l: "deny", x: "deny", f: "deny", v: "deny", o: "deny", p: "deny" }), "1.50 SHELL: the approval hook at deny, one row a piece — the listing given a folder by name refused, as in 1.49 (got " + js(hooked) + ")");
 
     // (review 2) R2-GUARD-01: an ask the text gives beside a folder the file system is asked about — the folder is asked all the same (a
     // project beside this one: deny); 03: a list over several lines into a pipeline, a foreach, a listing; 04: cmd.exe's switches glued on;
@@ -760,8 +759,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
 
   // 1.51 FALSE — Windows' own file search matches a guarded name's 8.3 alias too: cmd.exe's wildcards, and a listing's own -Filter (Windows
   // PowerShell hands it there; PowerShell 7 does not, and the guard cannot tell them apart); the observed log at any depth; a .specs folder
-  // named after a wildcard folder; a listing with its own -Filter takes its -Path as its folder, as by position. Every refused row was
-  // answered on 1.50; [pin]: answered the same on both.
+  // named after a wildcard folder. Every refused row was answered on 1.50; [pin]: answered the same on both. (Review 1, R1-PS-01: the
+  // reading of a filtered listing's -Path as its folder is reverted — a listing's -Path is a name filter, as in 1.49 and 1.50.)
   {
     const R = String.raw, PS = "PowerShell", B = "Bash", P = R`C:\proj\p`;
     const g = project("r151-false-guardian", { guardian: true, approvalGuard: "deny" });
@@ -785,25 +784,22 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["n1", PS, R`cmd /c "del /s /q *.tmp"`], ["n2", PS, R`cmd /c "del /q dist\*.jso"`], ["n3", PS, "Remove-Item s* -Recurse -Force"], ["n4", PS, "Remove-Item *.jso -Recurse -Force"],
       ["n5", PS, "Get-ChildItem -Filter *.tmp -Recurse .,\nsrc | Remove-Item"],
     ];
-    // a listing with its own -Filter given its folder by -Path: answered as the same listing with the folder by position (refused on 1.50)
-    const byFolder = [
-      ["p1", PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item"], ["p2", PS, "Get-ChildItem -Path . -Filter *.tmp -Recurse | Remove-Item"],
-      ["p3", PS, "Get-ChildItem -Path src -File -Recurse -Filter *.tmp -ErrorAction SilentlyContinue | Remove-Item -Force"], ["p6", PS, "gci -Filter *.orig -Path src | ri"],
-      ["k4", PS, "Get-ChildItem -Path $x -Filter *.tmp -Recurse | Remove-Item"], ["k5", PS, "Get-ChildItem -Path s* -Filter *.tmp -Recurse | Remove-Item"],
-      ["k6", PS, "Get-ChildItem -Path src -na -Filter *.tmp -Recurse | Remove-Item"], ["k8", PS, R`Get-ChildItem -Path src~1 -Filter *.tmp -Recurse | Remove-Item`],
-    ];
-    // [pin] …and refused as on 1.50, where the folder read that way meets one of the readings above (the filter's alias, the observed log at
-    // depth, a .specs after a wildcard folder): the -Path reading ships only with them
+    // [pin] refused as on 1.50: a filtered listing given its folder by -Path (the filter's alias, the observed log at depth, a wildcard
+    // folder's .specs); a -Filter word that is another parameter's value, or a filter with no name, is no filter of the listing's own (review
+    // 1, R1-PS-01 — the reading of -Path as the folder there let a recursive removal of a feature's folder through)
     const tied = [
       ["t1", PS, "Get-ChildItem -Path . -Filter *.jso -Recurse | Remove-Item"], ["t2", PS, "Get-ChildItem -Path * -Filter .specs -Recurse | Remove-Item -Recurse -Force"],
       ["t3", PS, "Get-ChildItem -Path src -Filter observed.jsonl -Recurse | Remove-Item"],
+      ["t4", PS, "Get-ChildItem -Path pay -Recurse -Exclude roadmap.json, '-Filter' | Remove-Item -Recurse -Force"],
+      ["t5", PS, "Get-ChildItem -Path pay -Recurse -Exclude '-Filter' | Remove-Item -Recurse -Force; Get-Content ../roadmap.json"],
+      ["t6", PS, "Get-ChildItem -Path pay -Recurse -ErrorVariable '-Filter' | Remove-Item -Recurse -Force"],
+      ["t7", PS, "Get-ChildItem -Path pay -Filter '' -Recurse | Remove-Item -Recurse -Force"], ["t8", PS, "Get-ChildItem -Path pay -Filter $null -Recurse | Remove-Item -Recurse -Force"],
     ];
     const off = (rows, want) => rows.flatMap((r) => { const [id, t, c, at] = r[1] === PS || r[1] === B ? r : [r[0], ...r.slice(2)]; const d = judge(t, c, at); return d === want ? [] : [id + " " + d + " | " + c.slice(0, 120)]; });
-    const wrong = off(refused, "deny"), loud = off(answered, "allow"), lost = off(byFolder, "allow"), untied = off(tied, "deny");
+    const wrong = off(refused, "deny"), loud = off(answered, "allow"), untied = off(tied, "deny");
     ok(!wrong.length, "1.51 FALSE: refused at deny — " + [A_, F_, O_, W_].join("; ") + " (wrong: " + js(wrong) + ")");
     ok(!loud.length, "1.51 FALSE: [pin] answered as before — a wildcard no 8.3 alias of a guarded name matches; PowerShell's path wildcards read long names (wrong: " + js(loud) + ")");
-    ok(!lost.length, "1.51 FALSE: a listing with its own -Filter given its folder by -Path is answered as by position (wrong: " + js(lost) + ")");
-    ok(!untied.length, "1.51 FALSE: [pin] the -Path reading still refuses what the filter's alias, the observed log at depth or a wildcard folder's .specs reach (wrong: " + js(untied) + ")");
+    ok(!untied.length, "1.51 FALSE: [pin] a filtered listing's -Path read as a name filter, as before — whatever the filter, another parameter's value spelled as one, or an empty one (wrong: " + js(untied) + ")");
   }
 
   // 1.51 SHELL — a list a PowerShell variable takes, a blank only cmd.exe and PowerShell split words at, a ( … ) path with its parameters
@@ -821,6 +817,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const Q_ = "cmd.exe given a quoted line with words after it runs it without its first and last quotes", C_ = "cmd.exe's escaped ; between names counts as a blank";
     const D_ = "cmd.exe's for loop: its variable holds each word of its list, below the folder /r walks; a command after an @, glued or spaced, is read";
     const N_ = "a PowerShell assignment whose type holds a bracket, glued to the command it runs, is read";
+    // (review 1, R1-PS-04 … 07)
+    const G_ = "a PowerShell assignment with a blank on one side of its operator or in its left side runs its right side as its spaced spelling does";
+    const E_ = "a value or a list given so is read where it is removed", X_ = "cmd.exe's escaped blank in a word no quote made separates names";
+    const F_ = "cmd.exe's for loop: its list split at ; too, a for or a cmd.exe in its body; a command after an if condition, in a loop or not";
     const refused = [
       ["u1", U_, PS, "Remove-Item" + U(0xa0) + ".specs -Recurse -Force"], ["u2", U_, PS, "ri" + U(0x2003) + R`.specs\roadmap.json`], ["u3", U_, PS, "Set-Content" + U(0xa0) + R`.specs\roadmap.json x`],
       ["u4", U_, PS, R`cmd /c "del /q top.json` + U(11) + R`.specs\roadmap.json"`], ["u5", U_, PS, R`cmd /c "del /q top.json` + U(12) + R`.specs\roadmap.json"`], ["u6", U_, PS, "Remove-Item -Path" + U(0x3000) + ".specs -Recurse"],
@@ -853,13 +853,31 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["d7", D_, PS, `cmd /c "@ rd /s /q .specs"`], ["d8", D_, PS, `cmd /c "@@rd /s /q .specs"`], ["d9", D_, PS, `cmd /c "for %d in (.specs) do @ rd /s /q %d"`],
       ["n1", N_, PS, `[System.Collections.Generic.List[string]]$o=cmd /c "rd /s /q .specs"`], ["n2", N_, PS, `[string[]]$o=pwsh -c "Remove-Item .specs -Recurse -Force"`],
       ["n3", N_, PS, "[string[]]$o=git checkout HEAD -- .specs"], ["n4", N_, PS, "[System.Collections.Generic.List[string]]$o=git checkout HEAD -- .specs"], ["n5", N_, PS, "[string[]]$o=Remove-Item .specs -Recurse -Force"],
+      ["g1", G_, PS, `$o =cmd /c "rd /s /q .specs"`], ["g2", G_, PS, `[string[]] $o =pwsh -c "Remove-Item .specs -Recurse -Force"`], ["g3", G_, PS, `[Collections.Generic.List[string]] $o=cmd /c "rd /s /q .specs"`],
+      ["g4", G_, PS, `$o +=cmd /c "rd /s /q .specs"`], ["g5", G_, PS, `$o, $p =cmd /c "rd /s /q .specs"`], ["g6", G_, PS, "$o= Remove-Item .specs -Recurse -Force"], ["g7", G_, PS, "$o =Remove-Item .specs -Recurse -Force"],
+      ["e1", E_, PS, "$d ='.specs'; Remove-Item $d -Recurse -Force"], ["e2", E_, PS, "[string] $d ='.specs'; Remove-Item $d -Recurse -Force"], ["e3", E_, PS, "$env:X ='.specs'; Remove-Item $env:X -Recurse"],
+      ["e4", E_, PS, "$dirs ='dist',\n  '.specs'\nRemove-Item $dirs -Recurse -Force"],
+      ["f1", F_, PS, `cmd /c "for %d in (dist;.specs) do rd /s /q %d"`], ["f2", F_, PS, `cmd /c "for %d in (.specs) do cmd /c rd /s /q %d"`], ["f3", F_, PS, `cmd /c "for %a in (x) do for %b in (.specs) do rd /s /q %b"`],
+      ["f4", F_, PS, `cmd /c "for %d in (.specs) do @if exist %d rd /s /q %d"`], ["f5", F_, PS, `cmd /c "if exist .specs rd /s /q .specs"`], ["f6", F_, PS, `cmd /c "if not exist x rd /s /q .specs"`],
+      ["f7", F_, PS, `cmd /c "if /i a==b rd /s /q .specs"`], ["f8", F_, PS, `cmd /c "if a== b rd /s /q .specs"`], ["f9", F_, PS, `cmd /c "if a ==b rd /s /q .specs"`], ["f10", F_, PS, `cmd /c "if 1 EQU 1 rd /s /q .specs"`],
+      ["f11", F_, PS, `cmd /c "@if exist x for %d in (.specs) do rd /s /q %d"`], ["f12", F_, PS, `cmd /c "if exist x pwsh -c Remove-Item .specs -Recurse -Force"`], ["f13", F_, PS, `cmd /c "@cmd /crd /s /q .specs"`],
+      ["f14", F_, PS, `cmd /c "if exist /r for %d in (.specs) do rd /s /q %d"`], ["f15", F_, PS, `cmd /c "@ if exist x @ rd /s /q .specs"`],
+      ["f16", F_, PS, `cmd /c "if a EQU b rd /s /q .specs"`], ["f17", F_, PS, `cmd /c "if exist x rd /s /q dist;.specs"`],
+      ["x1", X_, PS, `cmd /c "rd /s /q dist^ .specs"`], ["x2", X_, PS, R`cmd /c "del /q top.json^ .specs\roadmap.json"`],
     ];
     const kept = [ // [pin] refused as before: a loop's variable given a typed value of a command's output; a typed assignment with a blank, or glued with a plain type
       ["r1", PS, "foreach ($d in '.specs') { [string]$d = Get-Item $d; Remove-Item $d -Recurse }"], ["r2", PS, `[string[]]$o = cmd /c "rd /s /q .specs"`], ["r3", PS, `[string]$o=cmd /c "rd /s /q .specs"`],
+      // (review 1, R1-PS-05: a name given again with a blank before its value keeps what it held before, beside the new value — r5: a
+      // held list, as 1.51 refused it before the review: the added reading is a union)
+      ["r4", PS, "$d = '.specs'; $d ='dist'; Remove-Item $d -Recurse -Force"], ["r5", PS, "$a = 'dist', '.specs'; $a ='dist'; Remove-Item $a -Recurse -Force"],
     ];
     const asked = [ // [pin] asked as before: a loop over other names after a list was taken; a list given a single name again
       ["a1", PS, "$d = 'dist', '.specs'; foreach ($d in 'build') { Remove-Item $d -Recurse }"], ["a2", PS, "$a = 'dist', '.specs'; $a = 'dist'; Remove-Item $a -Recurse"],
+      // (review 1, R1-PS-04: a typed assignment with a blank before its value asks as its spaced spelling does)
+      ["a3", PS, "[string] $o =Remove-Item .specs -Recurse -Force"],
     ];
+    // (review 1, R1-PS-05) asked at deny: a value added with a blank before it, read as the spaced spelling reads it (not followed: stated)
+    const asked2 = [["b1", PS, "$d = 'dist'; $d +='.specs'; Remove-Item $d -Recurse -Force"]];
     const quiet = [
       ["s1", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"], ["s2", PS, R`gci src\* -Include *.tmp | ri`],
       ["s3", PS, "$a = @('dist','build'); Remove-Item $a -Recurse -Force"], ["s4", PS, `cmd /c "for %d in (dist build) do rd /s /q %d"`], ["s5", PS, "git ls-files | Where-Object { $_ -notmatch '^\\.specs/' } | Select-Object -First 80"],
@@ -869,16 +887,27 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // (a character PowerShell does not split words at; Bash splits at none of these; a typed list of other names; a value given again)
       ["s15", PS, "Remove-Item" + U(0x180e) + ".specs -Recurse"], ["s16", B, "rm" + U(0xa0) + "-rf" + U(0xa0) + ".specs"], ["s17", PS, "[string[]]$o = 'dist'; Remove-Item $o -Recurse"],
       ["s18", PS, "foreach ($d in '.specs') { $e = $d; $e = 'dist'; Remove-Item $e -Recurse }"], ["s19", PS, `cmd /c "@echo off & del /q a.tmp"`], ["s20", PS, "Write-Output ${env:USERPROFILE} .specs"],
+      // (review 1, R1-PS-04 … 08: a quoted word's blank is no separator; everyday conditions, loops, assignments and Join-Path, the engine woken)
+      ["s21", PS, `cmd /c 'del /q "x .specs";y.tmp'`], ["s22", PS, `cmd /c 'del /q y.tmp;"x .specs"'`], ["s23", PS, `cmd /c 'rd /s /q "my .specs";dist'`],
+      ["s24", PS, `cmd /c "if exist dist rd /s /q dist"; Get-Content .specs/roadmap.json`], ["s25", PS, `cmd /c "for %d in (dist;build) do rd /s /q %d"; Get-Content .specs/roadmap.json`],
+      ["s26", PS, `$o =cmd /c "rd /s /q dist"; Get-Content .specs/roadmap.json`], ["s27", PS, "$d ='dist'; Remove-Item $d -Recurse -Force; Get-Content .specs/roadmap.json"],
+      ["s28", PS, `cmd /c "rd /s /q dist^ build"; Get-Content .specs/roadmap.json`], ["s29", PS, `cmd /c "for %a in (x) do for %b in (dist) do rd /s /q %b"; Get-Content .specs/roadmap.json`],
+      ["s30", PS, `cmd /c "if errorlevel 1 echo failed"; Get-Content .specs/roadmap.json`], ["s31", PS, "[string[]] $files =Get-ChildItem src -Name; Get-Content .specs/roadmap.json"],
+      ["s32", PS, R`Copy-Item top.json -Destination (Join-Path (Get-Location) dist\a.json); Get-Content .specs/roadmap.json`],
     ];
     const off = (rows, want, wins) => rows.flatMap((r) => { const [id, t, c] = r.length === 4 ? [r[0], r[2], r[3]] : r; return wins.flatMap((win) => { const d = judge(t, c, { win }); return d === want ? [] : [id + (win ? "" : " (posix)") + " " + d]; }); });
-    const wrong = off(refused, "deny", [true, false]), lost = off(kept, "deny", [true]), unasked = off(asked, "ask", [true]), loud = off(quiet, "allow", [true]);
-    ok(!wrong.length, "1.51 SHELL: refused at deny — " + [U_, H_, Y_, V_, K_, I_, Q_, C_, D_, N_].join("; ") + " (wrong: " + js(wrong) + ")");
-    ok(!lost.length, "1.51 SHELL: [pin] refused as before — a loop's variable given a typed value, a typed assignment with a blank or a plain type (wrong: " + js(lost) + ")");
-    ok(!unasked.length, "1.51 SHELL: [pin] asked as before — a loop over other names after a list was taken, a list given one name again (wrong: " + js(unasked) + ")");
+    const wrong = off(refused, "deny", [true, false]), lost = off(kept, "deny", [true]), unasked = off(asked, "ask", [true]), loud = off(quiet, "allow", [true]), unasked2 = off(asked2, "ask", [true, false]);
+    ok(!wrong.length, "1.51 SHELL: refused at deny — " + [U_, H_, Y_, V_, K_, I_, Q_, C_, D_, N_, G_, E_, F_, X_].join("; ") + " (wrong: " + js(wrong) + ")");
+    ok(!lost.length, "1.51 SHELL: [pin] refused as before — a loop's variable given a typed value, a typed assignment with a blank or a plain type, a name given again with a blank before its value (wrong: " + js(lost) + ")");
+    ok(!unasked.length, "1.51 SHELL: [pin] asked as before — a loop over other names after a list was taken, a list given one name again, a typed assignment with a blank before its value (wrong: " + js(unasked) + ")");
+    ok(!unasked2.length, "1.51 SHELL (review 1, R1-PS-05): asked at deny — a value added with a blank before it, as its spaced spelling (wrong: " + js(unasked2) + ")");
     ok(!loud.length, "1.51 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
     // the edit guard reads as before: a blank only the shell splits at stays inside a word there (stated) — the approval reading alone takes it
     const eg = [S.shellWriteTargets("Set-Content" + U(0xa0) + R`src\a.ts x`, "ps", true), S.shellWriteTargets(R`Set-Content src\a.ts x`, "ps", true)];
     ok(eg[0].length === 0 && eg[1].includes(R`src\a.ts`), "1.51 SHELL: [pin] the edit guard's reading takes no blank only the shell splits at, as before (stated) (got " + js(eg) + ")");
+    // (review 1) …nor an assignment's spaced spelling, a command behind cmd.exe's @ or if condition: their readings are the approval guard's alone
+    const eg2 = [R`$o =Set-Content src\a.ts x`, R`$o =Remove-Item src\a.ts`, R`cmd /c "@del /q src\a.ts"`, R`cmd /c "if exist x del /q src\a.ts"`, R`cmd /c "@ if exist x @ del /q src\a.ts"`].map((c) => S.shellWriteTargets(c, "ps", true));
+    ok(js(eg2) === js([[], [], [], [], []]), "1.51 SHELL (review 1): [pin] the edit guard's reading answers as before — an assignment with a blank on one side of its operator, cmd.exe's @ and if (got " + js(eg2) + ")");
     // the hook at deny, one row a piece
     const p = project("r151-shell-project", { approvalGuard: "deny" }, ["alpha"]);
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
@@ -887,6 +916,12 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       i1: hk(PS, R`gci .specs\* -Include roadmap.json | ri`), d1: hk(PS, `cmd /c "for %d in (.specs dist) do rd /s /q %d"`), s1: hk(PS, "Remove-Item dist -Recurse"), s2: hk(PS, "$a = @('dist','build'); Remove-Item $a -Recurse -Force") };
     ok(js(hooked) === js({ u1: "deny", u4: "deny", u7: "deny", r1: "deny", n2: "deny", d7: "deny", k1: "deny", h4: "deny", i1: "deny", d1: "deny", s1: "silent", s2: "silent" }),
       "1.51 SHELL: the approval hook at deny, one row a piece (got " + js(hooked) + ")");
+    // (review 1) …and one row a piece of R1-PS-04 … 07, an everyday twin of each silent
+    const hooked2 = { g1: hk(PS, `$o =cmd /c "rd /s /q .specs"`), e1: hk(PS, "$d ='.specs'; Remove-Item $d -Recurse -Force"), f1: hk(PS, `cmd /c "for %d in (dist;.specs) do rd /s /q %d"`),
+      f5: hk(PS, `cmd /c "if exist .specs rd /s /q .specs"`), x1: hk(PS, `cmd /c "rd /s /q dist^ .specs"`),
+      q1: hk(PS, `$o =cmd /c "rd /s /q dist"`), q2: hk(PS, `cmd /c "if exist dist rd /s /q dist"`) };
+    ok(js(hooked2) === js({ g1: "deny", e1: "deny", f1: "deny", f5: "deny", x1: "deny", q1: "silent", q2: "silent" }),
+      "1.51 SHELL (review 1): the approval hook at deny — an assignment with a blank by its operator, a value given so, cmd.exe's ; list, if condition and escaped blank; their everyday twins silent (got " + js(hooked2) + ")");
   }
 
   // 1.51 PRE — what a command reaches beyond its own words: the hook's pre-check wakes a file operation whose names may be none of them

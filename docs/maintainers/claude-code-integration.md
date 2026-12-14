@@ -1270,7 +1270,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's);
     `=` with no blank around it too (the assignment is then one word, `$o=cmd` — review 2, R2-GUARD-05), in every spelling of the
     left side `RE_PS_GLUED_ASSIGN` reads: `$a,$b=`, `[void]$o=`, `$h.x=`, `$a[0]=`, `??=` (review 3, R3-GUARD-05: review 2 read
-    `$name=` alone). `${o}=` is the stated limit of a variable in braces: the lexer cuts a PowerShell word at a brace.
+    `$name=` alone); with a blank on one side of the `=` too — 1.51 SHELL below. `${o}=` is the stated limit of a variable in braces:
+    the lexer cuts a PowerShell word at a brace.
   - **A loop's names** (Bash `for` / `select`, PowerShell `foreach`, `%` over strings — `ctx.loops`: the first a remover is refused
     for) at the variable's uses in a REMOVAL alone: for a write too, 14 real commands of 166,601 were newly refused, all ordinary edits.
     Each value has its variables put in before it is split (R1-GUARD-09); a PowerShell `foreach` reads literal names only (`psLoopList`:
@@ -1280,8 +1281,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **No accept.** The first draft read a listing's `-Path <word>` as its folder (cleaning `*.tmp` under `-Path src` is refused); review 1
     cut it: with recursion and no filter PowerShell searches a leaf it cannot find in every folder below (R1-GUARD-01: `-Path <a
     feature>` emptied `.specs/<feature>`), Windows PowerShell's `-Filter` matches the 8.3 names (R1-GUARD-03: `*.jso`), and a junction
-    moved deny to ask (12). `-Path` is find's test again, as in 1.49: no reading of 1.50 is quieter than 1.49's. (1.51: a listing with
-  its own `-Filter` takes it as its folder — **1.51 FALSE** below.)
+    moved deny to ask (12). `-Path` is find's test again, as in 1.49: no reading of 1.50 is quieter than 1.49's.
   Of 168,591 real commands one answer changed (a folder made below a feature's, its last name a variable: now the same as with `-Path`).
   **An ask leaves no folder unasked** (review 2, R2-GUARD-01 — HIGH, the round's own: 1.50's added readings ask where 1.49 was silent,
   and an ask returned before `ctx.later` was read, so a removal in a project beside this one, refused by 1.49, was only asked about;
@@ -1303,7 +1303,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   **1.51 FALSE** — WINDOWS' OWN FILE SEARCH, and the folder after a wildcard folder. Windows' file search (cmd.exe's wildcards, Windows
   PowerShell 5.1's `-Filter`, the native copiers) matches a wildcard against a name's 8.3 alias as well as its long name; PowerShell's
   path wildcards, `-Include` and PowerShell 7's `-Filter` match long names only. A wildcard that matched only a guarded file's alias
-  removed it with no refusal at deny (real runs on both editions; older, unstated). Every reading here is louder only but the last:
+  removed it with no refusal at deny (real runs on both editions; older, unstated). Every reading here is louder only:
   - **cmd.exe's wildcards** — `shellSegReader`, in cmd mode, also tries the name's aliases (probe.js `shortAliasesOf`: the sequential
     `<base 6>~1` … `~9` of each `SHORT_NAME_LONGS` name). Keyed by the mode alone — never `ctx.win` or the edition, so
     `shellPathFactsOf` stays pure in its two parameters (the path-facts memo above). Its answer stays a boolean: `SEG_MAY` keeps it, and
@@ -1311,18 +1311,25 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     nothing there, and 3 false asks in 170,666 real commands (regex text read as a path segment).
   - **A listing's own `-Filter`** (`fsFilters` → `out.fsFiltered` in `shellProducedPaths`) is read once more in cmd mode, ADDED after
     the parent's readings (`more: "text"`: no file-system call), the list over lines too (`psListWhole`). The guard cannot tell the
-    editions apart, so PowerShell 7 is refused too where only an alias would match (no real command of the corpus).
+    editions apart, so PowerShell 7 is refused too where only an alias would match (no real command of the corpus). Past
+    `PRODUCED_PAIRS` folder × filter pairs in the statement, any name in each folder, as `out.matched` (review 1, R1-PS-03 — HIGH, the
+    round's own: unbounded, 450 folders × 450 filters doubled the parent's own pairs in cmd mode, 4.4 times its time, and took a
+    shipped refusal to the hook's deadline; a count row: two paths a folder past the bound, refused).
   - **The observed log at any depth** — a `SHELL_ANY` right before the last segment may be `.specs/<feature>/.execution` (one ANY
     stands for a chain of folders but counts as one segment).
   - **A `.specs` or `.guardian` folder after a wildcard folder** — `specs` is the FIRST segment that may be `.specs`, and the roadmap,
     launcher, folder and dev-guardian tests compared that index; with a wildcard folder first the literal `.specs` after it was missed.
     They ask the segment itself now (`at(i, dir)`).
-  - **A listing with its own `-Filter` takes its `-Path` as its folder** (`byFolder`), as by position — 1.50's stated false refusal.
-    Only with a filter of its own: without one, a leaf PowerShell cannot find is searched in every folder below (R1-GUARD-01, still
-    refused); with one there is no such search (real run). What the positional reading lets through that the filter could reach is
-    read by the items above, and three pins tie the `-Path` reading to them.
-  Of 170,666 real commands three answers changed, all louder and right; the `-Path` reading changed none. Cost: 25–50 % more engine
-  time on long filtered listings and wildcard-folder paths (tens of ms on 35–63 KB commands), none on cmd.exe's. Cut, stated: a `*`
+  - **Reverted: a listing's `-Path` read as its folder beside a `-Filter` of its own** (`byFolder`, for 1.50's stated false refusal —
+    review 1, R1-PS-01, HIGH, the round's own). Its test looked for a `-Filter` word anywhere in the segment: another parameter's value
+    spelled so, or a filter with no name, made the listing's folder a name PowerShell never searches below, and a recursive removal of a
+    feature's folder went through at deny. Its kill rule took it out: `-Path` is a name filter again, as in 1.49 and 1.50 (1.50's pins
+    are back; rows pin the refusal beside those namesakes).
+  Of 170,666 real commands three answers changed, all louder and right. Cost (engine, in-process, 64 KB hostile commands, Windows, the
+  same command on 1.50): 0.8–1.0 times on cmd.exe's wildcards, a listing's own `-Filter` and wildcard-folder paths, 1.3–1.5 times on a
+  listing of 300–450 folders with as many `-Filter` values (2–3 s on both: the parent's own pairs). Stated, louder (review 1,
+  R1-PS-09): a cmd.exe wildcard that may match a guarded name's alias is refused in any folder (`tmp\s*`): the guard does not know
+  what a folder holds. Cut, stated: a `*`
   between blanks in a PowerShell expression read as a multiplication (the critic ran three namesake classes for real — a multiple
   assignment, an assignment glued to a command, words after a `}` — and each deleted the spec state). Stated, older: the hashed 8.3
   alias (past four names that share a prefix); a native copier run on the project's folder as a whole and cmd's `for` lists (1.48's
@@ -1354,26 +1361,44 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     first simple command after a group closed, in its opener's statement and not piped (`cont` / `contOf`), and `psContWords()` reads
     the two as one command — the group's literal elements, a Join-Path's path, any folder for another command's output — for the file
     cmdlets (`shellSegOps`) and for a listing piped into a remover (`shellOpActions`' whole re-read); glued on too. It spends the
-    shared `groupLeft` (louder past it).
+    shared `groupLeft` (louder past it). A Join-Path whose own part is a group of its own (another command's output, a variable in
+    parentheses) ends its path at that group: not read (stated, older — review 1, R1-PS-08; read as any folder there, the engine
+    refused everyday removals the hook's pre-check never wakes — the pre-filter property).
   - **A listing's filter on a folder's last-name wildcard** (`shellProducedPaths`' `out.matched`): each filter name in each such folder;
     past `PRODUCED_PAIRS` folder × name pairs in the statement, any name in each folder (louder, its own bound — a cost row).
-  - **cmd.exe's for loop** (`shellTrack`: `for [/d | /r [folder] | /l | /f "…"] %x in ( … ) do …`) holds each word of its list in
-    `ctx.loops` (`cmd:%x`; `/r`: below the folder it walks), read at `%x`, `%%x` and `%~fx` (`shellLoopText`); **a command after an
-    `@`**, glued or spaced, is read once more without it (a lone `@` is an empty word); **an escaped `;`** between names is a blank
-    (`/[,;=]/`); **a quoted line with words after its last quote** is read again without the first and the last quote (`again()`: from
-    a copy of the state the first reading started in, with no file-system question — `disk`, `later`, `laterMore` null —, on the work
-    the first reading had, then the state and the work that one left). The design asked the file system in that re-read and queued
-    its folders in `laterMore` mid-command, ahead of the later statements' (the R3-GUARD-03 class): cut. A line glued to its `/c`:
-    1.51 PRE below.
+  - **cmd.exe's for loop** (`shellTrack`: `for [/d | /r [folder] | /l | /f "…"] %x in ( … ) do …`, behind a body's `do`, an `@` or an
+    `if` condition too — `cmdFor`, a nested for) holds each word of its list, split at blanks, `,`, `;` and `=` (`cmdChain`), in
+    `ctx.loops` (`cmd:%x`; `/r`: below the folder it walks), read at `%x`, `%%x` and `%~fx` (`shellLoopText`); a script a body's
+    `cmd /c` runs is woken by a held variable's value (`loopHeld`: nothing is read or spent there but the names). **A command after
+    `@`s and `if` conditions** (`if [/i] [not]` `exist` / `defined` / `errorlevel` / `cmdextversion` and a word, or a comparison glued
+    or spaced — `cmdIfCommand`), in a loop's body or not, is read once more without them, its shell's script too (`cmdBare`: all of
+    them in one pass, a lone `@` no word; that re-read reads none again — review 1, R1-PS-02: one recursive re-read of the whole
+    segment per `@` was quadratic, a run of them took the hook to its deadline, and lone `@`s as empty words each copied the rest; a
+    count row and a time ratio pin both). **An escaped `;` or blank** between names separates them (`/[,;=\s]/` in a word no quote
+    made — review 1, R1-PS-07: `cmdChain` carries each segment's quoted words). Stated, louder (R1-PS-09): `for /r` over a folder is
+    refused where a guarded name may be below it. **A quoted line with words after its last quote** is read again without the first
+    and the last quote (`again()`: from a copy of the state the first reading started in, with no file-system question — `disk`,
+    `later`, `laterMore` null —, on the work the first reading had, then the state and the work that one left). The design asked the
+    file system in that re-read and queued its folders in `laterMore` mid-command, ahead of the later statements' (the R3-GUARD-03
+    class): cut. A line glued to its `/c`: 1.51 PRE below.
   - **A PowerShell assignment whose type holds a bracket** (an array or a generic type) glued to the command it runs:
     `RE_PS_GLUED_ASSIGN`'s type takes one level of nested brackets (older: 1.50 let it through at deny; the spaced forms were read).
+  - **A PowerShell assignment with a blank on one side of its operator or inside its left side** (`$x =v`, `$x= v`, `[T] $x=v`,
+    `$a, $b =v`, `$x +=v` — review 1, R1-PS-04 / 05, older: each went through where its spaced spelling was refused): `psAssignForms`
+    joins its first `PS_ASSIGN_WORDS` (16) words up to the operator; `shellSegOps` reads the statement once more spaced (by the text
+    alone), `shellApprovalActions` the shell it starts from the glued spelling, `shellTrack` the value or list from the glued spelling,
+    ADDED to what the name held (`hold(…, add)`). Each spelling is made only where it is read. Cost: a 64 K chain of such assignments
+    1.6–1.8 times the same chain spaced, in-process and through the hook with 12 candidate projects (the first draft read the glued
+    spelling in `shellSegOps` too: nothing the spaced one missed, a third reading); a count row pins one spaced reading. Not followed
+    (stated, older — R3G-2): a scope prefix (`$script:`, `$global:`) and the values of a multiple assignment.
   Cut: a script block's arguments read as an unknown program's (asked — false asks at deny of commands that only read, a part of the
   class only, the round's costliest reading; 1.50's script-block limit stays). Stated (Known limits): two paths each in its own
-  parentheses given by position, a path built by a subexpression; a loop's or a list's value carried into a variable through another
-  command's output; the quoted line's re-read looks for no project inside a folder it removes in (a third queue after `laterMore`
-  would, at the decision's end — deferred); the edit guard's blanks; a recursive listing with no filter of a folder that does not
-  exist (PowerShell searches every folder below for that name). Louder: a listing's pairs past the bound, any name; many lists a
-  variable takes spend the work bound (too long). Of 67,392 real commands none answered differently.
+  parentheses given by position, a path built by a subexpression or by a Join-Path from a group of its own; a loop's or a list's
+  value carried into a variable through another command's output; the quoted line's re-read looks for no project inside a folder it
+  removes in (a third queue after `laterMore` would, at the decision's end — deferred); the edit guard's blanks; a recursive listing
+  with no filter of a folder that does not exist (PowerShell searches every folder below for that name). Louder: a listing's pairs
+  past the bound, any name; many lists a variable takes spend the work bound (too long). Of 67,392 real commands none answered
+  differently.
 
   **1.51 PRE** — what a command reaches beyond its own words, each reading ADDED to the shipped one (a union). The critique cut the
   design's two quieter parts (below) and the owner ruled on three answers.

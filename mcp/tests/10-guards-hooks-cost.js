@@ -1297,6 +1297,41 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "300 filter names on 300 wildcard folders: fewer paths than 10 on 10": () => got.pairs[0].reads < got.pairs[1].reads && got.pairs[1].reads >= 10,
     });
   }
+  // 1.51 SHELL (review 1, R1-PS-02 / 03 / 04) — COUNTS of paths read, against the same command's own words: cmd.exe's command behind any
+  // number of `@`s or if conditions is read once more, whole (R1-PS-02: once per `@`, a run of them took the hook to its deadline) — each
+  // extra word costs what the parent reads of it, one path; a listing's -Filter read as Windows' file search makes at most two paths a
+  // folder past PRODUCED_PAIRS folder × filter pairs (R1-PS-03: unbounded, 450 × 450 took a refusal to the deadline), any name there,
+  // refused; an assignment with a blank before its value reads what its spaced spelling reads, beside its own reading, no more. Then a time
+  // ratio for the one cost no path count shows: a run of lone `@`s against the same `@`s glued (measured on Windows: 7 times; one empty
+  // word each, 60).
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const run = (command) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: command + "; Get-Content .specs/roadmap.json" }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision, tooLong: (d.actions || []).some((a) => a.why === "too-long") };
+    };
+    const N = 60, names = Array.from({ length: 50 }, (_, i) => "a" + i).join(" ") + " notes.specs", lead = (x) => run("cmd /c \"" + x + "del /q " + names + "\"").reads;
+    const at = { spaced: [lead("@ "), lead("@ ".repeat(N))], glued: [lead("@"), lead("@".repeat(N))], cond: [lead("@if 1==1 "), lead("@if 1==1 ".repeat(N))], exist: [lead("if exist x "), lead("if exist x ".repeat(N))] };
+    const list = (n, f) => run("Get-ChildItem " + Array.from({ length: n }, (_, i) => "d" + i).join(" ") + " " + Array.from({ length: n }, (_, i) => f + " f" + i + ".tmp").join(" ") + " | Remove-Item");
+    const filt = { over: [list(30, "-Filter"), list(30, "-Include")], under: [list(10, "-Filter"), list(10, "-Include")] };
+    const st = (op) => run(Array.from({ length: 100 }, (_, i) => "$x" + op + "Get-Content a" + i + ".txt").join("; ")).reads;
+    const asg = { spaced: st(" = "), half: st(" ="), glued: st("=") };
+    const counts = {
+      "spaced @s: one path a word, the command once more": at.spaced[1] - at.spaced[0] === N - 1 && at.spaced[0] > 51,
+      "glued @s: the reads of one": at.glued[1] === at.glued[0] && at.glued[0] > 51,
+      "if conditions: one path a word": at.cond[1] - at.cond[0] === 2 * (N - 1) && at.exist[1] - at.exist[0] === 3 * (N - 1),
+      "a listing's -Filter past the bound: two paths a folder, refused": filt.over[0].reads - filt.over[1].reads <= 2 * 30 && filt.over[0].decision === "deny" && filt.over[1].decision === "allow",
+      "…under it, each pair": filt.under[0].reads - filt.under[1].reads === 2 * 10 * 10 && filt.under[0].decision === "allow",
+      "an assignment with a blank before its value: its own reading and its spaced spelling's": asg.half === asg.glued + asg.spaced && asg.glued >= 100,
+    };
+    all("1.51 SHELL (review 1, R1-PS-02 / 03 / 04): cmd.exe's command behind @s and if conditions read once more whole, a listing's -Filter bounded, an assignment's spaced spelling read once (got " + js({ at, filt, asg }) + ")", counts);
+    // (the time, only where the counts hold: a reading that re-reads per `@` grows past any bound here)
+    const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); run(c); return Number(process.hrtime.bigint() - t) / 1e6; }));
+    const ms = Object.values(counts).every(Boolean) ? [time("cmd /c \"" + "@ ".repeat(8000) + "del /q x.specs\""), time("cmd /c \"" + "@@".repeat(8000) + "del /q x.specs\"")] : [Infinity, 0];
+    ok(ms[0] < 8 * ms[1] + 60, "1.51 SHELL (review 1, R1-PS-02): a run of 8,000 lone @s costs a few times the same @s glued (got " + js(ms.map(Math.round)) + " ms)");
+  }
   // 1.51 PRE — the second reading runs only where a child changed what the reading tracks: a child that changes nothing leaves the command
   // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, as before), and a child shell or a subshell — one that moves
   // its own folder too — adds no path of the rest of the command read twice. COUNTS of paths read (shellPathFacts.reads), never a time.
