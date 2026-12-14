@@ -1394,17 +1394,16 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     folder asked at the decision's end after the parent's). Review 1 (R1-PRE-03): a path test with a wildcard, not negated, is read as
     find matches it (fnmatch with no FNM_PATHNAME: a `*` crosses a slash and a leading dot) — the path it names, as a shell path, and
     the names below its leading folder (`findPathUnder`: its last name, a wildcard's text from the last wildcard on; each start for
-    `-ipath` / `-iwholename` and for a pattern that starts with a wildcard), an `under` op asked late; never every name, so a path test
-    confined to one folder no project is in goes through (1.50 refused it piped into a remover or behind `-exec`, by its text: the
-    lead's ruling; a project in a folder below the confined one is not looked for, as with `rm -rf` of that folder). The approval
-    reading's ops are marked (`approval`: `shellOpPaths` skips them) and the edit guard keeps its own (`edit`: `shellOpActions` skips
-    it); a literal or negated path test is read as before (that path below every start). In a listing (`shellProducedPaths`) the same
-    split: `fnm`, with find's negations tracked (`fneg`). (R1-PRE-04) A Bash listing of every name — find with no name test met in
-    every branch (`findListsAll`), `ls -a` / `-A` — hands a remover every name below (`allNames`), find's an in-place writer too
-    (`deep`): the PowerShell listings' reading, which the Bash ones lacked. The owner's ruling (C1): a delete after a plain name test
-    in every branch is a WRITE of those names — find unlinks a file and rmdir's a folder (GNU, BSD and busybox alike), so a non-empty
-    folder of that name stays — an answer quieter than 1.50 (the other: the confined path test above), shipped only with
-    `findDotNames` (alone it let a wildcard name of a feature's state file through: the critique's HIGH B).
+    `-ipath` / `-iwholename` and for a pattern that starts with a wildcard), an `under` op asked late — ADDED to 1.50's reading of
+    the test (that pattern as a name below every start), which stays: never in its place (a project a level below a confined path
+    test's folder is refused by it alone, `find packages -path 'packages/*' | xargs rm -rf`). The added path's op is marked
+    (`approval`: `shellOpPaths` skips it); a literal or negated path test is read as before (that path below every start). In a
+    listing (`shellProducedPaths`) the same: `fnm` beside the name filter, with find's negations tracked (`fneg`). (R1-PRE-04) A
+    Bash listing of every name — find with no name test met in every branch (`findListsAll`), `ls -a` / `-A` — hands a remover
+    every name below (`allNames`), find's an in-place writer too (`deep`): the PowerShell listings' reading, which the Bash ones
+    lacked. The owner's ruling (C1): a delete after a plain name test in every branch is a WRITE of those names — find unlinks a file
+    and rmdir's a folder (GNU, BSD and busybox alike), so a non-empty folder of that name stays — an answer quieter than 1.50, shipped
+    only with `findDotNames` (alone it let a wildcard name of a feature's state file through: the critique's HIGH B).
   - **Bash's brace sequences** (`braceExpand(s, cap, seq)`, `braceSeq`, `RE_BRACE_SEQ`): letters or integers, either way, a step, Bash's
     zero padding — the approval guard's readings alone (the edit guard and quality.js pass no `seq`); `braceAny` reads a sequence as
     `*` past the bound (a letter range across `\` keeps `SHELL_ANY`), and a loop's list past it adds each group as any text.
@@ -1453,8 +1452,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   its rule alone) and past its bound is too long; and two older holes the round found — a variable an `eval` sets is not read, and a
   function called in a child shell is read as if its cd reached the caller. Review 1 stated: find's delete, `-exec` or listing with no
   name test whatever its other tests (`-empty`, `-size 0`, `-newer`, `-maxdepth 0`) and a path test that starts with a wildcard, that
-  has no wildcard or that is negated, are refused at deny as every name or as that path below every start (R1-PRE-10); a project
-  in a folder below a confined path test's folder is not looked for (R1-PRE-03); an and-or list sent to the background is read by
+  has no wildcard or that is negated, are refused at deny as every name or as that path below every start (R1-PRE-10); a listing or
+  delete confined to one folder by a wildcard path test, piped into a remover or behind `-exec` or find's delete, is still refused
+  by 1.50's reading (the coordinator's ruling: never quieter than 1.50); an and-or list sent to the background is read by
   its last command (R1-PRE-08); and, older (R1-PRE-11), a remover through a multi-call program (`busybox rm`) or PowerShell's call
   operator where a pipe feeds it, a switch spelled with another dash, rsync's own deletions and the files xargs hands to a mover.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each

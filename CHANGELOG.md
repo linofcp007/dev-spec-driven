@@ -66,10 +66,6 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
 - A find delete after a plain name test in every branch is read as a write of that name, no longer as a removal of everything
   below: find removes a folder only when it is empty, so a feature's folder of that name stays. It ships with find's leading-dot
   reading above, without which it would let a dot file go.
-- A find path test with a wildcard is read as the path it names and the names below its leading folder, no longer as every
-  name: a listing or a delete confined to one folder (`-path './dist/*'`), piped into a remover or behind `-exec`, goes through
-  where 1.50 refused it. A dev-spec project in a folder below that one is not looked for, as with a removal of the folder
-  itself.
 
 ### Tests
 - `mcp/tests/10-guards-shell-writes.js`: the approval guard's new refusals, each answered otherwise by 1.50, in Windows' reading
@@ -136,7 +132,9 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     marker), and a find listing of only its start (`-maxdepth 0`) piped into a remover: read as every name below;
   - a find path test that starts with a wildcard, read as every name below each start; one with `-ipath` or `-iwholename`,
     read with no leading folder; and one with no wildcard or behind a negation (`-path ./dist -prune`, `-not -path
-    './.git/*'`), read as that path below every start.
+    './.git/*'`), read as that path below every start;
+  - a find listing or delete confined to one folder by a path test with a wildcard, piped into a remover or behind `-exec`,
+    still refused as 1.50 refuses it, and behind find's own delete too.
 - A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
   on a slow or busy machine: each project still judges the command, and one whose children change the folder or a variable is
   read a second time once for each project (up to about twice 1.50's time just under that reading's bound; past it, refused at

@@ -2084,7 +2084,7 @@ function shellProducedPaths(seg) {
   // listing with its own -Filter takes -Path as its folder, as by position (without one a missing leaf is searched below: still a filter)
   const fsFilters = [], byFolder = listing && words.some((w, j) => j > k && /^-fi(?:lter)?$/i.test(w));
   // (review 1, R1-PRE-03) find's path tests with a wildcard, not negated (fneg: each open group's, fnot: a ! / -not before the test):
-  // [test, pattern] — read as find matches them (below); any other test as before
+  // [test, pattern] — read as find matches them too (below), ADDED to 1.50's reading of the test as a name filter; any other test as before
   const find = /^find$/i.test(words[k]), fnm = [], fneg = [false];
   let fnot = false;
   for (let i = k + 1; i < words.length; i++) {
@@ -2093,7 +2093,7 @@ function shellProducedPaths(seg) {
     if (find && /^(?:!|-not|\(|\))$/.test(w)) { if (w === "(") fneg.push(fneg[fneg.length - 1] !== fnot); else if (w === ")" && fneg.length > 1) fneg.pop(); fnot = /^(?:!|-not)$/.test(w); continue; }
     const neg = fneg[fneg.length - 1] !== fnot;
     fnot = false;
-    if (find && !neg && /^-i?(?:path|wholename)$/i.test(w) && RE_SHELL_WILD.test(words[i + 1] || "")) { fnm.push([w, words[++i]]); continue; }
+    if (find && !neg && /^-i?(?:path|wholename)$/i.test(w) && RE_SHELL_WILD.test(words[i + 1] || "")) { fnm.push([w, words[++i]]); filters.push(words[i]); continue; }
     if (RE_NAME_FILTER.test(w) && i + 1 < words.length) {
       if (/^-fi(?:lter)?$/i.test(w)) fsFilters.push(words[i + 1]); filters.push(words[++i]); names.push(...list(words[i]));
       // (1.51) find's name matches a leading dot with a wildcard; its whole-path test or regex with one, any name below
@@ -2105,8 +2105,8 @@ function shellProducedPaths(seg) {
     paths.push(w);
   }
   if (!paths.length) paths.push(".");
-  const out = filters.length ? paths.flatMap((p) => filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f])) : fnm.length ? [] : paths.slice();
-  // (review 1, R1-PRE-03) a path test with a wildcard as find matches it: the pattern as the path it names, and each name below its
+  const out = filters.length ? paths.flatMap((p) => filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f])) : paths.slice();
+  // (review 1, R1-PRE-03) a path test with a wildcard as find matches it, ADDED: the pattern as the path it names, and each name below its
   // leading folder its last name may be (out.under) — never every name below the start. (R1-PRE-04) What find prints reached with no name
   // test met: every name below each start (out.all, allNames — as PowerShell's recursive listing with no filter; findListsAll)
   if (fnm.length) { out.push(...fnm.map(([, p]) => p)); out.under = fnm.flatMap(([t, p]) => findPathUnder(t, p, paths) || []); }
@@ -2619,16 +2619,13 @@ function findFileOps(words, raw, k, pair) {
   if (del && kind !== "replace") kind = bare || pathy ? "replace" : "write";
   if (!kind) return ops;
   const below = (list) => (starts.length ? starts : ["."]).flatMap((s) => (list.length ? list.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n]) : [s])).map((t) => [t, t]);
-  const wild = pt.filter(([j, , neg]) => !neg && RE_SHELL_WILD.test(names[j])), wi = new Set(wild.map(([j]) => j)), plain = names.filter((n, j) => !wi.has(j));
+  const wild = pt.filter(([j, , neg]) => !neg && RE_SHELL_WILD.test(names[j]));
   const under = wild.flatMap(([j, t]) => findPathUnder(t, names[j], starts) || []);
-  if (!wild.length) ops.push({ op: kind, paths: below(names) });
-  else {
-    // (review 1, R1-PRE-03) the edit guard reads every test as before (edit); the approval guard reads a path test with a wildcard, not
-    // negated, as find matches it — the pattern as the path it names from here (find prints its starts' paths) and every name below its
-    // leading folder that its last name may be (under, asked at the decision's end after the parent's folders), never every name below
-    // the start — its other tests as before
-    ops.push({ op: kind, edit: true, paths: below(names) });
-    if (plain.length) ops.push({ op: kind, approval: true, paths: below(plain) });
+  ops.push({ op: kind, paths: below(names) });
+  if (wild.length) {
+    // (review 1, R1-PRE-03) the approval guard reads a path test with a wildcard, not negated, as find matches it too — ADDED to 1.50's
+    // reading above (each test a name below every start): the pattern as the path it names from here (find prints its starts' paths) and
+    // every name below its leading folder that its last name may be (under, asked at the decision's end after the parent's folders)
     ops.push({ op: kind, approval: true, paths: wild.map(([j]) => [names[j], names[j]]) });
     if (under.length) ops.push({ op: "under", kind, late: true, paths: [under] });
   }
@@ -2738,7 +2735,6 @@ const shellHit = (h) => shellDown(h.setting, h.setting === "roadmap" ? {} : { fe
 const guardianFolderDown = () => shellDown("guardian-baseline");
 const guardianDowns = (f) => (f.guardianFile ? [shellHit(f.guardianFile)] : f.guardianHit ? [guardianFolderDown()] : []);
 function shellOpActions(o, mode, ctx) {
-  if (o.edit) return []; // (1.51, review 1 R1-PRE-03: the edit guard's own reading — shellOpPaths)
   // (1.48, review 2) a reading ADDED to the one before (`more`) asks the file system out of a bound of its own (ctx.moreDisk): out of the
   // command's it took what a later path needed — 8 xcopies, then a path through a link to .specs/. The same ctx, never a clone (tooLong)
   const bound = o.more === "text" ? null : ctx && ctx.moreDisk;
