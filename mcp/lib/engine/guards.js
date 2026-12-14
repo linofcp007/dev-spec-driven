@@ -2146,15 +2146,12 @@ function psGroup(open) {
   }
   return out;
 }
-// A Join-Path's path from its simple command (s, its program at k): the words after the program — (review 1, R1-PS-08) and, nested
-// (the text reading alone), a ( … ) its words end at as any folder there, then the words after its `)` (`Join-Path (Get-Location) x`)
-const psJoinPath = (s, k, nested) => s.slice(k + 1).concat(nested && s.openParen ? [SHELL_ANY].concat(s.cont || []) : []).filter((w) => !/^-/.test(w)).join("/");
 // (1.51) A simple command whose ( … ) argument goes on after its `)` (open.cont): its words with the group in its place — its literal
 // elements, a Join-Path's path, any folder for another command's output (any: SHELL_ANY; else none — openParen: the remover's filter
 // takes any folder, as psFileOps reads a command's output) — then the words after it.
 function psContWords(open, any) {
   const g = open.list[open.from], gk = g && open.cont !== g ? programAt(g, g.raw || g) : -1;
-  const mid = gk < 0 ? [] : (g.quoted || []).includes(0) || /^\$/.test(g[0] || "") ? [psGroup(open).join("")] : approvalProgram(g[gk]) === "join-path" ? [psJoinPath(g, gk, true)] : any ? [SHELL_ANY] : [];
+  const mid = gk < 0 ? [] : (g.quoted || []).includes(0) || /^\$/.test(g[0] || "") ? [psGroup(open).join("")] : approvalProgram(g[gk]) === "join-path" ? [g.slice(gk + 1).filter((w) => !/^-/.test(w)).join("/")] : any ? [SHELL_ANY] : [];
   const w = open.concat(mid, open.cont);
   w.raw = w.slice(); w.openParen = true;
   return w;
@@ -2639,8 +2636,8 @@ function psFileOps(p, words, raw, k, nextSeg, piped, again, open) {
     if (again && open && ((nextSeg.quoted || []).includes(0) || /^\$/.test(nextSeg[0] || ""))) return elements();
     const nk = programAt(nextSeg, nextSeg.raw || nextSeg);
     if (nk >= 0 && approvalProgram(nextSeg[nk]) === "join-path") {
-      const jp = psJoinPath(nextSeg, nk, again);
-      return jp ? [[jp, jp]] : [];
+      const parts = nextSeg.slice(nk + 1).filter((w) => !/^-/.test(w));
+      return parts.length ? [[parts.join("/"), parts.join("/")]] : [];
     }
     ops.push({ op: "unknown", paths: nextSeg.filter((w) => !/^-/.test(w) && !/\s/.test(w)).map((w) => [w, w]) });
     return [];
