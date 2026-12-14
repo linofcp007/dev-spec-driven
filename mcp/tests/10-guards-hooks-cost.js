@@ -1235,6 +1235,36 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "past 1 M characters: sent on unread with a backslash or a continued line, read without one": () => candidate("x\\".repeat(1 << 20)) === true && candidate("x^\n".repeat(1 << 20)) === true && candidate("x ".repeat(1 << 20)) === false,
     });
   }
+  // 1.51 — a path's facts are kept by shell and text (guards.js SHELL_FACTS): the approval hook reads one command once per candidate project
+  // and round (12 projects, up to 3 rounds), and a reading of it for another project makes none of them again — COUNTS: shellPathFacts.reads
+  // (asked) and shellPathFactsOf.reads (made). Kept by shell: Bash's leading `*` takes no dot, PowerShell's does. A text past SEG_MAY_LEN
+  // is never kept; past SHELL_FACTS_MAX the kept ones are dropped (the first is made again). The memo is emptied first: what ran before
+  // in this process never decides the counts; and shellPathFactsOf keeps two parameters — a new input must join the key.
+  {
+    const E = require("./lib/engine/index.js");
+    if (E.SHELL_FACTS) E.SHELL_FACTS.clear();
+    const pk = path.join(tmp, "r151-kept");
+    S.initProject(pk, ["core"], "en", { approvalGuard: "deny" });
+    const cmd = Array.from({ length: 400 }, (_, i) => "Remove-Item r151k" + i + "\\x.txt").join("; ") + "; Remove-Item .specs\\roadmap.json";
+    const dec = (tool, command, project) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: pk }, "deny",
+      { meta: {}, lang: "en", project }).decision;
+    const made = () => (E.shellPathFactsOf ? E.shellPathFactsOf.reads : NaN);
+    const step = (f) => { const a0 = E.shellPathFacts.reads, m0 = made(); const d = f(); return { d, asked: E.shellPathFacts.reads - a0, made: made() - m0 }; };
+    const K = { warm0: step(() => dec("PowerShell", cmd, path.join(tmp, "r151-k0"))), warm1: step(() => dec("PowerShell", cmd, path.join(tmp, "r151-k1"))),
+      again: step(() => dec("PowerShell", cmd, pk)),
+      bashFirst: step(() => dec("Bash", "rm r151s/*/roadmap.json", pk)), psAfter: step(() => dec("PowerShell", "Remove-Item r151s/*/roadmap.json", pk)),
+      long: [0, 1].map(() => step(() => E.shellPathFacts("r151l/" + "a".repeat(300), "bash"))) };
+    const MAX = E.SHELL_FACTS_MAX || 0, first = "r151m/0";
+    const over = step(() => { E.shellPathFacts(first, "bash"); for (let i = 1; i <= MAX; i++) E.shellPathFacts("r151m/" + i, "bash"); return E.shellPathFacts(first, "bash").text; });
+    all("1.51: a path's facts are kept by shell and text — a second and third project's reading of one 400-path command asks the same facts and makes none again (the same answer); Bash's and PowerShell's readings of one text stay their own; a 300-character text is made each time; past SHELL_FACTS_MAX the first is made again; the reading keeps its two parameters (got " +
+      js({ ...K, long: K.long.map((x) => x.made), over: { asked: over.asked, made: over.made }, MAX }) + ")", {
+      "kept across projects": () => K.again.d === "deny" && K.warm0.d === "deny" && K.again.asked === K.warm0.asked && K.again.asked > 400 && K.warm0.made > 0 && K.again.made === 0,
+      "by shell": () => K.bashFirst.d === "allow" && K.psAfter.d === "deny",
+      "a long text is not kept": () => K.long.every((x) => x.made === 1),
+      "bounded": () => MAX >= 4096 && over.made === MAX + 2,
+      "its key is its parameters": () => typeof E.shellPathFactsOf === "function" && E.shellPathFactsOf.length === 2,
+    });
+  }
   // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —
   // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
   // operands makes them differ); three a name a recursive delete takes (its own, and the two in .specs/). And the folder such a delete runs

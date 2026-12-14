@@ -1799,8 +1799,20 @@ function shellSegReader(seg, mode) {
 // dev-guardian's files are a fact of their OWN, never `guarded` (review 9): its actions count only while a check runs the gate
 // (guardianGuardFilter drops them), so every reading takes them as an action ADDED to what the path is without them — `git restore
 // .specs/guardian.cjs` stays a feature folder's restore (approvalGuardedDir) as in 1.29, the launcher's guard-down beside it.
+// (1.51) A path's facts kept by shell and text (SHELL_FACTS: SHELL_FACTS_MAX texts of up to SEG_MAY_LEN characters, then emptied;
+// never changed by a reader). shellPathFactsOf is pure in its two parameters (and the process's platform): a new input joins the key.
+// The approval hook reads one command once per candidate project and round — 12 projects read its paths 12 to 36 times.
+const SHELL_FACTS = new Map(), SHELL_FACTS_MAX = 65536;
 function shellPathFacts(t0, mode) {
   shellPathFacts.reads++;
+  const k = t0.length <= SEG_MAY_LEN ? mode + "\u0000" + t0 : null, kept = k && SHELL_FACTS.get(k);
+  if (kept) return kept;
+  const f = shellPathFactsOf(t0, mode);
+  if (k) { if (SHELL_FACTS.size >= SHELL_FACTS_MAX) SHELL_FACTS.clear(); SHELL_FACTS.set(k, f); }
+  return f;
+}
+function shellPathFactsOf(t0, mode) {
+  shellPathFactsOf.reads++;
   const t = approvalPathText(t0);
   const segs = t.split("/").filter(Boolean);
   const n = segs.length;
@@ -1834,6 +1846,7 @@ function shellPathFacts(t0, mode) {
     execution: specs >= 0 && segs.slice(specs + 1).some((s) => s.toLowerCase() === ".execution"), lock: !wild && /\.lock$/i.test(last) };
 }
 countReads(shellPathFacts);
+countReads(shellPathFactsOf);
 // A path word → its readings: each brace expansion (Bash), as written and — after a `cd` earlier in the same command — under that folder;
 // on win32 (ctx.win) each also as Windows reads it (shellWinReading: an 8.3 alias, a trailing dot / space).
 function shellPathReadings(w, mode, ctx, removed) {
@@ -4386,6 +4399,7 @@ module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, AP
   stopClaimSources, STOP_FILTER_SOURCES, stopClaimFilter, stopClaims, stopActivity, recordSpecEdit, stopCheck, devSpecGlob, shellGlob,
   globMayName, DEVSPEC_GLOB, // 1.41.1 the guard's one glob matcher (its devSpecGlob reading — tested where no CLI name reaches it)
   shellPathFacts, // 1.41.1 fix round 1: its `reads` beside globMayName's (each segment's glob read once per path)
+  shellPathFactsOf, SHELL_FACTS, SHELL_FACTS_MAX, // 1.51: the readings made (not kept), the memo (a test empties it) and its bound
   SEG_MAY, SEG_MAY_MAX, // 1.50 review 3: a glob segment's answers kept, and their bound (its row: never past it)
   shellHoldsSpecs, // 1.48 (tested with a reading's ctx no caller makes: one that says nothing of the folder it runs in)
   guardTargetPath, SESSION_MAX_UP, worktreeProject, sessionProject, sessionPath, sessionSame, readStopReport, approvalEditTargets,
