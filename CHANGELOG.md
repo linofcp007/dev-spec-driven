@@ -3,6 +3,41 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.51.0] — 2026-12-14
+
+The end-of-turn gate reads a claim in bold, and an honest answer in bold is no longer sent back. `spec_finish` reads a
+dev-guardian check over a sub-project in the project's terms. No new tool, command, hook, operation or dependency; the MCP
+tool list is unchanged.
+
+### Fixed
+- **The end-of-turn gate read a claim in bold as no claim** ("the tests **pass**"), in every language, and bold hid the checks
+  that keep an honest count from passing as a claim. Emphasis is now taken out before the gate reads a closing message: every
+  answer is the one the same message gets without its emphasis. An honest answer in bold ("**não corri** os testes") is no
+  longer sent back.
+- In Portuguese and Spanish, "não corri nenhum dos testes" / "no ejecuté ninguna de las pruebas" (and after "testei" / "probé")
+  name the checks, as "os testes" / "las pruebas" do.
+- **A dev-guardian check over a sub-project** (`--project api`) names its findings from that folder; `spec_finish` compared them
+  with the project's own files as written, so after a merge the feature's own deferral marker was a warning instead of the
+  blocker. Where the check's command alone settles the folder, the findings are now read in the project's terms.
+- The failed gate's own lists named one place and rule once per finding (dev-guardian gives one finding per kind of suppression
+  on a line), and "+N more" counted those twins: each place and rule is named once, and "+N more" counts the others.
+
+### Tests
+- `mcp/tests/10-guards-stop-gate.js` + `fixtures/stop-emphasis.json`: honest answers with emphasis, their dishonest namesakes,
+  claims in bold; the admission pin reads a message without its emphasis (`03-languages.js`).
+- `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project; each place and rule once.
+- `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load).
+
+### Known limits
+- The end-of-turn gate in Portuguese and Spanish still sends back once "não verifiquei" / "no verifiqué" followed by a thing of
+  the product or by "nenhum dos testes": verificar also means "to notice", and nothing in the sentence tells the two apart.
+  Asterisks that are not emphasis are taken out too; one underscore is not read as emphasis.
+- A dev-guardian check that names its folder through the shell, runs another command or a launcher option before its scan, or
+  runs two scans is read from the project's root, as before.
+
+### Compatibility
+- No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.
+
 ## [1.50.0] — 2026-12-11
 
 The approval guard reads PowerShell's lists, filters and loops, and the lists of Windows' own file commands: a removal
