@@ -21,10 +21,20 @@ tool list is unchanged.
   blocker. Where the check's command alone settles the folder, the findings are now read in the project's terms.
 - The failed gate's own lists named one place and rule once per finding (dev-guardian gives one finding per kind of suppression
   on a line), and "+N more" counted those twins: each place and rule is named once, and "+N more" counts the others.
+- **The approval guard reads the 8.3 short names Windows' own file search matches.** cmd.exe's wildcards, and Windows
+  PowerShell's `-Filter` of a listing handed to a remover, match a file's short name as well as its long one: a wildcard that
+  matched only a dev-spec file's short name removed it with no refusal, even at deny (older). PowerShell's own path wildcards,
+  which match long names only, are read as before.
+- The observed log is read at any depth: a recursive search by its name, handed to a remover or to find's remover, removed it
+  with no refusal (older).
+- A path that reaches the project's `.specs` folder, or dev-guardian's, through a wildcard folder above it was not read as
+  reaching it, even at deny (older).
 
 ### Changed
 - The approval hook judges a long command that moves through many projects in less time: what it reads from a path is kept for
   every project after the first (about 0.55 to 0.75 of 1.50's time on the slowest commands measured, Windows and Linux).
+- A filtered PowerShell listing whose folder is given by `-Path` and handed to a remover is answered as the same listing with the
+  folder given by position (1.50 refused it). A listing with no filter of its own is still refused.
 
 ### Tests
 - `mcp/tests/10-guards-stop-gate.js` + `fixtures/stop-emphasis.json`: honest answers with emphasis, their dishonest namesakes,
@@ -33,6 +43,9 @@ tool list is unchanged.
 - `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load).
 - `mcp/tests/10-guards-hooks-cost.js`: a path's facts are read once across projects, kept by shell, never past their bound
   (counts, not times).
+- `mcp/tests/10-guards-shell-writes.js`: the short names of cmd.exe's wildcards and of a listing's `-Filter`, the observed log at
+  any depth, a `.specs` or dev-guardian folder after a wildcard folder (every row answered on 1.50); a listing with its own filter
+  given its folder by `-Path`, and the pins that tie that reading to the others.
 - `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
@@ -50,6 +63,17 @@ tool list is unchanged.
   timeout and its process ends. That Claude Code acts on that answer there is untried (it does on Windows), and macOS is
   untried. A read the operating system holds even against a kill can still keep the hook until Claude Code's timeout, and the
   call then goes through.
+- A `*` between blanks in a PowerShell expression is still read as a wildcard where the statement may name a dev-spec file, and
+  asked about.
+- PowerShell 7's `-Filter` never matches a short name, but the guard cannot tell it from Windows PowerShell 5.1's: a filter that
+  may match a dev-spec file's short name is refused on both. A short name in the hashed form Windows gives past four names that
+  share a prefix is not read.
+- A filtered PowerShell listing of another folder handed to a remover is refused when its filter may name a dev-spec file or
+  folder, and so is a removal of a folder's entries by a wildcard with `-Recurse` in PowerShell and cmd.exe, whose wildcard
+  matches `.specs`: the guard does not look inside the folder.
+- Not read, as before: a remover held in a PowerShell variable and called through it; words after a `)` in a command, or on a
+  list's next line, are read as a command of their own; a dev-spec project more than one level below a removed folder. A very
+  long chain of PowerShell assignments is asked about at the hook's deadline, at deny too.
 
 ### Compatibility
 - No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.

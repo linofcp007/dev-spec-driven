@@ -1275,7 +1275,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **No accept.** The first draft read a listing's `-Path <word>` as its folder (cleaning `*.tmp` under `-Path src` is refused); review 1
     cut it: with recursion and no filter PowerShell searches a leaf it cannot find in every folder below (R1-GUARD-01: `-Path <a
     feature>` emptied `.specs/<feature>`), Windows PowerShell's `-Filter` matches the 8.3 names (R1-GUARD-03: `*.jso`), and a junction
-    moved deny to ask (12). `-Path` is find's test again, as in 1.49: no reading of 1.50 is quieter than 1.49's.
+    moved deny to ask (12). `-Path` is find's test again, as in 1.49: no reading of 1.50 is quieter than 1.49's. (1.51: a listing with
+  its own `-Filter` takes it as its folder — **1.51 FALSE** below.)
   Of 168,591 real commands one answer changed (a folder made below a feature's, its last name a variable: now the same as with `-Path`).
   **An ask leaves no folder unasked** (review 2, R2-GUARD-01 — HIGH, the round's own: 1.50's added readings ask where 1.49 was silent,
   and an ask returned before `ctx.later` was read, so a removal in a project beside this one, refused by 1.49, was only asked about;
@@ -1293,6 +1294,35 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   Stated, louder (review 2): the loop and filter readings spend the shared work bound, so a very long command of many loops or filters
   is refused as too long sooner (R2-GUARD-10); cmd.exe's `;` chain read across a `&` or `|`, and a remover's `-Include *` refused, as
   every name (R2-GUARD-12).
+  **1.51 FALSE** — WINDOWS' OWN FILE SEARCH, and the folder after a wildcard folder. Windows' file search (cmd.exe's wildcards, Windows
+  PowerShell 5.1's `-Filter`, the native copiers) matches a wildcard against a name's 8.3 alias as well as its long name; PowerShell's
+  path wildcards, `-Include` and PowerShell 7's `-Filter` match long names only. A wildcard that matched only a guarded file's alias
+  removed it with no refusal at deny (real runs on both editions; older, unstated). Every reading here is louder only but the last:
+  - **cmd.exe's wildcards** — `shellSegReader`, in cmd mode, also tries the name's aliases (probe.js `shortAliasesOf`: the sequential
+    `<base 6>~1` … `~9` of each `SHORT_NAME_LONGS` name). Keyed by the mode alone — never `ctx.win` or the edition, so
+    `shellPathFactsOf` stays pure in its two parameters (the path-facts memo above). Its answer stays a boolean: `SEG_MAY` keeps it, and
+    a non-boolean, read back as a miss, compiled the glob once per path (R3-GUARD-06's count row). Not in PowerShell mode: quieter on
+    nothing there, and 3 false asks in 170,666 real commands (regex text read as a path segment).
+  - **A listing's own `-Filter`** (`fsFilters` → `out.fsFiltered` in `shellProducedPaths`) is read once more in cmd mode, ADDED after
+    the parent's readings (`more: "text"`: no file-system call), the list over lines too (`psListWhole`). The guard cannot tell the
+    editions apart, so PowerShell 7 is refused too where only an alias would match (no real command of the corpus).
+  - **The observed log at any depth** — a `SHELL_ANY` right before the last segment may be `.specs/<feature>/.execution` (one ANY
+    stands for a chain of folders but counts as one segment).
+  - **A `.specs` or `.guardian` folder after a wildcard folder** — `specs` is the FIRST segment that may be `.specs`, and the roadmap,
+    launcher, folder and dev-guardian tests compared that index; with a wildcard folder first the literal `.specs` after it was missed.
+    They ask the segment itself now (`at(i, dir)`).
+  - **A listing with its own `-Filter` takes its `-Path` as its folder** (`byFolder`), as by position — 1.50's stated false refusal.
+    Only with a filter of its own: without one, a leaf PowerShell cannot find is searched in every folder below (R1-GUARD-01, still
+    refused); with one there is no such search (real run). What the positional reading lets through that the filter could reach is
+    read by the items above, and three pins tie the `-Path` reading to them.
+  Of 170,666 real commands three answers changed, all louder and right; the `-Path` reading changed none. Cost: 25–50 % more engine
+  time on long filtered listings and wildcard-folder paths (tens of ms on 35–63 KB commands), none on cmd.exe's. Cut, stated: a `*`
+  between blanks in a PowerShell expression read as a multiplication (the critic ran three namesake classes for real — a multiple
+  assignment, an assignment glued to a command, words after a `}` — and each deleted the spec state). Stated, older: the hashed 8.3
+  alias (past four names that share a prefix); a native copier run on the project's folder as a whole and cmd's `for` lists (1.48's
+  classes); a filtered listing of another folder, and a wildcard removal of a folder's entries (the guard does not look inside a
+  folder); a remover held in a PowerShell variable; words after a `)` read as a command of their own; long chains of assignments asked
+  at the deadline; a project nested more than one level below a removed folder.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
