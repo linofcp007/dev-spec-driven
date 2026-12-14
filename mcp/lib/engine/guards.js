@@ -1319,19 +1319,23 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
 // mark kept) — what they set stays in them (shellApprovalActions); PowerShell's $( … ) runs in the same process. (Review 1, R1-PRE-01)
 // A range a call marked keeps its mark and its end on its first segment (ownTop / ownEnd — every segment in it shares that mark's top
 // from then on): the next call links that top once and goes past the range, so nested groups cost each segment once, not once a level
+// (ownSegs.reads — not enumerable, in-process only: the segments and marks walked, here and in the second reading's walk; a count
+// 10-guards-hooks-cost.js keeps linear in the nesting)
 function ownSegs(segs, at, mode) {
   if (mode !== "bash" || at >= segs.length) return;
   const own = {}, end = segs.length;
   for (let j = at; j < end;) {
+    ownSegs.reads++;
     const sg = segs[j], past = sg.ownEnd > j ? sg.ownEnd : 0;
     let f = past ? sg.ownTop : sg.fed;
     if (!f) { sg.fed = own; j++; continue; }
-    while (f.up) f = f.up;
+    while (f.up) { f = f.up; ownSegs.reads++; }
     if (f !== own) f.up = own;
     j = past || j + 1;
   }
   segs[at].ownTop = own; segs[at].ownEnd = end;
 }
+countReads(ownSegs);
 function shellSubstitutionsIn(t, mode, segs, depth) {
   if (depth >= APPROVAL_LEX_DEPTH) return;
   for (let i = 0; i < t.length; i++) {
@@ -3072,10 +3076,12 @@ const shellStateSig = (c) => JSON.stringify([c.cwd, !!c.lost, c.setN || 0, c.uns
 // (1.51) a copy of what a reading tracks (cwd, variables, …), for the second reading alone — charged to ITS work count (review 1,
 // R1-PRE-09: 2 an entry against its own bound, APPROVAL_CHILD_WORK — about what an entry copied costs beside a segment read); null past it
 function shellStateCopy(c) {
+  shellStateCopy.reads++; // (the copies asked for — a count, in-process only: none past the second reading's bound)
   if (c.workOut || !shellWork(c, 2 * (Object.keys(c.vars).length + (c.unseen ? c.unseen.size : 0)))) return null; // (past the bound: no count either)
   const dict = (o) => o && Object.assign(Object.create(null), o), set = (x) => x && new Set(x);
   return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops) };
 }
+countReads(shellStateCopy);
 function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const out = [];
   const c = ctx || { vars: Object.create(null), cwd: "" };
@@ -3133,7 +3139,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       // outermost-first chain of marks): those are entered, the stack's others left — each mark walked once while it is entered
       const fresh = [];
       let f = words.fed;
-      for (; f && !(f.onStack < stack.length && stack[f.onStack].fed === f); f = f.up) fresh.push(f);
+      for (; f && !(f.onStack < stack.length && stack[f.onStack].fed === f); f = f.up) { fresh.push(f); ownSegs.reads++; }
       const keep = f ? f.onStack + 1 : 0;
       while (stack.length > keep) Object.assign(c, stack.pop().state);
       for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
@@ -4711,6 +4717,7 @@ module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, AP
   globMayName, DEVSPEC_GLOB, // 1.41.1 the guard's one glob matcher (its devSpecGlob reading — tested where no CLI name reaches it)
   shellPathFacts, // 1.41.1 fix round 1: its `reads` beside globMayName's (each segment's glob read once per path)
   shellPathFactsOf, SHELL_FACTS, SHELL_FACTS_MAX, // 1.51: the readings made (not kept), the memo (a test empties it) and its bound
+  ownSegs, shellStateCopy, // 1.51 review 1: their reads (the marks walked, the copies asked for — counts the cost rows keep)
   SEG_MAY, SEG_MAY_MAX, // 1.50 review 3: a glob segment's answers kept, and their bound (its row: never past it)
   shellHoldsSpecs, // 1.48 (tested with a reading's ctx no caller makes: one that says nothing of the folder it runs in)
   guardTargetPath, SESSION_MAX_UP, worktreeProject, sessionProject, sessionPath, sessionSame, readStopReport, approvalEditTargets,

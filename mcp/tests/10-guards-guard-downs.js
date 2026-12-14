@@ -637,6 +637,18 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     all("1.51 PRE: the pre-filter wakes a file operation whose names may be none of the command's words, on both platforms' readings (unwoken: " + js(unwoken) + "), everyday commands stay dropped (let through: " + js(stillDropped) + "), each reading its own (" + js(byReading) + ")", {
       woken: unwoken.length === 0, narrow: stillDropped.length === 0, "the reading named": js(byReading) === js([[true, false], [true, false]]),
     });
+    // (review 1, R1-PRE-05 / 06) …and wakes a remover anywhere in a command a pipe feeds (behind a wrapper, a group, a folder, `|&`, .exe),
+    // an in-place writer there (any switch group holding its in-place letter), a remover named with its module, cmd.exe's switches glued
+    // before its /c. [pin] everyday pipes and a glued switch on a listing stay dropped
+    const woken1 = ["find . -regex '.+json' | sudo xargs rm -f", "find . -regex '.+json' | (xargs rm -f)", "find . -regex '.+json' |& xargs rm -f", "find . -regex '.+json' | /usr/bin/xargs rm -f",
+      "find . -regex '.+json' | xargs rm.exe -f", "find . -regex '.+json' | xargs sed -i s/x/y/", "find . -regex '.+json' | xargs perl -pi -e s/x/y/", "find . -type f | xargs sed -i s/a/b/",
+      "Get-ChildItem -Recurse -Include alpha | Microsoft.PowerShell.Management" + BS + "Remove-Item -Recurse -Force", "Microsoft.PowerShell.Management" + BS + "Remove-Item src -Recurse -Include alpha",
+      "cmd /d/c\"del /s /q *.json\"", "cmd /d/cdel /s /q *.json"];
+    const unwoken1 = woken1.flatMap((c) => [true, false].filter((win) => !candidate(c, win)).map((win) => (win ? "" : "(posix) ") + c.slice(0, 60)));
+    const dropped1 = ["ls | sed s/a/b/", "git log | sed -n 1p", "cat a.txt | perl -ne print", "echo x | sed -e s/i/j/", "ls | sed 's/-i//'", "cmd /q/c dir /b"].filter((c) => [true, false].some((win) => candidate(c, win)));
+    all("1.51 review 1: the pre-filter wakes a remover or an in-place writer a pipe feeds, a remover named with its module, switches glued before cmd.exe's /c (unwoken: " + js(unwoken1) + "); [pin] everyday pipes stay dropped (let through: " + js(dropped1) + ")", {
+      woken: unwoken1.length === 0, narrow: dropped1.length === 0,
+    });
     // …and a nested script only that wider reading takes leaves nothing behind (review 1): its cd, popd and variables, and the file-system
     // reads it makes, changed how the rest of the command was read — a guarded file's removal after it went silent
     const after = ["grep -n \"a\\.[jt]s\" f", "git show HEAD~1"].flatMap((w) => [
