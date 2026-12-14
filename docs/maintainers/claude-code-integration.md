@@ -1602,7 +1602,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `declare X=` / `$x = …` forms, `{ X=.; }`, `true && X=.`, `case`, `${X/src/.}`, `eval`, `source` are read or refused — but an
   assignment inside a Bash `eval` is not read where the variable is used: 1.51 PRE, stated, older); a folder word
   the shell joins from quoted pieces or a brace expands (`git -C ap"p" …`, `cd {app,} && …`: read as its literal text, so no project
-  is found there and it is not `unplaced` — R3G-3, older); encoded or downloaded text fed to
+  is found there and it is not `unplaced` — R3G-3, older; 1.51, found by the HOOK critique, older: so are a wildcard or a provider
+  path as a cd target, a cd option word taken as its target, and a `.specs/` word read against another cd than the one in effect at
+  it — under the bounds, in a session whose read candidates are all off the engine never loads, so a project at deny reached that
+  way is not judged; nor is one inside a folder a recursive removal names whole, which the pre-check does not wake on and no reading
+  names as a candidate — 1.48's "the project's folder as a whole"); in Bash, a value set by `read` or `set --`, or by the output of a
+  command `eval` runs, a loop's variable written inside a word and a brace list right after a variable are not followed (1.51
+  HOLES-PRE build, older: the parent reads them the same); encoded or downloaded text fed to
   a shell when the command names nothing of dev-spec's (`… | base64 -d | bash`), splatting the CLI's own path (`& node @a`), `git -c
   alias.x='!…'`, a copy of the CLI under another name, git forms whose files can't be known from the command (`git apply` /
   `am`, `git stash pop`, `git reset --hard`, a branch switch), and git's other work-tree writers that move a REF rather than name
