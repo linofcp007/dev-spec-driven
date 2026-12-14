@@ -940,6 +940,7 @@ const PS_ESCAPES = { 0: "\0", a: "\x07", b: "\b", e: "\x1b", f: "\f", n: "\n", r
 function shellCommandWords(cmd, mode, uni) {
   const segs = [];
   segs.uni = uni === true; // (1.51) the approval reading: a blank only PowerShell / cmd.exe split words at is a blank (RE_UNI_BLANK)
+  segs.edit = uni === false; // (the edit guard's reading — shellApprovalActions with collect: a heredoc a shell sources read as in 1.50)
   shellLexList(String(cmd), 0, mode === "ps" || mode === "cmd" ? mode : "bash", segs, false, 0);
   // (1.50) openList → listNext: the simple command that may be the rest of this one's list (psLists)
   segs.forEach((sg, i) => { if (sg.openList && segs[i + 1]) { sg.listNext = segs[i + 1]; segs[i + 1].listTail = true; segs[i + 1].listPrev = sg; } });
@@ -991,11 +992,12 @@ function programAt(words, raw) {
   return -1;
 }
 // A simple command's shell (the program, when it is one that runs a heredoc / here-string fed to it) → its lexer mode, else null.
-function stdinShellMode(words, raw) {
+function stdinShellMode(words, raw, edit) {
   const k = programAt(words, raw);
   const p = k >= 0 ? approvalProgram(words[k]) : "";
-  // (1.51) `source /dev/stdin` / `. /dev/stdin`: the shell itself runs what it is fed (what it sets lasts)
-  if ((p === "source" || p === ".") && /^(?:\/dev\/stdin|\/dev\/fd\/0|\/proc\/self\/fd\/0)$/.test(words[k + 1] || "")) return "bash";
+  // (1.51) `source /dev/stdin` / `. /dev/stdin`: the shell itself runs what it is fed (what it sets lasts) — not in the edit guard's
+  // reading, which reads it as 1.50 did (review 1, R1-PRE-02: an unquoted heredoc's substitutions, below)
+  if (!edit && (p === "source" || p === ".") && /^(?:\/dev\/stdin|\/dev\/fd\/0|\/proc\/self\/fd\/0)$/.test(words[k + 1] || "")) return "bash";
   return APPROVAL_STDIN_SHELLS.has(p) ? approvalShellMode(p) : null;
 }
 // The lexer (see shellCommandWords): reads s from `start` — to its end, or, inSub, to the `)` closing a `$(` (its index is
@@ -1039,7 +1041,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       seg.raw = raws;
       seg.redirs = redirs;
       seg.herestrings = herestrings;
-      const sh = segDocs.length || herestrings.length ? stdinShellMode(words, raws) : null;
+      const sh = segDocs.length || herestrings.length ? stdinShellMode(words, raws, segs.edit) : null;
       // (1.51) `source /dev/stdin <<EOF`: the shell itself runs the body — its own script, never another process's
       const own = !!sh && /^(?:source|\.)$/.test(approvalProgram(words[programAt(words, raws)] || ""));
       for (const h of segDocs) { h.shell = sh; h.own = own; }
@@ -1094,6 +1096,9 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
         const body = h.body;
         // `bash <<'EOF'`: the body IS the script — (1.51) another process's: its segments marked (`fed`, the outermost body's), so what it
         // sets (a cd, a variable) stays in it (shellApprovalActions)
+        // (review 1, R1-PRE-02) a heredoc the shell sources: its unquoted body's substitutions run first, as any heredoc's (1.50's
+        // reading — the first reading's), then the body as the shell's own script (srcFed — the second reading's)
+        if (h.shell && h.own && !h.quoted) shellSubstitutionsIn(body, "bash", segs, depth + 1);
         if (h.shell) { const from = segs.length; shellLexList(body, 0, h.shell, segs, false, depth + 1); if (!h.own) ownSegs(segs, from, "bash"); else { const own = { quoted: h.quoted }; for (let k = from; k < segs.length; k++) segs[k].srcFed = own; } }
         else if (!h.quoted) shellSubstitutionsIn(body, "bash", segs, depth + 1); // unquoted: its $( ) / `…` run
       }
@@ -1300,8 +1305,22 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
 // The $( … ) / `…` substitutions inside data that a shell still expands (an unquoted heredoc body, a PowerShell @"…"@ here-string,
 // a ${…} expansion) → their commands, pushed into segs. Everything else in it is text.
 // (1.51) a Bash substitution runs in a subshell: its commands' segments marked as another process's (`fed`, one mark each, an outer
-// mark kept) — what they set stays in them (shellApprovalActions); PowerShell's $( … ) runs in the same process
-function ownSegs(segs, at, mode) { if (mode !== "bash") return; const own = {}; for (let j = at; j < segs.length; j++) { let f = segs[j].fed; if (!f) { segs[j].fed = own; continue; } while (f.up) f = f.up; if (f !== own) f.up = own; } }
+// mark kept) — what they set stays in them (shellApprovalActions); PowerShell's $( … ) runs in the same process. (Review 1, R1-PRE-01)
+// A range a call marked keeps its mark and its end on its first segment (ownTop / ownEnd — every segment in it shares that mark's top
+// from then on): the next call links that top once and goes past the range, so nested groups cost each segment once, not once a level
+function ownSegs(segs, at, mode) {
+  if (mode !== "bash" || at >= segs.length) return;
+  const own = {}, end = segs.length;
+  for (let j = at; j < end;) {
+    const sg = segs[j], past = sg.ownEnd > j ? sg.ownEnd : 0;
+    let f = past ? sg.ownTop : sg.fed;
+    if (!f) { sg.fed = own; j++; continue; }
+    while (f.up) f = f.up;
+    if (f !== own) f.up = own;
+    j = past || j + 1;
+  }
+  segs[at].ownTop = own; segs[at].ownEnd = end;
+}
 function shellSubstitutionsIn(t, mode, segs, depth) {
   if (depth >= APPROVAL_LEX_DEPTH) return;
   for (let i = 0; i < t.length; i++) {
@@ -2043,13 +2062,15 @@ function shellProducedPaths(seg) {
   // (1.51) PowerShell's own -Filter is Windows' file search (fsFilters: read again as cmd.exe reads a wildcard, an 8.3 alias too); a
   // listing with its own -Filter takes -Path as its folder, as by position (without one a missing leaf is searched below: still a filter)
   const fsFilters = [], byFolder = listing && words.some((w, j) => j > k && /^-fi(?:lter)?$/i.test(w));
+  const find = /^find$/i.test(words[k]), fnm = []; // (review 1, R1-PRE-03) find's path tests: [test, pattern]
   for (let i = k + 1; i < words.length; i++) {
     const w = words[i];
     if (byFolder && /^-path$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
+    if (find && /^-i?(?:path|wholename)$/i.test(w) && i + 1 < words.length) { if (!/^(?:!|-not)$/.test(words[i - 1])) fnm.push([w, words[i + 1]]); i++; continue; }
     if (RE_NAME_FILTER.test(w) && i + 1 < words.length) {
       if (/^-fi(?:lter)?$/i.test(w)) fsFilters.push(words[i + 1]); filters.push(words[++i]); names.push(...list(words[i]));
-      // (1.51) find's name matches a leading dot with a wildcard; its whole-path test or regex with one, any name below
-      if (/^find$/i.test(words[k])) { if (/name$/i.test(w)) filters.push(...findDotNames(words[i])); if (!/name$/i.test(w) && (/regex/i.test(w) || RE_SHELL_WILD.test(words[i]))) filters.push("*", ".*"); }
+      // (1.51) find's name matches a leading dot with a wildcard; its regex, any name below
+      if (find) { if (/name$/i.test(w)) filters.push(...findDotNames(words[i])); if (/regex/i.test(w)) filters.push("*", ".*"); }
       continue;
     }
     if (/^-(?:path|literalpath|lp)$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
@@ -2057,7 +2078,12 @@ function shellProducedPaths(seg) {
     paths.push(w);
   }
   if (!paths.length) paths.push(".");
-  const out = filters.length ? paths.flatMap((p) => filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f])) : paths.slice();
+  const out = filters.length ? paths.flatMap((p) => filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f])) : fnm.length ? [] : paths.slice();
+  // (review 1, R1-PRE-03) a path test as find matches it: the pattern as the path it names and, with a wildcard, each name below its
+  // leading folder its last name may be (out.under); a negated one names what is kept. (R1-PRE-04) What find prints reached with no name
+  // test met: every name below each start (out.all, allNames — as PowerShell's recursive listing with no filter; findListsAll)
+  if (fnm.length) { out.push(...fnm.map(([, p]) => p)); out.under = fnm.flatMap(([t, p]) => findPathUnder(t, p, paths) || []); }
+  if (find && findListsAll(words, k + 1)) { out.all = paths.map((p) => p + "/*"); out.allNames = true; }
   if (names.length) out.produced = { dirs: paths, names }; // (read as shellOpActions' `produced`: the pairs bound there, the command's too)
   if (fsFilters.length) out.fsFiltered = paths.flatMap((p) => fsFilters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]));
   // (1.51) a listing's filter keeps what a path's last-name wildcard matches (a filter on a folder's `*`): each name in that
@@ -2080,7 +2106,30 @@ function shellProducedPaths(seg) {
   // (1.50) with no filter at all (no word with a wildcard: by position it is one), recursive or not: everything in each folder it names
   // (a folder a variable names is not judged, as below)
   if (!filters.length && listing && !paths.some((p) => RE_SHELL_WILD.test(p))) out.all = paths.flatMap((p) => p.split(",")).map((p) => p.trim()).filter((p) => p && !p.includes("$")).map((p) => p + "/*");
+  // (review 1, R1-PRE-04) Bash's ls / dir with a switch that shows every name (dot names too): every name in each folder, as PowerShell's
+  if (out.all && /^(?:ls|dir)$/i.test(words[k]) && words.some((w, j) => j > k && /^(?:-[A-Za-z0-9]*a[A-Za-z0-9]*|--all|--almost-all)$/i.test(w))) out.allNames = true;
   return out;
+}
+// (review 1, R1-PRE-04) Does find print a name reached with no name test met in its branch (from: its words after the program)? Its
+// -print / -print0 / -printf / -ls, or — with no action — the whole expression's implicit print; a negated test, an or and a group read as
+// findFileOps reads its delete (a test's value skipped, an -exec's command too)
+function findListsAll(words, from) {
+  const fr = [{ named: false, all: true }];
+  let not = false, acted = false, bare = false;
+  for (let i = from; i < words.length; i++) {
+    const w = words[i];
+    if (/^-i?(?:name|path|wholename|regex|lname)$/.test(w)) { i++; if (!not) fr[fr.length - 1].named = true; not = false; continue; }
+    if (w === "!" || w === "-not") { not = true; continue; }
+    if (w === "(") fr.push({ named: false, all: true, neg: not });
+    else if (w === ")" && fr.length > 1) { const f = fr.pop(); if (f.all && f.named && !f.neg) fr[fr.length - 1].named = true; }
+    else if (/^(?:-o|-or|,)$/.test(w)) { const f = fr[fr.length - 1]; f.all = f.all && f.named; f.named = false; }
+    else if (/^-(?:print0?|printf|ls)$/.test(w)) { acted = true; if (!fr.some((f) => f.named)) bare = true; if (w === "-printf") i++; }
+    else if (/^-(?:delete|f?print0?|fprintf|fls|quit)$/.test(w)) { acted = true; if (/^-f/.test(w)) i += w === "-fprintf" ? 2 : 1; }
+    else if (/^-(?:exec|execdir|ok|okdir)$/.test(w)) { acted = true; while (i + 1 < words.length && words[i + 1] !== ";" && words[i + 1] !== "+") i++; i++; }
+    else if (/^-(?:maxdepth|mindepth|x?type|newer\w*|[acm]newer|size|[acm]time|[acm]min|used|user|group|uid|gid|perm|regextype|fstype|links|inum|samefile|context)$/.test(w)) i++;
+    not = false;
+  }
+  return bare || (!acted && !(fr[0].all && fr[0].named));
 }
 // (1.50) The strings a PowerShell pipeline starts with (`'dist', '.specs' | …`, `$paths | …`), each element: [] where a command does;
 // an `@( … )` it starts with, every element of it. (Review 3, R3-GUARD-01) the list whole AND the line the pipe takes: a list whose first
@@ -2486,6 +2535,16 @@ function findDotNames(n) {
   if (r !== n && r[0] === ".") out.push(r); else if (r[0] === "?") out.push("." + r.slice(1)); else if (/^\[[^\]]*\]/.test(r)) out.push("." + r.replace(/^\[[^\]]*\]/, ""));
   return out;
 }
+// (Review 1, R1-PRE-03) find's path test (-path, -ipath, -wholename) holding a wildcard, as its fnmatch reads it — a `*` or a `?` takes
+// a slash and a leading dot: the names its last name may be (`*` and what follows its last wildcard) below the pattern's leading literal
+// folder — below each start where it has none, or where the test ignores case — as `under` paths; null where it holds no wildcard
+function findPathUnder(test, pat, starts) {
+  const i = pat.search(/[*?[]/);
+  if (i < 0) return null;
+  const last = pat.slice(pat.lastIndexOf("/") + 1), name = /[*?[\]]/.test(last) ? "*" + last.replace(/^[\s\S]*[*?\]]/, "") : last;
+  const lead = /^-i/.test(test) ? "" : pat.slice(0, pat.lastIndexOf("/", i) + 1);
+  return (lead ? [lead] : (starts.length ? starts : ["."]).map((s) => s.replace(/\/*$/, "/"))).map((d) => d + name);
+}
 function findFileOps(words, raw, k, pair) {
   const ops = [];
   let i = k + 1;
@@ -2497,13 +2556,13 @@ function findFileOps(words, raw, k, pair) {
   // (1.51) find's own delete: is a name test met before it in every branch that reaches it? `fr` — one frame per open group, the root
   // first: `named` (its current branch passed a name test), `all` (each closed branch did), `neg` (the group is negated); `bare` — a
   // delete reached with no name test; `pathy` — a test of the whole path, which matches below a folder of another name
-  const fr = [{ named: false, all: true }];
+  const fr = [{ named: false, all: true }], pt = []; // pt: the path tests — [index in names, the test, negated]
   let del = false, bare = false, pathy = false, not = false, bareExec = null;
   for (; i < words.length; i++) {
     const w = words[i];
     if (/^-i?(?:name|path|wholename)$/.test(w) && i + 1 < words.length) {
       names.push(words[++i]);
-      if (!/name$/.test(w) || /whole/.test(w)) pathy = true;
+      if (!/name$/.test(w) || /whole/.test(w)) { pathy = true; pt.push([names.length - 1, w, (fr.filter((f) => f.neg).length + not) % 2 === 1]); }
       if (!not) fr[fr.length - 1].named = true;
       not = false; continue;
     }
@@ -2532,11 +2591,23 @@ function findFileOps(words, raw, k, pair) {
   // folder: GNU, BSD and busybox alike — so it reads as a write of those names; any other delete as the parent's replace)
   if (del && kind !== "replace") kind = bare || pathy ? "replace" : "write";
   if (!kind) return ops;
-  const paths = (starts.length ? starts : ["."]).flatMap((s) => (names.length ? names.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n]) : [s]));
-  ops.push({ op: kind, paths: paths.map((t) => [t, t]) });
+  const below = (list) => (starts.length ? starts : ["."]).flatMap((s) => (list.length ? list.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n]) : [s])).map((t) => [t, t]);
+  const pi = new Set(pt.map(([j]) => j)), plain = names.filter((n, j) => !pi.has(j)), pos = pt.filter(([, , neg]) => !neg);
+  const under = pos.flatMap(([j, t]) => findPathUnder(t, names[j], starts) || []);
+  if (!pt.length) ops.push({ op: kind, paths: below(names) });
+  else {
+    // (review 1, R1-PRE-03) the edit guard reads every test as before (edit); the approval guard reads a path test as find matches it
+    // — the pattern as the path it names from here (find prints its starts' paths, never a name at any depth) and, with a wildcard, every
+    // name below its leading folder that its last name may be (under, asked at the decision's end after the parent's folders); a negated
+    // one names what is kept (a delete with no other test reads as every name: bare) — its name tests as before
+    ops.push({ op: kind, edit: true, paths: below(names) });
+    if (plain.length) ops.push({ op: kind, approval: true, paths: below(plain) });
+    if (pos.length) ops.push({ op: kind, approval: true, paths: pos.map(([j]) => [names[j], names[j]]) });
+    if (under.length) ops.push({ op: "under", kind, late: true, paths: [under] });
+  }
   // (1.51) find matches a leading dot with a wildcard (fnmatch with no FNM_PERIOD): a name that starts with one, ADDED once more
   // with that dot (the approval reading alone: more)
-  const dots = names.flatMap(findDotNames);
+  const dots = names.filter((n, j) => !pt.some(([x, , neg]) => neg && x === j)).flatMap(findDotNames);
   if (dots.length) ops.push({ op: kind, more: "text", paths: (starts.length ? starts : ["."]).flatMap((s) => dots.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n])).map((t) => [t, t]) });
   // (a delete reached with no name test: every name in every folder below each start — read as a listing with no filter is (`under`:
   // a start that holds the project, or may — the file system asked at the decision's end, after the parent's folders)
@@ -2640,6 +2711,7 @@ const shellHit = (h) => shellDown(h.setting, h.setting === "roadmap" ? {} : { fe
 const guardianFolderDown = () => shellDown("guardian-baseline");
 const guardianDowns = (f) => (f.guardianFile ? [shellHit(f.guardianFile)] : f.guardianHit ? [guardianFolderDown()] : []);
 function shellOpActions(o, mode, ctx) {
+  if (o.edit) return []; // (1.51, review 1 R1-PRE-03: the edit guard's own reading — shellOpPaths)
   // (1.48, review 2) a reading ADDED to the one before (`more`) asks the file system out of a bound of its own (ctx.moreDisk): out of the
   // command's it took what a later path needed — 8 xcopies, then a path through a link to .specs/. The same ctx, never a clone (tooLong)
   const bound = o.more === "text" ? null : ctx && ctx.moreDisk;
@@ -2691,7 +2763,9 @@ function shellOpActions(o, mode, ctx) {
     if (listed.produced) out.push(...shellOpActions({ op: o.kind, paths: [], more: "text", produced: listed.produced }, mode, ctx));
     for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
     if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
-    if (mode === "ps" && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [listed.all] }, mode, ctx));
+    if ((mode === "ps" || listed.allNames) && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [listed.all] }, mode, ctx));
+    // (1.51, review 1 R1-PRE-03) find's path test with a wildcard: the names below its folder (asked at the decision's end, after the parent's)
+    if (listed.under && !o.report) out.push(...shellOpActions({ op: "under", kind: o.kind, late: true, paths: [listed.under] }, mode, ctx));
     // (1.51) a listing's own -Filter once more as Windows' file search reads it (Windows PowerShell's: an 8.3 alias too) — ADDED, by the text
     if (mode === "ps" && listed.fsFiltered) out.push(...shellOpActions({ op: o.kind, more: "text", paths: [listed.fsFiltered] }, "cmd", ctx));
     // (review 2, R2-GUARD-03) a listing whose list goes on over lines (`Get-ChildItem .specs,⏎dist | …` — the pipe takes its last line):
@@ -2810,7 +2884,7 @@ function shellFolderHolds(g, ctx) {
 // in the folder). Variables put in; one standing first ($TMP/x.ts) — anywhere — is left out. git's restores are not read here: the edit
 // guard leaves git to the user (`git checkout -- src/a.ts`, a stash, a merge — no prompt on git).
 function shellOpPaths(o, mode, ctx) {
-  if (o.more || !["write", "replace", "into"].includes(o.op)) return []; // (more, 1.48: the approval guard's own reading)
+  if (o.more || o.approval || !["write", "replace", "into"].includes(o.op)) return []; // (more, 1.48 — approval, 1.51: the approval guard's own reading)
   const out = [];
   const read = (t) => {
     const v = shellVarText(t, ctx && ctx.vars, ctx, true);
@@ -3018,15 +3092,18 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   let fedSig = null; // (1.51) the first reading: the state at the start of a child's segment
   segs.forEach((words, si) => {
     const raw = words.raw || words;
-    if (c.collect && words.srcFed) return; // (the edit guard reads what it read before: rule 3)
     if (!c.collect && !c.own) { if (fedSig !== null && shellStateSig(c) !== fedSig) c.kids = true; fedSig = words.fed ? shellStateSig(c) : null; if (words.srcFed) c.kids = true; }
     // (1.51) the first reading reads a heredoc the shell sources as the parent did (an unquoted one's substitutions); the second, whole
     if (!c.collect && !c.own && words.srcFed && !(words.fed && !words.srcFed.quoted)) return;
     if (!c.collect && c.own && (words.fed || stack.length)) {
-      const chain = []; for (let f = words.fed; f; f = f.up) chain.unshift(f);
-      let keep = 0; while (keep < stack.length && keep < chain.length && stack[keep].fed === chain[keep]) keep++;
+      // (review 1, R1-PRE-01) its marks, innermost first, up to the innermost one the stack holds (onStack: where — the stack is an
+      // outermost-first chain of marks): those are entered, the stack's others left — each mark walked once while it is entered
+      const fresh = [];
+      let f = words.fed;
+      for (; f && !(f.onStack < stack.length && stack[f.onStack].fed === f); f = f.up) fresh.push(f);
+      const keep = f ? f.onStack + 1 : 0;
       while (stack.length > keep) Object.assign(c, stack.pop().state);
-      for (let d = keep; d < chain.length; d++) { const back = shellStateCopy(c); if (!back) break; stack.push({ fed: chain[d], state: back }); }
+      for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
     }
     shellTrack(words, raw, mode, c, segs[si + 1]);
     const at = devSpecWordAt(words, raw);
