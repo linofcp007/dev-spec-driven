@@ -1907,8 +1907,19 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       "--project . --base-url \"http://localhost/?q=--project api\""].map((x) => first(R(x)))
       .concat([CMD + " --project", up("cd .. &&"), up("cd .. &"), CMD.replace("--project .", "--project api --format human") + "; " + CMD,
         "pnpm -C .. exec dev-guardian scan --project " + me + " --fail-on high --format json", "node scripts/guard.js scan --project api --fail-on high --format json"].map((cmd) => first(R(null, null, cmd))));
-    all("1.51 (DGX): a dev-guardian check over a sub-project (--project api) — its findings read as the project's api/… files: the feature's own first, W's, the deferral marker in the feature's file blocks after a merge (with its stamp), the accepted file named as the feature's; every spelling of the LAST --project of the scan's segment; none, the project itself, a folder outside it, another segment's, an absolute path: as before (got " +
-      js({ sub: [sub.top, sub.own, sub.deferrals, sub.deferralsOutside, !!sub.deferralStamp, sub.testIntegrity && sub.testIntegrity.top, sub.acceptedOwn], got, segs, unsettled }) + ")", {
+    // (review 1, R1-REST-02: where the shells may cut or quote the scan's segment otherwise — a separator inside a quote, a quote or a
+    // two-quote run inside the value, quotes not around the whole value, an escape character before a blank, a quote or the cut, a
+    // comment, a quoted --project / --start-command / option word, no plain `scan` word —: as before, the project's root)
+    const quoting = ["--project api --base-url \"http://localhost:3000/?a=1&b=2\" --project .", "--project api --sarif \"out;1.sarif\" --project .", "--project api --x 'a|b' --project .",
+      "--project \"r&d\"", "--project \"Bob's api\"", "--project 'it''s'", "--project a\"p\"i", "--project api --x \"a\\\"b;c\" --project .", "--project api --x \"a`\"b;c\" --project .",
+      "--project api --x a^\"b^\"c^&d --project .", "--project my\\ api", "--project api --x a\\;b --project .", "--project . # --project api", "--project api \"--project\" .",
+      "--project api \"--project=.\"", "--project . \"--start-command\" dotnet run --project api"].map((x) => first(R(x)))
+      .concat(["node \"--inspect\" .specs/guardian.cjs scan --project api --fail-on high --format json", "node \"./.specs/guardian.cjs scan \" --project=api"].map((cmd) => first(R(null, null, cmd))));
+    // [pin] (review 1, R1-REST-04: the shell's expansions — a glob, a brace list, history's !, cmd.exe's ^ — and a whole quoted
+    // --project= word read as before, as 1.50 and HEAD do)
+    const expands = ["--project ap*", "--project ap?", "--project ap[i]", "--project {api,web}", "--project api!", "--project ap^i", "\"--project=api\""].map((x) => first(R(x)));
+    all("1.51 (DGX): a dev-guardian check over a sub-project (--project api) — its findings read as the project's api/… files: the feature's own first, W's, the deferral marker in the feature's file blocks after a merge (with its stamp), the accepted file named as the feature's; every spelling of the LAST --project of the scan's segment; none, the project itself, a folder outside it, another segment's, an absolute path, a segment the shells may cut or quote otherwise, a value the shell expands: as before (got " +
+      js({ sub: [sub.top, sub.own, sub.deferrals, sub.deferralsOutside, !!sub.deferralStamp, sub.testIntegrity && sub.testIntegrity.top, sub.acceptedOwn], got, segs, unsettled, quoting, expands }) + ")", {
       own: first(sub) === "api/src/pay.js" && sub.top[0].own === true && sub.own === 1,
       deferral: js(sub.deferrals) === js({ count: 1, top: [{ file: "api/src/pay.js", line: 2 }] }) && !("deferralsOutside" in sub) && typeof sub.deferralStamp === "string",
       W: !!sub.testIntegrity && sub.testIntegrity.top[0].file === "api/src/pay.js",
@@ -1916,6 +1927,8 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       spellings: js(got) === js(spellings),
       "another segment's": js(segs) === js(["src/pay.js", "src/pay.js"]),
       unsettled: unsettled.length === 12 && unsettled.every((f) => f === "src/pay.js"),
+      "quoting (R1-REST-02)": quoting.length === 18 && quoting.every((f) => f === "src/pay.js"),
+      "[pin] expansions (R1-REST-04)": expands.length === 7 && expands.every((f) => f === "src/pay.js"),
       absolute: first(R("--project api", path.join(p, "api", "src", "pay.js"))) === "api/src/pay.js" && first(R("--project .", path.join(p, "api", "src", "pay.js"))) === "api/src/pay.js",
     });
   }

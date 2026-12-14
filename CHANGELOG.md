@@ -130,11 +130,15 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
 - The end-of-turn gate in Portuguese and Spanish still sends back once "não verifiquei" / "no verifiqué" followed by a thing of
   the product or by "nenhum dos testes": verificar also means "to notice", and nothing in the sentence tells the two apart.
   Asterisks that are not emphasis are taken out too; one underscore is not read as emphasis.
-- A dev-guardian check that names its folder through the shell, runs another command or a launcher option before its scan, or
-  runs two scans is read from the project's root, as before.
+- A dev-guardian check that names its folder through the shell, runs another command or a launcher option before its scan,
+  runs two scans, or whose scan the shells may cut or quote otherwise (a separator or a blank escaped or inside quotes, quotes
+  that are not one pair around the folder's whole name, a quote inside it, a comment) is read from the project's root, as before.
 
 ### Compatibility
-- No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.
+- No tool argument changes. One key is added: an entry of a dev-guardian check's record (its `top` findings and its test-integrity
+  ones), stored with a feature's finish checks and returned by `spec_finish` and `finish --json`, may carry an optional `times`
+  count, the findings it stands for; earlier versions ignore it, and a record without it counts as one. No step is needed after
+  the update. dev-guardian stays at 3.24.0.
 
 ## [1.50.0] — 2026-12-11
 
