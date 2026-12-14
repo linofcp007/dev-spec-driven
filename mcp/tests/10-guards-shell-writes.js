@@ -863,13 +863,16 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["f7", F_, PS, `cmd /c "if /i a==b rd /s /q .specs"`], ["f8", F_, PS, `cmd /c "if a== b rd /s /q .specs"`], ["f9", F_, PS, `cmd /c "if a ==b rd /s /q .specs"`], ["f10", F_, PS, `cmd /c "if 1 EQU 1 rd /s /q .specs"`],
       ["f11", F_, PS, `cmd /c "@if exist x for %d in (.specs) do rd /s /q %d"`], ["f12", F_, PS, `cmd /c "if exist x pwsh -c Remove-Item .specs -Recurse -Force"`], ["f13", F_, PS, `cmd /c "@cmd /crd /s /q .specs"`],
       ["f14", F_, PS, `cmd /c "if exist /r for %d in (.specs) do rd /s /q %d"`], ["f15", F_, PS, `cmd /c "@ if exist x @ rd /s /q .specs"`],
+      ["f16", F_, PS, `cmd /c "if a EQU b rd /s /q .specs"`], ["f17", F_, PS, `cmd /c "if exist x rd /s /q dist;.specs"`],
       ["x1", X_, PS, `cmd /c "rd /s /q dist^ .specs"`], ["x2", X_, PS, R`cmd /c "del /q top.json^ .specs\roadmap.json"`],
       ["j1", J_, PS, "Remove-Item (Join-Path (Get-Location) .specs) -Recurse -Force"], ["j2", J_, PS, R`Copy-Item top.json -Destination (Join-Path (Get-Location) .specs\roadmap.json)`],
+      ["j3", J_, PS, "Get-ChildItem (Join-Path (Get-Location) .specs) -Recurse | Remove-Item"],
     ];
     const kept = [ // [pin] refused as before: a loop's variable given a typed value of a command's output; a typed assignment with a blank, or glued with a plain type
       ["r1", PS, "foreach ($d in '.specs') { [string]$d = Get-Item $d; Remove-Item $d -Recurse }"], ["r2", PS, `[string[]]$o = cmd /c "rd /s /q .specs"`], ["r3", PS, `[string]$o=cmd /c "rd /s /q .specs"`],
-      // (review 1, R1-PS-05: a name given again with a blank before its value keeps what it held before, beside the new value)
-      ["r4", PS, "$d = '.specs'; $d ='dist'; Remove-Item $d -Recurse -Force"],
+      // (review 1, R1-PS-05: a name given again with a blank before its value keeps what it held before, beside the new value — r5: a
+      // held list, as 1.51 refused it before the review: the added reading is a union)
+      ["r4", PS, "$d = '.specs'; $d ='dist'; Remove-Item $d -Recurse -Force"], ["r5", PS, "$a = 'dist', '.specs'; $a ='dist'; Remove-Item $a -Recurse -Force"],
     ];
     const asked = [ // [pin] asked as before: a loop over other names after a list was taken; a list given a single name again
       ["a1", PS, "$d = 'dist', '.specs'; foreach ($d in 'build') { Remove-Item $d -Recurse }"], ["a2", PS, "$a = 'dist', '.specs'; $a = 'dist'; Remove-Item $a -Recurse"],
@@ -906,9 +909,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const eg = [S.shellWriteTargets("Set-Content" + U(0xa0) + R`src\a.ts x`, "ps", true), S.shellWriteTargets(R`Set-Content src\a.ts x`, "ps", true)];
     ok(eg[0].length === 0 && eg[1].includes(R`src\a.ts`), "1.51 SHELL: [pin] the edit guard's reading takes no blank only the shell splits at, as before (stated) (got " + js(eg) + ")");
     // (review 1) …nor an assignment's spaced spelling, a command behind cmd.exe's @ or if condition, a Join-Path's nested group: their readings are the approval guard's alone
-    const eg2 = [S.shellWriteTargets(R`$o =Set-Content src\a.ts x`, "ps", true), S.shellWriteTargets(R`@copy a.txt src\b.ts`, "cmd", true), S.shellWriteTargets(R`@ if exist x @ copy a.txt src\b.ts`, "cmd", true),
-      S.shellWriteTargets(R`Copy-Item a.txt -Destination (Join-Path (Get-Location) src\b.ts)`, "ps", true)];
-    ok(js(eg2) === js([[], [], [], []]), "1.51 SHELL (review 1): [pin] the edit guard's reading answers as before — an assignment with a blank on one side of its operator, cmd.exe's @ and if, a Join-Path's nested group (got " + js(eg2) + ")");
+    const eg2 = [R`$o =Set-Content src\a.ts x`, R`$o =Remove-Item src\a.ts`, R`cmd /c "@del /q src\a.ts"`, R`cmd /c "if exist x del /q src\a.ts"`, R`cmd /c "@ if exist x @ del /q src\a.ts"`,
+      R`Copy-Item a.txt -Destination (Join-Path (Get-Location) src\b.ts)`].map((c) => S.shellWriteTargets(c, "ps", true));
+    ok(js(eg2) === js([[], [], [], [], [], []]), "1.51 SHELL (review 1): [pin] the edit guard's reading answers as before — an assignment with a blank on one side of its operator, cmd.exe's @ and if, a Join-Path's nested group (got " + js(eg2) + ")");
     // the hook at deny, one row a piece
     const p = project("r151-shell-project", { approvalGuard: "deny" }, ["alpha"]);
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
