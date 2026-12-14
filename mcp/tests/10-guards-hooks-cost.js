@@ -1265,15 +1265,15 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "its key is its parameters": () => typeof E.shellPathFactsOf === "function" && E.shellPathFactsOf.length === 2,
     });
   }
-  // 1.51 SHELL — what the readings 1.51 added cost, as COUNTS of paths read (shellPathFacts.reads) but one time ratio: a blank only cmd.exe and
-  // PowerShell split words at is taken by the approval reading's lexer, in one pass — a long command holding one reads the paths the same
-  // command with a space reads, no more; a quoted cmd.exe line with no words after its last quote is read once (the reads of the same line
-  // unquoted); one with words after it is read again by its text alone, on the work the first reading had — a deep folder's names before
-  // another statement stay read, never too long; a listing's filter on many wildcard folders makes at most PRODUCED_PAIRS names a statement
-  // (past them, any name in each folder: 300 names cost what one costs, a few times over at most).
+  // 1.51 SHELL — what the readings 1.51 added cost, as COUNTS of paths read (shellPathFacts.reads): a blank only cmd.exe and PowerShell split
+  // words at is taken by the approval reading's lexer, in one pass — a long command holding one reads the paths the same command with a
+  // space reads, no more; a quoted cmd.exe line with no words after its last quote is read once (the reads of the same line unquoted); one
+  // with words after it is read again by its text alone, then the work the first reading left is kept — a deep folder's names before another
+  // statement stay read, never too long; a listing's filter on many wildcard folders makes at most PRODUCED_PAIRS names a statement (past
+  // them, any name in each folder): 300 names on 300 folders read fewer paths than 10 names on 10 folders read in full.
   {
     const E = require("./lib/engine/index.js");
-    const P = "C:/Users/fixture-user/proj", BS = String.fromCharCode(92);
+    const P = "C:/Users/fixture-user/proj";
     const run = (command) => {
       E.shellPathFacts.reads = 0;
       const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: command + "; Get-Content .specs/roadmap.json" }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
@@ -1282,15 +1282,14 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const names = (n, p) => Array.from({ length: n }, (_, i) => p + i).join(" ");
     const blank = (x) => run("cmd /c \"cd src/" + "d/".repeat(5000) + " & del *.tmp" + x + names(150, "w") + "\"");
     const deep = (x) => run("cmd /c \"cd src/" + "d/".repeat(5000) + " & del /s *.tmp " + names(60, "w") + "\"" + x + "; cmd /c \"del /s " + names(60, "v") + "\"");
-    const listing = (n) => "gci " + names(300, "d").split(" ").map((x) => x + BS + "*").join(",") + " -Include " + names(n, "n").split(" ").join(",") + " | ri";
-    const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); run(c); return Number(process.hrtime.bigint() - t) / 1e6; }));
+    const listing = (n) => run("gci " + names(n, "d").split(" ").map((x) => x + "/*").join(",") + " -Include " + names(n, "n").split(" ").map((x) => x + ".tmp").join(",") + " | ri");
     const got = { blank: [blank(String.fromCharCode(0xa0)), blank(" ")], quoted: [run("cmd /c \"robocopy stage .specs/alpha notes.md " + names(100, "w") + "\""), run("cmd /c robocopy stage .specs/alpha notes.md " + names(100, "w"))],
-      deep: [deep(" x"), deep("")], ms: [time(listing(300)), time(listing(1))].map(Math.round) };
-    all("1.51 SHELL: the added readings cost what the parent's do — a Unicode blank read in one pass, a quoted cmd.exe line read once, its words after the quote read again on the first reading's work, a filter on many wildcard folders bounded (got " + js(got) + ")", {
+      deep: [deep(" x"), deep("")], pairs: [listing(300), listing(10)] };
+    all("1.51 SHELL: the added readings cost what the parent's do — a Unicode blank read in one pass, a quoted cmd.exe line read once, its words after the quote read again with the first reading's work kept, a filter on many wildcard folders bounded (got " + js(got) + ")", {
       "a blank only the shell splits at: the reads of a space": () => got.blank[0].reads === got.blank[1].reads && got.blank[1].reads > 300 && got.blank.every((x) => !x.tooLong),
       "a quoted line, no words after: read once": () => got.quoted[0].reads === got.quoted[1].reads && got.quoted[1].reads > 100,
-      "words after the quote: read again on the first reading's work": () => got.deep[0].decision === got.deep[1].decision && got.deep.every((x) => !x.tooLong) && got.deep[0].reads > got.deep[1].reads,
-      "300 filter names on 300 wildcard folders: a few times one name": () => got.ms[0] < 8 * got.ms[1] + 50,
+      "words after the quote: read again, the first reading's work kept": () => got.deep[0].decision === got.deep[1].decision && got.deep.every((x) => !x.tooLong) && got.deep[0].reads > got.deep[1].reads,
+      "300 filter names on 300 wildcard folders: fewer paths than 10 on 10": () => got.pairs[0].reads < got.pairs[1].reads && got.pairs[1].reads >= 10,
     });
   }
 

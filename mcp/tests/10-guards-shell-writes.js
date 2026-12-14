@@ -788,8 +788,11 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["k9", K_, PS, R`Copy-Item (Join-Path . top.json) .specs\roadmap.json`], ["k10", K_, PS, R`Copy-Item ('top.json') .specs\roadmap.json`],
       ["k11", K_, PS, "Remove-Item ('.')-Recurse -Include roadmap.json"], ["k12", K_, PS, "Remove-Item('.') -Recurse -Include roadmap.json"], ["k13", K_, PS, R`Copy-Item ('top.json')-Destination .specs\roadmap.json`],
       ["k14", K_, PS, "Get-ChildItem ('.')-Recurse -Include roadmap.json | Remove-Item"],
+      // (a folder another command's output names, listed with its filter after the `)`: any folder)
+      ["k15", K_, PS, "Get-ChildItem (Get-Item .specs) -Filter roadmap.json | Remove-Item"], ["k16", K_, PS, "Get-ChildItem (Resolve-Path .specs) -Filter *.json | Remove-Item"],
       ["i1", I_, PS, R`gci .specs\* -Include roadmap.json | ri`], ["i2", I_, PS, R`gci .specs\* -Filter roadmap.json | ri`], ["i3", I_, PS, R`gci .specs\r* -Include roadmap.json | ri`], ["i4", I_, PS, R`gci .specs\* -Include roadmap.json,*.md | ri`],
       ["i5", I_, PS, R`gci .specs\* -inc roadmap.json | ri`], ["i6", I_, PS, R`gci .spec?\* -Include roadmap.json | ri`],
+      ["i7", I_, PS, R`gci ('.specs\*') -Include roadmap.json | ri`], ["i8", I_, PS, R`gci ('dist\*', '.specs\*') -Filter roadmap.json | ri`],
       ["q1", Q_, PS, `cmd /c "del /s /q" *.json`], ["q2", Q_, PS, `cmd /c "rd /s /q" .specs`], ["q3", Q_, PS, R`cmd /c "del /q" .specs\roadmap.json`], ["q4", Q_, PS, `cmd /c "rd /s" /q .specs`],
       ["c1", C_, PS, R`cmd /c "del /q top.json^;.specs\roadmap.json"`],
       ["d1", D_, PS, `cmd /c "for %d in (.specs dist) do rd /s /q %d"`], ["d2", D_, PS, `cmd /c "for %d in (.specs,dist) do @rd /s /q %d"`], ["d3", D_, PS, `cmd /c "for /d %d in (.sp*) do rd /s /q %d"`],

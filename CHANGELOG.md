@@ -48,7 +48,7 @@ tool list is unchanged.
 - `mcp/tests/10-guards-shell-writes.js`: the approval guard's new refusals (in Windows' reading and in Linux's), what stays
   refused, asked and silent beside them, the edit guard's reading, the approval hook at `deny`; the readings by the text alone
   make no file-system call, a quoted cmd.exe line's included. `mcp/tests/10-guards-hooks-cost.js`: what the new readings cost
-  (counts, and one time ratio).
+  (counts, not times).
 - `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
