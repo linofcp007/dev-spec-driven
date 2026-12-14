@@ -90,10 +90,10 @@ const probe = () => PROBE || (PROBE = require(path.join(__dirname, "..", "mcp", 
 // The WHOLE command: one past the engine's read limit that names dev-spec is refused / asked as unreadable (an
 // approval after the first 64 KB went through). A PowerShell -EncodedCommand value — base64 — is decoded by the engine: here any
 // encoded-looking pwsh call goes on to it (a superset).
-const candidate = (c) => {
+const candidate = (c, win) => {
   const P = probe();
   const t = P.approvalPlain(c);
-  return P.approvalCommandMayBe(c) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
+  return P.approvalCommandMayBe(c, win) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
 };
 const isNetwork = (p) => probe().isNetwork(p);
 const usable = (v) => probe().usable(v);

@@ -1292,6 +1292,21 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "300 filter names on 300 wildcard folders: fewer paths than 10 on 10": () => got.pairs[0].reads < got.pairs[1].reads && got.pairs[1].reads >= 10,
     });
   }
+  // 1.51 PRE — the second reading runs only where a child changed what the reading tracks: a child that changes nothing leaves the command
+  // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, as before), and a child shell or a subshell — one that moves
+  // its own folder too — adds no path of the rest of the command read twice. COUNTS of paths read (shellPathFacts.reads), never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj", w = Array.from({ length: 300 }, (_, i) => "w" + i).join(" ");
+    const reads = (tool, command) => {
+      E.shellPathFacts.reads = 0;
+      S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return E.shellPathFacts.reads;
+    };
+    const got = { cmd: reads("PowerShell", "cmd /c del /s *.tmp " + w), shell: reads("Bash", "bash -c 'ls " + w + "'; rm -f *.tmp"), sub: reads("Bash", "(ls " + w + "); rm -f *.tmp"),
+      moved: reads("Bash", "bash -c 'cd src; ls " + w + "'; rm -f *.tmp") };
+    ok(js(got) === js({ cmd: 903, shell: 1, sub: 1, moved: 1 }), "1.51 PRE: a child that changes nothing is read once — 903 paths for 300 names, as before; a child's own folder adds no path read twice (got " + js(got) + ")");
+  }
 
   // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —
   // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the

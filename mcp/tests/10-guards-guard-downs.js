@@ -573,9 +573,10 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     }
     let dropped = 0;
     const leak = [];
-    // (the platform's reading: the hook's pre-filter reads an 8.3 name on win32 only — the engine's with opts.win too)
-    for (const c of lits) for (const tool of ["Bash", "PowerShell"]) for (const win of [WIN]) {
-      if (candidate(c)) continue;
+    // (the platform's reading: the hook's pre-filter reads an 8.3 name on win32 only — the engine's with opts.win too; 1.51: on win32 the
+    // posix reading as well, the pre-filter told which)
+    for (const c of lits) for (const tool of ["Bash", "PowerShell"]) for (const win of WIN ? [true, false] : [false]) {
+      if (candidate(c, win)) continue;
       dropped++;
       const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: "# .specs\n" + c }, cwd: P }, "deny", { meta: {}, lang: "en", win, project: P });
       if ((d.actions || []).some((a) => a.kind === "guard-down")) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
@@ -620,6 +621,21 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     all("1.49 the pre-filter reads what a backslash separates: " + aliases.length + " short names × " + Object.keys(PLACES).length + " places × 2 cases reach the engine on Windows (unseen: " + js(unseen.slice(0, 12)) + " of " + unseen.length + "), " +
       SEPARATORS.length + " commands whose plain text joins a word to the one before it are not let by in silence (silent: " + silent.length + " " + js(silent) + "), everyday commands stay dropped (let through: " + js(widened) + ")", {
       aliases: aliases.length === 2 * PB.SHORT_NAME_LONGS.length && unseen.length === 0, separators: silent.length === 0, narrow: widened.length === 0,
+    });
+    // 1.51 PRE — the pre-filter wakes a file operation whose names may be none of the command's words, on both platforms' readings: an @
+    // before cmd.exe's command, a script glued to its /c, a blank only cmd.exe and PowerShell split words at (U+0085, U+180E), find's own
+    // delete and -exec, a pipe into a remover, a remover's own filter, a remover glued to a brace or a sign. Everyday commands stay dropped.
+    const NEL = String.fromCharCode(0x85), MVS = String.fromCharCode(0x180e);
+    const woken = ["cmd /c \"@del /s /q *.json\"", "cmd /c @del /s /q *.json", "cmd //c \"@del /s /q *.json\"", "cmd /c\"@del /s /q *.json\"", "cmd /c\"del /s /q *.json\"", "cmd /cdel x" + BS + "*.json",
+      "gci -r -fi pay |" + NEL + "ri -r", "cmd /c \"del" + NEL + "/s" + NEL + "/q" + NEL + "*.json\"", "cmd /c \"del" + MVS + "/s" + MVS + "/q" + MVS + "*.json\"", "cmd /c \"@del" + MVS + "/s /q *.json\"",
+      "find . -type f -delete", "find . -type f -exec rm -f {} +", "gci | ri -r", "Remove-Item packages -Recurse -Include pay", "if ($true) {Remove-Item * -Recurse}", "$o=Remove-Item * -Recurse"];
+    const unwoken = woken.flatMap((c) => [true, false].filter((win) => !candidate(c, win)).map((win) => (win ? "" : "(posix) ") + c.slice(0, 60)));
+    const stillDropped = ["ls | tee x.txt", "cmd /c\"dir /b\"", "for i in {1..3}; do echo $i; done", "bash <<EOF\necho hi\nEOF", "gci src -Filter *.ts", "Get-Content a.txt | Select-String x",
+      "echo a" + NEL + "b", "cmd /c \"dir" + MVS + "/b\"", "cmd /c\"del /q\" a.txt b.txt", "cmd /cdel a.txt", "$o=Remove-Item a.txt"].filter((c) => [true, false].some((win) => candidate(c, win)));
+    // (the reading named is the one read: an 8.3 alias wakes Windows' reading alone, as a word or wherever it stands)
+    const byReading = ["some-tool --out=SPECS~1", "some-tool C:" + BS + "w" + BS + "SPECS~1"].map((c) => [candidate(c, true), candidate(c, false)]);
+    all("1.51 PRE: the pre-filter wakes a file operation whose names may be none of the command's words, on both platforms' readings (unwoken: " + js(unwoken) + "), everyday commands stay dropped (let through: " + js(stillDropped) + "), each reading its own (" + js(byReading) + ")", {
+      woken: unwoken.length === 0, narrow: stillDropped.length === 0, "the reading named": js(byReading) === js([[true, false], [true, false]]),
     });
     // …and a nested script only that wider reading takes leaves nothing behind (review 1): its cd, popd and variables, and the file-system
     // reads it makes, changed how the rest of the command was read — a guarded file's removal after it went silent
