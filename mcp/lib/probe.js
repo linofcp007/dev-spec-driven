@@ -707,23 +707,43 @@ const APPROVAL_CANDIDATE_TESTS = [
   // dev-guardian's gate (1.30, engine/guardian.js): its launcher (.specs/guardian.cjs), its baseline, dev-guardian's `baseline update`
   (t) => /guardian/i.test(t),
   // (1.30.1, win32) an 8.3 alias of a guarded name — SPECS~1, GUARDI~1, BASELI~1.JSO, DEV-GU~1.MJS (mayShortName)
-  (t) => WIN && mayShortName(t),
+  (t, win = WIN) => win && mayShortName(t),
 ];
-// plain: approvalPlain(command) → may it be an approval / a guard-down?
-const approvalMayBe = (plain) => APPROVAL_CANDIDATE_TESTS.some((test) => test(plain));
+// plain: approvalPlain(command) → may it be an approval / a guard-down? (win: the platform's reading, else the one named — a test's)
+const approvalMayBe = (plain, win = WIN) => APPROVAL_CANDIDATE_TESTS.some((test) => test(plain, win));
+// (1.51) a file operation whose names may be none of the command's words — the engine reads a name at any depth, or a folder's
+// contents: find's own delete; a pipe into a file operation (PowerShell's pipeline, xargs); PowerShell's remover with a filter of its
+// own; a remover or writer glued to a brace, a sign, cmd.exe's `@` or /c beside a wildcard. ADDED in approvalCommandMayBe alone
+// (approvalReadBefore, which picks the nested scripts read ahead, goes by approvalMayBe as before).
+const FILE_OP_WORDS = "(?:rm|rmdir|rd|del|erase|unlink|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|cp|copy|copy-item|cpi|install|scp|" +
+  "set-content|sc|add-content|ac|clear-content|clc|out-file|new-item|ni|tee|tee-object|export-csv|epcsv|export-clixml|truncate|shred|sponge|" +
+  "dos2unix|unix2dos|robocopy|xcopy|rsync)(?=[\\s;&|)/]|$)";
+const RE_FILE_OP_WORD = new RegExp("(?:^|[\\s;&|(])" + FILE_OP_WORDS, "i");
+// (a pipe hands its paths to a remover, a mover or a PowerShell content writer — the others take none from it, or only name it)
+const RE_PIPE_INTO = new RegExp("\\|(?!\\|)\\s*(?:xargs\\b[^|;&\\r\\n]*?\\s)?(?:[^\\s|;&]*/)?(?:rm|rmdir|rd|del|erase|unlink|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|" +
+  "set-content|sc|add-content|ac|clear-content|clc|shred|truncate|sponge|dos2unix|unix2dos)(?=[\\s;&|)/]|$)", "i");
+const RE_OWN_FILTER = /(?:^|\s)-(?:fi(?:l(?:t(?:er?)?)?)?|inc(?:l(?:u(?:de?)?)?)?)(?=[\s:]|$)/i;
+const RE_FIND_DELETE = /(?:^|[\s;&|(])-delete(?=[\s;&|)]|$)/i;
+const RE_FIND_EXEC = /(?:^|\s)-(?:exec|execdir|ok|okdir)(?=\s)/i;
+const RE_OP_GLUED = new RegExp("(?:[{}=,/>@]|(?:^|[\\s;&|(])\\/\\/?[ckr])" + FILE_OP_WORDS, "i");
+const fileOpMayReach = (t) => RE_FIND_DELETE.test(t) || RE_PIPE_INTO.test(t) || RE_FIND_EXEC.test(t) || (RE_OWN_FILTER.test(t) && RE_FILE_OP_WORD.test(t)) ||
+  (RE_GLOB_CHAR.test(t) && RE_OP_GLUED.test(t));
 // A command as it came → may it be one? THE test of the hook's pre-check and the engine's approvalCandidate: its plain text (approvalPlain:
 // a backslash an escape inside a word) and, its backslashes blanks and its lines kept, once more — a separator taken out joins two words
 // (a module and its cmdlet, a folder and a dot-led glob, a line's end and the next line); on win32 an 8.3 alias whatever stands before it
 // (mayShortIn). Past 1 M characters a text holding one goes on unread (the engine's too-long rule): the hook's main thread reads it,
 // outside the deadline. approvalMayBe alone, with gitTickWrite, is the test before 1.49 (guards.js approvalReadBefore).
 const RE_APART = /\\|[`^](?=\r?\n)/g;
-function approvalCommandMayBe(raw) {
+function approvalCommandMayBe(raw, win = WIN) {
   const s = String(raw), holds = s.search(RE_APART) >= 0;
   if (s.length > 1 << 20 && holds) return true;
   const plain = approvalPlain(s);
-  if (approvalMayBe(plain) || gitTickWrite(s) || (WIN && mayShortIn(plain))) return true;
-  return holds && approvalMayBe(approvalPlain(s.replace(RE_APART, " ")));
+  if (approvalMayBe(plain, win) || gitTickWrite(s) || (win && mayShortIn(plain)) || fileOpMayReach(plain)) return true;
+  if (holds && approvalMayBe(approvalPlain(s.replace(RE_APART, " ")), win)) return true;
+  // (1.51) a blank cmd.exe and PowerShell split words at and JS's \s is not (U+0085, U+180E): the command read once more with each a space
+  return RE_SHELL_BLANK_X.test(s) && approvalCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), win);
 }
+const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g;
 
 // The files the approval guard stands on, by their path (any separators, case-blind) → { setting, feature? } | null:
 // .specs/roadmap.json ("roadmap": the guard and the project's gates), a .state.json anywhere below .specs/ ("state": a feature's
