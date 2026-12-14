@@ -1254,13 +1254,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     6.1–6.4 s, ask). Through the hook with 12 projects now: that command 4.0 s (the parent 1.5 s), all deny; the parent's own worst,
     a spaced one-line list, 3.5 s (the parent 6.1 s, ask). Stated, older: the hook reads the command once per project and round, so a
     long enough command over enough projects still passes the deadline — it is then asked, never let through. (1.51) A path's facts
-    are kept per hook process by shell and text (`SHELL_FACTS` in `shellPathFacts`: 65,536 texts of up to 256 characters, then
-    emptied; `shellPathFactsOf` is the reading, pure in its two parameters and the process's platform — a new input joins the key, and
-    a row pins its arity): the heavy 12-project rows take 0.56–0.74 of 1.50's time (Windows, Linux); a command with no reuse pays the
-    memo, 1.24–1.47 (+0.1–0.17 s on 64 K); 65,536 is the smallest bound that keeps the gain — the worst rows hold 40.6–48 K distinct
-    texts, and at 32,768 they ran 11–15 % slower than 1.50 (the emptied memo re-reads in the same order); at most +44 MB (+77 MB with
-    two-byte texts) in the 512 MB worker. Each project still judges the command (the 8.3 readings, the folders' file-system
-    questions, the engine call).
+    are kept per hook process by shell and text (`SHELL_FACTS` in `shellPathFacts`: the first 65,536 texts of up to 256 characters,
+    never emptied — past the bound a new text is made each time and the kept ones are still served; `shellPathFactsOf` is the
+    reading, pure in its two parameters and the process's platform — a new input joins the key, and a row pins its arity): the heavy
+    12-project rows take @RATIO@ of 1.50's time (Windows, Linux); a command with no reuse pays the memo (up to about @RATIO@ near
+    64 K, one project). The memo stops adding at its bound (review 1, R1-REST-01): it was emptied there, and on the release the
+    worst rows hold about 70 K distinct texts (the cmd-mode re-read of a filtered listing doubles them) — the emptied memo re-read
+    them in the same order and made every one again, so a heavy row took 1.50's time; stopping at the bound degrades
+    gracefully instead (the HOOK critic's fallback). At most +44 MB (+77 MB with two-byte texts) in the 512 MB worker. Each project
+    still judges the command (the 8.3 readings, the folders' file-system questions, the engine call).
   - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone; a folder a variable names is not
     judged, as `below` — R1-GUARD-05); `ls -d`'s word is the folder itself.
   - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's);

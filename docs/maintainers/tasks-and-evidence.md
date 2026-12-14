@@ -1212,8 +1212,9 @@ Engine: the `B5` block of `engine/evidence.js`.
     prose (after its code spans, comments and quotes) before any pattern runs — the claims and the admissions alike, in every language,
     and in the Stop hook's pre-filter with the build's same regex (`claimPlain`, stop-claims.generated.json `prose.emphasis`). On 1.50 a
     claim with bold inside ("the tests **pass**") was never read, and bold hid the zero-count / "only" guards; an honest "**não corri**
-    os testes" was sent back. Every answer is now the parent's answer on the message without its emphasis (mcp/tests/fixtures/
-    stop-emphasis.json). Stated: an asterisk that is no emphasis goes too (two digits around one join into one number); one
+    os testes" was sent back. Every answer is now the one 1.51 gives the message without its emphasis — the parent's, but for the
+    "nenhum dos" / "ninguno de" change above (mcp/tests/fixtures/stop-emphasis.json). Stated: an asterisk, or a run of two or more
+    underscores, that is no emphasis goes too (two digits around one join into one number, and a count can change); one
     underscore is no emphasis (`_Verify:_` names a check); a one-word "não" in emphasis followed on the same line by a new sentence
     reads as that sentence's start, as without emphasis. 03-languages' ADMITS pin reads the plain prose too.
   - *The model's own words stay its own* (stated, 1.48). Free text of the review ledger reaches a closing message in three places —
