@@ -817,6 +817,11 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const Q_ = "cmd.exe given a quoted line with words after it runs it without its first and last quotes", C_ = "cmd.exe's escaped ; between names counts as a blank";
     const D_ = "cmd.exe's for loop: its variable holds each word of its list, below the folder /r walks; a command after an @, glued or spaced, is read";
     const N_ = "a PowerShell assignment whose type holds a bracket, glued to the command it runs, is read";
+    // (review 1, R1-PS-04 … 08)
+    const G_ = "a PowerShell assignment with a blank on one side of its operator or in its left side runs its right side as its spaced spelling does";
+    const E_ = "a value or a list given so is read where it is removed", X_ = "cmd.exe's escaped blank in a word no quote made separates names";
+    const F_ = "cmd.exe's for loop: its list split at ; too, a for or a cmd.exe in its body; a command after an if condition, in a loop or not";
+    const J_ = "a Join-Path whose parent is another command's output is any folder there";
     const refused = [
       ["u1", U_, PS, "Remove-Item" + U(0xa0) + ".specs -Recurse -Force"], ["u2", U_, PS, "ri" + U(0x2003) + R`.specs\roadmap.json`], ["u3", U_, PS, "Set-Content" + U(0xa0) + R`.specs\roadmap.json x`],
       ["u4", U_, PS, R`cmd /c "del /q top.json` + U(11) + R`.specs\roadmap.json"`], ["u5", U_, PS, R`cmd /c "del /q top.json` + U(12) + R`.specs\roadmap.json"`], ["u6", U_, PS, "Remove-Item -Path" + U(0x3000) + ".specs -Recurse"],
@@ -849,13 +854,30 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["d7", D_, PS, `cmd /c "@ rd /s /q .specs"`], ["d8", D_, PS, `cmd /c "@@rd /s /q .specs"`], ["d9", D_, PS, `cmd /c "for %d in (.specs) do @ rd /s /q %d"`],
       ["n1", N_, PS, `[System.Collections.Generic.List[string]]$o=cmd /c "rd /s /q .specs"`], ["n2", N_, PS, `[string[]]$o=pwsh -c "Remove-Item .specs -Recurse -Force"`],
       ["n3", N_, PS, "[string[]]$o=git checkout HEAD -- .specs"], ["n4", N_, PS, "[System.Collections.Generic.List[string]]$o=git checkout HEAD -- .specs"], ["n5", N_, PS, "[string[]]$o=Remove-Item .specs -Recurse -Force"],
+      ["g1", G_, PS, `$o =cmd /c "rd /s /q .specs"`], ["g2", G_, PS, `[string[]] $o =pwsh -c "Remove-Item .specs -Recurse -Force"`], ["g3", G_, PS, `[Collections.Generic.List[string]] $o=cmd /c "rd /s /q .specs"`],
+      ["g4", G_, PS, `$o +=cmd /c "rd /s /q .specs"`], ["g5", G_, PS, `$o, $p =cmd /c "rd /s /q .specs"`], ["g6", G_, PS, "$o= Remove-Item .specs -Recurse -Force"], ["g7", G_, PS, "$o =Remove-Item .specs -Recurse -Force"],
+      ["e1", E_, PS, "$d ='.specs'; Remove-Item $d -Recurse -Force"], ["e2", E_, PS, "[string] $d ='.specs'; Remove-Item $d -Recurse -Force"], ["e3", E_, PS, "$env:X ='.specs'; Remove-Item $env:X -Recurse"],
+      ["e4", E_, PS, "$dirs ='dist',\n  '.specs'\nRemove-Item $dirs -Recurse -Force"],
+      ["f1", F_, PS, `cmd /c "for %d in (dist;.specs) do rd /s /q %d"`], ["f2", F_, PS, `cmd /c "for %d in (.specs) do cmd /c rd /s /q %d"`], ["f3", F_, PS, `cmd /c "for %a in (x) do for %b in (.specs) do rd /s /q %b"`],
+      ["f4", F_, PS, `cmd /c "for %d in (.specs) do @if exist %d rd /s /q %d"`], ["f5", F_, PS, `cmd /c "if exist .specs rd /s /q .specs"`], ["f6", F_, PS, `cmd /c "if not exist x rd /s /q .specs"`],
+      ["f7", F_, PS, `cmd /c "if /i a==b rd /s /q .specs"`], ["f8", F_, PS, `cmd /c "if a== b rd /s /q .specs"`], ["f9", F_, PS, `cmd /c "if a ==b rd /s /q .specs"`], ["f10", F_, PS, `cmd /c "if 1 EQU 1 rd /s /q .specs"`],
+      ["f11", F_, PS, `cmd /c "@if exist x for %d in (.specs) do rd /s /q %d"`], ["f12", F_, PS, `cmd /c "if exist x pwsh -c Remove-Item .specs -Recurse -Force"`], ["f13", F_, PS, `cmd /c "@cmd /crd /s /q .specs"`],
+      ["f14", F_, PS, `cmd /c "if exist /r for %d in (.specs) do rd /s /q %d"`], ["f15", F_, PS, `cmd /c "@ if exist x @ rd /s /q .specs"`],
+      ["x1", X_, PS, `cmd /c "rd /s /q dist^ .specs"`], ["x2", X_, PS, R`cmd /c "del /q top.json^ .specs\roadmap.json"`],
+      ["j1", J_, PS, "Remove-Item (Join-Path (Get-Location) .specs) -Recurse -Force"], ["j2", J_, PS, R`Copy-Item top.json -Destination (Join-Path (Get-Location) .specs\roadmap.json)`],
     ];
     const kept = [ // [pin] refused as before: a loop's variable given a typed value of a command's output; a typed assignment with a blank, or glued with a plain type
       ["r1", PS, "foreach ($d in '.specs') { [string]$d = Get-Item $d; Remove-Item $d -Recurse }"], ["r2", PS, `[string[]]$o = cmd /c "rd /s /q .specs"`], ["r3", PS, `[string]$o=cmd /c "rd /s /q .specs"`],
+      // (review 1, R1-PS-05: a name given again with a blank before its value keeps what it held before, beside the new value)
+      ["r4", PS, "$d = '.specs'; $d ='dist'; Remove-Item $d -Recurse -Force"],
     ];
     const asked = [ // [pin] asked as before: a loop over other names after a list was taken; a list given a single name again
       ["a1", PS, "$d = 'dist', '.specs'; foreach ($d in 'build') { Remove-Item $d -Recurse }"], ["a2", PS, "$a = 'dist', '.specs'; $a = 'dist'; Remove-Item $a -Recurse"],
+      // (review 1, R1-PS-04: a typed assignment with a blank before its value asks as its spaced spelling does)
+      ["a3", PS, "[string] $o =Remove-Item .specs -Recurse -Force"],
     ];
+    // (review 1, R1-PS-05) asked at deny: a value added with a blank before it, read as the spaced spelling reads it (not followed: stated)
+    const asked2 = [["b1", PS, "$d = 'dist'; $d +='.specs'; Remove-Item $d -Recurse -Force"]];
     const quiet = [
       ["s1", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"], ["s2", PS, R`gci src\* -Include *.tmp | ri`],
       ["s3", PS, "$a = @('dist','build'); Remove-Item $a -Recurse -Force"], ["s4", PS, `cmd /c "for %d in (dist build) do rd /s /q %d"`], ["s5", PS, "git ls-files | Where-Object { $_ -notmatch '^\\.specs/' } | Select-Object -First 80"],
@@ -865,16 +887,28 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // (a character PowerShell does not split words at; Bash splits at none of these; a typed list of other names; a value given again)
       ["s15", PS, "Remove-Item" + U(0x180e) + ".specs -Recurse"], ["s16", B, "rm" + U(0xa0) + "-rf" + U(0xa0) + ".specs"], ["s17", PS, "[string[]]$o = 'dist'; Remove-Item $o -Recurse"],
       ["s18", PS, "foreach ($d in '.specs') { $e = $d; $e = 'dist'; Remove-Item $e -Recurse }"], ["s19", PS, `cmd /c "@echo off & del /q a.tmp"`], ["s20", PS, "Write-Output ${env:USERPROFILE} .specs"],
+      // (review 1, R1-PS-04 … 08: a quoted word's blank is no separator; everyday conditions, loops, assignments and Join-Path, the engine woken)
+      ["s21", PS, `cmd /c 'del /q "x .specs";y.tmp'`], ["s22", PS, `cmd /c 'del /q y.tmp;"x .specs"'`], ["s23", PS, `cmd /c 'rd /s /q "my .specs";dist'`],
+      ["s24", PS, `cmd /c "if exist dist rd /s /q dist"; Get-Content .specs/roadmap.json`], ["s25", PS, `cmd /c "for %d in (dist;build) do rd /s /q %d"; Get-Content .specs/roadmap.json`],
+      ["s26", PS, `$o =cmd /c "rd /s /q dist"; Get-Content .specs/roadmap.json`], ["s27", PS, "$d ='dist'; Remove-Item $d -Recurse -Force; Get-Content .specs/roadmap.json"],
+      ["s28", PS, `cmd /c "rd /s /q dist^ build"; Get-Content .specs/roadmap.json`], ["s29", PS, `cmd /c "for %a in (x) do for %b in (dist) do rd /s /q %b"; Get-Content .specs/roadmap.json`],
+      ["s30", PS, `cmd /c "if errorlevel 1 echo failed"; Get-Content .specs/roadmap.json`], ["s31", PS, "[string[]] $files =Get-ChildItem src -Name; Get-Content .specs/roadmap.json"],
+      ["s32", PS, R`Copy-Item top.json -Destination (Join-Path (Get-Location) dist\a.json); Get-Content .specs/roadmap.json`],
     ];
     const off = (rows, want, wins) => rows.flatMap((r) => { const [id, t, c] = r.length === 4 ? [r[0], r[2], r[3]] : r; return wins.flatMap((win) => { const d = judge(t, c, { win }); return d === want ? [] : [id + (win ? "" : " (posix)") + " " + d]; }); });
-    const wrong = off(refused, "deny", [true, false]), lost = off(kept, "deny", [true]), unasked = off(asked, "ask", [true]), loud = off(quiet, "allow", [true]);
-    ok(!wrong.length, "1.51 SHELL: refused at deny — " + [U_, H_, Y_, V_, K_, I_, Q_, C_, D_, N_].join("; ") + " (wrong: " + js(wrong) + ")");
-    ok(!lost.length, "1.51 SHELL: [pin] refused as before — a loop's variable given a typed value, a typed assignment with a blank or a plain type (wrong: " + js(lost) + ")");
-    ok(!unasked.length, "1.51 SHELL: [pin] asked as before — a loop over other names after a list was taken, a list given one name again (wrong: " + js(unasked) + ")");
+    const wrong = off(refused, "deny", [true, false]), lost = off(kept, "deny", [true]), unasked = off(asked, "ask", [true]), loud = off(quiet, "allow", [true]), unasked2 = off(asked2, "ask", [true, false]);
+    ok(!wrong.length, "1.51 SHELL: refused at deny — " + [U_, H_, Y_, V_, K_, I_, Q_, C_, D_, N_, G_, E_, F_, X_, J_].join("; ") + " (wrong: " + js(wrong) + ")");
+    ok(!lost.length, "1.51 SHELL: [pin] refused as before — a loop's variable given a typed value, a typed assignment with a blank or a plain type, a name given again with a blank before its value (wrong: " + js(lost) + ")");
+    ok(!unasked.length, "1.51 SHELL: [pin] asked as before — a loop over other names after a list was taken, a list given one name again, a typed assignment with a blank before its value (wrong: " + js(unasked) + ")");
+    ok(!unasked2.length, "1.51 SHELL (review 1, R1-PS-05): asked at deny — a value added with a blank before it, as its spaced spelling (wrong: " + js(unasked2) + ")");
     ok(!loud.length, "1.51 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
     // the edit guard reads as before: a blank only the shell splits at stays inside a word there (stated) — the approval reading alone takes it
     const eg = [S.shellWriteTargets("Set-Content" + U(0xa0) + R`src\a.ts x`, "ps", true), S.shellWriteTargets(R`Set-Content src\a.ts x`, "ps", true)];
     ok(eg[0].length === 0 && eg[1].includes(R`src\a.ts`), "1.51 SHELL: [pin] the edit guard's reading takes no blank only the shell splits at, as before (stated) (got " + js(eg) + ")");
+    // (review 1) …nor an assignment's spaced spelling, a command behind cmd.exe's @ or if condition, a Join-Path's nested group: their readings are the approval guard's alone
+    const eg2 = [S.shellWriteTargets(R`$o =Set-Content src\a.ts x`, "ps", true), S.shellWriteTargets(R`@copy a.txt src\b.ts`, "cmd", true), S.shellWriteTargets(R`@ if exist x @ copy a.txt src\b.ts`, "cmd", true),
+      S.shellWriteTargets(R`Copy-Item a.txt -Destination (Join-Path (Get-Location) src\b.ts)`, "ps", true)];
+    ok(js(eg2) === js([[], [], [], []]), "1.51 SHELL (review 1): [pin] the edit guard's reading answers as before — an assignment with a blank on one side of its operator, cmd.exe's @ and if, a Join-Path's nested group (got " + js(eg2) + ")");
     // the hook at deny, one row a piece
     const p = project("r151-shell-project", { approvalGuard: "deny" }, ["alpha"]);
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
@@ -883,6 +917,12 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       i1: hk(PS, R`gci .specs\* -Include roadmap.json | ri`), d1: hk(PS, `cmd /c "for %d in (.specs dist) do rd /s /q %d"`), s1: hk(PS, "Remove-Item dist -Recurse"), s2: hk(PS, "$a = @('dist','build'); Remove-Item $a -Recurse -Force") };
     ok(js(hooked) === js({ u1: "deny", u4: "deny", u7: "deny", r1: "deny", n2: "deny", d7: "deny", k1: "deny", h4: "deny", i1: "deny", d1: "deny", s1: "silent", s2: "silent" }),
       "1.51 SHELL: the approval hook at deny, one row a piece (got " + js(hooked) + ")");
+    // (review 1) …and one row a piece of R1-PS-04 … 08, an everyday twin of each silent
+    const hooked2 = { g1: hk(PS, `$o =cmd /c "rd /s /q .specs"`), e1: hk(PS, "$d ='.specs'; Remove-Item $d -Recurse -Force"), f1: hk(PS, `cmd /c "for %d in (dist;.specs) do rd /s /q %d"`),
+      f5: hk(PS, `cmd /c "if exist .specs rd /s /q .specs"`), x1: hk(PS, `cmd /c "rd /s /q dist^ .specs"`), j1: hk(PS, "Remove-Item (Join-Path (Get-Location) .specs) -Recurse -Force"),
+      q1: hk(PS, `$o =cmd /c "rd /s /q dist"`), q2: hk(PS, `cmd /c "if exist dist rd /s /q dist"`), q3: hk(PS, "Remove-Item (Join-Path (Get-Location) dist) -Recurse -Force") };
+    ok(js(hooked2) === js({ g1: "deny", e1: "deny", f1: "deny", f5: "deny", x1: "deny", j1: "deny", q1: "silent", q2: "silent", q3: "silent" }),
+      "1.51 SHELL (review 1): the approval hook at deny — an assignment with a blank by its operator, a value given so, cmd.exe's ; list, if condition and escaped blank, a Join-Path's nested group; their everyday twins silent (got " + js(hooked2) + ")");
   }
 
   // 1.51 PRE — what a command reaches beyond its own words: the hook's pre-check wakes a file operation whose names may be none of them

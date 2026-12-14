@@ -2249,7 +2249,7 @@ function psAssignForms(words) {
       for (const key of ["openParen", "list", "from", "lex", "depth", "listNext", "listPrev"]) if (words[key] !== undefined) f[key] = words[key];
       return f;
     };
-    return { glued: make([m[0] + val]), spaced: make((side[1] ? [side[1]] : []).concat(side[2], op, val)) };
+    return { get glued() { return make([m[0] + val]); }, get spaced() { return make((side[1] ? [side[1]] : []).concat(side[2], op, val)); } }; // (each made where read)
   }
   return null;
 }
@@ -2272,9 +2272,9 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (mode === "ps") {
     const rhs = psAssigned(words, raw);
     if (rhs) ops.push(...shellSegOps(rhs, rhs.raw, mode, nextSeg));
-    // (review 1, R1-PS-04) a blank on one side of the operator or in the left side: read once more glued and once spaced, by the text alone
-    const af = psAssignForms(words);
-    if (af) for (const f of [af.glued, af.spaced]) ops.push(...shellSegOps(f, f.slice(), mode, nextSeg).map((o) => ({ ...o, more: "text" })));
+    // (review 1, R1-PS-04) a blank on one side of the operator or in the left side: read once more spaced, by the text alone
+    const af = psAssignForms(words), sp = af && af.spaced;
+    if (sp) ops.push(...shellSegOps(sp, sp.slice(), mode, nextSeg).map((o) => ({ ...o, more: "text" })));
   }
   const k = programAt(words, raw);
   if (k < 0) return ops;
@@ -2318,7 +2318,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   const chain = cmdList ? cmdChain(words) : null;
   const cut = lists && p === "git" ? lists.words : chain || (cmdList ? words : []), re = lists ? /,/ : /[,;=]/; // (1.51: `;` — an escaped one, `^;`)
   // (review 1, R1-PS-07) and an escaped blank in a word no quote made: cmd.exe's own commands split their words there too
-  const qs = new Set(cut.quoted || []), sep = (n) => (mode === "cmd" && !lists && !cut.cutDone && !qs.has(n) ? /[,;=\s]/ : re);
+  const qs = new Set(cut.quoted || []), sep = (n) => (mode === "cmd" && !cut.cutDone && !qs.has(n) ? /[,;=\s]/ : re);
   if (chain || cut.some((w, n) => n > k && sep(n).test(w))) {
     const each = cut.flatMap((w, n) => (n > k ? w.split(sep(n)).filter(Boolean) : [w]));
     each.cutDone = true; // (its words split once: a quoted one's blank is no separator there)
