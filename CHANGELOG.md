@@ -63,8 +63,10 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   on a line), and "+N more" counted those twins: each place and rule is named once, and "+N more" counts the others.
 
 ### Changed
-- The approval hook judges a long command that moves through many projects in less time: what it reads from a path is kept, up
-  to a bound, for every project after the first (@RATIO@ of 1.50's time on the slowest commands measured, Windows and Linux).
+- The approval hook keeps what it reads from a path, up to a bound, for every project after the first. On the slowest long
+  commands measured (near 64 K, through 12 projects) it reads a path 2 to 30 times less often than 1.50, which pays for most
+  of 1.51's new readings: 0.85 to 1.05 of 1.50's time on Windows (0.18 to 0.37 for three that are refused as too long in the
+  first project), 0.93 to 1.35 on Linux.
 - A find delete after a plain name test in every branch is read as a write of that name, no longer as a removal of everything
   below: find removes a folder only when it is empty, so a feature's folder of that name stays. It ships with find's leading-dot
   reading above, without which it would let a dot file go.
@@ -148,11 +150,11 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   - a find listing or delete confined to one folder by a path test with a wildcard, piped into a remover or behind `-exec`,
     still refused as 1.50 refuses it; behind find's own delete, which 1.50 let through, refused too.
 - A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
-  on a slow or busy machine (@RATIO@): each project still judges the command, and one whose children change the folder or a
-  variable is read a second time once for each project (up to about twice 1.50's time just under that reading's bound; past it,
-  refused at once). It is then asked about, never let through. A long command that reaches one project only takes a little
-  longer than in 1.50 (up to about @RATIO@ near 64 K). A very long chain of PowerShell assignments is asked about at the hook's
-  deadline, at deny too.
+  on a slow or busy machine (on Windows the heaviest measured reaches it in 1.50 and 1.51 alike): each project still judges the
+  command, and one whose children change the folder or a variable is read a second time once for each project (up to about
+  twice 1.50's time just under that reading's bound; past it, refused at once). It is then asked about, never let through. A
+  long command that reaches one project only takes a little longer than in 1.50 (up to about 0.2 s, 1.7 times 1.50's time,
+  near 64 K). A very long chain of PowerShell assignments is asked about at the hook's deadline, at deny too.
 - On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may still be asked about in
   a project with no guard on.
 - The approval hook's own end when a read never returns was tried on Linux, in containers: it answers before Claude Code's
