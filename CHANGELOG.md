@@ -21,6 +21,18 @@ tool list is unchanged.
   blocker. Where the check's command alone settles the folder, the findings are now read in the project's terms.
 - The failed gate's own lists named one place and rule once per finding (dev-guardian gives one finding per kind of suppression
   on a line), and "+N more" counted those twins: each place and rule is named once, and "+N more" counts the others.
+- **A removal or overwrite of the spec state could go through the approval guard** at `ask` and at `deny` in forms it did not
+  read, most of them named in 1.50's known limits. If you rely on the guard and use PowerShell or cmd.exe, update. Each is read
+  now:
+  - a list a PowerShell variable takes, spaced, over several lines, inside `@( … )` or `( … )`, behind a type or glued to its
+    `=`, where the variable is removed; a loop's list behind a type; a loop's variable given its own value again, or copied;
+  - a blank that cmd.exe or PowerShell splits words at but that is no plain space (a Unicode space, a vertical tab, a form feed);
+  - a path in parentheses with its parameters written after the `)`;
+  - a listing's filter, in every folder its path's last-name wildcard matches;
+  - cmd.exe's `for` loop variable, each word of its list (below the folder `/r` walks); a command after `@`, glued or spaced;
+    an escaped `;` between names; a quoted command line with more words after its last quote, read as cmd.exe runs it;
+  - a PowerShell assignment whose type holds a bracket (an array or a generic type), glued to the command it runs: it went
+    through, where the same with blanks was refused.
 
 ### Changed
 - The approval hook judges a long command that moves through many projects in less time: what it reads from a path is kept for
@@ -33,6 +45,10 @@ tool list is unchanged.
 - `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load).
 - `mcp/tests/10-guards-hooks-cost.js`: a path's facts are read once across projects, kept by shell, never past their bound
   (counts, not times).
+- `mcp/tests/10-guards-shell-writes.js`: the approval guard's new refusals (in Windows' reading and in Linux's), what stays
+  refused, asked and silent beside them, the edit guard's reading, the approval hook at `deny`; the readings by the text alone
+  make no file-system call, a quoted cmd.exe line's included. `mcp/tests/10-guards-hooks-cost.js`: what the new readings cost
+  (counts, and one time ratio).
 - `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
@@ -50,6 +66,19 @@ tool list is unchanged.
   timeout and its process ends. That Claude Code acts on that answer there is untried (it does on Windows), and macOS is
   untried. A read the operating system holds even against a kill can still keep the hook until Claude Code's timeout, and the
   call then goes through.
+- The approval guard still does not read every removal: a name passed into a script block (as its arguments, through a
+  pipe, or to a block a variable holds) is not followed into it; a loop's or a list's value carried into another variable
+  through another command's output is not read where it is removed; two paths each in its own parentheses given by
+  position, and a path built by a subexpression, are not read; cmd.exe's loop over a file's lines or a command's output is
+  not read; a PowerShell variable written in braces on the left of an assignment is not read as that variable's value.
+- cmd.exe given a quoted command line with more words after the quotes is read by its text alone: a project inside a folder
+  it removes in is not looked for. A quoted line written right after `/c`, with no blank, is read as before.
+- A recursive PowerShell listing with no filter, of a folder that does not exist, is read as that folder's listing:
+  PowerShell then searches every folder below for that name.
+- The edit guard does not take a blank that only cmd.exe or PowerShell splits words at as a blank.
+- The approval guard refuses a few more commands that reach nothing of dev-spec's: a listing piped into a remover whose
+  filter names and wildcard folders make more than 200 pairs, read as every name in those folders; a very long command made
+  of many loops, filters or lists a variable takes, as too long, sooner than 1.50.
 
 ### Compatibility
 - No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.

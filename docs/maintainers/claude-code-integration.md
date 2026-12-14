@@ -1289,10 +1289,56 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   never answers, holds an ask up to the deadline where 1.49 was silent; it no longer holds a refusal 1.49 gave.
   Stated, older (review 3): a command line cmd.exe is given in quotes with more words after the quotes — cmd.exe strips the outer
   quotes and runs the whole line — is read without those words, spaced or glued, as in 1.49 (review 2's tree refused the glued form
-  only by splitting the blank word at its slashes, R3-GUARD-07; the fuzz's 3 rows quieter than that tree are this class).
+  only by splitting the blank word at its slashes, R3-GUARD-07; the fuzz's 3 rows quieter than that tree are this class). (1.51: read
+  after a spaced `/c` — 1.51 SHELL below; a line glued to its `/c` is read as before.)
   Stated, louder (review 2): the loop and filter readings spend the shared work bound, so a very long command of many loops or filters
   is refused as too long sooner (R2-GUARD-10); cmd.exe's `;` chain read across a `&` or `|`, and a remover's `-Include *` refused, as
   every name (R2-GUARD-12).
+  **1.51 SHELL** — the readings 1.50 stated it lacked, each ADDED to the shipped one (a union) and read by the text alone: none asks
+  the file system or keeps a folder for the decision's end.
+  - **A list a PowerShell variable takes** (`psListHeld()`: spaced, over several lines, in `@( … )` / `( … )`, behind a type, glued to
+    its `=`) is held as a loop's list is, under a key of its own (`ctx.loops` `mode:=name`; a loop's stays `mode:name`, and a loop
+    clears the list's key — a loop over other names after a list asks, as in 1.50), read where the variable is removed
+    (`shellLoopText`: a loop's value first, else the list's) and never put in `ctx.vars` (every other reading keeps the parent's value).
+    It is read BEFORE the assignment's other readings, with the values before it: a loop's variable given its own value, a copy or a
+    string of it keeps the loop's value; `hold()` reads each element through `shellLoopText` too. The critique caught the first draft
+    quieter than 1.50 — one key for both, so a typed reassignment inside a loop dropped the loop's value (the round's own HIGH; a row
+    pins 1.50's refusal). A loop's list behind a type is read (`RE_PS_GROUP_HEAD`: `@`, a type with one level of brackets, both or
+    nothing).
+  - **A blank only cmd.exe and PowerShell split words at** — .NET's white space but the line ends: VT, FF, U+0085, U+00A0, U+1680,
+    U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, and for cmd.exe U+180E too (each run for real on PowerShell 7, 5.1 and
+    cmd.exe; none of them splits at U+001C–U+001F, U+200B or U+FEFF) — is a blank to the approval reading's lexer
+    (`shellCommandWords(cmd, mode, uni)` → `segs.uni`; `RE_UNI_BLANK` / `RE_CMD_UNI_BLANK`), in PowerShell and cmd.exe words only
+    (Bash splits at none; a nested script gets it through `shellApprovalActions`). One pass: the design read the whole command a
+    second time with each such blank a space, and on a 64 K command through 11 candidate projects that took a shipped refusal past
+    the hook's deadline (ask at 6.1 s in 5 runs of 5; 1.50: deny in 3.2–4.7 s) — cut for the lexer form, whose reads are the same
+    command's with a space (a cost row counts them). Quieter than 1.50 only where 1.50 read such a word whole: the answer is then the
+    one 1.50 gives the command with a space (296 of 296 replayed rows). The edit guard (`shellWriteTargets`, `c.collect`) reads as
+    before: stated.
+  - **A ( … ) path with its parameters after the `)`** (the lexer starts a simple command after the `)`): `shellCommandWords` links the
+    first simple command after a group closed, in its opener's statement and not piped (`cont` / `contOf`), and `psContWords()` reads
+    the two as one command — the group's literal elements, a Join-Path's path, any folder for another command's output — for the file
+    cmdlets (`shellSegOps`) and for a listing piped into a remover (`shellOpActions`' whole re-read); glued on too. It spends the
+    shared `groupLeft` (louder past it).
+  - **A listing's filter on a folder's last-name wildcard** (`shellProducedPaths`' `out.matched`): each filter name in each such folder;
+    past `PRODUCED_PAIRS` folder × name pairs in the statement, any name in each folder (louder, its own bound — a cost row).
+  - **cmd.exe's for loop** (`shellTrack`: `for [/d | /r [folder] | /l | /f "…"] %x in ( … ) do …`) holds each word of its list in
+    `ctx.loops` (`cmd:%x`; `/r`: below the folder it walks), read at `%x`, `%%x` and `%~fx` (`shellLoopText`); **a command after an
+    `@`**, glued or spaced, is read once more without it (a lone `@` is an empty word); **an escaped `;`** between names is a blank
+    (`/[,;=]/`); **a quoted line with words after its last quote** is read again without the first and the last quote (`again()`: from
+    a copy of the state the first reading started in, with no file-system question — `disk`, `later`, `laterMore` null —, on the work
+    the first reading had, then the state and the work that one left). The design asked the file system in that re-read and queued
+    its folders in `laterMore` mid-command, ahead of the later statements' (the R3-GUARD-03 class): cut. A line glued to its `/c` is
+    read as before.
+  - **A PowerShell assignment whose type holds a bracket** (an array or a generic type) glued to the command it runs:
+    `RE_PS_GLUED_ASSIGN`'s type takes one level of nested brackets (older: 1.50 let it through at deny; the spaced forms were read).
+  Cut: a script block's arguments read as an unknown program's (asked — false asks at deny of commands that only read, a part of the
+  class only, the round's costliest reading; 1.50's script-block limit stays). Stated (Known limits): two paths each in its own
+  parentheses given by position, a path built by a subexpression; a loop's or a list's value carried into a variable through another
+  command's output; the quoted line's re-read looks for no project inside a folder it removes in (a third queue after `laterMore`
+  would, at the decision's end — deferred); the edit guard's blanks; a recursive listing with no filter of a folder that does not
+  exist (PowerShell searches every folder below for that name). Louder: a listing's pairs past the bound, any name; many lists a
+  variable takes spend the work bound (too long). Of 67,392 real commands none answered differently.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1502,10 +1548,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   commands), a removal by find's own delete, by a wildcard a shell option widens, by a listing handed on through a stage or a
   script block between, by a method of an object, by words a program reads from its input, of names a variable holds in a form the
   tracker does not follow (an operator in Bash's braces, PowerShell's braces — review 2, R2-GUARD-09, older), under a provider's full
-  name, through a separator only cmd.exe takes as one (an escaped one too, R2-GUARD-08), or
-  after a cd in a subshell or one that fails (1.49, 1.50, stated), a write (not a removal) at a loop's variable, a list a variable holds
-  over several lines, a variable or a loop's list given a type (R2-GUARD-11), a loop over a script's own arguments or one of cmd.exe's, a
-  parameter written after a path in parentheses (the lexer starts a simple command after the `)`), a recursive listing with no filter
+  name, or
+  after a cd in a subshell or one that fails (1.49, 1.50, stated), a write (not a removal) at a loop's variable, a loop over a script's
+  own arguments or over cmd.exe's lines of a file or a command's output, two paths each in its own parentheses given by position or a
+  path built by a subexpression, a loop's or a list's value carried into a variable through another command's output, a project inside
+  a folder a quoted cmd.exe line removes in (its words after the quotes are read by the text alone), a quoted cmd.exe line glued to its
+  `/c` (1.51, stated), a recursive listing with no filter
   given its folder by position (R1-GUARD-02: a leaf PowerShell cannot find is searched below), Bash's brace sequences (R1-GUARD-10)
   (1.50 review 1, stated), what the pre-check can't tell from a command's words (1.49: it goes by them — 1.50's readings too: a
   remover's own filter of a feature's folder by its name alone, a listing with no filter of the project's own folder, R2-REST-02), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
