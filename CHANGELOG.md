@@ -89,7 +89,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   claims in bold; the admission pin reads a message without its emphasis (`03-languages.js`).
 - `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project, and one whose scan the
   shells may cut or quote otherwise (read from the project's root); each place and rule once.
-- `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load).
+- `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load);
+  `mcp/tests/15-quality-ui-project.js`: the project UI pass's cost row too (it failed in a container beside another suite).
 - `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
