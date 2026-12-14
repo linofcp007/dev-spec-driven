@@ -22,11 +22,18 @@ tool list is unchanged.
 - The failed gate's own lists named one place and rule once per finding (dev-guardian gives one finding per kind of suppression
   on a line), and "+N more" counted those twins: each place and rule is named once, and "+N more" counts the others.
 
+### Changed
+- The approval hook judges a long command that moves through many projects in less time: what it reads from a path is kept for
+  every project after the first (about 0.55 to 0.75 of 1.50's time on the slowest commands measured, Windows and Linux).
+
 ### Tests
 - `mcp/tests/10-guards-stop-gate.js` + `fixtures/stop-emphasis.json`: honest answers with emphasis, their dishonest namesakes,
   claims in bold; the admission pin reads a message without its emphasis (`03-languages.js`).
 - `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project; each place and rule once.
 - `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load).
+- `mcp/tests/10-guards-hooks-cost.js`: a path's facts are read once across projects, kept by shell, never past their bound
+  (counts, not times).
+- `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
 - The end-of-turn gate in Portuguese and Spanish still sends back once "não verifiquei" / "no verifiqué" followed by a thing of
@@ -34,6 +41,15 @@ tool list is unchanged.
   Asterisks that are not emphasis are taken out too; one underscore is not read as emphasis.
 - A dev-guardian check that names its folder through the shell, runs another command or a launcher option before its scan, or
   runs two scans is read from the project's root, as before.
+- A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
+  on a slow or busy machine, though later than in 1.50: each project still judges the command. It is then asked about, never let
+  through. A long command that reaches one project only takes a little longer than in 1.50 (up to about 0.15 s near 64 K).
+- On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may still be asked about in
+  a project with no guard on.
+- The approval hook's own end when a read never returns was tried on Linux, in containers: it answers before Claude Code's
+  timeout and its process ends. That Claude Code acts on that answer there is untried (it does on Windows), and macOS is
+  untried. A read the operating system holds even against a kill can still keep the hook until Claude Code's timeout, and the
+  call then goes through.
 
 ### Compatibility
 - No key, tool argument, or stored state changes; no step is needed after the update. dev-guardian stays at 3.24.0.

@@ -293,7 +293,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   tool boundary left), a scheduled task — ends the grant (A3's launch record, the one way to keep it, is cut: a new mechanism for a
   rare end toward the human); a user who types or pastes text starting with `<task-notification>` mid-turn (a report followed by
   their own words too — Claude Code joins only one sender's queued messages) keeps the grant, their own act, which loosens no
-  gate; a message from another of the user's sessions ends it, and never grants (1.47, measured on 2.1.335 — the 1.47 round's
+  gate (1.51: Claude Code 2.1.335 sends UserPromptSubmit with the same fields for a typed prompt and a task notification — no
+  `source`, tried 2026-12-13 —, so the grant still reads the prompt's text); a message from another of the user's sessions ends it, and never grants (1.47, measured on 2.1.335 — the 1.47 round's
   B0.1, two `claude -p` sessions: a peer's SendMessage fires a UserPromptSubmit STARTING `<cross-session-message from=…>`, its
   text inside, so a grant line it carries is no grant line; SendMessage is not fenced); two plugins' same-named command: in `-p` (2.1.335) the bare name resolves to neither, and the typed line still grants (read
   as typed — UserPromptExpansion, which names the plugin-scoped command, is not used: it runs after UserPromptSubmit since 2.1.299
@@ -802,10 +803,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   10 s. The exit code is then not 0; Claude Code (2.1.335, tried on Windows: a hook that printed its answer and killed itself) goes by
   the JSON it printed, deny and ask alike — silent (level 0) it is a hook error that blocks nothing. Its documentation says so: a
   PreToolUse hook that exits with another code than 0 or 2 but prints JSON that passes validation is decided by that JSON (hooks.json
-  sets no `onFailure`; read 2026-12-11, review 2: R2-REST-03). It says nothing of a hook ended by a signal: untried on
-  POSIX (SIGKILL); a process held in an uninterruptible wait (a hard network mount) is not ended by it until that wait ends — Claude
-  Code's timeout then decides, as before. `STUCK_MS` is exported and pinned (0 < it ≤ 1 s, the margin `T − D − STUCK_MS ≥ 3 s`; review
-  1, R1-REST-06). The readers before the engine still open a
+  sets no `onFailure`; read 2026-12-11, review 2: R2-REST-03). It says nothing of a hook ended by a signal. On Windows Claude Code
+  reads the answer only once the process exits — a hook that prints its answer and stays alive, stdout closed or not, is timed out and
+  the call runs — so the self-kill is what makes the answer count (1.51, measured on 2.1.335). (1.51) Tried on Linux in containers
+  (Node 18, 22, 26; a worker held in a native call — a FIFO's open, a blocking read, a blocking child): the hook asks at the deadline
+  + 0.5 s and its process ends by SIGKILL; Claude Code on Linux and macOS is untried. A wait the system will not end even for a
+  killed process keeps the hook alive past the timeout — Claude Code's timeout then decides, as before (read, not tried here: Linux's
+  NFS client waits are killable since 2.6.25, LWN 288056; some other kernel waits are not). `STUCK_MS` is exported and pinned
+  (0 < it ≤ 1 s, the margin `T − D − STUCK_MS ≥ 3 s`; review 1, R1-REST-06). The readers before the engine still open a
   file only when its lstat says a regular one — rawLevel's roadmap.json, the rule's ROADMAP.md head (probe.js `head`) —, and an lstat
   that THROWS reads as no file, never opened (review 3, R3H-F3: through `\\wsl.localhost\` a Linux FIFO's lstat throws EISDIR, and
   win32 has no `O_NONBLOCK`, so the open waited for a writer — round 2 opened on a throw, and the process ended at 10.3 s); then
@@ -829,7 +834,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   folder above acts on `sub/`'s files: review 9), the folder a word sets for the program after it — git's `-C` / `--work-tree[=]`,
   a `GIT_WORK_TREE=` assignment, a launcher's `--chdir` (≤ 16, each read as a cd target: `git -C app checkout <old> -- .` from a
   monorepo's root acts on app/'s files — 1.45 FX1, R1G-5; past any of these bounds, or the 12, a folder went unread: the list says so
-  — `truncated` — and the hook asks whatever the read ones answer, why `projects`: a decoy list before `git -C app` pushed app/ out;
+  — `truncated` — and the hook asks whatever the read ones answer (1.51: a wider second reading was weighed and cut — under the
+  bounds the reader resolves some folder words to another folder than the shell does, and past a bound this ask is what covers
+  them), why `projects`: a decoy list before `git -C app` pushed app/ out;
   FX2, review 2 R2G-2: the `.specs/` bound counts spellings — 16 of ONE folder fill it, so a new folder past it is `truncated` too —
   and so is a command longer than the 64 KB read whose unread tail the hook's own pre-check passes — `candidate()`, its backtick
   writer test included: review 3, R3G-4 —, the tail the engine's too-long rule reads) —
@@ -1245,7 +1252,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     times the parent; with 12 candidate projects, the hook's bound by `cd`, a 64 K command of 40-line lists passed the deadline —
     6.1–6.4 s, ask). Through the hook with 12 projects now: that command 4.0 s (the parent 1.5 s), all deny; the parent's own worst,
     a spaced one-line list, 3.5 s (the parent 6.1 s, ask). Stated, older: the hook reads the command once per project and round, so a
-    long enough command over enough projects still passes the deadline — it is then asked, never let through.
+    long enough command over enough projects still passes the deadline — it is then asked, never let through. (1.51) A path's facts
+    are kept per hook process by shell and text (`SHELL_FACTS` in `shellPathFacts`: 65,536 texts of up to 256 characters, then
+    emptied; `shellPathFactsOf` is the reading, pure in its two parameters and the process's platform — a new input joins the key, and
+    a row pins its arity): the heavy 12-project rows take 0.56–0.74 of 1.50's time (Windows, Linux); a command with no reuse pays the
+    memo, 1.24–1.47 (+0.1–0.17 s on 64 K); 65,536 is the smallest bound that keeps the gain — the worst rows hold 40.6–48 K distinct
+    texts, and at 32,768 they ran 11–15 % slower than 1.50 (the emptied memo re-reads in the same order); at most +44 MB (+77 MB with
+    two-byte texts) in the 512 MB worker. Each project still judges the command (the 8.3 readings, the folders' file-system
+    questions, the engine call).
   - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone; a folder a variable names is not
     judged, as `below` — R1-GUARD-05); `ls -d`'s word is the folder itself.
   - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's);
@@ -1500,8 +1514,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   built to be slow for the guard's readers (brace expansions over a long tracked value or of a copy's destination, very long `cd`
   folds), or a file or folder it reads that never answers (a FIFO, a device, a dead network share: 1.50 — it went through before; Human
   approval guard → The deadline): the approval hook answers `ask` at the deadline instead of
-  `deny` — never silent, never past the timeout on Windows (untried on Linux / macOS; a hard network mount's uninterruptible wait
-  still reaches Claude Code's timeout, and the call goes through); the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
+  `deny` — never silent, never past the timeout on Windows (on Linux tried in containers, the hook's process ending — Claude Code
+  there and macOS untried; a wait the system will not end even for a killed process still reaches Claude Code's timeout, and the
+  call goes through); the human refuses at the prompt (the owner's ruling, 1.41.1 review 3).
   Since 1.46 (The floor, above) none of these restores — the ref movers, the extractions, the setups in an earlier call, a project
   below git's folder once it was read — lowers the approval guard, the edit guard or the evidence mode, or revives an approval
   revoked at ask / deny: what they still roll back is the rest of the spec state (ticks, evidence records, the protected-test list),
