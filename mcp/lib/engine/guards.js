@@ -2182,6 +2182,7 @@ function cmdBare(words) {
     const w = String(words[i]).replace(/^@+/, ""), c = /^if$/i.test(w) ? cmdIfCommand(words, i) : -1;
     if (w !== String(words[i]) || c > 0) changed = true;
     if (c > 0) { i = c - 1; continue; }
+    if (!w && words[i] !== "") continue; // (a lone `@` is no word: as an empty one each took a variable's place — vias, a copy each)
     sp.push(w);
     if (w && !w.startsWith("-") && !APPROVAL_WRAPPERS.has(approvalProgram(w))) { i++; break; }
   }
