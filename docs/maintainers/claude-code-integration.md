@@ -1407,46 +1407,85 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `-delete` and `-exec` / `-ok`; a pipe into a remover, a mover or a content writer, through xargs too (`RE_PIPE_INTO`); a remover's
     own `-Filter` / `-Include` beside a file-operation word; a file-operation word glued to a brace, a sign, cmd.exe's `@` or its `/c`
     where the command holds a wildcard (`RE_OP_GLUED`); and the command read once more with each U+0085 / U+180E a space
-    (`RE_SHELL_BLANK_X`: JavaScript's `\s` takes neither; the lexer's own reading of them is 1.51 SHELL's). In `approvalCommandMayBe`
+    (`RE_SHELL_BLANK_X`: JavaScript's `\s` takes neither; the lexer's own reading of them is 1.51 SHELL's). Review 1 (R1-PRE-05 /
+    06): a remover anywhere in a command a pipe feeds — behind a wrapper, a group, a folder, `|&`, `.exe` (`RE_PIPE_TARGET`) — and an
+    in-place writer there (`RE_PIPE_INPLACE`: sed / perl / ruby with a switch group holding `i`, or `--in-place`); cmd.exe's switches
+    glued before its `/c` (`RE_OP_GLUED`); and the re-read with its backslashes spaced (`RE_APART`) asks `fileOpMayReach` too (a
+    remover named with its module). In `approvalCommandMayBe`
     alone: `approvalReadBefore`, which picks the nested scripts read ahead, goes by `approvalMayBe` as before. It closes 1.49's and
     1.50's "the pre-check goes by the command's words" for those shapes (R2-REST-02: a remover's own filter by a feature's name alone,
-    a listing with no filter of the project's own folder). The edit guard is untouched.
+    a listing with no filter of the project's own folder — a Bash one read by the engine since review 1, below). The edit guard is
+    untouched.
   - **find, as find matches** (`findFileOps`, and `shellProducedPaths` for a listing): a name test's leading wildcard
     matches a leading dot (`findDotNames` — fnmatch has no dot rule: `*x` read as `.*x` too, `?x` and `[…]x` as `.x`), ADDED as a
-    text-only write; a path test or a regex reaches any name below (`pathy`); a delete or an `-exec` reached with no name test met in
+    text-only write; a regex reaches any name below (`pathy`); a delete or an `-exec` reached with no name test met in
     its branch (the `fr` frames read a negation, an or and a group) is read as a listing with no filter of each start (`under`, its
-    folder asked at the decision's end after the parent's). The owner's ruling (C1): a delete after a plain name test in every branch
-    is a WRITE of those names — find unlinks a file and rmdir's a folder (GNU, BSD and busybox alike), so a non-empty folder of that
-    name stays — the one answer quieter than 1.50, shipped only with `findDotNames` (alone it let a wildcard name of a feature's state
-    file through: the critique's HIGH B).
+    folder asked at the decision's end after the parent's). Review 1 (R1-PRE-03): a path test with a wildcard, not negated, is read as
+    find matches it (fnmatch with no FNM_PATHNAME: a `*` crosses a slash and a leading dot) — the path it names, as a shell path, and
+    the names below its leading folder (`findPathUnder`: its last name, a wildcard's text from the last wildcard on; each start for
+    `-ipath` / `-iwholename` and for a pattern that starts with a wildcard), an `under` op asked late — ADDED to 1.50's reading of
+    the test (that pattern as a name below every start), which stays: never in its place (a project a level below a confined path
+    test's folder is refused by it alone, `find packages -path 'packages/*' | xargs rm -rf`). The added path's op is marked
+    (`approval`: `shellOpPaths` skips it); a literal or negated path test is read as before (that path below every start). In a
+    listing (`shellProducedPaths`) the same: `fnm` beside the name filter, with find's negations tracked (`fneg`). (R1-PRE-04) A
+    Bash listing of every name — find with no name test met in every branch (`findListsAll`), `ls -a` / `-A` — hands a remover
+    every name below (`allNames`), find's an in-place writer too (`deep`): the PowerShell listings' reading, which the Bash ones
+    lacked. The owner's ruling (C1): a delete after a plain name test in every branch is a WRITE of those names — find unlinks a file
+    and rmdir's a folder (GNU, BSD and busybox alike), so a non-empty folder of that name stays — an answer quieter than 1.50, shipped
+    only with `findDotNames` (alone it let a wildcard name of a feature's state file through: the critique's HIGH B).
   - **Bash's brace sequences** (`braceExpand(s, cap, seq)`, `braceSeq`, `RE_BRACE_SEQ`): letters or integers, either way, a step, Bash's
     zero padding — the approval guard's readings alone (the edit guard and quality.js pass no `seq`); `braceAny` reads a sequence as
     `*` past the bound (a letter range across `\` keeps `SHELL_ANY`), and a loop's list past it adds each group as any text.
   - **A script another process runs keeps its own cd and variables.** The design read each child as its own and was quieter than 1.50
-    where a child's change was all that refused (the critique's HIGH A): cut to a SECOND reading. The lexer marks a Bash subshell, a
-    substitution and a heredoc fed to a shell as another process's (`ownSegs` → `seg.fed`, nested through `up`); the first reading
-    reads them on the shared state as before and notes (`ctx.kids`) where one changed what it tracks (`shellStateSig`: the folder,
-    `lost`, the writes `set` and `loop` count in `ctx.setN`, `unseen`, the functions). Where it refused nothing (only the
+    where a child's change was all that refused (the critique's HIGH A): cut to a SECOND reading. The lexer marks a Bash subshell (a
+    `( … )` after a reserved word too: `RE_BASH_GROUP_WORD`), a substitution (a backtick one too, in a heredoc's or a quoted text as
+    well), a heredoc fed to a shell, a pipeline's elements and a command a single `&` ends as another process's (`ownSegs` →
+    `seg.fed`, nested through `up`; review 1, R1-PRE-08 — an and-or list sent to the background is marked by its last command
+    alone, stated). (R1-PRE-01) `ownSegs` is linear: a range keeps its mark and end on its first segment (`ownTop` / `ownEnd`) and the
+    next call links that mark once and jumps past it, and the second reading's walk goes up from a segment's mark only to the
+    innermost one its stack holds (`onStack`) — `ownSegs.reads` counts both walks, `shellStateCopy.reads` the copies (the cost rows).
+    The first reading reads them on the shared state as before and notes (`ctx.kids`) where one changed what it tracks
+    (`shellStateSig`: the folder, `lost`, the writes `set`, `loop` and `hold` — a list a variable holds, R1-PRE-07 — count in
+    `ctx.setN`, `unseen`, the functions), and from which top-level segment the second reading must read (`kidAt`: the one after such a
+    child; the one holding a nested script where a child inside it did; the one a heredoc stdin sources is in) — before it the second
+    reading tracks the state and reads nothing (`div`), so a command is read twice only from its first such child on (R1-PRE-09).
+    Where it refused nothing (only the
     `APPROVAL_ASK_WHYS` asks), the command is read again with `own: true` — each child's state copied on entry and put back at its end
     (`shellStateCopy`, charged to that reading's own work count; one still open at the command's end is not put back — nothing reads
     the state after it, the mutation pass's one equivalent mutant), no file-system question (`disk: null`), its folders queued after the
-    first's (`laterMore`); past its own bound it is too long, refused at deny. `source /dev/stdin` / `. /dev/stdin` fed a heredoc or a
+    first's (`laterMore`); past its own bound, `APPROVAL_CHILD_WORK` (256 K, its `ctx.workMax`: 64 a segment it reads past `kidAt` —
+    `APPROVAL_CHILD_SEG` —, 2 an entry it copies, the paths it reads), it is too long, refused at deny, the reason naming that bound,
+    and it reads no more. The approval hook keeps that reading's result a project across its three rounds (`opts.memo`, `j.memo`: its
+    actions and the folders it queued, put in `laterMore` again each round; keyed by the command, the shell, the level, the platform's
+    reading and the project). `source /dev/stdin` / `. /dev/stdin` fed a heredoc or a
     here-string is the shell's own script (`srcFed`): the first reading reads it as the parent did, the second whole; the edit guard
-    reads it as before.
+    reads it as 1.50 did (`segs.edit`: `stdinShellMode` gives its reading no shell, and an unquoted body's substitutions are its
+    writes — R1-PRE-02).
   - **cmd.exe's script glued to `/c`** (`restScript(…, glued)`: `/c"…"`, `/cdel …`, Git Bash's `//c`) is read as cmd.exe runs it — a
-    quoted line with words after its last quote too, through 1.51 SHELL's re-read — the approval reading alone.
+    quoted line with words after its last quote too, through 1.51 SHELL's re-read — the approval reading alone; and switches glued
+    before `/c` (`/q/c`, `/d/c"…"`, `/v:on/c`: `RE_CMD_GLUED_SWITCHES`, R1-PRE-05) are read as the same switches spaced, a PowerShell
+    assignment's command too (`psAssigned`).
   Measured on the critique's cut: of 171,415 distinct real commands two answers change — a silent one now refused, a command that
   really appends to a `.state.json` (find's dot rule), and a refusal that keeps its deny with one setting fewer (C1); 139 newly woken
   by the pre-check, all still silent; the engine's time over them 13.1 s → 12.2 s. Run for real (GNU and busybox find): of 252
   dot-name removals the parent let 106 through, this none; of 54 path-test removals 30, none; of C1's 1,296 rows the 468 answered
   differently held 8 that remove state, none let through. No fuzz row quieter than the parent on three seeds; the edit guard's 24,420
   readings identical. Cost (ms): 200 variables and 800 substitutions 22.8 → 79.3 (3.5×; 36 project readings ≈ 2.9 s, inside the
-  hook's 6 s), a heredoc fed 400 lines 7.7 → 17.7, 2,000 plain words 2.6 → 2.1; a child that changes nothing is read once (a count
+  hook's 6 s — at 18 KB only: review 1, R1-PRE-09, found a 37 KB command through 12 projects, 120 variables and 4,000 child groups,
+  that 1.50 denied in 2.3–2.8 s and the round's head asked about at the 6 s deadline; with `kidAt`, `APPROVAL_CHILD_WORK` and the hook's memo it is denied in
+  0.5–1.2 s, 1.50 2.2–3.2 s on the same machine; just under the bound, about 2,000 child groups, up to about twice 1.50's time a
+  project), a heredoc fed 400 lines 7.7 → 17.7, 2,000 plain words 2.6 → 2.1; a child that changes nothing is read once (a count
   row). The owner's rulings: 1.50's silent q12 / q35 (a recursive removal filtered by a bare name) are refused — the name may be a
   feature's folder in a project below; C1 ships with `findDotNames`; a child's cd before a removal it would have made harmless stays
   refused (q1–q4). Stated (Known limits): those two; the second reading asks the file system nothing (a short name there is read by
   its rule alone) and past its bound is too long; and two older holes the round found — a variable an `eval` sets is not read, and a
-  function called in a child shell is read as if its cd reached the caller.
+  function called in a child shell is read as if its cd reached the caller. Review 1 stated: find's delete, `-exec` or listing with no
+  name test whatever its other tests (`-empty`, `-size 0`, `-newer`, `-maxdepth 0`) and a path test that starts with a wildcard, that
+  has no wildcard or that is negated, are refused at deny as every name or as that path below every start (R1-PRE-10); a listing or
+  delete confined to one folder by a wildcard path test, piped into a remover or behind `-exec` or find's delete, is still refused
+  by 1.50's reading (the coordinator's ruling: never quieter than 1.50); an and-or list sent to the background is read by
+  its last command (R1-PRE-08); and, older (R1-PRE-11), a remover through a multi-call program (`busybox rm`) or PowerShell's call
+  operator where a pipe feeds it, a switch spelled with another dash, rsync's own deletions and the files xargs hands to a mover.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1672,8 +1711,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `/c` is read since 1.51 PRE), a recursive listing with no filter
   given its folder by position (R1-GUARD-02: a leaf PowerShell cannot find is searched below), what the pre-check can't tell from a
   command's words (1.49: it goes by them; 1.51 PRE wakes a file operation whose names may be none of them — find's own delete or
-  -exec, a pipe into a remover, a remover's own filter, a remover glued to a sign, cmd.exe's `@` or `/c` beside a wildcard, which
-  closes 1.50's R2-REST-02 shapes; Bash's brace sequences, R1-GUARD-10, are read since 1.51 PRE too), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
+  -exec, a pipe into a remover or (review 1) a writer in place, behind another command, a folder or `.exe` too, a remover's own
+  filter, one named with its module, a remover glued to a sign, cmd.exe's `@` or `/c` (its switches glued before it too) beside a
+  wildcard, which closes 1.50's R2-REST-02 shapes; Bash's brace sequences, R1-GUARD-10, are read since 1.51 PRE too), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
   by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it); and a command
   built to be slow for the guard's readers (brace expansions over a long tracked value or of a copy's destination, very long `cd`

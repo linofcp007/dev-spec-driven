@@ -1064,6 +1064,149 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     // (everyday commands holding such a blank stay silent: a wildcard delete in another folder, a filtered listing piped into a remover)
     const blankQuiet = [hk(PS, nel("cmd /c \"del~/q~dist\\*.tmp\"")), hk(PS, nel("gci -r -fi *.tmp |~ri"))];
     ok(!hookOff.length && js(blankQuiet) === js(["silent", "silent"]), "1.51 PRE: the approval hook at deny — its pre-check wakes what the engine refuses (wrong: " + js(hookOff) + "; everyday: " + js(blankQuiet) + ")");
+
+    // 1.51 review 1 (R1-PRE) — what the round's own reading missed or read wrong. Every row not marked was answered otherwise on the round's
+    // head before the fix; [pin]: 1.51's parent's answer, kept; [kept]: the head's refusal, kept by a narrower reading (those pass on the head)
+    {
+      const rep = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("; ");
+      const P1 = "find's path test with a wildcard read as find matches it: the path it names (a wildcard any folder, a set a leading dot), and the names below its leading folder, a folder holding a project asked late";
+      const A1 = "a Bash listing of every name (find with no name test, a negated or an or-ed one, ls -a / -A) fed to a remover or to an in-place writer: every name below";
+      const K1 = "cmd.exe's switches glued before its /c (a value with them too), read as the same switches spaced — a PowerShell assignment's too";
+      const H1 = "a list a variable holds is part of what a reading tracks: a child shell that sets it keeps it";
+      const O1 = "another process's too: a pipeline's elements, a command a single & ends, a backtick substitution (in a heredoc's or a quoted text too), a group after a reserved word";
+      const X1 = "past the second reading's own work bound (APPROVAL_CHILD_WORK): too long, refused";
+      const F1 = "a heredoc stdin sources: its unquoted body's substitutions run first, wherever they stand in it (in quotes, a comment, a heredoc of its own) — the parent's reading";
+      const refused1 = [
+        ["p1", P1, B, "find . -path './*/roadmap.json' -delete"], ["p2", P1, B, "find . -path './*/*.json' -delete"], ["p6", P1, B, "find . -ipath './*/ROADMAP.JSON' -delete"],
+        ["p7", P1, B, "find . -wholename './*/roadmap.json' -delete"], ["p9", P1, B, "find . -path './*/*.json' -exec rm {} +"], ["p14", P1, B, "find . -path './*/*/*.json' -delete"],
+        ["p25", P1, B, "find .specs -path '.specs/*/[.]state.json' -delete"], ["p27", P1, B, "find . -path './.sp*.json' -delete"], ["p28", P1, B, "find . -path './.sp*.json' -exec rm {} +"],
+        ["l20", A1, B, "find . ! \\( -name '*.log' \\) | xargs rm -f"], ["l21", A1, B, "find . -not \\( -name '*.log' -o -name '*.tmp' \\) | xargs rm -f"],
+        ["f1", F1, B, "source /dev/stdin <<EOF" + N + "echo '$(rm .specs/roadmap.json)'" + N + "EOF"], ["f2", F1, B, ". /dev/stdin <<EOF" + N + "# `rm .specs/roadmap.json`" + N + "EOF"],
+        ["f3", F1, B, "source /dev/stdin <<EOF" + N + "cat <<'X'" + N + "$(rm .specs/roadmap.json)" + N + "X" + N + "EOF"],
+        ["l1", A1, B, "ls -A | xargs rm -rf"], ["l2", A1, B, "find . -type f | xargs rm -f"], ["l3", A1, B, "find . | xargs rm -rf"], ["l4", A1, B, "find . -type f -print0 | xargs -0 rm -f"],
+        ["l8", A1, B, "ls -a | xargs rm -rf"], ["l9", A1, B, "find . -mindepth 1 -maxdepth 1 | xargs rm -rf"], ["l10", A1, B, "find . ! -name '*.log' | xargs rm -f"],
+        ["l11", A1, B, "find . \\( -name '*.log' -o -type f \\) | xargs rm -f"], ["l12", A1, B, "find . -name '*.log' -print -o -print | xargs rm -f"], ["l14", A1, B, "find . -maxdepth 1 -type f | xargs rm -f"],
+        ["x2", A1, B, "find . -type f | xargs sed -i s/a/b/"], ["x9", A1, B, "find . -type f | xargs truncate -s0"],
+        ["s2", K1, B, "cmd /q/c rd /s /q .specs"], ["s3", K1, PS, "cmd /q/c rd /s /q .specs"], ["s4", K1, PS, "cmd /d/c\"del /s /q *.json\""], ["s5", K1, PS, "cmd /q/c del /s /q roadmap.json"],
+        ["s6", K1, PS, "cmd /d/cdel /s /q *.json"], ["s7", K1, PS, "cmd /v:on/c rd /s /q .specs"], ["s8", K1, PS, "$o = cmd /q/c rd /s /q .specs"], ["s9", K1, PS, "$o = cmd /c\"rd /s /q .specs\""],
+        ["h20", H1, PS, "[string[]]$d = '.specs', 'x'; pwsh -NoProfile -c '[string[]]$d = ''y''; echo .specs'; Remove-Item $d -Recurse -Force"],
+        ["k10", O1, B, "D=.specs; D=/tmp/x | true; rm -rf \"$D\""], ["k11", O1, B, "D=.specs; D=/tmp/x & rm -rf \"$D\""], ["k16", O1, B, "D=.specs; export D=/tmp/x | cat; rm -rf \"$D\""],
+        ["k17", O1, B, "D=.specs; true | D=/tmp/x; rm -rf \"$D\""], ["c6", O1, B, "D=.specs; D=src & wait; rm -rf \"$D\""], ["q3", O1, B, "D=.specs; echo `D=/tmp/x`; rm -rf \"$D\""],
+        ["q4", O1, B, "D=.specs; x=`D=/tmp/x`; rm -rf \"$D\""], ["q5", O1, B, "D=.specs; cat <<EOF" + N + "`D=src`" + N + "EOF" + N + "rm -rf $D"], ["q6", O1, B, "D=.specs; echo \"`D=src`\"; rm -rf $D"],
+        ["n13", O1, B, "(cd .specs; cd /tmp & rm -rf alpha)"], ["n14", O1, B, "(cd .specs; for i in 1; do (cd /tmp); done; rm -rf alpha)"], ["n15", O1, B, "(cd .specs; if true; then (cd /tmp); fi; rm -rf alpha)"],
+        ["w20", O1, B, "D=.specs; if (D=/tmp/x); then rm -rf \"$D\"; fi"], ["w21", O1, B, "D=.specs; for i in 1; do (D=/tmp/x); done; rm -rf \"$D\""], ["w22", O1, B, "D=.specs; ! (D=/tmp/x); rm -rf \"$D\""],
+        ["w23", O1, B, "D=.specs; time (D=/tmp/x); rm -rf \"$D\""], ["w24", O1, B, "D=.specs; if true; then (D=/tmp/x); else (D=/y); fi; rm -rf \"$D\""], ["w25", O1, B, "D=.specs; while (D=/tmp/x; false); do :; done; rm -rf \"$D\""],
+        ["x10", X1, B, "v0=s0; " + rep(2100, () => "(x=1;l)") + "; cat .specs/roadmap.json", "", "deny/too-long"],
+      ];
+      // [kept] where the second reading parts from the first (the first child that changed what is tracked, a heredoc stdin sources,
+      // a nested script's own child), and a path test's narrower reading: a negation, a project below, a name beside it, -ipath; a path
+      // test confined to one folder behind find's own delete, read as 1.50 reads it behind -exec (1.50's hook never read find's delete)
+      const kept1 = [
+        ["h16", B, "cd .specs; (cd /tmp); rm roadmap.json; (cd /tmp)"], ["h17", B, "bash -c 'cd .specs; bash -c \"cd /tmp; ls .specs\"; rm roadmap.json'"],
+        ["h18", B, "cd .specs; bash -c 'x=$(cd /tmp); rm roadmap.json'"], ["h19", B, "bash <<EOF" + N + "cd .specs" + N + "(cd /tmp)" + N + "rm roadmap.json" + N + "EOF"],
+        ["p17", B, "find . -path './*/roadmap.json' | xargs rm"], ["p22", B, "find . -not -path './dist/*' -delete"], ["a9", B, "find packages/api -path 'packages/api/*' -delete"],
+        ["p26", B, "find . -ipath './DIST/*' -delete"], ["p15", B, "find src -path 'src/*' -delete"], ["p16", B, "find . -path './dist/*' -delete"],
+        ["p35", B, "find dist -ipath 'DIST/*' -delete"], ["e1", B, "find packages -path 'packages/*' -delete"],
+        ["p36", B, "find . ! -path './src/*.tmp' -name '*.log' | xargs rm -f"], ["p37", B, "find . ! \\( -path './src/*.tmp' \\) -name '*.log' | xargs rm -f"],
+        ["p38", B, "find . -ipath './PKG/*/ROADMAP.JSON' | xargs rm"],
+        // [pin] 1.51's parent's refusals — a path test confined to one folder, piped into a remover or behind -exec, among them
+        ["p20", B, "find . -path './.s*' -prune -exec rm -rf {} +"], ["k28", B, "find . -path ./roadmap.json | xargs rm"], ["p21", B, "find . ! -path './dist/*' | xargs rm -rf"],
+        ["L18", B, "find . -path './dist/*' | xargs rm -rf"], ["E14", B, "find . -path './dist/*' -exec rm -rf {} +"], ["L19", B, "find . ! -type d -path './dist/*' | xargs rm -rf"],
+        ["p19", B, "find packages -path 'packages/*' | xargs rm -rf"], ["e2", B, "find packages -path 'packages/*' -exec rm -rf {} +"],
+        ["p23", B, "find . -path './dist/*' -name roadmap.json -delete"], ["p24", B, "find packages -path 'packages/*/.specs/roadmap.json' -delete"],
+        ["p29", B, "find . ! -path './dist/*' -name '*.log' | xargs rm"], ["p30", B, "find . ! \\( -path './dist/*' \\) -name '*.log' | xargs rm"],
+        ["p31", B, "find . -not -path './dist/*' -name '*.log' -exec rm {} +"], ["p32", B, "find packages/api/.specs -delete"],
+      ];
+      // a path test confined to names no guarded file has, piped into a remover, allowed as 1.50 allows it (review 1, R1-PRE-10: never every
+      // name), a path test after a negation that ends at its own test too; [pin] everyday listings and writers, a cmd.exe switch glued before
+      // /c on a listing, a second reading short of its bound, an empty substitution, find's group of name tests, an action that prints
+      // nothing, an option's value whatever it reads as, a negated path test into a project's folder behind -exec
+      const quiet1 = [
+        ["p33", B, "find .specs -path '.specs/*.md' | xargs rm -rf"], ["p34", B, "find .specs/alpha -path '.specs/alpha/*.md' | xargs rm -rf"],
+        ["p39", B, "find . ! -name '*.log' -path './src/*.tmp' | xargs rm -f"], ["p40", B, "find . ! -type d -path './src/*.tmp' | xargs rm -f"],
+        ["k46", B, "find packages ! -path 'packages/api/*.json' -name '*.log' -exec rm {} +"],
+        ["k32", B, "find src -type f | xargs sed -i s/a/b/"], ["k33", B, "ls | xargs wc -l"], ["k34", B, "find . -name '*.log' | xargs rm -f"], ["k35", B, "find . -type f | xargs grep -l x"],
+        ["k36", PS, "cmd /q/c dir /b"], ["k37", B, "v0=s0; " + rep(1500, () => "(x=1;l)") + "; cat .specs/roadmap.json"],
+        ["k38", B, "x=$(); cat .specs/roadmap.json"], ["k39", B, "echo ``; cat .specs/roadmap.json"], ["k40", B, "bash <<EOF" + N + "# only a comment" + N + "EOF" + N + "cat .specs/roadmap.json"],
+        ["k41", B, "find . \\( -name '*.log' -o -name '*.tmp' \\) | xargs rm -f"], ["k42", B, "find . -type f -fprint /tmp/files.txt | xargs rm -f"],
+        ["k43", B, "find . -type f -exec chmod 644 {} + | xargs rm -f"], ["k44", B, "find . -newer '!' -name '*.log' | xargs rm -f"], ["k45", B, "find src -ipath 'src/*.json' -delete"],
+      ];
+      const wrong1 = off(refused1, "deny"), lost1 = off(kept1, "deny"), loud1 = off(quiet1, "allow");
+      ok(!wrong1.length, "1.51 review 1: refused at deny — " + [P1, A1, K1, H1, O1, X1, F1].join("; ") + " (wrong: " + js(wrong1) + ")");
+      ok(!lost1.length, "1.51 review 1: [kept] refused as on the head — where the second reading parts from the first, a path test's negation, a project below it, a name beside it, -ipath, a negated path test in a listing, a path test confined to one folder behind find's delete; [pin] the parent's refusals, a confined path test piped into a remover or behind -exec among them (wrong: " + js(lost1) + ")");
+      ok(!loud1.length, "1.51 review 1: a path test confined to names no guarded file has, piped into a remover, or after a negation that ends at its own test: allowed as by the parent; [pin] everyday listings and writers, a switch glued on a listing, a second reading short of its bound, an empty substitution, a group of name tests, an action that prints nothing, an option's value, a negated path test into a project's folder behind -exec (wrong: " + js(loud1) + ")");
+      // [pin] the parent's refusal through the real hook: a path test confined to a folder whose project is a level below, piped into a remover
+      const hook19 = decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, B, { command: "find packages -path 'packages/*' | xargs rm -rf" }), { CLAUDE_PROJECT_DIR: p }));
+      ok(hook19 === "deny", "1.51 review 1: [pin] through the approval hook, a path test confined to a folder whose project is a level below, piped into a remover: refused as by the parent (got " + hook19 + ")");
+      // the edit guard answers as 1.50: an unquoted heredoc a shell sources from stdin — the substitutions in its body are its writes, and
+      // nothing else in it; [pin] a path test, a listing, a backtick in a heredoc no shell reads
+      const sw = (c) => S.shellWriteTargets(c, "bash");
+      const egot = { sourced: [sw("source /dev/stdin <<EOF" + N + "echo $(cp x src/app.js)" + N + "EOF"), sw(". /dev/stdin <<EOF" + N + "x=$(sed -i s/a/b/ src/app.js)" + N + "EOF"),
+        sw("source /dev/stdin <<EOF" + N + "echo `cp x src/app.js`" + N + "EOF"), sw(". /dev/fd/0 <<EOF" + N + "echo $(tee src/app.js </dev/null)" + N + "EOF")],
+        pin: [sw("source /dev/stdin <<EOF" + N + "cp x src/app.js" + N + "EOF"), sw("find src -path 'src/*' -delete"), sw("find src -name '*.ts' -exec sed -i s/a/b/ {} +"), sw("find src -type f | xargs rm"), sw("cat <<EOF" + N + "`cp x src/app.js`" + N + "EOF")] };
+      const ewant = { sourced: [["src/app.js", "src/app.js/x"], ["src/app.js"], ["src/app.js", "src/app.js/x"], ["src/app.js"]],
+        pin: [[], ["src/src/*", "src/_/src/*"], ["src/*.ts", "src/_/*.ts"], [], ["src/app.js", "src/app.js/x"]] };
+      ok(js(egot) === js(ewant), "1.51 review 1: the edit guard reads a heredoc stdin sources as 1.50 did — the substitutions in an unquoted one's body are its writes; [pin] a path test, a listing, a backtick in a heredoc (got " + js(egot) + ")");
+      // COUNTS (never a time). The marks of a child are walked once a level, marking and in the second reading (ownSegs.reads), and a copy
+      // of the state is made once a level (shellStateCopy.reads): 500 and 1,000 nested groups cost each segment once, not once a level.
+      // Groups opened on one command (their marks share its first segment) and piped groups side by side (a mark linked by a later
+      // group, walked up once) cost the same each. Past the second reading's bound no copy is asked for and the reason names that bound;
+      // short of it, read. The second reading reads no segment before the first child that changed what is tracked (shellPathFacts.reads):
+      // 300 names removed before a child, or in a nested script before it, are read as often as with a child that changes nothing; in a
+      // child shell itself, as often as the same lines run in this shell.
+      const P0 = "C:/Users/fixture-user/proj";
+      const cnt = (command) => {
+        for (const f of [E.ownSegs, E.shellStateCopy, E.shellPathFacts]) if (f) f.reads = 0;
+        const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, cwd: P0 }, "deny", { meta: {}, lang: "en", win: false, project: P0 });
+        const t = (d.actions || []).find((a) => a.why === "too-long");
+        return { marks: E.ownSegs ? E.ownSegs.reads : null, copies: E.shellStateCopy ? E.shellStateCopy.reads : null, reads: E.shellPathFacts.reads, d: d.decision + (t ? "/too-long " + t.length : "") };
+      };
+      const nest = (n) => cnt("cd s; " + "(cd a; ".repeat(n) + "l" + ")".repeat(n) + "; cat .specs/roadmap.json");
+      const groups = (n) => cnt("v0=s0; " + rep(n, () => "(x=1;l)") + "; cat .specs/roadmap.json");
+      const w300 = Array.from({ length: 300 }, (_, i) => "w" + i).join(" ");
+      const twice = (a, b) => cnt(a).reads - cnt(b).reads;
+      const same = (n) => cnt("cd s; " + "( ".repeat(n) + "cd a; l" + " )".repeat(n) + "; cat .specs/roadmap.json");
+      const piped = (n) => cnt("cd s; " + rep(n, () => "( (cd a; l | m) | m ) | m") + "; cat .specs/roadmap.json");
+      const C = { nest: [nest(500), nest(1000)], same: [same(250), same(500)], piped: [piped(100), piped(200)], bound: [groups(1500), groups(2100), groups(4000)],
+        before: twice("rm -f " + w300 + "; (cd src); rm -f *.tmp", "rm -f " + w300 + "; (echo src); rm -f *.tmp"),
+        nested: twice("bash -c 'ls .specs; rm -f " + w300 + "'; (cd src); rm -f *.tmp", "bash -c 'ls .specs; rm -f " + w300 + "'; (echo src); rm -f *.tmp"),
+        child: twice("bash -c 'cd src; ls .specs; rm -f " + w300 + "'; rm -f *.tmp", "cd src; ls .specs; rm -f " + w300 + "; cd ..; rm -f *.tmp") };
+      all("1.51 review 1: the second reading's cost, as counts — a child's marks walked and its state copied once a level; past its own bound no copy, too long, refused, the reason naming that bound; no segment before the first child that changed what is tracked read twice (got " + js(C) + ")", {
+        "nested groups: 7 marks walked and 1 copy a level": () => js(C.nest.map((x) => [x.marks, x.copies, x.d])) === js([[3500, 500, "allow"], [7000, 1000, "allow"]]),
+        "groups opened on one command: 4 marks a level; piped groups side by side: 50 marks and 8 copies a group": () =>
+          js(C.same.map((x) => [x.marks, x.copies, x.d]).concat(C.piped.map((x) => [x.marks, x.copies, x.d]))) === js([[1003, 250, "allow"], [2003, 500, "allow"], [5000, 800, "allow"], [10000, 1600, "allow"]]),
+        "past the bound: too long, its length the bound, no copy past it": () => C.bound[0].d === "allow" && C.bound[1].d === "deny/too-long 262144" && C.bound[2].d === "deny/too-long 262144" && C.bound[2].copies === C.bound[1].copies,
+        "before the first child: read once": () => C.before <= 3 && C.nested <= 3 && C.child <= 3,
+      });
+      // The approval hook asks each project up to three times (rounds: the folders only the file system can tell, last): the second reading
+      // of the command is made once a project, its folders asked late queued again each round (opts.memo) — the same refusal, fewer paths
+      // read; another command on the same memo is read again. Through the hook, the paths read are those of the rounds with one memo. A
+      // folder the first reading queued too: the refusal's actions as without the memo (the second's own queued once a round, no more)
+      const AH = require(path.join(HOOKS, "approval-hook.js"));
+      const memoCmd = "D=packages/api; (D=src); find $D -type f -delete", otherCmd = "D=dist; (D=src); find $D -type f -delete";
+      const bothCmd = "find packages/api -type f | xargs rm -f; D=packages/api; (D=src); find $D -type f | xargs rm -f";
+      const one = (command, later, memo) => { const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: B, tool_input: { command }, cwd: p }, "deny", { meta: {}, lang: "en", win: WIN, project: p, later, memo }); return d; };
+      const rounds = (command, memo) => {
+        E.shellPathFacts.reads = 0; let d = null;
+        for (const later of [false, "first", true]) { d = one(command, later, memo); if (d.decision === "deny" || !d.later) break; }
+        return { d: d.decision, reads: E.shellPathFacts.reads, acts: js(d.actions || []) };
+      };
+      const m = {}, M = { plain: rounds(memoCmd), memo: rounds(memoCmd, m), other: rounds(otherCmd, m), both: [rounds(bothCmd), rounds(bothCmd, {})] };
+      const env0 = process.env.CLAUDE_PROJECT_DIR;
+      E.shellPathFacts.reads = 0;
+      try { process.env.CLAUDE_PROJECT_DIR = p; const r = AH.decide(js(pre(p, B, { command: memoCmd }))); M.hook = { d: decisionOf({ json: r }), reads: E.shellPathFacts.reads }; } finally { if (env0 === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = env0; }
+      all("1.51 review 1: the hook's rounds make the second reading once a project — its late folders asked each round, the same refusal on fewer paths read; another command on the same memo read again; through the hook the paths of the rounds with one memo (got " + js(M) + ")", {
+        "the same refusal": () => M.plain.d === "deny" && M.memo.d === "deny" && M.hook.d === "deny",
+        "fewer paths read": () => M.memo.reads < M.plain.reads,
+        "another command: its own answer": () => M.other.d === "allow",
+        "through the hook": () => M.hook.reads === M.memo.reads,
+        "a folder both readings queued: the same actions": () => M.both[0].d === "deny" && M.both[1].d === "deny" && M.both[1].acts === M.both[0].acts,
+      });
+      // [pin] a wildcard path test's own path is read by its text: refused in the hook's first round (opts.later false), before any folder
+      // is asked — the names below its leading folder (asked late) never stand in for it
+      const first1 = ["find packages -path 'packages/*/.specs/roadmap.json' | xargs rm", "find . -path './packages/*/.specs/roadmap.json' | xargs rm"].map((c) => { const d = one(c, false); return d.decision + (d.later ? "/later" : ""); });
+      ok(js(first1) === js(["deny", "deny"]), "1.51 review 1: [pin] a wildcard path test's own path is read by its text — refused in the hook's first round, before any folder is asked (got " + js(first1) + ")");
+    }
   }
 
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is
