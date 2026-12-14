@@ -1265,6 +1265,49 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "its key is its parameters": () => typeof E.shellPathFactsOf === "function" && E.shellPathFactsOf.length === 2,
     });
   }
+  // 1.51 SHELL — what the readings 1.51 added cost, as COUNTS of paths read (shellPathFacts.reads): a blank only cmd.exe and PowerShell split
+  // words at is taken by the approval reading's lexer, in one pass — a long command holding one reads the paths the same command with a
+  // space reads, no more; a quoted cmd.exe line with no words after its last quote is read once (the reads of the same line unquoted); one
+  // with words after it is read again by its text alone, then the work the first reading left is kept — a deep folder's names before another
+  // statement stay read, never too long; a listing's filter on many wildcard folders makes at most PRODUCED_PAIRS names a statement (past
+  // them, any name in each folder): 300 names on 300 folders read fewer paths than 10 names on 10 folders read in full.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const run = (command) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: command + "; Get-Content .specs/roadmap.json" }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision, tooLong: (d.actions || []).some((a) => a.why === "too-long") };
+    };
+    const names = (n, p) => Array.from({ length: n }, (_, i) => p + i).join(" ");
+    const blank = (x) => run("cmd /c \"cd src/" + "d/".repeat(5000) + " & del *.tmp" + x + names(150, "w") + "\"");
+    const deep = (x) => run("cmd /c \"cd src/" + "d/".repeat(5000) + " & del /s *.tmp " + names(60, "w") + "\"" + x + "; cmd /c \"del /s " + names(60, "v") + "\"");
+    const listing = (n) => run("gci " + names(n, "d").split(" ").map((x) => x + "/*").join(",") + " -Include " + names(n, "n").split(" ").map((x) => x + ".tmp").join(",") + " | ri");
+    const got = { blank: [blank(String.fromCharCode(0xa0)), blank(" ")], quoted: [run("cmd /c \"robocopy stage .specs/alpha notes.md " + names(100, "w") + "\""), run("cmd /c robocopy stage .specs/alpha notes.md " + names(100, "w"))],
+      deep: [deep(" x"), deep("")], pairs: [listing(300), listing(10)] };
+    all("1.51 SHELL: the added readings cost what the parent's do — a Unicode blank read in one pass, a quoted cmd.exe line read once, its words after the quote read again with the first reading's work kept, a filter on many wildcard folders bounded (got " + js(got) + ")", {
+      "a blank only the shell splits at: the reads of a space": () => got.blank[0].reads === got.blank[1].reads && got.blank[1].reads > 300 && got.blank.every((x) => !x.tooLong),
+      "a quoted line, no words after: read once": () => got.quoted[0].reads === got.quoted[1].reads && got.quoted[1].reads > 100,
+      "words after the quote: read again, the first reading's work kept": () => got.deep[0].decision === got.deep[1].decision && got.deep.every((x) => !x.tooLong) && got.deep[0].reads > got.deep[1].reads,
+      "300 filter names on 300 wildcard folders: fewer paths than 10 on 10": () => got.pairs[0].reads < got.pairs[1].reads && got.pairs[1].reads >= 10,
+    });
+  }
+  // 1.51 PRE — the second reading runs only where a child changed what the reading tracks: a child that changes nothing leaves the command
+  // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, as before), and a child shell or a subshell — one that moves
+  // its own folder too — adds no path of the rest of the command read twice. COUNTS of paths read (shellPathFacts.reads), never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj", w = Array.from({ length: 300 }, (_, i) => "w" + i).join(" ");
+    const reads = (tool, command) => {
+      E.shellPathFacts.reads = 0;
+      S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return E.shellPathFacts.reads;
+    };
+    const got = { cmd: reads("PowerShell", "cmd /c del /s *.tmp " + w), shell: reads("Bash", "bash -c 'ls " + w + "'; rm -f *.tmp"), sub: reads("Bash", "(ls " + w + "); rm -f *.tmp"),
+      moved: reads("Bash", "bash -c 'cd src; ls " + w + "'; rm -f *.tmp") };
+    ok(js(got) === js({ cmd: 903, shell: 1, sub: 1, moved: 1 }), "1.51 PRE: a child that changes nothing is read once — 903 paths for 300 names, as before; a child's own folder adds no path read twice (got " + js(got) + ")");
+  }
+
   // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —
   // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
   // operands makes them differ); three a name a recursive delete takes (its own, and the two in .specs/). And the folder such a delete runs
