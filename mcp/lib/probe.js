@@ -195,6 +195,10 @@ const RE_SHORT_MAYBE = new RegExp("(?<![A-Za-z0-9])(?:" + [...new Set(SHORT_PART
   return [escapeRe(b[0]) + chain, escapeRe(L.base.slice(0, 2)) + "[0-9A-Fa-f]{4}"];
 }))].join("|") + ")~\\d", "i");
 const mayShortName = (text) => RE_SHORT_MAYBE.test(String(text));
+// (1.51) The aliases a guarded name may have by the sequential rule (`<base 6>~1` … `~9`, its extension's first 3), lower case: what
+// Windows' own file search (cmd.exe's wildcards, Windows PowerShell's -Filter) also matches a wildcard against. [] for another name.
+const SHORT_SEQ = new Map(SHORT_PARTS.map((L) => [L.long, Array.from({ length: 9 }, (_, d) => (L.base.slice(0, 6) + "~" + (d + 1) + (L.ext ? "." + L.ext : "")).toLowerCase())]));
+const shortAliasesOf = (long) => SHORT_SEQ.get(long) || [];
 // …anywhere in a command's plain text, whatever stands before it (approvalPlain takes the separator out; an option's letter). The
 // pre-filter's only: a path's own segment is read by mayShortName — on a path this one would spend the command's file-system reads.
 const RE_SHORT_IN = new RegExp(RE_SHORT_MAYBE.source.replace("(?<![A-Za-z0-9])", ""), "i");
@@ -1084,7 +1088,7 @@ function isLoopbackUrl(u) {
 module.exports = {
   SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
-  SHORT_NAME_LONGS, shortNameOf, mayShortName, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
+  SHORT_NAME_LONGS, shortNameOf, mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,

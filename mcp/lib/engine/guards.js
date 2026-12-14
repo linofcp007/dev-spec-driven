@@ -29,7 +29,7 @@ const { approvalPlain, approvalMayBe, approvalCommandMayBe, gitTickWrite, RE_APP
   RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, isGitWord, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
 // Windows' own readings of a path (1.30.1, probe.js — the edit tools' reading above walks the same way): an 8.3 alias of a guarded name
 // (mayShortName / shortNamesRead — the rule; longPath — through the file system), Win32's trailing dots and spaces (winPathTrim).
-const { mayShortName, mayShortIn, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
+const { mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
 // 1.46 the guards' floor (probe.js — the hooks read the same, before the engine loads): the repositories holding a project (gitSites), a
 // site's record read raw (siteRecordRead), THE parse of an entry and the max over the sites (ratchetFloorOf), the ladders' order.
 const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS, specsHoldProject } = require("../probe.js"); // load time
@@ -1786,7 +1786,8 @@ function shellSegReader(seg, mode) {
     const known = memo ? memo.get(name) : undefined;
     if (known !== undefined) return known;
     if (may === undefined) may = shellGlob(seg, mode);
-    const got = !!may && may(name);
+    // (1.51) cmd.exe's wildcards are Windows' own file search: an 8.3 alias of the name matches too (`got` stays a boolean: SEG_MAY keeps it)
+    const got = !!may && (may(name) || (mode === "cmd" && shortAliasesOf(name).some(may)));
     if (memo) memo.set(name, got);
     return got;
   };
@@ -1823,14 +1824,17 @@ function shellPathFactsOf(t0, mode) {
   for (let i = 0; i < n && specs < 0; i++) if (segCould(i, ".specs", false)) specs = i;
   const last = n ? segs[n - 1] : "";
   const could = (name) => n > 0 && segCould(n - 1, name, true);
+  // (1.51) segment i may be that folder — not only the first segment that may be .specs (a wildcard folder may come before it)
+  const at = (i, dir) => i >= 0 && segCould(i, dir, false);
   const found = wild ? null : approvalGuardedFile(t);
   // (1.30.1) a glob that may be dev-guardian's launcher — `.specs/guard*.cjs`, `.specs/*.cjs`, `.s*/guardian.cjs`: Bash expands it to the
   // file when it exists (its baseline's glob is guardianHit below, since review 9)
-  const launcherGlob = wild && specs >= 0 && specs === n - 2 && could("guardian.cjs") ? { setting: "guardian-launcher" } : null;
+  const launcherGlob = wild && specs >= 0 && at(n - 2, ".specs") && could("guardian.cjs") ? { setting: "guardian-launcher" } : null;
   const guardianFile = isGuardianSetting(found) ? found : launcherGlob;
   const guarded = isGuardianSetting(found) ? null : found;
-  const may = !!guarded || (wild && specs >= 0 && ((specs === n - 2 && could("roadmap.json")) || (specs < n - 1 && could(".state.json")) ||
-    (specs < n - 2 && segCould(n - 2, ".execution", true) && could("observed.jsonl")))) ||
+  // (1.51: an ANY before the last segment stands for `.specs/<feature>/.execution` too — a chain of folders counted as one segment)
+  const may = !!guarded || (wild && specs >= 0 && ((at(n - 2, ".specs") && could("roadmap.json")) || (specs < n - 1 && could(".state.json")) ||
+    ((specs < n - 2 || segs[n - 2] === SHELL_ANY) && segCould(n - 2, ".execution", true) && could("observed.jsonl")))) ||
     // a guarded name in a folder an unknown variable names (`$DIR/roadmap.json`, `$F/.state.json`): it may be there — fail closed
     (n >= 2 && !RE_SHELL_WILD.test(last) && segs.slice(0, -1).some((s) => s.includes(SHELL_VAR)) && GUARDED_NAMES.includes(last.toLowerCase()));
   const tail = wild ? last.replace(/^[\s\S]*[*?\]\u0001\u0002]/, "") : last;
@@ -1839,9 +1843,9 @@ function shellPathFactsOf(t0, mode) {
   // removing or filling the folder reaches (`rm -rf .guardian`, `cp -r evil/. .guardian/`, `git checkout -- .guardian`)
   let gi = -1;
   for (let i = 0; i < n && gi < 0; i++) if (segCould(i, ".guardian", false)) gi = i;
-  const guardianSelf = gi >= 0 && gi === n - 1;
-  const guardianHit = guardianSelf || (gi >= 0 && gi === n - 2 && could("baseline.json"));
-  return { text: t, wild, specs, dir: specs >= 0 && specs === n - 1, guarded, guardianFile, may, name: GUARDED_NAMES.some(could), guardianSelf, guardianHit,
+  const guardianSelf = gi >= 0 && at(n - 1, ".guardian");
+  const guardianHit = guardianSelf || (gi >= 0 && at(n - 2, ".guardian") && could("baseline.json"));
+  return { text: t, wild, specs, dir: specs >= 0 && at(n - 1, ".specs"), guarded, guardianFile, may, name: GUARDED_NAMES.some(could), guardianSelf, guardianHit,
     folder: wild ? !/\.[A-Za-z0-9]{1,10}$/.test(tail) : !/^[^.][\s\S]*\.[A-Za-z0-9]{1,10}$/.test(last),
     execution: specs >= 0 && segs.slice(specs + 1).some((s) => s.toLowerCase() === ".execution"), lock: !wild && /\.lock$/i.test(last) };
 }
@@ -2001,9 +2005,13 @@ function shellProducedPaths(seg) {
   if (k < 0) return [];
   const paths = [], filters = [], names = [], listing = /^(?:get-childitem|gci|ls|dir)$/i.test(words[k]), list = (w) => (listing && w.includes(",") ? w.split(",").map((x) => x.trim()).filter(Boolean) : []);
   const listedSelf = []; // (1.50) what follows -d: a depth, or (ls -d) the folder itself
+  // (1.51) PowerShell's own -Filter is Windows' file search (fsFilters: read again as cmd.exe reads a wildcard, an 8.3 alias too); a
+  // listing with its own -Filter takes -Path as its folder, as by position (without one a missing leaf is searched below: still a filter)
+  const fsFilters = [], byFolder = listing && words.some((w, j) => j > k && /^-fi(?:lter)?$/i.test(w));
   for (let i = k + 1; i < words.length; i++) {
     const w = words[i];
-    if (RE_NAME_FILTER.test(w) && i + 1 < words.length) { filters.push(words[++i]); names.push(...list(words[i])); continue; }
+    if (byFolder && /^-path$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
+    if (RE_NAME_FILTER.test(w) && i + 1 < words.length) { if (/^-fi(?:lter)?$/i.test(w)) fsFilters.push(words[i + 1]); filters.push(words[++i]); names.push(...list(words[i])); continue; }
     if (/^-(?:path|literalpath|lp)$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
     if (/^[-(!)]/.test(w)) { if (RE_FIND_VALUE.test(w) && ++i < words.length && w === "-d") listedSelf.push(words[i]); continue; }
     paths.push(w);
@@ -2011,6 +2019,7 @@ function shellProducedPaths(seg) {
   if (!paths.length) paths.push(".");
   const out = filters.length ? paths.flatMap((p) => filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f])) : paths.slice();
   if (names.length) out.produced = { dirs: paths, names }; // (read as shellOpActions' `produced`: the pairs bound there, the command's too)
+  if (fsFilters.length) out.fsFiltered = paths.flatMap((p) => fsFilters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]));
   // (1.49) PowerShell's listing, recursive, no filter: below — the first path's names (and the second in it: -Path, -Filter by position) are
   // taken in every folder under it. A folder a variable names is not judged
   if (!filters.length && listing && words.slice(k + 1).some((w) => /^-(?:s|r|dep)/i.test(w))) {
@@ -2575,6 +2584,8 @@ function shellOpActions(o, mode, ctx) {
     for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
     if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
     if (mode === "ps" && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [listed.all] }, mode, ctx));
+    // (1.51) a listing's own -Filter once more as Windows' file search reads it (Windows PowerShell's: an 8.3 alias too) — ADDED, by the text
+    if (mode === "ps" && listed.fsFiltered) out.push(...shellOpActions({ op: o.kind, more: "text", paths: [listed.fsFiltered] }, "cmd", ctx));
     // (review 2, R2-GUARD-03) a listing whose list goes on over lines (`Get-ChildItem .specs,⏎dist | …` — the pipe takes its last line):
     // read whole once more, by the text alone
     const whole = mode === "ps" ? psListWhole(o.producer) : o.producer;
@@ -2584,6 +2595,7 @@ function shellOpActions(o, mode, ctx) {
       if (wl.produced) out.push(...shellOpActions({ op: o.kind, paths: [], more: "text", produced: wl.produced }, mode, ctx));
       if (wl.below && !o.report) out.push(...shellOpActions({ op: "under", late: true, paths: [wl.below] }, mode, ctx));
       if (wl.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [wl.all] }, mode, ctx));
+      if (wl.fsFiltered) out.push(...shellOpActions({ op: o.kind, more: "text", paths: [wl.fsFiltered] }, "cmd", ctx)); // (1.51) the same, whole
     }
     return out;
   }
