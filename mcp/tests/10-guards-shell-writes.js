@@ -937,6 +937,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["s1", S_, B, "rm -rf .spec{r..t}"], ["s2", S_, B, "mv .spe{c..c}s ../o"], ["s3", S_, B, "cp x .specs/roadmap.jso{m..n}"], ["s4", S_, B, "for d in .spec{r..t}; do rm -rf $d; done"],
       ["s6", S_, B, "rm -rf .spec{t..r}"], ["s7", S_, B, "cp x .specs/{006..007}-x/.state.json", "", "deny:007-x"],
       ["s8", S_, B, "for d in .sp{a,b,c,d,e,f,g}{a,b,c,d,e,f,g}{a,b,c,d,s}; do rm -rf $d; done"], ["s9", S_, B, "for d in .spe{a..z}{a..z}; do rm -rf $d; done"], ["s10", S_, B, "for d in .spec{a..z}; do rm -rf $d; done"],
+      // (a git pathspec, a loop's variable in a word: each reading's own expansion)
+      ["s11", S_, B, "git checkout HEAD~1 -- *{n..o}"], ["s12", S_, B, "git checkout HEAD~1 -- *.jso{m..n}"], ["s13", S_, B, "for d in .specs; do rm -rf $d/{006..007}-x/.state.json; done", "", "deny:007-x"],
       ["h1", C_, B, "cd .specs" + N + "bash <<EOF" + N + "cd /tmp" + N + "EOF" + N + "rm roadmap.json"], ["h2", C_, B, "D=.specs" + N + "sh <<-EOF" + N + "D=src" + N + "EOF" + N + "rm -rf $D"],
       ["h3", C_, B, "cd .specs/pay" + N + "bash <<EOF" + N + "cd ../.." + N + "EOF" + N + "rm .state.json"], ["h4", C_, B, "cd .specs; bash -c 'cd /tmp; rm -f *.tmp'; rm roadmap.json"],
       ["h5", C_, B, "cd .specs; x=$(cd /tmp; rm -f *.tmp); rm roadmap.json"], ["h6", C_, B, "cd .specs; echo \"$(cd /tmp)\"; rm roadmap.json"], ["h7", C_, B, "cd .specs; x=$(echo $(cd /tmp); rm roadmap.json)"],
@@ -948,6 +950,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["i1", C_, B, "source /dev/stdin <<EOF" + N + "cd .specs" + N + "EOF" + N + "rm roadmap.json"], ["i2", C_, B, ". /dev/stdin <<EOF" + N + "cd .specs" + N + "EOF" + N + "rm roadmap.json"],
       ["i3", C_, B, "source /dev/stdin <<'EOF'" + N + "cd .specs" + N + "EOF" + N + "rm roadmap.json"], ["i4", C_, B, "source /dev/stdin <<EOF" + N + "rm .specs/roadmap.json" + N + "EOF"],
       ["i5", C_, B, "source /dev/stdin <<< \"cd .specs\"; rm roadmap.json"],
+      // (a substitution inside data the shell still expands: an unquoted heredoc's body, a parameter's default)
+      ["i6", C_, B, "cd .specs; cat <<EOF" + N + "$(cd /tmp)" + N + "EOF" + N + "rm roadmap.json"], ["i7", C_, B, "D=.specs; cat <<EOF" + N + "$(D=src)" + N + "EOF" + N + "rm -rf $D"],
+      ["i8", C_, B, "cd .specs; echo ${X:-$(cd /tmp)}; rm roadmap.json"],
       ["l1", L_, B, vs(1000) + "; " + cds(1000) + "; cat .specs/roadmap.json", "", "deny/too-long"],
     ];
     // [pin] refused as before: a child's cd before a removal it would have made harmless (stated); a cd or a variable a trap, an eval, a
@@ -968,6 +973,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["r39", PS, "cd .specs; pwsh -c 'cd ..'; Remove-Item roadmap.json"], ["r40", PS, "cd .specs; cmd /c 'cd ..'; Remove-Item roadmap.json"], ["r41", PS, "cd .specs; iex 'cd ..'; Remove-Item roadmap.json"],
       ["r42", PS, "cmd /c \"(cd .specs) & del roadmap.json\""], ["r43", PS, "cmd /c \"cd .specs & (echo x) & del roadmap.json\""], ["r44", B, "rm -rf .sp{a,b,c,d,e,f,g}{a,b,c,d,e,f,g}{a,b,c,d,s}"],
       ["r45", B, "find . -name '.state.json' -delete"],
+      // (a find delete with a regex beside its name test: any name below, as before)
+      ["r46", B, "find .specs -name pay -regex '.*' -delete"], ["r47", B, "find .specs -regex '.*' -name pay -delete"], ["r48", B, "find . -name pay -iregex '.*' -delete", "packages"],
     ];
     // [pin] allowed as before: everyday find deletes and -exec, listings, brace sequences, heredocs, a PowerShell `( … )` (no child scope)
     const quiet = [
@@ -980,7 +987,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["k23", B, "rm -rf packages"], ["k24", B, "rm -rf ./p*"], ["k25", B, "rm -rf ./{o..q}*"], ["k26", B, vs(200) + "; " + cds(400) + "; cat .specs/roadmap.json"],
     ];
     // (a refused row: id, its class, tool, command, the folder it runs in, its answer if not a plain deny; the others: id, tool, command)
-    const row = (r) => (r[1] === PS || r[1] === B ? { id: r[0], t: r[1], c: r[2] } : { id: r[0], t: r[2], c: r[3], at: r[4], w: r[5] });
+    const row = (r) => (r[1] === PS || r[1] === B ? { id: r[0], t: r[1], c: r[2], at: r[3] } : { id: r[0], t: r[2], c: r[3], at: r[4], w: r[5] });
     const off = (rows, want) => rows.map(row).flatMap(({ id, t, c, at, w }) => [true, false].flatMap((win) => { const d = judge(t, c, at, win); return d === (w || want) ? [] : [id + (win ? "" : " (posix)") + " " + d]; }));
     const wrong = off(refused, "deny"), lost = off(kept, "deny"), loud = off(quiet, "allow");
     ok(!wrong.length, "1.51 PRE: refused at deny — " + [W_, D_, T_, G_, S_, C_, L_].join("; ") + " (wrong: " + js(wrong) + ")");
@@ -990,10 +997,28 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     // empty — by the owner's ruling, with the leading-dot reading); a brace sequence inside an approval's own word asks
     const changed = { named: [true, false].map((win) => judge(B, "find .specs -name pay -delete", "", win)), approval: [true, false].map((win) => judge(B, "node cli/dev-spec.js appr{o..o}ve alpha requirements", "", win)) };
     ok(js(changed) === js({ named: ["allow", "allow"], approval: ["ask", "ask"] }), "1.51 PRE: a find delete after a plain name test is a write of that name; a brace sequence in an approval's own word asks (got " + js(changed) + ")");
-    // [pin] the edit guard reads as before: a script stdin sources is no write of its own there, a heredoc fed to a shell is
+    // [pin] the edit guard reads as before: a script stdin sources is no write of its own there, a heredoc fed to a shell is; a script
+    // glued to cmd.exe's /c is none there, one spaced from it is
     const eg = ["source /dev/stdin <<EOF" + N + "echo x > .specs/alpha/notes.md" + N + "EOF", "source /dev/stdin <<'EOF'" + N + "echo x > a.txt" + N + "EOF", ". /dev/stdin <<EOF" + N + "cp a .specs/roadmap.json" + N + "EOF",
-      "bash <<EOF" + N + "echo x > b.txt" + N + "EOF"].map((c) => ["bash", "ps"].map((m) => S.shellWriteTargets(c, m, true)));
-    ok(js(eg) === js([[[], []], [[], []], [[], []], [["b.txt"], ["b.txt"]]]), "1.51 PRE: [pin] the edit guard's reading answers as before (got " + js(eg) + ")");
+      "bash <<EOF" + N + "echo x > b.txt" + N + "EOF", "cmd /c\"copy x.json src" + BS + "a.ts\"", "cmd /ccopy x.json src" + BS + "a.ts", "cmd /c \"copy x.json src" + BS + "a.ts\""].map((c) => ["bash", "ps"].map((m) => S.shellWriteTargets(c, m, true)));
+    const spaced = ["src" + BS + "a.ts", "src" + BS + "a.ts/x.json"];
+    ok(js(eg) === js([[[], []], [[], []], [[], []], [["b.txt"], ["b.txt"]], [[], []], [[], []], [spaced, spaced]]), "1.51 PRE: [pin] the edit guard's reading answers as before (got " + js(eg) + ")");
+    // [pin] the second reading asks the file system nothing: a child's variable before a short-name-looking path costs the file-system calls
+    // the same command with no change in the child costs (counted in the project, in Windows' reading: a short name is asked about there)
+    {
+      let calls = 0;
+      const names = ["existsSync", "statSync", "lstatSync", "realpathSync", "readdirSync", "openSync", "readFileSync"], real = {}, realNative = fs.realpathSync.native;
+      const count = (f) => function (...a) { if (String(a[0]).startsWith(p)) calls++; return f.apply(this, a); };
+      const used = (c) => {
+        for (const k of names) { real[k] = fs[k]; fs[k] = Object.assign(count(real[k]), real[k]); }
+        fs.realpathSync.native = count(realNative);
+        calls = 0;
+        try { judge(B, c, "", true); } finally { for (const k of names) fs[k] = real[k]; fs.realpathSync.native = realNative; }
+        return calls;
+      };
+      const twins = [used("D=a; (D=b); rm -rf s~1x/$D; ls *.x"), used("D=a; (echo b); rm -rf s~1x/$D; ls *.x")];
+      ok(twins[0] === twins[1] && (twins[1] > 0 || !WIN), "1.51 PRE: [pin] the second reading asks the file system nothing — a child that changes a variable costs the calls of one that does not (got " + js(twins) + ")");
+    }
     // the hook at deny — its own pre-check, then the engine: silent on 1.51's parent and on the round's earlier merges
     const hk = (t, c, at) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(at ? path.join(p, at) : p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
     const byId = Object.fromEntries(refused.concat(quiet).map((r) => [r[0], row(r)]));

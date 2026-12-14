@@ -631,9 +631,11 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       "find . -type f -delete", "find . -type f -exec rm -f {} +", "gci | ri -r", "Remove-Item packages -Recurse -Include pay", "if ($true) {Remove-Item * -Recurse}", "$o=Remove-Item * -Recurse"];
     const unwoken = woken.flatMap((c) => [true, false].filter((win) => !candidate(c, win)).map((win) => (win ? "" : "(posix) ") + c.slice(0, 60)));
     const stillDropped = ["ls | tee x.txt", "cmd /c\"dir /b\"", "for i in {1..3}; do echo $i; done", "bash <<EOF\necho hi\nEOF", "gci src -Filter *.ts", "Get-Content a.txt | Select-String x",
-      "echo a" + NEL + "b", "cmd /c \"dir" + MVS + "/b\""].filter((c) => [true, false].some((win) => candidate(c, win)));
-    all("1.51 PRE: the pre-filter wakes a file operation whose names may be none of the command's words, on both platforms' readings (unwoken: " + js(unwoken) + "), everyday commands stay dropped (let through: " + js(stillDropped) + ")", {
-      woken: unwoken.length === 0, narrow: stillDropped.length === 0,
+      "echo a" + NEL + "b", "cmd /c \"dir" + MVS + "/b\"", "cmd /c\"del /q\" a.txt b.txt", "cmd /cdel a.txt", "$o=Remove-Item a.txt"].filter((c) => [true, false].some((win) => candidate(c, win)));
+    // (the reading named is the one read: an 8.3 alias wakes Windows' reading alone, as a word or wherever it stands)
+    const byReading = ["some-tool --out=SPECS~1", "some-tool C:" + BS + "w" + BS + "SPECS~1"].map((c) => [candidate(c, true), candidate(c, false)]);
+    all("1.51 PRE: the pre-filter wakes a file operation whose names may be none of the command's words, on both platforms' readings (unwoken: " + js(unwoken) + "), everyday commands stay dropped (let through: " + js(stillDropped) + "), each reading its own (" + js(byReading) + ")", {
+      woken: unwoken.length === 0, narrow: stillDropped.length === 0, "the reading named": js(byReading) === js([[true, false], [true, false]]),
     });
     // …and a nested script only that wider reading takes leaves nothing behind (review 1): its cd, popd and variables, and the file-system
     // reads it makes, changed how the rest of the command was read — a guarded file's removal after it went silent

@@ -3014,7 +3014,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // it (gitPathspecs' exact: the redo's restore); and whether the command names git anywhere (shellOpActions' maybe-git "args")
   if (depth === 0 && segs.length === 1 && /^git[ \t]/.test(String(command).trim())) segs[0].single = true;
   if (!c.gitWord) c.gitWord = segs.some((s) => s.some((w) => isGitWord(String(w))));
-  const stack = []; // (1.51) the second reading: the children it is inside, outermost first, each with the state before it
+  const stack = []; // (1.51) the second reading: the children it is inside, outermost first, each with the state before it (what is left at its end is never read: a nested script's own copy puts the state back)
   let fedSig = null; // (1.51) the first reading: the state at the start of a child's segment
   segs.forEach((words, si) => {
     const raw = words.raw || words;
@@ -3093,7 +3093,6 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
     out.push(...nested);
   });
-  while (stack.length) Object.assign(c, stack.pop().state);
   return out;
 }
 // (1.51) the blanks PowerShell (5.1 and 7) splits words at beside a space and a tab: .NET's white space but the line ends; cmd.exe also at

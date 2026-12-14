@@ -1399,7 +1399,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     reads them on the shared state as before and notes (`ctx.kids`) where one changed what it tracks (`shellStateSig`: the folder,
     `lost`, the writes `set` and `loop` count in `ctx.setN`, `unseen`, the functions). Where it refused nothing (only the
     `APPROVAL_ASK_WHYS` asks), the command is read again with `own: true` — each child's state copied on entry and put back at its end
-    (`shellStateCopy`, charged to that reading's own work count), no file-system question (`disk: null`), its folders queued after the
+    (`shellStateCopy`, charged to that reading's own work count; one still open at the command's end is not put back — nothing reads
+    the state after it, the mutation pass's one equivalent mutant), no file-system question (`disk: null`), its folders queued after the
     first's (`laterMore`); past its own bound it is too long, refused at deny. `source /dev/stdin` / `. /dev/stdin` fed a heredoc or a
     here-string is the shell's own script (`srcFed`): the first reading reads it as the parent did, the second whole; the edit guard
     reads it as before.

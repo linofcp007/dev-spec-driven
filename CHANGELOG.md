@@ -82,9 +82,9 @@ tool list is unchanged.
 - `mcp/tests/10-guards-shell-writes.js`: find's deletes and tests, piped and filtered removals, a remover glued to a sign, cmd.exe
   lines glued to `/c` or split by a Unicode blank, brace sequences, a child's `cd` and variables (every refused row answered on
   1.50, in Windows' reading and in Linux's), what stays refused or allowed beside them, the edit guard's reading, the approval
-  hook at `deny`; two of 1.50's silent rows now refused. `mcp/tests/10-guards-guard-downs.js`: the hook's first check wakes them
-  in both platforms' readings, and the pre-filter property reads both on Windows. `mcp/tests/10-guards-hooks-cost.js`: a child
-  that changes nothing is read once (counts, not times).
+  hook at `deny`, the file-system calls of a command whose child changes a variable; two of 1.50's silent rows now refused.
+  `mcp/tests/10-guards-guard-downs.js`: the hook's first check wakes them in both platforms' readings, and the pre-filter property
+  reads both on Windows. `mcp/tests/10-guards-hooks-cost.js`: a child that changes nothing is read once (counts, not times).
 - `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
 
 ### Known limits
