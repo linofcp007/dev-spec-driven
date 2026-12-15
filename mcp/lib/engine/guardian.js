@@ -663,8 +663,8 @@ const wholeLine = (v) => {
 // other command → "", the project's root, as 1.50 reads it (review 2, R2-REST-02: three rounds of narrowing a wider reading each
 // left a --project dev-guardian does not read). The shape, the whole command:
 //   [a program word] <dev-guardian's own word> scan --project <folder> <plain words>      (or `scan --project=<folder> …`)
-// — `--project` right after `scan` (no option before it can take it as its value), and the command's only word, cut at blanks
-// and quotes, that starts with `--project`; the words before `scan` each plain or one whole pair of quotes around a plain path
+// — `--project` right after `scan` (no option before it can take it as its value), and the command's only word, cut at
+// blanks, that starts with `--project`; the words before `scan` each plain or one whole pair of quotes around a plain path
 // (blanks inside it; a double-quoted one not ending in a backslash: cmd.exe and sh read that as an escaped quote), neither an
 // option, at most one before dev-guardian's own (a runner's own words may change the folder it starts it in); the folder ASCII
 // letters, digits and `-` `_` `.` `/`, relative, not starting with `-`, with no `..` part (so the project or below); every word
@@ -683,7 +683,7 @@ function scanFolder(root, cmd) {
   if (words[words.length - 1] === "") words.pop();
   const eq = /^--project=/.test(words[0]), v = eq ? words[0].slice("--project=".length) : words[0] === "--project" ? words[1] : "";
   if (!v || !RE_DGX_FOLDER.test(v) || v.split("/").includes("..") || !words.slice(eq ? 1 : 2).every((w) => RE_DGX_ARG.test(w))
-    || cmd.split(/[\s"']+/).filter((w) => w.startsWith("--project")).length !== 1) return "";
+    || cmd.split(/\s+/).filter((w) => w.startsWith("--project")).length !== 1) return "";
   return toPosix(path.relative(root, path.resolve(root, v)));
 }
 // A guardian check's run → its summary (finishChecks[name].guardian, suiteChecks[].guardian): { verdict — stable: pass · blocked ·

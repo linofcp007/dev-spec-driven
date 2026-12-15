@@ -1935,9 +1935,9 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       "--project api \"--project=.\"", "--project . \"--start-command\" dotnet run --project api", "node \"--inspect\" .specs/guardian.cjs scan --project api --fail-on high --format json",
       "node \"./.specs/guardian.cjs scan \" --project=api", "--project ap*", "--project ap?", "--project ap[i]", "--project {api,web}", "--project api!", "--project ap^i", "\"--project=api\"",
       "--project api --project .", "--project=api --project=.", "--project ..", "--project /x/api", "--project " + BS + ".", "--project api # note", G + "--project", G + "--project=",
-      G + "--project\"=\"api", "node --require=tools/dg/dev-guardian.mjs scan --project api", "node \"--require tools/dg/dev-guardian.mjs\" scan --project api",
+      G + "--project\"=\"api", "node --require=tools/dg/dev-guardian.mjs scan --project api", "node -r/tools/dg/dev-guardian.mjs scan --project api", "node \"--require tools/dg/dev-guardian.mjs\" scan --project api",
       "node '--require tools/dg/dev-guardian.mjs' scan --project api", "\"C:" + BS + "nodejs" + BS + "\" .specs/guardian.cjs scan --project api", "node tools/notdev-guardian.mjs scan --project api",
-      "node dev-guardian-wrapper.js scan --project api", "node .specs/guardian.cjs\nscan --project api", "node .specs/guardian.cjs scan--project api", "node .specs/guardian.cjs Scan --project api",
+      "node dev-guardian-wrapper.js scan --project api", "node .specs/guardian.cjs\nscan --project api", "node .specs/guardian.cjs scan--project=x --project api", "node .specs/guardian.cjs Scan --project api",
       ...(process.platform === "win32" ? ["--project Z:/elsewhere/api"] : [])].map(at);
     all("1.51 (DGX): a dev-guardian check over a sub-project (--project api) — its findings read as the project's api/… files: the feature's own first, W's, the deferral marker in the feature's file blocks after a merge (with its stamp), the accepted file named as the feature's; in one plain shape only (a program word or none, dev-guardian's own, scan, --project <folder> or --project=<folder>, the only word starting with --project, a plain relative folder, plain words after it); any other command read from the project's root, as 1.50; an absolute path as before (got " +
       js({ sub: [sub.top, sub.own, sub.deferrals, sub.deferralsOutside, !!sub.deferralStamp, sub.testIntegrity && sub.testIntegrity.top, sub.acceptedOwn], got, rootNew, rootPin }) + ")", {
@@ -1947,7 +1947,7 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       accepted: !!sub.acceptedOwn && js(sub.acceptedOwn.files) === js([{ file: "api/src/big.js", kind: "file_timeout" }]),
       "[kept] the shape": js(got) === js(shape),
       "not the shape (R2-REST-02)": rootNew.length === 40 && rootNew.every((f) => f === "src/pay.js"),
-      "[pin] not the shape": rootPin.length === (process.platform === "win32" ? 58 : 57) && rootPin.every((f) => f === "src/pay.js"),
+      "[pin] not the shape": rootPin.length === (process.platform === "win32" ? 59 : 58) && rootPin.every((f) => f === "src/pay.js"),
       absolute: first(R("--project api", path.join(p, "api", "src", "pay.js"))) === "api/src/pay.js" && first(R("--project .", path.join(p, "api", "src", "pay.js"))) === "api/src/pay.js",
     });
   }
