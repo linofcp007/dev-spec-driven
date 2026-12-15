@@ -1225,6 +1225,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         ["d5", D2, B, "find . -d -name '*.json' | xargs rm -f"], ["d10", D2, B, "find . -maxdepth 5 -depth -iname '*.JSON' | xargs rm -f"], ["n2", D2, B, "find -L -depth -name '*.json' | xargs rm -f"],
         ["n4", D2, B, "find -D tree -depth -name '*.json' | xargs rm -f"], ["m1", D2, B, "find -xtype f | xargs rm -f"], ["m2", D2, B, "find -used 3 | xargs rm -f"],
         ["m4", D2, B, "find -xtype f -print0 | xargs -0 rm -f"], ["m6", D2, B, "find -context x -type f | xargs rm -f"], ["m8", D2, B, "find -d -type f | xargs rm -f"], ["m9", D2, B, "find -L -xtype f | xargs rm -f"],
+        ["m10", D2, B, "find -D tree -depth -type f | xargs rm -f"],
         ["q1", Q2, B, "/usr/bin/find . | xargs rm -rf"], ["q2", Q2, B, "/usr/bin/find . -type f | xargs rm -f"], ["q3", Q2, B, "/bin/ls -A | xargs rm -rf"], ["q4", Q2, B, "/usr/bin/ls -a | xargs rm -rf"],
         ["q5", Q2, B, "find.exe . -type f | xargs rm -f"], ["q7", Q2, B, "/usr/bin/find . -path '*/roadmap.json' | xargs rm -f"], ["s1", Q2, B, "/usr/bin/find . -name '*state.json' | xargs rm -f"],
         ["s5", Q2, B, "/usr/bin/find . -ipath '*/ROADMAP.JSON' | xargs rm -f"], ["s9", Q2, PS, "Microsoft.PowerShell.Management" + BS + "Get-ChildItem -Force | Remove-Item -Recurse -Force"],
@@ -1249,7 +1250,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         ["p1", C2, B, "D=.specs; case x in x) case y in" + NL + "esac) true;; esac; D=src;; esac | cat; rm -rf $D"],
         ["p2", C2, B, "D=.specs; while true; do case y in" + NL + "done) true; D=src;; esac; break; done | cat; rm -rf $D"],
         ["e1", C2, B, "D=.specs; case x in x) \"esac\"; D=src;; esac | cat; rm -rf $D"], ["e2", C2, B, "D=.specs; if true; then \"fi\"; D=src; fi | cat; rm -rf $D"],
-        ["e4", C2, B, "D=.specs; case x in x) 'esac'; D=src;; esac | cat; rm -rf $D"],
+        ["e4", C2, B, "D=.specs; case x in x) 'esac'; D=src;; esac | cat; rm -rf $D"], ["c5", C2, B, "cd .specs; coproc \"cd\" ..; rm -rf alpha"],
         ["u1", F2, B, "find " + list(60, (i) => "d" + i) + " " + group(60, (i) => "-ipath '*/x*.e" + i + "'") + " | xargs rm -f"],
         ["u2", F2, B, "find " + list(60, (i) => "d" + i) + " " + group(60, (i) => "-ipath '*/x*.e" + i + "'") + " -delete"],
         ["u3", F2, B, "find " + list(60, (i) => "d" + i) + " " + group(60, (i) => "-ipath '*/x*.e" + i + "'") + " -exec rm {} +"],
@@ -1260,11 +1261,13 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // charged as read — the starts read once are charged the first's work)
       const kept2 = [["t1", B, CW + "find " + list(200, (i) => "d" + i) + " " + group(200, (i) => "-name n" + i + ".log") + " -exec rm {} +"]];
       // find's own delete on 100 starts × 100 wildcard names after an absolute cd: allowed as by the parent (the round's head refused it as
-      // too long — the leading-dot names it added spent the command's bound); [pin] the same names in a listing with -depth, short of the
-      // bound; starts × names short of FIND_PAIRS; everyday compounds whose state the rest of the command does not use
+      // too long — the leading-dot names it added spent the command's bound), and on 40 starts read apart after a longer cd (the added
+      // reading runs on a bound of its own); [pin] the same names in a listing with -depth, short of the bound; starts × names short of
+      // FIND_PAIRS; everyday compounds whose state the rest of the command does not use
       const quiet2 = [
         ["a1", B, CW + "find " + list(100, (i) => "d" + i) + " " + group(100, (i) => "-name '*" + i + "*'") + " -delete"],
         ["a2", B, CW + "find " + list(100, (i) => "d" + i) + " " + list(100, (i) => (i ? "-o " : "") + "-name '*" + i + "*'") + " -delete"],
+        ["a4", B, "cd /w/" + "x".repeat(497) + "; find " + list(40, (i) => "@" + i) + " " + group(40, (i) => "-name '*" + i + "*'") + " -delete"],
         ["a3", B, CW + "find " + list(100, (i) => "d" + i) + " " + group(100, (i) => "-name n" + i + ".log") + " -depth | xargs rm -f"],
         ["u4", B, "find " + list(40, (i) => "d" + i) + " " + group(40, (i) => "-ipath '*/x*.e" + i + "'") + " | xargs rm -f"],
         ["u5", B, "find " + list(40, (i) => "d" + i) + " " + group(40, (i) => "-ipath '*/x*.e" + i + "'") + " -delete"],
@@ -1276,7 +1279,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const wrong2 = off(refused2, "deny"), lost2 = off(kept2, "deny/too-long"), loud2 = off(quiet2, "allow");
       ok(!wrong2.length, "1.51 review 2: refused at deny — " + [D2, Q2, S2, C2, F2].join("; ") + " (wrong: " + js(wrong2) + ")");
       ok(!lost2.length, "1.51 review 2: [pin] find's own -exec on many starts × names after an absolute cd: too long, as before — the starts read once charged the first's work (wrong: " + js(lost2) + ")");
-      ok(!loud2.length, "1.51 review 2: find's own delete on 100 × 100 wildcard names after an absolute cd: allowed as by the parent (the names 1.51 added read on a budget of their own); [pin] a listing with -depth short of the bound, starts × names short of FIND_PAIRS, everyday compounds (wrong: " + js(loud2) + ")");
+      ok(!loud2.length, "1.51 review 2: find's own delete on 100 × 100 wildcard names after an absolute cd, or on 40 starts read apart after a longer one: allowed as by the parent (the names 1.51 added read on a budget of their own); [pin] a listing with -depth short of the bound, starts × names short of FIND_PAIRS, everyday compounds (wrong: " + js(loud2) + ")");
       // [pin] the edit guard reads find's starts × names as 1.50 did: each pair, folder by folder (crossOp's paths)
       const sw2 = (c) => S.shellWriteTargets(c, "bash");
       const eg2 = [sw2("find a b \\( -name '*.ts' -o -name '*.js' \\) -exec sed -i s/a/b/ {} +"), sw2("find src lib -name '*.tmp' -delete"), sw2("find -depth src -name '*.ts' -exec sed -i s/a/b/ {} +")];
