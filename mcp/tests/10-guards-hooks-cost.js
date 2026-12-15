@@ -280,6 +280,13 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       ["approvalProjects (a/SPECS~1/x a/SPECS~1/x …)", (s) => HU.approvalProjects({ cwd: tmp, command: s }), "a/SPECS~1/x ", ""],
       ["the approval hook's decide, Bash (echo x > GUARDI~1/… )", (s) => AH.decide(js({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "echo x > " + s } })),
         "GUARDI~1/", "BASELI~1.JSO"],
+      // 1.51 review 2 (R2-REST-03): the pre-check's reading of each segment a pipe feeds — its first in-place writer's word then a switch,
+      // its first xargs word then a writer — and of a Bash ANSI-C quote (R2-PRE-05): one in-place writer regex retried its lazy scan from
+      // each program word of a segment (×16 a size, 8 s at 256 K)
+      ["approvalCommandMayBe (x | sed sed …)", (s) => PR.approvalCommandMayBe("x | " + s, true), "sed ", ""],
+      ["approvalCommandMayBe (x | perl perl …)", (s) => PR.approvalCommandMayBe("x | " + s, true), "perl ", ""],
+      ["approvalCommandMayBe (x | xargs xargs …)", (s) => PR.approvalCommandMayBe("x | " + s, true), "xargs ", ""],
+      ["approvalCommandMayBe ($'\\x72' $'\\x72' …)", (s) => PR.approvalCommandMayBe(s, true), "$'" + BS + "x72' ", ""],
     ];
     // (1.35.4 review 1: ONE run of each size, bounded at max(50 ms, 8×), missed under the pre-push gate's parallel run — 6.1 ms at
     // 16 K, 97.9 ms at 64 K: a spike in the one 64 K run. Each size is now the FASTEST of its runs, the two sizes run in turns, a

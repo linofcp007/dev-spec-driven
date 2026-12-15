@@ -1207,6 +1207,118 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const first1 = ["find packages -path 'packages/*/.specs/roadmap.json' | xargs rm", "find . -path './packages/*/.specs/roadmap.json' | xargs rm"].map((c) => { const d = one(c, false); return d.decision + (d.later ? "/later" : ""); });
       ok(js(first1) === js(["deny", "deny"]), "1.51 review 1: [pin] a wildcard path test's own path is read by its text — refused in the hook's first round, before any folder is asked (got " + js(first1) + ")");
     }
+
+    // 1.51 review 2 (R2-PRE) — what the round's readings missed, read wrong or paid too much for. Every row not marked was answered
+    // otherwise on the round's head before the fix; [pin]: 1.51's parent's answer, and the head's, kept
+    {
+      const list = (n, f, sep) => Array.from({ length: n }, (_, i) => f(i)).join(sep || " ");
+      const group = (n, f) => "\\( " + list(n, f, " -o ") + " \\)";
+      const CW = "cd /w/" + "x".repeat(57) + "; "; // (an absolute folder of a fixed length: each relative path read after it costs 61 of the work bound)
+      const D2 = "find's -d / -depth read with the value 1.50 gave them and once more with none (a test may follow), a find naming no start read with `.` as one";
+      const Q2 = "a listing producer named with its folder or .exe (a cmdlet with its module), read as the same program";
+      const S2 = "a heredoc stdin sources: none of its own segments read on the shared state (an element of a pipeline in it is another process's)";
+      const C2 = "another process's whole compound — a brace group, an if, a loop or a case in a pipeline or sent to the background, coproc's command, a subshell after a run of reserved words, time's -p or coproc; a quoted reserved word is none";
+      const F2 = "find's starts × names past FIND_PAIRS (both more than one, the starts read apart): any name below, refused";
+      const NL = N;
+      const refused2 = [
+        ["d1", D2, B, "find . -depth -name '*.json' | xargs rm -f"], ["d2", D2, B, "find . -depth -name '*.json' -print0 | xargs -0 rm -f"], ["d3", D2, B, "find . -depth -path '*/roadmap.json' | xargs rm -f"],
+        ["d5", D2, B, "find . -d -name '*.json' | xargs rm -f"], ["d10", D2, B, "find . -maxdepth 5 -depth -iname '*.JSON' | xargs rm -f"], ["n2", D2, B, "find -L -depth -name '*.json' | xargs rm -f"],
+        ["n4", D2, B, "find -D tree -depth -name '*.json' | xargs rm -f"], ["m1", D2, B, "find -xtype f | xargs rm -f"], ["m2", D2, B, "find -used 3 | xargs rm -f"],
+        ["m4", D2, B, "find -xtype f -print0 | xargs -0 rm -f"], ["m6", D2, B, "find -context x -type f | xargs rm -f"], ["m8", D2, B, "find -d -type f | xargs rm -f"], ["m9", D2, B, "find -L -xtype f | xargs rm -f"],
+        ["m10", D2, B, "find -D tree -depth -type f | xargs rm -f"],
+        ["q1", Q2, B, "/usr/bin/find . | xargs rm -rf"], ["q2", Q2, B, "/usr/bin/find . -type f | xargs rm -f"], ["q3", Q2, B, "/bin/ls -A | xargs rm -rf"], ["q4", Q2, B, "/usr/bin/ls -a | xargs rm -rf"],
+        ["q5", Q2, B, "find.exe . -type f | xargs rm -f"], ["q7", Q2, B, "/usr/bin/find . -path '*/roadmap.json' | xargs rm -f"], ["s1", Q2, B, "/usr/bin/find . -name '*state.json' | xargs rm -f"],
+        ["s5", Q2, B, "/usr/bin/find . -ipath '*/ROADMAP.JSON' | xargs rm -f"], ["s9", Q2, PS, "Microsoft.PowerShell.Management" + BS + "Get-ChildItem -Force | Remove-Item -Recurse -Force"],
+        ["s11", Q2, B, "/usr/bin/find . -path './*/roadmap.json' | xargs rm -f"], ["s12", Q2, B, "FIND.EXE . -type f | xargs rm -f"],
+        ["b9", S2, B, "D=.specs; source /dev/stdin <<EOF" + NL + "cd .specs; D=. && cd .. && cd ..; D=$(echo x) | cat" + NL + "EOF" + NL + "mv $D /tmp" + NL + "rm -rf ./*"],
+        ["b10", S2, B, "D=.specs; source /dev/stdin <<EOF" + NL + "cd .. ; D=. ; D=$(echo x) | cat" + NL + "EOF" + NL + "mv $D /tmp" + NL + "rm -rf ./*"],
+        ["k3", C2, B, "D=.specs; { D=src; true; } | cat; rm -rf $D"], ["k6", C2, B, "D=.specs; cat x | { true; D=src; }; rm -rf $D"], ["k10", C2, B, "D=.specs; { D=src; } & rm -rf $D"],
+        ["k11", C2, B, "D=.specs; { D=src; true; } & rm -rf $D"], ["k15", C2, B, "D=.specs; case x in x) D=src;; esac | cat; rm -rf $D"], ["k20", C2, B, "D=.specs; true && { D=src; true; } | cat; rm -rf $D"],
+        ["k21", C2, B, "D=.specs; coproc { D=src; }; rm -rf $D"], ["k27", C2, B, "D=.specs; time { D=src; true; } | cat; rm -rf $D"], ["k28", C2, B, "D=.specs; ! { D=src; true; } | cat; rm -rf $D"],
+        ["w2", C2, B, "D=.specs; if ! (D=src); then :; fi; rm -rf $D"], ["w3", C2, B, "D=.specs; while ! (D=src); do break; done; rm -rf $D"], ["w4", C2, B, "D=.specs; ! time (D=src); rm -rf $D"],
+        ["w5", C2, B, "D=.specs; time -p (D=src); rm -rf $D"], ["w6", C2, B, "D=.specs; if time (D=src); then :; fi; rm -rf $D"], ["w7", C2, B, "D=.specs; coproc (D=src); rm -rf $D"],
+        ["w8", C2, B, "D=.specs; coproc NAME (D=src); rm -rf $D"], ["w15", C2, B, "D=.specs; time ! (D=src); rm -rf $D"], ["w16", C2, B, "D=.specs; if ! ! (D=src); then :; fi; rm -rf $D"],
+        ["w17", C2, B, "cd .specs; if ! (cd ..); then :; fi; rm -rf alpha"], ["x1", C2, B, "D=.specs; { echo }; D=src; true; } | cat; rm -rf $D"],
+        ["x2", C2, B, "D=.specs; case x in" + NL + "if) true; D=src;;" + NL + "esac | cat; rm -rf $D"], ["x3", C2, B, "D=.specs; cat x | time { true; D=src; }; rm -rf $D"],
+        ["x4", C2, B, "D=.specs; coproc NAME { true; D=src; }; rm -rf $D"], ["x6", C2, B, "D=.specs; { true; D=src; } 2>&1 | cat; rm -rf $D"],
+        ["x8", C2, B, "D=.specs; { function f { :; }; D=src; true; } | cat; rm -rf $D"], ["x9", C2, B, "D=.specs; f() { :; }; { D=src; true; } | cat; rm -rf $D"],
+        ["x10", C2, B, "D=.specs; { true; D=src; } > /dev/null & rm -rf $D"], ["x11", C2, B, "D=.specs; cat x | if true; then true; D=src; fi; rm -rf $D"],
+        ["x12", C2, B, "D=.specs; cat x | case x in x) true; D=src;; esac; rm -rf $D"], ["x15", C2, B, "cd .specs; { cd ..; true; } | cat; rm -rf alpha"],
+        ["x17", C2, B, "D=.specs; case x in a) :;;" + NL + "x) true; D=src;; esac | cat; rm -rf $D"], ["x18", C2, B, "D=.specs; for x in 1; do true; D=src; done & rm -rf $D"],
+        ["x19", C2, B, "D=.specs; select x in 1; do true; D=src; break; done | cat; rm -rf $D"], ["c1", C2, B, "cd .specs; coproc cd ..; rm -rf alpha"],
+        ["c3", C2, B, "D=.specs; coproc case x in x) D=src;; esac; rm -rf $D"], ["c4", C2, B, "D=.specs; coproc { D=src; }; rm -rf $D"],
+        ["p1", C2, B, "D=.specs; case x in x) case y in" + NL + "esac) true;; esac; D=src;; esac | cat; rm -rf $D"],
+        ["p2", C2, B, "D=.specs; while true; do case y in" + NL + "done) true; D=src;; esac; break; done | cat; rm -rf $D"],
+        ["e1", C2, B, "D=.specs; case x in x) \"esac\"; D=src;; esac | cat; rm -rf $D"], ["e2", C2, B, "D=.specs; if true; then \"fi\"; D=src; fi | cat; rm -rf $D"],
+        ["e4", C2, B, "D=.specs; case x in x) 'esac'; D=src;; esac | cat; rm -rf $D"], ["c5", C2, B, "cd .specs; coproc \"cd\" ..; rm -rf alpha"],
+        ["u1", F2, B, "find " + list(60, (i) => "d" + i) + " " + group(60, (i) => "-ipath '*/x*.e" + i + "'") + " | xargs rm -f"],
+        ["u2", F2, B, "find " + list(60, (i) => "d" + i) + " " + group(60, (i) => "-ipath '*/x*.e" + i + "'") + " -delete"],
+        ["u3", F2, B, "find " + list(60, (i) => "d" + i) + " " + group(60, (i) => "-ipath '*/x*.e" + i + "'") + " -exec rm {} +"],
+        ["o1", F2, B, "find " + list(100, (i) => "@" + i) + " " + group(100, (i) => "-name n" + i + ".log") + " -exec rm {} +"],
+        ["o2", F2, B, "find " + list(100, (i) => "@" + i) + " " + group(100, (i) => "-name n" + i + ".log") + " | xargs rm -f"],
+      ];
+      // [pin] refused as before: find's own -exec on 200 starts × 200 names after an absolute cd, past the work bound (each start's names
+      // charged as read — the starts read once are charged the first's work)
+      const kept2 = [["t1", B, CW + "find " + list(200, (i) => "d" + i) + " " + group(200, (i) => "-name n" + i + ".log") + " -exec rm {} +"]];
+      // find's own delete on 100 starts × 100 wildcard names after an absolute cd: allowed as by the parent (the round's head refused it as
+      // too long — the leading-dot names it added spent the command's bound), and on 40 starts read apart after a longer cd (the added
+      // reading runs on a bound of its own); [pin] the same names in a listing with -depth, short of the bound; starts × names short of
+      // FIND_PAIRS; everyday compounds whose state the rest of the command does not use
+      const quiet2 = [
+        ["a1", B, CW + "find " + list(100, (i) => "d" + i) + " " + group(100, (i) => "-name '*" + i + "*'") + " -delete"],
+        ["a2", B, CW + "find " + list(100, (i) => "d" + i) + " " + list(100, (i) => (i ? "-o " : "") + "-name '*" + i + "*'") + " -delete"],
+        ["a4", B, "cd /w/" + "x".repeat(497) + "; find " + list(40, (i) => "@" + i) + " " + group(40, (i) => "-name '*" + i + "*'") + " -delete"],
+        ["a3", B, CW + "find " + list(100, (i) => "d" + i) + " " + group(100, (i) => "-name n" + i + ".log") + " -depth | xargs rm -f"],
+        ["u4", B, "find " + list(40, (i) => "d" + i) + " " + group(40, (i) => "-ipath '*/x*.e" + i + "'") + " | xargs rm -f"],
+        ["u5", B, "find " + list(40, (i) => "d" + i) + " " + group(40, (i) => "-ipath '*/x*.e" + i + "'") + " -delete"],
+        ["o3", B, "find " + list(40, (i) => "@" + i) + " " + group(40, (i) => "-name n" + i + ".log") + " -exec rm {} +"],
+        ["L1", B, "D=src; { cd dist; true; } | tee log; rm -rf $D"], ["L3", B, "D=.specs; { D=src; true; }; rm -rf $D"], ["L6", B, "{ D=.specs; true; } | cat; D=src; rm -rf $D"],
+        ["L7", B, "D=.specs; { true; } | cat; D=src; rm -rf $D"], ["L8", B, "D=.specs; case x in x) D=src;; esac; rm -rf $D"], ["L9", B, "D=.specs; { true; } | cat && { D=src; true; }; rm -rf $D"],
+        ["L10", B, "D=.specs; if true; then true; fi | cat; D=src; rm -rf $D"],
+      ];
+      const wrong2 = off(refused2, "deny"), lost2 = off(kept2, "deny/too-long"), loud2 = off(quiet2, "allow");
+      ok(!wrong2.length, "1.51 review 2: refused at deny — " + [D2, Q2, S2, C2, F2].join("; ") + " (wrong: " + js(wrong2) + ")");
+      ok(!lost2.length, "1.51 review 2: [pin] find's own -exec on many starts × names after an absolute cd: too long, as before — the starts read once charged the first's work (wrong: " + js(lost2) + ")");
+      ok(!loud2.length, "1.51 review 2: find's own delete on 100 × 100 wildcard names after an absolute cd, or on 40 starts read apart after a longer one: allowed as by the parent (the names 1.51 added read on a budget of their own); [pin] a listing with -depth short of the bound, starts × names short of FIND_PAIRS, everyday compounds (wrong: " + js(loud2) + ")");
+      // [pin] the edit guard reads find's starts × names as 1.50 did: each pair, folder by folder (crossOp's paths)
+      const sw2 = (c) => S.shellWriteTargets(c, "bash");
+      const eg2 = [sw2("find a b \\( -name '*.ts' -o -name '*.js' \\) -exec sed -i s/a/b/ {} +"), sw2("find src lib -name '*.tmp' -delete"), sw2("find -depth src -name '*.ts' -exec sed -i s/a/b/ {} +")];
+      ok(js(eg2) === js([["a/*.ts", "a/_/*.ts", "a/*.js", "a/_/*.js", "b/*.ts", "b/_/*.ts", "b/*.js", "b/_/*.js"], ["src/*.tmp", "src/_/*.tmp", "lib/*.tmp", "lib/_/*.tmp"], ["./*.ts", "./_/*.ts"]]),
+        "1.51 review 2: [pin] the edit guard reads find's starts × names as 1.50 did, folder by folder, -depth's value as 1.50 read it (got " + js(eg2) + ")");
+      // [pin] the hits a refusal names, as 1.50 named them: starts in one folder are read once only where their paths read alike — never a
+      // start that is .specs or below it, nor after a cd into it, nor, where Windows reads 8.3 names, by a name that may be one (a folder
+      // can hold a real folder of that name, the next none). A project with one feature, a folder holding such a name, one holding none
+      const p2 = project("r151-r2", { approvalGuard: "deny" }, ["alpha"]);
+      for (const d of ["src/SPECS~1", "dist"]) fs.mkdirSync(path.join(p2, d), { recursive: true });
+      const hits2 = (command, win) => { const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: B, tool_input: { command }, cwd: p2 }, "deny", { meta: {}, lang: "en", win, project: p2 }); return d.decision + " " + kinds(d).join(","); };
+      const H2 = ["find .specs/zzz .specs/alpha -name .state.json -delete", "find src .specs -name roadmap.json -delete", "cd .specs; find zzz alpha -name .state.json -delete", "find src dist -name SPECS~1 | xargs rm -rf"];
+      const h2 = [true, false].map((win) => H2.map((c) => hits2(c, win)));
+      const st2 = "deny guard-down/state,guard-down/specs,guard-down/state", rm2 = "deny guard-down/specs,guard-down/roadmap";
+      ok(js(h2) === js([[st2, rm2, st2, rm2], [st2, rm2, st2, "deny guard-down/specs"]]), "1.51 review 2: [pin] the hits a refusal names, as 1.50 named them — starts in one folder read once only where their paths read alike: never .specs, below it or after a cd into it, never a name Windows may read as an 8.3 alias (got " + js(h2) + ")");
+      // COUNTS (never a time). find's starts × names: starts in one folder whose paths read alike are read once (shellPathFacts.reads the
+      // same for 100 and 200 of them); starts read apart past FIND_PAIRS pairs, one folder (the same for 100 × 100 and 200 × 200). A
+      // compound another process runs: each segment marked once a level (ownSegs.reads, shellStateCopy.reads) — twice the compounds,
+      // twice the count
+      const P0 = "C:/Users/fixture-user/proj";
+      const cnt2 = (command) => {
+        for (const f of [E.ownSegs, E.shellStateCopy, E.shellPathFacts]) if (f) f.reads = 0;
+        const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, cwd: P0 }, "deny", { meta: {}, lang: "en", win: false, project: P0 });
+        const t = (d.actions || []).find((a) => a.why === "too-long");
+        return { marks: E.ownSegs.reads, copies: E.shellStateCopy.reads, reads: E.shellPathFacts.reads, d: d.decision + (t ? "/too-long" : "") };
+      };
+      const fnd = (n, m, pre) => cnt2("find " + list(n, (i) => pre + i) + " " + group(m, (i) => "-name n" + i + ".log") + " -exec rm {} +");
+      const rep2 = (n, f) => list(n, f, "; ");
+      const C2c = { one: [fnd(100, 100, "d"), fnd(200, 100, "d")], apart: [fnd(100, 100, "@"), fnd(200, 200, "@")],
+        brace: [100, 200].map((n) => cnt2("cd s; " + "{ cd a; ".repeat(n) + "l; " + "} | m; ".repeat(n) + "cat .specs/roadmap.json")),
+        cased: [100, 200].map((n) => cnt2("cd s; " + rep2(n, () => "case x in x) cd a; l;; esac | m") + "; cat .specs/roadmap.json")),
+        bg: [100, 200].map((n) => cnt2("cd s; " + rep2(n, () => "{ cd a; l; } &") + " cat .specs/roadmap.json")) };
+      all("1.51 review 2: the readings' cost, as counts — find's starts in one folder read once, starts read apart one folder past FIND_PAIRS; a compound another process runs marked once a level (got " + js(C2c) + ")", {
+        "starts in one folder: read once (a name's two paths)": () => js(C2c.one.map((x) => [x.reads, x.d])) === js([[200, "allow"], [200, "allow"]]),
+        "starts read apart past FIND_PAIRS: one path, refused": () => js(C2c.apart.map((x) => [x.reads, x.d])) === js([[1, "deny"], [1, "deny"]]),
+        "compounds: twice the compounds, twice the count": () => js(["brace", "cased", "bg"].map((k) => C2c[k].map((x) => [x.marks, x.copies, x.d]))) ===
+          js([[[1397, 200, "allow"], [2797, 400, "allow"]], [[1700, 200, "allow"], [3400, 400, "allow"]], [[700, 100, "allow"], [1400, 200, "allow"]]]),
+      });
+    }
   }
 
   // Finding 5 — ONE projectDir reading (hooks/hook-utils.js parseProjectDir / fileUriToPath, which mcp/server.js now uses): a file:// URI is
