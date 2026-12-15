@@ -1063,6 +1063,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["g20", G3, PS, `cmd /c '"cmd"/c"rd /s /q .specs"'`], ["g21", G3, PS, `cmd /c '"cmd"/c "rd /s /q .specs"'`], ["g22", G3, PS, `cmd /c '^cmd/c"rd /s /q .specs"'`],
       ["g23", G3, PS, `cmd /c 'c^md/c"rd /s /q .specs"'`], ["g24", G3, PS, `cmd /c 'cmd^/c"rd /s /q .specs"'`], ["g25", G3, PS, `cmd /c 'if 1==1 ^cmd/c"rd /s /q .specs"'`],
       ["g26", G3, PS, `cmd /c '@powershell "ri .specs -r -fo"'`], ["g27", G3, PS, `cmd /c '@pwsh "gci .specs -r -file | clc"'`],
+      ["g28", G3, PS, `cmd /c 'if not "^"==x cmd/c"rd /s /q .specs"'`],
       ["n1", N3, PS, `cmd /c 'for %a in (.specs) do for %b in (%a) do rd /s /q %b'`], ["n2", N3, PS, R`cmd /c 'for %a in (.specs) do for %b in (%a) do del /q %b\roadmap.json'`],
       ["n3", N3, PS, R`cmd /c 'for %a in (.specs) do for %b in (%a\*.json) do del /q %b'`], ["n4", N3, PS, `cmd /c 'for %a in (.specs) do (for %b in (%a) do rd /s /q %b)'`],
       ["n5", N3, PS, `cmd /c 'for %a in (.specs) do for %b in ("%a") do rd /s /q %b'`], ["n6", N3, PS, `cmd /c 'for %a in (.specs) do for %b in (%a) do git rm -r -q %b'`],
@@ -1096,7 +1097,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // (a name's `/` inside quotes ends no name; a wildcard path lists what it matches, never what is in it — each run for real; a
       // listing piped into a cmdlet that writes no file it is given)
       ["s18", PS, `cmd /c 'cmd"/c rd /s /q .specs"'`], ["s19", PS, "Get-ChildItem -Path .sp?cs -File | Clear-Content"],
-      ["s20", PS, "Get-ChildItem -Path .specs -Recurse -File | Tee-Object -Variable v"],
+      ["s20", PS, "Get-ChildItem -Path .specs -Recurse -File | Tee-Object -Variable v"], ["s21", PS, `cmd /c '@"cmd/c del /s /q *.json" "x cmd"/c'`],
     ];
     // [pin] asked as before: a folder a variable names, after -Path as by position (Known limits)
     const ask3 = [["k1", PS, "$d = '.specs'; Get-ChildItem -Path $d -File | Clear-Content"], ["k2", PS, "$d = '.specs'; Get-ChildItem $d -File | Clear-Content"]];
