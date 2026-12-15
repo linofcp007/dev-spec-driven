@@ -1011,6 +1011,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // takes is the letter after the run of modifiers, else the run's last — run for real)
       ["s25", PS, R`cmd /c "for %d in (.specs) do pushd %d & cd .. & del /q roadmap.json & cd /d C:\Windows\.specs"`],
       ["s26", PS, R`cmd /c "for %d in (.specs) do for %f in (.specs\) do del /q %~fd\..\roadmap.json"`],
+      // (a caret inside quotes is kept, a caret escaped by a caret is one; a loop value's own `&` runs nothing — each run for real)
+      ["s27", PS, `cmd /c 'rd /s /q ".specs^ " & rd /s /q x^ y'`], ["s28", PS, "cmd /c 'rd /s /q .specs^^ x'"],
+      ["s29", PS, R`cmd /c 'for %d in (".specs\x&y") do git rm -q %~d\roadmap.json'`], ["s30", PS, R`cmd /c 'for %d in (".specs\x&y") do git rm -q "%~d\roadmap.json"'`],
+      ["s31", PS, R`cmd /c 'for %d in (".specs\x&y") do git rm -q ^"x %~d\roadmap.json'`],
     ];
     const off = (rows, want, wins) => rows.flatMap((r) => { const [id, t, c] = r.length === 4 ? [r[0], r[2], r[3]] : r; return wins.flatMap((win) => { const d = judge(t, c, { win }); return d === want ? [] : [id + (win ? "" : " (posix)") + " " + d]; }); });
     const wrong = off(refused, "deny", [true, false]), unasked = off(asked, "ask", [true, false]), loud = off(quiet, "allow", [true]), unasked2 = off(asked2, "ask", [true]), lost = off(kept, "deny", [true]);
