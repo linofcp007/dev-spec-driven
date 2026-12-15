@@ -19,18 +19,21 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     limits); a listing's filter, in every folder its path's last-name wildcard matches; an assignment whose type holds brackets
     (an array or a generic type, nested to any depth), glued to the command it runs — it went through where the same with blanks
     was refused; an assignment with a blank on one side of its `=` or inside its left side, however many words its left side
-    has, read as its spaced spelling: the command it runs and the value it gives (older), and a typed left side, or one with
-    several names, the file command its value runs; a value added to a list with `+=`, glued or spaced, in a loop too, read
-    beside what the list held (older); a listing of the folders it names, piped into a cmdlet that writes or empties the files
-    it is given, each name it lists, every name below for a recursive one (older; a folder a variable names: Known limits);
+    has, read as its spaced spelling: the command it runs and the value it gives (older), and a left side with types before
+    its first name, or with several names and no type, the file command its value runs (other left sides: Known limits); a
+    value added to a list with `+=`, glued or spaced, in a loop too, read beside what the list held, as an item of it (older;
+    a string it joins to another: Known limits); a listing of the folders it names (by position or after `-Path`), piped into
+    a cmdlet that writes or empties the files it is given, each name it lists, every name below for a recursive one (older; a
+    folder a variable names: Known limits);
   - in cmd.exe: its `for` loop variable, each word of its list split at blanks, `,`, `;` and `=` (below the folder `/r` walks),
-    in a `for` or a `cmd /c` of a loop's body too, and in `git`, a child shell's script and a `cd` or `pushd` before the body's
-    next command, and written right before more of a name, its modifiers too (older); a command after `@`, glued or spaced, or
-    after an `if` condition in every spelling cmd.exe reads (its words apart by `,`, `;`, `=` or a tab, a comparison glued to
-    quoted or empty sides, the comparison words), in a loop's body or not; an escaped `;` or blank between names, beside a
-    quote or inside a program's name too; a shell's name written right before its switches, as cmd.exe ends the name (older);
-    a quoted command line, spaced from `/c` or written right after it, with more words after its last quote or not, read as
-    cmd.exe runs it;
+    in a `for` (in its list too) or a `cmd /c` of a loop's body, and in `git`, a child shell's script and a `cd` or `pushd`
+    before the body's next command, and written right before more of a name where its value alone names a dev-spec file or
+    folder, its modifiers too (older; a value that names one only joined to that text: Known limits); a command after `@`,
+    glued or spaced, or after an `if` condition in every spelling cmd.exe reads (its words apart by `,`, `;`, `=` or a tab, a
+    comparison glued to quoted or empty sides, the comparison words), in a loop's body or not; an escaped `;` or blank between
+    names, beside a quote or inside a program's name too, and an escaped quote, which opens none; a shell's name written right
+    before its switches, as cmd.exe ends the name, a quoted script after them too (older); a quoted command line, spaced from
+    `/c` or written right after it, with more words after its last quote or not, read as cmd.exe runs it;
   - in both: a blank that cmd.exe or PowerShell splits words at but that is no plain space (a Unicode space, a vertical tab, a
     form feed);
   - a file operation whose names are none of the command's words never reached the guard: find's own delete or `-exec`, a
@@ -89,9 +92,10 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   sequences, a child's `cd` and variables; what stays refused, asked, allowed or silent beside them (two of 1.50's silent rows
   now refused); a filtered listing given its folder by `-Path` still refused, beside a `-Filter` word that is another parameter's
   value or a filter with no name; PowerShell assignments with a blank by their `=`, past any count of words and behind nested
-  types, values added and listings piped into a writer in place; cmd.exe's `if` conditions in every spelling, `;` lists, nested
-  loops, escaped blanks beside quotes, a loop's variable in git, a child shell or a `cd`, and a shell's name glued to its
-  switches; the edit guard's reading; the approval hook at `deny`; the readings by the text alone make no
+  types, values added and listings piped into a writer in place (folders after `-Path` too); cmd.exe's `if` conditions in every
+  spelling, `;` lists, nested loops (an inner list on the outer variable too), escaped blanks beside quotes and escaped
+  quotes, a loop's variable in git, a child shell or a `cd`, and a shell's name glued to its switches, a quoted script after
+  them too; the edit guard's reading; the approval hook at `deny`; the readings by the text alone make no
   file-system call; the second reading's cost as counts, and the hook's rounds sharing it; find's folders × names and a
   compound in a pipeline, as counts.
 - `mcp/tests/10-guards-guard-downs.js`: the hook's first check wakes the new shapes in both platforms' readings (a writer
@@ -115,7 +119,9 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     removed; two paths each in its own parentheses given by position, a path built by a subexpression, and a path a Join-Path
     builds from a group of its own (another command's output, a variable in parentheses) are not read (older); a PowerShell
     variable written in braces on the left of an assignment is not read as that variable's value, and a value given with a scope
-    prefix or to several variables at once is not followed to where it is removed (older); a PowerShell
+    prefix or to several variables at once is not followed to where it is removed (older); the file command an assignment's
+    value runs is not read where its left side has a type before a later name, an attribute or a name in braces, and a string
+    joined to another with `+=` is read as a list's added item, not as the joined name (older); a PowerShell
     variable's value, or a loop's, is not put into the double-quoted script of a child shell it starts (older); a listing of a
     folder a variable or a loop names, piped into a cmdlet that writes or empties the files it is given, is not read as
     writing the names in it (older); a remover
@@ -123,9 +129,9 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     next line, are read as a command of their own;
   - cmd.exe's loop over a file's lines or a command's output is not read; cmd.exe given a quoted command line with more words
     after the quotes is read by its text alone: a project inside a folder it removes in is not looked for; a cmd.exe command
-    line inside another one's, with no quotes of its own, is read up to its first parenthesis; a cmd.exe loop's variable glued
-    to other text in a word, and its modifier that searches a variable's folders, are not read; a Bash script in single quotes
-    on a cmd.exe line is not read (older);
+    line inside another one's, with no quotes of its own, is read up to its first parenthesis; a cmd.exe loop's value that
+    names a dev-spec file or folder only once joined to the text written around its variable, and its modifier that searches
+    a variable's folders, are not read; a Bash script in single quotes on a cmd.exe line is not read (older);
   - the names a loop removes are read against the folder the command started in, not the one a `cd` before the loop moved
     to, in PowerShell, cmd.exe and Bash; a loop's value that is a Windows short name is not read by the short-name rule (older);
   - a recursive removal of a folder that holds a dev-spec project, the project's own folder or one above it, is not read as a
@@ -138,8 +144,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     given a switch spelled with a dash other than `-`; rsync's own deletions; and the files xargs hands to a mover (older);
   - the names a listing the guard does not take for one prints (git's list of files, du, tree, fd, find writing its list to a
     file or searching a folder a variable names), or a listing handed through another command first (a filter, a sort, a loop
-    over its lines), piped into a remover; behind xargs, a writer given operands of its own or a replace string, dd's output and
-    a link made by force (older);
+    over its lines), piped into a remover or a writer in place; behind xargs, a writer given operands of its own or a replace
+    string, dd's output and a link made by force (older);
   - a recursive PowerShell listing with no filter, of a folder that does not exist, is read as that folder's listing:
     PowerShell then searches every folder below for that name;
   - a dev-spec project more than one level below a removed folder is not looked for; from a session where no project the
@@ -162,10 +168,12 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     more than 200 pairs, read as every name in those folders; a very long command made of many loops, filters or lists a
     variable takes, or a cmd.exe script that its loops' values make longer than 64 K, as too long, sooner than 1.50;
   - a cmd.exe wildcard that may match the short name of a dev-spec file or folder, in any folder, cmd.exe's `for /r` over a
-    folder, and its `for /d` over a wildcard folder, behind an `if exist` too: the guard does not know what the folders below
-    hold;
+    folder, and its `for /d` over a wildcard folder, behind an `if exist` too or with its variable in a nested `for`'s list:
+    the guard does not know what the folders below hold;
   - a cmd.exe `if` comparison whose right side holds an escaped blank, read as if that blank ended it (cmd.exe keeps the blank
     in that side);
+  - a cmd.exe path between escaped quotes with a blank in it, read as its words apart: cmd.exe opens no quote at an escaped
+    one, though the command it runs may take the path whole;
   - a cmd.exe loop's variable, with modifiers or not, read as the value its loop holds (a modifier may give another path): a
     command on it is asked about or refused as the same command with that value written out is;
   - a child shell's or subshell's `cd` or assignment followed by a removal that its change would have made harmless, as before:
