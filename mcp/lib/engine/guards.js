@@ -1034,16 +1034,20 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     closed = r.at;
   };
   // the compounds a simple command opens: its leading reserved words (`if`, `! while`, `then case`, coproc's: another process's), or
-  // the one it closes; a command coproc runs is another process's too
+  // the one it closes; a command coproc runs is another process's too. A reserved word is a plain one: no quote (seg.quoted, its
+  // indices in order — walked once) nor escape in it
   const cmpSeg = (seg) => {
     const pat = segEnd === ")" && cmp.length && cmp[cmp.length - 1].k === "case";
     segEnd = null;
     if (!bash || !seg.length || pat) return;
     closed = null;
-    if (/^(?:fi|done|esac)$/.test(seg[0]) && seg.raw[0] === seg[0]) { cmpClose(seg[0] === "fi" ? "if" : seg[0] === "esac" ? "case" : "do"); return; }
+    const q = seg.quoted || [];
+    let qi = 0;
+    const plain = (j) => { while (qi < q.length && q[qi] < j) qi++; return seg.raw[j] === seg[j] && q[qi] !== j; };
+    if (/^(?:fi|done|esac)$/.test(seg[0]) && plain(0)) { cmpClose(seg[0] === "fi" ? "if" : seg[0] === "esac" ? "case" : "do"); return; }
     let own = !!seg.pipeFrom, co = false;
-    for (let j = 0; j < seg.length && seg.raw[j] === seg[j]; j++) {
-      const w = seg[j];
+    for (let j = 0; j < seg.length; j++) {
+      const w = plain(j) ? seg[j] : "";
       if (/^(?:if|while|until)$/.test(w)) cmpOpen(w === "if" ? "if" : "do", seg.idx, own || co);
       else if (/^(?:case|for|select)$/.test(w)) return cmpOpen(w === "case" ? "case" : "do", seg.idx, own || co);
       else if (w === "coproc") co = true;

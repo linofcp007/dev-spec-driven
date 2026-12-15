@@ -649,6 +649,18 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     all("1.51 review 1: the pre-filter wakes a remover or an in-place writer a pipe feeds, a remover named with its module, switches glued before cmd.exe's /c (unwoken: " + js(unwoken1) + "); [pin] everyday pipes stay dropped (let through: " + js(dropped1) + ")", {
       woken: unwoken1.length === 0, narrow: dropped1.length === 0,
     });
+    // (review 2, R2-PRE-05) …and a writer xargs or parallel hands the paths a pipe brings (tee, cp, install, scp — whatever stands
+    // before xargs), and a program a Bash ANSI-C quote spells with its escapes (hex, octal, Unicode), decoded as the engine's lexer
+    // decodes it. [pin] everyday xargs, a writer a pipe feeds directly and ANSI-C words that name no file operation stay dropped
+    const woken2 = ["find . -type f | xargs tee", "find . -type f | xargs cp", "find . -type f | xargs install", "find . -type f | xargs scp", "find . -type f | parallel tee",
+      "find . -type f | sudo xargs tee", "find . -type f | env EDITOR=sed xargs tee", "find . -type f | xargs $'" + BS + "x63p'", "find . -name '*.json' | xargs $'" + BS + "x72m'",
+      "ls -A | xargs $'" + BS + "x72m' -rf", "find . | xargs $'r" + BS + "x6d' -rf", "find . | xargs $'" + BS + "162m' -rf", "find . | xargs $'" + BS + "u0072m' -rf"];
+    const unwoken2 = woken2.flatMap((c) => [true, false].filter((win) => !candidate(c, win)).map((win) => (win ? "" : "(posix) ") + c.slice(0, 60)));
+    const dropped2 = ["ls | xargs echo", "git ls-files | xargs wc -l", "find src -name '*.ts' | xargs grep -l TODO", "ls | xargs -n1 basename", "find src -type f | xargs cat", "ls | tee x.txt",
+      "echo $'a" + BS + "tb'", "printf $'x" + BS + "n'", "echo $'" + BS + "x72m'"].filter((c) => [true, false].some((win) => candidate(c, win)));
+    all("1.51 review 2: the pre-filter wakes a writer xargs hands the paths a pipe brings, a program an ANSI-C quote spells with its escapes (unwoken: " + js(unwoken2) + "); [pin] everyday xargs and ANSI-C words stay dropped (let through: " + js(dropped2) + ")", {
+      woken: unwoken2.length === 0, narrow: dropped2.length === 0,
+    });
     // …and a nested script only that wider reading takes leaves nothing behind (review 1): its cd, popd and variables, and the file-system
     // reads it makes, changed how the rest of the command was read — a guarded file's removal after it went silent
     const after = ["grep -n \"a\\.[jt]s\" f", "git show HEAD~1"].flatMap((w) => [
