@@ -1259,12 +1259,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     are kept per hook process by shell and text (`SHELL_FACTS` in `shellPathFacts`: the first 65,536 texts of up to 256 characters,
     never emptied — past the bound a new text is made each time and the kept ones are still served; `shellPathFactsOf` is the
     reading, pure in its two parameters and the process's platform — a new input joins the key, and a row pins its arity): the heavy
-    12-project rows (memo-measure, on the merged release after review 1) make 1.4–32 times fewer readings than 1.50 (1.50's made
-    / 1.51's, per row: Windows 2.0–32, Linux 1.4–32) and take 0.85–1.05 of its time on Windows where every project judges the
-    command (0.18–0.37 where the first refuses it as too long), 0.93–1.35 on Linux — 1.51's readings ask up to twice the texts
-    (1.6–2.0 times on the rows whose asks grew), and past the bound the memo does not pay all of them back; a command with no
-    reuse pays the memo (memo full, one project, near 64 K: +81 ms Windows, +127 ms Linux), and 1.51's other new readings up to
-    +0.21 s (1.72 times, Linux) there. The memo stops adding at its bound (review 1, R1-REST-01): it was emptied there, and on
+    12-project rows (memo-measure, on the merged release after review 1 and again after review 3: the same counts) make 1.4–32
+    times fewer readings than 1.50 (1.50's made / 1.51's, per row: Windows 2.0–32, Linux 1.4–32) and take 0.84–1.08 of its time
+    on Windows where every project judges the command (0.18–0.37 where the first refuses it as too long), 0.93–1.57 on Linux
+    (two runs; the heaviest, gciDense3, asked once in five at the deadline in the second, 1.50 never there) — 1.51's readings
+    ask up to twice the texts (1.6–2.0 times on the rows whose asks grew), and past the bound the memo does not pay all of them
+    back; a command with no reuse pays the memo (memo full, one project, near 64 K: +66–81 ms Windows, +127–168 ms Linux), and
+    1.51's other new readings up to +0.21 s (1.72 times, Linux) there. The memo stops adding at its bound (review 1, R1-REST-01): it was emptied there, and on
     the release the cmd-mode re-read of a filtered listing roughly doubles the texts — the worst rows hold 69–96 K distinct ones,
     and where 12 projects judge such a command the emptied memo re-read them in the same order and made every one again. Through
     the hook on Windows those rows are refused as too long in the first project, so there the bound is a safety net; on Linux all

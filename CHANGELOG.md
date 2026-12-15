@@ -78,8 +78,9 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
 ### Changed
 - The approval hook keeps what it reads from a path, up to a bound, for every project after the first. On the slowest long
   commands measured (near 64 K, through 12 projects) it reads a path 1.4 to 32 times less often than 1.50 (2 to 32 times on
-  Windows), which pays for most of 1.51's new readings: 0.85 to 1.05 of 1.50's time on Windows (0.18 to 0.37 for three that
-  are refused as too long in the first project), 0.93 to 1.35 on Linux.
+  Windows). That pays for 1.51's new readings on Windows, 0.84 to 1.08 of 1.50's time (0.18 to 0.37 for three that are
+  refused as too long in the first project), and for part of them on Linux, 0.93 to 1.57 (two runs: the same reads, not the
+  same times).
 - A find delete after a plain name test in every branch is read as a write of that name, no longer as a removal of everything
   below: find removes a folder only when it is empty, so a feature's folder of that name stays. It ships with find's leading-dot
   reading above, without which it would let a dot file go.
@@ -199,7 +200,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     that name's length toward the work bound (about 17,000 pairs after a 60-character folder), past which the command is too
     long, as find's `-exec` already was in 1.50, which let the delete through.
 - A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
-  on a slow or busy machine (on a busy one the heaviest measured reached it in 1.50 and 1.51 alike): each project still judges the
+  on a slow or busy machine (the heaviest measured reached it in some runs: 1.50 and 1.51 alike on a busy Windows machine,
+  1.51 once in five on Linux, where 1.50 stayed under it): each project still judges the
   command, and one whose children change the folder or a variable is read a second time once for each project (up to about
   twice 1.50's time just under that reading's bound; past it, refused at once). It is then asked about, never let through. A
   long command that reaches one project only takes a little longer than in 1.50 (up to about 0.2 s, 1.7 times 1.50's time,
