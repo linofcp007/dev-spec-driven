@@ -1285,6 +1285,16 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const eg2 = [sw2("find a b \\( -name '*.ts' -o -name '*.js' \\) -exec sed -i s/a/b/ {} +"), sw2("find src lib -name '*.tmp' -delete"), sw2("find -depth src -name '*.ts' -exec sed -i s/a/b/ {} +")];
       ok(js(eg2) === js([["a/*.ts", "a/_/*.ts", "a/*.js", "a/_/*.js", "b/*.ts", "b/_/*.ts", "b/*.js", "b/_/*.js"], ["src/*.tmp", "src/_/*.tmp", "lib/*.tmp", "lib/_/*.tmp"], ["./*.ts", "./_/*.ts"]]),
         "1.51 review 2: [pin] the edit guard reads find's starts × names as 1.50 did, folder by folder, -depth's value as 1.50 read it (got " + js(eg2) + ")");
+      // [pin] the hits a refusal names, as 1.50 named them: starts in one folder are read once only where their paths read alike — never a
+      // start that is .specs or below it, nor after a cd into it, nor, where Windows reads 8.3 names, by a name that may be one (a folder
+      // can hold a real folder of that name, the next none). A project with one feature, a folder holding such a name, one holding none
+      const p2 = project("r151-r2", { approvalGuard: "deny" }, ["alpha"]);
+      for (const d of ["src/SPECS~1", "dist"]) fs.mkdirSync(path.join(p2, d), { recursive: true });
+      const hits2 = (command, win) => { const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: B, tool_input: { command }, cwd: p2 }, "deny", { meta: {}, lang: "en", win, project: p2 }); return d.decision + " " + kinds(d).join(","); };
+      const H2 = ["find .specs/zzz .specs/alpha -name .state.json -delete", "find src .specs -name roadmap.json -delete", "cd .specs; find zzz alpha -name .state.json -delete", "find src dist -name SPECS~1 | xargs rm -rf"];
+      const h2 = [true, false].map((win) => H2.map((c) => hits2(c, win)));
+      const st2 = "deny guard-down/state,guard-down/specs,guard-down/state", rm2 = "deny guard-down/specs,guard-down/roadmap";
+      ok(js(h2) === js([[st2, rm2, st2, rm2], [st2, rm2, st2, "deny guard-down/specs"]]), "1.51 review 2: [pin] the hits a refusal names, as 1.50 named them — starts in one folder read once only where their paths read alike: never .specs, below it or after a cd into it, never a name Windows may read as an 8.3 alias (got " + js(h2) + ")");
       // COUNTS (never a time). find's starts × names: starts in one folder whose paths read alike are read once (shellPathFacts.reads the
       // same for 100 and 200 of them); starts read apart past FIND_PAIRS pairs, one folder (the same for 100 × 100 and 200 × 200). A
       // compound another process runs: each segment marked once a level (ownSegs.reads, shellStateCopy.reads) — twice the compounds,
