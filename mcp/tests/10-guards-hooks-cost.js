@@ -557,10 +557,10 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const COUNT = path.join(tmp, "r1411h-count.txt");
     const APPROVE = "node cli/dev-spec.js approve feat requirements";
     const bash = (command) => js({ session_id: "s", hook_event_name: "PreToolUse", cwd: pd, tool_name: "Bash", tool_input: { command } });
-    const run = (input, env) => {
+    const run = (input, env, file = "approval-hook.js") => {
       try { fs.unlinkSync(COUNT); } catch { /* none yet */ }
       const t = Date.now();
-      const r = spawnSync(process.execPath, ["-r", PRE, path.join(HOOKS, "approval-hook.js")], { input, encoding: "utf8", env: hookEnv({ CLAUDE_PROJECT_DIR: pd, R1411H_COUNT: COUNT, ...(env || {}) }),
+      const r = spawnSync(process.execPath, ["-r", PRE, path.join(HOOKS, file)], { input, encoding: "utf8", env: hookEnv({ CLAUDE_PROJECT_DIR: pd, R1411H_COUNT: COUNT, ...(env || {}) }),
         cwd: pd, timeout: 20000, maxBuffer: 1 << 26 });
       let o = null;
       try { o = JSON.parse(r.stdout).hookSpecificOutput; } catch { o = null; }
@@ -662,6 +662,61 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "(POSIX) a cd target whose roadmap.json / ROADMAP.md is a FIFO: never opened — deny, the process ended well before T": () => !POSIX ||
         (fifos.every(Boolean) && R.fifoMap.d === "deny" && R.fifoMap.ms < T - 3000 && R.fifoMd.d === "deny" && R.fifoMd.ms < T - 3000),
     });
+    // 1.52 — the EDIT guard answers by the same deadline (hook-utils.js runByDeadline): it decided on the main thread with none, so an edit
+    // whose decision outlived hooks.json's timeout, or failed, went through a guard that was on. With the guard on, no answer ASKS, in the
+    // project's language; a project with the guard off, and a call that writes no file, start no worker.
+    {
+      const GH = require("../hooks/guard-hook.js");
+      const pg = path.join(tmp, "r152-edit-guard");
+      S.initProject(pg, ["core"], "es", { guard: true });
+      S.createFeature(pg, "Pay", ["core"], "", undefined, "es");
+      const edit = (dir, rel) => inDir(dir, "Write", { file_path: path.join(dir, rel), content: "x" });
+      const sh = (dir, command) => inDir(dir, "Bash", { command });
+      const g = (input, env, dir = pg) => run(input, { CLAUDE_PROJECT_DIR: dir, ...(env || {}) }, "guard-hook.js");
+      const DL = "DEV_SPEC_TEST_APPROVAL_DEADLINE_MS";
+      const G = {
+        normal: g(edit(pg, "src/a.js")),
+        shell: g(sh(pg, "echo a > src/a.js")),
+        doc: g(edit(pg, "README.md")),
+        reads: g(sh(pg, "ls -la src"), { R1411H_WORKER: "busy" }),
+        off: g(edit(pu, "src/a.js"), { R1411H_WORKER: "busy" }, pu),
+        other: g(inDir(pu, "Write", { file_path: path.join(pg, "src", "a.js"), content: "x" }), { R1411H_WORKER: "throw" }, pu),
+        late: g(edit(pg, "src/a.js"), { [DL]: "1" }),
+        lateOff: g(edit(pu, "src/a.js"), { [DL]: "1" }, pu),
+        busy: g(edit(pg, "README.md"), { R1411H_WORKER: "busy", [DL]: "1500" }),
+        native: g(sh(pg, "echo a > src/a.js"), { R1411H_WORKER: "native", [DL]: "1500" }),
+        slowEngine: g(edit(pg, "src/a.js"), { R1411H_WORKER: "slowengine", [DL]: "1500" }),
+        oom: g(edit(pg, "src/a.js"), { R1411H_WORKER: "oom" }),
+        thrown: g(edit(pg, "README.md"), { R1411H_WORKER: "throw" }),
+        exited: g(edit(pg, "src/a.js"), { R1411H_WORKER: "exit" }),
+        noWorker: g(edit(pg, "src/a.js"), { R1411H_MAIN: "ctor-throw" }),
+      };
+      const said = (lang, seconds) => M.msg(lang).guardMode.noAnswer(seconds);
+      const ES = require("./lib/i18n/es.js").msg.guardMode.noAnswer;
+      const GT = hooksJson.hooks.PreToolUse.flatMap((e) => e.hooks).find((h) => (h.args || []).some((a) => /guard-hook\.js$/.test(a))).timeout * 1000;
+      const asked = (r, s) => r.d === "ask" && r.reason === said("es", s);
+      const held = (r, ms) => asked(r, Math.ceil(ms / 1000)) && r.ms < ms + AH.STUCK_MS + 2500;
+      all("1.52: the edit guard answers by the approval hook's deadline (of hooks.json's " + GT + " ms) — with the guard on, a late, failed, out-of-memory, exited or absent worker ASKS, in the project's language; the guard off, or a call that writes " +
+        "no file, starts no worker (got " + js(Object.fromEntries(Object.entries(G).map(([k, v]) => [k, v.d + " " + v.ms + " ms, " + v.workers + " worker(s)"]))) + ")", {
+        "the margin: the guard's timeout in hooks.json is the approval hook's": () => GT === T,
+        "an edit of code with no approved spec: its own ask, through one worker — not the failure's": () => G.normal.d === "ask" && G.normal.workers === 1 && G.normal.reason.includes("spec_approve") && !ES(null).includes("spec_approve"),
+        "…by a shell command: the same": () => G.shell.d === "ask" && G.shell.workers === 1 && G.shell.reason === G.normal.reason,
+        "…of a document: silent, one worker": () => G.doc.d === "silent" && G.doc.workers === 1 && G.doc.status === 0,
+        "a command that writes no file: silent, no worker": () => G.reads.d === "silent" && G.reads.workers === 0,
+        "the guard off: silent, no worker": () => G.off.d === "silent" && G.off.workers === 0,
+        "…an edit of a guarded project's file from there: that project's guard, its language": () => asked(G.other, null) && G.other.workers === 1,
+        "the deadline past at the start: ask, no worker": () => asked(G.late, 1) && G.late.workers === 0,
+        "…and silent with the guard off": () => G.lateOff.d === "silent" && G.lateOff.workers === 0,
+        "a worker past the deadline — an edit the guard would have let by too: ask": () => held(G.busy, 1500),
+        "…held in a native call: the same ask, the process ended": () => held(G.native, 1500) && G.native.ms >= 1500 + AH.STUCK_MS - 50,
+        "…held while the engine loads: the same ask": () => held(G.slowEngine, 1500),
+        "an out-of-memory worker: ask, before hooks.json's timeout": () => (asked(G.oom, null) || asked(G.oom, secs(D))) && G.oom.ms < GT,
+        "a worker that throws, exits or can't start: ask": () => asked(G.thrown, null) && asked(G.exited, null) && G.exited.ms < D / 2 && asked(G.noWorker, null),
+        "the sentences, as the locale table writes them: the seconds in one, none in the other": () => G.busy.reason === ES(2) && ES(2).includes("2 s") && G.thrown.reason === ES(null) && !ES(null).includes("null"),
+        "needs, the main thread's share: the guarded project's language, or null": () => js(GH.needs(edit(pg, "src/a.js"))) === js({ lang: "es" }) && GH.needs(edit(pu, "src/a.js")) === null &&
+          GH.needs(sh(pg, "ls")) === null && GH.needs("{") === null,
+      });
+    }
     // in-process: the main thread's share (needsDecision), the deadline's test variable (deadlineMs), decide's onLevel
     const calls = [];
     const out = AH.decide(bash(APPROVE), { onLevel: (s) => calls.push({ level: s.level, lang: s.meta && s.meta.lang }) });

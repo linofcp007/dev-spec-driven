@@ -2271,6 +2271,7 @@ const msg = {
       ask: (pending, stale) => "dev-spec guard: ninguna tarea aprobada cubre cambios de código ahora mismo — aprueba las tareas de una función (spec_approve) o confirma para continuar." +
         (pending ? ` Funciones con tareas pendientes de aprobación: ${pending}.` : "") +
         (stale ? ` Tareas modificadas después de su aprobación (revísalas y vuelve a aprobar la fase tasks): ${stale}.` : "") + " (El modo guardia está activado — " + DEV_SPEC + " init --guard off lo desactiva.)",
+      noAnswer: (s) => (s ? `dev-spec guard: no se pudo comprobar este cambio a tiempo (sin respuesta en ${s} s)` : "dev-spec guard: no se pudo comprobar este cambio (la guardia falló)") + " — confirma para continuar, o divídelo en pasos más pequeños. (El modo guardia está activado — " + DEV_SPEC + " init --guard off lo desactiva.)",
       forced: (list) => `dev-spec guard: los cambios de código solo están cubiertos por una aprobación FORZADA de las tareas (${list}) — sus comprobaciones fallaban cuando se aprobó.`,
       on: "Modo guardia ACTIVADO — Write/Edit en ficheros de código fuera de .specs/ pide confirmación mientras ninguna función tenga tareas aprobadas sin terminar (roadmap.json meta.guard). Los ficheros de prueba se permiten mientras el plan de pruebas de una función sin terminar esté aprobado (la Fase 4 escribe las pruebas que fallan antes del gate de las tareas), y todo fichero de código mientras un spike esté en curso (su prototipo).",
       off: "Modo guardia DESACTIVADO — los cambios de código no se controlan.",

@@ -10,6 +10,7 @@
  *
  *   - runHook / finish / payloadOf / eventOf — every hook's process: the payload read from stdin and parsed, decide run once, the
  *     safety net, the one flushed exit.
+ *   - runByDeadline — a guard's hook as a process: its decision in a worker, an answer by the deadline.
  *   - probe() — mcp/lib/probe.js, required on first use (each hook's pre-filter runs before it).
  *   - editTargets / fsTargetPath — the probe's (the engine's approvalEditTargets / guardTargetPath ARE them).
  *   - parseProjectDir / fileUriToPath / unexpandedVar — ONE reading of an MCP tool's projectDir (a path or a local file:// URI), the
@@ -69,6 +70,68 @@ function runHook(decide, opts = {}) {
   process.stdin.on("end", () => run(input, false));
   process.stdin.on("error", () => finish());
   setTimeout(() => run(input, true), SAFETY_NET_MS).unref(); // the safety net
+}
+// ---- a guard's hook as a process: its decision by a deadline (1.41.1 the approval hook's; 1.52 the edit guard's too) --------------------
+// A PreToolUse hook past Claude Code's timeout lets the call through (code.claude.com/docs/en/hooks), so a reader that takes long — a
+// super-linear shape, a huge payload, a slow disk — is a way past a guard. The main thread arms the deadline at the process's start
+// (DEADLINE_MS from it, process.uptime), reads stdin and runs h.needs alone; EVERYTHING else — h.decide — runs in a worker_threads worker
+// with a heap limit (WORKER_LIMITS), the hook's own file again (h.file, its workerData marked h.mark). No answer by the deadline, a worker
+// error, its exit without an answer, an out-of-memory, a worker that could not start: h.failed's answer. hooks.json's timeout (10 s)
+// minus DEADLINE_MS is the margin for the process's start and the answer's write (measured: claude-code-integration.md → Human approval
+// guard). h: { file, mark, needs(raw, { timedOut }) → falsy: silent, no worker · decide(raw, { timedOut, onLevel }) — onLevel(known): what
+// the worker tells before its answer · failed(why "timeout" | "error", seconds, known, needed) · maxInput, tooBig() }.
+// DEV_SPEC_TEST_APPROVAL_DEADLINE_MS lowers the deadline (tests only: the hermetic chains keep DEV_SPEC_TEST_*; it never raises it).
+const DEADLINE_MS = 6000;
+const STUCK_MS = 500; // past the deadline: how long the worker has to end before the hook answers without it
+const WORKER_LIMITS = { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64, stackSizeMb: 8 };
+function deadlineMs(env = process.env) {
+  const v = Number(env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS);
+  return env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS !== undefined && env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS !== "" && Number.isFinite(v) && v >= 0 ? Math.min(v, DEADLINE_MS) : DEADLINE_MS;
+}
+// (main: the hook's file is the process's main module — in the worker it starts, its workerData says so, whatever require.main says there)
+function runByDeadline(h, main) {
+  const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
+  if (!isMainThread) {
+    if (workerData && workerData[h.mark] === true) parentPort.postMessage({ out: h.decide(workerData.raw, { timedOut: workerData.timedOut, onLevel: (known) => parentPort.postMessage({ known }) }) });
+    return;
+  }
+  if (!main) return;
+  const deadline = deadlineMs();
+  let late = false, settle = null, known = null, needed = null;
+  const failed = (why) => h.failed(why, Math.ceil(deadline / 1000), known, needed);
+  // Past the deadline the worker is ended first, then the answer is written. (1.50) One held in a native call does not end (STUCK_MS), and
+  // Node joins its workers at exit — past Claude Code's timeout, which lets the call through: this process then ends itself the hard way,
+  // the answer already flushed (runHook). Its exit code is not 0; Claude Code reads the answer all the same.
+  let worker = null;
+  setTimeout(() => {
+    late = true;
+    if (worker) worker.terminate();
+    if (settle) setTimeout(() => { if (settle) settle(failed("timeout")); }, worker ? STUCK_MS : 0);
+  }, Math.max(0, deadline - process.uptime() * 1000));
+  process.on("exit", () => { if (late && worker) process.kill(process.pid, "SIGKILL"); });
+  runHook((raw, opts) => {
+    if (opts.tooBig) return h.tooBig();
+    const timedOut = !!opts.timedOut;
+    needed = h.needs(raw, { timedOut });
+    if (!needed) return null;
+    if (late) return failed("timeout");
+    return new Promise((resolve) => {
+      settle = (out) => { settle = null; resolve(out); };
+      let w;
+      try {
+        w = new Worker(h.file, { workerData: { [h.mark]: true, raw, timedOut }, resourceLimits: WORKER_LIMITS, stdout: true });
+      } catch {
+        return settle(failed("error"));
+      }
+      worker = w;
+      w.on("message", (m) => {
+        if (m && typeof m === "object" && m.known && typeof m.known === "object") known = m.known;
+        else if (m && typeof m === "object" && "out" in m && settle) settle(m.out);
+      });
+      w.on("error", () => { if (settle) settle(failed("error")); });
+      w.on("exit", () => { worker = null; if (settle) settle(failed(late ? "timeout" : "error")); });
+    });
+  }, { maxInput: h.maxInput });
 }
 // The payload a decide reads: its raw text → the object it holds, or null (not JSON, or JSON that is no object — an array, a string…);
 // an empty text is {}. eventOf: its event name (hook_event_name, or the camelCase hookEventName), else "".
@@ -353,7 +416,7 @@ function claimMatch(message, f, scan) {
   return new RegExp(sc.source(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post), String(f.word.flags).replace("g", "")).test(sc.text);
 }
 
-module.exports = { runHook, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
+module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
   unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

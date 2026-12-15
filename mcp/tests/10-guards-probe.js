@@ -128,7 +128,8 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
   // S9-c: its SubagentStop recorder, a reviewer's transcript outside every layout) and the plan hook. No CLAUDE_PROJECT_DIR /
   // SPEC_PROJECT_DIR: the cwd alone decides. A job's name is its hook's file, `:<event>` after it for a second event of one hook.
   const pre = path.join(base, "preload.js");
-  fs.writeFileSync(pre, "process.on('exit', () => { if (process.env.PROBE_OUT) require('fs').writeFileSync(process.env.PROBE_OUT, String(Object.keys(require.cache).some((k) => /[" +
+  // (1.52: the edit guard's engine loads in its worker, where the preload runs too — loaded in either thread is loaded)
+  fs.writeFileSync(pre, "process.on('exit', () => { const fs = require('fs'), o = process.env.PROBE_OUT; if (!o) return; const was = fs.existsSync(o) && fs.readFileSync(o, 'utf8') === 'true'; fs.writeFileSync(o, String(was || Object.keys(require.cache).some((k) => /[" +
     BS + BS + "/]mcp[" + BS + BS + "/]lib[" + BS + BS + "/]spec" + BS + ".js$/.test(k)))); });\n");
   const agentT = path.join(base, "agent-a1b2c3d4e5f6a7b80.jsonl");
   put(agentT, js({ type: "assistant", isSidechain: true, message: { id: "msg_01AAAA", model: "claude-opus-4-5", role: "assistant", content: [{ type: "text", text: "DONE" }],

@@ -2406,6 +2406,7 @@ const msg = {
       ask: (pending, stale) => "dev-spec guard: no approved tasks cover code changes right now — approve a feature's tasks (spec_approve) or confirm to proceed." +
         (pending ? ` Features with tasks awaiting approval: ${pending}.` : "") +
         (stale ? ` Tasks changed after their approval (review, then re-approve the tasks phase): ${stale}.` : "") + " (Guard mode is on — " + DEV_SPEC + " init --guard off disables it.)",
+      noAnswer: (s) => (s ? `dev-spec guard: this change could not be checked in time (no answer within ${s} s)` : "dev-spec guard: this change could not be checked (the guard failed)") + " — confirm to proceed, or make it in smaller steps. (Guard mode is on — " + DEV_SPEC + " init --guard off disables it.)",
       forced: (list) => `dev-spec guard: code changes are covered only by a FORCED tasks approval (${list}) — its checks were failing when it was approved.`,
       on: "Guard mode ON — Write/Edit on code files outside .specs/ asks for confirmation while no feature has approved, unfinished tasks (roadmap.json meta.guard). Test files are allowed while a feature's test plan is approved and the feature is unfinished (Phase 4 writes the failing tests before the tasks gate), and every code file while a spike is under way (its prototype).",
       off: "Guard mode OFF — code edits are not gated.",

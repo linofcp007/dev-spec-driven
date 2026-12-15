@@ -28,7 +28,7 @@
  *
  * It NEVER blocks on its own trouble BEFORE the pre-check passes: a malformed payload or any error there exits 0 silently — past it
  * (a guarded project, a call that may be an approval) an engine failure ASKS. As a process (1.41.1) it decides in a worker under a
- * deadline, and no answer by it asks (runAsProcess, below), a worker held in a native call that never returns included (1.50). It FAILS CLOSED on a
+ * deadline, and no answer by it asks (hook-utils.js runByDeadline), a worker held in a native call that never returns included (1.50). It FAILS CLOSED on a
  * roadmap.json that exists and doesn't parse: the strictest "approvalGuard": "ask" | "deny" its raw text names still holds
  * (appending a byte to the file must not switch the guard off; a BOM-less UTF-16 file is read through its NULs), on a missing one
  * while the .specs/ holds features (ask), on a projectDir that is no local path (a bad file:// URI — ask), and
@@ -46,7 +46,7 @@ const path = require("path");
 // The hooks' runner (stdin, the safety net, the one flushed exit) and what the hooks share before the engine loads (hooks/hook-utils.js:
 // the probe's readers, editTargets, approvalProjects, parseProjectDir — each loading the probe on first use, past the cheap pre-check).
 const HU = require("./hook-utils.js");
-const { runHook, probe } = HU;
+const { probe } = HU;
 
 const LEVELS = ["off", "ask", "deny"];
 // The tools that run a shell command — Monitor too (it runs its command in the Bash tool's shell).
@@ -375,30 +375,16 @@ function judge(payload, pre, opts) {
 }
 
 // ---- as a process (hooks/hooks.json): a decision by the deadline (1.41.1, review 1 of the glob fix) --------------------------------
-// A PreToolUse hook past Claude Code's timeout lets the call through (code.claude.com/docs/en/hooks), so a reader that takes long — a
-// super-linear shape, a huge payload, a slow disk — was a way past the guard (R1, S1-F1 / F2 / F3). The main thread arms the deadline at
-// the process's start (DEADLINE_MS from it, process.uptime), reads stdin (≤ MAX_PAYLOAD characters) and runs the pre-check alone
-// (needsDecision: a call that can't be an approval exits here, silent — no worker, nothing read from disk; a payload past MAX_INPUT is
-// never parsed on the main thread: it goes to the worker whole). EVERYTHING else — the candidate projects, their roadmap.json, the
-// engine, the decision — runs in a worker_threads worker with a heap limit (WORKER_LIMITS), this same file. No answer by the deadline,
-// a worker error, its exit without an answer, an out-of-memory, a worker that could not start: ASK (failClosed: why "timeout" /
-// "error", in the project's language once the worker named it — the worker tells the candidate projects' strictest level before it
-// loads the engine; silent when it told level 0: no project the call may act on has the guard on). A payload past MAX_PAYLOAD — more
-// than the hook holds — asks whatever the level (why "partial"). hooks.json's timeout (10 s) minus DEADLINE_MS is the margin for the
-// process's start and the answer's write (measured: claude-code-integration.md → Human approval guard). Node ends a
-// process only once its workers have: one held in a native call that never returns (a dead network share, a device made where no reader
-// looks) kept it past Claude Code's timeout — since 1.50 the process ends itself, its answer written. The readers before the engine
-// still open no file that is not a regular one (probe.js openRegular), and the engine's read gate reads none below .specs/ (files.js).
-// DEV_SPEC_TEST_APPROVAL_DEADLINE_MS lowers the deadline (tests only: the hermetic chains keep DEV_SPEC_TEST_*; it never raises it).
-const DEADLINE_MS = 6000;
-const STUCK_MS = 500; // past the deadline: how long the worker has to end before the hook answers without it
+// hook-utils.js runByDeadline: the main thread reads stdin (≤ MAX_PAYLOAD characters) and runs the pre-check alone (needsDecision: a call
+// that can't be an approval exits here, silent — no worker, nothing read from disk; a payload past MAX_INPUT is never parsed on the main
+// thread: it goes to the worker whole). EVERYTHING else — the candidate projects, their roadmap.json, the engine, the decision — runs in
+// its worker. No answer from it: ASK (failClosed: why "timeout" / "error", in the project's language once the worker named it — the
+// worker tells the candidate projects' strictest level before it loads the engine; silent when it told level 0: no project the call may
+// act on has the guard on). A payload past MAX_PAYLOAD — more than the hook holds — asks whatever the level (why "partial"). The readers
+// before the engine still open no file that is not a regular one (probe.js openRegular), and the engine's read gate reads none below
+// .specs/ (files.js).
 const MAX_INPUT = 16 * 1024 * 1024; // past this many characters the main thread parses nothing: the worker gets the payload whole
 const MAX_PAYLOAD = 64 * 1024 * 1024; // past this many, the hook does not hold the payload (runHook drains the rest): ask
-const WORKER_LIMITS = { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64, stackSizeMb: 8 };
-function deadlineMs(env = process.env) {
-  const v = Number(env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS);
-  return env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS !== undefined && env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS !== "" && Number.isFinite(v) && v >= 0 ? Math.min(v, DEADLINE_MS) : DEADLINE_MS;
-}
 // The main thread's share of decide: may the payload need a decision? Its pre-check passes; a payload past MAX_INPUT (never parsed here:
 // the worker decides on it whole); or a payload that doesn't parse, cut short by the safety net, that names what partial() reads.
 // false: silent, no worker.
@@ -413,62 +399,18 @@ function needsDecision(raw, opts = {}) {
   }
   return preCheck(payload) !== null;
 }
-function runAsProcess() {
-  const { Worker } = require("worker_threads");
-  const deadline = deadlineMs();
-  let late = false, settle = null, known = null; // known: the worker's strictest level once it read the projects ({ level, meta })
-  // the answer without the worker's: silent once it said no project has the guard on (level 0), else ask — in the project's language
-  // once the worker named it
-  const failed = (why) => (known && known.level === 0 ? null : failClosed(known && known.meta, why, Math.ceil(deadline / 1000)));
-  // Past the deadline the worker is ended first, then the answer is written. (1.50) One held in a native call does not end (STUCK_MS), and
-  // Node joins its workers at exit — past Claude Code's timeout, which lets the call through: this process then ends itself the hard way,
-  // the answer already flushed (runHook). Its exit code is not 0; Claude Code reads the answer all the same.
-  let worker = null;
-  setTimeout(() => {
-    late = true;
-    if (worker) worker.terminate();
-    if (settle) setTimeout(() => { if (settle) settle(failed("timeout")); }, worker ? STUCK_MS : 0);
-  }, Math.max(0, deadline - process.uptime() * 1000));
-  process.on("exit", () => { if (late && worker) process.kill(process.pid, "SIGKILL"); });
-  runHook((raw, opts) => {
-    if (opts.tooBig) return failClosed(undefined, "partial"); // past MAX_PAYLOAD: not held, so not read — ask, whatever the level
-    const timedOut = !!opts.timedOut;
-    if (!needsDecision(raw, { timedOut })) return null;
-    if (late) return failed("timeout");
-    return new Promise((resolve) => {
-      settle = (out) => { settle = null; resolve(out); };
-      let w;
-      try {
-        w = new Worker(__filename, { workerData: { approvalHook: true, raw, timedOut }, resourceLimits: WORKER_LIMITS, stdout: true });
-      } catch {
-        return settle(failed("error"));
-      }
-      worker = w;
-      w.on("message", (m) => {
-        if (isObj(m) && isObj(m.known)) known = m.known;
-        else if (isObj(m) && "out" in m && settle) settle(m.out);
-      });
-      w.on("error", () => { if (settle) settle(failed("error")); });
-      w.on("exit", () => { worker = null; if (settle) settle(failed(late ? "timeout" : "error")); });
-    });
-  }, { maxInput: MAX_PAYLOAD });
-}
 // What the worker tells the main thread once the strictest level is known (s = decide's): the level (0: silent on a failure) and the
 // meta the deadline's ask is worded from — at ask when the user's away grant raised it (s.away, 1.46: the ask never says deny).
 const knownOf = (s) => ({ level: s.level, meta: { lang: s.meta && typeof s.meta.lang === "string" ? s.meta.lang : undefined, approvalGuard: s.away === true ? "ask" : LEVELS[s.level] } });
-// The worker: decide on the payload the main thread handed it (whole — parsed here when it was past MAX_INPUT), the strictest level
-// told as soon as it is known.
-function runAsWorker() {
-  const { parentPort, workerData } = require("worker_threads");
-  const onLevel = (s) => parentPort.postMessage({ known: knownOf(s) });
-  parentPort.postMessage({ out: decide(workerData.raw, { timedOut: workerData.timedOut, onLevel }) });
-}
 
-module.exports = { decide, candidate, needsDecision, deadlineMs, knownOf, DEADLINE_MS, STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS };
-// As a process: the main thread (runAsProcess), or the worker it starts (the same file, its workerData marked — whatever require.main
-// says there).
-{
-  const wt = require("worker_threads");
-  if (!wt.isMainThread && isObj(wt.workerData) && wt.workerData.approvalHook === true) runAsWorker();
-  else if (wt.isMainThread && require.main === module) runAsProcess();
-}
+module.exports = { decide, candidate, needsDecision, deadlineMs: HU.deadlineMs, knownOf, DEADLINE_MS: HU.DEADLINE_MS, STUCK_MS: HU.STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS: HU.WORKER_LIMITS };
+HU.runByDeadline({
+  file: __filename,
+  mark: "approvalHook",
+  needs: needsDecision,
+  decide: (raw, opts) => decide(raw, { timedOut: opts.timedOut, onLevel: (s) => opts.onLevel(knownOf(s)) }),
+  // silent once the worker said no project has the guard on (level 0), else ask
+  failed: (why, seconds, known) => (known && known.level === 0 ? null : failClosed(known && known.meta, why, seconds)),
+  maxInput: MAX_PAYLOAD,
+  tooBig: () => failClosed(undefined, "partial"), // past MAX_PAYLOAD: not held, so not read — ask, whatever the level
+}, require.main === module);
