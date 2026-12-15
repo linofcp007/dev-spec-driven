@@ -2080,7 +2080,9 @@ function shellProducedPaths(seg) {
   const words = seg, raw = seg.raw || seg;
   const k = programAt(words, raw);
   if (k < 0) return [];
-  const paths = [], filters = [], names = [], listing = /^(?:get-childitem|gci|ls|dir)$/i.test(words[k]), list = (w) => (listing && w.includes(",") ? w.split(",").map((x) => x.trim()).filter(Boolean) : []);
+  // (review 2, R2-PRE-04) the program by its name, as the other readings take it (approvalProgram: a folder, `.exe`, a module dropped)
+  const prog = approvalProgram(words[k]);
+  const paths = [], filters = [], names = [], listing = /^(?:get-childitem|gci|ls|dir)$/.test(prog), list = (w) => (listing && w.includes(",") ? w.split(",").map((x) => x.trim()).filter(Boolean) : []);
   const listedSelf = []; // (1.50) what follows -d: a depth, or (ls -d) the folder itself
   // (1.51) PowerShell's own -Filter is Windows' file search (fsFilters: read again as cmd.exe reads a wildcard, an 8.3 alias too). A
   // listing's -Path stays a name filter, as in 1.49 (review 1, R1-PS-01: read as the folder where a -Filter word stood anywhere in the
@@ -2088,10 +2090,14 @@ function shellProducedPaths(seg) {
   const fsFilters = [];
   // (review 1, R1-PRE-03) find's path tests with a wildcard, not negated (fneg: each open group's, fnot: a ! / -not before the test):
   // [test, pattern] — read as find matches them too (below), ADDED to 1.50's reading of the test as a name filter; any other test as before
-  const find = /^find$/i.test(words[k]), fnm = [], fneg = [false];
-  let fnot = false;
+  const find = prog === "find", fnm = [], fneg = [false];
+  let fnot = false, fexpr = false, fstarts = 0;
   for (let i = k + 1; i < words.length; i++) {
     const w = words[i];
+    // (review 2, R2-PRE-01) find's starts are the words before its expression (the options GNU and BSD take before them — -H -L -P, -D
+    // and its value, -O, -E -X -d -s -x — end none); with none, `.` is one (GNU, busybox) beside any word an unread option's value put
+    // among the folders
+    if (find && !fexpr && /^[-(!)]/.test(w)) { if (w === "-D") { i++; continue; } if (!/^-(?:[HLPEXdsx]|O\d*)$/.test(w)) fexpr = true; }
     if (find && /^(?:!|-not|\(|\))$/.test(w)) { if (w === "(") fneg.push(fneg[fneg.length - 1] !== fnot); else if (w === ")" && fneg.length > 1) fneg.pop(); fnot = /^(?:!|-not)$/.test(w); continue; }
     const neg = fneg[fneg.length - 1] !== fnot;
     fnot = false;
@@ -2099,13 +2105,23 @@ function shellProducedPaths(seg) {
     if (RE_NAME_FILTER.test(w) && i + 1 < words.length) {
       if (/^-fi(?:lter)?$/i.test(w)) fsFilters.push(words[i + 1]); filters.push(words[++i]); names.push(...list(words[i]));
       // (1.51) find's name matches a leading dot with a wildcard; its whole-path test or regex with one, any name below
-      if (/^find$/i.test(words[k])) { if (/name$/i.test(w)) filters.push(...findDotNames(words[i])); if (!/name$/i.test(w) && (/regex/i.test(w) || RE_SHELL_WILD.test(words[i]))) filters.push("*", ".*"); }
+      if (find) { if (/name$/i.test(w)) filters.push(...findDotNames(words[i])); if (!/name$/i.test(w) && (/regex/i.test(w) || RE_SHELL_WILD.test(words[i]))) filters.push("*", ".*"); }
       continue;
     }
     if (/^-(?:path|literalpath|lp)$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
+    // (review 2, R2-PRE-01) find's -d and -depth take no value in GNU, BSD (-d) or busybox; FreeBSD's -depth takes one where a number
+    // follows (its own test: a digit after a sign) — a line GNU and busybox refuse to run: read so, the union of the two readings (and
+    // 1.50's: the word after -d as listed itself too)
+    if (find && /^-d(?:epth)?$/i.test(w)) {
+      if (w === "-d" && i + 1 < words.length && !/^[-(!)]/.test(words[i + 1])) listedSelf.push(words[i + 1]);
+      if (/^-depth$/i.test(w) && /^[+-]?\d/.test(words[i + 1] || "")) i++;
+      continue;
+    }
     if (/^[-(!)]/.test(w)) { if (RE_FIND_VALUE.test(w) && ++i < words.length && w === "-d") listedSelf.push(words[i]); continue; }
     paths.push(w);
+    if (!fexpr) fstarts++;
   }
+  if (find && !fstarts && paths.length) paths.push(".");
   if (!paths.length) paths.push(".");
   const out = filters.length ? paths.flatMap((p) => filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f])) : paths.slice();
   // (review 1, R1-PRE-03) a path test with a wildcard as find matches it, ADDED: the pattern as the path it names, and each name below its
@@ -2139,7 +2155,7 @@ function shellProducedPaths(seg) {
   // (a folder a variable names is not judged, as below)
   if (!filters.length && listing && !paths.some((p) => RE_SHELL_WILD.test(p))) out.all = paths.flatMap((p) => p.split(",")).map((p) => p.trim()).filter((p) => p && !p.includes("$")).map((p) => p + "/*");
   // (review 1, R1-PRE-04) Bash's ls / dir with a switch that shows every name (dot names too): every name in each folder, as PowerShell's
-  if (out.all && /^(?:ls|dir)$/i.test(words[k]) && words.some((w, j) => j > k && /^(?:-[A-Za-z0-9]*a[A-Za-z0-9]*|--all|--almost-all)$/i.test(w))) out.allNames = true;
+  if (out.all && /^(?:ls|dir)$/.test(prog) && words.some((w, j) => j > k && /^(?:-[A-Za-z0-9]*a[A-Za-z0-9]*|--all|--almost-all)$/i.test(w))) out.allNames = true;
   return out;
 }
 // (review 1, R1-PRE-04) Does find print a name reached with no name test met in its branch (from: its words after the program)? Its
@@ -3213,8 +3229,10 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (depth === 0) c.seg0 = si;
     if (!c.collect && !c.own) { if (fedSig !== null && shellStateSig(c) !== fedSig) kid(depth ? c.seg0 : si); fedSig = words.fed ? shellStateSig(c) : null; if (words.srcFed) kid(c.seg0); }
     if (c.own && depth === 0 && !c.div && !(si < c.kidAt)) c.div = true;
-    // (1.51) the first reading reads a heredoc the shell sources as the parent did (an unquoted one's substitutions); the second, whole
-    if (!c.collect && !c.own && words.srcFed && !(words.fed && !words.srcFed.quoted)) return;
+    // (1.51) the first reading reads a heredoc the shell sources as the parent did (an unquoted one's substitutions, lexed apart before
+    // the body: shellLexList's heredocBodies); the second, whole. (Review 2, R2-PRE-07: none of the body's own segments — a pipeline
+    // element of it, marked as another process's, was read here on the shared state, which the parent never read)
+    if (!c.collect && !c.own && words.srcFed) return;
     if (c.own && c.workOut) return; // (review 1, R1-PRE-09) the second reading past a bound: too long, refused — it reads no more
     if (!c.collect && c.own && (words.fed || stack.length)) {
       // (review 1, R1-PRE-01) its marks, innermost first, up to the innermost one the stack holds (onStack: where — the stack is an
