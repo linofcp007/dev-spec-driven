@@ -1257,18 +1257,19 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     are kept per hook process by shell and text (`SHELL_FACTS` in `shellPathFacts`: the first 65,536 texts of up to 256 characters,
     never emptied — past the bound a new text is made each time and the kept ones are still served; `shellPathFactsOf` is the
     reading, pure in its two parameters and the process's platform — a new input joins the key, and a row pins its arity): the heavy
-    12-project rows (memo-measure, on the merged release after review 1) make 2 to 30 times fewer readings than 1.50 and take
-    0.85–1.05 of its time on Windows where every project judges the command (0.18–0.37 where the first refuses it as too long),
-    0.93–1.35 on Linux — 1.51's readings ask about twice the texts, and past the bound the memo does not pay all of them back; a
-    command with no reuse pays the memo (memo full, one project, near 64 K: +81 ms Windows, +127 ms Linux), and 1.51's other new
-    readings up to +0.21 s (1.72 times, Linux) there. The memo stops adding at its bound (review 1, R1-REST-01): it was emptied
-    there, and on the release the cmd-mode re-read of a filtered listing roughly doubles the texts — the worst rows hold 69–96 K
-    distinct ones, and where 12 projects judge such a command the emptied memo re-read them in the same order and made every one
-    again (in process, a 40-name multi-line list: 857,571 readings made of 884,256 asked; stopping at the bound, 136,660). Through
+    12-project rows (memo-measure, on the merged release after review 1) make 1.4–32 times fewer readings than 1.50 (1.50's made
+    / 1.51's, per row: Windows 2.0–32, Linux 1.4–32) and take 0.85–1.05 of its time on Windows where every project judges the
+    command (0.18–0.37 where the first refuses it as too long), 0.93–1.35 on Linux — 1.51's readings ask up to twice the texts
+    (1.6–2.0 times on the rows whose asks grew), and past the bound the memo does not pay all of them back; a command with no
+    reuse pays the memo (memo full, one project, near 64 K: +81 ms Windows, +127 ms Linux), and 1.51's other new readings up to
+    +0.21 s (1.72 times, Linux) there. The memo stops adding at its bound (review 1, R1-REST-01): it was emptied there, and on
+    the release the cmd-mode re-read of a filtered listing roughly doubles the texts — the worst rows hold 69–96 K distinct ones,
+    and where 12 projects judge such a command the emptied memo re-read them in the same order and made every one again. Through
     the hook on Windows those rows are refused as too long in the first project, so there the bound is a safety net; on Linux all
     12 projects judge them and the bound decides: 270,390 made of 1,089,712 asked (1.50: 548,184), 1.18–1.35 of 1.50's time. The
-    rows the memo serves whole stay under it, and their asks doubled too. At most +44 MB (+77 MB with two-byte texts) in the
-    512 MB worker. Each project still judges the command (the 8.3 readings, the folders' file-system questions, the engine call).
+    rows the memo serves whole stay under it; the asks of some doubled (1.6–1.9 times), the others' did not change. At most
+    +44 MB (+77 MB with two-byte texts) in the 512 MB worker. Each project still judges the command (the 8.3 readings, the
+    folders' file-system questions, the engine call).
   - **A listing with no filter at all** hands on everything in each folder (`out.all`, a remover's alone; a folder a variable names is not
     judged, as `below` — R1-GUARD-05); `ls -d`'s word is the folder itself.
   - **A shell a PowerShell assignment starts** has its script read, on a copy of the state (`readScript`'s `apart`: its cd is not the command's);
@@ -1394,7 +1395,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     ADDED to what the name held (`hold(…, add)`). Each spelling is made only where it is read. Cost: a 64 K chain of such assignments
     1.6–1.8 times the same chain spaced, in-process and through the hook with 12 candidate projects (the first draft read the glued
     spelling in `shellSegOps` too: nothing the spaced one missed, a third reading); a count row pins one spaced reading. Not followed
-    (stated, older — R3G-2): a scope prefix (`$script:`, `$global:`) and the values of a multiple assignment.
+    (stated, older — R3G-2): a scope prefix and the values of a multiple assignment.
   Cut: a script block's arguments read as an unknown program's (asked — false asks at deny of commands that only read, a part of the
   class only, the round's costliest reading; 1.50's script-block limit stays). Stated (Known limits): two paths each in its own
   parentheses given by position, a path built by a subexpression or by a Join-Path from a group of its own; a loop's or a list's
@@ -1488,7 +1489,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   has no wildcard or that is negated, are refused at deny as every name or as that path below every start (R1-PRE-10); a listing or
   delete confined to one folder by a wildcard path test, piped into a remover or behind `-exec` or find's delete, is still refused
   by 1.50's reading (the coordinator's ruling: never quieter than 1.50); an and-or list sent to the background is read by
-  its last command (R1-PRE-08); and, older (R1-PRE-11), a remover through a multi-call program (`busybox rm`) or PowerShell's call
+  its last command (R1-PRE-08); and, older (R1-PRE-11), a remover through a multi-call program or PowerShell's call
   operator where a pipe feeds it, a switch spelled with another dash, rsync's own deletions and the files xargs hands to a mover.
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's

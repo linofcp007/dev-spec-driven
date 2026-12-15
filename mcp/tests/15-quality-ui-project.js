@@ -482,8 +482,9 @@ exports.run = async ({ all, rpc, payload, remeasure, S, tmp, require, __dirname 
     const parse = () => { let n = 0; for (const [rel, t] of texts) n += T.uiChecksOf(T.viewLines(t, rel), rel).findings.length; return n; };
     const med = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];
     // (each side's CPU time, the process's with its reading workers, never the wall clock — 1.51: in a container beside another
-    // suite the pass measured 5 times its alone time while its yardsticks did not, and the row failed; a second read or a second
-    // parse spends its time on the CPU)
+    // suite the pass measured 5 times its alone time while its yardsticks did not, and the row failed. In CPU time the row catches
+    // a second read of the files (1.84–2.22) and a whole second pass (2.05–2.65); a second parse alone it does not catch where the
+    // reads' CPU is large — Windows' reading workers: 1.26–1.49, as on the wall clock before — review 2, R2-REST-07)
     const ms = (f) => { const c0 = process.cpuUsage(); f(); const c = process.cpuUsage(c0); return (c.user + c.system) / 1000; };
     // (the pass itself — uiProject over the walk's files, as the report runs it — never a difference of two reports: the scan's
     // own time would be the noise; the report runs it: the opted-in report holds the same inventory)
