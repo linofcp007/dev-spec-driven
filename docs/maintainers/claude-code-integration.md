@@ -1485,7 +1485,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     leading-dot names 1.51 adds (`addf` → `crossMore`, find's `dots` op: `added`) run on bounds of their own (`ownWork`: the work,
     the produced pairs, no file-system read): they spent the command's, and a many-start delete after an absolute cd was refused as
     too long. Through the hook (Windows): 600 × 600 to 2,000 × 2,000 starts × names, 1.50 2.5–6.2 s (asked at the deadline from
-    about 1,500), now 0.25–0.55 s in 1 or 12 projects; a find delete 1.50's hook never read, now read in 0.2–0.4 s (the CHANGELOG's
+    about 1,000 to 1,400; from about 1,500 asked in 2.4–3 s, short of it), now 0.25–0.55 s in 1 or 12 projects; a find delete 1.50's hook never read, now read in 0.2–0.4 s (the CHANGELOG's
     one-project figure). (R2-PRE-01, older) find's `-d` / `-depth` take no value (GNU, BSD, busybox; FreeBSD's `-depth n` takes a number): 1.50
     read the next word as their value, and a listing is still read so first; then once more (`alt`, under `ownWork`) with none,
     `-D`'s value skipped and `.` a start where find names none before its expression (`fstarts`) — the union. (R2-PRE-04) A listing
