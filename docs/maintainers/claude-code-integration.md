@@ -675,7 +675,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the ladder off < on < scope < tests is guards.js `GUARD_LEVELS`). `hooks/guard-hook.js` (PreToolUse `Write|Edit|NotebookEdit|Bash|PowerShell|Monitor`;
   a MultiEdit payload is read too) is silent unless the guard is on (off costs one raw JSON read); `guardCheck()` reads
   roadmap.json + each feature's `.state.json` / tasks.md, never a repo walk. Its own errors never block: a malformed payload, a
-  broken roadmap.json, any exception → exit 0.
+  broken roadmap.json, any exception → exit 0. It has no deadline of its own (the approval hook's — Human approval guard → The
+  deadline — is not shared): a command that takes it longer than its 10-second timeout in hooks.json to read goes through, as
+  Claude Code lets a hook that times out (1.51, found in fix round 2, stated, older — 1.50 alike).
 - **Shell writes are edits.** A command passes the pre-filter only with an output redirection, a writer's name or `find` with a
   writing action (`mayWrite`: `RE_SHELL_WRITE`, then each simple command's first `find` and its `-delete` / `-exec`… after it;
   reads, test runs, builds and git exit there), then `spec.shellWriteTargets(command, mode)` — the approval guard's reader
@@ -1379,31 +1381,54 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     or spaced — `cmdIfCommand`), in a loop's body or not, is read once more without them, its shell's script too (`cmdBare`: all of
     them in one pass, a lone `@` no word; that re-read reads none again — review 1, R1-PS-02: one recursive re-read of the whole
     segment per `@` was quadratic, a run of them took the hook to its deadline, and lone `@`s as empty words each copied the rest; a
-    count row and a time ratio pin both). **An escaped `;` or blank** between names separates them (`/[,;=\s]/` in a word no quote
-    made — review 1, R1-PS-07: `cmdChain` carries each segment's quoted words). Stated, louder (R1-PS-09): `for /r` over a folder is
-    refused where a guarded name may be below it. **A quoted line with words after its last quote** is read again without the first
+    count row and a time ratio pin both). Review 2 (R2-PS-01): `cmdIfWords` reads the `@`s and `if` conditions once more on the
+    simple command's own source (`seg.span` / `seg.src`, kept by the lexer for cmd.exe) as cmd.exe does — delimiters a blank, `,`,
+    `;` and `=`; `/i` before `not`; a keyword and one word; `a==b`, whose right side ends at a blank, `,` or `;` but never at `=`;
+    a comparison word between two words; a quote keeps its delimiters, a caret outside quotes the next character — and the command
+    after them is read too, its shell's script and a for header behind it included (ADDED, one pass, kept on the segment).
+    **An escaped `;` or blank** between names separates them (`/[,;=\s]/` in a word no quote made — review 1, R1-PS-07: `cmdChain`
+    carries each segment's quoted words). Review 2 (R2-PS-03 / 04): the script is read once more as cmd.exe runs it where that is
+    another text — a held loop variable put in each simple command's source (`cmdForPut`, quoted outside quotes where its value
+    needs it; a variable whatever follows it, as cmd.exe puts it in — `%xname`, `%x%`, `%~xname`, run for real —: a plain `%x`;
+    after `%~`, the letter after the longest run of modifiers if it is a variable, else the run's own last letter that is one —
+    cmd.exe's choice among the variables it knows, one a loop holds standing for any, louder —; a modifier's value read as the
+    value itself, louder where it gives another path), then each caret before a blank outside quotes dropped (`cmdCaretBlanks`)
+    —: from the folder it started in, no file-system question, every value but the folder as the first reading left it
+    (`ctx.frozen`: `shellTrackCd` alone), on the first reading's work; its text past `APPROVAL_COMMAND_MAX` is too long
+    (refused). A loop's variable so reaches
+    git, a child shell's script and a `cd` / `pushd`; an escaped blank splits a program's word and one beside a quote. Louder,
+    stated: an `if` comparison's right side with an escaped blank is read as ended there (cmd.exe keeps the blank in it). Stated,
+    louder (R1-PS-09): `for /r` over a folder is refused where a guarded name may be below it, and (review 2, R2-PS-07) `for /d` over a
+    wildcard folder, behind `if exist` too. **A quoted line with words after its last quote** is read again without the first
     and the last quote (`again()`: from a copy of the state the first reading started in, with no file-system question — `disk`,
     `later`, `laterMore` null —, on the work the first reading had, then the state and the work that one left). The design asked the
     file system in that re-read and queued its folders in `laterMore` mid-command, ahead of the later statements' (the R3-GUARD-03
     class): cut. A line glued to its `/c`: 1.51 PRE below.
   - **A PowerShell assignment whose type holds a bracket** (an array or a generic type) glued to the command it runs:
-    `RE_PS_GLUED_ASSIGN`'s type takes one level of nested brackets (older: 1.50 let it through at deny; the spaced forms were read).
+    `RE_PS_GLUED_ASSIGN`'s type takes one level of nested brackets (older: 1.50 let it through at deny; the spaced forms were read);
+    review 2 (R2-PS-02 / R2-REST-01): any depth in the approval reading — `psTypeLen` counts each type to its closing bracket,
+    `psGluedAssign` reads the left side behind it (`psAssigned(…, wide)`; the edit guard's reading as before).
   - **A PowerShell assignment with a blank on one side of its operator or inside its left side** (`$x =v`, `$x= v`, `[T] $x=v`,
     `$a, $b =v`, `$x +=v` — review 1, R1-PS-04 / 05, older: each went through where its spaced spelling was refused): `psAssignForms`
-    joins its first `PS_ASSIGN_WORDS` (16) words up to the operator; `shellSegOps` reads the statement once more spaced (by the text
-    alone), `shellApprovalActions` the shell it starts from the glued spelling, `shellTrack` the value or list from the glued spelling,
-    ADDED to what the name held (`hold(…, add)`). Each spelling is made only where it is read. Cost: a 64 K chain of such assignments
+    joins its first `PS_ASSIGN_WORDS` (16) words up to the operator and, past them (review 2, R2-PS-02: a longer left side went
+    through where its spaced spelling was refused), the statement's words joined once and read once (`psGluedAssign`) — no count of
+    words passes it in silence; `shellSegOps` reads the statement once more spaced (by the text alone) — a spaced left side with a
+    type or several names too, the file command its value runs (`psAssigned(…, wide)`, review 2, R2-REST-05) —,
+    `shellApprovalActions` the shell it starts from the glued spelling, `shellTrack` the value or list from the glued spelling,
+    ADDED to what the name held (`hold(…, add)`; review 2, R2-PS-05: `psListHeld` reads a list's `+=`, glued or spaced, a loop's
+    body's too). Each spelling is made only where it is read. Cost: a 64 K chain of such assignments
     1.6–1.8 times the same chain spaced, in-process and through the hook with 12 candidate projects (the first draft read the glued
     spelling in `shellSegOps` too: nothing the spaced one missed, a third reading); a count row pins one spaced reading. Not followed
     (stated, older — R3G-2): a scope prefix and the values of a multiple assignment.
   Cut: a script block's arguments read as an unknown program's (asked — false asks at deny of commands that only read, a part of the
   class only, the round's costliest reading; 1.50's script-block limit stays). Stated (Known limits): two paths each in its own
   parentheses given by position, a path built by a subexpression or by a Join-Path from a group of its own; a loop's or a list's
-  value carried into a variable through another command's output; the quoted line's re-read looks for no project inside a folder it
-  removes in (a third queue after `laterMore` would, at the decision's end — deferred); the edit guard's blanks; a recursive listing
-  with no filter of a folder that does not exist (PowerShell searches every folder below for that name). Louder: a listing's pairs
-  past the bound, any name; many lists a variable takes spend the work bound (too long). Of 67,392 real commands none answered
-  differently.
+  value carried into a variable through another command's output; a PowerShell variable's value, or a loop's, put into the
+  double-quoted script of a child shell it starts (older — review 2, R2-PS-08); the quoted line's re-read looks for no project
+  inside a folder it removes in (a third queue after `laterMore` would, at the decision's end — deferred); the edit guard's
+  blanks; a recursive listing with no filter of a folder that does not exist (PowerShell searches every folder below for that
+  name). Louder: a listing's pairs past the bound, any name; many lists a variable takes spend the work bound (too long). Of
+  67,392 real commands none answered differently.
 
   **1.51 PRE** — what a command reaches beyond its own words, each reading ADDED to the shipped one (a union). The critique cut the
   design's two quieter parts (below) and the owner ruled on three answers.
@@ -1442,7 +1467,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     listing (`shellProducedPaths`) the same: `fnm` beside the name filter, with find's negations tracked (`fneg`). (R1-PRE-04) A
     Bash listing of every name — find with no name test met in every branch (`findListsAll`), `ls -a` / `-A` — hands a remover
     every name below (`allNames`), find's an in-place writer too (`deep`): the PowerShell listings' reading, which the Bash ones
-    lacked. The owner's ruling (C1): a delete after a plain name test in every branch is a WRITE of those names — find unlinks a file
+    lacked. (Review 2, R2-PS-06: the PowerShell listings lacked it for an in-place writer — `Set-Content`, `Add-Content`,
+    `Clear-Content`, never a report's file, `o.report` —: a recursive one with no filter (`out.below`) now hands it every name
+    below, an `under` write asked late as find's; any other, each name in each folder it lists, by the text alone; the same in a
+    listing's whole re-read. A folder a variable or a loop names is not judged — `out.all` / `out.below` leave it out, as for every
+    such reading —: stated, older.)
+    The owner's ruling (C1): a delete after a plain name test in every branch is a WRITE of those names — find unlinks a file
     and rmdir's a folder (GNU, BSD and busybox alike), so a non-empty folder of that name stays — an answer quieter than 1.50, shipped
     only with `findDotNames` (alone it let a wildcard name of a feature's state file through: the critique's HIGH B). Review 2
     (R2-PRE-02): 1.50's product — find's starts × names, a listing's folders × filters — is an op's `cross` (`crossOp`: the edit
@@ -1498,7 +1528,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **cmd.exe's script glued to `/c`** (`restScript(…, glued)`: `/c"…"`, `/cdel …`, Git Bash's `//c`) is read as cmd.exe runs it — a
     quoted line with words after its last quote too, through 1.51 SHELL's re-read — the approval reading alone; and switches glued
     before `/c` (`/q/c`, `/d/c"…"`, `/v:on/c`: `RE_CMD_GLUED_SWITCHES`, R1-PRE-05) are read as the same switches spaced, a PowerShell
-    assignment's command too (`psAssigned`).
+    assignment's command too (`psAssigned`). Review 2 (R2-PRE-06): a shell's name glued to its switches inside a cmd.exe script
+    (`cmdGluedShell`: cmd.exe ends a program's name at a `/` no backslash comes before — run for real; PowerShell runs no such name,
+    nor cmd.exe a path's `\…\cmd.exe/c` or a quoted one) is read as the shell, behind an `@` or an `if` condition too.
   Measured on the critique's cut: of 171,415 distinct real commands two answers change — a silent one now refused, a command that
   really appends to a `.state.json` (find's dot rule), and a refusal that keeps its deny with one setting fewer (C1); 139 newly woken
   by the pre-check, all still silent; the engine's time over them 13.1 s → 12.2 s. Run for real (GNU and busybox find): of 252
@@ -1702,10 +1734,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   readers here), a shell variable / alias / function DEFINED in an earlier tool call (a path starting with an unknown variable is
   not judged — but a git pathspec holding one covers, FX1), and within one command a variable RE-ASSIGNED in a form the tracker
   (`shellTrack`) does not follow: it keeps the earlier value, and both the git pathspec reading and the shell path reading read that
-  stale text — an assignment after a reserved word (`X=src; if true; then X=.specs; fi; rm -rf "$X"`, `while X=…; do`), `X+=…`,
-  `printf -v X`, a nameref (`declare -n` / `typeset -n`), `${X:=…}` after `unset X`; PowerShell's `Set-Variable` / `sv` /
-  `New-Variable -Force` / `Set-Item variable:x`, `${x} = …`, `$script:x =` / `$global:x =`, `[string]$x = …`, `$x += …`, `$x, $y = …`,
-  `$x = $x.Replace(…)`, `[ref]` (review 3, R3G-2 — older than the round: the parent reads them the same; the plain `X=…` / `export` /
+  stale text — in Bash an assignment after a reserved word (in an `if` or a loop's condition or body), a value appended, a value
+  `printf -v` or a nameref sets, a default expansion after `unset`; in PowerShell the variable cmdlets and the variable drive, a
+  name in braces, a scope prefix, several names at once, a value a method call makes from the variable, `[ref]` (1.51: a typed
+  left side and a value added with `+=` are read, as a list's values) (review 3, R3G-2 — older than the round: the parent reads them the same; the plain `X=…` / `export` /
   `declare X=` / `$x = …` forms, `{ X=.; }`, `true && X=.`, `case`, `${X/src/.}`, `eval`, `source` are read or refused — but an
   assignment inside a Bash `eval` is not read where the variable is used: 1.51 PRE, stated, older); a folder word
   the shell joins from quoted pieces or a brace expands (`git -C ap"p" …`, `cd {app,} && …`: read as its literal text, so no project
@@ -1744,7 +1776,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   provider's full name, or
   after a cd that fails (1.49, 1.50, stated; a cd in a subshell is read as the subshell's own since 1.51 PRE — but a function called
   in a child shell is read as if its cd reached the caller, stated, older), a write (not a removal) at a loop's variable, a loop over a
-  script's own arguments or over cmd.exe's lines of a file or a command's output, two paths each in its own parentheses given by
+  script's own arguments or over cmd.exe's lines of a file or a command's output, the names a loop removes read against the folder
+  the command started in rather than the one a `cd` before the loop moved to, a loop's value that is a Windows short name, a cmd.exe
+  line inside another one's with no quotes of its own (read up to its first parenthesis), a cmd.exe loop's variable glued to other
+  text in a word or behind its modifier that searches a variable's folders, a Bash script in single quotes on a cmd.exe line, a
+  recursive removal of a folder that holds a project — its own folder or one above it; a listing of that folder piped into a remover
+  is read (1.51, found in fix round 2, stated, older) —, two paths each in its own parentheses given by
   position or a path built by a subexpression, a loop's or a list's value carried into a variable through another command's output, a
   project inside a folder a quoted cmd.exe line removes in (its words after the quotes are read by the text alone; a line glued to its
   `/c` is read since 1.51 PRE), a recursive listing with no filter
