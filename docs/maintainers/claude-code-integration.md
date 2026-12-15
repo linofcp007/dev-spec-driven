@@ -1563,7 +1563,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   feature's folder in a project below; C1 ships with `findDotNames`; a child's cd before a removal it would have made harmless stays
   refused (q1–q4). Stated (Known limits): those two; the second reading asks the file system nothing (a short name there is read by
   its rule alone) and past its bound is too long; and two older holes the round found — a variable an `eval` sets is not read, and a
-  function called in a child shell is read as if its cd reached the caller. Review 1 stated: find's delete, `-exec` or listing with no
+  function called in a child shell is read as if its cd (and, review 3 R3-PRE-04, its assignments) reached the caller. Review 1 stated: find's delete, `-exec` or listing with no
   name test whatever its other tests (`-empty`, `-size 0`, `-newer`, `-maxdepth 0`) and a path test that starts with a wildcard, that
   has no wildcard or that is negated, are refused at deny as every name or as that path below every start (R1-PRE-10); a listing or
   delete confined to one folder by a wildcard path test, piped into a remover or behind `-exec` or find's delete, is still refused
@@ -1809,7 +1809,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   given its folder by position (R1-GUARD-02: a leaf PowerShell cannot find is searched below), what the pre-check can't tell from a
   command's words (1.49: it goes by them; 1.51 PRE wakes a file operation whose names may be none of them — find's own delete or
   -exec, a pipe into a remover or (review 1) a writer in place or (review 2) a writer xargs hands the names to, behind another
-  command, a folder or `.exe` too, a program spelled with `$'…'` escapes (review 2), a remover's own
+  command, a folder or `.exe` too (review 3, R3-PRE-01: or on the next line after a pipe that ends a line — `RE_PIPE_NL` joins those
+  line ends to a blank and the text is read once more; a comment there is read up to the next `|`, so one holding a `|` is not
+  joined), a program spelled with `$'…'` escapes (review 2), a remover's own
   filter, one named with its module, a remover glued to a sign, cmd.exe's `@` or `/c` (its switches glued before it too) beside a
   wildcard, which closes 1.50's R2-REST-02 shapes; Bash's brace sequences, R1-GUARD-10, are read since 1.51 PRE too), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET

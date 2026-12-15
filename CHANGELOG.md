@@ -38,7 +38,7 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     form feed);
   - a file operation whose names are none of the command's words never reached the guard: find's own delete or `-exec`, a
     listing piped into a remover, into a writer in place or into a writer xargs hands the names to (behind another command, a
-    folder or `.exe` too), PowerShell's remover with a filter of its own or named with its module, a remover written right after
+    folder or `.exe` too, or on the next line after the pipe), PowerShell's remover with a filter of its own or named with its module, a remover written right after
     a brace, a sign or cmd.exe's `@`, a program spelled with Bash's `$'…'` escapes, cmd.exe's switches written right before its
     `/c`, and a blank the hook's first check did not take for one (U+0085, U+180E);
   - find's tests, as find matches them: a name test's leading wildcard matches a leading dot; a path test with a wildcard
@@ -99,7 +99,7 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   file-system call; the second reading's cost as counts, and the hook's rounds sharing it; find's folders × names and a
   compound in a pipeline, as counts.
 - `mcp/tests/10-guards-guard-downs.js`: the hook's first check wakes the new shapes in both platforms' readings (a writer
-  behind xargs and a `$'…'` word too).
+  behind xargs, a `$'…'` word and a pipe that ends a line too).
 - `mcp/tests/10-guards-hooks-cost.js`: a path's facts are read once across projects, kept by shell, never past their bound; a
   child that changes nothing is read once; what the new readings cost (counts: a run of `@`s or `if` conditions, a listing's
   `-Filter` past its bound, an assignment's spaced spelling), and a run of lone `@`s against glued ones (a ratio of times);
@@ -138,8 +138,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     removal of its spec state; a listing of that folder piped into a remover is (older);
   - in Bash, a variable set inside `eval`, by `read`, by `set --` or from the output of a command `eval` runs is not followed; a
     loop's variable written inside a word and a brace list right after a variable are not expanded; a function called in a
-    child shell is read as if its `cd` reached the caller (older); a list of commands joined by `&&` or `||` and sent to the
-    background is read as if it ran in the shell itself;
+    child shell is read as if its `cd` and its assignments reached the caller (older); a list of commands joined by `&&` or
+    `||` and sent to the background is read as if it ran in the shell itself;
   - a remover run through a multi-call program, through PowerShell's call operator where a pipe feeds it, or
     given a switch spelled with a dash other than `-`; rsync's own deletions; and the files xargs hands to a mover (older);
   - the names a listing the guard does not take for one prints (git's list of files, du, tree, fd, find writing its list to a
@@ -161,7 +161,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
 - The approval guard refuses a few more commands that reach nothing of dev-spec's:
   - a recursive removal by PowerShell's own filter of a bare name, or a listing filtered by one and piped into a remover, at
     deny in any folder: the name may be a feature's folder in a project below (1.50 let it through when the command named
-    nothing else of dev-spec's);
+    nothing else of dev-spec's); so is a find listing of a bare name piped into a remover through xargs, its `-depth` forms
+    too, as the same find's `-exec` already was;
   - a filter that may match a dev-spec file's short name, in PowerShell 7 too: its `-Filter` never matches a short name, but
     the guard cannot tell it from Windows PowerShell 5.1's;
   - a listing piped into a remover whose filter names and wildcard folders, or whose folders and own `-Filter` values, make
