@@ -58,15 +58,16 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   name the checks, as "os testes" / "las pruebas" do.
 - **A dev-guardian check over a sub-project** (`--project api`) names its findings from that folder; `spec_finish` compared them
   with the project's own files as written, so after a merge the feature's own deferral marker was a warning instead of the
-  blocker. Where the check's command alone settles the folder, the findings are now read in the project's terms.
+  blocker. The findings are now read in the project's terms when the check's command has one plain shape: a program word or
+  none, dev-guardian, `scan` and `--project <folder>` right after it, then plain words only (Known limits).
 - The failed gate's own lists named one place and rule once per finding (dev-guardian gives one finding per kind of suppression
   on a line), and "+N more" counted those twins: each place and rule is named once, and "+N more" counts the others.
 
 ### Changed
 - The approval hook keeps what it reads from a path, up to a bound, for every project after the first. On the slowest long
-  commands measured (near 64 K, through 12 projects) it reads a path 2 to 30 times less often than 1.50, which pays for most
-  of 1.51's new readings: 0.85 to 1.05 of 1.50's time on Windows (0.18 to 0.37 for three that are refused as too long in the
-  first project), 0.93 to 1.35 on Linux.
+  commands measured (near 64 K, through 12 projects) it reads a path 1.4 to 32 times less often than 1.50 (2 to 32 times on
+  Windows), which pays for most of 1.51's new readings: 0.85 to 1.05 of 1.50's time on Windows (0.18 to 0.37 for three that
+  are refused as too long in the first project), 0.93 to 1.35 on Linux.
 - A find delete after a plain name test in every branch is read as a write of that name, no longer as a removal of everything
   below: find removes a folder only when it is empty, so a feature's folder of that name stays. It ships with find's leading-dot
   reading above, without which it would let a dot file go.
@@ -87,8 +88,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   `-Filter` past its bound, an assignment's spaced spelling), and a run of lone `@`s against glued ones (a ratio of times).
 - `mcp/tests/10-guards-stop-gate.js` + `fixtures/stop-emphasis.json`: honest answers with emphasis, their dishonest namesakes,
   claims in bold; the admission pin reads a message without its emphasis (`03-languages.js`).
-- `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project, and one whose scan the
-  shells may cut or quote otherwise (read from the project's root); each place and rule once.
+- `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project in its one shape, and
+  commands outside it (read from the project's root); each place and rule once.
 - `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load);
   `mcp/tests/15-quality-ui-project.js`: the project UI pass's cost row too (it failed in a container beside another suite).
 - `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
@@ -100,7 +101,7 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     removed; two paths each in its own parentheses given by position, a path built by a subexpression, and a path a Join-Path
     builds from a group of its own (another command's output, a variable in parentheses) are not read (older); a PowerShell
     variable written in braces on the left of an assignment is not read as that variable's value, and a value given with a scope
-    prefix (`$script:`, `$global:`) or to several variables at once is not followed to where it is removed (older); a remover
+    prefix or to several variables at once is not followed to where it is removed (older); a remover
     held in a PowerShell variable and called through it is not read as a remover; words after a `)` in a command, or on a list's
     next line, are read as a command of their own;
   - cmd.exe's loop over a file's lines or a command's output is not read; cmd.exe given a quoted command line with more words
@@ -109,7 +110,7 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     loop's variable written inside a word and a brace list right after a variable are not expanded; a function called in a
     child shell is read as if its `cd` reached the caller (older); a list of commands joined by `&&` or `||` and sent to the
     background is read as if it ran in the shell itself;
-  - a remover run through a multi-call program (`busybox rm`), through PowerShell's call operator where a pipe feeds it, or
+  - a remover run through a multi-call program, through PowerShell's call operator where a pipe feeds it, or
     given a switch spelled with a dash other than `-`; rsync's own deletions; and the files xargs hands to a mover (older);
   - a recursive PowerShell listing with no filter, of a folder that does not exist, is read as that folder's listing:
     PowerShell then searches every folder below for that name;
@@ -151,7 +152,7 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   - a find listing or delete confined to one folder by a path test with a wildcard, piped into a remover or behind `-exec`,
     still refused as 1.50 refuses it; behind find's own delete, which 1.50 let through, refused too.
 - A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
-  on a slow or busy machine (on Windows the heaviest measured reaches it in 1.50 and 1.51 alike): each project still judges the
+  on a slow or busy machine (on a busy one the heaviest measured reached it in 1.50 and 1.51 alike): each project still judges the
   command, and one whose children change the folder or a variable is read a second time once for each project (up to about
   twice 1.50's time just under that reading's bound; past it, refused at once). It is then asked about, never let through. A
   long command that reaches one project only takes a little longer than in 1.50 (up to about 0.2 s, 1.7 times 1.50's time,
@@ -167,9 +168,12 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   the product or by "nenhum dos testes": verificar also means "to notice", and nothing in the sentence tells the two apart.
   An asterisk, or a run of two or more underscores, that is not emphasis is taken out too, so the digits around one can join
   into one number and change what a count says; one underscore is not read as emphasis.
-- A dev-guardian check that names its folder through the shell, runs another command or a launcher option before its scan,
-  runs two scans, or whose scan the shells may cut or quote otherwise (a separator or a blank escaped or inside quotes, quotes
-  that are not one pair around the folder's whole name, a quote inside it, a comment) is read from the project's root, as before.
+- A dev-guardian check over a sub-project is read in the project's terms in one shape only: the whole command a program word
+  or none, dev-guardian's own word, `scan`, then `--project <folder>` or `--project=<folder>` right after it (the command's
+  only word starting with `--project`), the folder plain (letters, digits, `-`, `_`, `.`, `/`), relative and with no `..`,
+  and plain words after it — no quote, escape character, separator, redirection, glob, variable or comment. Any other check is
+  read from the project's root, as before. A runner that starts dev-guardian in another folder than the check's, and a
+  `--project` that is a link to the project itself, are still read as that folder below the project.
 
 ### Compatibility
 - No tool argument changes. One key is added: an entry of a dev-guardian check's record (its `top` findings and its test-integrity

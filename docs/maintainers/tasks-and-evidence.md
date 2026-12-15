@@ -637,22 +637,26 @@ Engine: the `B5` block of `engine/evidence.js`.
     1, `RE_REPORT_FORMAT`, tested first; ZWNJ / ZWJ kept, review 2: they spell names, a Persian word, an emoji sequence; the `own`
     set reads each `_Implements:_` file through `cleanLine` too, so a name holding one still matches the report's). A report's
     file is read project-relative (`rel()`): an absolute one inside the project made relative; 1.51 (DGX) a relative one of a
-    check over a sub-project with that folder in front, where the command alone settles it — `scanFolder`: the command's ONE
-    dev-guardian scan, in its FIRST segment (cut at every separator character of sh / cmd.exe / PowerShell, quoted or not, a
-    single `&` too: nothing ran before it), no option word before its `scan`, its words cut at blanks outside a pair of quotes up
-    to `--start-command` (the rest is the started app's; `scan` is the first plain word, the options, `--project` and
-    `--start-command` are read with their quote marks off), the LAST `--project` as dev-guardian reads it, with the one pair of
-    quotes around the whole value off. Where the shells may cut or quote the segment otherwise it reads as before (review 1,
-    R1-REST-02 — 1.51's first cut ignored quoting: a quoted separator ended the segment early, and every quote mark was dropped):
-    a quote still open at the cut (the separator sat inside it), an escape character (`\`, a backtick, `^`) before a blank, a quote
-    or the cut, a word that starts with `#`, a value whose quotes are not one pair around the whole of it or that holds a quote
-    once that pair is off. A value the shell would change (a variable, an expression, a glob, a brace list, `!`, `^`, a leading
-    `~`) or a folder not below the project reads as before too. dev-guardian names a finding's file from its `--project` in
-    every pass (3.24, measured). So `own`, `top`, W, the deferral split and its stamp and `acceptedOwn` read the project's file.
-    Stated: a check that names its folder through the shell, runs another command or a launcher option before its scan, runs two
-    scans, or whose scan the shells may cut or quote otherwise is read from the project's root, as before 1.51 (critic DGX: 14
-    such shapes scan the project itself); a `--project` that is a link to the project itself; dev-guardian's own lines stay as it
-    wrote them.
+    check over a sub-project with that folder in front, in ONE plain shape (`scanFolder`): the whole command is a program word or
+    none, dev-guardian's own word (`dev-guardian`, `dev-guardian.mjs` or `guardian.cjs`, its path in front, quoted or not),
+    `scan`, then `--project <folder>` or `--project=<folder>` right after it, then plain words only — that `--project` word the
+    command's only word, cut at blanks, starting with `--project`; each word before `scan` plain or one whole pair of
+    quotes around a plain path (a double-quoted one not ending in a backslash), neither an option; the folder ASCII letters,
+    digits and `-` `_` `.` `/`, relative, not starting with `-`, with no `..` part; every word after it ASCII letters, digits and
+    `-` `_` `.` `/` `:` `=` — no quote, escape character, separator, redirection, glob, variable or comment anywhere after
+    `scan`. There sh, cmd.exe and PowerShell 5.1 / 7 hand dev-guardian the words as written, and dev-guardian takes the first as
+    its `--project` (review 2, R2-REST-02: review 1's and review 2's shapes and their namesakes replayed through the four shells
+    into dev-guardian 3.24's own parse — each accepted command gives dev-guardian's folder or no scan; PowerShell splits only a
+    word that starts with one `-` and holds a `.`, into a word dev-guardian refuses). Any other command is read from the
+    project's root, as 1.50 reads it: review 2 went back to that answer after three rounds of narrowing a wider reading (the
+    LAST `--project` of the scan's segment, then its quoting rules), each of which left a `--project` dev-guardian does not read
+    — another option's value, an escape character inside a flag word, a redirection, sh's backslash in the folder. dev-guardian
+    names a finding's file from its `--project` in every pass (3.24, measured). So `own`, `top`, W, the deferral split and its
+    stamp and `acceptedOwn` read the project's file. Stated: every check outside that shape is read from the project's root, as
+    before 1.51 — one that names its folder through the shell or in quotes, puts another option before `--project`, runs another
+    command, a runner's own words or an option before its scan, or runs two scans; a runner that starts dev-guardian in another
+    folder than the check's, and a `--project` that is a link to the project itself, are read as that folder below the project;
+    dev-guardian's own lines stay as it wrote them.
     Verdicts (stable): `pass` (0) · `blocked` (1) · `incomplete` (2) · `config` (3, dev-guardian's own "error: …" /
     "dev-guardian: …" lines — never the launcher's DEV_GUARDIAN_CLI line) · `not-found` (3 + the launcher's "dev-guardian not
     found") · `no-launcher` (a run of `.specs/guardian.cjs` while it is missing, any non-zero exit; or 1 + node's "Cannot find

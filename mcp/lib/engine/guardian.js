@@ -658,33 +658,33 @@ const wholeLine = (v) => {
   return s.length > GUARDIAN_LINE_MAX ? s.slice(0, GUARDIAN_LINE_MAX - 1) + "…" : s;
 };
 // 1.51 (DGX): the folder a check's scan read, when it is one below the project — dev-guardian names a finding's file from its
-// --project ("src/pay.js" for api/src/pay.js), so guardianRecord's rel() puts this in front. Read only where the text settles it:
-// the command's ONE scan, in its FIRST segment (cut at every separator character of sh / cmd.exe / PowerShell, a single & too —
-// nothing ran before it, so it ran in the project root), no option before its `scan` word (a launcher's own option may change
-// folder); its words cut at blanks outside a pair of quotes — `scan` the first plain one, the options before it, --project and
-// --start-command (dev-guardian's own words end there — the rest is the started app's) each read with its quote marks off —; the
-// LAST --project, as dev-guardian reads it. Where the shells may cut or quote it otherwise → "" (as before 1.51 — review 1,
-// R1-REST-02): a quote still open at the cut (the separator sat inside it), an escape character (\ ` ^) before a blank, a quote or
-// the cut, a word that starts with # (a comment in sh and PowerShell, words in cmd.exe), a value whose quotes are not one pair
-// around the whole of it, or one with a quote inside once that pair is off. A value the shell would change (a variable, an
-// expression, a glob, a leading ~) or a folder not below the project → "" too.
-const RE_SHELL_WORD = /(?:"[^"]*"|'[^']*'|[^\s"'])+/g;
-const RE_SHELL_EXPANDS = /^~|[$%`(){}[\]*?!^]/;
-const RE_QUOTE_UNSURE = /[\\`^](?:[\s"']|$)/;
-const quotesOff = (w) => w.replace(/"([^"]*)"|'([^']*)'/g, (m, d, s) => (d === undefined ? s : d));
+// --project ("src/pay.js" for api/src/pay.js), so guardianRecord's rel() puts this in front. ONE plain shape, where sh, cmd.exe
+// and PowerShell all hand dev-guardian the command's own words and dev-guardian takes the first of them as its --project; any
+// other command → "", the project's root, as 1.50 reads it (review 2, R2-REST-02: three rounds of narrowing a wider reading each
+// left a --project dev-guardian does not read). The shape, the whole command:
+//   [a program word] <dev-guardian's own word> scan --project <folder> <plain words>      (or `scan --project=<folder> …`)
+// — `--project` right after `scan` (no option before it can take it as its value), and the command's only word, cut at
+// blanks, that starts with `--project`; the words before `scan` each plain or one whole pair of quotes around a plain path
+// (blanks inside it; a double-quoted one not ending in a backslash: cmd.exe and sh read that as an escaped quote), neither an
+// option, at most one before dev-guardian's own (a runner's own words may change the folder it starts it in); the folder ASCII
+// letters, digits and `-` `_` `.` `/`, relative, not starting with `-`, with no `..` part (so the project or below); every word
+// after it ASCII letters, digits and `-` `_` `.` `/` `:` `=` — no quote, escape character, separator, redirection, glob,
+// variable or comment anywhere after `scan`. (Plain: sh, cmd.exe and PowerShell 5.1 / 7 hand such words over as written;
+// PowerShell only splits a word that starts with one `-` and holds a `.`, into a word dev-guardian refuses — measured, fix 2.)
+const RE_DGX_HEAD = /^[ \t]*(?:("[^"]*"|'[^']*'|[^\s"']+)[ \t]+)?("[^"]*"|'[^']*'|[^\s"']+)[ \t]+scan[ \t]+([^]*)$/;
+const RE_DGX_PROGRAM = /^(?:(?!-)[\w./:\\-]+|"(?![- ])[\w./:\\ -]*[\w./: -]"|'(?![- ])[\w./:\\ -]+')$/;
+const RE_DGX_SELF = /(?:^|[/\\])(?:dev-guardian(?:\.mjs)?|guardian\.cjs)$/i;
+const RE_DGX_FOLDER = /^(?![-/])[\w./-]+$/;
+const RE_DGX_ARG = /^[\w./:=-]+$/;
 function scanFolder(root, cmd) {
-  const segs = cmd.split(/[;&|\r\n]/), words = segs[0].match(RE_SHELL_WORD) || [], bare = words.map(quotesOff), at = words.indexOf("scan");
-  if (!RE_GUARDIAN_SCAN.test(segs[0]) || segs.slice(1).some((s) => RE_GUARDIAN_SCAN.test(s)) || at < 0 || bare.slice(0, at).some((w) => w.startsWith("-"))
-    || RE_QUOTE_UNSURE.test(segs[0]) || /["']/.test(quotesOff(segs[0])) || words.some((w) => w[0] === "#")) return "";
-  let v = "";
-  for (let i = at + 1; i < words.length && bare[i] !== "--start-command"; i++) {
-    if (bare[i] === "--project") v = words[++i] || "";
-    else if (bare[i].startsWith("--project=")) v = words[i].slice(words[i].indexOf("=") + 1);
-  }
-  const pair = /^(["'])([^]*)\1$/.exec(v);
-  if (pair) v = pair[2];
-  const r = v && !/["']/.test(v) && !RE_SHELL_EXPANDS.test(v) ? path.relative(root, path.resolve(root, v)) : "";
-  return r && r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r) ? toPosix(r) : "";
+  const m = RE_DGX_HEAD.exec(cmd);
+  if (!m || ![m[1], m[2]].every((w) => w === undefined || RE_DGX_PROGRAM.test(w)) || !RE_DGX_SELF.test(/^["']/.test(m[2]) ? m[2].slice(1, -1) : m[2])) return "";
+  const words = m[3].split(/[ \t]+/);
+  if (words[words.length - 1] === "") words.pop();
+  const eq = /^--project=/.test(words[0]), v = eq ? words[0].slice("--project=".length) : words[0] === "--project" ? words[1] : "";
+  if (!v || !RE_DGX_FOLDER.test(v) || v.split("/").includes("..") || !words.slice(eq ? 1 : 2).every((w) => RE_DGX_ARG.test(w))
+    || cmd.split(/\s+/).filter((w) => w.startsWith("--project")).length !== 1) return "";
+  return toPosix(path.relative(root, path.resolve(root, v)));
 }
 // A guardian check's run → its summary (finishChecks[name].guardian, suiteChecks[].guardian): { verdict — stable: pass · blocked ·
 // incomplete · config · not-found (the launcher found no dev-guardian) · no-launcher (.specs/guardian.cjs is missing) · exit (any
