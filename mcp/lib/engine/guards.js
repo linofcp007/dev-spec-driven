@@ -2933,18 +2933,18 @@ function ownWork(ctx, fn) {
 // (review 2, R2-PRE-02) A product — find's starts × names, a listing's folders × filters (o.cross: { dirs, names }) — each pair read as `d/n`
 // and `d/ANY/n`, folder by folder, as 1.50 read it. Folders whose paths read alike are read once, the first of them: the same text before
 // their last name (key — each of its folders `.`, `..` or plain), that name plain (ASCII letters, digits and `_ . + -`, one dot first at
-// most, no dot last; never .specs, .guardian, .execution or .git), no 8.3 alias — nor in a cd folder, which holds no such folder, wildcard,
-// variable, brace or `~` either, nor in a name where Windows reads it (each such path spends a file-system read). The others are charged
-// the first's work: the command's read is 1.50's. Past FIND_PAIRS pairs of the folders read, both more than one, any name (refused). A
-// reading 1.51 ADDED (o.added) runs on bounds of its own (ownWork)
+// most, no dot last; never .specs, .guardian, .execution or .git — no `~`: no 8.3 alias), a cd folder with no such folder, wildcard,
+// variable, brace or `~` either, and no name an 8.3 alias where Windows reads it (each such path spends a file-system read). The others
+// are charged the first's work: the command's read is 1.50's. Past FIND_PAIRS pairs of the folders read, both more than one, any name
+// (refused). A reading 1.51 ADDED (o.added) runs on bounds of its own (ownWork)
 const crossSeg = (g) => /^\.?[A-Za-z0-9_](?:[A-Za-z0-9_.+-]*[A-Za-z0-9_+-])?$/.test(g) && !/^\.(?:specs|guardian|execution|git)$/i.test(g);
-const crossCwd = (t) => !mayShortName(t) && !/[*?[\u0001\u0002$%`~{}]/.test(t) && !t.split(/[\\/]+/).some((g) => /^\.(?:specs|guardian|execution|git)$/i.test(g.replace(/[. ]+$/, "")));
+const crossCwd = (t) => !/[*?[\u0001\u0002$%`~{}]/.test(t) && !t.split(/[\\/]+/).some((g) => /^\.(?:specs|guardian|execution|git)$/i.test(g.replace(/[. ]+$/, "")));
 function crossActions(o, mode, ctx) {
   const { dirs, names } = o.cross, out = [], cwd = ctx && typeof ctx.cwd === "string" ? ctx.cwd : "";
   const flat = crossCwd(cwd) && !(ctx && ctx.win && names.some(mayShortName));
   const keyOf = (d0) => {
     const d = d0.replace(/\/+$/, ""), j = d.lastIndexOf("/") + 1, key = d.slice(0, j);
-    if (!flat || mayShortName(d) || !crossSeg(d.slice(j))) return null;
+    if (!flat || !crossSeg(d.slice(j))) return null;
     return key.replace(/^(?:[A-Za-z]:)?\//, "").split("/").slice(0, -1).every((g) => g === "." || g === ".." || crossSeg(g)) ? key : null;
   };
   const keys = dirs.map(keyOf), reads = new Set(keys.filter((k) => k !== null)).size + keys.filter((k) => k === null).length;
