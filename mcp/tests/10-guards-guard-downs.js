@@ -661,6 +661,19 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     all("1.51 review 2: the pre-filter wakes a writer xargs hands the paths a pipe brings, a program an ANSI-C quote spells with its escapes (unwoken: " + js(unwoken2) + "); [pin] everyday xargs and ANSI-C words stay dropped (let through: " + js(dropped2) + ")", {
       woken: unwoken2.length === 0, narrow: dropped2.length === 0,
     });
+    // (review 3, R3-PRE-01) …and the same when the pipe ends a line and the pipeline goes on on the next one — behind blanks, a comment,
+    // a backslash, a CRLF, a blank or comment line —: the hook refuses each at deny (it let them all by: the pre-filter stopped at the
+    // line end). [pin] everyday pipes over two lines stay dropped
+    const woken3 = ["find . -name '*.json' |\nxargs sed -i 's/a/b/'", "find . -name '*.json' |\r\n  xargs sed -i 's/a/b/'", "find . -type f |\n\n  xargs tee",
+      "find . -type f | # each file\n  xargs perl -pi -e 's/a/b/'", "find . -name '*.json' | " + BS + "\n  sudo xargs sed -i 's/a/b/'", "ls -A |\n  sudo xargs rm -rf",
+      "find . |\n  /usr/bin/xargs rm -rf", "find . |\n  ( xargs rm -rf )", "find . -type f |\n  # then\n  env X=1 xargs truncate -s 0", "find . -type f |&\n  xargs sed -i 's/a/b/'"];
+    const unwoken3 = woken3.flatMap((c) => [true, false].filter((win) => !candidate(c, win)).map((win) => (win ? "" : "(posix) ") + c.slice(0, 60)));
+    const let3 = woken3.filter((c) => hookSays("Bash", c) !== "deny");
+    const dropped3 = ["git log --oneline |\n  head -5", "ls |\n  xargs echo", "cat a.txt |\n  sed s/a/b/", "find src -name '*.ts' |\n  xargs grep -l TODO", "npm ls |\n  # filter\n  grep react"]
+      .filter((c) => [true, false].some((win) => candidate(c, win)));
+    all("1.51 review 3: the pre-filter wakes a pipe into a remover or a writer when the pipe ends a line (unwoken: " + js(unwoken3) + "), and the hook refuses each (let by: " + js(let3) + "); [pin] everyday two-line pipes stay dropped (let through: " + js(dropped3) + ")", {
+      woken: unwoken3.length === 0, refused: let3.length === 0, narrow: dropped3.length === 0,
+    });
     // …and a nested script only that wider reading takes leaves nothing behind (review 1): its cd, popd and variables, and the file-system
     // reads it makes, changed how the rest of the command was read — a guarded file's removal after it went silent
     const after = ["grep -n \"a\\.[jt]s\" f", "git show HEAD~1"].flatMap((w) => [

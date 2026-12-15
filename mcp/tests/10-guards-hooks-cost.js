@@ -287,6 +287,9 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       ["approvalCommandMayBe (x | perl perl …)", (s) => PR.approvalCommandMayBe("x | " + s, true), "perl ", ""],
       ["approvalCommandMayBe (x | xargs xargs …)", (s) => PR.approvalCommandMayBe("x | " + s, true), "xargs ", ""],
       ["approvalCommandMayBe ($'\\x72' $'\\x72' …)", (s) => PR.approvalCommandMayBe(s, true), "$'" + BS + "x72' ", ""],
+      // (review 3, R3-PRE-01) a pipe that ends a line, joined to the next: a comment after each of many pipes, never closed by a line end
+      ["approvalCommandMayBe (x |# |# …)", (s) => PR.approvalCommandMayBe("x " + s, true), "|# ", ""],
+      ["approvalCommandMayBe (x |⏎|⏎ …)", (s) => PR.approvalCommandMayBe("x " + s, true), "| \n", "xargs sed -i s/a/b/"],
     ];
     // (1.35.4 review 1: ONE run of each size, bounded at max(50 ms, 8×), missed under the pre-push gate's parallel run — 6.1 ms at
     // 16 K, 97.9 ms at 64 K: a spike in the one 64 K run. Each size is now the FASTEST of its runs, the two sizes run in turns, a

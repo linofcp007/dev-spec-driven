@@ -744,8 +744,18 @@ const RE_OWN_FILTER = /(?:^|\s)-(?:fi(?:l(?:t(?:er?)?)?)?|inc(?:l(?:u(?:de?)?)?)
 const RE_FIND_DELETE = /(?:^|[\s;&|(])-delete(?=[\s;&|)]|$)/i;
 const RE_FIND_EXEC = /(?:^|\s)-(?:exec|execdir|ok|okdir)(?=\s)/i;
 const RE_OP_GLUED = new RegExp("(?:[{}=,/>@]|(?:^|[\\s;&|(])(?:\\/\\/?[a-z](?::[^/\\s]*)?)*\\/\\/?[ckr])" + FILE_OP_WORDS, "i"); // (review 1, R1-PRE-05: switches glued before /c)
-const fileOpMayReach = (t) => RE_FIND_DELETE.test(t) || RE_PIPE_INTO.test(t) || RE_FIND_EXEC.test(t) || (RE_OWN_FILTER.test(t) && RE_FILE_OP_WORD.test(t)) ||
+const fileOpOnLine = (t) => RE_FIND_DELETE.test(t) || RE_PIPE_INTO.test(t) || RE_FIND_EXEC.test(t) || (RE_OWN_FILTER.test(t) && RE_FILE_OP_WORD.test(t)) ||
   (RE_GLOB_CHAR.test(t) && RE_OP_GLUED.test(t)) || RE_PIPE_TARGET.test(t) || pipeWriterMayReach(t);
+// (review 3, R3-PRE-01) a pipe that ends a line — blanks, a comment, a backslash before the line end, blank or comment lines after it —
+// feeds the command on the next line, where the pipe readings above stop at the line end: the text read once more with those line ends
+// joined to one blank, ADDED. Linear: a comment is read up to the next `|` (one that holds a `|` is not joined), so no character is
+// scanned from two pipes
+const RE_PIPE_NL = /(\|(?!\|)&?)(?:[ \t]*(?:#[^|\r\n]*)?\\?\r?\n)+/g;
+const fileOpMayReach = (t) => {
+  if (fileOpOnLine(t)) return true;
+  const j = t.replace(RE_PIPE_NL, (m, p) => p + " ");
+  return j !== t && fileOpOnLine(j);
+};
 // (review 2, R2-PRE-05) Bash's ANSI-C quoting, which the engine's lexer decodes (guards.js ansiCEscape — a program or a name spelled with
 // its escapes): each `$'…'` (to the text's end when its quote never closes) with its escapes decoded the same way
 const RE_ANSI_C = /\$'((?:[^'\\]|\\[\s\S])*)'?/g, RE_ANSI_C_ESC = /\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c[\s\S]|[\s\S])/g;
