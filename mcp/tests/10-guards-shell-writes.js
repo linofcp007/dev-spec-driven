@@ -954,34 +954,51 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["i7", I_, PS, "cmd /c 'if exist .=rd /s /q .specs'"], ["i8", I_, PS, "cmd /c 'if ==a==a rd /s /q .specs'"], ["i9", I_, PS, `cmd /c 'if not ""=="" rd /s /q .specs'`],
       ["i10", I_, PS, `cmd /c 'if not "x"=="" for %d in (.specs) do rd /s /q %d'`], ["i11", I_, PS, `cmd /c 'if not "x"=="" cmd /c rd /s /q .specs'`],
       ["i12", I_, PS, `cmd /c 'if a==a if ""=="" rd /s /q .specs'`], ["i13", I_, B, `cmd //c 'if not ""=="" rd /s /q .specs'`],
+      ["i14", I_, PS, `cmd /c 'if not "x y"=="" rd /s /q .specs'`], ["i15", I_, PS, `cmd /c '@if not ""=="" rd /s /q .specs'`],
+      ["i16", I_, PS, `cmd /c 'if exist x (echo) else if not ""=="" rd /s /q .specs'`], ["i17", I_, PS, `cmd /c 'if not ""== "x" rd /s /q .specs'`],
+      ["i18", I_, PS, "cmd /c 'if,1,equ,1,rd /s /q .specs'"], ["i19", I_, PS, `cmd /c 'if exist /r if not ""=="" for /r . %f in (roadmap.json) do @del /q %f'`],
+      ["i20", I_, PS, `cmd /c 'if not ""==a^,b rd /s /q .specs'`],
       ["c1", C_, PS, `cmd /c 'rd /s /q dist^ ".specs"'`], ["c2", C_, PS, `cmd /c 'rd /s /q "dist"^ .specs'`], ["c3", C_, PS, `cmd /c "rd^ /s^ /q^ .specs"`],
       ["c4", C_, PS, R`cmd /c 'del /q x^ ".specs\roadmap.json"'`], ["c5", C_, PS, R`cmd /c 'del /q "x"^ .specs\roadmap.json'`], ["c6", C_, PS, `cmd /c "git rm -r -q dist^ .specs"`],
-      ["c7", C_, PS, `cmd /c "rm -rf dist^ .specs"`], ["c8", C_, B, `cmd //c 'rd /s /q dist^ ".specs"'`],
+      ["c7", C_, PS, `cmd /c "rm -rf dist^ .specs"`], ["c8", C_, B, `cmd //c 'rd /s /q dist^ ".specs"'`], ["c9", C_, PS, "cmd /c 'rd /s /q dist^\t\".specs\"'"],
+      ["c10", C_, PS, "cmd /c 'rd /s /q dist^" + String.fromCharCode(0x3000) + "\".specs\"'"],
       ["l1", L_, PS, `cmd /c "for %a in (.specs) do git rm -r -q %a"`], ["l2", L_, PS, `cmd /c 'for %a in (.specs) do powershell -NoProfile -c "Remove-Item -Recurse -Force %a"'`],
       ["l3", L_, PS, `cmd /c 'for %a in (.specs) do powershell -NoProfile -Command Remove-Item -Recurse -Force %a'`], ["l4", L_, PS, `cmd /c "for %a in (.specs) do pwsh -NoProfile -c Remove-Item -Recurse -Force %a"`],
       ["l5", L_, PS, `cmd /c "for %d in (.specs) do pushd %d & del /q /s *.json"`], ["l6", L_, PS, `cmd /c "for %d in (.specs) do cd %d && del /q /s *.json"`],
       ["g1", G_, PS, `cmd /c "cmd/c del /s /q *.json"`], ["g2", G_, PS, `cmd /c "cmd/q/c del /s /q *.json"`], ["g3", G_, PS, "cmd /c cmd/c del /s /q *.json"], ["g4", G_, B, "cmd //c 'cmd/c del /s /q *.json'"],
       ["g5", G_, PS, `cmd /c "cmd.exe/c del /s /q *.json"`], ["g6", G_, PS, `cmd /c "powershell/c Remove-Item .specs -Recurse"`], ["g7", G_, PS, `cmd /c "@cmd/c del /s /q *.json"`],
-      ["g8", G_, PS, `cmd /c "if 1==1 cmd/c del /s /q *.json"`],
+      ["g8", G_, PS, `cmd /c "if 1==1 cmd/c del /s /q *.json"`], ["g9", G_, PS, `cmd /c 'if not ""=="" cmd/c del /s /q *.json'`],
+      ["w6", W_, PS, "Get-ChildItem .specs,\n src | Clear-Content"], ["z7", Z_, PS, "[System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[string]]]$o=bash -c 'rm -rf .specs'"],
     ];
     // asked at deny: a multiple assignment's left side past the count the walk read before, as a shorter one is (its values: stated)
     const asked = [["m1", PS, vs(16, ", ") + " ='.specs'; Remove-Item $v0 -Recurse -Force"]];
+    // [pin] asked as before: what cmd.exe runs no command of (an `if` whose right side runs on past an `=`, a condition it cannot read, a
+    // name `if` is only the start of — each run for real)
+    const asked2 = [["a1", PS, `cmd /c 'if "a"=="a"=rd /s /q .specs'`], ["a2", PS, "cmd /c 'if a b rd /s /q .specs'"], ["a3", PS, `cmd /c 'ifnot ""=="" rd /s /q .specs'`]];
+    // [pin] refused as before: a list a value is added to keeps what it held; a variable read after a cmd.exe script's second reading
+    const kept = [["k1", PS, "$d = 'dist', '.specs'; $d += 'build'; Remove-Item $d -Recurse -Force"], ["k2", PS, "$d = 'dist', '.specs'; $d+='build'; Remove-Item $d -Recurse -Force"],
+      ["k3", PS, `cmd /c "rd /s /q x^ y"; $d = '.specs'; Remove-Item $d -Recurse -Force`]];
     const quiet = [ // [pin] silent as before: the everyday twin of each
       ["s1", PS, `cmd /c 'for %d in (dist) do if not "%d"=="" rd /s /q %d'`], ["s2", PS, `cmd /c 'rd /s /q dist^ "build"'`], ["s3", PS, `cmd /c "for %a in (dist) do git rm -r -q %a"`],
       ["s4", PS, `cmd /c "for %d in (dist) do pushd %d & del /q /s *.tmp"`], ["s5", PS, `cmd /c "cmd/c del /s /q *.tmp"`], ["s6", PS, "$d = @('dist'); $d+='build'; Remove-Item $d -Recurse -Force"],
       ["s7", PS, "gci src -Recurse -File | Clear-Content"], ["s8", PS, "gci src | Clear-Content"], ["s9", PS, "[string] $x = Get-Item src/a.ts"], ["s10", PS, vs(16, ", ") + " =cmd /c dir"],
       ["s11", PS, "[System.Collections.Generic.List[string]] $o =cmd /c dir"], ["s12", PS, `cmd /c "echo a^ b > x.txt"`], ["s13", PS, `cmd /c "for %d in (.specs) do dir %d"`],
-      ["s14", PS, "gci .specs -Recurse | Out-File x.txt"], ["s15", PS, R`cmd /c 'if not "%x%"=="" del /q build\a.tmp'`], ["s16", PS, `cmd /c "C:\\Windows\\System32\\cmd.exe/c del /s /q *.tmp"`],
+      ["s14", PS, "gci .specs -Recurse | Out-File x.txt"], ["s15", PS, R`cmd /c 'if not "%x%"=="" del /q build\a.tmp'`],
+      // (a path's cmd.exe and PowerShell end no name at a `/`; a listing with no recursion writes no name below its folders — each run for real)
+      ["s16", PS, R`cmd /c "C:\Windows\System32\cmd.exe/c del /s /q *.json"`], ["s17", PS, "cmd/c del /s /q *.json"], ["s18", PS, "Get-ChildItem .,\n src | Clear-Content"],
     ];
     const off = (rows, want, wins) => rows.flatMap((r) => { const [id, t, c] = r.length === 4 ? [r[0], r[2], r[3]] : r; return wins.flatMap((win) => { const d = judge(t, c, { win }); return d === want ? [] : [id + (win ? "" : " (posix)") + " " + d]; }); });
-    const wrong = off(refused, "deny", [true, false]), unasked = off(asked, "ask", [true, false]), loud = off(quiet, "allow", [true]);
+    const wrong = off(refused, "deny", [true, false]), unasked = off(asked, "ask", [true, false]), loud = off(quiet, "allow", [true]), unasked2 = off(asked2, "ask", [true]), lost = off(kept, "deny", [true]);
     ok(!wrong.length, "1.51 SHELL (review 2): refused at deny — " + [Z_, T_, P_, W_, I_, C_, L_, G_].join("; ") + " (wrong: " + js(wrong) + ")");
     ok(!unasked.length, "1.51 SHELL (review 2): asked at deny — a multiple assignment past the count of words read before, as a shorter one (wrong: " + js(unasked) + ")");
     ok(!loud.length, "1.51 SHELL (review 2): [pin] silent as before (wrong: " + js(loud) + ")");
+    ok(!unasked2.length, "1.51 SHELL (review 2): [pin] asked as before — what cmd.exe runs no command of (wrong: " + js(unasked2) + ")");
+    ok(!lost.length, "1.51 SHELL (review 2): [pin] refused as before — a list a value is added to keeps what it held; a variable after a cmd.exe script read twice (wrong: " + js(lost) + ")");
     // the edit guard reads as before: these readings are the approval guard's alone
     const eg = [R`[string] $x = Set-Content src\a.ts x`, R`cmd /c 'if not "x"=="" del /q src\a.ts'`, R`cmd /c "del /q x^ src\a.ts"`, R`cmd /c "cmd/c del /q src\a.ts"`,
-      R`cmd /c "for %f in (src\a.ts) do del /q %f"`, "gci src -Recurse | Clear-Content", vs(16, ", ") + R` =Set-Content src\a.ts x`, R`$d+='src\a.ts'; Remove-Item $d`].map((c) => S.shellWriteTargets(c, "ps", true));
-    ok(js(eg) === js([[], [], ["x src\\a.ts"], [], ["%f"], [], [], []]), "1.51 SHELL (review 2): [pin] the edit guard's reading answers as before (got " + js(eg) + ")");
+      R`cmd /c "for %f in (src\a.ts) do del /q %f"`, "gci src -Recurse | Clear-Content", vs(16, ", ") + R` =Set-Content src\a.ts x`, R`$d+='src\a.ts'; Remove-Item $d`,
+      R`[System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[string]]]$o=pwsh -c "Set-Content src\a.ts x"`].map((c) => S.shellWriteTargets(c, "ps", true));
+    ok(js(eg) === js([[], [], ["x src\\a.ts"], [], ["%f"], [], [], [], []]), "1.51 SHELL (review 2): [pin] the edit guard's reading answers as before (got " + js(eg) + ")");
     // the hook at deny, one row a piece, and an everyday twin silent
     const p = project("r151-shell-r2-project", { approvalGuard: "deny" }, ["alpha"]);
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));

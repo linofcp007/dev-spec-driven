@@ -3544,7 +3544,7 @@ function cmdForPut(t, loops) {
   let o = "", at = 0;
   for (let i = 0, q = false; i < t.length; i++) {
     if (t[i] === '"') q = !q;
-    else if (t[i] === "^" && !q) i++;
+    else if (t[i] === "^" && !q && t[i + 1] === '"') i++; // (an escaped quote opens nothing; `^%d` is the variable still: cmd.exe puts it in after the carets)
     else if (t[i] === "%") {
       RE_CMD_FOR_REF.lastIndex = i;
       const m = RE_CMD_FOR_REF.exec(t), k = m && "cmd:%" + m[1].toLowerCase(), v = k && own(loops, k) ? loops[k] : null;
@@ -3557,9 +3557,8 @@ function cmdForPut(t, loops) {
 }
 function cmdCaretBlanks(t) {
   let o = "", at = 0;
-  for (let i = 0, q = false; i < t.length; i++) {
-    if (t[i] === "\n") q = false;
-    else if (t[i] === '"') q = !q;
+  for (let i = 0, q = false; i < t.length; i++) { // (a quote read across a line end, as the lexer reads it)
+    if (t[i] === '"') q = !q;
     else if (t[i] === "^" && !q) { const n = t[i + 1] || ""; if (n === " " || n === "\t" || RE_CMD_UNI_BLANK.test(n)) { o += t.slice(at, i); at = i + 1; } i++; }
   }
   return at ? o + t.slice(at) : t;
