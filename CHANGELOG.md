@@ -3,7 +3,7 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
-## [1.51.0] — 2026-12-14
+## [1.51.0] — 2026-12-15
 
 The approval guard reads many removals and overwrites of the spec state it let through at `ask` and at `deny`: most of them
 were named in 1.50's known limits, some are older. If you rely on the guard, update. The end-of-turn gate reads a claim in
@@ -111,7 +111,7 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
   commands outside it (read from the project's root); each place and rule once.
 - `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load);
   `mcp/tests/15-quality-ui-project.js`: the project UI pass's cost row too (it failed in a container beside another suite).
-- `node mcp/test.js` 3761 assertions (was 3761), `node cli/test-cli.js` 786 (was 786).
+- `node mcp/test.js` 3820 assertions (was 3761), `node cli/test-cli.js` 788 (was 786).
 
 ### Known limits
 - The approval guard still does not read every removal:
