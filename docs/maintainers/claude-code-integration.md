@@ -1386,12 +1386,16 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     **An escaped `;` or blank** between names separates them (`/[,;=\s]/` in a word no quote made — review 1, R1-PS-07: `cmdChain`
     carries each segment's quoted words). Review 2 (R2-PS-03 / 04): the script is read once more as cmd.exe runs it where that is
     another text — a held loop variable put in each simple command's source (`cmdForPut`, quoted outside quotes where its value
-    needs it), then each caret before a blank outside quotes dropped (`cmdCaretBlanks`) —: from the folder it started in, no
-    file-system question, every value but the folder as the first reading left it (`ctx.frozen`: `shellTrackCd` alone), on the
-    first reading's work; its text past `APPROVAL_COMMAND_MAX` is too long (refused). A loop's variable so reaches git, a child
-    shell's script and a `cd` / `pushd`; an escaped blank splits a program's word and one beside a quote. Louder, stated: an `if`
-    comparison's right side with an escaped blank is read as ended there (cmd.exe keeps the blank in it). Stated, louder
-    (R1-PS-09): `for /r` over a folder is refused where a guarded name may be below it, and (review 2, R2-PS-07) `for /d` over a
+    needs it; a variable whatever follows it, as cmd.exe puts it in — `%xname`, `%x%`, `%~xname`, run for real —: a plain `%x`;
+    after `%~`, the letter after the longest run of modifiers if it is a variable, else the run's own last letter that is one —
+    cmd.exe's choice among the variables it knows, one a loop holds standing for any, louder —; a modifier's value read as the
+    value itself, louder where it gives another path), then each caret before a blank outside quotes dropped (`cmdCaretBlanks`)
+    —: from the folder it started in, no file-system question, every value but the folder as the first reading left it
+    (`ctx.frozen`: `shellTrackCd` alone), on the first reading's work; its text past `APPROVAL_COMMAND_MAX` is too long
+    (refused). A loop's variable so reaches
+    git, a child shell's script and a `cd` / `pushd`; an escaped blank splits a program's word and one beside a quote. Louder,
+    stated: an `if` comparison's right side with an escaped blank is read as ended there (cmd.exe keeps the blank in it). Stated,
+    louder (R1-PS-09): `for /r` over a folder is refused where a guarded name may be below it, and (review 2, R2-PS-07) `for /d` over a
     wildcard folder, behind `if exist` too. **A quoted line with words after its last quote** is read again without the first
     and the last quote (`again()`: from a copy of the state the first reading started in, with no file-system question — `disk`,
     `later`, `laterMore` null —, on the work the first reading had, then the state and the work that one left). The design asked the
@@ -1456,7 +1460,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     lacked. (Review 2, R2-PS-06: the PowerShell listings lacked it for an in-place writer — `Set-Content`, `Add-Content`,
     `Clear-Content`, never a report's file, `o.report` —: a recursive one with no filter (`out.below`) now hands it every name
     below, an `under` write asked late as find's; any other, each name in each folder it lists, by the text alone; the same in a
-    loop's whole-list re-read.) The owner's ruling (C1): a delete after a plain name test in every branch is a WRITE of those names — find unlinks a file
+    listing's whole re-read. A folder a variable or a loop names is not judged — `out.all` / `out.below` leave it out, as for every
+    such reading —: stated, older.)
+    The owner's ruling (C1): a delete after a plain name test in every branch is a WRITE of those names — find unlinks a file
     and rmdir's a folder (GNU, BSD and busybox alike), so a non-empty folder of that name stays — an answer quieter than 1.50, shipped
     only with `findDotNames` (alone it let a wildcard name of a feature's state file through: the critique's HIGH B).
   - **Bash's brace sequences** (`braceExpand(s, cap, seq)`, `braceSeq`, `RE_BRACE_SEQ`): letters or integers, either way, a step, Bash's

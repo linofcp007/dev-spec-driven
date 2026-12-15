@@ -3538,20 +3538,25 @@ function shellTrackCd(words, raw, mode, ctx) {
 // (Review 2, R2-PS-03 / 04) A cmd.exe script as cmd.exe runs it, for the approval guard's reading once more (shellApprovalActions): a for
 // variable whose value is held put in, in a simple command's own source (cmdForPut — quoted outside quotes where the value needs it),
 // then each caret before a blank outside quotes dropped (cmdCaretBlanks: that blank splits words — a program's, one beside a quote).
-// One pass each; the text unchanged where there is nothing to do. A plain `%x` is the variable whatever follows it (`%xname`, `%x%`: cmd.exe
-// puts it in — run for real); a `%~…x` with its modifiers only before a character that is no name's.
-const RE_CMD_FOR_REF = /%%?(?:~[a-z]*([a-z])(?![\w%])|([a-z]))/iy;
+// One pass each; the text unchanged where there is nothing to do. A variable is put in whatever follows it (`%xname`, `%x%`, `%~xname`:
+// cmd.exe puts it in — run for real): a plain `%x`; after `%~`, the letter after the longest run of modifiers if it is a variable, else the
+// run's own last letter that is one (cmd.exe's choice among the variables it knows: one a loop holds stands for any — read louder). A
+// modifier's value is read as the value itself.
+const RE_CMD_FOR_REF = /%%?(?:~([adfnpstxz]*)([a-z]?)|([a-z]))/iy;
 function cmdForPut(t, loops) {
   let o = "", at = 0;
+  const held = (x) => own(loops, "cmd:%" + x.toLowerCase()) ? loops["cmd:%" + x.toLowerCase()] : null;
   for (let i = 0, q = false; i < t.length; i++) {
     if (t[i] === '"') q = !q;
     else if (t[i] === "^" && !q && t[i + 1] === '"') i++; // (an escaped quote opens nothing; `^%d` is the variable still: cmd.exe puts it in after the carets)
     else if (t[i] === "%") {
       RE_CMD_FOR_REF.lastIndex = i;
-      const m = RE_CMD_FOR_REF.exec(t), k = m && "cmd:%" + (m[1] || m[2]).toLowerCase(), v = k && own(loops, k) ? loops[k] : null;
+      const m = RE_CMD_FOR_REF.exec(t), run = m && !m[3] ? m[1] + m[2] : "";
+      let v = m && m[3] ? held(m[3]) : null, n = m ? m[0].length : 0; // (n: the reference's length)
+      for (let k = run.length - 1; k >= 0 && v === null; k--) { v = held(run[k]); n = m[0].length - run.length + k + 1; }
       if (v === null) continue;
       o += t.slice(at, i) + (q || !/[\s"&|<>^(),;=]/.test(v) ? v : '"' + v + '"');
-      i += m[0].length - 1; at = i + 1;
+      i += n - 1; at = i + 1;
     }
   }
   return at ? o + t.slice(at) : t;

@@ -21,15 +21,16 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     was refused; an assignment with a blank on one side of its `=` or inside its left side, however many words its left side
     has, read as its spaced spelling: the command it runs and the value it gives (older), and a typed left side, or one with
     several names, the file command its value runs; a value added to a list with `+=`, glued or spaced, in a loop too, read
-    beside what the list held (older); a listing piped into a cmdlet that writes or empties the files it is given, each name it
-    lists, every name below for a recursive one (older);
+    beside what the list held (older); a listing of the folders it names, piped into a cmdlet that writes or empties the files
+    it is given, each name it lists, every name below for a recursive one (older; a folder a variable names: Known limits);
   - in cmd.exe: its `for` loop variable, each word of its list split at blanks, `,`, `;` and `=` (below the folder `/r` walks),
     in a `for` or a `cmd /c` of a loop's body too, and in `git`, a child shell's script and a `cd` or `pushd` before the body's
-    next command; a command after `@`, glued or spaced, or after an `if` condition in every spelling cmd.exe reads (its words
-    apart by `,`, `;` or `=`, a comparison glued to quoted or empty sides, the comparison words), in a loop's body or not; an
-    escaped `;` or blank between names, beside a quote or inside a program's name too; a shell's name written right before its
-    switches, as cmd.exe ends the name (older); a quoted command line, spaced from `/c` or written right after it, with more
-    words after its last quote or not, read as cmd.exe runs it;
+    next command, and written right before more of a name, its modifiers too (older); a command after `@`, glued or spaced, or
+    after an `if` condition in every spelling cmd.exe reads (its words apart by `,`, `;`, `=` or a tab, a comparison glued to
+    quoted or empty sides, the comparison words), in a loop's body or not; an escaped `;` or blank between names, beside a
+    quote or inside a program's name too; a shell's name written right before its switches, as cmd.exe ends the name (older);
+    a quoted command line, spaced from `/c` or written right after it, with more words after its last quote or not, read as
+    cmd.exe runs it;
   - in both: a blank that cmd.exe or PowerShell splits words at but that is no plain space (a Unicode space, a vertical tab, a
     form feed);
   - a file operation whose names are none of the command's words never reached the guard: find's own delete or `-exec`, a
@@ -109,7 +110,9 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     builds from a group of its own (another command's output, a variable in parentheses) are not read (older); a PowerShell
     variable written in braces on the left of an assignment is not read as that variable's value, and a value given with a scope
     prefix (`$script:`, `$global:`) or to several variables at once is not followed to where it is removed (older); a PowerShell
-    variable's value, or a loop's, is not put into the double-quoted script of a child shell it starts (older); a remover
+    variable's value, or a loop's, is not put into the double-quoted script of a child shell it starts (older); a listing of a
+    folder a variable or a loop names, piped into a cmdlet that writes or empties the files it is given, is not read as
+    writing the names in it (older); a remover
     held in a PowerShell variable and called through it is not read as a remover; words after a `)` in a command, or on a list's
     next line, are read as a command of their own;
   - cmd.exe's loop over a file's lines or a command's output is not read; cmd.exe given a quoted command line with more words
@@ -146,6 +149,8 @@ project's terms. No new tool, command, hook, operation or dependency; the MCP to
     hold;
   - a cmd.exe `if` comparison whose right side holds an escaped blank, read as if that blank ended it (cmd.exe keeps the blank
     in that side);
+  - a cmd.exe loop's variable, with modifiers or not, read as the value its loop holds (a modifier may give another path): a
+    command on it is asked about or refused as the same command with that value written out is;
   - a child shell's or subshell's `cd` or assignment followed by a removal that its change would have made harmless, as before:
     the second reading only adds refusals;
   - a filtered PowerShell listing of another folder handed to a remover, when its filter may name a dev-spec file or folder,

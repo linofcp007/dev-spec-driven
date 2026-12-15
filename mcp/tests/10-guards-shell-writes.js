@@ -981,6 +981,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["l7", L_, PS, `cmd /c "for %d in (.specs) do pushd %d & del /q roadmap.json"`], ["l8", L_, PS, R`cmd /c "for %d in (.specs) do pushd %d & del /q roadmap.json & cd /d C:\Windows"`],
       ["l9", L_, PS, `cmd /c "for %a in (.specs) do git rm -r -q %~a"`], ["l10", L_, PS, `cmd /c "for %A in (.specs) do git rm -r -q %A"`],
       ["l11", L_, PS, R`cmd /c "for %a in (.specs\) do del /q %aroadmap.json"`], ["l12", L_, PS, R`cmd /c "for %a in (.specs\) do git rm -q %aroadmap.json"`],
+      ["l13", L_, PS, R`cmd /c "for %d in (.specs\) do del /q %~droadmap.json"`], ["l14", L_, PS, R`cmd /c "for %d in (.specs\) do del /q %~fdroadmap.json"`],
+      ["l15", L_, PS, `cmd /c "for %e in (.specs) do git rm -r -q %~e"`],
       ["x1", X_, PS, `cmd /c "for %d in (.specs\\${"a".repeat(20000)}) do echo %d %d & echo ${"b".repeat(10000)}"`],
       ["w6", W_, PS, "Get-ChildItem .specs,\n src | Clear-Content"], ["z7", Z_, PS, "[System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[string]]]$o=bash -c 'rm -rf .specs'"],
     ];
@@ -1005,6 +1007,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // file it is given; a Bash listing prints its names bare, the current folder's — each run for real)
       ["s19", PS, `cmd /c '"cmd/c del /s /q *.json"'`], ["s20", PS, "[x 'a b']$o=bash -c 'rm -rf .specs'"], ["s21", PS, "gci .specs | Tee-Object -Variable v"],
       ["s22", PS, "gci .specs -Recurse | Tee-Object -Variable v"], ["s23", PS, "Get-ChildItem .specs,\n src | Tee-Object -Variable v"], ["s24", B, "ls .specs | xargs sed -i s/a/b/"],
+      // (a cmd.exe script read once more from the folder it started in, never from the one it ends in; after `%~`, the variable cmd.exe
+      // takes is the letter after the run of modifiers, else the run's last — run for real)
+      ["s25", PS, R`cmd /c "for %d in (.specs) do pushd %d & cd .. & del /q roadmap.json & cd /d C:\Windows\.specs"`],
+      ["s26", PS, R`cmd /c "for %d in (.specs) do for %f in (.specs\) do del /q %~fd\..\roadmap.json"`],
     ];
     const off = (rows, want, wins) => rows.flatMap((r) => { const [id, t, c] = r.length === 4 ? [r[0], r[2], r[3]] : r; return wins.flatMap((win) => { const d = judge(t, c, { win }); return d === want ? [] : [id + (win ? "" : " (posix)") + " " + d]; }); });
     const wrong = off(refused, "deny", [true, false]), unasked = off(asked, "ask", [true, false]), loud = off(quiet, "allow", [true]), unasked2 = off(asked2, "ask", [true]), lost = off(kept, "deny", [true]);
