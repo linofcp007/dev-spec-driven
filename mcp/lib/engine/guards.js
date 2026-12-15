@@ -2156,7 +2156,7 @@ function shellProducedPaths(seg, alt) {
   // segment — another parameter's value too — it let a recursive removal of a feature's folder through)
   const fsFilters = [];
   const pathDirs = []; // (review 3, R3-PS-03) a listing's -Path values: its folders for a writer in place (out.pathAll), beside the filter reading
-  let pathEnd = -1, pathN = 0;
+  let pathLast = -1, pathN = 0; // (the index of its list's last word so far; how many -Path filters)
   // (review 1, R1-PRE-03) find's path tests with a wildcard, not negated (fneg: each open group's, fnot: a ! / -not before the test):
   // [test, pattern] — read as find matches them too (below), ADDED to 1.50's reading of the test as a name filter; any other test as before
   const find = prog === "find", fnm = [], fneg = [false];
@@ -2173,11 +2173,7 @@ function shellProducedPaths(seg, alt) {
     if (find && !neg && /^-i?(?:path|wholename)$/i.test(w) && RE_SHELL_WILD.test(words[i + 1] || "")) { fnm.push([w, words[++i]]); filters.push(words[i]); continue; }
     if (RE_NAME_FILTER.test(w) && i + 1 < words.length) {
       if (/^-fi(?:lter)?$/i.test(w)) fsFilters.push(words[i + 1]);
-      // (its list, however its commas are spaced — each word joined once: a -Path inside a list taken is in it)
-      if (listing && /^-path$/i.test(w)) {
-        pathN++;
-        for (let x = i + 1, v = ""; x < words.length && i > pathEnd; x++) { v += words[x]; if (x + 1 === words.length || (!v.endsWith(",") && !String(words[x + 1]).startsWith(","))) { pathDirs.push(v); pathEnd = x; } }
-      }
+      if (listing && /^-path$/i.test(w)) { pathN++; pathDirs.push(words[i + 1]); pathLast = i + 1; }
       filters.push(words[++i]); names.push(...list(words[i]));
       // (1.51) find's name matches a leading dot with a wildcard; its whole-path test or regex with one, any name below
       if (find) { if (/name$/i.test(w)) addf.push(...findDotNames(words[i])); if (!/name$/i.test(w) && (/regex/i.test(w) || RE_SHELL_WILD.test(words[i]))) addf.push("*", ".*"); }
@@ -2194,6 +2190,8 @@ function shellProducedPaths(seg, alt) {
     if (/^[-(!)]/.test(w)) { if (RE_FIND_VALUE.test(w) && ++i < words.length && w === "-d") listedSelf.push(words[i]); continue; }
     paths.push(w);
     if (!fexpr) fstarts++;
+    // (review 3, R3-PS-03) a -Path list going on past its first word, however its commas are spaced
+    if (pathLast === i - 1 && (String(words[i - 1]).endsWith(",") || w.startsWith(","))) { pathDirs.push(w); pathLast = i; }
   }
   const noStart = find && !fstarts && paths.length > 0;
   if (alt && noStart) paths.push(".");
@@ -3547,8 +3545,14 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     const brest = bk >= 0 ? restScript(bare, bare, bk, approvalProgram(bare[bk]), true) : null;
     if (brest) lex(brest.script, brest.mode);
     // (review 3, R3-PS-01) …and each word after such a shell with a blank, its script — as the loop below reads the words after a shell (a
-    // quoted line: `@cmd /c "…"`), on a copy of the state
-    const after = (ws, k) => { const sp = k >= 0 ? approvalProgram(ws[k]) : ""; if (APPROVAL_SHELLS.has(sp)) for (const w of ws.slice(k + 1)) if (/\s/.test(w) && want(w)) add(readScript(w, approvalShellMode(sp), true)); };
+    // quoted line: `@cmd /c "…"`), once: none that loop reads (looped)
+    let looped = null;
+    const after = (ws, k) => {
+      const sp = k >= 0 ? approvalProgram(ws[k]) : "";
+      if (!APPROVAL_SHELLS.has(sp)) return;
+      if (!looped) { looped = new Set(); for (let j = 0, sh = false; j < (at >= 0 ? at : words.length); j++) { if (sh && /\s/.test(words[j])) looped.add(words[j]); if (APPROVAL_SHELLS.has(approvalProgram(words[j]))) sh = true; } }
+      for (const w of ws.slice(k + 1)) if (/\s/.test(w) && !looped.has(w) && want(w)) { looped.add(w); add(readScript(w, approvalShellMode(sp))); }
+    };
     after(bare, bk);
     // (review 2, R2-PS-01) …and behind an `if` condition as cmd.exe reads it (cmdIfWords), where that is another command
     const iw = mode === "cmd" && at < 0 && !c.collect ? cmdIfWords(words) : null, ik = iw && !sameWords(iw, bare) ? programAt(iw, iw) : -1;
