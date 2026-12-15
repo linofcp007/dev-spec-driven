@@ -2250,8 +2250,10 @@ function shellProducedPaths(seg, alt) {
   Object.assign(out, { lister, dirs: listing && given.length > 0 && words.some((w, j) => j > k && /^(?:-[A-Za-z0-9]*d[A-Za-z0-9]*|--directory)$/.test(w)) });
   // (1.52) the items PowerShell's listing takes by name — a path with a wildcard, a second word in the first's folders (its filter)
   if (listing && !filters.length) {
-    const first = given.length ? list(given[0]).concat(given[0].includes(",") ? [] : given[0]) : [], deep = words.some((w, j) => j > k && /^-(?:s|r|dep)/i.test(w));
-    const second = given.length > 1 && !given[0].endsWith(",") && !given[1].startsWith(",") ? list(given[1]).concat(given[1].includes(",") ? [] : given[1]) : [];
+    // (a list goes on past a blank, or a line's end, beside its comma)
+    const lists = [];
+    for (const w of given) { const last = lists.length - 1; if (last >= 0 && (w[0] === "," || lists[last].endsWith(","))) lists[last] += w; else lists.push(w); }
+    const [first, second] = [0, 1].map((i) => (lists[i] || "").split(",").filter(Boolean)), deep = words.some((w, j) => j > k && /^-(?:s|r|dep)/i.test(w));
     const items = given.flatMap((w) => w.split(",")).filter((w) => RE_SHELL_WILD.test(w)), over = first.length * second.length > PRODUCED_PAIRS;
     if (second.length) items.push(...first.flatMap((d) => (over ? ["*"] : second).flatMap((n) => (deep ? [d + "/" + n, d + "/" + SHELL_ANY + "/" + n] : [d + "/" + n]))));
     if (items.length) out.items = items;
@@ -3313,7 +3315,7 @@ function shellOpActions(o, mode, ctx) {
 // them one question (ctx.laterMore's WHOLE, ctx.wholeAsk — shellWholeHolds). After a cd the tracker could not follow, only
 // `.` and `..` words count: any other name is another folder's. A sub-project is a project of its own: the approval hook reads the disk for
 // those each folder holds (opts.folders: every one read here) and each judges the call with its own level.
-const WHOLE = "\u0003", WHOLE_FOLDERS = 64;
+const WHOLE = "\u0003", WHOLE_FOLDERS = 256;
 function wholeFolders(o, mode, ctx) {
   const project = ctx.project || (typeof ctx.base === "string" ? ctx.base.trim() : ""), R = project ? gitPosix(project, ctx.win) : "";
   if (!gitAbs(R) || R.includes(SHELL_VAR)) return [];
@@ -3334,21 +3336,32 @@ function wholeFolders(o, mode, ctx) {
         const { roots } = gitRoots({ dirs: [x], tree: null }, { base: ctx.base, cwd: ctx.cwd, lost: ctx.lost, win: ctx.win }), g = roots && roots[0];
         if (!g) continue;
         // (on Windows a path with no drive is the drive's own root, in PowerShell and cmd.exe)
-        const at = ctx.win && g[0] === "/" ? R.replace(/^[A-Za-z]:/, "") : R, wild = RE_SHELL_WILD.test(g) || g.includes(SHELL_ANY);
+        const at = ctx.win && g[0] === "/" ? R.replace(/^[A-Za-z]:/, "") : R, wild = RE_SHELL_WILD.test(x) || x.includes(SHELL_ANY);
         const j = g.lastIndexOf("/"), up = g.slice(0, j) || "/", last = g.slice(j + 1);
         // (only: the remover's own filter — a folder none of its names takes stays, whatever it holds)
         if (o.only && !o.only.some((n) => [last, x].concat(wild ? names : []).some((s) => takes(n, s)))) continue;
-        if (ctx.folders) { const w = g.search(/[*?[\u0001\u0002]/); ctx.folders.add(w < 0 ? g : dirPart(g.slice(0, w)) || "/"); } // (opts.folders: the hook reads which projects they hold)
+        const fixed = wild ? wildFolder(g, x) : g;
+        if (ctx.folders) ctx.folders.add(fixed); // (opts.folders: the hook reads which projects they hold)
         if (gitAtOrAbove(g, at) || (wild && globAtOrAbove(g, at))) { out.push(shellDown("specs")); continue; }
         // (a link removed goes alone, whatever removes it — rm, rd, Remove-Item —, so a name in the project's own folder is none above it;
-        // through: a mirror's destination, a robocopy move's source — the folder behind the link)
-        if (!o.deep || wild || !lm || (ctx.win && g[0] === "/") || (!o.through && fold(up) === fold(R))) continue;
-        (ctx.wholeAsk || (ctx.wholeAsk = new Map())).set(g + (o.through ? WHOLE : ""), [up, last, !!o.through]);
+        // through: a mirror's destination, a robocopy move's source, a name with a separator after it (some systems' rm goes on to the
+        // folder then), the folder it runs in — the folder behind the link). A wildcard's names are in the folder before it, whatever link
+        // or 8.3 name that one is given by
+        const through = !!o.through || /[\\/]\.?$/.test(a) || /^\.{1,2}(?:[\\/]+\.{1,2})*$/.test(a);
+        if (!o.deep || !lm || (ctx.win && g[0] === "/") || (!through && !wild && fold(up) === fold(R))) continue;
+        (ctx.wholeAsk || (ctx.wholeAsk = new Map())).set(g + (through ? WHOLE : ""), wild ? [fixed, g.slice(fixed.replace(/\/$/, "").length + 1), "wild"] : [up, last, through]);
         if (!lm.has(WHOLE)) lm.set(WHOLE, [shellDown("specs")]);
       }
     }
   }
   return out;
+}
+// The folder before a wildcard path's first name with one (g: the path x resolved): x's own names counted from it — a folder above may have
+// a bracket in its name —, g's where a `..` follows it.
+function wildFolder(g, x) {
+  const tail = x.slice(dirPart(x.slice(0, x.search(/[*?[\u0002]/))).length).split(/[\\/]+/).filter((n) => n && n !== "."), G = g.split("/");
+  const d = tail.includes("..") ? dirPart(g.slice(0, g.search(/[*?[\u0002]/))).replace(/\/$/, "") : G.slice(0, Math.max(G.length - tail.length, 1)).join("/");
+  return d.includes("/") ? d : d + "/"; // (a root: "/", "C:/")
 }
 // A word with each value of the loop variables it names (shellTrack's hold: a loop's, a list's) put in: [] where it names none, null past
 // FOLD_TEXTS texts.
@@ -3379,7 +3392,7 @@ const shellHereText = (w, ctx) => String(w).replace(RE_SHELL_VAR_REF, (m, a, b, 
 // above it? Case folded, a leading dot matched too (a superset of each shell's rule); one pass back to the last `*`, no regex.
 function globAtOrAbove(g, R) {
   const G = g.toLowerCase().split("/"), names = R.toLowerCase().split("/");
-  const name = (p, s) => globRun([...p.replace(/\[[^\]]*\]/g, "?")], [...s], "*", (x, y) => x === "?" || x === y);
+  const name = (p, s) => p === s || globRun([...p.replace(/\[[^\]]*\]/g, "?")], [...s], "*", (x, y) => x === "?" || x === y);
   for (let n = names.length; n > 0; n--) if (globRun(G, names.slice(0, n), SHELL_ANY, name)) return true;
   return false;
 }
@@ -3416,16 +3429,17 @@ function shellFolderHolds(g, ctx) {
   const real = (d) => shellRealPath(d, ctx), at = real(g);
   return specsFolder(at, real(ctx.project)) || [".specs", ".git/.specs"].some((x) => fs.existsSync(at + "/" + x));
 }
-// (1.52) Is one of the folders removed whole (ctx.wholeAsk: the folder that holds it, its name, through) the project's, or one above it, by
-// its real path? The project's real path is read once; only a name one of its folders has — or an 8.3 name one of them may have — can be it:
-// the folder that holds it is then read, once for every name in it. WHOLE_FOLDERS of those; past that, it may be.
+// (1.52) Is one of the folders removed whole (ctx.wholeAsk: the folder that holds it, its name, through — or "wild": the folder before a
+// wildcard, the rest) the project's, or one above it, by its real path? The project's real path is read once; only a name one of its
+// folders has — or an 8.3 name one of them may have, a wildcard that takes one — can be it: the folder that holds it is then read, once for
+// every name in it. WHOLE_FOLDERS of those; past that, it may be.
 function shellWholeHolds(ctx) {
   const fold = (s) => (ctx.win ? s.toLowerCase() : s), R = shellRealPath(ctx.project || ctx.base, ctx), names = R.split("/").filter(Boolean), same = new Set(names.map(fold)), read = new Map();
   const at = (d) => { if (!read.has(d)) read.set(d, shellRealPath(d, ctx)); return read.get(d); };
   for (const [up, last, through] of (ctx.wholeAsk || new Map()).values()) {
-    const short = ctx.win && names.some((n) => mayShortOf(last, n)), whole = up.replace(/\/$/, "") + "/" + last;
-    if (!through && !short && !same.has(fold(last))) continue;
-    if (gitAtOrAbove(through || short ? at(whole) : at(up).replace(/\/$/, "") + "/" + last, R) || read.size > WHOLE_FOLDERS) return true;
+    const wild = through === "wild", short = !wild && ctx.win && names.some((n) => mayShortOf(last, n)), under = (d) => d.replace(/\/$/, "") + "/" + last;
+    if (wild ? !globAtOrAbove(SHELL_ANY + "/" + last, R) : !through && !short && !same.has(fold(last))) continue;
+    if ((wild ? globAtOrAbove : gitAtOrAbove)(!wild && (through || short) ? at(under(up)) : under(at(up)), R) || read.size > WHOLE_FOLDERS) return true;
   }
   return false;
 }

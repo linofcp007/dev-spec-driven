@@ -3,6 +3,48 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.52.0] — 2026-12-16
+
+Two gaps in the guards that 1.51 named in its known limits are closed. If you rely on either guard, update. No new tool,
+command, hook, operation or dependency; the MCP tool list is unchanged.
+
+### Fixed
+- **The approval guard let through the removal of a whole folder that holds the spec state**, at `ask` and at `deny`: the
+  project's own folder, or one above it, removed, moved, renamed or mirrored over, since no word of the command names
+  `.specs/` (older). Each is read now, in Bash, PowerShell and cmd.exe:
+  - by its path, after a `cd`, in a variable, a loop's list, a brace sequence or a wildcard, through a child shell or a
+    wrapper, from the folder the command runs in, and where a listing names it or finds it by a name or a filter;
+  - by another name of the same folder: a link above it, or a Windows short name. A link removed alone is not the folder it
+    points to, and says nothing; a mirror over a link, or a removal written with a separator after the link's name, is;
+  - a package with a spec of its own, from a repository root with none: the folder removed, and each project directly in it,
+    is judged by that project's own guard level.
+- **An edit the edit guard could not check in time went through.** With guard mode on, a check that fails, or that has no
+  answer after 6 seconds, now asks for confirmation and says why, in the project's language. Until now the edit went through
+  when the check took longer than Claude Code waits for a hook (10 seconds) or ended in an error. Where the guard is off
+  nothing changes.
+
+### Known limits
+- What the reading of a whole folder leaves out: a project more than one folder below the one removed; a folder that an
+  unknown variable or another command's output names; a listing that another command filters on its way to the remover; inline
+  scripts and script files; a path that goes up (`..`) through a link; and, in a session where no project has the guard on, a
+  folder that takes more than 6 seconds to read. 1.51's other known limits stand.
+- Removing a git worktree, a fixture or any other folder that holds a project with the guard on is refused at `deny` too, on
+  purpose: run it yourself, or turn that project's guard down first.
+- The edit guard stays silent on trouble before it knows that guard mode is on (a project folder that never answers).
+- What it costs, measured on Windows: a command that removes or moves files takes about 30 ms longer to check with no guard
+  on and about 140 ms longer with the approval guard on; an edit with guard mode on, 20 to 80 ms longer.
+
+### Tests
+- `node mcp/test.js` 3820 assertions (was 3820), `node cli/test-cli.js` 788 (was 788).
+- New: the whole folder (its forms, the packages, links, short names, the everyday commands that must say nothing, and what it
+  costs, as counts), and the edit guard's deadline (a late, failed, out-of-memory, exited or absent worker). Each fails on
+  1.51.0.
+- The design-system cost rows read CPU time instead of the wall clock: one failed on a busy machine on time the process did
+  not run. The mutants of what they guard still fail them.
+
+### Docs
+- The maintainer notes name the guards' older known limits by class, with no command line for them.
+
 ## [1.51.0] — 2026-12-15
 
 The approval guard reads many removals and overwrites of the spec state it let through at `ask` and at `deny`: most of them

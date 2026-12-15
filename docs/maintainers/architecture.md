@@ -126,7 +126,7 @@ hooks/*-hook.js                guard (opt-in guard mode) · approval (opt-in hum
                                tester's screenshot folder and typed navigation; denies on its own trouble) —
                                each exports its decide(raw, opts), run as a process only as the main module (the tests call it
                                in-process: hookIn)
-hooks/hook-utils.js            what the hooks share before the engine loads (the runner — runHook / finish —, probe.js
+hooks/hook-utils.js            what the hooks share before the engine loads (the runner — runHook / finish, runByDeadline for the two guards —, probe.js
                                re-exported on first use, the claim pre-filter…)
 hooks/precommit-check.js       optional git pre-commit validator (a stale ROADMAP.* / SPECS.md refreshed and re-staged)
 hooks/stop-claims.generated.json GENERATED (npm run build, committed): the stop gate's claim patterns, the Stop hook's pre-filter

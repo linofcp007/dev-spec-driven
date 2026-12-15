@@ -479,7 +479,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const real = fs.realpathSync.native, seen = [];
       const spy = (fn) => { seen.length = 0; fs.realpathSync.native = (...a) => { seen.push(String(a[0])); return real(...a); }; try { fn(); } finally { fs.realpathSync.native = real; } return seen.length; };
       const dels = (n) => Array.from({ length: n }, () => "gci dist *.json -r | ri").join("; "), c1 = spy(() => at(p, dels(1))), c2 = spy(() => at(p, dels(300)));
-      const c3 = spy(() => at(p, "gci dist *.log -r | ri")), c4 = spy(() => at(p, dels(2) + "; Remove-Item .specs/roadmap.json"));
+      // (1.52: a folder taken whole is read beside it — the project's own real path, once, then no folder for a name none of its path has)
+      const c3 = (spy(() => at(p, "gci dist *.log -r | ri")), seen.filter((x) => path.resolve(x) !== path.resolve(p)).length), c4 = spy(() => at(p, dels(2) + "; Remove-Item .specs/roadmap.json"));
       ok(c1 > 0 && c1 === c2, "1.49 SHELL: the file system is asked about a folder once a command (got " + js([c1, c2]) + ")");
       const c5 = [spy(() => at(p, "gci packages/a *.json -r | ri")), spy(() => at(p, "gci packages/a *.json -r | ri; gci packages/c *.json -r | ri"))];
       ok(c5[0] > 0 && c5[0] === c5[1], "1.49 SHELL: and no further once one holds .specs/ (got " + js(c5) + ")");
