@@ -37,7 +37,7 @@ const path = require("path");
 // The hooks' runner (stdin, the safety net, the one flushed exit) and the project probe (mcp/lib/probe.js — the one dev-spec project
 // rule, the session's candidate projects, a JSON file read as the engine reads it: UTF-8 or UTF-16 with a BOM), required on first use
 // — past the pre-filter: a call that edits nothing loads nothing more.
-const { runByDeadline, payloadOf, eventOf, probe, sessionFlagFile } = require("./hook-utils.js");
+const { runByDeadline, payloadOf, eventOf, probe, sessionFlagFile, rawLangOf } = require("./hook-utils.js");
 
 // the shell tools — the engine reads which files a command writes (spec.shellWriteTargets). Before it loads, a
 // command must hold an output redirection or the name of a program that writes, removes, moves, copies or extracts files (the
@@ -224,10 +224,7 @@ function decide(raw) {
 // edit went through. needs → { lang } (what the ask is worded in) or null.
 function needs(raw) {
   const pre = preCheck(payloadOf(raw)), dir = pre && guardedIn(pre);
-  if (!dir) return null;
-  let j = null;
-  try { j = probe().readRegularJson(path.join(dir, ".specs", "roadmap.json")); } catch { j = null; }
-  return { lang: j && j.meta && typeof j.meta.lang === "string" ? j.meta.lang : "en" };
+  return dir ? { lang: rawLangOf(dir) } : null;
 }
 function failed(why, seconds, known, needed) {
   const out = { hookEventName: "PreToolUse", permissionDecision: "ask" };

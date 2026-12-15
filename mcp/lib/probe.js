@@ -472,10 +472,11 @@ function projectsIn(dir, first) { // (first: only whether there is one — the f
   if (isNetwork(dir)) return [];
   let names;
   try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink()).map((d) => d.name); } catch { return []; }
-  if (first) { const n = [".", ...names].find((x) => fs.existsSync(path.join(dir, x, ".specs")) && isDevSpecProject(path.join(dir, x))); return n === undefined ? [] : [path.join(dir, n)]; }
   let at = dir;
-  try { at = fs.realpathSync.native(dir); } catch { at = dir; } // (behind a link: the projects' own paths, never the link's — removed, it goes alone)
-  return [at, ...names.map((n) => path.join(at, n))].filter((d) => isDevSpecProject(d));
+  if (!first) try { at = fs.realpathSync.native(dir); } catch { at = dir; } // (behind a link: the projects' own paths, never the link's — removed, it goes alone)
+  const under = at.endsWith(path.sep) ? at : at + path.sep, all = [at, ...names.map((n) => under + n)]; // (a readdir's own names: one folder below)
+  if (first) { const d = all.find((x) => fs.existsSync(x + path.sep + ".specs") && isDevSpecProject(x)); return d === undefined ? [] : [d]; }
+  return all.filter((d) => isDevSpecProject(d));
 }
 
 // ---- where it is ------------------------------------------------------------------------------------------------------------

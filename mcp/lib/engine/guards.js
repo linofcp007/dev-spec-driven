@@ -3422,20 +3422,20 @@ const specsFolder = (g, R) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(
 // (1.49) The folder g by its real path (an 8.3 name, a link, Windows' trailing dot): as its text is read; or with a .specs/ in it (a
 // sub-project) or in its .git/ (a main checkout: the guards' record). On Windows a path without its drive (a share: gitPosix's one slash)
 // is its text alone: never a connection to a host the command names.
-const shellRealPath = (d, ctx) => { try { return gitPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
 function shellFolderHolds(g, ctx) {
-  if (g === WHOLE) return shellWholeHolds(ctx);
   if (ctx.win && g[0] === "/") return false;
-  const real = (d) => shellRealPath(d, ctx), at = real(g);
+  const real = (d) => { try { return gitPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
+  if (g === WHOLE) return shellWholeHolds(ctx, real);
+  const at = real(g);
   return specsFolder(at, real(ctx.project)) || [".specs", ".git/.specs"].some((x) => fs.existsSync(at + "/" + x));
 }
 // (1.52) Is one of the folders removed whole (ctx.wholeAsk: the folder that holds it, its name, through — or "wild": the folder before a
 // wildcard, the rest) the project's, or one above it, by its real path? The project's real path is read once; only a name one of its
 // folders has — or an 8.3 name one of them may have, a wildcard that takes one — can be it: the folder that holds it is then read, once for
 // every name in it. WHOLE_FOLDERS of those; past that, it may be.
-function shellWholeHolds(ctx) {
-  const fold = (s) => (ctx.win ? s.toLowerCase() : s), R = shellRealPath(ctx.project || ctx.base, ctx), names = R.split("/").filter(Boolean), same = new Set(names.map(fold)), read = new Map();
-  const at = (d) => { if (!read.has(d)) read.set(d, shellRealPath(d, ctx)); return read.get(d); };
+function shellWholeHolds(ctx, real) {
+  const fold = (s) => (ctx.win ? s.toLowerCase() : s), R = real(ctx.project || ctx.base), names = R.split("/").filter(Boolean), same = new Set(names.map(fold)), read = new Map();
+  const at = (d) => { if (!read.has(d)) read.set(d, real(d)); return read.get(d); };
   for (const [up, last, through] of (ctx.wholeAsk || new Map()).values()) {
     const wild = through === "wild", short = !wild && ctx.win && names.some((n) => mayShortOf(last, n)), under = (d) => d.replace(/\/$/, "") + "/" + last;
     if (wild ? !globAtOrAbove(SHELL_ANY + "/" + last, R) : !through && !short && !same.has(fold(last))) continue;

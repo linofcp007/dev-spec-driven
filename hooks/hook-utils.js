@@ -17,7 +17,8 @@
  *     approval hook's and the MCP server's.
  *   - approvalProjects — the projects an approval-shaped tool call may act on, for the approval hook's raw level read.
  *   - sessionFlagFile — a tiny per-session marker in the OS temp folder (the guard hook's forced-approval note, once a session).
- *   - rawLangOf — the language of a fence's deny (the e2e and schedule fences): a session project's raw meta.lang, else "en".
+ *   - rawLangOf — the language of a fence's deny (the e2e and schedule fences) and of the edit guard's unanswered ask: a session
+ *     project's raw meta.lang, else "en".
  *   - claimProse / claimMatch — the stop gate's claim scan as the Stop hook's pre-filter, from the build's
  *     hooks/stop-claims.generated.json.
  * mcp/tests/10-guards-guard-downs.js checks the readings agree with the engine's.
