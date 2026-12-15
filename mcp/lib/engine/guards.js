@@ -2132,13 +2132,14 @@ const RE_NAME_FILTER = /^-(?:i?name|i?path|i?wholename|i?regex|filter|include|fi
 // 8.3-looking names spent the short-name reads a later path through a link needed) — past PRODUCED_PAIRS folder × name pairs, or past
 // PRODUCED_ALL in the command (review 2, R2-GUARD-02: a statement's bound alone, 64 K of them took 6 s), any name (`*`).
 const PRODUCED_PAIRS = 200, PRODUCED_ALL = 2000;
-function shellProducedPaths(seg) {
+function shellProducedPaths(seg, alt) {
   const words = seg, raw = seg.raw || seg;
   const k = programAt(words, raw);
   if (k < 0) return [];
   // (review 2, R2-PRE-04) the program by its name, as the other readings take it (approvalProgram: a folder, `.exe`, a module dropped)
   const prog = approvalProgram(words[k]);
-  const paths = [], filters = [], names = [], listing = /^(?:get-childitem|gci|ls|dir)$/.test(prog), list = (w) => (listing && w.includes(",") ? w.split(",").map((x) => x.trim()).filter(Boolean) : []);
+  // (review 2, R2-PRE-02) addf: the names 1.51 ADDED to find's (a leading dot, any name), read apart on a budget of their own
+  const paths = [], filters = [], addf = [], names = [], listing = /^(?:get-childitem|gci|ls|dir)$/.test(prog), list = (w) => (listing && w.includes(",") ? w.split(",").map((x) => x.trim()).filter(Boolean) : []);
   const listedSelf = []; // (1.50) what follows -d: a depth, or (ls -d) the folder itself
   // (1.51) PowerShell's own -Filter is Windows' file search (fsFilters: read again as cmd.exe reads a wildcard, an 8.3 alias too). A
   // listing's -Path stays a name filter, as in 1.49 (review 1, R1-PS-01: read as the folder where a -Filter word stood anywhere in the
@@ -2147,13 +2148,13 @@ function shellProducedPaths(seg) {
   // (review 1, R1-PRE-03) find's path tests with a wildcard, not negated (fneg: each open group's, fnot: a ! / -not before the test):
   // [test, pattern] — read as find matches them too (below), ADDED to 1.50's reading of the test as a name filter; any other test as before
   const find = prog === "find", fnm = [], fneg = [false];
-  let fnot = false, fexpr = false, fstarts = 0;
+  let fnot = false, fexpr = false, fstarts = 0, alts = false;
   for (let i = k + 1; i < words.length; i++) {
     const w = words[i];
     // (review 2, R2-PRE-01) find's starts are the words before its expression (the options GNU and BSD take before them — -H -L -P, -D
     // and its value, -O, -E -X -d -s -x — end none); with none, `.` is one (GNU, busybox) beside any word an unread option's value put
-    // among the folders
-    if (find && !fexpr && /^[-(!)]/.test(w)) { if (w === "-D") { i++; continue; } if (!/^-(?:[HLPEXdsx]|O\d*)$/.test(w)) fexpr = true; }
+    // among the folders — the second reading's (alt: below), as -D's value and -d / -depth with none are
+    if (find && !fexpr && /^[-(!)]/.test(w)) { if (w === "-D") { alts = true; if (alt) { i++; continue; } } else if (!/^-(?:[HLPEXdsx]|O\d*)$/.test(w)) fexpr = true; }
     if (find && /^(?:!|-not|\(|\))$/.test(w)) { if (w === "(") fneg.push(fneg[fneg.length - 1] !== fnot); else if (w === ")" && fneg.length > 1) fneg.pop(); fnot = /^(?:!|-not)$/.test(w); continue; }
     const neg = fneg[fneg.length - 1] !== fnot;
     fnot = false;
@@ -2161,30 +2162,36 @@ function shellProducedPaths(seg) {
     if (RE_NAME_FILTER.test(w) && i + 1 < words.length) {
       if (/^-fi(?:lter)?$/i.test(w)) fsFilters.push(words[i + 1]); filters.push(words[++i]); names.push(...list(words[i]));
       // (1.51) find's name matches a leading dot with a wildcard; its whole-path test or regex with one, any name below
-      if (find) { if (/name$/i.test(w)) filters.push(...findDotNames(words[i])); if (!/name$/i.test(w) && (/regex/i.test(w) || RE_SHELL_WILD.test(words[i]))) filters.push("*", ".*"); }
+      if (find) { if (/name$/i.test(w)) addf.push(...findDotNames(words[i])); if (!/name$/i.test(w) && (/regex/i.test(w) || RE_SHELL_WILD.test(words[i]))) addf.push("*", ".*"); }
       continue;
     }
     if (/^-(?:path|literalpath|lp)$/i.test(w) && i + 1 < words.length) { paths.push(words[++i]); continue; }
     // (review 2, R2-PRE-01) find's -d and -depth take no value in GNU, BSD (-d) or busybox; FreeBSD's -depth takes one where a number
-    // follows (its own test: a digit after a sign) — a line GNU and busybox refuse to run: read so, the union of the two readings (and
-    // 1.50's: the word after -d as listed itself too)
+    // follows (its own test: a digit after a sign): 1.50 read the next word as their value whatever it was — read so (below), then once
+    // more with none (alt), the union of the two readings
     if (find && /^-d(?:epth)?$/i.test(w)) {
-      if (w === "-d" && i + 1 < words.length && !/^[-(!)]/.test(words[i + 1])) listedSelf.push(words[i + 1]);
-      if (/^-depth$/i.test(w) && /^[+-]?\d/.test(words[i + 1] || "")) i++;
-      continue;
+      alts = true;
+      if (alt) { if (/^-depth$/i.test(w) && /^[+-]?\d/.test(words[i + 1] || "")) i++; continue; }
     }
     if (/^[-(!)]/.test(w)) { if (RE_FIND_VALUE.test(w) && ++i < words.length && w === "-d") listedSelf.push(words[i]); continue; }
     paths.push(w);
     if (!fexpr) fstarts++;
   }
-  if (find && !fstarts && paths.length) paths.push(".");
+  const noStart = find && !fstarts && paths.length > 0;
+  if (alt && noStart) paths.push(".");
   if (!paths.length) paths.push(".");
-  const out = filters.length ? paths.flatMap((p) => filters.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f])) : paths.slice();
+  // (review 2, R2-PRE-02) each folder with each name, directly and deeper (1.50's), read as crossActions reads a product: out.cross; the
+  // names find's tests add, out.crossMore
+  const out = filters.length ? [] : paths.slice();
+  if (filters.length) out.cross = { dirs: paths, names: filters };
+  if (addf.length) out.crossMore = { dirs: paths, names: addf };
   // (review 1, R1-PRE-03) a path test with a wildcard as find matches it, ADDED: the pattern as the path it names, and each name below its
   // leading folder its last name may be (out.under) — never every name below the start. (R1-PRE-04) What find prints reached with no name
   // test met: every name below each start (out.all, allNames — as PowerShell's recursive listing with no filter; findListsAll)
-  if (fnm.length) { out.push(...fnm.map(([, p]) => p)); out.under = fnm.flatMap(([t, p]) => findPathUnder(t, p, paths) || []); }
+  // (review 2, R2-PRE-02: past FIND_PAIRS, any name below — underAny)
+  if (fnm.length) { out.push(...fnm.map(([, p]) => p)); out.under = findPathsUnder(fnm, paths); if (!out.under) out.underAny = true; }
   if (find && findListsAll(words, k + 1)) { out.all = paths.map((p) => p + "/*"); out.allNames = true; out.deep = true; }
+  if (find && !alt && (alts || noStart)) out.alt = true; // (review 2, R2-PRE-01: read once more — shellOpActions' piped)
   if (names.length) out.produced = { dirs: paths, names }; // (read as shellOpActions' `produced`: the pairs bound there, the command's too)
   // (review 1, R1-PS-03: unbounded, 450 folders × 450 filters took a shipped refusal to the hook's deadline) past PRODUCED_PAIRS folder ×
   // filter pairs in the statement, any name in each folder (louder)
@@ -2719,13 +2726,35 @@ function findDotNames(n) {
 }
 // (Review 1, R1-PRE-03) find's path test (-path, -ipath, -wholename) holding a wildcard, as its fnmatch reads it — a `*` or a `?` takes
 // a slash and a leading dot: the names its last name may be (`*` and what follows its last wildcard) below the pattern's leading literal
-// folder — below each start where it has none, or where the test ignores case — as `under` paths; null where it holds no wildcard
-function findPathUnder(test, pat, starts) {
-  const i = pat.search(/[*?[]/);
-  if (i < 0) return null;
-  const last = pat.slice(pat.lastIndexOf("/") + 1), name = /[*?[\]]/.test(last) ? "*" + last.replace(/^[\s\S]*[*?\]]/, "") : last;
-  const lead = /^-i/.test(test) ? "" : pat.slice(0, pat.lastIndexOf("/", i) + 1);
-  return (lead ? [lead] : (starts.length ? starts : ["."]).map((s) => s.replace(/\/*$/, "/"))).map((d) => d + name);
+// folder — below each start where it has none, or where the test ignores case — as `under` paths (a test with no wildcard: none).
+// (Review 2, R2-PRE-02) Of every such test ([test, pattern]), each path once — a name below every start once, not once a test (starts ×
+// tests: 600 × 600 built 360,000 of them) — in the order the tests give them; null past FIND_PAIRS starts × names, both more than one (the
+// caller: any name below)
+function findPathsUnder(tests, starts) {
+  const S = (starts.length ? starts : ["."]).map((s) => s.replace(/\/*$/, "/")), each = [], names = new Set();
+  for (const [test, pat] of tests) {
+    const i = pat.search(/[*?[]/);
+    if (i < 0) continue;
+    const last = pat.slice(pat.lastIndexOf("/") + 1), name = /[*?[\]]/.test(last) ? "*" + last.replace(/^[\s\S]*[*?\]]/, "") : last;
+    const lead = /^-i/.test(test) ? "" : pat.slice(0, pat.lastIndexOf("/", i) + 1);
+    if (lead) each.push(lead + name);
+    else if (!names.has(name)) { names.add(name); each.push(null, name); }
+  }
+  if (S.length > 1 && names.size > 1 && S.length * names.size > FIND_PAIRS) return null;
+  const out = [];
+  for (let j = 0; j < each.length; j++) if (each[j] !== null) out.push(each[j]); else { const n = each[++j]; for (const d of S) out.push(d + n); }
+  return out;
+}
+// (review 2, R2-PRE-02) The pairs a reading of folders × names reads (find's starts × tests, a listing's folders × filters) past which,
+// where both are more than one, it reads any name (refused) — never the product of two long lists
+const FIND_PAIRS = 2000;
+// An operation on each folder × name: its paths — `d/n`, `d/ANY/n`, folder by folder (1.50's) — built where a reader takes them whole (the
+// edit guard's shellOpPaths); the approval guard reads `cross` (crossActions)
+function crossOp(o, dirs, names) {
+  let built = null;
+  Object.defineProperty(o, "paths", { enumerable: true, configurable: true, get: () => built || (built = dirs.flatMap((s) => names.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n])).map((t) => [t, t])) });
+  o.cross = { dirs, names };
+  return o;
 }
 function findFileOps(words, raw, k, pair) {
   const ops = [];
@@ -2773,21 +2802,24 @@ function findFileOps(words, raw, k, pair) {
   // folder: GNU, BSD and busybox alike — so it reads as a write of those names; any other delete as the parent's replace)
   if (del && kind !== "replace") kind = bare || pathy ? "replace" : "write";
   if (!kind) return ops;
-  const below = (list) => (starts.length ? starts : ["."]).flatMap((s) => (list.length ? list.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n]) : [s])).map((t) => [t, t]);
+  const S = starts.length ? starts : ["."];
   const wild = pt.filter(([j, , neg]) => !neg && RE_SHELL_WILD.test(names[j]));
-  const under = wild.flatMap(([j, t]) => findPathUnder(t, names[j], starts) || []);
-  ops.push({ op: kind, paths: below(names) });
+  // (review 2, R2-PRE-02) each start with each name, directly and deeper — read by the approval guard as crossActions reads a product
+  ops.push(names.length ? crossOp({ op: kind }, S, names) : { op: kind, paths: S.map((t) => [t, t]) });
   if (wild.length) {
     // (review 1, R1-PRE-03) the approval guard reads a path test with a wildcard, not negated, as find matches it too — ADDED to 1.50's
     // reading above (each test a name below every start): the pattern as the path it names from here (find prints its starts' paths) and
-    // every name below its leading folder that its last name may be (under, asked at the decision's end after the parent's folders)
+    // every name below its leading folder that its last name may be (under, asked at the decision's end after the parent's folders) —
+    // (review 2, R2-PRE-02) past FIND_PAIRS of those, any name below (refused)
     ops.push({ op: kind, approval: true, paths: wild.map(([j]) => [names[j], names[j]]) });
-    if (under.length) ops.push({ op: "under", kind, late: true, paths: [under] });
+    const under = findPathsUnder(wild.map(([j, t]) => [t, names[j]]), starts);
+    if (!under) ops.push({ op: kind, approval: true, paths: [[S[0] + "/" + SHELL_ANY + "/*", S[0] + "/" + SHELL_ANY + "/*"]] });
+    else if (under.length) ops.push({ op: "under", kind, late: true, paths: [under] });
   }
   // (1.51) find matches a leading dot with a wildcard (fnmatch with no FNM_PERIOD): a name that starts with one, ADDED once more
-  // with that dot (the approval reading alone: more)
+  // with that dot (the approval reading alone: more — review 2, R2-PRE-02: a product read as crossActions reads one, on its own budget)
   const dots = names.flatMap(findDotNames);
-  if (dots.length) ops.push({ op: kind, more: "text", paths: (starts.length ? starts : ["."]).flatMap((s) => dots.flatMap((n) => [s + "/" + n, s + "/" + SHELL_ANY + "/" + n])).map((t) => [t, t]) });
+  if (dots.length) ops.push(crossOp({ op: kind, more: "text", added: true }, S, dots));
   // (a delete reached with no name test: every name in every folder below each start — read as a listing with no filter is (`under`:
   // a start that holds the project, or may — the file system asked at the decision's end, after the parent's folders)
   if (bare || bareExec) ops.push({ op: "under", kind: bare ? "replace" : bareExec, late: true, paths: [(starts.length ? starts : ["."]).map((s) => s + "/*")] });
@@ -2889,6 +2921,48 @@ const shellHit = (h) => shellDown(h.setting, h.setting === "roadmap" ? {} : { fe
 // whole (guardianHit — review 9: `.guardian/` as a destination went unguarded). Counted only while a check runs the gate (1.30).
 const guardianFolderDown = () => shellDown("guardian-baseline");
 const guardianDowns = (f) => (f.guardianFile ? [shellHit(f.guardianFile)] : f.guardianHit ? [guardianFolderDown()] : []);
+// (review 2, R2-PRE-01 / 02) a reading 1.51 ADDED, run on bounds of its own as large as the reading's — the work (a cd folder or a value
+// read again), the produced pairs — and no file-system read (8.3 names by their rule): the command's left as they were; past its own
+// work bound, too long (refused)
+function ownWork(ctx, fn) {
+  if (!ctx) return fn();
+  const keep = { work: ctx.work, workOut: ctx.workOut, tooLong: ctx.tooLong, produced: ctx.produced, disk: ctx.disk, moreDisk: ctx.moreDisk };
+  Object.assign(ctx, { work: 0, workOut: false, produced: 0, disk: null, moreDisk: null });
+  try { return fn(); } finally { const past = ctx.workOut; Object.assign(ctx, keep); if (past && !ctx.workOut) { ctx.workOut = true; if (!ctx.tooLong) ctx.tooLong = "total"; } }
+}
+// (review 2, R2-PRE-02) A product — find's starts × names, a listing's folders × filters (o.cross: { dirs, names }) — each pair read as `d/n`
+// and `d/ANY/n`, folder by folder, as 1.50 read it. Folders whose paths read alike are read once, the first of them: the same text before
+// their last name (key — each of its folders `.`, `..` or plain), that name plain (ASCII letters, digits and `_ . + -`, one dot first at
+// most, no dot last; never .specs, .guardian, .execution or .git), no 8.3 alias — nor in a cd folder, which holds no such folder, wildcard,
+// variable, brace or `~` either, nor in a name where Windows reads it (each such path spends a file-system read). The others are charged
+// the first's work: the command's read is 1.50's. Past FIND_PAIRS pairs of the folders read, both more than one, any name (refused). A
+// reading 1.51 ADDED (o.added) runs on bounds of its own (ownWork)
+const crossSeg = (g) => /^\.?[A-Za-z0-9_](?:[A-Za-z0-9_.+-]*[A-Za-z0-9_+-])?$/.test(g) && !/^\.(?:specs|guardian|execution|git)$/i.test(g);
+const crossCwd = (t) => !mayShortName(t) && !/[*?[\u0001\u0002$%`~{}]/.test(t) && !t.split(/[\\/]+/).some((g) => /^\.(?:specs|guardian|execution|git)$/i.test(g.replace(/[. ]+$/, "")));
+function crossActions(o, mode, ctx) {
+  const { dirs, names } = o.cross, out = [], cwd = ctx && typeof ctx.cwd === "string" ? ctx.cwd : "";
+  const flat = crossCwd(cwd) && !(ctx && ctx.win && names.some(mayShortName));
+  const keyOf = (d0) => {
+    const d = d0.replace(/\/+$/, ""), j = d.lastIndexOf("/") + 1, key = d.slice(0, j);
+    if (!flat || mayShortName(d) || !crossSeg(d.slice(j))) return null;
+    return key.replace(/^(?:[A-Za-z]:)?\//, "").split("/").slice(0, -1).every((g) => g === "." || g === ".." || crossSeg(g)) ? key : null;
+  };
+  const keys = dirs.map(keyOf), reads = new Set(keys.filter((k) => k !== null)).size + keys.filter((k) => k === null).length;
+  // (past the bound one folder is enough: any name below it is refused, whatever the folder)
+  const over = reads > 1 && names.length > 1 && reads * names.length > FIND_PAIRS, first = new Map();
+  if (over) return shellOpActions({ op: o.op, more: o.more, paths: [[dirs[0] + "/" + SHELL_ANY + "/*", dirs[0] + "/" + SHELL_ANY + "/*"]] }, mode, ctx);
+  const read = () => {
+    for (const [i, d] of dirs.entries()) {
+      const key = keys[i];
+      if (key !== null && first.has(key)) { if (ctx && !o.added) shellWork(ctx, first.get(key)); continue; }
+      const w0 = ctx ? ctx.work || 0 : 0;
+      for (const a of shellOpActions({ op: o.op, more: o.more, paths: names.flatMap((n) => [[d + "/" + n, d + "/" + n], [d + "/" + SHELL_ANY + "/" + n, d + "/" + SHELL_ANY + "/" + n]]) }, mode, ctx)) out.push(a);
+      if (key !== null) first.set(key, (ctx ? ctx.work || 0 : 0) - w0);
+    }
+    return out;
+  };
+  return o.added ? ownWork(ctx, read) : read();
+}
 function shellOpActions(o, mode, ctx) {
   // (1.48, review 2) a reading ADDED to the one before (`more`) asks the file system out of a bound of its own (ctx.moreDisk): out of the
   // command's it took what a later path needed — 8 xcopies, then a path through a link to .specs/. The same ctx, never a clone (tooLong)
@@ -2906,6 +2980,7 @@ function shellOpActions(o, mode, ctx) {
     if (ctx) ctx.produced = (ctx.produced || 0) + dirs.length * each.length;
     return shellOpActions({ op: o.op, more: o.more, paths: [dirs.flatMap((d) => each.flatMap((f) => [d + "/" + f, d + "/" + SHELL_ANY + "/" + f]))] }, mode, ctx);
   }
+  if (o.cross) return crossActions(o, mode, ctx); // (review 2, R2-PRE-02)
   const out = [];
   if (o.op === "pathspec") return gitPathspecActions(o, mode, ctx); // (1.45) git's pathspecs, as git reads them
   if (o.op === "maybe-git") {
@@ -2936,9 +3011,12 @@ function shellOpActions(o, mode, ctx) {
     return shellOpActions({ op: "git", paths: o.targets.map((t) => [t, t]) }, mode, ctx).concat([shellDown("specs")]);
   }
   if (o.op === "piped") {
-    const listed = shellProducedPaths(o.producer), also = (listed.self || []).concat(listed.matched || [], mode === "ps" ? psStrings(o.producer) : []);
+    const listed = shellProducedPaths(o.producer, o.alt), also = (listed.self || []).concat(listed.matched || [], mode === "ps" ? psStrings(o.producer) : []);
     if (also.length) out.push(...shellOpActions({ op: o.kind, paths: [also], more: "text" }, mode, ctx));
     if (listed.produced) out.push(...shellOpActions({ op: o.kind, paths: [], more: "text", produced: listed.produced }, mode, ctx));
+    // (review 2, R2-PRE-02) each folder with each name (1.50's), and the names find's tests add on a budget of their own: crossActions
+    if (listed.cross) out.push(...crossActions({ op: o.kind, cross: listed.cross }, mode, ctx));
+    if (listed.crossMore) out.push(...crossActions({ op: o.kind, more: "text", added: true, cross: listed.crossMore }, mode, ctx));
     for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
     if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
     if ((mode === "ps" || listed.allNames) && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [listed.all] }, mode, ctx));
@@ -2946,6 +3024,7 @@ function shellOpActions(o, mode, ctx) {
     if (listed.deep && listed.all && o.kind === "write") out.push(...shellOpActions({ op: "under", kind: "write", late: true, paths: [listed.all] }, mode, ctx));
     // (1.51, review 1 R1-PRE-03) find's path test with a wildcard: the names below its folder (asked at the decision's end, after the parent's)
     if (listed.under && !o.report) out.push(...shellOpActions({ op: "under", kind: o.kind, late: true, paths: [listed.under] }, mode, ctx));
+    if (listed.underAny && !o.report) out.push(...shellOpActions({ op: o.kind, paths: [[SHELL_ANY + "/*", SHELL_ANY + "/*"]] }, mode, ctx)); // (review 2, R2-PRE-02)
     // (1.51) a listing's own -Filter once more as Windows' file search reads it (Windows PowerShell's: an 8.3 alias too) — ADDED, by the text
     if (mode === "ps" && listed.fsFiltered) out.push(...shellOpActions({ op: o.kind, more: "text", paths: [listed.fsFiltered] }, "cmd", ctx));
     // (review 2, R2-GUARD-03) a listing whose list goes on over lines (`Get-ChildItem .specs,⏎dist | …` — the pipe takes its last line):
@@ -2955,11 +3034,16 @@ function shellOpActions(o, mode, ctx) {
       if (!whole || whole === o.producer) continue;
       const wl = shellProducedPaths(whole), t = [...wl, ...(wl.self || []), ...(wl.matched || [])];
       if (t.length) out.push(...shellOpActions({ op: o.kind, paths: [t], more: "text" }, mode, ctx));
+      if (wl.cross) out.push(...crossActions({ op: o.kind, more: "text", cross: wl.cross }, mode, ctx));
+      if (wl.crossMore) out.push(...crossActions({ op: o.kind, more: "text", added: true, cross: wl.crossMore }, mode, ctx));
       if (wl.produced) out.push(...shellOpActions({ op: o.kind, paths: [], more: "text", produced: wl.produced }, mode, ctx));
       if (wl.below && !o.report) out.push(...shellOpActions({ op: "under", late: true, paths: [wl.below] }, mode, ctx));
       if (wl.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [wl.all] }, mode, ctx));
       if (wl.fsFiltered) out.push(...shellOpActions({ op: o.kind, more: "text", paths: [wl.fsFiltered] }, "cmd", ctx)); // (1.51) the same, whole
     }
+    // (review 2, R2-PRE-01) find's -d / -depth with no value, -D with its own, `.` its start where it names none: the listing read once
+    // more so — ADDED after it, on a budget of its own, no file-system read (ownWork)
+    if (listed.alt) for (const a of ownWork(ctx, () => shellOpActions({ ...o, alt: true }, mode, ctx))) out.push(a);
     return out;
   }
   if (o.op === "under") {
