@@ -1018,6 +1018,50 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   let pipeIn = null, lastSeg = null;
   let comma = false; // (1.50) PowerShell: a comma was the last thing read but blanks, line ends and comments — a list goes on in the next line
   const heredocs = []; // bash: bodies waiting for the next newline — { delim, strip, quoted, shell, body }
+  // (review 2, R2-PRE-03) Bash's compound commands this list opened and has not closed — `{ … }`, if … fi, case … esac, a loop: cmp,
+  // { k: kind, at: first segment, own: another process runs it (a pipe feeds it, coproc) }, cmpN its count by kind — and closed: the
+  // first segment of the one that just closed, until a command, `;`, `&`, `||` or a line end. A pipe or a single `&` after it makes
+  // every command of it another process's, as a pipe feeding it does (ownSegs), not the last one alone. segEnd: a `)` ended the
+  // segment (a case pattern's, where a case is the innermost compound — its words are no command)
+  const cmp = [], cmpN = Object.create(null);
+  let closed = null, segEnd = null;
+  const cmpOpen = (k, at, own) => { cmp.push({ k, at, own }); cmpN[k] = (cmpN[k] || 0) + 1; };
+  // a closer ends its kind's innermost compound and any left open inside it (each marked where another process runs it)
+  const cmpClose = (k) => {
+    if (!cmpN[k]) return;
+    let r;
+    do { r = cmp.pop(); cmpN[r.k]--; if (r.own) ownSegs(segs, r.at, mode); } while (r.k !== k);
+    closed = r.at;
+  };
+  // the compounds a simple command opens: its leading reserved words (`if`, `! while`, `then case`, coproc's: another process's), or
+  // the one it closes; a command coproc runs is another process's too
+  const cmpSeg = (seg) => {
+    const pat = segEnd === ")" && cmp.length && cmp[cmp.length - 1].k === "case";
+    segEnd = null;
+    if (!bash || !seg.length || pat) return;
+    closed = null;
+    if (/^(?:fi|done|esac)$/.test(seg[0]) && seg.raw[0] === seg[0]) { cmpClose(seg[0] === "fi" ? "if" : seg[0] === "esac" ? "case" : "do"); return; }
+    let own = !!seg.pipeFrom, co = false;
+    for (let j = 0; j < seg.length && seg.raw[j] === seg[j]; j++) {
+      const w = seg[j];
+      if (/^(?:if|while|until)$/.test(w)) cmpOpen(w === "if" ? "if" : "do", seg.idx, own || co);
+      else if (/^(?:case|for|select)$/.test(w)) return cmpOpen(w === "case" ? "case" : "do", seg.idx, own || co);
+      else if (w === "coproc") co = true;
+      else if (!RE_BASH_GROUP_WORD.test(w) && !((w === "-p" || w === "--") && seg[j - 1] === "time")) { if (co) ownSegs(segs, seg.idx, mode); return; }
+    }
+  };
+  // do the words before a `(` / `{` leave it where a command starts — reserved words that start a list, time's -p, coproc and its
+  // name (own: a coprocess), function and its name — or null
+  const cmdPos = (ws) => {
+    let own = false;
+    for (let j = 0; j < ws.length; j++) {
+      const w = ws[j], last = j === ws.length - 1;
+      if (RE_BASH_GROUP_WORD.test(w) || ((w === "-p" || w === "--") && ws[j - 1] === "time") || (w === "function" && !j)) continue;
+      if (w === "coproc") { own = true; continue; }
+      if (!(last && (ws[j - 1] === "coproc" || (ws[j - 1] === "function" && j === 1)) && /^[\w-]+$/.test(w))) return null;
+    }
+    return { own };
+  };
   const add = (t, r) => { cur += t; raw += r === undefined ? t : r; has = true; };
   const endWord = () => {
     if (has) {
@@ -1068,7 +1112,8 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       segs.push(seg);
       // (review 1, R1-PRE-08) a Bash pipeline's element runs in a subshell: the command a pipe feeds is another process's (ownSegs)
       if (bash && seg.pipeFrom) ownSegs(segs, seg.idx, mode);
-    }
+      cmpSeg(seg);
+    } else segEnd = null;
     words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = []; quotedAt = [];
     return segs.length ? segs[segs.length - 1] : null;
   };
@@ -1231,6 +1276,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     }
     if (c === "\n" || c === "\r") {
       const sg = endSeg();
+      closed = null;
       if (comma && sg) sg.openList = true;
       if (paren < low) low = paren;
       if (c === "\n" && heredocs.length) i = heredocBodies(i + 1) - 1;
@@ -1270,8 +1316,9 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     if (c === "(") {
       // a simple command ended by `(` — its next one is a ( … ) argument list (PowerShell: `New-Object X('…')`)
       const had = words.length > 0 || has;
-      // (review 1, R1-PRE-08) after a reserved word that starts a command list (if, then, do, …): a subshell too
-      const kw = bash && words.length + (has ? 1 : 0) === 1 && RE_BASH_GROUP_WORD.test(words.length ? words[0] : cur);
+      // (review 1, R1-PRE-08) after a reserved word that starts a command list (if, then, do, …): a subshell too — (review 2, R2-PRE-03)
+      // after any run of them, time's -p, coproc and its name
+      const kw = bash && had && !!cmdPos(has ? words.concat(cur) : words);
       const sg = endSeg();
       if (had && sg) sg.openParen = true;
       groups.push((!had || kw) && n !== "(" ? segs.length : -1); // (a Bash subshell: another process — ownSegs at its `)`)
@@ -1280,6 +1327,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     }
     if (c === ")") {
       if (inSub && paren === 0) { endSeg(); return i; }
+      if (!paren) segEnd = ")";
       endSeg();
       const at = paren ? groups.pop() : -1;
       if (at >= 0) ownSegs(segs, at, mode);
@@ -1292,18 +1340,26 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     if (bash && (c === "{" || c === "}") && (has || (n !== undefined && !/[\s;&|)]/.test(n)))) { add(c); continue; }
     if (c === "|") { // a pipe feeds the next simple command (`||` is no pipe; `|&` pipes stderr too)
       endSeg();
-      if (n === "|") { i++; pipeIn = null; continue; }
+      if (n === "|") { i++; pipeIn = null; closed = null; continue; }
       if (bash && n === "&") i++;
       pipeIn = lastSeg;
-      if (bash && lastSeg) ownSegs(segs, lastSeg.idx, mode); // (review 1, R1-PRE-08) the element the pipe takes from: a subshell
+      // (review 1, R1-PRE-08) the element the pipe takes from: a subshell — (review 2, R2-PRE-03) a compound one whole
+      if (bash && lastSeg) ownSegs(segs, closed !== null ? closed : lastSeg.idx, mode);
+      closed = null;
       continue;
     }
     if (";&{}".includes(c)) {
-      const had = words.length > 0 || has, sg = endSeg();
+      const had = words.length > 0 || has;
+      // (review 2, R2-PRE-03) a `{` where a command starts opens a group; a `}` standing first closes one (elsewhere both are words)
+      const pos = bash && c === "{" ? (had ? cmdPos(has ? words.concat(cur) : words) : { own: false }) : null;
+      const sg = endSeg();
       if (cmdm && c === ";" && had && sg) sg.semi = true; // (1.50) cmd.exe: a separator of words too, as a blank is (cmdChain)
-      // (review 1, R1-PRE-08) Bash: the command a single `&` ends runs in the background — a subshell (`&&` is no such end)
-      if (bash && c === "&" && n !== "&" && s[i - 1] !== "&" && had && sg) ownSegs(segs, sg.idx, mode);
-      if (c === ";" || c === "&") pipeIn = null;
+      if (pos) cmpOpen("{", segs.length, pos.own || (had ? !!(sg && sg.pipeFrom) : pipeIn !== null));
+      else if (bash && c === "}" && !had) cmpClose("{");
+      // (review 1, R1-PRE-08) Bash: the command a single `&` ends runs in the background — a subshell (`&&` is no such end); (review 2,
+      // R2-PRE-03) a compound one whole
+      if (bash && c === "&" && n !== "&" && s[i - 1] !== "&" && (closed !== null || (had && sg))) ownSegs(segs, closed !== null ? closed : sg.idx, mode);
+      if (c === ";" || c === "&") { pipeIn = null; closed = null; }
       if (paren < low) low = paren;
       continue;
     }
