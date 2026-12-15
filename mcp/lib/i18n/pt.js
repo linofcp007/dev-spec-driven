@@ -1000,7 +1000,9 @@ const STOP_PT_NOT_WHERE = String.raw`(?!\s+(?:em|no|na|nos|nas|num|numa|por|pel[
 const STOP_PT_WORK = String.raw`(?:(?:(?:a|as|o|os|toda|todas|todo|todos|esta|estas|este|estes|essa|essas|esse|esses|ambas|ambos|minha|minhas|nossa|nossas|última|últimas|restantes)\s+)*(?:\d+\s+)?(?:tarefas?(?:\s+#?\d+(?:\s*(?:,|e|[-–]|a)\s*#?\d+)*)?|passos?(?:\s+#?\d+)?|features?|funcionalidades?|hist[óo]rias?|implementa[çc][ãa]o|corre[çc](?:[ãa]o|[õo]es)|altera[çc](?:[ãa]o|[õo]es)|mudan[çc]as?|trabalho|plano|bugfix)|tudo)(?![\p{L}\p{N}_])`;
 // What a first person says plainly it did NOT do — the admissions below, EN's "did not run" / "have not tested" in the active voice (1.49).
 // A run counts only of a CHECK named right after it: "não corri riscos", "não executei a migração" tell nothing of the checks.
-const STOP_PT_CHECK = String.raw`(?:(?:os?|as?|uma?|nenhuma?|tod[oa]s)\s+){0,2}(?:testes?|su[ií]tes?|bateria|verifica[çc](?:[ãa]o|[õo]es)|typecheck|lint|build|e2e|_verify)`;
+// …and "nenhum dos testes" / "nenhuma das verificações" name them too, after a run or "testei" (1.51): "nenhum dos riscos" names none.
+// Not after "verifiquei" (STOP_PT_SEEN): there "nenhum dos testes" may be what was not seen failing.
+const STOP_PT_CHECK = String.raw`(?:(?:os?|as?|uma?|nenhuma?(?:\s+d[oa]s)?|tod[oa]s)\s+){0,2}(?:testes?|su[ií]tes?|bateria|verifica[çc](?:[ãa]o|[õo]es)|typecheck|lint|build|e2e|_verify)`;
 // Tested what: all of it (its clause ends), what follows here.
 const STOP_PT_OF = String.raw`(?:${STOP_PT_END}|(?=\s+(?:isto|isso|se|nem|porque|por\s+mim|de\s+novo|nada(?:${STOP_PT_END}|\s+d(?:[oa]s?|est[ae]s?|isto|isso)))(?=[\s.,;:!?)*]|$)))`;
 // Checked what — verificar is also "to notice" ("não verifiquei, porém, nenhum erro", "…nada do que descreveste", "…o build falhar" say all is
@@ -3514,7 +3516,7 @@ const msg = {
         String.raw`testes?\s+(?:(?:ainda|estão)\s+)*(?:falham|falharam|a\s+falhar)`,
         // …in the first person (1.49). One blank after the "não": the answer "não" that ends a line or stands before a code span cut away
         // ("Migração: não") says nothing of what comes next.
-        String.raw`(?:não|nunca) (?:[oa]s?\s+(?:testei|verifiquei)|testei${STOP_PT_OF}|verifiquei${STOP_PT_SEEN}|testei(?=\s+(?:[oa]s?|est[ae]s?|em|n[oa]s?)(?=[\s.,;:!?)*]|$)))${STOP_PT_ONLY}`,
+        String.raw`(?:não|nunca) (?:[oa]s?\s+(?:testei|verifiquei)|testei${STOP_PT_OF}|verifiquei${STOP_PT_SEEN}|testei(?=\s+(?:[oa]s?|est[ae]s?|em|n[oa]s?|nenhuma?\s+d[oa]s)(?=[\s.,;:!?)*]|$)))${STOP_PT_ONLY}`,
         String.raw`(?:não|nunca) (?:corri|rodei|executei)[^\S\n]+(?:ainda\s+)?(?:${STOP_PT_CHECK}|nada(?:\s+dist[oa]|${STOP_PT_END}))${STOP_PT_ONLY}`,
         String.raw`não (?:consegui|consigo|pude|posso)\s+(?:correr|rodar|executar)\s+${STOP_PT_CHECK}${STOP_PT_STILL}`,
       ],

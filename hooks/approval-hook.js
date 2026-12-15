@@ -327,7 +327,7 @@ function judge(payload, pre, opts) {
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
       // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
       return spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later });
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later, memo: j.memo || (j.memo = {}) });
     };
     // (1.50, review 3: R3-GUARD-03) 1.49's folders in the second ("first"), the folders 1.50's added readings ask about in a third,
     // after every project's second: one of theirs that never answers must not hold up a refusal 1.49 gave

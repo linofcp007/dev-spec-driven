@@ -195,6 +195,10 @@ const RE_SHORT_MAYBE = new RegExp("(?<![A-Za-z0-9])(?:" + [...new Set(SHORT_PART
   return [escapeRe(b[0]) + chain, escapeRe(L.base.slice(0, 2)) + "[0-9A-Fa-f]{4}"];
 }))].join("|") + ")~\\d", "i");
 const mayShortName = (text) => RE_SHORT_MAYBE.test(String(text));
+// (1.51) The aliases a guarded name may have by the sequential rule (`<base 6>~1` … `~9`, its extension's first 3), lower case: what
+// Windows' own file search (cmd.exe's wildcards, Windows PowerShell's -Filter) also matches a wildcard against. [] for another name.
+const SHORT_SEQ = new Map(SHORT_PARTS.map((L) => [L.long, Array.from({ length: 9 }, (_, d) => (L.base.slice(0, 6) + "~" + (d + 1) + (L.ext ? "." + L.ext : "")).toLowerCase())]));
+const shortAliasesOf = (long) => SHORT_SEQ.get(long) || [];
 // …anywhere in a command's plain text, whatever stands before it (approvalPlain takes the separator out; an option's letter). The
 // pre-filter's only: a path's own segment is read by mayShortName — on a path this one would spend the command's file-system reads.
 const RE_SHORT_IN = new RegExp(RE_SHORT_MAYBE.source.replace("(?<![A-Za-z0-9])", ""), "i");
@@ -703,23 +707,85 @@ const APPROVAL_CANDIDATE_TESTS = [
   // dev-guardian's gate (1.30, engine/guardian.js): its launcher (.specs/guardian.cjs), its baseline, dev-guardian's `baseline update`
   (t) => /guardian/i.test(t),
   // (1.30.1, win32) an 8.3 alias of a guarded name — SPECS~1, GUARDI~1, BASELI~1.JSO, DEV-GU~1.MJS (mayShortName)
-  (t) => WIN && mayShortName(t),
+  (t, win = WIN) => win && mayShortName(t),
 ];
-// plain: approvalPlain(command) → may it be an approval / a guard-down?
-const approvalMayBe = (plain) => APPROVAL_CANDIDATE_TESTS.some((test) => test(plain));
+// plain: approvalPlain(command) → may it be an approval / a guard-down? (win: the platform's reading, else the one named — a test's)
+const approvalMayBe = (plain, win = WIN) => APPROVAL_CANDIDATE_TESTS.some((test) => test(plain, win));
+// (1.51) a file operation whose names may be none of the command's words — the engine reads a name at any depth, or a folder's
+// contents: find's own delete; a pipe into a file operation (PowerShell's pipeline, xargs); PowerShell's remover with a filter of its
+// own; a remover or writer glued to a brace, a sign, cmd.exe's `@` or /c beside a wildcard. ADDED in approvalCommandMayBe alone
+// (approvalReadBefore, which picks the nested scripts read ahead, goes by approvalMayBe as before).
+const FILE_OP_WORDS = "(?:rm|rmdir|rd|del|erase|unlink|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|cp|copy|copy-item|cpi|install|scp|" +
+  "set-content|sc|add-content|ac|clear-content|clc|out-file|new-item|ni|tee|tee-object|export-csv|epcsv|export-clixml|truncate|shred|sponge|" +
+  "dos2unix|unix2dos|robocopy|xcopy|rsync)(?=[\\s;&|)/]|$)";
+const RE_FILE_OP_WORD = new RegExp("(?:^|[\\s;&|(])" + FILE_OP_WORDS, "i");
+// (a pipe hands its paths to a remover, a mover or a PowerShell content writer — the others take none from it, or only name it)
+const RE_PIPE_INTO = new RegExp("\\|(?!\\|)\\s*(?:xargs\\b[^|;&\\r\\n]*?\\s)?(?:[^\\s|;&]*/)?(?:rm|rmdir|rd|del|erase|unlink|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|" +
+  "set-content|sc|add-content|ac|clear-content|clc|shred|truncate|sponge|dos2unix|unix2dos)(?=[\\s;&|)/]|$)", "i");
+// (1.51, review 1 R1-PRE-06) ADDED: the same words anywhere in the command the pipe feeds (|& too) — behind whatever stands before them
+// (a wrapper, a group, a folder, a `$`), with .exe or without — and an in-place writer (-i / --in-place) there: the engine unwraps them
+const RE_PIPE_TARGET = new RegExp("\\|(?!\\|)&?(?:[^|;&\\r\\n]*?[\\s({/$=])?(?:rm|rmdir|rd|del|erase|unlink|remove-item|ri|mv|move|move-item|mi|ren|rename|" +
+  "rename-item|rni|set-content|sc|add-content|ac|clear-content|clc|shred|truncate|sponge|dos2unix|unix2dos)(?:\\.exe)?(?=[\\s;&|)}/]|$)", "i");
+// (review 2, R2-REST-03: one regex retried its lazy scan from each program word of a segment — quadratic, 8 s at 256 K) each segment a
+// pipe feeds, once: its first in-place writer's word, then a switch after it; (R2-PRE-05) and its first xargs / parallel word, then a
+// writer that takes the paths it hands on (tee, cp, install, scp: the engine reads them so) — each character visited a bounded number of times
+const RE_PIPE_SEG = /\|(?!\|)&?([^|;&\r\n]*)/g;
+const RE_INPLACE_WORD = /(?:^|[\s({/$=])(?:sed|perl|ruby)(?:\.exe)?(?=\s)/i, RE_INPLACE_SWITCH = /\s(?:-[A-Za-z0-9]*i|--in-place)/i;
+const RE_XARGS_WORD = /(?:^|[\s({/$=])(?:xargs|parallel)(?:\.exe)?(?=\s)/i, RE_XARGS_WRITER = /[\s({/$=](?:tee|cp|copy|install|scp)(?:\.exe)?(?=[\s;&|)}/]|$)/i;
+function pipeWriterMayReach(t) {
+  for (const m of t.matchAll(RE_PIPE_SEG)) {
+    const seg = m[1], after = (re) => { const w = re.exec(seg); return w ? seg.slice(w.index + w[0].length) : null; };
+    const a = after(RE_INPLACE_WORD), x = after(RE_XARGS_WORD);
+    if ((a !== null && RE_INPLACE_SWITCH.test(a)) || (x !== null && RE_XARGS_WRITER.test(x))) return true;
+  }
+  return false;
+}
+const RE_OWN_FILTER = /(?:^|\s)-(?:fi(?:l(?:t(?:er?)?)?)?|inc(?:l(?:u(?:de?)?)?)?)(?=[\s:]|$)/i;
+const RE_FIND_DELETE = /(?:^|[\s;&|(])-delete(?=[\s;&|)]|$)/i;
+const RE_FIND_EXEC = /(?:^|\s)-(?:exec|execdir|ok|okdir)(?=\s)/i;
+const RE_OP_GLUED = new RegExp("(?:[{}=,/>@]|(?:^|[\\s;&|(])(?:\\/\\/?[a-z](?::[^/\\s]*)?)*\\/\\/?[ckr])" + FILE_OP_WORDS, "i"); // (review 1, R1-PRE-05: switches glued before /c)
+const fileOpOnLine = (t) => RE_FIND_DELETE.test(t) || RE_PIPE_INTO.test(t) || RE_FIND_EXEC.test(t) || (RE_OWN_FILTER.test(t) && RE_FILE_OP_WORD.test(t)) ||
+  (RE_GLOB_CHAR.test(t) && RE_OP_GLUED.test(t)) || RE_PIPE_TARGET.test(t) || pipeWriterMayReach(t);
+// (review 3, R3-PRE-01) a pipe that ends a line — blanks, a comment, a backslash before the line end, blank or comment lines after it —
+// feeds the command on the next line, where the pipe readings above stop at the line end: the text read once more with those line ends
+// joined to one blank, ADDED. Linear: a comment is read up to the next `|` (one that holds a `|` is not joined), so no character is
+// scanned from two pipes
+const RE_PIPE_NL = /(\|(?!\|)&?)(?:[ \t]*(?:#[^|\r\n]*)?\\?\r?\n)+/g;
+const fileOpMayReach = (t) => {
+  if (fileOpOnLine(t)) return true;
+  const j = t.replace(RE_PIPE_NL, (m, p) => p + " ");
+  return j !== t && fileOpOnLine(j);
+};
+// (review 2, R2-PRE-05) Bash's ANSI-C quoting, which the engine's lexer decodes (guards.js ansiCEscape — a program or a name spelled with
+// its escapes): each `$'…'` (to the text's end when its quote never closes) with its escapes decoded the same way
+const RE_ANSI_C = /\$'((?:[^'\\]|\\[\s\S])*)'?/g, RE_ANSI_C_ESC = /\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c[\s\S]|[\s\S])/g;
+const ANSI_C_ONE = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
+const ansiCOne = (e, c) => {
+  if (Object.prototype.hasOwnProperty.call(ANSI_C_ONE, c)) return ANSI_C_ONE[c];
+  if (c.length > 1 && (c[0] === "x" || c[0] === "u" || c[0] === "U")) { const cp = parseInt(c.slice(1), 16); return cp <= 0x10ffff ? String.fromCodePoint(cp) : ""; }
+  if (/^[0-7]/.test(c)) return String.fromCharCode(parseInt(c, 8) & 0xff);
+  return c.length > 1 && c[0] === "c" ? String.fromCharCode(c.charCodeAt(1) & 0x1f) : e;
+};
+const ansiCText = (s) => s.replace(RE_ANSI_C, (m, body) => body.replace(RE_ANSI_C_ESC, ansiCOne));
 // A command as it came → may it be one? THE test of the hook's pre-check and the engine's approvalCandidate: its plain text (approvalPlain:
 // a backslash an escape inside a word) and, its backslashes blanks and its lines kept, once more — a separator taken out joins two words
 // (a module and its cmdlet, a folder and a dot-led glob, a line's end and the next line); on win32 an 8.3 alias whatever stands before it
 // (mayShortIn). Past 1 M characters a text holding one goes on unread (the engine's too-long rule): the hook's main thread reads it,
 // outside the deadline. approvalMayBe alone, with gitTickWrite, is the test before 1.49 (guards.js approvalReadBefore).
 const RE_APART = /\\|[`^](?=\r?\n)/g;
-function approvalCommandMayBe(raw) {
+function approvalCommandMayBe(raw, win = WIN, decoded = false) {
   const s = String(raw), holds = s.search(RE_APART) >= 0;
   if (s.length > 1 << 20 && holds) return true;
   const plain = approvalPlain(s);
-  if (approvalMayBe(plain) || gitTickWrite(s) || (WIN && mayShortIn(plain))) return true;
-  return holds && approvalMayBe(approvalPlain(s.replace(RE_APART, " ")));
+  if (approvalMayBe(plain, win) || gitTickWrite(s) || (win && mayShortIn(plain)) || fileOpMayReach(plain)) return true;
+  // (review 1, R1-PRE-06: the file operations' test too — a module's remover, `Microsoft.PowerShell.Management\Remove-Item`)
+  if (holds) { const apart = approvalPlain(s.replace(RE_APART, " ")); if (approvalMayBe(apart, win) || fileOpMayReach(apart)) return true; }
+  // (1.51) a blank cmd.exe and PowerShell split words at and JS's \s is not (U+0085, U+180E): the command read once more with each a space
+  if (RE_SHELL_BLANK_X.test(s) && approvalCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), win, decoded)) return true;
+  // (review 2, R2-PRE-05) and once more with its ANSI-C quoted words decoded (once: a decoded text is not decoded again)
+  return !decoded && s.includes("$'") && approvalCommandMayBe(ansiCText(s), win, true);
 }
+const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g;
 
 // The files the approval guard stands on, by their path (any separators, case-blind) → { setting, feature? } | null:
 // .specs/roadmap.json ("roadmap": the guard and the project's gates), a .state.json anywhere below .specs/ ("state": a feature's
@@ -1084,7 +1150,7 @@ function isLoopbackUrl(u) {
 module.exports = {
   SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
-  SHORT_NAME_LONGS, shortNameOf, mayShortName, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
+  SHORT_NAME_LONGS, shortNameOf, mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,

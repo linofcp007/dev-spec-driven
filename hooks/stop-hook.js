@@ -135,7 +135,7 @@ function mayClaim(message) {
     // the claim patterns scan a one-byte text (hook-utils claimScan — a wide character made them ~30 ms slower to compile). The
     // few trigger regexes read the prose as it is (a one-byte copy when it holds nothing past U+00FF): on a wide one they cost less
     // than the projection's table, and most messages trigger nothing.
-    const prose = HU.claimProse(message, f.prose);
+    const prose = HU.claimPlain(HU.claimProse(message, f.prose), f.prose);
     const wide = /[^\x00-\xff]/.test(prose);
     const text = wide ? prose : Buffer.from(prose, "latin1").toString("latin1");
     if (Array.isArray(f.triggers) && f.triggers.length) {

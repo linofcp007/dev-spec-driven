@@ -3,6 +3,236 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.51.0] — 2026-12-15
+
+The approval guard reads many removals and overwrites of the spec state it let through at `ask` and at `deny`: most of them
+were named in 1.50's known limits, some are older. If you rely on the guard, update. The end-of-turn gate reads a claim in
+bold, and an honest answer in bold is no longer sent back; `spec_finish` reads a dev-guardian check over a sub-project in the
+project's terms. No new tool, command, hook, operation or dependency; the MCP tool list is unchanged.
+
+### Fixed
+- **A removal or overwrite of the spec state could go through the approval guard** at `ask` and at `deny` in forms it did not
+  read. Each is read now:
+  - in PowerShell: a list a variable takes, spaced, over several lines, inside `@( … )` or `( … )`, behind a type or glued to
+    its `=`, where the variable is removed; a loop's list behind a type; a loop's variable given its own value again, or copied;
+    a path in parentheses with its parameters written after the `)` (not a Join-Path built from a group of its own: Known
+    limits); a listing's filter, in every folder its path's last-name wildcard matches; an assignment whose type holds brackets
+    (an array or a generic type, nested to any depth), glued to the command it runs — it went through where the same with blanks
+    was refused; an assignment with a blank on one side of its `=` or inside its left side, however many words its left side
+    has, read as its spaced spelling: the command it runs and the value it gives (older), and a left side with types before
+    its first name, or with several names and no type, the file command its value runs (other left sides: Known limits); a
+    value added to a list with `+=`, glued or spaced, in a loop too, read beside what the list held, as an item of it (older;
+    a string it joins to another: Known limits); a listing of the folders it names (by position or after `-Path`), piped into
+    a cmdlet that writes or empties the files it is given, each name it lists, every name below for a recursive one (older; a
+    folder a variable names: Known limits);
+  - in cmd.exe: its `for` loop variable, each word of its list split at blanks, `,`, `;` and `=` (below the folder `/r` walks),
+    in a `for` (in its list too) or a `cmd /c` of a loop's body, and in `git`, a child shell's script and a `cd` or `pushd`
+    before the body's next command, and written right before more of a name where its value alone names a dev-spec file or
+    folder, its modifiers too (older; a value that names one only joined to that text: Known limits); a command after `@`,
+    glued or spaced, or after an `if` condition in every spelling cmd.exe reads (its words apart by `,`, `;`, `=` or a tab, a
+    comparison glued to quoted or empty sides, the comparison words), in a loop's body or not; an escaped `;` or blank between
+    names, beside a quote or inside a program's name too, and an escaped quote, which opens none; a shell's name written right
+    before its switches, as cmd.exe ends the name, a quoted script after them too (older); a quoted command line, spaced from
+    `/c` or written right after it, with more words after its last quote or not, read as cmd.exe runs it;
+  - in both: a blank that cmd.exe or PowerShell splits words at but that is no plain space (a Unicode space, a vertical tab, a
+    form feed);
+  - a file operation whose names are none of the command's words never reached the guard: find's own delete or `-exec`, a
+    listing piped into a remover, into a writer in place or into a writer xargs hands the names to (behind another command, a
+    folder or `.exe` too, or on the next line after the pipe), PowerShell's remover with a filter of its own or named with its module, a remover written right after
+    a brace, a sign or cmd.exe's `@`, a program spelled with Bash's `$'…'` escapes, cmd.exe's switches written right before its
+    `/c`, and a blank the hook's first check did not take for one (U+0085, U+180E);
+  - find's tests, as find matches them: a name test's leading wildcard matches a leading dot; a path test with a wildcard
+    matches across folders, a regex any name below; a delete or a command reached with no name test before it acts on every
+    file; a Bash listing of every name (find with no name test, `ls -a` or `-A`, named with its folder or `.exe` too) handed to
+    a remover, or find's to a writer in place, hands it every name below; and a find listing with `-depth` or `-d`, which 1.50
+    read as taking the next word for their value (older), or that names no folder, which searches the current one;
+  - Bash's brace sequences of letters or numbers, in either direction, in a loop's list too; past the bound of a word's
+    alternatives, each group is read as any text;
+  - a script another process runs (a child shell, a subshell — after `if`, `while`, `!`, `time` or `coproc` too, or several of
+    them —, a command substitution in either spelling, a heredoc fed to a shell, a command, a group, an `if`, a loop or a `case`
+    in a pipeline or sent to the background, a coprocess) keeps its own `cd`, variables and lists: where one changed them, the
+    command is read a second time that way and what that reading refuses is added. A script a shell sources from its standard
+    input is read as the shell's own (the edit guard reads it as 1.50 did).
+- **The approval guard reads the 8.3 short names Windows' own file search matches.** cmd.exe's wildcards, and Windows
+  PowerShell's `-Filter` of a listing handed to a remover, match a file's short name as well as its long one: a wildcard that
+  matched only a dev-spec file's short name removed it with no refusal, even at deny (older). PowerShell's own path wildcards,
+  which match long names only, are read as before.
+- The observed log is read at any depth: a recursive search by its name, handed to a remover or to find's remover, removed it
+  with no refusal (older).
+- A path that reaches the project's `.specs` folder, or dev-guardian's, through a wildcard folder above it was not read as
+  reaching it, even at deny (older).
+- **The end-of-turn gate read a claim in bold as no claim** ("the tests **pass**"), in every language. Bold also hid the checks
+  that keep a zero count from passing as an admission: on 1.50 a claim of finished work beside a bold zero count of failures
+  was taken as an honest admission and the gate stayed silent, in all three languages. Emphasis is now taken out before the
+  gate reads a closing message, so both are sent back: every answer is the one the same message gets without its emphasis. An
+  honest answer in bold ("**não corri** os testes") is no longer sent back.
+- In Portuguese and Spanish, "não corri nenhum dos testes" / "no ejecuté ninguna de las pruebas" (and after "testei" / "probé")
+  name the checks, as "os testes" / "las pruebas" do.
+- **A dev-guardian check over a sub-project** (`--project api`) names its findings from that folder; `spec_finish` compared them
+  with the project's own files as written, so after a merge the feature's own deferral marker was a warning instead of the
+  blocker. The findings are now read in the project's terms when the check's command has one plain shape: a program word or
+  none, dev-guardian, `scan` and `--project <folder>` right after it, then plain words only (Known limits).
+- The failed gate's own lists named one place and rule once per finding (dev-guardian gives one finding per kind of suppression
+  on a line), and "+N more" counted those twins: each place and rule is named once, and "+N more" counts the others.
+
+### Changed
+- The approval hook keeps what it reads from a path, up to a bound, for every project after the first. On the slowest long
+  commands measured (near 64 K, through 12 projects) it reads a path 1.4 to 32 times less often than 1.50 (2 to 32 times on
+  Windows). That pays for 1.51's new readings on Windows, 0.84 to 1.08 of 1.50's time (0.18 to 0.37 for three that are
+  refused as too long in the first project), and for part of them on Linux, 0.93 to 1.57 (two runs: the same reads, not the
+  same times).
+- A find delete after a plain name test in every branch is read as a write of that name, no longer as a removal of everything
+  below: find removes a folder only when it is empty, so a feature's folder of that name stays. It ships with find's leading-dot
+  reading above, without which it would let a dot file go.
+
+### Tests
+- `mcp/tests/10-guards-shell-writes.js`: the approval guard's new refusals, each answered otherwise by 1.50, in Windows' reading
+  and in Linux's — PowerShell's held lists, Unicode blanks, `( … )` paths and filters on a wildcard folder, cmd.exe's loops,
+  `@` and quoted lines, the 8.3 short names of cmd.exe's wildcards and of a listing's `-Filter`, the observed log at any depth,
+  a `.specs` or dev-guardian folder after a wildcard folder, find's deletes and tests, piped and filtered removals, brace
+  sequences, a child's `cd` and variables; what stays refused, asked, allowed or silent beside them (two of 1.50's silent rows
+  now refused); a filtered listing given its folder by `-Path` still refused, beside a `-Filter` word that is another parameter's
+  value or a filter with no name; PowerShell assignments with a blank by their `=`, past any count of words and behind nested
+  types, values added and listings piped into a writer in place (folders after `-Path` too); cmd.exe's `if` conditions in every
+  spelling, `;` lists, nested loops (an inner list on the outer variable too), escaped blanks beside quotes and escaped
+  quotes, a loop's variable in git, a child shell or a `cd`, and a shell's name glued to its switches, a quoted script after
+  them too; the edit guard's reading; the approval hook at `deny`; the readings by the text alone make no
+  file-system call; the second reading's cost as counts, and the hook's rounds sharing it; find's folders × names and a
+  compound in a pipeline, as counts.
+- `mcp/tests/10-guards-guard-downs.js`: the hook's first check wakes the new shapes in both platforms' readings (a writer
+  behind xargs, a `$'…'` word and a pipe that ends a line too).
+- `mcp/tests/10-guards-hooks-cost.js`: a path's facts are read once across projects, kept by shell, never past their bound; a
+  child that changes nothing is read once; what the new readings cost (counts: a run of `@`s or `if` conditions, a listing's
+  `-Filter` past its bound, an assignment's spaced spelling), and a run of lone `@`s against glued ones (a ratio of times);
+  the first check's reading of a pipe's writers and of `$'…'` words is linear.
+- `mcp/tests/10-guards-stop-gate.js` + `fixtures/stop-emphasis.json`: honest answers with emphasis, their dishonest namesakes,
+  claims in bold; the admission pin reads a message without its emphasis (`03-languages.js`).
+- `mcp/tests/09-evidence-guardian.js`, `cli/tests/09-evidence-guardian.js`: a check over a sub-project in its one shape, and
+  commands outside it (read from the project's root); each place and rule once.
+- `mcp/tests/15-quality-design-system-workspaces.js`: the component-files row times CPU, not the clock (it failed under load);
+  `mcp/tests/15-quality-ui-project.js`: the project UI pass's cost row too (it failed in a container beside another suite).
+- `node mcp/test.js` 3820 assertions (was 3761), `node cli/test-cli.js` 788 (was 786).
+
+### Known limits
+- The approval guard still does not read every removal:
+  - a name passed into a script block (as its arguments, through a pipe, or to a block a variable holds) is not followed into
+    it; a loop's or a list's value carried into another variable through another command's output is not read where it is
+    removed; two paths each in its own parentheses given by position, a path built by a subexpression, and a path a Join-Path
+    builds from a group of its own (another command's output, a variable in parentheses) are not read (older); a PowerShell
+    variable written in braces on the left of an assignment is not read as that variable's value, and a value given with a scope
+    prefix or to several variables at once is not followed to where it is removed (older); the file command an assignment's
+    value runs is not read where its left side has a type before a later name, an attribute or a name in braces, and a string
+    joined to another with `+=` is read as a list's added item, not as the joined name (older); a PowerShell
+    variable's value, or a loop's, is not put into the double-quoted script of a child shell it starts (older); a listing of a
+    folder a variable or a loop names, piped into a cmdlet that writes or empties the files it is given, is not read as
+    writing the names in it (older); a remover
+    held in a PowerShell variable and called through it is not read as a remover; words after a `)` in a command, or on a list's
+    next line, are read as a command of their own;
+  - cmd.exe's loop over a file's lines or a command's output is not read; cmd.exe given a quoted command line with more words
+    after the quotes is read by its text alone: a project inside a folder it removes in is not looked for; a cmd.exe command
+    line inside another one's, with no quotes of its own, is read up to its first parenthesis; a cmd.exe loop's value that
+    names a dev-spec file or folder only once joined to the text written around its variable, and its modifier that searches
+    a variable's folders, are not read; a Bash script in single quotes on a cmd.exe line is not read (older);
+  - the names a loop removes are read against the folder the command started in, not the one a `cd` before the loop moved
+    to, in PowerShell, cmd.exe and Bash; a loop's value that is a Windows short name is not read by the short-name rule (older);
+  - a recursive removal of a folder that holds a dev-spec project, the project's own folder or one above it, is not read as a
+    removal of its spec state; a listing of that folder piped into a remover is (older);
+  - in Bash, a variable set inside `eval`, by `read`, by `set --` or from the output of a command `eval` runs is not followed; a
+    loop's variable written inside a word and a brace list right after a variable are not expanded; a function called in a
+    child shell is read as if its `cd` and its assignments reached the caller (older); a list of commands joined by `&&` or
+    `||` and sent to the background is read as if it ran in the shell itself;
+  - a remover run through a multi-call program, through PowerShell's call operator where a pipe feeds it, or
+    given a switch spelled with a dash other than `-`; rsync's own deletions; and the files xargs hands to a mover (older);
+  - the names a listing the guard does not take for one prints (git's list of files, du, tree, fd, find writing its list to a
+    file or searching a folder a variable names), or a listing handed through another command first (a filter, a sort, a loop
+    over its lines), piped into a remover or a writer in place; behind xargs, a writer given operands of its own or a replace
+    string, dd's output and a link made by force (older);
+  - a recursive PowerShell listing with no filter, of a folder that does not exist, is read as that folder's listing:
+    PowerShell then searches every folder below for that name;
+  - a dev-spec project more than one level below a removed folder is not looked for; from a session where no project the
+    command names has the guard on, neither is a project with the guard on that the command reaches through a folder word the
+    shell reads differently from its text (a wildcard, a brace list, a provider path, an option of `cd`, a word read against
+    another `cd` than its own), nor one inside a folder the command removes whole (older);
+  - a short name in the hashed form Windows gives past four names that share a prefix is not read.
+- A command whose child changes the folder or a variable is read a second time without asking the file system: a Windows short
+  name there is read by its rule alone. That reading starts at the first child that changed something and has its own work
+  bound (256 K: each command it reads after that child counts 64, each value of the state it copies counts 2, besides the paths
+  it reads); past it the command is too long, and refused at deny — about 2,000 child groups after such a child, which 1.50
+  read.
+- The approval guard refuses a few more commands that reach nothing of dev-spec's:
+  - a recursive removal by PowerShell's own filter of a bare name, or a listing filtered by one and piped into a remover, at
+    deny in any folder: the name may be a feature's folder in a project below (1.50 let it through when the command named
+    nothing else of dev-spec's); so is a find listing of a bare name piped into a remover through xargs, its `-depth` forms
+    too, as the same find's `-exec` already was;
+  - a filter that may match a dev-spec file's short name, in PowerShell 7 too: its `-Filter` never matches a short name, but
+    the guard cannot tell it from Windows PowerShell 5.1's;
+  - a listing piped into a remover whose filter names and wildcard folders, or whose folders and own `-Filter` values, make
+    more than 200 pairs, read as every name in those folders; a very long command made of many loops, filters or lists a
+    variable takes, or a cmd.exe script that its loops' values make longer than 64 K, as too long, sooner than 1.50;
+  - a cmd.exe wildcard that may match the short name of a dev-spec file or folder, in any folder, cmd.exe's `for /r` over a
+    folder, and its `for /d` over a wildcard folder, behind an `if exist` too or with its variable in a nested `for`'s list:
+    the guard does not know what the folders below hold;
+  - a cmd.exe `if` comparison whose right side holds an escaped blank, read as if that blank ended it (cmd.exe keeps the blank
+    in that side);
+  - a cmd.exe path between escaped quotes with a blank in it, read as its words apart: cmd.exe opens no quote at an escaped
+    one, though the command it runs may take the path whole;
+  - a cmd.exe loop's variable, with modifiers or not, read as the value its loop holds (a modifier may give another path): a
+    command on it is asked about or refused as the same command with that value written out is;
+  - a child shell's or subshell's `cd` or assignment followed by a removal that its change would have made harmless, as before:
+    the second reading only adds refusals;
+  - a filtered PowerShell listing of another folder handed to a remover, when its filter may name a dev-spec file or folder,
+    and a removal of a folder's entries by a wildcard with `-Recurse` in PowerShell and cmd.exe, whose wildcard matches
+    `.specs`: the guard does not look inside the folder, as before;
+  - a `*` between blanks in a PowerShell expression is still read as a wildcard where the statement may name a dev-spec file,
+    and asked about;
+  - a filtered PowerShell listing whose folder is given by `-Path` and handed to a remover is still refused, as in 1.50;
+  - find's own delete or `-exec` with no name test, whatever its other tests (empty files or folders, a size, newer than a
+    marker), and a find listing of only its start (`-maxdepth 0`) piped into a remover: read as every name below;
+  - a find path test that starts with a wildcard, read as every name below each start; one with `-ipath` or `-iwholename`,
+    read with no leading folder; and one with no wildcard or behind a negation (`-path ./dist -prune`, `-not -path
+    './.git/*'`), read as that path below every start (behind a negation, in a listing piped into a remover, as every name
+    below);
+  - a find listing or delete confined to one folder by a path test with a wildcard, piped into a remover or behind `-exec`,
+    still refused as 1.50 refuses it; behind find's own delete, which 1.50 let through, refused too;
+  - find's folders × names past 2,000 pairs, both more than one, where the folders are not plain names read alike (a wildcard,
+    a variable, a sign) or the names are those of path tests with no leading folder: read as every name below;
+  - find's own delete over many folders and names after a `cd` into a long folder name: each relative path read after it counts
+    that name's length toward the work bound (about 17,000 pairs after a 60-character folder), past which the command is too
+    long, as find's `-exec` already was in 1.50, which let the delete through.
+- A very long command (near 64 K) that moves through many projects with `cd` can still take the approval hook past its deadline
+  on a slow or busy machine (the heaviest measured reached it in some runs: 1.50 and 1.51 alike on a busy Windows machine,
+  1.51 once in five on Linux, where 1.50 stayed under it): each project still judges the
+  command, and one whose children change the folder or a variable is read a second time once for each project (up to about
+  twice 1.50's time just under that reading's bound; past it, refused at once). It is then asked about, never let through. A
+  long command that reaches one project only takes a little longer than in 1.50 (up to about 0.2 s, 1.7 times 1.50's time,
+  near 64 K), but for a find delete over thousands of folders and names, which 1.50's hook let through unread: it is now read,
+  in up to about 0.4 s near 48 K (0.55 s through 12 projects; Windows, measured). A very long chain of PowerShell
+  assignments is asked about at the hook's deadline, at deny too.
+- On Windows a command past 64 K, or with more than 16 `cd`s, that names a revision such as `HEAD~1` may still be asked about in
+  a project with no guard on.
+- The approval hook's own end when a read never returns was tried on Linux, in containers: it answers before Claude Code's
+  timeout and its process ends. That Claude Code acts on that answer there is untried (it does on Windows), and macOS is
+  untried. A read the operating system holds even against a kill can still keep the hook until Claude Code's timeout, and the
+  call then goes through.
+- The edit guard does not take a blank that only cmd.exe or PowerShell splits words at as a blank. It has no deadline of its
+  own: a command that takes it longer than Claude Code's hook timeout to read goes through it, as in 1.50.
+- The end-of-turn gate in Portuguese and Spanish still sends back once "não verifiquei" / "no verifiqué" followed by a thing of
+  the product or by "nenhum dos testes": verificar also means "to notice", and nothing in the sentence tells the two apart.
+  An asterisk, or a run of two or more underscores, that is not emphasis is taken out too, so the digits around one can join
+  into one number and change what a count says; one underscore is not read as emphasis.
+- A dev-guardian check over a sub-project is read in the project's terms in one shape only: the whole command a program word
+  or none, dev-guardian's own word, `scan`, then `--project <folder>` or `--project=<folder>` right after it (the command's
+  only word starting with `--project`), the folder plain (letters, digits, `-`, `_`, `.`, `/`), relative and with no `..`,
+  and plain words after it — no quote, escape character, separator, redirection, glob, variable or comment. Any other check is
+  read from the project's root, as before. A runner that starts dev-guardian in another folder than the check's, and a
+  `--project` that is a link to the project itself, are still read as that folder below the project.
+
+### Compatibility
+- No tool argument changes. One key is added: an entry of a dev-guardian check's record (its `top` findings and its test-integrity
+  ones), stored with a feature's finish checks and returned by `spec_finish` and `finish --json`, may carry an optional `times`
+  count, the findings it stands for; earlier versions ignore it, and a record without it counts as one. No step is needed after
+  the update. dev-guardian stays at 3.24.0.
+
 ## [1.50.0] — 2026-12-11
 
 The approval guard reads PowerShell's lists, filters and loops, and the lists of Windows' own file commands: a removal

@@ -497,6 +497,19 @@ function diffPasses(list) {
   }
   return out;
 }
+// 1.51 (R1-PROSE-05): a findings list as a line names it — each place and rule once (dev-guardian 3.24 gives one finding per kind of
+// directive on a line: the same facts here), in its order, at most max; one standing for more findings carries `times` · the findings
+// a line's shown entries stand for (`times`, else 1 — a record before 1.51 has none): its "+N more" counts the others
+function onceEach(list, max) {
+  const at = new Map();
+  for (const x of list) {
+    const k = JSON.stringify(x), y = at.get(k);
+    if (y) y.times = (y.times || 1) + 1;
+    else if (at.size < max) at.set(k, x);
+  }
+  return [...at.values()];
+}
+const standsFor = (shown) => shown.reduce((n, f) => n + (f && Number.isSafeInteger(f.times) && f.times > 1 ? f.times : 1), 0);
 // A severity's rank — unknown → -1, under every --fail-on, as dev-guardian's gate reads one (ci/gate.ts: blocking = rank ≥ --fail-on's).
 const severityRank = (s) => (Object.prototype.hasOwnProperty.call(SEVERITY_RANK, s) ? SEVERITY_RANK[s] : -1);
 // A report finding's facts, each one inert line — severity (lower case), rule (rule_id, else title, else tool), file (rel: project-
@@ -508,7 +521,7 @@ function findingFacts(f, rel) {
 }
 // W: the report's new findings of GUARDIAN_INTEGRITY_KINDS' passes whose severity is under --fail-on (the gate's own rule: none of them
 // blocks) → { count, top: ≤ GUARDIAN_INTEGRITY_TOP [{severity, rule, file, line, kind}], by severity, then the report's order, each place
-// and rule once (dev-guardian 3.24 gives one finding per kind of directive on a line, alike here), kinds: the
+// and rule once (dev-guardian 3.24 gives one finding per kind of directive on a line, alike here — onceEach, 1.51: `times`), kinds: the
 // kinds among ALL of them, GUARDIAN_INTEGRITY_KINDS' order — the warning's head names those checks only } | null.
 // A --compact report lists the blocking findings only: none to read there (newFindings still counts them). blocked(facts): one of the
 // report's blocking_findings (blockedFacts) — never W's (1.41.0 review 1: dev-spec read the command's FIRST --fail-on, dev-guardian its
@@ -533,8 +546,7 @@ function integrityFindings(fresh, failOn, rel, blocked, noted, passes) {
   if (!below.length) return null;
   below.sort((a, b) => severityRank(b.severity) - severityRank(a.severity)); // stable: the report's order next
   const order = [...GUARDIAN_INTEGRITY_KINDS, ...[...listed].filter((t) => !GUARDIAN_INTEGRITY_KINDS.has(t)).map((t) => [t, t])];
-  const said = new Set();
-  const top = below.filter((x) => !said.has(JSON.stringify(x)) && said.add(JSON.stringify(x))).slice(0, GUARDIAN_INTEGRITY_TOP);
+  const top = onceEach(below, GUARDIAN_INTEGRITY_TOP);
   return { count: below.length, top,
     kinds: order.filter(([tool, k]) => below.some((x) => x.kind === k) || noted.has(tool)).map(([, k]) => k) };
 }
@@ -645,11 +657,41 @@ const wholeLine = (v) => {
   const s = cleanLine(v, GUARDIAN_REPORT_MAX);
   return s.length > GUARDIAN_LINE_MAX ? s.slice(0, GUARDIAN_LINE_MAX - 1) + "…" : s;
 };
+// 1.51 (DGX): the folder a check's scan read, when it is one below the project — dev-guardian names a finding's file from its
+// --project ("src/pay.js" for api/src/pay.js), so guardianRecord's rel() puts this in front. ONE plain shape, where sh, cmd.exe
+// and PowerShell all hand dev-guardian the command's own words and dev-guardian takes the first of them as its --project; any
+// other command → "", the project's root, as 1.50 reads it (review 2, R2-REST-02: three rounds of narrowing a wider reading each
+// left a --project dev-guardian does not read). The shape, the whole command:
+//   [a program word] <dev-guardian's own word> scan --project <folder> <plain words>      (or `scan --project=<folder> …`)
+// — `--project` right after `scan` (no option before it can take it as its value), and the command's only word, cut at
+// blanks, that starts with `--project`; the words before `scan` each plain or one whole pair of quotes around a plain path
+// (blanks inside it; a double-quoted one not ending in a backslash: cmd.exe and sh read that as an escaped quote), neither an
+// option, at most one before dev-guardian's own (a runner's own words may change the folder it starts it in); the folder ASCII
+// letters, digits and `-` `_` `.` `/`, relative, not starting with `-`, with no `..` part (so the project or below); every word
+// after it ASCII letters, digits and `-` `_` `.` `/` `:` `=` — no quote, escape character, separator, redirection, glob,
+// variable or comment anywhere after `scan`. (Plain: sh, cmd.exe and PowerShell 5.1 / 7 hand such words over as written;
+// PowerShell only splits a word that starts with one `-` and holds a `.`, into a word dev-guardian refuses — measured, fix 2.)
+const RE_DGX_HEAD = /^[ \t]*(?:("[^"]*"|'[^']*'|[^\s"']+)[ \t]+)?("[^"]*"|'[^']*'|[^\s"']+)[ \t]+scan[ \t]+([^]*)$/;
+const RE_DGX_PROGRAM = /^(?:(?!-)[\w./:\\-]+|"(?![- ])[\w./:\\ -]*[\w./: -]"|'(?![- ])[\w./:\\ -]+')$/;
+const RE_DGX_SELF = /(?:^|[/\\])(?:dev-guardian(?:\.mjs)?|guardian\.cjs)$/i;
+const RE_DGX_FOLDER = /^(?![-/])[\w./-]+$/;
+const RE_DGX_ARG = /^[\w./:=-]+$/;
+function scanFolder(root, cmd) {
+  const m = RE_DGX_HEAD.exec(cmd);
+  if (!m || ![m[1], m[2]].every((w) => w === undefined || RE_DGX_PROGRAM.test(w)) || !RE_DGX_SELF.test(/^["']/.test(m[2]) ? m[2].slice(1, -1) : m[2])) return "";
+  const words = m[3].split(/[ \t]+/);
+  if (words[words.length - 1] === "") words.pop();
+  const eq = /^--project=/.test(words[0]), v = eq ? words[0].slice("--project=".length) : words[0] === "--project" ? words[1] : "";
+  if (!v || !RE_DGX_FOLDER.test(v) || v.split("/").includes("..") || !words.slice(eq ? 1 : 2).every((w) => RE_DGX_ARG.test(w))
+    || cmd.split(/\s+/).filter((w) => w.startsWith("--project")).length !== 1) return "";
+  return toPosix(path.relative(root, path.resolve(root, v)));
+}
 // A guardian check's run → its summary (finishChecks[name].guardian, suiteChecks[].guardian): { verdict — stable: pass · blocked ·
 // incomplete · config · not-found (the launcher found no dev-guardian) · no-launcher (.specs/guardian.cjs is missing) · exit (any
 // other code) —, exit, failOn (the command's LAST --fail-on, as dev-guardian reads it, else high), parsed (the JSON report was read), blocking?, newFindings? (the
 // report's new_findings_count — --compact —, else its new_findings), own? (blocking findings in the feature's _Implements:_ files),
-// top? (≤ GUARDIAN_TOP: {severity, rule, file, line, own} — own first, then by severity, then the report's order), gaps? (coverage
+// top? (≤ GUARDIAN_TOP: {severity, rule, file, line, own, times?} — own first, then by severity, then the report's order; each alike
+// once, onceEach), gaps? (coverage
 // gaps, ≤ 3, each whole up to GUARDIAN_LINE_MAX), gapDetails? (the gating coverage_gap_details, ≤ 5: {tool, kind, remedy?, changed?
 // — a timeout on a file accept_timeouts lists that changed since: its cause, else its wording — acceptChanged}), accepted? (the accepted_gaps: {timeout —
 // files not analysed, accepted in .guardian/scan.yml —, parse — files only partly parsed, accepted with --accept-partial-parse —,
@@ -736,7 +778,7 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
     // list: gapDetails keeps 5 and folds a kind it does not know.
     if (j.coverage_gap_details.some((d) => isRecord(d) && d.kind === "no_merge_base")) delete g.diffBase;
   }
-  const root = path.resolve(projectDir);
+  const root = path.resolve(projectDir), sub = scanFolder(root, cmd);
   const fold = FOLD_CASE ? (s) => s.toLowerCase() : (s) => s;
   let mineSet = null, mineCut = false; // the feature's _Implements:_ files, folded — read once, when a finding or an accepted file needs
   // them · mineCut: that walk stopped at its cap (the set is incomplete)
@@ -748,9 +790,10 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
     // (each read as rel() reads a report's file — cleanLine: a name holding a zero-width or bidi character still matches, 1.41.0 review 1)
     return (mineSet = new Set(own ? own.files.map((f) => fold(cleanLine(f, 300))) : []));
   };
-  const rel = (f) => { // a report's file, project-relative with forward slashes, one inert line
+  const rel = (f) => { // a report's file, project-relative with forward slashes, one inert line (1.51: a relative one, of the folder scanned)
     let p = f.replace(/\\/g, "/").replace(/^\.\//, "");
     if (path.isAbsolute(p)) { const r = path.relative(root, p); if (r && !r.startsWith("..") && !path.isAbsolute(r)) p = toPosix(r); }
+    else if (sub) p = sub + "/" + p;
     return cleanLine(p, 300);
   };
   // What never gates (1.30.2, review 11 — a pass with accepted gaps read as a plain pass): the accepted gaps — files no scanner
@@ -819,7 +862,7 @@ function guardianRecord(projectDir, dir, command, exitCode, report, output, unco
   });
   items.sort((a, b) => (b.own ? 1 : 0) - (a.own ? 1 : 0) || severityRank(b.severity) - severityRank(a.severity)); // stable: the report's order next
   g.own = items.filter((x) => x.own).length;
-  if (items.length) g.top = items.slice(0, GUARDIAN_TOP);
+  if (items.length) g.top = onceEach(items, GUARDIAN_TOP);
   return g;
 }
 // recordFinishChecks: a guardian run it must not record → { code, why } | null. A run of a launcher that is not this version's or
@@ -891,7 +934,7 @@ function guardianLines(g, lng) {
   const G = i18n.msg(lng).guardian;
   const top = Array.isArray(g.top) ? g.top : [];
   const out = [guardianHead(g, lng), ...top.map((f) => "  " + G.finding(guardianAt(f), f.rule, f.severity, f.own, f.test === true ? "test" : ""))];
-  if (g.blocking > top.length && top.length) out.push("  " + G.more(g.blocking - top.length));
+  if ((g.blocking || 0) > standsFor(top) && top.length) out.push("  " + G.more(g.blocking - standsFor(top)));
   const said = (lines, more, label) => {
     const list = Array.isArray(lines) ? lines : [];
     for (const l of list) out.push("  " + label(l));
@@ -907,7 +950,7 @@ function guardianLines(g, lng) {
 function guardianText(g, lng, summary) {
   const G = i18n.msg(lng).guardian;
   const top = (Array.isArray(g.top) ? g.top : []).slice(0, 3);
-  const rest = (g.blocking || 0) - top.length;
+  const rest = (g.blocking || 0) - standsFor(top);
   return guardianHead(g, lng) + (top.length ? " — " + top.map((f) => G.finding(guardianAt(f), f.rule, f.severity, f.own)).join(", ") + (rest > 0 ? ", " + G.more(rest) : "") : "") +
     (summary && countOf(g.notes) ? " · " + G.notes(countOf(g.notes)) : "") + (g.update ? " · " + G.update(g.tool || null) : "");
 }
@@ -1017,7 +1060,7 @@ function namesOwnBase(command) {
 function integrityWarning(g, G) {
   const n = countOf(g.testIntegrity.count);
   const top = (Array.isArray(g.testIntegrity.top) ? g.testIntegrity.top : []).filter(isRecord).slice(0, GUARDIAN_INTEGRITY_TOP);
-  const list = top.map((f) => G.finding(guardianAt(f), f.rule, f.severity, false, f.kind)).join(", ") + (n > top.length && top.length ? ", " + G.more(n - top.length) : "");
+  const list = top.map((f) => G.finding(guardianAt(f), f.rule, f.severity, false, f.kind)).join(", ") + (n > standsFor(top) && top.length ? ", " + G.more(n - standsFor(top)) : "");
   const stored = Array.isArray(g.testIntegrity.kinds) ? g.testIntegrity.kinds : [];
   const kinds = [...[...GUARDIAN_INTEGRITY_KINDS.values()].filter((k) => stored.includes(k)), ...[...new Set(stored.filter(i18n.isGuardianPass))].slice(0, GUARDIAN_PASSES_MAX)];
   return G.integrityWarn(n, typeof g.failOn === "string" && g.failOn ? g.failOn : "high", list, kinds);

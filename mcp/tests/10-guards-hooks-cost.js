@@ -124,7 +124,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const HU = require("../hooks/hook-utils.js");
     const f = JSON.parse(fs.readFileSync(path.join(HOOKS, "stop-claims.generated.json"), "utf8"));
     const gated = (m) => {
-      const prose = HU.claimProse(m, f.prose), idx = new Set();
+      const prose = HU.claimPlain(HU.claimProse(m, f.prose), f.prose), idx = new Set(); // 1.51: mayClaim reads the prose without its emphasis
       for (const t of f.triggers || []) if (new RegExp(f.word.pre + t.source + f.word.post, "iu").test(prose)) t.claims.forEach((i) => idx.add(i));
       return idx.size > 0 && HU.claimMatch(m, { ...f, claims: [...idx].sort((a, b) => a - b).map((i) => f.claims[i]) });
     };
@@ -280,6 +280,16 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       ["approvalProjects (a/SPECS~1/x a/SPECS~1/x …)", (s) => HU.approvalProjects({ cwd: tmp, command: s }), "a/SPECS~1/x ", ""],
       ["the approval hook's decide, Bash (echo x > GUARDI~1/… )", (s) => AH.decide(js({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "echo x > " + s } })),
         "GUARDI~1/", "BASELI~1.JSO"],
+      // 1.51 review 2 (R2-REST-03): the pre-check's reading of each segment a pipe feeds — its first in-place writer's word then a switch,
+      // its first xargs word then a writer — and of a Bash ANSI-C quote (R2-PRE-05): one in-place writer regex retried its lazy scan from
+      // each program word of a segment (×16 a size, 8 s at 256 K)
+      ["approvalCommandMayBe (x | sed sed …)", (s) => PR.approvalCommandMayBe("x | " + s, true), "sed ", ""],
+      ["approvalCommandMayBe (x | perl perl …)", (s) => PR.approvalCommandMayBe("x | " + s, true), "perl ", ""],
+      ["approvalCommandMayBe (x | xargs xargs …)", (s) => PR.approvalCommandMayBe("x | " + s, true), "xargs ", ""],
+      ["approvalCommandMayBe ($'\\x72' $'\\x72' …)", (s) => PR.approvalCommandMayBe(s, true), "$'" + BS + "x72' ", ""],
+      // (review 3, R3-PRE-01) a pipe that ends a line, joined to the next: a comment after each of many pipes, never closed by a line end
+      ["approvalCommandMayBe (x |# |# …)", (s) => PR.approvalCommandMayBe("x " + s, true), "|# ", ""],
+      ["approvalCommandMayBe (x |⏎|⏎ …)", (s) => PR.approvalCommandMayBe("x " + s, true), "| \n", "xargs sed -i s/a/b/"],
     ];
     // (1.35.4 review 1: ONE run of each size, bounded at max(50 ms, 8×), missed under the pre-push gate's parallel run — 6.1 ms at
     // 16 K, 97.9 ms at 64 K: a spike in the one 64 K run. Each size is now the FASTEST of its runs, the two sizes run in turns, a
@@ -1235,6 +1245,119 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "past 1 M characters: sent on unread with a backslash or a continued line, read without one": () => candidate("x\\".repeat(1 << 20)) === true && candidate("x^\n".repeat(1 << 20)) === true && candidate("x ".repeat(1 << 20)) === false,
     });
   }
+  // 1.51 — a path's facts are kept by shell and text (guards.js SHELL_FACTS): the approval hook reads one command once per candidate project
+  // and round (12 projects, up to 3 rounds), and a reading of it for another project makes none of them again — COUNTS: shellPathFacts.reads
+  // (asked) and shellPathFactsOf.reads (made). Kept by shell: Bash's leading `*` takes no dot, PowerShell's does. A text past SEG_MAY_LEN
+  // is never kept; past SHELL_FACTS_MAX nothing more is kept — a new text is made each time, a kept one is still served, the memo is never
+  // emptied (review 1, R1-REST-01: emptied at the bound, a command past it re-read in the same order made every text again). The memo is
+  // emptied first and after: what ran before in this process never decides the counts, and the rows after it start as they did; and
+  // shellPathFactsOf keeps two parameters — a new input must join the key.
+  {
+    const E = require("./lib/engine/index.js");
+    if (E.SHELL_FACTS) E.SHELL_FACTS.clear();
+    const pk = path.join(tmp, "r151-kept");
+    S.initProject(pk, ["core"], "en", { approvalGuard: "deny" });
+    const cmd = Array.from({ length: 400 }, (_, i) => "Remove-Item r151k" + i + "\\x.txt").join("; ") + "; Remove-Item .specs\\roadmap.json";
+    const dec = (tool, command, project) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: pk }, "deny",
+      { meta: {}, lang: "en", project }).decision;
+    const made = () => (E.shellPathFactsOf ? E.shellPathFactsOf.reads : NaN);
+    const step = (f) => { const a0 = E.shellPathFacts.reads, m0 = made(); const d = f(); return { d, asked: E.shellPathFacts.reads - a0, made: made() - m0 }; };
+    const K = { warm0: step(() => dec("PowerShell", cmd, path.join(tmp, "r151-k0"))), warm1: step(() => dec("PowerShell", cmd, path.join(tmp, "r151-k1"))),
+      again: step(() => dec("PowerShell", cmd, pk)),
+      bashFirst: step(() => dec("Bash", "rm r151s/*/roadmap.json", pk)), psAfter: step(() => dec("PowerShell", "Remove-Item r151s/*/roadmap.json", pk)),
+      long: [0, 1].map(() => step(() => E.shellPathFacts("r151l/" + "a".repeat(300), "bash"))) };
+    // (the memo holds the readings above: MAX more texts fill it to its bound, and the last of them is past it)
+    const MAX = E.SHELL_FACTS_MAX || 0, first = "r151m/0", past = "r151m/" + MAX;
+    const over = step(() => { E.shellPathFacts(first, "bash"); for (let i = 1; i <= MAX; i++) E.shellPathFacts("r151m/" + i, "bash"); return E.SHELL_FACTS.size; });
+    const firstAgain = step(() => E.shellPathFacts(first, "bash").text), pastAgain = [0, 1].map(() => step(() => E.shellPathFacts(past, "bash").text));
+    E.SHELL_FACTS.clear();
+    all("1.51: a path's facts are kept by shell and text — a second and third project's reading of one 400-path command asks the same facts and makes none again (the same answer); Bash's and PowerShell's readings of one text stay their own; a 300-character text is made each time; past SHELL_FACTS_MAX a new text is made each time and a kept one is still served, never past the bound; the reading keeps its two parameters (got " +
+      js({ ...K, long: K.long.map((x) => x.made), over: { size: over.d, made: over.made, first: firstAgain.made, past: pastAgain.map((x) => x.made) }, MAX }) + ")", {
+      "kept across projects": () => K.again.d === "deny" && K.warm0.d === "deny" && K.again.asked === K.warm0.asked && K.again.asked > 400 && K.warm0.made > 0 && K.again.made === 0,
+      "by shell": () => K.bashFirst.d === "allow" && K.psAfter.d === "deny",
+      "a long text is not kept": () => K.long.every((x) => x.made === 1),
+      "bounded": () => MAX >= 4096 && over.d === MAX && over.made === MAX + 1 && firstAgain.made === 0 && firstAgain.d === first && pastAgain.every((x) => x.made === 1 && x.d === past),
+      "its key is its parameters": () => typeof E.shellPathFactsOf === "function" && E.shellPathFactsOf.length === 2,
+    });
+  }
+  // 1.51 SHELL — what the readings 1.51 added cost, as COUNTS of paths read (shellPathFacts.reads): a blank only cmd.exe and PowerShell split
+  // words at is taken by the approval reading's lexer, in one pass — a long command holding one reads the paths the same command with a
+  // space reads, no more; a quoted cmd.exe line with no words after its last quote is read once (the reads of the same line unquoted); one
+  // with words after it is read again by its text alone, then the work the first reading left is kept — a deep folder's names before another
+  // statement stay read, never too long; a listing's filter on many wildcard folders makes at most PRODUCED_PAIRS names a statement (past
+  // them, any name in each folder): 300 names on 300 folders read fewer paths than 10 names on 10 folders read in full.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const run = (command) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: command + "; Get-Content .specs/roadmap.json" }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision, tooLong: (d.actions || []).some((a) => a.why === "too-long") };
+    };
+    const names = (n, p) => Array.from({ length: n }, (_, i) => p + i).join(" ");
+    const blank = (x) => run("cmd /c \"cd src/" + "d/".repeat(5000) + " & del *.tmp" + x + names(150, "w") + "\"");
+    const deep = (x) => run("cmd /c \"cd src/" + "d/".repeat(5000) + " & del /s *.tmp " + names(60, "w") + "\"" + x + "; cmd /c \"del /s " + names(60, "v") + "\"");
+    const listing = (n) => run("gci " + names(n, "d").split(" ").map((x) => x + "/*").join(",") + " -Include " + names(n, "n").split(" ").map((x) => x + ".tmp").join(",") + " | ri");
+    const got = { blank: [blank(String.fromCharCode(0xa0)), blank(" ")], quoted: [run("cmd /c \"robocopy stage .specs/alpha notes.md " + names(100, "w") + "\""), run("cmd /c robocopy stage .specs/alpha notes.md " + names(100, "w"))],
+      deep: [deep(" x"), deep("")], pairs: [listing(300), listing(10)] };
+    all("1.51 SHELL: the added readings cost what the parent's do — a Unicode blank read in one pass, a quoted cmd.exe line read once, its words after the quote read again with the first reading's work kept, a filter on many wildcard folders bounded (got " + js(got) + ")", {
+      "a blank only the shell splits at: the reads of a space": () => got.blank[0].reads === got.blank[1].reads && got.blank[1].reads > 300 && got.blank.every((x) => !x.tooLong),
+      "a quoted line, no words after: read once": () => got.quoted[0].reads === got.quoted[1].reads && got.quoted[1].reads > 100,
+      "words after the quote: read again, the first reading's work kept": () => got.deep[0].decision === got.deep[1].decision && got.deep.every((x) => !x.tooLong) && got.deep[0].reads > got.deep[1].reads,
+      "300 filter names on 300 wildcard folders: fewer paths than 10 on 10": () => got.pairs[0].reads < got.pairs[1].reads && got.pairs[1].reads >= 10,
+    });
+  }
+  // 1.51 SHELL (review 1, R1-PS-02 / 03 / 04) — COUNTS of paths read, against the same command's own words: cmd.exe's command behind any
+  // number of `@`s or if conditions is read once more, whole (R1-PS-02: once per `@`, a run of them took the hook to its deadline) — each
+  // extra word costs what the parent reads of it, one path; a listing's -Filter read as Windows' file search makes at most two paths a
+  // folder past PRODUCED_PAIRS folder × filter pairs (R1-PS-03: unbounded, 450 × 450 took a refusal to the deadline), any name there,
+  // refused; an assignment with a blank before its value reads what its spaced spelling reads, beside its own reading, no more. Then a time
+  // ratio for the one cost no path count shows: a run of lone `@`s against the same `@`s glued (measured on Windows: 7 times; one empty
+  // word each, 60).
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const run = (command) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: command + "; Get-Content .specs/roadmap.json" }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision, tooLong: (d.actions || []).some((a) => a.why === "too-long") };
+    };
+    const N = 60, names = Array.from({ length: 50 }, (_, i) => "a" + i).join(" ") + " notes.specs", lead = (x) => run("cmd /c \"" + x + "del /q " + names + "\"").reads;
+    const at = { spaced: [lead("@ "), lead("@ ".repeat(N))], glued: [lead("@"), lead("@".repeat(N))], cond: [lead("@if 1==1 "), lead("@if 1==1 ".repeat(N))], exist: [lead("if exist x "), lead("if exist x ".repeat(N))] };
+    const list = (n, f) => run("Get-ChildItem " + Array.from({ length: n }, (_, i) => "d" + i).join(" ") + " " + Array.from({ length: n }, (_, i) => f + " f" + i + ".tmp").join(" ") + " | Remove-Item");
+    const filt = { over: [list(30, "-Filter"), list(30, "-Include")], under: [list(10, "-Filter"), list(10, "-Include")] };
+    const st = (op) => run(Array.from({ length: 100 }, (_, i) => "$x" + op + "Get-Content a" + i + ".txt").join("; ")).reads;
+    const asg = { spaced: st(" = "), half: st(" ="), glued: st("=") };
+    const counts = {
+      "spaced @s: one path a word, the command once more": at.spaced[1] - at.spaced[0] === N - 1 && at.spaced[0] > 51,
+      "glued @s: the reads of one": at.glued[1] === at.glued[0] && at.glued[0] > 51,
+      "if conditions: one path a word": at.cond[1] - at.cond[0] === 2 * (N - 1) && at.exist[1] - at.exist[0] === 3 * (N - 1),
+      "a listing's -Filter past the bound: two paths a folder, refused": filt.over[0].reads - filt.over[1].reads <= 2 * 30 && filt.over[0].decision === "deny" && filt.over[1].decision === "allow",
+      "…under it, each pair": filt.under[0].reads - filt.under[1].reads === 2 * 10 * 10 && filt.under[0].decision === "allow",
+      "an assignment with a blank before its value: its own reading and its spaced spelling's": asg.half === asg.glued + asg.spaced && asg.glued >= 100,
+    };
+    all("1.51 SHELL (review 1, R1-PS-02 / 03 / 04): cmd.exe's command behind @s and if conditions read once more whole, a listing's -Filter bounded, an assignment's spaced spelling read once (got " + js({ at, filt, asg }) + ")", counts);
+    // (the time, only where the counts hold: a reading that re-reads per `@` grows past any bound here)
+    const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); run(c); return Number(process.hrtime.bigint() - t) / 1e6; }));
+    const ms = Object.values(counts).every(Boolean) ? [time("cmd /c \"" + "@ ".repeat(8000) + "del /q x.specs\""), time("cmd /c \"" + "@@".repeat(8000) + "del /q x.specs\"")] : [Infinity, 0];
+    ok(ms[0] < 8 * ms[1] + 60, "1.51 SHELL (review 1, R1-PS-02): a run of 8,000 lone @s costs a few times the same @s glued (got " + js(ms.map(Math.round)) + " ms)");
+  }
+  // 1.51 PRE — the second reading runs only where a child changed what the reading tracks: a child that changes nothing leaves the command
+  // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, as before), and a child shell or a subshell — one that moves
+  // its own folder too — adds no path of the rest of the command read twice. COUNTS of paths read (shellPathFacts.reads), never a time.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj", w = Array.from({ length: 300 }, (_, i) => "w" + i).join(" ");
+    const reads = (tool, command) => {
+      E.shellPathFacts.reads = 0;
+      S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return E.shellPathFacts.reads;
+    };
+    const got = { cmd: reads("PowerShell", "cmd /c del /s *.tmp " + w), shell: reads("Bash", "bash -c 'ls " + w + "'; rm -f *.tmp"), sub: reads("Bash", "(ls " + w + "); rm -f *.tmp"),
+      moved: reads("Bash", "bash -c 'cd src; ls " + w + "'; rm -f *.tmp") };
+    ok(js(got) === js({ cmd: 903, shell: 1, sub: 1, moved: 1 }), "1.51 PRE: a child that changes nothing is read once — 903 paths for 300 names, as before; a child's own folder adds no path read twice (got " + js(got) + ")");
+  }
+
   // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —
   // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
   // operands makes them differ); three a name a recursive delete takes (its own, and the two in .specs/). And the folder such a delete runs

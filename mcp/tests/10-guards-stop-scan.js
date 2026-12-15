@@ -46,7 +46,7 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require, remeasure }) => {
       gen.push(m);
     }
     const msgs = hand.concat(gen);
-    const plainHook = (m) => new RegExp(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post, String(f.word.flags).replace("g", "")).test(HU.claimProse(m, f.prose));
+    const plainHook = (m) => new RegExp(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post, String(f.word.flags).replace("g", "")).test(HU.claimPlain(HU.claimProse(m, f.prose), f.prose));
     const differ = [], hookDiffer = [], missed = [];
     let claims = 0, admitted = 0;
     for (const m of msgs) {

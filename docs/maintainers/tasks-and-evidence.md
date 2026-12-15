@@ -598,7 +598,8 @@ Engine: the `B5` block of `engine/evidence.js`.
     `guardianStored(guardianRecord(projectDir, dir, command, exitCode, report, output))`: `{verdict, exit, failOn (the command's
     --fail-on, else high), parsed, newFindings? (the report's `new_findings_count` — `--compact` —, else `new_findings`),
     blocking?, own?, top? (≤ 5: {severity, rule, file, line, own} — the feature's `_Implements:_` files (`baselineFiles`) first,
-    then severity, then the report's order), gaps? (≤ 3, each whole up to `GUARDIAN_LINE_MAX` 1000 characters, then cut at its
+    then severity, then the report's order; each alike once, with `times` where it stands for more findings, and a "+N more"
+    counts the findings at no place named — 1.51, `onceEach` / `standsFor`), gaps? (≤ 3, each whole up to `GUARDIAN_LINE_MAX` 1000 characters, then cut at its
     end with "…" — `wholeLine`; review 12 R2: at 200 the "changed since BASE" at a line's end was lost), gapDetails? (the gating
     `coverage_gap_details`, ≤ 5: {tool, kind, remedy?, changed? — a timeout on a file accept_timeouts lists that changed since
     (`acceptChanged`): dev-guardian 3.4.0's `cause: "accepted_file_changed"`; a report without `cause`, a `file_timeout` whose
@@ -620,7 +621,7 @@ Engine: the `B5` block of `engine/evidence.js`.
     did; `severityRank`: dev-guardian's own blocking rule, gate.ts; unknown → under every
     level) and that is not one of the report's `blocking_findings` (by rule + file + line, `blockedFacts` — review 1: dev-spec
     read the first `--fail-on`; dev-guardian also unquotes a shell-quoted one dev-spec does not read):
-    `{count, top ≤ 3: [{severity, rule, file, line, kind}] (each alike once, 1.49), kinds}` (`kinds`, review 1: the kinds among ALL of them — the
+    `{count, top ≤ 3: [{severity, rule, file, line, kind}] (each alike once, 1.49; `times`, 1.51), kinds}` (`kinds`, review 1: the kinds among ALL of them — the
     warning's head names those checks —, plus `suppression` while a `coverage_notes` line starts `guardian-suppressions: `, the
     pass having left changed files unread — review 2, RX-7), by severity then the report's order; no fs call — `findingFacts` is
     the blocking items' reader, `mine()` never runs for it; a `--compact` report lists only the blocking findings, so none is
@@ -634,7 +635,28 @@ Engine: the `B5` block of `engine/evidence.js`.
     folded, control characters spaces — review 8: a `file_path` holding "\n## Approved…" wrote lines into the merge summary;
     the bidi controls and the zero-width space dropped — U+200B, U+200E–U+200F, U+202A–U+202E, U+2066–U+2069, 1.41.0 review
     1, `RE_REPORT_FORMAT`, tested first; ZWNJ / ZWJ kept, review 2: they spell names, a Persian word, an emoji sequence; the `own`
-    set reads each `_Implements:_` file through `cleanLine` too, so a name holding one still matches the report's).
+    set reads each `_Implements:_` file through `cleanLine` too, so a name holding one still matches the report's). A report's
+    file is read project-relative (`rel()`): an absolute one inside the project made relative; 1.51 (DGX) a relative one of a
+    check over a sub-project with that folder in front, in ONE plain shape (`scanFolder`): the whole command is a program word or
+    none, dev-guardian's own word (`dev-guardian`, `dev-guardian.mjs` or `guardian.cjs`, its path in front, quoted or not),
+    `scan`, then `--project <folder>` or `--project=<folder>` right after it, then plain words only — that `--project` word the
+    command's only word, cut at blanks, starting with `--project`; each word before `scan` plain or one whole pair of
+    quotes around a plain path (a double-quoted one not ending in a backslash), neither an option; the folder ASCII letters,
+    digits and `-` `_` `.` `/`, relative, not starting with `-`, with no `..` part; every word after it ASCII letters, digits and
+    `-` `_` `.` `/` `:` `=` — no quote, escape character, separator, redirection, glob, variable or comment anywhere after
+    `scan`. There sh, cmd.exe and PowerShell 5.1 / 7 hand dev-guardian the words as written, and dev-guardian takes the first as
+    its `--project` (review 2, R2-REST-02: review 1's and review 2's shapes and their namesakes replayed through the four shells
+    into dev-guardian 3.24's own parse — each accepted command gives dev-guardian's folder or no scan; PowerShell splits only a
+    word that starts with one `-` and holds a `.`, into a word dev-guardian refuses). Any other command is read from the
+    project's root, as 1.50 reads it: review 2 went back to that answer after three rounds of narrowing a wider reading (the
+    LAST `--project` of the scan's segment, then its quoting rules), each of which left a `--project` dev-guardian does not read
+    — another option's value, an escape character inside a flag word, a redirection, sh's backslash in the folder. dev-guardian
+    names a finding's file from its `--project` in every pass (3.24, measured). So `own`, `top`, W, the deferral split and its
+    stamp and `acceptedOwn` read the project's file. Stated: every check outside that shape is read from the project's root, as
+    before 1.51 — one that names its folder through the shell or in quotes, puts another option before `--project`, runs another
+    command, a runner's own words or an option before its scan, or runs two scans; a runner that starts dev-guardian in another
+    folder than the check's, and a `--project` that is a link to the project itself, are read as that folder below the project;
+    dev-guardian's own lines stay as it wrote them.
     Verdicts (stable): `pass` (0) · `blocked` (1) · `incomplete` (2) · `config` (3, dev-guardian's own "error: …" /
     "dev-guardian: …" lines — never the launcher's DEV_GUARDIAN_CLI line) · `not-found` (3 + the launcher's "dev-guardian not
     found") · `no-launcher` (a run of `.specs/guardian.cjs` while it is missing, any non-zero exit; or 1 + node's "Cannot find
@@ -1185,7 +1207,20 @@ Engine: the `B5` block of `engine/evidence.js`.
     namesakes and their EN twin, as rows of mcp/tests/fixtures/stop-first-person.json. Stated: an admission is message-wide, so a past
     lapse, an obstacle since solved or a harmless scope note admits too, as EN's present perfect does. And EN's "make the test fail" that
     opens a line, a bullet or a sentence is an instruction, no admission (after `1)` or a checkbox it still admits; under a lead-in that
-    says what fails — "Known issues:" — it is sent back: stated).
+    says what fails — "Known issues:" — it is sent back: stated). 1.51: "nenhum dos testes" / "nenhuma das verificações" / "ninguna de
+    las pruebas" name the checks after a run or "testei" / "probé" (`STOP_PT_CHECK`, the testei look-ahead) — never after "verifiquei"
+    (`STOP_PT_SEEN` / `STOP_ES_SEEN` unchanged: "I saw none of the tests fail" is the natural reading there). Stated: "não verifiquei" /
+    "no verifiqué" + a thing of the product ("o login") is still sent back once — nothing in the sentence's shape tells it from a defect
+    not noticed ("o erro"), and every smaller form is a word list; EN's "did not verify the login" is sent back too.
+  - *Emphasis is no word* (1.51, `stopPlain` / `RE_STOP_EMPHASIS`): every `*` and every run of two or more `_` is taken out of the
+    prose (after its code spans, comments and quotes) before any pattern runs — the claims and the admissions alike, in every language,
+    and in the Stop hook's pre-filter with the build's same regex (`claimPlain`, stop-claims.generated.json `prose.emphasis`). On 1.50 a
+    claim with bold inside ("the tests **pass**") was never read, and bold hid the zero-count / "only" guards; an honest "**não corri**
+    os testes" was sent back. Every answer is now the one 1.51 gives the message without its emphasis — the parent's, but for the
+    "nenhum dos" / "ninguno de" change above (mcp/tests/fixtures/stop-emphasis.json). Stated: an asterisk, or a run of two or more
+    underscores, that is no emphasis goes too (two digits around one join into one number, and a count can change); one
+    underscore is no emphasis (`_Verify:_` names a check); a one-word "não" in emphasis followed on the same line by a new sentence
+    reads as that sentence's start, as without emphasis. 03-languages' ADMITS pin reads the plain prose too.
   - *The model's own words stay its own* (stated, 1.48). Free text of the review ledger reaches a closing message in three places —
     the `Ruling:` lines the final message collects, the two rounds' verdicts of Where autonomy stops' item 6, the `E2E:` line
     /spec-finish shows as ledgered (the reason of its count is free) —, and what it says there ("task 4's check can't run here") is
@@ -2156,6 +2191,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   check's markers while a forced approval waived every check's (`withMarkers` is the one predicate now); three of the warnings said
   the first's alone. The other five stay the first's: doubled, two checks gave lines that contradict each other. And a blocked run's
   gaps are named beside its findings: fixing the findings alone does not pass it, and a forced approval does not waive it.
+- **1.51 (DGX)** — a check over a sub-project (`--project api`): dev-guardian's `src/pay.js` was compared with the project's files
+  as written, so after a merge the feature's own deferral marker was a warning, not the blocker (r149 CRITIQUE-DGX). R1-PROSE-05
+  of 1.49: the failed gate's lists named one place once per finding (dev-guardian 3.24's one finding per kind of directive), and
+  W's "+N more" counted the twins. The component-files timing row measures CPU time (it failed under load).
 
 ### Task dependencies and execution waves
 - **1.36** — +port's gate joined the bugfix gate as an execution refusal (its key `heldBy`; `waitsOn` stays a successful

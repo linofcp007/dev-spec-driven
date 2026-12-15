@@ -1878,6 +1878,105 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       "admits nothing": I18N.LANGS.every((l) => [two, six, old].every((g) => [E.guardianLines(g, l)[0], L(g, l)].every((h) => !S.stopClaims(h).admitted && S.stopClaims(claim + "\n\n" + h).claim === true && !S.stopClaims(claim + "\n\n" + h).admitted))),
     });
   }
+  { // 1.51 (DGX) — a check over a sub-project: dev-guardian names a finding's file from its --project ("src/pay.js" for api/src/pay.js —
+    // read with dev-guardian 3.24), so every reader of it in the record (own, top, W, the deferral split and its stamp, the accepted
+    // files) reads it as the project's file, in ONE plain shape (review 2, R2-REST-02 — back to 1.50's answer plus that shape): the
+    // whole command a program word or none, dev-guardian's own word, `scan`, then --project <folder> or --project=<folder>, the
+    // command's only word starting with --project, a plain relative folder with no `..` part, plain words after it. Any other
+    // command: read from the project's root, as 1.50 reads it. An absolute path in the report: as before.
+    const p = path.join(tmp, "g-sub"); S.initProject(p, [], "en", { guardian: true });
+    const c = S.createFeature(p, "Pay", undefined, "x", undefined, "en", "change");
+    write(p, "api/src/pay.js", "a\n// marker\n"); write(p, "api/v2/src/pay.js", "a\n");
+    write(c.dir, "tasks.md", "# Tasks\n\n- [x] 1. Do it\n  - _Implements: api/src/pay.js, api/src/big.js_\n");
+    const F = (tool, severity, rule, file, line) => ({ tool, severity, rule_id: rule, file_path: file, line_start: line, title: "t" });
+    const rep = (file) => { const hit = F("semgrep", "high", "js.xss", file, 5); return js({ exit_code: 1, tool_version: "3.24.0", baseline_status: "present", coverage: "partial", coverage_gaps: [],
+      accepted_gaps: ["security_scan_full: semgrep timed out on src/big.js — accepted (.guardian/scan.yml semgrep.accept_timeouts)"], accepted_gap_details: [{ tool: "semgrep", kind: "file_timeout", file: "src/big.js", reason: "Timeout" }],
+      new_findings: [hit, F("guardian-deferrals", "medium", "deferral-added", file, 2), F("guardian-suppressions", "low", "suppression-added", file, 7)], blocking_findings: [hit] }); };
+    const OUT = "dev-guardian launcher: --diff-base main (DEV_SPEC_DIFF_BASE)\n";
+    const R = (project, file, cmd) => E.guardianRecord(p, c.dir, cmd || CMD.replace("--project .", project), 1, rep(file || "src/pay.js"), OUT, false, true);
+    const sub = R("--project api"), first = (g) => g.top[0].file;
+    // (a spelling starting with --project replaces the default check's; any other text is the whole command)
+    const at = (k) => first(k.startsWith("--project") ? R(k) : R(null, null, k));
+    const BS = String.fromCharCode(92), BT = String.fromCharCode(96), G = "node .specs/guardian.cjs scan ";
+    // [kept] the shape, as HEAD reads it: either spelling, a folder below another and one past ten characters (review 2, R2-REST-08:
+    // a fixed-length cut of the value), plain words after it with `=` and `:`; a program word or none before dev-guardian's own — a
+    // quoted path with blanks, a quoted launcher, a Windows path —; tabs and runs of blanks; the project itself
+    const shape = { "--project=api": "api/src/pay.js", "--project ./api/": "api/src/pay.js", "--project api/v2": "api/v2/src/pay.js",
+      "--project=services/payments-api": "services/payments-api/src/pay.js", "--project services/payments-api": "services/payments-api/src/pay.js", "--project .": "src/pay.js",
+      [G + "--project api --fail-on=medium --base-url http://localhost:3000 --start-command node server.js"]: "api/src/pay.js",
+      "node \"tools/dg dir/dev-guardian.mjs\" scan --project api --format json": "api/src/pay.js", "node 'tools/dg dir/dev-guardian.mjs' scan --project api": "api/src/pay.js",
+      "node \".specs/guardian.cjs\" scan --project api": "api/src/pay.js", ["node tools" + BS + "dg" + BS + "dev-guardian.mjs scan --project api"]: "api/src/pay.js",
+      "dev-guardian scan --project api --format json": "api/src/pay.js", "node\t.specs/guardian.cjs\tscan\t--project\tapi  --format   json  ": "api/src/pay.js" };
+    const got = Object.fromEntries(Object.keys(shape).map((k) => [k, at(k)]));
+    // (review 2, R2-REST-02: where dev-guardian may read another folder than the text, or the text alone does not settle one —
+    // another option before --project, which may take it as its value; an escape character, a redirection, a separator, a quote or
+    // a comment after scan; a folder a shell reads otherwise or that is not plain; a second word starting with --project; a runner's
+    // own words, a variable or an assignment before scan —: the project's root, as 1.50; each read as a folder by HEAD)
+    const rootNew = [G + "--sarif --project=api", G + "--accept-partial-parse --project=api --format json", G + "--sarif --project --project .", G + "--format json --sarif --project --compact",
+      G + "--project api --pro^ject .", G + "--project api --pro" + BT + "ject .", G + "--project api --pro" + BS + "ject .", G + "--project api --format json 2>&1 --project .",
+      G + "--format json 2> --project --compact", G + "--project x/." + BS + ".", G + "--project api" + BS + "src", G + "--format json --project api", G + "--project api > out.json",
+      G + "--project=api > out.json", G + "--project api | more", G + "--project api && echo x", G + "--project api; echo x", G + "--project api & echo x", G + "--project api\necho x",
+      "node .specs/guardian.cjs scan\n--project api", "node .specs/guardian.cjs scan\r\n--project api",
+      G + "--project api --x a#b", G + "--project api --x \"y\"", G + "--project api --x 'y'", G + "--project \"api\"", G + "--project './api/'", G + "--project \"my api\"",
+      G + "--project=\"api\"", G + "--project . --project api", G + "--project api --project.", G + "--project api/../web", G + "--project -x", G + "--project C:api", G + "\"--project\"=api",
+      "pnpm exec dev-guardian scan --project api", "yarn workspace web dev-guardian scan --project api", "FOO=1 dev-guardian scan --project api",
+      "node $DG/dev-guardian.mjs scan --project api", "node %DG%/dev-guardian.mjs scan --project api", "node \"%DG%/dev-guardian.mjs\" scan --project api",
+      "node '%DG%/dev-guardian.mjs' scan --project api", "\"x --project\" .specs/guardian.cjs scan --project api"].map(at);
+    // [pin] the same, as 1.50 and HEAD read them: a value the shell changes, the started app's words, another segment's or a second
+    // scan, a launcher's option or a quoted option word, no dev-guardian word or no plain `scan` right after it, review 1's quoting
+    // rows (R1-REST-02: a separator, a quote or an escape character in the scan's words) and expansions (R1-REST-04), a folder
+    // outside the project or none
+    const me = path.basename(p), up = (pre) => pre + " node " + me + "/.specs/guardian.cjs scan --project " + me + " --fail-on high --format json";
+    const rootPin = ["--project \"$PWD\"", "--project %CD%", "--project (Get-Location)", "--project ~/" + me, "--project . --start-command dotnet run --project api",
+      "--project . --base-url \"http://localhost/?q=--project api\"", CMD + " --project", up("cd .. &&"), up("cd .. &"), CMD.replace("--project .", "--project api --format human") + "; " + CMD,
+      "pnpm -C .. exec dev-guardian scan --project " + me, "node scripts/guard.js scan --project api", CMD + " && echo --project api", "echo --project api; " + CMD,
+      "--project api --base-url \"http://localhost:3000/?a=1&b=2\" --project .", "--project api --sarif \"out;1.sarif\" --project .", "--project api --x 'a|b' --project .",
+      "--project \"r&d\"", "--project \"Bob's api\"", "--project 'it''s'", "--project a\"p\"i", "--project api --x \"a\\\"b;c\" --project .", "--project api --x \"a`\"b;c\" --project .",
+      "--project api --x a^\"b^\"c^&d --project .", "--project my\\ api", "--project api --x a\\;b --project .", "--project . # --project api", "--project api \"--project\" .",
+      "--project api \"--project=.\"", "--project . \"--start-command\" dotnet run --project api", "node \"--inspect\" .specs/guardian.cjs scan --project api --fail-on high --format json",
+      "node \"./.specs/guardian.cjs scan \" --project=api", "--project ap*", "--project ap?", "--project ap[i]", "--project {api,web}", "--project api!", "--project ap^i", "\"--project=api\"",
+      "--project api --project .", "--project=api --project=.", "--project ..", "--project /x/api", "--project " + BS + ".", "--project api # note", G + "--project", G + "--project=",
+      G + "--project\"=\"api", "node --require=tools/dg/dev-guardian.mjs scan --project api", "node -r/tools/dg/dev-guardian.mjs scan --project api", "node \"--require tools/dg/dev-guardian.mjs\" scan --project api",
+      "node '--require tools/dg/dev-guardian.mjs' scan --project api", "\"C:" + BS + "nodejs" + BS + "\" .specs/guardian.cjs scan --project api", "node tools/notdev-guardian.mjs scan --project api",
+      "node dev-guardian-wrapper.js scan --project api", "node .specs/guardian.cjs\nscan --project api", "node .specs/guardian.cjs scan--project=x --project api", "node .specs/guardian.cjs Scan --project api",
+      ...(process.platform === "win32" ? ["--project Z:/elsewhere/api"] : [])].map(at);
+    all("1.51 (DGX): a dev-guardian check over a sub-project (--project api) — its findings read as the project's api/… files: the feature's own first, W's, the deferral marker in the feature's file blocks after a merge (with its stamp), the accepted file named as the feature's; in one plain shape only (a program word or none, dev-guardian's own, scan, --project <folder> or --project=<folder>, the only word starting with --project, a plain relative folder, plain words after it); any other command read from the project's root, as 1.50; an absolute path as before (got " +
+      js({ sub: [sub.top, sub.own, sub.deferrals, sub.deferralsOutside, !!sub.deferralStamp, sub.testIntegrity && sub.testIntegrity.top, sub.acceptedOwn], got, rootNew, rootPin }) + ")", {
+      own: first(sub) === "api/src/pay.js" && sub.top[0].own === true && sub.own === 1,
+      deferral: js(sub.deferrals) === js({ count: 1, top: [{ file: "api/src/pay.js", line: 2 }] }) && !("deferralsOutside" in sub) && typeof sub.deferralStamp === "string",
+      W: !!sub.testIntegrity && sub.testIntegrity.top[0].file === "api/src/pay.js",
+      accepted: !!sub.acceptedOwn && js(sub.acceptedOwn.files) === js([{ file: "api/src/big.js", kind: "file_timeout" }]),
+      "[kept] the shape": js(got) === js(shape),
+      "not the shape (R2-REST-02)": rootNew.length === 42 && rootNew.every((f) => f === "src/pay.js"),
+      "[pin] not the shape": rootPin.length === (process.platform === "win32" ? 59 : 58) && rootPin.every((f) => f === "src/pay.js"),
+      absolute: first(R("--project api", path.join(p, "api", "src", "pay.js"))) === "api/src/pay.js" && first(R("--project .", path.join(p, "api", "src", "pay.js"))) === "api/src/pay.js",
+    });
+  }
+  { // 1.51 (R1-PROSE-05) — the failed gate's own lists (finish --run's top 5, the blocker's top 3) name each place and rule once, as W's
+    // line does (dev-guardian 3.24 gives one finding per kind of directive on a line), and every "+N more" — theirs and W's — counts
+    // the findings at no place named; a record stored before (no `times`) reads as it did
+    const p = path.join(tmp, "g-once"); S.initProject(p, [], "en", { guardian: true });
+    const SU = (n) => ({ tool: "guardian-suppressions", severity: "medium", rule_id: "scanner-suppression-added", file_path: "src/" + n + ".py", line_start: 1, title: "t" });
+    const [A, B, C, D, E5, F] = ["a", "b", "c", "d", "e", "f"].map(SU);
+    const R = (fo, exit, blocking, fresh) => E.guardianRecord(p, null, CMD.replace("--fail-on high", "--fail-on " + fo), exit,
+      js({ exit_code: exit, tool_version: "3.24.0", baseline_status: "present", coverage: "full", coverage_gaps: [], new_findings: fresh, blocking_findings: blocking }), "");
+    const G = S.msg("en").guardian;
+    const at = (n) => G.finding("src/" + n + ".py:1", "scanner-suppression-added", "medium", false), wAt = (n) => G.finding("src/" + n + ".py:1", "scanner-suppression-added", "medium", false, "suppression");
+    const seven = [A, A, B, C, D, E5, F], gB = R("medium", 1, seven, seven);
+    const lines = E.guardianLines(gB, "en").slice(1).map((l) => l.trim()), text = E.guardianText(gB, "en");
+    const W = (list) => E.guardianWarnings([{ name: "guardian", command: CMD, guardian: R("high", 0, [], list) }], "en", "pay").find((w) => w.includes("below --fail-on")) || "";
+    const old = { verdict: "blocked", exit: 1, failOn: "medium", blocking: 3, top: ["a", "a", "b"].map((n) => ({ severity: "medium", rule: "scanner-suppression-added", file: "src/" + n + ".py", line: 1, own: false })) };
+    all("1.51 (R1-PROSE-05): a failed gate's lists name each place and rule once and '+N more' counts the findings at no place named — finish --run's, the blocker's and W's; a record from before reads as it did (got " +
+      js({ lines, text: text.slice(text.indexOf(" — ")), w: [W([A, A, B]), W([A, A, B, C, D])].map((w) => w.slice(w.indexOf(" — "), w.indexOf(". They"))) }) + ")", {
+      lines: js(lines) === js([...["a", "b", "c", "d", "e"].map(at), G.more(1)]),
+      text: text.endsWith(" — " + ["a", "b", "c"].map(at).join(", ") + ", " + G.more(3)),
+      "a twin is no more": W([A, A, B]).includes(" — " + wAt("a") + ", " + wAt("b") + ". ") && W([A, A, A]).includes(" — " + wAt("a") + ". "),
+      "W counts the others": W([A, A, B, C, D]).includes(" — " + ["a", "b", "c"].map(wAt).join(", ") + ", " + G.more(1) + ". "),
+      stored: js(gB.top.map((f) => [f.file, f.times || 1])) === js([["src/a.py", 2], ["src/b.py", 1], ["src/c.py", 1], ["src/d.py", 1], ["src/e.py", 1]]) && gB.blocking === 7,
+      "a record from before": E.guardianText(old, "en").endsWith(" — " + ["a", "a", "b"].map(at).join(", ")),
+      "a garbled times counts one": E.guardianText({ ...gB, top: gB.top.map((f) => ({ ...f, times: "2" })) }, "en").endsWith(", " + G.more(4)),
+    });
+  }
 
   // the launcher's sha1 list: the 1.29 fixture is the launcher 1.29 wrote (its hash pinned in GUARDIAN_LAUNCHER_PAST)
   ok(crypto.createHash("sha1").update(LAUNCHER_129.replace(/\r\n/g, "\n")).digest("hex") === "7698ebe162c94bc3e55dd8357fd53c5947a89764",
