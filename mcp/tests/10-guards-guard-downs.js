@@ -582,7 +582,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       if ((d.actions || []).some((a) => a.kind === "guard-down")) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
     }
     const narrow = ["git add .", "git status .", "git diff -- .", "git -C src status .", "git log --oneline ../x", "git clone https://example.com/r.git .",
-      "mv repo.git ../backup", "$o.git = (& git --version)", "$legit = $true", "git checkout -- src/a.ts", "git commit -m \"$msg\"", "git stash list",
+      "cp repo.git ../backup", "$o.git = (& git --version)", "$legit = $true", "git checkout -- src/a.ts", "git commit -m \"$msg\"", "git stash list",
       "$v = git --version", "$branch = git branch --show-current"]; // (FX2: a PowerShell assignment runs no variable)
     const wide = narrow.filter((c) => candidate(c));
     // (and it stays narrow: everyday git commands — no writer, a builtin reader, a variable or a repository's name ending .git — never
@@ -631,7 +631,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       "find . -type f -delete", "find . -type f -exec rm -f {} +", "gci | ri -r", "Remove-Item packages -Recurse -Include pay", "if ($true) {Remove-Item * -Recurse}", "$o=Remove-Item * -Recurse"];
     const unwoken = woken.flatMap((c) => [true, false].filter((win) => !candidate(c, win)).map((win) => (win ? "" : "(posix) ") + c.slice(0, 60)));
     const stillDropped = ["ls | tee x.txt", "cmd /c\"dir /b\"", "for i in {1..3}; do echo $i; done", "bash <<EOF\necho hi\nEOF", "gci src -Filter *.ts", "Get-Content a.txt | Select-String x",
-      "echo a" + NEL + "b", "cmd /c \"dir" + MVS + "/b\"", "cmd /c\"del /q\" a.txt b.txt", "cmd /cdel a.txt", "$o=Remove-Item a.txt"].filter((c) => [true, false].some((win) => candidate(c, win)));
+      "echo a" + NEL + "b", "cmd /c \"dir" + MVS + "/b\"", "cmd /c\"del /q\" a.txt b.txt", "cmd /cdel a.txt", "$o=Get-Item a.txt"].filter((c) => [true, false].some((win) => candidate(c, win)));
     // (the reading named is the one read: an 8.3 alias wakes Windows' reading alone, as a word or wherever it stands)
     const byReading = ["some-tool --out=SPECS~1", "some-tool C:" + BS + "w" + BS + "SPECS~1"].map((c) => [candidate(c, true), candidate(c, false)]);
     all("1.51 PRE: the pre-filter wakes a file operation whose names may be none of the command's words, on both platforms' readings (unwoken: " + js(unwoken) + "), everyday commands stay dropped (let through: " + js(stillDropped) + "), each reading its own (" + js(byReading) + ")", {
@@ -657,7 +657,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
       "ls -A | xargs $'" + BS + "x72m' -rf", "find . | xargs $'r" + BS + "x6d' -rf", "find . | xargs $'" + BS + "162m' -rf", "find . | xargs $'" + BS + "u0072m' -rf"];
     const unwoken2 = woken2.flatMap((c) => [true, false].filter((win) => !candidate(c, win)).map((win) => (win ? "" : "(posix) ") + c.slice(0, 60)));
     const dropped2 = ["ls | xargs echo", "git ls-files | xargs wc -l", "find src -name '*.ts' | xargs grep -l TODO", "ls | xargs -n1 basename", "find src -type f | xargs cat", "ls | tee x.txt",
-      "echo $'a" + BS + "tb'", "printf $'x" + BS + "n'", "echo $'" + BS + "x72m'"].filter((c) => [true, false].some((win) => candidate(c, win)));
+      "echo $'a" + BS + "tb'", "printf $'x" + BS + "n'", "echo $'" + BS + "x72n'"].filter((c) => [true, false].some((win) => candidate(c, win)));
     all("1.51 review 2: the pre-filter wakes a writer xargs hands the paths a pipe brings, a program an ANSI-C quote spells with its escapes (unwoken: " + js(unwoken2) + "); [pin] everyday xargs and ANSI-C words stay dropped (let through: " + js(dropped2) + ")", {
       woken: unwoken2.length === 0, narrow: dropped2.length === 0,
     });

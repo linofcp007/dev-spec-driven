@@ -193,6 +193,7 @@ function approvalProjects(opts = {}) {
   };
   const out = [];
   const add = (d) => { if (d) out.push(d); };
+  let near = () => false; // (1.52, below)
   let truncated = false; // (FX1) a bound below left a folder the call names unread — the hook asks (fail closed)
   for (const d of Array.isArray(opts.named) ? opts.named : []) add(named(d, cwd));
   // (FX2, review 2 R2G-2) past the 64 KB read, a folder the command names is unread too: truncated when the unread tail may matter to
@@ -214,6 +215,7 @@ function approvalProjects(opts = {}) {
     for (const m of command.matchAll(RE_ENV_SET)) add(named(m[1] || m[2] || m[3], cwd));
     let base = cwd; // cd's chain: `cd a && cd b` ends in a/b (each also read from cwd)
     let n = 0;
+    const bases = new Set([cwd]); // (1.52) every folder a word may be in (near, below)
     for (const m of command.matchAll(RE_CD)) {
       if (++n > 16) { truncated = true; break; }
       const t = m[1] || m[2] || m[3];
@@ -225,7 +227,19 @@ function approvalProjects(opts = {}) {
       }
       const next = named(t, base);
       if (next) base = next;
+      bases.add(base).add(named(t, cwd));
     }
+    // (1.52) near: may a folder the command names hold a dev-spec project — it is one, or a folder directly in it is? In a session with no
+    // guarded project the approval hook loads the engine only then. Every word counts, whatever it does; the first one found ends it
+    if (P.folderOpMayBe(P.approvalPlain(command))) near = () => {
+      const seen = new Set();
+      for (const m of command.matchAll(RE_PATH_WORD)) for (const w of (m[1] || m[2] || m[3] || "").split(",").flatMap((x) => (x.includes("=") ? [x, x.slice(x.indexOf("=") + 1)] : [x]))) {
+        const wild = w.search(/[*?[{$`%(]/), at = wild < 0 ? w : w.slice(0, Math.max(w.lastIndexOf("/", wild), w.lastIndexOf("\\", wild)) + 1) || ".";
+        if (!at || at[0] === "-") continue;
+        for (const b of bases) { const d = named(at, b); if (d && !seen.has(d) && seen.add(d) && P.projectsIn(d, true).length) return true; }
+      }
+      return false;
+    };
     // the folders holding a .specs/ / .guardian/ a word names (≤ 16), each from the session's folder and the last cd target; (FX1,
     // review 1 R1G-5) and the folder a word sets for the program after it — git's `-C <dir>` / `--work-tree[=]<dir>`, a GIT_WORK_TREE=
     // assignment, a launcher's `--chdir` (≤ 16, each read as a cd target is: the project there is a candidate — `git -C app checkout
@@ -264,7 +278,11 @@ function approvalProjects(opts = {}) {
   const own = [cwd && (P.nearestProject(cwd) || cwd), ...anchors.map((a) => (isNetwork(a) ? a : path.resolve(a)))];
   // (FX1, review 1 R1G-5's class) `truncated`: past a bound, a folder the call names went unread — a decoy list before `git -C app …`
   // pushed app/ out; the approval hook then asks whatever the read ones say (approval-hook.js decide)
-  return Object.defineProperties(called.concat(distinct(own, new Set(called.map(key)))), { truncated: { value: truncated }, unplaced: { value: unplaced } });
+  const list = called.concat(distinct(own, new Set(called.map(key))));
+  // (1.52) within: the projects a folder the command removes, moves or mirrors over whole holds (folders: the engine's reading of it), none
+  // of the list's — read from the disk, so by the approval hook alone, after every project's reading of the text
+  const within = (folders) => distinct([...folders].flatMap((d) => P.projectsIn(path.resolve(d))), new Set(list.map(key)));
+  return Object.defineProperties(list, { truncated: { value: truncated }, unplaced: { value: unplaced }, within: { value: within }, near: { value: near } });
 }
 
 // A per-session marker file in the OS temp folder: dev-spec-<kind>-<sha1(session id), 16 hex>.flag (the session id is Claude Code's;

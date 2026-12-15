@@ -304,15 +304,30 @@ function judge(payload, pre, opts) {
   // off, a deny stays deny; read only while some level is ask (no lstat otherwise); any throw → no raise. The floor (rawLevel) and FX1 /
   // FX2's ask are already in: both are raised. In memory, for this call — nothing is written. Each level raised is marked (`away`): the
   // engine's reason says ask, raised while away — never "meta.approvalGuard: deny" — and so does the deadline's ask (knownOf).
-  let away = false;
-  try { away = (s.level === 1 || levels.some((l) => l.level === 1)) && require("./autopilot-hook.js").awayRaise(payload) === true; } catch { away = false; }
-  if (away) { for (const l of levels) if (l.level === 1) { l.level = 2; l.away = true; } if (s.level === 1) { s.level = 2; s.away = true; } }
+  let away = null; // (read once, the first time some level is ask)
+  const raise = (ls) => {
+    if (!ls.some((l) => l.level === 1)) return;
+    if (away === null) try { away = require("./autopilot-hook.js").awayRaise(payload) === true; } catch { away = false; }
+    if (away) for (const l of ls) if (l.level === 1) { l.level = 2; l.away = true; }
+  };
+  raise([s, ...levels]);
   if (typeof opts.onLevel === "function") opts.onLevel(s);
-  if (!s.level) return null;
+  // (1.52) the projects in a folder the command removes, moves or mirrors over whole (the engine's reading of it: folders; the disk's:
+  // hook-utils approvalProjects' within), each with its own level — asked last, where nothing refused the call; with a folder unread
+  // (truncated), the ask stands
+  const folders = new Set(), guarded = s.level > 0;
+  const within = () => {
+    const more = cands.truncated ? [] : levelsOf(cands.within(folders)).filter((l) => l.level > 0);
+    raise(more);
+    if (more.length && typeof opts.onLevel === "function") opts.onLevel([s, ...more].reduce((a, b) => (b.level > a.level ? b : a)));
+    return more;
+  };
+  if (!guarded && !(cwd && cands.near())) return null;
 
   // Past the pre-check: an engine failure asks (failClosed), it never allows silently.
   try {
     const spec = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
+    if (!guarded) spec.approvalGuardDecision(payload, "deny", { project: cwd, later: false, folders }); // (its folders alone)
     // Each candidate project with the guard on judges the call with ITS level and meta (its checks — dev-guardian's gate guards its
     // files only where a check runs it), the strictest project's first; the strictest answer wins (a later one only when stricter).
     // review 9: one meta (the strictest level's) judged every project's files — sub/.guardian/baseline.json of a nested project whose
@@ -327,29 +342,35 @@ function judge(payload, pre, opts) {
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
       // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
       return spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later, memo: j.memo || (j.memo = {}) });
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later, folders, memo: j.memo || (j.memo = {}) });
     };
     // (1.50, review 3: R3-GUARD-03) 1.49's folders in the second ("first"), the folders 1.50's added readings ask about in a third,
     // after every project's second: one of theirs that never answers must not hold up a refusal 1.49 gave
-    let r = null, round = [s, ...levels.filter((l) => l.level > 0 && l.dir !== s.dir)];
-    for (const later of [false, "first", true]) {
-      const left = [];
-      for (const j of round) {
-        const one = ask(j, later);
-        if (one.later) left.push(j);
-        if (!r || rank(one.decision) > rank(r.decision)) r = one;
-        if (r.decision === "deny") break;
+    let r = null;
+    const rounds = (round) => {
+      for (const later of [false, "first", true]) {
+        const left = [];
+        for (const j of round) {
+          const one = ask(j, later);
+          if (one.later) left.push(j);
+          if (!r || rank(one.decision) > rank(r.decision)) r = one;
+          if (r.decision === "deny") break;
+        }
+        // (1.50, review 2: R2-GUARD-01) an ask with folders left to ask about goes on to them: a refusal they give is the answer
+        if (r.decision === "deny" || cands.truncated || !left.length) break;
+        round = left;
       }
-      // (1.50, review 2: R2-GUARD-01) an ask with folders left to ask about goes on to them: a refusal they give is the answer
-      if (r.decision === "deny" || cands.truncated || !left.length) break;
-      round = left;
-    }
+    };
+    if (guarded) rounds([s, ...levels.filter((l) => l.level > 0 && l.dir !== s.dir)]);
+    const sub = r && r.decision === "deny" ? [] : within();
+    if (sub.length) rounds(sub);
+    if (!r) return null;
     if (r.decision !== "ask" && r.decision !== "deny") return cands.truncated ? failClosed(s.meta, "projects") : null;
     const out = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: r.decision, permissionDecisionReason: r.reason } };
     if (r.userNote) out.systemMessage = r.userNote; // deny: the reason goes to the agent — the user sees the command to run
     return out;
   } catch {
-    return failClosed(s.meta);
+    return guarded ? failClosed(s.meta) : null;
   }
 }
 

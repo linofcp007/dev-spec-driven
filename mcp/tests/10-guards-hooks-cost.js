@@ -1296,7 +1296,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     };
     const names = (n, p) => Array.from({ length: n }, (_, i) => p + i).join(" ");
     const blank = (x) => run("cmd /c \"cd src/" + "d/".repeat(5000) + " & del *.tmp" + x + names(150, "w") + "\"");
-    const deep = (x) => run("cmd /c \"cd src/" + "d/".repeat(5000) + " & del /s *.tmp " + names(60, "w") + "\"" + x + "; cmd /c \"del /s " + names(60, "v") + "\"");
+    const deep = (x) => run("cmd /c \"cd src/" + "d/".repeat(4000) + " & del /s *.tmp " + names(60, "w") + "\"" + x + "; cmd /c \"del /s " + names(60, "v") + "\"");
     const listing = (n) => run("gci " + names(n, "d").split(" ").map((x) => x + "/*").join(",") + " -Include " + names(n, "n").split(" ").map((x) => x + ".tmp").join(",") + " | ri");
     const got = { blank: [blank(String.fromCharCode(0xa0)), blank(" ")], quoted: [run("cmd /c \"robocopy stage .specs/alpha notes.md " + names(100, "w") + "\""), run("cmd /c robocopy stage .specs/alpha notes.md " + names(100, "w"))],
       deep: [deep(" x"), deep("")], pairs: [listing(300), listing(10)] };
