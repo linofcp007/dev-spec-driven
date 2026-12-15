@@ -873,11 +873,9 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ];
     const asked = [ // [pin] asked as before: a loop over other names after a list was taken; a list given a single name again
       ["a1", PS, "$d = 'dist', '.specs'; foreach ($d in 'build') { Remove-Item $d -Recurse }"], ["a2", PS, "$a = 'dist', '.specs'; $a = 'dist'; Remove-Item $a -Recurse"],
-      // (review 1, R1-PS-04: a typed assignment with a blank before its value asks as its spaced spelling does)
-      ["a3", PS, "[string] $o =Remove-Item .specs -Recurse -Force"],
+      // (review 1, R1-PS-04: a typed assignment with a blank before its value asked as its spaced spelling did; review 2 refuses both — and
+      // R1-PS-05's value added with a blank before it: 1.51 SHELL (review 2) below)
     ];
-    // (review 1, R1-PS-05) asked at deny: a value added with a blank before it, read as the spaced spelling reads it (not followed: stated)
-    const asked2 = [["b1", PS, "$d = 'dist'; $d +='.specs'; Remove-Item $d -Recurse -Force"]];
     const quiet = [
       ["s1", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"], ["s2", PS, R`gci src\* -Include *.tmp | ri`],
       ["s3", PS, "$a = @('dist','build'); Remove-Item $a -Recurse -Force"], ["s4", PS, `cmd /c "for %d in (dist build) do rd /s /q %d"`], ["s5", PS, "git ls-files | Where-Object { $_ -notmatch '^\\.specs/' } | Select-Object -First 80"],
@@ -896,11 +894,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["s32", PS, R`Copy-Item top.json -Destination (Join-Path (Get-Location) dist\a.json); Get-Content .specs/roadmap.json`],
     ];
     const off = (rows, want, wins) => rows.flatMap((r) => { const [id, t, c] = r.length === 4 ? [r[0], r[2], r[3]] : r; return wins.flatMap((win) => { const d = judge(t, c, { win }); return d === want ? [] : [id + (win ? "" : " (posix)") + " " + d]; }); });
-    const wrong = off(refused, "deny", [true, false]), lost = off(kept, "deny", [true]), unasked = off(asked, "ask", [true]), loud = off(quiet, "allow", [true]), unasked2 = off(asked2, "ask", [true, false]);
+    const wrong = off(refused, "deny", [true, false]), lost = off(kept, "deny", [true]), unasked = off(asked, "ask", [true]), loud = off(quiet, "allow", [true]);
     ok(!wrong.length, "1.51 SHELL: refused at deny — " + [U_, H_, Y_, V_, K_, I_, Q_, C_, D_, N_, G_, E_, F_, X_].join("; ") + " (wrong: " + js(wrong) + ")");
     ok(!lost.length, "1.51 SHELL: [pin] refused as before — a loop's variable given a typed value, a typed assignment with a blank or a plain type, a name given again with a blank before its value (wrong: " + js(lost) + ")");
-    ok(!unasked.length, "1.51 SHELL: [pin] asked as before — a loop over other names after a list was taken, a list given one name again, a typed assignment with a blank before its value (wrong: " + js(unasked) + ")");
-    ok(!unasked2.length, "1.51 SHELL (review 1, R1-PS-05): asked at deny — a value added with a blank before it, as its spaced spelling (wrong: " + js(unasked2) + ")");
+    ok(!unasked.length, "1.51 SHELL: [pin] asked as before — a loop over other names after a list was taken, a list given one name again (wrong: " + js(unasked) + ")");
     ok(!loud.length, "1.51 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
     // the edit guard reads as before: a blank only the shell splits at stays inside a word there (stated) — the approval reading alone takes it
     const eg = [S.shellWriteTargets("Set-Content" + U(0xa0) + R`src\a.ts x`, "ps", true), S.shellWriteTargets(R`Set-Content src\a.ts x`, "ps", true)];

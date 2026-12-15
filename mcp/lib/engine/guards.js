@@ -2201,13 +2201,15 @@ const psLoopList = (words) => {
 const RE_PS_GROUP_HEAD = /^(?:\[(?:[^[\]\s]|\[[^[\]\s]*\])*\])*@?$/; // (a type holds one level of brackets: `[string[]]`, `[List[int]]`)
 // (1.51) A PowerShell assignment of a list — spaced (`$a = 'x', 'y'`), over several lines, in @( … ) / ( … ), behind a type (`[string[]]$a
 // = …`, `$a = [string[]]( … )`), glued to its `=` too: { name, list — its literal elements, as psLoopList reads a loop's } or null.
+// (Review 2, R2-PS-05) a value added — `+=`, glued or spaced, a loop's value added in its body too —: add, kept beside what the name held
 function psListHeld(words) {
-  const m = /^(?:\[(?:[^[\]\s]|\[[^[\]\s]*\])*\])*\$([A-Za-z_][\w:]*)(=?)([\s\S]*)$/.exec(String(words[0] || ""));
-  if (!m || (!m[2] && (m[3] || words[1] !== "="))) return null;
-  if (!m[2]) return { name: m[1], list: psLoopList(words) };
+  const m = /^(?:\[(?:[^[\]\s]|\[[^[\]\s]*\])*\])*\$([A-Za-z_][\w:]*)(\+?=|)([\s\S]*)$/.exec(String(words[0] || ""));
+  if (!m || (!m[2] && (m[3] || !/^\+?=$/.test(String(words[1] || ""))))) return null;
+  const add = (m[2] || words[1]) === "+=";
+  if (!m[2]) return { name: m[1], list: psLoopList(words), add };
   const f = words.openParen && words.length === 1 && RE_PS_GROUP_HEAD.test(m[3]) ? words.list[words.from] : null;
-  if (f) return { name: m[1], list: (f.quoted || []).includes(0) || /^\$/.test(f[0] || "") ? psGroup(words) : [] };
-  return { name: m[1], list: (words.quoted || []).includes(0) || /^\$/.test(m[3]) ? [m[3]].concat(psListWhole(words).slice(1)) : [] };
+  if (f) return { name: m[1], list: (f.quoted || []).includes(0) || /^\$/.test(f[0] || "") ? psGroup(words) : [], add };
+  return { name: m[1], list: (words.quoted || []).includes(0) || /^\$/.test(m[3]) ? [m[3]].concat(psListWhole(words).slice(1)) : [], add };
 }
 // (1.50) The words of the ( … ) a simple command's words end at (open: that command): every line and statement in it, to its closing
 // parenthesis — or, past PS_GROUP_WORDS read in the command (all its groups together: a group in a group is read again), [SHELL_ANY]: any.
@@ -2292,10 +2294,30 @@ const dirPart = (s) => { const t = String(s); return t.slice(0, Math.max(t.lastI
 // `$a,$b=`, `[string]$o=`, `$h.x=`, `$a[0]=` —, `??=` too): the part of the word up to its value. (`${o}=`: the lexer cuts a word at a
 // brace — the stated limit of a variable in braces)
 const RE_PS_GLUED_ASSIGN = /^(?:\[(?:[^[\]\s]|\[[^[\]\s]*\])*\])*\$[\w:]+(?:\[[^\]]*\]|\.\w+)*(?:,\$[\w:]+)*(?:[-+*/%]|\?\?)?=(?!=)/;
+// (Review 2, R2-PS-02) The types a word starts with, each counted to its closing bracket at any depth (a generic of generics — the regex
+// reads one level of nesting): their length, 0 for none (an unclosed one, a blank inside: not a type). One pass.
+const psTypeLen = (s) => {
+  let p = 0;
+  while (s[p] === "[") {
+    let d = 0, q = p;
+    for (; q < s.length; q++) { if (s[q] === "[") d++; else if (s[q] === "]" && --d === 0) break; else if (/\s/.test(s[q])) return p; }
+    if (q >= s.length) return p;
+    p = q + 1;
+  }
+  return p;
+};
+const RE_PS_ASSIGN_REST = /^\$[\w:]+(?:\[[^\]]*\]|\.\w+)*(?:,\$[\w:]+)*(?:[-+*/%]|\?\?)?=(?!=)/, RE_PS_LEFT_VARS = /^\$[\w:]+(?:\[[^\]]*\]|\.\w+)*(?:,\$[\w:]+)*$/;
+// RE_PS_GLUED_ASSIGN's match (the left side and operator), else the same behind types of any depth (psTypeLen): its text, or null
+const psGluedAssign = (s) => { const m = RE_PS_GLUED_ASSIGN.exec(s); if (m) return m[0]; const t = psTypeLen(s), r = t ? RE_PS_ASSIGN_REST.exec(s.slice(t)) : null; return r ? s.slice(0, t) + r[0] : null; };
 // The command a PowerShell assignment runs (its right side, as a simple command of its own), or null.
-function psAssigned(words, raw) {
-  const w0 = String(words[0] || ""), m = RE_PS_GLUED_ASSIGN.exec(w0), g = m && w0.length > m[0].length ? [m[0], w0.slice(m[0].length)] : null;
-  const from = g ? 0 : RE_APPROVAL_VAR_WORD.test(String(words[0] || "")) && /^[-+*/%]?=$/.test(String(words[1] || "")) && words.length > 2 ? 2 : -1;
+// (review 2, R2-PS-02 / R2-REST-05) wide — the approval reading's: glued behind a type of any depth too, and spaced behind types or with
+// several names (`[T] $x = v`, `$a,$b = v` — psAssignForms' spaced spelling); the edit guard's reading as before
+function psAssigned(words, raw, wide) {
+  const w0 = String(words[0] || ""), m0 = wide ? psGluedAssign(w0) : RE_PS_GLUED_ASSIGN.exec(w0), m = m0 && (wide ? m0 : m0[0]), g = m && w0.length > m.length ? [m, w0.slice(m.length)] : null;
+  let t = 0;
+  while (wide && t < words.length && String(words[t]).startsWith("[") && psTypeLen(String(words[t])) === String(words[t]).length) t++;
+  const left = wide && (t > 0 || String(words[t] || "").includes(",")) && RE_PS_LEFT_VARS.test(String(words[t] || "")) && /^(?:[-+*/%]|\?\?)?=$/.test(String(words[t + 1] || "")) && words.length > t + 2 ? t + 2 : -1;
+  const from = g ? 0 : RE_APPROVAL_VAR_WORD.test(String(words[0] || "")) && /^[-+*/%]?=$/.test(String(words[1] || "")) && words.length > 2 ? 2 : left;
   if (from < 0) return null;
   const shift = (list) => (list || []).filter((i) => i >= from).map((i) => i - from);
   const rhs = (g ? [g[1]] : []).concat(words.slice(g ? 1 : from));
@@ -2306,27 +2328,31 @@ function psAssigned(words, raw) {
 // (Review 1, R1-PS-04 / 05) A PowerShell assignment whose left side and operator span words — a blank on one side of the operator or
 // inside the left side (`$x =v`, `$x= v`, `[T] $x=v`, `$a, $b =v`, `$x +=v`) — read in its two whole spellings: { glued — the left side,
 // the operator and the value one word, as RE_PS_GLUED_ASSIGN reads it —, spaced — the type, the variable, the operator and the value
-// each a word }; null for a word glued whole or `$x = v` (read as written), and for no assignment in its first PS_ASSIGN_WORDS words.
+// each a word }; null for a word glued whole or `$x = v` (read as written), and for no assignment.
+// (review 2, R2-PS-02) its first PS_ASSIGN_WORDS words joined one at a time, as before; past them — or behind a type of any depth — the
+// statement's words joined once, read once (psGluedAssign): no count of words passes it in silence (a longer left side went through where
+// its spaced spelling was refused)
 const PS_ASSIGN_WORDS = 16;
 function psAssignForms(words) {
   if (words.asgRead || !/^[[$]/.test(String(words[0] || ""))) return null;
-  let c = "";
-  for (let j = 0; j < words.length && j < PS_ASSIGN_WORDS; j++) {
-    c += words[j];
-    const m = RE_PS_GLUED_ASSIGN.exec(c);
-    if (!m) continue;
-    const tail = c.length === m[0].length, op = /(?:[-+*/%]|\?\?)?=$/.exec(m[0])[0], v = tail ? j + 1 : j;
-    if ((j === 0 && !tail) || v >= words.length || (j === 1 && tail && words[1] === op && RE_APPROVAL_VAR_WORD.test(String(words[0])))) return null;
-    const val = tail ? String(words[v]) : c.slice(m[0].length), side = /^((?:\[(?:[^[\]\s]|\[[^[\]\s]*\])*\])*)([\s\S]*)$/.exec(m[0].slice(0, -op.length));
-    const make = (head) => {
-      const f = head.concat(words.slice(v + 1)), n = head.length - 1, at = (list) => (list || []).flatMap((i) => (i > v ? [i - v + n] : i === v ? [n] : []));
-      f.quoted = at(words.quoted); f.subst = at(words.subst); f.asgRead = true;
-      for (const key of ["openParen", "list", "from", "lex", "depth", "listNext", "listPrev"]) if (words[key] !== undefined) f[key] = words[key];
-      return f;
-    };
-    return { get glued() { return make([m[0] + val]); }, get spaced() { return make((side[1] ? [side[1]] : []).concat(side[2], op, val)); } }; // (each made where read)
+  let c = "", m = null, j = 0;
+  for (; j < words.length && j < PS_ASSIGN_WORDS; j++) { c += words[j]; if ((m = RE_PS_GLUED_ASSIGN.exec(c))) break; }
+  if (!m) {
+    const all = psGluedAssign(words.join(""));
+    if (!all) return null;
+    for (j = 0, c = ""; c.length < all.length; j++) c += words[j];
+    j--; m = [all];
   }
-  return null;
+  const tail = c.length === m[0].length, op = /(?:[-+*/%]|\?\?)?=$/.exec(m[0])[0], v = tail ? j + 1 : j;
+  if ((j === 0 && !tail) || v >= words.length || (j === 1 && tail && words[1] === op && RE_APPROVAL_VAR_WORD.test(String(words[0])))) return null;
+  const lhs = m[0].slice(0, -op.length), tl = psTypeLen(lhs), val = tail ? String(words[v]) : c.slice(m[0].length), side = [lhs, lhs.slice(0, tl), lhs.slice(tl)];
+  const make = (head) => {
+    const f = head.concat(words.slice(v + 1)), n = head.length - 1, at = (list) => (list || []).flatMap((i) => (i > v ? [i - v + n] : i === v ? [n] : []));
+    f.quoted = at(words.quoted); f.subst = at(words.subst); f.asgRead = true;
+    for (const key of ["openParen", "list", "from", "lex", "depth", "listNext", "listPrev"]) if (words[key] !== undefined) f[key] = words[key];
+    return f;
+  };
+  return { get glued() { return make([m[0] + val]); }, get spaced() { return make((side[1] ? [side[1]] : []).concat(side[2], op, val)); } }; // (each made where read)
 }
 // A simple command → its file operations: [{ op, paths: [[cooked, raw]], sources?, recursive?, archive?, kind?, producer? }] — op: write
 // (its content), replace (removed or replaced as a whole: rm, a move's source, an extracted member, git's restores — op git), into (a
@@ -2347,6 +2373,9 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (mode === "ps") {
     const rhs = psAssigned(words, raw);
     if (rhs) ops.push(...shellSegOps(rhs, rhs.raw, mode, nextSeg));
+    // (review 2, R2-PS-02 / R2-REST-05) behind a type of any depth, or spaced behind types or several names: by the text alone
+    const rw = rhs ? null : psAssigned(words, raw, true);
+    if (rw) ops.push(...shellSegOps(rw, rw.raw, mode, nextSeg).map((o) => ({ ...o, more: "text" })));
     // (review 1, R1-PS-04) a blank on one side of the operator or in the left side: read once more spaced, by the text alone
     const af = psAssignForms(words), sp = af && af.spaced;
     if (sp) ops.push(...shellSegOps(sp, sp.slice(), mode, nextSeg).map((o) => ({ ...o, more: "text" })));
@@ -2871,7 +2900,12 @@ function shellOpActions(o, mode, ctx) {
     if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
     if ((mode === "ps" || listed.allNames) && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [listed.all] }, mode, ctx));
     // (review 1, R1-PRE-04) every file find lists below a folder, written in place (sed -i, truncate, …): written in every folder below
-    if (listed.deep && listed.all && o.kind === "write") out.push(...shellOpActions({ op: "under", kind: "write", late: true, paths: [listed.all] }, mode, ctx));
+    // (review 2, R2-PS-06) and every item a PowerShell listing with no filter hands a cmdlet that writes or empties the paths it is given
+    // (Set-Content, Add-Content, Clear-Content — not a report's file: o.report): a recursive one's in every folder below, as find's (asked
+    // at the decision's end, after the parent's); any other's, each name in each folder it lists (by the text alone)
+    const psw = mode === "ps" && !o.report && listed.all && o.kind === "write";
+    if ((listed.deep || (psw && listed.below)) && listed.all && o.kind === "write") out.push(...shellOpActions({ op: "under", kind: "write", late: true, paths: [listed.all] }, mode, ctx));
+    else if (psw) out.push(...shellOpActions({ op: "write", more: "text", paths: [listed.all] }, mode, ctx));
     // (1.51, review 1 R1-PRE-03) find's path test with a wildcard: the names below its folder (asked at the decision's end, after the parent's)
     if (listed.under && !o.report) out.push(...shellOpActions({ op: "under", kind: o.kind, late: true, paths: [listed.under] }, mode, ctx));
     // (1.51) a listing's own -Filter once more as Windows' file search reads it (Windows PowerShell's: an 8.3 alias too) — ADDED, by the text
@@ -2885,7 +2919,8 @@ function shellOpActions(o, mode, ctx) {
       if (t.length) out.push(...shellOpActions({ op: o.kind, paths: [t], more: "text" }, mode, ctx));
       if (wl.produced) out.push(...shellOpActions({ op: o.kind, paths: [], more: "text", produced: wl.produced }, mode, ctx));
       if (wl.below && !o.report) out.push(...shellOpActions({ op: "under", late: true, paths: [wl.below] }, mode, ctx));
-      if (wl.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [wl.all] }, mode, ctx));
+      if (wl.all && (o.kind === "replace" || (o.kind === "write" && !o.report && wl.below))) out.push(...shellOpActions({ op: "under", kind: o.kind, late: true, paths: [wl.all] }, mode, ctx)); // (R2-PS-06: a writer in place too)
+      else if (wl.all && o.kind === "write" && !o.report) out.push(...shellOpActions({ op: "write", more: "text", paths: [wl.all] }, mode, ctx));
       if (wl.fsFiltered) out.push(...shellOpActions({ op: o.kind, more: "text", paths: [wl.fsFiltered] }, "cmd", ctx)); // (1.51) the same, whole
     }
     return out;
@@ -3287,13 +3322,13 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     // (1.50) the shell a PowerShell assignment starts (its output taken): the script it is given
     // (review 1, R1-PS-04) an assignment with a blank on one side of its operator or in its left side: read as its glued spelling (af)
     const af = mode === "ps" && !c.collect ? psAssignForms(words) : null, aw = af ? af.glued : words;
-    const rhs = mode === "ps" ? psAssigned(words, raw) || (af && psAssigned(aw, aw)) : null, rk = rhs ? programAt(rhs, rhs.raw) : -1;
+    const rhs = mode === "ps" ? psAssigned(words, raw, !c.collect) || (af && psAssigned(aw, aw, true)) : null, rk = rhs ? programAt(rhs, rhs.raw) : -1;
     const assigned = rk >= 0 ? restScript(rhs, rhs.raw, rk, approvalProgram(rhs[rk]), !c.collect) : null; // (review 1, R1-PRE-05: glued as spaced)
     if (assigned && !c.collect && !words.includes(assigned.script) && want(assigned.script)) add(readScript(assigned.script, assigned.mode, true));
     // (review 2, R2-GUARD-05) glued to the assignment (`$o=cmd /c "…"`, `$o=bash -c '…'`) the shell is no word of its own: the words after
     // it read as the loop below reads them after a shell (a word with blanks, a script), on a copy of the state
-    const glued = rk >= 0 && RE_PS_GLUED_ASSIGN.exec(String(aw[0] || ""));
-    const rp = glued && String(aw[0]).length > glued[0].length ? approvalProgram(rhs[rk]) : null;
+    const glued = rk >= 0 && psGluedAssign(String(aw[0] || "")); // (review 2, R2-PS-02: behind a type of any depth too)
+    const rp = glued && String(aw[0]).length > glued.length ? approvalProgram(rhs[rk]) : null;
     if (rp && APPROVAL_SHELLS.has(rp) && !c.collect) for (const w of rhs.slice(rk + 1)) if (/\s/.test(w) && want(w)) add(readScript(w, approvalShellMode(rp), true));
     add(findExecActions(words, raw, level, meta));
     if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
@@ -3343,7 +3378,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
     // the value word's index (0: glued to the name, `$x='.'`); a literal: quoted, a number, a variable — anything else runs (a command)
     const lit = (i, v) => quoted.includes(i) || /^[\d.]+$/.test(v) || /^\$/.test(v);
     const held = psListHeld(words); // (1.51) read with the values before this assignment (a loop's variable given its own value)
-    if (held) hold(mode + ":=" + held.name.toLowerCase(), held.list);
+    if (held) hold(mode + ":=" + held.name.toLowerCase(), held.list, held.add); // (review 2, R2-PS-05: `+=` adds)
     // (review 1, R1-PS-05) a blank on one side of the operator or in the left side: the list of its glued spelling, ADDED
     const af = psAssignForms(words), ah = af && psListHeld(af.glued);
     if (ah && ah.list.length) hold(mode + ":=" + ah.name.replace(/^env:/i, "").toLowerCase(), ah.list, true); // (`$env:x`: keyed as set() keys it)
