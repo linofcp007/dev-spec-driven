@@ -1413,9 +1413,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     where the command holds a wildcard (`RE_OP_GLUED`); and the command read once more with each U+0085 / U+180E a space
     (`RE_SHELL_BLANK_X`: JavaScript's `\s` takes neither; the lexer's own reading of them is 1.51 SHELL's). Review 1 (R1-PRE-05 /
     06): a remover anywhere in a command a pipe feeds — behind a wrapper, a group, a folder, `|&`, `.exe` (`RE_PIPE_TARGET`) — and an
-    in-place writer there (`RE_PIPE_INPLACE`: sed / perl / ruby with a switch group holding `i`, or `--in-place`); cmd.exe's switches
+    in-place writer there (sed / perl / ruby with a switch group holding `i`, or `--in-place`); cmd.exe's switches
     glued before its `/c` (`RE_OP_GLUED`); and the re-read with its backslashes spaced (`RE_APART`) asks `fileOpMayReach` too (a
-    remover named with its module). In `approvalCommandMayBe`
+    remover named with its module). Review 2 (R2-REST-03): the in-place writer is read by `pipeWriterMayReach`, each segment a pipe
+    feeds once (`RE_PIPE_SEG`) — its first sed / perl / ruby word, then a switch after it — where one regex retried its lazy scan from
+    each program word of a segment (×16 a size, 8 s at 256 K; the cost rows read 16 K against 64 K); (R2-PRE-05) the same segment's
+    first xargs / parallel word, then a writer that takes the names it hands on (tee, cp, install, scp — the engine reads them so when
+    they have no operand of their own), and the command read once more with each `$'…'` decoded as the lexer's `ansiCEscape` does
+    (`ansiCText`; once — `decoded`: a decoded text is not decoded again). In `approvalCommandMayBe`
     alone: `approvalReadBefore`, which picks the nested scripts read ahead, goes by `approvalMayBe` as before. It closes 1.49's and
     1.50's "the pre-check goes by the command's words" for those shapes (R2-REST-02: a remover's own filter by a feature's name alone,
     a listing with no filter of the project's own folder — a Bash one read by the engine since review 1, below). The edit guard is
@@ -1426,8 +1431,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     its branch (the `fr` frames read a negation, an or and a group) is read as a listing with no filter of each start (`under`, its
     folder asked at the decision's end after the parent's). Review 1 (R1-PRE-03): a path test with a wildcard, not negated, is read as
     find matches it (fnmatch with no FNM_PATHNAME: a `*` crosses a slash and a leading dot) — the path it names, as a shell path, and
-    the names below its leading folder (`findPathUnder`: its last name, a wildcard's text from the last wildcard on; each start for
-    `-ipath` / `-iwholename` and for a pattern that starts with a wildcard), an `under` op asked late — ADDED to 1.50's reading of
+    the names below its leading folder (`findPathsUnder`: its last name, a wildcard's text from the last wildcard on; each start for
+    `-ipath` / `-iwholename` and for a pattern that starts with a wildcard — review 2, R2-PRE-02: each path once, a name below every
+    start once, not once a test, 600 × 600 built 360,000; past `FIND_PAIRS`, 2,000 starts × names with both more than one, null:
+    any name below, refused — `underAny`, find's own op `S[0]/ANY/*`), an `under` op asked late — ADDED to 1.50's reading of
     the test (that pattern as a name below every start), which stays: never in its place (a project a level below a confined path
     test's folder is refused by it alone, `find packages -path 'packages/*' | xargs rm -rf`). The added path's op is marked
     (`approval`: `shellOpPaths` skips it); a literal or negated path test is read as before (that path below every start). In a
@@ -1436,16 +1443,36 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     every name below (`allNames`), find's an in-place writer too (`deep`): the PowerShell listings' reading, which the Bash ones
     lacked. The owner's ruling (C1): a delete after a plain name test in every branch is a WRITE of those names — find unlinks a file
     and rmdir's a folder (GNU, BSD and busybox alike), so a non-empty folder of that name stays — an answer quieter than 1.50, shipped
-    only with `findDotNames` (alone it let a wildcard name of a feature's state file through: the critique's HIGH B).
+    only with `findDotNames` (alone it let a wildcard name of a feature's state file through: the critique's HIGH B). Review 2
+    (R2-PRE-02): 1.50's product — find's starts × names, a listing's folders × filters — is an op's `cross` (`crossOp`: the edit
+    guard's `paths` built when read, as 1.50's), read by `crossActions`, each pair `d/n` and `d/ANY/n` folder by folder as 1.50 read
+    it; folders whose paths read alike — the same text before their last name, its folders `.`, `..` or plain, that name plain
+    (`crossSeg`: ASCII letters, digits and `_ . + -`, no special folder), a cd folder with no wildcard, variable, brace, `~` or special
+    folder (`crossCwd`), no 8.3 name where Windows reads it — are read once, the first, the others charged its work (the command's
+    work as 1.50's: after a 60-character cd, past about 17,000 pairs, too long — find's own delete too, which 1.50's hook never read,
+    stated); folders read apart past `FIND_PAIRS` pairs, both more than one, read as one folder's any name (refused, stated). The
+    leading-dot names 1.51 adds (`addf` → `crossMore`, find's `dots` op: `added`) run on bounds of their own (`ownWork`: the work,
+    the produced pairs, no file-system read): they spent the command's, and a many-start delete after an absolute cd was refused as
+    too long. Through the hook (Windows): 600 × 600 to 2,000 × 2,000 starts × names, 1.50 2.5–6.2 s (asked at the deadline from
+    about 1,500), now 0.25–0.55 s in 1 or 12 projects; a find delete 1.50's hook never read, now read in 0.2–0.4 s (the CHANGELOG's
+    one-project figure). (R2-PRE-01, older) find's `-d` / `-depth` take no value (GNU, BSD, busybox; FreeBSD's `-depth n` takes a number): 1.50
+    read the next word as their value, and a listing is still read so first; then once more (`alt`, under `ownWork`) with none,
+    `-D`'s value skipped and `.` a start where find names none before its expression (`fstarts`) — the union. (R2-PRE-04) A listing
+    producer is named by `approvalProgram` (its folder, `.exe`, a module dropped): `/usr/bin/find`, `find.exe`, a module's cmdlet.
   - **Bash's brace sequences** (`braceExpand(s, cap, seq)`, `braceSeq`, `RE_BRACE_SEQ`): letters or integers, either way, a step, Bash's
     zero padding — the approval guard's readings alone (the edit guard and quality.js pass no `seq`); `braceAny` reads a sequence as
     `*` past the bound (a letter range across `\` keeps `SHELL_ANY`), and a loop's list past it adds each group as any text.
   - **A script another process runs keeps its own cd and variables.** The design read each child as its own and was quieter than 1.50
     where a child's change was all that refused (the critique's HIGH A): cut to a SECOND reading. The lexer marks a Bash subshell (a
-    `( … )` after a reserved word too: `RE_BASH_GROUP_WORD`), a substitution (a backtick one too, in a heredoc's or a quoted text as
+    `( … )` after a reserved word too: `RE_BASH_GROUP_WORD`; review 2, R2-PRE-03 — after any run of them, time's `-p`, coproc and its
+    name: `cmdPos`), a substitution (a backtick one too, in a heredoc's or a quoted text as
     well), a heredoc fed to a shell, a pipeline's elements and a command a single `&` ends as another process's (`ownSegs` →
     `seg.fed`, nested through `up`; review 1, R1-PRE-08 — an and-or list sent to the background is marked by its last command
-    alone, stated). (R1-PRE-01) `ownSegs` is linear: a range keeps its mark and end on its first segment (`ownTop` / `ownEnd`) and the
+    alone, stated). (R2-PRE-03) A compound — `{ … }`, if … fi, a loop, case … esac — whole: `shellLexList` keeps the open ones (`cmp`,
+    `cmpOpen` / `cmpClose`: a closer pops to its kind's innermost, marking each `own` one it pops — a pipe fed it, or coproc runs it)
+    and `closed`, the first segment of the one that just closed, until a command, `;`, `&`, `||` or a line end: a pipe or a single `&`
+    after it marks from there; coproc's simple command is marked too. A case pattern (a segment a `)` ends where a case is innermost)
+    is no command; a reserved word is a plain one (no quote — `seg.quoted` — nor escape). The marks are linear (a count row). (R1-PRE-01) `ownSegs` is linear: a range keeps its mark and end on its first segment (`ownTop` / `ownEnd`) and the
     next call links that mark once and jumps past it, and the second reading's walk goes up from a segment's mark only to the
     innermost one its stack holds (`onStack`) — `ownSegs.reads` counts both walks, `shellStateCopy.reads` the copies (the cost rows).
     The first reading reads them on the shared state as before and notes (`ctx.kids`) where one changed what it tracks
@@ -1462,7 +1489,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     and it reads no more. The approval hook keeps that reading's result a project across its three rounds (`opts.memo`, `j.memo`: its
     actions and the folders it queued, put in `laterMore` again each round; keyed by the command, the shell, the level, the platform's
     reading and the project). `source /dev/stdin` / `. /dev/stdin` fed a heredoc or a
-    here-string is the shell's own script (`srcFed`): the first reading reads it as the parent did, the second whole; the edit guard
+    here-string is the shell's own script (`srcFed`): the first reading reads it as the parent did (review 2, R2-PRE-07: none of the
+    body's own segments — an element of a pipeline in it, marked as another process's, was read on the shared state), the second
+    whole; the edit guard
     reads it as 1.50 did (`segs.edit`: `stdinShellMode` gives its reading no shell, and an unquoted body's substitutions are its
     writes — R1-PRE-02).
   - **cmd.exe's script glued to `/c`** (`restScript(…, glued)`: `/c"…"`, `/cdel …`, Git Bash's `//c`) is read as cmd.exe runs it — a
@@ -1490,6 +1519,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   by 1.50's reading (the coordinator's ruling: never quieter than 1.50); an and-or list sent to the background is read by
   its last command (R1-PRE-08); and, older (R1-PRE-11), a remover through a multi-call program (`busybox rm`) or PowerShell's call
   operator where a pipe feeds it, a switch spelled with another dash, rsync's own deletions and the files xargs hands to a mover.
+  Review 2 stated: older (R2-PRE-08), the names a listing the guard does not take for one prints — git's list of files, du, tree,
+  fd, find writing its list to a file or searching a folder a variable names — or a listing handed through another command first
+  (a filter, a sort, a loop over its lines), piped into a remover; behind xargs, a writer given operands of its own or a replace
+  string, dd's output and a link made by force (a class: each is a new reading of a producer or a writer); and R2-PRE-02's two
+  bounds — `FIND_PAIRS` (refused) and the work after a long cd (too long).
 - **Git's pathspecs, read as git reads them (1.45 GUARD-CHECKOUT; FX1 — review 1's R1G-1..13; FX2 — review 2's R2G-1..10).** The `git` op above reads each
   operand as a SHELL path, and a pathspec that covers `.specs/` without naming it passed at deny — `.`, `:/`, `..`, `*.json` (git's
   `*` matches a leading dot and crosses folders, Bash's does neither), only excludes (git adds the whole tree), a bare `git clean`,
@@ -1715,7 +1749,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `/c` is read since 1.51 PRE), a recursive listing with no filter
   given its folder by position (R1-GUARD-02: a leaf PowerShell cannot find is searched below), what the pre-check can't tell from a
   command's words (1.49: it goes by them; 1.51 PRE wakes a file operation whose names may be none of them — find's own delete or
-  -exec, a pipe into a remover or (review 1) a writer in place, behind another command, a folder or `.exe` too, a remover's own
+  -exec, a pipe into a remover or (review 1) a writer in place or (review 2) a writer xargs hands the names to, behind another
+  command, a folder or `.exe` too, a program spelled with `$'…'` escapes (review 2), a remover's own
   filter, one named with its module, a remover glued to a sign, cmd.exe's `@` or `/c` (its switches glued before it too) beside a
   wildcard, which closes 1.50's R2-REST-02 shapes; Bash's brace sequences, R1-GUARD-10, are read since 1.51 PRE too), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
   folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
