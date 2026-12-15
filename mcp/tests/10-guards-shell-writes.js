@@ -1059,6 +1059,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["g14", G3, PS, `cmd /c 'if not 1==^"1 cmd/c"rd /s /q .specs"'`], ["g15", G3, B, `cmd //c 'cmd/c "rd /s /q .specs"'`],
       ["g16", G3, PS, `cmd /c 'cmd/c "cd .specs" & del /q roadmap.json'`], ["g17", G3, PS, `cmd /c '@cmd /c "cd .specs" & del /q roadmap.json'`],
       ["g18", G3, PS, R`cmd /c 'cmd/c "del /q .specs\roadmap.json"'`], ["g19", G3, PS, `cmd /c 'cmd/c "git rm -r -q .specs"'`],
+      // (cmd.exe takes a name's letters quoted or not, a caret's next one as itself: each spelling below runs the shell — run for real)
+      ["g20", G3, PS, `cmd /c '"cmd"/c"rd /s /q .specs"'`], ["g21", G3, PS, `cmd /c '"cmd"/c "rd /s /q .specs"'`], ["g22", G3, PS, `cmd /c '^cmd/c"rd /s /q .specs"'`],
+      ["g23", G3, PS, `cmd /c 'c^md/c"rd /s /q .specs"'`], ["g24", G3, PS, `cmd /c 'cmd^/c"rd /s /q .specs"'`], ["g25", G3, PS, `cmd /c 'if 1==1 ^cmd/c"rd /s /q .specs"'`],
+      ["g26", G3, PS, `cmd /c '@powershell "ri .specs -r -fo"'`], ["g27", G3, PS, `cmd /c '@pwsh "gci .specs -r -file | clc"'`],
       ["n1", N3, PS, `cmd /c 'for %a in (.specs) do for %b in (%a) do rd /s /q %b'`], ["n2", N3, PS, R`cmd /c 'for %a in (.specs) do for %b in (%a) do del /q %b\roadmap.json'`],
       ["n3", N3, PS, R`cmd /c 'for %a in (.specs) do for %b in (%a\*.json) do del /q %b'`], ["n4", N3, PS, `cmd /c 'for %a in (.specs) do (for %b in (%a) do rd /s /q %b)'`],
       ["n5", N3, PS, `cmd /c 'for %a in (.specs) do for %b in ("%a") do rd /s /q %b'`], ["n6", N3, PS, `cmd /c 'for %a in (.specs) do for %b in (%a) do git rm -r -q %b'`],
@@ -1089,11 +1093,18 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["s11", PS, "$d = 'dist'; Get-ChildItem -Path $d -Recurse -File | Clear-Content"], ["s12", PS, "Get-ChildItem -Path .specs -Recurse -File | Out-File x.txt"],
       ["s13", B, "ls -Path .specs | xargs truncate -s 0"], ["s14", PS, "Get-ChildItem -Path .specs -Recurse -File | Copy-Item -Destination dist"],
       ["s15", PS, `cmd /c 'rd /s /q ^"dist^"'`], ["s16", PS, "find . -path .specs | Clear-Content"], ["s17", PS, `cmd /c 'echo ^".specs^" > x.txt'`],
+      // (a name's `/` inside quotes ends no name; a wildcard path lists what it matches, never what is in it — each run for real; a
+      // listing piped into a cmdlet that writes no file it is given)
+      ["s18", PS, `cmd /c 'cmd"/c rd /s /q .specs"'`], ["s19", PS, "Get-ChildItem -Path .sp?cs -File | Clear-Content"],
+      ["s20", PS, "Get-ChildItem -Path .specs -Recurse -File | Tee-Object -Variable v"],
     ];
+    // [pin] asked as before: a folder a variable names, after -Path as by position (Known limits)
+    const ask3 = [["k1", PS, "$d = '.specs'; Get-ChildItem -Path $d -File | Clear-Content"], ["k2", PS, "$d = '.specs'; Get-ChildItem $d -File | Clear-Content"]];
     const miss = (rows, want, wins) => rows.flatMap((r) => { const [id, t, c] = r.length === 4 ? [r[0], r[2], r[3]] : r; return wins.filter((w) => verdict(t, c, w) !== want).map((w) => id + (w ? "" : " (posix)") + " " + verdict(t, c, w)); });
-    const quieter3 = miss(deny3, "deny", [true, false]), louder3 = miss(allow3, "allow", [true]);
+    const quieter3 = miss(deny3, "deny", [true, false]), louder3 = miss(allow3, "allow", [true]), asked3 = miss(ask3, "ask", [true]);
     ok(!quieter3.length, "1.51 SHELL (review 3): refused at deny — " + [G3, N3, W3, Q3, A3].join("; ") + " (wrong: " + js(quieter3) + ")");
     ok(!louder3.length, "1.51 SHELL (review 3): [pin] silent as before (wrong: " + js(louder3) + ")");
+    ok(!asked3.length, "1.51 SHELL (review 3): [pin] asked as before — a folder a variable names, after -Path as by position (wrong: " + js(asked3) + ")");
     // the edit guard as 1.50: a typed assignment split as 1.50's regex splits it (a type holding brackets: no split), none of the readings above
     const eg3 = [R`[string[]]$d=Set-Content src\a.ts x`, R`[a[b]$x=Set-Content src\a.ts x`, R`[System.Collections.Generic.List[string]]$d=Set-Content src\a.ts x`,
       R`[string]$d=Set-Content src\a.ts x`, R`cmd /c 'cmd/c "del /q src\a.ts"'`, R`cmd /c '@cmd /c "del /q src\a.ts"'`, R`cmd /c 'for %a in (src) do for %b in (%a\a.ts) do del /q %b'`,

@@ -2422,13 +2422,17 @@ function cmdGluedShell(words, j, seg) {
   if (s <= 0 || w.slice(0, s).includes("\\") || !APPROVAL_SHELLS.has(approvalProgram(w.slice(0, s))) || (/\s/.test(w) && !cmdNameBare(seg, w.slice(0, s + 1)))) return null;
   return words.slice(0, j).concat([w.slice(0, s), w.slice(s)], words.slice(j + 1));
 }
+// (a word's letters as cmd.exe takes them — quoted or not, a caret's next one as itself —, the name's `/` outside quotes: `"cmd"/c`,
+// `c^md/c` and `cmd^/c` end the name there, `cmd"/c …"` does not — each run for real)
 const cmdNameBare = (seg, pre) => {
   if (!seg || !seg.span) return false;
   const s = seg.src, n = pre.toLowerCase();
-  for (let i = seg.span[0], q = false; i < seg.span[1]; i++) {
-    if (s[i] === '"') q = !q;
-    else if (!q && s[i] === "^") i++;
-    else if (!q && (i === seg.span[0] || /[\s,;=@(]/.test(s[i - 1])) && s.slice(i, i + n.length).toLowerCase() === n) return true;
+  for (let i = seg.span[0], q = false, w = ""; i < seg.span[1]; i++) {
+    if (s[i] === '"') { q = !q; continue; }
+    if (!q && /[\s,;=@(]/.test(s[i])) { w = ""; continue; }
+    const c = !q && s[i] === "^" ? s[++i] || "" : s[i];
+    w = w !== null && w.length < n.length ? w + c.toLowerCase() : null;
+    if (w === n && !q) return true;
   }
   return false;
 };
