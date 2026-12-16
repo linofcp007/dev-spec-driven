@@ -821,8 +821,8 @@ function wholeCommandMayBe(raw, decoded = false) {
 }
 // …and past the read limit, where a simple command starts with one (a long text that names one is a document, not a command)
 // — and as its own shell writes it: "Move the files …", "rename it" start a line of a text
-const headOf = (names) => new RegExp("(?:^|[\\r\\n;&|(])[ \\t]*(?:(?:sudo|command|exec|env)[ \\t]+)?(?:" + names + ")(?:\\.exe)?[ \\t]+\\S");
-const RE_HEAD_BASH = headOf("rm|rmdir|rd|mv|robocopy|rsync"), RE_HEAD_PS = headOf("rm|rmdir|rd|del|erase|ri|mv|move|mi|ren|rni|robocopy|[Rr][Ee][Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]|[Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]|[Rr][Ee][Nn][Aa][Mm][Ee]-[Ii][Tt][Ee][Mm]");
+const RE_HEAD_BASH = /(?:^|[\r\n;&|(])[ \t]*(?:(?:sudo|command|exec|env)[ \t]+)?(?:rm|rmdir|rd|mv|robocopy|rsync)(?:\.exe)?[ \t]+\S/;
+const RE_HEAD_PS = /(?:^|[\r\n;&|(])[ \t]*(?:(?:sudo|command|exec|env)[ \t]+)?(?:rm|rmdir|rd|del|erase|ri|mv|move|mi|ren|rni|robocopy|[Rr][Ee][Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]|[Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]|[Rr][Ee][Nn][Aa][Mm][Ee]-[Ii][Tt][Ee][Mm])(?:\.exe)?[ \t]+\S/;
 const folderOpStarts = (t, ps) => (ps ? RE_HEAD_PS : RE_HEAD_BASH).test(t);
 
 // The files the approval guard stands on, by their path (any separators, case-blind) → { setting, feature? } | null:
