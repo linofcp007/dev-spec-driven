@@ -145,8 +145,41 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const none = dir(box, "none", "dist"), E = { far: engine("rm -rf dist", path.dirname(none)), off: engine("rm -rf dist src", free), near: engine("rm -rf packages", mono), read: engine("ls packages", mono) };
     ok(js(E) === js({ far: ["silent", false], off: ["silent", false], near: ["deny", true], read: ["silent", false] }),
       "1.52: a session with no guarded project loads the engine only where a folder the command names holds a dev-spec project (got " + js(E) + ")");
-    const c = HU.approvalProjects({ cwd: mono, command: "rm -rf packages" });
-    ok(c.near() === true && c.within(new Set([fwd(path.join(mono, "packages"))])).length === 1 && c.within(new Set([fwd(path.join(mono, "packages", "lib"))])).length === 0,
-      "1.52: the hook's list tells the projects a removed folder is or directly holds (got " + js([c.near(), c.within(new Set([fwd(path.join(mono, "packages"))]))]) + ")");
+  }
+
+  // A command read for this alone stays what it was to every other rule: a session that never used dev-spec, whatever it removes, is asked
+  // nothing — many cds, a folder no text gives, a text past the read limit
+  {
+    const plain = dir(box, "plain"), each = (f) => Array.from({ length: 20 }, (_, i) => f("k" + i));
+    for (const k of each(String)) dir(plain, "packages", k, "dist");
+    rows("1.52: a folder that never used dev-spec is asked nothing", "silent", [
+      ["B", each((k) => "cd packages/" + k + " && rm -rf dist && cd ../..").join(" && "), plain], ["B", each((k) => "(cd packages/" + k + " && rm -rf dist)").join("; "), plain], ["PS", each((k) => "Push-Location packages/" + k + "; Remove-Item dist -Recurse; Pop-Location").join("; "), plain],
+      ["B", "cd \"$X\" && rm -rf ./* && rm -rf ..", plain], ["B", "cat > notes.md <<'EOF'\n" + "we move files and rm them\n".repeat(3000) + "EOF", plain], ["B", "rm -rf dist; " + "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; ".repeat(1200), plain],
+    ]);
+    rows("1.52: everyday clean-ups from a folder of guarded projects say nothing: each takes folders of another name in them", "silent", [
+      ["B", "rm -rf */node_modules", ws], ["B", "rm -rf packages/*/dist", mono], ["B", "for d in */; do rm -rf \"$d/node_modules\"; done", ws], ["B", "find . -name node_modules -type d -prune -exec rm -rf {} +", ws], ["B", "find packages -name dist -type d -exec rm -rf {} +", mono],
+      ["B", "find . -maxdepth 2 -type d -name build -print0 | xargs -0 rm -rf", ws], ["B", "find packages -name '*.log' -delete", mono], ["B", "for p in app lib; do (cd packages/$p && rm -rf dist); done", mono], ["B", "ls packages | xargs -I{} rm -rf packages/{}/dist", mono],
+      ["PS", "Get-ChildItem -Path . -Include bin,obj -Recurse | Remove-Item -Force -Recurse", ws], ["PS", "Get-ChildItem packages -Recurse -Directory -Filter dist | Remove-Item -Recurse -Force", mono], ["PS", "Get-ChildItem packages -Directory | ForEach-Object { Remove-Item \"$($_.FullName)/dist\" -Recurse -Force }", mono],
+      ...(WIN ? [["PS", "cmd /c \"for /d /r . %d in (bin obj) do @if exist \\\"%d\\\" rd /s /q \\\"%d\\\"\"", ws]] : []),
+    ]);
+    rows("1.52: a guarded package taken from the root by a listing, a wildcard, find, a child shell, the folder's own variable is refused", "deny", [
+      ["PS", "Get-ChildItem packages | Remove-Item -Recurse -Force", mono], ["B", "rm -rf *", mono], ["B", "rm -rf pack*", mono], ["B", "rm -rf */app", mono], ["B", "ls packages | xargs -I{} rm -rf packages/{}", mono], ["B", "find . -type d -name app -exec rm -rf {} +", mono], ["B", "find . -maxdepth 2 -mindepth 2 -exec mv -t /tmp/old {} +", mono],
+      ["B", "bash -c 'rm -rf packages/app'", mono], ["B", "rm -rf \"$PWD/packages/app\"", mono], ["B", "source ./env.sh && rm -rf packages/app", mono], ["PS", "Get-ChildItem -Recurse -Directory -Filter app | Remove-Item -Recurse", mono],
+    ]);
+    rows("1.52: …another project below it, or what find leaves out, says nothing", "silent", [["B", "find packages -mindepth 1 -maxdepth 1 ! -name app -exec rm -rf {} +", mono], ["B", "find . -path ./packages/app -prune -o -name '*.tmp' -exec rm -rf {} +", mono], ["PS", "Get-ChildItem packages -Exclude app | Remove-Item -Recurse", mono], ["B", "rm -rf packages/li*", mono]]);
+  }
+
+  // The engine failing while such a project is judged: the question is asked, as it is for the session's own (in-process: the hook's engine
+  // is this one)
+  {
+    const A = require("../hooks/approval-hook.js"), told = [];
+    const failing = (name, command, cwd, opts) => {
+      const keep = S[name];
+      S[name] = () => { throw new Error("engine"); };
+      try { const r = A.decide(js(payload("B", command, cwd)), opts || {}); return r ? r.hookSpecificOutput.permissionDecision : "silent"; } finally { S[name] = keep; }
+    };
+    const got = { reading: failing("removedFolders", "rm -rf packages/app", mono, { onLevel: (s) => told.push(s.level) }), finding: failing("wholeProjects", "rm -rf packages/app", mono), judging: failing("approvalGuardDecision", "rm -rf packages/app", mono), own: failing("removedFolders", "rm -rf ../x", p), plain: failing("removedFolders", "rm -rf dist", path.join(box, "plain")) };
+    ok(js(got) === js({ reading: "ask", finding: "ask", judging: "ask", own: "ask", plain: "silent" }) && told[told.length - 1] === 2,
+      "1.52: an engine failure while a folder's project is judged asks, and that project's level is told before the engine runs — with none guarded there, silent (got " + js([got, told]) + ")");
   }
 };

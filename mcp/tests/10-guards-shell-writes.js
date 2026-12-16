@@ -479,8 +479,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const real = fs.realpathSync.native, seen = [];
       const spy = (fn) => { seen.length = 0; fs.realpathSync.native = (...a) => { seen.push(String(a[0])); return real(...a); }; try { fn(); } finally { fs.realpathSync.native = real; } return seen.length; };
       const dels = (n) => Array.from({ length: n }, () => "gci dist *.json -r | ri").join("; "), c1 = spy(() => at(p, dels(1))), c2 = spy(() => at(p, dels(300)));
-      // (1.52: a folder taken whole is read beside it — the project's own real path, once, then no folder for a name none of its path has)
-      const c3 = (spy(() => at(p, "gci dist *.log -r | ri")), seen.filter((x) => path.resolve(x) !== path.resolve(p)).length), c4 = spy(() => at(p, dels(2) + "; Remove-Item .specs/roadmap.json"));
+      const c3 = spy(() => at(p, "gci dist *.log -r | ri")), c4 = spy(() => at(p, dels(2) + "; Remove-Item .specs/roadmap.json"));
       ok(c1 > 0 && c1 === c2, "1.49 SHELL: the file system is asked about a folder once a command (got " + js([c1, c2]) + ")");
       const c5 = [spy(() => at(p, "gci packages/a *.json -r | ri")), spy(() => at(p, "gci packages/a *.json -r | ri; gci packages/c *.json -r | ri"))];
       ok(c5[0] > 0 && c5[0] === c5[1], "1.49 SHELL: and no further once one holds .specs/ (got " + js(c5) + ")");
@@ -520,7 +519,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
   {
     const R = String.raw, PS = "PowerShell", B = "Bash", P = R`C:\proj\p`;
     const judge = (tool, command, o = {}) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: o.at || P }, "deny",
-      Object.assign({ meta: {}, lang: "en", project: o.at || P }, o.win === undefined ? {} : { win: o.win })).decision;
+      Object.assign({ meta: {}, lang: "en", project: o.at || P }, o.win === undefined ? {} : { win: o.win }, o.whole === undefined ? {} : { whole: o.whole })).decision;
     const L_ = "a list counts whole, however its commas are spaced", X_ = "a path given in parentheses is read where it stands by position", W_ = "a switch by its short name takes no word",
       F_ = "a remover's own filter is read in every folder below (1.51: the pre-check wakes it whatever its names)",
       G_ = "a listing with no filter hands on all a folder holds (1.51: the pre-check wakes it piped into a remover)", V_ = "a shell whose output a variable takes is read",
@@ -622,14 +621,14 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     {
       const q = project("r150-shell-fs", { approvalGuard: "deny" }, ["alpha"]);
       for (const d of ["dist", "src"]) fs.mkdirSync(path.join(q, d), { recursive: true });
-      let calls = 0;
+      let calls = 0; // (1.52: whole: false — the folders a command takes whole are a reading of their own, its questions counted in 10-guards-whole-folder)
       const names = ["existsSync", "statSync", "lstatSync", "realpathSync", "readdirSync", "openSync", "readFileSync"], real = {}, realNative = fs.realpathSync.native;
       const count = (f) => function (...a) { if (String(a[0]).startsWith(q)) calls++; return f.apply(this, a); };
       const used = (tool, command) => {
         for (const k of names) { real[k] = fs[k]; fs[k] = Object.assign(count(real[k]), real[k]); }
         fs.realpathSync.native = count(realNative);
         calls = 0;
-        try { judge(tool, command, { at: q, win: WIN }); } finally { for (const k of names) fs[k] = real[k]; fs.realpathSync.native = realNative; }
+        try { judge(tool, command, { at: q, win: WIN, whole: false }); } finally { for (const k of names) fs[k] = real[k]; fs.realpathSync.native = realNative; }
         return calls;
       };
       // (review 2, R2-REST-04: each command woken — a wildcard after it — and with a name the file-system readings would ask about, s~1x;
