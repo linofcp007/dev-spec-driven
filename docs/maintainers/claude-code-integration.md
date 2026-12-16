@@ -1760,32 +1760,51 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   used dev-spec were asked about clean-ups, and a guarded package below refused its neighbours'). Three steps, each with its own bounds:
   - **Wake** — probe.js `wholeCommandMayBe`, beside `approvalCommandMayBe`, never in it: approval-hook.js `preCheck` returns `older` and
     `whole` apart, and a command only `whole` takes runs none of the older rules (no truncated / unplaced ask either). With no guarded
-    project in the call, hook-utils.js `nearGuarded` looks, from every folder a word names, for a guarded one — a superset of what the
-    engine reads, `NEAR_READS` folders — and the engine loads only then.
+    project in the call, hook-utils.js `nearGuarded` looks, from every folder a word names, for a guarded one — `NEAR_READS` folders,
+    `NEAR_CDS` cds — and the engine loads only then, or where the command puts a path together (`RE_SETS_NAME`, `RE_BUILDS`,
+    `RE_ENCODED`: text it cannot read as folders). It must stay a superset of what the engine refuses: after a change to either, compare
+    the two over the tests' texts (1,965 pairs, 400 refusals, none missed).
   - **Read** — guards.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
     lexer and tracker in a mode of their own (`ctx.wholes`: a child shell's cd and variables stay in it, `eval` / `source` / `iex` are this
     shell's), with where each cd goes (`wholeCd`: home, `popd`, `cd -`; a folder no text gives is LOST until an absolute one — then only
     `.` and `..` count), the folder and home variables (`wholeHere`), an output that is the current folder (`seg.whole`), each value of
-    the loops (`foldTexts`), braces, wildcards. An operation says what it takes (`deep`: recursion given, not a dry run; `through`: the
-    folder BEHIND a link; `only` / `except`: the remover's or the listing's filters; `keeps` / `root`: what rsync's and robocopy's own
-    rules leave). Past a bound (`WHOLE_TEXTS`, `FOLD_TEXTS`, the tracking's work) the session's guarded project refuses.
+    the loops (`foldTexts`), braces, wildcards. `wholeWords` gives each simple command's words for this reading alone: Bash's unquoted
+    variables, arrays and `+=`, PowerShell's ( … ) as the text it gives (`psParts` / `psWholeText`: literals, lists, `+`, Join-Path —
+    any other expression is unknown), cmd.exe's `start`. A condition on a loop's item (`noteTested`) leaves which items go out of
+    sight: from there on only the names written out count, never those a wildcard or a listing gave — a test that the item is there, or
+    a folder, is none. A script another user's shell runs has no home folder here (`ctx.afar`), one another machine's or a container's
+    shell runs is not read (`RE_AWAY`).
+    An operation says what it takes (`deep`: recursion given, not a dry run; `through`: the folder BEHIND a link; `only` / `except`: the
+    remover's or the listing's filters; `rules` / `pre`: rsync's, the first that takes the path deciding, down to the state's files;
+    `keeps` / `src` / `moves`: robocopy's /xd). Both tools go into a folder their source has too, whatever keeps it at the destination
+    alone — rsync's protect, robocopy's full path of the destination's —, so what stays depends on the source: the disk says ("disk"),
+    and a source no text gives, or another machine's, is not asked. Compared with rsync on 7,500 random rule sets and with robocopy on
+    3,000 random calls, each run for real on throwaway folders: never quieter (the first 900 of each had found 4 and 31 silences: repeat
+    it after a change there).
+    (`links`: robocopy goes through the links it meets.) Past a bound (`WHOLE_TEXTS`, `FOLD_TEXTS`, the tracking's work) the session's
+    guarded project refuses.
   - **Judge** — `wholeTakes(W, project, disk, sub)`, through `approvalGuardDecision`'s `opts.whole`: at or above the project →
     `shellDown("specs")`. The hook asks for the guarded projects of the call by the text, then by the disk (the real path once, then only
     folders whose name could be one of its path's, `WHOLE_FOLDERS` of them), then for the projects `wholeProjects(W)` finds on the disk in
     those folders, each by its own level (`sub`: what was not read says nothing of them). An engine failure asks at the strictest level known.
   - **find is evaluated, not approximated:** `findExpr` parses its expression, `findReaches` walks from the start down to the project's
     `.specs/` and asks at each folder, and at a file in it, whether the action is reached — yes, no, maybe (a test it does not know: a
-    maybe counts for a folder, never for a file; `-prune` only where sure). Compared with GNU find on 5,400 random expressions: never
-    quieter but for one its optimizer reorders. rsync's and robocopy's rules were run for real on throwaway folders before they were read.
+    maybe counts for a folder, never for a file; `-prune` only where sure; `-regex` as globs that take at least as much). Compared with
+    GNU find on random expressions (5,400, then 600 at a time after each change): quieter only where its optimizer reorders two actions.
   - Held by 10-guards-whole-reading.js (texts alone, both platforms' readings), 10-guards-whole-folder.js (the hook, links, 8.3 names,
-    sessions that must be asked nothing, costs as counts). 1.51's readings unchanged on 59,060 of them; 3,496 real commands: none
-    answered differently. **Cost** (the hook as a process, Windows): `rm` / `mv` about 35 ms more with no guard, about 130 ms with one.
-  - **What it leaves out, by class:** a folder that an unknown variable or another command's output names; a listing another command
-    filters on the way to the remover; a project more than one folder below the one taken (a wildcard's, name by name; find's and a
-    recursive listing's, three); files find picks by age or size; inline scripts; git's own commands that move or remove a folder or a
-    worktree, and removers by other names; a path whose `..` follows a link; in a session with no guarded project, a search past the
-    deadline before one is found (silent there). Refused on purpose: a worktree or a fixture folder that holds a guarded project, removed
-    by a file command.
+    sessions that must be asked nothing, costs as counts). 1.51's readings unchanged on 60,184 of them; 3,496 real commands: none
+    answered differently; 1,187 everyday commands from 8 folders: none quieter, the louder ones all on a folder that holds a guarded
+    project. **Cost** (the hook as a process, Windows): `rm` / `mv` about 45 ms more with no guard, about 150 ms with one; a removing `find` from the
+    top of a tree of 2,400 folders 1.5 s more in a session with no guarded project (`NEAR_READS`, then `WHOLE_READS` folders).
+  - **What it leaves out, by class:** a folder that an unknown variable or another command's output names — a listing a variable holds
+    too —, Bash's extended patterns and its short names for the folder before; a listing another command filters on the way to the
+    remover; in a loop, the items a wildcard or a listing gave once a condition in the body tests them (`noteTested`), or where the
+    listing has an exclusion; a project more than one folder below the one taken (a wildcard's, name by name; find's and a recursive
+    listing's, three); links deeper than the folder robocopy mirrors and its package scopes; files find picks by age or size, or by a
+    name no text gives; inline scripts; a shell on another machine or in a container, whatever folder it shares; git's own commands that
+    move or remove a folder or a worktree, and removers by other names; a path whose `..` follows a link; in a session with no guarded
+    project, a search past the deadline before one is found (silent there). Refused on purpose: a worktree or a fixture folder that holds
+    a guarded project, removed by a file command — everything in it moved or renamed item by item too.
 - **Known limits — the honest list:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
   readers here), a shell variable / alias / function DEFINED in an earlier tool call (a path starting with an unknown variable is
   not judged — but a git pathspec holding one covers, FX1), and within one command a variable RE-ASSIGNED in a form the tracker

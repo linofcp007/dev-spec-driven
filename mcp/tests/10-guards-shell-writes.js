@@ -568,13 +568,16 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["p1", PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item"], ["p2", PS, "Get-ChildItem -Path . -Filter *.tmp -Recurse | Remove-Item"], ["p3", PS, "Get-ChildItem -Path src -File -Recurse -Filter *.tmp -ErrorAction SilentlyContinue | Remove-Item -Force"], ["p4", PS, R`Get-ChildItem -Path .\my-app -Include *.pyc,*.pyo -Recurse | Remove-Item`],
       ["p6", PS, "gci -Filter *.orig -Path src | ri"],
     ];
+    // (1.52) g8 below: the text gives the variable's folder, the project's own — the whole-folder reading, a pass of its own, refuses it; this
+    // reading is silent on it as before
+    const taken = [["g8w", PS, "$d = '.'; gci $d | ri -r; ls *.x"]];
     // (1.51) silent on 1.50: the pre-check now wakes a remover's own filter whatever its names, and a bare name is refused in any folder —
     // it may be a feature's folder in a project below (stated)
     const named = [["q12", PS, "Remove-Item src -Recurse -Include __pycache__"], ["q35", PS, "Get-ChildItem -Path src -Include bin,obj -Recurse | Remove-Item -Recurse"]];
     const quiet = [
       // (review 1) a listing of a folder a variable names is not judged, as 1.49's below (R1-GUARD-05); a foreach over a listing's output is
       // no list of its words (R1-GUARD-06); a Bash loop names no PowerShell variable (R1-GUARD-11); a name no file of dev-spec's may be
-      ["g8", PS, "$d = '.'; gci $d | ri -r; ls *.x"], ["q37", PS, "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"], ["q38", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
+      ["g8", PS, "$d = '.'; gci $d | ri -r; ls *.x", { whole: false }], ["q37", PS, "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"], ["q38", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
       ["q39", PS, "foreach ($f in Get-ChildItem * -Include *.tmp) { Remove-Item $f }"], ["q40", PS, "$o = bash -c 'for d in .specs; do ls $d; done'; Remove-Item $d -Recurse -Force"], ["q41", PS, "Remove-Item . -Recurse -Include *.tmp"], ["q46", PS, "Remove-Item @(".repeat(100) + "'x'" + ")".repeat(100) + "; ls *.x"], ["q43", PS, "foreach ($p in (Get-ChildItem packages/* -Directory)) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
       ["q45", PS, "Get-ChildItem " + nums(14, (i) => "d" + i).split(",").join(" ") + " -Recurse -Include " + nums(14, (i) => "n" + i + ".txt") + " | Remove-Item; ls *.x"], ["q42", PS, "Remove-Item src -Recurse -Include *.tmp,*.bak"],
       ["q1", PS, "Remove-Item bin, obj, dist -Recurse -Force"], ["q2", PS, "Remove-Item a.txt,\n b.txt\nGet-Content .specs/roadmap.json"], ["q3", PS, "Write-Output a,\n.specs"], ["q10", PS, "Copy-Item lib/a.md, lib/b.md\n.specs/roadmap.json | Out-Null"], ["q4", PS, "Copy-Item a.md, b.md .specs/alpha"], ["q5", PS, "Set-Content (Join-Path .specs alpha notes.md) x"], ["q6", PS, "Copy-Item (Join-Path $x a.md) .specs/alpha/a.md"],
@@ -589,6 +592,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ok(!wrong.length, "1.50 SHELL: refused at deny — " + [L_, X_, W_, F_, G_, V_, O_, T_, M_, C_].join("; ") + " (wrong: " + js(wrong) + ")");
     ok(!lost.length, "1.50 SHELL: [pin] refused as before, beside it — a folder a listing is given by name too (wrong: " + js(lost) + ")");
     ok(!loud.length, "1.50 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
+    const untaken = off(taken, "deny");
+    ok(!untaken.length, "1.52 SHELL: a listing of the project's own folder, held in a variable the text gives, piped into a remover is refused (wrong: " + js(untaken) + ")");
     const unnamed = off(named, "deny");
     ok(!unnamed.length, "1.50 SHELL: (1.51) refused at deny — a recursive removal filtered by a bare name, in any folder: the name may be a feature's folder in a project below (stated) (wrong: " + js(unnamed) + ")");
 

@@ -335,20 +335,28 @@ function approvalProjects(opts = {}) {
   return Object.defineProperties(list, { truncated: { value: truncated }, unplaced: { value: unplaced } });
 }
 // (1.52) May a folder the command names hold a project `guarded` says yes to — it is one, or a folder directly in it is (under a wildcard, or
-// where the command lists what it takes: one folder further; where it finds it at any depth: three)? In a session with no guarded project the approval hook loads the engine
-// only then (a superset of what the engine reads: every word counts, whatever it does, quoted scripts' too, from every folder a cd names;
-// NEAR_READS folders looked at, past that yes). The first one found ends it.
-const NEAR_READS = 4096, RE_LISTS = /(?:^|[\s;&|(])(?:find|ls|dir|gci|get-childitem|for|foreach)(?=[\s(]|$)/i, RE_DEEP = /(?:^|[\s;&|(])(?:find(?=\s|$)|(?:gci|get-childitem|ls|dir)(?=\s)[^;|\r\n]{0,400}?\s-(?:r(?:ec[a-z]*)?|de[a-z]*)(?=[\s;|)]|$))/i;
-function nearGuarded(cwd, command, guarded) {
+// where the command lists what it takes: one folder further; where it finds it at any depth: two)? In a session with no guarded project the
+// approval hook loads the engine only then (a superset of what the engine reads: every word counts, whatever it does, quoted scripts' too, from
+// every folder a cd names; NEAR_READS folders looked at, NEAR_CDS cds: past those, yes) — or where the command puts a path together (a name it
+// sets, another command's output, a list in braces, texts joined, an encoded script) or robocopy does it (the links in its folder): the engine reads that. The first one
+// found ends it.
+const NEAR_READS = 4096, NEAR_CDS = 64, RE_LISTS = /(?:^|[\s;&|(])(?:find|ls|dir|gci|get-childitem|for|foreach)(?=[\s(]|$)/i, RE_DEEP = /(?:^|[\s;&|(])(?:find(?=\s|$)|(?:gci|get-childitem|ls|dir)(?=\s)[^;|\r\n]{0,400}?\s-(?:r(?:ec[a-z]*)?|de[a-z]*)(?=[\s;|)]|$))/i;
+const RE_SETS_NAME = /(?:^|[\s;&|({\]"'])(?:\$[\w:]+[ \t]*\+?=(?!=)|[A-Za-z_]\w*\+?=|set[ \t]+"?\w+=)/i, RE_BUILDS = /\bjoin-path\b|\brobocopy\b|\s-f\s|["'\w)][ \t]*\+[ \t]*["'$(]|\{[^{}\s,]*,[^{}\s]*\}|\{\w+\.\.\w+\}|\$\{\w+:?[-=]|\$['(]|`/i;
+const RE_ENCODED = /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i;
+function nearGuarded(cwd, command0, guarded) {
+  if ((/[$%]/.test(command0) && RE_SETS_NAME.test(command0)) || RE_BUILDS.test(command0) || (/powershell|pwsh/i.test(command0) && RE_ENCODED.test(command0))) return true;
   const P = probe(), fs = require("fs"), home = require("os").homedir(), win = process.platform === "win32", seen = new Set();
   let left = NEAR_READS;
-  const put = (t) => t.replace(/\$(?:\{PWD\}|PWD(?!\w))(?:\.(?:Provider)?Path)?|%CD%/gi, ".").replace(/\$(?:\{HOME\}|HOME(?!\w)|env:USERPROFILE|env:HOME)|%USERPROFILE%/gi, () => home).replace(/^~(?=$|[\\/])/, () => home)
+  // (`cd..`, `cd\`: a blank after it; `cd` alone: home)
+  const command = command0.replace(/((?:^|[\s;&|({"'@])(?:cd|chdir))(?=[\\/.])/gi, "$1 ").replace(/((?:^|[\s;&|({])cd)[ \t]*(?=$|[;&|)\r\n])/g, "$1 ~ ");
+  const put = (t) => t.replace(/^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/, "").replace(/\$(?:\{PWD\}|PWD(?!\w))(?:\.(?:Provider)?Path)?|%CD%/gi, ".").replace(/\$(?:\{HOME\}|HOME(?!\w)|env:USERPROFILE|env:HOME)|%USERPROFILE%/gi, () => home).replace(/^~(?=$|[\\/])/, () => home)
     .replace(win ? /^\/([A-Za-z])(?=\/|$)/ : /^(?!)/, (m, d) => d + ":/");
   const at = (t, b) => { try { const p = path.resolve(b, t); return P.isNetwork(p) ? null : p; } catch { return null; } };
-  const bases = new Set([path.resolve(cwd)]), words = new Set();
+  const bases = new Set([path.resolve(cwd)]), words = new Set(), cds = [...command.matchAll(RE_CD)];
+  if (cds.length > NEAR_CDS) return true;
   for (const m of command.matchAll(RE_PATH_WORD)) words.add(m[1] || m[2] || m[3] || "");
-  for (const w of command.split(/[\s"'`;|&<>()]+/)) words.add(w);
-  for (const m of command.matchAll(RE_CD)) { const t = put(m[1] || m[2] || m[3] || ""); for (const b of [...bases].slice(-32)) { const d = /[$`%]/.test(t) ? null : at(t, b); if (d && bases.size < 64) bases.add(d); } }
+  for (const t of [command, command.replace(/["'`^]/g, "")]) for (const w of t.split(/[\s"'`;|&<>()]+/)) words.add(w.replace(/^-[A-Za-z]+:(?=.)/, ""));
+  for (const m of cds) { const t = put(m[1] || m[2] || m[3] || ""); for (const b of [...bases].slice(-32)) { const d = /[$`%]/.test(t) ? null : at(t, b); if (d && bases.size < 64) bases.add(d); } }
   const inside = (d) => { left--; try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory() && !x.isSymbolicLink()).map((x) => path.join(d, x.name)); } catch { return []; } };
   const holds = (d, down) => {
     if (left < 0) return true;
@@ -359,7 +367,7 @@ function nearGuarded(cwd, command, guarded) {
     left -= subs.length;
     return is(d) || subs.some(is) || (down > 0 && subs.some((x) => !/[\\/](?:node_modules|\.git)$/.test(x) && holds(x, down - 1)));
   };
-  const lists = RE_LISTS.test(command) ? (RE_DEEP.test(command) ? 3 : 1) : 0, from = (t, down) => [...bases].some((b) => { const d = at(t, b); return !!d && holds(d, down); });
+  const lists = RE_LISTS.test(command) ? (RE_DEEP.test(command) ? 2 : 1) : 0, from = (t, down) => [...bases].some((b) => { const d = at(t, b); return !!d && holds(d, down); });
   for (const w0 of words) for (const w1 of w0.includes("=") ? [w0, w0.slice(w0.indexOf("=") + 1)] : [w0]) for (const w2 of w1.split(",")) {
     const w = put(w2), wild = w.search(/[*?[{$`%]/), t = wild < 0 ? w : w.slice(0, Math.max(w.lastIndexOf("/", wild), w.lastIndexOf("\\", wild)) + 1) || ".";
     if (t && t[0] !== "-" && from(t, lists || (wild >= 0 ? 1 : 0))) return true;

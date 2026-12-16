@@ -467,15 +467,14 @@ function specsHoldProject(root, io = DISK) {
   return io.folders(root).some((n) => !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md"))));
 }
 // (1.52) The dev-spec projects a folder removed whole takes with it: the folder itself, and those directly in it — never one behind a link
-// there (a workspace's link in node_modules: the removal takes the link alone). Never a network path.
-function projectsIn(dir, first) { // (first: only whether there is one — the first found)
+// there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: guards.js linksIn). Never a network path.
+function projectsIn(dir) {
   if (isNetwork(dir)) return [];
   let names;
   try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink()).map((d) => d.name); } catch { return []; }
   let at = dir;
-  if (!first) try { at = fs.realpathSync.native(dir); } catch { at = dir; } // (behind a link: the projects' own paths, never the link's — removed, it goes alone)
+  try { at = fs.realpathSync.native(dir); } catch { /* as named */ } // (behind a link: the projects' own paths, never the link's)
   const under = at.endsWith(path.sep) ? at : at + path.sep, all = [at, ...names.map((n) => under + n)]; // (a readdir's own names: one folder below)
-  if (first) { const d = all.find((x) => fs.existsSync(x + path.sep + ".specs") && isDevSpecProject(x)); return d === undefined ? [] : [d]; }
   return all.filter((d) => isDevSpecProject(d));
 }
 
@@ -811,7 +810,7 @@ const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g
 // of its own, never the one above's: a command only this one takes is read for the folders it takes whole and nothing else (guards.js
 // removedFolders) — every other rule stays as silent on it as it was. The same spellings read as above: the plain text, backslashes as
 // blanks, the odd blanks, ANSI-C quoting
-const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync)(?:\\.exe)?(?=[\\s;&|)}/]|$)";
+const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
 const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)", "i");
 const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t);
 function wholeCommandMayBe(raw, decoded = false) {

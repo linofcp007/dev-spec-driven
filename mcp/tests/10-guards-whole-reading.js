@@ -1,7 +1,7 @@
 "use strict";
 // Guards and hooks — the approval guard's reading of the folders a command takes whole (engine/guards.js removedFolders), by the text alone: cds, variables, loops, rsync's and robocopy's rules, find's expression, PowerShell's listings.
 
-// Each row: the shell (B, PS; `!`: refused at deny, else it says nothing), the command, the folder it runs in (@R, the project, where left
+// Each row: the shell (B, PS; `!`: refused at deny; `?`: the disk has to say; else it says nothing), the command, the folder it runs in (@R, the project, where left
 // out), the project (@R where left out). @B is the folder of every path, @R is @B/ws/proj, @H the home folder. No path of theirs exists:
 // the file system is asked nothing. Windows' reading, on every platform; Bash rows that name no drive in the POSIX one too.
 exports.run = async ({ ok, S }) => {
@@ -10,17 +10,17 @@ exports.run = async ({ ok, S }) => {
     const W = S.removedFolders(command, tool === "PS" ? "ps" : "bash", cwd, win);
     if (!W) return "silent";
     const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool === "PS" ? "PowerShell" : "Bash", cwd, tool_input: { command } }, "deny", { whole: W, later: false, project, lang: "en", meta: {} });
-    return d.decision === "deny" ? "deny" : "silent";
+    return d.decision === "deny" ? "deny" : d.later === true ? "later" : "silent";
   };
   const rows = (name, list) => {
     const wrong = [];
     let n = 0;
     for (const [t, c, cwd, project] of list) for (const win of [true, false]) {
-      const tool = t.replace("!", ""), B = win ? "C:/b" : "/b", put = (s) => s.replace(/@([BRH])(?![\w(])/g, (m, k) => (k === "H" ? H : k === "B" ? B : B + "/ws/proj"));
+      const tool = t.replace(/[!?]/, ""), B = win ? "C:/b" : "/b", put = (s) => s.replace(/@([BRH])(?![\w(])/g, (m, k) => (k === "H" ? H : k === "B" ? B : B + "/ws/proj"));
       if (!win && (tool === "PS" || /@H|cmd |robocopy|\\\w|PROJ/.test(c + project))) continue;
       const got = read(tool, put(c), put(cwd || "@R"), put(project || "@R"), win);
       n++;
-      if (got !== (t.endsWith("!") ? "deny" : "silent")) wrong.push([got, win ? "win" : "posix", c.slice(0, 140)]);
+      if (t.endsWith("!") ? got !== "deny" : t.endsWith("?") ? got !== "later" : got === "deny") wrong.push([got, win ? "win" : "posix", c.slice(0, 140)]);
     }
     ok(wrong.length === 0, "1.52 whole folders — " + name + " (" + n + " readings; wrong: " + js(wrong) + ")");
   };
@@ -34,31 +34,43 @@ exports.run = async ({ ok, S }) => {
     ["PS!", "Invoke-Expression \"Remove-Item ../proj -Recurse\""], ["PS!", "iex 'cd ..'; ri proj -r"], ["B!", "cd /tmp; cd -; rm -rf ../proj"], ["B!", "cd .. ; cd x; cd -; rm -rf proj"],
     ["B!", "cmd //c \"cd /d %USERPROFILE%\\hp && rd /s /q proj\"", "@B", "@H/hp/proj"], ["B!", "(cd /tmp && ls); rm -rf ../proj"], ["B!", "bash -c 'cd /tmp'; rm -rf ../proj"],
     ["B!", "cd \"$X\"; cd @B/ws; rm -rf proj"], ["B!", "D=\"$PWD\"; cd /tmp; rm -rf \"$D\""], ["B!", "cd ..; D=\"$PWD\"; cd /tmp; rm -rf \"$D/proj\""], ["B!", "cd \"$X\" && rm -rf .."],
+    ["PS!", "cd..; Remove-Item proj -Recurse -Force"], ["B!", "cd .. && rm -rf \"$OLDPWD\""], ["B!", "eval rm -rf ../proj"], ["B!", "bash -c 'cd ~ && rm -rf work'", "@B/ws", "@H/work/hproj"],
     // silent
     ["B", "(cd .. ; ls); rm -rf proj"], ["B", "bash -c 'cd ..'; rm -rf proj"], ["B", "cd /tmp && rm -rf proj"], ["B", "cd \"$X\" && rm -rf proj", "@B/ws"],
     ["B", "cd packages/a && rm -rf dist && cd ../.. && cd packages/b && rm -rf dist"],
+    ["B", "wsl -d Ubuntu -- bash -c 'cd ~ && rm -rf *'", "@H", "@H/work/hproj"],
   ]);
   rows("rsync: what a delete empties, the rules that keep .specs/, a dry run", [
     // deny
     ["B!", "rsync -a --delete ../x/ ./"], ["B!", "rsync -a --delete ../x/proj ../"], ["B!", "rsync -a --delete /mnt/x/proj .."], ["B!", "rsync -a --delete \"$SRC/\" ./"],
     ["B!", "rsync -a --delete '--exclude={.git,.specs}' ../x/ ./"], ["B!", "rsync -a --delete --exclude=/.specs ../x/ ../"],
     ["B!", "rsync -a --delete --include='*/' --exclude=.specs ../x/ ./"], ["B!", "rsync -a --delete --exclude=.specs --delete-excluded ../x/ ./"],
-    ["B!", "rsync -a --delete --exclude node_modules ../x/ ./"], ["B!", "rsync -a --remove-source-files ./ /mnt/new/"],
+    ["B!", "rsync -a --delete --exclude node_modules ../x/ ./"], ["B!", "rsync -a --remove-source-files ./ /mnt/new/"], ["B!", "rsync -a --delete --include=.specs --exclude=.specs ../e/ ./"],
+    ["B!", "rsync -a --delete --exclude=/.specs ../e/ ./", "@B/ws"], ["B!", "rsync -a --delete --delete-excluded --exclude=.specs ../e/ ./"], ["B!", "rsync -a --delete ../e/ ./", "@B/ws"],
+    ["B!", "rsync -a --delete --filter='merge x' --exclude=.specs ../e/ ./"], ["B!", "rsync -a --delete --exclude='roadmap.json' ../e/ ./"],
     // silent
     ["B", "rsync -a --delete ../x ./"], ["B", "rsync -a --delete proj ..", "@B/new"], ["B", "rsync -an --delete ../x/ ./"], ["B", "rsync -av --dry-run --delete ../x/ ./"],
     ["B", "rsync -a --delete --exclude={.git,.specs} ../x/ ./"], ["B", "rsync -a --delete --exclude '.*' ../x/ ./"], ["B", "rsync -a --delete --exclude '.specs/**' ../x/ ./"],
     ["B", "rsync -a --delete --filter='P .specs' ../x/ ./"], ["B", "rsync -a --delete -f'- .specs' ../x/ ./"], ["B", "rsync -a --delete -f '- .specs' ../x/ ./"],
     ["B", "rsync -a --delete --exclude=/.specs ../x/ ./"], ["B", "rsync -a --delete --filter='P .specs' --delete-excluded ../x/ ./"], ["B", "rsync -a ../x/ ./"],
-    ["B", "rsync --delete ../x/ ./"],
+    ["B", "rsync --delete ../x/ ./"], ["B", "rsync -a --delete --exclude proj ../e/ ./", "@B/ws"], ["B", "rsync -a --delete --exclude=/proj/ ../e/ ./", "@B/ws"],
+    ["B", "rsync -a --delete --exclude=.git --include='*.js' --exclude=.specs ../e/ ./"], ["B", "rsync -a --delete --include='*/' --include='*.js' --exclude='*' ../e/ ./"],
+    ["B", "rsync -a --delete --exclude=/.specs ../e/ ./"], ["B", "rsync -a --delete --exclude=.specs ../e/ ./", "@B/ws"], ["B", "rsync -a --delete --exclude='*.json' ../e/ ./"],
+    ["B", "rsync -a --delete --exclude=.specs/ ../e/ ./"], ["B", "rsync -a --delete --exclude=proj/.specs ../e/ ./", "@B/ws"],
   ]);
   rows("robocopy: a mirror, its excluded folders, a list only, a filtered move", [
     // deny
     ["PS!", "robocopy ..\\empty . /MIR"], ["PS!", "robocopy ..\\empty . /MIR /XD sub\\.specs"], ["PS!", "robocopy . ..\\new /MOVE /E"], ["PS!", "robocopy ..\\empty . *.log /MIR"],
-    ["B!", "robocopy ../empty . //MIR"],
+    ["B!", "robocopy ../empty . //MIR"], ["PS?", "robocopy C:\\e .. /MIR /XD .specs", "@R", "@R"], ["PS?", "robocopy C:\\e . /MIR /XD .specs", "@B/ws", "@R"],
+    ["PS?", "robocopy C:\\e packages /MIR /XD .specs", "@B/mono", "@B/mono/packages/app"], ["PS!", "robocopy C:\\e . *.js /E /PURGE", "@B/ws"], ["PS!", "robocopy C:\\e . /PURGE", "@B/ws"],
+    ["PS!", "robocopy . C:\\e /MOVE /E", "@B/ws"], ["PS?", "robocopy C:\\e @B\\ws /MIR /XD @R\\.specs", "@B/ws", "@R"], ["PS!", "robocopy C:\\e . /MIR /XD x", "@B/ws"],
+    ["PS!", "robocopy . C:\\e /MOVE /E /XD node_modules", "@B/ws"], ["PS!", "robocopy C:\\e . /PURGE /XD x", "@B/ws"],
     // silent
     ["PS", "robocopy ..\\empty . /MIR /XD .specs"], ["PS", "robocopy ..\\empty . /MIR /XD node_modules .s*"], ["PS", "robocopy ..\\empty . /MIR /XD \"C:\\b\\ws\\proj\\.specs\""],
     ["PS", "robocopy ..\\empty . /MIR /XD \"$PWD\\.specs\""], ["PS", "robocopy ..\\empty . /MIR /L"], ["PS", "robocopy . ..\\new *.log /MOVE /S"], ["PS", "robocopy . ..\\new /MOVE"],
-    ["B", "robocopy ../empty . //MIR //XD .specs"],
+    ["B", "robocopy ../empty . //MIR //XD .specs"], ["PS", "robocopy C:\\e . /MIR /XD .specs"], ["PS", "robocopy C:\\e . /MIR /XD proj", "@B/ws"], ["PS", "robocopy C:\\e .. /MIR /XD proj"],
+    ["PS", "robocopy C:\\e . /MIR /XX", "@B/ws"], ["PS", "robocopy C:\\e . *.js /PURGE", "@B/ws"], ["PS", "robocopy C:\\e . /E /PURGE /XD proj", "@B/ws"],
+    ["PS", "robocopy . C:\\e /MOVE /E /XD .specs", "@B/ws"], ["PS", "robocopy C:\\e @B\\ws /MIR /XD @R", "@B/ws"],
   ]);
   rows("find: its expression as find reads it — names, paths, prune, negations, groups, depths, files and folders, what an -exec, a shell or xargs does with the item", [
     // deny
@@ -83,6 +95,11 @@ exports.run = async ({ ok, S }) => {
     ["B!", "for d in . ../x; do find \"$d\" -delete; done"], ["B!", "find / -delete"], ["B!", "cd \"$X\" && find . -type f -delete"],
     ["B!", "cd \"$X\" && find .. -name proj -exec rm -rf {} +"], ["B!", "find . -mtime +1 -o -name proj -prune -o -exec rm -rf {} +", "@B/ws"],
     ["B!", "find . -maxdepth 1 ! -iname '[a-c]*' -exec rm -rf {} +", "@B/ws"],
+    ["B!", "for d in dist app; do find . -type d -name \"$d\" -prune -exec rm -rf {} +; done", "@B/mono", "@B/mono/packages/app"],
+    ["B!", "N=app; find . -type d -name \"$N\" -exec rm -rf {} +", "@B/mono", "@B/mono/packages/app"],
+    ["B!", "find . -type d -regex '.*/\\(app\\|dist\\)' -prune -exec rm -rf {} +", "@B/mono", "@B/mono/packages/app"],
+    ["B!", "find . -type d -regex '.*/a[a-z]*' -exec rm -rf {} +", "@B/mono", "@B/mono/packages/app"],
+    ["B!", "find . -mindepth 1 ! -name \"$X\" -exec rm -rf {} +", "@B/mono", "@B/mono/packages/app"],
     // silent
     ["B", "find . -name node_modules -prune -exec rm -rf {} +", "@B/ws"], ["B", "find . -name node_modules -type d -exec rm -rf {} +", "@B/ws"],
     ["B", "find . -maxdepth 1 ! -name proj -exec rm -rf {} +", "@B/ws"], ["B", "find . -name proj -prune -o -name dist -exec rm -rf {} +", "@B/ws"],
@@ -109,21 +126,65 @@ exports.run = async ({ ok, S }) => {
     ["B", "find . -type d \\( -name bin -o -name obj \\) -prune -exec rm -rf {} +", "@B/ws"], ["B", "find . -name .DS_Store -type f -delete", "@B/ws"],
     ["B", "find . -name '*.orig' -o -name '*.rej' | xargs rm -f", "@B/ws"], ["B", "cd \"$X\" && find . -name '*.tmp' -delete"],
     ["B", "cd \"$X\" && find . -name node_modules -prune -exec rm -rf {} +"], ["B", "find . -name proj -exec rm -f {} +", "@B/ws"],
-    ["B", "find . -maxdepth 1 ! -iname 'P*' -exec rm -rf {} +", "@B/ws"],
+    ["B", "find . -maxdepth 1 ! -iname 'P*' -exec rm -rf {} +", "@B/ws"], ["B", "find . -maxdepth 1 -exec sh -c '[ -f \"$1/package.json\" ] && rm -rf \"$1\"' _ {} ;", "@B/ws"],
+    ["B", "for d in node_modules dist .next; do find . -type d -name \"$d\" -prune -exec rm -rf {} +; done", "@B/mono", "@B/mono/packages/app"],
+    ["B", "N=node_modules; find . -type d -name \"$N\" -prune -exec rm -rf {} +", "@B/mono", "@B/mono/packages/app"],
+    ["B", "for e in log tmp bak; do find . -name \"*.$e\" | xargs rm -rf; done", "@B/mono", "@B/mono/packages/app"],
+    ["B", "find . -type d -regex '.*/\\(node_modules\\|dist\\)' -prune -exec rm -rf {} +", "@B/mono", "@B/mono/packages/app"],
+    ["B", "find . -regextype posix-extended -type d -regex '.*/(node_modules|dist)' -prune -exec rm -rf {} +", "@B/mono", "@B/mono/packages/app"],
+    ["B", "find . -type d -name \"$X\" -exec rm -rf {} +", "@B/mono", "@B/mono/packages/app"], ["B", "find . -type f -regex '.*\\.log' -delete", "@B/mono", "@B/mono/packages/app"],
+  ]);
+  rows("a condition on the item inside the loop: what a wildcard or a listing gave is not judged past it, names written out are", [
+    // deny
+    ["PS!", "Get-ChildItem | % { if ($_.PSIsContainer) { Remove-Item $_ -Recurse -Force } }", "@B/ws"],
+    ["PS!", "Get-ChildItem | % { if (Test-Path $_) { Remove-Item $_ -Recurse -Force } }", "@B/ws"],
+    ["PS!", "Get-ChildItem | % { if ($_.Name -eq 'x') { 'y' } }; Get-ChildItem | % { Remove-Item $_ -Recurse -Force }", "@B/ws"],
+    ["B!", "for d in */; do [ -d \"$d\" ] && rm -rf \"$d\"; done", "@B/ws"], ["B!", "for d in *; do [ -f \"$d\" ] && mv \"$d\" x; done; for d in *; do rm -rf \"$d\"; done", "@B/ws"],
+    ["PS!", "cmd /c 'for /d %d in (*) do if exist \"%d\" rd /s /q \"%d\"'", "@B/ws"],
+    // silent
+    ["B", "grep -rl foo .. | xargs rm -rf", "@R/sub"], ["PS", "cmd /c \"for /d /r . %d in (bin,obj) do @if exist \\\"%d\\\" rd /s /q \\\"%d\\\"\""],
+    ["PS", "Get-ChildItem -Recurse -Directory | ForEach-Object { if ($_.Name -in 'bin','obj') { Remove-Item $_.FullName -Recurse -Force } }"],
+    ["PS", "Get-ChildItem -Recurse -Directory | ForEach-Object { if ($_.Name -eq 'node_modules') { Remove-Item $_.FullName -Recurse -Force } }", "@B/mono", "@B/mono/packages/app"],
+    ["PS", "Get-ChildItem -Recurse | % { if ($_.Name -match '\\.(tmp|bak)$') { Remove-Item $_.FullName -Recurse -Force } }"],
+    ["PS", "Get-ChildItem | % { if ($_.Name -like '*.log') { Move-Item $_ logs } }", "@B/ws"], ["PS", "Get-ChildItem | % { if (-not $_.PSIsContainer) { Move-Item $_ logs } }", "@B/ws"],
+    ["PS", "Get-ChildItem | % { if (!$_.PSIsContainer) { Move-Item $_ logs } }", "@B/ws"],
+    ["PS", "Get-ChildItem | % { if ($_.Name.StartsWith('tmp')) { Remove-Item $_ -Recurse -Force } }", "@B/ws"],
+    ["PS", "foreach ($d in Get-ChildItem) { if ($keep -notcontains $d.Name) { Remove-Item $d -Recurse -Force } }", "@B/ws"],
+    ["PS", "Get-ChildItem | % { switch ($_.Name) { 'dist' { Remove-Item $_ -Recurse -Force } } }", "@B/ws"],
+    ["PS", "Get-ChildItem | % { if (Test-Path (Join-Path $_.FullName 'package.json')) { Remove-Item $_ -Recurse -Force } }", "@B/ws"],
+    ["PS", "Get-ChildItem | % { $n = Split-Path $_ -Leaf; if ($n -eq 'proj') { return }; Remove-Item $_ -Recurse -Force }", "@B/ws"],
+    ["B", "for f in *; do [ -f \"$f\" ] && mv \"$f\" archive/; done", "@B/ws"], ["B", "for d in *; do case $d in tmp*) rm -rf \"$d\";; esac; done", "@B/ws"],
+    ["B", "for d in packages/*; do [ -f \"$d/package.json\" ] || rm -rf \"$d\"; done", "@B/mono", "@B/mono/packages/app"],
+    ["B", "for d in packages/*/; do name=$(basename \"$d\"); [ \"$name\" = app ] && continue; rm -rf \"$d\"; done", "@B/mono", "@B/mono/packages/app"],
+    ["B", "for d in *; do if [[ $d == tmp* ]]; then rm -rf \"$d\"; fi; done", "@B/ws"], ["B", "for d in *; do if grep -q x \"$d/y\"; then rm -rf \"$d\"; fi; done", "@B/ws"],
+    ["B", "for d in *; do grep -q x \"$d/y\" && rm -rf \"$d\"; done", "@B/ws"], ["B", "for d in *; do test -f \"$d/y\" && rm -rf \"$d\"; done", "@B/ws"],
+    ["B", "ls | xargs -I{} sh -c '[ -f \"{}\" ] && rm -rf \"{}\"'", "@B/ws"], ["PS", "cmd /c 'for /d %d in (*) do if exist \"%d\\package.json\" rd /s /q \"%d\"'", "@B/ws"],
   ]);
   rows("PowerShell listings: their filters, exclusions and depth", [
     // deny
     ["PS!", "Get-ChildItem .. | Remove-Item -Recurse"], ["PS!", "Get-ChildItem .. -Directory | Remove-Item -Recurse"],
     ["PS!", "Get-ChildItem .. -Directory | ForEach-Object { Remove-Item $_.FullName -Recurse }"], ["PS!", "gci ../pro* | % { ri $_ -r }"],
     ["PS!", "Get-ChildItem .. -Recurse -Exclude proj | Remove-Item -Recurse -Force", "@R/sub"], ["PS!", "Get-ChildItem -Directory -Exclude p[a-z]* | Remove-Item -Recurse", "@B/ws"],
-    ["PS!", "Get-ChildItem -Recurse -Directory -Filter p* | Remove-Item -Recurse", "@B"],
+    ["PS!", "Get-ChildItem -Recurse -Directory -Filter p* | Remove-Item -Recurse", "@B"], ["PS!", "Get-ChildItem | % { Remove-Item $_ -Recurse -Force }", "@B/ws"],
+    ["PS!", "Get-ChildItem | % { Write-Output $_.Name; Remove-Item $_ -Recurse -Force }", "@B/ws"], ["PS!", "Get-ChildItem proj -Force | Remove-Item -Recurse -Force", "@B/ws"],
+    ["PS!", "gci -r -di proj | ri -r", "@B/ws"], ["PS!", "gci -r -i proj | ri -r -fo", "@B"], ["PS!", "gci -r -i app | ri -r -fo", "@B/mono", "@B/mono/packages/app"],
     // silent
     ["PS", "Get-ChildItem (Join-Path $PWD dist) | Remove-Item -Recurse -Force"], ["PS", "Get-ChildItem .. -File | Remove-Item -Force"],
     ["PS", "Get-ChildItem .. -Filter *.log | Remove-Item -Recurse"], ["PS", "Get-ChildItem .. -Exclude proj | Remove-Item -Recurse"],
     ["PS", "Get-ChildItem .. | Where-Object { $_.Name -like '*.log' } | Remove-Item -Recurse"], ["PS", "foreach ($d in Get-ChildItem dist) { Remove-Item $d.FullName -Recurse }"],
     ["PS", "Get-ChildItem -Recurse -Directory -Filter bin | Remove-Item -Recurse -Force", "@B/ws"], ["PS", "Get-ChildItem -Recurse -Include *.log | Remove-Item -Force", "@B/ws"],
     ["PS", "Get-ChildItem -Directory -Exclude pr* | Remove-Item -Recurse", "@B/ws"], ["PS", "Get-ChildItem @B/ws/pro* -Exclude proj | Remove-Item -Recurse", "@B"],
-    ["PS", "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"],
+    ["PS", "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"], ["PS", "Get-ChildItem -Exclude proj | % { Remove-Item $_ -Recurse }", "@B/ws"],
+    ["PS", "gci -r -i bin,obj | ri -r -fo", "@B/ws"], ["PS", "gci -r -dir bin | ri -r", "@B/ws"], ["PS", "gci -r -di bin | ri -r", "@B/ws"],
+  ]);
+  rows("another machine, another user, another program's list", [
+    // deny
+    ["B!", "su deploy -c 'rm -rf ./*'", "@B/ws"], ["B!", "sudo -u deploy sh -c 'rm -rf ./*'", "@B/ws"], ["B!", "su deploy -c 'x'; rm -rf ~/work", "@B/ws", "@H/work/hproj"],
+    // silent
+    ["B", "docker exec c rm -rf .."], ["B", "su - deploy -c 'rm -rf ./*'", "@B/ws"], ["B", "sudo -u deploy sh -c 'cd && rm -rf ./*'", "@H", "@H/work/hproj"],
+    ["B", "sudo -i sh -c 'rm -rf ./*'", "@B/ws"], ["B", "docker exec web sh -c 'rm -rf ./*'", "@B/ws"],
+    ["B", "docker compose run --rm app sh -c \"rm -rf ./*\"", "@B/mono", "@B/mono/packages/app"], ["B", "kubectl exec p -- sh -c 'rm -rf *'", "@B/ws"],
+    ["B", "docker exec web sh -c 'rm -rf .'"], ["B", "npm ls -p | xargs rm -rf", "@B/ws"],
   ]);
   rows("the folder in a variable, a loop's value, an expression", [
     // deny
@@ -134,12 +195,27 @@ exports.run = async ({ ok, S }) => {
     ["PS!", "$a=@('x','..'); $a | Remove-Item -Recurse", "@R/sub"], ["PS!", "'../proj','x' | % { ri \"$($_)\" -r }"],
     ["B!", "for d in ../x ..; do for e in proj y; do rm -rf \"$d/$e\"; done; done"], ["B!", "for d in \"$PWD\" x; do rm -rf \"$d\"; done"],
     ["B!", "ls | xargs -I{} rm -rf \"$PWD/{}\"", "@B/ws"], ["B!", "D=../proj; rm -r \"$D\""], ["B!", "for o in -f -rf; do rm $o ../proj; done"], ["B!", "F='-v -r'; rm $F ../proj"],
-    ["PS!", "$o=@{Recurse=$true}; Remove-Item ../proj @o"], ["PS!", "$d='../proj'; Remove-Item $d -Force -Recurse"],
+    ["PS!", "$o=@{Recurse=$true}; Remove-Item ../proj @o"], ["PS!", "$d='../proj'; Remove-Item $d -Force -Recurse"], ["PS!", "$d = $PWD.Path + '\\..\\proj'; Remove-Item $d -Recurse -Force"],
+    ["PS!", "$d = (Get-Location).Path; Remove-Item $d -Recurse -Force"], ["PS!", "$d = '..' + '\\proj'; Remove-Item $d -Recurse -Force"],
+    ["PS!", "$d = Join-Path .. 'proj'; Remove-Item $d -Recurse -Force"], ["PS!", "$d = Resolve-Path ..\\proj; Remove-Item $d -Recurse -Force"], ["B!", "D=..; D+=/proj; rm -rf \"$D\""],
+    ["B!", "for x in other proj; do D=../$x; rm -rf \"$D\"; done"], ["B!", "for d in *; do echo \"$d\"; rm -rf \"$d\"; done", "@B/ws"],
+    ["B!", "for d in *; do tar czf \"$d.tgz\" \"$d\" && rm -rf \"$d\"; done", "@B/ws"], ["PS!", "$a = @(); $a += '../other'; $a += '../proj'; Remove-Item $a -Recurse"],
+    ["PS!", "$a = @(\n'../other'\n'../proj'\n)\nRemove-Item $a -Recurse"], ["PS!", "$null = Remove-Item ../proj -Recurse"], ["B!", "for d in ../proj/; do rm -rf \"${d%/}\"; done"],
+    ["B!", "for a in 1; do for a in ../proj; do rm -rf \"$a\"; done; done"],
     // silent
     ["PS", "$d = \"$PWD\\dist\"; Remove-Item $d -Recurse"], ["B", "D=\"$PWD/dist\"; rm -rf \"$D\""], ["B", "PWD=/x; rm -rf \"$PWD\""], ["B", "G=echo; $G rm -rf .."],
     ["B", "while read d; do rm -rf \"$d\"; done < l"], ["B", "for d in a b; do e=\"../$d\"; rm -rf $e; done"], ["B", "F=-f; rm $F ../proj"], ["B", "D=../proj; rm \"$D\""],
     ["B", "D=../proj; rm -f \"$D\""], ["B", "for o in -f -i; do rm $o ../proj; done"], ["B", "for d in a ..; do rm $d/proj; done"], ["B", "for f in a b; do rm \"$f\"; done"],
-    ["PS", "$d='../proj'; Remove-Item $d"],
+    ["PS", "$d='../proj'; Remove-Item $d"], ["PS", "$d = $PWD.Path + '\\dist'; Remove-Item $d -Recurse -Force"],
+    ["PS", "$dist = (Get-Location).Path + '\\dist'\nif (Test-Path $dist) { Remove-Item $dist -Recurse -Force }"],
+    ["PS", "$root = (Get-Location).Path; $dist = $root + '\\dist'; Remove-Item $dist -Recurse -Force"], ["PS", "$d = \"{0}\\dist\" -f $PWD; Remove-Item $d -Recurse -Force"],
+    ["PS", "$p = '.\\' + $name; Remove-Item $p -Recurse -Force"], ["PS", "$d = $PWD.Path + '\\dist'; robocopy C:\\e $d /MIR"], ["B", "D=$PWD; D+=/dist; rm -rf \"$D\""],
+    ["B", "D=$PWD; for x in a b; do D=$PWD/packages/$x; rm -rf \"$D\"; done"],
+    ["PS", "$c = $env:USERPROFILE + '\\.nuget\\packages\\x'; Remove-Item $c -Recurse -Force", "@H", "@H/work/hproj"], ["PS", "$d = Join-Path $PWD 'dist'; Remove-Item $d -Recurse -Force"],
+    ["B", "for f in *\\ *; do mv \"$f\" \"${f// /_}\"; done", "@B/ws"], ["B", "for f in x/*\\ *; do mv \"$f\" \"${f// /_}\"; done", "@B/ws"],
+    ["B", "D=../proj; for D in a b; do rm -rf \"$D\"; done"], ["B", "for d in \"my proj\" other; do rm -rf \"../$d\"; done"],
+    ["PS", "$d = $PWD.Path; $d += '\\dist'; Remove-Item $d -Recurse"], ["PS", "$x = Get-Item ../proj | Select-Object -First 1; Remove-Item $x -Recurse"],
+    ["B", "for a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done\nfor a in 1 2 3 4 5; do for b in 1 2 3; do rm -rf out$a$b; done; done"],
   ]);
   rows("the rest: no recursion takes no folder, a dry run, text and other programs' arguments", [
     // deny
@@ -147,15 +223,28 @@ exports.run = async ({ ok, S }) => {
     ["PS!", "@('x','../proj') | Remove-Item -Recurse"], ["B!", "ls | xargs rm -rf", "@B/ws"], ["PS!", "cmd /c \"for %d in (..\\proj) do rd /s /q %d\""], ["PS!", "Rename-Item ../proj old"],
     ["PS!", "[IO.Directory]::Move('../proj','../x')"], ["B!", "ls | xargs -I{} rm -rf {}", "@B/ws"], ["B!", "ls | xargs -I{} rm -rf ./{}", "@B/ws"], ["B!", "rm $F ../proj"],
     ["B!", "rm \"${OPTS[@]}\" ../proj"], ["PS!", "Remove-Item ../proj -Recurse:$r"], ["PS!", "Remove-Item ../* -Exclude dist -Recurse"], ["PS!", "Remove-Item /b/ws -Recurse -Force"],
-    ["B!", "rm -rf /"], ["B!", "ls ../ws | xargs -I{} rm -rf ../ws/{}", "@B/ws"],
+    ["B!", "rm -rf /"], ["B!", "ls ../ws | xargs -I{} rm -rf ../ws/{}", "@B/ws"], ["PS!", "Remove-Item ('..' + '\\proj') -Recurse -Force"],
+    ["B!", "if true; then D=../proj; fi; rm -rf \"$D\""], ["B!", "ls | xargs -I{} sh -c 'rm -rf \"{}\"'", "@B/ws"], ["PS!", "Remove-Item (((gl).Path + '/..') + '/proj') -Recurse"],
+    ["PS!", "cmd /c 'for /d %d in (*) do rd /s /q \"%d\"'", "@B/ws"], ["PS!", "Remove-Item * -Recurse -Exclude @('y', 'x')", "@B/ws"], ["PS!", "cmd /c \"cd.. & rd /s /q proj\""],
+    ["PS!", "cmd /c \"cd..\\..\\ws & rd /s /q proj\""], ["PS!", "Remove-Item @('..\\other','..\\proj') -Recurse -Force"], ["B!", "A=(../other ../proj); rm -rf \"${A[@]}\""],
+    ["B!", "L=\"../other ../proj\"; rm -rf $L"], ["B!", "X=rm; $X -rf ../proj"], ["B!", "X=\"rm -rf\"; $X ../proj"], ["B!", "rm -rf ${X:-../proj}"],
+    ["PS!", "Remove-Item '\\\\?\\@R' -Recurse -Force"], ["PS!", "Start-Process cmd -ArgumentList '/c','rd','/s','/q','..\\proj'"], ["PS!", "cmd /c \"start /b rd /s /q ..\\proj\""],
+    ["PS!", "Remove-Item proj\\* -Recurse -Force", "@B/ws"], ["B!", "rm -rf proj/{*,.*}", "@B/ws"], ["B!", "rm -rf proj/.[a-z]*", "@B/ws"],
+    ["PS!", "Remove-Item packages\\app\\* -Recurse -Force", "@B/mono", "@B/mono/packages/app"], ["B!", "rm -rf packages/app/.[a-z]*", "@B/mono", "@B/mono/packages/app"],
+    ["B!", "ls -A proj | xargs -I{} rm -rf proj/{}", "@B/ws"], ["B!", "sh -c 'rm -rf ./*'", "@B/ws"], ["B!", "sudo sh -c 'rm -rf ../proj'"],
     // silent
     ["B", "rm -f ../*"], ["B", "rmdir ../*"], ["B", "rmdir ../proj"], ["PS", "Remove-Item ../proj"], ["PS", "Remove-Item ../proj -Recurse -WhatIf"], ["PS", "cmd /c \"rd ..\\proj\""],
-    ["B", "grep -rl foo .. | xargs rm -rf", "@R/sub"], ["B", "ls .. | xargs rm -rf", "@R/sub"], ["B", "rm -rf app/[id]"], ["B", "git commit -m \"rm -rf ..\""], ["B", "echo \"rm -rf ..\""],
-    ["B", "docker exec c rm -rf .."], ["B", "ssh h \"rm -rf ..\""], ["B", "xargs -I{} rm -rf packages/{} < l"],
-    ["PS", "cmd /c \"for /d /r . %d in (bin,obj) do @if exist \\\"%d\\\" rd /s /q \\\"%d\\\"\""], ["PS", "Move-Item ../proj ../gone -WhatIf"], ["PS", "[IO.File]::Delete('../proj')"],
-    ["B", "ls | xargs -I{} rm -rf old/{}", "@B/ws"], ["B", "ls -d */ | xargs -I{} rm -rf {}node_modules", "@B/ws"], ["B", "ls | xargs -I{} rm -rf {}/node_modules", "@B/ws"],
-    ["PS", "Remove-Item ../proj -Recurse:$false"], ["PS", "Remove-Item ../* -Include *.tmp -Recurse"], ["PS", "Remove-Item ../* -Exclude proj -Recurse"],
-    ["PS", "Remove-Item /x/ws -Recurse -Force"], ["B", "rm -rf /x/ws"], ["B", "ls ../other | xargs rm -rf", "@B/ws"],
+    ["B", "ls .. | xargs rm -rf", "@R/sub"], ["B", "rm -rf app/[id]"], ["B", "git commit -m \"rm -rf ..\""], ["B", "echo \"rm -rf ..\""], ["B", "ssh h \"rm -rf ..\""],
+    ["B", "xargs -I{} rm -rf packages/{} < l"], ["PS", "Move-Item ../proj ../gone -WhatIf"], ["PS", "[IO.File]::Delete('../proj')"], ["B", "ls | xargs -I{} rm -rf old/{}", "@B/ws"],
+    ["B", "ls -d */ | xargs -I{} rm -rf {}node_modules", "@B/ws"], ["B", "ls | xargs -I{} rm -rf {}/node_modules", "@B/ws"], ["PS", "Remove-Item ../proj -Recurse:$false"],
+    ["PS", "Remove-Item ../* -Include *.tmp -Recurse"], ["PS", "Remove-Item ../* -Exclude proj -Recurse"], ["PS", "Remove-Item /x/ws -Recurse -Force"], ["B", "rm -rf /x/ws"],
+    ["B", "ls ../other | xargs rm -rf", "@B/ws"], ["PS", "Remove-Item ((Get-Location).Path + '\\dist') -Recurse -Force"],
+    ["B", "OUT=$HOME; OUT+=/.cache/x; rm -rf \"$OUT\"", "@H", "@H/work/hproj"], ["PS", "Remove-Item ((Join-Path (pwd) x) + 'y') -Recurse"],
+    ["PS", "Remove-Item * -Recurse -Exclude @('proj', 'x')", "@B/ws"], ["PS", "Remove-Item @('..\\other','..\\x') -Recurse -Force"], ["B", "A=(../other ../x); rm -rf \"${A[@]}\""],
+    ["B", "L=\"../other ../x\"; rm -rf $L"], ["B", "L=\"old proj\"; rm -rf \"$L\"", "@B/ws"], ["B", "X=echo; $X rm -rf ../proj"], ["B", "rm -rf \"${X:-dist}\""],
+    ["B", "X=dist; rm -rf \"${X:-../proj}\""], ["B", "rm -rf proj/*", "@B/ws"], ["PS", "Remove-Item proj\\* -Recurse -Force -Exclude .specs", "@B/ws"],
+    ["PS", "Remove-Item proj\\*.log -Recurse -Force", "@B/ws"], ["PS", "Remove-Item proj\\src\\* -Recurse -Force", "@B/ws"], ["B", "ls proj | xargs -I{} rm -rf proj/{}", "@B/ws"],
+    ["PS", "ls -r -i node_modules | rm -r -fo", "@B/mono", "@B/mono/packages/app"], ["PS", "Remove-Item * -r -i *.log", "@B/ws"],
   ]);
   // What it costs, as counts. Loops multiply: the texts they make are bounded, and a command past the bound is refused, not read in part —
   // in a project the session guards; one merely on the disk below it says nothing of what was not read
@@ -166,6 +255,10 @@ exports.run = async ({ ok, S }) => {
     const got = { small: size(loop(40, 40)), many: size(loop(700, 700)), square: size("for a in " + vals(100, "x") + "; do for b in " + vals(100, "y") + "; do rm -rf \"$a/$b\"; done; done") };
     ok(got.small[0] === 1600 && got.small[1] === null && got.many[0] <= 16384 && got.many[1] === "texts" && got.square[0] <= 2 && got.square[1] === "texts" && read("B", loop(700, 700), R, R, true) === "deny",
       "1.52 whole folders — a loop's values put in its uses are counted: 1,600 are read, 490,000 are past the bound and refused (got " + js(got) + ")");
+    // rsync's rules are asked for each of its sources: 20 for 5 are, 2,000 for 40 are past the bound — refused; and one list is one, whatever the sources
+    const rsync = (n, k) => "rsync -a --delete " + "--exclude=a ".repeat(n) + "--exclude=.specs " + vals(k, "s").replace(/(?= |$)/g, "/") + " ./";
+    const rules = [read("B", rsync(20, 5), R, R, true), read("B", rsync(2000, 40), R, R, true)], lists = S.removedFolders(rsync(20, 40), "bash", R, true).lists;
+    ok(rules[0] !== "deny" && rules[1] === "deny" && lists && lists.size === 2, "1.52 whole folders — rsync's rules are counted for every source: past the bound refused, never read in part (got " + js([rules, lists && lists.size]) + ")");
     // an expression nested past the reading, or too long for the tests it makes: refused, none read in part
     const nest = read("B", "find . " + "! ".repeat(80) + "-name x -delete", R, R, true), W = S.removedFolders("find . " + "-name x -o ".repeat(5000) + "-name y -delete", "bash", R, true);
     const decide = (project, sub) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", cwd: R, tool_input: { command: "find" } }, "deny", { whole: W, later: false, sub, project, lang: "en", meta: {} }).decision;
