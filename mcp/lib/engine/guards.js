@@ -2564,7 +2564,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (vias.length && p === "rm") ops.push({ op: "maybe-git", kind: "var", vias, writer: false, targets: gitOf(k) });
   if (mode === "ps" && own(PS_FILE_ALIASES, p)) p = PS_FILE_ALIASES[p];
   const xargs = words.slice(0, k).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)));
-  const piped = (kind, report, deep) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom, report, deep }); };
+  const piped = (kind, report, deep, below) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom, report, deep, below }); };
   const posOf = (o) => o.pos.filter((i) => !(xargs && /^(?:\{\}|%|@)$/.test(words[i])));
   const slash = mode !== "bash";
   // (1.50) PowerShell's file cmdlets, git run by PowerShell and cmd.exe's own commands are read once more with the lists their words are (a
@@ -3005,7 +3005,8 @@ function psFileOps(p, words, raw, k, nextSeg, piped, again, open) {
   if (p === "remove-item") {
     // (1.52, removedFolders) deep: with -Recurse, or a word that may hold it
     const deep = !dry && (Object.entries(named).some(([n, v]) => "recurse".startsWith(n) && !/^\$?false$/i.test(v.text || "")) || words.slice(k + 1).some((w) => /^@[A-Za-z_]/.test(w))); // (@name: switches a table holds)
-    if (path0.length) ops.push({ op: "replace", paths: path0, deep, ...filters() }); else piped("replace", false, deep);
+    const below = get("include").map((n) => n[0]); // (with -Recurse: each such name at any depth below a folder it is given — run for real, 5.1 and 7)
+    if (path0.length) ops.push({ op: "replace", paths: path0, deep, below, ...filters() }); else piped("replace", false, deep, below);
     // (1.50) with -Recurse, the names its own filter takes in every folder below the ones it is given
     const names = Object.keys(named).some((n) => "recurse".startsWith(n)) ? get("include", "filter", "fi") : [];
     // — read by the text alone, as a listing of them is (each name in each folder and at any depth below it: no file-system read;
@@ -3512,10 +3513,11 @@ function noteWhole(words, raw, mode, ctx, next) {
   const known = words.map((w, i) => { const v = i < k && /^\$\{?([A-Za-z_]\w*)\}?$/.exec(w), t = v && own(ctx.vars, v[1].toLowerCase()) ? ctx.vars[v[1].toLowerCase()].trim() : ""; return t && !t.includes(SHELL_VAR) ? t : w; });
   if (known.some((w, i) => w !== words[i]) && programAt(known, known) !== k) return;
   const flag = (w) => { const held = foldTexts(w, m, ctx); return !held || (held.length ? held : [w]).some((x) => { const t = shellVarText(x, ctx.vars, ctx); return t.includes(SHELL_VAR) || t.split(/\s+/).some((y) => RE_RM_DEEP.test(y)); }); };
+  const take = (t, l, o) => { takeWhole(t, l, m, ctx); for (const n of o.below || []) takeWhole(t + "/" + SHELL_ANY + "/" + n, { except: o.except }, m, ctx); };
   for (const o of ops) {
     if (o.deep === "var") o.deep = words.slice(k + 1).some((w) => RE_RM_VAR.test(w) && flag(w));
-    if (o.op === "piped" && o.kind === "replace") { for (const [t, l] of listedWhole(o.producer, m, ctx)) if (!l.bare && (o.deep || l.find)) takeWhole(t, l.find && !o.deep ? { ...l, find: { ...l.find, files: true } } : l, m, ctx); }
-    else if (o.op === "replace" || o.op === "whole") for (const t of new Set((o.takes || o.paths).flat())) if (o.deep || (ctx.found && itemIn(t))) takeWhole(t, o, m, ctx);
+    if (o.op === "piped" && o.kind === "replace") { for (const [t, l] of listedWhole(o.producer, m, ctx)) if (!l.bare && (o.deep || l.find)) take(t, l.find && !o.deep ? { ...l, find: { ...l.find, files: true } } : l, o); }
+    else if (o.op === "replace" || o.op === "whole") for (const t of new Set((o.takes || o.paths).flat())) if (o.deep || (ctx.found && itemIn(t))) take(t, o, o);
   }
 }
 // One of those folders, as the command names it (t0): with its loops' values, its variables, its braces and `~` put in, from where the
@@ -3865,7 +3867,7 @@ function wholeTakes(W, project, disk, sub) {
   // (g, e's folder or wildcard path, is the project's N or one above it, and what its operation leaves is neither; below a listing of every
   // depth, find, or a wildcard that takes dot names: its .specs/ too)
   const hits = (e, g, N) => {
-    const G = split(g), T = e.find || (e.wild && (e.dot || e.rest.includes(SHELL_ANY))) ? N.concat(".specs") : N;
+    const G = split(g), T = e.find || e.all || (e.wild && (e.dot || e.rest.includes(SHELL_ANY))) ? N.concat(".specs") : N;
     let may = false;
     for (let n = e.wild ? T.length : G.length; n >= (e.wild ? 1 : G.length); n--) {
       if (n > T.length || !globRun(G, T.slice(0, n), SHELL_ANY, e.wild ? (a, b) => nameTakes(a, b) || (win && a.includes("~") && mayShortOf(a, b)) : (a, b) => a.toLowerCase() === b.toLowerCase())) continue;
@@ -3898,6 +3900,15 @@ function wholeTakes(W, project, disk, sub) {
     const p = e.wild ? under(there(e.fixed)) : e.through || short ? there(e.g) : under(there(e.up));
     if (hits(e, p, own2) === true || (e.links && linksIn(W, e).some((l) => hits({ ...e, keeps: null }, there(l), own2) === true)) || read.size > WHOLE_FOLDERS) return W.steps >= 0 || !sub;
   }
+  // a wildcard path that goes through a link — one named after the wildcard, or one the wildcard takes: the folders it names on the disk
+  for (const e of asks) {
+    if (!e.wild) continue;
+    for (const [d, at] of throughLinks(W, e, real)) {
+      const px = e.find && dirPart(e.px.slice(0, e.px.search(/[*?[\u0002]/))) + d.slice(trimSlashEnd(e.fixed).length + 1);
+      if (hits({ ...e, wild: false, all: e.dot || e.rest.includes(SHELL_ANY), px }, at, own2) === true) return W.steps >= 0 || !sub;
+    }
+    if (e.behind.over && !sub) return true;
+  }
   return false;
 }
 // The links directly in a folder robocopy mirrors or moves, and in its @scope folders (a workspace's, in node_modules): it goes through them
@@ -3909,24 +3920,44 @@ function linksIn(W, e) {
   all.set(key, out);
   return out;
 }
-// The dev-spec projects on the disk in the folders read: each folder itself, those directly in it (probe.js projectsIn), and those a
-// wildcard path names — SHELL_ANY: three folders down, node_modules and .git left out —, the project a wildcard empties too. WHOLE_READS
-// folders read; the rest unseen. (Each folder is asked with a slash after it: "C:" alone is the folder the process runs in.)
-function wholeProjects(W) {
-  const out = new Map();
-  let left = WHOLE_READS;
-  const inside = (d) => { if (--left < 0) return []; try { return fs.readdirSync(d + "/", { withFileTypes: true }).filter((x) => x.isDirectory() && !x.isSymbolicLink()).map((x) => x.name); } catch { return []; } };
-  const put = (d) => { left--; for (const p of projectsIn(d + "/")) out.set(W.win ? p.toLowerCase() : p, p); };
-  const walk = (d, rest, down) => {
-    if (left < 0) return;
-    if (!rest.length) return put(d);
-    const [n, ...more] = rest;
-    if (n === SHELL_ANY) { walk(d, more, 2); if (down > 0) for (const c of inside(d)) if (c !== "node_modules" && c !== ".git") walk(d + "/" + c, rest, down - 1); }
-    else if (!RE_SHELL_WILD.test(n)) walk(d + "/" + n, more, 2);
-    else { if (!more.length && nameTakes(n, ".specs")) put(d); for (const c of inside(d)) if (nameTakes(n, c)) walk(d + "/" + c, more, 2); }
+// The folders a wildcard path names on the disk — visit(folder, it goes through a link, emptied: a wildcard takes the .specs/ in it) —, as
+// the shells follow it: through each link it names or takes but the last, which goes alone (e.through: through that one too). SHELL_ANY:
+// three folders down, node_modules and .git left out, through links where a name is looked for below it: what cmd.exe's `for /r` and PowerShell's
+// -Include and -Filter do (run for real, 5.1 and 7) — with `*` the link itself goes first. b.left: the folders it may read;
+// b.links: say which go through a link (an eighth of a read for each name asked).
+function wildWalk(e, b, visit) {
+  const inside = (d) => { if (--b.left < 0) return []; try { return fs.readdirSync(d + "/", { withFileTypes: true }).filter((x) => x.isDirectory() || x.isSymbolicLink()); } catch { return []; } };
+  const isLink = (d) => { if (!b.links) return false; b.left -= 1 / 8; try { return fs.lstatSync(d).isSymbolicLink(); } catch { return false; } };
+  const walk = (d, rest, down, linked) => {
+    if (b.left < 0) return;
+    if (!rest.length) return visit(d, linked, false);
+    const [n, ...more] = rest, alone = !more.length && !e.through, named = more.length && more[0] !== "*";
+    if (n === SHELL_ANY) { walk(d, more, 2, linked); if (down > 0) for (const c of inside(d)) if ((named || !c.isSymbolicLink()) && c.name !== "node_modules" && c.name !== ".git") walk(d + "/" + c.name, rest, down - 1, linked || c.isSymbolicLink()); }
+    else if (!RE_SHELL_WILD.test(n)) walk(d + "/" + n, more, 2, linked || (!alone && isLink(d + "/" + n)));
+    else { if (!more.length && nameTakes(n, ".specs")) visit(d, linked, true); for (const c of inside(d)) if (nameTakes(n, c.name) && !(alone && c.isSymbolicLink())) walk(d + "/" + c.name, more, 2, linked || c.isSymbolicLink()); }
   };
+  walk(trimSlashEnd(e.fixed), e.rest.split("/").filter(Boolean), 2, false);
+}
+// Those that go through a link, each with its real path — the last name of a link left alone as it is —, read once a command (W.linkReads: its
+// reads, WHOLE_READS); over: past them, in a path of so many names (with none of every depth), one of them may be the project's
+function throughLinks(W, e, real) {
+  if (e.behind) return e.behind;
+  const out = e.behind = [], N = e.rest.split("/").filter(Boolean), b = W.linkReads || (W.linkReads = { left: WHOLE_READS, links: true });
+  if (!N.slice(0, e.through ? N.length : -1).some((n, i) => n !== SHELL_ANY || N[i + 1] !== "*")) return out;
+  wildWalk(e, b, (d, linked, emptied) => {
+    if (linked && --b.left >= 0) out.push([d, emptied ? real(d) + "/.specs" : e.through ? real(d) : trimSlashEnd(real(dirPart(d))) + d.slice(d.lastIndexOf("/"))]);
+  });
+  out.over = b.left < 0 && !N.includes(SHELL_ANY);
+  return out;
+}
+// The dev-spec projects on the disk in the folders read: each folder itself, those directly in it (probe.js projectsIn), and those a
+// wildcard path names (wildWalk), the project a wildcard empties too. WHOLE_READS folders read; the rest unseen. (Each folder is asked
+// with a slash after it: "C:" alone is the folder the process runs in.)
+function wholeProjects(W) {
+  const out = new Map(), b = { left: WHOLE_READS };
+  const put = (d) => { b.left--; for (const p of projectsIn(d + "/")) out.set(W.win ? p.toLowerCase() : p, p); };
   for (const e of W.folders.values()) {
-    if (e.wild) walk(trimSlashEnd(e.fixed), e.rest.split("/").filter(Boolean), 2); else walk(trimSlashEnd(e.g), e.find ? [SHELL_ANY] : [], 2);
+    if (e.wild || e.find) wildWalk(e.wild ? e : { fixed: e.g, rest: SHELL_ANY }, b, put); else if (b.left >= 0) put(trimSlashEnd(e.g));
     if (e.links) for (const l of linksIn(W, e)) put(l);
   }
   return [...out.values()];

@@ -1765,7 +1765,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `RE_ENCODED`, both kinds of quotes, a blank behind a backslash: text it cannot read as folders — review 3: a folder with a blank in
     its name was never found; every guard fixture needs one). Names after a wildcard's are looked for in each
     folder it may take. It must stay a superset of what the engine refuses: after a change to either, compare the two over the tests'
-    texts (1,965 pairs, 400 refusals, none missed) and on random paths over a real tree (22,000: 19 of 218 refusals missed before that rule, none since).
+    texts (1,965 pairs, 400 refusals, none missed) and on random paths over a real tree, with links and without (48,000: 1,774
+    refusals, one of them missed — a `..` after a wildcard that takes nothing there, so nothing goes).
   - **Read** — guards.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
     lexer and tracker in a mode of their own (`ctx.wholes`: a child shell's cd and variables stay in it, `eval` / `source` / `iex` are this
     shell's), with where each cd goes (`wholeCd`: home, `popd`, `cd -`; a folder no text gives is LOST until an absolute one — then only
@@ -1783,9 +1784,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     remover's or the listing's filters; `rules` / `pre`: rsync's, the first that takes the path deciding, down to the state's files;
     `keeps` / `src` / `moves`: robocopy's /xd). Both tools go into a folder their source has too, whatever keeps it at the destination
     alone — rsync's protect, robocopy's full path of the destination's —, so what stays depends on the source: the disk says ("disk"),
-    and a source no text gives, or another machine's, is not asked. Compared with rsync on 7,500 random rule sets and with robocopy on
-    3,000 random calls, each run for real on throwaway folders: never quieter (the first 900 of each had found 4 and 31 silences: repeat
-    it after a change there).
+    and a source no text gives, or another machine's, is not asked. Compared with rsync on 5,000 random rule sets (2,587 took the state) and with
+    robocopy on 1,200 random calls (451), each run for real on throwaway folders: never quieter (earlier rounds had found 4 and 31
+    silences: repeat it after a change there).
     (`links`: robocopy goes through the links it meets.) Past a bound (`WHOLE_TEXTS`, `FOLD_TEXTS`, `FOLD_WORK` — every value a word puts
     in, whoever reads it —, the tracking's work; `FIND_STEPS`, the decision's: find's tests, rsync's rules, a remover's filters) the
     session's guarded project refuses, and nothing is said of a project below. Past the read limit only a command that starts with
@@ -1798,7 +1799,17 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **find is evaluated, not approximated:** `findExpr` parses its expression, `findReaches` walks from the start down to the project's
     `.specs/` and asks at each folder, and at a file in it, whether the action is reached — yes, no, maybe (a test it does not know: a
     maybe counts for a folder, never for a file; `-prune` only where sure; `-regex` as globs that take at least as much). Compared with
-    GNU find on random expressions (5,400, then 600 at a time after each change): quieter only where its optimizer reorders two actions.
+    GNU find on 2,400 random expressions: quieter only where its optimizer reorders two actions (one of them).
+  - **A wildcard path is followed through links on the disk** (`wildWalk`, `throughLinks`): the project is known by its real path, so a name
+    after a wildcard that is a link, or a link the wildcard takes, was matched by neither text (found by the suite on a Linux image whose
+    temp folder is a link; macOS's `/tmp` and `/var` are). The folders such a path names are listed, those reached through a link
+    compared by their real path — the last name left as it is: a link removed goes alone, unless a separator follows it —, read once a
+    command (`WHOLE_READS`; past it the session's project refuses, but for a listing of every depth). A listing of every depth
+    (SHELL_ANY) goes through links only where a name is looked for below it, as PowerShell's (`-Include`, a wildcard path's `-Filter`) and
+    cmd.exe's `for /r` were seen to (5.1 and 7, run for real); with `*`, or none, the link itself goes first, and `rd /s`, `del /s` and find
+    never go through one — a clean-up of `node_modules` with workspace links in it must say nothing. `Remove-Item -Recurse -Include` takes its names at any depth (`below`).
+    Compared with Bash on random trees with links, each command run for real in a container: 6,000 commands, 1,494 took the state, none missed for the session's own
+    project; for another's, only past the one folder below that the limits name.
   - Held by 10-guards-whole-reading.js (texts alone, both platforms' readings), 10-guards-whole-folder.js (the hook, links, 8.3 names,
     sessions that must be asked nothing, costs as counts). 1.51's readings unchanged on 60,184 of them; 3,496 real commands: none
     answered differently; 1,187 everyday commands from 8 folders: none quieter, the louder ones all on a folder that holds a guarded
@@ -1809,7 +1820,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     remover; in a loop, the items a wildcard or a listing gave once a condition in the body tests them (`noteTested`), or where the
     listing has an exclusion; a project more than one folder below the one taken (a wildcard's, name by name; find's and a recursive
     listing's, three); links deeper than the folder robocopy mirrors and its package scopes; files find picks by age or size, or by a
-    name no text gives; inline scripts; a shell on another machine or in a container, whatever folder it shares; git's own commands that
+    name no text gives, files a listing finds by their own names behind a link; inline scripts; a shell on another machine or in a container, whatever folder it shares; git's own commands that
     move or remove a folder or a worktree, and removers by other names; a path whose `..` follows a link; in a session with no guarded
     project, a search past the deadline before one is found (silent there). Refused on purpose: a worktree or a fixture folder that holds
     a guarded project, removed by a file command — everything in it moved or renamed item by item too. Refused though it may not be

@@ -340,7 +340,7 @@ function approvalProjects(opts = {}) {
 // every folder a cd names; NEAR_READS folders looked at, NEAR_CDS cds: past those, yes) — or where the command puts a path together (a name it
 // sets, another command's output, a list in braces, texts joined, an encoded script; a blank behind a backslash, quotes in quotes) or robocopy does it (the links in its folder): the engine reads that. The first one
 // found ends it.
-const NEAR_READS = 4096, NEAR_CDS = 64, RE_LISTS = /(?:^|[\s;&|(])(?:find|ls|dir|gci|get-childitem|for|foreach)(?=[\s(]|$)/i, RE_DEEP = /(?:^|[\s;&|(])(?:find(?=\s|$)|(?:gci|get-childitem|ls|dir)(?=\s)[^;|\r\n]{0,400}?\s-(?:r(?:ec[a-z]*)?|de[a-z]*)(?=[\s;|)]|$))/i;
+const NEAR_READS = 4096, NEAR_CDS = 64, RE_LISTS = /(?:^|[\s;&|("'])(?:find|ls|dir|gci|get-childitem|for|foreach)(?=[\s(]|$)|\s-inc[a-z]*[\s:]/i, RE_DEEP = /(?:^|[\s;&|("'])(?:find(?=\s|$)|(?:gci|get-childitem|ls|dir)(?=\s)[^;|\r\n]{0,400}?\s-(?:r(?:ec[a-z]*)?|de[a-z]*)(?=[\s;|)]|$)|for\s[^;|\r\n]{0,400}?\/r\s)|\s-inc[a-z]*[\s:]/i;
 const RE_SETS_NAME = /(?:^|[\s;&|({\]"'])(?:\$[\w:]+[ \t]*\+?=(?!=)|[A-Za-z_]\w*\+?=|set[ \t]+"?\w+=)/i, RE_BUILDS = /\bjoin-path\b|\brobocopy\b|\s-f\s|["'\w)][ \t]*\+[ \t]*["'$(]|\{[^{}\s,]*,[^{}\s]*\}|\{\w+\.\.\w+\}|\$\{\w+:?[-=]|\$['(]|`|\\[\s"']/i;
 const RE_ENCODED = /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i;
 function nearGuarded(cwd, command0, guarded) {
@@ -357,23 +357,24 @@ function nearGuarded(cwd, command0, guarded) {
   for (const m of command.matchAll(RE_PATH_WORD)) words.add(m[1] || m[2] || m[3] || "");
   for (const t of [command, command.replace(/["'`^]/g, "")]) for (const w of t.split(/[\s"'`;|&<>()]+/)) words.add(w.replace(/^-[A-Za-z]+:(?=.)/, ""));
   for (const m of cds) { const t = put(m[1] || m[2] || m[3] || ""); for (const b of [...bases].slice(-32)) { const d = /[$`%]/.test(t) ? null : at(t, b); if (d && bases.size < 64) bases.add(d); } }
-  const inside = (d) => { left--; try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory() && !x.isSymbolicLink()).map((x) => path.join(d, x.name)); } catch { return []; } };
+  // (links: those too — a wildcard before another name, or a separator, goes through them, and a listing of every depth may)
+  const inside = (d, links) => { left--; try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => (x.isDirectory() && !x.isSymbolicLink()) || (links && x.isSymbolicLink())).map((x) => path.join(d, x.name)); } catch { return []; } };
   const holds = (d, down) => {
     if (left < 0) return true;
     const key = d + "\n" + down;
     if (seen.has(key)) return false;
     seen.add(key);
-    const is = (x) => fs.existsSync(path.join(x, ".specs")) && guarded(x), subs = inside(d);
+    const is = (x) => fs.existsSync(path.join(x, ".specs")) && guarded(x), subs = inside(d, lists > 1);
     left -= subs.length;
     return is(d) || subs.some(is) || (down > 0 && subs.some((x) => !/[\\/](?:node_modules|\.git)$/.test(x) && holds(x, down - 1)));
   };
   const lists = RE_LISTS.test(command) ? (RE_DEEP.test(command) ? 2 : 1) : 0, from = (t, look) => [...bases].some((b) => { const d = at(t, b); return !!d && look(d); });
   // (names after a wildcard's: in each folder it may take)
-  const takes = (d, [n, ...more]) => left < 0 || (n === undefined ? holds(d, lists) : !/[*?[]/.test(n) ? takes(path.join(d, n), more) : more.length ? inside(d).some((x) => takes(x, more)) : holds(d, lists || 1));
+  const takes = (d, [n, ...more], ends) => left < 0 || (n === undefined ? holds(d, lists) : !/[*?[]/.test(n) ? takes(path.join(d, n), more, ends) : (!more.length && holds(d, lists || 1)) || ((more.length > 0 || ends) && inside(d, true).some((x) => takes(x, more, ends))));
   for (const w0 of words) for (const w1 of w0.includes("=") ? [w0, w0.slice(w0.indexOf("=") + 1)] : [w0]) for (const w2 of w1.split(",")) {
     const w = put(w2), wild = w.search(/[*?[{$`%]/), t = wild < 0 ? w : w.slice(0, Math.max(w.lastIndexOf("/", wild), w.lastIndexOf("\\", wild)) + 1) || ".";
     const rest = wild < 0 || /[{$`%]/.test(w) ? [] : w.slice(w.startsWith(t) ? t.length : 0).split(/[\\/]+/).filter(Boolean);
-    if (t && t[0] !== "-" && from(t, (d) => (rest.length ? takes(d, rest) : holds(d, lists || (wild >= 0 ? 1 : 0))))) return true;
+    if (t && t[0] !== "-" && from(t, (d) => (rest.length ? takes(d, rest, /[\\/]\.?$/.test(w)) : holds(d, lists || (wild >= 0 ? 1 : 0))))) return true;
   }
   return lists > 0 && from(".", (d) => holds(d, lists));
 }

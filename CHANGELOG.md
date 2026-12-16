@@ -16,7 +16,9 @@ command, hook, operation or dependency; the MCP tool list is unchanged.
     through a child shell or a wrapper, from the folder the command runs in, with a blank in its name however it is quoted, and
     where a listing names it — handed on by a pipe, to `xargs` or to a loop, whole or by its items' names;
   - by `find`, whose expression is followed as find follows it: the names it takes, those it leaves out or prunes, its depth;
-  - by another name of the same folder: a link above it, or a Windows short name. A link removed alone is not the folder it
+  - by a name PowerShell's `Remove-Item` looks for at any depth (`-Recurse` with `-Include`);
+  - by another name of the same folder: a link above it — one that a wildcard path names or takes too, and one below a listing
+    that goes through links (PowerShell's with names to look for, cmd.exe's `for /r`) —, or a Windows short name. A link removed alone is not the folder it
     points to, and says nothing; a mirror over a link, or a removal written with a separator after the link's name, is, and so is
     a link robocopy meets in the folder it mirrors or moves;
   - a package with a spec of its own, from a repository root with none: each project in the folders the command takes is
@@ -38,7 +40,7 @@ command, hook, operation or dependency; the MCP tool list is unchanged.
     once a condition in its body tests them, or where the listing leaves names out;
   - a project more than one folder below the one removed (three for `find` and a recursive listing), and links deeper than the
     folder robocopy mirrors and its package scopes;
-  - files that `find` picks by age or size, or by a name no text gives;
+  - files that `find` picks by age or size, or by a name no text gives, and files that a listing finds by their own names behind a link;
   - inline scripts and script files, and what a shell on another machine or in a container does to a folder it shares;
   - git's own commands that move or remove a folder or a worktree, and removers by other names; a path that goes up (`..`)
     through a link;
@@ -49,7 +51,7 @@ command, hook, operation or dependency; the MCP tool list is unchanged.
   command removes it, or moves or renames everything in it, on purpose: run it yourself, or turn that project's guard down first.
 - Refused, though the project's folder may not be the one taken: a removal of a folder above it that PowerShell remoting runs on
   another machine, an rsync over it whose rules stand in a file, a command that removes a folder of the project's name from more
-  than 256 different folders, and one over 64 KB that starts a removal or a move past that point.
+  than 256 different folders, a wildcard path that goes through more than 2,048 folders, and one over 64 KB that starts a removal or a move past that point.
 - The edit guard stays silent on trouble before it knows that guard mode is on (a project folder that never answers).
 - What it costs, measured on Windows: a command that removes or moves files takes about 45 ms longer to check with no guard
   on and about 150 ms longer with the approval guard on, a `find` that removes from the top of a tree of thousands of folders up to
