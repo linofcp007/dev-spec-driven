@@ -479,8 +479,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const real = fs.realpathSync.native, seen = [];
       const spy = (fn) => { seen.length = 0; fs.realpathSync.native = (...a) => { seen.push(String(a[0])); return real(...a); }; try { fn(); } finally { fs.realpathSync.native = real; } return seen.length; };
       const dels = (n) => Array.from({ length: n }, () => "gci dist *.json -r | ri").join("; "), c1 = spy(() => at(p, dels(1))), c2 = spy(() => at(p, dels(300)));
-      // (1.52: a folder taken whole is read beside it — the project's own real path, once, then no folder for a name none of its path has)
-      const c3 = (spy(() => at(p, "gci dist *.log -r | ri")), seen.filter((x) => path.resolve(x) !== path.resolve(p)).length), c4 = spy(() => at(p, dels(2) + "; Remove-Item .specs/roadmap.json"));
+      const c3 = spy(() => at(p, "gci dist *.log -r | ri")), c4 = spy(() => at(p, dels(2) + "; Remove-Item .specs/roadmap.json"));
       ok(c1 > 0 && c1 === c2, "1.49 SHELL: the file system is asked about a folder once a command (got " + js([c1, c2]) + ")");
       const c5 = [spy(() => at(p, "gci packages/a *.json -r | ri")), spy(() => at(p, "gci packages/a *.json -r | ri; gci packages/c *.json -r | ri"))];
       ok(c5[0] > 0 && c5[0] === c5[1], "1.49 SHELL: and no further once one holds .specs/ (got " + js(c5) + ")");
@@ -520,7 +519,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
   {
     const R = String.raw, PS = "PowerShell", B = "Bash", P = R`C:\proj\p`;
     const judge = (tool, command, o = {}) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: o.at || P }, "deny",
-      Object.assign({ meta: {}, lang: "en", project: o.at || P }, o.win === undefined ? {} : { win: o.win })).decision;
+      Object.assign({ meta: {}, lang: "en", project: o.at || P }, o.win === undefined ? {} : { win: o.win }, o.whole === undefined ? {} : { whole: o.whole })).decision;
     const L_ = "a list counts whole, however its commas are spaced", X_ = "a path given in parentheses is read where it stands by position", W_ = "a switch by its short name takes no word",
       F_ = "a remover's own filter is read in every folder below (1.51: the pre-check wakes it whatever its names)",
       G_ = "a listing with no filter hands on all a folder holds (1.51: the pre-check wakes it piped into a remover)", V_ = "a shell whose output a variable takes is read",
@@ -569,13 +568,16 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["p1", PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item"], ["p2", PS, "Get-ChildItem -Path . -Filter *.tmp -Recurse | Remove-Item"], ["p3", PS, "Get-ChildItem -Path src -File -Recurse -Filter *.tmp -ErrorAction SilentlyContinue | Remove-Item -Force"], ["p4", PS, R`Get-ChildItem -Path .\my-app -Include *.pyc,*.pyo -Recurse | Remove-Item`],
       ["p6", PS, "gci -Filter *.orig -Path src | ri"],
     ];
+    // (1.52) g8 below: the text gives the variable's folder, the project's own — the whole-folder reading, a pass of its own, refuses it; this
+    // reading is silent on it as before
+    const taken = [["g8w", PS, "$d = '.'; gci $d | ri -r; ls *.x"]];
     // (1.51) silent on 1.50: the pre-check now wakes a remover's own filter whatever its names, and a bare name is refused in any folder —
     // it may be a feature's folder in a project below (stated)
     const named = [["q12", PS, "Remove-Item src -Recurse -Include __pycache__"], ["q35", PS, "Get-ChildItem -Path src -Include bin,obj -Recurse | Remove-Item -Recurse"]];
     const quiet = [
       // (review 1) a listing of a folder a variable names is not judged, as 1.49's below (R1-GUARD-05); a foreach over a listing's output is
       // no list of its words (R1-GUARD-06); a Bash loop names no PowerShell variable (R1-GUARD-11); a name no file of dev-spec's may be
-      ["g8", PS, "$d = '.'; gci $d | ri -r; ls *.x"], ["q37", PS, "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"], ["q38", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
+      ["g8", PS, "$d = '.'; gci $d | ri -r; ls *.x", { whole: false }], ["q37", PS, "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"], ["q38", PS, "foreach ($p in Get-ChildItem packages/* -Directory) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
       ["q39", PS, "foreach ($f in Get-ChildItem * -Include *.tmp) { Remove-Item $f }"], ["q40", PS, "$o = bash -c 'for d in .specs; do ls $d; done'; Remove-Item $d -Recurse -Force"], ["q41", PS, "Remove-Item . -Recurse -Include *.tmp"], ["q46", PS, "Remove-Item @(".repeat(100) + "'x'" + ")".repeat(100) + "; ls *.x"], ["q43", PS, "foreach ($p in (Get-ChildItem packages/* -Directory)) { Remove-Item (Join-Path $p 'node_modules') -Recurse -Force }"],
       ["q45", PS, "Get-ChildItem " + nums(14, (i) => "d" + i).split(",").join(" ") + " -Recurse -Include " + nums(14, (i) => "n" + i + ".txt") + " | Remove-Item; ls *.x"], ["q42", PS, "Remove-Item src -Recurse -Include *.tmp,*.bak"],
       ["q1", PS, "Remove-Item bin, obj, dist -Recurse -Force"], ["q2", PS, "Remove-Item a.txt,\n b.txt\nGet-Content .specs/roadmap.json"], ["q3", PS, "Write-Output a,\n.specs"], ["q10", PS, "Copy-Item lib/a.md, lib/b.md\n.specs/roadmap.json | Out-Null"], ["q4", PS, "Copy-Item a.md, b.md .specs/alpha"], ["q5", PS, "Set-Content (Join-Path .specs alpha notes.md) x"], ["q6", PS, "Copy-Item (Join-Path $x a.md) .specs/alpha/a.md"],
@@ -590,6 +592,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ok(!wrong.length, "1.50 SHELL: refused at deny — " + [L_, X_, W_, F_, G_, V_, O_, T_, M_, C_].join("; ") + " (wrong: " + js(wrong) + ")");
     ok(!lost.length, "1.50 SHELL: [pin] refused as before, beside it — a folder a listing is given by name too (wrong: " + js(lost) + ")");
     ok(!loud.length, "1.50 SHELL: [pin] silent as before (wrong: " + js(loud) + ")");
+    const untaken = off(taken, "deny");
+    ok(!untaken.length, "1.52 SHELL: a listing of the project's own folder, held in a variable the text gives, piped into a remover is refused (wrong: " + js(untaken) + ")");
     const unnamed = off(named, "deny");
     ok(!unnamed.length, "1.50 SHELL: (1.51) refused at deny — a recursive removal filtered by a bare name, in any folder: the name may be a feature's folder in a project below (stated) (wrong: " + js(unnamed) + ")");
 
@@ -622,14 +626,14 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     {
       const q = project("r150-shell-fs", { approvalGuard: "deny" }, ["alpha"]);
       for (const d of ["dist", "src"]) fs.mkdirSync(path.join(q, d), { recursive: true });
-      let calls = 0;
+      let calls = 0; // (1.52: whole: false — the folders a command takes whole are a reading of their own, its questions counted in 10-guards-whole-folder)
       const names = ["existsSync", "statSync", "lstatSync", "realpathSync", "readdirSync", "openSync", "readFileSync"], real = {}, realNative = fs.realpathSync.native;
       const count = (f) => function (...a) { if (String(a[0]).startsWith(q)) calls++; return f.apply(this, a); };
       const used = (tool, command) => {
         for (const k of names) { real[k] = fs[k]; fs[k] = Object.assign(count(real[k]), real[k]); }
         fs.realpathSync.native = count(realNative);
         calls = 0;
-        try { judge(tool, command, { at: q, win: WIN }); } finally { for (const k of names) fs[k] = real[k]; fs.realpathSync.native = realNative; }
+        try { judge(tool, command, { at: q, win: WIN, whole: false }); } finally { for (const k of names) fs[k] = real[k]; fs.realpathSync.native = realNative; }
         return calls;
       };
       // (review 2, R2-REST-04: each command woken — a wildcard after it — and with a name the file-system readings would ask about, s~1x;

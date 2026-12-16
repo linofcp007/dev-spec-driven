@@ -17,7 +17,8 @@
  *     approval hook's and the MCP server's.
  *   - approvalProjects — the projects an approval-shaped tool call may act on, for the approval hook's raw level read.
  *   - sessionFlagFile — a tiny per-session marker in the OS temp folder (the guard hook's forced-approval note, once a session).
- *   - rawLangOf — the language of a fence's deny (the e2e and schedule fences): a session project's raw meta.lang, else "en".
+ *   - rawLangOf — the language of a fence's deny (the e2e and schedule fences) and of the edit guard's unanswered ask: a session
+ *     project's raw meta.lang, else "en".
  *   - claimProse / claimMatch — the stop gate's claim scan as the Stop hook's pre-filter, from the build's
  *     hooks/stop-claims.generated.json.
  * mcp/tests/10-guards-guard-downs.js checks the readings agree with the engine's.
@@ -158,6 +159,9 @@ const candidate = (c, win) => {
   const t = P.approvalPlain(c);
   return P.approvalCommandMayBe(c, win) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
 };
+// (1.52) …and the test beside it: may the command take a folder whole, with the .specs/ it holds? Never a part of the one above — a command
+// this one alone takes is read for that and nothing else. (An encoded script: the engine decodes it, as above)
+const wholeCandidate = (c) => probe().wholeCommandMayBe(c) || (/powershell|pwsh/i.test(c) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(c));
 const isNetwork = (p) => probe().isNetwork(p);
 const usable = (v) => probe().usable(v);
 const expandHome = (p) => probe().expandHome(p);
@@ -256,7 +260,6 @@ function approvalProjects(opts = {}) {
   };
   const out = [];
   const add = (d) => { if (d) out.push(d); };
-  let near = () => false; // (1.52, below)
   let truncated = false; // (FX1) a bound below left a folder the call names unread — the hook asks (fail closed)
   for (const d of Array.isArray(opts.named) ? opts.named : []) add(named(d, cwd));
   // (FX2, review 2 R2G-2) past the 64 KB read, a folder the command names is unread too: truncated when the unread tail may matter to
@@ -278,7 +281,6 @@ function approvalProjects(opts = {}) {
     for (const m of command.matchAll(RE_ENV_SET)) add(named(m[1] || m[2] || m[3], cwd));
     let base = cwd; // cd's chain: `cd a && cd b` ends in a/b (each also read from cwd)
     let n = 0;
-    const bases = new Set([cwd]); // (1.52) every folder a word may be in (near, below)
     for (const m of command.matchAll(RE_CD)) {
       if (++n > 16) { truncated = true; break; }
       const t = m[1] || m[2] || m[3];
@@ -290,19 +292,7 @@ function approvalProjects(opts = {}) {
       }
       const next = named(t, base);
       if (next) base = next;
-      bases.add(base).add(named(t, cwd));
     }
-    // (1.52) near: may a folder the command names hold a dev-spec project — it is one, or a folder directly in it is? In a session with no
-    // guarded project the approval hook loads the engine only then. Every word counts, whatever it does; the first one found ends it
-    if (P.folderOpMayBe(P.approvalPlain(command))) near = () => {
-      const seen = new Set();
-      for (const m of command.matchAll(RE_PATH_WORD)) for (const w of (m[1] || m[2] || m[3] || "").split(",").flatMap((x) => (x.includes("=") ? [x, x.slice(x.indexOf("=") + 1)] : [x]))) {
-        const wild = w.search(/[*?[{$`%(]/), at = wild < 0 ? w : w.slice(0, Math.max(w.lastIndexOf("/", wild), w.lastIndexOf("\\", wild)) + 1) || ".";
-        if (!at || at[0] === "-") continue;
-        for (const b of bases) { const d = named(at, b); if (d && !seen.has(d) && seen.add(d) && P.projectsIn(d, true).length) return true; }
-      }
-      return false;
-    };
     // the folders holding a .specs/ / .guardian/ a word names (≤ 16), each from the session's folder and the last cd target; (FX1,
     // review 1 R1G-5) and the folder a word sets for the program after it — git's `-C <dir>` / `--work-tree[=]<dir>`, a GIT_WORK_TREE=
     // assignment, a launcher's `--chdir` (≤ 16, each read as a cd target is: the project there is a candidate — `git -C app checkout
@@ -342,10 +332,50 @@ function approvalProjects(opts = {}) {
   // (FX1, review 1 R1G-5's class) `truncated`: past a bound, a folder the call names went unread — a decoy list before `git -C app …`
   // pushed app/ out; the approval hook then asks whatever the read ones say (approval-hook.js decide)
   const list = called.concat(distinct(own, new Set(called.map(key))));
-  // (1.52) within: the projects a folder the command removes, moves or mirrors over whole holds (folders: the engine's reading of it), none
-  // of the list's — read from the disk, so by the approval hook alone, after every project's reading of the text
-  const within = (folders) => distinct([...folders].flatMap((d) => P.projectsIn(path.resolve(d))), new Set(list.map(key)));
-  return Object.defineProperties(list, { truncated: { value: truncated }, unplaced: { value: unplaced }, within: { value: within }, near: { value: near } });
+  return Object.defineProperties(list, { truncated: { value: truncated }, unplaced: { value: unplaced } });
+}
+// (1.52) May a folder the command names hold a project `guarded` says yes to — it is one, or a folder directly in it is (under a wildcard, or
+// where the command lists what it takes: one folder further; where it finds it at any depth: two)? In a session with no guarded project the
+// approval hook loads the engine only then (a superset of what the engine reads: every word counts, whatever it does, quoted scripts' too, from
+// every folder a cd names; NEAR_READS folders looked at, NEAR_CDS cds: past those, yes) — or where the command puts a path together (a name it
+// sets, another command's output, a list in braces, texts joined, an encoded script; a blank behind a backslash, quotes in quotes) or robocopy does it (the links in its folder): the engine reads that. The first one
+// found ends it.
+const NEAR_READS = 4096, NEAR_CDS = 64, RE_LISTS = /(?:^|[\s;&|(])(?:find|ls|dir|gci|get-childitem|for|foreach)(?=[\s(]|$)/i, RE_DEEP = /(?:^|[\s;&|(])(?:find(?=\s|$)|(?:gci|get-childitem|ls|dir)(?=\s)[^;|\r\n]{0,400}?\s-(?:r(?:ec[a-z]*)?|de[a-z]*)(?=[\s;|)]|$))/i;
+const RE_SETS_NAME = /(?:^|[\s;&|({\]"'])(?:\$[\w:]+[ \t]*\+?=(?!=)|[A-Za-z_]\w*\+?=|set[ \t]+"?\w+=)/i, RE_BUILDS = /\bjoin-path\b|\brobocopy\b|\s-f\s|["'\w)][ \t]*\+[ \t]*["'$(]|\{[^{}\s,]*,[^{}\s]*\}|\{\w+\.\.\w+\}|\$\{\w+:?[-=]|\$['(]|`|\\[\s"']/i;
+const RE_ENCODED = /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i;
+function nearGuarded(cwd, command0, guarded) {
+  if ((command0.includes('"') && command0.includes("'")) || (/[$%]/.test(command0) && RE_SETS_NAME.test(command0)) || RE_BUILDS.test(command0) || (/powershell|pwsh/i.test(command0) && RE_ENCODED.test(command0))) return true;
+  const P = probe(), fs = require("fs"), home = require("os").homedir(), win = process.platform === "win32", seen = new Set();
+  let left = NEAR_READS;
+  // (`cd..`, `cd\`: a blank after it; `cd` alone: home)
+  const command = command0.replace(/((?:^|[\s;&|({"'@])(?:cd|chdir))(?=[\\/.])/gi, "$1 ").replace(/((?:^|[\s;&|({])cd)[ \t]*(?=$|[;&|)\r\n])/g, "$1 ~ ");
+  const put = (t) => t.replace(/^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/, "").replace(/\$(?:\{PWD\}|PWD(?!\w))(?:\.(?:Provider)?Path)?|%CD%/gi, ".").replace(/\$(?:\{HOME\}|HOME(?!\w)|env:USERPROFILE|env:HOME)|%USERPROFILE%/gi, () => home).replace(/^~(?=$|[\\/])/, () => home)
+    .replace(win ? /^\/([A-Za-z])(?=\/|$)/ : /^(?!)/, (m, d) => d + ":/");
+  const at = (t, b) => { try { const p = path.resolve(b, t); return P.isNetwork(p) ? null : p; } catch { return null; } };
+  const bases = new Set([path.resolve(cwd)]), words = new Set(), cds = [...command.matchAll(RE_CD)];
+  if (cds.length > NEAR_CDS) return true;
+  for (const m of command.matchAll(RE_PATH_WORD)) words.add(m[1] || m[2] || m[3] || "");
+  for (const t of [command, command.replace(/["'`^]/g, "")]) for (const w of t.split(/[\s"'`;|&<>()]+/)) words.add(w.replace(/^-[A-Za-z]+:(?=.)/, ""));
+  for (const m of cds) { const t = put(m[1] || m[2] || m[3] || ""); for (const b of [...bases].slice(-32)) { const d = /[$`%]/.test(t) ? null : at(t, b); if (d && bases.size < 64) bases.add(d); } }
+  const inside = (d) => { left--; try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory() && !x.isSymbolicLink()).map((x) => path.join(d, x.name)); } catch { return []; } };
+  const holds = (d, down) => {
+    if (left < 0) return true;
+    const key = d + "\n" + down;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const is = (x) => fs.existsSync(path.join(x, ".specs")) && guarded(x), subs = inside(d);
+    left -= subs.length;
+    return is(d) || subs.some(is) || (down > 0 && subs.some((x) => !/[\\/](?:node_modules|\.git)$/.test(x) && holds(x, down - 1)));
+  };
+  const lists = RE_LISTS.test(command) ? (RE_DEEP.test(command) ? 2 : 1) : 0, from = (t, look) => [...bases].some((b) => { const d = at(t, b); return !!d && look(d); });
+  // (names after a wildcard's: in each folder it may take)
+  const takes = (d, [n, ...more]) => left < 0 || (n === undefined ? holds(d, lists) : !/[*?[]/.test(n) ? takes(path.join(d, n), more) : more.length ? inside(d).some((x) => takes(x, more)) : holds(d, lists || 1));
+  for (const w0 of words) for (const w1 of w0.includes("=") ? [w0, w0.slice(w0.indexOf("=") + 1)] : [w0]) for (const w2 of w1.split(",")) {
+    const w = put(w2), wild = w.search(/[*?[{$`%]/), t = wild < 0 ? w : w.slice(0, Math.max(w.lastIndexOf("/", wild), w.lastIndexOf("\\", wild)) + 1) || ".";
+    const rest = wild < 0 || /[{$`%]/.test(w) ? [] : w.slice(w.startsWith(t) ? t.length : 0).split(/[\\/]+/).filter(Boolean);
+    if (t && t[0] !== "-" && from(t, (d) => (rest.length ? takes(d, rest) : holds(d, lists || (wild >= 0 ? 1 : 0))))) return true;
+  }
+  return lists > 0 && from(".", (d) => holds(d, lists));
 }
 
 // A per-session marker file in the OS temp folder: dev-spec-<kind>-<sha1(session id), 16 hex>.flag (the session id is Claude Code's;
@@ -416,7 +446,7 @@ function claimMatch(message, f, scan) {
   return new RegExp(sc.source(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post), String(f.word.flags).replace("g", "")).test(sc.text);
 }
 
-module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
+module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, wholeCandidate, nearGuarded, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
   unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

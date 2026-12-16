@@ -467,15 +467,15 @@ function specsHoldProject(root, io = DISK) {
   return io.folders(root).some((n) => !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md"))));
 }
 // (1.52) The dev-spec projects a folder removed whole takes with it: the folder itself, and those directly in it — never one behind a link
-// there (a workspace's link in node_modules: the removal takes the link alone). Never a network path.
-function projectsIn(dir, first) { // (first: only whether there is one — the first found)
+// there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: guards.js linksIn). Never a network path.
+function projectsIn(dir) {
   if (isNetwork(dir)) return [];
   let names;
   try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink()).map((d) => d.name); } catch { return []; }
-  if (first) { const n = [".", ...names].find((x) => fs.existsSync(path.join(dir, x, ".specs")) && isDevSpecProject(path.join(dir, x))); return n === undefined ? [] : [path.join(dir, n)]; }
   let at = dir;
-  try { at = fs.realpathSync.native(dir); } catch { at = dir; } // (behind a link: the projects' own paths, never the link's — removed, it goes alone)
-  return [at, ...names.map((n) => path.join(at, n))].filter((d) => isDevSpecProject(d));
+  try { at = fs.realpathSync.native(dir); } catch { /* as named */ } // (behind a link: the projects' own paths, never the link's)
+  const under = at.endsWith(path.sep) ? at : at + path.sep, all = [at, ...names.map((n) => under + n)]; // (a readdir's own names: one folder below)
+  return all.filter((d) => isDevSpecProject(d));
 }
 
 // ---- where it is ------------------------------------------------------------------------------------------------------------
@@ -764,12 +764,7 @@ const RE_OWN_FILTER = /(?:^|\s)-(?:fi(?:l(?:t(?:er?)?)?)?|inc(?:l(?:u(?:de?)?)?)
 const RE_FIND_DELETE = /(?:^|[\s;&|(])-delete(?=[\s;&|)]|$)/i;
 const RE_FIND_EXEC = /(?:^|\s)-(?:exec|execdir|ok|okdir)(?=\s)/i;
 const RE_OP_GLUED = new RegExp("(?:[{}=,/>@]|(?:^|[\\s;&|(])(?:\\/\\/?[a-z](?::[^/\\s]*)?)*\\/\\/?[ckr])" + FILE_OP_WORDS, "i"); // (review 1, R1-PRE-05: switches glued before /c)
-// (1.52) a command that removes, moves or mirrors over a folder whole: the .specs/ the folder holds goes with it, and no word names it — the
-// engine reads where each folder named stands (guards.js wholeFolders), the hook which projects it holds (hook-utils.js approvalProjects)
-const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync)(?:\\.exe)?" +
-  "(?=[\\s;&|)}/]|$)|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)", "i");
-const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t);
-const fileOpOnLine = (t) => folderOpMayBe(t) || RE_PIPE_INTO.test(t) || (RE_OWN_FILTER.test(t) && RE_FILE_OP_WORD.test(t)) ||
+const fileOpOnLine = (t) => RE_FIND_DELETE.test(t) || RE_PIPE_INTO.test(t) || RE_FIND_EXEC.test(t) || (RE_OWN_FILTER.test(t) && RE_FILE_OP_WORD.test(t)) ||
   (RE_GLOB_CHAR.test(t) && RE_OP_GLUED.test(t)) || RE_PIPE_TARGET.test(t) || pipeWriterMayReach(t);
 // (review 3, R3-PRE-01) a pipe that ends a line — blanks, a comment, a backslash before the line end, blank or comment lines after it —
 // feeds the command on the next line, where the pipe readings above stop at the line end: the text read once more with those line ends
@@ -811,6 +806,24 @@ function approvalCommandMayBe(raw, win = WIN, decoded = false) {
   return !decoded && s.includes("$'") && approvalCommandMayBe(ansiCText(s), win, true);
 }
 const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g;
+// (1.52) May the command remove, move or mirror over a folder whole: the .specs/ the folder holds goes with it, and no word names it. A test
+// of its own, never the one above's: a command only this one takes is read for the folders it takes whole and nothing else (guards.js
+// removedFolders) — every other rule stays as silent on it as it was. The same spellings read as above: the plain text, backslashes as
+// blanks, the odd blanks, ANSI-C quoting
+const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
+const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)", "i");
+const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t);
+function wholeCommandMayBe(raw, decoded = false) {
+  const s = String(raw);
+  if (folderOpMayBe(approvalPlain(s)) || (s.search(RE_APART) >= 0 && folderOpMayBe(approvalPlain(s.replace(RE_APART, " "))))) return true;
+  if (RE_SHELL_BLANK_X.test(s) && wholeCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), decoded)) return true;
+  return !decoded && s.includes("$'") && wholeCommandMayBe(ansiCText(s), true);
+}
+// …and past the read limit, where a simple command starts with one (a long text that names one is a document, not a command)
+// — and as its own shell writes it: "Move the files …", "rename it" start a line of a text
+const headOf = (names) => new RegExp("(?:^|[\\r\\n;&|(])[ \\t]*(?:(?:sudo|command|exec|env)[ \\t]+)?(?:" + names + ")(?:\\.exe)?[ \\t]+\\S");
+const RE_HEAD_BASH = headOf("rm|rmdir|rd|mv|robocopy|rsync"), RE_HEAD_PS = headOf("rm|rmdir|rd|del|erase|ri|mv|move|mi|ren|rni|robocopy|[Rr][Ee][Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]|[Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]|[Rr][Ee][Nn][Aa][Mm][Ee]-[Ii][Tt][Ee][Mm]");
+const folderOpStarts = (t, ps) => (ps ? RE_HEAD_PS : RE_HEAD_BASH).test(t);
 
 // The files the approval guard stands on, by their path (any separators, case-blind) → { setting, feature? } | null:
 // .specs/roadmap.json ("roadmap": the guard and the project's gates), a .state.json anywhere below .specs/ ("state": a feature's
@@ -1177,7 +1190,7 @@ module.exports = {
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
   SHORT_NAME_LONGS, shortNameOf, mayShortOf, mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
-  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, folderOpMayBe, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
+  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
   RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,

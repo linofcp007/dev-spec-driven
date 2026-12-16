@@ -29,7 +29,7 @@ const { approvalPlain, approvalMayBe, approvalCommandMayBe, gitTickWrite, RE_APP
   RE_APPROVAL_MCP, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS, GIT_COMMANDS, isGitWord, CLI_SWITCHES } = require("../probe.js"); // CLI_SWITCHES: the CLI's boolean switches — the lexer's (one list, the CLI's too)
 // Windows' own readings of a path (1.30.1, probe.js — the edit tools' reading above walks the same way): an 8.3 alias of a guarded name
 // (mayShortName / shortNamesRead — the rule; longPath — through the file system), Win32's trailing dots and spaces (winPathTrim).
-const { mayShortName, mayShortOf, shortAliasesOf, mayShortIn, shortNamesRead, winPathTrim, longPath, realPathLoose } = require("../probe.js"); // load time
+const { mayShortName, mayShortOf, shortAliasesOf, mayShortIn, shortNamesRead, winPathTrim, longPath, realPathLoose, projectsIn, wholeCommandMayBe, folderOpStarts } = require("../probe.js"); // load time
 // 1.46 the guards' floor (probe.js — the hooks read the same, before the engine loads): the repositories holding a project (gitSites), a
 // site's record read raw (siteRecordRead), THE parse of an entry and the max over the sites (ratchetFloorOf), the ladders' order.
 const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS, specsHoldProject } = require("../probe.js"); // load time
@@ -1001,9 +1001,11 @@ function stdinShellMode(words, raw, edit) {
   if (!edit && (p === "source" || p === ".") && /^(?:\/dev\/stdin|\/dev\/fd\/0|\/proc\/self\/fd\/0)$/.test(words[k + 1] || "")) return "bash";
   return APPROVAL_STDIN_SHELLS.has(p) ? approvalShellMode(p) : null;
 }
-// (1.52) a substitution whose output is the folder the command runs in, and a word with each substitution's output put in its place (outs:
-// position, text, …): SHELL_VAR where it is out of sight
-const RE_HERE_COMMAND = /^\s*\(?\s*(?:pwd(?:\s+-[LPW])?|get-location|gl)\s*\)?(?:\.path)?\s*$/i;
+// (1.52, for removedFolders alone) a substitution whose output is the folder the command runs in, or a variable's value — and a word with each
+// substitution's output put in its place (outs: position, text, …): SHELL_VAR where it is out of sight
+const RE_HERE_COMMAND = /^\s*\(?\s*(?:pwd(?:\s+-[LPW])?|get-location|gl|\$\{?pwd\}?)\s*\)?(?:\.(?:provider)?path)?\s*$/i;
+const RE_VAR_ALONE = /^\s*\$[A-Za-z_]\w*(?:\.\w+)?\s*$/;
+const RE_RM_DEEP = /^-(?!-)\w*r|^--r/i, RE_RM_VAR = /^[$%][^\/\\]*$/; // (1.52) a recursive rm's switch; a word that is a variable, no path behind it
 const outsIn = (w, outs) => { let out = "", at = 0; for (let i = 0; i < outs.length; i += 2) { out += w.slice(at, outs[i]) + outs[i + 1]; at = outs[i]; } return out + w.slice(at); };
 // The lexer (see shellCommandWords): reads s from `start` — to its end, or, inSub, to the `)` closing a `$(` (its index is
 // returned) — pushing every simple command it finds (nested ones too) into segs.
@@ -1019,7 +1021,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   // quotedAt: the words with a quoted part (seg.quoted — PowerShell: an unquoted value after `$x =` is a command, its output unseen)
   // (1.52) outs: where each stands in the word, and what is known of its output — wholeAt: those words' texts with it (seg.whole)
   let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null;
-  const ran = (body) => { subIn = true; outs.push(cur.length, body.length < 64 && RE_HERE_COMMAND.test(body) ? "." : SHELL_VAR); };
+  const ran = (body) => { subIn = true; outs.push(cur.length, body.length > 64 ? SHELL_VAR : RE_HERE_COMMAND.test(body) ? "$PWD" : RE_VAR_ALONE.test(body) ? body.trim() : SHELL_VAR); };
   // the pipeline — the simple command a `|` feeds (pipeIn: the one before it, lastSeg: the last one this list ended)
   let pipeIn = null, lastSeg = null;
   let comma = false; // (1.50) PowerShell: a comma was the last thing read but blanks, line ends and comments — a list goes on in the next line
@@ -1779,27 +1781,7 @@ function gitPathspecActions(o, mode, ctx) {
 function specsWriteActions(words, raw, ctx, mode, nextSeg) {
   const m = mode === "ps" || mode === "cmd" ? mode : "bash";
   const out = new Map(); // (each action once, as it comes — never spread into a call: a command can hold more than a call takes)
-  // (1.52) outs: a word's text as the readings above have it (a substitution's output left out) → its texts with that output in its place
-  let outs = null;
-  if (words.whole) for (const [i, w] of words.whole) {
-    const add = (k, v) => { const l = outs.get(k) || outs.set(k, words.some((x, j) => x === k && !words.whole.has(j)) ? [k] : []).get(k); l.push(v); };
-    if (!outs) outs = new Map();
-    add(words[i], w);
-    const a = words[i].split(","), b = w.split(",");
-    if (a.length > 1 && a.length === b.length) a.forEach((x, j) => add(x.trim(), b[j].trim()));
-  }
-  const ops = shellSegOps(words, raw || words, m, nextSeg);
-  // (and the command once more with the folder it runs in where its name is known: `Remove-Item "$(Get-Location)"` is left no path above)
-  const here = words.whole && [...words.whole].filter((e) => !e[1].includes(SHELL_VAR));
-  if (here && here.length) { const w2 = Object.assign([], words, { whole: null }, Object.fromEntries(here)); for (const o of shellSegOps(w2, w2, m, nextSeg)) ops.push({ ...o, more: "text" }); }
-  // (a program a variable holds, its value known: another one — `G=echo; $G rm …` — removes nothing itself, as maybe-git reads it)
-  const other = !!ops.vias && ops.vias.some((v) => {
-    const n = v.subst ? null : (/^\$\{?([A-Za-z_]\w*)\}?$/.exec(String(v.via)) || [])[1], key = n && n.toLowerCase();
-    if (!key || !ctx || !ctx.vars || !own(ctx.vars, key) || (ctx.unseen && ctx.unseen.has(key)) || ctx.vars[key].includes(SHELL_VAR)) return false;
-    const w = ctx.vars[key].trim().split(/\s+/)[0];
-    return !!w && !APPROVAL_WRAPPERS.has(approvalProgram(w));
-  });
-  for (const o of ops) for (const a of shellOpActions(o.op !== "replace" || (!outs && !other) ? o : { ...o, outs, whole: other ? false : o.whole }, m, ctx)) out.set(JSON.stringify(a), a);
+  for (const o of shellSegOps(words, raw || words, m, nextSeg)) for (const a of shellOpActions(o, m, ctx)) out.set(JSON.stringify(a), a);
   return [...out.values()];
 }
 
@@ -2221,12 +2203,9 @@ function shellProducedPaths(seg, alt) {
     // (review 3, R3-PS-03) a -Path list going on past its first word, however its commas are spaced
     if (pathLast === i - 1 && (String(words[i - 1]).endsWith(",") || w.startsWith(","))) { pathDirs.push(w); pathLast = i; }
   }
-  // (1.52) lister: what it hands on is found in the folders it is given, never one of them — but `ls -d` (dirs); no word given is the
-  // folder it runs in where it prints that (pwd), a listing's elsewhere
-  const here = RE_HERE_COMMAND.test(words.slice(k).join(" ")), lister = !here && (listing || find || !paths.length), given = paths.slice();
   const noStart = find && !fstarts && paths.length > 0;
   if (alt && noStart) paths.push(".");
-  if (!paths.length || here) paths.push(".");
+  if (!paths.length) paths.push(".");
   // (review 2, R2-PRE-02) each folder with each name, directly and deeper (1.50's), read as crossActions reads a product: out.cross; the
   // names find's tests add, out.crossMore
   const out = filters.length ? [] : paths.slice();
@@ -2246,18 +2225,6 @@ function shellProducedPaths(seg, alt) {
   if (fsFilters.length) out.fsFiltered = paths.flatMap((p) => ff.flatMap((f) => [p + "/" + f, p + "/" + SHELL_ANY + "/" + f]));
   // (1.51) a listing's filter keeps what a path's last-name wildcard matches (a filter on a folder's `*`): each name in that
   // folder too (out.matched — by the text alone; past PRODUCED_PAIRS folder × name pairs, any name in each folder)
-  if (!lister && given.some((w) => w.includes(","))) out.items = given.flatMap((w) => w.split(",")); // (1.52: `Get-Item a,b`)
-  Object.assign(out, { lister, dirs: listing && given.length > 0 && words.some((w, j) => j > k && /^(?:-[A-Za-z0-9]*d[A-Za-z0-9]*|--directory)$/.test(w)) });
-  // (1.52) the items PowerShell's listing takes by name — a path with a wildcard, a second word in the first's folders (its filter)
-  if (listing && !filters.length) {
-    // (a list goes on past a blank, or a line's end, beside its comma)
-    const lists = [];
-    for (const w of given) { const last = lists.length - 1; if (last >= 0 && (w[0] === "," || lists[last].endsWith(","))) lists[last] += w; else lists.push(w); }
-    const [first, second] = [0, 1].map((i) => (lists[i] || "").split(",").filter(Boolean)), deep = words.some((w, j) => j > k && /^-(?:s|r|dep)/i.test(w));
-    const items = given.flatMap((w) => w.split(",")).filter((w) => RE_SHELL_WILD.test(w)), over = first.length * second.length > PRODUCED_PAIRS;
-    if (second.length) items.push(...first.flatMap((d) => (over ? ["*"] : second).flatMap((n) => (deep ? [d + "/" + n, d + "/" + SHELL_ANY + "/" + n] : [d + "/" + n]))));
-    if (items.length) out.items = items;
-  }
   if (listing) {
     const wd = paths.filter((p) => RE_SHELL_WILD.test(p.slice(dirPart(p).length))).map(dirPart), fn = filters.flatMap((f) => f.split(",")).map((f) => f.trim());
     out.matched = wd.length * fn.length > PRODUCED_PAIRS ? wd.map((d) => d + "*") : wd.flatMap((d) => fn.map((f) => d + f));
@@ -2373,7 +2340,7 @@ function psGroup(open) {
 // takes any folder, as psFileOps reads a command's output) — then the words after it.
 function psContWords(open, any) {
   const g = open.list[open.from], gk = g && open.cont !== g ? programAt(g, g.raw || g) : -1;
-  const mid = gk < 0 ? [] : (g.quoted || []).includes(0) || /^\$/.test(g[0] || "") ? [psGroup(open).join("")] : approvalProgram(g[gk]) === "join-path" ? [g.slice(gk + 1).filter((w) => !/^-/.test(w)).join("/")] : any ? [SHELL_ANY] : [];
+  const mid = gk < 0 ? [] : open.here && RE_HERE_COMMAND.test(g.slice(gk).join(" ")) ? ["$PWD"] : (g.quoted || []).includes(0) || /^\$/.test(g[0] || "") ? [psGroup(open).join("")] : approvalProgram(g[gk]) === "join-path" ? [g.slice(gk + 1).filter((w) => !/^-/.test(w)).join("/")] : any ? [SHELL_ANY] : [];
   const w = open.concat(mid, open.cont);
   w.raw = w.slice(); w.openParen = true;
   return w;
@@ -2597,7 +2564,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (vias.length && p === "rm") ops.push({ op: "maybe-git", kind: "var", vias, writer: false, targets: gitOf(k) });
   if (mode === "ps" && own(PS_FILE_ALIASES, p)) p = PS_FILE_ALIASES[p];
   const xargs = words.slice(0, k).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)));
-  const piped = (kind, report) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom, report }); };
+  const piped = (kind, report, deep) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom, report, deep }); };
   const posOf = (o) => o.pos.filter((i) => !(xargs && /^(?:\{\}|%|@)$/.test(words[i])));
   const slash = mode !== "bash";
   // (1.50) PowerShell's file cmdlets, git run by PowerShell and cmd.exe's own commands are read once more with the lists their words are (a
@@ -2647,9 +2614,10 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (["rm", "unlink", "rmdir", "del", "erase", "rd"].includes(p)) {
     const pos = posOf(shellOperands(words, k + 1, null, slash));
     const treed = words.slice(k + 1).some((w) => /^\/(?:\S*\/)?s(?:\/|$)/i.test(w)), files = p === "del" || p === "erase";
-    // (1.52) whole: false — a delete of files alone leaves a folder's .specs/ where it is; deep — the folders named go with what they hold
-    const deep = treed || (p === "rm" && words.slice(k + 1).some((w) => /^-(?!-)\w*r|^--r/i.test(w) || /[$%]/.test(w)));
-    if (pos.length) ops.push({ op: "replace", paths: pos.map(pair), deep, whole: !files || treed }); else if (xargs) piped("replace");
+    // (1.52, removedFolders) deep: the folders named go with what they hold — a delete of files alone, or with no recursion, takes none;
+    // a word that is a variable alone may be the switch ("var": noteWhole reads what it holds)
+    const deep = treed || (p === "rm" && (words.slice(k + 1).some((w) => RE_RM_DEEP.test(w)) || (words.slice(k + 1).some((w) => RE_RM_VAR.test(w)) && "var")));
+    if (pos.length) ops.push({ op: "replace", paths: pos.map(pair), deep }); else if (xargs) piped("replace", false, deep);
     // (1.48) cmd.exe's recursive delete takes each name it is given in every folder below the one named too
     if (files && treed) ops.push({ op: "under", paths: pos.map(pair) });
     return ops;
@@ -2664,7 +2632,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
     if (p === "ln") { if (src.length) ops.push({ op: "link", paths: src }); }
     else if ((p === "mv" || p === "move") && src.length) ops.push({ op: "replace", paths: src, deep: true });
     if (dest) ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: src, recursive, contents: p === "copy" }); // (cmd's copy of a folder takes its files)
-    else if (!pos.length && xargs && p !== "ln") piped(p === "mv" || p === "move" ? "replace" : "write");
+    else if (!pos.length && xargs && p !== "ln") piped(p === "mv" || p === "move" ? "replace" : "write", false, p === "mv" || p === "move");
     return ops;
   }
   if (p === "ren" || p === "rename") {
@@ -2678,10 +2646,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (p === "rsync") {
     const pos = shellOperands(words, k + 1, SHELL_TAKES.rsync, false).pos, dest = pos.length > 1 && pair(pos[pos.length - 1]);
     if (dest) ops.push({ op: "write", paths: [dest] }, { op: "into", paths: [dest], sources: pos.slice(0, -1).map(pair), recursive: true, contents: true });
-    // (1.52) what the source does not hold is deleted in the folder it copies to
-    // — but a folder --exclude names (with no --delete-excluded)
-    const kept = words.some((w, j) => j > k && /^(?:--exclude=)?\/?\.specs\/?$/.test(w) && (w.startsWith("--") || words[j - 1] === "--exclude")) && !words.includes("--delete-excluded");
-    if (dest && words.slice(k + 1).some((w) => /^--del(?!ay)/.test(w))) ops.push({ op: "replace", more: "text", paths: [dest], deep: true, through: true, whole: !kept });
+    if (dest) ops.push(...rsyncWhole(words, k, pos.slice(0, -1).map((j) => words[j]), words[pos[pos.length - 1]], mode)); // (1.52)
     return ops;
   }
   if (p === "xcopy" || p === "robocopy") return ops.concat(winCopyOps(p, words, k, mode, pair));
@@ -2741,7 +2706,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
     const o = shellOperands(words, k + 1, SHELL_TAKES.unzip);
     const d = vpair(o.val["-d"]) || (o.flags.map((f) => /^-d(.+)$/.exec(f)).filter(Boolean).map((m) => [m[1], m[1]])[0]);
     if (d) ops.push({ op: "into", paths: [d], archive: true });
-    if (o.pos.length > 1) ops.push({ op: "replace", paths: o.pos.slice(1).map(pair), whole: false });
+    if (o.pos.length > 1) ops.push({ op: "replace", paths: o.pos.slice(1).map(pair) });
     return ops;
   }
   if (p === "7z" || p === "7za" || p === "7zr") {
@@ -2749,7 +2714,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
     const o = shellOperands(words, k + 2, null);
     if (cmd === "x" || cmd === "e") {
       for (const f of o.flags) { const m = /^-o([\s\S]+)$/.exec(f); if (m) ops.push({ op: "into", paths: [[m[1], m[1]]], archive: true }); }
-      if (o.pos.length > 1) ops.push({ op: "replace", paths: o.pos.slice(1).map(pair), whole: false });
+      if (o.pos.length > 1) ops.push({ op: "replace", paths: o.pos.slice(1).map(pair) });
     } else if (["a", "u", "d", "rn"].includes(cmd) && o.pos.length) ops.push({ op: "write", paths: [pair(o.pos[0])] });
     return ops;
   }
@@ -2823,6 +2788,9 @@ function winCopyOps(p, words, k, mode, pair) {
   for (let i = k + 1; i < words.length; i++) if (value(words[i]) !== words[i]) ops.push({ op: "write", paths: [pair(i).map(value)], more: true });
   const switches = new Set(words.slice(k + 1).map((w) => (/^(?:\/{1,2}|-)([a-z]+)$/i.exec(w) || ["", ""])[1].toLowerCase()));
   const has = (...names) => names.some((x) => switches.has(x));
+  // (1.52) the folders /xd leaves where they are: by a name, a wildcard, a full path (a relative one is none of them: run for real)
+  const keeps = [], left = new Set(); // (left: the words /xd and /xf take — no file it names)
+  for (let i = k + 1, on = ""; i < words.length; i++) { const m = /^(?:\/{1,2}|-)([a-z]+)(?::|$)/i.exec(words[i]); if (m) on = m[1].toLowerCase(); else if (on === "xd" || on === "xf") { left.add(i); if (on === "xd") keeps.push(words[i]); } }
   const shipped = shellOperands(words, k + 1, SHELL_TAKES.rsync, true).pos;
   const wide = shellOperands(words, k + 1, null, mode === "bash" ? /^\/\// : /^\//).pos;
   // (1.49) and, in Git Bash with its path conversion off, a one-slash word is handed over as it is: one with no second slash (before a
@@ -2838,10 +2806,13 @@ function winCopyOps(p, words, k, mode, pair) {
     const files = pos.slice(2).filter((j) => !read.has(j)).map(pair);
     if (pos[2] !== pos[1] + 1 || /[$%@]/.test(words[pos[2]])) files.push(["*", "*"]);
     ops.push({ op: "into", paths: [dest], sources: p === "xcopy" ? [src] : files, recursive: has("s", "e", "mir"), contents: p === "xcopy", native: true, more });
-    // (1.52) whole: /xd leaves every folder of a name it is given; a move takes the folders below with /s, /e or /mir alone (or in a variable)
-    const kept = words.slice(k + 1).some((w) => /^\.specs$/i.test(w)) && switches.has("xd"), below = has("s", "e", "mir") || words.slice(k + 1).some((w) => /[$%]/.test(w));
-    if (has("mir", "purge")) ops.push({ op: "replace", paths: [dest], more: more || true, deep: true, through: true, whole: !kept });
-    if (has("mov", "move")) ops.push({ op: "replace", paths: [src], more: more || true, deep: true, through: true, whole: !kept && below });
+    // (1.52) a move takes the folders below with /s, /e or /mir alone (or in a variable), and the files it names alone where it names some:
+    // the state's own among them (held)
+    const some = words.slice(k + 1).some((w) => /[$%]/.test(w)), dry = has("l"), tree = has("s", "e", "mir"), inFiles = pos.slice(2).filter((j) => !left.has(j)).map((j) => words[j]), all = inFiles.every((w) => /^\*(?:\.\*)?$/.test(w)), held = inFiles.some((w) => nameTakes(w, "roadmap.json") || nameTakes(w, ".state.json"));
+    // — and a mirror empties its folder of what the source has not (run for real) with one of those, or with no file named; /xx: nothing
+    const o = { more: more || true, through: true, keeps, from: words[pos[0]], links: !has("xj", "xjd", "sl", "sj") };
+    if (has("mir", "purge")) ops.push({ op: "replace", paths: [dest], ...o, deep: !dry && !has("xx") && (some || tree || all) });
+    if (has("mov", "move")) ops.push({ op: "replace", paths: [src], ...o, moves: true, deep: !dry && (some || (tree && (all || held))) });
   }
   return ops;
 }
@@ -2880,7 +2851,7 @@ function tarOps(words, k, pair) {
     if (w.startsWith("-")) continue;
     members.push(pair(i));
   }
-  if (extract) { if (dirs.length) ops.push({ op: "into", paths: dirs, archive: true }); if (members.length) ops.push({ op: "replace", paths: members, whole: false }); }
+  if (extract) { if (dirs.length) ops.push({ op: "into", paths: dirs, archive: true }); if (members.length) ops.push({ op: "replace", paths: members }); }
   if (create && archive) ops.push({ op: "write", paths: [archive] });
   return ops;
 }
@@ -3009,7 +2980,7 @@ function psFileOps(p, words, raw, k, nextSeg, piped, again, open) {
       const parts = nextSeg.slice(nk + 1).filter((w) => !/^-/.test(w));
       return parts.length ? [[parts.join("/"), parts.join("/")]] : [];
     }
-    if (nk >= 0 && RE_HERE_COMMAND.test(nextSeg.slice(nk).join(" "))) return [["$PWD", "$PWD"]]; // (1.52: the folder it runs in)
+    if (words.here && nk >= 0 && RE_HERE_COMMAND.test(nextSeg.slice(nk).join(" "))) return [["$PWD", "$PWD"]]; // (1.52, removedFolders)
     ops.push({ op: "unknown", paths: nextSeg.filter((w) => !/^-/.test(w) && !/\s/.test(w)).map((w) => [w, w]) });
     return [];
   };
@@ -3028,9 +2999,13 @@ function psFileOps(p, words, raw, k, nextSeg, piped, again, open) {
   const elements = () => (nextSeg || []).concat(psGroup(open)).flatMap((w) => w.split(",")).map((w) => w.trim()).filter(Boolean).map((w) => [w, w]);
   const path0 = get("path", "literalpath", "lp", "pspath", "filepath", "fullname").concat(at(0));
   if (!path0.length && open && p !== "copy-item") path0.push(...exprPath());
+  const dry = named.whatif ? !/^\$?false$/i.test(named.whatif.text || "") : !!named.wi; // (1.52: -WhatIf does nothing)
+  // (1.52, removedFolders) only / except: a remover's and a mover's own filters
+  const filters = () => { const only = get("include", "filter", "fi").concat(named.i && named.i.i !== undefined ? split([words[named.i.i], words[named.i.i]]) : []).map((n) => n[0]); return { only: only.length ? only : null, except: get("exclude").map((n) => n[0]) }; };
   if (p === "remove-item") {
-    const only = get("include", "filter", "fi").map((n) => n[0]); // (1.52: wholeFolders — a folder its own filter does not take stays)
-    if (path0.length) ops.push({ op: "replace", paths: path0, deep: Object.keys(named).some((n) => "recurse".startsWith(n)) || words.slice(k + 1).some((w) => /[$@]/.test(w)), only: only.length ? only : null }); else piped("replace");
+    // (1.52, removedFolders) deep: with -Recurse, or a word that may hold it
+    const deep = !dry && (Object.entries(named).some(([n, v]) => "recurse".startsWith(n) && !/^\$?false$/i.test(v.text || "")) || words.slice(k + 1).some((w) => /^@[A-Za-z_]/.test(w))); // (@name: switches a table holds)
+    if (path0.length) ops.push({ op: "replace", paths: path0, deep, ...filters() }); else piped("replace", false, deep);
     // (1.50) with -Recurse, the names its own filter takes in every folder below the ones it is given
     const names = Object.keys(named).some((n) => "recurse".startsWith(n)) ? get("include", "filter", "fi") : [];
     // — read by the text alone, as a listing of them is (each name in each folder and at any depth below it: no file-system read;
@@ -3051,11 +3026,11 @@ function psFileOps(p, words, raw, k, nextSeg, piped, again, open) {
     const dest = get("destination").concat(at(1));
     if (!dest.length && open && pos.length === 1) dest.push(...exprPath());
     const recursive = p === "move-item" || Object.keys(named).some((n) => n === "r" || (n.length >= 3 && "recurse".startsWith(n)));
-    if (p === "move-item") { if (path0.length) ops.push({ op: "replace", paths: path0, deep: true }); else piped("replace"); }
+    if (p === "move-item") { if (path0.length) ops.push({ op: "replace", paths: path0, deep: !dry, ...filters() }); else piped("replace", false, !dry); }
     if (dest.length) ops.push({ op: "write", paths: dest }, { op: "into", paths: dest, sources: path0.length ? path0 : [["*", "*"]], recursive });
   } else if (p === "rename-item") {
     const nn = get("newname").concat(at(1));
-    if (path0.length) ops.push({ op: "replace", paths: path0, deep: true }); else piped("replace");
+    if (path0.length) ops.push({ op: "replace", paths: path0, deep: !dry }); else piped("replace", false, !dry);
     for (const src of path0.length ? path0 : [["", ""]]) {
       const d0 = dirPart(src[0]), d1 = dirPart(src[1]);
       for (const n of nn) ops.push({ op: "write", paths: [[d0 + n[0], d1 + n[1]]] });
@@ -3183,14 +3158,12 @@ function shellOpActions(o, mode, ctx) {
   }
   if (o.op === "piped") {
     const listed = shellProducedPaths(o.producer, o.alt), also = (listed.self || []).concat(listed.matched || [], mode === "ps" ? psStrings(o.producer) : []);
-    if (also.length) out.push(...shellOpActions({ op: o.kind, paths: [also], more: "text", deep: true }, mode, ctx));
-    if (listed.items && o.kind === "replace" && ctx && !ctx.workOut) out.push(...ownWork(ctx, () => wholeFolders({ paths: [listed.items], deep: true }, mode, ctx)));
+    if (also.length) out.push(...shellOpActions({ op: o.kind, paths: [also], more: "text" }, mode, ctx));
     if (listed.produced) out.push(...shellOpActions({ op: o.kind, paths: [], more: "text", produced: listed.produced }, mode, ctx));
     // (review 2, R2-PRE-02) each folder with each name (1.50's), and the names find's tests add on a budget of their own: crossActions
     if (listed.cross) out.push(...crossActions({ op: o.kind, cross: listed.cross }, mode, ctx));
     if (listed.crossMore) out.push(...crossActions({ op: o.kind, more: "text", added: true, cross: listed.crossMore }, mode, ctx));
-    const whole = !(listed.lister && !(listed.dirs && mode !== "ps")); // (1.52: what a listing hands on is in the folders it is given)
-    for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]], whole, deep: true }, mode, ctx));
+    for (const t of listed) out.push(...shellOpActions({ op: o.kind, paths: [[t, t]] }, mode, ctx));
     if (mode === "ps" && listed.below && !o.report) out.push(...shellOpActions({ op: "under", paths: [listed.below] }, mode, ctx));
     if ((mode === "ps" || listed.allNames) && listed.all && o.kind === "replace") out.push(...shellOpActions({ op: "under", kind: "replace", late: true, paths: [listed.all] }, mode, ctx));
     // (review 1, R1-PRE-04) every file find lists below a folder, written in place (sed -i, truncate, …): written in every folder below
@@ -3212,8 +3185,7 @@ function shellOpActions(o, mode, ctx) {
     for (const whole of mode === "ps" ? [psListWhole(o.producer), o.producer.contOf && psContWords(o.producer.contOf, true)] : []) {
       if (!whole || whole === o.producer) continue;
       const wl = shellProducedPaths(whole), t = [...wl, ...(wl.self || []), ...(wl.matched || [])];
-      if (t.length) out.push(...shellOpActions({ op: o.kind, paths: [t], more: "text", deep: true, whole: !wl.lister }, mode, ctx));
-      if (wl.items && o.kind === "replace" && ctx && !ctx.workOut) out.push(...ownWork(ctx, () => wholeFolders({ paths: [wl.items], deep: true }, mode, ctx)));
+      if (t.length) out.push(...shellOpActions({ op: o.kind, paths: [t], more: "text" }, mode, ctx));
       if (wl.cross) out.push(...crossActions({ op: o.kind, more: "text", cross: wl.cross }, mode, ctx));
       if (wl.crossMore) out.push(...crossActions({ op: o.kind, more: "text", added: true, cross: wl.crossMore }, mode, ctx));
       if (wl.produced) out.push(...shellOpActions({ op: o.kind, paths: [], more: "text", produced: wl.produced }, mode, ctx));
@@ -3247,7 +3219,7 @@ function shellOpActions(o, mode, ctx) {
       if (!got || !got.length) continue;
       const lm = ((o.more || o.late) && ctx.laterMore) || ctx.later;
       if (at !== true && lm.has(at)) lm.get(at).push(...got);
-      else if (at === true || lm.size - (lm.has(WHOLE) ? 1 : 0) >= SHORT_DISK_PATHS) out.push(...got);
+      else if (at === true || lm.size >= SHORT_DISK_PATHS) out.push(...got);
       else lm.set(at, got);
     }
     return out;
@@ -3303,99 +3275,292 @@ function shellOpActions(o, mode, ctx) {
       }
     }
   }
-  if (o.op === "replace" && o.whole !== false && ctx && !ctx.workOut) out.push(...ownWork(ctx, () => wholeFolders(o, mode, ctx)));
   return out;
 }
-// (1.52) A folder removed, moved or mirrored over WHOLE takes the .specs/ it holds, and no word of the command names it: the project's own
-// folder or one above it — ADDED after every other reading of the operation, on a budget of its own (ownWork). The text decides first:
-// where the command runs (each cd the tracker followed), the variables, the loops' values and Bash's braces put in, `~`, the folder
-// variables the hook knows too (shellHereText), a wildcard matched name by name (globAtOrAbove) — at or above the project, whatever the
-// command's switches say (a recursion in a variable is not seen), refused. Below it, beside it or elsewhere: nothing — but a folder that
-// goes with what it holds (deep) may be the project by another name (a link above it, an 8.3 name): asked at the decision's end, all of
-// them one question (ctx.laterMore's WHOLE, ctx.wholeAsk — shellWholeHolds). After a cd the tracker could not follow, only
-// `.` and `..` words count: any other name is another folder's. A sub-project is a project of its own: the approval hook reads the disk for
-// those each folder holds (opts.folders: every one read here) and each judges the call with its own level.
-const WHOLE = "\u0003", WHOLE_FOLDERS = 256;
-function wholeFolders(o, mode, ctx) {
-  const project = ctx.project || (typeof ctx.base === "string" ? ctx.base.trim() : ""), R = project ? gitPosix(project, ctx.win) : "";
-  if (!gitAbs(R) || R.includes(SHELL_VAR)) return [];
-  const out = [], seen = new Set(), lm = ctx.laterMore, fold = (s) => (ctx.win ? s.toLowerCase() : s), names = fold(R).split("/");
-  const takes = (n, x) => /[$%\u0001]/.test(n) || globRun([...n.toLowerCase().replace(/\[[^\]]*\]/g, "?")], [...x.toLowerCase()], "*", (a, b) => a === "?" || a === b);
-  for (const t0 of new Set((o.paths || []).flatMap((pr) => (o.outs && o.outs.get(pr[0])) || pr))) {
-    const held = foldTexts(t0, mode, ctx);
-    if (held === null) { out.push(shellDown("specs")); continue; } // (past FOLD_TEXTS: it may be)
-    for (const v0 of [t0, ...held]) {
-      const v = shellVarText(shellHereText(v0, ctx), ctx.vars, ctx, true);
-      const alts = mode === "bash" ? braceExpand(v, 32, true) : [v];
-      for (const a0 of alts.over ? alts.concat(braceAny(v, undefined, true)) : alts) {
-        const a = /^~(?=$|[\\/])/.test(a0) ? os.homedir() + a0.slice(1) : a0;
-        if (!a || seen.has(a) || a.includes(SHELL_VAR) || a[0] === "~") continue;
-        seen.add(a);
-        const x = ctx.win ? winPathTrim(a) : a, abs = gitAbs(gitPosix(x, ctx.win));
-        if (ctx.lost && !abs) { if (/^\.{1,2}(?:[\\/]+\.{1,2})*[\\/]*$/.test(x)) out.push(shellDown("specs")); continue; }
-        const { roots } = gitRoots({ dirs: [x], tree: null }, { base: ctx.base, cwd: ctx.cwd, lost: ctx.lost, win: ctx.win }), g = roots && roots[0];
-        if (!g) continue;
-        // (on Windows a path with no drive is the drive's own root, in PowerShell and cmd.exe)
-        const at = ctx.win && g[0] === "/" ? R.replace(/^[A-Za-z]:/, "") : R, wild = RE_SHELL_WILD.test(x) || x.includes(SHELL_ANY);
-        const j = g.lastIndexOf("/"), up = g.slice(0, j) || "/", last = g.slice(j + 1);
-        // (only: the remover's own filter — a folder none of its names takes stays, whatever it holds)
-        if (o.only && !o.only.some((n) => [last, x].concat(wild ? names : []).some((s) => takes(n, s)))) continue;
-        const fixed = wild ? wildFolder(g, x) : g;
-        if (ctx.folders) ctx.folders.add(fixed); // (opts.folders: the hook reads which projects they hold)
-        if (gitAtOrAbove(g, at) || (wild && globAtOrAbove(g, at))) { out.push(shellDown("specs")); continue; }
-        // (a link removed goes alone, whatever removes it — rm, rd, Remove-Item —, so a name in the project's own folder is none above it;
-        // through: a mirror's destination, a robocopy move's source, a name with a separator after it (some systems' rm goes on to the
-        // folder then), the folder it runs in — the folder behind the link). A wildcard's names are in the folder before it, whatever link
-        // or 8.3 name that one is given by
-        const through = !!o.through || /[\\/]\.?$/.test(a) || /^\.{1,2}(?:[\\/]+\.{1,2})*$/.test(a);
-        if (!o.deep || !lm || (ctx.win && g[0] === "/") || (!through && !wild && fold(up) === fold(R))) continue;
-        (ctx.wholeAsk || (ctx.wholeAsk = new Map())).set(g + (through ? WHOLE : ""), wild ? [fixed, g.slice(fixed.replace(/\/$/, "").length + 1), "wild"] : [up, last, through]);
-        if (!lm.has(WHOLE)) lm.set(WHOLE, [shellDown("specs")]);
-      }
+// ---- (1.52) the folders a command takes whole ------------------------------------------------------------------------------------
+// A folder removed, moved or mirrored over takes the .specs/ it holds, and no word of the command names it. Read apart from everything
+// above, and after it: the command once more, as the second reading takes it (own: what a child shell sets stays in it), each word with the
+// folder variables put in (wholeHere), the loops' values (foldTexts), Bash's braces, where each cd goes (wholeCd) — and, of every operation
+// that takes a folder with what it holds (deep), that folder. removedFolders reads the text alone, once a command, and knows no project;
+// wholeTakes says whether one of the folders is a given project's or one above it, by its text, then by its real path; wholeProjects finds
+// the projects they hold on the disk (the hook: a session whose own folder has none). Its bounds are its own: WHOLE_TEXTS path texts a
+// command, the tracking's work — past one, the session's guarded project refuses.
+const WHOLE_TEXTS = 16384, FOLD_TEXTS = 4096, FOLD_WORK = 262144, WHOLE_FOLDERS = 256, WHOLE_READS = 2048, FIND_STEPS = 262144;
+const RE_AWAY = /^(?:docker|podman|nerdctl|docker-compose|podman-compose|kubectl|oc|ssh|plink|lxc|multipass|vagrant|adb)$/;
+const RE_PACKAGE_RUN = /^(?:\S+ )*(?:npm|pnpm|yarn|bun)(?: (?!(?:exec|dlx|x)(?= |$))\S+)*$/;
+const RE_SAME_SHELL = /^(?:eval|source|\.|iex|invoke-expression)$/;
+function removedFolders(command, mode, base, win = process.platform === "win32") {
+  const text = String(command == null ? "" : command), from = typeof base === "string" && base.trim() ? gitPosix(base.trim(), win) : "";
+  if (!gitAbs(from) || !(wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe))) return null;
+  const W = { folders: new Map(), left: WHOLE_TEXTS, work: FOLD_WORK, over: null, dots: false, lost: [], lists: new Map(), win, from };
+  const ctx = { vars: Object.create(null), cwd: "", win, base, disk: null, moreDisk: null, later: null, laterMore: null, project: null, own: true, kidAt: 0, wholes: W };
+  // (past the read limit: only a command there that starts with such an operation — a long text that names one is a document)
+  if (text.length > APPROVAL_COMMAND_MAX && folderOpStarts(text.slice(APPROVAL_COMMAND_MAX - 64), mode === "ps")) W.over = "length";
+  shellApprovalActions(text.slice(0, APPROVAL_COMMAND_MAX), "deny", 0, mode, {}, ctx);
+  if (ctx.tooLong && !W.over) W.over = ctx.tooLong;
+  return W.folders.size || W.dots || W.lost.length || W.over ? W : null;
+}
+// where the command is, absolute (SHELL_VAR: after a cd that could not be followed), and a text with the folder variables every shell holds
+// put in — that folder, the home folder —, where the command sets none of that name
+const wholeAt = (ctx) => (ctx.lost ? SHELL_VAR : ctx.cwd ? gitJoin(ctx.wholes.from, ctx.cwd, ctx.win) : ctx.wholes.from);
+// (the home folder: not this user's in a script wsl, or another user's shell, runs)
+const homeOf = (ctx) => (ctx.afar ? SHELL_VAR : os.homedir());
+const RE_PWD_PATH = /\$\{?PWD\}?\.(?:Provider)?Path\b/gi, RE_TRIM_REF = /\$\{([A-Za-z_]\w*)%{1,2}\/\}/g, RE_ELSE_REF = /\$\{([A-Za-z_]\w*):?[-=]([^{}]+)\}/g;
+const isHere = (k) => /^(?:pwd|oldpwd|home|userprofile)$/.test(k);
+function wholeHere(w, ctx) {
+  const s = String(w), has = (k) => own(ctx.vars, k) || (ctx.unseen && ctx.unseen.has(k));
+  if (!/[$%]/.test(s)) return s;
+  // (`${d%/}`: the same folder; `${X:-dist}`: what it is where the command sets no X)
+  return s.replace(RE_PWD_PATH, () => "$PWD").replace(RE_TRIM_REF, (m, n) => "${" + n + "}").replace(RE_ELSE_REF, (m, n, d) => (has(n.toLowerCase()) || isHere(n.toLowerCase()) ? "${" + n + "}" : d)).replace(RE_SHELL_VAR_REF, (m, a, b, c) => {
+    const k = String(a || b || c || "").toLowerCase();
+    if (!k || has(k)) return m;
+    if (k === "oldpwd") return ctx.prev ? wholeAt({ ...ctx.prev, wholes: ctx.wholes, win: ctx.win }) : m;
+    return k === "pwd" || (c && k === "cd") ? wholeAt(ctx) : isHere(k) ? homeOf(ctx) : m;
+  });
+}
+// A simple command's words so, each substitution's output in its place where it is known (seg.whole: the folder it runs in, a variable).
+// Bash: an unquoted variable or an array's elements as the words they are, what `+=` adds put after what the name held. PowerShell: the ( … )
+// the words end at put in as text (psParts) and the words after it. A word that is nothing known at all stays empty, as the reading above
+// has it. track: an assignment as `name = value`, for what it sets alone (shellTrack) — the command at its right side still runs.
+const RE_BASH_ARRAY = /^\$\{([A-Za-z_]\w*)\[[@*]\]\}$/, RE_BASH_VAR = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))$/;
+const RE_PS_INLINE = /^(?:cd|chdir|pushd|sl|set-location|push-location|test-path|robocopy|xcopy|get-childitem|gci|ls|dir)$/;
+function wholeWords(words, mode, ctx, next) {
+  const quoted = new Set(words.quoted || []), subst = new Set(words.subst || []), rw = words.raw || words, set = (w, q) => ({ w, r: w, q, s: false });
+  const put = (w, i) => { const t = wholeHere(words.whole && words.whole.has(i) ? words.whole.get(i) : w, ctx); return t === SHELL_VAR ? "" : t; };
+  let list = words.map((w, i) => ({ w: put(w, i), r: put(rw[i], i), q: quoted.has(i), s: subst.has(i) })), done = false, track = null;
+  if (mode === "ps") {
+    const a = psWholeSet(words, list, ctx, next), k = programAt(words, rw), p = k >= 0 ? approvalProgram(words[k]) : "";
+    if (a) track = a.map((w, i) => set(w, i === 2 && !w.includes(SHELL_VAR)));
+    else if (words.openParen && k >= 0 && (PS_FILE_CMDLETS.has(PS_FILE_ALIASES[p] || p) || RE_PS_INLINE.test(p) || RE_PRINTS_PATHS.test(p))) { list = psParts(words, 0, ctx, 0).map((x, i) => (i < words.length - 1 ? list[i] : { ...x, r: x.w, s: false })); done = true; }
+  } else if (mode === "bash") {
+    const from = list.findIndex((x) => !RE_BASH_GROUP_WORD.test(x.w));
+    if (from > 0 && /^[A-Za-z_]\w*\+?=/.test(list[from].w)) list = list.slice(from);
+    list = list.flatMap((x) => {
+      const add = /^([A-Za-z_]\w*)\+=([\s\S]*)$/.exec(x.w), n = add && add[1].toLowerCase(), m = RE_BASH_ARRAY.exec(x.w), v = !x.q && RE_BASH_VAR.exec(x.w), k = String((m && m[1]) || (v && (v[1] || v[2])) || "").toLowerCase();
+      if (add) return [{ ...x, w: add[1] + "=" + (own(ctx.vars, n) && !(ctx.arrays && own(ctx.arrays, n)) ? ctx.vars[n] : "") + add[2], more: true }];
+      const t = m ? ctx.arrays && own(ctx.arrays, k) && ctx.arrays[k] : v && own(ctx.vars, k) ? ctx.vars[k] : null;
+      return !t || t.includes(SHELL_VAR) || !shellBuilt(ctx, t.length) || !shellWork(ctx, t.length) ? [x] : t.split(/\s+/).filter(Boolean).map((w) => set(wholeHere(w, ctx), false));
+    });
+  }
+  if (mode === "bash") { // (xargs' own placeholder, `-I %`: read as `{}` — in a switch of the command's it stays)
+    const x = list.findIndex((e) => /^(?:xargs|parallel)$/.test(approvalProgram(e.w))), k = x < 0 ? -1 : programAt(list.map((e) => e.w), list.map((e) => e.r));
+    for (let i = x + 1; x >= 0 && i < (k > x ? k : list.length); i++) {
+      const m = /^(-I|--replace=)([\s\S]*)$/.exec(list[i].w), v = m ? m[2] || (m[1] === "-I" && list[i + 1] ? list[i + 1].w : "") : "";
+      if (!v || v === "{}") continue;
+      list = list.map((e, j) => (j < i || (e.w[0] === "-" && j !== i) ? e : { ...e, w: e.w.split(v).join("{}"), r: e.r.split(v).join("{}") }));
+      break;
     }
   }
-  return out;
+  if (mode === "cmd") { // (cmd.exe's `start`, with its title and switches: the command it starts)
+    const i = list.findIndex((x) => x.w && !/^(?:do|@)$/i.test(x.w));
+    let j = i + 1;
+    if (i >= 0 && /^@?start$/i.test(list[i].w)) { if (j < list.length && list[j].q) j++; while (j < list.length && /^\/[a-z]+$/i.test(list[j].w)) j += /^\/d$/i.test(list[j].w) ? 2 : 1; list.splice(i, Math.min(j, list.length) - i); }
+  }
+  if (mode !== "bash") { // (PowerShell's and cmd.exe's `cd..`, `cd\`)
+    const i = list.findIndex((x) => x.w && !/^(?:do|@)$/i.test(x.w)), m = i >= 0 && /^(@?(?:cd|chdir))([\\/.][\s\S]*)$/i.exec(list[i].w);
+    if (m) list.splice(i, 1, set(m[1], false), set(m[2], true));
+  }
+  const make = (l, o) => Object.assign([], words, { length: 0 }, l.map((x) => x.w), { raw: l.map((x) => x.r), quoted: l.flatMap((x, i) => (x.q ? [i] : [])), subst: l.flatMap((x, i) => (x.s && (!x.w || x.w.includes(SHELL_VAR)) ? [i] : [])), here: true }, o);
+  const alone = { openParen: false, cont: null, listNext: null, listPrev: null };
+  return make(list, { ...(done ? alone : {}), arrayMore: list.some((x) => x.more), track: track && make(track, alone) });
 }
-// The folder before a wildcard path's first name with one (g: the path x resolved): x's own names counted from it — a folder above may have
-// a bracket in its name —, g's where a `..` follows it.
-function wildFolder(g, x) {
-  const tail = x.slice(dirPart(x.slice(0, x.search(/[*?[\u0002]/))).length).split(/[\\/]+/).filter((n) => n && n !== "."), G = g.split("/");
-  const d = tail.includes("..") ? dirPart(g.slice(0, g.search(/[*?[\u0002]/))).replace(/\/$/, "") : G.slice(0, Math.max(G.length - tail.length, 1)).join("/");
-  return d.includes("/") ? d : d + "/"; // (a root: "/", "C:/")
+// The words of a PowerShell simple command from word i on, each { w, q } — w its text, q: a literal —, the ( … ) it opens as one, what stands
+// after it behind that: a literal or a variable, a list of them, texts joined by `+`, the folder it runs in, a path Join-Path puts together or
+// a cmdlet hands back. SHELL_VAR: any other expression, any other command's output, a method's
+function psParts(seg0, i, ctx, deep) {
+  const seg = seg0.listNext && !seg0.openParen ? psListWhole(seg0) : seg0, q = new Set(seg.quoted || []), out = [];
+  for (; i < seg.length; i++) { const w = wholeHere(seg.whole && seg.whole.has(i) ? seg.whole.get(i) : seg[i], ctx), last = out[out.length - 1]; if (last && (last.w.endsWith(",") || w[0] === ",")) { last.w += w; last.q = last.q || q.has(i); } else out.push({ w, q: q.has(i) }); }
+  if (!seg.openParen) return out;
+  const last = out[out.length - 1], open = last && !last.q ? last.w : null;
+  if (open && /^[$[].*[.:]\w+$/.test(open)) last.w = SHELL_VAR; // (a method)
+  else {
+    const name = open && /^(-[A-Za-z]+:)@?$/.exec(open);
+    if (name) last.w = name[1]; else if (open !== null && RE_PS_GROUP_HEAD.test(open)) out.pop();
+    const t = deep > 8 ? SHELL_VAR : psGroupText(seg, ctx, deep + 1);
+    if (name) last.w += t; else if (open && open.endsWith(",")) last.w += t; else out.push({ w: t, q: true });
+  }
+  return seg.cont && deep <= 8 ? psAfter(out, psParts(seg.cont, 0, ctx, deep + 1)) : out;
 }
-// A word with each value of the loop variables it names (shellTrack's hold: a loop's, a list's) put in: [] where it names none, null past
-// FOLD_TEXTS texts.
-const FOLD_TEXTS = 4096;
+// (what stands after a ( … ): a member of what it gives first — a path's own, else out of sight; `..\x` is the next word)
+function psAfter(out, rest) {
+  if (rest[0] && !rest[0].q && /^\.[A-Za-z]\w*(?![\w\\/])/.test(rest[0].w)) { if (!/^\.(?:(?:Provider)?Path|FullName)$/i.test(rest[0].w)) out[out.length - 1].w = SHELL_VAR; rest.shift(); }
+  return out.concat(rest);
+}
+function psGroupText(open, ctx, deep) {
+  const all = psGroup(open), g = open.list[open.from];
+  if (!all.length) return "";
+  let end = open.from;
+  for (; end < open.list.length && open.list[end].lex === open.lex && open.list[end].depth > open.depth && (end === open.from || !(open.list[end].low <= open.depth)); end++) if (open.list[end].pipeFrom || !shellWork(ctx, 1)) return SHELL_VAR;
+  // (a list over several lines, each its own simple command: every element)
+  if (!g.openParen && all.length > g.length && ((g.quoted || []).includes(0) || /^\$/.test(g[0] || ""))) return all.map((w) => wholeHere(w, ctx).replace(/^,|,$/g, "")).join(",");
+  // (a ( … ) that starts with another one: the lexer starts at the innermost — then what stands after each)
+  let parts = psParts(g, 0, ctx, deep), d = g.depth - 1;
+  for (let j = open.from + 1; j < end && d > open.depth; j++) if (open.list[j].depth === d) { parts = psAfter([{ w: psWholeText(parts, ctx), q: true }], psParts(open.list[j], 0, ctx, deep)); d--; }
+  return psWholeText(parts, ctx);
+}
+function psWholeText(parts, ctx) {
+  const f = parts[0], p = f && !f.q && !/^[$\d.,~\\/\u0001]/.test(f.w) && !gitAbs(gitPosix(f.w, ctx.win)) ? approvalProgram(f.w) : "", args = parts.slice(1).filter((x) => x.q || !/^-/.test(x.w)).map((x) => x.w);
+  if (!f) return "";
+  if (p) return p === "join-path" ? args.join("/") || SHELL_VAR : RE_HERE_COMMAND.test(f.w) && parts.length === 1 ? wholeAt(ctx) : RE_PRINTS_PATHS.test(p) && args.length ? args.join(",") : SHELL_VAR;
+  return parts.length % 2 && parts.every((x, i) => (i % 2 ? !x.q && x.w === "+" : true)) ? parts.filter((x, i) => !(i % 2)).map((x) => x.w).join("") : SHELL_VAR;
+}
+// A PowerShell assignment → [name, its operator, its value as text]; null: none. (`+=` on a text adds to it; on a list: an element more.)
+function psWholeSet(words, list, ctx, next) {
+  const m = /^(?:\[(?:[^[\]\s]|\[[^[\]\s]*\])*\])*(\$[A-Za-z_][\w:]*)(\+?=(?!=)|)([\s\S]*)$/.exec(list[0] ? list[0].w : ""), op = m && (m[2] || (m[3] ? "" : String(words[1] || "")));
+  if (!m || !/^\+?=$/.test(op)) return null;
+  const seg = Object.assign([], words), at = m[2] ? (m[3] ? 0 : 1) : 2, name = m[1].slice(1).replace(/^env:/i, "").toLowerCase(), lists = ctx.lists || (ctx.lists = new Set());
+  if (m[2]) seg[0] = m[3];
+  const array = !!words.openParen && /@$/.test(String(words[words.length - 1])), v = next && next.pipeFrom === words ? SHELL_VAR : psWholeText(psParts(seg, at, ctx, 0), ctx), many = array || v.includes(",");
+  if (op === "+=") return own(ctx.vars, name) && !lists.has(name) && !many ? [m[1], "=", ctx.vars[name] + v] : [m[1], op, v];
+  if (many) lists.add(name); else lists.delete(name);
+  return [m[1], op, v];
+}
+// A loop's values (shellTrack's hold): every one, for the word that names it — with the loops outside it put in. (Bash splits what a
+// variable put in, never a word as it is written: `for f in *\ *`.)
+function holdWhole(key, list, add, mode, ctx) {
+  const all = ctx.folds || (ctx.folds = Object.create(null)), each = [];
+  for (const w of list) {
+    const held = foldTexts(w.trim(), mode, ctx);
+    if (held === null) { ctx.wholes.over = "texts"; return; }
+    for (const h of held.length ? held : [w.trim()]) { const t = shellVarText(wholeHere(h, ctx), ctx.vars, ctx, true); for (const x of mode === "ps" ? t.split(",") : w.includes("$") ? t.split(/\s+/) : [t]) each.push(x.trim()); }
+  }
+  ctx.setN = (ctx.setN || 0) + 1;
+  if (add && all[key]) { for (const w of each) all[key].push(w); return; }
+  all[key] = each;
+  if (ctx.tested) delete ctx.tested[key];
+}
+// A condition on a loop's item in the loop's body (`[ -f "$f" ]`, `case $d in`, `if ($_.Name -in …)`, cmd.exe's `if`), or on what a command
+// in it gave: which of the items goes is out of sight from there on, so those a wildcard or a listing gave say nothing any more (foldTexts;
+// `{}`: ctx.found) — names written out still do. A test that the item is there, or a folder, is none.
+const RE_PS_TEST = /^-(?:not|is|isnot|[ic]?(?:eq|ne|in|notin|like|notlike|match|notmatch|contains|notcontains|gt|lt|ge|le))$/i;
+const RE_PS_ITEM = /^\$[\w:]+(?:\.(?:PSIsContainer|Exists|FullName|Name|Path|PSPath))?$/i, RE_BASH_ITEM = /^(?:\$\{?\w+\}?|\{\})[\\/]*$/;
+function noteTested(words, mode, ctx) {
+  const was = ctx.cond, free = words.filter((w, i) => !(words.quoted || []).includes(i)), last = String(words[words.length - 1] || "");
+  ctx.cond = mode === "ps" && words.openParen && /^(?:if|elseif|while|until|switch)$/i.test(last) ? last.toLowerCase() : null;
+  if (!ctx.folds && !ctx.found) return;
+  let part = words, test;
+  if (mode === "ps") {
+    const tp = approvalProgram(words[0] || "") === "test-path", args = words.slice(1).filter((w) => !/^-/.test(w));
+    test = free.some((w) => RE_PS_TEST.test(w)) || /^!/.test(words[0] || "") || was === "switch" || (words.openParen && words.length === 1 && /^\$[\w:]+\.\w+(?:\.\w+)*$/.test(last)) || (was && words.length === 1 && !RE_PS_ITEM.test(words[0])) || (tp && (args.length !== 1 || !RE_PS_ITEM.test(args[0])));
+  } else if (mode === "cmd") {
+    const i = words.findIndex((w) => /^@?if$/i.test(w)), j = i < 0 ? -1 : cmdIfCommand(words, i);
+    part = words.slice(i + 1, j < 0 ? words.length : j);
+    test = i >= 0 && !(part.length === 2 && /^exist$/i.test(part[0]) && /^%%?(?:~[a-z]*)?[a-z][\\/.]*$/i.test(part[1]));
+  } else {
+    let i = 0, cond = false;
+    for (; RE_BASH_GROUP_WORD.test(words[i]); i++) if (/^(?:if|elif|while|until|!)$/.test(words[i])) cond = true;
+    const p = String(words[i] || ""), bracket = /^(?:\[\[?|test)$/.test(p), args = words.slice(i + 1).filter((w) => !/^\]\]?$/.test(w));
+    test = (cond || bracket || p === "case" || /^(?:[ef]?grep|rg|diff|cmp|expr)$/.test(approvalProgram(p))) && !(bracket && (args.length === 1 || (args.length === 2 && /^-[adenrswx]$/.test(args[0]))) && RE_BASH_ITEM.test(args[args.length - 1]));
+  }
+  if (!test) return;
+  if (ctx.found && part.some((w) => w.includes("{}"))) ctx.found = [];
+  if (!ctx.folds) return;
+  const names = new Set(part.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : shellVarNames(w)))), any = (words.subst || []).length > 0 || (ctx.outs && [...names].some((n) => ctx.outs.has(n)));
+  for (const k of Object.keys(ctx.folds)) if (k.startsWith(mode + ":") && (any || names.has(k.slice(mode.length + 1).replace(/^=/, "")))) (ctx.tested || (ctx.tested = Object.create(null)))[k] = true;
+}
+// A word with each value of the loop variables it names put in: [] where it names none, null past FOLD_TEXTS texts, or past what is left
+const RE_ITEM_PATH = /\.(?:FullName|(?:Provider)?Path|PSPath|ToString\(\))/iy, RE_ITEM_NAME = /\.(?:PSChild|Base)?Name(?!\w)/iy;
 function foldTexts(w, mode, ctx) {
-  const parts = [], re = mode === "cmd" ? /%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi : RE_SHELL_VAR_REF;
+  const parts = [];
   let at = 0;
-  if (ctx.folds) for (const m of w.matchAll(re)) {
-    const n = String(m[1] || m[2] || m[3] || "").toLowerCase(), k = mode === "cmd" ? "cmd:%" + n : own(ctx.folds, mode + ":" + n) ? mode + ":" + n : mode + ":=" + n;
-    if (n && own(ctx.folds, k)) { parts.push(w.slice(at, m.index), ctx.folds[k]); at = m.index + m[0].length; }
+  if (ctx.folds) for (const m of w.matchAll(mode === "cmd" ? /%%?(?:~[a-z]*)?([a-z])(?![\w%])|\$\{?([A-Za-z_]\w*)\}?/gi : RE_SHELL_VAR_REF)) {
+    const n = String(m[1] || m[2] || m[3] || "").toLowerCase(), keys = mode === "cmd" && m[1] ? ["cmd:%" + n] : ["bash:" + n, "bash:=" + n, "ps:" + n, "ps:=" + n], k = n && keys.find((x) => own(ctx.folds, x));
+    if (!k) continue;
+    parts.push(w.slice(at, m.index), ctx.tested && ctx.tested[k] ? ctx.folds[k].filter((v) => !RE_SHELL_WILD.test(v)) : ctx.folds[k]);
+    at = RE_ITEM_PATH.lastIndex = m.index + m[0].length;
+    if (mode === "ps" && RE_ITEM_PATH.test(w)) at = RE_ITEM_PATH.lastIndex;
+    else if (mode === "ps") { // (its name alone: the last of its path's)
+      RE_ITEM_NAME.lastIndex = at;
+      if (RE_ITEM_NAME.test(w)) { at = RE_ITEM_NAME.lastIndex; parts.push(parts.pop().map((v) => trimSlashEnd(v).replace(/^[\s\S]*[\\/]/, ""))); }
+    }
   }
   if (!parts.length) return [];
   let list = [""];
   for (const p of parts) {
     if (typeof p === "string") list = list.map((x) => x + p);
-    else if (list.length * p.length > FOLD_TEXTS) return null;
+    else if (list.length * p.length > Math.min(FOLD_TEXTS, ctx.wholes.left)) return null;
     else list = list.flatMap((x) => p.map((v) => x + v));
   }
+  if ((ctx.wholes.work -= list.length) < 0) return null; // (every word's values count, whoever reads them)
   return list.map((x) => x + w.slice(at));
 }
-// The folder variables a shell always holds, where the command sets none of that name: the folder it runs in and the home folder.
-const shellHereText = (w, ctx) => String(w).replace(RE_SHELL_VAR_REF, (m, a, b, c) => {
-  const k = String(a || b || c || "").toLowerCase();
-  if (!k || (ctx.vars && own(ctx.vars, k)) || (ctx.unseen && ctx.unseen.has(k))) return m;
-  return k === "pwd" || k === "cd" ? "." : k === "home" || k === "userprofile" ? os.homedir() : m;
-});
-// May the wildcard path g (`*` and `?` within a name, a `[set]` any one character, SHELL_ANY any chain of folders) name the folder R or one
-// above it? Case folded, a leading dot matched too (a superset of each shell's rule); one pass back to the last `*`, no regex.
-function globAtOrAbove(g, R) {
-  const G = g.toLowerCase().split("/"), names = R.toLowerCase().split("/");
-  const name = (p, s) => p === s || globRun([...p.replace(/\[[^\]]*\]/g, "?")], [...s], "*", (x, y) => x === "?" || x === y);
-  for (let n = names.length; n > 0; n--) if (globRun(G, names.slice(0, n), SHELL_ANY, name)) return true;
-  return false;
+// Where a cd goes (shellTrackCd's, for this reading): home, the folder before (`cd -`), pushd's folders; a folder no text gives: lost, until
+// an absolute one. What source and eval run is read (or runs a script of its own): the folder stays
+function wholeCd(words, k, p, mode, ctx) {
+  const was = { cwd: ctx.cwd, lost: ctx.lost }, lose = () => { ctx.cwd = ""; ctx.lost = true; };
+  if (/^(?:popd|pop-location)$/.test(p)) { const d = ctx.dirs && ctx.dirs.pop(); if (d) Object.assign(ctx, d); ctx.prev = was; return; }
+  if (!/^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p)) return;
+  const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^--$|^\/\/?d$/i.test(w));
+  if (ti < 0 && mode !== "bash") return;
+  if (/^pu/.test(p)) (ctx.dirs || (ctx.dirs = [])).push(was);
+  const t = ti < 0 ? "~" : words[ti], odd = mode === "ps" && words.slice(k + 1).some((w) => /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w));
+  const dir = shellVarText(/^~(?=$|[\\/])/.test(t) ? homeOf(ctx) + t.slice(1) : t, ctx.vars, ctx);
+  if (dir === "-" && ctx.prev) Object.assign(ctx, ctx.prev);
+  else if (!dir || dir === "-" || dir[0] === "~" || dir.includes(SHELL_VAR) || (words.subst || []).includes(ti) || odd) lose();
+  else if (gitAbs(gitPosix(dir, ctx.win))) { ctx.cwd = dir; ctx.lost = false; }
+  else if (!ctx.lost) { const cwd = cdJoin(ctx.cwd, dir); if (shellBuilt(ctx, cwd.length)) ctx.cwd = cwd; else lose(); }
+  ctx.prev = was;
 }
+// The folders a simple command takes whole. (A variable before it, its value known: where that is the program run — `G=echo; $G rm …` —, none.)
+function noteWhole(words, raw, mode, ctx, next) {
+  const k = programAt(words, raw), m = mode === "ps" || mode === "cmd" ? mode : "bash";
+  if (k >= 0 && approvalProgram(words[k]) === "find") { for (const [t, o] of findWhole(words, raw, k, m, ctx)) takeWhole(t, o, m, ctx); return; }
+  // (a package manager's own `rm`, `remove`: a package of package.json's)
+  if (RE_PACKAGE_RUN.test(words.slice(0, Math.max(k, 0)).map(approvalProgram).join(" "))) return;
+  if (words.pipeFrom && words.slice(0, k + 1).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)))) ctx.found = listedWhole(words.pipeFrom, m, ctx); // (its {}: an item it reads)
+  const ops = shellSegOps(words, raw, m, next && wholeWords(next, m, ctx));
+  const known = words.map((w, i) => { const v = i < k && /^\$\{?([A-Za-z_]\w*)\}?$/.exec(w), t = v && own(ctx.vars, v[1].toLowerCase()) ? ctx.vars[v[1].toLowerCase()].trim() : ""; return t && !t.includes(SHELL_VAR) ? t : w; });
+  if (known.some((w, i) => w !== words[i]) && programAt(known, known) !== k) return;
+  const flag = (w) => { const held = foldTexts(w, m, ctx); return !held || (held.length ? held : [w]).some((x) => { const t = shellVarText(x, ctx.vars, ctx); return t.includes(SHELL_VAR) || t.split(/\s+/).some((y) => RE_RM_DEEP.test(y)); }); };
+  for (const o of ops) {
+    if (o.deep === "var") o.deep = words.slice(k + 1).some((w) => RE_RM_VAR.test(w) && flag(w));
+    if (o.op === "piped" && o.kind === "replace") { for (const [t, l] of listedWhole(o.producer, m, ctx)) if (!l.bare && (o.deep || l.find)) takeWhole(t, l.find && !o.deep ? { ...l, find: { ...l.find, files: true } } : l, m, ctx); }
+    else if (o.op === "replace" || o.op === "whole") for (const t of new Set((o.takes || o.paths).flat())) if (o.deep || (ctx.found && itemIn(t))) takeWhole(t, o, m, ctx);
+  }
+}
+// One of those folders, as the command names it (t0): with its loops' values, its variables, its braces and `~` put in, from where the
+// command runs. o — through: what is behind a link goes (a mirror's destination, a robocopy move's source); only / except: the names the
+// operation's own filters take and leave; keeps, from, moves: the folders /xd
+// leaves where they are, the source, a move; links: gone through where robocopy meets one; rules, shown, pre: rsync's; all: dot names too
+function takeWhole(t0, o, mode, ctx) {
+  const W = ctx.wholes, win = ctx.win, held = W.over ? null : foldTexts(String(t0), mode, ctx), keeps = o.keeps && o.keeps.length ? o.keeps : null, F = o.find;
+  // (robocopy's source: an extra folder it has too is gone through, not removed)
+  const from = (keeps || o.shown) && o.from ? gitPosix(shellVarText(wholeHere(o.from, ctx), ctx.vars, ctx), win) : SHELL_VAR, src = from.includes(SHELL_VAR) || (ctx.lost && !gitAbs(from)) ? null : gitAbs(from) ? from : gitJoin(wholeAt(ctx), from, win);
+  if (held === null) { W.over = W.over || "texts"; return; }
+  // (one rule list for every source of a command: its number in the key, never its text once a source)
+  const names = keeps && keeps.map((n) => gitPosix(trimSlashEnd(n), win).toLowerCase()), except = o.except && o.except.length ? o.except : null;
+  const idOf = (l) => { if (l && !W.lists.has(l)) W.lists.set(l, W.lists.size + 1); return l ? W.lists.get(l) : 0; };
+  for (const v0 of [String(t0), ...held]) {
+    const v = shellVarText(wholeHere(v0, ctx), ctx.vars, ctx, true), alts = mode === "bash" ? braceExpand(v, 32, true) : [v];
+    for (const a0 of alts.over ? alts.concat(braceAny(v, undefined, true)) : alts) {
+      if (--W.left < 0 || !shellWork(ctx, ctx.cwd.length + 1)) { W.over = "texts"; return; }
+      const a = /^~(?=$|[\\/])/.test(a0) ? homeOf(ctx) + a0.slice(1) : win ? a0.replace(/^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/, "") : a0;
+      if (!a || a.includes(SHELL_VAR) || a[0] === "~") continue;
+      const at = ctx.found && itemIn(a); // (an item find or a listing hands this command)
+      if (at) {
+        const items = ctx.found;
+        ctx.found = null;
+        for (const [s, l] of items) if (l.find) takeWhole(at.pre + s, { ...l, find: { ...l.find, tail: at.tail, files: !o.deep, px: at.pre ? s : null } }, mode, ctx); else if (o.deep && (at.pre || !l.bare)) takeWhole(at.pre + s + at.post, at.tail.length ? { through: o.through } : l, mode, ctx);
+        ctx.found = items;
+        continue;
+      }
+      const x = !win ? a : (mode !== "bash" && /^[\\/](?![\\/])/.test(a) && /^[A-Za-z]:/.test(W.from) ? W.from.slice(0, 2) : "") + winPathTrim(a), abs = gitAbs(gitPosix(x, win)), dots = /^\.{1,2}(?:[\\/]+\.{1,2})*[\\/]*$/.test(x);
+      // (after a cd to a folder no text gives: the folder it runs in, or one above it, may be the project's — any other name is another's)
+      if (ctx.lost && !abs) { if (dots && F) W.lost.push({ find: F, px: F.px || a, x }); else if (dots) W.dots = true; continue; }
+      const g = abs ? gitPosix(x, win) : gitJoin(wholeAt(ctx), x, win), j = g.lastIndexOf("/"), wild = RE_SHELL_WILD.test(x), fixed = wild ? wildFolder(g, x) : g;
+      const through = !!o.through || dots || /[\\/]\.?$/.test(a), more = o.only || (o.except && o.except.length) || keeps || o.rules || o.links || o.all;
+      const e = { g, x, wild, through, fixed, rest: wild ? g.slice(trimSlashEnd(fixed).length + 1) : "", up: g.slice(0, j) || "/", last: g.slice(j + 1), dot: wild && (mode !== "bash" || !!o.all || /^[.[]/.test(g.slice(j + 1))) };
+      if (F) { Object.assign(e, { find: F, px: F.px || a }); W.folders.set(g + "\n" + JSON.stringify([e.px, F.f.id, F.act, F.files, F.tail]), e); continue; }
+      if (more) Object.assign(e, { only: o.only || null, except, rules: o.rules && o.rules.length ? o.rules : null, shown: o.shown || null, pre: o.pre, links: !!o.links, moves: !!o.moves, src, keeps: names });
+      W.folders.set(g + "\n" + through + (more ? JSON.stringify([idOf(e.only), idOf(e.except), idOf(e.keeps), idOf(e.rules), idOf(e.shown), e.pre, e.links, e.moves, e.src, e.dot]) : ""), e);
+    }
+  }
+}
+// May a name be one a wildcard takes (`*`, `?`; a `[set]`: any one character)? Case folded, a leading dot too: a superset of each shell's
+const nameTakes = (p0, s0) => { const p = p0.toLowerCase(), s = s0.toLowerCase(); return p === s || globRun([...p.replace(/\[[^\]]*\]/g, "?")], [...s], "*", (x, y) => x === "?" || x === y); };
+// …and does it surely (a name left out by it stays: a `[set]` says nothing sure)
+const nameKeeps = (p, s) => !p.includes("[") && nameTakes(p, s);
+// (one pass, back to the last star alone: no regex)
 function globRun(P, S, star, same) {
   let p = 0, s = 0, back = -1, from = 0;
   while (s < S.length) {
@@ -3403,6 +3568,368 @@ function globRun(P, S, star, same) {
   }
   while (p < P.length && P[p] === star) p++;
   return p === P.length;
+}
+// The folder before a wildcard path's first name with one (g: the path x resolved): x's own names counted from it — a folder above may have
+// a bracket in its name —, g's where a `..` follows it.
+function wildFolder(g, x) {
+  const tail = x.slice(dirPart(x.slice(0, x.search(/[*?[\u0002]/))).length).split(/[\\/]+/).filter((n) => n && n !== "."), G = g.split("/");
+  const d = tail.includes("..") ? trimSlashEnd(dirPart(g.slice(0, g.search(/[*?[\u0002]/)))) : G.slice(0, Math.max(G.length - tail.length, 1)).join("/");
+  return d.includes("/") ? d : d + "/"; // (a root: "/", "C:/")
+}
+// What a command prints, handed on to one that takes folders whole: the folder it runs in, the paths it is given (echo, Get-Item, …), the
+// items a listing lists, what find finds. Any other command's output is out of sight: nothing. → [text, the listing's filters] each
+const RE_LISTING = /^(?:get-childitem|gci|ls|dir)$/;
+const RE_PRINTS_PATHS = /^(?:echo|printf|print|write-output|write|get-item|gi|resolve-path|rvpa|convert-path|realpath|readlink)$/;
+function listedWhole(seg0, mode, ctx, alone) {
+  // (PowerShell: the last thing in a ( … ) before the pipe — a method's arguments say nothing, a command's belong to it)
+  const up = mode === "ps" && !alone && ctx.segsNow ? ctx.segsNow[seg0.idx - 1] : null;
+  // (… and a member of what a ( … ) gives: a path's own, else out of sight)
+  if (up && up.lex === seg0.lex && up.depth > seg0.depth && seg0.length === 1 && /^\.[A-Za-z]\w*$/.test(seg0[0])) return /^\.(?:(?:Provider)?Path|FullName)$/i.test(seg0[0]) ? listedWhole(up, mode, ctx) : [];
+  if (up && up.openParen && up.lex === seg0.lex && up.depth < seg0.depth) {
+    const w = String(up[up.length - 1] || ""), i = programAt(up, up.raw || up), c = i >= 0 && !(up.quoted || []).includes(i) && !/^[$@.\d,-]/.test(up[i]) ? approvalProgram(up[i]) : "";
+    if (/[.:]\w+$/.test(w) && /^[$.[]/.test(w)) return [];
+    if (c) return listedWhole(up, mode, ctx);
+  }
+  const seg = mode === "ps" ? psListWhole(seg0) : seg0, words = wholeWords(seg, mode, ctx), raw = words.raw, k = programAt(words, raw), prog = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1);
+  const plain = (l, o = {}) => [...new Set(l)].map((t) => [t, o]);
+  if (k >= 0 && RE_HERE_COMMAND.test(seg.slice(k).join(" "))) return plain([wholeAt(ctx)]);
+  if (prog === "find") return findWhole(words, raw, k, mode, ctx, true);
+  // (a package manager's own `ls`: its output is no listing of this folder)
+  if (words.slice(0, Math.max(k, 0)).some((w) => /^(?:npm|npx|pnpm|pnpx|yarn|bun|bunx|deno)$/.test(approvalProgram(w)))) return [];
+  const listing = RE_LISTING.test(prog), all = { all: args.some((w) => /^(?:-[A-Za-z0-9]*a[A-Za-z0-9]*|--all|--almost-all)$/i.test(w)) };
+  // (PowerShell: a literal, a variable, a list of them, by themselves — what a command, or a { … } of the pipeline's, gives is out of sight)
+  if (!listing && !RE_PRINTS_PATHS.test(prog)) { const t = mode === "ps" ? psWholeText(psParts(seg0, 0, ctx, 0), ctx) : SHELL_VAR; return plain(t.includes(SHELL_VAR) ? [] : t.split(",").map((x) => x.trim()).filter(Boolean)); }
+  const given = args.filter((w) => !/^-/.test(w));
+  // (ls given a folder prints the bare names in it: a text that puts them somewhere takes any name there — `x/{}` —, the names alone are no path)
+  if (mode !== "ps") return !listing || args.some((w) => /^(?:-[A-Za-z0-9]*d[A-Za-z0-9]*|--directory)$/.test(w)) ? plain(given) : !given.length ? plain(["*"], all) : plain(given.filter((w) => RE_SHELL_WILD.test(w))).concat(given.some((w) => !RE_SHELL_WILD.test(w)) ? [["*", { bare: true, ...all }]] : []);
+  const l = psLists(words, raw, k) || { words }, { named, pos } = psParams(l.words, k + 1), list = (t) => String(t).split(",").map((x) => x.trim()).filter(Boolean);
+  // (a switch of the listing's own takes no value: the word after it stands by position)
+  for (const [n, v] of Object.entries(named)) if (v.i !== undefined && (/^(?:file|a[fdhrs])$/.test(n) || (n.length > 1 && ["directory", "hidden", "readonly", "system", "name"].some((x) => x.startsWith(n))))) { pos.push(v.i); named[n] = { sw: true }; }
+  pos.sort((a, b) => a - b);
+  const get = (...names) => Object.entries(named).filter(([n]) => names.some((x) => x === n || ((n.length >= 2 || x === "include") && x.startsWith(n)))).flatMap(([, v]) => (v.i !== undefined ? list(l.words[v.i]) : v.text !== undefined ? list(v.text) : []));
+  const paths = get("path", "literalpath", "lp", "pspath").concat(pos.length ? list(l.words[pos[0]]) : []);
+  if (!listing) return plain(paths.concat(pos.slice(1).flatMap((i) => list(l.words[i]))));
+  if (Object.keys(named).some((n) => n === "file" || n === "af")) return []; // (files alone)
+  const names = get("filter", "include").concat(pos.length > 1 ? list(l.words[pos[1]]) : []), deep = Object.keys(named).some((n) => "recurse".startsWith(n) || "depth".startsWith(n));
+  const out = (paths.length ? paths : ["."]).flatMap((d) => (RE_SHELL_WILD.test(d) ? [d] : []).concat((names.length ? names : RE_SHELL_WILD.test(d) ? [] : ["*"]).flatMap((n) => (deep ? [d + "/" + n, d + "/" + SHELL_ANY + "/" + n] : [d + "/" + n]))));
+  return plain(out, { except: get("exclude"), only: names.length ? names : null });
+}
+// find's expression as find reads it, from words[i] → { expr, max, min, depth }; null: nested past FIND_DEPTH. A node: ["and" | "or" |
+// "list", nodes], ["not", node], ["name" | "path", pattern, case folded], ["type", letters], ["regex", globs that take what it does — null: not read], ["empty"], ["prune"], ["do", what it does —
+// an -exec by its place —], ["is", 0 | 1 | 2] (no, maybe — a test this reading does not know —, yes). execs: each -exec's own command.
+const FIND_DEPTH = 64;
+function findExpr(words, i) {
+  const f = { expr: null, max: Infinity, min: 0, depth: false, execs: [] }, stop = /^(?:-o|-or|,|\))$/;
+  let at = i, acts = false, deep = false, ext = false;
+  const num = (v, d) => (/^\d+$/.test(v || "") ? Number(v) : d);
+  const all = (d, kind, sep, part) => { const l = [part(d)]; while (at < words.length && sep.test(words[at])) { at++; l.push(part(d)); } return [kind, l]; };
+  const and = (d) => { const l = []; while (at < words.length && !stop.test(words[at])) if (/^-(?:a|and)$/.test(words[at])) at++; else l.push(prim(d)); return ["and", l]; };
+  const list = (d) => all(d, "list", /^,$/, (x) => all(x, "or", /^-(?:o|or)$/, and));
+  const prim = (d) => {
+    const w = words[at++], t = /^-(i?)(name|path|wholename)$/.exec(w);
+    if (d > FIND_DEPTH) { deep = true; at = words.length; return ["is", 1]; }
+    if (w === "(") { const e = list(d + 1); if (words[at] === ")") at++; return e; }
+    if (w === "!" || w === "-not") return at < words.length ? ["not", prim(d + 1)] : ["is", 1];
+    if (t) return [t[2] === "name" ? "name" : "path", words[at++] || "", !!t[1]];
+    if (w === "-type" || w === "-xtype") return ["type", words[at++] || ""];
+    if (w === "-empty" || w === "-prune") return [w.slice(1)];
+    if (w === "-maxdepth") { f.max = num(words[at++], Infinity); return ["is", 2]; }
+    if (w === "-mindepth") { f.min = num(words[at++], 0); return ["is", 2]; }
+    if (w === "-delete") { acts = f.depth = true; return ["do", "delete"]; }
+    if (/^-(?:exec|ok)(?:dir)?$/.test(w)) {
+      const from = at;
+      while (at < words.length && words[at] !== ";" && !(words[at] === "+" && words[at - 1] === "{}")) at++;
+      acts = true;
+      f.execs.push([from, at++]);
+      return ["do", f.execs.length - 1];
+    }
+    if (/^-(?:print0?|ls|fls|fprint0?|printf|fprintf)$/.test(w)) { acts = true; at += /^-(?:fls|fprint0?|printf)$/.test(w) ? 1 : w === "-fprintf" ? 2 : 0; return /^-print/.test(w) ? ["do", "print"] : ["is", 2]; }
+    if (/^-(?:depth|d)$/.test(w)) { f.depth = true; return ["is", 2]; }
+    if (/^-(?:true|noleaf|mount|xdev|follow|daystart|warn|nowarn)$/.test(w)) return ["is", 2];
+    if (w === "-false") return ["is", 0];
+    if (w === "-regextype") ext = true;
+    if (/^-i?regex$/.test(w)) return ["regex", regexGlobs(words[at++] || "", ext)];
+    if (RE_FIND_VALUE.test(w) || /^-i?lname$/.test(w)) at++;
+    return ["is", 1];
+  };
+  const l = [];
+  while (at < words.length) { l.push(list(0)); if (at < words.length) at++; } // (a ")" that closes nothing)
+  f.expr = acts ? ["list", l] : ["and", [["list", l.length ? l : [["is", 2]]], ["do", "print"]]];
+  return deep ? null : f;
+}
+// A `-regex` of find as globs that take at least what it does (`*`: any text); null: past REGEX_GLOBS of them, or what this does not read.
+// ext: a -regextype was given (groups and `|` with no backslash)
+const REGEX_GLOBS = 64;
+function regexGlobs(re, ext) {
+  const T = re.match(/\\[\s\S]|\[\^?\]?[^\]]*\]|[\s\S]/g) || [], open = ext ? "(" : "\\(", shut = ext ? ")" : "\\)", or = ext ? "|" : "\\|";
+  let i = 0, bad = false;
+  const alts = (d) => {
+    const all = [];
+    let cur = [""];
+    for (; i < T.length && !(d && T[i] === shut); i++) {
+      const t = T[i];
+      if (t === or) { all.push(...cur); cur = [""]; continue; }
+      let one;
+      if (t === open) { i++; one = d > 8 ? ["*"] : alts(d + 1); } else if (t === "^" || t === "$") continue; else one = [t === "." || t[0] === "[" && t.length > 1 ? "?" : t.length === 1 ? t : /^\\[.\\/*+?()[\]{}|^$-]$/.test(t) ? t[1] : "*"];
+      if (/^(?:[*+?{]|\\[+?{])$/.test(T[i + 1] || "")) { if (/\{$/.test(T[i + 1])) bad = true; i++; one = ["*"]; }
+      if (cur.length * one.length > REGEX_GLOBS) { bad = true; return ["*"]; }
+      cur = cur.flatMap((x) => one.map((y) => x + y));
+    }
+    return all.concat(cur);
+  };
+  const out = alts(0);
+  return bad || out.length > REGEX_GLOBS ? null : out;
+}
+// Does find hand the action act (an -exec's place, a list of them, "delete", "print") a folder on the way from its start down to the
+// project's .specs/ (below: the names there), or a file in it? px: the start as it prints it. A folder it may hand on counts; a file, only
+// where every test says so (its age and its size are out of sight). bounded: what is left of the decision's work; past it, yes.
+function findReaches(e, below, px, W) {
+  const { f, act, files, tail: after } = e.find, is = (x) => (Array.isArray(act) ? act.includes(x) : act === x);
+  // (a name a variable no text gives takes none, as a folder it names is not judged)
+  const glob = (pat, s, fold) => (/[\\$%]/.test(pat) ? 1 : !nameTakes(pat, s) ? 0 : !pat.includes("[") && (fold || globRun([...pat], [...s], "*", (x, y) => x === "?" || x === y)) ? 2 : 1);
+  const run = (n, at, reach) => {
+    if (--W.steps < 0) return 1;
+    const [kind, a, b] = n;
+    if (kind === "and") { let v = 2; for (const c of a) { v = Math.min(v, run(c, at, Math.min(reach, v))); if (!v) return 0; } return v; }
+    if (kind === "or") { let v = 0; for (const c of a) { v = Math.max(v, run(c, at, v ? 1 : reach)); if (v === 2) return 2; } return v; }
+    if (kind === "list") { let v = 2; for (const c of a) v = run(c, at, reach); return v; }
+    if (kind === "not") return 2 - run(a, at, reach);
+    if (kind === "is") return a;
+    if (kind === "name") return glob(a, at.name, b);
+    if (kind === "path") return glob(a, at.p, b);
+    if (kind === "regex") return !a || a.some((g) => nameTakes(g, at.p)) ? 1 : 0;
+    if (kind === "type") return /[$%\u0001]/.test(a) ? 1 : a.split(",").includes(at.file ? "f" : "d") ? 2 : 0;
+    if (kind === "empty") return 0;
+    if (kind === "prune") { if (reach === 2) at.prune = true; return 2; }
+    if (is(a)) at.hit = Math.max(at.hit, reach);
+    return typeof a === "number" ? 1 : 2; // (an -exec is a test too: its command's own verdict)
+  };
+  for (const tail of [["roadmap.json"], ["_", ".state.json"]]) {
+    const names = below.concat(tail);
+    let p = px;
+    for (let d = 0; d <= names.length && d <= f.max; d++) {
+      if (d) p += (p.endsWith("/") ? "" : "/") + names[d - 1];
+      if (d < f.min) continue;
+      const file = d === names.length, at = { p, name: d ? names[d - 1] : trimSlashEnd(px).replace(/^[\s\S]*\//, "") || "/", file, hit: 0, prune: false };
+      run(f.expr, at, 2);
+      if (W.steps < 0) return true;
+      // (rm and mv refuse `.` and `..`; a delete of a folder that holds something fails: its files went before it)
+      const rest = names.slice(d), takes = file ? !after.length : act !== "delete" && !files && after.length <= rest.length && after.every((n, j) => nameTakes(n, rest[j])) && (after.length || d || !/(?:^|\/)\.{1,2}\/*$/.test(px));
+      if (at.hit >= (file ? 2 : 1) && takes) return true;
+      if (at.prune && !f.depth) break;
+    }
+  }
+  return false;
+}
+// What find hands on that takes folders whole: its own delete, an -exec's remover or mover — {} and the folders of a name in it, or a path
+// of its own —, a shell's script (its {}: read where the script is, ctx.found); pipe: what it prints. → [text, options] each. Read once for
+// every value of the loops its words name, the variables known put in.
+function findWhole(words, raw, k, mode, ctx, pipe) {
+  const out = [], found = [], args = words.slice(k + 1), held = args.some((w) => /[$%]/.test(w)) ? foldTexts(args.join("\u0000"), mode, ctx) : [];
+  if (held === null) { ctx.wholes.over = "texts"; return out; }
+  for (const t of held.length ? held : [null]) {
+    const l = (t === null ? args : t.split("\u0000")).map((w) => (/[$%]/.test(w) ? shellVarText(w, ctx.vars, ctx, true) : w));
+    if (!shellWork(ctx, l.length)) break;
+    findOne(l, l.map((w, i) => (w === args[i] ? raw[k + 1 + i] : w)), mode, ctx, pipe, out, found);
+  }
+  if (!pipe) ctx.found = found;
+  return out;
+}
+function findOne(words, raw, mode, ctx, pipe, out, found) {
+  const starts = [], W = ctx.wholes;
+  let i = 0;
+  while (i < words.length && /^-(?:[HLP]|D|O\d*)$/.test(words[i])) i += words[i] === "-D" ? 2 : 1;
+  for (; i < words.length && !/^[-(!,)]/.test(words[i]); i++) starts.push(words[i]);
+  const f = findExpr(words, i);
+  if (!f) { W.over = "texts"; return; }
+  f.id = W.finds = (W.finds || 0) + 1;
+  const hand = (act, o, pre = "", to = out) => { for (const s of starts.length ? starts : ["."]) { if (--W.left < 0) { W.over = "texts"; return; } to.push([pre + s, { through: true, find: { f, act, files: false, tail: [], px: pre ? s : null, ...o } }]); } };
+  if (pipe) { hand("print"); return; }
+  hand("delete");
+  const shells = [];
+  for (const [n, [a, b]] of f.execs.entries()) {
+    const sub = words.slice(a, b), sk = programAt(sub, raw.slice(a, b)), sp = sk >= 0 ? approvalProgram(sub[sk]) : "";
+    if (APPROVAL_SHELLS.has(sp)) { shells.push(n); continue; }
+    for (const o of shellSegOps(sub, raw.slice(a, b), mode)) {
+      if (o.op !== "replace") continue;
+      for (const t of new Set(o.paths.flat())) { const at = itemIn(t); if (at) hand(n, { files: !o.deep, tail: at.tail }, at.pre); else if (o.deep) out.push([t, o]); }
+    }
+  }
+  if (shells.length) hand(shells, {}, "", found);
+}
+// A text that names the item a command is handed (`{}`, `{}/node_modules`, `./{}`) → what stands before it, after it, the names after it;
+// null: another text
+function itemIn(t) {
+  const m = /^([^{}]*)\{\}(?=$|[\\/])/.exec(t), post = m ? t.slice(m[0].length) : "";
+  return m && { pre: m[1], post, tail: post.split(/[\\/]+/).filter((n) => n && n !== ".") };
+}
+// What rsync takes whole — run for real: a delete (with -r, -a or -d; never a dry run) empties the folder it mirrors: the destination, or the
+// one of the source's own name in it where the source ends in no separator (-R: of the source's whole path); --remove-source-files, the
+// source. Its rules may keep the project's state there (rules; pre: that folder as the rules name it; shown: what of its source, from, it sends).
+function rsyncWhole(words, k, srcs, dest, mode) {
+  const args = words.slice(k + 1), has = (long, short) => args.some((w) => long.test(w) || (short && short.test(w)));
+  const del = has(/^--del(?!ay|ete-missing)/), gone = has(/^--remove-source-files$/), some = has(/[$%]/);
+  if ((!del && !gone) || has(/^--(?:dry-run|list-only)$/, /^-[^-efBTM@]*n/) || !(some || has(/^--(?:recursive|archive|dirs)$/, /^-[^-efBTM@]*[rad]/))) return [];
+  const rel = has(/^--relative$/, /^-[^-efBTM@]*R/), whole = (s) => /(?:^|[\\/:])\.{0,2}$|[$%\u0001][^\\/]*$/.test(s);
+  const name = (s) => (whole(s) ? "" : rel ? s.replace(/^[\s\S]*\/\.\//, "") : s.slice(Math.max(dirPart(s).length, s.lastIndexOf(":") + 1)));
+  const op = (t, s, more) => ({ op: "whole", paths: [], takes: [t], deep: true, through: true, pre: name(s).split(/[\\/]+/).filter((n) => n && n !== "."), ...more }), shown = rsyncRules(words, k, mode, false);
+  const rules = del ? rsyncRules(words, k, mode, true) : [];
+  return (del ? srcs.map((s) => op(name(s) ? dest + "/" + name(s) : dest, s, { rules, shown, from: s })) : []).concat(gone ? srcs.map((s) => op(s, s, { rules: shown })) : []);
+}
+// rsync's filter rules, in their order: [keeps, pattern] — what it deletes (del) is kept by an exclude or a protect, what it removes at the
+// source by an exclude; an include lets go; a rule not read (a file of rules, a modifier): anything may be let go from there on
+function rsyncRules(words, k, mode, del) {
+  const quoted = new Set(words.quoted || []), all = words.includes("--delete-excluded"), out = [];
+  for (let i = k + 1; i < words.length; i++) {
+    const m = /^(--exclude|--include|--filter|-f|--include-from|--exclude-from|--files-from)(?:=([\s\S]*))?$/.exec(words[i]) || /^(-f)([\s\S]+)$/.exec(words[i]);
+    if (!m) continue;
+    const at = m[2] === undefined ? ++i : i, text = m[2] === undefined ? words[i] || "" : m[2];
+    for (const v of mode === "bash" && !quoted.has(at) ? braceExpand(text) : [text]) {
+      const r = m[1] === "--exclude" ? ["", "-", v] : m[1] === "--include" ? ["", "+", v] : /^(?:--filter|-f)$/.test(m[1]) ? /^([-+PRHS]|exclude|include|protect|risk|hide|show)[ _]([\s\S]*)$/.exec(v) : null, t = r ? r[1][0].toLowerCase() : "";
+      if (!r || /[$%\u0001]/.test(r[2])) { out.push([false, "**"]); return out; }
+      if (t === "-" || t === "e") { if (!del || !all) out.push([true, r[2]]); } else if (t === "+" || t === "i") out.push([false, r[2]]);
+      else if (del ? t === "p" || t === "r" : t === "h" || t === "s") out.push([t === "p" || t === "h", r[2]]);
+    }
+  }
+  return out;
+}
+// Does a rule keep the file at path names (from the mirrored folder down)? The first rule that takes a folder on the way, or the file, says: a
+// kept folder keeps what it holds — but one the source sends too: rsync goes into it, and each name there has its own answer (sent: does it,
+// down to the nth name — true, false, "disk": the disk says). Sure alone keeps (a `[set]` says nothing); an include that may take it lets it go.
+// → true, false, "disk"
+const rsyncSays = (rules, names, n) => { const r = rules.find(([keep, p]) => { const t = rsyncTakes(p, names.slice(0, n), n < names.length); return keep ? t === 2 : t > 0; }); return !!r && r[0]; };
+function rsyncKept(rules, names, sent) {
+  let may = false;
+  for (let n = 1; n <= names.length; n++) {
+    if (!rsyncSays(rules, names, n)) continue;
+    const s = n < names.length && sent(n);
+    if (!s) return true;
+    if (s === "disk") may = "disk";
+  }
+  return may;
+}
+// Does a pattern of rsync take this path? 2 yes, 1 maybe, 0 no. A leading slash: from the mirrored folder; another slash, or `**`: the
+// path's last names; none: its last name. `*` stops at a slash, `**` does not; a trailing slash: folders alone; `/**`: all in the folder; `/***`: the folder too.
+// (the name `_`: some feature's — any name with no dot first may be it.)
+function rsyncTakes(p0, names, folder) {
+  let p = p0, below = 0;
+  if (p.endsWith("/***")) { p = p.slice(0, -4); below = 2; } else if (p.endsWith("/**")) { p = p.slice(0, -3); below = 1; } else if (p.endsWith("/")) { if (!folder) return 0; p = p.slice(0, -1); }
+  const root = p[0] === "/", sure = p.includes("[") ? 1 : 2;
+  p = p.replace(/^\/|^\*\*\//, "");
+  const same = (x, y) => x === "?" || x === y, glob = (a, b) => globRun([...a.replace(/\[[^\]]*\]/g, "?")], [...b], "*", same), P = p.split("/");
+  for (let n = below ? 1 : names.length; n <= names.length - (below === 1 ? 1 : 0); n++) {
+    const path1 = names.slice(0, n);
+    if (p.includes("**")) { if (p === "**") return 2; if (glob(p, path1.join("/")) || (!root && path1.some((x, j) => glob(p, path1.slice(j).join("/"))))) return 1; continue; }
+    const tail = root ? path1 : path1.slice(-P.length);
+    if (tail.length === P.length && tail.every((x, j) => (x === "_" && P[j][0] !== ".") || glob(P[j], x))) return tail.every((x, j) => glob(P[j], x)) ? sure : 1;
+  }
+  return 0;
+}
+// Is one of the folders read (W) this project's, or one above it? true; "over" — past a bound of the reading; "later": the disk may say so
+// (disk false); false. By the text first; then by the real path: only a name one of the project's folders has — or an 8.3 name one of them
+// may have, a wildcard that takes one — can be it, and the folder that holds it is read once for every name in it (WHOLE_FOLDERS of those;
+// past that, it may be). A link removed goes alone — but what robocopy's mirror or move finds behind one in its folder goes (links) —, so a
+// name in the project's own folder is none above it; through: the folder behind the link. sub: a project found in one of the folders — what
+// the reading could not follow says nothing of it.
+function wholeTakes(W, project, disk, sub) {
+  const win = W.win, R = typeof project === "string" ? gitPosix(project.trim(), win) : "", fold = (s) => (win ? s.toLowerCase() : s), asks = [];
+  if (!gitAbs(R) || R.includes(SHELL_VAR)) return false;
+  if (!sub && (W.over || W.dots)) return W.dots || W.over === "texts" ? true : "over";
+  const split = (s) => s.split("/").filter(Boolean), names = split(R), same = new Set(names.map(fold)), unknown = (n) => /[$%\u0001]/.test(n);
+  // what the operation leaves where it is, from its folder G down to the project's .specs/: rsync's rules say (rules); the folders /xd names
+  // (keeps: names, full paths) — a move leaves each it meets; a mirror goes into each folder its source has too ("disk": the disk says
+  // so), a full path of its destination's there says nothing, and one the source has not stays by its name or that path, else goes whole
+  const left = (e, G, N) => {
+    const C = N.slice(G.length).concat(".specs");
+    if (e.rules) {
+      // (a source no text gives, another machine's: not asked)
+      // (a step of the decision's work for each rule asked; past it, nothing stays)
+      if ((W.steps -= 2 * (C.length + e.pre.length + 2) * e.rules.length) < 0) return false;
+      const sent = (P) => (n) => { if (!e.src) return false; if ((W.steps -= n * e.shown.length) < 0) return true; for (let i = 1; i <= n; i++) if (rsyncSays(e.shown, P, i)) return false; if (!disk) return "disk"; W.steps -= 64; return W.steps < 0 || fs.existsSync(e.src + "/" + P.slice(e.pre.length, n).join("/")); };
+      const kept = [["roadmap.json"], ["_", ".state.json"]].map((t) => rsyncKept(e.rules, e.pre.concat(C, t), sent(e.pre.concat(C, t))));
+      return kept.every((k) => k === true) || (kept.every(Boolean) && "disk");
+    }
+    // (its destination as the command gives it: G may be that folder's real path)
+    const from = split(e.src || ""), to = split(e.g), full = (D, j) => e.keeps.some((x) => x.includes("/") && x.replace(/^\/+/, "") === D.concat(C.slice(0, j + 1)).join("/").toLowerCase()), named = (j) => e.keeps.some((x) => !x.includes("/") && nameKeeps(x, C[j]));
+    const i = C.findIndex((n, j) => named(j) || full(G, j) || full(to, j) || (e.src && full(from, j)));
+    if (i < 0 || e.moves) return i >= 0;
+    if (!e.src || !disk) return e.src ? "disk" : !i;
+    for (let j = 0; j < C.length; j++) {
+      if (named(j)) return true;
+      const has = (W.steps -= 64) < 0 || fs.existsSync(e.src + "/" + C.slice(0, j + 1).join("/"));
+      if (has ? full(from, j) : full(G, j) || full(to, j)) return true;
+      if (!has) return false;
+    }
+    return false;
+  };
+  // (g, e's folder or wildcard path, is the project's N or one above it, and what its operation leaves is neither; below a listing of every
+  // depth, find, or a wildcard that takes dot names: its .specs/ too)
+  const hits = (e, g, N) => {
+    const G = split(g), T = e.find || (e.wild && (e.dot || e.rest.includes(SHELL_ANY))) ? N.concat(".specs") : N;
+    let may = false;
+    for (let n = e.wild ? T.length : G.length; n >= (e.wild ? 1 : G.length); n--) {
+      if (n > T.length || !globRun(G, T.slice(0, n), SHELL_ANY, e.wild ? (a, b) => nameTakes(a, b) || (win && a.includes("~") && mayShortOf(a, b)) : (a, b) => a.toLowerCase() === b.toLowerCase())) continue;
+      if ((W.steps -= (e.only || []).length + (e.except || []).length) < 0) return true; // (past the bound the filters are not asked)
+      const last = T[n - 1] || "", px = !e.find || !e.wild ? e.px : dirPart(e.px.slice(0, e.px.search(/[*?[\u0002]/))) + T.slice(split(e.fixed).length, n).join("/");
+      if (!(e.find ? n < T.length && findReaches(e, T.slice(n), px, W) : !(e.only && !e.only.some((o) => unknown(o) || nameTakes(o, last) || (!e.wild && nameTakes(o, e.x)))) && !(e.except && e.except.some((o) => nameKeeps(o, last))))) continue;
+      const stays = !e.wild && (e.rules || e.keeps) ? left(e, G, N) : false;
+      if (!stays) return true;
+      may = may || stays === "disk";
+    }
+    return may && "disk";
+  };
+  if (W.steps === undefined) W.steps = FIND_STEPS;
+  if (!sub && W.lost.some((e) => hits(e, gitPosix(R + "/" + e.x, win), names))) return true;
+  for (const e of W.folders.values()) {
+    const h = hits(e, e.g, names);
+    if (h === true) return W.steps >= 0 || !sub;
+    // (its own filters leave the project, by the names its path has: nothing for the disk to say — but of an 8.3 name, or a link in it)
+    if (!h && !e.wild && !e.find && !e.links && !e.last.includes("~") && gitAtOrAbove(e.g, R)) continue;
+    // (on Windows a path with no drive is Git Bash's own root's, or a share: its text alone — takeWhole puts PowerShell's and cmd.exe's on a drive)
+    if (!(win && e.g[0] === "/") && (e.through || e.wild || fold(e.up) !== fold(R))) asks.push(e);
+  }
+  if (!asks.length || !disk) return asks.length ? "later" : false;
+  const real = (d) => { try { return gitPosix(longPath(path.resolve(win ? winPathTrim(d) : d), win, SHORT_DISK_UP) || d, win); } catch { return d; } }, read = new Map();
+  const there = (d) => { if (!read.has(d)) read.set(d, real(d)); return read.get(d); }, own2 = split(real(R));
+  for (const n of own2) same.add(fold(n));
+  for (const e of asks) {
+    const under = (d) => trimSlashEnd(d) + "/" + (e.wild ? e.rest : e.last), short = !e.wild && win && own2.some((n) => mayShortOf(e.last, n));
+    if (e.wild ? !hits({ ...e, find: null, only: null, except: null }, SHELL_ANY + "/" + e.rest, own2) : !e.through && !short && !same.has(fold(e.last))) continue;
+    const p = e.wild ? under(there(e.fixed)) : e.through || short ? there(e.g) : under(there(e.up));
+    if (hits(e, p, own2) === true || (e.links && linksIn(W, e).some((l) => hits({ ...e, keeps: null }, there(l), own2) === true)) || read.size > WHOLE_FOLDERS) return W.steps >= 0 || !sub;
+  }
+  return false;
+}
+// The links directly in a folder robocopy mirrors or moves, and in its @scope folders (a workspace's, in node_modules): it goes through them
+function linksIn(W, e) {
+  const key = e.g.toLowerCase(), all = W.links || (W.links = new Map());
+  if (all.has(key)) return all.get(key);
+  const out = [], list = (d, deep) => { try { for (const x of fs.readdirSync(d, { withFileTypes: true })) if (out.length >= WHOLE_FOLDERS / 2) return; else if (x.isSymbolicLink()) { if (!(e.keeps || []).some((n) => nameKeeps(n, x.name))) out.push(d + "/" + x.name); } else if (deep && x.name[0] === "@") list(d + "/" + x.name, false); } catch { /* none */ } };
+  list(e.g, true);
+  all.set(key, out);
+  return out;
+}
+// The dev-spec projects on the disk in the folders read: each folder itself, those directly in it (probe.js projectsIn), and those a
+// wildcard path names — SHELL_ANY: three folders down, node_modules and .git left out —, the project a wildcard empties too. WHOLE_READS
+// folders read; the rest unseen. (Each folder is asked with a slash after it: "C:" alone is the folder the process runs in.)
+function wholeProjects(W) {
+  const out = new Map();
+  let left = WHOLE_READS;
+  const inside = (d) => { if (--left < 0) return []; try { return fs.readdirSync(d + "/", { withFileTypes: true }).filter((x) => x.isDirectory() && !x.isSymbolicLink()).map((x) => x.name); } catch { return []; } };
+  const put = (d) => { left--; for (const p of projectsIn(path.resolve(d + "/"))) out.set(W.win ? p.toLowerCase() : p, p); };
+  const walk = (d, rest, down) => {
+    if (left < 0) return;
+    if (!rest.length) return put(d);
+    const [n, ...more] = rest;
+    if (n === SHELL_ANY) { walk(d, more, 2); if (down > 0) for (const c of inside(d)) if (c !== "node_modules" && c !== ".git") walk(d + "/" + c, rest, down - 1); }
+    else if (!RE_SHELL_WILD.test(n)) walk(d + "/" + n, more, 2);
+    else { if (!more.length && nameTakes(n, ".specs")) put(d); for (const c of inside(d)) if (nameTakes(n, c)) walk(d + "/" + c, more, 2); }
+  };
+  for (const e of W.folders.values()) {
+    if (e.wild) walk(trimSlashEnd(e.fixed), e.rest.split("/").filter(Boolean), 2); else walk(trimSlashEnd(e.g), e.find ? [SHELL_ANY] : [], 2);
+    if (e.links) for (const l of linksIn(W, e)) put(l);
+  }
+  return [...out.values()];
 }
 // (1.48) May the folder a command names ("": the one it runs in) hold the project's .specs/ — it is the project's, one above it, or one
 // in .specs/ — or the guards' record, in a .git/ folder's .specs/? Uncertain, it may: no project or no folder known, a cd the tracker
@@ -3422,26 +3949,11 @@ const specsFolder = (g, R) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(
 // (1.49) The folder g by its real path (an 8.3 name, a link, Windows' trailing dot): as its text is read; or with a .specs/ in it (a
 // sub-project) or in its .git/ (a main checkout: the guards' record). On Windows a path without its drive (a share: gitPosix's one slash)
 // is its text alone: never a connection to a host the command names.
-const shellRealPath = (d, ctx) => { try { return gitPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
 function shellFolderHolds(g, ctx) {
-  if (g === WHOLE) return shellWholeHolds(ctx);
   if (ctx.win && g[0] === "/") return false;
-  const real = (d) => shellRealPath(d, ctx), at = real(g);
+  const real = (d) => { try { return gitPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
+  const at = real(g);
   return specsFolder(at, real(ctx.project)) || [".specs", ".git/.specs"].some((x) => fs.existsSync(at + "/" + x));
-}
-// (1.52) Is one of the folders removed whole (ctx.wholeAsk: the folder that holds it, its name, through — or "wild": the folder before a
-// wildcard, the rest) the project's, or one above it, by its real path? The project's real path is read once; only a name one of its
-// folders has — or an 8.3 name one of them may have, a wildcard that takes one — can be it: the folder that holds it is then read, once for
-// every name in it. WHOLE_FOLDERS of those; past that, it may be.
-function shellWholeHolds(ctx) {
-  const fold = (s) => (ctx.win ? s.toLowerCase() : s), R = shellRealPath(ctx.project || ctx.base, ctx), names = R.split("/").filter(Boolean), same = new Set(names.map(fold)), read = new Map();
-  const at = (d) => { if (!read.has(d)) read.set(d, shellRealPath(d, ctx)); return read.get(d); };
-  for (const [up, last, through] of (ctx.wholeAsk || new Map()).values()) {
-    const wild = through === "wild", short = !wild && ctx.win && names.some((n) => mayShortOf(last, n)), under = (d) => d.replace(/\/$/, "") + "/" + last;
-    if (wild ? !globAtOrAbove(SHELL_ANY + "/" + last, R) : !through && !short && !same.has(fold(last))) continue;
-    if ((wild ? globAtOrAbove : gitAtOrAbove)(!wild && (through || short) ? at(under(up)) : under(at(up)), R) || read.size > WHOLE_FOLDERS) return true;
-  }
-  return false;
 }
 // The paths of an operation that a code edit is (the edit guard — shellWriteTargets): written, replaced, received (the sources' names
 // in the folder). Variables put in; one standing first ($TMP/x.ts) — anywhere — is left out. git's restores are not read here: the edit
@@ -3613,7 +4125,7 @@ function shellStateCopy(c) {
   shellStateCopy.reads++; // (the copies asked for — a count, in-process only: none past the second reading's bound)
   if (c.workOut || !shellWork(c, 2 * (Object.keys(c.vars).length + (c.unseen ? c.unseen.size : 0)))) return null; // (past the bound: no count either)
   const dict = (o) => o && Object.assign(Object.create(null), o), set = (x) => x && new Set(x);
-  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops) };
+  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev } : {}) };
 }
 countReads(shellStateCopy);
 function shellApprovalActions(command, level, depth, mode, meta, ctx) {
@@ -3630,7 +4142,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // (review 1, R1-PS-06) or a script that names a cmd.exe for loop's variable whose value is held (a `cmd /c` in its body): woken by
   // that value — the reading puts it in where it is removed (shellLoopText); nothing is read or spent here but the names
   const loopHeld = (script) => !!c.loops && [...new Set(String(script).match(/%%?(?:~[a-z]*)?[a-z](?![\w%])/gi) || [])].some((v) => { const k = "cmd:%" + v.slice(-1).toLowerCase(); return own(c.loops, k) && approvalCandidateOn(c.loops[k], c.win); });
-  const want = (script) => !!script && (c.collect ? true : approvalCandidateOn(script, c.win) || loopHeld(script));
+  const want = (script) => !!script && (c.collect || c.wholes ? true : approvalCandidateOn(script, c.win) || loopHeld(script));
   // A nested script's actions. (1.49) Those only the wider pre-check takes (approvalReadBefore says no) were not read before: what one sets —
   // its cd, its variables — must not change how the REST of the command is read, so each gets a copy of the state (counted, with its text, toward
   // the work bound: past it the command is too long, whatever else is read) — and no file-system read: a short name is read by its rule alone
@@ -3638,6 +4150,14 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const readScript = (script, m, apart) => {
     const go = () => shellApprovalActions(script, level, depth + 1, m, meta, c);
     if (c.collect) return go();
+    if (c.wholes) { // (1.52) what eval, source and iex run is this shell's own; any other script's cd and variables stay in it
+      const same = c.same, back = same ? null : shellStateCopy(c);
+      if (login) { c.cwd = ""; c.lost = true; }
+      const acts = go();
+      if (back) Object.assign(c, back);
+      c.same = same;
+      return acts;
+    }
     if (c.own && !c.div) return []; // (review 1, R1-PRE-09) the second reading before it parts from the first: the first's actions, no effect
     // (1.51) the first reading reads it on the shared state as before and notes (kids) that it changed what is tracked; the second
     // reads it as another process's — what it sets stays in it, the state put back after
@@ -3661,6 +4181,8 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // after the child that changed what is tracked, at a heredoc stdin sources); before it the second reads the same state, so its actions
   // are the first's: it tracks the state there (its children entered and left) and reads nothing (div: past kidAt)
   const kid = (from) => { c.kids = true; if (!(c.kidAt <= from)) c.kidAt = from; };
+  const afar0 = c.afar; // (1.52)
+  let login = false;
   const stack = []; // (1.51) the second reading: the children it is inside, outermost first, each with the state before it (what is left at its end is never read: a nested script's own copy puts the state back)
   let fedSig = null; // (1.51) the first reading: the state at the start of a child's segment
   // (review 2, R2-PS-03 / 04) a cmd.exe script is read once more as cmd.exe runs it (cmdForPut, cmdCaretBlanks) — the first reading's alone
@@ -3668,7 +4190,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // and its text with a held for variable put in
   const src = String(command), cmdRe = mode === "cmd" && !c.collect && !c.own && !c.frozen ? { cwd: c.cwd, lost: c.lost, work: c.work || 0, subs: [] } : null;
   segs.forEach((words, si) => {
-    const raw = words.raw || words;
+    let raw = words.raw || words;
     if (depth === 0) c.seg0 = si;
     if (!c.collect && !c.own) { if (fedSig !== null && shellStateSig(c) !== fedSig) kid(depth ? c.seg0 : si); fedSig = words.fed ? shellStateSig(c) : null; if (words.srcFed) kid(c.seg0); }
     if (c.own && depth === 0 && !c.div && !(si < c.kidAt)) c.div = true;
@@ -3687,15 +4209,16 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       while (stack.length > keep) Object.assign(c, stack.pop().state);
       for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
     }
-    shellTrack(words, raw, mode, c, segs[si + 1]);
+    if (c.wholes) { c.afar = afar0; words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
+    shellTrack(words.track || words, words.track ? words.track.raw : raw, mode, c, segs[si + 1]);
     if (cmdRe && words.span && !words.openParen && c.loops) {
       const t = src.slice(words.span[0], words.span[1]), v = t.includes("%") ? cmdForPut(t, c.loops) : t;
       if (v !== t) cmdRe.subs.push(words.span[0], words.span[1], v);
     }
     // (review 1, R1-PRE-09) the second reading: nothing read before it parts from the first; past it each segment costs its own work
     if (c.own && (!c.div || !shellWork(c, APPROVAL_CHILD_SEG))) return;
-    const at = devSpecWordAt(words, raw);
-    for (const read of approvalShellReaders()) out.push(...read(words, programAt(words, raw), at, c)); // another concern's (dev-guardian's, 1.30)
+    const at = c.wholes ? -1 : devSpecWordAt(words, raw);
+    if (!c.wholes) for (const read of approvalShellReaders()) out.push(...read(words, programAt(words, raw), at, c)); // another concern's (dev-guardian's, 1.30)
     if (at >= 0) {
       let args = words.slice(at + 1);
       if (mode === "ps" && args.length && args[args.length - 1] === "@" && segs[si + 1]) {
@@ -3707,8 +4230,17 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     // `node - approve … < cli/dev-spec.js` — when the command names the CLI somewhere.
     const sa = at < 0 && namesCli ? stdinScriptAt(words, raw) : -1;
     if (sa >= 0) out.push(...cliApprovalAction(words.slice(sa + 1), level, meta));
-    if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, mode, c);
+    if (c.wholes) { c.segsNow = segs; noteTested(words, mode, c); noteWhole(words, raw, mode, c, segs[si + 1]); }
+    else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, mode, c);
     else out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
+    // (1.52) a script another machine's shell runs (a container's, a cluster's, a host's): not this disk
+    // (wsl's, or another user's: its own home folder — a login shell's starts there, a folder no text gives)
+    if (c.wholes) {
+      const k = programAt(words, raw), by = words.slice(0, k + 1).map((w) => approvalProgram(w)), p = by[k] || "", as = by.includes("sudo") ? words.slice(0, k) : [], su = /^(?:su|runuser)$/.test(p);
+      if (RE_AWAY.test(p)) return;
+      login = su ? words.slice(k + 1).some((w) => /^(?:-|-l|--login)$/.test(w)) : as.some((w) => /^(?:-[A-Za-z]*i|--login)$/.test(w));
+      c.afar = afar0 || su || by.includes("wsl") || as.some((w) => /^(?:-[A-Za-z]*[uiH]|--(?:user|login|set-home)(?:=.*)?)$/.test(w));
+    }
     if (depth >= APPROVAL_SHELL_DEPTH) return;
     const nested = [], seen = new Set();
     const add = (acts) => { for (const a of acts) { const k = JSON.stringify(a); if (!seen.has(k)) { seen.add(k); nested.push(a); } } };
@@ -3759,6 +4291,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       const q = rest && rest.mode === "cmd" && rest.script[0] === '"' && !c.collect ? rest.script.lastIndexOf('"') : -1;
       const s0 = q > 0 && rest.script.slice(q + 1).trim() ? copyOf(stateOf()) : null, w0 = c.work || 0;
       if (rest) lex(rest.script, rest.mode);
+      if (c.wholes && p === "eval" && !words.slice(j + 1).some((w) => /\s/.test(w))) lex(words.slice(j + 1).join(" "), "bash"); // (1.52: with no quotes)
       if (s0) again(s0, w0, () => lex(rest.script.slice(1, q) + rest.script.slice(q + 1), "cmd"));
       if (APPROVAL_START_PROCESS.has(p) && (p !== "start" || mode === "ps")) {
         // (FX1) -WorkingDirectory: the started line runs in a folder this reading doesn't follow (scoped to that line)
@@ -3784,6 +4317,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
     out.push(...nested);
   });
+  if (c.wholes) c.afar = afar0;
   // (review 2) …the script once more as cmd.exe runs it, where that is another text: no file-system question (a short name by its rule
   // alone, no folder kept for the decision's end), every value but the folder as the first reading left it (frozen: shellTrackCd), on the
   // work the first had — then the work it left (past the bound — or past APPROVAL_COMMAND_MAX of text — too long: refused, as before)
@@ -3819,28 +4353,34 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
   // reading — the shell paths, the edit guard — reads it as before).
   const unseen = ctx.unseen || (ctx.unseen = new Set());
   const set = (name, value, hidden) => {
-    const k = String(name).replace(/^env:/i, "").toLowerCase();
+    const k = String(name).replace(/^env:/i, "").toLowerCase(), held = ctx.wholes && mode === "bash" ? foldTexts(String(value), mode, ctx) : null;
     ctx.setN = (ctx.setN || 0) + 1;
-    ctx.vars[k] = shellVarText(String(value), ctx.vars, ctx);
+    ctx.vars[k] = ctx.wholes && hidden && !value ? SHELL_VAR : shellVarText(String(value), ctx.vars, ctx); // (1.52: an output never read is no empty text)
     if (ctx.loops) delete ctx.loops[mode + ":" + k];
-    if (ctx.folds) delete ctx.folds[mode + ":" + k];
+    if (ctx.folds) delete ctx.folds[mode + ":" + k]; // (1.52)
     if (hidden || shellVarNames(String(value)).some((n) => unseen.has(n))) unseen.add(k); else unseen.delete(k);
+    if (ctx.wholes) { // (1.52) a value that names a loop's variable: held, as its own are; one a command gives in a loop: a test of it tests the item
+      const outs = ctx.outs || (ctx.outs = new Set());
+      if (hidden && ctx.folds) outs.add(k); else outs.delete(k);
+      if (mode === "bash") { if (held === null) ctx.wholes.over = "texts"; else if (held.length) ctx.folds["bash:=" + k] = held.map((x) => shellVarText(x, ctx.vars, ctx, true)); else if (ctx.folds) delete ctx.folds["bash:=" + k]; }
+    }
   };
   // a loop's variable: out of sight — and (1.50: ctx.loops, a reading added) the first of the values written there a remover is stopped at
-  const loop = (name, list) => { ctx.setN = (ctx.setN || 0) + 1; unseen.add(name.toLowerCase()); if (ctx.loops) delete ctx.loops[mode + ":=" + name.toLowerCase()]; if (ctx.folds) delete ctx.folds[mode + ":=" + name.toLowerCase()]; hold(mode + ":" + name.toLowerCase(), list); };
+  const loop = (name, list) => {
+    // (1.52: read before what the name held is gone, then its value alone out of sight)
+    if (ctx.wholes) { const n = name.toLowerCase(); unseen.add(n); hold(mode + ":" + n, list); if (ctx.folds) delete ctx.folds[mode + ":=" + n]; ctx.vars[n] = SHELL_VAR; return; }
+    ctx.setN = (ctx.setN || 0) + 1; unseen.add(name.toLowerCase()); if (ctx.loops) delete ctx.loops[mode + ":=" + name.toLowerCase()]; hold(mode + ":" + name.toLowerCase(), list); };
   // (1.51) key: a loop's (mode:name) or a list a variable takes (mode:=name — its own: an assignment never drops what a loop holds)
   const hold = (key, list, add) => {
     if (ctx.collect) return; // (the edit guard's run: it reads no loop, and spends none of the work bound on one — review 1, R1-REST-01)
     ctx.setN = (ctx.setN || 0) + 1; // (1.51, review 1 R1-PRE-07) a write to what is tracked: the state's word changes (shellStateSig)
     // each value with its variables put in first, then split — a list a variable holds is the loop's list too (review 1, R1-GUARD-09); (1.51)
     // and what a variable holding a list holds (hold: psListHeld, below); (review 3, R3-PS-02) a cmd.exe loop's held variable too (a nested for)
+    if (ctx.wholes) { holdWhole(key, list, add, mode, ctx); return; } // (1.52)
     const each = list.flatMap((w) => { const t = shellVarText(w.trim(), ctx.vars, ctx, true), l = (mode === "ps" || mode === "cmd") && ctx.loops ? shellLoopText(w.trim(), ctx, mode) : null; return (mode === "ps" ? t.split(",") : t.split(/\s+/).flatMap((x) => { const e = braceExpand(x, 32, true); return e.over ? e.concat(braceAny(x, SHELL_ANY, true)) : e; })).concat(l === null ? [] : [l]); }); // (1.51) a sequence's words; past the bound, each group as any text too
     const hit = each.map((w) => w.trim()).find((w) => { const f = shellPathFacts(w, mode); return f.guarded || f.dir || f.may || (f.specs >= 0 && f.folder); });
     if (ctx.loops && !add) delete ctx.loops[key]; // (add: a reading ADDED keeps what the one before held)
     if (hit !== undefined) (ctx.loops || (ctx.loops = Object.create(null)))[key] = hit;
-    // (1.52) and every value, for a folder removed whole (wholeFolders): which of them is the project's depends on where it is removed
-    const all = ctx.folds || (ctx.folds = Object.create(null));
-    if (add && all[key]) for (const w of each) all[key].push(w); else all[key] = each;
   };
   const subst = words.subst || [], quoted = words.quoted || [];
   let m, fl, fw;
@@ -3857,8 +4397,14 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
       set(m[1], v || "", v === undefined || subst.includes(i) || words.length > i + 1 || !lit(i, v));
     } else if ((m = /^\$([A-Za-z_][\w:]*)$/.exec(words[0])) && words[1] === "=") {
       set(m[1], words[2] || "", words.length !== 3 || subst.includes(2) || !lit(2, words[2]));
-    } else if ((m = /^\$([A-Za-z_]\w*)$/.exec(words[0])) && /^in$/i.test(words[1] || "")) loop(m[1], psLoopList(words)); // foreach ($x in …)
-    else if (/^(?:%|foreach|foreach-object)$/i.test(words[0]) && words.pipeFrom) loop("_", psStrings(words.pipeFrom));
+    } else if ((m = /^\$([A-Za-z_]\w*)$/.exec(words[0])) && /^in$/i.test(words[1] || "")) { // foreach ($x in …)
+      // (1.52: what a command there gives, a listing's items — but one another command filters)
+      const l = psLoopList(words), at = ctx.wholes && !l.length ? (words.length > 2 && !(words.length === 3 && words.openParen && RE_PS_GROUP_HEAD.test(words[2])) ? words.slice(2) : words.openParen ? nextSeg : null) : null;
+      if (at && at !== nextSeg) Object.assign(at, { raw: (words.raw || words).slice(2), quoted: quoted.filter((i) => i > 1).map((i) => i - 2), openParen: words.openParen, list: words.list, from: words.from, depth: words.depth, lex: words.lex, cont: words.cont });
+      const after = at && (at === nextSeg ? ctx.segsNow && ctx.segsNow[nextSeg.idx + 1] : nextSeg);
+      loop(m[1], at && !(after && after.pipeFrom) ? listedWhole(at, mode, ctx, true).filter(([, o]) => !o.except || !o.except.length).map(([t]) => t) : l);
+    }
+    else if (/^(?:%|foreach|foreach-object)$/i.test(words[0]) && words.pipeFrom) loop("_", ctx.wholes ? listedWhole(words.pipeFrom, mode, ctx).filter(([, l]) => !l.except || !l.except.length).map(([t]) => t) : psStrings(words.pipeFrom));
     // (1.51) the elements of a list a variable takes (spaced, over lines, in @( … ) / ( … ), behind a type): held as a loop's are — read where
     // it is removed (ctx.loops), never put in ctx.vars: every other reading keeps the parent's value
   } else {
@@ -3868,18 +4414,15 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
         if (i < lead || !(m = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(w))) return;
         // (a Bash array, `A=(git checkout)`: the lexer ends the word at `(` — its elements are the next simple command)
         const array = m[2] === "" && i === words.length - 1 && !!words.openParen;
-        if (array) (ctx.arrays || (ctx.arrays = Object.create(null)))[m[1].toLowerCase()] = nextSeg ? nextSeg.join(" ") : "";
+        if (array) (ctx.arrays || (ctx.arrays = Object.create(null)))[m[1].toLowerCase()] = (words.arrayMore && own(ctx.arrays, m[1].toLowerCase()) ? ctx.arrays[m[1].toLowerCase()] + " " : "") + (nextSeg ? nextSeg.join(" ") : ""); // (arrayMore, 1.52: `A+=( … )`)
         set(m[1], m[2], subst.includes(i) || array);
       });
     }
     // a loop's variable, `read`'s, getopts' (`for X in . ; do git checkout -- "$X"; done` after `X=src`): the value is out of sight —
     // unseen only (the text tracked so far, or none, stays what every other reading reads)
     if (/^(?:for|select)$/.test(words[0]) && /^[A-Za-z_]\w*$/.test(words[1] || "")) loop(words[1], words.slice(3));
-    // (1.52) a loop inside another one's body, on its line (`do for x in …`): ADDED to what is held
-    else if (mode === "bash" && RE_BASH_GROUP_WORD.test(words[0]) && (fl = words.findIndex((w) => !RE_BASH_GROUP_WORD.test(w))) > 0 && /^(?:for|select)$/.test(words[fl]) && /^[A-Za-z_]\w*$/.test(words[fl + 1] || "")) {
-      unseen.add(words[fl + 1].toLowerCase());
-      hold("bash:" + words[fl + 1].toLowerCase(), words.slice(fl + 3), true);
-    }
+    // (1.52) a loop inside another one's body, on its line (`do for x in …`)
+    else if (ctx.wholes && mode === "bash" && RE_BASH_GROUP_WORD.test(words[0]) && (fl = words.findIndex((w) => !RE_BASH_GROUP_WORD.test(w))) > 0 && /^(?:for|select)$/.test(words[fl]) && /^[A-Za-z_]\w*$/.test(words[fl + 1] || "")) loop(words[fl + 1], words.slice(fl + 3));
     // (1.51) cmd.exe's `for [/d | /r [folder] | /l | /f "…"] %x in ( … ) do …`: %x holds each word of the ( … ) — /r: below the folder it walks
     // (review 1, R1-PS-06: behind a `do`, an `@` or an `if` condition too — a nested for —; its list split at `;` as at `,` and `=`)
     // (review 2, R2-PS-01) behind an `if` condition as cmd.exe reads it too (cmdIfWords: fw) — the approval guard's reading alone
@@ -3909,6 +4452,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
 function shellTrackCd(words, raw, mode, ctx) {
   const k = programAt(words, raw);
   const p = k >= 0 ? approvalProgram(words[k]) : "";
+  if (ctx.wholes) { wholeCd(words, k, p, mode, ctx); return; } // (1.52)
   // (FX1, review 1 R1G-1) where git runs must be certain for a root to count (gitRoots): ctx.lost — the command moved the shell's folder
   // to one this reading can't follow: eval / source / `.` / iex running text, popd, a cd to a variable, a substitution, `~`, `-`,
   // nothing (a PowerShell ( … ) target: the lexer cuts it off), or an option of Set-Location's other than -Path / -LiteralPath
@@ -4351,7 +4895,8 @@ function approvalGuardDecision(payload, level, opts = {}) {
   else if (APPROVAL_SHELL_TOOLS.has(tool) && typeof ti.command === "string") {
     const mode = tool === "PowerShell" ? "ps" : "bash"; // Monitor runs its command in the Bash tool's shell
     const head = ti.command.slice(0, APPROVAL_COMMAND_MAX);
-    if (ti.command.length > APPROVAL_COMMAND_MAX && approvalCandidateOn(ti.command.slice(APPROVAL_COMMAND_MAX - 64), win)) {
+    if (isObj(opts.whole)) { /* (1.52) its folders alone (below): the rest was read in the hook's rounds before */ }
+    else if (ti.command.length > APPROVAL_COMMAND_MAX && approvalCandidateOn(ti.command.slice(APPROVAL_COMMAND_MAX - 64), win)) {
       // past the read limit nothing was seen — an approval after the first 64 KB went through at deny. A
       // command whose unread tail names dev-spec (or .specs) is refused / asked as unreadable; an unread tail that names neither
       // runs nothing of dev-spec's, and the head is read as before.
@@ -4361,7 +4906,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // (1.45) project: the folder whose guard judges the call (opts.project — the approval hook's candidate): where a git pathspec
       // resolves to, and the -C folder of the one command whose exclude counts (gitCovers, gitRedoExact)
       const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS }, later: new Map(), laterMore: new Map(),
-        project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null, folders: opts.folders };
+        project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null };
       actions = keep(shellApprovalActions(head, readLvl, 0, mode, meta, ctx));
       // (1.51) a script another process runs keeps its cd and variables: where a child changed what the reading tracks (kids) and the
       // reading refused nothing, the command read once more so, ADDED — its own work count, no file-system question, its folders queued
@@ -4373,11 +4918,10 @@ function approvalGuardDecision(payload, level, opts = {}) {
         if (memo.key !== key) {
           const before = new Map([...lm].map(([d, g]) => [d, g.length]));
           const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: lm, laterMore: lm,
-            project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK, kidAt: ctx.kidAt, folders: opts.folders };
+            project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK, kidAt: ctx.kidAt };
           const acts = keep(shellApprovalActions(head, readLvl, 0, mode, meta, own));
-          Object.assign(memo, { key, acts, queued: [...lm].map(([d, g]) => [d, g.slice(before.get(d) || 0)]).filter(([, g]) => g.length), tooLong: own.tooLong, out: !!own.workOut, wholeAsk: own.wholeAsk });
+          Object.assign(memo, { key, acts, queued: [...lm].map(([d, g]) => [d, g.slice(before.get(d) || 0)]).filter(([, g]) => g.length), tooLong: own.tooLong, out: !!own.workOut });
         } else for (const [d, g] of memo.queued) { if (lm.has(d)) lm.get(d).push(...g); else lm.set(d, g.slice()); }
-        if (memo.wholeAsk) ctx.wholeAsk = new Map([...(ctx.wholeAsk || []), ...memo.wholeAsk]);
         actions = actions.concat(memo.acts);
         if (memo.tooLong && !ctx.tooLong) { ctx.tooLong = memo.tooLong; if (memo.out) ctx.workMax = APPROVAL_CHILD_WORK; }
       }
@@ -4414,6 +4958,15 @@ function approvalGuardDecision(payload, level, opts = {}) {
     // it (dev-guardian's .guardian/ too) — stays with the file tools by their verb (isMcpFileTool): for every tool it refused 35 of 228
     // real calls naming .specs/ text, files only none.
     actions = approvalEditActions(approvalPathArgs(ti, opts.uriPath), payload.cwd, isMcpFileTool(tool) && /(?:move|rename|delete|remove|unlink)/i.test(tool.replace(/^mcp__.+__/, "")), keep, win);
+  }
+  // (1.52) …and, where nothing refused the call, the folders it removes, moves or mirrors over whole: does one take this project's .specs/ with
+  // it? opts.whole: what removedFolders read (the hook reads the command once for every project), false: not asked (its rounds before);
+  // opts.sub: a project found in one of those folders — only a folder that takes it counts, nothing the reading could not follow
+  if (opts.whole !== false && APPROVAL_SHELL_TOOLS.has(tool) && typeof ti.command === "string" && actions.every((a) => a.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(a.why))) {
+    const W = isObj(opts.whole) ? opts.whole : removedFolders(ti.command, tool === "PowerShell" ? "ps" : "bash", payload.cwd, win);
+    const took = W ? wholeTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : false;
+    if (took === "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
+    else if (took) actions = actions.concat(keep([took === true ? shellDown("specs") : { kind: "unreadable", why: "too-long", expanded: "folders", length: APPROVAL_COMMAND_MAX, source: "shell" }]));
   }
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });
@@ -5354,7 +5907,8 @@ module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, AP
   approvalCandidate, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, approvalGuardInput, rawApprovalGuard, approvalGuardLevel, setApprovalGuard, shellCommandWords,
   approvalGuardState, guardTracked, guardFloor, setFloor, recordRevocation, floorRecordNote, ratchetedMeta, // 1.46 the guards' floor
-  approvalGuardDecision, STOP_RECENT_HOURS, guardLevel, guardInput, stopCheckEnabled, setStopCheck, stopProse, stopPlain,
+  approvalGuardDecision, removedFolders, wholeProjects, // 1.52 (the hook: the folders a command takes whole, the projects in them)
+  STOP_RECENT_HOURS, guardLevel, guardInput, stopCheckEnabled, setStopCheck, stopProse, stopPlain,
   reviewModelsInput, reviewModelsSetting, setReviewModels, // 1.36 the review panel (meta.reviewModels)
   stopClaimSources, STOP_FILTER_SOURCES, stopClaimFilter, stopClaims, stopActivity, recordSpecEdit, stopCheck, devSpecGlob, shellGlob,
   globMayName, DEVSPEC_GLOB, // 1.41.1 the guard's one glob matcher (its devSpecGlob reading — tested where no CLI name reaches it)

@@ -82,6 +82,11 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ["B", `rm -rf "${fwd(app)}"`, p], ["B", `rm -rf "${fwd(app)}"`, free],
   ]);
   {
+    // (a wildcard in the first name of a path from the root: the drive's root is listed, never the folder the process runs in)
+    const up = fwd(app).split("/").filter(Boolean), lead = WIN ? up.shift() + "/" : "/", at = (n) => lead + [n, ...up.slice(1)].join("/");
+    rows("1.52: …by a wildcard in the first folder's name of its whole path, or before the names that lead to it, and by the folder's own variable", "deny", [["B", "mv */packages/app x", box], ["B", "mv \"${PWD%/}/packages/app\" x", mono], ["B", "rm -rf " + at(up[0].slice(0, -1) + "*").replace(/ /g, BS + " "), free], ["PS", "Remove-Item '" + at(up[0].slice(0, -1) + "*") + "' -Recurse", free]]);
+  }
+  {
     // …each with its own level: ask asks, off says nothing; the session's own guard beside it
     const soft = project("levels/packages/soft", { approvalGuard: "ask" }, ["Eps"]);
     const root = path.join(box, "levels");
@@ -91,6 +96,12 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
 
   if (!linked) skip("1.52: the folder through a link", "folder links not creatable here");
   else {
+    {
+      // (the session's folder reached through a link, the command's by a wildcard in the first name of its real path: the engine alone)
+      const real = fwd(fs.realpathSync.native(p)).split("/").filter(Boolean), lead = WIN ? real.shift() + "/" : "/", here = path.join(box, "via", "lnk", "proj");
+      const command = "mv '" + lead + [real[0].slice(0, -1) + "*", ...real.slice(1)].join("/") + "' x", d = S.approvalGuardDecision(payload("B", command, here), "deny", { project: here, lang: "en", meta: {}, whole: S.removedFolders(command, "bash", here) });
+      ok(d.decision === "deny", "1.52: the project reached through a link, taken by a wildcard in the first folder's name of its real path (got " + js(d.decision || null) + ")");
+    }
     rows("1.52: the project's folder named through a link above it is refused, and a mirror over a link to it: the folder behind the link is what it empties", "deny", [
       ["B", `rm -rf "${fwd(box)}/via/lnk/proj"`, p], ["B", "rsync -a --delete ../x/ self/", p], ["B", "rm -rf self/", p], ["PS", "Remove-Item self/ -Recurse -Force", p],
       ["B", "rm -rf ./*", path.join(box, "via", "lnk")], ["B", `rm -rf "${fwd(box)}/via/lnk"/pr*`, p], ["B", "find . -delete", path.join(box, "via", "lnk")], ["PS", "Remove-Item * -Recurse -Force", path.join(box, "via", "lnk")], ["PS", "Remove-Item -Recurse -Force .", path.join(box, "via", "lnk")], ...(WIN ? [["PS", `robocopy ..${BS}empty self /MIR`, p]] : []),
@@ -105,6 +116,65 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     rows("1.52: …and the removals beside the project there", "silent", [["B", "rm -rf x*", up], ["B", "rm -rf dist/*", q], ["B", "rm -rf dist", q]]);
   }
 
+  // what robocopy and a wildcard take: the links in the folder it mirrors, a folder its source has not, a project emptied from outside it
+  const clean = project("clean/proj", { approvalGuard: "deny" }, ["Eta"]), cl = path.dirname(clean);
+  rows("1.52: a project emptied by a wildcard that takes its .specs/, from a folder beside or above it, is refused", "deny", [
+    ["B", "rm -rf proj/.[a-z]*", ws], ["B", "rm -rf proj/{*,.*}", ws], ["PS", "Remove-Item proj/* -Recurse -Force", ws], ["PS", "Get-ChildItem proj -Force | Remove-Item -Recurse -Force", ws], ["PS", "Remove-Item packages/app/* -Recurse -Force", mono], ["B", "ls -A proj | xargs -I{} rm -rf proj/{}", ws],
+  ]);
+  rows("1.52: …one that takes none of it says nothing", "silent", [["B", "rm -rf proj/*", ws], ["PS", "Remove-Item proj/*.log -Recurse", ws], ["PS", "Remove-Item proj/* -Recurse -Exclude .specs", ws], ["PS", "Remove-Item proj/node_modules/* -Recurse", ws]]);
+  // rsync's two ends (run for real, 10,000 rule sets): a folder kept at the destination alone, but sent too, is gone into
+  dir(box, "src", "proj", "lib"); dir(box, "empty");
+  rows("1.52: rsync: a folder its rules keep at the destination alone keeps nothing where the source has it too, nor does a rule on every feature but one", "deny", [
+    ["B", "rsync -a --delete --filter='P proj' ../src/ ./", cl], ["B", "rsync -a --delete --filter='protect /proj/' ../src/ ./", cl], ["B", "rsync -a --delete --filter='S proj' --exclude=proj ../src/ ./", cl], ["B", "rsync -a --delete --include=.specs/eta --filter='P .specs/*' ../empty/ ./", clean],
+  ]);
+  rows("1.52: …where the source has it not, hides it, or another machine's, the folder stays and it says nothing", "silent", [
+    ["B", "rsync -a --delete --filter='P proj' ../empty/ ./", cl], ["B", "rsync -a --delete --filter='H proj' --filter='P proj' ../src/ ./", cl], ["B", "rsync -a --delete --exclude=proj ../src/ ./", cl], ["B", "rsync -a --delete --filter='P proj' host:src/ ./", cl], ["B", "rsync -a --delete --filter='P .specs/*' ../empty/ ./", clean],
+    ["B", "rsync -a --delete --filter='P .specs' ../src/ ./", clean],
+  ]);
+  if (!WIN) skip("1.52: robocopy's mirror over a folder above, and through the links in it", "win32 only");
+  else {
+    rows("1.52: robocopy's mirror over the folder above: its .specs/ left out keeps nothing where the source has no such project", "deny", [["PS", `robocopy ..${BS}empty . /MIR /XD .specs`, cl], ["PS", `robocopy ..${BS}empty . /E /PURGE`, cl], ["PS", `robocopy . ..${BS}gone /MOVE /E /XD node_modules`, cl]]);
+    rows("1.52: …where it has, where the project's own folder is left out, or extra folders are, it says nothing", "silent", [["PS", `robocopy ..${BS}src . /MIR /XD .specs`, cl], ["PS", `robocopy ..${BS}empty . /MIR /XD proj`, cl], ["PS", `robocopy ..${BS}empty . /MIR /XX`, cl], ["PS", `robocopy . ..${BS}gone /MOVE /E /XD .specs`, cl], ["PS", `robocopy ..${BS}empty . *.js /PURGE`, cl]]);
+    // (run for real on 1,800 random calls) a full path of the destination's keeps a folder the source has not; a move takes the files it names
+    rows("1.52: robocopy: a folder left out by its full path at the destination is gone into where the source has it too; a move that names a state file takes it", "deny", [
+      ["PS", `robocopy ..${BS}src . /MIR /XD "${clean}"`, cl], ["PS", `robocopy ..${BS}empty . /MIR /XD "${path.join(clean, ".specs")}"`, cl], ["PS", `robocopy . ..${BS}gone roadmap.json /MOVE /E`, cl], ["PS", `robocopy . ..${BS}gone *.json /MOVE /S`, cl],
+    ]);
+    rows("1.52: …and stays where the source has it not, or where the source's own is left out, and a move of other files says nothing", "silent", [
+      ["PS", `robocopy ..${BS}empty . /MIR /XD "${clean}"`, cl], ["PS", `robocopy ..${BS}src . /MIR /XD "${path.join(clean, ".specs")}"`, cl], ["PS", `robocopy ..${BS}src . /MIR /XD "${path.join(box, "src", "proj")}"`, cl], ["PS", `robocopy . ..${BS}gone *.js /MOVE /E`, cl],
+    ]);
+    if (!linked) skip("1.52: robocopy through the links in the folder it mirrors", "folder links not creatable here");
+    else {
+      const links = path.join(box, "links");
+      dir(box, "scoped", "node_modules", "@acme"); link(app, path.join(box, "scoped", "node_modules", "@acme", "app"));
+      rows("1.52: robocopy goes through a link in the folder it mirrors (run for real): refused where a guarded package is behind one, in a scope's folder too", "deny", [["PS", `robocopy ..${BS}empty node_modules /MIR`, links], ["PS", `robocopy ..${BS}empty node_modules /MIR`, path.join(box, "scoped")], ["PS", `robocopy ..${BS}empty node_modules /PURGE`, links]]);
+      rows("1.52: …told to leave links alone, or a removal, it says nothing", "silent", [["PS", `robocopy ..${BS}empty node_modules /MIR /XJ`, links], ["PS", `robocopy ..${BS}empty node_modules /MIR /XD app`, links], ["PS", "Remove-Item node_modules -Recurse -Force", links], ["PS", "cmd /c \"rd /s /q node_modules\"", links]]);
+    }
+  }
+  // a session beside the project, none guarded: the hook's own look around finds the folder however the command puts its path together
+  rows("1.52: …in a session with no guarded project, the folder's path put together by the command — a name it sets, joined texts, braces, inner quotes, a cd with no folder, an array, a default — is read too", "deny", [
+    ["B", `R="${fwd(box)}"; rm -rf "$R/ws/proj"`, free], ["B", `R="${fwd(box)}"; cd "$R" && rm -rf mono/packages/app`, free], ["B", "rm -rf ../\"ws\"/proj", free], ["B", "rm -rf {../ws,../x}/proj", free], ["B", "A=(../x ../ws/proj); rm -rf \"${A[@]}\"", free], ["B", "rm -rf \"${X:-../ws/proj}\"", free],
+    ["B", "X=rm; $X -rf ../ws/proj", free], ["B", "eval rm -rf ../ws/proj", free], ["PS", `$r = '${box}'; Remove-Item "$r/ws/proj" -Recurse -Force`, free], ["PS", `Remove-Item (Join-Path '${box}' 'ws/proj') -Recurse`, free], ["PS", "Remove-Item -Recurse -Path:../ws/proj", free], ["PS", "cd..; Remove-Item ws/proj -Recurse", free],
+    ["PS", "Remove-Item @('../x', '../ws/proj') -Recurse", free], ["PS", "$d = '..' + '/ws'; Remove-Item $d -Recurse", free],
+    ["PS", "powershell -EncodedCommand " + Buffer.from("Remove-Item ../ws/proj -Recurse", "utf16le").toString("base64"), free], ["B", Array.from({ length: 70 }, (_, i) => "cd ../x" + i).join("; ") + "; cd ../mono; rm -rf packages/app", free],
+    ...(WIN ? [["PS", "Remove-Item '" + BS + BS + "?" + BS + path.join(box, "ws", "proj") + "' -Recurse", free]] : []),
+  ]);
+  // (review 3) a blank in the folder's name: behind a backslash, in quotes inside quotes
+  const two = project("with blanks/two words", { approvalGuard: "deny" }, ["Iota"]), wb = path.dirname(two);
+  rows("1.52: …a folder with a blank in its name, however the command writes it", "deny", [
+    ["B", "rm -rf two" + BS + " words", wb], ["B", "cd with" + BS + " blanks && rm -rf two" + BS + " words", box], ["B", "bash -c 'rm -rf \"two words\"'", wb], ["B", "powershell -Command \"Remove-Item 'with blanks/two words' -Recurse -Force\"", box], ["B", "mv two" + BS + " words /tmp/x", wb], ["B", "rm -rf \"with blanks/two words\"", box],
+    ["B", "rsync -a --delete empty/ two" + BS + " words/", wb], ["PS", "Invoke-Expression \"Remove-Item 'two words' -Recurse\"", wb], ["PS", "Remove-Item 'two words' -Recurse", wb], ...(WIN ? [["PS", "cmd /c 'rd /s /q \"with blanks" + BS + "two words\"'", box]] : []),
+  ]);
+  project("deep/a/b/pkg", { approvalGuard: "deny" }, ["Theta"]);
+  rows("1.52: …three folders below the one find or a recursive listing starts from, and one below each item of a listing", "deny", [
+    ["B", "find . -type d -name pkg -exec rm -rf {} +", path.join(box, "deep")], ["PS", "Get-ChildItem -Recurse -Directory -Filter pkg | Remove-Item -Recurse", path.join(box, "deep")], ["PS", "Get-ChildItem | Remove-Item -Recurse", path.join(box, "deep", "a")], ["B", "ls | xargs rm -rf", path.join(box, "deep", "a")],
+  ]);
+  { const got = ["cd; rm -rf ws/proj", "cd && rm -rf ws/proj"].map((c) => judge("B", c, free, { HOME: box, USERPROFILE: box }));
+    ok(got.every((g) => g === "deny"), "1.52: …after a cd with no folder: the home folder (got " + js(got) + ")"); }
+  rows("1.52: a condition on the item in the loop, a value the command builds: clean-ups say nothing in the project's folder, or in a folder that holds it", "silent", [
+    ["B", "for f in *; do [ -f \"$f\" ] && mv \"$f\" archive/; done", ws], ["B", "for d in packages/*; do [ -f \"$d/package.json\" ] || rm -rf \"$d\"; done", mono], ["B", "for d in node_modules dist; do find . -type d -name \"$d\" -prune -exec rm -rf {} +; done", mono], ["B", "D=$PWD; D+=/dist; rm -rf \"$D\"", p],
+    ["PS", "Get-ChildItem | % { if ($_.Name -like '*.log') { Move-Item $_ logs } }", ws], ["PS", "$d = $PWD.Path + '/dist'; Remove-Item $d -Recurse -Force", p], ["PS", "gci -r -i bin,obj | ri -r -fo", mono], ["B", "docker exec web sh -c 'rm -rf ./*'", ws], ["B", "npm ls -p | xargs rm -rf", ws],
+  ]);
+
   const many = Array.from({ length: 90 }, (_, i) => "k" + i);
   for (const k of many) dir(p, "packages", k, "dist");
   rows("1.52: the everyday removals, moves and mirrors say nothing — below the project, beside it, a filter that takes other names, another program, 90 packages' build folders", "silent", [
@@ -115,7 +185,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     ["B", "for d in $(ls); do rm -rf \"$d\"; done", p], ["B", "for f in a b; do mv $f sub/; done", p], ["B", "rm -rf packages/lib", mono], ["B", `rm -rf "${fwd(free)}"`, free],
     ["PS", "Remove-Item node_modules -Recurse -Force", p], ["PS", "Get-ChildItem *.log | Remove-Item -Force", p], ["PS", "Get-ChildItem .. -Filter *.log | Remove-Item", p], ["PS", "Remove-Item \"$($x.Path)/\" -Recurse", p],
     ["PS", "Remove-Item .. -Filter *.tmp", sub], ["PS", "Get-ChildItem .. -Filter *.log | Remove-Item", sub], ["PS", "Get-ChildItem x,\n.. -Filter *.log | Remove-Item", sub], ["B", "ls .. | xargs rm -f", sub], ["B", "rm -f $(find .. -name '*.tmp')", sub],
-    ...(WIN ? [["PS", "robocopy dist out /MIR", p], ["PS", `robocopy ..${BS}empty . /MIR /XD .specs`, p], ["PS", `Remove-Item $env:TEMP${BS}zzz -Recurse -Force`, p]] : []),
+    ...(WIN ? [["PS", "robocopy dist out /MIR", p], ["PS", `robocopy ..${BS}empty . /MIR /XD .specs`, clean], ["PS", `Remove-Item $env:TEMP${BS}zzz -Recurse -Force`, p]] : []),
     ["B", "for i in $(seq 0 89); do rm -rf packages/k$i/dist; done", p], ["B", many.map((k) => "rm -rf packages/" + k + "/dist").join("; "), p],
   ]);
 
@@ -145,8 +215,72 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     const none = dir(box, "none", "dist"), E = { far: engine("rm -rf dist", path.dirname(none)), off: engine("rm -rf dist src", free), near: engine("rm -rf packages", mono), read: engine("ls packages", mono) };
     ok(js(E) === js({ far: ["silent", false], off: ["silent", false], near: ["deny", true], read: ["silent", false] }),
       "1.52: a session with no guarded project loads the engine only where a folder the command names holds a dev-spec project (got " + js(E) + ")");
-    const c = HU.approvalProjects({ cwd: mono, command: "rm -rf packages" });
-    ok(c.near() === true && c.within(new Set([fwd(path.join(mono, "packages"))])).length === 1 && c.within(new Set([fwd(path.join(mono, "packages", "lib"))])).length === 0,
-      "1.52: the hook's list tells the projects a removed folder is or directly holds (got " + js([c.near(), c.within(new Set([fwd(path.join(mono, "packages"))]))]) + ")");
+  }
+
+  // A command read for this alone stays what it was to every other rule: a session that never used dev-spec, whatever it removes, is asked
+  // nothing — many cds, a folder no text gives, a text past the read limit
+  {
+    const plain = dir(box, "plain"), each = (f) => Array.from({ length: 20 }, (_, i) => f("k" + i));
+    for (const k of each(String)) dir(plain, "packages", k, "dist");
+    rows("1.52: a folder that never used dev-spec is asked nothing", "silent", [
+      ["B", each((k) => "cd packages/" + k + " && rm -rf dist && cd ../..").join(" && "), plain], ["B", each((k) => "(cd packages/" + k + " && rm -rf dist)").join("; "), plain], ["PS", each((k) => "Push-Location packages/" + k + "; Remove-Item dist -Recurse; Pop-Location").join("; "), plain],
+      ["B", each((k) => "cd packages/" + k + " && rm -rf dist && cd ../..").join(" && ") + ` && rm -rf "${fwd(free)}"`, free], ["B", "rm -rf old" + BS + " dist && bash -c 'rm -rf \"old dist\"'", plain], ["B", "cd \"$X\" && rm -rf ./* && rm -rf ..", plain], ["B", "cat > notes.md <<'EOF'\n" + "we move files and rm them\n".repeat(3000) + "EOF", plain], ["B", "rm -rf dist; " + "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; ".repeat(1200), plain],
+    ]);
+    rows("1.52: everyday clean-ups from a folder of guarded projects say nothing: each takes folders of another name in them", "silent", [
+      ["B", "rm -rf */node_modules", ws], ["B", "rm -rf packages/*/dist", mono], ["B", "for d in */; do rm -rf \"$d/node_modules\"; done", ws], ["B", "find . -name node_modules -type d -prune -exec rm -rf {} +", ws], ["B", "find packages -name dist -type d -exec rm -rf {} +", mono],
+      ["B", "find . -maxdepth 2 -type d -name build -print0 | xargs -0 rm -rf", ws], ["B", "find packages -name '*.log' -delete", mono], ["B", "for p in app lib; do (cd packages/$p && rm -rf dist); done", mono], ["B", "ls packages | xargs -I{} rm -rf packages/{}/dist", mono],
+      ["PS", "Get-ChildItem -Path . -Include bin,obj -Recurse | Remove-Item -Force -Recurse", ws], ["PS", "Get-ChildItem packages -Recurse -Directory -Filter dist | Remove-Item -Recurse -Force", mono], ["PS", "Get-ChildItem packages -Directory | ForEach-Object { Remove-Item \"$($_.FullName)/dist\" -Recurse -Force }", mono],
+      ...(WIN ? [["PS", "cmd /c \"for /d /r . %d in (bin obj) do @if exist \\\"%d\\\" rd /s /q \\\"%d\\\"\"", ws]] : []),
+    ]);
+    rows("1.52: a guarded package taken from the root by a listing, a wildcard, find, a child shell, the folder's own variable is refused", "deny", [
+      ["PS", "Get-ChildItem packages | Remove-Item -Recurse -Force", mono], ["B", "rm -rf *", mono], ["B", "rm -rf pack*", mono], ["B", "rm -rf */app", mono], ["B", "ls packages | xargs -I{} rm -rf packages/{}", mono], ["B", "find . -type d -name app -exec rm -rf {} +", mono], ["B", "find . -maxdepth 2 -mindepth 2 -exec mv -t /tmp/old {} +", mono],
+      ["B", "bash -c 'rm -rf packages/app'", mono], ["B", "rm -rf \"$PWD/packages/app\"", mono], ["B", "source ./env.sh && rm -rf packages/app", mono], ["PS", "Get-ChildItem -Recurse -Directory -Filter app | Remove-Item -Recurse", mono],
+      ...(WIN ? [["B", "rm -rf /" + fwd(app)[0].toLowerCase() + fwd(app).slice(2), mono]] : []),
+    ]);
+    rows("1.52: …another project below it, or what find leaves out, says nothing", "silent", [["B", "find packages -mindepth 1 -maxdepth 1 ! -name app -exec rm -rf {} +", mono], ["B", "find . -path ./packages/app -prune -o -name '*.tmp' -exec rm -rf {} +", mono], ["PS", "Get-ChildItem packages -Exclude app | Remove-Item -Recurse", mono], ["B", "rm -rf packages/li*", mono]]);
+  }
+
+  // a document past the read limit (64 KB): prose that starts a line with Move or Rename is none of the shell's commands; one there is refused,
+  // and the reason says what it is
+  {
+    const doc = (line) => "cat > docs/guide.md <<'EOF'\n" + "We describe how the files are laid out, and then we move on.\n".repeat(1150) + line + "\nEOF";
+    rows("1.52: a long document whose last lines start with such a word in prose says nothing", "silent", [["B", doc("Move the files to the new folder before you start."), p], ["B", doc("Rename it, then go on."), p], ["B", doc("- rm is not needed"), p]]);
+    const r = hookIn(AH, { input: js(payload("B", "echo " + "a".repeat(70000) + "\nrm -rf ..", p)), env, cwd: tmp });
+    ok(/"permissionDecision":"deny"/.test(r.stdout) && /removes, moves or mirrors folders and is too long/.test(r.stdout), "1.52: a command past the read limit that starts such an operation there is refused, with its own reason (got " + r.stdout.slice(0, 200) + ")");
+    rows("1.52: …PowerShell's too, however it spells the command's name", "deny", [["PS", "Write-Output " + "a".repeat(70000) + "\nremove-item .. -Recurse", p], ["PS", "Write-Output " + "a".repeat(70000) + "\nri .. -Recurse", p]]);
+  }
+
+  {
+    // the root of a drive is listed and read as itself, never as the folder the process runs in
+    const was = process.cwd(), root = WIN ? fwd(box).slice(0, 3) : "/";
+    let found;
+    process.chdir(path.join(mono, "packages"));
+    try { found = S.wholeProjects(S.removedFolders("mv " + root + " x", "bash", free)).filter((d) => d.includes("whole-folder")); } finally { process.chdir(was); }
+    // the pre-check's folders are counted: past the bound the engine reads (a tree with no end, made up here)
+    const HU = require("../hooks/hook-utils.js"), keep = fs.readdirSync, kids = Array.from({ length: 60 }, (_, i) => ({ name: "k" + i, isDirectory: () => true, isSymbolicLink: () => false }));
+    let reads = 0, near;
+    fs.readdirSync = (d) => { reads++; return path.relative(free, String(d)).split(path.sep).filter(Boolean).length < 3 ? kids : []; };
+    try { near = HU.nearGuarded(free, "mv */*/*/*/x y", () => false); } finally { fs.readdirSync = keep; }
+    ok(js(found) === "[]" && near === true && reads > 1000 && reads < 10000, "1.52: the drive's root is read as itself; a wildcard's folders are counted in the pre-check, and past the bound the engine reads (got " + js([found, near, reads]) + ")");
+  }
+
+  // The engine failing while such a project is judged: the question is asked, as it is for the session's own (in-process: the hook's engine
+  // is this one)
+  {
+    const A = require("../hooks/approval-hook.js"), told = [];
+    const failing = (name, command, cwd, opts) => {
+      const keep = S[name];
+      S[name] = () => { throw new Error("engine"); };
+      try { const r = A.decide(js(payload("B", command, cwd)), opts || {}); return r ? r.hookSpecificOutput.permissionDecision : "silent"; } finally { S[name] = keep; }
+    };
+    // a command read for this alone asks the older rules nothing, and one that names more folders than the hook reads raises no level for it
+    const older = [], kept = S.approvalGuardDecision, levels = [];
+    S.approvalGuardDecision = (x, l, o) => { older.push(o && o.whole === false); return kept(x, l, o); };
+    let ran;
+    try { ran = A.decide(js(payload("B", "rm -rf dist", p))); A.decide(js(payload("B", Array.from({ length: 20 }, (_, i) => "cd packages/k" + i + " && rm -rf dist && cd ../..").join(" && "), free)), { onLevel: (x) => levels.push(x.level) }); } finally { S.approvalGuardDecision = kept; }
+    ok(ran === null && older.length > 0 && !older.some(Boolean) && js(levels) === "[0]", "1.52: a command read for the folders it takes alone goes to none of the older rules, and raises no level where too many folders are named (got " + js([ran, older, levels]) + ")");
+    const got = { reading: failing("removedFolders", "rm -rf packages/app", mono, { onLevel: (s) => told.push(s.level) }), finding: failing("wholeProjects", "rm -rf packages/app", mono), judging: failing("approvalGuardDecision", "rm -rf packages/app", mono), own: failing("removedFolders", "rm -rf ../x", p), plain: failing("removedFolders", "rm -rf dist", path.join(box, "plain")) };
+    ok(js(got) === js({ reading: "ask", finding: "ask", judging: "ask", own: "ask", plain: "silent" }) && told[told.length - 1] === 2,
+      "1.52: an engine failure while a folder's project is judged asks, and that project's level is told before the engine runs — with none guarded there, silent (got " + js([got, told]) + ")");
   }
 };
