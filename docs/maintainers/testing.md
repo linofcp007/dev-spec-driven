@@ -250,6 +250,9 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   default `--jobs` (the pre-push's setting), its numbers in its comment. **A mutation pass over a cost guard (1.42):** a mutant
   that only the chain timeout catches — a reader the 1.17 H block (05-markdown-trace.js, 100,000-line inputs) guards made
   quadratic — is a kill: run its file with `DEV_SPEC_TEST_CHAIN_TIMEOUT_S=180` and a timeout fails it in minutes, not 30.
+  **A mutant of a source the build reads (1.52):** run `node scripts/build.js` in its copy before the tests. The hook reads the stale
+  generated file's hash and loads the engine, a test of that filter fails whatever the mutant does, and the kill says nothing: 34
+  mutants of guards.js passed for killed so, and the tests written for them found five faults. Read which test failed, never the count.
 - **The source guards follow the layout:** the U+FEFF guard reads mcp/test.js, scripts/test-runner.js and every file of
   mcp/tests/. The engine guards (U+FEFF, backslash-stripped regex literals) also read scripts/build.js — a bundle's
   registry comes from it — and `libSources()` leaves a user-built `mcp/lib/spec.bundle.js` out (the sources verbatim: it

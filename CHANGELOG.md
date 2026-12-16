@@ -13,7 +13,8 @@ command, hook, operation or dependency; the MCP tool list is unchanged.
   project's own folder, or one above it, removed, moved, renamed or mirrored over, since no word of the command names
   `.specs/` (older). Each is read now, in Bash, PowerShell and cmd.exe:
   - by its path, after a `cd`, in a variable, a path the command puts together, a loop's list, a brace sequence or a wildcard,
-    through a child shell or a wrapper, from the folder the command runs in, and where a listing names it;
+    through a child shell or a wrapper, from the folder the command runs in, with a blank in its name however it is quoted, and
+    where a listing names it — handed on by a pipe, to `xargs` or to a loop, whole or by its items' names;
   - by `find`, whose expression is followed as find follows it: the names it takes, those it leaves out or prunes, its depth;
   - by another name of the same folder: a link above it, or a Windows short name. A link removed alone is not the folder it
     points to, and says nothing; a mirror over a link, or a removal written with a separator after the link's name, is, and so is
@@ -46,6 +47,9 @@ command, hook, operation or dependency; the MCP tool list is unchanged.
   1.51's other known limits stand.
 - A fixture, a worktree or any other folder that holds a project with the guard on is refused at `deny` too when a file
   command removes it, or moves or renames everything in it, on purpose: run it yourself, or turn that project's guard down first.
+- Refused, though the project's folder may not be the one taken: a removal of a folder above it that PowerShell remoting runs on
+  another machine, an rsync over it whose rules stand in a file, a command that removes a folder of the project's name from more
+  than 256 different folders, and one over 64 KB that starts a removal or a move past that point.
 - The edit guard stays silent on trouble before it knows that guard mode is on (a project folder that never answers).
 - What it costs, measured on Windows: a command that removes or moves files takes about 45 ms longer to check with no guard
   on and about 150 ms longer with the approval guard on, a `find` that removes from the top of a tree of thousands of folders up to

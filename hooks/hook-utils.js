@@ -338,13 +338,13 @@ function approvalProjects(opts = {}) {
 // where the command lists what it takes: one folder further; where it finds it at any depth: two)? In a session with no guarded project the
 // approval hook loads the engine only then (a superset of what the engine reads: every word counts, whatever it does, quoted scripts' too, from
 // every folder a cd names; NEAR_READS folders looked at, NEAR_CDS cds: past those, yes) — or where the command puts a path together (a name it
-// sets, another command's output, a list in braces, texts joined, an encoded script) or robocopy does it (the links in its folder): the engine reads that. The first one
+// sets, another command's output, a list in braces, texts joined, an encoded script; a blank behind a backslash, quotes in quotes) or robocopy does it (the links in its folder): the engine reads that. The first one
 // found ends it.
 const NEAR_READS = 4096, NEAR_CDS = 64, RE_LISTS = /(?:^|[\s;&|(])(?:find|ls|dir|gci|get-childitem|for|foreach)(?=[\s(]|$)/i, RE_DEEP = /(?:^|[\s;&|(])(?:find(?=\s|$)|(?:gci|get-childitem|ls|dir)(?=\s)[^;|\r\n]{0,400}?\s-(?:r(?:ec[a-z]*)?|de[a-z]*)(?=[\s;|)]|$))/i;
-const RE_SETS_NAME = /(?:^|[\s;&|({\]"'])(?:\$[\w:]+[ \t]*\+?=(?!=)|[A-Za-z_]\w*\+?=|set[ \t]+"?\w+=)/i, RE_BUILDS = /\bjoin-path\b|\brobocopy\b|\s-f\s|["'\w)][ \t]*\+[ \t]*["'$(]|\{[^{}\s,]*,[^{}\s]*\}|\{\w+\.\.\w+\}|\$\{\w+:?[-=]|\$['(]|`/i;
+const RE_SETS_NAME = /(?:^|[\s;&|({\]"'])(?:\$[\w:]+[ \t]*\+?=(?!=)|[A-Za-z_]\w*\+?=|set[ \t]+"?\w+=)/i, RE_BUILDS = /\bjoin-path\b|\brobocopy\b|\s-f\s|["'\w)][ \t]*\+[ \t]*["'$(]|\{[^{}\s,]*,[^{}\s]*\}|\{\w+\.\.\w+\}|\$\{\w+:?[-=]|\$['(]|`|\\[\s"']/i;
 const RE_ENCODED = /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i;
 function nearGuarded(cwd, command0, guarded) {
-  if ((/[$%]/.test(command0) && RE_SETS_NAME.test(command0)) || RE_BUILDS.test(command0) || (/powershell|pwsh/i.test(command0) && RE_ENCODED.test(command0))) return true;
+  if ((command0.includes('"') && command0.includes("'")) || (/[$%]/.test(command0) && RE_SETS_NAME.test(command0)) || RE_BUILDS.test(command0) || (/powershell|pwsh/i.test(command0) && RE_ENCODED.test(command0))) return true;
   const P = probe(), fs = require("fs"), home = require("os").homedir(), win = process.platform === "win32", seen = new Set();
   let left = NEAR_READS;
   // (`cd..`, `cd\`: a blank after it; `cd` alone: home)
@@ -367,12 +367,15 @@ function nearGuarded(cwd, command0, guarded) {
     left -= subs.length;
     return is(d) || subs.some(is) || (down > 0 && subs.some((x) => !/[\\/](?:node_modules|\.git)$/.test(x) && holds(x, down - 1)));
   };
-  const lists = RE_LISTS.test(command) ? (RE_DEEP.test(command) ? 2 : 1) : 0, from = (t, down) => [...bases].some((b) => { const d = at(t, b); return !!d && holds(d, down); });
+  const lists = RE_LISTS.test(command) ? (RE_DEEP.test(command) ? 2 : 1) : 0, from = (t, look) => [...bases].some((b) => { const d = at(t, b); return !!d && look(d); });
+  // (names after a wildcard's: in each folder it may take)
+  const takes = (d, [n, ...more]) => left < 0 || (n === undefined ? holds(d, lists) : !/[*?[]/.test(n) ? takes(path.join(d, n), more) : more.length ? inside(d).some((x) => takes(x, more)) : holds(d, lists || 1));
   for (const w0 of words) for (const w1 of w0.includes("=") ? [w0, w0.slice(w0.indexOf("=") + 1)] : [w0]) for (const w2 of w1.split(",")) {
     const w = put(w2), wild = w.search(/[*?[{$`%]/), t = wild < 0 ? w : w.slice(0, Math.max(w.lastIndexOf("/", wild), w.lastIndexOf("\\", wild)) + 1) || ".";
-    if (t && t[0] !== "-" && from(t, lists || (wild >= 0 ? 1 : 0))) return true;
+    const rest = wild < 0 || /[{$`%]/.test(w) ? [] : w.slice(w.startsWith(t) ? t.length : 0).split(/[\\/]+/).filter(Boolean);
+    if (t && t[0] !== "-" && from(t, (d) => (rest.length ? takes(d, rest) : holds(d, lists || (wild >= 0 ? 1 : 0))))) return true;
   }
-  return lists > 0 && from(".", lists);
+  return lists > 0 && from(".", (d) => holds(d, lists));
 }
 
 // A per-session marker file in the OS temp folder: dev-spec-<kind>-<sha1(session id), 16 hex>.flag (the session id is Claude Code's;

@@ -1762,15 +1762,20 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `whole` apart, and a command only `whole` takes runs none of the older rules (no truncated / unplaced ask either). With no guarded
     project in the call, hook-utils.js `nearGuarded` looks, from every folder a word names, for a guarded one — `NEAR_READS` folders,
     `NEAR_CDS` cds — and the engine loads only then, or where the command puts a path together (`RE_SETS_NAME`, `RE_BUILDS`,
-    `RE_ENCODED`: text it cannot read as folders). It must stay a superset of what the engine refuses: after a change to either, compare
-    the two over the tests' texts (1,965 pairs, 400 refusals, none missed).
+    `RE_ENCODED`, both kinds of quotes, a blank behind a backslash: text it cannot read as folders — review 3: a folder with a blank in
+    its name was never found; every guard fixture needs one). Names after a wildcard's are looked for in each
+    folder it may take. It must stay a superset of what the engine refuses: after a change to either, compare the two over the tests'
+    texts (1,965 pairs, 400 refusals, none missed) and on random paths over a real tree (22,000: 19 of 218 refusals missed before that rule, none since).
   - **Read** — guards.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
     lexer and tracker in a mode of their own (`ctx.wholes`: a child shell's cd and variables stay in it, `eval` / `source` / `iex` are this
     shell's), with where each cd goes (`wholeCd`: home, `popd`, `cd -`; a folder no text gives is LOST until an absolute one — then only
     `.` and `..` count), the folder and home variables (`wholeHere`), an output that is the current folder (`seg.whole`), each value of
     the loops (`foldTexts`), braces, wildcards. `wholeWords` gives each simple command's words for this reading alone: Bash's unquoted
     variables, arrays and `+=`, PowerShell's ( … ) as the text it gives (`psParts` / `psWholeText`: literals, lists, `+`, Join-Path —
-    any other expression is unknown), cmd.exe's `start`. A condition on a loop's item (`noteTested`) leaves which items go out of
+    any other expression is unknown), cmd.exe's `start`, xargs' own placeholder. What a pipe hands on (`listedWhole`): a literal, a variable
+    or a list standing alone, and a listing's items; a string inside a stage's script block or a method's arguments is no folder (review 3:
+    `Where-Object` conditions were read as one). `foreach` reads what the command in its list gives the same way; `.Name` of an item is
+    the last part of its path. A condition on a loop's item (`noteTested`) leaves which items go out of
     sight: from there on only the names written out count, never those a wildcard or a listing gave — a test that the item is there, or
     a folder, is none. A script another user's shell runs has no home folder here (`ctx.afar`), one another machine's or a container's
     shell runs is not read (`RE_AWAY`).
@@ -1781,8 +1786,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     and a source no text gives, or another machine's, is not asked. Compared with rsync on 7,500 random rule sets and with robocopy on
     3,000 random calls, each run for real on throwaway folders: never quieter (the first 900 of each had found 4 and 31 silences: repeat
     it after a change there).
-    (`links`: robocopy goes through the links it meets.) Past a bound (`WHOLE_TEXTS`, `FOLD_TEXTS`, the tracking's work) the session's
-    guarded project refuses.
+    (`links`: robocopy goes through the links it meets.) Past a bound (`WHOLE_TEXTS`, `FOLD_TEXTS`, `FOLD_WORK` — every value a word puts
+    in, whoever reads it —, the tracking's work; `FIND_STEPS`, the decision's: find's tests, rsync's rules, a remover's filters) the
+    session's guarded project refuses, and nothing is said of a project below. Past the read limit only a command that starts with
+    such an operation there does (`folderOpStarts`, case as its shell writes it: a document's "Move the …" is prose), with a reason of its
+    own (`tooLongExpanded("folders")`).
   - **Judge** — `wholeTakes(W, project, disk, sub)`, through `approvalGuardDecision`'s `opts.whole`: at or above the project →
     `shellDown("specs")`. The hook asks for the guarded projects of the call by the text, then by the disk (the real path once, then only
     folders whose name could be one of its path's, `WHOLE_FOLDERS` of them), then for the projects `wholeProjects(W)` finds on the disk in
@@ -1804,7 +1812,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     name no text gives; inline scripts; a shell on another machine or in a container, whatever folder it shares; git's own commands that
     move or remove a folder or a worktree, and removers by other names; a path whose `..` follows a link; in a session with no guarded
     project, a search past the deadline before one is found (silent there). Refused on purpose: a worktree or a fixture folder that holds
-    a guarded project, removed by a file command — everything in it moved or renamed item by item too.
+    a guarded project, removed by a file command — everything in it moved or renamed item by item too. Refused though it may not be
+    the folder taken: what PowerShell remoting runs (its script block is read as this machine's), an rsync whose rules stand in a file
+    (`--exclude-from`: not read, so they keep nothing), a name one of the project's folders has removed from more than `WHOLE_FOLDERS`
+    folders in one command.
 - **Known limits — the honest list:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
   readers here), a shell variable / alias / function DEFINED in an earlier tool call (a path starting with an unknown variable is
   not judged — but a git pathspec holding one covers, FX1), and within one command a variable RE-ASSIGNED in a form the tracker
