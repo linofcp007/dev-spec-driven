@@ -2082,6 +2082,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "5789caf8e96499261164d06a2a0d23f8c65160268ad951cb90ac4f2041115462",
+      "match_id": "9ac617ca5a7b8acef6be870dfe8cbece2f91cbfdade77de4e7a1058c1a89b2a4",
+      "fingerprint": "7e517d23ff8c2baf91641aac5cdf02a98e42da55fafdd56db85a19c49a1bd958",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/guardian.js",
+      "added": "2026-12-16T18:07:35.691Z"
+    },
+    {
       "identity": "57af059668637afa7343e930dbb5133e014d6ab72eaf7f99208b4a3b71c8e0a8",
       "match_id": "c9daf3e80cc44eb0ab5795ab6ce0970fe4e25f2ea14741606c81e837ae9fa20b",
       "fingerprint": "40bac346fd8410a06e6931a1111af942386f1fa7eb89158eed349ed5b56d9fff",
@@ -2791,6 +2800,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/guardian.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "7120079f8d450600ef5d1d765e7d8b6070592e73c9b66965381e33c3817619bb",
+      "match_id": "561bca261f86cd03b9bb6e40fc2d33e317755ca5994c03ed062079d08da68c34",
+      "fingerprint": "6b31bdc591e5bbb58deba702055ddabc22809eaf7dddc61aacad2bece7c33e01",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/guardian.js",
+      "added": "2026-12-16T18:07:35.691Z"
     },
     {
       "identity": "713038789b75bee543bf3f157392148f551761c8ad512857b1276eadbe09444a",
@@ -5086,6 +5104,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/templates.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "c48e794c9108d87720337325e9efa5936a74c65e936e785db80f5796ab4c5eb7",
+      "match_id": "bad5a2deaaba6181c7cf6502e9bba7141444f9fe8a180e3a9d08045d4857b66e",
+      "fingerprint": "82cb6f21d9afe53ce3e0bb66cde61e91ab4813210bd4b12fe1ed0ec0a66fe7e9",
+      "severity": "medium",
+      "title": "RegExp() called with a `p` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) within…",
+      "file_path": "hooks/hook-utils.js",
+      "added": "2026-12-16T18:07:35.691Z"
     },
     {
       "identity": "c55ecb4c0c293ee10a36a49fdaa99e4563b5d0cd68979aa96b6f50a19e9fa333",
