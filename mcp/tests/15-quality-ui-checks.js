@@ -1233,18 +1233,18 @@ exports.run = async ({ all, rpc, payload, remeasure, S, tmp, require, __dirname 
         "<style scoped>", ".card { padding: 13px; color: #123456; transition: opacity .2s; }", ".card:focus-visible { outline: 2px solid; }", "</style>")]);
       texts.push(["src/styles/app.scss", lines(":root { --gap: 8px; }", ".nav {", "  a { color: #0a0a0a; &:hover { color: #1d4ed8; } }", "  &:focus-within { box-shadow: 0 0 0 2px $ring; }", "}")]);
     }
-    const time = (f) => { const ts = []; for (let k = 0; k < 7; k++) { const t0 = process.hrtime.bigint(); f(); ts.push(Number(process.hrtime.bigint() - t0) / 1e6); } ts.sort((a, b) => a - b); return ts[3]; };
+    // (1.52: the sides in turns, each ratio its own sample — one side's seven calls, then the other's, read 4.32 under load)
+    const ratio = (a, b) => { const ts = [[], []]; for (let k = 0; k < 7; k++) [a, b].forEach((f, i) => { const t0 = process.hrtime.bigint(); f(); ts[i].push(Number(process.hrtime.bigint() - t0) / 1e6); }); const [x, y] = ts.map((t) => t.sort((p, q) => p - q)[3]); return { r: Math.round(x / y * 100) / 100 }; };
     const checks = () => { for (const [rel, t] of texts) run(t, rel); }, raw = () => { for (const [rel, t] of texts) T.rawValuesOf(t, rel); };
     checks(); raw();
     const g = feature("cost", ["src/checkout/"]);
     for (let i = 0; i < 60; i++) write(g.p, "src/checkout/V" + i + ".tsx", CHECKOUT.repeat(20));
     for (let i = 0; i < 200; i++) write(g.p, "src/other/O" + i + ".tsx", CHECKOUT);
     S.designSystemReport(g.p, { name: g.slug });
-    const s = remeasure(() => {
-      const c = time(checks), r = time(raw);
-      const fin = time(() => T.designSystemFinish(g.p, g.slug)), rep = time(() => S.designSystemReport(g.p, { name: g.slug }));
-      return { checks: Math.round(c / r * 100) / 100, finish: Math.round(fin / rep * 100) / 100 };
-    }, (x) => x.checks <= 3 && x.finish <= 1.5);
+    const s = {
+      checks: remeasure(() => ratio(checks, raw), (x) => x.r <= 3).r,
+      finish: remeasure(() => ratio(() => T.designSystemFinish(g.p, g.slug), () => S.designSystemReport(g.p, { name: g.slug })), (x) => x.r <= 1.5).r,
+    };
     all("1.37 UI checks: the checks cost at most 3× the raw-value read of the same 1,200 real-shaped files, and a finish without a registry at most 1.5× the feature report it runs (got " + js(s) + ")", {
       checks: () => s.checks <= 3,
       finish: () => s.finish <= 1.5,
