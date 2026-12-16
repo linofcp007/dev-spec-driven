@@ -3286,13 +3286,13 @@ const RE_SAME_SHELL = /^(?:eval|source|\.|iex|invoke-expression)$/;
 function removedFolders(command, mode, base, win = process.platform === "win32") {
   const text = String(command == null ? "" : command), from = typeof base === "string" && base.trim() ? gitPosix(base.trim(), win) : "";
   if (!gitAbs(from) || !(wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe))) return null;
-  const W = { folders: new Map(), left: WHOLE_TEXTS, over: null, dots: false, win, from };
+  const W = { folders: new Map(), left: WHOLE_TEXTS, over: null, dots: false, lost: [], win, from };
   const ctx = { vars: Object.create(null), cwd: "", win, base, disk: null, moreDisk: null, later: null, laterMore: null, project: null, own: true, kidAt: 0, wholes: W };
   // (past the read limit: only a command there that starts with such an operation — a long text that names one is a document)
   if (text.length > APPROVAL_COMMAND_MAX && folderOpStarts(text.slice(APPROVAL_COMMAND_MAX - 64))) W.over = "length";
   shellApprovalActions(text.slice(0, APPROVAL_COMMAND_MAX), "deny", 0, mode, {}, ctx);
   if (ctx.tooLong && !W.over) W.over = ctx.tooLong;
-  return W.folders.size || W.dots || W.over ? W : null;
+  return W.folders.size || W.dots || W.lost.length || W.over ? W : null;
 }
 // where the command is, absolute (SHELL_VAR: after a cd that could not be followed), and a text with the folder variables every shell holds
 // put in — that folder, the home folder —, where the command sets none of that name
@@ -3401,13 +3401,13 @@ function takeWhole(t0, o, mode, ctx) {
         ctx.found = items;
         continue;
       }
-      const x = win ? winPathTrim(a) : a, abs = gitAbs(gitPosix(x, win)), dots = /^\.{1,2}(?:[\\/]+\.{1,2})*[\\/]*$/.test(x);
+      const x = !win ? a : (mode !== "bash" && /^[\\/](?![\\/])/.test(a) && /^[A-Za-z]:/.test(W.from) ? W.from.slice(0, 2) : "") + winPathTrim(a), abs = gitAbs(gitPosix(x, win)), dots = /^\.{1,2}(?:[\\/]+\.{1,2})*[\\/]*$/.test(x);
       // (after a cd to a folder no text gives: the folder it runs in, or one above it, may be the project's — any other name is another's)
-      if (ctx.lost && !abs) { if (dots) W.dots = true; continue; }
+      if (ctx.lost && !abs) { if (dots && F) W.lost.push({ find: F, px: F.px || a, x }); else if (dots) W.dots = true; continue; }
       const g = abs ? gitPosix(x, win) : gitJoin(wholeAt(ctx), x, win), j = g.lastIndexOf("/"), wild = RE_SHELL_WILD.test(x), fixed = wild ? wildFolder(g, x) : g;
       const through = !!o.through || dots || /[\\/]\.?$/.test(a), more = o.only || (o.except && o.except.length) || keeps || o.root;
       const e = { g, x, wild, through, fixed, rest: wild ? g.slice(trimSlashEnd(fixed).length + 1) : "", up: g.slice(0, j) || "/", last: g.slice(j + 1) };
-      if (F) { Object.assign(e, { find: F, px: F.px || a }); W.folders.set(g + "\n" + JSON.stringify([e.px, F.f.id, F.act, F.files, F.tail, !!F.mv]), e); continue; }
+      if (F) { Object.assign(e, { find: F, px: F.px || a }); W.folders.set(g + "\n" + JSON.stringify([e.px, F.f.id, F.act, F.files, F.tail]), e); continue; }
       if (more) Object.assign(e, { only: o.only || null, except: o.except || [], root: !!o.root, keeps: (keeps || []).map((n) => gitPosix(trimSlashEnd(n), win).toLowerCase()) });
       W.folders.set(g + "\n" + through + (more ? JSON.stringify([e.only, e.except, e.keeps, e.root]) : ""), e);
     }
@@ -3503,7 +3503,7 @@ function findExpr(words, i) {
 // project's .specs/ (below: the names there), or a file in it? px: the start as it prints it. A folder it may hand on counts; a file, only
 // where every test says so (its age and its size are out of sight). bounded: what is left of the decision's work; past it, yes.
 function findReaches(e, below, px, W) {
-  const { f, act, files, tail: after, mv } = e.find, is = (x) => (Array.isArray(act) ? act.includes(x) : act === x);
+  const { f, act, files, tail: after } = e.find, is = (x) => (Array.isArray(act) ? act.includes(x) : act === x);
   const glob = (pat, s, fold) => (/[\\$%\u0001]/.test(pat) ? 1 : !nameTakes(pat, s) ? 0 : !pat.includes("[") && (fold || globRun([...pat], [...s], "*", (x, y) => x === "?" || x === y)) ? 2 : 1);
   const run = (n, at, reach) => {
     if (--W.steps < 0) return 1;
@@ -3530,8 +3530,8 @@ function findReaches(e, below, px, W) {
       const file = d === names.length, at = { p, name: d ? names[d - 1] : trimSlashEnd(px).replace(/^[\s\S]*\//, "") || "/", file, hit: 0, prune: false };
       run(f.expr, at, 2);
       if (W.steps < 0) return true;
-      // (rm refuses `.` and `..`; a delete of a folder that holds something fails: its files went before it)
-      const rest = names.slice(d), takes = file ? !after.length : act !== "delete" && !files && after.length <= rest.length && after.every((n, j) => nameTakes(n, rest[j])) && (after.length || d || mv || !/(?:^|\/)\.{1,2}\/*$/.test(px));
+      // (rm and mv refuse `.` and `..`; a delete of a folder that holds something fails: its files went before it)
+      const rest = names.slice(d), takes = file ? !after.length : act !== "delete" && !files && after.length <= rest.length && after.every((n, j) => nameTakes(n, rest[j])) && (after.length || d || !/(?:^|\/)\.{1,2}\/*$/.test(px));
       if (at.hit >= (file ? 2 : 1) && takes) return true;
       if (at.prune && !f.depth) break;
     }
@@ -3557,7 +3557,7 @@ function findWhole(words, raw, k, mode, ctx, pipe) {
     if (APPROVAL_SHELLS.has(sp)) { shells.push(n); continue; }
     for (const o of shellSegOps(sub, raw.slice(a, b), mode)) {
       if (o.op !== "replace") continue;
-      for (const t of new Set(o.paths.flat())) { const at = itemIn(t); if (at) hand(n, { files: !o.deep, tail: at.tail, mv: APPROVAL_MOVERS.has(sp) }, at.pre); else if (o.deep) out.push([t, o]); }
+      for (const t of new Set(o.paths.flat())) { const at = itemIn(t); if (at) hand(n, { files: !o.deep, tail: at.tail }, at.pre); else if (o.deep) out.push([t, o]); }
     }
   }
   ctx.found = [];
@@ -3624,14 +3624,14 @@ function wholeTakes(W, project, disk, sub) {
     return false;
   };
   if (W.steps === undefined) W.steps = FIND_STEPS;
+  if (!sub && W.lost.some((e) => hits(e, gitPosix(R + "/" + e.x, win), names))) return true;
   for (const e of W.folders.values()) {
-    // (on Windows a path with no drive is the drive's own root, in PowerShell and cmd.exe)
-    const bare = win && e.g[0] === "/";
     if ((e.root && fold(e.g) === fold(R)) || (e.keeps && e.keeps.includes((R + "/.specs").toLowerCase()))) continue;
-    if (hits(e, e.g, bare && R[0] !== "/" ? names.slice(1) : names)) return W.steps >= 0 || !sub;
+    if (hits(e, e.g, names)) return W.steps >= 0 || !sub;
     // (its own filters leave the project, by the names its path has: nothing for the disk to say — but of an 8.3 name)
     if (!e.wild && !e.find && !e.last.includes("~") && gitAtOrAbove(e.g, R)) continue;
-    if (!bare && (e.through || e.wild || fold(e.up) !== fold(R))) asks.push(e);
+    // (on Windows a path with no drive is Git Bash's own root's, or a share: its text alone — takeWhole puts PowerShell's and cmd.exe's on a drive)
+    if (!(win && e.g[0] === "/") && (e.through || e.wild || fold(e.up) !== fold(R))) asks.push(e);
   }
   if (!asks.length || !disk) return asks.length ? "later" : false;
   const real = (d) => { try { return gitPosix(longPath(path.resolve(win ? winPathTrim(d) : d), win, SHORT_DISK_UP) || d, win); } catch { return d; } }, read = new Map();

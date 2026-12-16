@@ -33,7 +33,7 @@ exports.run = async ({ ok, S }) => {
     ["B!", "pushd ../x; ls; popd; rm -rf ../proj"], ["B!", "pushd /tmp && make && popd && rm -rf ../proj"], ["B!", "eval \"rm -rf ../proj\""], ["B!", "eval \"cd ..\"; rm -rf proj"],
     ["PS!", "Invoke-Expression \"Remove-Item ../proj -Recurse\""], ["PS!", "iex 'cd ..'; ri proj -r"], ["B!", "cd /tmp; cd -; rm -rf ../proj"], ["B!", "cd .. ; cd x; cd -; rm -rf proj"],
     ["B!", "cmd //c \"cd /d %USERPROFILE%\\hp && rd /s /q proj\"", "@B", "@H/hp/proj"], ["B!", "(cd /tmp && ls); rm -rf ../proj"], ["B!", "bash -c 'cd /tmp'; rm -rf ../proj"],
-    ["B!", "cd \"$X\"; cd @B/ws; rm -rf proj"], ["B!", "D=\"$PWD\"; cd /tmp; rm -rf \"$D\""], ["B!", "cd ..; D=\"$PWD\"; cd /tmp; rm -rf \"$D/proj\""],
+    ["B!", "cd \"$X\"; cd @B/ws; rm -rf proj"], ["B!", "D=\"$PWD\"; cd /tmp; rm -rf \"$D\""], ["B!", "cd ..; D=\"$PWD\"; cd /tmp; rm -rf \"$D/proj\""], ["B!", "cd \"$X\" && rm -rf .."],
     // silent
     ["B", "(cd .. ; ls); rm -rf proj"], ["B", "bash -c 'cd ..'; rm -rf proj"], ["B", "cd /tmp && rm -rf proj"], ["B", "cd \"$X\" && rm -rf proj", "@B/ws"],
     ["B", "cd packages/a && rm -rf dist && cd ../.. && cd packages/b && rm -rf dist"],
@@ -80,7 +80,9 @@ exports.run = async ({ ok, S }) => {
     ["B!", "find . -type d -name '.s*' -exec rm -rf {} +"], ["B!", "find . -iname PROJ -exec rm -rf {} +", "@B/ws"], ["B!", "find . -regex '.*proj' -exec rm -rf {} +", "@B/ws"],
     ["B!", "find . -maxdepth 1 -name 'p*' -exec mv {} /tmp/x \\;", "@B/ws"], ["B!", "find . -mindepth 1 -maxdepth 1 -exec mv -t ../old {} +"],
     ["B!", "find ../*/ -name proj -prune -exec rm -rf {} +"], ["B!", "find ../* -maxdepth 0 -exec rm -rf {} +"], ["B!", "find -delete"],
-    ["B!", "for d in . ../x; do find \"$d\" -delete; done"], ["B!", "find / -delete"],
+    ["B!", "for d in . ../x; do find \"$d\" -delete; done"], ["B!", "find / -delete"], ["B!", "cd \"$X\" && find . -type f -delete"],
+    ["B!", "cd \"$X\" && find .. -name proj -exec rm -rf {} +"], ["B!", "find . -mtime +1 -o -name proj -prune -o -exec rm -rf {} +", "@B/ws"],
+    ["B!", "find . -maxdepth 1 ! -iname '[a-c]*' -exec rm -rf {} +", "@B/ws"],
     // silent
     ["B", "find . -name node_modules -prune -exec rm -rf {} +", "@B/ws"], ["B", "find . -name node_modules -type d -exec rm -rf {} +", "@B/ws"],
     ["B", "find . -maxdepth 1 ! -name proj -exec rm -rf {} +", "@B/ws"], ["B", "find . -name proj -prune -o -name dist -exec rm -rf {} +", "@B/ws"],
@@ -105,7 +107,9 @@ exports.run = async ({ ok, S }) => {
     ["B", "find ../* -maxdepth 0 ! -path ../proj -exec rm -rf {} +"], ["B", "find -name foo -delete"], ["B", "for d in dist x; do find \"$d\" -delete; done"],
     ["B", "find / -xdev -name '*.core' -delete"], ["B", "find . -type d -name __pycache__ -exec rm -rf {} +", "@B/ws"],
     ["B", "find . -type d \\( -name bin -o -name obj \\) -prune -exec rm -rf {} +", "@B/ws"], ["B", "find . -name .DS_Store -type f -delete", "@B/ws"],
-    ["B", "find . -name '*.orig' -o -name '*.rej' | xargs rm -f", "@B/ws"],
+    ["B", "find . -name '*.orig' -o -name '*.rej' | xargs rm -f", "@B/ws"], ["B", "cd \"$X\" && find . -name '*.tmp' -delete"],
+    ["B", "cd \"$X\" && find . -name node_modules -prune -exec rm -rf {} +"], ["B", "find . -name proj -exec rm -f {} +", "@B/ws"],
+    ["B", "find . -maxdepth 1 ! -iname 'P*' -exec rm -rf {} +", "@B/ws"],
   ]);
   rows("PowerShell listings: their filters, exclusions and depth", [
     // deny
@@ -119,6 +123,7 @@ exports.run = async ({ ok, S }) => {
     ["PS", "Get-ChildItem .. | Where-Object { $_.Name -like '*.log' } | Remove-Item -Recurse"], ["PS", "foreach ($d in Get-ChildItem dist) { Remove-Item $d.FullName -Recurse }"],
     ["PS", "Get-ChildItem -Recurse -Directory -Filter bin | Remove-Item -Recurse -Force", "@B/ws"], ["PS", "Get-ChildItem -Recurse -Include *.log | Remove-Item -Force", "@B/ws"],
     ["PS", "Get-ChildItem -Directory -Exclude pr* | Remove-Item -Recurse", "@B/ws"], ["PS", "Get-ChildItem @B/ws/pro* -Exclude proj | Remove-Item -Recurse", "@B"],
+    ["PS", "$dir = (Resolve-Path ./dist).Path; Get-ChildItem $dir | Remove-Item -Recurse -Force"],
   ]);
   rows("the folder in a variable, a loop's value, an expression", [
     // deny
@@ -141,14 +146,16 @@ exports.run = async ({ ok, S }) => {
     ["PS!", "Remove-Item ../proj -Recurse -WhatIf:$false"], ["PS!", "cmd /c \"rd /q /s ..\\proj\""], ["PS!", "'../proj' | Remove-Item -Recurse"],
     ["PS!", "@('x','../proj') | Remove-Item -Recurse"], ["B!", "ls | xargs rm -rf", "@B/ws"], ["PS!", "cmd /c \"for %d in (..\\proj) do rd /s /q %d\""], ["PS!", "Rename-Item ../proj old"],
     ["PS!", "[IO.Directory]::Move('../proj','../x')"], ["B!", "ls | xargs -I{} rm -rf {}", "@B/ws"], ["B!", "ls | xargs -I{} rm -rf ./{}", "@B/ws"], ["B!", "rm $F ../proj"],
-    ["B!", "rm \"${OPTS[@]}\" ../proj"], ["PS!", "Remove-Item ../proj -Recurse:$r"],
+    ["B!", "rm \"${OPTS[@]}\" ../proj"], ["PS!", "Remove-Item ../proj -Recurse:$r"], ["PS!", "Remove-Item ../* -Exclude dist -Recurse"], ["PS!", "Remove-Item /b/ws -Recurse -Force"],
+    ["B!", "rm -rf /"], ["B!", "ls ../ws | xargs -I{} rm -rf ../ws/{}", "@B/ws"],
     // silent
     ["B", "rm -f ../*"], ["B", "rmdir ../*"], ["B", "rmdir ../proj"], ["PS", "Remove-Item ../proj"], ["PS", "Remove-Item ../proj -Recurse -WhatIf"], ["PS", "cmd /c \"rd ..\\proj\""],
     ["B", "grep -rl foo .. | xargs rm -rf", "@R/sub"], ["B", "ls .. | xargs rm -rf", "@R/sub"], ["B", "rm -rf app/[id]"], ["B", "git commit -m \"rm -rf ..\""], ["B", "echo \"rm -rf ..\""],
     ["B", "docker exec c rm -rf .."], ["B", "ssh h \"rm -rf ..\""], ["B", "xargs -I{} rm -rf packages/{} < l"],
     ["PS", "cmd /c \"for /d /r . %d in (bin,obj) do @if exist \\\"%d\\\" rd /s /q \\\"%d\\\"\""], ["PS", "Move-Item ../proj ../gone -WhatIf"], ["PS", "[IO.File]::Delete('../proj')"],
     ["B", "ls | xargs -I{} rm -rf old/{}", "@B/ws"], ["B", "ls -d */ | xargs -I{} rm -rf {}node_modules", "@B/ws"], ["B", "ls | xargs -I{} rm -rf {}/node_modules", "@B/ws"],
-    ["PS", "Remove-Item ../proj -Recurse:$false"],
+    ["PS", "Remove-Item ../proj -Recurse:$false"], ["PS", "Remove-Item ../* -Include *.tmp -Recurse"], ["PS", "Remove-Item ../* -Exclude proj -Recurse"],
+    ["PS", "Remove-Item /x/ws -Recurse -Force"], ["B", "rm -rf /x/ws"], ["B", "ls ../other | xargs rm -rf", "@B/ws"],
   ]);
   // What it costs, as counts. Loops multiply: the texts they make are bounded, and a command past the bound is refused, not read in part —
   // in a project the session guards; one merely on the disk below it says nothing of what was not read
@@ -162,8 +169,9 @@ exports.run = async ({ ok, S }) => {
     // an expression nested past the reading, or too long for the tests it makes: refused, none read in part
     const nest = read("B", "find . " + "! ".repeat(80) + "-name x -delete", R, R, true), W = S.removedFolders("find . " + "-name x -o ".repeat(5000) + "-name y -delete", "bash", R, true);
     const decide = (project, sub) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", cwd: R, tool_input: { command: "find" } }, "deny", { whole: W, later: false, sub, project, lang: "en", meta: {} }).decision;
+    const L = S.removedFolders(loop(700, 700), "bash", "C:/b", true), over = [false, true].map((sub) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", cwd: "C:/b", tool_input: { command: "rm" } }, "deny", { whole: L, later: false, sub, project: R, lang: "en", meta: {} }).decision);
     const many = []; for (let i = 0; i < 40; i++) many.push(decide(R));
-    ok(nest === "deny" && many[0] !== "deny" && many[39] === "deny" && decide(R, true) !== "deny",
-      "1.52 whole folders — find: an expression nested past the bound is refused; the tests run are counted for the whole decision (got " + js([nest, many.indexOf("deny")]) + ")");
+    ok(nest === "deny" && many[0] !== "deny" && many[39] === "deny" && decide(R, true) !== "deny" && over[0] === "deny" && over[1] !== "deny",
+      "1.52 whole folders — find: an expression nested past the bound is refused; the tests run are counted for the whole decision; what a reading left unread says nothing of a project below (got " + js([nest, many.indexOf("deny"), over]) + ")");
   }
 };

@@ -1755,25 +1755,37 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `.specs/` or a guarded file in a form they can't follow; `deny` refuses in auto mode too, but a session with hooks disabled (or
   bypass-permissions, for `ask`) runs no gate. Docs never say a guard "holds in every mode" / "can't be bypassed".
 - **A folder taken whole (1.52).** A removal, a move, a rename or a mirror of the project's own folder, or of one above it, takes the
-  `.specs/` it holds, and no word of the command names that: it passed at deny (older). `wholeFolders` (guards.js) reads every `replace`
-  operation once more, after its other readings and on a budget of its own (`ownWork`), with no file system: where the command runs, the
-  variables, each value of a loop's (`foldTexts`), braces, `~`, the folder it runs in and the home folder (`shellHereText`), a wildcard
-  name by name (`globAtOrAbove`). At or above the project: `shellDown("specs")`. An operation says what it takes: `deep` (the folder with
-  what it holds), `whole: false` (files alone; an extraction's members; a copy that keeps `.specs` by its own exclusion), `through` (the
-  folder BEHIND a link: a mirror's destination, a robocopy move's source, a name with a separator after it, the folder it runs in),
-  `only` (the remover's own filter); `shellProducedPaths` what a listing hands on (`lister`: things IN the folders it names, `items`,
-  `dirs`). **By another name** (a link above, an 8.3 name): one question at the decision's end (`ctx.laterMore`'s `WHOLE`,
-  `shellWholeHolds`) — the project's real path once, then only the folders whose name, or wildcard, could be one of its path's;
-  `WHOLE_FOLDERS` (256) of them, past that refused. 90 packages' build folders cost what one does (a count in
-  10-guards-whole-folder.js). **A sub-project** is a project of its own: the engine gives the folders taken (`opts.folders`), the hook
-  reads which dev-spec projects each is or DIRECTLY holds (probe.js `projectsIn`; `cands.within`) and each judges the call by its own
-  level, last, where nothing refused it. A session with no guarded project loads the engine for that only where a folder a word names
-  holds a project (`cands.near`). **Cost** (the hook as a process, Windows): a remover or mover now wakes the pre-check
-  (`folderOpMayBe`) — about 30 ms more with no guard, about 140 ms with one; 3,496 real commands: none answered differently.
-  **What it leaves out, by class:** a project more than one folder below the one taken; a folder that an unknown variable or
-  another command's output names; a listing that another command filters on the way to the remover; inline scripts; a path whose `..`
-  follows a link; in a session with no guarded project, a folder that takes past the deadline to read (silent there). Refused on purpose: a
-  worktree or a fixture folder that holds a guarded project.
+  `.specs/` it holds, and no word of the command names that: it passed at deny (older). It is **a reading of its own, after the others —
+  never a rule added to them** (review 1: the first build widened the pre-check every older rule stands behind, so sessions that never
+  used dev-spec were asked about clean-ups, and a guarded package below refused its neighbours'). Three steps, each with its own bounds:
+  - **Wake** — probe.js `wholeCommandMayBe`, beside `approvalCommandMayBe`, never in it: approval-hook.js `preCheck` returns `older` and
+    `whole` apart, and a command only `whole` takes runs none of the older rules (no truncated / unplaced ask either). With no guarded
+    project in the call, hook-utils.js `nearGuarded` looks, from every folder a word names, for a guarded one — a superset of what the
+    engine reads, `NEAR_READS` folders — and the engine loads only then.
+  - **Read** — guards.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
+    lexer and tracker in a mode of their own (`ctx.wholes`: a child shell's cd and variables stay in it, `eval` / `source` / `iex` are this
+    shell's), with where each cd goes (`wholeCd`: home, `popd`, `cd -`; a folder no text gives is LOST until an absolute one — then only
+    `.` and `..` count), the folder and home variables (`wholeHere`), an output that is the current folder (`seg.whole`), each value of
+    the loops (`foldTexts`), braces, wildcards. An operation says what it takes (`deep`: recursion given, not a dry run; `through`: the
+    folder BEHIND a link; `only` / `except`: the remover's or the listing's filters; `keeps` / `root`: what rsync's and robocopy's own
+    rules leave). Past a bound (`WHOLE_TEXTS`, `FOLD_TEXTS`, the tracking's work) the session's guarded project refuses.
+  - **Judge** — `wholeTakes(W, project, disk, sub)`, through `approvalGuardDecision`'s `opts.whole`: at or above the project →
+    `shellDown("specs")`. The hook asks for the guarded projects of the call by the text, then by the disk (the real path once, then only
+    folders whose name could be one of its path's, `WHOLE_FOLDERS` of them), then for the projects `wholeProjects(W)` finds on the disk in
+    those folders, each by its own level (`sub`: what was not read says nothing of them). An engine failure asks at the strictest level known.
+  - **find is evaluated, not approximated:** `findExpr` parses its expression, `findReaches` walks from the start down to the project's
+    `.specs/` and asks at each folder, and at a file in it, whether the action is reached — yes, no, maybe (a test it does not know: a
+    maybe counts for a folder, never for a file; `-prune` only where sure). Compared with GNU find on 5,400 random expressions: never
+    quieter but for one its optimizer reorders. rsync's and robocopy's rules were run for real on throwaway folders before they were read.
+  - Held by 10-guards-whole-reading.js (texts alone, both platforms' readings), 10-guards-whole-folder.js (the hook, links, 8.3 names,
+    sessions that must be asked nothing, costs as counts). 1.51's readings unchanged on 59,060 of them; 3,496 real commands: none
+    answered differently. **Cost** (the hook as a process, Windows): `rm` / `mv` about 35 ms more with no guard, about 130 ms with one.
+  - **What it leaves out, by class:** a folder that an unknown variable or another command's output names; a listing another command
+    filters on the way to the remover; a project more than one folder below the one taken (a wildcard's, name by name; find's and a
+    recursive listing's, three); files find picks by age or size; inline scripts; git's own commands that move or remove a folder or a
+    worktree, and removers by other names; a path whose `..` follows a link; in a session with no guarded project, a search past the
+    deadline before one is found (silent there). Refused on purpose: a worktree or a fixture folder that holds a guarded project, removed
+    by a file command.
 - **Known limits — the honest list:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
   readers here), a shell variable / alias / function DEFINED in an earlier tool call (a path starting with an unknown variable is
   not judged — but a git pathspec holding one covers, FX1), and within one command a variable RE-ASSIGNED in a form the tracker

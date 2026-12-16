@@ -165,6 +165,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
     rows("1.52: a guarded package taken from the root by a listing, a wildcard, find, a child shell, the folder's own variable is refused", "deny", [
       ["PS", "Get-ChildItem packages | Remove-Item -Recurse -Force", mono], ["B", "rm -rf *", mono], ["B", "rm -rf pack*", mono], ["B", "rm -rf */app", mono], ["B", "ls packages | xargs -I{} rm -rf packages/{}", mono], ["B", "find . -type d -name app -exec rm -rf {} +", mono], ["B", "find . -maxdepth 2 -mindepth 2 -exec mv -t /tmp/old {} +", mono],
       ["B", "bash -c 'rm -rf packages/app'", mono], ["B", "rm -rf \"$PWD/packages/app\"", mono], ["B", "source ./env.sh && rm -rf packages/app", mono], ["PS", "Get-ChildItem -Recurse -Directory -Filter app | Remove-Item -Recurse", mono],
+      ...(WIN ? [["B", "rm -rf /" + fwd(app)[0].toLowerCase() + fwd(app).slice(2), mono]] : []),
     ]);
     rows("1.52: …another project below it, or what find leaves out, says nothing", "silent", [["B", "find packages -mindepth 1 -maxdepth 1 ! -name app -exec rm -rf {} +", mono], ["B", "find . -path ./packages/app -prune -o -name '*.tmp' -exec rm -rf {} +", mono], ["PS", "Get-ChildItem packages -Exclude app | Remove-Item -Recurse", mono], ["B", "rm -rf packages/li*", mono]]);
   }

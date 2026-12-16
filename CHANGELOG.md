@@ -13,32 +13,40 @@ command, hook, operation or dependency; the MCP tool list is unchanged.
   project's own folder, or one above it, removed, moved, renamed or mirrored over, since no word of the command names
   `.specs/` (older). Each is read now, in Bash, PowerShell and cmd.exe:
   - by its path, after a `cd`, in a variable, a loop's list, a brace sequence or a wildcard, through a child shell or a
-    wrapper, from the folder the command runs in, and where a listing names it or finds it by a name or a filter;
+    wrapper, from the folder the command runs in, and where a listing names it;
+  - by `find`, whose expression is followed as find follows it: the names it takes, those it leaves out or prunes, its depth;
   - by another name of the same folder: a link above it, or a Windows short name. A link removed alone is not the folder it
     points to, and says nothing; a mirror over a link, or a removal written with a separator after the link's name, is;
-  - a package with a spec of its own, from a repository root with none: the folder removed, and each project directly in it,
-    is judged by that project's own guard level.
+  - a package with a spec of its own, from a repository root with none: each project in the folders the command takes is
+    judged by that project's own guard level.
+
+  It is a reading of its own: every other rule answers as in 1.51, and a folder that never used dev-spec is asked nothing. A
+  dry run, a removal with no recursion, an rsync or robocopy that keeps `.specs/` by its own rules, and clean-ups of other
+  folders (`node_modules`, build output) say nothing.
 - **An edit the edit guard could not check in time went through.** With guard mode on, a check that fails, or that has no
   answer after 6 seconds, now asks for confirmation and says why, in the project's language. Until now the edit went through
   when the check took longer than Claude Code waits for a hook (10 seconds) or ended in an error. Where the guard is off
   nothing changes.
 
 ### Known limits
-- What the reading of a whole folder leaves out: a project more than one folder below the one removed; a folder that an
-  unknown variable or another command's output names; a listing that another command filters on its way to the remover; inline
-  scripts and script files; a path that goes up (`..`) through a link; and, in a session where no project has the guard on, a
-  folder that takes more than 6 seconds to read. 1.51's other known limits stand.
-- Removing a git worktree, a fixture or any other folder that holds a project with the guard on is refused at `deny` too, on
-  purpose: run it yourself, or turn that project's guard down first.
+- What the reading of a whole folder leaves out: a folder that an unknown variable or another command's output names; a
+  listing that another command filters on its way to the remover; a project more than one folder below the one removed (three
+  for `find` and a recursive listing); files that `find` picks by age or size; inline scripts and script files; git's own
+  commands that move or remove a folder or a worktree, and removers by other names; a path that goes up (`..`) through a
+  link; and, in a session where no project has the guard on, a search that takes more than 6 seconds. 1.51's other known
+  limits stand.
+- A fixture, a worktree or any other folder that holds a project with the guard on is refused at `deny` too when a file
+  command removes it, on purpose: run it yourself, or turn that project's guard down first.
 - The edit guard stays silent on trouble before it knows that guard mode is on (a project folder that never answers).
-- What it costs, measured on Windows: a command that removes or moves files takes about 30 ms longer to check with no guard
-  on and about 140 ms longer with the approval guard on; an edit with guard mode on, 20 to 80 ms longer.
+- What it costs, measured on Windows: a command that removes or moves files takes about 35 ms longer to check with no guard
+  on and about 130 ms longer with the approval guard on; an edit with guard mode on, 20 to 80 ms longer.
 
 ### Tests
 - `node mcp/test.js` 3820 assertions (was 3820), `node cli/test-cli.js` 788 (was 788).
-- New: the whole folder (its forms, the packages, links, short names, the everyday commands that must say nothing, and what it
-  costs, as counts), and the edit guard's deadline (a late, failed, out-of-memory, exited or absent worker). Each fails on
-  1.51.0.
+- New: the whole folder through the hook (its forms, the packages, links, short names, the sessions and everyday commands
+  that must say nothing, and what it costs, as counts) and by its text alone on both platforms (cds, variables, loops,
+  rsync's and robocopy's rules, find's expression, listings); the edit guard's deadline (a late, failed, out-of-memory,
+  exited or absent worker). Each fails on 1.51.0.
 - The design-system cost rows read CPU time instead of the wall clock: one failed on a busy machine on time the process did
   not run. The mutants of what they guard still fail them.
 
