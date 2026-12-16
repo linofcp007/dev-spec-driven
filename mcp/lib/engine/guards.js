@@ -3916,7 +3916,7 @@ function wholeProjects(W) {
   const out = new Map();
   let left = WHOLE_READS;
   const inside = (d) => { if (--left < 0) return []; try { return fs.readdirSync(d + "/", { withFileTypes: true }).filter((x) => x.isDirectory() && !x.isSymbolicLink()).map((x) => x.name); } catch { return []; } };
-  const put = (d) => { left--; for (const p of projectsIn(path.resolve(d + "/"))) out.set(W.win ? p.toLowerCase() : p, p); };
+  const put = (d) => { left--; for (const p of projectsIn(d + "/")) out.set(W.win ? p.toLowerCase() : p, p); };
   const walk = (d, rest, down) => {
     if (left < 0) return;
     if (!rest.length) return put(d);
