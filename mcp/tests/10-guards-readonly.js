@@ -59,7 +59,16 @@ exports.run = async ({ ok, skip, all, fsCalls, S, tmp, __dirname, require }) => 
   const AGENT = "dev-spec-driven:spec-reviewer";
   const pl = (ev, sid, id, cwd, extra) => js({ session_id: sid, cwd, hook_event_name: ev, agent_id: id, agent_type: AGENT, ...(extra || {}) });
   const decideIn = (raw, opts, env) => inCtx(env || ENV, () => { try { return RO.decide(raw, opts); } catch (e) { return { threw: String(e && e.message) }; } });
-  const start = (sid, id, cwd, opts, env, extra) => decideIn(pl("SubagentStart", sid, id, cwd, extra), opts, env);
+  // (1.52) the start's time budget is the clock's: with the machine loaded git alone outlived it, the review read UNCHECKED — as documented —
+  // and its row failed. Such a start is made again, over the record it found, unless the row brings a clock or a git of its own.
+  const start = (sid, id, cwd, opts, env, extra) => {
+    const f = path.join(sessionDir(sid), id + ".json"), old = fs.existsSync(f) ? fs.readFileSync(f) : null;
+    for (let tries = 1; ; tries++) {
+      const r = decideIn(pl("SubagentStart", sid, id, cwd, extra), opts, env), rec = opts || env ? null : recordOf(sid, id);
+      if (tries > 2 || !rec || rec.state !== "unchecked" || !rec.why || rec.why[0] !== "slow") return r;
+      if (old) fs.writeFileSync(f, old); else fs.unlinkSync(f);
+    }
+  };
   const stop = (sid, id, cwd, again, opts, env, extra) => decideIn(pl("SubagentStop", sid, id, cwd, { stop_hook_active: again === true, ...(extra || {}) }), opts, env);
   const post = (sid, id, status, extra) => decideIn(js({ session_id: sid, hook_event_name: "PostToolUse", tool_name: "Agent", tool_input: { subagent_type: "spec-reviewer" },
     tool_response: { status: status || "completed", agentId: id, agentType: AGENT }, ...(extra || {}) }));
