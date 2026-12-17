@@ -404,7 +404,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   // (1.52) outs: where each stands in the word, and what is known of its output — wholeAt: those words' texts with it (seg.whole)
   // (1.53) ranAt: by word, the last command of each substitution in it whose output is not known so — null: more than one statement (seg.outs,
   // shell-values.js printedWord) —; braces: PowerShell's { … } open here (seg.brace, openBrace: one opened behind it)
-  let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null, unsaid = [], ranAt = null, braces = 0;
+  let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null, unsaid = [], ranAt = null, writesRan = null, braces = 0;
   const ran = (body, at) => {
     const t = body.length > 64 ? SHELL_VAR : RE_HERE_COMMAND.test(body) ? "$PWD" : RE_VAR_ALONE.test(body) ? body.trim() : SHELL_VAR;
     subIn = true; outs.push(cur.length, t);
@@ -473,7 +473,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       else if (redir) {
         redirs.push(cur, raw);
         // an OUTPUT redirection's target (> >> >| &> 2> *> <>) is written; `2>&1` / `>&-` duplicate or close a descriptor
-        if (redir.includes(">")) { if (!(/&$/.test(redir) && /^(?:\d+|-)?$/.test(cur))) writes.push(cur, raw); }
+        if (redir.includes(">")) { if (!(/&$/.test(redir) && /^(?:\d+|-)?$/.test(cur))) { if (subIn) (writesRan || (writesRan = [])).push([writes.length, outsIn(cur, outs), unsaid.length ? unsaid : null]); writes.push(cur, raw); } }
         else stdinRedir = true; // `< file`: the command reads its stdin from a file
       }
       else { words.push(cur); raws.push(raw); if (subIn) { substAt.push(words.length - 1); (wholeAt || (wholeAt = new Map())).set(words.length - 1, outsIn(cur, outs)); if (unsaid.length) (ranAt || (ranAt = new Map())).set(words.length - 1, unsaid); } if (quoted) quotedAt.push(words.length - 1); }
@@ -500,6 +500,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       // what the reader of writes and of fed scripts needs — the output redirections' targets, the heredocs (their
       // bodies once read), the process substitutions <( … ) / >( … ) among the words, a `< file` stdin, and the command a `|` feeds in
       seg.writes = writes;
+      seg.writesRan = writesRan; // (1.53) …and those a substitution names: [place, its text as `whole` has it, its commands as `outs` has them]
       seg.docs = segDocs;
       seg.procs = procs;
       seg.stdinRedir = stdinRedir;
@@ -526,7 +527,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       if (bash && seg.pipeFrom && !/^(?:while|until|for|select|if|case)$/.test(seg[0] || "")) ownSegs(segs, seg.idx, mode);
       cmpSeg(seg);
     } else caseEnd = null;
-    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = []; quotedAt = []; wholeAt = null; ranAt = null; segAt = segEnd = -1;
+    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = []; quotedAt = []; wholeAt = null; ranAt = null; writesRan = null; segAt = segEnd = -1;
     return segs.length ? segs[segs.length - 1] : null;
   };
   // A `$(` whose text starts at `from` → its nested command list; returns the index of its `)` (or the end), -1 past the depth bound.
@@ -732,8 +733,9 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       // (review 1, R1-PRE-08) after a reserved word that starts a command list (if, then, do, …): a subshell too — (review 2, R2-PRE-03)
       // after any run of them, time's -p, coproc and its name
       const kw = bash && had && !!cmdPos(has ? words.concat(cur) : words);
+      const into = ps && !!redir && redir.includes(">") && !has;
       const sg = endSeg();
-      if (had && sg) sg.openParen = true;
+      if (had && sg) { sg.openParen = true; if (into) sg.writesGroup = true; } // (1.53: `> (Join-Path …)`: what it writes)
       if (ps && !had && shut && low === Infinity && pipeIn === null) again = paren + 1;
       groups.push((!had || kw) && n !== "(" ? segs.length : -1); // (a Bash subshell: another process — ownSegs at its `)`)
       paren++; if (n === "(" && !arith) arith = paren + 1;

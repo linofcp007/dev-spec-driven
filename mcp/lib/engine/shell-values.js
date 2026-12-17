@@ -257,7 +257,7 @@ function definitions(text, mode, ctx) {
 }
 // A simple command that calls one of them → { body, bind } — bind(ctx) sets what its arguments give —, or null
 function calledBody(words, mode, ctx) {
-  if (!ctx.fns || !words.length) return null;
+  if (!ctx.fns || !words.length || (mode === "bash" && (words.openParen || words.includes("function")))) return null; // (`f() { … }`: its definition)
   let i = 0;
   if (mode === "bash") while (i < words.length && (RE_BASH_GROUP_WORD.test(words[i]) || /^[A-Za-z_]\w*=/.test(words[i]))) i++;
   else if (/^\$/.test(words[0]) && words[1] === "=") i = 2;

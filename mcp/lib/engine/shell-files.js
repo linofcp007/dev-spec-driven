@@ -1525,4 +1525,4 @@ module.exports = { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD, APPROVAL_TRACK_WORK, APP
   shellBuilt, shellWork, braceExpand, braceAny, shellGlob, SEG_MAY, SEG_MAY_MAX, SHELL_FACTS, SHELL_FACTS_MAX, shellPathFacts, shellPathFactsOf,
   shellLoopText, SHORT_DISK_PATHS, SHORT_DISK_UP, PS_FILE_ALIASES, PS_FILE_CMDLETS, psParams, psLists, RE_FIND_VALUE, psStrings, psListWhole, psLoopList,
   RE_PS_GROUP_HEAD, psListHeld, psGroup, cmdIfCommand, cmdBare, cmdFor, cmdIfWords, sameWords, cmdGluedShell, cmdChain, dirPart, psGluedAssign,
-  psAssigned, psAssignForms, shellOperands, shellSegOps, shellDown, shellHit, shellOpActions, __link };
+  psAssigned, psAssignForms, shellOperands, shellSegOps, shellDown, shellHit, shellOpActions, RE_NET_FILE, netFileOps, __link };
