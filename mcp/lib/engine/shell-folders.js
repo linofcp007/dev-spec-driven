@@ -18,10 +18,10 @@ let shellApprovalActions, cdJoin; // approval.js
 let SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES, shellBuilt, shellWork, psListWhole, RE_PS_GROUP_HEAD, psGroup, shellVarText,
   cmdIfCommand, shellVarNames, RE_SHELL_WILD, shellSegOps, SHELL_ANY, braceExpand, braceAny, dirPart, psLists, psParams, RE_FIND_VALUE, SHORT_DISK_UP; // shell-files.js
 let approvalCandidateOn, blockOwner; // shell-lex.js
-let MARK, printedWord, heldProgram, markOf; // shell-values.js
+let MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS; // shell-values.js
 let MAYBE, isFiltered, listedItems, itemsIn, otherOps, groupOps, noteReach; // shell-reach.js
 let own; // core.js
-function __link(E) { ({ approvalCandidateOn, blockOwner, isFiltered, MARK, printedWord, heldProgram, markOf, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, gitPosix, gitAbs, gitJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
+function __link(E) { ({ approvalCandidateOn, blockOwner, isFiltered, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, gitPosix, gitAbs, gitJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
   RE_HERE_COMMAND, RE_RM_DEEP, RE_RM_VAR, APPROVAL_SHELLS, shellApprovalActions, cdJoin, SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES,
   shellBuilt, shellWork, psListWhole, RE_PS_GROUP_HEAD, psGroup, shellVarText, cmdIfCommand, shellVarNames, RE_SHELL_WILD, shellSegOps, SHELL_ANY,
   braceExpand, braceAny, dirPart, psLists, psParams, RE_FIND_VALUE, SHORT_DISK_UP, own } = E); }
@@ -302,6 +302,7 @@ function holdWhole(key, list, add, mode, ctx) {
   if (add && all[key]) { for (const w of each) all[key].push(w); return; }
   all[key] = each;
   if (ctx.tested) delete ctx.tested[key];
+  if (byValues(ctx) && !key.includes(":=")) { ctx.looped = true; (ctx.kin || (ctx.kin = Object.create(null)))[key] = [key + LOOPS + ctx.setN]; } // (1.53: noteChosen)
 }
 // A condition on a loop's item in the loop's body (`[ -f "$f" ]`, `case $d in`, `if ($_.Name -in …)`, cmd.exe's `if`), or on what a command
 // in it gave: which of the items goes is out of sight from there on, so those a wildcard or a listing gave say nothing any more (foldTexts;
@@ -316,6 +317,7 @@ function noteTested(words, mode, ctx) {
   if (mode === "ps") {
     const tp = approvalProgram(words[0] || "") === "test-path", args = words.slice(1).filter((w) => !/^-/.test(w));
     test = free.some((w) => RE_PS_TEST.test(w)) || /^!/.test(words[0] || "") || was === "switch" || (words.openParen && words.length === 1 && /^\$[\w:]+\.\w+(?:\.\w+)*$/.test(last) && !(byValues(ctx) && /\.(?:Delete|MoveTo)$/i.test(last))) || (was && words.length === 1 && !RE_PS_ITEM.test(words[0])) || (tp && (args.length !== 1 || !RE_PS_ITEM.test(args[0])));
+    if (byValues(ctx) && was && words.openParen && words.length === 1 && /^(?:-not|!)$/.test(last)) ctx.cond = was;
   } else if (mode === "cmd") {
     const i = words.findIndex((w) => /^@?if$/i.test(w)), j = i < 0 ? -1 : cmdIfCommand(words, i);
     part = words.slice(i + 1, j < 0 ? words.length : j);
@@ -326,17 +328,12 @@ function noteTested(words, mode, ctx) {
     const p = String(words[i] || ""), bracket = /^(?:\[\[?|test)$/.test(p), args = words.slice(i + 1).filter((w) => !/^\]\]?$/.test(w));
     test = (cond || bracket || p === "case" || /^(?:[ef]?grep|rg|diff|cmp|expr)$/.test(approvalProgram(p))) && !(bracket && (args.length === 1 || (args.length === 2 && /^-[adenrswx]$/.test(args[0]))) && RE_BASH_ITEM.test(args[args.length - 1]));
   }
+  if (byValues(ctx)) { noteChosen(words, part, test, was, mode, ctx); return; } // (1.53)
   if (!test) return;
-  if (ctx.found && part.some((w) => w.includes("{}"))) ctx.found = !byValues(ctx) ? [] : ctx.found.map(([t, l]) => [t, { ...l, cuts: (l.cuts || []).concat(MAYBE) }]); // (1.53: for noteReach; cutsSay: no folder taken whole)
+  if (ctx.found && part.some((w) => w.includes("{}"))) ctx.found = [];
   if (!ctx.folds) return;
-  const names = new Set(part.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : shellVarNames(w)))), any = (words.subst || []).length > 0 || (words.printed || []).length > 0 || part.some((w) => w.includes(MARK)) || (ctx.outs && [...names].some((n) => ctx.outs.has(n)));
-  for (const k of Object.keys(ctx.folds)) if (!(ctx.tested && ctx.tested[k]) && k.startsWith(mode + ":") && (any || names.has(k.slice(mode.length + 1).replace(/^=/, "")))) {
-    (ctx.tested || (ctx.tested = Object.create(null)))[k] = true;
-    if (!byValues(ctx)) continue;
-    // (1.53) …but of the state's own files: an item the text does not say is handed on (listedItems' cuts) — for noteReach
-    const left = ctx.folds[k].flatMap((v) => (v.includes(MARK) ? (itemsIn(v, mode, ctx) || []).map((x) => [x.t, { ...x.l, pre: x.pre, post: x.post, cuts: (x.l.cuts || []).concat(MAYBE) }]) : RE_SHELL_WILD.test(v) && !v.includes(SHELL_VAR) ? [[v, { cuts: [MAYBE] }]] : []));
-    if (left.length) ctx.folds[k] = ctx.folds[k].filter((v) => !v.includes(MARK)).concat(markOf(left, ctx));
-  }
+  const names = new Set(part.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : shellVarNames(w)))), any = (words.subst || []).length > 0 || (ctx.outs && [...names].some((n) => ctx.outs.has(n)));
+  for (const k of Object.keys(ctx.folds)) if (k.startsWith(mode + ":") && (any || names.has(k.slice(mode.length + 1).replace(/^=/, "")))) (ctx.tested || (ctx.tested = Object.create(null)))[k] = true;
 }
 // A word with each value of the loop variables it names put in: [] where it names none, null past FOLD_TEXTS texts, or past what is left
 const RE_ITEM_PATH = /\.(?:FullName|(?:Provider)?Path|PSPath|ToString\(\))/iy, RE_ITEM_NAME = /\.(?:PSChild|Base)?Name(?!\w)/iy;

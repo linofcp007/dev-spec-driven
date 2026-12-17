@@ -30,14 +30,15 @@ const MAYBE = () => 1;
 const COUNT = () => 1;
 const RE_PASSES = /^(?:sort|uniq|cat|tee|tac|shuf|sort-object|tee-object|get-item|gi|resolve-path|rvpa|convert-path)$/;
 const RE_CHANGES = /^(?:cut|awk|gawk|mawk|sed|perl|dirname|basename|xargs|tr|column|nl|rev|jq|while|python3?)$/;
-const ITEMS_DEEP = 16;
+const ITEMS_DEEP = 16, ITEMS_STEPS = 1024; // (a pipe's stages gone up for one listing, and for all of a command's)
 // floor: the listing is a ( … )'s of a command this deep — that command is no part of it
 function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
-  const segs = ctx.segsNow || [], cuts = [], set = {};
+  const W = ctx.wholes, segs = ctx.segsNow || [], cuts = [], set = {};
+  if (W.stages > ITEMS_STEPS) return [];
   let given = null;
   let s = mode === "ps" ? blockOwner(seg0, level, segs) || seg0 : seg0;
   for (let n = 0; s; n++) {
-    if (n > ITEMS_DEEP || !shellWork(ctx, 16)) { ctx.wholes.reachOver = true; return []; }
+    if (n > ITEMS_DEEP || (W.stages = (W.stages || 0) + 1) > ITEMS_STEPS || !shellWork(ctx, 16)) { W.reachOver = true; return []; }
     if (mode === "ps" && s.contOf && s.contOf.depth > floor) s = s.contOf; // (the words after a ( … ) argument: the command they belong to)
     const g = mode === "ps" ? groupBefore(s, segs) : null;
     if (g) {
@@ -142,6 +143,8 @@ const RE_CLASS = /\[\^?\]?(?:\[[:.=][A-Za-z]{1,12}[:.=]\]|[^\]])*\]/g;
 function regexSays(re0, ext, fold, s) {
   if (/\[[:.=][A-Za-z]{1,12}[:.=]\]/.test(re0)) return re0.length > RE_LONG ? 1 : Math.min(1, regexSays(re0.replace(RE_CLASS, (m) => (/\[[:.=]/.test(m) ? "." : m)).replace(/\[(?=[:.=])/g, "."), ext, fold, s));
   const texts = regexTexts(re0, ext), re = texts[0];
+  // (each `x?` doubles them: past RE_TEXTS in all, not said)
+  if (texts.length > 1 && ext && !re.includes("[") && texts.length * 2 ** Math.min(5, (re.match(/(?<!\\)\?/g) || []).length) > RE_TEXTS) return 1;
   if (texts.length > 1) return Math.max(...texts.map((x) => regexSays(x, ext, fold, s)));
   const each = re.split(ext ? "|" : "\\|"); // (alternatives, each a text of its own: `a|b`)
   if (each.length > 1 && each.length <= 32 && !/[()[\]{}]/.test(re)) return Math.max(...each.map((x) => regexSays(x, ext, fold, s)));
@@ -245,6 +248,19 @@ function gitGlobs(w) {
   const P = w.split("/").map((n) => (n === "**" ? SHELL_ANY : n)), over = P.flatMap((n) => { const i = n.indexOf("*"); return i < 0 ? [n] : (i ? [n.slice(0, i + 1)] : []).concat(SHELL_ANY, "*" + n.slice(i + 1).replace(/^\*+/, "")); });
   return [P.join("/"), over.join("/")];
 }
+// One of git's pathspecs, its magic read (`:!x`, `:^x`, `:/x`, `:(exclude,icase)x`) → { magic, out: it leaves out what it takes, says(a path git
+// prints) → 2 it takes it, 0 it does not, 1 the text does not say }. (A name takes what is below it; a `*` goes through folders, but in :(glob); a wildcard that ends in `/` takes no file.)
+function gitSpec(w) {
+  const m = /^:(?:\(([^)]*)\)|([!^\/]+):?|$)/.exec(w), long = m && m[1] ? m[1].split(",").map((x) => x.trim()) : [], has = (n) => long.includes(n), top = has("top") || /\//.test((m && m[2]) || "");
+  const fold = has("icase"), text = w.slice(m ? m[0].length : 0), pat0 = trimSlashEnd(top ? text : text.replace(/^(?:\.\/)+/, "")), wild = RE_SHELL_WILD.test(pat0) && !has("literal"), pat = fold ? pat0.toLowerCase() : pat0, odd = /[$\u0001\u0003\\[]/.test(pat) || long.some((x) => /^(?:attr|prefix)/.test(x));
+  const like = (p, t) => globRun([...p], [...t], "*", (a, b) => a === "?" || a === b);
+  return { magic: !!m, out: has("exclude") || /[!^]/.test((m && m[2]) || ""), says: (path0) => {
+    const t0 = path0.replace(/^(?:\.\/)+/, ""), t = fold ? t0.toLowerCase() : t0;
+    if (odd) return 1;
+    if (!pat || pat === "." || t === pat || t.startsWith(pat + "/")) return 2;
+    return wild && !/\/$/.test(text) && (has("glob") ? globRun(pat.split("/"), t.split("/"), "**", like) : like(pat, t)) ? 2 : 0;
+  } };
+}
 // What a command lists, before any filter: listedWhole's, files alone too, and the listings of other tools — git's files, grep's and rg's that
 // name the files alone, fd, du, tree, cmd.exe's dir, the text a command prints line by line
 function producedItems(s, mode, ctx, alone) {
@@ -264,9 +280,11 @@ function producedItems(s, mode, ctx, alone) {
     const i = args.indexOf("ls-files"), rest = i < 0 ? [] : args.slice(i + 1);
     if (i < 0 || args.slice(0, i).some((w) => !/^-/.test(w))) return [];
     const l = { files: true, cuts: rest.some((w) => /^-[A-Za-z]*[modiu]|^--(?:modified|others|deleted|ignored|unmerged)/.test(w)) ? [MAYBE] : [] };
-    // (what it is given: a folder or a file; a wildcard — `*.js` alone is not the whole tree —; one with git's own magic, `:/…`, `:!…`: any)
-    const all = given(rest, ["-x", "-X", "--exclude", "--exclude-from"]), wild = (w) => RE_SHELL_WILD.test(w), named = all.filter((w) => !wild(w) && w[0] !== ":");
-    return (named.length ? below(named, l) : []).concat(!all.length || all.some((w) => w[0] === ":") ? below([], l) : [], all.filter((w) => wild(w) && w[0] !== ":").flatMap(gitGlobs).map((w) => [w, { ...l, all: true }]));
+    // (what it is given: a folder or a file; a wildcard — `*.js` alone is not the whole tree —; with git's own magic, the tree's files those take)
+    const specs = given(rest, ["-x", "-X", "--exclude", "--exclude-from"]).map((w) => ({ w, ...gitSpec(w) })), out = specs.filter((x) => x.out), asked = specs.filter((x) => !x.out), all = asked.map((x) => x.w), wild = (w) => RE_SHELL_WILD.test(w), named = all.filter((w) => !wild(w));
+    if (out.length) l.cuts = l.cuts.concat((x) => 2 - Math.max(...out.map((y) => y.says(x.printed))));
+    if (asked.some((x) => x.magic)) return below([], { ...l, cuts: l.cuts.concat((x) => Math.max(...asked.map((y) => y.says(x.printed)))) });
+    return (named.length || !all.length ? below(named, l) : []).concat(all.filter(wild).flatMap(gitGlobs).map((w) => [w, { ...l, all: true }]));
   }
   if (/^(?:[ef]?grep|rg|ag)$/.test(p)) {
     const names = args.some((w) => /^-[A-Za-z]*[lL]/.test(w) || /^--files(?:-with(?:out)?-match(?:es)?)?$/.test(w)), only = [], rest = [];
@@ -332,6 +350,7 @@ function netArgs(s, ctx) {
 // ---- The readings' record. A text that names .specs/ or .guardian/ is judged where it is read (W.acts: by the folder it stands in), as the readings
 // before judge one (shellOpActions: the same accepts); any other with a wildcard, and each item of a listing, for each project (W.reach).
 const REACH_TEXTS = 16384, REACH_WORK = 262144;
+const RE_STATE_NAME = /(?:^|[\\/])(?:roadmap\.json|\.state\.json|observed\.jsonl)$/i;
 const namesSpecs = (n) => /^\.(?:specs|guardian)$/i.test(n), shortSpecs = (n, win) => win && n.includes("~") && (mayShortOf(n, ".specs") || mayShortOf(n, ".guardian")), isSpecs = (n, win) => namesSpecs(n) || shortSpecs(n, win);
 const RE_REF = /[$%\u0001]/; // (what no text gives)
 // What f reads on bounds of their own (key: whose): what it spends is not taken from the folders' reading; past them W.reachOver
@@ -367,8 +386,8 @@ function noteReach(ops, mode, ctx, level) {
         if (q.op === "write" && /[\\/]$/.test(a)) continue; // (a folder: no file of that name is written — `into` says what lands in it)
         if (listed && wild && !a.includes(MARK)) continue; // (a loop over a listing: its items as the folders' reading has them — here they are read with their filters)
         const its = itemsIn(a, mode, ctx);
-        // (files copied into each folder a wildcard takes or a listing gives: the name each gets there)
-        const names = o.op === "into" && !o.recursive && sources && sources.length && sources.every((s) => !s.includes(SHELL_VAR) && !RE_SHELL_WILD.test(s)) ? sources.map((s) => "/" + trimSlashEnd(s).replace(/^[\s\S]*[\\/]/, "")) : [];
+        // (files copied into each folder a wildcard takes or a listing gives: the name each gets there — with what it holds, a move too: a file by its name)
+        const names = o.op === "into" && sources && sources.length && sources.every((s) => !s.includes(SHELL_VAR) && !RE_SHELL_WILD.test(s) && (!o.recursive || RE_STATE_NAME.test(s))) ? sources.map((s) => "/" + trimSlashEnd(s).replace(/^[\s\S]*[\\/]/, "")) : [];
         if (its) { for (const x of its) { reachItem(q, x, mode, ctx); for (const n of names) reachItem({ op: "write" }, { ...x, post: trimSlashEnd(x.post) + n }, mode, ctx); } continue; }
         // (a remover's own filters)
         if (wild && q.op === "replace" && (o.only || (o.except && o.except.length))) { reachItem(q, { pre: "", t: a, l: { only: o.only, except: o.except, cuts: [] }, post: "" }, mode, ctx); continue; }

@@ -25,11 +25,11 @@ let shellWork, APPROVAL_CHILD_SEG, shellSegOps, cmdBare, cmdIfWords, sameWords, 
 let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders,
   wholeTakes; // shell-folders.js
 let psListed, markOf; // shell-folders.js · shell-values.js
-let psSpelled, heldScripts, noteValues, noteSpelling, definitions, calledBody, keepNames; // shell-values.js
+let psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, keepChosen; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ psListed, heldScripts, markOf, psSpelled, noteValues, noteSpelling, definitions, calledBody, keepNames, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, keepChosen, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -182,14 +182,14 @@ function shellStateCopy(c) {
   shellStateCopy.reads++; // (the copies asked for — a count, in-process only: none past the second reading's bound)
   if (c.workOut || !shellWork(c, 2 * (Object.keys(c.vars).length + (c.unseen ? c.unseen.size : 0)))) return null; // (past the bound: no count either)
   const dict = (o) => o && Object.assign(Object.create(null), o), set = (x) => x && new Set(x);
-  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev, args: c.args, cwds: c.cwds, alias: dict(c.alias), splat: dict(c.splat), spelled: dict(c.spelled) } : {}) };
+  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), kin: dict(c.kin), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev, args: c.args, cwds: c.cwds, alias: dict(c.alias), splat: dict(c.splat) } : {}) };
 }
 countReads(shellStateCopy);
 function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const out = [];
   const c = ctx || { vars: Object.create(null), cwd: "" };
   const values = c.wholes && c.wholes.values; // (1.53: the pass that reads what the words stand for)
-  if (values) command = definitions(mode === "ps" ? psSpelled(String(command)) : String(command), mode, c); // (1.53)
+  if (values) command = definitions(mode === "ps" ? psSpelled(String(command)) : mode === "bash" ? bashSpelled(String(command), c) : String(command), mode, c); // (1.53)
   const segs = shellCommandWords(command, mode, !c.collect);
   if (values && segs.tooDeep) c.wholes.reachOver = true; // (nested deeper than the lexer reads)
   const namesCli = /dev-?spec/i.test(approvalPlain(command));
@@ -268,7 +268,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       let f = words.fed;
       for (; f && !(f.onStack < stack.length && stack[f.onStack].fed === f); f = f.up) { fresh.push(f); ownSegs.reads++; }
       const keep = f ? f.onStack + 1 : 0;
-      while (stack.length > keep) Object.assign(c, stack.pop().state);
+      while (stack.length > keep) { const s = stack.pop().state; if (values) keepChosen(c, s); Object.assign(c, s); }
       for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
     }
     if (c.wholes) { c.segsNow = segs; c.afar = afar0; words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
@@ -433,20 +433,21 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
   const set = (name, value, hidden, printed) => {
     const k = String(name).replace(/^env:/i, "").toLowerCase(), held = ctx.wholes && mode === "bash" ? foldTexts(String(value), mode, ctx) : null;
     ctx.setN = (ctx.setN || 0) + 1;
+    if (ctx.wholes && ctx.wholes.values) noteKin(k, String(value), mode, ctx); // (1.53)
     ctx.vars[k] = ctx.wholes && hidden && !value ? SHELL_VAR : shellVarText(String(value), ctx.vars, ctx); // (1.52: an output never read is no empty text)
     if (ctx.loops) delete ctx.loops[mode + ":" + k];
     if (ctx.folds) delete ctx.folds[mode + ":" + k]; // (1.52)
     if (hidden || shellVarNames(String(value)).some((n) => unseen.has(n))) unseen.add(k); else unseen.delete(k);
     if (ctx.wholes) { // (1.52) a value that names a loop's variable: held, as its own are; one a command gives in a loop: a test of it tests the item
       const outs = ctx.outs || (ctx.outs = new Set());
-      if ((hidden || printed) && ctx.folds) outs.add(k); else outs.delete(k);
-      if (mode === "bash") { if (held === null) ctx.wholes.over = "texts"; else if (held.length) ctx.folds["bash:=" + k] = held.map((x) => shellVarText(x, ctx.vars, ctx, true)); else if (ctx.folds) delete ctx.folds["bash:=" + k]; if (ctx.wholes.values) noteSpelling(ctx, String(name)); }
+      if ((hidden || printed) && (ctx.wholes.values ? ctx.looped : ctx.folds)) outs.add(k); else outs.delete(k);
+      if (mode === "bash") { if (held === null) ctx.wholes.over = "texts"; else if (held.length) ctx.folds["bash:=" + k] = held.map((x) => shellVarText(x, ctx.vars, ctx, true)); else if (ctx.folds) delete ctx.folds["bash:=" + k]; }
     }
   };
   // a loop's variable: out of sight — and (1.50: ctx.loops, a reading added) the first of the values written there a remover is stopped at
   const loop = (name, list) => {
     // (1.52: read before what the name held is gone, then its value alone out of sight)
-    if (ctx.wholes) { const n = name.toLowerCase(); unseen.add(n); hold(mode + ":" + n, list); if (ctx.folds) delete ctx.folds[mode + ":=" + n]; ctx.vars[n] = SHELL_VAR; if (ctx.wholes.values && mode === "bash") noteSpelling(ctx, name); return; }
+    if (ctx.wholes) { const n = name.toLowerCase(); unseen.add(n); hold(mode + ":" + n, list); if (ctx.folds) delete ctx.folds[mode + ":=" + n]; ctx.vars[n] = SHELL_VAR; return; }
     ctx.setN = (ctx.setN || 0) + 1; unseen.add(name.toLowerCase()); if (ctx.loops) delete ctx.loops[mode + ":=" + name.toLowerCase()]; hold(mode + ":" + name.toLowerCase(), list); };
   // (1.51) key: a loop's (mode:name) or a list a variable takes (mode:=name — its own: an assignment never drops what a loop holds)
   const hold = (key, list, add) => {

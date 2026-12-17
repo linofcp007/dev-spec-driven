@@ -730,5 +730,143 @@
    "B | rm -rf $(ls .specs)",
    "B | cd dist; rm -rf $(ls ../.specs)"
   ]
+ },
+ "what a condition in a loop chooses": {
+  "deny": [
+   "B | find .specs -type f | while read f; do if [ \"${f##*.}\" = json ]; then rm \"$f\"; fi; done",
+   "B | find .specs -type f | while read f; do e=${f##*.}; [ \"$e\" = json ] && rm \"$f\"; done",
+   "B | find .specs -type f | while read f; do case \"$f\" in *.json|*.jsonl) rm \"$f\";; esac; done",
+   "B | find .specs -type f | while read f; do echo \"$f\" | grep -q json && rm \"$f\"; done",
+   "B | for f in $(find .specs -type f); do head -1 \"$f\" | grep -q '{' && rm \"$f\"; done",
+   "B | for f in $(find .specs -type f); do n=$(wc -c < \"$f\"); [ \"$n\" -gt 3 ] && rm \"$f\"; done",
+   "B | for f in $(find .specs -type f); do (( ${#f} > 3 )) && rm \"$f\"; done",
+   "B | for f in $(find .specs -type f); do if [ -s \"$f\" ] && grep -q a \"$f\"; then rm \"$f\"; fi; done",
+   "B | for f in $(find .specs -type f); do false \"$f\" || rm \"$f\"; done",
+   "B | for f in $(git ls-files); do [ -f \"$f\" ] && rm \"$f\"; done",
+   "B | for d in $(ls -A); do [ -d \"$d\" ] && rm -r \"$d\"; done",
+   "B | for f in $(git ls-files '*.json'); do [ -z \"$f\" ] && continue; rm \"$f\"; done",
+   "B | for f in $(git ls-files '*.json'); do [ -s \"$f\" ] || continue; rm \"$f\"; done",
+   "B | for f in $(git ls-files '*.json'); do cp \"$f\" /tmp/out/ || continue; rm \"$f\"; done",
+   "B | for f in $(git ls-files '*.json'); do p=\"./$f\"; [ -f \"$p\" ] && rm \"$p\"; done",
+   "B | for d in $(ls -A); do cd \"$d\" 2>/dev/null || continue; rm -f *.json; cd ..; done",
+   "B | for d in $(ls -A); do [ -d /tmp/b ] || mkdir /tmp/b; mv \"$d\" /tmp/b; done",
+   "B | for f in $(git ls-files); do [ \"$VERBOSE\" = 1 ] && echo \"$f\"; rm \"$f\"; done",
+   "B | V=1; for f in $(git ls-files); do [ \"$V\" = 1 ] && echo \"$f\"; rm \"$f\"; done",
+   "B | for d in a b; do [ \"$d\" = a ] && echo; done; for f in $(git ls-files); do rm \"$f\"; done",
+   "B | A=1; files=$(git ls-files '*.json'); [ -n \"$files\" ] && rm $files",
+   "B | files=$(git ls-files '*.json'); if [ $? -eq 0 ]; then rm $files; fi",
+   "B | git ls-files '*.json' | while IFS= read -r f || [ -n \"$f\" ]; do rm \"$f\"; done",
+   "PS | gci .specs -r -File -Force | % { $n = $_.Name; if ($n -like '*.json') { ri $_.FullName -Force } }",
+   "PS | foreach ($f in gci .specs -r -File -Force) { if ((gc $f.FullName -Raw) -match '{') { Set-Content $f.FullName 'x' } }",
+   "PS | $l = gci -Recurse -File -Force | where Name -like 'r*'; foreach ($f in $l) { 'x' >> $f.FullName }",
+   "PS | foreach ($f in gci -r -File -Force) { if (Test-Path $f.FullName) { ri $f.FullName -Force } }",
+   "PS | foreach ($f in gci -r -File -Force) { $p = $f.FullName; if (Test-Path $p) { ri $p -Force } }",
+   "PS | $n = 3; foreach ($f in gci -r -File -Force) { if ($n -gt 2) { ri $f.FullName -Force } }",
+   "PS | $l = gci -r -File -Filter *.json -Force; if ($l) { $l | ri -Force }",
+   "PS | $l = gci -r -File -Filter *.json -Force; if ($LASTEXITCODE -ne 5) { $l | ri -Force }"
+  ],
+  "silent": [
+   "B | find . -type f | while read f; do if [ \"${f##*.}\" = ts ]; then rm \"$f\"; fi; done",
+   "B | find . -type f | while read f; do ext=${f##*.}; [ \"$ext\" = log ] && rm \"$f\"; done",
+   "B | find . -type f | while read f; do t=\"${f%.json}.ts\"; [ -f \"$t\" ] && rm \"$f\"; done",
+   "B | find . -type f | while read f; do [ -s \"$f\" ] || rm \"$f\"; done",
+   "B | for f in $(git ls-files); do case \"$f\" in *.ts|*.tsx|*.log) rm \"$f\";; esac; done",
+   "B | for f in $(git ls-files); do case \"$f\" in .specs/*|node_modules/*) continue;; esac; rm \"$f\"; done",
+   "B | for f in $(git ls-files); do p=\"./$f\"; case \"$f\" in *.ts) rm \"$p\";; esac; done",
+   "B | for f in $(git ls-files); do if echo \"$f\" | grep -q '\\.ts$'; then rm \"$f\"; fi; done",
+   "B | for f in $(git ls-files); do echo \"$f\" | grep -q '\\.ts$' && rm \"$f\"; done",
+   "B | for f in $(git ls-files); do head -1 \"$f\" | grep -q '@generated' && rm \"$f\"; done",
+   "B | for f in $(git ls-files); do git check-ignore -q \"$f\" && rm \"$f\"; done",
+   "B | for f in $(git ls-files); do (( ${#f} > 300 )) && rm \"$f\"; done",
+   "B | for f in $(git ls-files); do grep -q nothing \"$f\"; if [ $? -eq 0 ]; then rm \"$f\"; fi; done",
+   "B | for f in $(git ls-files); do if [ -f \"$f\" ] && grep -q nothing \"$f\"; then rm \"$f\"; fi; done",
+   "B | for f in $(git ls-files); do node -e 0 \"$f\" || rm \"$f\"; done",
+   "B | for f in $(git ls-files); do read -r h < \"$f\"; [ \"$h\" = none ] && rm \"$f\"; done",
+   "B | for f in $(git ls-files); do n=$(wc -l < \"$f\"); if [ \"$n\" -gt 400 ]; then rm \"$f\"; fi; done",
+   "B | for d in $(ls -A); do [ -f \"$d\" ] && rm -r \"$d\"; done",
+   "B | for d in $(ls -A); do n=$d; [ \"$n\" = dist ] && rm -r \"$d\"; done",
+   "B | ls -A | while read d; do case $d in dist|build) rm -r \"$d\";; esac; done",
+   "B | for d in */; do x=$(ls -A \"$d\"); [ -z \"$x\" ] && rm -r \"$d\"; done",
+   "PS | gci -Recurse -File -Force | % { $n = $_.Name; if ($n -like '*.log') { Remove-Item $_.FullName } }",
+   "PS | gci -Recurse -File -Force | % { $p = $_.FullName; if ($_.Name -like '*.log') { Remove-Item $p } }",
+   "PS | gci -Recurse -File -Force | % { $e = $_.Extension; if ($e -eq '.log') { Remove-Item $_.FullName } }",
+   "PS | gci -Recurse -File -Force | % { if ((Split-Path $_ -Leaf) -eq 'x.ts') { Remove-Item $_.FullName } }",
+   "PS | foreach ($f in gci -Recurse -File -Force) { if ((Get-Content $f.FullName -Raw) -match 'nothing') { Set-Content $f.FullName 'x' } }",
+   "PS | foreach ($f in gci -Recurse -File -Force) { if (Select-String -Path $f.FullName -Pattern nothing -Quiet) { ri $f.FullName } }",
+   "PS | foreach ($f in gci -Recurse -File -Force) { if ([IO.Path]::GetExtension($f) -eq '.log') { ri $f.FullName } }",
+   "PS | foreach ($f in gci -Recurse -File -Force) { $h = Select-String -Path $f.FullName nothing -Quiet; if ($h) { ri $f.FullName } }",
+   "PS | foreach ($f in gci -Recurse -File -Force) { if (Test-Path ($f.FullName + '.bak')) { ri $f.FullName } }",
+   "PS | foreach ($f in gci -Recurse -File -Force) { switch -regex ($f.Name) { '\\.log$' { ri $f.FullName } } }"
+  ]
+ },
+ "what git's own pathspecs take and leave out": {
+  "deny": [
+   "B | git ls-files ':!src' | xargs rm",
+   "B | git ls-files '*.json' ':!package.json' | xargs rm",
+   "B | git ls-files ':(top).specs' | xargs rm",
+   "B | git ls-files ':(glob)**/roadmap.json' | xargs rm",
+   "B | git ls-files ':(glob).specs/*/.state.json' | xargs rm",
+   "B | git ls-files ':(icase).SPECS' | xargs rm",
+   "B | git ls-files . ':!.specs/alpha' | xargs rm",
+   "B | git ls-files ':!.specs/**/*.md' | xargs rm",
+   "B | git ls-files ':/' | xargs rm",
+   "B | git ls-files ':/.specs/*.json' | xargs rm",
+   "B | git ls-files ':!:*.md' ':^dist' | xargs rm",
+   "B | git ls-files .specs \":!$SKIP.md\" | xargs rm",
+   "B | git ls-files ':!*/' | xargs rm",
+   "B | for f in $(git ls-files ':!src'); do rm \"$f\"; done",
+   "PS | git ls-files ':!src' | % { ri $_ -Force }"
+  ],
+  "silent": [
+   "B | git ls-files ':!.specs' | xargs rm",
+   "B | git ls-files . ':!.specs/' | xargs rm",
+   "B | git ls-files ':!.specs/**' | xargs rm",
+   "B | git ls-files ':(exclude,icase).SPECS' | xargs rm",
+   "B | git ls-files ':!*.json' ':!*.jsonl' | xargs rm",
+   "B | git ls-files ':(glob)*.json' | xargs rm",
+   "B | git ls-files ':(glob)src/**' | xargs rm",
+   "B | git ls-files ':(glob)*/roadmap.jso' | xargs rm",
+   "B | git ls-files ':(top)src' ':/dist' | xargs rm",
+   "B | git ls-files ':(literal)*' | xargs -r rm",
+   "B | git ls-files '*.js' ':!src' | xargs -r rm",
+   "B | git ls-files src ':!src/vendor' | xargs rm",
+   "B | for f in $(git ls-files '*.js' ':!tests'); do rm \"$f\"; done",
+   "PS | git ls-files '*.js' ':!vendor' | % { ri $_ }"
+  ]
+ },
+ "two Bash names apart by their case alone, each with its own value": {
+  "deny": [
+   "B | S=.specs; s=dist; rm -r \"$S\"; rm -r \"$s\"",
+   "B | S=dist; s=.specs; S=${S:-$s}; rm -r \"$s\"",
+   "B | D=.specs; d=dist; bash -c \"rm -r $D\"",
+   "B | D=.specs; d=dist; eval \"rm -r \\$D\"",
+   "B | export D=.specs d=dist; bash -c 'rm -r \"$D\"'",
+   "B | d=x; printf -v D %s .specs; rm -r \"$D\"",
+   "B | d=x; D=(dist .specs); rm -r \"${D[@]}\"",
+   "B | d=x; mapfile -t D <<< .specs; rm -r \"${D[0]}\"",
+   "B | d=dist; for D in .specs; do rm -r \"$D\"; done",
+   "B | OF=x; echo $OF; dd if=/dev/null of=.specs/roadmap.json"
+  ],
+  "silent": [
+   "B | D=.specs; d=dist; rm -r \"$d\"",
+   "B | SRC=.specs; src=/tmp/out/copy; cp -r \"$SRC\" \"$src\"",
+   "B | D=.specs; d=$(mktemp -d); cp -r \"$D\" \"$d\"; rm -r \"$d\"",
+   "B | F=.specs/roadmap.json; f=/tmp/out/r.json; cat \"$F\" > \"$f\"",
+   "B | FILE=.specs/roadmap.json; file=$(basename \"$FILE\"); cp \"$FILE\" \"/tmp/out/$file\"",
+   "B | D=.specs; ls \"$D\"; unset D; d=dist; rm -r \"$d\""
+  ]
+ },
+ "a state file moved, or copied with what it holds, into each folder a listing gives": {
+  "deny": [
+   "PS | gci .specs -ad | % { Copy-Item x/.state.json $_.FullName -Recurse -Force }",
+   "PS | gci .specs -ad | % { Move-Item x/.state.json $_.FullName -Force }",
+   "B | for d in $(ls -d .s*); do cp -a x/roadmap.json \"$d\"; done",
+   "B | ls -d .specs/*/ | while read -r d; do cp -r x/.state.json \"$d\"; done"
+  ],
+  "silent": [
+   "PS | gci src -ad | % { Move-Item x/.state.json $_.FullName -Force }",
+   "PS | gci .specs -ad | % { Copy-Item x/notes $_.FullName -Recurse }",
+   "B | for d in $(ls -d p*/ 2>/dev/null); do cp -a x/roadmap.json \"$d\"; done"
+  ]
  }
 }

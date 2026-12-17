@@ -756,8 +756,8 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     // (`{approve,}`, `{.specs,x}/roadmap.json`, find's `{}`) — the word keeps them (it was cut there: `{approve,} …` read as no CLI call).
     if (bash && (c === "{" || c === "}") && (has || (n !== undefined && !/[\s;&|)]/.test(n)))) { add(c); continue; }
     if (c === "|") { // a pipe feeds the next simple command (`||` is no pipe; `|&` pipes stderr too)
-      endSeg();
-      if (n === "|") { i++; pipeIn = null; closed = null; continue; }
+      const sg = endSeg();
+      if (n === "|") { if (sg) sg.orElse = true; i++; pipeIn = null; closed = null; continue; } // (orElse, 1.53: what comes next runs where it fails)
       if (bash && n === "&") i++;
       pipeIn = lastSeg;
       // (review 1, R1-PRE-08) the element the pipe takes from: a subshell — (review 2, R2-PRE-03) a compound one whole
