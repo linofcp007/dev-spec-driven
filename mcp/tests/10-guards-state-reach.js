@@ -139,6 +139,13 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
       ["B", "for f in .specs/*/.state.json; do [ -n \"$(tail -c1 \"$f\")\" ] && printf '\\n' >> \"$f\"; done"], ["B", "for f in package.json .specs/roadmap.json; do sed -i 's/1.0/1.1/' \"$f\"; done && git diff --stat"],
       ["PS", "foreach ($f in 'package.json','.specs/roadmap.json') { $t = [IO.File]::ReadAllText((Resolve-Path $f)); [IO.File]::WriteAllText((Resolve-Path $f), $t) }"],
     ]);
+    rows("an assigned command's list over several lines", "deny", [
+      ["PS", "$x = Remove-Item a.txt,\n  .specs/roadmap.json"],
+      ["PS", "$null = Remove-Item -Path 'a',\n 'b',\n '.specs/alpha/.state.json' -Force"],
+      ["PS", "$x = git checkout HEAD~3 -- a,\n .specs/roadmap.json"],
+      ["PS", "[string]$x = Remove-Item a,\n .specs -Recurse"],
+      ["PS", "$x = Copy-Item a,\n b .specs/roadmap.json"],
+    ]);
   }
   // ---- and what changes none of it says nothing
   {
@@ -169,6 +176,15 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
     ]);
     rows("[silent] text that names a command", "silent", [
       ["B", "git commit -m \"for f in .specs/*; do rm it; done\""], ["B", "echo \"rm -rf .specs\" >> notes.md"],
+    ]);
+    rows("[silent] an assigned command's list over several lines", "silent", [
+      ["PS", "$x = git add a,\n .specs/roadmap.json"],
+      ["PS", "$x = git diff HEAD -- a,\n .specs/roadmap.json"],
+      ["PS", "$x = git restore --staged a,\n .specs/roadmap.json"],
+      ["PS", "$x = git checkout HEAD -- a,\n b.txt"],
+      ["PS", "$x = Get-Content a,\n .specs/roadmap.json"],
+      ["PS", "$x = Copy-Item .specs/roadmap.json,\n .specs/alpha/tasks.md C:/bk"],
+      ["PS", "$files = 'a.txt',\n '.specs/roadmap.json',\n 'b'"],
     ]);
   }
   // ---- its bounds: a command built to make the reading long is refused where it names the spec state, never read without end — nested

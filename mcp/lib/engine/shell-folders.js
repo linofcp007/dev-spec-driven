@@ -365,6 +365,9 @@ function noteWhole(words, raw, mode, ctx, next) {
   if (RE_PACKAGE_RUN.test(words.slice(0, Math.max(k, 0)).map(approvalProgram).join(" "))) return;
   if (words.pipeFrom && words.slice(0, k + 1).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)))) ctx.found = listedItems(words.pipeFrom, m, ctx, lv); // (its {}: an item it reads — 1.53: past its filters too)
   const up = m === "ps" && ctx.segsNow ? ctx.segsNow[words.idx - 1] : null, ops = shellSegOps(words, raw, m, next && wholeWords(next, m, ctx)).concat(otherOps(words, raw, m, ctx, up), m === "ps" ? groupOps(words, ctx) : []); // (1.53)
+  // (1.53: what an assignment runs, its file list over several lines — without the assignment the reader of the command joins them itself)
+  const lines = m === "ps" && words.listNext && /^[[$]/.test(words[0] || "") ? psListWhole(words) : null;
+  if (lines) ops.push(...shellSegOps(lines, lines.raw, m).map((o) => (o.op === "git" ? { ...o, op: "replace", deep: true } : o)));
   const known = words.map((w, i) => { const v = i < k && /^\$\{?([A-Za-z_]\w*)\}?$/.exec(w), t = v && own(ctx.vars, v[1].toLowerCase()) ? ctx.vars[v[1].toLowerCase()].trim() : ""; return t && !t.includes(SHELL_VAR) ? t : w; });
   if (known.some((w, i) => w !== words[i]) && programAt(known, known) !== k) return;
   const flag = (w) => { const held = foldTexts(w, m, ctx); return !held || (held.length ? held : [w]).some((x) => { const t = shellVarText(x, ctx.vars, ctx); return t.includes(SHELL_VAR) || t.split(/\s+/).some((y) => RE_RM_DEEP.test(y)); }); };
