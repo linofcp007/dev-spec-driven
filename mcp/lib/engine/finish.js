@@ -974,7 +974,7 @@ function archiveFeatureLocked(projectDir, name, moved) {
   const inUse = moveDirOrBusy(projectDir, slug, dir, dest);
   if (inUse) return inUse;
   moved(dest); // the lock went with the folder: released there once the archive is done
-  writeFileAtomic(statePath(dest), JSON.stringify({ ...state, archived: record }, null, 2));
+  writeFileAtomic(statePath(dest), JSON.stringify({ ...state, archived: record }, null, 2) + "\n");
   const ms = pruneRoadmapRefs(projectDir, slug, undefined, true); // archived features leave the active roadmap (milestones: → archived)
   const res = { ok: true, action: "archive", feature: slug, dest: path.join("_archive", slug), dependentsPruned: record.dependents.map((d) => d.feature) };
   Object.assign(res, milestoneResult(ms)); // 1.16 E3
@@ -1019,7 +1019,7 @@ function renameFeatureLocked(projectDir, name, newName, moved) {
   moved(newDir); // the lock went with the folder: released there once the rename is done
   const ms = pruneRoadmapRefs(projectDir, oldSlug, newSlug);
   for (const s of plan.supersedes) writeFileAtomic(s.file, s.text);
-  for (const r of plan.records) writeFileAtomic(r.file, JSON.stringify(r.state, null, 2));
+  for (const r of plan.records) writeFileAtomic(r.file, JSON.stringify(r.state, null, 2) + "\n");
   const origins = renameRegistryOrigin(to.root, oldSlug, newSlug); // 1.35: the design-system registry's `_From: <old>_` rows
   // the feature has a folder under the new name — a backlog item of that name is no longer planned-but-unspecced
   // (create and restore drop it the same way; it was listed twice in ROADMAP.md, under Features and under Backlog)
@@ -1615,9 +1615,9 @@ function restoreFeatureLocked(projectDir, name, moved) {
     }
     writeRoadmap(projectDir, rm);
     // under the roadmap lock, like every archive record write (rename's renamePlan, archive itself)
-    for (const k of handed) writeFileAtomic(statePath(path.join(archRoot, k)), JSON.stringify(others.get(k), null, 2));
+    for (const k of handed) writeFileAtomic(statePath(path.join(archRoot, k)), JSON.stringify(others.get(k), null, 2) + "\n");
     delete st.archived;
-    writeFileAtomic(statePath(to), JSON.stringify(st, null, 2));
+    writeFileAtomic(statePath(to), JSON.stringify(st, null, 2) + "\n");
   }
   let msInvalid = null;
   { // back into the milestones that kept it as archived (under the roadmap lock, like the edges above)
@@ -1731,7 +1731,7 @@ function recordFinishBaseline(projectDir, slug, dir, tasksText, globCap, metrics
   st.finished = firstAt ? { at, firstAt, files: map } : { at, files: map };
   if (truncated) st.finished.truncated = true;
   if (Array.isArray(metrics) && metrics.length) st.finished.metrics = metrics;
-  writeFileAtomic(statePath(dir), JSON.stringify(st, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(st, null, 2) + "\n");
   maybeRefreshCatalog(projectDir); // the feature now reads as finished
   const res = { recorded: true, at, files: files.length, missing: files.filter((r) => map[r] === null).length };
   if (truncated) res.truncated = true;

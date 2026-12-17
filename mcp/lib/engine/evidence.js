@@ -1988,7 +1988,7 @@ function recordFinishChecks(projectDir, slug, dir, evidence, lng, ranBy, runStar
       history: hist.concat([run]).slice(-EVIDENCE_HISTORY) };
   }
   state.finishChecks = fc;
-  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2) + "\n");
   // the observed stamp: suiteChecks[].observed · a guardian check's verdict (stable): here and in suiteChecks[].guardian · 1.41: metrics
   // (the count read), metricsMalformed / metricsLastMalformed / metricsDropped (what the reader could not read)
   return { recorded: runs.map((r) => Object.assign({ name: r.name, exitCode: r.run.exitCode }, r.guardian ? { guardian: r.guardian.verdict } : {}, r.read ? metricResultFields(r.read.read, true) : {})) };

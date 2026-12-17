@@ -787,7 +787,7 @@ function storeFeatureBranch(dir, record) {
   const j = stateData(dir);
   if (!isObj(j.data)) return;
   j.data.branch = record;
-  writeFileAtomic(statePath(dir), JSON.stringify(j.data, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(j.data, null, 2) + "\n");
 }
 
 // opts.brownfield: the feature lands in an existing codebase — also scaffold integration-plan.md.
@@ -928,7 +928,7 @@ function createFeature(projectDir, name, tracks, summary, cls, lang, kind, opts 
   // `branch` only when one was asked for and recorded (a feature created without one has no key)
   const branchRecord = branchPlan && branchPlan.record ? { ...branchPlan.record, at: createdAt } : null;
   writeIfAbsent(statePath(dir), JSON.stringify({ lang: lng, ...(kindOut ? { kind: kindOut } : {}), ...(size ? { size } : {}), tracks: t, ...packMarkersFor(t), approvals: {}, createdAt,
-    ...(branchRecord ? { branch: branchRecord } : {}) }, null, 2));
+    ...(branchRecord ? { branch: branchRecord } : {}) }, null, 2) + "\n");
   if (flowInfo.store) storeCreateFlow(dir, flowInfo.store); // a NEW plain feature created design-first
   if (branchRecord && existed) storeFeatureBranch(dir, branchRecord); // an existing feature without a branch: recorded now (under its lock)
 
@@ -1414,7 +1414,7 @@ function applyTracks(projectDir, f, name, trs, lng) {
     for (const n of adoptedPacks) delete state.packMarkers[n];
     if (!Object.keys(state.packMarkers).length) delete state.packMarkers;
   }
-  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2) + "\n");
   const res = { ok: true, added, tracks: after };
   if (adopted.length) res.adopted = adopted; // the built-in track replaced a pre-1.17 pack of its name
   if (markerPacks.length) res.adoptedPacks = adoptedPacks; // … or a pack of another name with its marker
@@ -1517,7 +1517,7 @@ function removeTracks(projectDir, f, named, lng, legacy = [], name) {
   if (!gone.length && !legacyGone.length) return { ok: true, feature: slug, removedTracks: [], inactive: [], tracks: trackLabel(before), note: T.notActive(plus(named.concat(legacy))) };
   const after = before.filter((t) => !gone.includes(t));
   state.tracks = after.concat(missing.filter((x) => !legacyGone.includes(x))); // a saved track pack the project lacks now stays, inactive
-  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2) + "\n");
   updateActiveTracks(path.join(dir, "classification.md"), trackLabel(after));
   const restored = restoreCoveredSections(dir, gone, after, lng, { name: name || slug, slug });
   maybeRefreshRoadmap(projectDir);
