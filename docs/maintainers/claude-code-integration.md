@@ -1870,12 +1870,29 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     (`isFiltered`): `ls .specs | xargs -I{} … backup/{}` was refused for both. A search's set of characters, a word boundary or more
     alternatives than `RE_TEXTS` is a MAYBE (a class by its name, `RE_CLASS`, had been read as "never").
   - **What a condition chooses** (shell-values.js, the section of that name) — ONE rule, for Bash and PowerShell, for `if`, `case`, `[[ ]]`, `&&` / `||`,
-    a `read` in the loop and (Bash) the program that feeds it: a name that a condition tests, or that comes from the same loop's item (`noteKin`, `ctx.kin`),
-    has its items marked — a MAYBE (the condition says which ones, the text does not), or FILES (`-f`, `-s`: no folder is left). A MAYBE above
-    `.specs/` says nothing, inside it counts (Judge). What asks nothing about the item leaves it whole: an existence test, a test of a counter or of
-    another name, a command whose result says nothing of it (`RE_NO_QUESTION`), `|| exit` (`RE_LEAVES`). A pipe's stages hand the choice on (`keepChosen`). The
-    first design knew a list of condition forms, and the verdict pass found everyday loops refused in four classes beside it: a form the list
-    lacked was read as no condition. **Ask what the shell asks, not how it is spelled.**
+    a `while` and the end of a pipe: a condition that names an item — a loop's, an argument, a name that comes from one (`noteKin`, `ctx.kin`) or
+    that holds what a command said of one (`ctx.outs`, `$?`) — chooses among them.
+    - *A question the text does not answer* leaves them undecided from there on (a MAYBE): above `.specs/` it says nothing, inside it counts (Judge).
+      It outlasts its `fi` or its list: a name set there may say which item it was.
+    - *A test of one operand on the item itself* says what it says, where it holds and where it does not (`says`): `-f` the files | the folders,
+      `-d` all | the files, `-L` / `-h` / `-z` undecided | all, `-x` the folders and what every file may be | undecided, any other all | undecided
+      (a state file is there, is read and is not empty; it is no link). It holds in its `then`, the other way round in its `else` and each `elif`,
+      in the list it starts (`&&` as said, `||` the other way round); after the `fi` or the list, only what a branch that leaves the round took
+      with it (`ctx.turns`: `noteBranch`, `turn`, `after`). One part of a compound condition says it in the `then` alone.
+    - *What asks nothing about the item* leaves it whole: a test of another name, how many a list has, a command whose result says nothing of it
+      (`RE_NO_QUESTION`), `if cp …`, `|| exit` / `|| echo` (`RE_LEAVES`), a file command before `||`.
+    - PowerShell's `catch` runs for some of the items its `try` named (undecided to its end); a count kept in the loop (`$i++`, `ctx.counts`) chooses
+      in its own block.
+    - *Where the condition ends* (`inTest`): at its own `then` / `do`, where PowerShell's block opens — and never at one a substitution in it runs (the lexer
+      gives a substitution's commands before the command that holds them). Both were found by a reader, not by the batteries.
+    - *The order in approval.js*: `noteBranch`, then the command's words, its operations (`noteWhole`), and only then what it asks (`noteTested`): the
+      command that is itself the condition works on the items as they were. cmd.exe's `if … del …` is one command, so there the question comes first.
+    - *What it costs*: each choice is charged as eight characters of text (`shellWork`), what a condition says of one value is worked out once
+      (`cutText`), and the names of a `try` are read once however many `catch`es or outer `try`s follow. Without them 64 KB of conditions took 20 s.
+    A pipe's stages hand the choice on (`keepChosen`). The first design knew a list of condition forms, and the first verdict pass found everyday
+    loops refused in four classes beside it: a form the list lacked was read as no condition. **Ask what the shell asks, not how it is spelled.** The
+    second design marked the items for good, and the second verdict pass found it wrong both ways — a `-f` in an `if` still held after the `fi`, the
+    `else` was read as the `then`. **A rule about a condition needs three answers: where the condition ends, which branch runs, and what is left after it.**
   - **Git's own pathspecs** (`gitSpec`): `git ls-files` with magic — exclusion, top, glob, literal, icase, a folder alone — as a filter on its items,
     equal to the real git on 2,500 random lists; a word of magic it does not know excludes or takes a MAYBE.
   - **Judge** — `noteReach` records each operation's target: one that names `.specs/` or `.guardian/` goes through `shellOpActions`, so the
@@ -1894,7 +1911,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     alone:** a read-only `find` was recorded as a folder that may go, and its folders walked for projects: 4 ms → 7 s, past the deadline,
     an ask, on two commands of 196,718 (a `find` counts with a delete of its own now: `f.deletes` — 1.52 did the same beside a remover).
   - **Held against the real shells.** 13,658 random commands (Bash 5.2 and PowerShell 7 in containers, each run for real on a throwaway project):
-    4,827 changed the state; 1.52 missed 2,864 of them, this reading 16 — each in the limits below —, and it is never quieter than 1.52.
+    4,827 changed the state; 1.52 missed 2,864 of them, this reading 16 — each in the limits below —, and it is never quieter than 1.52 on them.
     196,718 commands of real sessions at deny: 16 answers changed — 13 real writes to a .state.json or roadmap.json, 3 where a variable hands a
     removal's text to a script (1.52 refused the same text written there) —, none a thrown error, the whole in four fifths of 1.52's time. Repeat both after a change here (the generators are not in the repository: a list of verbs × ways to name × listings × filters).
     The random generators only reach what their author thought of: the three reviews wrote some 290 commands by hand and found 17 classes
@@ -1903,7 +1920,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     (mcp/tests/fixtures/state-reach.json holds all of them, with what must say nothing beside them). **And a verdict pass by a reader who had seen none
     of it** found four classes of everyday commands refused that 5,139 listed and 13,658 random ones had not shown — a condition in a
     Bash loop, one on an item's property in PowerShell, git's exclusions, two names that differ in case —: the batteries had been written to find what passes, and
-    what is refused wrongly needs a battery of its own (a clean-up loop × each way to choose).
+    what is refused wrongly needs a battery of its own (a clean-up loop × each way to choose). The fix went to a second reader who had not seen the
+    code either: some 1,000 commands written by hand and 7,000 random ones, and five classes more, in both directions, all in the section the fix had
+    added. **A fix that adds a mechanism is new code: it needs the fresh reader again, not the old list again.** A cost battery of the new shapes alone
+    (each repeated to 64 KB) then found two quadratic costs and one thrown error that no list of commands had.
   - **What it leaves out, by class:** a list that goes through a file; inline scripts (as everywhere); a program it does not know
     given such a path (the older `specs-arg` ask covers a path it names); the string methods of a value, an expansion's operator (`${f%/*}`), and a property read on plain text; a
     listing another program rewrites (`sed`, `awk`) into names; above `.specs/`, files chosen by a condition in the loop, by their content, by git's status or attributes, by a
@@ -1911,8 +1931,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `find` gave; a destination `xargs` adds; a loop's item `echo` or `read` hands to another name; PowerShell's indexing, a function's output, what an `if` gives; names told apart by case where the text
     names PowerShell; a name set again in a branch or in a function's body (the tracker's rule: the last value written counts — a union of
     both refuses functions that share a local name); cmd.exe's delayed variables; a shell on another machine; a link to
-    `.specs/` under another name; scripts nested deeper than `APPROVAL_SHELL_DEPTH`. Refused though harmless: a clean-up that leaves `.specs/` out by
-    find's or PowerShell's exclusion (1.52's reading has none; git's is read); in `.specs/` itself, a loop whose condition takes the documents alone;
+    `.specs/` under another name; `git mv` of a listing, of `.` or of a wildcard; Bash names reached by another name (`${!n}`, `declare -n`), associative
+    arrays and fields split by `IFS=`; scripts nested deeper than `APPROVAL_SHELL_DEPTH`. Refused though harmless: a clean-up that leaves `.specs/` out by
+    find's or PowerShell's exclusion (1.52's reading has none; git's is read); a loop whose removal hangs on a program's own verdict
+    (`node check.js "$f" && rm "$f"`: to the reading any program before `&&` may be a step of the work); an item chosen before a loop and asked about in it; in `.specs/` itself, a loop whose condition takes the documents alone;
     a relative removal or rename from inside a feature's folder, as its whole path is; a converter or an in-place edit over everything git
     tracks (it does write the state).
 - **Known limits — the honest list** (the older readings'; since 1.53 the reading above follows many of these classes after them: a

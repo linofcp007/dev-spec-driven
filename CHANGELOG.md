@@ -22,8 +22,10 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
     patterns among them: a clean-up whose filters take only other files says nothing;
   - removers by other names: a trash, an archiver that deletes what it packs, a file object's own methods.
 
-  It lets nothing through that 1.52 stopped, and answers a command that reads the specs or copies them to another folder as 1.52 did. Other
-  spellings remain: see the known limits.
+  A condition on the files it goes through (`if`, `&&`, `case`, a `catch`) is read for what it says of them, in each of its branches.
+
+  It lets nothing through that 1.52 stopped for what it does — a command 1.52 refused only as too long to read may be read now — and answers a
+  command that reads the specs or copies them to another folder as 1.52 did. Other spellings remain: see the known limits.
 - **A read-only `find` beside a removal could keep the approval hook busy past its 6 seconds**, and the command was then asked about (1.52):
   a search that removes nothing no longer has its folders searched for projects.
 - **A long chain of PowerShell assignments (`$a = $b = … = 'x'`) left the approval hook without an answer**, so it was asked about. A
@@ -43,6 +45,8 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
     name;
   - in PowerShell, the folder of a listed item wherever the search starts, one item picked by its position, and what a function or an `if`
     gives back;
+  - git's own move of a listing, of the whole folder or of a wildcard; a Bash name reached through another name, an associative array, and
+    fields split by a separator of your own;
   - a name set again in a branch, or in the body of a function, and two Bash names that differ only in case in a command that also runs
     PowerShell: the last value written counts;
   - a list that goes through a file, inline scripts and script files, a value changed by a string's own methods or by an expansion's
@@ -64,7 +68,9 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
     `.specs/` out with git's own exclusion;
   - inside `.specs/`, a removal in a loop whose condition picks the documents alone, and, in a session that stands in a feature's folder, the
     removal or rename of a folder by its relative name, as with its whole path;
-  - a removal's text that a variable holds and hands to a script, as with the same text written there.
+  - a removal's text that a variable holds and hands to a script, as with the same text written there;
+  - a loop over everything below the project's root that removes a file where a program of yours says so (`node check.js "$f" && rm "$f"`): the
+    guard does not know what that program answers for the state files. Leave `.specs/` out of the listing with git's exclusion.
 - A file command that loops over the state files to rewrite them is refused even when it only adds a line break at their end: the
   engine writes those files.
 - Judged for many projects at once on a busy machine, a 64 KB chain of PowerShell assignments can still take the hook past its 6 seconds: it

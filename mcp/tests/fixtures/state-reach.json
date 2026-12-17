@@ -950,8 +950,7 @@
    "B | clean() { if [ -s \"$1\" ]; then echo keep; else rm \"$1\"; fi; }; for f in $(find . -type f); do clean \"$f\"; done",
    "B | clean() { if [ -s \"$1\" ]; then return; fi; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done",
    "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ -s \"$f\" ]; then continue; fi; rm \"$f\"; done",
-   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ -d \"$f\" ]; then continue; else continue; fi; rm \"$f\"; done",
-   "B | for f in $(ls -A); do if [ -f \"$f\" ]; then echo a; elif [ -L \"$f\" ]; then echo b; else continue; fi; rm \"$f\"; done"
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ -d \"$f\" ]; then continue; else continue; fi; rm \"$f\"; done"
   ]
  },
  "a list that starts with a condition on the item itself": {
