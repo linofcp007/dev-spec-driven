@@ -278,10 +278,10 @@ function noteReach(ops, mode, ctx, level) {
     }
   });
 }
-// One resolved text. The folder it stands in: where the command runs, or — after a cd no text follows — what it names itself
+// One resolved text (its cost counted where it was made: wholeTexts, reachItem). The folder it stands in: where the command runs, or — after a cd no text follows — what it names itself
 function reachText(o, a, mode, ctx) {
   const W = ctx.wholes, win = ctx.win;
-  if (!a || a.includes(SHELL_VAR) || a.includes(MARK) || a[0] === "~" || !shellWork(ctx, ctx.cwd.length + 1)) return;
+  if (!a || a.includes(SHELL_VAR) || a.includes(MARK) || a[0] === "~") return;
   const x = win ? winPathTrim(a) : a, abs = gitAbs(gitPosix(x, win)), g = abs ? gitPosix(x, win) : ctx.lost ? gitPosix(x, win).replace(/^(?:\.\/)+/, "") : gitJoin(wholeAt(ctx), x, win), G = g.split("/"), at0 = !ctx.lost || abs, i = G.findIndex((n) => (at0 ? namesSpecs(n) : isSpecs(n, win)));
   // (by what may be its 8.3 name alone: for each project, the disk asked)
   if (i < 0 || o.own) { if (at0 && (o.own || RE_SHELL_WILD.test(g) || G.some((n) => shortSpecs(n, win)))) W.reach.push({ ...o, g: G, mode }); return; }
@@ -303,7 +303,7 @@ function reachItem(o, x, mode, ctx) {
   } return; }
   const plain = !x.l.find && !RE_SHELL_WILD.test(x.t) && !x.l.any && !(x.l.cuts || []).length;
   if (--W.left < 0) { W.over = "texts"; return; }
-  if (plain) { if (!x.l.files || !x.post) reachText(o, x.pre + x.t + x.post, mode, ctx); return; }
+  if (plain) { if ((!x.l.files || !x.post) && shellWork(ctx, ctx.cwd.length + 1)) reachText(o, x.pre + x.t + x.post, mode, ctx); return; }
   if (!(x.pre + x.t)) return;
   if ([x.pre, x.t, x.post].some((t) => t.includes(SHELL_VAR) || t.includes(MARK)) || (x.pre + x.t)[0] === "~") return;
   W.reach.push({ op: o.op, deep: o.deep, item: x, mode, at: ctx.lost ? null : wholeAt(ctx) });

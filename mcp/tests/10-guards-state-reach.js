@@ -1,0 +1,174 @@
+"use strict";
+// Guards and hooks — the approval guard, the spec state reached by the values a command's words stand for (a loop, a variable, a list, a substitution, a function's argument) and by a listing handed on (1.53: shell-values.js, shell-reach.js).
+
+const fs = require("fs");
+const path = require("path");
+
+// Each command was run for real (Bash 5 and PowerShell 7, in a container) beside thousands of random ones like it: the refused ones change
+// the spec state, the silent ones do not.
+exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
+  const js = JSON.stringify, AH = path.join(__dirname, "..", "hooks", "approval-hook.js");
+  const box = path.join(tmp, "state-reach"), p = path.join(box, "ws", "proj"), env = { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" };
+  fs.mkdirSync(p, { recursive: true });
+  S.initProject(p, ["core"], "en", { approvalGuard: "deny" });
+  S.createFeature(p, "alpha", ["core"], "", undefined, "en");
+  for (const f of ["src/a.json", "src/b.js", "dist/b.txt", "x.json", "package.json"]) { fs.mkdirSync(path.dirname(path.join(p, f)), { recursive: true }); fs.writeFileSync(path.join(p, f), "{}"); }
+  const judge = (tool, command, cwd = p) => {
+    const r = hookIn(AH, { input: js({ session_id: "s", hook_event_name: "PreToolUse", cwd, tool_name: tool === "B" ? "Bash" : "PowerShell", tool_input: { command } }), env, cwd: tmp });
+    const m = /"permissionDecision"\s*:\s*"(\w+)"/.exec(r.stdout);
+    return m ? m[1] : r.stdout || r.stderr ? "unparsed: " + (r.stdout || r.stderr).slice(0, 80) : "silent";
+  };
+  const rows = (name, want, list) => {
+    const wrong = list.map(([t, c]) => [judge(t, c), t, c]).filter((r) => r[0] !== want);
+    ok(wrong.length === 0, "1.53 state reach — " + name + " (" + list.length + " commands, " + want + "; wrong: " + js(wrong) + ")");
+  };
+
+  // ---- refused at deny
+  {
+    rows("a loop's file after a cd", "deny", [
+      ["B", "cd .specs && for f in alpha/.state.json; do rm -f \"$f\"; done"], ["B", "cd .specs/alpha; for f in .state.json x; do rm \"$f\"; done"], ["B", "cd .specs; for f in roadmap.json; do > \"$f\"; done"],
+      ["B", "cd .specs && for d in alpha; do rm -rf \"$d\"; done"], ["PS", "cd .specs; foreach ($f in 'alpha/.state.json') { Remove-Item $f }"],
+      ["PS", "Set-Location .specs/alpha; foreach ($f in '.state.json','x') { Remove-Item $f -Force }"], ["PS", "cd .specs; 'roadmap.json' | ForEach-Object { Remove-Item $_ }"],
+      ["PS", "cmd /c \"cd .specs && for %f in (roadmap.json) do del %f\""], ["PS", "cd .specs; foreach ($d in 'alpha') { Remove-Item $d -Recurse }"],
+    ]);
+    rows("a loop's value joined to text", "deny", [
+      ["B", "for n in specs; do rm -rf \".$n\"; done"], ["B", "for n in state roadmap; do rm -f .specs/alpha/.$n.json; done"], ["B", "for n in spec; do rm -rf .${n}s; done"], ["B", "for n in road; do rm -f .specs/\"$n\"map.json; done"],
+      ["PS", "foreach ($n in 'specs') { Remove-Item \".$n\" -Recurse }"], ["PS", "foreach ($n in 'state') { Remove-Item \".specs/alpha/.$n.json\" }"], ["PS", "cmd /c \"for %n in (specs) do rd /s /q .%n\""],
+      ["PS", "cmd /c \"for %n in (roadmap) do del .specs\\%n.json\""], ["PS", "'specs' | % { Remove-Item \".$_\" -Recurse }"],
+    ]);
+    rows("a brace list after a variable", "deny", [
+      ["B", "D=.specs; rm -f $D/{roadmap,x}.json"], ["B", "D=alpha; rm -f .specs/$D/{.state,x}.json"], ["B", "D=.sp; rm -rf $D{ecs,x}"],
+    ]);
+    rows("a write to a loop's file", "deny", [
+      ["B", "for f in .specs/alpha/.state.json; do echo '{}' > \"$f\"; done"], ["B", "for f in .specs/alpha/.state.json; do cp x.json \"$f\"; done"], ["PS", "foreach ($f in '.specs/alpha/.state.json') { Set-Content $f '{}' }"],
+      ["PS", "'.specs/alpha/.state.json' | % { '{}' | Out-File $_ }"],
+    ]);
+    rows("a remover a variable holds", "deny", [
+      ["B", "R=rm; $R -rf .specs"], ["B", "R=\"rm -rf\"; $R .specs"], ["B", "X=rm; \"$X\" .specs/alpha/.state.json"], ["B", "X=rm; ${X} -f .specs/roadmap.json"], ["PS", "$r = 'Remove-Item'; & $r .specs -Recurse -Force"],
+      ["PS", "$r='ri'; & $r .specs/alpha/.state.json"], ["PS", "$c = Get-Command Remove-Item; & $c .specs -Recurse"], ["PS", "& 'Remove-Item' .specs -Recurse"], ["PS", "& ('Remove' + '-Item') .specs -Recurse"],
+      ["PS", "$p = @{ Path = '.specs'; Recurse = $true }; Remove-Item @p"],
+    ]);
+    rows("PowerShell's other ways to set a name", "deny", [
+      ["PS", "${d} = '.specs'; Remove-Item ${d} -Recurse"], ["PS", "${d}='.specs'; Remove-Item $d -Recurse"], ["PS", "$script:d = '.specs'; Remove-Item $d -Recurse"], ["PS", "$global:d='.specs/alpha/.state.json'; Remove-Item $d"],
+      ["PS", "$a, $b = 'x', '.specs'; Remove-Item $b -Recurse"], ["PS", "$a = $b = '.specs'; Remove-Item $b -Recurse"], ["PS", "[string]$a, [string]$b = 'x', '.specs'; Remove-Item $b -Recurse"],
+      ["PS", "[ValidateNotNull()]$d = '.specs'; Remove-Item $d -Recurse"], ["PS", "[ValidateNotNull()][string]$d = '.specs'; Remove-Item $d -Recurse"], ["PS", "Set-Variable d '.specs'; Remove-Item $d -Recurse"],
+      ["PS", "New-Variable -Name d -Value '.specs'; Remove-Item $d -Recurse"], ["PS", "$env:D = '.specs'; Remove-Item $env:D -Recurse"],
+    ]);
+    rows("a name put together in PowerShell", "deny", [
+      ["PS", "$d = '.sp'; $d += 'ecs'; Remove-Item $d -Recurse"], ["PS", "$d = '.specs/alpha/'; $d += '.state.json'; Remove-Item $d"], ["PS", "$d = '.sp' + 'ecs'; Remove-Item $d -Recurse"],
+      ["PS", "$d = '.{0}' -f 'specs'; Remove-Item $d -Recurse"], ["PS", "Remove-Item ('.sp' + 'ecs') -Recurse"], ["PS", "$n = 'specs'; Remove-Item \".$n\" -Recurse"], ["PS", "$n = 'specs'; Remove-Item \".$($n)\" -Recurse"],
+    ]);
+    rows("a value Bash sets by other means, and a function's argument", "deny", [
+      ["B", "read D <<< .specs; rm -rf \"$D\""], ["B", "set -- .specs; rm -rf \"$1\""], ["B", "set -- .specs/alpha/.state.json x; rm -f \"$@\""], ["B", "eval \"D=.specs\"; rm -rf \"$D\""], ["B", "eval $(echo D=.specs); rm -rf \"$D\""],
+      ["B", "printf -v D '%s' .specs; rm -rf \"$D\""], ["B", "D=.sp; D+=ecs; rm -rf \"$D\""], ["B", "if true; then D=.specs; fi; rm -rf \"$D\""], ["B", "D=$(echo .specs); rm -rf \"$D\""],
+      ["B", "echo .specs | while read d; do rm -rf \"$d\"; done"], ["B", "f() { D=.specs; }; f; rm -rf \"$D\""], ["B", "f() { rm -rf \"$1\"; }; f .specs"], ["B", "unset D; rm -rf \"${D:-.specs}\""],
+      ["B", "A=(x .specs); rm -rf \"${A[1]}\""], ["B", "A=(x .specs); rm -rf \"${A[@]}\""],
+    ]);
+    rows("a value handed to a child shell", "deny", [
+      ["PS", "$d = '.specs'; powershell -Command \"Remove-Item $d -Recurse\""], ["PS", "$d = '.specs'; cmd /c \"rd /s /q $d\""], ["PS", "foreach ($d in '.specs') { cmd /c \"rd /s /q $d\" }"], ["B", "D=.specs; bash -c \"rm -rf $D\""],
+      ["B", "export D=.specs; bash -c 'rm -rf \"$D\"'"], ["PS", "cmd /c cmd /c rd /s /q .specs"], ["PS", "cmd /c bash -c 'rm -rf .specs'"],
+    ]);
+    rows("a path in a ( … )", "deny", [
+      ["PS", "Copy-Item (Resolve-Path x.json) ('.specs/alpha/.state.json')"], ["PS", "Copy-Item ('x.json') ('.specs/alpha/.state.json')"], ["PS", "Remove-Item (Join-Path (Get-Location) '.specs') -Recurse"],
+      ["PS", "Remove-Item (Join-Path $PWD '.specs') -Recurse"], ["PS", "$r = (Get-Location).Path; Remove-Item (Join-Path ($r) '.specs') -Recurse"], ["PS", "Remove-Item \"$(Join-Path . .specs)\" -Recurse"],
+      ["PS", "Remove-Item (Join-Path (Join-Path . .specs) 'alpha') -Recurse"],
+    ]);
+    rows("a script block's and a function's argument", "deny", [
+      ["PS", "& { param($d) Remove-Item $d -Recurse } '.specs'"], ["PS", "$b = { param($d) Remove-Item $d -Recurse }; & $b '.specs'"], ["PS", "function Zap($d) { Remove-Item $d -Recurse }; Zap '.specs'"],
+      ["PS", "'.specs' | & { process { Remove-Item $_ -Recurse } }"],
+    ]);
+    rows("a listing handed on through its filters", "deny", [
+      ["B", "ls .specs | grep json | xargs -I{} rm .specs/{}"], ["B", "git ls-files .specs | xargs rm"], ["B", "find .specs -type f | sort | xargs rm"], ["B", "find .specs -type f | grep state | xargs rm -f"],
+      ["B", "find . -type f | grep state | xargs rm -f"], ["B", "find .specs -name '*.json' | while read f; do rm \"$f\"; done"], ["B", "D=.specs; find $D -type f | xargs rm"], ["B", "ls -d .specs/* | head -5 | xargs rm -rf"],
+      ["B", "find .specs -name '*.json' | xargs sed -i 's/a/b/'"], ["B", "find .specs -type f | xargs -I{} mv {} /tmp/x"], ["B", "find .specs -type f | xargs mv -t /tmp/x"], ["B", "find .specs -type f -print0 | xargs -0 truncate -s 0"],
+      ["B", "du -a .specs | cut -f2 | xargs rm"], ["B", "tree -fi .specs | xargs rm"], ["B", "fd . .specs | xargs rm"], ["PS", "Get-ChildItem .specs -Recurse | Where-Object { $_.Name -like '*.json' } | Remove-Item"],
+      ["PS", "Get-ChildItem .specs -Recurse -File | Sort-Object Name | Remove-Item"], ["PS", "Get-ChildItem .specs -Recurse -File | ForEach-Object { Remove-Item $_.FullName }"],
+      ["PS", "$d='.specs'; Get-ChildItem $d -Recurse | Clear-Content"], ["PS", "$l = Get-ChildItem .specs -Recurse; $l | Remove-Item"], ["PS", "(Get-ChildItem .specs -Recurse -File).FullName | Remove-Item"],
+      ["PS", "Get-ChildItem .specs -Recurse -File | Select-Object -First 3 | Remove-Item"], ["PS", "Get-ChildItem -Recurse -Force | Where-Object Name -eq 'roadmap.json' | Remove-Item"],
+      ["PS", "cmd /c \"for /r .specs %f in (*) do del %f\""], ["PS", "cmd /c \"for /f %f in ('dir /s /b .specs') do del %f\""],
+    ]);
+    rows("removers by other names", "deny", [
+      ["B", "busybox rm -rf .specs"], ["B", "toybox rm -rf .specs"], ["B", "rsync -a --delete empty/ .specs/"], ["B", "rsync -a --remove-source-files .specs/ /tmp/x/"], ["B", "git rm -rf .specs"], ["B", "git mv .specs old"],
+      ["B", "git clean -fdx"], ["B", "trash .specs"], ["B", "gio trash .specs"], ["B", "rimraf .specs"], ["B", "npx rimraf .specs"], ["B", "npx del-cli .specs"], ["PS", "gci .specs -Recurse | & Remove-Item"],
+      ["PS", "gci .specs -Recurse | & ri"], ["PS", "Remove-Item .specs –Recurse –Force"], ["PS", "Get-ChildItem .specs –Recurse | Remove-Item"], ["PS", "(Get-Item .specs).Delete($true)"],
+      ["PS", "[IO.Directory]::Delete('.specs', $true)"], ["PS", "(Get-Item .specs).MoveTo('old')"], ["PS", "Remove-Item -LiteralPath .specs -Recurse"], ["PS", "Get-Item .specs | % { $_.Delete($true) }"],
+      ["PS", "(New-Object IO.DirectoryInfo '.specs').Delete($true)"], ["B", "dd if=/dev/null of=.specs/alpha/.state.json"], ["B", "find .specs -type f -exec dd if=/dev/null of={} \\;"], ["B", "tar --remove-files -cf x.tar .specs"],
+      ["B", "zip -rm x.zip .specs"], ["B", "7z a -sdel x.7z .specs"],
+    ]);
+    rows("a list in the background", "deny", [
+      ["B", "cd .specs && rm roadmap.json &"], ["B", "(cd .specs && rm roadmap.json) &"],
+    ]);
+    rows("a listing, a target or a .NET argument in a ( … )", "deny", [
+      ["PS", "(gci -r | ? { $_.Name -like '*.json' }).FullName | ri"], ["PS", "(gci .specs -r).FullName | % { ri $_ }"], ["PS", "Remove-Item (gci .specs -r).FullName -Recurse"], ["PS", "Remove-Item (gci -r -Filter *.json).FullName"],
+      ["PS", "Remove-Item (gci .specs/alpha -Filter .state.json | Select-Object -First 1).FullName"], ["PS", "Remove-Item ((gci -r).FullName | ? { $_ -like '*state.json' })"], ["PS", "'x' > (Join-Path .specs roadmap.json)"],
+      ["PS", "'x' >> ('.specs/roadmap.json')"], ["PS", "'x' > ('.specs' + '/' + 'roadmap.json')"], ["PS", "[IO.File]::Delete((Join-Path .specs roadmap.json))"],
+      ["PS", "[IO.File]::WriteAllText((Join-Path '.specs' 'roadmap.json'), '{}')"], ["PS", "[IO.File]::WriteAllText((Join-Path (Get-Location) '.specs/roadmap.json'), (gc x.json -Raw))"],
+      ["PS", "[IO.File]::Move((Join-Path '.specs' 'roadmap.json'), 'x')"], ["PS", "(Get-Item (Join-Path .specs roadmap.json)).Delete()"], ["PS", "Get-ChildItem ('.specs' + '/' + 'alpha') -Recurse -File | Remove-Item"],
+      ["PS", "Remove-Item ('dist'), ('.specs/roadmap.json')"],
+    ]);
+    rows("a loop over a listing", "deny", [
+      ["PS", "foreach ($f in gci -r | ? { -not $_.PSIsContainer }) { ri $f.FullName }"], ["PS", "foreach ($f in (gci -r | ? { $_.Name -like '*.json' })) { ri $f.FullName }"],
+      ["PS", "foreach ($f in gci .specs -r -Filter *.json) { gci $f.FullName -Recurse -File | ri -Force }"], ["PS", "foreach ($f in 'dist', '.specs') { gci $f -Recurse | ri -Recurse }"],
+      ["B", "find . -name '*.json' | while read f; do jq . $f > x && cat x > $f; done"], ["B", "for f in $(find . -name '*.json'); do echo x > $f; done"], ["B", "for f in $(ls .specs/*.json); do dd if=x.json of=$f status=none; done"],
+    ]);
+    rows("a write to each item of a listing nothing names", "deny", [
+      ["PS", "foreach ($f in gci -r) { 'x' >> $f.FullName }"], ["PS", "foreach ($f in gci -r) { 'x' | Tee-Object -FilePath $f.FullName }"], ["PS", "$l = gci -Recurse -File; foreach ($f in $l) { [IO.File]::Delete($f.FullName) }"],
+      ["PS", "gci -r -Filter *.json | % { (gc $_.FullName) -replace 'a','b' > $_.FullName }"],
+    ]);
+    rows("a listing cut by a count", "deny", [
+      ["B", "find . -name '*.json' | head -5 | xargs rm"], ["B", "find .specs -name '*.json' | tail -n +2 | xargs rm"], ["PS", "gci -Recurse -File | Select-Object -First 5 | Remove-Item"],
+      ["PS", "gci -Directory | Sort-Object LastWriteTime -Descending | Select-Object -Skip 5 | Remove-Item -Recurse -Force"],
+    ]);
+    rows("what xargs hands to a copy, an archive, dd", "deny", [
+      ["B", "find . -name roadmap.json | xargs -I{} dd if=x.json of={} status=none"], ["B", "echo ./.specs/roadmap.json | xargs tar --remove-files -cf /tmp/t.tar"], ["B", "find . -name '*.json' | xargs zip -m /tmp/x.zip"],
+      ["B", "find . -name '*.json' | xargs 7z a -sdel /tmp/x.7z"],
+    ]);
+    rows("a function called with the folder", "deny", [
+      ["B", "f() { rm -rf \"$1\"/*; }; f .specs"], ["B", "function f { rm -rf \"$1\"/*; }; f .specs"], ["B", "f() { rm -rf \"$1\"; }; (f .specs)"], ["B", "clean() { local p=\"$1\"; rm -rf \"$p\"; }; clean .specs"],
+    ]);
+    rows("a script of one word", "deny", [
+      ["PS", "iex '>.specs/roadmap.json'"], ["PS", "iex '[IO.File]::Delete(\".specs/roadmap.json\")'"], ["B", "bash -c '>.specs/roadmap.json'"],
+    ]);
+    rows("a listing of folders alone", "deny", [
+      ["PS", "gci -r -Directory | ri -Recurse"], ["PS", "gci .specs -Directory | % { ri \"$($_.FullName)/.state.json\" }"],
+    ]);
+    rows("a .specs folder copied over the project's", "deny", [
+      ["B", "cp -r /tmp/backup/.specs ."],
+    ]);
+    rows("as sessions wrote it", "deny", [
+      ["B", "for f in .specs/*/.state.json; do [ -n \"$(tail -c1 \"$f\")\" ] && printf '\\n' >> \"$f\"; done"], ["B", "for f in package.json .specs/roadmap.json; do sed -i 's/1.0/1.1/' \"$f\"; done && git diff --stat"],
+      ["PS", "foreach ($f in 'package.json','.specs/roadmap.json') { $t = [IO.File]::ReadAllText((Resolve-Path $f)); [IO.File]::WriteAllText((Resolve-Path $f), $t) }"],
+    ]);
+  }
+  // ---- and what changes none of it says nothing
+  {
+    rows("[silent] the same on other folders", "silent", [
+      ["PS", "foreach ($f in 'dist', 'src') { Get-ChildItem $f -Recurse -File | Remove-Item }"], ["PS", "foreach ($f in 'dist', 'src') { Get-ChildItem $f -Recurse | Remove-Item -Recurse }"],
+      ["PS", "Get-ChildItem src -Recurse -Directory | % { $_.Delete() }"], ["PS", "(gci dist -r).FullName | ri"], ["PS", "Remove-Item (gci dist -r).FullName -Recurse"], ["PS", "'x' > (Join-Path dist out.json)"],
+      ["PS", "[IO.File]::WriteAllText((Join-Path 'dist' 'roadmap.json'), '{}')"], ["PS", "[IO.File]::Copy((Join-Path '.specs' 'roadmap.json'), 'x.json', $true)"], ["PS", "Remove-Item ('dist', 'build') -Recurse"],
+      ["PS", "gci src -r -Filter *.ts | % { (gc $_.FullName) -replace 'a','b' > $_.FullName }"], ["PS", "gci -r -Filter *.ts | % { (gc $_.FullName) -replace 'a','b' > $_.FullName }"],
+      ["B", "for d in dist src; do find $d -type f | xargs rm; done"], ["B", "for f in $(find src -name '*.json'); do echo x > $f; done"], ["B", "for f in *.md; do sed 's/a/b/' \"$f\" > \"$f.tmp\"; done"],
+      ["B", "find dist -name '*.json' | xargs zip -m /tmp/x.zip"], ["B", "dd if=x.json of=dist/x.json"],
+    ]);
+    rows("[silent] names no state file has", "silent", [
+      ["B", "find . -name '*.log' | head -5 | xargs rm"], ["B", "ls -t | tail -n +6 | xargs rm -rf"], ["B", "ls -1t *.log | head -5 | xargs rm"], ["PS", "foreach ($f in gci -r | ? { $_.Name -like '*.log' }) { ri $f.FullName }"],
+      ["PS", "foreach ($f in Get-ChildItem * -Include *.tmp) { Remove-Item $f }"], ["PS", "Remove-Item (gci -r | ? { $_.Extension -eq '.log' }).FullName -Force"], ["PS", "gci -r -Directory | ? Extension -eq '.json' | % { $_.Delete() }"],
+      ["B", "for d in .specs/*/; do cp notes.md \"$d\"; done"], ["B", "D=.specs/alpha; cp notes.md \"$D\""],
+    ]);
+    rows("[silent] a function called with the folder", "silent", [
+      ["B", "f() { rm -rf \"$1\"/*; }; f dist"], ["B", "function f { rm -rf \"$1\"/*; }; f dist"], ["B", "f() { local d=\"$1\"; rm -rf \"$d\"/*; }; f dist"], ["PS", "function f($p) { Remove-Item \"$p/*.json\" -Recurse }; f dist"],
+      ["B", "rm -rf \"$BUILD_DIR\"/*"], ["B", "for d in \"$@\"; do rm -rf \"$d\"/*; done"],
+    ]);
+    rows("[silent] a copy of the specs made elsewhere", "silent", [
+      ["B", "cp -r .specs /tmp/backup"], ["B", "for f in .specs/*.json; do cp \"$f\" /tmp/backup/; done"], ["PS", "robocopy . C:\\backup /MIR /XD .specs"],
+    ]);
+    rows("[silent] reading them", "silent", [
+      ["B", "find .specs -name '*.json' | xargs cat"], ["B", "for f in .specs/*/.state.json; do jq .phase \"$f\"; done"], ["B", "while read -r f; do grep -c x \"$f\"; done < <(find .specs -name '*.md')"],
+      ["PS", "$n = (gci .specs).Count; ri dist/a.json"], ["PS", "Write-Host (gci .specs -r).Count > dist/count.txt"], ["PS", "foreach ($f in gci .specs -r -Filter *.md) { Get-Content $f.FullName }"],
+      ["B", "bash -c 'ls .specs' && iex=1"],
+    ]);
+    rows("[silent] text that names a command", "silent", [
+      ["B", "git commit -m \"for f in .specs/*; do rm it; done\""], ["B", "echo \"rm -rf .specs\" >> notes.md"],
+    ]);
+  }
+};

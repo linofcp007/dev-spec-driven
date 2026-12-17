@@ -196,7 +196,9 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // that one left (w1: past the bound it is too long, refused, as before)
   const stateOf = () => ({ cwd: c.cwd, lost: c.lost, vars: c.vars, unseen: c.unseen, arrays: c.arrays, defs: c.defs, loops: c.loops, disk: c.disk, moreDisk: c.moreDisk, later: c.later, laterMore: c.laterMore, produced: c.produced });
   const copyOf = (o) => Object.assign(o, { vars: o.vars && Object.assign(Object.create(null), o.vars), unseen: o.unseen && new Set(o.unseen), arrays: o.arrays && Object.assign(Object.create(null), o.arrays), defs: o.defs && new Set(o.defs), loops: o.loops && Object.assign(Object.create(null), o.loops) });
-  const again = (s0, w0, f) => { const end = stateOf(), w1 = c.work || 0; Object.assign(c, s0, { disk: null, moreDisk: null, later: null, laterMore: null, work: w0 }); f(); c.work = w1; Object.assign(c, end); };
+  // (1.53: what the folders' reading spent on bounds of their own too — ownBounds)
+  const spentOf = () => (c.wholes && c.wholes.spent ? { ...c.wholes.spent } : null);
+  const again = (s0, w0, p0, f) => { const end = stateOf(), w1 = c.work || 0, p1 = spentOf(); Object.assign(c, s0, { disk: null, moreDisk: null, later: null, laterMore: null, work: w0 }); if (p1) c.wholes.spent = p0 || {}; f(); c.work = w1; if (p1) c.wholes.spent = p1; Object.assign(c, end); };
   // (review 1, R1-PS-06) or a script that names a cmd.exe for loop's variable whose value is held (a `cmd /c` in its body): woken by
   // that value — the reading puts it in where it is removed (shellLoopText); nothing is read or spent here but the names
   const loopHeld = (script) => !!c.loops && [...new Set(String(script).match(/%%?(?:~[a-z]*)?[a-z](?![\w%])/gi) || [])].some((v) => { const k = "cmd:%" + v.slice(-1).toLowerCase(); return own(c.loops, k) && approvalCandidateOn(c.loops[k], c.win); });
@@ -358,12 +360,12 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       glue(words, j);
       // (1.51) cmd.exe given a line that starts with a quote and has words after its LAST quote strips the two and runs the rest
       const q = rest && rest.mode === "cmd" && rest.script[0] === '"' && !c.collect ? rest.script.lastIndexOf('"') : -1;
-      const s0 = q > 0 && rest.script.slice(q + 1).trim() ? copyOf(stateOf()) : null, w0 = c.work || 0;
+      const s0 = q > 0 && rest.script.slice(q + 1).trim() ? copyOf(stateOf()) : null, w0 = c.work || 0, p0 = s0 && spentOf();
       if (rest) lex(rest.script, rest.mode);
       if (c.wholes && p === "eval" && !words.slice(j + 1).some((w) => /\s/.test(w))) lex(words.slice(j + 1).join(" "), "bash"); // (1.52: with no quotes)
       // (1.53) a script of one word with no blank in it: `iex "[IO.File]::Delete('…')"`, `bash -c '>x'`
       else if (c.wholes && APPROVAL_SHELLS.has(p) && p !== "cmd") for (const w of words.slice(j + 1, end)) if (/[(>]/.test(w) && !/\s/.test(w)) lex(w, approvalShellMode(p));
-      if (s0) again(s0, w0, () => lex(rest.script.slice(1, q) + rest.script.slice(q + 1), "cmd"));
+      if (s0) again(s0, w0, p0, () => lex(rest.script.slice(1, q) + rest.script.slice(q + 1), "cmd"));
       if (APPROVAL_START_PROCESS.has(p) && (p !== "start" || mode === "ps")) {
         // (FX1) -WorkingDirectory: the started line runs in a folder this reading doesn't follow (scoped to that line)
         const away = words.slice(j + 1).some((w) => /^-(?:wo[a-z]*|wd):?$/i.test(w));

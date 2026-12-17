@@ -1400,7 +1400,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     ok(ms[0] < 8 * ms[1] + 60, "1.51 SHELL (review 1, R1-PS-02): a run of 8,000 lone @s costs a few times the same @s glued (got " + js(ms.map(Math.round)) + " ms)");
   }
   // 1.51 PRE — the second reading runs only where a child changed what the reading tracks: a child that changes nothing leaves the command
-  // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, as before), and a child shell or a subshell — one that moves
+  // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, and 301 more since 1.53, whose reading takes each text once), and a child shell or a subshell — one that moves
   // its own folder too — adds no path of the rest of the command read twice. COUNTS of paths read (shellPathFacts.reads), never a time.
   {
     const E = require("./lib/engine/index.js");
@@ -1412,12 +1412,12 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     };
     const got = { cmd: reads("PowerShell", "cmd /c del /s *.tmp " + w), shell: reads("Bash", "bash -c 'ls " + w + "'; rm -f *.tmp"), sub: reads("Bash", "(ls " + w + "); rm -f *.tmp"),
       moved: reads("Bash", "bash -c 'cd src; ls " + w + "'; rm -f *.tmp") };
-    ok(js(got) === js({ cmd: 903, shell: 1, sub: 1, moved: 1 }), "1.51 PRE: a child that changes nothing is read once — 903 paths for 300 names, as before; a child's own folder adds no path read twice (got " + js(got) + ")");
+    ok(js(got) === js({ cmd: 1204, shell: 1, sub: 1, moved: 1 }), "1.51 PRE: a child that changes nothing is read once — four paths a name, for 300 names; a child's own folder adds no path read twice (got " + js(got) + ")");
   }
 
   // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —
-  // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
-  // operands makes them differ); three a name a recursive delete takes (its own, and the two in .specs/). And the folder such a delete runs
+  // one a file a copier names (and, since 1.53, one more for each of the first 256: what lands in a folder), from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
+  // operands makes them differ); four a name a recursive delete takes (its own, the two in .specs/, and 1.53's reading of the state's files). And the folder such a delete runs
   // in, read again for each name, counts toward the work bound: a 10 K folder before 150 names is too long to read (refused, and the reason
   // says why), where a delete that is not recursive is read. (Review 1, R1-WINDOWS-01) The folder a copy lands in, read again for each name
   // it takes, counts toward it too: 300 wildcard names into a 10 K folder are too long — from Git Bash, PowerShell, cp alike —, 20 are read,
@@ -1443,10 +1443,10 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const work = { recursive: long("/s "), plain: long(""), bash: into("Bash", "robocopy -e a .specs/$D", 300), ps: into("PowerShell", "robocopy a .specs/$D", 300), cp: into("Bash", "cp -t .specs/$D", 300),
       few: into("Bash", "robocopy -e a .specs/$D", 20), short: into("Bash", "robocopy a .specs/$D", 300, 5) };
     all("1.48 WIN: a Windows copy and a recursive delete are read in one pass over their words, and the folder a recursive delete runs in or a copy lands in counts toward the work bound (got " + js({ got, work }) + ")", {
-      "a copier's files: one path each": () => js(got.copier) === js([1500, 1500]),
+      "a copier's files: one path each, one more for each of the first": () => js(got.copier) === js([1755, 1500]),
       "…a switch between the operands: the same": () => js(got.switched) === js([1500, 1500]),
-      "…from Git Bash: the same": () => js(got.bash) === js([1500, 1500]),
-      "a recursive delete's names: three paths each": () => js(got.under) === js([4500, 4500]),
+      "…from Git Bash: the same": () => js(got.bash) === js([1755, 1500]),
+      "a recursive delete's names: four paths each": () => js(got.under) === js([6000, 6000]),
       "past the bound: too long, refused": () => work.recursive.decision === "deny" && work.recursive.tooLong,
       "a plain delete there: read": () => work.plain.decision === "allow" && !work.plain.tooLong,
       "a copy's names into a long folder: too long, refused": () => [work.bash, work.ps, work.cp].every((w) => w.decision === "deny" && w.tooLong && w.reads < (w === work.bash ? 600 : 300)),
