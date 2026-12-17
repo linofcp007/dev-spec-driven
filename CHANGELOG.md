@@ -3,7 +3,7 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
-## [1.52.0] — 2026-12-16
+## [1.52.0] — 2026-12-17
 
 Two gaps in the guards that 1.51 named in its known limits are closed. If you rely on either guard, update. No new tool,
 command, hook, operation or dependency; the MCP tool list is unchanged.
@@ -64,7 +64,9 @@ command, hook, operation or dependency; the MCP tool list is unchanged.
   conditions, rsync's and robocopy's rules, find's expression, listings); the edit guard's deadline (a late, failed, out-of-memory,
   exited or absent worker). Each fails on 1.51.0.
 - The design-system cost rows read CPU time instead of the wall clock: one failed on a busy machine on time the process did
-  not run. The mutants of what they guard still fail them.
+  not run. The mutants of what they guard still fail them. The UI checks' row failed in a container even so: one side of its ratio had
+  started the read-ahead workers and the other had not. Both read without them now, and the reads are counted.
+- `npm run test:docker` gives a suite an hour instead of 20 minutes: a run that was only slow was cut, with an empty log.
 
 ### Docs
 - The maintainer notes name the guards' older known limits by class, with no command line for them.
