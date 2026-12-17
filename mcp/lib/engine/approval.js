@@ -188,7 +188,8 @@ countReads(shellStateCopy);
 function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const out = [];
   const c = ctx || { vars: Object.create(null), cwd: "" };
-  if (c.wholes) command = definitions(mode === "ps" ? psSpelled(String(command)) : String(command), mode, c); // (1.53)
+  const values = c.wholes && c.wholes.values; // (1.53: the pass that reads what the words stand for)
+  if (values) command = definitions(mode === "ps" ? psSpelled(String(command)) : String(command), mode, c); // (1.53)
   const segs = shellCommandWords(command, mode, !c.collect);
   const namesCli = /dev-?spec/i.test(approvalPlain(command));
   // (1.51) a reading added on the same text again: from a copy of the state the first one started in (s0), no file-system question at all
@@ -271,7 +272,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     }
     if (c.wholes) { c.segsNow = segs; c.afar = afar0; words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
     shellTrack(words.track || words, words.track ? words.track.raw : raw, mode, c, segs[si + 1]);
-    if (c.wholes) noteValues(words, mode, c, segs[si + 1]); // (1.53)
+    if (values) noteValues(words, mode, c, segs[si + 1]); // (1.53)
     if (cmdRe && words.span && !words.openParen && c.loops) {
       const t = src.slice(words.span[0], words.span[1]), v = t.includes("%") ? cmdForPut(t, c.loops) : t;
       if (v !== t) cmdRe.subs.push(words.span[0], words.span[1], v);
@@ -305,7 +306,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (depth >= APPROVAL_SHELL_DEPTH) return;
     // (1.53) a function or a script block called: its body once more with the arguments given — what it sets lasts (a PowerShell one's own variables
     // but for new names: they are its scope's)
-    const call = c.wholes ? calledBody(words, mode, c) : null;
+    const call = values ? calledBody(words, mode, c) : null;
     if (call) {
       const was = { args: c.args, same: c.same }, vars = mode === "ps" ? Object.assign({}, c.vars) : null;
       c.same = true;
@@ -349,7 +350,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       if (shell && /\s/.test(words[j]) && want(words[j])) add(readScript(words[j], shell));
       // `sh -c 'node "$0" approve x tasks' cli/dev-spec.js` — a POSIX shell's -c script with its positional
       // parameters ($0 … $9, "$@", $*) taken from the words after it, then read as a script.
-      if (posix && words[j] === "-c" && j + 1 < end && /\$(?:[0-9@*]|\{[0-9@*]\})/.test(words[j + 1])) lex(withPositionals(words[j + 1], raw.slice(j + 2, end).concat(c.wholes && c.found && words.pipeFrom && !words.slice(0, end).some((w) => w.includes("{}")) ? ["{}"] : []), c), "bash"); // (1.53: under xargs, what it reads)
+      if (posix && words[j] === "-c" && j + 1 < end && /\$(?:[0-9@*]|\{[0-9@*]\})/.test(words[j + 1])) lex(withPositionals(words[j + 1], raw.slice(j + 2, end).concat(values && c.found && words.pipeFrom && !words.slice(0, end).some((w) => w.includes("{}")) ? ["{}"] : []), c), "bash"); // (1.53: under xargs, what it reads)
       const p = approvalProgram(words[j]);
       if (APPROVAL_SHELLS.has(p)) { shell = approvalShellMode(p); posix = APPROVAL_POSIX_SHELLS.has(p); }
       // the unquoted forms only where the word RUNS — the program (after launchers) or a find -exec's command: `echo cmd /c …` is text
@@ -364,7 +365,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       if (rest) lex(rest.script, rest.mode);
       if (c.wholes && p === "eval" && !words.slice(j + 1).some((w) => /\s/.test(w))) lex(words.slice(j + 1).join(" "), "bash"); // (1.52: with no quotes)
       // (1.53) a script of one word with no blank in it: `iex "[IO.File]::Delete('…')"`, `bash -c '>x'`
-      else if (c.wholes && APPROVAL_SHELLS.has(p) && p !== "cmd") for (const w of words.slice(j + 1, end)) if (/[(>]/.test(w) && !/\s/.test(w)) lex(w, approvalShellMode(p));
+      else if (values && APPROVAL_SHELLS.has(p) && p !== "cmd") for (const w of words.slice(j + 1, end)) if (/[(>]/.test(w) && !/\s/.test(w)) lex(w, approvalShellMode(p));
       if (s0) again(s0, w0, p0, () => lex(rest.script.slice(1, q) + rest.script.slice(q + 1), "cmd"));
       if (APPROVAL_START_PROCESS.has(p) && (p !== "start" || mode === "ps")) {
         // (FX1) -WorkingDirectory: the started line runs in a folder this reading doesn't follow (scoped to that line)
@@ -476,10 +477,10 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
       if (at && at !== nextSeg) Object.assign(at, { raw: (words.raw || words).slice(2), quoted: quoted.filter((i) => i > 1).map((i) => i - 2), openParen: words.openParen, list: words.list, from: words.from, depth: words.depth, lex: words.lex, cont: words.cont });
       const after = at && (at === nextSeg ? ctx.segsNow && ctx.segsNow[nextSeg.idx + 1] : nextSeg);
       // (1.53: and as listedItems gives them, its filters read)
-      const mark = ctx.wholes && !l.length ? [psListed(words, 2, null, ctx)].filter((t) => t !== SHELL_VAR) : [];
+      const mark = ctx.wholes && ctx.wholes.values && !l.length ? [psListed(words, 2, null, ctx)].filter((t) => t !== SHELL_VAR) : [];
       loop(m[1], (at && !(after && after.pipeFrom) ? listedWhole(at, mode, ctx, true).filter(([, o]) => !o.except || !o.except.length).map(([t]) => t) : l).concat(mark));
     }
-    else if (/^(?:%|foreach|foreach-object)$/i.test(words[0]) && words.pipeFrom) loop("_", ctx.wholes ? listedWhole(words.pipeFrom, mode, ctx).filter(([, l]) => !l.except || !l.except.length).map(([t]) => t).concat([markOf(listedItems(words.pipeFrom, mode, ctx, words.brace || 0), ctx)].filter((t) => t !== SHELL_VAR)) : psStrings(words.pipeFrom));
+    else if (/^(?:%|foreach|foreach-object)$/i.test(words[0]) && words.pipeFrom) loop("_", ctx.wholes ? listedWhole(words.pipeFrom, mode, ctx).filter(([, l]) => !l.except || !l.except.length).map(([t]) => t).concat(ctx.wholes.values ? [markOf(listedItems(words.pipeFrom, mode, ctx, words.brace || 0), ctx)].filter((t) => t !== SHELL_VAR) : []) : psStrings(words.pipeFrom));
     // (1.51) the elements of a list a variable takes (spaced, over lines, in @( … ) / ( … ), behind a type): held as a loop's are — read where
     // it is removed (ctx.loops), never put in ctx.vars: every other reading keeps the parent's value
   } else {
@@ -1041,7 +1042,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
     const W = isObj(opts.whole) ? opts.whole : removedFolders(ti.command, tool === "PowerShell" ? "ps" : "bash", payload.cwd, win);
     const took = W ? wholeTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : false;
     // (1.53) …and the state's own files and folders, by what its words stand for
-    const got = W && took !== true ? reachTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : null, reached = got ? keep(got.acts) : [];
+    const got = W && W.second && took !== true ? reachTakes(W.second, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : null, reached = got ? keep(got.acts) : [];
     if (reached.length) actions = actions.concat(reached);
     else if (got && got.later && took !== "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
     if (took === "later" && !reached.length) { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }

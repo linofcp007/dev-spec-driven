@@ -830,16 +830,17 @@ function itemWriterMayBe(t) {
 }
 const itemWriteMayBe = (t) => RE_VAR_WRITE.test(t) || itemWriterMayBe(t);
 const listedWriteMayBe = (t) => RE_LISTS_MAYBE.test(t) && (RE_LIST_WRITTEN.test(t) || ((RE_LIST_TAKEN.test(t) || RE_ITEM_NAME.test(t)) && itemWriteMayBe(t)));
-const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t) || listedWriteMayBe(t);
+const folderOpMayBe = (t, only) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t) || (!only && listedWriteMayBe(t));
 // (a function's body alone: what it is given may be a listing's item — the reader of the call asks, shell-values.js calledBody)
 const bodyMayWrite = (raw) => wholeCommandMayBe(raw) || itemWriteMayBe(approvalPlain(String(raw)));
-function wholeCommandMayBe(raw, decoded = false) {
+// (only: an operation on folders, as 1.52's reading of them asks)
+function wholeCommandMayBe(raw, decoded = false, only = false) {
   const s = String(raw);
-  if (folderOpMayBe(approvalPlain(s)) || (s.search(RE_APART) >= 0 && folderOpMayBe(approvalPlain(s.replace(RE_APART, " "))))) return true;
+  if (folderOpMayBe(approvalPlain(s), only) || (s.search(RE_APART) >= 0 && folderOpMayBe(approvalPlain(s.replace(RE_APART, " ")), only))) return true;
   // (a Bash backtick substitution, which the plain text takes out: as `$( … )`)
-  if (s.includes("`") && listedWriteMayBe(approvalPlain(s.replace(/`/g, " $( ")))) return true;
-  if (RE_SHELL_BLANK_X.test(s) && wholeCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), decoded)) return true;
-  return !decoded && s.includes("$'") && wholeCommandMayBe(ansiCText(s), true);
+  if (!only && s.includes("`") && listedWriteMayBe(approvalPlain(s.replace(/`/g, " $( ")))) return true;
+  if (RE_SHELL_BLANK_X.test(s) && wholeCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), decoded, only)) return true;
+  return !decoded && s.includes("$'") && wholeCommandMayBe(ansiCText(s), true, only);
 }
 // …and past the read limit, where a simple command starts with one (a long text that names one is a document, not a command)
 // — and as its own shell writes it: "Move the files …", "rename it" start a line of a text
