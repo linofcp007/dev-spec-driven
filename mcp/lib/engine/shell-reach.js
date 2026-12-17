@@ -283,11 +283,14 @@ function producedItems(s, mode, ctx, alone) {
 
 // ---- What a simple command does to files by other names than the readings before know (these two readings alone): a remover of a package, a
 // trash, an archiver that deletes what it packs, a method of a file's own object
+const RE_DOT_DIR = /(?:^|[\\/])\.(?:specs|[^\\/]*[*?[{])[^\\/]*[\\/]/i;
 function otherOps(words, raw, mode, ctx, up) {
   const k = programAt(words, raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1), gone = (l) => (l.length ? [{ op: "replace", paths: l.map((t) => [t, t]), deep: true }] : []);
   const pos = (takes) => shellOperands(args, 0, new Set(takes || [])).pos.map((i) => args[i]), piped = words.slice(0, Math.max(k, 0)).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w))) && words.pipeFrom;
   const taken = (l) => (l.length || !piped ? gone(l) : [{ op: "piped", kind: "replace", producer: words.pipeFrom, deep: true }]); // (xargs: what it reads)
-  if (/^(?:rimraf|del-cli|trash|trash-put)$/.test(p)) return taken(pos());
+  // (they open a wildcard themselves, `**` at any depth — but in no folder whose name starts with a dot that the pattern does not name)
+  if (/^(?:rimraf|del-cli)$/.test(p) || (mode === "bash" && p === "del")) return taken(pos().map((w) => (RE_DOT_DIR.test(w) ? w.split("/").map((n) => (n === "**" ? SHELL_ANY : n)).join("/") : w)));
+  if (/^(?:trash|trash-put)$/.test(p)) return taken(pos());
   if (p === "gio" && /^(?:trash|remove)$/.test(args[0] || "")) return taken(pos().slice(1));
   if (/^(?:tar|bsdtar|gtar)$/.test(p) && args.includes("--remove-files")) return taken(pos(["-f", "--file", "-C", "-cf", "-czf", "-cvf", "-czvf", "-cjf", "-cJf", "-T", "-X", "--exclude"]));
   if (p === "zip" && args.some((w) => /^-[A-Za-z]*m|^--move$/.test(w))) return taken(pos(["-x", "-i", "-b", "-t", "-n"]).slice(1));

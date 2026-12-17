@@ -430,7 +430,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
   // command's output), a value of several words, one built from an unseen one. The value's text is kept as it was read (every other
   // reading — the shell paths, the edit guard — reads it as before).
   const unseen = ctx.unseen || (ctx.unseen = new Set());
-  const set = (name, value, hidden) => {
+  const set = (name, value, hidden, printed) => {
     const k = String(name).replace(/^env:/i, "").toLowerCase(), held = ctx.wholes && mode === "bash" ? foldTexts(String(value), mode, ctx) : null;
     ctx.setN = (ctx.setN || 0) + 1;
     ctx.vars[k] = ctx.wholes && hidden && !value ? SHELL_VAR : shellVarText(String(value), ctx.vars, ctx); // (1.52: an output never read is no empty text)
@@ -439,7 +439,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
     if (hidden || shellVarNames(String(value)).some((n) => unseen.has(n))) unseen.add(k); else unseen.delete(k);
     if (ctx.wholes) { // (1.52) a value that names a loop's variable: held, as its own are; one a command gives in a loop: a test of it tests the item
       const outs = ctx.outs || (ctx.outs = new Set());
-      if (hidden && ctx.folds) outs.add(k); else outs.delete(k);
+      if ((hidden || printed) && ctx.folds) outs.add(k); else outs.delete(k);
       if (mode === "bash") { if (held === null) ctx.wholes.over = "texts"; else if (held.length) ctx.folds["bash:=" + k] = held.map((x) => shellVarText(x, ctx.vars, ctx, true)); else if (ctx.folds) delete ctx.folds["bash:=" + k]; if (ctx.wholes.values) noteSpelling(ctx, String(name)); }
     }
   };
@@ -495,7 +495,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
         // (a Bash array, `A=(git checkout)`: the lexer ends the word at `(` — its elements are the next simple command)
         const array = m[2] === "" && i === words.length - 1 && !!words.openParen;
         if (array) (ctx.arrays || (ctx.arrays = Object.create(null)))[m[1].toLowerCase()] = (words.arrayMore && own(ctx.arrays, m[1].toLowerCase()) ? ctx.arrays[m[1].toLowerCase()] + " " : "") + (nextSeg ? nextSeg.join(" ") : ""); // (arrayMore, 1.52: `A+=( … )`)
-        set(m[1], m[2], subst.includes(i) || array);
+        set(m[1], m[2], subst.includes(i) || array, (words.printed || []).includes(i));
       });
     }
     // a loop's variable, `read`'s, getopts' (`for X in . ; do git checkout -- "$X"; done` after `X=src`): the value is out of sight —

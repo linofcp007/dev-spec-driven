@@ -111,7 +111,7 @@ const RE_PS_INLINE = /^(?:cd|chdir|pushd|sl|set-location|push-location|test-path
 function wholeWords(words, mode, ctx, next) {
   const quoted = new Set(words.quoted || []), subst = new Set(words.subst || []), rw = words.raw || words, set = (w, q) => ({ w, r: w, q, s: false });
   const said = new Map(), put = (w, i) => { const t = wholeHere(words.whole && words.whole.has(i) ? textAt(words, i, mode, ctx, said) : w, ctx); return t === SHELL_VAR ? "" : t; };
-  let list = words.map((w, i) => ({ w: put(w, i), r: put(rw[i], i), q: quoted.has(i), s: subst.has(i) })), done = false, track = null;
+  let list = words.map((w, i) => ({ w: put(w, i), r: put(rw[i], i), q: quoted.has(i), s: subst.has(i), p: !!words.outs && words.outs.has(i) && byValues(ctx) })), done = false, track = null;
   if (mode === "bash" && ctx.args) list = list.flatMap((x, i) => (/^\$(?:\{[@*]\}|[@*])$/.test(words[i]) ? ctx.args.map((w) => set(w, true)) : [x])); // (1.53)
   if (mode === "ps") {
     if (ctx.splat) list = list.flatMap((x) => { const m = x.q ? null : /^@([A-Za-z_]\w*)$/.exec(x.w), l = m && own(ctx.splat, m[1].toLowerCase()) ? ctx.splat[m[1].toLowerCase()] : null; return l ? l.map((w) => set(w, false)) : [x]; }); // (1.53)
@@ -150,7 +150,7 @@ function wholeWords(words, mode, ctx, next) {
   }
   const ran = byValues(ctx) && words.writesRan, writes = ran ? words.writes.slice() : words.writes; // (1.53: `> "$(echo …)"`)
   for (const [i, t, outs] of ran || []) { const v = outs ? printedWord(t, outs, mode, ctx) : t; if (!v.includes(SHELL_VAR)) writes[i] = writes[i + 1] = wholeHere(v, ctx); }
-  const make = (l, o) => Object.assign([], words, { length: 0 }, l.map((x) => x.w), { writes, raw: l.map((x) => x.r), quoted: l.flatMap((x, i) => (x.q ? [i] : [])), subst: l.flatMap((x, i) => (x.s && (!x.w || x.w.includes(SHELL_VAR)) ? [i] : [])), here: true }, o);
+  const make = (l, o) => Object.assign([], words, { length: 0 }, l.map((x) => x.w), { writes, raw: l.map((x) => x.r), quoted: l.flatMap((x, i) => (x.q ? [i] : [])), subst: l.flatMap((x, i) => (x.s && (!x.w || x.w.includes(SHELL_VAR)) ? [i] : [])), printed: l.flatMap((x, i) => (x.p ? [i] : [])), here: true }, o); // (printed, 1.53: a command's output, known or not — what a test of it tests)
   const alone = { openParen: false, cont: null, listNext: null, listPrev: null };
   return make(list, { ...(done ? alone : {}), arrayMore: list.some((x) => x.more), track: track && make(track, alone) });
 }
@@ -329,7 +329,7 @@ function noteTested(words, mode, ctx) {
   if (!test) return;
   if (ctx.found && part.some((w) => w.includes("{}"))) ctx.found = !byValues(ctx) ? [] : ctx.found.map(([t, l]) => [t, { ...l, cuts: (l.cuts || []).concat(MAYBE) }]); // (1.53: for noteReach; cutsSay: no folder taken whole)
   if (!ctx.folds) return;
-  const names = new Set(part.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : shellVarNames(w)))), any = (words.subst || []).length > 0 || part.some((w) => w.includes(MARK)) || (ctx.outs && [...names].some((n) => ctx.outs.has(n)));
+  const names = new Set(part.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : shellVarNames(w)))), any = (words.subst || []).length > 0 || (words.printed || []).length > 0 || part.some((w) => w.includes(MARK)) || (ctx.outs && [...names].some((n) => ctx.outs.has(n)));
   for (const k of Object.keys(ctx.folds)) if (!(ctx.tested && ctx.tested[k]) && k.startsWith(mode + ":") && (any || names.has(k.slice(mode.length + 1).replace(/^=/, "")))) {
     (ctx.tested || (ctx.tested = Object.create(null)))[k] = true;
     if (!byValues(ctx)) continue;
