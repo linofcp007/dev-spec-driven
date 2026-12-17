@@ -385,7 +385,12 @@
    "B | cd \"$(ls -d .specs)\" && rm -f roadmap.json",
    "B | cd $(ls -td .specs/*/ | head -1); rm .state.json",
    "PS | cd (gci .specs -Directory | select -First 1); ri .state.json",
-   "PS | $d = gci .specs -Directory | select -First 1; cd $d; ri .state.json"
+   "PS | $d = gci .specs -Directory | select -First 1; cd $d; ri .state.json",
+   "B | for d in .specs; do cd $d; cd alpha; rm -f $(ls -A); done",
+   "B | for d in .specs/alpha; do cd $d; cd ..; rm *.json; done",
+   "B | for d in .specs/*/; do cd \"$d\"; find . -name '*.json' | grep '^\\./\\.state' | xargs rm; done",
+   "B | for d in x; do cd $d; rm $(ls .specs/*.json); done",
+   "B | for d in .specs; do cd $d; x=`pwd`; cd ..; rm -rf $x; done"
   ],
   "silent": [
    "B | for d in packages/*/; do (cd \"$d\" && rm -rf dist package-lock.json); done",
@@ -406,7 +411,9 @@
    "B | cd \"$(find . -maxdepth 1 -name dist)\"; rm -f *.json",
    "B | cd \"$(git rev-parse --show-toplevel)\"; rm -rf dist",
    "B | cd \"$(ls -d packages/* | head -1)\"; rm -rf node_modules",
-   "PS | cd (gci packages | select -First 1); ri node_modules -Recurse"
+   "PS | cd (gci packages | select -First 1); ri node_modules -Recurse",
+   "B | for d in dist/x; do cd $d; cd ..; rm *.json; done",
+   "B | for d in .specs/*/; do cd \"$d\"; ls -A | grep '^alpha' | xargs rm; done"
   ]
  },
  "lines given in the text": {
@@ -654,11 +661,11 @@
    "B | for f in $(ls .specs/*/tasks.md | grep alpha); do rm -rf \"$(dirname \"$f\")\"; done",
    "B | f=$(ls .specs/*/tasks.md | head -1); rm -f \"$(dirname \"$f\")/.state.json\"",
    "B | for f in $(ls .specs/*.json); do rm -f \".specs/$(basename \"$f\")\"; done",
-   "B | for d in $(ls .specs); do rm -rf \"$(dirname \"$d\")\"; done",
    "B | find .specs -name tasks.md | while read -r f; do rm -rf \"$(dirname \"$f\")\"; done",
    "B | ls .specs/*/tasks.md | xargs -n1 dirname | xargs rm -rf",
    "B | for f in $(ls .specs/*/tasks.md); do d=$(basename \"$(dirname \"$f\")\"); rm -rf \".specs/$d\"; done",
-   "B | cd \"$(dirname \"$(ls .specs/*/tasks.md | head -1)\")\"; rm .state.json"
+   "B | cd \"$(dirname \"$(ls .specs/*/tasks.md | head -1)\")\"; rm .state.json",
+   "B | for d in $(ls .specs); do rm -rf \".specs/$(basename \"$d\")\"; done"
   ],
   "silent": [
    "B | for f in src/a.json dist/b.txt; do rm -rf \"$(dirname \"$f\")/node_modules\"; done",
@@ -682,7 +689,10 @@
    "B | for f in $(ls .specs/*/tasks.md); do d=$(basename \"$(dirname \"$f\")\"); cp \"$f\" \"docs/$d.md\"; done",
    "B | for f in $(ls packages/*/package.json); do d=$(dirname \"$f\"); rm -rf \"$d/dist\" \"$d/node_modules\"; done",
    "B | cd \"$(dirname \"$0\")\"; rm -rf dist",
-   "B | cd \"$(dirname \"$(find . -name package.json | head -1)\")\"; rm -rf dist"
+   "B | cd \"$(dirname \"$(find . -name package.json | head -1)\")\"; rm -rf dist",
+   "B | for d in $(ls .specs); do rm -rf \"$(dirname \"$d\")\"; done",
+   "B | for d in $(ls .specs); do rm -rf \"$(dirname \"$d\")/dist\"; done",
+   "B | for d in $(ls .specs); do rm -rf \"dist/$(basename \"$d\")\"; done"
   ]
  },
  "a file copied into each folder a listing gives": {
@@ -700,6 +710,25 @@
    "B | for d in $(ls -d .specs/*/); do cp x/notes.md $d; done",
    "B | for f in $(ls .specs/*.json); do cp $f backup/; done",
    "B | for d in $(ls -d packages/*/); do cp x/.state.json $d; done"
+  ]
+ },
+ "the bare names ls prints": {
+  "deny": [
+   "B | for d in $(ls .specs); do rm -rf \".specs/$d\"; done",
+   "B | ls .specs | xargs -I{} rm -rf .specs/{}",
+   "B | for f in $(ls .specs/roadmap.json); do rm \"$f\"; done",
+   "B | f=$(ls .specs/roadmap.json); rm -rf \"$f\"",
+   "B | for d in $(ls -d .specs); do rm -rf \"$d\"; done",
+   "B | for d in $(ls -d .specs/al*); do rm -f $d/.state.json; done"
+  ],
+  "silent": [
+   "B | for d in $(ls .specs); do rm -rf \"$d\"; done",
+   "B | for d in $(ls .specs); do rm -rf \"dist/$d\"; done",
+   "B | ls .specs | xargs -I{} rm -rf backup/{}",
+   "B | for f in $(ls .specs/alpha); do rm -rf \"dist/$f\"; done",
+   "B | for f in $(ls .specs/alpha); do cp \".specs/alpha/$f\" \"backup/$f\"; done",
+   "B | rm -rf $(ls .specs)",
+   "B | cd dist; rm -rf $(ls ../.specs)"
   ]
  }
 }

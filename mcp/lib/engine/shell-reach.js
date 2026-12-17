@@ -390,7 +390,7 @@ function reachText(o, a, mode, ctx) {
   W.acts.set(at, (W.acts.get(at) || []).concat(acts));
 }
 const judged = (o, text, mode, win) => shellOpActions({ op: o.op, paths: [[text, text]], sources: o.sources || undefined, recursive: o.recursive, contents: o.contents, archive: o.archive, native: o.native }, mode, { vars: Object.create(null), cwd: "", win, base: null, disk: null, moreDisk: null });
-// An item of a listing: one written out, with no filter, is a text like any other
+// An item of a listing: one written out, with no filter, is a text like any other (one that counts as a file alone: the disk says)
 function reachItem(o, x, mode, ctx) {
   if (o.op !== "write" && o.op !== "replace") return;
   const W = ctx.wholes, win = ctx.win, inner = x.t.includes(MARK) ? itemsIn(x.t, mode, ctx) : null;
@@ -401,9 +401,9 @@ function reachItem(o, x, mode, ctx) {
     if (mode === "ps" && !x.l.find && /^[\\/](?:\u0002[\\/])?[^\\/]*$/.test(y.post)) reachItem(o, { ...x, t: y.pre + y.t, l: { ...l, files: true } }, mode, ctx);
   } return; }
   if (o.op === "write" && /[\\/]$/.test(x.post || x.t)) return; // (a folder: no file of that name is written, as a text's)
-  const plain = !x.l.find && !RE_SHELL_WILD.test(x.t) && !x.l.any && !(x.l.cuts || []).length;
+  const plain = !x.l.find && !x.l.files && !RE_SHELL_WILD.test(x.t) && !x.l.any && !(x.l.cuts || []).length;
   if (--W.left < 0) { W.over = "texts"; return; }
-  if (plain) { if ((!x.l.files || !x.post) && shellWork(ctx, ctx.cwd.length + 1)) reachText(o, x.pre + x.t + x.post, mode, ctx); return; }
+  if (plain) { if (shellWork(ctx, ctx.cwd.length + 1)) reachText(o, x.pre + x.t + x.post, mode, ctx); return; }
   if (!(x.pre + x.t)) return;
   if ([x.pre, x.t, x.post].some((t) => t.includes(SHELL_VAR) || t.includes(MARK)) || (x.pre + x.t)[0] === "~") return;
   const e = { op: o.op, deep: o.deep, item: x, mode, at: ctx.lost ? null : wholeAt(ctx) };

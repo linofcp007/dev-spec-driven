@@ -50,13 +50,18 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
   }
   // ---- what a filter's text does not decide: above .specs/ it says nothing — it is what a clean-up looks like —, inside it, or with a file of the state named, it refuses
   rows("a filter no text decides, inside .specs/ or on a name of the state", "deny", [["PS", "gci .specs -r | ? { $_.Length -gt 100 } | ri"], ["PS", "gci -r -Filter roadmap.json -Force | ? { $_.Length -gt 100 } | % { $_.Delete() }"], ["B", "find . -name roadmap.json | head -1 | xargs rm"]]);
-  rows("[stated limits] a filter no text decides, above .specs/", "silent", [["PS", "gci -r -Filter *.json | ? { $_.Length -gt 100 } | ri"], ["B", "git ls-files -m | xargs rm"], ["B", "grep -rl approvals . | xargs rm"]]);
+  rows("[stated limits] a filter no text decides, above .specs/", "silent", [["PS", "gci -r -Filter *.json | ? { $_.Length -gt 100 } | ri"], ["B", "git ls-files -m | xargs rm"], ["B", "grep -rl approvals . | xargs rm"], ["B", "find . -type f | grep '[[:alpha:]]son$' | xargs rm"], ["B", "find . -name '*.json' | grep 'map\\.json\\b' | xargs rm"]]);
   rows("grep's fixed text, whole lines and files by name", "deny", [["B", "find . -type f | grep -F 'roadmap.json' | xargs rm"], ["B", "find . -type f | grep -xF './.specs/roadmap.json' | xargs rm"], ["B", "grep -rl --include='.state.json' a . | xargs sed -i 's/a/b/'"]]);
-  rows("[silent] grep's fixed text, whole lines and files by name", "silent", [["B", "find . -type f | grep -F 'r.admap.json' | xargs rm"], ["B", "find . -type f | grep -F '*.json' | xargs rm"], ["B", "find . -name '*.json' | grep -xF roadmap.json | xargs rm"], ["B", "grep -rl --include='*.js' a . | xargs sed -i 's/a/b/'"]]);
+  rows("[silent] grep's fixed text, whole lines and files by name", "silent", [["B", "find . -type f | grep -F 'r.admap.json' | xargs rm"], ["B", "find . -type f | grep -F '*.json' | xargs rm"], ["B", "find . -type f | fgrep 'r.admap.json' | xargs rm"], ["B", "find . -name '*.json' | grep -x 'roadmap.json' | xargs rm"], ["B", "find . -name '*.json' | grep -xF roadmap.json | xargs rm"], ["B", "grep -rl --include='*.js' a . | xargs sed -i 's/a/b/'"]]);
   rows("a writer's name in a variable, a function's default, a scope of its own", "deny", [
-    ["B", "cd .specs; w=tee; for f in roadmap.json; do echo x | $w $f; done"], ["B", "w=truncate; $w -s 0 .specs/roadmap.json"], ["PS", "cd .specs; $w='Set-Content'; foreach ($f in 'roadmap.json') { & $w $f x }"], ["PS", "cd .specs; $w='Clear-Content'; gci *.json | % { & $w $_ }"],
+    ["B", "cd .specs; w=tee; for f in roadmap.json; do echo x | $w $f; done"], ["B", "w=truncate; $w -s 0 .specs/roadmap.json"], ["B", "cd .specs; w=tee; for f in roadmap.json; do echo x | \"$w\" $f; done"], ["B", "f() { \"$1\" -rf .specs; }; f rm"], ["PS", "function C($c) { & $c .specs -Recurse }; C ri"], ["B", "D=specs; x=$(d=dist; rm -rf \".$D\")"],
+    ["PS", "$d = 'dist'; function C($x) { $script:d = $x }; C specs; ri \".$d\" -Recurse"], ["B", "d=dist; f() { d=$1; }; f specs; rm -rf \".$d\""], ["B", "set -- dist; f() { rm -rf \".$1\"; }; f specs; rm -rf \".$1\""], ["PS", "cd .specs; $w='Set-Content'; foreach ($f in 'roadmap.json') { & $w $f x }"], ["PS", "cd .specs; $w='Clear-Content'; gci *.json | % { & $w $_ }"],
     ["PS", "function C { param($n, $d = 'specs') ri \".$d\" -Recurse }; C x"], ["B", "f() { rm -rf \".$1\"; }; f specs"], ["B", "f() { for x in $1; do rm -rf \".$x\"; done; }; f specs; f dist"], ["B", "set -- specs; (set -- dist); rm -rf \".$1\""],
     ["B", "D=specs; (d=dist; rm -rf \".$D\")"], ["B", "read -r D <<< specs; d=dist; rm -rf \".$D\""], ["PS", "$d = 'specs'; function C($d) { ri \".$d\" -Recurse }; C dist; ri \".$d\" -Recurse"],
+  ]);
+  rows("[silent] a scope of its own, files alone, a command that names nothing of it and nests too deep", "silent", [
+    ["PS", "$d = 'dist'; function C($d) { gc x }; C specs; ri \".$d\" -Recurse"], ["B", "d=specs; f() { local d=$1; ls; }; f dist; rm -rf \".$d\""], ["PS", "gci . -File | Select-Object -First 20 | Move-Item -Destination /tmp/out"], ["B", "rm \"$(" + "echo \"$(".repeat(39) + "ls dist" + ")\"".repeat(39) + ")\""],
+    ["PS", "gc .specs/x.md; ri " + "(gci ".repeat(7) + "dist" + ").FullName".repeat(7)],
   ]);
   // ---- refused at deny
   {
@@ -241,6 +246,7 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
     const past = {
       filters: [16, 17, (n) => ["B", "cat .specs/x.md; find . -name '*.log' " + rep(n, "| grep -v zz ") + "| xargs rm"]], blocks: [8, 9, (n) => ["PS", "gc .specs/x.md; " + rep(n, "1 | % { ") + "gci dist" + rep(n, " }") + " | ri -Recurse"]],
       args: [9, 10, (n) => ["B", "cat .specs/x.md; set -- a b; " + rep(n, "set -- \"$@\" \"$@\"; ") + "rm \"$@\""]], lines: [1024, 1025, (n) => ["B", "cat .specs/x.md; printf '" + rep(n, (i) => "d" + i + "\\n") + "' | while read -r f; do rm $f; done"]],
+      texts: [4, 5, (n) => ["B", rep(n, (k) => "for a in " + rep(60, (i) => k + "a" + i + " ") + "; do for b in " + rep(60, (i) => "b" + i + " ") + "; do rm $a$b; done; done; ") + "cat .specs/x.md"]],
       items: [1023, 1025, (n) => ["B", "cat .specs/x.md; rm $(ls " + rep(n, (i) => "d" + i + " ") + ")"]], cuts: [64, 65, (n) => ["B", "cat .specs/x.md; a=$(ls dist); " + rep(n, (i) => "a=$(echo \"$a\" | grep -v z" + i + "); ") + "rm $a"]],
       held: [10, 70, (n) => ["B", "cat .specs/x.md; a=$(ls " + rep(1000, (i) => "d" + i + " ") + "); " + rep(n, "b=$(echo \"$a\" | grep x); ") + "rm $b"]], bodies: [100, 130, (n) => ["B", "cat .specs/x.md; f() { rm \"$1\"; : " + "x".repeat(1000) + "; }; " + rep(n, (i) => "f d" + i + "; ")]],
       nested: [30, 40, (n) => ["B", "cat .specs/x.md; rm $(" + rep(n, "echo $(") + "ls dist" + rep(n, ")") + ")"]], spellings: [2, 9, (n) => ["B", "cat .specs/x.md; D=x; " + rep(n, "D=$d$D; d=$D$d; ") + "rm $D"]], doubles: [12, 20, (n) => ["PS", "gc .specs/x.md; $a = 'x'; " + rep(n, "$a = $a + $a; ") + "ri $a"]],
