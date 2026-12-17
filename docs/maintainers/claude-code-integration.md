@@ -2645,8 +2645,8 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   Lessons: the first version was 1.5 times SLOWER on a script of short typed statements (time the ordinary command, not the worst one
   alone); the second one's skip rule let a removal through that 1.52 refused — the statement's own spaced spelling holds the next lines of
   its list, its right side does not — and 8,000 random commands, 14,831 harvested from the tests and 33 mutants had all missed it: a
-  cross of every spelling of a link with every ending found it, and the same cross over the operations themselves one more. Sharing the readings between projects was not tried: removedFolders
-  changes an operation it reads.
+  cross of every spelling of a link with every ending found it, and the same cross over the operations themselves one more. Sharing the
+  readings between projects was not tried: removedFolders changes an operation it reads.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
