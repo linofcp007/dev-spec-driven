@@ -723,47 +723,163 @@ const psGluedAssign = (s) => { const m = RE_PS_GLUED_ASSIGN.exec(s); if (m) retu
 // The command a PowerShell assignment runs (its right side, as a simple command of its own), or null.
 // (review 2, R2-PS-02 / R2-REST-05) wide — the approval reading's: glued behind a type of any depth too, and spaced behind types or with
 // several names (`[T] $x = v`, `$a,$b = v` — psAssignForms' spaced spelling); the edit guard's reading as before (re: the glued regex)
-function psAssigned(words, raw, wide, re = RE_PS_GLUED_ASSIGN) {
+// (1.53) psAssignedAt: where it starts — { from: its first word's index, value: that word's text behind the glued left side, or null } or null
+function psAssignedAt(words, wide, re = RE_PS_GLUED_ASSIGN) {
   const w0 = String(words[0] || ""), m0 = wide ? psGluedAssign(w0) : re.exec(w0), m = m0 && (wide ? m0 : m0[0]), g = m && w0.length > m.length ? [m, w0.slice(m.length)] : null;
   let t = 0;
   while (wide && t < words.length && String(words[t]).startsWith("[") && psTypeLen(String(words[t])) === String(words[t]).length) t++;
+  if (words.all && t + 2 >= words.length) return psAssignedAt(words.all(), wide, re); // (1.53)
   const left = wide && (t > 0 || String(words[t] || "").includes(",")) && RE_PS_LEFT_VARS.test(String(words[t] || "")) && /^(?:[-+*/%]|\?\?)?=$/.test(String(words[t + 1] || "")) && words.length > t + 2 ? t + 2 : -1;
   const from = g ? 0 : RE_APPROVAL_VAR_WORD.test(String(words[0] || "")) && /^[-+*/%]?=$/.test(String(words[1] || "")) && words.length > 2 ? 2 : left;
-  if (from < 0) return null;
-  const shift = (list) => (list || []).filter((i) => i >= from).map((i) => i - from);
-  const rhs = (g ? [g[1]] : []).concat(words.slice(g ? 1 : from));
-  rhs.raw = (g ? [g[1]] : []).concat((raw || words).slice(g ? 1 : from));
+  return from < 0 ? null : { from, value: g ? g[1] : null };
+}
+function psAssigned(words, raw, wide, re) {
+  const a = psAssignedAt(words, wide, re);
+  if (!a) return null;
+  const { from, value } = a, g = value !== null, shift = (list) => (list || []).filter((i) => i >= from).map((i) => i - from);
+  const rhs = (g ? [value] : []).concat(words.slice(g ? 1 : from));
+  rhs.raw = (g ? [value] : []).concat((raw || words).slice(g ? 1 : from));
   rhs.subst = shift(words.subst); rhs.quoted = shift(words.quoted); rhs.openParen = words.openParen;
   return rhs;
 }
 // (Review 1, R1-PS-04 / 05) A PowerShell assignment whose left side and operator span words — a blank on one side of the operator or
 // inside the left side (`$x =v`, `$x= v`, `[T] $x=v`, `$a, $b =v`, `$x +=v`) — read in its two whole spellings: { glued — the left side,
 // the operator and the value one word, as RE_PS_GLUED_ASSIGN reads it —, spaced — the type, the variable, the operator and the value
-// each a word }; null for a word glued whole or `$x = v` (read as written), and for no assignment.
+// each a word (1.53: pre, the words before the value, and val; the statement's words go on at v, tail: the value is a word of its own) };
+// null for a word glued whole or `$x = v` (read as written), and for no assignment.
 // (review 2, R2-PS-02) its first PS_ASSIGN_WORDS words joined one at a time, as before; past them — or behind a type of any depth — the
 // statement's words joined once, read once (psGluedAssign): no count of words passes it in silence (a longer left side went through where
 // its spaced spelling was refused)
 const PS_ASSIGN_WORDS = 16;
 function psAssignForms(words) {
-  if (words.asgRead || !/^[[$]/.test(String(words[0] || ""))) return null;
+  if (words.asgRead || !/^(?:\[|\$(?:[\w:]|$))/.test(String(words[0] || ""))) return null;
   let c = "", m = null, j = 0;
   for (; j < words.length && j < PS_ASSIGN_WORDS; j++) { c += words[j]; if ((m = RE_PS_GLUED_ASSIGN.exec(c))) break; }
   if (!m) {
-    const all = psGluedAssign(words.join(""));
+    // (1.53: the first words of a longer reading tell where the operator is followed by one of them; else the whole of it)
+    const part = words.all ? words.join("") : "", near = part && psGluedAssign(part), all = near && near.length < part.length ? near : psGluedAssign((words.all ? words.all() : words).join(""));
     if (!all) return null;
+    if (near !== all && words.all) words = words.all();
     for (j = 0, c = ""; c.length < all.length; j++) c += words[j];
     j--; m = [all];
   }
   const tail = c.length === m[0].length, op = /(?:[-+*/%]|\?\?)?=$/.exec(m[0])[0], v = tail ? j + 1 : j;
   if ((j === 0 && !tail) || v >= words.length || (j === 1 && tail && words[1] === op && RE_APPROVAL_VAR_WORD.test(String(words[0])))) return null;
   const lhs = m[0].slice(0, -op.length), tl = psTypeLen(lhs), val = tail ? String(words[v]) : c.slice(m[0].length), side = [lhs, lhs.slice(0, tl), lhs.slice(tl)];
-  const make = (head) => {
-    const f = head.concat(words.slice(v + 1)), n = head.length - 1, at = (list) => (list || []).flatMap((i) => (i > v ? [i - v + n] : i === v ? [n] : []));
+  return { pre: (side[1] ? [side[1]] : []).concat(side[2], op), val, v, tail, get glued() { // (made where read)
+    const f = [m[0] + val].concat(words.slice(v + 1)), at = (list) => (list || []).flatMap((i) => (i >= v ? [i - v] : []));
     f.quoted = at(words.quoted); f.subst = at(words.subst); f.asgRead = true;
     for (const key of ["openParen", "list", "from", "lex", "depth", "listNext", "listPrev"]) if (words[key] !== undefined) f[key] = words[key];
     return f;
+  } };
+}
+// (1.53) The readings of a PowerShell assignment beside its own (shellSegOps): each right side it runs — `$x = git …`, glued, behind types,
+// with several names; in a chain (`$a = $b = …`) each link's too — and each spaced spelling of a left side written otherwise, their
+// operations pushed to `ops` from the innermost reading out, as the recursion before 1.53 gave them. Two things made a chain of links cost
+// more than its length, and neither said anything new: the right side of a link whose types stand apart (or of several names) was read
+// behind the link as written and behind its spaced spelling, the same words twice — twice more at each link —, and each link's own
+// reading, the operator or the typed name for a program the guard doesn't know, held and read every word after it again. So a reading
+// is a place in the statement (its first word, how much of it is left) and what its operations are marked with, read once (seen) — with
+// a second one the first answers the same, earlier —, and of such a link's arguments only those no reading inside it read (args: the
+// first word read so far, by the marks that change how a path is read). Not a recursion: a link is no call. Nothing is kept from one
+// statement, or one project, to the next: an operation is changed where it is read (removedFolders settles a `deep`).
+const PS_SIDE_WORDS = 32; // the first words of a reading, which tell its right side (the whole of it where they don't: words.all)
+function psRightSides(words, raw, nextSeg, ops) {
+  if (!/^[[$%]/.test(String(words[0] || ""))) return; // (what a left side starts with)
+  const n = words.length, R = raw || words, Q = new Set(words.quoted), B = new Set(words.subst), seen = new Set(), args = Object.create(null), ends = [];
+  // A reading: pre — the type, the name and the operator of a spaced spelling —, then the statement's words from `s` on, the first one
+  // from `first` on (cut: a part of it); own: its raw words are its words; text, approval: the marks of its operations
+  const top = { pre: [], s: 0, first: words[0], cut: false, own: R === words || sameWords(R, words), text: false, approval: false };
+  const view = (l, m) => {
+    if (l === top) return words;
+    const end = Math.min(n, l.s + 1 + m), p = l.pre.length, w = l.pre.concat(l.first, words.slice(l.s + 1, end));
+    const at = (set) => { const o = []; if (set.size) for (let i = p; i < w.length; i++) if (set.has(l.s + i - p)) o.push(i); return o; };
+    w.raw = l.own ? w : [l.cut ? l.first : R[l.s]].concat(R.slice(l.s + 1, end));
+    w.quoted = at(Q); w.subst = at(B); w.openParen = words.openParen; w.sidesRead = true;
+    if (p) { w.asgRead = true; if (l.of === top) for (const key of ["list", "from", "lex", "depth", "listNext", "listPrev"]) w[key] = words[key]; }
+    if (end < n) w.all = () => view(l, n);
+    return w;
   };
-  return { get glued() { return make([m[0] + val]); }, get spaced() { return make((side[1] ? [side[1]] : []).concat(side[2], op, val)); } }; // (each made where read)
+  // the right side psAssignedAt found in a reading's words, a reading of its own
+  const side = (l, a, text, approval) => { const i = Math.max(a.from - l.pre.length, 0), cut = a.value !== null; return { pre: [], s: l.s + i, first: cut ? a.value : i ? words[l.s + i] : l.first, cut: cut || (!i && l.cut), own: l.own, text: l.text || text, approval: l.approval || approval, of: l, glued: a.value !== null, from: a.from }; };
+  // a glued link's word `s`: where its last slash is, and whether the name behind it is one every link of the word gives as its program —
+  // no line break before it, no glob (isDevSpecWord reads one in a short word alone), no wrapper (the program is a later word)
+  const endOf = (s) => {
+    if (!ends[s]) { const w = words[s], at = Math.max(w.lastIndexOf("/"), w.lastIndexOf("\\")); const line = /[\n\r\u2028\u2029]/.test(w); ends[s] = { at, line, plain: !line && !/[*?[]/.test(w.slice(at + 1)) && !APPROVAL_WRAPPERS.has(approvalProgram(w.slice(at + 1))) }; }
+    return ends[s];
+  };
+  // Whether a reading says what its right side `x`, marked the same, says: the same program, the same arguments, no variable before it —
+  // glued, a path's last name ends the word; spaced, programAt steps over the name and its operator (`$x -= …`)
+  const says = (l, x, w) => {
+    if (x.glued) { const e = endOf(l.s); return e.plain && e.at >= words[l.s].length - x.first.length && !/^(?:-|[A-Za-z_]\w*=)/.test(x.first) && !RE_APPROVAL_VAR_WORD.test(x.first); }
+    return programAt(w.slice(0, x.from)) < 0 && (programAt(w.slice(x.from, x.from + 1)) === 0 || /^[-+*/%]?=$/.test(String(w[x.from + 1] || "")));
+  };
+  const put = (l, o) => { if (l.approval) o.approval = true; if (l.text) o.more = "text"; ops.push(o); };
+  const read = (l) => {
+    if (l.said) return;
+    const c = (l.text ? "t" : "") + (l.own ? "o" : ""), from = args[c];
+    // a glued link's program is the whole word, `=` in it — no program's name — unless a path's last name ends the word: no more arguments
+    // than its right side's. Before a git writer word it may be a name the command defines (shellOpActions' maybe-git), made where that
+    // asks (up to 64 K a link) — not one shellKnownProgram knows: a reader cmdlet's by its first characters (`[a/get-b]$x=v`), or a
+    // dev-spec glob (devSpecGlob reads none over 200 characters); no other name it knows holds `=`
+    if (l.value && from <= l.s + 1 && endOf(l.s).at < words[l.s].length - l.value.length) {
+      const e = endOf(l.s), name = () => (e.line ? approvalProgram(l.first) : l.first.slice(Math.max(e.at + 1 - words[l.s].length + l.first.length, 0)).slice(0, 40).toLowerCase());
+      if (GIT_PATHSPEC_WRITERS.has(String(words[l.s + 1] || "").toLowerCase()) && !RE_PS_READER.test(name()) && (l.first.length > 200 || !isDevSpecWord(l.first))) put(l, { op: "maybe-git", kind: "name", get name() { return approvalProgram(l.first); }, get targets() { return gitWriteTargets(["git"].concat(words.slice(l.s + 1)), 0); } });
+      return;
+    }
+    let w = l.w, k = l.net ? 0 : programAt(w, w.raw);
+    if (w.all && (k < 0 || k + 1 >= w.length)) { w = w.all(); k = programAt(w, w.raw); }
+    if (k < 0) return;
+    // a program whose name no branch of shellSegOps knows — an unknown one — gives its arguments alone, unless git may be held in a
+    // variable before it or in its own name (before a writer word): those read whole (w.all), as the first such program is
+    const p = approvalProgram(w[k]), other = !l.net && from !== undefined && /[^\w.-]/.test(p), i = k + 1 - l.pre.length;
+    if (other && (k === 0 || /^[-+*/%]?=$/.test(String(w[1]))) && !GIT_PATHSPEC_WRITERS.has(String(w[k + 1] || "").toLowerCase())) {
+      if (shellKnownProgram(p, w[k], w.raw[k], "ps")) return;
+      const to = from - l.s + l.pre.length, a = to > k + 1 ? unknownArgs(to > w.length && w.all ? (w = w.all()) : w, w.raw, k + 1, Math.min(to, w.length)) : [];
+      if (a.length) put(l, { op: "unknown", paths: a });
+      args[c] = Math.min(from, i > 0 ? l.s + i : l.cut ? l.s + 1 : l.s);
+      return;
+    }
+    if (other) w = view(l, Math.max(from - l.s - 1, i, 0)); else if (w.all) w = w.all();
+    for (const o of shellSegOps(w, w.raw, "ps", other ? null : nextSeg)) put(l, o);
+    if (w.argsRead) args[c] = Math.min(from === undefined ? n : from, i > 0 ? l.s + i : l.cut ? l.s + 1 : l.s);
+  };
+  const todo = [top];
+  while (todo.length) {
+    const l = todo[todo.length - 1];
+    if (l.open) { todo.pop(); if (l !== top) read(l); continue; }
+    l.open = true;
+    const key = (l.pre.length ? l.of.s + "/" + String(l.of.first).length : "") + " " + l.s + "/" + String(l.first).length + " " + l.text + l.approval + l.own;
+    if (seen.has(key)) { todo.pop(); continue; }
+    seen.add(key);
+    const w = l.w = view(l, PS_SIDE_WORDS), kids = [];
+    if (l !== top && (l.net = RE_NET_FILE.test(l.first))) continue; // (a .NET call: read as one, with no right side)
+    // (review 3, R3-PS-07) where 1.50's regex (RE_PS_GLUED_ASSIGN_150) splits the word otherwise — or not at all: a type holding brackets —
+    // the wider split is the approval guard's alone (approval), and 1.50's is read after it, the edit guard's as in 1.50
+    const rhs = psAssignedAt(w), r150 = psAssignedAt(w, false, RE_PS_GLUED_ASSIGN_150), same = !!rhs && !!r150 && rhs.from === r150.from && rhs.value === r150.value;
+    if (rhs) kids.push(side(l, rhs, false, !same));
+    if (r150 && !same) kids.push(side(l, r150, false, false));
+    // (review 2, R2-PS-02 / R2-REST-05) behind a type of any depth, or spaced behind types or several names: by the text alone
+    const rw = rhs ? null : psAssignedAt(w, true);
+    if (rw) kids.push(side(l, rw, true, false));
+    l.value = (rhs || rw || r150 || { value: null }).value;
+    // (the statement's own spaced spelling holds its list's next lines and groups, its right side none of them: always read)
+    const x = l.pre.length && l.of === top ? null : kids.find((y) => y.text === l.text && y.approval === l.approval);
+    l.said = !!x && says(l, x, w);
+    // (review 1, R1-PS-04) a blank on one side of the operator or in the left side: read once more spaced, by the text alone
+    const af = psAssignForms(w);
+    if (af) kids.push({ pre: af.pre, s: l.s + af.v, first: af.val, cut: !af.tail, own: true, text: true, approval: l.approval, of: l });
+    while (kids.length) todo.push(kids.pop());
+  }
+}
+// the words an unknown program is given, from a place to another, as paths: an option's value, no option, no text with a blank
+function unknownArgs(words, raw, from, to) {
+  const args = [];
+  for (let i = from; i < to; i++) {
+    const w = words[i].replace(/^-{1,2}[A-Za-z][\w-]*[=:]/, "");
+    if (w && !w.startsWith("-") && !/\s/.test(w)) args.push([w, String(raw[i] || w).replace(/^-{1,2}[A-Za-z][\w-]*[=:]/, "")]);
+  }
+  return args;
 }
 // A simple command → its file operations: [{ op, paths: [[cooked, raw]], sources?, recursive?, archive?, kind?, producer? }] — op: write
 // (its content), replace (removed or replaced as a whole: rm, a move's source, an extracted member, git's restores — op git), into (a
@@ -780,30 +896,18 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (net >= 0) return ops.concat(netFileOps(RE_NET_FILE.exec(words[net]), nextSeg));
   // (FX2 — the namesake of maybe-git's psAssign below: a PowerShell assignment RUNS its right side — `$null = git restore -s <old> -W
   // -S -- .`, `$out = git checkout <old> -- .` restored roadmap.json at deny on every tree) its command, read as a simple command of
-  // its own, is ADDED to this reading (`$x = <value>` glued too: `$x=git …`)
-  if (mode === "ps") {
-    // (review 3, R3-PS-07) where 1.50's regex (RE_PS_GLUED_ASSIGN_150) splits the word otherwise — or not at all: a type holding brackets —
-    // the wider split is the approval guard's alone (approval), and 1.50's is read after it, the edit guard's as in 1.50
-    const rhs = psAssigned(words, raw), r150 = psAssigned(words, raw, false, RE_PS_GLUED_ASSIGN_150), same = sameWords(rhs, r150);
-    if (rhs) ops.push(...shellSegOps(rhs, rhs.raw, mode, nextSeg).map((o) => (same ? o : { ...o, approval: true })));
-    if (r150 && !same) ops.push(...shellSegOps(r150, r150.raw, mode, nextSeg));
-    // (review 2, R2-PS-02 / R2-REST-05) behind a type of any depth, or spaced behind types or several names: by the text alone
-    const rw = rhs ? null : psAssigned(words, raw, true);
-    if (rw) ops.push(...shellSegOps(rw, rw.raw, mode, nextSeg).map((o) => ({ ...o, more: "text" })));
-    // (review 1, R1-PS-04) a blank on one side of the operator or in the left side: read once more spaced, by the text alone
-    const af = psAssignForms(words), sp = af && af.spaced;
-    if (sp) ops.push(...shellSegOps(sp, sp.slice(), mode, nextSeg).map((o) => ({ ...o, more: "text" })));
-  }
+  // its own, is ADDED to this reading (`$x = <value>` glued too: `$x=git …`) — (1.53: psRightSides)
+  if (mode === "ps" && !words.sidesRead) psRightSides(words, raw, nextSeg, ops);
   const k = programAt(words, raw);
   if (k < 0) return ops;
   let p = approvalProgram(words[k]);
-  const vias = [];
+  const vias = [], all = () => (words.all ? words.all() : words); // (1.53: psRightSides' readings cut short)
   const psAssign = mode === "ps" && (/^[-+*/%]?=$/.test(String(words[1] || "")) || RE_PS_GLUED_ASSIGN.test(String(words[0] || "")));
-  if (!psAssign) for (let i = 0; i < k; i++) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) vias.push({ via: words[i], subst: (words.subst || []).includes(i), rest: words.slice(i + 1) });
+  if (!psAssign) for (let i = 0; i < k; i++) if (words[i] === "" || RE_APPROVAL_VAR_WORD.test(words[i]) || (words.subst || []).includes(i)) vias.push({ via: words[i], subst: (words.subst || []).includes(i), get rest() { return all().slice(i + 1); } });
   if (vias.length) ops.vias = vias;
-  const gitOf = (from) => { const gw = ["git"].concat(words.slice(from)); return gitWriteTargets(gw, 0); };
+  const gitOf = (from) => { const gw = ["git"].concat(all().slice(from)); return gitWriteTargets(gw, 0); };
   // (1.49) "$G rm": a program of its own too (read as one below) — git's only where the variable's value is git (writer: false)
-  if (vias.length && p === "rm") ops.push({ op: "maybe-git", kind: "var", vias, writer: false, targets: gitOf(k) });
+  if (vias.length && p === "rm") ops.push({ op: "maybe-git", kind: "var", vias, writer: false, get targets() { return gitOf(k); } });
   if (mode === "ps" && own(PS_FILE_ALIASES, p)) p = PS_FILE_ALIASES[p];
   const xargs = words.slice(0, k).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)));
   const piped = (kind, report, deep, below) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom, report, deep, below }); };
@@ -991,15 +1095,13 @@ function shellSegOps(words, raw, mode, nextSeg) {
     return ops;
   }
   if (p === "find") return ops.concat(findFileOps(words, raw, k, pair));
-  if (!shellKnownProgram(p, words[k], raw[k], mode)) {
-    const args = [];
-    for (let i = k + 1; i < words.length; i++) {
-      const w = words[i].replace(/^-{1,2}[A-Za-z][\w-]*[=:]/, "");
-      if (w && !w.startsWith("-") && !/\s/.test(w)) args.push([w, String(raw[i] || w).replace(/^-{1,2}[A-Za-z][\w-]*[=:]/, "")]);
-    }
+  const known = shellKnownProgram(p, words[k], raw[k], mode);
+  if (!known) {
+    const args = unknownArgs(words, raw, k + 1, words.length);
     // its ( … ) argument list too (PowerShell: `New-Object IO.StreamWriter('.specs/roadmap.json')`)
     if (words.openParen && nextSeg) for (const x of nextSeg.join(" ").split(",")) { const w = x.trim(); if (w && !/\s/.test(w)) args.push([w, w]); }
     if (args.length) ops.push({ op: "unknown", paths: args });
+    if (words.sidesRead) words.argsRead = true; // (psRightSides)
   }
   // (FX1, R1G-3; FX2, R2G-5) git run through something this reading can't see as git — git or its words held in what the command
   // defines is UNCERTAIN: a git writer read so covers (shellOpActions' maybe-git). "var": a variable or substitution where the program
@@ -1012,10 +1114,9 @@ function shellSegOps(words, raw, mode, nextSeg) {
   // a PowerShell assignment, `$x = git show …`, runs no variable)
   // (vias, gitOf: above)
   const writerWord = (w) => GIT_PATHSPEC_WRITERS.has(String(w || "").toLowerCase());
-  const known = shellKnownProgram(p, words[k], raw[k], mode);
-  if (vias.length) ops.push({ op: "maybe-git", kind: "var", vias, writer: writerWord(p), targets: gitOf(k) });
-  else if (writerWord(p) && !known) ops.push({ op: "maybe-git", kind: "args", targets: gitOf(k) });
-  else if (writerWord(words[k + 1]) && !known) ops.push({ op: "maybe-git", kind: "name", name: p, targets: gitOf(k + 1) });
+  if (vias.length) ops.push({ op: "maybe-git", kind: "var", vias, writer: writerWord(p), get targets() { return gitOf(k); } });
+  else if (writerWord(p) && !known) ops.push({ op: "maybe-git", kind: "args", get targets() { return gitOf(k); } });
+  else if (writerWord(words[k + 1]) && !known) ops.push({ op: "maybe-git", kind: "name", name: p, get targets() { return gitOf(k + 1); } });
   return ops;
 }
 // (1.48) Windows' own copiers (xcopy, robocopy) read their words themselves, whatever shell starts them: a wildcard takes dotfiles

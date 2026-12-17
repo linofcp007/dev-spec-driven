@@ -1431,9 +1431,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     are not read there, glued or spaced) —,
     `shellApprovalActions` the shell it starts from the glued spelling, `shellTrack` the value or list from the glued spelling,
     ADDED to what the name held (`hold(…, add)`; review 2, R2-PS-05: `psListHeld` reads a list's `+=`, glued or spaced, a loop's
-    body's too). Each spelling is made only where it is read. Cost: a 64 K chain of such assignments
-    1.6–1.8 times the same chain spaced, in-process and through the hook with 12 candidate projects (the first draft read the glued
-    spelling in `shellSegOps` too: nothing the spaced one missed, a third reading); a count row pins one spaced reading. Not followed
+    body's too). Each spelling is made only where it is read (the first draft read the glued one in `shellSegOps` too: nothing the
+    spaced one missed, a third reading); a count row pins one spaced reading. Cost (1.53): the readings of one statement are walked by
+    `psRightSides`, each place in it read once and each argument read once, so a chain costs its length whatever its spelling. An
+    edit there keeps four things: a reading is skipped only where its right side, marked the same, has the same program, arguments and
+    variables before it (`says`); the statement's OWN spaced spelling is never skipped (it alone holds its list's next lines and
+    groups); operations come from the innermost reading out (the first one seen gives the reason); nothing is kept from one project to
+    the next (an operation is changed where it is read). Rows: "1.53 (R3-PS-08)", the paths read and the answers. Not followed
     (stated, older — R3G-2): a scope prefix and the values of a multiple assignment.
   Cut: a script block's arguments read as an unknown program's (asked — false asks at deny of commands that only read, a part of the
   class only, the round's costliest reading; 1.50's script-block limit stays). Stated (Known limits): two paths each in its own
@@ -2626,6 +2630,23 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   names per folder (R3-GUARD-06), a quoted word with a blank split as glued (R3-GUARD-07). The fix round's own drafts dropped a `|`
   and an after-a-comma condition from the statement's end (no row needed them: a `,` word ends the walk anyway), and a `${o}` branch
   of the assignment pattern the lexer never reaches.
+- **1.53, a chain of assignments (R3-PS-08)** — one PowerShell command near 64 K made of one chain of typed assignments, judged for 12
+  projects, met the hook's deadline under load (asked). The record blamed `psAssignForms` read per segment; a profile and counts did not:
+  the time went to reading the words behind a link again at each link, as the arguments of a program the guard doesn't know (the square of
+  the length), and, with the type apart or several names, to reading the same right side twice a link, twice more at each (4,544 paths for
+  eight links; a chain of 400 characters took seconds, or overflowed the stack). `psRightSides` walks the readings instead of calling one
+  inside the other: 66 paths for those eight links, a few more per link whatever the spelling. Through the hook on a loaded machine
+  (medians of 7), 64 K for ONE project: no answer before (the worker ran out of memory or stack: asked), 0.7 s now; a short statement
+  costs what it did. Stated limit: for 12 projects the same chain still takes about 6 s there — each project reads the command anew, at
+  2–3 times an ordinary 64 K command — so it can still meet the deadline, and is asked.
+  The one answer that can change is a refusal as too long (`too-long`) the repeats themselves caused, by spending a bound the whole
+  decision shares: the statement is now read whole and answered for what it holds (with the bounds lifted in both, 3,200 long chains
+  answer the same).
+  Lessons: the first version was 1.5 times SLOWER on a script of short typed statements (time the ordinary command, not the worst one
+  alone); the second one's skip rule let a removal through that 1.52 refused — the statement's own spaced spelling holds the next lines of
+  its list, its right side does not — and 8,000 random commands, 14,831 harvested from the tests and 33 mutants had all missed it: a
+  cross of every spelling of a link with every ending found it, and the same cross over the operations themselves one more. Sharing the
+  readings between projects was not tried: removedFolders changes an operation it reads.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import
