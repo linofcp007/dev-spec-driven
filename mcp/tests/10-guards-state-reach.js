@@ -29,6 +29,35 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
     const of = (want) => (group[want] || []).map((l) => { const m = /^(B|PS) \| ([\s\S]+)$/.exec(l); return [m[1], m[2]]; });
     for (const want of ["deny", "ask", "silent"]) if (group[want]) rows((want === "deny" ? "" : "[" + want + "] ") + name, want, of(want));
   }
+  // ---- all the state a project may keep: a feature in a folder of features, an observed log, dev-guardian's launcher and baseline with its check
+  {
+    const q = path.join(box, "ws3", "proj"), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(q, f)), { recursive: true }); fs.writeFileSync(path.join(q, f), t); }, file = (f) => path.join(q, ".specs", f);
+    fs.mkdirSync(q, { recursive: true });
+    S.initProject(q, ["core"], "en", { approvalGuard: "deny" });
+    S.createFeature(q, "alpha", ["core"], "", undefined, "en");
+    const road = JSON.parse(fs.readFileSync(file("roadmap.json"), "utf8"));
+    road.meta.checks = { guardian: "node .specs/guardian.cjs gate --fail-on high" };
+    fs.writeFileSync(file("roadmap.json"), js(road));
+    put(".guardian/baseline.json", "{}"); put(".specs/guardian.cjs", ""); put(".specs/alpha/.execution/observed.jsonl", "{}\n"); put(".specs/group/beta/.state.json", fs.readFileSync(file("alpha/.state.json"), "utf8"));
+    const all = [["B", "for f in $(find . -name 'base*.json'); do rm \"$f\"; done"], ["B", "for f in $(ls .guardian/*); do rm \"$f\"; done"], ["B", "for f in $(find . -name '*.cjs'); do rm \"$f\"; done"], ["B", "find . -name 'obs*' | while read -r f; do rm \"$f\"; done"],
+      ["PS", "gci -Recurse -Force | ? { $_.Name -eq 'observed.jsonl' } | ri"], ["B", "for f in $(find . -name '.state.json' | grep group); do rm \"$f\"; done"], ["B", "cd .specs/group; for f in $(ls beta/.st*); do rm \"$f\"; done"], ["B", "for f in $(ls .specs/*/*/.state.json); do rm \"$f\"; done"]];
+    const on = all.map(([t, c]) => judge(t, c, q));
+    ok(on.every((x) => x === "deny"), "1.53 state reach — a nested feature, an observed log, dev-guardian's launcher and baseline, each by a listing (got " + js(on) + ")");
+    delete road.meta.checks;
+    fs.writeFileSync(file("roadmap.json"), js(road));
+    const off = all.slice(0, 3).map(([t, c]) => judge(t, c, q));
+    ok(off.every((x) => x === "silent"), "1.53 state reach — …dev-guardian's files are nobody's where its check is not set (got " + js(off) + ")");
+  }
+  // ---- what a filter's text does not decide: above .specs/ it says nothing — it is what a clean-up looks like —, inside it, or with a file of the state named, it refuses
+  rows("a filter no text decides, inside .specs/ or on a name of the state", "deny", [["PS", "gci .specs -r | ? { $_.Length -gt 100 } | ri"], ["PS", "gci -r -Filter roadmap.json -Force | ? { $_.Length -gt 100 } | % { $_.Delete() }"], ["B", "find . -name roadmap.json | head -1 | xargs rm"]]);
+  rows("[stated limits] a filter no text decides, above .specs/", "silent", [["PS", "gci -r -Filter *.json | ? { $_.Length -gt 100 } | ri"], ["B", "git ls-files -m | xargs rm"], ["B", "grep -rl approvals . | xargs rm"]]);
+  rows("grep's fixed text, whole lines and files by name", "deny", [["B", "find . -type f | grep -F 'roadmap.json' | xargs rm"], ["B", "find . -type f | grep -xF './.specs/roadmap.json' | xargs rm"], ["B", "grep -rl --include='.state.json' a . | xargs sed -i 's/a/b/'"]]);
+  rows("[silent] grep's fixed text, whole lines and files by name", "silent", [["B", "find . -type f | grep -F 'r.admap.json' | xargs rm"], ["B", "find . -type f | grep -F '*.json' | xargs rm"], ["B", "find . -name '*.json' | grep -xF roadmap.json | xargs rm"], ["B", "grep -rl --include='*.js' a . | xargs sed -i 's/a/b/'"]]);
+  rows("a writer's name in a variable, a function's default, a scope of its own", "deny", [
+    ["B", "cd .specs; w=tee; for f in roadmap.json; do echo x | $w $f; done"], ["B", "w=truncate; $w -s 0 .specs/roadmap.json"], ["PS", "cd .specs; $w='Set-Content'; foreach ($f in 'roadmap.json') { & $w $f x }"], ["PS", "cd .specs; $w='Clear-Content'; gci *.json | % { & $w $_ }"],
+    ["PS", "function C { param($n, $d = 'specs') ri \".$d\" -Recurse }; C x"], ["B", "f() { rm -rf \".$1\"; }; f specs"], ["B", "f() { for x in $1; do rm -rf \".$x\"; done; }; f specs; f dist"], ["B", "set -- specs; (set -- dist); rm -rf \".$1\""],
+    ["B", "D=specs; (d=dist; rm -rf \".$D\")"], ["B", "read -r D <<< specs; d=dist; rm -rf \".$D\""], ["PS", "$d = 'specs'; function C($d) { ri \".$d\" -Recurse }; C dist; ri \".$d\" -Recurse"],
+  ]);
   // ---- refused at deny
   {
     rows("a loop's file after a cd", "deny", [
@@ -212,14 +241,17 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
     const past = {
       filters: [16, 17, (n) => ["B", "cat .specs/x.md; find . -name '*.log' " + rep(n, "| grep -v zz ") + "| xargs rm"]], blocks: [8, 9, (n) => ["PS", "gc .specs/x.md; " + rep(n, "1 | % { ") + "gci dist" + rep(n, " }") + " | ri -Recurse"]],
       args: [9, 10, (n) => ["B", "cat .specs/x.md; set -- a b; " + rep(n, "set -- \"$@\" \"$@\"; ") + "rm \"$@\""]], lines: [1024, 1025, (n) => ["B", "cat .specs/x.md; printf '" + rep(n, (i) => "d" + i + "\\n") + "' | while read -r f; do rm $f; done"]],
-      spellings: [2, 9, (n) => ["B", "cat .specs/x.md; D=x; " + rep(n, "D=$d$D; d=$D$d; ") + "rm $D"]], doubles: [12, 20, (n) => ["PS", "gc .specs/x.md; $a = 'x'; " + rep(n, "$a = $a + $a; ") + "ri $a"]],
+      items: [1023, 1025, (n) => ["B", "cat .specs/x.md; rm $(ls " + rep(n, (i) => "d" + i + " ") + ")"]], cuts: [64, 65, (n) => ["B", "cat .specs/x.md; a=$(ls dist); " + rep(n, (i) => "a=$(echo \"$a\" | grep -v z" + i + "); ") + "rm $a"]],
+      held: [10, 70, (n) => ["B", "cat .specs/x.md; a=$(ls " + rep(1000, (i) => "d" + i + " ") + "); " + rep(n, "b=$(echo \"$a\" | grep x); ") + "rm $b"]], bodies: [100, 130, (n) => ["B", "cat .specs/x.md; f() { rm \"$1\"; : " + "x".repeat(1000) + "; }; " + rep(n, (i) => "f d" + i + "; ")]],
+      nested: [30, 40, (n) => ["B", "cat .specs/x.md; rm $(" + rep(n, "echo $(") + "ls dist" + rep(n, ")") + ")"]], spellings: [2, 9, (n) => ["B", "cat .specs/x.md; D=x; " + rep(n, "D=$d$D; d=$D$d; ") + "rm $D"]], doubles: [12, 20, (n) => ["PS", "gc .specs/x.md; $a = 'x'; " + rep(n, "$a = $a + $a; ") + "ri $a"]],
     };
     const edge = Object.fromEntries(Object.entries(past).map(([k, [in1, out1, f]]) => [k, [at(...f(in1)), at(...f(out1))]]));
     const alts = [64, 66, 400].map((n) => at("B", "find .specs -type f | grep -E '(" + rep(n, (i) => "z" + i + "|") + "roadmap)' | xargs rm"));
     ok(Object.values(edge).every(([a, b]) => a === "allow:" && /^deny:.*too-long/.test(b)) && alts.every((x) => /^deny:/.test(x)), "1.53 state reach — each bound of the second reading: read at it, refused past it as too long (got " + js({ edge, alts }) + ")");
     // …a command built from another by a listing of each: what one project may ask is its own, said as folders where no word names the spec state
     const nested = (n) => at("B", "rm -rf " + "$(echo ".repeat(n) + ".specs" + ")".repeat(n));
-    ok([1, 4, 12].every((n) => /^deny:/.test(nested(n))), "1.53 state reach — a substitution in another, twelve deep, is read (got " + js([1, 4, 12].map(nested)) + ")");
+    const listed = (n) => at("B", "rm -f " + "$(echo ".repeat(n) + "$(ls .specs/*.json)" + ")".repeat(n));
+    ok([1, 4, 12].every((n) => /^deny:/.test(nested(n))) && [1, 9, 30].every((n) => listed(n) === "deny:guard-down") && /too-long/.test(listed(60)), "1.53 state reach — a substitution in another, thirty deep, is read; deeper than the lexer reads, refused as too long (got " + js([[1, 4, 12].map(nested), [1, 9, 30, 60].map(listed)]) + ")");
   }
   // ---- what a search that removes nothing costs: find names a folder only with a delete of its own — without one, the folders below where it
   // starts were walked for projects (7 s in a temp folder of 1,000, past the hook's deadline: a read-only command was asked about)

@@ -1,5 +1,5 @@
 "use strict";
-// Guards and hooks — the approval guard's reading of the folders a command takes whole (engine/guards.js removedFolders), by the text alone: cds, variables, loops, rsync's and robocopy's rules, find's expression, PowerShell's listings.
+// Guards and hooks — the approval guard's reading of the folders a command takes whole (engine/shell-folders.js removedFolders), by the text alone: cds, variables, loops, rsync's and robocopy's rules, find's expression, PowerShell's listings.
 
 // Each row: the shell (B, PS; `!`: refused at deny; `?`: the disk has to say; `=`: nothing once it is asked (none of these folders exists); else it says nothing), the command, the folder it runs in (@R, the project, where left
 // out), the project (@R where left out). @B is the folder of every path, @R is @B/ws/proj, @H the home folder. No path of theirs exists:

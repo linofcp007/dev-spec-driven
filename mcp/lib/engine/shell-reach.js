@@ -296,7 +296,7 @@ function otherOps(words, raw, mode, ctx, up) {
   if (piped && /^(?:mv|move|cp|copy|install|ln)$/.test(p)) {
     const l = args.filter((w) => !/^-/.test(w)), dest = l[l.length - 1] || "";
     if (!args.some((w) => w.includes("{}"))) return l.length === 1 ? [{ op: "piped", kind: "write", producer: words.pipeFrom }] : []; // (`xargs cp x`: onto what it reads)
-    return (/^m/.test(p) ? gone(l.slice(0, -1).filter((w) => w.includes("{}"))) : []).concat(dest.includes("{}") ? [{ op: "write", paths: [[dest, dest]] }] : []);
+    return (/^m/.test(p) ? gone(l.slice(0, -1).filter((w) => w.includes("{}"))) : []).concat(dest.includes("{}") ? [{ op: "write", paths: [[dest, dest]] }, { op: "into", paths: [[dest, dest]], sources: l.slice(0, -1).map((w) => [w, w]) }] : []);
   }
   // (`… | % Delete`: each item's own method)
   if (mode === "ps" && words.pipeFrom && /^(?:foreach-object|foreach|%)$/.test(p) && /^(?:Delete|MoveTo)$/i.test(args[0] || "")) return [{ op: "piped", kind: "replace", producer: words.pipeFrom, deep: true }];
@@ -361,10 +361,12 @@ function noteReach(ops, mode, ctx, level) {
         if (q.op === "write" && /[\\/]$/.test(a)) continue; // (a folder: no file of that name is written — `into` says what lands in it)
         if (listed && wild && !a.includes(MARK)) continue; // (a loop over a listing: its items as the folders' reading has them — here they are read with their filters)
         const its = itemsIn(a, mode, ctx);
-        if (its) { for (const x of its) reachItem(q, x, mode, ctx); continue; }
-        // (a remover's own filters; a file copied into each folder a wildcard takes: the name it gets there)
+        // (files copied into each folder a wildcard takes or a listing gives: the name each gets there)
+        const names = o.op === "into" && !o.recursive && sources && sources.length && sources.every((s) => !s.includes(SHELL_VAR) && !RE_SHELL_WILD.test(s)) ? sources.map((s) => "/" + trimSlashEnd(s).replace(/^[\s\S]*[\\/]/, "")) : [];
+        if (its) { for (const x of its) { reachItem(q, x, mode, ctx); for (const n of names) reachItem({ op: "write" }, { ...x, post: trimSlashEnd(x.post) + n }, mode, ctx); } continue; }
+        // (a remover's own filters)
         if (wild && q.op === "replace" && (o.only || (o.except && o.except.length))) { reachItem(q, { pre: "", t: a, l: { only: o.only, except: o.except, cuts: [] }, post: "" }, mode, ctx); continue; }
-        if (wild && o.op === "into" && !o.recursive && sources && sources.length && sources.every((s) => !s.includes(SHELL_VAR) && !RE_SHELL_WILD.test(s))) { for (const s of sources) reachText({ op: "write" }, trimSlashEnd(a) + "/" + trimSlashEnd(s).replace(/^[\s\S]*[\\/]/, ""), mode, ctx); continue; }
+        if (wild && names.length) { for (const n of names) reachText({ op: "write" }, trimSlashEnd(a) + n, mode, ctx); continue; }
         reachText({ ...q, sources: sources && sources.map((s) => [s, s]) }, o.op === "under" ? dirPart(a) + SHELL_ANY + "/" + a.slice(dirPart(a).length) : a, mode, ctx);
         // (a .specs folder copied into the project's own: its files over the project's — anywhere else, a backup)
         if (o.op === "into" && o.recursive && !o.native && sources && sources.some((s) => /(?:^|[\\/])\.specs[\\/]*$/i.test(s) && !(o.contents && /[\\/]$/.test(s)))) reachText({ op: "replace", deep: true, own: true }, trimSlashEnd(a) + "/.specs", mode, ctx);
@@ -391,20 +393,29 @@ const judged = (o, text, mode, win) => shellOpActions({ op: o.op, paths: [[text,
 // An item of a listing: one written out, with no filter, is a text like any other
 function reachItem(o, x, mode, ctx) {
   if (o.op !== "write" && o.op !== "replace") return;
-  const W = ctx.wholes, inner = x.t.includes(MARK) ? itemsIn(x.t, mode, ctx) : null;
+  const W = ctx.wholes, win = ctx.win, inner = x.t.includes(MARK) ? itemsIn(x.t, mode, ctx) : null;
   // (find, or PowerShell's listing, started at what another listing gives, a path each — a file there: itself)
   if (inner) { for (const y of inner) if (!y.l.find && !y.l.any) {
     const l = { ...x.l, cuts: (x.l.cuts || []).concat(y.l.cuts || []) };
     reachItem(o, { ...x, t: y.pre + y.t + y.post, l }, mode, ctx);
     if (mode === "ps" && !x.l.find && /^[\\/](?:\u0002[\\/])?[^\\/]*$/.test(y.post)) reachItem(o, { ...x, t: y.pre + y.t, l: { ...l, files: true } }, mode, ctx);
   } return; }
+  if (o.op === "write" && /[\\/]$/.test(x.post || x.t)) return; // (a folder: no file of that name is written, as a text's)
   const plain = !x.l.find && !RE_SHELL_WILD.test(x.t) && !x.l.any && !(x.l.cuts || []).length;
   if (--W.left < 0) { W.over = "texts"; return; }
   if (plain) { if ((!x.l.files || !x.post) && shellWork(ctx, ctx.cwd.length + 1)) reachText(o, x.pre + x.t + x.post, mode, ctx); return; }
   if (!(x.pre + x.t)) return;
   if ([x.pre, x.t, x.post].some((t) => t.includes(SHELL_VAR) || t.includes(MARK)) || (x.pre + x.t)[0] === "~") return;
-  W.reach.push({ op: o.op, deep: o.deep, item: x, mode, at: ctx.lost ? null : wholeAt(ctx) });
+  const e = { op: o.op, deep: o.deep, item: x, mode, at: ctx.lost ? null : wholeAt(ctx) };
+  W.reach.push(e);
+  // (made in a folder a loop goes into: in each of them)
+  if (ctx.lost && ctx.cwds && !gitAbs(gitPosix(win ? winPathTrim(x.pre + x.t) : x.pre + x.t, win))) for (const [t, l] of ctx.cwds) {
+    if (--W.left < 0) { W.over = "texts"; return; }
+    W.reach.push({ ...e, at: t, in: isFiltered(l) ? l : null });
+  }
 }
+// Does a listing hand on only some of what it lists, by a filter of its own? (a count may keep any of them)
+const isFiltered = (l) => !!((l.cuts && l.cuts.some((c) => c !== COUNT)) || l.only || (l.except && l.except.length));
 
 // ---- For one project: what of it the command reaches → { acts, later }. later: the disk may say so (disk false).
 const REACH_STEPS = 1048576; // (what the decision of one project may ask: each listing × each piece of its state)
@@ -510,7 +521,10 @@ function itemSays(e, N, q, to, W) {
   if (abs || e.at !== null) g = to(abs ? gitPosix(x, win) : gitJoin(e.at, x, win));
   else { const s = split(gitPosix(x, win)), i = s.findIndex((n) => isSpecs(n, win)); if (i < 0) return none; g = "/" + N.concat(s.slice(i)).join("/"); } // (after a cd no text follows: by the .specs/ it names)
   const P = split(g), fixed = P.findIndex((n) => RE_SHELL_WILD.test(n)), start = fixed < 0 ? P : P.slice(0, fixed), in0 = start.length > N.length && N.every((n, i) => same(start[i], n)) && isSpecs(start[N.length], win);
-  const typed = gitPosix(t, win), w = typed.search(/[*?[\u0002]/), name = I[I.length - 1], item = (printed) => ({ printed: l.bare ? name : printed, name, full: (win && /^[A-Za-z]:$/.test(N[0]) ? "" : "/") + I.join("/"), file });
+  // (in a folder a loop goes into: one its listing's own filters hand on; what the listing prints starts below it)
+  const atWild = !abs && e.at !== null && RE_SHELL_WILD.test(e.at), A = e.in || atWild ? split(to(e.at)) : null;
+  if (e.in && (I.length < A.length || !itemSays({ mode: e.mode, item: { pre: "", t: e.at, l: e.in, post: "" }, at: null }, N, { rel: I.slice(N.length, A.length), file: false }, to, W).say)) return none;
+  const typed = gitPosix(t, win), w = typed.search(/[*?[\u0002]/), from = atWild ? (w < 0 ? P.length : P.length - split(typed.slice(dirPart(typed.slice(0, w)).length)).length) : start.length, name = I[I.length - 1], item = (printed) => ({ printed: l.bare ? name : printed, name, full: (win && /^[A-Za-z]:$/.test(N[0]) ? "" : "/") + I.join("/"), file });
   let say, printed;
   if (l.find) {
     // (find walks down from its start: what it prints is the start as it was typed, and the names below it)
@@ -518,13 +532,13 @@ function itemSays(e, N, q, to, W) {
     if (S > I.length || !P.every((n, i) => same(n, I[i]))) return none;
 
     if (l.any) return { say: 1, inside: in0 };
-    const r = findRun(l.find, below, fixed < 0 ? typed : typed.slice(0, w < 0 ? typed.length : dirPart(typed.slice(0, w)).length) + I.slice(start.length, S).join("/"), file, W);
+    const r = findRun(l.find, below, fixed < 0 || (atWild && w < 0) ? typed : typed.slice(0, w < 0 ? typed.length : dirPart(typed.slice(0, w)).length) + I.slice(from, S).join("/"), file, W);
     say = r.say; printed = r.printed;
   } else {
     const dots = e.mode !== "bash" || l.all, hit = (p, n) => (dots || !/^[*?[]/.test(p) || n[0] !== "." ? same(p, n) : false);
     if (l.any) { if (!N.every((n, i) => start[i] !== undefined && same(start[i], n))) return none; return { say: in0 && globRun(start, T.slice(0, start.length), SHELL_ANY, same) ? 1 : 0, inside: in0 }; }
     if (!globRun(P, I, SHELL_ANY, hit)) return none;
-    say = 2; printed = w < 0 ? typed : dirPart(typed.slice(0, w)) + I.slice(start.length).join("/");
+    say = 2; printed = w < 0 ? typed : dirPart(typed.slice(0, w)) + I.slice(from).join("/");
   }
   if (file ? l.dirs : l.files) return none;
   if (l.only && !l.only.some((o) => RE_REF.test(o) || nameTakes(o, name))) return none;
@@ -535,4 +549,4 @@ function itemSays(e, N, q, to, W) {
   return { say, inside: in0 || aimed || (!!pre && !!isSpecs((split(gitPosix(pre, win)).pop() || ""), win)) };
 }
 
-module.exports = { MAYBE, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, __link };
+module.exports = { MAYBE, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, __link };

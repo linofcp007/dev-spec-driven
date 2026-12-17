@@ -344,11 +344,69 @@
    "B | for d in .specs/*/; do (cd \"$d\" && rm -f .state.json); done",
    "B | for d in .specs/*/; do cd \"$d\"; rm -f .state.json; cd ../..; done",
    "B | for d in .specs; do cd \"$d\" && rm -f roadmap.json; done",
-   "B | D=.specs; cd \"$D\" && rm -f roadmap.json"
+   "B | D=.specs; cd \"$D\" && rm -f roadmap.json",
+   "B | for d in .specs; do cd $d; rm -f roadmap.json; done",
+   "B | for d in .specs; do cd $d; rm -f *.json; done",
+   "B | for d in .specs; do cd $d; rm -f $(ls *.json); done",
+   "B | for d in .specs; do cd $d; ls *.json | xargs rm; done",
+   "B | for d in .specs; do cd $d; find . -name '*.json' | xargs rm; done",
+   "B | for d in .specs; do cd $d; find . -name '*.json' -delete; done",
+   "B | for d in .specs; do cd $d; for f in *.json; do rm $f; done; done",
+   "B | for d in .specs; do cd $d; for f in $(ls *.json); do rm $f; done; done",
+   "B | for d in .specs; do cd $d && x=$(ls *.json) && rm $x; done",
+   "B | for d in .specs; do (cd $d; rm -f \"$(pwd)/roadmap.json\"); done",
+   "B | for d in .specs; do cd $d; rm -f \"$PWD/roadmap.json\"; done",
+   "B | for d in .specs; do cd $d; x=$(pwd); cd ..; rm -rf $x; done",
+   "B | for d in .specs; do cd $d; f=roadmap.json; rm $f; done",
+   "B | for d in .specs; do cd $d; n=roadmap; rm $n.json; done",
+   "B | for d in .specs; do pushd $d; rm -f *.json; popd; done",
+   "B | for d in .specs dist; do cd $d; rm -f $(ls *.json); cd ..; done",
+   "B | for d in .specs/*/; do cd \"$d\"; rm -f .state.json; cd -; done",
+   "B | for d in .specs/*/; do cd \"$d\"; rm -f $(ls -A); cd -; done",
+   "PS | foreach ($d in '.specs') { cd $d; gci *.json | ri }",
+   "PS | foreach ($d in '.specs') { cd $d; ri *.json }",
+   "PS | foreach ($d in '.specs') { Push-Location $d; gci -Filter *.json | Remove-Item; Pop-Location }",
+   "PS | '.specs' | % { cd $_; gci *.json | ri }",
+   "PS | $a, $b = 'dist', 'x', '.specs'; ri $b -Recurse",
+   "PS | $b = 'x', '.specs'; ri $b -Recurse",
+   "PS | $b = 'dist', '.specs', 'x'; ri $b -Recurse",
+   "PS | ri ('x', '.specs') -Recurse",
+   "B | a=$(ls -d .specs); (cd $a; rm -f $(ls *.json))",
+   "B | for d in .; do cd $d; cd .specs; rm *.json; done",
+   "B | for d in dist .specs; do cd $d; cd ..; rm -f .specs/roadmap.json; done",
+   "B | for d in dist; do cd $d; cd ../.specs; rm -f $(ls); done",
+   "B | for d in .specs/*/; do cd \"$d\"; find . -name .state.json | xargs rm; cd ../..; done",
+   "B | for d in .specs/*/; do cd \"$d\"; ls -A | grep '^\\.state' | xargs rm; cd ../..; done",
+   "B | for d in $(ls .specs | grep '^al'); do cd .specs/$d; rm .state.json; cd ../..; done",
+   "B | for d in $(ls .specs | grep '^al'); do cd .specs/$d; rm $(ls -A); cd ../..; done",
+   "PS | gci -Directory | % { cd $_; gci *.json | ri; cd .. }",
+   "PS | foreach ($d in '.specs') { cd $d; $x = Get-Location; cd ..; ri $x -Recurse }",
+   "B | cd \"$(ls -d .specs)\"; rm -f *.json",
+   "B | cd \"$(ls -d .specs)\" && rm -f roadmap.json",
+   "B | cd $(ls -td .specs/*/ | head -1); rm .state.json",
+   "PS | cd (gci .specs -Directory | select -First 1); ri .state.json",
+   "PS | $d = gci .specs -Directory | select -First 1; cd $d; ri .state.json"
   ],
   "silent": [
    "B | for d in packages/*/; do (cd \"$d\" && rm -rf dist package-lock.json); done",
-   "B | for d in packages/*/; do cd \"$d\"; npm ci; rm -f a.json; cd -; done"
+   "B | for d in packages/*/; do cd \"$d\"; npm ci; rm -f a.json; cd -; done",
+   "B | for d in */; do cd \"$d\"; rm -f $(ls *.json); cd ..; done",
+   "B | for d in dist src; do cd $d; rm -f $(ls *.json); cd ..; done",
+   "B | for d in dist src; do cd $d; rm -f *.json; cd ..; done",
+   "B | for d in packages/*; do cd $d; rm -rf $(ls | grep dist); cd ..; done",
+   "B | for d in .specs dist; do cd $d; echo; cd ..; rm -f roadmap.json; done",
+   "B | for d in .specs/*/; do cd \"$d\"; ls | grep '^tasks' | xargs rm; cd ../..; done",
+   "B | for d in $(ls .specs | grep '^zz'); do cd .specs/$d; rm $(ls -A); cd ../..; done",
+   "B | for d in $(ls | grep -v specs); do cd $d; rm -f $(ls *.json); cd ..; done",
+   "B | for d in src dist; do cd $d; echo \"$PWD\"; rm -rf \"$PWD/node_modules\"; cd ..; done",
+   "B | for d in src dist; do (cd $d; rm -rf \"$(pwd)/build\"); done",
+   "PS | gci -Directory | % { cd $_; gci *.log | ri; cd .. }",
+   "PS | foreach ($d in 'dist') { cd $d; $x = Get-Location; cd ..; ri $x -Recurse }",
+   "B | a=$(ls -d dist); cd $a; rm -f $(ls *.json)",
+   "B | cd \"$(find . -maxdepth 1 -name dist)\"; rm -f *.json",
+   "B | cd \"$(git rev-parse --show-toplevel)\"; rm -rf dist",
+   "B | cd \"$(ls -d packages/* | head -1)\"; rm -rf node_modules",
+   "PS | cd (gci packages | select -First 1); ri node_modules -Recurse"
   ]
  },
  "lines given in the text": {
@@ -530,7 +588,8 @@
    "PS | gci -Directory | % { $_.Delete($true) }",
    "PS | gci -r -Filter *.json | % { $_.MoveTo('C:/x/' + $_.Name) }",
    "PS | Remove-Item (gci (gci (gci '.specs').FullName).FullName).FullName",
-   "PS | Remove-Item (gci (gci (gci (gci '.specs').FullName).FullName).FullName).FullName"
+   "PS | Remove-Item (gci (gci (gci (gci '.specs').FullName).FullName).FullName).FullName",
+   "PS | $a, $b = 'x', 'dist', '.specs'; Remove-Item $b -Recurse"
   ],
   "silent": [
    "B | rm -rf \"$(dirname dist/.specs)\"",
@@ -549,8 +608,98 @@
   ],
   "ask": [
    "B | shopt -s expand_aliases; alias zap='rm -rf'; zap .specs",
-   "PS | $a, $b = 'x', 'dist', '.specs'; Remove-Item $b -Recurse",
    "PS | $d = '.specs'; function f { $d = 'dist' }; f; Remove-Item $d -Recurse"
+  ]
+ },
+ "a PowerShell name given a list": {
+  "deny": [
+   "PS | $a, $b = 'dist', '.specs', 'x'; ri $b -Recurse",
+   "PS | $a, $b = 'dist', '.specs'; ri $b -Recurse",
+   "PS | $a, $b, $c = 'dist', 'x', '.specs', 'y'; ri $c -Recurse",
+   "PS | $a, $b = 'dist', '.specs', 'x'; $b | ri -Recurse",
+   "PS | $a, $b = 'dist', '.specs', 'x'; foreach ($q in $b) { ri $q -Recurse }",
+   "PS | $a, $b = 'dist', '.specs/roadmap.json', 'x'; ri $b",
+   "PS | $b = '.specs', 'x'; ri $b -Recurse",
+   "PS | $b = '.specs','x'; $b | ri -Recurse",
+   "PS | $b = 'y', '.specs', 'x'; ri $b -Recurse",
+   "PS | sv b '.specs','x'; ri $b -Recurse",
+   "PS | $a = $b = '.specs','x'; ri $b -Recurse",
+   "PS | $a = $b = '.specs','x'; $b | ri -Recurse",
+   "PS | [string[]]$b = '.specs','x'; ri $b -Recurse",
+   "PS | [ValidateNotNull()]$b = '.specs','x'; ri $b -Recurse",
+   "PS | $script:b = '.specs','x'; ri $b -Recurse",
+   "PS | ${b} = '.specs','x'; ri $b -Recurse",
+   "PS | function C($p) { ri $p -Recurse }; C '.specs','x'",
+   "PS | function C($p) { $p | ri -Recurse }; C ('.specs','x')"
+  ],
+  "silent": [
+   "PS | $a, $b = '.specs', 'dist', 'x'; ri $b -Recurse",
+   "PS | $a, $b = 'dist', 'src', 'x'; ri $b -Recurse",
+   "PS | $a, $b = 'dist', 'src', 'node_modules'; ri $b -Recurse -Force",
+   "PS | function C($p) { ri $p -Recurse -Force }; C 'dist','build'",
+   "PS | $a = $b = 'dist','src'; foreach ($x in $b) { ri $x -Recurse }",
+   "PS | $a, $b = 'dist', 'a'; ri $a -Recurse; gc .specs/alpha/tasks.md"
+  ]
+ },
+ "the folder or the last name of a loop's value or a listing's item": {
+  "deny": [
+   "B | for f in .specs/alpha/tasks.md; do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | for f in dist/x .specs/alpha/tasks.md; do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | for f in .specs/*/tasks.md; do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | for f in .specs/*/tasks.md; do d=$(dirname \"$f\"); rm -f \"$d/.state.json\"; done",
+   "B | for d in x/.specs y/dist; do rm -rf $(basename $d); done",
+   "B | for d in .specs; do a=dist; rm -f $(basename $a); a=$d; rm -rf $(basename $a); done",
+   "B | for f in $(find .specs -name tasks.md); do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | for f in $(ls .specs/*/tasks.md); do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | for f in $(ls .specs/*/tasks.md | grep alpha); do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | f=$(ls .specs/*/tasks.md | head -1); rm -f \"$(dirname \"$f\")/.state.json\"",
+   "B | for f in $(ls .specs/*.json); do rm -f \".specs/$(basename \"$f\")\"; done",
+   "B | for d in $(ls .specs); do rm -rf \"$(dirname \"$d\")\"; done",
+   "B | find .specs -name tasks.md | while read -r f; do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | ls .specs/*/tasks.md | xargs -n1 dirname | xargs rm -rf",
+   "B | for f in $(ls .specs/*/tasks.md); do d=$(basename \"$(dirname \"$f\")\"); rm -rf \".specs/$d\"; done",
+   "B | cd \"$(dirname \"$(ls .specs/*/tasks.md | head -1)\")\"; rm .state.json"
+  ],
+  "silent": [
+   "B | for f in src/a.json dist/b.txt; do rm -rf \"$(dirname \"$f\")/node_modules\"; done",
+   "B | for f in packages/*/package.json; do rm -rf \"$(dirname \"$f\")/dist\"; done",
+   "B | for f in */package.json; do rm -rf \"$(dirname \"$f\")/dist\"; done",
+   "B | for f in $(find . -name package.json); do rm -rf \"$(dirname \"$f\")/dist\"; done",
+   "B | for f in .specs/*/tasks.md; do echo \"$(dirname \"$f\")\"; done",
+   "B | for f in .specs/*/tasks.md; do cp \"$f\" \"backup/$(basename \"$(dirname \"$f\")\").md\"; done",
+   "B | for f in .specs/*/tasks.md; do mkdir -p \"out/$(basename \"$(dirname \"$f\")\")\"; done",
+   "B | f=$(find dist -name x.txt | head -1); rm -rf \"$(dirname \"$f\")\"",
+   "B | for f in $(find dist -name '*.map'); do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | for f in $(ls dist/*/x.map); do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | for f in $(find . -name package-lock.json); do rm -rf \"$(dirname \"$f\")/node_modules\"; done",
+   "B | for f in $(ls .specs/*.json); do rm -f \"backup/$(basename \"$f\")\"; done",
+   "B | for f in $(find .specs -name '*.json'); do rm -f \"backup/$(basename \"$f\")\"; done",
+   "B | for d in $(ls -d .specs/*); do rm -rf \"/tmp/out/$(basename \"$d\")\"; done",
+   "B | f=$(ls dist/*.js | head -1); rm -f \"$(realpath \"$f\")\"",
+   "B | for f in $(find . -name package-lock.json); do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | for f in $(find . -name '*.map' -path './dist/*'); do rm -rf \"$(dirname \"$f\")\"; done",
+   "B | ls dist/*/x.js | xargs -n1 dirname | xargs rm -rf",
+   "B | for f in $(ls .specs/*/tasks.md); do d=$(basename \"$(dirname \"$f\")\"); cp \"$f\" \"docs/$d.md\"; done",
+   "B | for f in $(ls packages/*/package.json); do d=$(dirname \"$f\"); rm -rf \"$d/dist\" \"$d/node_modules\"; done",
+   "B | cd \"$(dirname \"$0\")\"; rm -rf dist",
+   "B | cd \"$(dirname \"$(find . -name package.json | head -1)\")\"; rm -rf dist"
+  ]
+ },
+ "a file copied into each folder a listing gives": {
+  "deny": [
+   "PS | gci .specs -Directory | % { Copy-Item x/.state.json $_ }",
+   "PS | gci .specs -Directory | % { Copy-Item x/.state.json $_.FullName -Force }",
+   "B | for d in $(ls -d .specs/*/); do cp x/.state.json $d; done",
+   "B | ls -d .specs/*/ | xargs -I{} cp x/.state.json {}",
+   "B | find .specs -type d -exec cp x/.state.json {} \\;"
+  ],
+  "silent": [
+   "PS | gci .specs -Directory | % { Copy-Item x/tasks.md $_ }",
+   "PS | gci .specs -Directory | % { Copy-Item \"$_/.state.json\" backup }",
+   "B | ls -d .specs/*/ | xargs -I{} cp {}/.state.json backup/",
+   "B | for d in $(ls -d .specs/*/); do cp x/notes.md $d; done",
+   "B | for f in $(ls .specs/*.json); do cp $f backup/; done",
+   "B | for d in $(ls -d packages/*/); do cp x/.state.json $d; done"
   ]
  }
 }

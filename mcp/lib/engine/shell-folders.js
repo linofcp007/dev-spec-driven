@@ -19,9 +19,9 @@ let SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES, shellBuilt, s
   cmdIfCommand, shellVarNames, RE_SHELL_WILD, shellSegOps, SHELL_ANY, braceExpand, braceAny, dirPart, psLists, psParams, RE_FIND_VALUE, SHORT_DISK_UP; // shell-files.js
 let approvalCandidateOn, blockOwner; // shell-lex.js
 let MARK, printedWord, heldProgram, markOf; // shell-values.js
-let MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach; // shell-reach.js
+let MAYBE, isFiltered, listedItems, itemsIn, otherOps, groupOps, noteReach; // shell-reach.js
 let own; // core.js
-function __link(E) { ({ approvalCandidateOn, blockOwner, MARK, printedWord, heldProgram, markOf, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, gitPosix, gitAbs, gitJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
+function __link(E) { ({ approvalCandidateOn, blockOwner, isFiltered, MARK, printedWord, heldProgram, markOf, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, gitPosix, gitAbs, gitJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
   RE_HERE_COMMAND, RE_RM_DEEP, RE_RM_VAR, APPROVAL_SHELLS, shellApprovalActions, cdJoin, SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES,
   shellBuilt, shellWork, psListWhole, RE_PS_GROUP_HEAD, psGroup, shellVarText, cmdIfCommand, shellVarNames, RE_SHELL_WILD, shellSegOps, SHELL_ANY,
   braceExpand, braceAny, dirPart, psLists, psParams, RE_FIND_VALUE, SHORT_DISK_UP, own } = E); }
@@ -77,6 +77,8 @@ const byValues = (ctx) => ctx.wholes.values;
 // where the command is, absolute (SHELL_VAR: after a cd that could not be followed), and a text with the folder variables every shell holds
 // put in — that folder, the home folder —, where the command sets none of that name
 const wholeAt = (ctx) => (ctx.lost ? SHELL_VAR : ctx.cwd ? gitJoin(ctx.wholes.from, ctx.cwd, ctx.win) : ctx.wholes.from);
+// …as text: after a cd to a loop's value, each folder it goes to, as one mark (shell-values.js)
+const hereText = (ctx) => (ctx.lost && ctx.cwds ? markOf(ctx.cwds, ctx) : wholeAt(ctx));
 // (the home folder: not this user's in a script wsl, or another user's shell, runs)
 const homeOf = (ctx) => (ctx.afar ? SHELL_VAR : os.homedir());
 const RE_PWD_PATH = /\$\{?PWD\}?\.(?:Provider)?Path\b/gi, RE_TRIM_REF = /\$\{([A-Za-z_]\w*)%{1,2}\/\}/g, RE_ELSE_REF = /\$\{([A-Za-z_]\w*):?[-=]([^{}]+)\}/g;
@@ -90,7 +92,7 @@ function wholeHere(w, ctx) {
     if (!k) return byValues(ctx) ? argText(m, ctx) : m;
     if (has(k)) return m;
     if (k === "oldpwd") return ctx.prev ? wholeAt({ ...ctx.prev, wholes: ctx.wholes, win: ctx.win }) : m;
-    return k === "pwd" || (c && k === "cd") ? wholeAt(ctx) : isHere(k) ? homeOf(ctx) : m;
+    return k === "pwd" || (c && k === "cd") ? hereText(ctx) : isHere(k) ? homeOf(ctx) : m;
   });
 }
 // (1.53) `$1`, `${2:-x}`, `$@`: what `set --` or a function's call gave (ctx.args) — unknown where nothing did —, and `${A[1]}`, an array's element
@@ -230,7 +232,7 @@ function psWholeText(parts, ctx) {
   if (!fits(parts.reduce((n, x) => n + x.w.length + 1, 0))) return SHELL_VAR;
   if (byValues(ctx) && p === "new-object" && /^(?:system\.)?io\.(?:file|directory)info$/i.test(args[0] || "") && args.length === 2) return args[1];
   if (byValues(ctx) && p === "get-command" && args.length === 1) return args[0];
-  if (p) return p === "join-path" ? args.join("/") || SHELL_VAR : RE_HERE_COMMAND.test(f.w) && parts.length === 1 ? wholeAt(ctx) : RE_PRINTS_PATHS.test(p) && args.length ? args.join(",") : SHELL_VAR;
+  if (p) return p === "join-path" ? args.join("/") || SHELL_VAR : RE_HERE_COMMAND.test(f.w) && parts.length === 1 ? hereText(ctx) : RE_PRINTS_PATHS.test(p) && args.length ? args.join(",") : SHELL_VAR;
   if (byValues(ctx) && parts.length === 3 && !parts[1].q && /^-(?:f|join)$/i.test(parts[1].w)) { const each = parts[parts[1].w.length > 2 ? 0 : 2].w.split(",").map((x) => x.trim()), many = parts[1].w.length > 2 ? each.length * parts[2].w.length : (f.w.match(/\{\d/g) || []).length * Math.max(...each.map((x) => x.length)); if (!fits(many)) return SHELL_VAR; return parts[1].w.length > 2 ? each.join(parts[2].w) : f.w.replace(/\{(\d{1,3})\}/g, (m, n) => (each[n] === undefined ? m : each[n])); }
   if (byValues(ctx) && parts.length === 1 && RE_PS_PATH_TYPE.test(f.w)) return f.w.replace(RE_PS_PATH_TYPE, "");
   return parts.length % 2 && parts.every((x, i) => (i % 2 ? !x.q && x.w === "+" : true)) ? parts.filter((x, i) => !(i % 2)).map((x) => x.w).join("") : SHELL_VAR;
@@ -364,10 +366,17 @@ function foldTexts(w, mode, ctx) {
   if ((ctx.wholes.work -= list.length) < 0) return null; // (every word's values count, whoever reads them)
   return list.map((x) => x + w.slice(at));
 }
-// (1.53) The folders a cd to a loop's value goes to — `for d in .specs/*/; do cd "$d"; …` —, absolute; null: none, or one the text gives alone
+// (1.53) The folders a cd to a loop's value goes to — `for d in .specs/*/; do cd "$d"; …` —, absolute, and those a cd goes to from there by a
+// name (`cd ..`, `cd sub`); null: none, or one the text gives alone
 function cdsTo(words, k, mode, ctx) {
   const t = words.slice(k + 1).find((w) => !/^-/.test(w)), held = t && /[$%]/.test(t) ? foldTexts(t, mode, ctx) : null, from = wholeAt(ctx), out = [];
-  for (const h of held || []) for (const x of (h.includes(MARK) ? itemsIn(h, mode, ctx) || [] : [{ pre: "", t: h, l: {}, post: "" }])) {
+  if (t && ctx.lost && ctx.cwds && !/[$%~]|^-$/.test(t) && !t.includes(SHELL_VAR) && !t.includes(MARK) && !gitAbs(gitPosix(t, ctx.win))) {
+    for (const [c, l] of ctx.cwds) if (!isFiltered(l) && shellWork(ctx, c.length + t.length)) out.push([trimSlashEnd(gitJoin(c, t, ctx.win)), {}]);
+    return out.length ? out : null;
+  }
+  // (a cd to what a listing gives, in no loop: `cd "$(ls -d .specs)"`)
+  const given = t && !(held && held.length) ? shellVarText(t, ctx.vars, ctx) : "";
+  for (const h of given.includes(MARK) ? [given] : held || []) for (const x of (h.includes(MARK) ? itemsIn(h, mode, ctx) || [] : [{ pre: "", t: h, l: {}, post: "" }])) {
     const d = shellVarText(x.pre + x.t + x.post, ctx.vars, ctx), abs = gitAbs(gitPosix(d, ctx.win));
     if (!d || d.includes(SHELL_VAR) || d.includes(MARK) || d[0] === "~" || x.l.find || x.l.any || x.l.files || (!abs && from === SHELL_VAR) || out.length >= WHOLE_FOLDERS) continue;
     out.push([trimSlashEnd(abs ? d : gitJoin(from, d, ctx.win)), x.l]);
@@ -970,6 +979,6 @@ function shellOpPaths(o, mode, ctx) {
   return out;
 }
 
-module.exports = { RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
+module.exports = { RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
   nameKeeps, globRun, listedWhole, itemIn, findRun, regexGlobs, rsyncWhole,
   wholeTakes, wholeProjects, shellHoldsSpecs, shellFolderHolds, shellOpPaths, __link };

@@ -191,6 +191,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const values = c.wholes && c.wholes.values; // (1.53: the pass that reads what the words stand for)
   if (values) command = definitions(mode === "ps" ? psSpelled(String(command)) : String(command), mode, c); // (1.53)
   const segs = shellCommandWords(command, mode, !c.collect);
+  if (values && segs.tooDeep) c.wholes.reachOver = true; // (nested deeper than the lexer reads)
   const namesCli = /dev-?spec/i.test(approvalPlain(command));
   // (1.51) a reading added on the same text again: from a copy of the state the first one started in (s0), no file-system question at all
   // (a short name by its rule alone, no folder kept for the decision's end), on the work the first had (w0) — then the state and the work

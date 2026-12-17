@@ -14,12 +14,12 @@ const { bodyMayWrite } = require("../probe.js"); // load time
 let approvalProgram; // shell-git.js
 let APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND; // shell-lex.js
 let shellVarText, shellWork, psParams, PS_FILE_ALIASES, PS_FILE_CMDLETS; // shell-files.js
-let wholeWords, wholeAt, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
-let listedItems, itemsIn; // shell-reach.js
+let wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
+let listedItems, itemsIn, isFiltered; // shell-reach.js
 let shellProducedText; // approval.js
 let own; // core.js
 function __link(E) { ({ approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND, shellVarText, shellWork, psParams,
-  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, wholeAt, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, shellProducedText, own } = E); }
+  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, isFiltered, shellProducedText, own } = E); }
 
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
 // or a substitution hands it on like any text —, N their place in the reading's list (W.marks).
@@ -81,7 +81,7 @@ function printedText(seg, mode, ctx) {
 }
 function printedNow(seg, mode, ctx) {
   const words = wholeWords(seg, mode, ctx), raw = words.raw, k = programAt(words, raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1).filter((w) => !/^-/.test(w));
-  if (k >= 0 && RE_HERE_COMMAND.test(words.slice(k).join(" "))) return wholeAt(ctx);
+  if (k >= 0 && RE_HERE_COMMAND.test(words.slice(k).join(" "))) return hereText(ctx);
   if (mode === "ps") {
     const t = words.length ? psWholeText(psParts(seg, 0, ctx, 0), ctx) : SHELL_VAR;
     if (t && t !== SHELL_VAR) return t;
@@ -89,8 +89,16 @@ function printedNow(seg, mode, ctx) {
     const t = shellProducedText(Object.assign(words.map((w) => shellVarText(w, ctx.vars, ctx)), { raw, docs: seg.docs, herestrings: seg.herestrings }));
     return t === null ? SHELL_VAR : t.trim();
   } else if (args.length === 1 && /^(?:dirname|basename|realpath|readlink|cygpath)$/.test(p)) {
-    const t = shellVarText(args[0], ctx.vars, ctx).replace(/([^\\/])[\\/]+$/, "$1");
-    return p === "dirname" ? t.replace(/[\\/][^\\/]*$/, "") || "." : p === "basename" ? t.replace(/^[\s\S]*[\\/]/, "") : t;
+    // (of a loop's value: of each one it takes; of a listing's item: its pattern's folder or last name, or — found below a start, or chosen by a
+    // filter — some folder below it, a name no text gives)
+    const of = (w) => { const t = w.replace(/([^\\/])[\\/]+$/, "$1"); return p === "dirname" ? t.replace(/[\\/][^\\/]*$/, "") || "." : p === "basename" ? t.replace(/^[\s\S]*[\\/]/, "") : t; };
+    const held = /[$%]/.test(args[0]) ? foldTexts(args[0], mode, ctx) || [] : [], each = (held.length ? held : [args[0]]).map((w) => shellVarText(w, ctx.vars, ctx)).filter((t) => !t.includes(SHELL_VAR));
+    if (each.length === 1 && !each[0].includes(MARK)) return of(each[0]);
+    return markOf(each.flatMap((t) => (t.includes(MARK) ? itemsIn(t, mode, ctx) || [] : [{ pre: "", t, l: {}, post: "" }]).flatMap((x) => {
+      if (!/^(?:dirname|basename)$/.test(p)) return [[x.t, { ...x.l, pre: x.pre, post: x.post }]];
+      const all = x.pre + x.t + x.post, sure = !x.l.find && !x.l.any && !isFiltered(x.l);
+      return sure ? [[x.l.bare && p === "dirname" ? of(x.pre + "x") : of(all), {}]] : p === "dirname" && !x.post ? [[x.l.find ? x.pre + x.t : of(all), { any: true }]] : [];
+    })), ctx);
   }
   return markOf(listedItems(seg, mode, ctx), ctx);
 }
@@ -131,6 +139,8 @@ const putVar = (ctx, mode, name, text) => {
   if (ctx.unseen) ctx.unseen.delete(k);
   if (ctx.folds) { delete ctx.folds[mode + ":" + k]; delete ctx.folds[mode + ":=" + k]; }
   if (mode === "bash") noteSpelling(ctx, String(name));
+  // (a list, as `$b = 'x', 'y'` holds one: each is a value of the name)
+  else if (mode === "ps" && text.includes(",") && shellWork(ctx, text.length)) (ctx.folds || (ctx.folds = Object.create(null)))["ps:=" + k] = text.split(",").map((x) => x.trim()).filter(Boolean);
 };
 // Bash tells two names apart by their case, the tracking does not (`D=.specs; d=dist`): what the other spelling holds stands beside it.
 // So many texts a name, of so much text — each spelling built from the other doubles them —; past it, where there are two, it can't be read.

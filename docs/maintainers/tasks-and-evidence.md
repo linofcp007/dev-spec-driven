@@ -1234,6 +1234,13 @@ Engine: the `B5` block of `engine/evidence.js`.
     it: exactly two tildes, no blank inside them, within one paragraph, row or list item) is withdrawn and goes; a code span glued to the word before
     it leaves two blanks, as one written apart does, so "não verifiquei`X`" does not end there. The claims and the Stop hook's pre-filter
     read `stopProse` as before (a struck-through claim still claims), so the two never disagree; it is scanned again only where it differs.
+  - *A long admission is built only for a text that holds its key* (1.53). The admissions grew to some 36 K characters of pattern, and the
+    first one a fresh process runs compiles them: 360–390 ms against 1.52's 53–71 at the end of every turn that claims — unseen in a warm
+    process, where the suite measures. An admission is a pattern or `[pattern, key]` (i18n/en.js · pt.js · es.js `stopGate.admissions`): the key
+    is the words the pattern cannot match without (`stopGateLists` → `admissionKeys`, parallel to `admissions`, "" for none; a list of another
+    length is refused as a broken shape), tested first on the text the pattern would read; it is compiled only then, and kept. 46–51 ms now.
+    **A key narrower than its pattern is an admission lost in silence**: after editing a pattern, compare the verdicts with the keys ignored
+    (`stopClaims(text, { allPatterns: true })` — the rows do, over the whole fixture). **Time the gate in a fresh process, never a warm one.**
   - *Rows and limits* (1.53): mcp/tests/fixtures/stop-admissions.json holds each rule's sentences beside their namesakes that must be sent
     back — **a new accept comes with both**. Stated, sent back once though honest: a thing not on the list, or followed by a code span, a
     parenthesis, a table cell or a line of text (a `*` bullet too: a blank and an asterisk are emphasis); "não testei e só li…"; "Não

@@ -10,57 +10,58 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
 
 ### Fixed
 - **The approval guard let through a change to the spec state's files when no word of the command named them as written**, at `ask`
-  and at `deny` (older). Each of these is read now, in Bash, PowerShell and cmd.exe, whether the command removes, moves, copies over or
-  writes them:
-  - a loop's value after a `cd`, or inside a longer word; what another command prints;
+  and at `deny` (older). It now reads these ways of reaching them, in Bash, PowerShell and cmd.exe, whether the command removes, moves,
+  packs, copies over or writes them:
+  - a loop's value after a `cd` or inside a longer word, a folder the loop itself goes into, and what another command prints;
   - a value set by other means than a plain assignment — Bash's builtins that read or set one, PowerShell's cmdlets, scopes, several
     names at once, joined and formatted strings —, and an assigned command whose file list goes on over several lines;
-  - a program named by a variable, and what a child shell, a function or a script block is handed;
-  - what a listing hands on through its filters — by a pipe, to `xargs`, a loop, a variable or a pair of parentheses. The filters are
-    read: a clean-up whose filter leaves the spec state out says nothing;
+  - a program or a short script held by a variable, and what a child shell, a function or a script block is handed;
+  - what a listing hands on through its filters — by a pipe, to `xargs`, a loop, a variable or a pair of parentheses. A filter by name or
+    by path is read, so a clean-up that names only other files says nothing;
   - removers by other names: a trash, an archiver that deletes what it packs, a file object's own methods.
 
-  It adds refusals and lets nothing through that 1.52 stopped, but for one false refusal: a PowerShell loop over a list with a blank after
-  its comma (`'dist', 'src'`) whose body listed each folder. Reading the specs, or copying them elsewhere, says nothing.
+  It lets nothing through that 1.52 stopped. Reading the specs, or copying them elsewhere, says nothing. Other spellings remain: see the
+  known limits.
 - **A read-only `find` beside a removal could keep the approval hook busy past its 6 seconds**, and the command was then asked about (1.52):
   a search that removes nothing no longer has its folders searched for projects.
-- **A long chain of PowerShell assignments left the approval hook without an answer**, so it was asked about: the words behind each
-  link were read again at every link. They are read once now: 0.7 s for a 64 KB chain, with the answer its content gives.
-- **The end-of-turn gate, in Portuguese and Spanish, sent back some honest answers and let others through:**
-  - "não verifiquei o login" and "não testei — só li o código" (and their Spanish forms) now say that something was not checked, as
-    English's "I did not test it" does;
+- **A long chain of PowerShell assignments (`$a = $b = … = 'x'`) left the approval hook without an answer**, so it was asked about. A
+  64 KB chain is answered in 0.7 s now, by what it does.
+- **The end-of-turn gate sent back some honest answers and let others through:**
+  - in Portuguese and Spanish, "não verifiquei o login" and "não testei — só li o código" (and their Spanish forms) now count as saying
+    that something was not checked, and so does a plain "I did not test it" in English;
   - "Unverified: none", "Por verificar: nada" and "0 tasks unverified" no longer count as saying so, and neither does an admission
-    that is struck through;
-  - a code span glued to a word is read as one written apart.
+    that is struck through.
 
 ### Known limits
-- What the reading of values and listings leaves out:
-  - a list that goes through a file, inline scripts and script files, a value changed by a string's own methods, and a listing that
-    another program rewrites into other names;
-  - in a loop over a listing that starts above `.specs/`, a condition on an item's size or date;
-  - cmd.exe's delayed variables, a shell on another machine, a link to `.specs/` that has another name, and values put together more
-    levels deep than the reading goes;
-  - the folder that holds a feature's observed log, when a listing of folders takes it.
+- What the approval guard's new reading leaves out, and lets through:
+  - files chosen by what is in them or by git's status and, in PowerShell, by their size or date, when the search starts above `.specs/`;
+  - a folder worked out from an item that a search found, and a choice made by a condition in a loop's body;
+  - a list that goes through a file, inline scripts and script files, a value changed by a string's own methods, a property read on plain
+    text, and a listing that another program rewrites into other names;
+  - a set of characters in a name pattern (`[[:alpha:]]`), and cmd.exe's delayed variables;
+  - a shell on another machine, a link to `.specs/` that has another name, and values nested in one another many levels deep.
 
-  1.52's other known limits stand, but for the listings and the removers above.
+  1.52's other known limits stand, except those on listings and on the removers named above.
 - A command that names the spec state and is too long or too nested for these readings is refused at `deny`, as one too long for the
   older ones is.
-- Refused as before, though it leaves the project's spec state alone: a PowerShell removal or move of everything in a folder by a wildcard
-  (`Remove-Item dist/* -Recurse`), and a `find` that removes every `.json` below one, since each may take another project's `.specs/`
-  there. Name the folder itself instead.
+- Refused as before, though it leaves the project's spec state alone:
+  - a PowerShell removal or move of everything in a folder by a wildcard (`Remove-Item dist/* -Recurse`), a loop over a list of folders that
+    lists and empties each, and a `find` that removes every `.json` below a folder: each may take another project's `.specs/`
+    there. Name the folder itself instead;
+  - a clean-up from the project's root that leaves `.specs/` out with an exclusion (`-not -path`, `-Exclude`). Name the folders to clean instead.
 - A file command that loops over the state files to rewrite them is refused even when it only adds a line break at their end: the
   engine writes those files.
 - Judged for many projects at once on a busy machine, a 64 KB chain of PowerShell assignments can still take the hook past its 6 seconds: it
   is asked about.
-- The end-of-turn gate sends back once an admission that names a thing it does not know; a dash or a code span after "Unverified:" still
-  counts as one.
+- The end-of-turn gate sends back once an admission that names a thing it does not know. After "Unverified:", a dash, an
+  arrow or a code span still counts as an admission.
 - What it costs, measured on Windows: a command that names the spec state takes about 11 ms longer to check with the approval guard
   on; other commands, nothing measurable.
 
 ### Tests
 - `node mcp/test.js` 3890 assertions (was 3890), `node cli/test-cli.js` 788 (was 788).
-- New: `10-guards-state-reach.js` — each class through the hook, the everyday commands that must say nothing, and what bounds it (23 of its
-  25 classes fail on 1.52.0); the admissions in three languages, sent back beside let through; the assignment chains' cost, as counts.
+- New: `10-guards-state-reach.js` — each class through the hook, the everyday commands that must say nothing, and what bounds it, with the
+  reviews' own spellings as a fixture; the admissions in three languages, sent back beside let through; the assignment chains' cost, as counts.
 - The commands were run for real: 13,658 random ones in Bash and PowerShell containers (4,827 changed the spec state: 1.52 missed
   2,864, 1.53 misses 16, all in the limits above), and 196,718 commands of real sessions judged by both versions (13 answered otherwise, each a
   write to the state files).

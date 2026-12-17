@@ -1099,7 +1099,7 @@ const deferralFacts = (items) => withMarkers(items).map((i) => i.guardian.deferr
 const failedRunFacts = (missing) => (missing.every((i) => i.status === "failed" && i.current === true &&
   (!isGuardianCheck(i.name, i.command) || (isRecord(i.guardian) && countOf(i.guardian.blocking) && !i.guardian.gaps))) ? missing.map(runFact) : []);
 
-// --- the approval guard's dev-guardian rules (guards.js calls them; with a guardian check set — guardianGuardOn) -------------------
+// --- the approval guard's dev-guardian rules (approval.js calls them; with a guardian check set — guardianGuardOn) -------------------
 // .specs/guardian.cjs is code the gate runs and .guardian/baseline.json what it accepts as known: an agent's write of either is a
 // guard-down, like removing the check — settings "guardian-launcher" / "guardian-baseline". So is an agent-run `baseline update`
 // (the launcher's or dev-guardian's own: it accepts every current finding, the feature's included — "guardian-baseline-update") and

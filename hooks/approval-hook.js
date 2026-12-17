@@ -331,7 +331,7 @@ function judge(payload, pre, opts) {
     // check runs, from a stricter outer one without it, went through.
     const rank = (d) => Math.max(0, LEVELS.indexOf(d));
     // (1.49) the file system last, after EVERY project's reading of the text: a folder that never answers must not hold up another project's
-    // refusal (opts.later — guards.js, the folders of a recursive delete), so those are asked in a second round, where nothing stopped the call
+    // refusal (opts.later — shell-folders.js, the folders of a recursive delete), so those are asked in a second round, where nothing stopped the call
     const ask = (j, later, more) => {
       const dir = j.dir || cwd || process.cwd();
       // resolveFeature (as the MCP server): the prompt and the command name the feature the engine will act on

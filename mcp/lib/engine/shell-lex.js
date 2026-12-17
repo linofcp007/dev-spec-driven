@@ -44,7 +44,7 @@ const APPROVAL_GATED_TRACKS = ["tdd", "ai"];
 const APPROVAL_COMMAND_MAX = 64 * 1024; // characters of a shell command read (the hook's payload may be anything)
 const APPROVAL_SHELL_DEPTH = 3; // nested scripts (bash -c "cmd /c \"…\"") read at most this deep
 const RE_BASH_GROUP_WORD = /^(?:if|then|else|elif|do|while|until|!|time)$/; // (1.51) a Bash ( … ) after one of these is a subshell too
-const APPROVAL_LEX_DEPTH = 32; // $( … ) / `…` / heredoc scripts lexed at most this deep (deeper: read as a plain subshell)
+const APPROVAL_LEX_DEPTH = 32; // $( … ) / `…` / heredoc scripts lexed at most this deep (deeper: read as a plain subshell, segs.tooDeep says so)
 // Words that may come before the CLI's script in the same simple command (a launcher, an env assignment, an option, a timeout, a
 // shell keyword — `! node … approve`, the very line the deny reason suggests, run by the agent itself is still an approval).
 const APPROVAL_WRAPPERS = new Set(["node", "nodejs", "bun", "deno", "npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "sudo", "doas", "env", "nohup",
@@ -531,10 +531,10 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     return segs.length ? segs[segs.length - 1] : null;
   };
   // A `$(` whose text starts at `from` → its nested command list; returns the index of its `)` (or the end), -1 past the depth bound.
-  const subst = (from) => { if (depth >= APPROVAL_LEX_DEPTH) return -1; const at = segs.length, end = shellLexList(s, from, mode, segs, true, depth + 1); ownSegs(segs, at, mode); return end; };
+  const subst = (from) => { if (depth >= APPROVAL_LEX_DEPTH) { segs.tooDeep = true; return -1; } const at = segs.length, end = shellLexList(s, from, mode, segs, true, depth + 1); ownSegs(segs, at, mode); return end; };
   // A Bash `…` substitution opening at s[at] → the index of its closing backtick (or the end); its body is lexed as a script.
   const backtick = (at) => {
-    if (depth >= APPROVAL_LEX_DEPTH) return -1;
+    if (depth >= APPROVAL_LEX_DEPTH) { segs.tooDeep = true; return -1; }
     let k = at + 1;
     while (k < s.length && s[k] !== "`") k += s[k] === "\\" ? 2 : 1;
     k = Math.min(k, s.length);
@@ -632,7 +632,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       for (; k < s.length && lvl; k++) { if (s[k] === "{") lvl++; else if (s[k] === "}") lvl--; }
       const body = s.slice(i, k);
       add(body);
-      if (/\$\(|`/.test(body) && depth < APPROVAL_LEX_DEPTH) shellSubstitutionsIn(body.slice(2), "bash", segs, depth + 1);
+      if (/\$\(|`/.test(body)) shellSubstitutionsIn(body.slice(2), "bash", segs, depth + 1);
       i = k - 1;
       continue;
     }
@@ -654,7 +654,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
         const bodyStart = i + 2 + m[0].length;
         const k = s.indexOf("\n" + n + "@", bodyStart - 1);
         const bodyEnd = k < 0 ? s.length : k;
-        if (n === '"' && depth < APPROVAL_LEX_DEPTH && bodyEnd > bodyStart) shellSubstitutionsIn(s.slice(bodyStart, bodyEnd), "ps", segs, depth + 1);
+        if (n === '"' && bodyEnd > bodyStart) shellSubstitutionsIn(s.slice(bodyStart, bodyEnd), "ps", segs, depth + 1);
         quoted = true; has = true;
         i = k < 0 ? s.length : k + 2;
         continue;
@@ -811,7 +811,7 @@ function ownSegs(segs, at, mode) {
 }
 countReads(ownSegs);
 function shellSubstitutionsIn(t, mode, segs, depth) {
-  if (depth >= APPROVAL_LEX_DEPTH) return;
+  if (depth >= APPROVAL_LEX_DEPTH) { if (mode === "bash" ? /\$\(|`/.test(t) : t.includes("$(")) segs.tooDeep = true; return; }
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
     if ((mode === "bash" && c === "\\") || (mode === "ps" && c === "`")) { i++; continue; }
