@@ -856,12 +856,39 @@ const RE_STOP_QUOTE = /^[ \t]*>/;
 // prose (after its code spans and quoted lines) before any pattern runs: stopClaims, and the Stop hook's pre-filter with the same regex.
 const RE_STOP_EMPHASIS = /\*+|_{2,}/g;
 const stopPlain = (prose) => prose.replace(RE_STOP_EMPHASIS, "");
-function stopProse(message) {
+// The message's tail without its fences and comments · a text without its quoted lines: stopProse's two ends, its code spans cut between them.
+function stopBare(message) {
   const s = String(message == null ? "" : message).replace(/\r\n?/g, "\n");
-  const unfenced = s.slice(-STOP_MESSAGE_MAX).replace(RE_STOP_FENCE, "$1");
-  return replaceHtmlCommentSpans(unfenced, () => " ")
-    .replace(RE_STOP_CODE, " ")
-    .split("\n").filter((l) => !RE_STOP_QUOTE.test(l)).join("\n");
+  return replaceHtmlCommentSpans(s.slice(-STOP_MESSAGE_MAX).replace(RE_STOP_FENCE, "$1"), () => " ");
+}
+const stopUnquoted = (text) => text.split("\n").filter((l) => !RE_STOP_QUOTE.test(l)).join("\n");
+const stopProse = (message) => stopUnquoted(stopBare(message).replace(RE_STOP_CODE, " "));
+// The same prose as the ADMISSIONS read it (1.53): what the message still says. Text struck through (`~~I did not run the tests~~`) is
+// withdrawn: out, with one of the blanks around it — a strike as GFM renders it: two tildes, no blank inside them, within one paragraph,
+// row or list item; a run of three or more, or one with no partner, is text. And a code span glued to what stands before it leaves two
+// blanks, as one written apart does: "não verifiquei`X`" noticed no X, its sentence does not end there. The claims, and the Stop hook's pre-filter, read
+// stopProse: a claim struck through still claims.
+const RE_STOP_SAID = /`[^`\n]*`|~{2,}|\n(?=[ \t]*(?:\n|$|[-+*>#|]|\d{1,9}[.)][ \t]))/g;
+function stopSaid(bare) {
+  const blank = (c) => c === undefined || /\s/.test(c);
+  const out = []; // the pieces kept
+  let at = 0, open = null; // the strike that may close: { n: the pieces before it, blank: a blank (or nothing) before it }
+  for (const m of bare.matchAll(RE_STOP_SAID)) {
+    const t = m[0], before = bare[m.index - 1];
+    out.push(bare.slice(at, m.index));
+    at = m.index + t.length;
+    if (t === "\n") open = null;
+    if (t[0] === "`") out.push(blank(before) ? " " : "  ");
+    else if (t === "~~" && open && !blank(before)) {
+      out.length = open.n;
+      if (open.blank && (bare[at] === " " || bare[at] === "\t")) at++;
+      open = null;
+    } else {
+      if (t === "~~" && !blank(bare[at])) open = { n: out.length, blank: blank(before) };
+      out.push(t);
+    }
+  }
+  return stopUnquoted(out.join("") + bare.slice(at));
 }
 // every language's claim patterns (i18n stopGate.claims; pt-BR's are pt's plus its own), once each, in
 // stopPatterns' order.
@@ -929,7 +956,8 @@ function stopScan(prose, plain) {
 // opts.allPatterns (tests): run every claim pattern, whatever the triggers say — the answer must be the same. opts.plain (tests): scan
 // the prose as it is, never its one-byte projection (stopScan) — the answer must be the same.
 function stopClaims(message, opts = {}) {
-  const scan = stopScan(stopPlain(stopProse(message)), opts.plain === true);
+  const bare = stopBare(message), prose = stopPlain(stopUnquoted(bare.replace(RE_STOP_CODE, " "))), said = stopPlain(stopSaid(bare));
+  const scan = stopScan(prose, opts.plain === true);
   const P = scan.P, text = scan.orig; // the patterns run on scan.text; what follows reads the prose itself
   const pos = (k) => (scan.at ? scan.at[k] : k); // a scanned index → the prose's
   const lang = guessLang(text); // decides "no" (a PT text: em + o) and "se" (an ES text: reflexive) — see stopNegates
@@ -965,15 +993,17 @@ function stopClaims(message, opts = {}) {
   }
   // An admission counts unless it names a failure already fixed ("I fixed the 2 failing tests", "Previously 4 tests failed",
   // "the 2 failing tests now pass") or a count of zero ("0 tests failing", "none of the tests fail" — those
-  // were read as admissions and the gate stayed silent on "All tasks done. 0 tests failing.").
-  const admitted = P.admissions.some((re) => {
+  // were read as admissions and the gate stayed silent on "All tasks done. 0 tests failing."). Read on their own prose (stopSaid).
+  const own = said === prose ? scan : stopScan(said, opts.plain === true);
+  const ownPos = (k) => (own.at ? own.at[k] : k);
+  const admitted = own.P.admissions.some((re) => {
     re.lastIndex = 0;
     let m;
-    while ((m = re.exec(scan.text)) !== null) {
+    while ((m = re.exec(own.text)) !== null) {
       if (m[0] === "") { re.lastIndex++; continue; }
-      const start = pos(m.index);
-      if (stopZeroCount(text, start)) continue;
-      if (!stopPastFailure(text, start, pos(m.index + m[0].length), wordsOf)) return true;
+      const start = ownPos(m.index);
+      if (stopZeroCount(own.orig, start)) continue;
+      if (!stopPastFailure(own.orig, start, ownPos(m.index + m[0].length), wordsOf)) return true;
     }
     return false;
   });
