@@ -1854,12 +1854,18 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     attributes, the variable and alias cmdlets, a splat's table; cmd.exe's `for /f` over a command. `printedText` is what a substitution's
     last command prints — each read once while the outermost one is. `definitions` keeps the bodies of functions and parameter blocks, and
     `calledBody` reads a body again with a call's arguments: only one that uses a variable and does something to a file (`f.does`), on a budget
-    of its own (`BODIES_TEXT`). The tracker's names have no case, Bash's do: `noteSpelling` holds the value of a name's other spelling
+    of its own (`BODIES_TEXT`). What the body sets lasts, but for the names it keeps to itself: a Bash function's `local` ones (`keepNames`:
+    `local d=$1` in one called with the folder made a later, harmless `$d` refused), a PowerShell one's. `putVar` holds a PowerShell list as the
+    values of its name, whatever set it. After a `cd` to a loop's value the folder the command stands in is a MARK (`hereText`, `ctx.cwds`): `$PWD`, a
+    listing without a path and a relative `cd` start from each. The tracker's names have no case, Bash's do: `noteSpelling` holds the value of a name's other spelling
     beside it, so the two stand together and neither hides the other.
   - **A listing is a value** (`MARK`, `markOf`): its items — each with the filters it went through (`cuts`) — stand in a text as one mark,
     which a variable, a loop, a substitution or a ( … ) hands on as any text. `listedItems` (shell-reach.js) walks the pipe back to the command
     that lists: grep's, `Where-Object`'s and `Select-Object`'s filters are EVALUATED on the item (2 goes on, 1 the text does not say, 0
-    does not); a count (head, -First) may keep any of them; what changes the text (`cut`, `awk`) leaves "some name of those".
+    does not); a count (head, -First) may keep any of them; what changes the text (`cut`, `awk`) leaves "some name of those". `dirname` / `basename` work on each
+    item. The bare names `ls` prints are no path from here (`l.bare`), and an item no longer whole is judged as a file, never as the folder
+    (`isFiltered`): `ls .specs | xargs -I{} … backup/{}` was refused for both. A search's set of characters, a word boundary or more
+    alternatives than `RE_TEXTS` is a MAYBE (a class by its name, `RE_CLASS`, had been read as "never").
   - **Judge** — `noteReach` records each operation's target: one that names `.specs/` or `.guardian/` goes through `shellOpActions`, so the
     accepts are the older ones; a wildcard's and a listing's items wait for the project (`reachTakes`), compared by name with the state the
     project HAS (`stateOf`: roadmap.json, each feature's .state.json and observed log, dev-guardian's launcher and baseline where its check is set, the folders holding them).
@@ -1867,7 +1873,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     it is what a clean-up looks like. No disk read where no state file's name can fit (`mayName`).
   - **Its bounds are its own** (`ownBounds`: `REACH_TEXTS`, `REACH_WORK`, a project's `REACH_STEPS`; `MARK_ITEMS` / `MARK_CUTS` / `MARKS_HELD`,
     `LISTS_DEEP`, `PRINTS_DEEP`, `ITEMS_DEEP`, `BLOCKS_DEEP`, `RE_TEXTS` / `RE_LONG`, `SPELLED` / `SPELLED_TEXT`, `ARGS_HELD` / `ARGS_TEXT`, `FNS_MAX`,
-    `BODIES_TEXT`): what it spends is never taken from the folders' reading. Past one (`W.reachOver`) the command is too long to read
+    `BODIES_TEXT`; and nesting past the lexer's own depth, `segs.tooDeep`): what it spends is never taken from the folders' reading. Past one (`W.reachOver`) the command is too long to read
     (`tooLongExpanded("paths")`) — only where it names the spec state at all. Each was found by timing hostile shapes on both versions at 4, 16
     and 64 K, not by the suite: listings in one another read again at each level (7 s at 4 K; open ones filled the stack), a listing filtered from
     itself doubling its items, a substitution read several times a level, two spellings of a name each holding the other (out of memory:
@@ -1879,13 +1885,16 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     196,718 commands of real sessions at deny: 13 answers changed, each a real write to a .state.json or roadmap.json; none a thrown
     error. Repeat both after a change here (the generators are not in the repository: a list of verbs × ways to name × listings × filters).
     The random generators only reach what their author thought of: the three reviews wrote some 290 commands by hand and found 17 classes
-    the 13,658 had not (mcp/tests/fixtures/state-reach.json holds them, with what must say nothing beside them).
+    the 13,658 had not. Then the mutation pass: **each living mutant was run over every command list of the round, and where nothing told it
+    apart a command was written for it** — that found five classes more and three false refusals the reviews had missed
+    (mcp/tests/fixtures/state-reach.json holds all of them, with what must say nothing beside them).
   - **What it leaves out, by class:** a list that goes through a file; inline scripts (as everywhere); a program it does not know
     given such a path (the older `specs-arg` ask covers a path it names); the string methods of a value, and a property read on plain text; a
-    listing another program rewrites (`sed`, `awk`) into names; above `.specs/`, files chosen by their content, by git's status or (PowerShell) by
-    size or date, and a condition in a loop's body; a folder worked out from a found item; a name pattern's set of characters
-    (`[[:alpha:]]`); cmd.exe's delayed variables; a shell on another machine; a link to
-    `.specs/` under another name; values nested deeper than the bounds above. Refused though harmless: a clean-up that leaves `.specs/` out by
+    listing another program rewrites (`sed`, `awk`) into names; above `.specs/`, files chosen by their content, by git's status, by a
+    pattern's undecided part or (PowerShell) by size or date, and the folder of a found item; that folder in PowerShell anywhere; a condition
+    in a loop's body; a name set again in a branch or in a function's body (the tracker's rule: the last value written counts — a union of
+    both refuses functions that share a local name); cmd.exe's delayed variables; a shell on another machine; a link to
+    `.specs/` under another name; scripts nested deeper than `APPROVAL_SHELL_DEPTH`. Refused though harmless: a clean-up that leaves `.specs/` out by
     an exclusion, since an exclusion is not read as one.
 - **Known limits — the honest list** (the older readings'; since 1.53 the reading above follows many of these classes after them: a
   value `read`, `set --`, `printf -v` or a command's output gives, a default expansion, PowerShell's variable cmdlets, braces, scopes, several names and joined

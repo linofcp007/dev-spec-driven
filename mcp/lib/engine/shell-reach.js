@@ -137,7 +137,10 @@ function regexTexts(re, ext) {
   }
   return out;
 }
+// (a set that holds a class by its name, `[[:alpha:]]`: one character, which is not said)
+const RE_CLASS = /\[\^?\]?(?:\[[:.=][A-Za-z]{1,12}[:.=]\]|[^\]])*\]/g;
 function regexSays(re0, ext, fold, s) {
+  if (/\[[:.=][A-Za-z]{1,12}[:.=]\]/.test(re0)) return re0.length > RE_LONG ? 1 : Math.min(1, regexSays(re0.replace(RE_CLASS, (m) => (/\[[:.=]/.test(m) ? "." : m)).replace(/\[(?=[:.=])/g, "."), ext, fold, s));
   const texts = regexTexts(re0, ext), re = texts[0];
   if (texts.length > 1) return Math.max(...texts.map((x) => regexSays(x, ext, fold, s)));
   const each = re.split(ext ? "|" : "\\|"); // (alternatives, each a text of its own: `a|b`)

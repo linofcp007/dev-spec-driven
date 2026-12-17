@@ -12,12 +12,13 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
 - **The approval guard let through a change to the spec state's files when no word of the command named them as written**, at `ask`
   and at `deny` (older). It now reads these ways of reaching them, in Bash, PowerShell and cmd.exe, whether the command removes, moves,
   packs, copies over or writes them:
-  - a loop's value after a `cd` or inside a longer word, a folder the loop itself goes into, and what another command prints;
-  - a value set by other means than a plain assignment — Bash's builtins that read or set one, PowerShell's cmdlets, scopes, several
-    names at once, joined and formatted strings —, and an assigned command whose file list goes on over several lines;
+  - a loop's value after a `cd` or inside a longer word, what is listed in a folder the loop itself goes into, and what another command
+    prints;
+  - a value set by other means than a plain assignment — Bash's builtins that read or set one, PowerShell's cmdlets, scopes, lists,
+    several names at once, joined and formatted strings —, and an assigned command whose file list goes on over several lines;
   - a program or a short script held by a variable, and what a child shell, a function or a script block is handed;
-  - what a listing hands on through its filters — by a pipe, to `xargs`, a loop, a variable or a pair of parentheses. A filter by name or
-    by path is read, so a clean-up that names only other files says nothing;
+  - what a listing hands on through its filters — by a pipe, to `xargs`, a loop, a variable or a pair of parentheses —, and in Bash the
+    folder or the last name of each item. A filter by name or by path is read, so a clean-up that names only other files says nothing;
   - removers by other names: a trash, an archiver that deletes what it packs, a file object's own methods.
 
   It lets nothing through that 1.52 stopped. Reading the specs, or copying them elsewhere, says nothing. Other spellings remain: see the
@@ -34,12 +35,14 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
 
 ### Known limits
 - What the approval guard's new reading leaves out, and lets through:
-  - files chosen by what is in them or by git's status and, in PowerShell, by their size or date, when the search starts above `.specs/`;
-  - a folder worked out from an item that a search found, and a choice made by a condition in a loop's body;
+  - when the search starts above `.specs/`: files chosen by what is in them, by git's status, by a set of characters, a word boundary or
+    more than 64 alternatives in a pattern and, in PowerShell, by their size or date; and the folder of an item it found;
+  - in PowerShell, the folder of a listed item wherever the search starts; a choice made by a condition in a loop's body;
+  - a name set again in a branch, or in the body of a function: the last value written counts;
   - a list that goes through a file, inline scripts and script files, a value changed by a string's own methods, a property read on plain
     text, and a listing that another program rewrites into other names;
-  - a set of characters in a name pattern (`[[:alpha:]]`), and cmd.exe's delayed variables;
-  - a shell on another machine, a link to `.specs/` that has another name, and values nested in one another many levels deep.
+  - cmd.exe's delayed variables, a shell on another machine, a link to `.specs/` that has another name, and scripts nested in one another
+    more than a few levels deep.
 
   1.52's other known limits stand, except those on listings and on the removers named above.
 - A command that names the spec state and is too long or too nested for these readings is refused at `deny`, as one too long for the

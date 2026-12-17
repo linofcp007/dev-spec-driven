@@ -25,11 +25,11 @@ let shellWork, APPROVAL_CHILD_SEG, shellSegOps, cmdBare, cmdIfWords, sameWords, 
 let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders,
   wholeTakes; // shell-folders.js
 let psListed, markOf; // shell-folders.js · shell-values.js
-let psSpelled, heldScripts, noteValues, noteSpelling, definitions, calledBody; // shell-values.js
+let psSpelled, heldScripts, noteValues, noteSpelling, definitions, calledBody, keepNames; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ psListed, heldScripts, markOf, psSpelled, noteValues, noteSpelling, definitions, calledBody, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ psListed, heldScripts, markOf, psSpelled, noteValues, noteSpelling, definitions, calledBody, keepNames, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -305,15 +305,16 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       c.afar = afar0 || su || by.includes("wsl") || as.some((w) => /^(?:-[A-Za-z]*[uiH]|--(?:user|login|set-home)(?:=.*)?)$/.test(w));
     }
     if (depth >= APPROVAL_SHELL_DEPTH) return;
-    // (1.53) a function or a script block called: its body once more with the arguments given — what it sets lasts (a PowerShell one's own variables
-    // but for new names: they are its scope's)
+    // (1.53) a function or a script block called: its body once more with the arguments given — what it sets lasts (but a Bash one's `local`
+    // names, and a PowerShell one's variables other than new names: they are its scope's)
     const call = values ? calledBody(words, mode, c) : null;
     if (call) {
-      const was = { args: c.args, same: c.same }, vars = mode === "ps" ? Object.assign({}, c.vars) : null;
+      const was = { args: c.args, same: c.same }, vars = mode === "ps" ? Object.assign({}, c.vars) : null, back = call.locals && call.locals.length ? keepNames(c, call.locals) : null;
       c.same = true;
       ownBounds(c, "calls", () => { call.bind(c); shellApprovalActions(call.body, level, depth + 1, mode, meta, c); });
       Object.assign(c, was); c.segsNow = segs;
       if (vars) Object.assign(c.vars, vars);
+      if (back) back();
     }
     const nested = [], seen = new Set();
     const add = (acts) => { for (const a of acts) { const k = JSON.stringify(a); if (!seen.has(k)) { seen.add(k); nested.push(a); } } };

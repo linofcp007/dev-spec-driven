@@ -331,7 +331,14 @@ function heldScripts(w, mode, ctx) {
   const held = foldTexts(w, mode, ctx);
   return (held && held.length ? held.slice(0, 64) : [w]).map((t) => shellVarText(t, ctx.vars, ctx)).filter((t) => t.trim() && !t.includes(SHELL_VAR) && !t.includes(MARK));
 }
-// A simple command that calls one of them → { body, bind } — bind(ctx) sets what its arguments give —, or null
+// The names a Bash function keeps to itself (`local d=$1`; `declare -g` sets the script's) — and what they hold now: → puts it back
+const RE_BASH_LOCAL = /(?:^|[\n;&|(){}]|\b(?:then|do|else))[ \t]*(?:local|declare|typeset)((?:[ \t]+(?:[^\s;&|"'\\]|\\.|"[^"]*"|'[^']*')+)+)/g;
+const localNames = (body) => [...new Set([...body.matchAll(RE_BASH_LOCAL)].flatMap((m) => { const l = m[1].match(/(?:[^\s"'\\]|\\.|"[^"]*"|'[^']*')+/g) || []; return l.some((w) => /^-[A-Za-z]*g/.test(w)) ? [] : l.map((w) => (/^([A-Za-z_]\w*)(?:\+?=|$)/.exec(w) || [])[1]).filter(Boolean); }).map((n) => n.toLowerCase()))];
+function keepNames(ctx, names) {
+  const held = names.map((n) => [n, !!(ctx.unseen && ctx.unseen.has(n)), [["vars", n], ["arrays", n], ["spelled", n], ["folds", "bash:" + n], ["folds", "bash:=" + n]].map(([o, k]) => [o, k, ctx[o] && own(ctx[o], k) ? ctx[o][k] : undefined])]);
+  return () => { for (const [n, hidden, l] of held) { if (ctx.unseen) ctx.unseen[hidden ? "add" : "delete"](n); for (const [o, k, v] of l) if (v !== undefined) (ctx[o] || (ctx[o] = Object.create(null)))[k] = v; else if (ctx[o]) delete ctx[o][k]; } };
+}
+// A simple command that calls one of them → { body, bind, locals } — bind(ctx) sets what its arguments give —, or null
 function calledBody(words, mode, ctx) {
   if (!ctx.fns || !words.length || (mode === "bash" && (words.openParen || words.includes("function")))) return null; // (`f() { … }`: its definition)
   let i = 0;
@@ -347,7 +354,7 @@ function calledBody(words, mode, ctx) {
   if (W.bodies === undefined) W.bodies = BODIES_TEXT;
   if ((W.bodies -= f.body.length + 64) < 0) { W.reachOver = true; return null; }
   const args = words.slice(i + 1);
-  if (mode === "bash") return { body: f.body, bind: (c) => putArgs(c, args.map((w) => heldText(w, mode, c))) };
+  if (mode === "bash") return { body: f.body, locals: f.locals || (f.locals = localNames(f.body)), bind: (c) => putArgs(c, args.map((w) => heldText(w, mode, c))) };
   // (by name, then by position; `$args`: what no parameter takes)
   const parts = psParts(words, i + 1, ctx, 0), text = (w) => heldText(w, mode, ctx), got = Object.create(null), rest = [];
   for (let j = 0; j < parts.length; j++) {
@@ -362,4 +369,4 @@ function calledBody(words, mode, ctx) {
   } };
 }
 
-module.exports = { MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, noteSpelling, definitions, calledBody, __link };
+module.exports = { MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, noteSpelling, definitions, calledBody, keepNames, __link };
