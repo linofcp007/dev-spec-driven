@@ -361,6 +361,8 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       const s0 = q > 0 && rest.script.slice(q + 1).trim() ? copyOf(stateOf()) : null, w0 = c.work || 0;
       if (rest) lex(rest.script, rest.mode);
       if (c.wholes && p === "eval" && !words.slice(j + 1).some((w) => /\s/.test(w))) lex(words.slice(j + 1).join(" "), "bash"); // (1.52: with no quotes)
+      // (1.53) a script of one word with no blank in it: `iex "[IO.File]::Delete('…')"`, `bash -c '>x'`
+      else if (c.wholes && APPROVAL_SHELLS.has(p) && p !== "cmd") for (const w of words.slice(j + 1, end)) if (/[(>]/.test(w) && !/\s/.test(w)) lex(w, approvalShellMode(p));
       if (s0) again(s0, w0, () => lex(rest.script.slice(1, q) + rest.script.slice(q + 1), "cmd"));
       if (APPROVAL_START_PROCESS.has(p) && (p !== "start" || mode === "ps")) {
         // (FX1) -WorkingDirectory: the started line runs in a folder this reading doesn't follow (scoped to that line)

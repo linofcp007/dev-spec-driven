@@ -813,7 +813,7 @@ const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g
 const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync|rimraf|del-cli|trash|trash-put|gio)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
 const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)|(?:[)\\w]\\.)(?:delete|moveto)\\(|[ \\t]--remove-files|(?:^|[\\s;&|(])zip[ \\t]+-[A-Za-z]{0,16}m|[ \\t]-sdel", "i");
 // (1.53) …or write to each item of a listing: what it writes is a variable, and something lists (`for f in $(find …); do … > $f; done`)
-const RE_VAR_WRITE = />[|>]?[ \t]{0,8}["']?\$(?!\{?null\b|[(?!])|\btee(?:-object)?[ \t][^\r\n|;]{0,200}\$|\]::(?:write|append|create|copy|open)\w{0,32}\([ \t]{0,8}[^\r\n;]{0,200}\$/i;
+const RE_VAR_WRITE = />[|>]?[ \t]{0,8}["']?\$(?!\{?null\b|[(?!])|\btee(?:-object)?[ \t][^\r\n|;]{0,200}\$|\]::(?:write|append|create|copy|open|delete|move|replace)\w{0,32}\([ \t]{0,8}[^\r\n;]{0,200}\$/i;
 const RE_LISTS_MAYBE = /\*|(?:^|[\s;&|({`=])(?:find|ls|dir|gci|get-childitem|fd|fdfind|rg|[ef]?grep|git)(?=[\s;|)}]|$)/i;
 const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t) || (RE_VAR_WRITE.test(t) && RE_LISTS_MAYBE.test(t));
 function wholeCommandMayBe(raw, decoded = false) {

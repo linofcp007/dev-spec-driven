@@ -186,6 +186,8 @@ exports.run = async ({ ok, S }) => {
     ["PS!", "foreach ($d in (Get-ChildItem packages)) { Remove-Item $d -Recurse }", "@B/mono", "@B/mono/packages/app"],
     ["PS!", "foreach ($d in Get-ChildItem) { Move-Item $d.FullName C:/old }", "@B/ws"], ["PS!", "foreach ($d in Get-Item ..) { Remove-Item $d -Recurse }"],
     ["PS!", "foreach ($d in (Get-ChildItem -Directory).Name) { Remove-Item $d -Recurse }", "@B/ws"],
+    // (1.53: a filter read — what it lets through is listed still: the project's .specs/ is one of them)
+    ["PS!", "gci | ? { $_.Name -ne '.' } | ri -r"], ["PS!", "Get-ChildItem -Directory | Where-Object { $_.Name -ne 'x' } | Remove-Item -Recurse", "@B/ws"],
     // silent
     ["PS", "Get-ChildItem .. | Where-Object { $_.Name -like '*.log' } | Remove-Item -Recurse"], ["PS", "foreach ($d in Get-ChildItem dist) { Remove-Item $d.FullName -Recurse }"],
     ["PS", "git status --short | % { $_.Substring(3).Replace('/', '\\') } | Remove-Item -Recurse"], ["PS", "Get-Content .gitignore | % { $_.Trim('/') } | Remove-Item -Recurse -Force"],
@@ -193,7 +195,7 @@ exports.run = async ({ ok, S }) => {
     ["PS", "Get-ChildItem -Directory | ? { $_.Name -notin 'proj','x' } | Remove-Item -Recurse", "@B/ws"],
     ["PS", "Get-ChildItem -Directory | Where-Object { $_.Name -notlike 'proj*' } | % { Remove-Item $_.FullName -Recurse }", "@B/ws"],
     ["PS", "Get-ChildItem .. -Directory | Where-Object { $_.FullName -ne \"$PWD\" } | Remove-Item -Recurse"],
-    ["PS", "Get-ChildItem -Directory | ? { -not ($_.Name -eq 'proj') } | Move-Item -Destination old", "@B/ws"], ["PS", "gci | ? { $_.Name -ne '.' } | ri -r"],
+    ["PS", "Get-ChildItem -Directory | ? { -not ($_.Name -eq 'proj') } | Move-Item -Destination old", "@B/ws"], ["PS", "gci | ? { $_.Name -eq '.' } | ri -r"], ["PS", "gci | ? { $_.Name -ne '.specs' } | ri -r"],
     ["PS", "Get-ChildItem packages -Directory | % { Remove-Item \"packages\\$($_.Name)\\dist\" -Recurse -Force }", "@B/mono", "@B/mono/packages/app"],
     ["PS", "Get-ChildItem *.log | % { Remove-Item $_.Name -Recurse }", "@B/ws"],
     ["PS", "Get-ChildItem packages | % { Remove-Item \"out/$($_.Name)\" -Recurse }", "@B/mono", "@B/mono/packages/app"],

@@ -1374,9 +1374,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         nested: twice("bash -c 'ls .specs; rm -f " + w300 + "'; (cd src); rm -f *.tmp", "bash -c 'ls .specs; rm -f " + w300 + "'; (echo src); rm -f *.tmp"),
         child: twice("bash -c 'cd src; ls .specs; rm -f " + w300 + "'; rm -f *.tmp", "cd src; ls .specs; rm -f " + w300 + "; cd ..; rm -f *.tmp") };
       all("1.51 review 1: the second reading's cost, as counts — a child's marks walked and its state copied once a level; past its own bound no copy, too long, refused, the reason naming that bound; no segment before the first child that changed what is tracked read twice (got " + js(C) + ")", {
-        "nested groups: 7 marks walked and 1 copy a level": () => js(C.nest.map((x) => [x.marks, x.copies, x.d])) === js([[3500, 500, "allow"], [7000, 1000, "allow"]]),
-        "groups opened on one command: 4 marks a level; piped groups side by side: 50 marks and 8 copies a group": () =>
-          js(C.same.map((x) => [x.marks, x.copies, x.d]).concat(C.piped.map((x) => [x.marks, x.copies, x.d]))) === js([[1003, 250, "allow"], [2003, 500, "allow"], [5000, 800, "allow"], [10000, 1600, "allow"]]),
+        // (1.53: a command that names the spec state is read for what its words stand for too — a copy more a level, and the marks of that pass)
+        "nested groups: 10 marks walked and 2 copies a level": () => js(C.nest.map((x) => [x.marks, x.copies, x.d])) === js([[5000, 1000, "allow"], [10000, 2000, "allow"]]),
+        "groups opened on one command: 6 marks a level; piped groups side by side: 72 marks and 16 copies a group": () =>
+          js(C.same.map((x) => [x.marks, x.copies, x.d]).concat(C.piped.map((x) => [x.marks, x.copies, x.d]))) === js([[1504, 500, "allow"], [3004, 1000, "allow"], [7200, 1600, "allow"], [14400, 3200, "allow"]]),
         "past the bound: too long, its length the bound, no copy past it": () => C.bound[0].d === "allow" && C.bound[1].d === "deny/too-long 262144" && C.bound[2].d === "deny/too-long 262144" && C.bound[2].copies === C.bound[1].copies,
         "before the first child: read once": () => C.before <= 3 && C.nested <= 3 && C.child <= 3,
       });
@@ -1518,7 +1519,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         "starts in one folder: read once (a name's two paths)": () => js(C2c.one.map((x) => [x.reads, x.d])) === js([[200, "allow"], [200, "allow"]]),
         "starts read apart past FIND_PAIRS: one path, refused": () => js(C2c.apart.map((x) => [x.reads, x.d])) === js([[1, "deny"], [1, "deny"]]),
         "compounds: twice the compounds, twice the count": () => js(["brace", "cased", "bg"].map((k) => C2c[k].map((x) => [x.marks, x.copies, x.d]))) ===
-          js([[[1397, 200, "allow"], [2797, 400, "allow"]], [[1700, 200, "allow"], [3400, 400, "allow"]], [[700, 100, "allow"], [1400, 200, "allow"]]]),
+          js([[[1996, 400, "allow"], [3996, 800, "allow"]], [[2400, 400, "allow"], [4800, 800, "allow"]], [[1000, 200, "allow"], [2000, 400, "allow"]]]),
       });
     }
   }

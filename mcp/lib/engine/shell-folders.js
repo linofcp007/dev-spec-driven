@@ -300,7 +300,7 @@ function noteTested(words, mode, ctx) {
   if (!test) return;
   if (ctx.found && part.some((w) => w.includes("{}"))) ctx.found = ctx.found.map(([t, l]) => [t, { ...l, cuts: (l.cuts || []).concat(MAYBE) }]); // (1.53: for noteReach; cutsSay: no folder taken whole)
   if (!ctx.folds) return;
-  const names = new Set(part.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : shellVarNames(w)))), any = (words.subst || []).length > 0 || (ctx.outs && [...names].some((n) => ctx.outs.has(n)));
+  const names = new Set(part.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : shellVarNames(w)))), any = (words.subst || []).length > 0 || part.some((w) => w.includes(MARK)) || (ctx.outs && [...names].some((n) => ctx.outs.has(n)));
   for (const k of Object.keys(ctx.folds)) if (!(ctx.tested && ctx.tested[k]) && k.startsWith(mode + ":") && (any || names.has(k.slice(mode.length + 1).replace(/^=/, "")))) {
     (ctx.tested || (ctx.tested = Object.create(null)))[k] = true;
     // (1.53) …but of the state's own files: an item the text does not say is handed on (listedItems' cuts) — for noteReach
@@ -488,7 +488,7 @@ function listedWhole(seg0, mode, ctx, alone, files) {
   if (fileOnly && !files) return []; // (files alone)
   const names = get("filter", "include").concat(pos.length > 1 ? list(l.words[pos[1]]) : []), deep = Object.keys(named).some((n) => "recurse".startsWith(n) || "depth".startsWith(n));
   const out = (paths.length ? paths : ["."]).flatMap((d) => (RE_SHELL_WILD.test(d) ? [d] : []).concat((names.length ? names : RE_SHELL_WILD.test(d) ? [] : ["*"]).flatMap((n) => (deep ? [d + "/" + n, d + "/" + SHELL_ANY + "/" + n] : [d + "/" + n]))));
-  return plain(out, { except: get("exclude"), only: names.length ? names : null, ...(fileOnly ? { files: true } : {}) });
+  return plain(out, { except: get("exclude"), only: names.length ? names : null, ...(fileOnly ? { files: true } : {}), ...(files && Object.keys(named).some((n) => n === "ad" || (n.length > 1 && "directory".startsWith(n))) ? { dirs: true } : {}) });
 }
 // find's expression as find reads it, from words[i] → { expr, max, min, depth }; null: nested past FIND_DEPTH. A node: ["and" | "or" |
 // "list", nodes], ["not", node], ["name" | "path", pattern, case folded], ["type", letters], ["regex", globs that take what it does — null: not read], ["empty"], ["prune"], ["do", what it does —
@@ -579,7 +579,7 @@ function findReaches(e, below, px, W) {
   return false;
 }
 // (1.53) Do the filters a listing's items go through let this one go on? 2 surely, 1 the text does not say, 0 no
-const cutsSay = (cuts, printed, name, file) => (cuts || []).reduce((v, c) => Math.min(v, c({ printed, name, full: printed, file })), 2);
+const cutsSay = (cuts, printed, name, file, full = printed) => (cuts || []).reduce((v, c) => Math.min(v, c({ printed, name, full, file })), 2);
 // (1.53) …and of the one name below its start: 2 surely, 1 maybe, 0 no, and the text it prints (shell-reach.js itemSays)
 function findRun(find, below, px, file, W) {
   const { f } = find, test = findTest(find, W);
@@ -777,7 +777,7 @@ function wholeTakes(W, project, disk, sub) {
       if ((W.steps -= (e.only || []).length + (e.except || []).length) < 0) return true; // (past the bound the filters are not asked)
       const last = T[n - 1] || "", px = !e.find || !e.wild ? e.px : dirPart(e.px.slice(0, e.px.search(/[*?[\u0002]/))) + T.slice(split(e.fixed).length, n).join("/");
       if (!(e.find ? n < T.length && findReaches(e, T.slice(n), px, W) : !(e.only && !e.only.some((o) => unknown(o) || nameTakes(o, last) || (!e.wild && nameTakes(o, e.x)))) && !(e.except && e.except.some((o) => nameKeeps(o, last))))) continue;
-      if (!e.find && e.cuts && cutsSay(e.cuts, e.bare ? last : e.wild ? dirPart(e.typed.slice(0, e.typed.search(/[*?[\u0002]/))) + T.slice(split(e.fixed).length, n).join("/") : e.typed, last, false) !== 2) continue; // (1.53)
+      if (!e.find && e.cuts && cutsSay(e.cuts, e.bare ? last : e.wild ? dirPart(e.typed.slice(0, e.typed.search(/[*?[\u0002]/))) + T.slice(split(e.fixed).length, n).join("/") : e.typed, last, false, (win && /^[A-Za-z]:$/.test(T[0]) ? "" : "/") + T.slice(0, n).join("/")) !== 2) continue; // (1.53)
       const stays = !e.wild && (e.rules || e.keeps) ? left(e, G, N) : false;
       if (!stays) return true;
       may = may || stays === "disk";
