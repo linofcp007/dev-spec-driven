@@ -7,7 +7,7 @@ const path = require("path");
 // Each command was run for real (Bash 5 and PowerShell 7, in a container) beside thousands of random ones like it: the refused ones change
 // the spec state, the silent ones do not. fixtures/state-reach.json: the classes the round's reviews found, each with its harmless neighbours
 // ("B | …" Bash, "PS | …" PowerShell).
-exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
+exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
   const js = JSON.stringify, AH = path.join(__dirname, "..", "hooks", "approval-hook.js");
   const box = path.join(tmp, "state-reach"), p = path.join(box, "ws", "proj"), env = { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" };
   fs.mkdirSync(p, { recursive: true });
@@ -49,6 +49,19 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
     ok(off.every((x) => x === "silent"), "1.53 state reach — …dev-guardian's files are nobody's where its check is not set (got " + js(off) + ")");
   }
   // ---- what a filter's text does not decide: above .specs/ it says nothing — it is what a clean-up looks like —, inside it, or with a file of the state named, it refuses
+  // ---- a .specs/ the disk does not answer for (but its roadmap.json: the guard is read there) is taken to hold some feature; a project opened through a link, its files listed by their real path
+  {
+    const real = { readdirSync: fs.readdirSync, lstatSync: fs.lstatSync }, below = { readdirSync: /[\\/]\.specs$/, lstatSync: /[\\/]\.specs[\\/](?!roadmap\.json$)/ }, cmds = [["B", "for f in $(find . -name '.state.json'); do rm \"$f\"; done"], ["B", "for f in $(find . -name '*.tmp'); do rm \"$f\"; done"]];
+    let got;
+    for (const m of Object.keys(real)) fs[m] = function (d, ...a) { if (below[m].test(String(d)) && String(d).includes("state-reach")) throw Object.assign(new Error("EACCES"), { code: "EACCES" }); return real[m].call(fs, d, ...a); };
+    try { got = cmds.map(([t, c]) => judge(t, c)); } finally { Object.assign(fs, real); }
+    ok(js(got) === js(["deny", "silent"]), "1.53 state reach — a .specs/ of which the disk gives roadmap.json alone is taken to hold a feature's state, and no more (got " + js(got) + ")");
+    const link = path.join(box, "link"), why = (() => { try { fs.symlinkSync(p, link, "junction"); return null; } catch (e) { return e.code; } })(), name = "1.53 state reach — a project opened through a link, its files listed by their real path";
+    if (why) skip(name, "no links here (" + why + ")"); else {
+      const at = fs.realpathSync.native(p).replace(/\\/g, "/"), by = [["B", "for f in $(find '" + at + "' -name 'road*.json'); do rm \"$f\"; done"], ["PS", "gci '" + at + "' -r -Force | ? { $_.Name -eq '.state.json' } | ri"], ["B", "for f in $(find '" + at + "' -name '*.tmp'); do rm \"$f\"; done"]].map(([t, c]) => judge(t, c, link));
+      ok(js(by) === js(["deny", "deny", "silent"]), name + " (got " + js(by) + ")");
+    }
+  }
   rows("a filter no text decides, inside .specs/ or on a name of the state", "deny", [["PS", "gci .specs -r | ? { $_.Length -gt 100 } | ri"], ["PS", "gci -r -Filter roadmap.json -Force | ? { $_.Length -gt 100 } | % { $_.Delete() }"], ["B", "find . -name roadmap.json | head -1 | xargs rm"]]);
   rows("[stated limits] a filter no text decides, above .specs/", "silent", [["PS", "gci -r -Filter *.json | ? { $_.Length -gt 100 } | ri"], ["B", "git ls-files -m | xargs rm"], ["B", "grep -rl approvals . | xargs rm"], ["B", "find . -type f | grep '[[:alpha:]]son$' | xargs rm"], ["B", "find . -name '*.json' | grep 'map\\.json\\b' | xargs rm"]]);
   rows("[stated limits] a name set again in a branch or in a function's body, and the folder of an item", "silent", [["B", "D=specs; [ -d x ] && D=dist; rm -rf \".$D\""], ["B", "D=specs; f() { D=dist; }; rm -rf \".$D\""], ["B", "for f in $(find . -name spec.md); do rm -rf \"$(dirname \"$f\")\"; done"], ["PS", "gci .specs -r -Filter *.md | % { ri $_.DirectoryName -Recurse }"]]);
@@ -63,7 +76,7 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
     ["B", "d=dist; f() { declare -g d=$1; ls; }; f specs; rm -rf \".$d\""], ["B", "d=dist; f() { local m=\"a d b\"; d=$1; }; f specs; rm -rf \".$d\""], ["B", "f() { local d=$1; ls $d; }; f dist; d=specs; f dist; rm -rf \".$d\""], ["B", "w=dd; for f in .specs/roadmap.json; do \"$w\" of=\"$f\"; done"], ["B", "w=shred; for f in .specs/roadmap.json; do \"$w\" \"$f\"; done"],
     ["B", "cd .specs; f() { (cd \"$1\" && ls) }; f /tmp; for x in roadmap.json; do rm $x; done"],
   ]);
-  rows("[silent] a loop over folders that tests the last name of each", "silent", [["B", "for d in */; do [ \"$(basename \"$d\")\" = app ] && continue; rm -rf \"$d\"; done"], ["B", "for d in */; do n=$(basename \"$d\"); case \"$n\" in a|b) continue;; esac; rm -rf \"$d\"; done"]]);
+  rows("[silent] a loop over folders that tests the last name of each", "silent", [["B", "for d in ../*/; do [ \"$(basename \"$d\")\" = app ] || rm -rf \"$d\"; done"], ["B", "for d in */; do [ \"$(basename \"$d\")\" = app ] && continue; rm -rf \"$d\"; done"], ["B", "for d in */; do n=$(basename \"$d\"); case \"$n\" in a|b) continue;; esac; rm -rf \"$d\"; done"]]);
   rows("[silent] a scope of its own, files alone, a command that names nothing of it and nests too deep", "silent", [
     ["PS", "$d = 'dist'; function C($d) { gc x }; C specs; ri \".$d\" -Recurse"], ["B", "d=dist; f() { local d=$1; ls; }; f specs; rm -rf \".$d\""], ["B", "d=dist; f() { typeset -r d=\"$1\" e='x y'; ls; }; f specs; rm -rf \".$d\""], ["B", "find . -name '*.json' | grep -n roadmap | xargs rm"], ["PS", "gci . -File | Select-Object -First 20 | Move-Item -Destination /tmp/out"], ["B", "rm \"$(" + "echo \"$(".repeat(39) + "ls dist" + ")\"".repeat(39) + ")\""],
     ["PS", "gc .specs/x.md; ri " + "(gci ".repeat(7) + "dist" + ").FullName".repeat(7)],
