@@ -12,7 +12,7 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
 - **The approval guard let through a change to the spec state's files when no word of the command named them as written**, at `ask`
   and at `deny` (older). Each of these is read now, in Bash, PowerShell and cmd.exe, whether the command removes, moves, copies over or
   writes them:
-  - a loop's value after a `cd`, or inside a longer word; a brace list after a variable; what another command prints;
+  - a loop's value after a `cd`, or inside a longer word; what another command prints;
   - a value set by other means than a plain assignment — Bash's builtins that read or set one, PowerShell's cmdlets, scopes, several
     names at once, joined and formatted strings —, and an assigned command whose file list goes on over several lines;
   - a program named by a variable, and what a child shell, a function or a script block is handed;
@@ -20,8 +20,8 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
     read: a clean-up whose filter leaves the spec state out says nothing;
   - removers by other names: a trash, an archiver that deletes what it packs, a file object's own methods.
 
-  It only adds refusals: no command 1.52 refused or asked about is let through. Everyday clean-ups of other folders, reading the specs, and
-  copying them elsewhere say nothing.
+  It adds refusals and lets nothing through that 1.52 stopped, but for one false refusal: a PowerShell loop over a list with a blank after
+  its comma (`'dist', 'src'`) whose body listed each folder. Reading the specs, or copying them elsewhere, says nothing.
 - **A read-only `find` beside a removal could keep the approval hook busy past its 6 seconds**, and the command was then asked about (1.52):
   a search that removes nothing no longer has its folders searched for projects.
 - **A long chain of PowerShell assignments left the approval hook without an answer**, so it was asked about: the words behind each
@@ -45,6 +45,9 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
   1.52's other known limits stand, but for the listings and the removers above.
 - A command that names the spec state and is too long or too nested for these readings is refused at `deny`, as one too long for the
   older ones is.
+- Refused as before, though it leaves the project's spec state alone: a PowerShell removal or move of everything in a folder by a wildcard
+  (`Remove-Item dist/* -Recurse`), and a `find` that removes every `.json` below one, since each may take another project's `.specs/`
+  there. Name the folder itself instead.
 - A file command that loops over the state files to rewrite them is refused even when it only adds a line break at their end: the
   engine writes those files.
 - Judged for many projects at once on a busy machine, a 64 KB chain of PowerShell assignments can still take the hook past its 6 seconds: it
@@ -56,8 +59,8 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
 
 ### Tests
 - `node mcp/test.js` 3890 assertions (was 3890), `node cli/test-cli.js` 788 (was 788).
-- New: `10-guards-state-reach.js` — each class through the hook, the everyday commands that must say nothing, and what bounds it; the
-  admissions in three languages, sent back beside let through; the assignment chains' cost, as counts. Each fails on 1.52.0.
+- New: `10-guards-state-reach.js` — each class through the hook, the everyday commands that must say nothing, and what bounds it (23 of its
+  25 classes fail on 1.52.0); the admissions in three languages, sent back beside let through; the assignment chains' cost, as counts.
 - The commands were run for real: 13,658 random ones in Bash and PowerShell containers (4,827 changed the spec state: 1.52 missed
   2,864, 1.53 misses 16, all in the limits above), and 196,718 commands of real sessions judged by both versions (13 answered otherwise, each a
   write to the state files).
