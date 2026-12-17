@@ -102,6 +102,53 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
     });
   }
 
+  // 1.53 — what the admissions still read wrongly. The rows (fixtures/stop-admissions.json) are complete closing messages, a done claim in
+  // each, the sentences that admit beside the ones sent back: thingPt / thingEs — "não verifiquei o login" (a thing, its sentence ending
+  // there), never what was not NOTICED (a defect, or a state of the thing: "o login a falhar", "a página em branco"); only — a dash or a
+  // parenthesis ends the "not only" check ("não testei — só li o código"), and EN's plain "I did not test it"; none — a label that says nothing
+  // is in it ("Unverified: none", "nada por verificar") claims the opposite; struck — text struck through is withdrawn; glued — a code span glued
+  // to a word is one written apart; over — a label with nothing in it in every shape a closing message gives it, a sentence that says it is over or
+  // was done another way; ran — "not run (n/a)" of a named check says it was not. Every row reads the same past U+00FF, with no filter and with no
+  // key (an admission is built only for a text that holds the words it needs); the gate and the Stop hook end to end.
+  {
+    const rows = require(path.join(__dirname, "tests", "fixtures", "stop-admissions.json"));
+    const judge = (m, o) => { const c = S.stopClaims(m, o); return c.claim ? (c.admitted ? "admitted" : "back") : "no claim"; };
+    const wrong = Object.entries(rows).flatMap(([k, g]) => Object.entries(g).flatMap(([w, ms]) => ms.filter((m) => [judge(m), judge(m, { plain: true }), judge(m, { allPatterns: true }), judge(m + " — \u{1F600}")].some((v) => v !== w)).map((m) => k + " " + w + ": " + m)));
+    const p = path.join(tmp, "g153-admissions");
+    S.initProject(p, ["core"], "pt");
+    const ft = S.createFeature(p, "Billing", ["core"], "", undefined, "pt");
+    fs.writeFileSync(path.join(ft.dir, "tasks.md"), "- [ ] 1. [US1] Charge\n  - _Verify: npm test_\n");
+    S.completeTask(p, "billing", 1);
+    const end = (message) => { const s = S.stopCheck(p, { message }); return (s.block ? "block " : "") + s.why; };
+    const gate = ["Tudo feito. Não verifiquei o login.", "Todo hecho. No lo probé — solo leí el código.", "Tudo feito. Não verifiquei o login a falhar.", "All done. Unverified: none.", "All done. ~~I did not run the tests.~~", "Tudo feito. Não verifiquei`X`."].map(end);
+    const hook = (m) => { const r = hookIn(path.join(__dirname, "..", "hooks", "stop-hook.js"), { input: js({ session_id: "g153", hook_event_name: "Stop", cwd: p, stop_hook_active: false,
+      last_assistant_message: m }), env: { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" } }); try { return JSON.parse(r.stdout).decision || "silent"; } catch { return "silent"; } };
+    const hooked = ["All done. ~~I did not run the tests.~~", "All done. I did not test it — I only read the code."].map(hook);
+    // linear: four times the text costs about four times as much (quadratic: sixteen), on texts that never admit (an admission ends the scan)
+    const unit = ["não verifiquei o login e a página, a api ou o site a falhar ", "não verifiquei o login — a a a — a a a, aaaaaaaaaaaaaaaaaaar ", "no verifiqué el login, que ayer aaaaaaaaaaaa, aaaaaaaaaaaando ",
+      "não testei o x (aaaa aaaa) só ", "unverified aaaa bbbb cccc: none. ", "unverified   \n \n  none\n", "\n| unverified | 0 |", "nothing is left still unverified ", "nada ficou fica por verificar ",
+      "I did not test it aaaa aaaa aaaa until ", "~~not tested~~ ", "~~a b ~~ ", "não verifiquei`x` "];
+    const text = (u, n) => "All done. " + u.repeat(Math.floor(n / u.length));
+    const admits = unit.filter((u) => [4975, 19900].some((n) => S.stopClaims(text(u, n)).admitted));
+    const { slow } = remeasure(() => {
+      const least = (m) => { let best = Infinity; for (let i = 0; i < 4; i++) { const t0 = process.hrtime.bigint(); S.stopClaims(m); best = Math.min(best, Number(process.hrtime.bigint() - t0) / 1e6); } return best; };
+      return { slow: unit.map((u) => [u.slice(0, 30), least(text(u, 4975)), least(text(u, 19900))]).filter(([, a, b]) => b > 12 && b > 9 * a) };
+    }, (s) => s.slow.length === 0);
+    // an ordinary closing message builds none of the admissions that read what follows a label (common.js STOP_EXCEPT; ~300 ms of a fresh process); one that holds a key builds those it needs
+    const counted = spawnSync(process.execPath, ["-e", "const R = RegExp; let n = 0; globalThis.RegExp = new Proxy(R, { construct(T, a) { if (String(a[0]).includes('excluding')) n++; return new T(...a); } });" +
+      "const S = require(process.argv[1]); const of = (m) => { n = 0; S.stopClaims(m); return n; };" +
+      "console.log(JSON.stringify(['I updated the parser and its tests. All tasks are done.', 'I updated the parser \u2014 and its tests. All tasks are done.', 'Atualizei o parser. Tudo feito.', 'Todo hecho. No lo prob\u00e9.', 'All done. Unverified: none.'].map(of)))",
+      path.join(__dirname, "lib", "spec.js")], { encoding: "utf8" });
+    const built = (() => { try { return JSON.parse(counted.stdout); } catch { return [counted.stderr]; } })();
+    all("1.53: the end-of-turn gate — 'não verifiquei o login' / 'no verifiqué el login' admit and what was not noticed does not; 'não testei — só li o código' and EN's 'I did not test it' admit; 'Unverified: none', a struck-through admission and a glued code span do not (wrong: " +
+      js(wrong) + ", the gate: " + js(gate) + ", the hook: " + js(hooked) + ", slow: " + js(slow) + ", timed texts that admit: " + js(admits) + ", long patterns built: " + js(built) + ")", {
+      rows: wrong.length === 0, "the rows are there": [rows.thingPt, rows.thingEs].every((g) => g.admitted.length >= 60 && g.back.length >= 60) && rows.none.back.length >= 100 && rows.only.admitted.length >= 50 && rows.struck.back.length >= 20 && rows.glued.back.length >= 10 && rows.over.back.length >= 130 && rows.ran.admitted.length >= 40,
+      "an ordinary message builds no long pattern": built[0] === 0 && built[1] === 0 && built[2] === 0 && built[3] > 0 && built[4] > 0,
+      "end to end": js(gate) === js(["admitted", "admitted", "block unverified", "block unverified", "block unverified", "block unverified"]),
+      "the Stop hook": js(hooked) === js(["block", "silent"]), linear: slow.length === 0, "the timed texts never admit": admits.length === 0,
+    });
+  }
+
   // 1.22 review (finding 3) — tasks ticked by hand (the Edit tool) never counted as activity: "All tasks done and verified." read
   // `no-recent` while #1 #2 had no evidence. The PostToolUse spec-hook now stamps .state.json lastEditAt (never a file date).
   {

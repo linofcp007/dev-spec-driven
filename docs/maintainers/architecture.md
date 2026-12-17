@@ -65,8 +65,17 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
   finish.js                    spec_finish, drift, remove / rename / archive / restore, _Supersedes:_, SPECS.md, metrics
   roadmap-md.js · decisions.js ROADMAP.md / .html, forecasts, overlaps · decisions.md, the ADR export, spikes, lessons (1.41)
   export.js                    spec_export (markdown, HTML, Gherkin, CSV, changelog), milestones
-  guards.js                    guard mode, the stop gate and its claim scan, the approval guard + shell lexer (CLI_SWITCHES: probe.js);
+  guards.js                    guard mode, the stop gate and its claim scan, the guards' levels (CLI_SWITCHES: probe.js);
                                1.46: the guards' floor — the record's writers (raiseFloor / setFloor / recordRevocation) and readers
+  approval.js                  1.53 (out of guards.js, as four of the six below): the approval guard's decision over a payload, the shell command
+                               followed through its cds, variables and child shells, the edit guard's shell targets
+  shell-lex.js · shell-git.js  the guard's words (launchers, shells, writers, readers), the glob matcher, the shell lexer · a path as the
+                               file system reads it, git's pathspecs
+  shell-files.js               what a shell command writes, removes, moves or links to, in Bash, PowerShell and cmd.exe
+  shell-folders.js             1.52: the folders a command takes whole, the projects in them
+  shell-values.js              1.53: what a command's words stand for — a substitution's output, what read / set -- / printf -v / several names /
+                               a cmdlet set, a program in a variable, a function's arguments — for the folders' reading and the next one
+  shell-reach.js               1.53: the spec state a command reaches by those values, and by the items of a listing handed on; per project
   protect.js                   1.36 guard tests' protected tests: the snapshot, the tick record, the edit decision, protect / unprotect, finish's check
   upgrade.js · scan.js         spec_upgrade · the brownfield scan, coverage, the ONE notion of code / test file (isCodeFile)
   dupes.js                     the duplicate-code detector (duplicationReport, duplicateRuns): spec_scan {duplicates}, finish — LAZY
@@ -194,7 +203,7 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   the facade). The two the engine requires are its helpers: the bundle holds them (`ENGINE_HELPERS` in scripts/build.js —
   a new one goes there); operations.js, which no engine module requires, it doesn't.
 - **Few, cohesive files.** Every hook and CLI call is a fresh process that loads the whole engine, and on Windows each file
-  costs ~0.65 ms before any compile (the open is the expensive part): 28 modules loaded with the engine (+ dupes.js, design-values.js,
+  costs ~0.65 ms before any compile (the open is the expensive part): 35 modules loaded with the engine (+ dupes.js, design-values.js,
   design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
   the module of the concept; a new file must earn its load cost. The facade's first line enables Node's compile cache (`module.enableCompileCache()`, Node ≥ 22.8; `NODE_COMPILE_CACHE`,
   `NODE_DISABLE_COMPILE_CACHE=1`): it saves the compile of large modules but costs a cache-file read per module — a tiny module
@@ -317,6 +326,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.36** — engine/protect.js, guard tests' protected tests (tasks-and-evidence.md → Protected tests): eager (the guard hook's
   guardCheck reads it on every edit at level tests), kept out of guards.js (3,000+ lines) — guards.js only calls it (25 modules
   with port.js, the other 1.36 module — The module rule, below).
+- **1.53** — guards.js had grown to ~6,000 lines: Semgrep's slowest rule took ~7 s on it alone, and on a loaded machine the
+  file passed its time limit, which left dev-guardian's scan partial. The approval guard's decision and the shell reading behind it are five
+  modules now (approval.js, shell-lex.js, shell-git.js, shell-files.js, shell-folders.js), moved line for line: no rule takes more than ~2 s on
+  one of them. guards.js keeps the edit guard, the levels and the floor, and the stop gate (hooks/stop-claims.generated.json is stamped with it).
+  The eager count was 33 with them; loading them costs a fresh process nothing measurable (p50 of 81 in turns, Windows: 177.3 → 177.6 ms).
+- **1.53** — shell-values.js and shell-reach.js (claude-code-integration.md → The spec state reached by its words' values): concerns of their
+  own, between approval.js and shell-folders.js in what they call, eager as both are (the approval hook reads them on every shell command that
+  names the spec state or takes a folder). The eager count is 35; a fresh process takes 4 ms more (p50 of 101 in turns, Windows: 180.7 → 184.7 ms).
 - **1.36.0 review 2** — the eager count (Few, cohesive files) and the entry above still said 24, protect.js alone: 25 with
   port.js; mcp/tests/17-docs-identifiers.js now holds the eager count to engine/index.js `MODULES`, as it holds README's tree.
 - **1.37** — engine/ui-checks.js, the UI checks (quality.md → UI checks): LAZY after design-system.js — only the feature

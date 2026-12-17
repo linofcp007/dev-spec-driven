@@ -672,7 +672,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 ## Guard mode
 - **`roadmap.json → meta.guard`** (`spec_init {guard}` / `init --guard on|off|scope|tests`; `"scope"` — tasks-and-evidence.md →
   End-of-turn evidence gate and scope guard; `"tests"` — scope plus protected tests, tasks-and-evidence.md → Protected tests;
-  the ladder off < on < scope < tests is guards.js `GUARD_LEVELS`). `hooks/guard-hook.js` (PreToolUse `Write|Edit|NotebookEdit|Bash|PowerShell|Monitor`;
+  the ladder off < on < scope < tests is approval.js `GUARD_LEVELS`). `hooks/guard-hook.js` (PreToolUse `Write|Edit|NotebookEdit|Bash|PowerShell|Monitor`;
   a MultiEdit payload is read too) is silent unless the guard is on (off costs one raw JSON read); `guardCheck()` reads
   roadmap.json + each feature's `.state.json` / tasks.md, never a repo walk. Before it knows the guard is on its own errors never block:
   a malformed payload, a broken roadmap.json, any exception → exit 0.
@@ -882,7 +882,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   one period loses it (`.specs.\x`), the last segment its trailing periods and spaces (cmd.exe, PowerShell and native programs write
   `.specs\roadmap.json.` as roadmap.json; Node and Git Bash keep the name), and NTFS reads a folder segment's stream designation as the
   folder (`.specs::$INDEX_ALLOCATION\roadmap.json` IS .specs\roadmap.json — cmd.exe, .NET, Node): an inner segment's `:<stream>` is
-  dropped (a drive's `C:` kept; the last segment's is `guardTargetPath`'s). **The shell reading** (guards.js `shellWinReading`, a third
+  dropped (a drive's `C:` kept; the last segment's is `guardTargetPath`'s). **The shell reading** (shell-files.js `shellWinReading`, a third
   reading in `shellPathReadings`, the `into` names too): the trim, then each alias through the file system for a local path (`longPath`
   from the payload cwd, ≤ `SHORT_DISK_UP` = 8 levels, ≤ `SHORT_DISK_PATHS` = 32 paths a call — `ctx.disk`; an alias the volume made
   expands, a folder that merely looks like one — `spe cs` holding SPECS~1 — stays itself), else (a network path, a variable or glob
@@ -1062,7 +1062,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   shell writer or an MCP file tool: `command: null` (the user makes that change), `project` the folder above `.specs/`
   (`approvalSpecsProject()`). `dev-spec merge-state … <ours>` onto a state file is one too (git runs the driver itself, never
   through the Bash tool).
-- **dev-guardian's gate (1.30, review 8)** — its rules live in engine/guardian.js, read through the guards' hook points: guards.js
+- **dev-guardian's gate (1.30, review 8)** — its rules live in engine/guardian.js, read through the guards' hook points: approval.js
   `approvalShellReaders()` (per simple command — `guardianShellActions`, given `programAt`) and `approvalActionFilters()`
   (`guardianGuardFilter`); its two files are probe.js `guardedFileOf`'s (the approval hook reads them before the engine loads), its
   pre-filter word probe.js `APPROVAL_CANDIDATE_TESTS`'. Two one-liners stay where they are: `shellOpActions`' unknown program — the
@@ -1431,9 +1431,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     are not read there, glued or spaced) —,
     `shellApprovalActions` the shell it starts from the glued spelling, `shellTrack` the value or list from the glued spelling,
     ADDED to what the name held (`hold(…, add)`; review 2, R2-PS-05: `psListHeld` reads a list's `+=`, glued or spaced, a loop's
-    body's too). Each spelling is made only where it is read. Cost: a 64 K chain of such assignments
-    1.6–1.8 times the same chain spaced, in-process and through the hook with 12 candidate projects (the first draft read the glued
-    spelling in `shellSegOps` too: nothing the spaced one missed, a third reading); a count row pins one spaced reading. Not followed
+    body's too). Each spelling is made only where it is read (the first draft read the glued one in `shellSegOps` too: nothing the
+    spaced one missed, a third reading); a count row pins one spaced reading. Cost (1.53): the readings of one statement are walked by
+    `psRightSides`, each place in it read once and each argument read once, so a chain costs its length whatever its spelling. An
+    edit there keeps four things: a reading is skipped only where its right side, marked the same, has the same program, arguments and
+    variables before it (`says`); the statement's OWN spaced spelling is never skipped (it alone holds its list's next lines and
+    groups); operations come from the innermost reading out (the first one seen gives the reason); nothing is kept from one project to
+    the next (an operation is changed where it is read). Rows: "1.53 (R3-PS-08)", the paths read and the answers. Not followed
     (stated, older — R3G-2): a scope prefix and the values of a multiple assignment.
   Cut: a script block's arguments read as an unknown program's (asked — false asks at deny of commands that only read, a part of the
   class only, the round's costliest reading; 1.50's script-block limit stays). Stated (Known limits): two paths each in its own
@@ -1767,7 +1771,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     folder it may take. It must stay a superset of what the engine refuses: after a change to either, compare the two over the tests'
     texts (1,965 pairs, 400 refusals, none missed) and on random paths over a real tree, with links and without (48,000: 1,774
     refusals, one of them missed — a `..` after a wildcard that takes nothing there, so nothing goes).
-  - **Read** — guards.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
+  - **Read** — shell-folders.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
     lexer and tracker in a mode of their own (`ctx.wholes`: a child shell's cd and variables stay in it, `eval` / `source` / `iex` are this
     shell's), with where each cd goes (`wholeCd`: home, `popd`, `cd -`; a folder no text gives is LOST until an absolute one — then only
     `.` and `..` count), the folder and home variables (`wholeHere`), an output that is the current folder (`seg.whole`), each value of
@@ -1827,7 +1831,147 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the folder taken: what PowerShell remoting runs (its script block is read as this machine's), an rsync whose rules stand in a file
     (`--exclude-from`: not read, so they keep nothing), a name one of the project's folders has removed from more than `WHOLE_FOLDERS`
     folders in one command.
-- **Known limits — the honest list:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
+- **The spec state reached by its words' values, or by a listing (1.53).** The older readings take a path as it is WRITTEN, with the plain
+  variables of the tracker put in. What a word stands for otherwise — a loop's value after a `cd` or inside a longer word, what another
+  command prints, what a child shell or a function is handed, PowerShell's other ways to set a name or to put a text together, a program
+  or a script a variable holds — and what a listing hands on through its filters passed at deny, on the state's files and its folders
+  (older: 158 of the 194 refused cases the third review counted in mcp/tests/10-guards-state-reach.js were let through by 1.52; a brace list
+  after a variable was one it already refused). **It is a union, after the others**: it runs in the folders' reading (1.52, above), only
+  where nothing before it refused, and adds refusals alone — no accept of an older rule changed.
+  - **Two passes, not one** (shell-folders.js `removedFolders` → `readFolders`). The first is 1.52's reading on a tracker of its own, as it was,
+    for the commands 1.52 read (`folderOp`); the second (`W.values`, `byValues(ctx)`) knows what the words stand for; what either says holds.
+    The first draft was one pass, and the first review found five commands 1.52 refused that it let through: a value it KNEW replaced a
+    text 1.52 had judged as unknown, and one bound ran out earlier. So **an added reading never shares the older one's state: a better
+    value can make an older rule quieter.** A refactor here is held by a comparison of the first pass with 1.52's whole answer, not of the
+    verdicts. `dropAlike` then takes from the second what both read alike, so the file system is asked once (an entry with `cuts`
+    stays the second's); without it the costs doubled (a count row).
+  - **Wake.** The hook reads a command so where it names the spec state (`approvalCandidateOn` → `W.names`), takes a folder
+    (`wholeCommandMayBe`, as before), or lists something AND writes to what a name holds (probe.js `listedWriteMayBe`: a write at a value
+    beside no listing, `git log > "$OUT"`, is no reason to read more). A session with no guarded project pays for none of it
+    (approval-hook.js `takes`).
+  - **Values** — shell-values.js. `noteValues` runs after `shellTrack`, so its answer stands: Bash's `read` (a here-string, a pipe, what feeds
+    its loop), `mapfile` (a here-string or here-document too), `set --` / `shift`, `printf -v`; PowerShell's several names, chains,
+    attributes, the variable and alias cmdlets, a splat's table; cmd.exe's `for /f` over a command. `printedText` is what a substitution's
+    last command prints — each read once while the outermost one is. `definitions` keeps the bodies of functions and parameter blocks, and
+    `calledBody` reads a body again with a call's arguments, in the folder of the call: only one that does something to a file, itself or through another it
+    calls (`doesFile`), on a budget of its own (`BODIES_TEXT`). What the body sets lasts, but for the names it keeps to itself: a Bash function's `local` ones (`keepNames`:
+    `local d=$1` in one called with the folder made a later, harmless `$d` refused), a PowerShell one's. `putVar` holds a PowerShell list as the
+    values of its name, whatever set it. After a `cd` to a loop's value the folder the command stands in is a MARK (`hereText`, `ctx.cwds`): `$PWD`, a
+    listing without a path and a relative `cd` start from each. The tracker's names have no case, Bash's do: `bashSpelled`
+    renames the second spelling of a name before the text is read (`D` beside `d`: `D__1`), so each keeps its own value; a name the shell sets itself
+    (HOME, PWD…) keeps its own, and a text that names PowerShell is left as it is. (Until the verdict pass the two held each other's values, under two
+    bounds: a removal of one refused for the other, and out of memory on a chain. **Telling two things apart where they come in beats a
+    union that needs bounds.**)
+  - **A listing is a value** (`MARK`, `markOf`): its items — each with the filters it went through (`cuts`) — stand in a text as one mark,
+    which a variable, a loop, a substitution or a ( … ) hands on as any text. `listedItems` (shell-reach.js) walks the pipe back to the command
+    that lists: grep's, `Where-Object`'s and `Select-Object`'s filters are EVALUATED on the item (2 goes on, 1 the text does not say, 0
+    does not); a count (head, -First) may keep any of them; what changes the text (`cut`, `awk`) leaves "some name of those". `dirname` / `basename` work on each
+    item. The bare names `ls` prints are no path from here (`l.bare`), and an item no longer whole is judged as a file, never as the folder
+    (`isFiltered`): `ls .specs | xargs -I{} … backup/{}` was refused for both. A search's set of characters, a word boundary or more
+    alternatives than `RE_TEXTS` is a MAYBE (a class by its name, `RE_CLASS`, had been read as "never").
+  - **What a condition chooses** (shell-values.js, the sections "What a condition chooses", "What is known of the items where a command runs" and
+    "The way a script runs") — ONE rule, for Bash and PowerShell, for `if`, `case`, `[[ ]]`, `&&` / `||`, a loop's condition and the end of a pipe: a condition
+    that names an item — a loop's, an argument, a name that comes from one (`noteKin`, `ctx.kin`) or that holds what a command said of one (`ctx.outs`,
+    `$?`) — says something of it, and that is a pair: where the condition holds, where it does not (`asks`).
+    - *A question the text does not answer* is OPEN on both sides: above `.specs/` it says nothing, inside it counts (Judge). It lasts past its `fi` or its
+      list, whatever way is taken: a name set there may say which item it was. What a substitution asks is open in the text too (`n=$(grep -c x "$f")`); what
+      a process of its own asks — a ( … ), a `{ … }` behind a pipe — only by how that went (`shut`).
+    - *A test of one operand on the item itself* (`says`): `-f` a file | a folder, `-d` a folder | a file, `-x` what may run | a file, `-L` / `-h` / `-z` some |
+      nothing, any other nothing | some (a state file is there, is read and is not empty; it is no link). What is known is two levels, one for a file and one for a
+      folder — it is, it may be, it is not —, in bits such that two things known are their bits together and what two ways have in common the bits of both: a file that is
+      "a folder" or "empty" is at most a maybe (one bit each, `[ -f "$f" ] && [ -s "$f" ] || rm "$f"` was refused).
+    - *What asks nothing about the item* leaves it whole: a test of another name, how many a list has, a command whose result says nothing of it
+      (`RE_NO_QUESTION`), a counter (`n=$((n+1))`), `if cp …`, `|| exit` / `|| echo` (`RE_LEAVES`), a file command before `||`.
+    - *How long it holds: the way the script runs* (`noteFlow`, before each command is read). A state is what is known of each item where a command runs
+      (bits, by the item's place); null, nothing runs there. Each list keeps two — where it went well so far, where it did not —, `&&` goes on with the one and
+      `||` with the other, and where two ways meet (the end of a list, `fi`) only what BOTH know is left (`meet`; OPEN stays if either has it). So `continue`, `exit`
+      and `return` need no rule: their way is null, and the other's knowledge is what is left. Frames (`ctx.flow`): the text, an `if`, a loop, a `case` (each pattern
+      begins as the `case` did: `seg.pattern`), a { … } or ( … ) (`seg.scope`) — a function's definition runs nothing. A command that does not ask does not
+      fail either (`weak`). `continue` leaves only a loop of its own process. Values are never edited in place: a place keeps what stood there (`base`) and a
+      text for each thing known of it (`putKnown`); a value set anew since is another place (`isKnown`).
+    - *`[[ … ]]` is ONE command* whose sides the lexer gives as commands (it splits at `&&`, `||` and a parenthesis): a frame of its own (`test`), where `&&` binds
+      before `||` (`nextStep`, `alt`) as it does not in a list, a `( … )` is no process, and a `!` before it turns the whole. Each side is asked as a `[ … ]` is (`fl.mid`);
+      what follows a group with no operator goes on with it (`fl.tail`: the `]]`, the rest of a pattern such as `\.(a|b)$`).
+    - *A substitution's commands run where the command that holds them stands* — `[ -L "$f" ] && continue; n=$(wc -l < "$f")` —, and the lexer gives them
+      BEFORE it: at the first of them the holder takes its turn (`turn`), each level on a flow of its own (`flowOf`), and is not turned again when its own segment comes. PowerShell's `$( … )` the same.
+    - *PowerShell* (`psFlow`): what is known lasts, but in a `catch` — it runs for some of the items its `try` named, to its end — and in the block behind a
+      count kept in the loop (`$i++`, `ctx.counts`). One side of an `-and` / `-or` is read as a condition of its own.
+    - *Where the condition ends* (`inTest`): at its own `then` / `do`, where PowerShell's block opens — and never at one a substitution in it runs (the lexer
+      gives a substitution's commands before the command that holds them).
+    - *The order in approval.js*: `noteFlow`, then what the command asks (`noteTested`), then its operations (`noteWhole`). What it asks stands in the result of
+      its frame (`f.res`), so it holds from the NEXT command on: the command that is itself the condition works on the items as they were. cmd.exe's `if … del …` is one
+      command, so there it holds at once.
+    - *What it costs*: each choice is charged as eight characters of text (`shellWork`), what is known of one value is worked out once, and the names of a `try` are
+      read once however many `catch`es or outer `try`s follow. A choice made again is not added again (`choose`'s `cut`): without that a name tested 130 times ran out of
+      `MARK_CUTS` and the removal behind it was let through.
+    The first design knew a list of condition forms: the first verdict pass found everyday loops refused in four classes beside it (**ask what the shell asks,
+    not how it is spelled**). The second marked the items for good: the second pass found it wrong both ways — a `-f` in an `if` still held after the `fi`, the
+    `else` was read as the `then`. The third turned one mark round at each `else`: a question asked under it left the mark behind (11 of 1,476 random loops inside
+    `.specs/`). The fourth, this one, is the ordinary way to read a program, and its answers were right at once. **When a patch of a rule needs a patch, look for the
+    known form of the problem.**
+  - **Git's own pathspecs** (`gitSpec`): `git ls-files` with magic — exclusion, top, glob, literal, icase, a folder alone — as a filter on its items,
+    equal to the real git on 2,500 random lists; a word of magic it does not know excludes or takes a MAYBE.
+  - **Judge** — `noteReach` records each operation's target: one that names `.specs/` or `.guardian/` goes through `shellOpActions`, so the
+    accepts are the older ones; a wildcard's and a listing's items wait for the project (`reachTakes`), compared by name with the state the
+    project HAS (`stateOf`: roadmap.json, each feature's .state.json and observed log, dev-guardian's launcher and baseline where its check is set, the folders holding them).
+    A MAYBE counts only where the listing starts in `.specs/` itself: in the project's root a filter the text does not decide says nothing —
+    it is what a clean-up looks like. No disk read where no state file's name can fit (`mayName`).
+  - **Its bounds are its own** (`ownBounds`: `REACH_TEXTS`, `REACH_WORK`, a project's `REACH_STEPS`; `MARK_ITEMS` / `MARK_CUTS` / `MARKS_HELD`,
+    `LISTS_DEEP`, `PRINTS_DEEP`, `ITEMS_DEEP`, `BLOCKS_DEEP`, `ITEMS_STEPS` (stages walked in one command), `RE_TEXTS` (a pattern's alternatives, twice for each optional character) / `RE_LONG`,
+    `RENAMED_TEXT`, `KIN` / `CHOSEN`, `ARGS_HELD` / `ARGS_TEXT`, `FNS_MAX`, `CALLS_DEEP` (a function called in a function: no nested script,
+    so `APPROVAL_SHELL_DEPTH` does not count it; one that calls itself is read `CALLS_AGAIN` times),
+    `BODIES_TEXT`; and nesting past the lexer's own depth, `segs.tooDeep`): what it spends is never taken from the folders' reading. Past one (`W.reachOver`) the command is too long to read
+    (`tooLongExpanded("paths")`) — only where it names the spec state at all. Each was found by timing hostile shapes on both versions at 4, 16
+    and 64 K, not by the suite: listings in one another read again at each level (7 s at 4 K; open ones filled the stack), a listing filtered from
+    itself doubling its items, a substitution read several times a level, two spellings of a name each holding the other (out of memory:
+    **whatever feeds two values into each other needs a bound of its own**). **And compare the TIME of each real command, not its answer
+    alone:** a read-only `find` was recorded as a folder that may go, and its folders walked for projects: 4 ms → 7 s, past the deadline,
+    an ask, on two commands of 196,718 (a `find` counts with a delete of its own now: `f.deletes` — 1.52 did the same beside a remover).
+  - **Held against the real shells.** 13,658 random commands (Bash 5.2 and PowerShell 7 in containers, each run for real on a throwaway project):
+    4,827 changed the state; 1.52 missed 2,864 of them, this reading 16 — each in the limits below —, and it is never quieter than 1.52 on them.
+    196,718 commands of real sessions at deny: 16 answers changed — 13 real writes to a .state.json or roadmap.json, 3 where a variable hands a
+    removal's text to a script (1.52 refused the same text written there) —, none a thrown error, the whole in four fifths of 1.52's time. Repeat both after a change here (the generators are not in the repository: a list of verbs × ways to name × listings × filters).
+    The random generators only reach what their author thought of: the three reviews wrote some 290 commands by hand and found 17 classes
+    the 13,658 had not. Then the mutation pass: **each living mutant was run over every command list of the round, and where nothing told it
+    apart a command was written for it** — that found five classes more and three false refusals the reviews had missed
+    (mcp/tests/fixtures/state-reach.json holds all of them, with what must say nothing beside them). **And a verdict pass by a reader who had seen none
+    of it** found four classes of everyday commands refused that 5,139 listed and 13,658 random ones had not shown — a condition in a
+    Bash loop, one on an item's property in PowerShell, git's exclusions, two names that differ in case —: the batteries had been written to find what passes, and
+    what is refused wrongly needs a battery of its own (a clean-up loop × each way to choose). The fix went to a second reader who had not seen the
+    code either: some 1,000 commands written by hand and 7,000 random ones, and five classes more, in both directions, all in the section the fix had
+    added. **A fix that adds a mechanism is new code: it needs the fresh reader again, not the old list again.** A cost battery of the new shapes alone
+    (each repeated to 64 KB) then found two quadratic costs and one thrown error that no list of commands had. And the oracle that settled it: 21,500 random
+    loops whose body chooses (`if` / `elif` / `else`, lists, groups, `case`, functions, `catch`), each run for real in Bash 5.2 or PowerShell 7 — every one that
+    changed the state from inside `.specs/` is refused, and from above it every one but those whose question the text does not answer.
+    **Then the mutants again, on the new section**: 138 of 256 lived on the fixture. Each was run over the round's 20,650 listed commands, and where none told it
+    apart a command was looked for. Some thirty conditions changed no answer and are gone; the rest have their rows — and one mutant showed a real hole no reader
+    and no random loop had: a removal in a substitution was judged by what was known BEFORE its line, wrong both ways (the generators put nothing in a `$( … )`; 16,000
+    loops that do, run for real, agree now). Two of the conditions taken out had to come back: one kept only a COST bounded (the cut made again, above), the other
+    only a row of the fixture knew. **A condition without effect on every list is dead code only once the fixture, the batteries AND long repeats of it say so.**
+    And one check needs no oracle: the same loop laid out on one line and on several must get the same answer.
+    **The last 18 living mutants were worth more than the 120 before them.** A command written by hand for each showed five classes no list had: the second side of a
+    `[[ a && b ]]` (an everyday clean-up refused — and, read flat, a removal let through), a removal in a PowerShell `$( … )` behind a `catch`, a function that calls
+    another or that names a file of the folder it is called in, and two ways that meet (above). 14,000 more loops with those shapes, run for real, then found that `[[ ]]` has a precedence of its own. A generator finds
+    what its templates hold: **when a class turns up by hand, put it in the generator before fixing it.** 51,500 loops in all; what still passes inside `.specs/` is a name
+    set again in a branch (a stated limit). Of 260 mutants in the end seven live, each looked at: two guard a cost (quadratic without them), three are the same
+    program written otherwise, two defend against text the lexer should never give.
+  - **What it leaves out, by class:** a list that goes through a file; inline scripts (as everywhere); a program it does not know
+    given such a path (the older `specs-arg` ask covers a path it names); the string methods of a value, an expansion's operator (`${f%/*}`), and a property read on plain text; a
+    listing another program rewrites (`sed`, `awk`) into names; above `.specs/`, files chosen by a condition in the loop, by their content, by git's status or attributes, by a
+    pattern's undecided part or (PowerShell) by size or date, and the folder of a found item; that folder in PowerShell anywhere; a `cd` into a folder
+    `find` gave; a destination `xargs` adds; a loop's item `echo` or `read` hands to another name; PowerShell's indexing, a function's output, what an `if` gives; names told apart by case where the text
+    names PowerShell; a name set again in a branch or in a function's body (the tracker's rule: the last value written counts — a union of
+    both refuses functions that share a local name); cmd.exe's delayed variables; a shell on another machine; a link to
+    `.specs/` under another name; `git mv` of a listing, of `.` or of a wildcard; Bash names reached by another name (`${!n}`, `declare -n`), associative
+    arrays and fields split by `IFS=`; scripts nested deeper than `APPROVAL_SHELL_DEPTH`. Refused though harmless: a clean-up that leaves `.specs/` out by
+    find's or PowerShell's exclusion (1.52's reading has none; git's is read); a loop whose removal hangs on a program's own verdict
+    (`node check.js "$f" && rm "$f"`: to the reading any program before `&&` may be a step of the work); an item chosen before a loop and asked about in it; in `.specs/` itself, a loop whose condition takes the documents alone;
+    a relative removal or rename from inside a feature's folder, as its whole path is; a converter or an in-place edit over everything git
+    tracks (it does write the state).
+- **Known limits — the honest list** (the older readings'; since 1.53 the reading above follows many of these classes after them: a
+  value `read`, `set --`, `printf -v` or a command's output gives, a default expansion, PowerShell's variable cmdlets, braces, scopes, several names and joined
+  strings, a loop's value inside a word or after a `cd`, a write at it, a brace list after a variable, a listing through a stage or a block,
+  a path in parentheses)**:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
   readers here), a shell variable / alias / function DEFINED in an earlier tool call (a path starting with an unknown variable is
   not judged — but a git pathspec holding one covers, FX1), and within one command a variable RE-ASSIGNED in a form the tracker
   (`shellTrack`) does not follow: it keeps the earlier value, and both the git pathspec reading and the shell path reading read that
@@ -2626,6 +2770,23 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   names per folder (R3-GUARD-06), a quoted word with a blank split as glued (R3-GUARD-07). The fix round's own drafts dropped a `|`
   and an after-a-comma condition from the statement's end (no row needed them: a `,` word ends the walk anyway), and a `${o}` branch
   of the assignment pattern the lexer never reaches.
+- **1.53, a chain of assignments (R3-PS-08)** — one PowerShell command near 64 K made of one chain of typed assignments, judged for 12
+  projects, met the hook's deadline under load (asked). The record blamed `psAssignForms` read per segment; a profile and counts did not:
+  the time went to reading the words behind a link again at each link, as the arguments of a program the guard doesn't know (the square of
+  the length), and, with the type apart or several names, to reading the same right side twice a link, twice more at each (4,544 paths for
+  eight links; a chain of 400 characters took seconds, or overflowed the stack). `psRightSides` walks the readings instead of calling one
+  inside the other: 66 paths for those eight links, a few more per link whatever the spelling. Through the hook on a loaded machine
+  (medians of 7), 64 K for ONE project: no answer before (the worker ran out of memory or stack: asked), 0.7 s now; a short statement
+  costs what it did. Stated limit: for 12 projects the same chain still takes about 6 s there — each project reads the command anew, at
+  2–3 times an ordinary 64 K command — so it can still meet the deadline, and is asked.
+  The one answer that can change is a refusal as too long (`too-long`) the repeats themselves caused, by spending a bound the whole
+  decision shares: the statement is now read whole and answered for what it holds (with the bounds lifted in both, 3,200 long chains
+  answer the same).
+  Lessons: the first version was 1.5 times SLOWER on a script of short typed statements (time the ordinary command, not the worst one
+  alone); the second one's skip rule let a removal through that 1.52 refused — the statement's own spaced spelling holds the next lines of
+  its list, its right side does not — and 8,000 random commands, 14,831 harvested from the tests and 33 mutants had all missed it: a
+  cross of every spelling of a link with every ending found it, and the same cross over the operations themselves one more. Sharing the
+  readings between projects was not tried: removedFolders changes an operation it reads.
 
 ### Claude Code integration
 - **1.16 C** — the status line (`dev-spec statusline`), user defaults, MCP annotations and the plan-mode bridge (`spec_import

@@ -135,7 +135,10 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
     }
     for (const b of ["evalPlan", "loadTest", "quickstart", "integrationPlan", "promptStub", "bugTestPlan", "bugTasks"]) brPairs.push(["BUILD." + b, I[b]("ARGN", "pt"), I[b]("ARGN", "pt-BR")]);
     brPairs.push(["BUILD.bugReport", I.bugReport({ name: "ARGN" }, "pt"), I.bugReport({ name: "ARGN" }, "pt-BR")], ["BUILD.bugRequirements", I.bugRequirements({ name: "ARGN" }, "pt"), I.bugRequirements({ name: "ARGN" }, "pt-BR")]);
-    const euLeft = brPairs.filter(([, , b]) => typeof b !== "string" || EU_ONLY.test(b)).map(([w, , b]) => w + ": " + (typeof b === "string" ? (b.match(EU_ONLY) || [])[0] : typeof b));
+    // (the stop gate's regex sources are pt's kept RAW — i18n.js defineDerivedLocale —, never derived text: 1.25.1's "corre[çc]…"
+    // and "num|numa" in them are PT-PT words to match, not a translation to redo — 1.53's "ficheiro" and "ecrã" neither)
+    const RAW_BR = /^MSG\.stopGate\.(?:claims|triggers|negators|admissions|fixed|zeroes|passNow)\[/;
+    const euLeft = brPairs.filter(([w, , b]) => typeof b !== "string" || (!RAW_BR.test(w) && EU_ONLY.test(b))).map(([w, , b]) => w + ": " + (typeof b === "string" ? (b.match(EU_ONLY) || [])[0] : typeof b));
     ok(brPairs.length > 1500 && euLeft.length === 0,
       "pD1: lint — no pt-BR string holds a European-only word (utilizador, ficheiro, ecrã, equipa, registo, palavra-passe, telemóvel, 'a correr', tens, podes…): " + brPairs.length + " strings (" + euLeft.slice(0, 6).join(" · ") + ")");
     // (1.25.1 review: every track's marker — read from the engine's TRACK_MARKER; the list stopped at [PRIVACY] — and the
@@ -146,9 +149,6 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       "```(?:mermaid|typescript)|## System|## User Template|`[^`\\n]+`|" + String.raw`\/spec-[a-z-]+|\b(?:QUANDO|ENQUANTO|ENTÃO|O SISTEMA(?: NÃO)? DEVE)\b`, "g");
     const stableLost = brPairs.filter(([, a, b]) => typeof b === "string" && (a.match(STABLE) || []).join("\n") !== (b.match(STABLE) || []).join("\n")).map(([w]) => w);
     ok(stableLost.length === 0, "pD1: English-stable tokens survive unchanged in every pt-BR string — IDs, [SaaS]/[AI] tags, [NEEDS CLARIFICATION], > **TODO**, **Checkpoint:**, _Marker:_ tags, code spans, /spec-* commands, EARS keywords (" + stableLost.slice(0, 5).join(", ") + ")");
-    // (the stop gate's regex sources are pt's kept RAW — i18n.js defineDerivedLocale —, never derived text: 1.25.1's "corre[çc]…"
-    // and "num|numa" in them are PT-PT words to match, not a translation to redo)
-    const RAW_BR = /^MSG\.stopGate\.(?:claims|triggers|negators|admissions|fixed|zeroes|passNow)\[/;
     const notIdem = brPairs.filter(([w, , b]) => typeof b === "string" && !RAW_BR.test(w) && I.toPtBr(b) !== b).map(([w]) => w);
     ok(notIdem.length === 0, "pD1: the pt-BR transform is idempotent — a Brazilian string passes through unchanged (" + notIdem.slice(0, 5).join(", ") + ")");
     // (an array compares by its first element's kind: pt-BR's stop-gate pattern lists are pt's plus the Brazilian gerunds)
@@ -649,10 +649,12 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
     // key, the same arity for every function and the same length for every list — the layouts (i18n.js LAYOUTS) read the text
     // block's lists by position. The documented exceptions, and nothing else: the maps EN leaves empty because they are an
     // identity in English (msg.sectionNames, msg.secPrivacy.sectionNames — merged into it —, msg.cliOutput.words: PT and ES map
-    // the same English keys), and the stop gate's pattern lists (regex sources — as many as each language needs).
+    // the same English keys), and the stop gate's pattern lists (regex sources — as many as each language needs; an
+    // admission also as [pattern, key]).
     const I = require("./lib/i18n.js");
     const IDENTITY = ["msg.sectionNames", "msg.secPrivacy.sectionNames", "msg.cliOutput.words"];
     const ANY_LENGTH = ["msg.stopGate.claims", "msg.stopGate.negators", "msg.stopGate.admissions", "msg.stopGate.fixed"];
+    const isPattern = (p, at) => typeof p === "string" || (at.endsWith(".admissions") && Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "string" && x)); // [pattern, key] (1.53)
     const kind = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : v instanceof RegExp ? "regexp" : typeof v);
     const shapeOf = (l) => {
       I.msg(l); // the language's file loads on first use — its layouts and the merged groups in place
@@ -661,7 +663,7 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       const walk = (v, at) => {
         const k = kind(v);
         if (IDENTITY.includes(at)) { identity[at] = k === "object" ? Object.keys(v).sort() : k; return; }
-        if (ANY_LENGTH.includes(at)) { shape.set(at, k); if (k === "array") patterns.push(...v.filter((p) => typeof p !== "string").map(() => at)); return; }
+        if (ANY_LENGTH.includes(at)) { shape.set(at, k); if (k === "array") patterns.push(...v.filter((p) => !isPattern(p, at)).map(() => at)); return; }
         shape.set(at, k === "function" ? "function/" + v.length : k === "array" ? "array/" + v.length : k);
         if (k === "object") for (const key of Object.keys(v)) walk(v[key], at + "." + key);
         if (k === "array") v.forEach((x, i) => walk(x, at + "[" + i + "]"));

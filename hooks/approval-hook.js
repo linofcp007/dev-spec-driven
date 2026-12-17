@@ -318,7 +318,7 @@ function judge(payload, pre, opts) {
   // (1.52) the folders the command takes whole: judged for each guarded project of the call and, with none, for those a folder it names may hold
   let known = s; // (the strictest project judged so far: no guarded one in the call, the first such folder's)
   const near = (d) => { const l = levelsOf([d])[0]; if (l.level > 0) known = l; return l.level > 0; };
-  const guarded = levels.filter((l) => l.level > 0), takes = whole && (guarded.length > 0 || (!!cwd && HU.nearGuarded(cwd, command, near)));
+  const guarded = levels.filter((l) => l.level > 0), takes = !!command && (guarded.length > 0 || (whole && !!cwd && HU.nearGuarded(cwd, command, near))); // (1.53: and the files and folders a word names through its values)
   if (!(older && s.level) && !takes) return null;
   if (known !== s) { raise([known]); if (typeof opts.onLevel === "function") opts.onLevel(known); }
 
@@ -331,7 +331,7 @@ function judge(payload, pre, opts) {
     // check runs, from a stricter outer one without it, went through.
     const rank = (d) => Math.max(0, LEVELS.indexOf(d));
     // (1.49) the file system last, after EVERY project's reading of the text: a folder that never answers must not hold up another project's
-    // refusal (opts.later — guards.js, the folders of a recursive delete), so those are asked in a second round, where nothing stopped the call
+    // refusal (opts.later — shell-folders.js, the folders of a recursive delete), so those are asked in a second round, where nothing stopped the call
     const ask = (j, later, more) => {
       const dir = j.dir || cwd || process.cwd();
       // resolveFeature (as the MCP server): the prompt and the command name the feature the engine will act on

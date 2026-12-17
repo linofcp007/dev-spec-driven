@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_RUN_LABEL, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38): each state's label by its English-stable id, in the matrix's order, and the header's cells — the
 // UI States template's table is built from them (uiStateTable) and quality's uiStateLabels / uiStateHead / uiStateView /
 // uiStateA11y are the same values: one source.
@@ -656,7 +656,7 @@ Tracks: ${label}. Tick before calling the feature done.`,
     project: "act on a project folder (projectDir) the approval guard can't read",
     projects: "act on more folders than the approval guard reads in one call (past 12 the call names, or 16 of one kind, the rest go unread)",
     tooLong: (length) => `run a shell command too long for the approval guard to read (${length} characters) that names dev-spec or .specs/`,
-    tooLongExpanded: (what, max) => what === "folders" ? "run a shell command that removes, moves or mirrors folders and is too long for the approval guard to read whole" : what === "total" ? `run a shell command that names dev-spec or .specs/ whose paths, with its variables and cd folder put in, add up to more text than the approval guard reads (${max} characters)` : `run a shell command that names dev-spec or .specs/ in which a variable, the cd folder or a script built from its arguments grows longer than the approval guard reads (${max} characters)`,
+    tooLongExpanded: (what, max) => what === "folders" ? "run a shell command that removes, moves or mirrors folders and is too long for the approval guard to read whole" : what === "paths" ? "run a shell command that names .specs/ and whose loops, lists and functions give more paths than the approval guard reads" : what === "total" ? `run a shell command that names dev-spec or .specs/ whose paths, with its variables and cd folder put in, add up to more text than the approval guard reads (${max} characters)` : `run a shell command that names dev-spec or .specs/ in which a variable, the cd folder or a script built from its arguments grows longer than the approval guard reads (${max} characters)`,
     unreadable: "run a shell command that names the dev-spec CLI with an approval word in a form the approval guard can't read (an unknown launcher, a glob, a variable or a joined string)",
     roadmapEdit: "edit .specs/roadmap.json by hand (it holds the approval guard and the project's gates)",
     stateEdit: (feature) => `edit the .state.json of '${feature}' by hand — its approvals, evidence and history`,
@@ -1009,6 +1009,16 @@ const STOP_EN_END = String.raw`(?=[ \t]*(?:[.!,;:—–)]|$|\p{Extended_Pictogra
 const STOP_EN_END1 = String.raw`(?=[ \t]*(?:[.!;)]|$|\p{Extended_Pictographic}|\u2713|\u2714))`;
 // The work a first person finished: a task (task 3, tasks 1-3), the feature, the fix, the changes, everything, it…
 const STOP_EN_WORK = String.raw`(?:(?:(?:the|all|every|each|both|my|our|remaining|last|final|this|that|these|those)\s+|all\s+of\s+the\s+|the\s+rest\s+of\s+the\s+)*(?:\d+\s+)?(?:tasks?(?:\s+#?\d+(?:\s*(?:,|and|&|[-–]|to)\s*#?\d+)*)?|steps?(?:\s+#?\d+)?|features?|stor(?:y|ies)|fix(?:es)?|bugfix|changes?|implementation|work|plan|checks?)|everything|it|them|all|both)(?![\p{L}\p{N}_])`;
+// A first person's plain "I did not test / verify it" (1.53) — EN's perfect ("have not tested") admits already. Of what: nothing more, something
+// definite, a condition or a place — never "with mocks", "more", "only the happy path", "any errors" —, and not where its own sentence says it is
+// over, or that it was done another way: "last turn I did not…", "you asked why I did not…", "until task 3 was in", "…, I ran the real one", "…but the new ones".
+const STOP_EN_BEFORE = String.raw`(?<!(?:(?:last|previous)\s+(?:turn|time|week|round|session)|yesterday|earlier|previously|initially|originally|(?:at\s+)?first|why|(?:not|true)\s+that)(?![\p{L}\p{N}_])[^.!?\n]{0,60}(?:i|we)\s+(?:did\s+not|didn['’]t))`;
+const STOP_EN_DIDNT = String.raw`(?:i|we)\s+(?:did\s+not|didn['’]t)${STOP_EN_BEFORE}\s+(?:(?:yet|even|actually|really|personally|fully|manually)\s+)?(?:test|verify)(?!${STOP_NONE})` +
+  String.raw`(?:${STOP_EN_END}|(?=\s+(?:\(|-{1,2}\s|(?:it|them|this|(?<=verify\s+)that|that(?=\s*(?:[.!,;:)—–]|$)|\s+(?:on|in|here|yet)(?![\p{L}\p{N}_]))|these|those|the|any\s+of|all\s+of|every|whether|if|because|how|on|in|your|our|my|its|their|tasks?\s+#?\d+|anything(?:${STOP_EN_END}|\s+(?:in|on|here)))(?![\p{L}\p{N}_]))))` +
+  String.raw`(?!${STOP_STEP}{0,80}\s(?:only|just|solely|merely)(?![\p{L}\p{N}_]))(?![^.!?\n]{0,160}[\s(](?:until|till|before|without|twice|at\s+first|with|by|once|alone|again|now|then|instead|pass(?:es|ed)?|ran|last\s+time|on\s+(?:a\s+whim|paper)|because\s+you|(?<![,;—–-][ \t]{0,2})but|(?:i|we)\s+(?:tested|verified|used|did))(?![\p{L}\p{N}_]))`;
+// "Nothing is left unverified", "0 tasks untested", "it was not left untested", "nothing was ticked without evidence", "if anything is untested": none is
+// (1.53). Not "nothing else is" — something was named —, nor "what is not done is unverified": after a "not" the verb of state comes first.
+const STOP_EN_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?<!(?:almost|nearly|hardly|practically|virtually)[ \t])(?:(?:nothing|anything|none(?:[ \t]of[ \t](?:them|these|those|the[ \t]\p{L}{2,12}))?|(?:no|(?<!\d[.,])0|zero)[ \t](?:tasks?|tests?|items?|checks?|steps?|criteri(?:on|a)|acs?))[ \t](?:(?:is|are|was|were|been|has|have|left|remains?|went|goes|still|now|ticked|marked|done)[ \t]){0,3}|(?:not|\p{L}{2,10}n['’]t)[ \t](?:(?:been|left|go|still|now)[ \t]){0,3}(?:(?:ticked|marked|done)[ \t]){0,2})`;
 // What the rest of a "Done." line names when it claims the work (common.js stopLineClaim).
 const STOP_EN_TESTED = String.raw`(?:tests?|tasks?|suites?|checks?|builds?|lint|verified|passing|passes|passed|green|implemented)`;
 // A gerund after "finished" / "done" is another activity ("I've finished reading the code") — unless it is the work's own.
@@ -3826,12 +3836,16 @@ const msg = {
       // `Status: NEEDS_CONTEXT` line is none (1.45 review 2, R2R-1): it ends a checkpoint, a merge question, any stop of
       // subagent-execution.md → Where autonomy stops — it says the turn stops, never that a ticked task is unverified. (The
       // implementer's and the simplifier's SubagentStop checks read their status line themselves: STATUS_NOT_DONE_RE.)
+      // (An entry as [pattern, key]: the key is the words the pattern can't match without — what it costs to compile is paid only by a text that holds them.)
       admissions: [
-        String.raw`(?:not|never|\p{L}+n['’]t)\s+(?:(?:been|yet|fully|actually|be|all|really)\s+){0,2}(?:verified|tested|run)`,
-        String.raw`unverified|untested`,
-        String.raw`(?:without|no)\s+(?:passing\s+)?evidence`,
+        // (1.53) …a label that says nothing is in it claims the opposite: "Unverified: none", "Nothing is left untested" (STOP_NONE_OF, STOP_EN_NOTHING)
+        [String.raw`(?:not|never|\p{L}+n['’]t)\s+(?:(?:been|yet|fully|actually|be|all|really)\s+){0,2}(?:(?:verified|tested)(?!${STOP_NONE_OF})|run(?!${STOP_RUN_LABEL}${STOP_NONE_OF}))`, String.raw`(?:not|never|n['’]t)\s+(?:(?:been|yet|fully|actually|be|all|really)\s+){0,2}(?:verified|tested|run)`],
+        [String.raw`(?<!${STOP_EN_NOTHING})(?:unverified|untested)(?!${STOP_NONE_OF}|${STOP_ZERO_OF})|(?:unverified|untested)(?=${STOP_EXCEPT})`, String.raw`unverified|untested`],
+        [String.raw`(?<!${STOP_EN_NOTHING})(?:without|no)\s+(?:passing\s+)?evidence(?!${STOP_NONE_OF})`, String.raw`(?:without|no)\s+(?:passing\s+)?evidence`],
         String.raw`[1-9]\d*\s+(?:tests?\s+|of\s+(?:them|the\s+tests)\s+)?(?:(?:are|is|still|remain)\s+)*(?:failing|failed|failures?)`,
-        String.raw`tests?\s+(?:(?:are|is|still)\s+)*(?:failing|failed)`,
+        // ("Tests failed: 0" counts none — "the tests are failing: 0" states it)
+        [String.raw`tests?\s+(?:(?:are|is|still)\s+)+(?:failing|failed)|tests?\s+(?:failing|failed)(?!${STOP_NONE_OF})`, String.raw`tests?\s+(?:(?:are|is|still)\s+)*fail`],
+        [STOP_EN_DIDNT, String.raw`(?:did\s+not|didn['’]t)\s+(?:(?:yet|even|actually|really|personally|fully|manually)\s+)?(?:test|verify)`],
         // …never an instruction (1.49) — a clause that opens with the bare verb: "Make the test fail first"; "these changes make the tests fail" stays one
         String.raw`(?<!(?:^[ \t]*(?:[-*+][ \t]+)?|[.!?:;]\**[ \t]+)\**(?:(?:first|then|now),?\s+)?make\s+(?:sure\s+(?:that\s+)?)?(?:the|an?|your|each|this)\s+(?:\w+\s+){0,2})tests?\s+(?:(?:are|is|still)\s+)*fails?`,
       ],

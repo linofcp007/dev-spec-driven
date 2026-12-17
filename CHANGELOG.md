@@ -3,6 +3,98 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.53.0] — 2026-12-17
+
+The approval guard now follows what a command's words stand for, the older gap its known limits had named since 1.48. If you rely
+on it, update. No new tool, command, hook, operation or dependency; the MCP tool list is unchanged.
+
+### Fixed
+- **The approval guard let through a change to the spec state's files when no word of the command named them as written**, at `ask`
+  and at `deny` (older). It now reads these ways of reaching them, in Bash, PowerShell and cmd.exe, whether the command removes, moves,
+  packs, copies over or writes them:
+  - a loop's value after a `cd` or inside a longer word, what is listed in a folder the loop itself goes into, and what another command
+    prints;
+  - a value set by other means than a plain assignment — Bash's builtins that read or set one, PowerShell's cmdlets, scopes, lists,
+    several names at once, joined and formatted strings —, and an assigned command whose file list goes on over several lines;
+  - a program or a short script held by a variable, and what a child shell, a function or a script block is handed;
+  - what a listing hands on through its filters — by a pipe, to `xargs`, a loop, a variable or a pair of parentheses —, and in Bash the
+    folder or the last name of each item. A filter by name or by path is read, git's own exclusions and
+    patterns among them: a clean-up whose filters take only other files says nothing;
+  - removers by other names: a trash, an archiver that deletes what it packs, a file object's own methods.
+
+  A condition on the files it goes through (`if`, `&&`, `case`, a `catch`) is read for what it says of them, in each of its branches.
+
+  It lets nothing through that 1.52 stopped for what it does — a command 1.52 refused only as too long to read may be read now — and answers a
+  command that reads the specs or copies them to another folder as 1.52 did. Other spellings remain: see the known limits.
+- **A read-only `find` beside a removal could keep the approval hook busy past its 6 seconds**, and the command was then asked about (1.52):
+  a search that removes nothing no longer has its folders searched for projects.
+- **A long chain of PowerShell assignments (`$a = $b = … = 'x'`) left the approval hook without an answer**, so it was asked about. A
+  64 KB chain is answered in 0.7 s now, by what it does.
+- **The end-of-turn gate sent back some honest answers and let others through:**
+  - in Portuguese and Spanish, "não verifiquei o login" and "não testei — só li o código" (and their Spanish forms) now count as saying
+    that something was not checked, and so does a plain "I did not test it" in English;
+  - "Unverified: none", "Por verificar: nada" and "0 tasks unverified" no longer count as saying so, and neither does an admission
+    that is struck through.
+
+### Known limits
+- What the approval guard's new reading leaves out, and lets through:
+  - when the search starts above `.specs/`: files chosen by a condition in the loop's body, by what is in them, by git's status or
+    attributes, by a set of characters, a word boundary or more than 64 alternatives in a pattern and, in PowerShell, by their size or date;
+    and the folder of an item it found;
+  - a `cd` into a folder that `find` gave, a destination that `xargs` adds at the end, and a loop's item that `echo` or `read` hands to another
+    name;
+  - in PowerShell, the folder of a listed item wherever the search starts, one item picked by its position, and what a function or an `if`
+    gives back;
+  - git's own move of a listing, of the whole folder or of a wildcard; a Bash name reached through another name, an associative array, and
+    fields split by a separator of your own;
+  - a name set again in a branch, or in the body of a function, and two Bash names that differ only in case in a command that also runs
+    PowerShell: the last value written counts;
+  - a list that goes through a file, inline scripts and script files, a value changed by a string's own methods or by an expansion's
+    operator, a property read on plain text, and a listing that another program rewrites into other names;
+  - cmd.exe's delayed variables, a shell on another machine, a link to `.specs/` that has another name, and scripts nested in one another
+    more than a few levels deep;
+  - a listing that goes through more than 64 filters, and a command too long or too nested for these readings that does not name the spec state.
+
+  1.52's other known limits stand, except those on listings and on the removers named above.
+- A command that names the spec state and is too long or too nested for these readings is refused at `deny`, as one too long for the
+  older ones is.
+- Refused as before, though it leaves the project's spec state alone:
+  - a PowerShell removal or move of everything in a folder by a wildcard (`Remove-Item dist/* -Recurse`), a loop over a list of folders that
+    lists and empties each, and a `find` that removes every `.json` below a folder: each may take another project's `.specs/`
+    there. Name the folder itself instead;
+  - a clean-up from the project's root that leaves `.specs/` out with an exclusion (`-not -path`, `-Exclude`). Name the folders to clean instead,
+    or list them with git, whose exclusion is read (`git ls-files ':!.specs'`).
+- Refused now, though it may be harmless:
+  - a line-end converter or an in-place edit over everything git tracks, or over every `.json`: it rewrites the state files too. Leave
+    `.specs/` out with git's own exclusion;
+  - inside `.specs/`, a removal in a loop whose condition picks the documents alone, or asks what no whole state file answers with yes (is it
+    empty, is it a link), and, in a session that stands in a feature's folder, the removal or rename of a folder by its relative name, as with
+    its whole path;
+  - an `rm` without `-r` in a loop whose listing names folders too, `.specs` among them, as `rm .specs` is: list the files alone (`-type f`);
+  - a removal's text that a variable holds and hands to a script, as with the same text written there;
+  - a loop over everything below the project's root that removes a file where a program of yours says so (`node check.js "$f" && rm "$f"`): the
+    guard does not know what that program answers for the state files. Leave `.specs/` out of the listing with git's exclusion.
+- A file command that loops over the state files to rewrite them is refused even when it only adds a line break at their end: the
+  engine writes those files.
+- Judged for many projects at once on a busy machine, a 64 KB chain of PowerShell assignments can still take the hook past its 6 seconds: it
+  is asked about.
+- The end-of-turn gate sends back once an admission that names a thing it does not know. After "Unverified:", a dash, an
+  arrow or a code span still counts as an admission.
+- What it costs, measured on Windows: a command that names the spec state takes about 11 ms longer to check with the approval guard
+  on; other commands, nothing measurable.
+
+### Tests
+- `node mcp/test.js` 4026 assertions (was 3890), `node cli/test-cli.js` 788 (was 788).
+- New: `10-guards-state-reach.js` — each class through the hook, the everyday commands that must say nothing, and what bounds it, with the
+  reviews' own spellings as a fixture; the admissions in three languages, sent back beside let through; the assignment chains' cost, as counts.
+- The commands were run for real: 13,658 random ones in Bash and PowerShell containers (4,827 changed the spec state: 1.52 missed
+  2,864, 1.53 misses 16, all in the limits above), and 196,718 commands of real sessions judged by both versions (16 answered otherwise: 13 write to
+  the state files, 3 hand a removal's text to a script).
+
+### Docs
+- The approval guard's code is in modules of its own, out of `guards.js`, which had grown too large for one of dev-guardian's scanners
+  to read in time.
+
 ## [1.52.0] — 2026-12-17
 
 Two gaps in the guards that 1.51 named in its known limits are closed. If you rely on either guard, update. No new tool,

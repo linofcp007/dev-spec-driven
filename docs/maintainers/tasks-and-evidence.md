@@ -248,7 +248,7 @@ Phase 6, opt-in.
   cli/run.js (`execCommand` runs, `runVerdict` judges, `runChecks` loops the checks), git through cli/git.js (`gitRun`). The MCP
   server and the engine never run a command or git: the engine judges the output and records the evidence. The trust is an npm
   script's: a project check ADDED, or a `_Verify:_` added or edited (`spec_init {checks}`, `spec_append_tasks`, an edit of
-  tasks.md — a spec document the agent may edit), is no guard-down; changing or removing a project check is one (guards.js
+  tasks.md — a spec document the agent may edit), is no guard-down; changing or removing a project check is one (approval.js
   `initGuardDowns`). `--run` runs what roadmap.json / tasks.md hold at that moment, and the CLI prints each command
   (`$ <command>`) before it runs it.
 - **The shell** is `resolveRunShell()`'s (engine, pure — the CLI passes `git --exec-path`): the platform default (cmd.exe /
@@ -1201,17 +1201,53 @@ Engine: the `B5` block of `engine/evidence.js`.
   - *A first person's plain "I did not run / have not tested it" admits in every language* (1.49). PT and ES read the passive alone before
     and sent the active back. What counts: a run of a NAMED check or of everything (`STOP_PT_CHECK`), a test of everything or of
     something definite (`STOP_PT_OF`; es: `STOP_ES_*`), "não verifiquei" of nothing more, a task or a check alone (`STOP_PT_SEEN`:
-    verificar is also "to notice" — review 1's HIGH, "não verifiquei nem erros nem avisos" was let pass). What doesn't: the answer "não"
+    verificar is also "to notice" — review 1's HIGH, "não verifiquei nem erros nem avisos" was let pass) or a THING (below, 1.53), and
+    EN's plain "I did not test / verify it" (`STOP_EN_DIDNT`, 1.53). What doesn't: the answer "não"
     on its own (more than one blank, or a line break, after it), a defect not noticed (but "verifiquei o build / os testes" + "da …": stated), "not only" (`STOP_PT_ONLY`), an obstacle its own sentence says
     is over (`STOP_PT_STILL`). **The ceiling is what EN admits** in "have not tested", "did not run": a new admission comes with its
     namesakes and their EN twin, as rows of mcp/tests/fixtures/stop-first-person.json. Stated: an admission is message-wide, so a past
     lapse, an obstacle since solved or a harmless scope note admits too, as EN's present perfect does. And EN's "make the test fail" that
     opens a line, a bullet or a sentence is an instruction, no admission (after `1)` or a checkbox it still admits; under a lead-in that
     says what fails — "Known issues:" — it is sent back: stated). 1.51: "nenhum dos testes" / "nenhuma das verificações" / "ninguna de
-    las pruebas" name the checks after a run or "testei" / "probé" (`STOP_PT_CHECK`, the testei look-ahead) — never after "verifiquei"
-    (`STOP_PT_SEEN` / `STOP_ES_SEEN` unchanged: "I saw none of the tests fail" is the natural reading there). Stated: "não verifiquei" /
-    "no verifiqué" + a thing of the product ("o login") is still sent back once — nothing in the sentence's shape tells it from a defect
-    not noticed ("o erro"), and every smaller form is a word list; EN's "did not verify the login" is sent back too.
+    las pruebas" name the checks after a run or "testei" / "probé" (`STOP_PT_CHECK`, the testei look-ahead).
+  - *"Não verifiquei o login" / "No verifiqué el login"* (1.53, `STOP_PT_THING` / `STOP_ES_THING`). **A claim let through is worse than an
+    admission sent back once**, so the form is closed on both sides. The noun is on a list of THINGS (`STOP_PT_T` / `STOP_ES_T`: login, página,
+    API, migração, testes…): a thing is there, it does not happen, so "I noticed no login" is no reading — as it is of an error, a delay,
+    "o comportamento", "as mudanças", which are on no list. A noun the list lacks is sent back once, as before; a list of defects would
+    fail the other way and never ends. **Add a noun only if nobody would say they noticed none**, with its rows. And the sentence ends right
+    after the thing (its "de …", one adjective, its place or manner; up to six things in a row), where a line ends only if the next is no
+    text (`STOP_EOL`), or goes on with a comma and a reason or a dash, with no verb of what was seen after it (`STOP_PT_SEES`): "o login a
+    falhar", "a página em branco", "a página de erro", "o login — a falhar" stay sent back. "Nenhum dos testes" / "ninguna de las pruebas"
+    admits under that same rule: "I saw none of the tests fail" needs its "fail"; with any predicate, and for "nenhum deles", "nenhum dos erros"
+    or a bare "nenhum teste", it is sent back.
+  - *"Only" in another step of the sentence* (1.53, `STOP_STEP`): the "not only" checks (`STOP_PT_ONLY` / `STOP_ES_ONLY` / EN's) look to the
+    clause's next break, and a dash — a hyphen with blanks around it too — breaks one as a comma does, a closed parenthesis is one step: "não
+    testei — só li o código" admits, "não testei o login só no Chrome: também no Safari" does not. After a bare "não verifiquei" what was
+    done instead must be a reading or a run (`STOP_PT_INSTEAD`: "só li", never "só vi avisos").
+  - *A label that says nothing is in it claims the opposite* (1.53): "Unverified: none", "Por verificar (nada)", "| Sin verificar | 0 |", a heading
+    with "None." below it (`STOP_NONE_OF`, shared by the languages in i18n/common.js, as a message mixes them), "Unverified: 0 of 12" (`STOP_ZERO_OF` — a label of
+    what is MISSING alone: "not run (0/12)" says none was run), and the subject's side, "nothing is left untested", "0 tasks unverified", "não há
+    tarefas por verificar" (`STOP_EN_NOTHING` / `STOP_PT_NOTHING` / `STOP_ES_NOTHING`). Every admission a label can be made of carries the
+    look-ahead. Nothing is said only where the clause ends right there ("Unverified: nothing was run" admits) and nothing is taken back
+    (`STOP_EXCEPT`: "none, except task 3" admits).
+  - *The admissions read their own prose* (1.53, `stopSaid`): what the message still says. Text struck through (`~~…~~`, as GFM renders
+    it: exactly two tildes, no blank inside them, within one paragraph, row or list item) is withdrawn and goes; a code span glued to the word before
+    it leaves two blanks, as one written apart does, so "não verifiquei`X`" does not end there. The claims and the Stop hook's pre-filter
+    read `stopProse` as before (a struck-through claim still claims), so the two never disagree; it is scanned again only where it differs.
+  - *A long admission is built only for a text that holds its key* (1.53). The admissions grew to some 36 K characters of pattern, and the
+    first one a fresh process runs compiles them: 360–390 ms against 1.52's 53–71 at the end of every turn that claims — unseen in a warm
+    process, where the suite measures. An admission is a pattern or `[pattern, key]` (i18n/en.js · pt.js · es.js `stopGate.admissions`): the key
+    is the words the pattern cannot match without (`stopGateLists` → `admissionKeys`, parallel to `admissions`, "" for none; a list of another
+    length is refused as a broken shape), tested first on the text the pattern would read; it is compiled only then, and kept. 46–51 ms now.
+    **A key narrower than its pattern is an admission lost in silence**: after editing a pattern, compare the verdicts with the keys ignored
+    (`stopClaims(text, { allPatterns: true })` — the rows do, over the whole fixture). **Time the gate in a fresh process, never a warm one.**
+  - *Rows and limits* (1.53): mcp/tests/fixtures/stop-admissions.json holds each rule's sentences beside their namesakes that must be sent
+    back — **a new accept comes with both**. Stated, sent back once though honest: a thing not on the list, or followed by a code span, a
+    parenthesis, a table cell or a line of text (a `*` bullet too: a blank and an asterisk are emphasis); "não testei e só li…"; "Não
+    testei: nada."; EN "did not check / confirm", "could not test", a bare name ("did not test Safari"), no subject; text between
+    escaped tildes (`\~~`), read as a strike. Stated, let through: "Unverified: —", a "none" in a code span, "nothing else is unverified", a
+    header row over its values; what a single tilde or `<del>` strikes; "não testei o login — só no Chrome: também no Safari" (a dash is a
+    comma).
   - *Emphasis is no word* (1.51, `stopPlain` / `RE_STOP_EMPHASIS`): every `*` and every run of two or more `_` is taken out of the
     prose (after its code spans, comments and quotes) before any pattern runs — the claims and the admissions alike, in every language,
     and in the Stop hook's pre-filter with the build's same regex (`claimPlain`, stop-claims.generated.json `prose.emphasis`). On 1.50 a
@@ -1233,7 +1269,7 @@ Engine: the `B5` block of `engine/evidence.js`.
 - **Trigger words.** Each language's `stopGate.triggers` (pt-BR keeps pt's raw, with its own `funcionando` / `passando` / `rodando`)
   lists words EVERY claim pattern of the language holds one of; `stopPatterns().triggers` runs a pattern only when the text holds a
   trigger of its languages — the same answer (`stopClaims(m, {allPatterns: true})`). Patterns, triggers and admissions compile on
-  first use (`stopLazyPattern`). **A new claim pattern adds its word to its language's triggers.**
+  first use (`stopLazyPattern`; an admission only for a text that holds its key: `stopAdmission`). **A new claim pattern adds its word to its language's triggers.**
 - **The one-byte scan.** A prose with a character past U+00FF is scanned as its one-byte projection, the patterns rewritten for it
   (mcp/lib/latin1-scan.js `latin1Text` / `latin1Table` / `latin1Pattern`; guards.js `stopScan`, hook-utils.js `claimScan`), a
   Latin-1 one as a one-byte copy — V8's two-byte regex code for `[\p{L}\p{N}_]` is large. The answer never changes
@@ -1349,7 +1385,7 @@ warn); guards.js keeps only the call in `guardCheck` (claude-code-integration.md
   as one either) of a COVERING or FORCED feature names it exactly in `_Implements:_` (a folder or a glob never equals a file;
   `_Makes green:_` never unlocks). Else ask — deny under `meta.approvalGuard: deny`; the reason names the tasks that can start
   now — or, when a reopened task names a blocking test, that it is that task's planned test and needs a lift (`reopened`, never
-  "no task names it") —, the plan hint (the first of them) and the lift line (guards.js `approvalCommand`). **The lift line's
+  "no task names it") —, the plan hint (the first of them) and the lift line (approval.js `approvalCommand`). **The lift line's
   feature** is the one being worked on: a covering / forced feature (an unlocker) whose list holds the file, else the first
   unlocker, else a holder with open tasks, else the holder listing it with the latest tick (`state.ticks`; a tie or none: the
   first by folder name — every task ticked, no finish yet: the final review's window, and its lift is in force like any other;
@@ -2351,6 +2387,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   only. The design's form admitted twice as much: a `\s+` after "não" crossed the line break (a line that answers "não", then one that says
   it WAS tested), "nada d…" took "nada demais", "não verifiquei" + an article read "I noticed no …" as a confession. Of 4,321 real
   closing messages 7 change verdict, each rightly (6 of them in projects with no `.specs/`, where the gate is silent). Older and not changed: the passive pattern crosses the line break too.
+- **1.53 (GATE)** — five answers 1.49 / 1.51 stated or left wrong, the brief's rule being "a claim let through is worse than an admission sent back
+  once". 1.51 had cut "não verifiquei o login" because "every smaller form is a word list": it is one, of things instead of defects, which
+  fails on the safe side. The sentences were listed first (about 70 each way per language) and run on 1.52: it answered every honest one wrongly and every defect
+  not noticed rightly, so the second half is what must not move. Found while building: the look-ahead for "none" took "not run (0/12)" and
+  "the tests are failing: 0 of 12" (honest — hence `STOP_ZERO_OF`'s narrower use, and no look-ahead after a finite verb); a line end taken as the
+  sentence's let "não verifiquei a API ⏎ a falhar" through; a 40-character parenthesis hid an "only" 1.52 saw; the subject's side took
+  "what is not done is unverified" (a "not" is followed by its verb of state first). The yield of "não verifiquei o login" in real closing
+  messages is small: of 7,214, none of the some 80 that say "não verifiquei" / "no verifiqué" changes verdict; 10 change in all — nine
+  are EN's "I did not verify …", now let through, and one ("nem marquei nada sem verificação") is now sent back.
 
 ### Protected tests
 - **1.36** — tests the implementer cannot alter: a fourth guard level, `tests` (engine/protect.js). Cut from the design before
@@ -2369,7 +2414,7 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   it" advice left a lift that unprotected the test for every later feature: a lift ends with its feature's finish. **INT-1 / PT-6**
   once every task was ticked (before finish) the list stopped counting — under deny the edit got the generic ask: `holders` adds
   the features with no finish recorded; archiving is a known limit. **PT-7** `spec_feature unprotect` with the file in `newName`
-  asked about no file (guards.js `mcpApprovalAction` reads `newName` as `manageFeature` does). **PT-8** finish hashed the list
+  asked about no file (approval.js `mcpApprovalAction` reads `newName` as `manageFeature` does). **PT-8** finish hashed the list
   inside the lock (~1.9 s at 2,000 files): `protectHashFirst`. **INT-4** PT / ES scope ask glued "—" to the CLI line. **T1 / T2**
   fixtures: a task after +port's open differential check unlocks nothing; a case variant of a listed test that is gone asks; a
   quoted `_Verify:_` path and an absolute `_Implements:_` / unprotect path are read.

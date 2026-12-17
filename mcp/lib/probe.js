@@ -467,7 +467,7 @@ function specsHoldProject(root, io = DISK) {
   return io.folders(root).some((n) => !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md"))));
 }
 // (1.52) The dev-spec projects a folder removed whole takes with it: the folder itself, and those directly in it — never one behind a link
-// there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: guards.js linksIn). Never a network path.
+// there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: shell-folders.js linksIn). Never a network path.
 function projectsIn(dir) {
   if (isNetwork(dir)) return [];
   let names;
@@ -606,7 +606,7 @@ function trimSlashEnd(s) {
   return t.slice(0, e);
 }
 
-// The approval guard's pre-filter — the approval hook's before the engine loads, and the engine's approvalCandidate (guards.js:
+// The approval guard's pre-filter — the approval hook's before the engine loads, and the engine's approvalCandidate (shell-lex.js:
 // plus a PowerShell -EncodedCommand's decoded script): may this shell command run the CLI or touch a file the guard stands on? Read on
 // its plain text (approvalPlain — quotes, escapes, line continuations and string joints taken out: `dev\-spec`, `d'e'v-spec`,
 // `"cli/dev" + "-spec.js"`). APPROVAL_CANDIDATE_TESTS, any one: it names dev-spec, .specs or a guarded file by name; or it holds a
@@ -776,7 +776,7 @@ const fileOpMayReach = (t) => {
   const j = t.replace(RE_PIPE_NL, (m, p) => p + " ");
   return j !== t && fileOpOnLine(j);
 };
-// (review 2, R2-PRE-05) Bash's ANSI-C quoting, which the engine's lexer decodes (guards.js ansiCEscape — a program or a name spelled with
+// (review 2, R2-PRE-05) Bash's ANSI-C quoting, which the engine's lexer decodes (shell-lex.js ansiCEscape — a program or a name spelled with
 // its escapes): each `$'…'` (to the text's end when its quote never closes) with its escapes decoded the same way
 const RE_ANSI_C = /\$'((?:[^'\\]|\\[\s\S])*)'?/g, RE_ANSI_C_ESC = /\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c[\s\S]|[\s\S])/g;
 const ANSI_C_ONE = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
@@ -791,7 +791,7 @@ const ansiCText = (s) => s.replace(RE_ANSI_C, (m, body) => body.replace(RE_ANSI_
 // a backslash an escape inside a word) and, its backslashes blanks and its lines kept, once more — a separator taken out joins two words
 // (a module and its cmdlet, a folder and a dot-led glob, a line's end and the next line); on win32 an 8.3 alias whatever stands before it
 // (mayShortIn). Past 1 M characters a text holding one goes on unread (the engine's too-long rule): the hook's main thread reads it,
-// outside the deadline. approvalMayBe alone, with gitTickWrite, is the test before 1.49 (guards.js approvalReadBefore).
+// outside the deadline. approvalMayBe alone, with gitTickWrite, is the test before 1.49 (shell-lex.js approvalReadBefore).
 const RE_APART = /\\|[`^](?=\r?\n)/g;
 function approvalCommandMayBe(raw, win = WIN, decoded = false) {
   const s = String(raw), holds = s.search(RE_APART) >= 0;
@@ -807,17 +807,40 @@ function approvalCommandMayBe(raw, win = WIN, decoded = false) {
 }
 const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g;
 // (1.52) May the command remove, move or mirror over a folder whole: the .specs/ the folder holds goes with it, and no word names it. A test
-// of its own, never the one above's: a command only this one takes is read for the folders it takes whole and nothing else (guards.js
+// of its own, never the one above's: a command only this one takes is read for the folders it takes whole and nothing else (shell-folders.js
 // removedFolders) — every other rule stays as silent on it as it was. The same spellings read as above: the plain text, backslashes as
 // blanks, the odd blanks, ANSI-C quoting
-const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
-const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)", "i");
-const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t);
-function wholeCommandMayBe(raw, decoded = false) {
+const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync|rimraf|del-cli|trash|trash-put|gio)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
+const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)|(?:[)\\w]\\.)(?:delete|moveto)\\(|[ \\t]--remove-files|(?:^|[\\s;&|(])zip[ \\t]+-[A-Za-z]{0,16}m|[ \\t]-sdel", "i");
+// (1.53) …or write to each item of a listing: something lists, what it lists goes into a name — a loop, `read`, a call's arguments, an
+// assignment, a substitution — and a writer's target is one (`for f in $(find …); do … > $f; done`, `sed -i … $(find …)`, `Set-Content (gci …) x`).
+// Output sent to a file a variable names, beside none of it (`git log > "$OUT"`), is no reason to read more
+// (grep and rg where they name the files alone, git its files)
+const LISTERS = "(?:find|ls|dir|gci|get-childitem|fd|fdfind|du|tree|(?:rg|[ef]?grep)(?=\\s[^;|&\\r\\n]{0,200}(?:\\s-[A-Za-z]*[lL]|--files))|git(?=\\s[^;|&\\r\\n]{0,200}(?<=\\s)ls-files))(?=[\\s;|)}`]|$)";
+const RE_VAR_WRITE = />[|>]?[ \t]{0,8}["']?(?:\{\}|\$(?!\{?null\b|[(?!]))|\btee(?:-object)?[ \t][^\r\n|;]{0,200}\$|\]::(?:write|append|create|copy|open|delete|move|replace)\w{0,32}\([ \t]{0,8}[^\r\n;]{0,200}[$(]/i;
+const RE_LISTS_MAYBE = new RegExp("\\*(?!>)|(?:^|[\\s;&|({`=])" + LISTERS, "i");
+const RE_ITEM_NAME = /(?:^|[\s;&|({])(?:for|while|until|foreach|foreach-object|select|read|mapfile|readarray|xargs|parallel)(?=[\s({])|(?:^|[|;{(])[ \t]*%[ \t]*\{|\.foreach\b|\$(?:[0-9@*]|\{[0-9@*]|args\b|input\b)/i;
+const RE_LIST_WRITTEN = new RegExp(">[|>]?[ \\t]{0,8}[\"']?\\$?\\([ \\t]*" + LISTERS, "i"); // (`> $(find …)`)
+const RE_LIST_TAKEN = new RegExp("(?:[(`=]|\\$\\w+[ \\t]+=)[ \\t]*" + LISTERS + "|=@?\\([^)\\r\\n]{0,200}\\*", "i");
+const RE_ITEM_WRITER = /(?:^|[\s;&|({/$=])(?:truncate|shred|unlink|install|ln|dd|cp|copy|copy-item|cpi|scp|tee|tee-object|sponge|dos2unix|unix2dos|set-content|sc|add-content|ac|clear-content|clc|out-file|new-item|ni|export-csv|epcsv|export-clixml|(?:sed|perl|ruby)(?=(?:\.exe)?\s[^;|&\r\n]{0,200}(?<=\s)(?:-[A-Za-z0-9]*i|--in-place)))(?:\.exe)?(?=\s)/i;
+// (each simple command once: its first such word, then whether what follows names a value)
+function itemWriterMayBe(t) {
+  for (const m of t.matchAll(/[^;|&\r\n]+/g)) { const w = RE_ITEM_WRITER.exec(m[0]); if (w && (/[$%(`]|\{\}/.test(m[0].slice(w.index + w[0].length)) || RE_XARGS_WORD.test(m[0].slice(0, w.index) + " "))) return true; }
+  return false;
+}
+const itemWriteMayBe = (t) => RE_VAR_WRITE.test(t) || itemWriterMayBe(t);
+const listedWriteMayBe = (t) => RE_LISTS_MAYBE.test(t) && (RE_LIST_WRITTEN.test(t) || ((RE_LIST_TAKEN.test(t) || RE_ITEM_NAME.test(t)) && itemWriteMayBe(t)));
+const folderOpMayBe = (t, only) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t) || (!only && listedWriteMayBe(t));
+// (a function's body alone: what it is given may be a listing's item — the reader of the call asks, shell-values.js calledBody)
+const bodyMayWrite = (raw) => wholeCommandMayBe(raw) || itemWriteMayBe(approvalPlain(String(raw)));
+// (only: an operation on folders, as 1.52's reading of them asks)
+function wholeCommandMayBe(raw, decoded = false, only = false) {
   const s = String(raw);
-  if (folderOpMayBe(approvalPlain(s)) || (s.search(RE_APART) >= 0 && folderOpMayBe(approvalPlain(s.replace(RE_APART, " "))))) return true;
-  if (RE_SHELL_BLANK_X.test(s) && wholeCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), decoded)) return true;
-  return !decoded && s.includes("$'") && wholeCommandMayBe(ansiCText(s), true);
+  if (folderOpMayBe(approvalPlain(s), only) || (s.search(RE_APART) >= 0 && folderOpMayBe(approvalPlain(s.replace(RE_APART, " ")), only))) return true;
+  // (a Bash backtick substitution, which the plain text takes out: as `$( … )`)
+  if (!only && s.includes("`") && listedWriteMayBe(approvalPlain(s.replace(/`/g, " $( ")))) return true;
+  if (RE_SHELL_BLANK_X.test(s) && wholeCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), decoded, only)) return true;
+  return !decoded && s.includes("$'") && wholeCommandMayBe(ansiCText(s), true, only);
 }
 // …and past the read limit, where a simple command starts with one (a long text that names one is a document, not a command)
 // — and as its own shell writes it: "Move the files …", "rename it" start a line of a text
@@ -1114,7 +1137,7 @@ function observedBodies(cmd) {
 
 // ---- the CLI's flags, read before the engine loads (1.30, review 8 — ds-maint 13) ---------------------------------------------------
 // The CLI's boolean switches — ONE list: the CLI's BOOL_FLAGS (cli/commands.js; its value flags are VALUE_FLAG_SPECS there) and the
-// approval guard's shell lexer (guards.js cliApprovalAction — `dev-spec approve …` parsed: any other `--flag` takes the next word as
+// approval guard's shell lexer (approval.js cliApprovalAction — `dev-spec approve …` parsed: any other `--flag` takes the next word as
 // its value) read it, and so does the facade (spec.CLI_SWITCHES). It lived in engine/guards.js: a mistyped `--flag` loaded the whole
 // engine (~0.17 s) to be refused. A new switch goes HERE (in a CLI-only list the lexer would read the next word as its value);
 // cli/tests/02-surfaces-parity.js holds an operation argument's `type` (switch / bool) to it.
@@ -1190,7 +1213,7 @@ module.exports = {
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
   SHORT_NAME_LONGS, shortNameOf, mayShortOf, mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
-  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
+  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, bodyMayWrite, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
   RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,

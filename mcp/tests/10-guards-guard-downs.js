@@ -578,8 +578,11 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     for (const c of lits) for (const tool of ["Bash", "PowerShell"]) for (const win of WIN ? [true, false] : [false]) {
       if (candidate(c, win)) continue;
       dropped++;
-      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: "# .specs\n" + c }, cwd: P }, "deny", { meta: {}, lang: "en", win, project: P, whole: false }); // (1.52: a folder taken whole has a pre-filter of its own)
-      if ((d.actions || []).some((a) => a.kind === "guard-down")) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
+      const down = (command, more) => (S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: P }, "deny", { meta: {}, lang: "en", win, project: P, ...more }).actions || []).some((a) => a.kind === "guard-down");
+      // (1.52: a folder taken whole has a pre-filter of its own — 1.53: and what its reading refuses, so woken, is no leak: a name put
+      // together from a variable, which no word of the command shows)
+      const whole = HUX.wholeCandidate(c);
+      if (whole ? down("# .specs\n" + c, { whole: false }) && !down(c, {}) : down(c, {}) || down("# .specs\n" + c, { whole: false })) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
     }
     const narrow = ["git add .", "git status .", "git diff -- .", "git -C src status .", "git log --oneline ../x", "git clone https://example.com/r.git .",
       "mv repo.git ../backup", "$o.git = (& git --version)", "$legit = $true", "git checkout -- src/a.ts", "git commit -m \"$msg\"", "git stash list",

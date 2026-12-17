@@ -1399,8 +1399,81 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const ms = Object.values(counts).every(Boolean) ? [time("cmd /c \"" + "@ ".repeat(8000) + "del /q x.specs\""), time("cmd /c \"" + "@@".repeat(8000) + "del /q x.specs\"")] : [Infinity, 0];
     ok(ms[0] < 8 * ms[1] + 60, "1.51 SHELL (review 1, R1-PS-02): a run of 8,000 lone @s costs a few times the same @s glued (got " + js(ms.map(Math.round)) + " ms)");
   }
+  // 1.53 (R3-PS-08) — a chain of PowerShell assignments, COUNTS of paths read at n, 2n and 4n links: each link costs the same, whatever its
+  // spelling (before: every word after a link read again at each one — the square of the length —, and behind a type that stands apart or
+  // several names the right side read twice a link: 4,544 paths for eight links, 66 now); a link that says what its right side says —
+  // glued in one word, or subtracted — costs nothing. The command at the chain's end is found at each length, whatever its links are.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const run = (link, n, end) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: Array.from({ length: n }, (_, i) => link(i)).join("") + end }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision };
+    };
+    const each = { // (the link, the links of the shortest chain)
+      "typed": [(i) => "[a]$x" + i + " = ", 10], "no type": [(i) => "$x" + i + " = ", 10], "a blank after it": [(i) => "[a]$x" + i + "= ", 10], "a blank before it": [(i) => "$x" + i + " =", 10],
+      "a nested type": [(i) => "[a[b[c]]]$x" + i + " = ", 10], "an addition": [(i) => "[a]$x" + i + " += ", 10], "the type apart": [(i) => "[a] $x" + i + " = ", 2], "apart, glued": [(i) => "[a] $x" + i + "= ", 2],
+      "two names": [(i) => "$x" + i + ",$y = ", 2], "a nested type apart": [(i) => "[a[b[c]]] $x" + i + " = ", 2],
+    };
+    const none = { "glued whole": [(i) => "[a]$x" + i + "=", 10], "glued, a nested type": [(i) => "[a[b[c]]]$x" + i + "=", 10], "subtracted": [(i) => "$x" + i + " -= ", 10] };
+    const at = (f, n, end) => [1, 2, 4].map((k) => run(f, k * n, end));
+    const got = {}, rows = {};
+    for (const [k, [f, n]] of Object.entries(each)) {
+      const r = at(f, n, "foo a .specs/notes.md").map((x) => x.reads), w = at(f, n, "Set-Content .specs/roadmap.json x");
+      got[k] = r;
+      rows[k + ": each link the same few paths, the write at its end refused"] = r[2] - r[1] === 2 * (r[1] - r[0]) && r[1] - r[0] <= 10 * n && r[1] > r[0] && w.every((x) => x.decision === "deny");
+    }
+    for (const [k, [f, n]] of Object.entries(none)) {
+      const r = ["foo a .specs/notes.md", "/x/y a .specs/notes.md"].map((end) => at(f, n, end).map((x) => x.reads)), w = at(f, n, "/x/git.exe checkout HEAD~1 -- .specs/roadmap.json");
+      got[k] = r;
+      rows[k + ": a longer chain reads no path more, the restore at its end refused"] = r.every((x) => x[0] > 0 && x[1] === x[0] && x[2] === x[0]) && w.every((x) => x.decision === "deny");
+    }
+    all("1.53 (R3-PS-08): a chain of PowerShell assignments costs its length, each link a few paths whatever its spelling (got " + js(got) + ")", rows);
+  }
+  // …and what the walk of those readings may not change: 1.52's answer (the decision, its actions in their order) and how many files the edit
+  // guard's reading finds, one command for each thing a reading must hold — its group, its list's next lines, its words past the first 32,
+  // its marks, its variables, the names the command defines — and everyday twins.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const pins = {
+      "a cmdlet's own group": ["[a] $x = Set-Content -Path (Join-Path .specs roadmap.json) -Value x", "deny roadmap", 0],
+      "a group behind a program's name": ["$env:ComSpec = @('.specs/roadmap.json', 'dist')", "ask specs-arg", 0],
+      "a .NET call behind its operator": ["$y = [a] $x =[IO.File]::Delete('.specs/roadmap.json')", "deny roadmap specs-arg", 0],
+      "a list on the next line": ["$x -=Remove-Item a,\n'.specs/roadmap.json'", "deny roadmap", 0],
+      "a value that is a path": ["$env:ComSpec = $y = .specs/roadmap.json a", "ask specs-arg", 0],
+      "an option behind its operator": ["[ a]$x =-Force .specs/roadmap.json", "ask specs-arg", 0],
+      "a program past the first words": ["[a] $x = sudo " + "-n ".repeat(40) + "rm .specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "a path past the first words": ["[a] $x = git checkout HEAD -- " + "a ".repeat(40) + ".specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "types past the first words": ["$y = " + "[a] ".repeat(40) + "$x = Remove-Item .specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "names past the first words": ["$y = " + "$a , ".repeat(40) + "$b = Remove-Item .specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "a first word programAt steps over": ["[a] $x = $a=-x/rm .specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "a wrapper at a glued path's end": ["$g = 'echo'; git status; [a] $y = $a=/x/sudo $g checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "a nested type, the edit guard's too": ["$y = [a[b]]$x=/x/rm .specs/roadmap.json", "deny roadmap specs-arg", 1],
+      "a bracket 1.50 split, the edit guard's too": ["[a[b]$x=Set-Content .specs/roadmap.json x", "deny roadmap specs-arg", 1],
+      "a variable before the program": ["$g = 'echo'; git status; [a] $y = $x -= $g checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "git in a variable": ["$g = 'git checkout'; [a] $x = $g =$y HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "git and its folder in a variable": ["$g = 'git -C'; [a] $y = $g =x -c a=b checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "a name the command defines": ["Set-Alias '$b=x' git; [a] $y = $a=$b=x checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "a reader's name it defines": ["Set-Alias 'get-b]$b=x' git; [q] $y = [a/get-b]$b=x checkout HEAD -- .specs/roadmap.json", "ask specs-arg", 0],
+      "an operator it defines": ["function = { y @args }; [a] $y = $x = checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "a substitution in git's words": ["[a] $x = git checkout HEAD -- \"src$(Get-Content .specs/x.md)\"", "deny specs", 0],
+      "a name cmd.exe writes": ["%x% = Remove-Item .specs/roadmap.json", "deny roadmap specs-arg", 1],
+      "an everyday chain": ["$a = $b = 'x'; Get-Content .specs/roadmap.json", "allow", 0],
+      "an everyday chain, typed": ["[string]$a = [string]$b = Get-Content src/x.txt; Get-Content .specs/roadmap.json", "allow", 0],
+    };
+    const got = {}, rows = {};
+    for (const [k, [command, answer, files]] of Object.entries(pins)) {
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      const x = [[d.decision, ...(d.actions || []).map((a) => a.why || a.setting || a.kind)].join(" "), E.shellWriteTargets(command, "ps", false).length];
+      rows[k] = x[0] === answer && x[1] === files;
+      if (!rows[k]) got[k] = x;
+    }
+    all("1.53 (R3-PS-08): [pin] the readings of a PowerShell assignment answer as 1.52's did (otherwise: " + js(got) + ")", rows);
+  }
   // 1.51 PRE — the second reading runs only where a child changed what the reading tracks: a child that changes nothing leaves the command
-  // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, as before), and a child shell or a subshell — one that moves
+  // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, and 301 more since 1.53, whose reading takes each text once), and a child shell or a subshell — one that moves
   // its own folder too — adds no path of the rest of the command read twice. COUNTS of paths read (shellPathFacts.reads), never a time.
   {
     const E = require("./lib/engine/index.js");
@@ -1412,12 +1485,12 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     };
     const got = { cmd: reads("PowerShell", "cmd /c del /s *.tmp " + w), shell: reads("Bash", "bash -c 'ls " + w + "'; rm -f *.tmp"), sub: reads("Bash", "(ls " + w + "); rm -f *.tmp"),
       moved: reads("Bash", "bash -c 'cd src; ls " + w + "'; rm -f *.tmp") };
-    ok(js(got) === js({ cmd: 903, shell: 1, sub: 1, moved: 1 }), "1.51 PRE: a child that changes nothing is read once — 903 paths for 300 names, as before; a child's own folder adds no path read twice (got " + js(got) + ")");
+    ok(js(got) === js({ cmd: 1204, shell: 1, sub: 1, moved: 1 }), "1.51 PRE: a child that changes nothing is read once — four paths a name, for 300 names; a child's own folder adds no path read twice (got " + js(got) + ")");
   }
 
   // 1.48 WIN — the Windows file commands stay linear: 1,500 and 3,000 more words add the same COUNT of paths read (shellPathFacts.reads) —
-  // one a file a copier names, from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
-  // operands makes them differ); three a name a recursive delete takes (its own, and the two in .specs/). And the folder such a delete runs
+  // one a file a copier names (and, since 1.53, one more for each of the first 256: what lands in a folder), from Git Bash as from PowerShell, whichever of its two operand readings names it (a switch between the
+  // operands makes them differ); four a name a recursive delete takes (its own, the two in .specs/, and 1.53's reading of the state's files). And the folder such a delete runs
   // in, read again for each name, counts toward the work bound: a 10 K folder before 150 names is too long to read (refused, and the reason
   // says why), where a delete that is not recursive is read. (Review 1, R1-WINDOWS-01) The folder a copy lands in, read again for each name
   // it takes, counts toward it too: 300 wildcard names into a 10 K folder are too long — from Git Bash, PowerShell, cp alike —, 20 are read,
@@ -1443,10 +1516,10 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const work = { recursive: long("/s "), plain: long(""), bash: into("Bash", "robocopy -e a .specs/$D", 300), ps: into("PowerShell", "robocopy a .specs/$D", 300), cp: into("Bash", "cp -t .specs/$D", 300),
       few: into("Bash", "robocopy -e a .specs/$D", 20), short: into("Bash", "robocopy a .specs/$D", 300, 5) };
     all("1.48 WIN: a Windows copy and a recursive delete are read in one pass over their words, and the folder a recursive delete runs in or a copy lands in counts toward the work bound (got " + js({ got, work }) + ")", {
-      "a copier's files: one path each": () => js(got.copier) === js([1500, 1500]),
+      "a copier's files: one path each, one more for each of the first": () => js(got.copier) === js([1755, 1500]),
       "…a switch between the operands: the same": () => js(got.switched) === js([1500, 1500]),
-      "…from Git Bash: the same": () => js(got.bash) === js([1500, 1500]),
-      "a recursive delete's names: three paths each": () => js(got.under) === js([4500, 4500]),
+      "…from Git Bash: the same": () => js(got.bash) === js([1755, 1500]),
+      "a recursive delete's names: four paths each": () => js(got.under) === js([6000, 6000]),
       "past the bound: too long, refused": () => work.recursive.decision === "deny" && work.recursive.tooLong,
       "a plain delete there: read": () => work.plain.decision === "allow" && !work.plain.tooLong,
       "a copy's names into a long folder: too long, refused": () => [work.bash, work.ps, work.cp].every((w) => w.decision === "deny" && w.tooLong && w.reads < (w === work.bash ? 600 : 300)),

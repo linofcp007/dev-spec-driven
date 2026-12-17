@@ -654,14 +654,14 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const pairs = [["gci dist,s~1x | Clear-Content", "gci dist,s~1x | Tee-Object -Variable v"], ["cmd /c 'rd /s /q x^ s~1x'", "cmd /c 'rd /s /q x^^ s~1x'"]].map((r) => r.map((c) => used(PS, c + "; ls *.x")));
       ok(pairs.every(([a, b]) => a === b), "1.51 SHELL (review 2): [pin] the readings added by the text alone ask the file system nothing more than the same command without them (got " + js(pairs) + ")");
     }
-    // a list that goes on in the next lines is read once for all of them (its time against the same lines without their commas)
-    const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); judge(PS, c); return Number(process.hrtime.bigint() - t) / 1e6; }));
-    const lines = (x) => "# .specs\n" + Array.from({ length: 5000 }, (_, i) => "ri a" + i + x + "\n").join(""), t1 = time(lines("")), t2 = time(lines(","));
-    ok(t2 < 8 * t1 + 50, "1.50 SHELL: a list that goes on for thousands of lines is read in one pass (got " + js([t1, t2].map(Math.round)) + " ms)");
-    // …and cmd.exe's names between ;s, from the first simple command of them alone — each name a command's own (its time against the
-    // same names between blanks)
-    const semis = (x) => "cmd /c \"del " + Array.from({ length: 4000 }, () => "del").join(x) + " .specs/roadmap.json\"", t3 = time(semis(" ")), t4 = time(semis(";"));
-    ok(t4 < 8 * t3 + 50, "1.50 SHELL: cmd.exe's names between thousands of ;s are read in one pass (got " + js([t3, t4].map(Math.round)) + " ms)");
+    // a list that goes on in the next lines is read once for all of them (the paths read, against the same lines without their commas)
+    const E = require("./lib/engine/index.js"), reads = (c) => { const was = E.shellPathFacts.reads; judge(PS, c); return E.shellPathFacts.reads - was; };
+    const lines = (x) => "# .specs\n" + Array.from({ length: 5000 }, (_, i) => "ri a" + i + x + "\n").join(""), n1 = reads(lines("")), n2 = reads(lines(","));
+    ok(n1 >= 5000 && n2 < n1 + 50, "1.50 SHELL: a list that goes on for thousands of lines is read in one pass (got " + js([n1, n2]) + " paths read)");
+    // …and cmd.exe's names between ;s, from the first simple command of them alone — each name a command's own (the paths read, against
+    // the same names between blanks)
+    const semis = (x) => "cmd /c \"del " + Array.from({ length: 4000 }, () => "del").join(x) + " .specs/roadmap.json\"", n3 = reads(semis(" ")), n4 = reads(semis(";"));
+    ok(n3 >= 4000 && n4 < n3 + 50, "1.50 SHELL: cmd.exe's names between thousands of ;s are read in one pass (got " + js([n3, n4]) + " paths read)");
     // the hook at deny, one row a piece
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
     const hooked = { l: hk(PS, "Remove-Item dist, .specs -Recurse"), x: hk(PS, "Remove-Item (Join-Path $PWD '.specs') -Recurse"), f: hk(PS, "Remove-Item . -Recurse -Include *.json"), v: hk(PS, "$x = cmd /c del /s /q *.json"), o: hk(B, "for d in dist .specs; do rm -rf \"$d\"; done"), p: hk(PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item") };
@@ -702,6 +702,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // the hook's deadline (names apart in each statement: the same name twice is one path)
       const R14 = (x) => Array.from({ length: 14 }, (_, i) => x + i).join(","), END = "; Remove-Item .specs -Recurse -Force", lead = "foreach ($d in '.specs') {} ; cd x; ";
       const fill = (rec) => { const unit = "ri " + R14("$d") + " " + rec + " -inc " + R14("b") + "; "; return lead + unit.repeat(Math.floor((65530 - lead.length - END.length) / unit.length)) + END; };
+      const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); judge(PS, c); return Number(process.hrtime.bigint() - t) / 1e6; }));
       const tf = time(fill("-re")), tn = time(fill("-fo"));
       // (measured, Windows: 6.5 times; with no bound for the command, 42; 6f7b1895, before the round: 40 to 117)
       ok(tf < 16 * tn + 100, "1.50 SHELL (review 2): a remover's filter over thousands of statements costs a few times the same statements with no recursion (got " + js([tf, tn].map(Math.round)) + " ms)");
@@ -1374,9 +1375,10 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         nested: twice("bash -c 'ls .specs; rm -f " + w300 + "'; (cd src); rm -f *.tmp", "bash -c 'ls .specs; rm -f " + w300 + "'; (echo src); rm -f *.tmp"),
         child: twice("bash -c 'cd src; ls .specs; rm -f " + w300 + "'; rm -f *.tmp", "cd src; ls .specs; rm -f " + w300 + "; cd ..; rm -f *.tmp") };
       all("1.51 review 1: the second reading's cost, as counts — a child's marks walked and its state copied once a level; past its own bound no copy, too long, refused, the reason naming that bound; no segment before the first child that changed what is tracked read twice (got " + js(C) + ")", {
-        "nested groups: 7 marks walked and 1 copy a level": () => js(C.nest.map((x) => [x.marks, x.copies, x.d])) === js([[3500, 500, "allow"], [7000, 1000, "allow"]]),
-        "groups opened on one command: 4 marks a level; piped groups side by side: 50 marks and 8 copies a group": () =>
-          js(C.same.map((x) => [x.marks, x.copies, x.d]).concat(C.piped.map((x) => [x.marks, x.copies, x.d]))) === js([[1003, 250, "allow"], [2003, 500, "allow"], [5000, 800, "allow"], [10000, 1600, "allow"]]),
+        // (1.53: a command that names the spec state is read for what its words stand for too — a copy more a level, and the marks of that pass)
+        "nested groups: 10 marks walked and 2 copies a level": () => js(C.nest.map((x) => [x.marks, x.copies, x.d])) === js([[5000, 1000, "allow"], [10000, 2000, "allow"]]),
+        "groups opened on one command: 6 marks a level; piped groups side by side: 72 marks and 16 copies a group": () =>
+          js(C.same.map((x) => [x.marks, x.copies, x.d]).concat(C.piped.map((x) => [x.marks, x.copies, x.d]))) === js([[1504, 500, "allow"], [3004, 1000, "allow"], [7200, 1600, "allow"], [14400, 3200, "allow"]]),
         "past the bound: too long, its length the bound, no copy past it": () => C.bound[0].d === "allow" && C.bound[1].d === "deny/too-long 262144" && C.bound[2].d === "deny/too-long 262144" && C.bound[2].copies === C.bound[1].copies,
         "before the first child: read once": () => C.before <= 3 && C.nested <= 3 && C.child <= 3,
       });
@@ -1518,7 +1520,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         "starts in one folder: read once (a name's two paths)": () => js(C2c.one.map((x) => [x.reads, x.d])) === js([[200, "allow"], [200, "allow"]]),
         "starts read apart past FIND_PAIRS: one path, refused": () => js(C2c.apart.map((x) => [x.reads, x.d])) === js([[1, "deny"], [1, "deny"]]),
         "compounds: twice the compounds, twice the count": () => js(["brace", "cased", "bg"].map((k) => C2c[k].map((x) => [x.marks, x.copies, x.d]))) ===
-          js([[[1397, 200, "allow"], [2797, 400, "allow"]], [[1700, 200, "allow"], [3400, 400, "allow"]], [[700, 100, "allow"], [1400, 200, "allow"]]]),
+          js([[[1996, 400, "allow"], [3996, 800, "allow"]], [[2400, 400, "allow"], [4800, 800, "allow"]], [[1000, 200, "allow"], [2000, 400, "allow"]]]),
       });
     }
   }
