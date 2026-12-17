@@ -34,7 +34,7 @@
 // A clause-start 3rd person read as an order ("— liberta o nome" → "libere") goes into RE_PTBR_NOT_IMPERATIVE; a word the
 // maps miss into PTBR_WORDS / PTBR_PHRASES; anything else into PTBR_OVERRIDES. mcp/test.js (pD1) lints every string.
 // ===========================================================================
-const { DEV_SPEC, MARKER_TRACK_ORDER } = require("./common.js"); // load time \u2014 the runnable CLI line, protected whole in stage 0; the track tags (RE_PTBR_CLAUSE)
+const { DEV_SPEC, MARKER_TRACK_ORDER, STOP_EXCEPT, STOP_NONE_OF } = require("./common.js"); // load time \u2014 the runnable CLI line, protected whole in stage 0; the track tags (RE_PTBR_CLAUSE)
 const PTBR_KEEP = "\uE000", PTBR_END = "\uE001"; // private-use sentinels around a protected segment's index
 const PTBR_W = "\\p{L}\\p{N}_"; // word characters
 
@@ -641,6 +641,7 @@ function defineDerivedLocale(table, raw, patch) {
   Object.defineProperty(table, "pt-BR", { enumerable: true, configurable: true, get: () => cache || (cache = build()) });
 }
 // The stop gate's claim / admission patterns are REGEX sources: kept as pt has them, plus the Brazilian gerund forms.
+const PTBR_STOP_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:não|nada|nenhuma?[ \t](?:tarefa|teste|item|passo|crit[ée]rio))[ \t](?:(?:est[áa]|ficou|fica|marquei|marcad[oa]|deixei)[ \t]){0,2}`;
 const PTBR_STOP_EXTRA = {
   claims: [
     String.raw`tudo\s+(?:funcionando|passando|rodando)`,
@@ -648,10 +649,11 @@ const PTBR_STOP_EXTRA = {
     String.raw`(?:isso|já)\s+funciona`,
   ],
   admissions: [
-    String.raw`(?:não|nunca)\s+(?:(?:foi|foram|está|estão|ficou|ainda|totalmente|chegou|ser)\s+){0,2}(?:executad[oa]s?|rodad[oa]s?)`,
-    String.raw`sem\s+verificar|falta\s+verificar`,
+    String.raw`(?:não|nunca)\s+(?:(?:foi|foram|está|estão|ficou|ainda|totalmente|chegou|ser)\s+){0,2}(?:executad[oa]s?|rodad[oa]s?)(?!${STOP_NONE_OF})`,
+    // (1.53) see en.js / pt.js: "falta verificar: nada", "não falta verificar nada", "nada sem verificar" admit nothing
+    String.raw`(?<!${PTBR_STOP_NOTHING})(?:sem|falta)\s+verificar(?!${STOP_NONE_OF}|\s+nada(?![\p{L}\p{N}_]))|(?:sem|falta)\s+verificar(?=${STOP_EXCEPT})`,
     String.raw`[1-9]\d*\s+(?:testes?\s+)?falhando`,
-    String.raw`testes?\s+(?:(?:ainda|estão)\s+)*falhando`,
+    String.raw`testes?\s+(?:(?:ainda|estão)\s+)*falhando(?!${STOP_NONE_OF})`,
   ],
   passNow: [String.raw`agora\s+(?:est[ãa]o|est[áa])\s+passando`], // "os 2 testes falhando agora estão passando"
 };

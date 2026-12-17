@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38) — en.js's UI_STATES, the same ids in the same order: the template's table and quality's uiState* keys
 const UI_STATES = {
   labels: { loading: "Cargando", "slow-network": "Red lenta", "empty-first-use": "Vacío — primer uso", "empty-no-results": "Vacío — sin resultados",
@@ -1000,10 +1000,20 @@ const STOP_ES_WORK = String.raw`(?:(?:(?:la|las|el|los|toda|todas|todo|todos|est
 // What a first person says plainly it did NOT do (the admissions below): see pt.js (STOP_PT_CHECK…). "ninguna de las pruebas" names
 // them too, after a run or "probé" (1.51) — not after "verifiqué" (STOP_ES_SEEN).
 const STOP_ES_CHECK = String.raw`(?:(?:el|las?|los|una?|ning[uú]n[oa]?(?:\s+de)?|tod[oa]s)\s+){0,2}(?:pruebas?|tests?|suites?|bater[íi]a|verificaci(?:[óo]n|ones)|typecheck|lint|build|e2e|_verify)`;
-const STOP_ES_OF = String.raw`(?:${STOP_ES_END}|(?=\s+(?:esto|eso|si|ni|porque|nada(?:${STOP_ES_END}|\s+de\s+(?:la|est[aeo]|es[ao])))(?=[\s.,;:!?)*]|$)))`;
+const STOP_ES_OF = String.raw`(?:${STOP_ES_END}|(?=[ \t]+(?:\(|-{1,2}[ \t]))|(?=\s+(?:esto|eso|si|ni|porque|nada(?:${STOP_ES_END}|\s+de\s+(?:la|est[aeo]|es[ao])))(?=[\s.,;:!?)*]|$)))`;
 const STOP_ES_SEEN = String.raw`(?:(?:\s+(?:de\s+nuevo|esto|eso|nada(?:\s+de\s+(?:esto|eso))?))?(?=[ \t]?(?:[.!)]|$|\p{Extended_Pictographic}|\u2713|\u2714))|(?:\s+de\s+nuevo)?:[ \t]*$|\s+(?:nada\s+de\s+)?(?:el|l[oa]s?|est[ae]s?)\s+(?:tareas?|pruebas?|tests?|lint|build)(?=[ \t]*(?:[.!,;:)]|$|\d)|\s+(?:del?|ni|y)\s)|(?=\s+(?:si|porque)(?=[\s.,;:!?)*]|$)))`;
-const STOP_ES_ONLY = String.raw`(?![^.!?,;:\n]{0,80}[\s(](?:s[óo]lo|solamente|[úu]nicamente)(?=[\s.,;:!?)*]|$))`;
+// …or a thing, or nothing and what was done instead (1.53): see pt.js (STOP_PT_T, STOP_PT_THING, STOP_PT_INSTEAD).
+const STOP_ES_T = String.raw`(?:(?:login|checkout|layout|sitio|web|ui|api|app|backend|frontend|readme|endpoint|script|componente|formulario|flujo|servicio|m[óo]dulo|requisito|criterio|fichero|archivo|p[áa]gina|pantalla|ruta|feature|test|prueba|suite)s?|(?:funcionalidad|servidor|instalador)(?:es)?|interfa(?:z|ces)|(?:autentica|migra|integra|configura|instala|implementa|correc|traduc|aplica|documenta|fun)ci(?:[óo]n|ones)|bases? de datos|rendimiento|accesibilidad|contraste|aspecto visual|inicio de sesi[óo]n|bater[íi]a|lint|build|tareas?(?: #?\d{1,4})?)`;
+const STOP_ES_NP = String.raw`(?:nuev[oa]s? )?${STOP_ES_T}(?: de(?:l| la| los| las)? (?:${STOP_ES_T}|pagos?|registro|usuarios?|pedidos?|carrito|ajustes|perfil|cuenta|contacto|b[úu]squeda|admin|productos?|staging|producci[óo]n))?(?: (?:nuev[oa]s?|complet[oa]s?|enter[oa]s?|principal|inicial|final))?`;
+const STOP_ES_SEES = String.raw`(?![^.!?\n]{0,200}[,—–-][ \t]*\p{L}{1,20}(?:[aei]r|ndo)(?:se|l[oae]s?)?(?![\p{L}\p{N}_]))`;
+const STOP_ES_THING = String.raw`(?: (?:todav[íi]a|a[úu]n|manualmente|visualmente|personalmente))? (?:el|(?:tod[oa]s )?l[oa]s?|est[aeo]s?|es[aeo]s?|ningun[oa] de (?:l[oa]s|est[oa]s|es[oa]s)(?: \d{1,4})?) ${STOP_ES_NP}(?:(?:,| y| o| ni|, ni) (?:(?:el|l[oa]s?|est[aeo]s?) )?${STOP_ES_NP}){0,5}` +
+  String.raw`(?: en (?:el )?(?:navegador(?:es)?|m[óo]vil|safari|chrome|firefox|edge|ios|android|windows|linux|mac(?:os)?|producci[óo]n|staging|dispositivos? real(?:es)?)| (?:manualmente|visualmente|localmente|a mano|de nuevo|todav[íi]a|a[úu]n|por m[íi]))?` +
+  String.raw`(?:(?=[ \t]?(?:[.!;:)](?![\p{L}\p{N}_])|$(?!\n(?:[ \t]{2,12})?[\p{L}\p{N}_(])|\p{Extended_Pictographic}|\u2713|\u2714))|(?=,[ \t](?:pero|porque|pues|que|ya[ \t]que|s[óo]lo|aunque|por[ \t]eso)(?![\p{L}\p{N}_])|[ \t]?[—–]|[ \t]-{1,2}[ \t])${STOP_ES_SEES})`;
+const STOP_ES_INSTEAD = String.raw`(?=(?:[ \t]?[,;—–]|[ \t](?:\(|-{1,2}[ \t]))[ \t]?(?:s[óo]lo|[úu]nicamente) (?:le[íi]|rele[íi]|revisé|ejecuté|corrí|probé|he (?:leído|revisado|ejecutado|probado))(?![\p{L}\p{N}_]))`;
+const STOP_ES_ONLY = String.raw`(?!${STOP_STEP}{0,80}\s(?:s[óo]lo|solamente|[úu]nicamente)(?=[\s.,;:!?)*]|$))`;
 const STOP_ES_STILL = String.raw`(?![^.!?\n]{0,160}[\s(](?:pero|hasta|primera)(?=[\s.,;:!?)*]|$))`;
+// "Nada quedó sin verificar", "no marqué nada sin evidencia": none is (1.53; see en.js STOP_EN_NOTHING).
+const STOP_ES_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:no|nada|ningun[oa]?[ \t](?:tarea|prueba|paso|criterio))[ \t](?:(?:est[áa]|qued[óa]|fue|marqu[ée]|marcad[oa]|dejé)[ \t]){0,2}`;
 // What the rest of a "Hecho." line names when it claims the work (common.js stopLineClaim).
 const STOP_ES_TESTED = String.raw`(?:pruebas?|tests?|tareas?|suites?|verificad[oa]s?|pasan|pasaron|pasó|pasando|verdes?|implementad[oa]s?|implementé|build|lint)`;
 // A first person's completion verb (singular and plural).
@@ -3504,12 +3514,13 @@ const msg = {
       negators: ["no", "nunca", "ni", "nada", "sin", "falta", "faltan", "ser", "cuando", "después", "antes", "si", "hasta", "voy", "vamos", "debo", "debe",
         "deben", "necesita", "necesitan", "tengo", "tenemos", "hay", "casi", "parcialmente", "pueda", "puedan", "aún", "todavía"],
       admissions: [
-        String.raw`(?:no|nunca)\s+(?:(?:fue|fueron|está|están|ha|han|sido|se|todavía|aún)\s+){0,2}(?:verificad[oa]s?|probad[oa]s?|ejecutad[oa]s?)`,
-        String.raw`sin\s+verificar|sin\s+evidencia|sin\s+verificación`,
+        String.raw`(?:no|nunca)\s+(?:(?:fue|fueron|está|están|ha|han|sido|se|todavía|aún)\s+){0,2}(?:verificad[oa]s?|probad[oa]s?|ejecutad[oa]s?)(?!${STOP_NONE_OF})`,
+        // (1.53) …a label that says nothing is in it claims the opposite: "Sin verificar: nada", "nada quedó sin verificar" (see en.js)
+        String.raw`(?<!${STOP_ES_NOTHING})(?:sin\s+verificar|sin\s+evidencia|sin\s+verificación)(?!${STOP_NONE_OF}|${STOP_ZERO_OF})|(?:sin\s+verificar|sin\s+evidencia|sin\s+verificación)(?=${STOP_EXCEPT})`,
         String.raw`[1-9]\d*\s+(?:pruebas?\s+|tests?\s+)?(?:fallan|fallaron|fallando|fallos?)`,
-        String.raw`(?:pruebas|tests?)\s+(?:(?:todavía|aún|están)\s+)*(?:fallan|fallaron|fallando)`,
+        String.raw`(?:pruebas|tests?)\s+(?:(?:todavía|aún|están)\s+)*(?:fallan|fallaron|fallando(?!${STOP_NONE_OF}))`,
         // …in the first person (1.49): see pt.js (one blank after the "no" too)
-        String.raw`(?:no|nunca) (?:l[oa]s?\s+(?:probé|verifiqué|he\s+(?:probado|verificado))|(?:probé|he\s+probado)${STOP_ES_OF}|(?:verifiqué|he\s+verificado)${STOP_ES_SEEN}|(?:probé|he\s+probado)(?=\s+(?:el|l[oa]s?|est[ae]s?|en|ning[uú]n[oa]?\s+de)(?=[\s.,;:!?)*]|$)))${STOP_ES_ONLY}`,
+        String.raw`(?:no|nunca) (?:l[oa]s?\s+(?:probé|verifiqué|he\s+(?:probado|verificado))|(?:probé|he\s+probado)(?!${STOP_NONE})${STOP_ES_OF}|(?:verifiqué|he\s+verificado)(?!${STOP_NONE})(?:${STOP_ES_SEEN}|${STOP_ES_THING}|${STOP_ES_INSTEAD})|(?:probé|he\s+probado)(?=\s+(?:el|l[oa]s?|est[ae]s?|en|ning[uú]n[oa]?\s+de)(?=[\s.,;:!?)*]|$)))${STOP_ES_ONLY}`,
         String.raw`(?:no|nunca) (?:ejecuté|corrí|he\s+(?:ejecutado|corrido))[^\S\n]+(?:(?:todavía|aún)\s+)?(?:${STOP_ES_CHECK}|nada(?:\s+de\s+est[oa]|${STOP_ES_END}))${STOP_ES_ONLY}`,
         String.raw`no (?:pude|puedo|he\s+podido)\s+(?:ejecutar|correr)\s+${STOP_ES_CHECK}${STOP_ES_STILL}`,
       ],
