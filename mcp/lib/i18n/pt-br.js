@@ -650,7 +650,7 @@ const PTBR_STOP_EXTRA = {
   admissions: [
     String.raw`(?:não|nunca)\s+(?:(?:foi|foram|está|estão|ficou|ainda|totalmente|chegou|ser)\s+){0,2}(?:executad[oa]s?|rodad[oa]s?)(?!${STOP_NONE_OF})`,
     // (1.53) see en.js / pt.js: "falta verificar: nada", "não falta verificar nada", "nada sem verificar" admit nothing
-    String.raw`(?<!${STOP_PT_NOTHING})(?:sem|falta)\s+verificar(?!${STOP_NONE_OF}|\s+nada(?![\p{L}\p{N}_]))|(?:sem|falta)\s+verificar(?=${STOP_EXCEPT})`,
+    String.raw`(?<!${STOP_PT_NOTHING})(?:sem|falta)\s+verificar(?!${STOP_NONE_OF})|(?:sem|falta)\s+verificar(?=${STOP_EXCEPT})`,
     String.raw`[1-9]\d*\s+(?:testes?\s+)?falhando`,
     String.raw`testes?\s+(?:(?:ainda|estão)\s+)*falhando(?!${STOP_NONE_OF})`,
   ],

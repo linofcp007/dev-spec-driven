@@ -202,7 +202,7 @@ function stopLineClaim(words, tested, work) {
 // out of a total, after a label that counts what is missing alone ("Unverified: 0 of 12" — "not run (0/12)" says none was run).
 const STOP_EXCEPT = String.raw`(?:[ \t]{0,3}(?:[,(—–-][ \t]{0,3})?(?:except|excluding|besides|apart|other|save|exceto|excepto|salvo|menos|fora|tirando|al[ée]m|aparte|a[ \t]não[ \t]ser|sen[ãa]o|sino)|[ \t]{1,3}but)(?![\p{L}\p{N}_])`;
 const STOP_NONE_END = String.raw`(?!${STOP_EXCEPT})(?=[ \t]{0,3}(?:[.!,;:](?![\p{L}\p{N}_])|[)(|—–]|-[ \t]|$|\p{Extended_Pictographic}|\u2713|\u2714))`;
-const STOP_NONE = String.raw`(?:[ \t]{0,3}(?:[:=(]|[—–-]{1,2}(?=[ \t]))[ \t]{0,3}|[ \t]{0,3}:?[ \t]{0,3}\n[ \t\n]{0,8}(?:[-+][ \t]{1,3})?|[ \t]{0,9}(?<=^[ \t]{0,6}\|[^|\n]{0,80})\|[ \t]{0,9})_{0,2}` +
+const STOP_NONE = String.raw`(?:[ \t]{0,3}(?:[:=(—–]|-{1,2})[ \t]{0,3}|[ \t]{0,3}:?[ \t]{0,3}\n[ \t\n]{0,8}(?:[-+][ \t]{1,3})?|[ \t]{0,9}(?<=^[ \t]{0,6}\|[^|\n]{0,80})\|[ \t]{0,9})_{0,2}` +
   String.raw`(?:none|nothing|nil|n\/a|nada|nenhuma?s?|nenhuns|ning[uú]n(?:[oa]s?)?|(?:0|zero|cero)(?:[ \t](?:tasks?|items?|tarefas?|itens|tareas?|[íi]tems?))?)_{0,2}` +
   STOP_NONE_END;
 const STOP_LABEL = String.raw`(?:[ \t]{1,2}[\p{L}\p{N}_'’#\/]{1,24}){0,4}`;
@@ -210,7 +210,7 @@ const STOP_NONE_OF = STOP_LABEL + STOP_NONE;
 const STOP_ZERO_OF = String.raw`${STOP_LABEL}[ \t]{0,3}[:=|][ \t]{0,9}(?:0|zero|cero)[ \t]?(?:\/|of|de)[ \t]?\d{1,6}${STOP_NONE_END}`;
 // "Nada ficou por verificar", "não há tarefas por verificar", "não marquei nada sem evidência": none is — pt.js's and pt-br.js's one copy (en.js
 // STOP_EN_NOTHING). After a "não" a verb of state comes first: "o que não marquei ficou por verificar" names some.
-const STOP_PT_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:(?:nada|nenhuma?|(?:não[ \t](?:há|existem?|restam?|sobram?|ficou|ficaram|deixei|tenho|temos)(?:[ \t](?:mais|nenhuma?))?|sem|nenhuma?|(?<!\d[.,])0|zero)[ \t](?:tarefas?|testes?|ite(?:m|ns)|passos?|crit[ée]rios?))[ \t](?:(?:est[áa]|ficou|fica|foi|marquei|marcad[oa]|deixei)[ \t]){0,2}|não[ \t](?:(?:est[áa]|ficou|fica|foi)[ \t]){0,2}(?:marcad[oa][ \t])?)`;
+const STOP_PT_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:(?:nada|nenhuma?|(?:não[ \t](?:há|existem?|restam?|sobram?|ficou|ficaram|deixei|tenho|temos)(?:[ \t](?:mais|nenhuma?))?|sem|nenhuma?|0|zero)[ \t](?:tarefas?|testes?|ite(?:m|ns)|passos?|crit[ée]rios?))[ \t](?:(?:est[áa]|ficou|fica|foi|marquei|marcad[oa]|deixei)[ \t]){0,2}|não[ \t](?:(?:est[áa]|ficou|fica|foi)[ \t]){0,2}(?:marcad[oa][ \t])?)`;
 // One step of a clause, up to its next break — the "not only" checks look this far for an "only": "I did not test it only in Chrome" tested it,
 // "I did not test it — I only read the code" did not. A dash (a hyphen with blanks around it too) breaks it as a comma does; a parenthesis is one step.
 const STOP_STEP = String.raw`(?:[^.!?,;:\n(—–-]|-(?![\s-])|(?<![\s-])-(?=\s)|\([^)\n]{0,80}\))`;

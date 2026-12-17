@@ -1013,7 +1013,7 @@ const STOP_ES_INSTEAD = String.raw`(?=(?:[ \t]?[,;—–]|[ \t](?:\(|-{1,2}[ \t]
 const STOP_ES_ONLY = String.raw`(?!${STOP_STEP}{0,80}\s(?:s[óo]lo|solamente|[úu]nicamente)(?=[\s.,;:!?)*]|$))`;
 const STOP_ES_STILL = String.raw`(?![^.!?\n]{0,160}[\s(](?:pero|hasta|primera)(?=[\s.,;:!?)*]|$))`;
 // "Nada quedó sin verificar", "no hay tareas sin verificar", "no marqué nada sin evidencia": none is (1.53; see common.js STOP_PT_NOTHING).
-const STOP_ES_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:(?:nada|ningun[oa]?|(?:no[ \t](?:hay|existen?|quedan?|dejé|tengo|tenemos)(?:[ \t](?:más|ningun[oa]?))?|sin|ningun[oa]?|(?<!\d[.,])0|cero)[ \t](?:tareas?|pruebas?|tests?|[íi]tems?|pasos?|criterios?))[ \t](?:(?:est[áa]|qued[óa]|fue|marqu[ée]|marcad[oa]|dejé)[ \t]){0,2}|no[ \t](?:(?:est[áa]|qued[óa]|fue)[ \t]){0,2}(?:marcad[oa][ \t])?)`;
+const STOP_ES_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:(?:nada|ningun[oa]?|(?:no[ \t](?:hay|existen?|quedan?|dejé|tengo|tenemos)(?:[ \t](?:más|ningun[oa]?))?|sin|ningun[oa]?|0|cero)[ \t](?:tareas?|pruebas?|tests?|[íi]tems?|pasos?|criterios?))[ \t](?:(?:est[áa]|qued[óa]|fue|marqu[ée]|marcad[oa]|dejé)[ \t]){0,2}|no[ \t](?:(?:est[áa]|qued[óa]|fue)[ \t]){0,2}(?:marcad[oa][ \t])?)`;
 // What the rest of a "Hecho." line names when it claims the work (common.js stopLineClaim).
 const STOP_ES_TESTED = String.raw`(?:pruebas?|tests?|tareas?|suites?|verificad[oa]s?|pasan|pasaron|pasó|pasando|verdes?|implementad[oa]s?|implementé|build|lint)`;
 // A first person's completion verb (singular and plural).
