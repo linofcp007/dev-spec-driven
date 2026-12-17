@@ -183,7 +183,7 @@ function psGroupText(open, ctx, deep) {
   return psWholeText(parts, ctx);
 }
 // (1.53) What a ( … ) lists — a listing, whatever its filters and the member after it —, as a mark; SHELL_VAR: nothing read; "": it is none
-const RE_PS_LIST = /^(?:get-childitem|gci|ls|dir)$/i;
+const RE_PS_LIST = /^(?:get-childitem|gci|ls|dir)$/i, LISTS_DEEP = 8; // (one in another, at most: past it, too long where the command names the spec state)
 function groupItems(open, g, ctx) {
   const segs = ctx.segsNow, now = ctx.listing || (ctx.listing = new Set()), level = g.brace || 0;
   if (!segs || !ctx.wholes || segs[g.idx] !== g || g.lex !== open.lex) return "";
@@ -193,6 +193,7 @@ function groupItems(open, g, ctx) {
     if ((segs[j].brace || 0) === level && (!last || segs[j].depth <= last.depth)) last = segs[j];
   }
   if (!fed || !last || now.has(g)) return "";
+  if (now.size >= LISTS_DEEP) { ctx.wholes.reachOver = true; return SHELL_VAR; }
   now.add(g);
   try { return markOf(listedItems(last, "ps", ctx, level, open.depth), ctx); } finally { now.delete(g); }
 }

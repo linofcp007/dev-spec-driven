@@ -24,9 +24,14 @@ function __link(E) { ({ approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, A
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
 // or a substitution hands it on like any text —, N their place in the reading's list (W.marks).
 const MARK = "\u0003", RE_MARK = /\u0003(\d+)\u0003/;
+// (one holds so many items, each with so many filters, a command so many in all — a listing made again and again from itself doubles them:
+// past one, no value, and too long to read where the command names the spec state, as ownBounds')
+const MARK_ITEMS = 1024, MARK_CUTS = 64, MARKS_HELD = 65536;
 function markOf(items, ctx) {
   if (!items.length) return SHELL_VAR;
-  const all = ctx.wholes.marks || (ctx.wholes.marks = []);
+  const W = ctx.wholes, all = W.marks || (W.marks = []);
+  W.held = (W.held || 0) + items.length;
+  if (items.length > MARK_ITEMS || W.held > MARKS_HELD || items.some(([, l]) => l.cuts && l.cuts.length > MARK_CUTS)) { W.reachOver = true; return SHELL_VAR; }
   all.push(items);
   return MARK + (all.length - 1) + MARK;
 }
@@ -52,8 +57,17 @@ function psSpelled(text) {
 
 // ---- What a command prints, as text: echo's, printf's and a PowerShell expression's, a path's folder or its last name; the items of a
 // listing: their mark; SHELL_VAR: out of sight
+// (one in another: each is read once while the outermost is — nothing the reading tracks changes meanwhile —, PRINTS_DEEP of them at most)
+const PRINTS_DEEP = 64;
 function printedText(seg, mode, ctx) {
   if (!seg || !shellWork(ctx, 16)) return SHELL_VAR;
+  const W = ctx.wholes, outer = !W.prints, all = W.prints || (W.prints = { deep: 0, said: new Map() });
+  if (all.said.has(seg)) return all.said.get(seg);
+  if (all.deep >= PRINTS_DEEP) { W.reachOver = true; return SHELL_VAR; }
+  all.deep++;
+  try { const t = printedNow(seg, mode, ctx); all.said.set(seg, t); return t; } finally { all.deep--; if (outer) W.prints = null; }
+}
+function printedNow(seg, mode, ctx) {
   const words = wholeWords(seg, mode, ctx), raw = words.raw, k = programAt(words, raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1).filter((w) => !/^-/.test(w));
   if (k >= 0 && RE_HERE_COMMAND.test(words.slice(k).join(" "))) return wholeAt(ctx);
   if (mode === "ps") {
