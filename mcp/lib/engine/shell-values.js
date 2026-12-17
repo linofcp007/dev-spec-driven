@@ -43,16 +43,28 @@ function marked(t, ctx) {
 
 // ---- PowerShell's other spellings of a name, as the one the readings know: `${d}`, a scope before it (`$script:d`), `$args[0]`; `| & x` is
 // `| x`, `| & { … }` the block for each item. Outside single quotes; one pass.
-const RE_PS_SPELL = /'[^']*'|\$\{(?:(?:script|global|local|private|using):)?([A-Za-z_]\w*)\}(?![\w:])|\$(?:script|global|local|private|using):(?=[A-Za-z_])|\$args\[(\d{1,2})\]|\|[ \t]*&[ \t]*(\{)|\|[ \t]*&[ \t]+|(?<=[\s(|,;])[\u2013-\u2015](?=[A-Za-z])/gi;
-const RE_PS_SPELL_IN = /\$\{(?:(?:script|global|local|private|using):)?([A-Za-z_]\w*)\}(?![\w:])|\$(?:script|global|local|private|using):(?=[A-Za-z_])|\$args\[(\d{1,2})\]/gi;
+const RE_PS_SPELL = /'[^']*'|\$(PSItem)\b|\$\{(?:(?:script|global|local|private|using):)?([A-Za-z_]\w*)\}(?![\w:])|\$(?:script|global|local|private|using):(?=[A-Za-z_])|\$args\[(\d{1,2})\]|\|[ \t]*&[ \t]*(\{)|\|[ \t]*&[ \t]+|(?<=[\s(|,;])[\u2013-\u2015](?=[A-Za-z])/gi;
+const RE_PS_SPELL_IN = /\$(PSItem)\b|\$\{(?:(?:script|global|local|private|using):)?([A-Za-z_]\w*)\}(?![\w:])|\$(?:script|global|local|private|using):(?=[A-Za-z_])|\$args\[(\d{1,2})\]/gi;
 const RE_PS_QUOTED = /"(?:[^"`]|`[\s\S])*"/g;
-function psSpelled(text) {
-  if (!/\$\{|\$args\[|:|\|[ \t]*&|[\u2013-\u2015]/i.test(text)) return text;
-  const name = (m, n, k) => (n ? "$" + n : k !== undefined ? "$__arg" + k : "$");
+function psSpelled(text0) {
+  const text = eachCalls(text0);
+  if (!/\$\{|\$args\[|:|\|[ \t]*&|[\u2013-\u2015]|\$PSItem/i.test(text)) return text;
+  const name = (m, it, n, k) => (it ? "$_" : n ? "$" + n : k !== undefined ? "$__arg" + k : "$");
   let out = "", at = 0;
-  const plain = (t) => t.replace(RE_PS_SPELL, (m, n, k, b) => (m[0] === "'" ? m : /[\u2013-\u2015]/.test(m[0]) ? "-" : m[0] === "|" ? (b ? "| % {" : "| ") : name(m, n, k)));
+  const plain = (t) => t.replace(RE_PS_SPELL, (m, it, n, k, b) => (m[0] === "'" ? m : /[\u2013-\u2015]/.test(m[0]) ? "-" : m[0] === "|" ? (b ? "| % {" : "| ") : name(m, it, n, k)));
   for (const m of text.matchAll(RE_PS_QUOTED)) { out += plain(text.slice(at, m.index)) + m[0].replace(RE_PS_SPELL_IN, name); at = m.index + m[0].length; }
   return out + plain(text.slice(at));
+}
+
+// (`( … ).ForEach({ … })`, `$l.ForEach({ … })`: the block for each item, as a pipe hands it one)
+function eachCalls(text) {
+  if (!/\.ForEach\(\s*\{/i.test(text)) return text;
+  const pairs = bracePairs(text, "ps");
+  let out = "", at = 0;
+  const shuts = [];
+  for (const m of text.matchAll(/\.ForEach\(\s*\{/gi)) { const shut = pairs.get(m.index + m[0].length - 1), end = shut === undefined ? null : /^\}\s*\)/.exec(text.slice(shut, shut + 64)); if (end) shuts.push([m.index, m.index + m[0].length, " | % {"], [shut, shut + end[0].length, "}"]); }
+  for (const [a, b, t] of shuts.sort((x, y) => x[0] - y[0])) { out += text.slice(at, a) + t; at = b; }
+  return out + text.slice(at);
 }
 
 // ---- What a command prints, as text: echo's, printf's and a PowerShell expression's, a path's folder or its last name; the items of a
@@ -119,28 +131,39 @@ const putVar = (ctx, mode, name, text) => {
   if (ctx.unseen) ctx.unseen.delete(k);
   if (ctx.folds) { delete ctx.folds[mode + ":" + k]; delete ctx.folds[mode + ":=" + k]; }
 };
+// (the arguments given: so many, of so much text — `set -- "$@" "$@"` again and again doubles them; past it, none)
+const ARGS_HELD = 1024, ARGS_TEXT = 65536;
+function putArgs(ctx, list) {
+  const past = list.length > ARGS_HELD || list.reduce((n, w) => n + w.length, 0) > ARGS_TEXT;
+  if (past) ctx.wholes.reachOver = true;
+  ctx.args = past ? null : list;
+}
+const docsOf = (s) => (s.docs || []).map((h) => h.body).filter((b) => typeof b === "string" && b.trim());
 function noteValues(words0, mode, ctx, next) {
   if (mode === "bash") {
     const from = words0.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*=/.test(w)), p = words0[from], words = words0.slice(Math.max(from, 0)), text = (w) => shellVarText(w, ctx.vars, ctx);
     if (p === "read") {
       const names = [];
-      for (let i = 1; i < words.length; i++) if (/^-[A-Za-z]*[dnNptuia]$/.test(words[i])) i++; else if (!/^-/.test(words[i])) names.push(words[i]);
+      let list = null; // (`read -ra A`: an array)
+      for (let i = 1; i < words.length; i++) if (/^-[A-Za-z]*a$/.test(words[i])) list = words[++i]; else if (/^-[A-Za-z]*[dnNptui]$/.test(words[i])) i++; else if (!/^-/.test(words[i])) names.push(words[i]);
       const proc = (words0.procs || []).find((x) => x.stdin), typed = (ctx.segsNow && ctx.segsNow[words0.idx]) || words0, loop = typed.slice(0, Math.max(typed.indexOf("read"), 0)).some((w) => /^(?:while|until)$/.test(w)); // (`while IFS= read …`: an assignment before it)
-      const here = (words0.herestrings || [])[0], src = words0.pipeFrom || (loop ? loopSource(words0, ctx) : null);
+      const here = [...(words0.herestrings || []), ...(loop ? [] : docsOf(words0))][0], src = words0.pipeFrom || (loop ? loopSource(words0, ctx) : null);
       if (!names.length) names.push("reply");
       if (here !== undefined || proc) {
         const t = here !== undefined ? text(here) : printedText(lastOf(words0, ctx), mode, ctx), each = t.trim().split(/\s+/);
-        names.forEach((n, i) => putVar(ctx, mode, n, i === names.length - 1 ? each.slice(i).join(" ") : each[i] || ""));
-      } else if (src && names.length === 1) {
-        const t = typeof src === "string" ? text(src) : printedText(src, mode, ctx);
-        if (t && t !== SHELL_VAR) holdWhole("bash:" + names[0].toLowerCase(), [t], false, mode, ctx);
+        if (list) (ctx.arrays || (ctx.arrays = Object.create(null)))[list.toLowerCase()] = t.trim();
+        else names.forEach((n, i) => putVar(ctx, mode, n, i === names.length - 1 ? each.slice(i).join(" ") : each[i] || ""));
+      } else if (src) { // (a value for each line it reads: `while read -r mode f`, its words one by one)
+        const t = typeof src === "string" ? text(src) : printedText(src, mode, ctx), lines = t.includes(MARK) ? [t] : t.trim().split(/\r?\n/);
+        if (lines.length > MARK_ITEMS) ctx.wholes.reachOver = true;
+        else if (t && t !== SHELL_VAR) names.forEach((n, i) => { const l = lines.map((x) => { const each = x.trim().split(/\s+/); return i === names.length - 1 ? each.slice(i).join(" ") : each[i] || ""; }).filter(Boolean); if (l.length) holdWhole("bash:" + n.toLowerCase(), l, false, mode, ctx); });
       }
     } else if (p === "mapfile" || p === "readarray") { // (the lines it reads: an array's elements)
       const name = words.slice(1).filter((w, i, l) => !/^-/.test(w) && !/^-[dnOsuCc]$/.test(l[i - 1] || "")).pop(), from1 = (words0.procs || []).some((x) => x.stdin) ? lastOf(words0, ctx) : words0.pipeFrom;
       if (name && from1) (ctx.arrays || (ctx.arrays = Object.create(null)))[name.toLowerCase()] = printedText(from1, mode, ctx);
     } else if (p === "set") {
       const at = words.findIndex((w, i) => i > 0 && (w === "--" || !/^[-+]/.test(w)));
-      if (at > 0) ctx.args = words.slice(words[at] === "--" ? at + 1 : at).map(text);
+      if (at > 0) putArgs(ctx, words.slice(words[at] === "--" ? at + 1 : at).map(text));
     } else if (p === "shift" && ctx.args) ctx.args = ctx.args.slice(Number(words[1]) || 1);
     else if (p === "printf" && words[1] === "-v" && words.length > 3) {
       const t = shellProducedText(Object.assign(["printf"].concat(words.slice(3).map(text)), { docs: [], herestrings: [] }));
@@ -185,7 +208,7 @@ function loopSource(words, ctx) {
     const s = segs[j], w = s.find((x) => !RE_BASH_GROUP_WORD.test(x) || /^(?:while|until)$/.test(x));
     if (s.lex !== words.lex) continue;
     if (/^(?:for|while|until|select)$/.test(w || "")) open++;
-    else if (s[0] === "done" && !--open) return (s.herestrings || [])[0] !== undefined ? s.herestrings[0].trim() || lastOf(s, ctx) : (s.procs || []).some((x) => x.stdin) ? lastOf(s, ctx) : null; // (`<<< "$( … )"`: empty as it is lexed)
+    else if (s[0] === "done" && !--open) return docsOf(s).length ? docsOf(s).join("\n") : (s.herestrings || [])[0] !== undefined ? s.herestrings[0].trim() || lastOf(s, ctx) : (s.procs || []).some((x) => x.stdin) ? lastOf(s, ctx) : null; // (`<<< "$( … )"`: empty as it is lexed)
   }
   return null;
 }
@@ -260,7 +283,7 @@ function definitions(text, mode, ctx) {
     if (p && close > 0) { params = psParamList(text.slice(open + 1 + p[0].length, close)); body = text.slice(close + 1, shut); } else if (m[2]) params = psParamList(m[2]);
     if (m[1]) fns.set(m[1].toLowerCase(), { params, body });
     else if (m[3]) { if (params.length || /\$__arg|\$args/i.test(body)) fns.set("$" + m[3].toLowerCase(), { params, body }); }
-    else if (params.length) { // (its arguments: to the statement's end)
+    else if (params.length || /\$__arg|\$args/i.test(body)) { // (its arguments: to the statement's end)
       const name = "__block" + fns.size, rest = /^[^;|\r\n){}]*/.exec(text.slice(shut + 1))[0], from = m.index + m[0].search(/[&.][ \t]*\{$/);
       fns.set(name, { params, body });
       out += text.slice(at, from) + name + rest + "; ";
@@ -276,6 +299,12 @@ function heldText(w, mode, ctx) {
   const each = held.map((t) => shellVarText(t, ctx.vars, ctx)).filter((t) => !t.includes(SHELL_VAR));
   if (each.length === 1) return each[0];
   return markOf(each.flatMap((t) => (t.includes(MARK) ? (itemsIn(t, mode, ctx) || []).map((x) => [x.t, { ...x.l, pre: x.pre, post: x.post }]) : [[t, {}]])), ctx);
+}
+// A script held in a variable, and nothing else (`bash -c "$C"`, `iex $c`) → each text it may be
+function heldScripts(w, mode, ctx) {
+  if (!/^\$\{?[A-Za-z_]\w*\}?$/.test(w)) return [];
+  const held = foldTexts(w, mode, ctx);
+  return (held && held.length ? held.slice(0, 64) : [w]).map((t) => shellVarText(t, ctx.vars, ctx)).filter((t) => t.trim() && !t.includes(SHELL_VAR) && !t.includes(MARK));
 }
 // A simple command that calls one of them → { body, bind } — bind(ctx) sets what its arguments give —, or null
 function calledBody(words, mode, ctx) {
@@ -293,7 +322,7 @@ function calledBody(words, mode, ctx) {
   if (W.bodies === undefined) W.bodies = BODIES_TEXT;
   if ((W.bodies -= f.body.length + 64) < 0) { W.reachOver = true; return null; }
   const args = words.slice(i + 1);
-  if (mode === "bash") return { body: f.body, bind: (c) => { c.args = args.map((w) => heldText(w, mode, c)); } };
+  if (mode === "bash") return { body: f.body, bind: (c) => putArgs(c, args.map((w) => heldText(w, mode, c))) };
   // (by name, then by position; `$args`: what no parameter takes)
   const parts = psParts(words, i + 1, ctx, 0), text = (w) => heldText(w, mode, ctx), got = Object.create(null), rest = [];
   for (let j = 0; j < parts.length; j++) {
@@ -308,4 +337,4 @@ function calledBody(words, mode, ctx) {
   } };
 }
 
-module.exports = { MARK, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, definitions, calledBody, __link };
+module.exports = { MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, definitions, calledBody, __link };

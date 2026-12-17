@@ -38,11 +38,12 @@ const WHOLE_TEXTS = 16384, FOLD_TEXTS = 4096, FOLD_WORK = 262144, WHOLE_FOLDERS 
 const RE_AWAY = /^(?:docker|podman|nerdctl|docker-compose|podman-compose|kubectl|oc|ssh|plink|lxc|multipass|vagrant|adb)$/;
 const RE_PACKAGE_RUN = /^(?:\S+ )*(?:npm|pnpm|yarn|bun)(?: (?!(?:exec|dlx|x)(?= |$))\S+)*$/;
 const RE_SAME_SHELL = /^(?:eval|source|\.|iex|invoke-expression)$/;
+const RE_NAMES_STATE = /specs|guardian|roadmap|\.state\b|observed\.jsonl|\.s[pec]*[*?[{]/i;
 function removedFolders(command, mode, base, win = process.platform === "win32") {
   const text = String(command == null ? "" : command), from = typeof base === "string" && base.trim() ? gitPosix(base.trim(), win) : "";
-  // (1.53: names — the text names the spec state, whatever it does: read for what its words stand for too, noteReach)
-  const names = approvalCandidateOn(text, win), folderOp = (t) => wholeCommandMayBe(t, false, true);
-  if (!gitAbs(from) || !(names || wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe))) return null;
+  // (1.53: what the pre-check takes is read for what its words stand for too, noteReach; names: the text names the spec state itself)
+  const may = approvalCandidateOn(text, win), names = RE_NAMES_STATE.test(text), folderOp = (t) => wholeCommandMayBe(t, false, true);
+  if (!gitAbs(from) || !(may || wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe))) return null;
   const read = (values) => readFolders(text, mode, base, { folders: new Map(), left: WHOLE_TEXTS, work: FOLD_WORK, over: null, dots: false, lost: [], lists: new Map(), win, from, names, acts: new Map(), reach: [], reachOver: false, values });
   // (1.53) twice, each on a state of its own: 1.52's reading as it was — a value the second one learns never takes the place of one the first
   // went by —, then (values) with what the words stand for; what either says holds
@@ -156,7 +157,7 @@ function psParts(seg0, i, ctx, deep) {
   if (!seg.openParen) return out;
   const last = out[out.length - 1], open = last && !last.q ? last.w : null;
   if (open && byValues(ctx) && RE_PS_PATH_CALL.test(open)) { last.w = psGroupText(seg, ctx, deep + 1).split(",").map((x) => x.trim()).join(/combine$/i.test(open) ? "/" : ","); last.q = true; } // (1.53)
-  else if (open && /^[$[].*[.:]\w+$/.test(open)) last.w = SHELL_VAR; // (a method)
+  else if (open && /^[$[].*[.:]\w+$/.test(open) && !(byValues(ctx) && out.length > 1 && RE_PS_ITEM.test(open))) last.w = SHELL_VAR; // (a method — 1.53: `Set-Content $_.FullName ( … )`, a path and the next argument)
   else {
     const name = open && /^(-[A-Za-z]+:)@?$/.exec(open);
     if (name) last.w = name[1]; else if (open !== null && RE_PS_GROUP_HEAD.test(open)) out.pop();
@@ -213,10 +214,13 @@ const RE_PS_PATH_CALL = /^\[(?:system\.)?io\.(?:path\]::combine|(?:file|director
 function psWholeText(parts, ctx) {
   const f = parts[0], p = f && !f.q && !/^[$\d.,~\\/\u0001]/.test(f.w) && !gitAbs(gitPosix(f.w, ctx.win)) ? approvalProgram(f.w) : "", args = parts.slice(1).filter((x) => x.q || !/^-/.test(x.w)).map((x) => x.w);
   if (!f) return "";
+  // (1.53: a text put together again and again from itself doubles: past the read limit, out of sight — and too long where the command names the spec state)
+  const fits = (n) => !byValues(ctx) || n <= APPROVAL_COMMAND_MAX || !(ctx.wholes.reachOver = true);
+  if (!fits(parts.reduce((n, x) => n + x.w.length + 1, 0))) return SHELL_VAR;
   if (byValues(ctx) && p === "new-object" && /^(?:system\.)?io\.(?:file|directory)info$/i.test(args[0] || "") && args.length === 2) return args[1];
   if (byValues(ctx) && p === "get-command" && args.length === 1) return args[0];
   if (p) return p === "join-path" ? args.join("/") || SHELL_VAR : RE_HERE_COMMAND.test(f.w) && parts.length === 1 ? wholeAt(ctx) : RE_PRINTS_PATHS.test(p) && args.length ? args.join(",") : SHELL_VAR;
-  if (byValues(ctx) && parts.length === 3 && !parts[1].q && /^-(?:f|join)$/i.test(parts[1].w)) { const each = parts[parts[1].w.length > 2 ? 0 : 2].w.split(",").map((x) => x.trim()); return parts[1].w.length > 2 ? each.join(parts[2].w) : f.w.replace(/\{(\d{1,3})\}/g, (m, n) => (each[n] === undefined ? m : each[n])); }
+  if (byValues(ctx) && parts.length === 3 && !parts[1].q && /^-(?:f|join)$/i.test(parts[1].w)) { const each = parts[parts[1].w.length > 2 ? 0 : 2].w.split(",").map((x) => x.trim()), many = parts[1].w.length > 2 ? each.length * parts[2].w.length : (f.w.match(/\{\d/g) || []).length * Math.max(...each.map((x) => x.length)); if (!fits(many)) return SHELL_VAR; return parts[1].w.length > 2 ? each.join(parts[2].w) : f.w.replace(/\{(\d{1,3})\}/g, (m, n) => (each[n] === undefined ? m : each[n])); }
   if (byValues(ctx) && parts.length === 1 && RE_PS_PATH_TYPE.test(f.w)) return f.w.replace(RE_PS_PATH_TYPE, "");
   return parts.length % 2 && parts.every((x, i) => (i % 2 ? !x.q && x.w === "+" : true)) ? parts.filter((x, i) => !(i % 2)).map((x) => x.w).join("") : SHELL_VAR;
 }
@@ -338,8 +342,10 @@ function foldTexts(w, mode, ctx) {
     }
   }
   if (!parts.length) return [];
-  let list = [""];
+  let list = [""], long = w.length - at;
   for (const p of parts) {
+    // (1.53: a value held and joined to itself again and again doubles: past the read limit, none)
+    if (byValues(ctx) && (long += typeof p === "string" ? p.length : p.reduce((n, v) => Math.max(n, v.length), 0)) > APPROVAL_COMMAND_MAX) { ctx.wholes.reachOver = true; return []; }
     if (typeof p === "string") list = list.map((x) => x + p);
     else if (list.length * p.length > Math.min(FOLD_TEXTS, ctx.wholes.left)) return null;
     else list = list.flatMap((x) => p.map((v) => x + v));
@@ -347,15 +353,27 @@ function foldTexts(w, mode, ctx) {
   if ((ctx.wholes.work -= list.length) < 0) return null; // (every word's values count, whoever reads them)
   return list.map((x) => x + w.slice(at));
 }
+// (1.53) The folders a cd to a loop's value goes to — `for d in .specs/*/; do cd "$d"; …` —, absolute; null: none, or one the text gives alone
+function cdsTo(words, k, mode, ctx) {
+  const t = words.slice(k + 1).find((w) => !/^-/.test(w)), held = t && /[$%]/.test(t) ? foldTexts(t, mode, ctx) : null, from = wholeAt(ctx), out = [];
+  for (const h of held || []) for (const x of (h.includes(MARK) ? itemsIn(h, mode, ctx) || [] : [{ pre: "", t: h, l: {}, post: "" }])) {
+    const d = shellVarText(x.pre + x.t + x.post, ctx.vars, ctx), abs = gitAbs(gitPosix(d, ctx.win));
+    if (!d || d.includes(SHELL_VAR) || d.includes(MARK) || d[0] === "~" || x.l.find || x.l.any || x.l.files || (!abs && from === SHELL_VAR) || out.length >= WHOLE_FOLDERS) continue;
+    out.push([trimSlashEnd(abs ? d : gitJoin(from, d, ctx.win)), x.l]);
+  }
+  return out.length ? out : null;
+}
 // Where a cd goes (shellTrackCd's, for this reading): home, the folder before (`cd -`), pushd's folders; a folder no text gives: lost, until
 // an absolute one. What source and eval run is read (or runs a script of its own): the folder stays
 function wholeCd(words, k, p, mode, ctx) {
-  const was = { cwd: ctx.cwd, lost: ctx.lost }, lose = () => { ctx.cwd = ""; ctx.lost = true; };
+  const was = { cwd: ctx.cwd, lost: ctx.lost, cwds: ctx.cwds }, lose = () => { ctx.cwd = ""; ctx.lost = true; };
+  const to = byValues(ctx) && /^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p) ? cdsTo(words, k, mode, ctx) : null; // (1.53)
   if (/^(?:popd|pop-location)$/.test(p)) { const d = ctx.dirs && ctx.dirs.pop(); if (d) Object.assign(ctx, d); ctx.prev = was; return; }
   if (!/^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p)) return;
   const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^--$|^\/\/?d$/i.test(w));
   if (ti < 0 && mode !== "bash") return;
   if (/^pu/.test(p)) (ctx.dirs || (ctx.dirs = [])).push(was);
+  ctx.cwds = to;
   const t = ti < 0 ? "~" : words[ti], odd = mode === "ps" && words.slice(k + 1).some((w) => /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w));
   const dir = shellVarText(/^~(?=$|[\\/])/.test(t) ? homeOf(ctx) + t.slice(1) : t, ctx.vars, ctx);
   if (dir === "-" && ctx.prev) Object.assign(ctx, ctx.prev);

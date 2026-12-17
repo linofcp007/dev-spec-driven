@@ -25,11 +25,11 @@ let shellWork, APPROVAL_CHILD_SEG, shellSegOps, cmdBare, cmdIfWords, sameWords, 
 let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders,
   wholeTakes; // shell-folders.js
 let psListed, markOf; // shell-folders.js · shell-values.js
-let psSpelled, noteValues, definitions, calledBody; // shell-values.js
+let psSpelled, heldScripts, noteValues, definitions, calledBody; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ psListed, markOf, psSpelled, noteValues, definitions, calledBody, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ psListed, heldScripts, markOf, psSpelled, noteValues, definitions, calledBody, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -182,7 +182,7 @@ function shellStateCopy(c) {
   shellStateCopy.reads++; // (the copies asked for — a count, in-process only: none past the second reading's bound)
   if (c.workOut || !shellWork(c, 2 * (Object.keys(c.vars).length + (c.unseen ? c.unseen.size : 0)))) return null; // (past the bound: no count either)
   const dict = (o) => o && Object.assign(Object.create(null), o), set = (x) => x && new Set(x);
-  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev, args: c.args, alias: dict(c.alias), splat: dict(c.splat) } : {}) };
+  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev, args: c.args, cwds: c.cwds, alias: dict(c.alias), splat: dict(c.splat) } : {}) };
 }
 countReads(shellStateCopy);
 function shellApprovalActions(command, level, depth, mode, meta, ctx) {
@@ -363,9 +363,10 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       const q = rest && rest.mode === "cmd" && rest.script[0] === '"' && !c.collect ? rest.script.lastIndexOf('"') : -1;
       const s0 = q > 0 && rest.script.slice(q + 1).trim() ? copyOf(stateOf()) : null, w0 = c.work || 0, p0 = s0 && spentOf();
       if (rest) lex(rest.script, rest.mode);
-      if (c.wholes && p === "eval" && !words.slice(j + 1).some((w) => /\s/.test(w))) lex(words.slice(j + 1).join(" "), "bash"); // (1.52: with no quotes)
+      if (c.wholes && p === "eval" && !words.slice(j + 1).some((w) => /\s/.test(w))) { lex(words.slice(j + 1).join(" "), "bash"); if (values && c.folds && j + 2 === end) for (const t of heldScripts(words[j + 1], mode, c)) lex(t, "bash"); } // (1.52: with no quotes)
       // (1.53) a script of one word with no blank in it: `iex "[IO.File]::Delete('…')"`, `bash -c '>x'`
-      else if (values && APPROVAL_SHELLS.has(p) && p !== "cmd") for (const w of words.slice(j + 1, end)) if (/[(>]/.test(w) && !/\s/.test(w)) lex(w, approvalShellMode(p));
+      // (…or one held in a variable: `bash -c "$C"`, `iex $c`)
+      else if (values && APPROVAL_SHELLS.has(p) && p !== "cmd") for (const w of words.slice(j + 1, end)) if (/[(>]/.test(w) && !/\s/.test(w)) lex(w, approvalShellMode(p)); else for (const t of heldScripts(w, mode, c)) lex(t, approvalShellMode(p));
       if (s0) again(s0, w0, p0, () => lex(rest.script.slice(1, q) + rest.script.slice(q + 1), "cmd"));
       if (APPROVAL_START_PROCESS.has(p) && (p !== "start" || mode === "ps")) {
         // (FX1) -WorkingDirectory: the started line runs in a folder this reading doesn't follow (scoped to that line)
@@ -392,6 +393,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     out.push(...nested);
   });
   if (c.wholes) c.afar = afar0;
+  if (values && stack.length) Object.assign(c, stack[0].state); // (1.53: a ( … ) at its end — a function's body is read in the caller's own state)
   // (review 2) …the script once more as cmd.exe runs it, where that is another text: no file-system question (a short name by its rule
   // alone, no folder kept for the decision's end), every value but the folder as the first reading left it (frozen: shellTrackCd), on the
   // work the first had — then the work it left (past the bound — or past APPROVAL_COMMAND_MAX of text — too long: refused, as before)
