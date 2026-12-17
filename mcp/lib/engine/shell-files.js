@@ -861,7 +861,8 @@ function psRightSides(words, raw, nextSeg, ops) {
     const rw = rhs ? null : psAssignedAt(w, true);
     if (rw) kids.push(side(l, rw, true, false));
     l.value = (rhs || rw || r150 || { value: null }).value;
-    const x = kids.find((y) => y.text === l.text && y.approval === l.approval);
+    // (the statement's own spaced spelling holds its list's next lines and groups, its right side none of them: always read)
+    const x = l.pre.length && l.of === top ? null : kids.find((y) => y.text === l.text && y.approval === l.approval);
     l.said = !!x && says(l, x, w);
     // (review 1, R1-PS-04) a blank on one side of the operator or in the left side: read once more spaced, by the text alone
     const af = psAssignForms(w);
