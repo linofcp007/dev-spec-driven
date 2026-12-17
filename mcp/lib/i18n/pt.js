@@ -9,7 +9,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP, STOP_EOL, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38) — en.js's UI_STATES, the same ids in the same order: the template's table and quality's uiState* keys
 const UI_STATES = {
   labels: { loading: "A carregar", "slow-network": "Rede lenta", "empty-first-use": "Vazio — primeiro uso", "empty-no-results": "Vazio — sem resultados",
@@ -1018,7 +1018,7 @@ const STOP_PT_NP = String.raw`(?:nov[oa]s? )?${STOP_PT_T}(?: d(?:e|[oa]s?) (?:${
 const STOP_PT_SEES = String.raw`(?![^.!?\n]{0,200}[,—–-][ \t]*(?:a[ \t]+)?\p{L}{1,20}(?:[aei]r(?:em|es|mos)?|ndo)(?![\p{L}\p{N}_]))`;
 const STOP_PT_THING = String.raw`(?: (?:ainda|manualmente|visualmente|pessoalmente))? (?:(?:tod[oa]s )?[oa]s?|est[ae]s?|ess[ae]s?|nenhuma? d(?:[oa]s|est[ae]s|ess[ae]s)(?: \d{1,4})?) ${STOP_PT_NP}(?:(?:,| e| ou| nem|, nem) (?:(?:[oa]s?|est[ae]s?) )?${STOP_PT_NP}){0,5}` +
   String.raw`(?: (?:n[oa]s?|em) (?:browser|navegador(?:es)?|telem[óo]vel|celular|safari|chrome|firefox|edge|ios|android|windows|linux|mac(?:os)?|produ[çc][ãa]o|staging|dispositivos? rea(?:l|is))| (?:manualmente|visualmente|localmente|[àa] m[ãa]o|de novo|ainda|por mim))?` +
-  String.raw`(?:(?=[ \t]?(?:[.!;:)](?![\p{L}\p{N}_])|$(?!\n(?:[ \t]{2,12})?[\p{L}\p{N}_(])|\p{Extended_Pictographic}|\u2713|\u2714))|(?=,[ \t](?:mas|porque|pois|por[ée]m|que|j[áa][ \t]que|s[óo]|apenas|por[ \t]isso)(?![\p{L}\p{N}_])|[ \t]?[—–]|[ \t]-{1,2}[ \t])${STOP_PT_SEES})`;
+  String.raw`(?:(?=[ \t]?(?:[.!;:)](?![\p{L}\p{N}_])|${STOP_EOL}|\p{Extended_Pictographic}|\u2713|\u2714))|(?=,[ \t](?:mas|porque|pois|por[ée]m|que|j[áa][ \t]que|s[óo]|apenas|por[ \t]isso)(?![\p{L}\p{N}_])|[ \t]?[—–]|[ \t]-{1,2}[ \t])${STOP_PT_SEES})`;
 // …or nothing, and what was done instead: "não verifiquei — só li o código" (never "só vi avisos").
 const STOP_PT_INSTEAD = String.raw`(?=(?:[ \t]?[,;—–]|[ \t](?:\(|-{1,2}[ \t]))[ \t]?(?:só|apenas) (?:li|reli|revi|revisei|corri|testei)(?![\p{L}\p{N}_]))`;
 // "…only": "não testei o login só no Chrome: também no Safari" tested it.

@@ -135,7 +135,10 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
     }
     for (const b of ["evalPlan", "loadTest", "quickstart", "integrationPlan", "promptStub", "bugTestPlan", "bugTasks"]) brPairs.push(["BUILD." + b, I[b]("ARGN", "pt"), I[b]("ARGN", "pt-BR")]);
     brPairs.push(["BUILD.bugReport", I.bugReport({ name: "ARGN" }, "pt"), I.bugReport({ name: "ARGN" }, "pt-BR")], ["BUILD.bugRequirements", I.bugRequirements({ name: "ARGN" }, "pt"), I.bugRequirements({ name: "ARGN" }, "pt-BR")]);
-    const euLeft = brPairs.filter(([, , b]) => typeof b !== "string" || EU_ONLY.test(b)).map(([w, , b]) => w + ": " + (typeof b === "string" ? (b.match(EU_ONLY) || [])[0] : typeof b));
+    // (the stop gate's regex sources are pt's kept RAW — i18n.js defineDerivedLocale —, never derived text: 1.25.1's "corre[çc]…"
+    // and "num|numa" in them are PT-PT words to match, not a translation to redo — 1.53's "ficheiro" and "ecrã" neither)
+    const RAW_BR = /^MSG\.stopGate\.(?:claims|triggers|negators|admissions|fixed|zeroes|passNow)\[/;
+    const euLeft = brPairs.filter(([w, , b]) => typeof b !== "string" || (!RAW_BR.test(w) && EU_ONLY.test(b))).map(([w, , b]) => w + ": " + (typeof b === "string" ? (b.match(EU_ONLY) || [])[0] : typeof b));
     ok(brPairs.length > 1500 && euLeft.length === 0,
       "pD1: lint — no pt-BR string holds a European-only word (utilizador, ficheiro, ecrã, equipa, registo, palavra-passe, telemóvel, 'a correr', tens, podes…): " + brPairs.length + " strings (" + euLeft.slice(0, 6).join(" · ") + ")");
     // (1.25.1 review: every track's marker — read from the engine's TRACK_MARKER; the list stopped at [PRIVACY] — and the
@@ -146,9 +149,6 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       "```(?:mermaid|typescript)|## System|## User Template|`[^`\\n]+`|" + String.raw`\/spec-[a-z-]+|\b(?:QUANDO|ENQUANTO|ENTÃO|O SISTEMA(?: NÃO)? DEVE)\b`, "g");
     const stableLost = brPairs.filter(([, a, b]) => typeof b === "string" && (a.match(STABLE) || []).join("\n") !== (b.match(STABLE) || []).join("\n")).map(([w]) => w);
     ok(stableLost.length === 0, "pD1: English-stable tokens survive unchanged in every pt-BR string — IDs, [SaaS]/[AI] tags, [NEEDS CLARIFICATION], > **TODO**, **Checkpoint:**, _Marker:_ tags, code spans, /spec-* commands, EARS keywords (" + stableLost.slice(0, 5).join(", ") + ")");
-    // (the stop gate's regex sources are pt's kept RAW — i18n.js defineDerivedLocale —, never derived text: 1.25.1's "corre[çc]…"
-    // and "num|numa" in them are PT-PT words to match, not a translation to redo)
-    const RAW_BR = /^MSG\.stopGate\.(?:claims|triggers|negators|admissions|fixed|zeroes|passNow)\[/;
     const notIdem = brPairs.filter(([w, , b]) => typeof b === "string" && !RAW_BR.test(w) && I.toPtBr(b) !== b).map(([w]) => w);
     ok(notIdem.length === 0, "pD1: the pt-BR transform is idempotent — a Brazilian string passes through unchanged (" + notIdem.slice(0, 5).join(", ") + ")");
     // (an array compares by its first element's kind: pt-BR's stop-gate pattern lists are pt's plus the Brazilian gerunds)

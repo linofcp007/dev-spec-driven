@@ -210,7 +210,9 @@ const STOP_NONE_OF = STOP_LABEL + STOP_NONE;
 const STOP_ZERO_OF = String.raw`${STOP_LABEL}[ \t]{0,3}[:=|][ \t]{0,9}(?:0|zero|cero)[ \t]?(?:\/|of|de)[ \t]?\d{1,6}${STOP_NONE_END}`;
 // One step of a clause, up to its next break — the "not only" checks look this far for an "only": "I did not test it only in Chrome" tested it,
 // "I did not test it — I only read the code" did not. A dash (a hyphen with blanks around it too) breaks it as a comma does; a parenthesis is one step.
-const STOP_STEP = String.raw`(?:[^.!?,;:\n()—–-]|-(?![\s-])|(?<![\s-])-(?=\s)|\([^()\n]{0,40}\))`;
+const STOP_STEP = String.raw`(?:[^.!?,;:\n(—–-]|-(?![\s-])|(?<![\s-])-(?=\s)|\([^)\n]{0,80}\))`;
+// A line that ends there: the next one is no more of its sentence (blank, a bullet, the end) — "não verifiquei o login\na falhar" goes on.
+const STOP_EOL = String.raw`$(?!\n[ \t]{0,12}(?!\d{1,3}[.)][ \t])[\p{L}\p{N}_(])`;
 
 // +ui's state matrix (1.38): a language's UI_STATES — { labels: { <English-stable id>: label, … } in the matrix's order, head,
 // view, a11y } — as the UI States template's table: a header row, its separator and one row per state, its other cells blank.
@@ -247,5 +249,5 @@ function checkNames(kinds, names) {
 const andJoin = (list, and) => (list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + and + list[list.length - 1]);
 
 module.exports = { BASE_LANGS, LANGS, LANG_ALIASES, canonicalLang, normalizeLang, baseLang, TEMPLATE_ACS, MARKER_TRACK_ORDER, MARKER_TAG, signalTracks, templateTests, greenLine, templateTestRows,
-  cliQuote, cliPrefix, DEV_SPEC_SCRIPT, DEV_SPEC, recordRunLine, portableCli, FEATURE_SIZES, SIZE_CORE_ACS, coreTemplateAcs, CORE_SUPERSEDED_BY, coreSuperseded, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP,
+  cliQuote, cliPrefix, DEV_SPEC_SCRIPT, DEV_SPEC, recordRunLine, portableCli, FEATURE_SIZES, SIZE_CORE_ACS, coreTemplateAcs, CORE_SUPERSEDED_BY, coreSuperseded, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP, STOP_EOL,
   uiStateTable, fmtMs, isGuardianPass, checkNames, andJoin };

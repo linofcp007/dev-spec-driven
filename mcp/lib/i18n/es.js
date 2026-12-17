@@ -8,7 +8,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP, STOP_EOL, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38) — en.js's UI_STATES, the same ids in the same order: the template's table and quality's uiState* keys
 const UI_STATES = {
   labels: { loading: "Cargando", "slow-network": "Red lenta", "empty-first-use": "Vacío — primer uso", "empty-no-results": "Vacío — sin resultados",
@@ -1008,7 +1008,7 @@ const STOP_ES_NP = String.raw`(?:nuev[oa]s? )?${STOP_ES_T}(?: de(?:l| la| los| l
 const STOP_ES_SEES = String.raw`(?![^.!?\n]{0,200}[,—–-][ \t]*\p{L}{1,20}(?:[aei]r|ndo)(?:se|l[oae]s?)?(?![\p{L}\p{N}_]))`;
 const STOP_ES_THING = String.raw`(?: (?:todav[íi]a|a[úu]n|manualmente|visualmente|personalmente))? (?:el|(?:tod[oa]s )?l[oa]s?|est[aeo]s?|es[aeo]s?|ningun[oa] de (?:l[oa]s|est[oa]s|es[oa]s)(?: \d{1,4})?) ${STOP_ES_NP}(?:(?:,| y| o| ni|, ni) (?:(?:el|l[oa]s?|est[aeo]s?) )?${STOP_ES_NP}){0,5}` +
   String.raw`(?: en (?:el )?(?:navegador(?:es)?|m[óo]vil|safari|chrome|firefox|edge|ios|android|windows|linux|mac(?:os)?|producci[óo]n|staging|dispositivos? real(?:es)?)| (?:manualmente|visualmente|localmente|a mano|de nuevo|todav[íi]a|a[úu]n|por m[íi]))?` +
-  String.raw`(?:(?=[ \t]?(?:[.!;:)](?![\p{L}\p{N}_])|$(?!\n(?:[ \t]{2,12})?[\p{L}\p{N}_(])|\p{Extended_Pictographic}|\u2713|\u2714))|(?=,[ \t](?:pero|porque|pues|que|ya[ \t]que|s[óo]lo|aunque|por[ \t]eso)(?![\p{L}\p{N}_])|[ \t]?[—–]|[ \t]-{1,2}[ \t])${STOP_ES_SEES})`;
+  String.raw`(?:(?=[ \t]?(?:[.!;:)](?![\p{L}\p{N}_])|${STOP_EOL}|\p{Extended_Pictographic}|\u2713|\u2714))|(?=,[ \t](?:pero|porque|pues|que|ya[ \t]que|s[óo]lo|aunque|por[ \t]eso)(?![\p{L}\p{N}_])|[ \t]?[—–]|[ \t]-{1,2}[ \t])${STOP_ES_SEES})`;
 const STOP_ES_INSTEAD = String.raw`(?=(?:[ \t]?[,;—–]|[ \t](?:\(|-{1,2}[ \t]))[ \t]?(?:s[óo]lo|[úu]nicamente) (?:le[íi]|rele[íi]|revisé|ejecuté|corrí|probé|he (?:leído|revisado|ejecutado|probado))(?![\p{L}\p{N}_]))`;
 const STOP_ES_ONLY = String.raw`(?!${STOP_STEP}{0,80}\s(?:s[óo]lo|solamente|[úu]nicamente)(?=[\s.,;:!?)*]|$))`;
 const STOP_ES_STILL = String.raw`(?![^.!?\n]{0,160}[\s(](?:pero|hasta|primera)(?=[\s.,;:!?)*]|$))`;
