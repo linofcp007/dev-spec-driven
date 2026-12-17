@@ -512,7 +512,7 @@ function findExpr(words, i) {
     if (w === "-empty" || w === "-prune") return [w.slice(1)];
     if (w === "-maxdepth") { f.max = num(words[at++], Infinity); return ["is", 2]; }
     if (w === "-mindepth") { f.min = num(words[at++], 0); return ["is", 2]; }
-    if (w === "-delete") { acts = f.depth = true; return ["do", "delete"]; }
+    if (w === "-delete") { acts = f.depth = f.deletes = true; return ["do", "delete"]; }
     if (/^-(?:exec|ok)(?:dir)?$/.test(w)) {
       const from = at;
       while (at < words.length && words[at] !== ";" && !(words[at] === "+" && words[at - 1] === "{}")) at++;
@@ -644,9 +644,9 @@ function findOne(words, raw, mode, ctx, pipe, out, found, acts) {
   f.id = W.finds = (W.finds || 0) + 1;
   const hand = (act, o, pre = "", to = out) => { for (const s of starts.length ? starts : ["."]) { if (--W.left < 0) { W.over = "texts"; return; } to.push([pre + s, { through: true, find: { f, act, files: false, tail: [], px: pre ? s : null, ...o } }]); } };
   if (pipe) { hand("print"); return; }
-  hand("delete");
   const to = (op, deep, act, pre, post) => { if (acts) acts.push({ op: "items", kind: op, deep, items: (starts.length ? starts : ["."]).map((s) => [s, { find: { f, act }, pre, post }]) }); };
-  to("replace", false, "delete", "", "");
+  // (1.53: only with a delete of its own — a search that removes nothing names no folder to look for projects in)
+  if (f.deletes) { hand("delete"); to("replace", false, "delete", "", ""); }
   const shells = [];
   for (const [n, [a, b]] of f.execs.entries()) {
     const sub = words.slice(a, b), sk = programAt(sub, raw.slice(a, b)), sp = sk >= 0 ? approvalProgram(sub[sk]) : "";

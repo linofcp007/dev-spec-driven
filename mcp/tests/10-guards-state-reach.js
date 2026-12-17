@@ -6,7 +6,7 @@ const path = require("path");
 
 // Each command was run for real (Bash 5 and PowerShell 7, in a container) beside thousands of random ones like it: the refused ones change
 // the spec state, the silent ones do not.
-exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
+exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
   const js = JSON.stringify, AH = path.join(__dirname, "..", "hooks", "approval-hook.js");
   const box = path.join(tmp, "state-reach"), p = path.join(box, "ws", "proj"), env = { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" };
   fs.mkdirSync(p, { recursive: true });
@@ -170,5 +170,40 @@ exports.run = async ({ ok, all, S, tmp, hookIn, __dirname }) => {
     rows("[silent] text that names a command", "silent", [
       ["B", "git commit -m \"for f in .specs/*; do rm it; done\""], ["B", "echo \"rm -rf .specs\" >> notes.md"],
     ]);
+  }
+  // ---- its bounds: a command built to make the reading long is refused where it names the spec state, never read without end — nested
+  // listings were read again for each level (7 s at 4 K) and open ones filled the stack, a listing filtered from itself doubled its items at
+  // each step until memory ran out, a substitution in another was read several times a level
+  {
+    const E = require("./lib/engine/index.js");
+    const at = (tool, command) => {
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool === "B" ? "Bash" : "PowerShell", tool_input: { command }, cwd: p }, "deny", { meta: {}, lang: "en", project: p });
+      return d.decision + ":" + [...new Set((d.actions || []).map((a) => a.why || a.kind))].join(",");
+    };
+    const deep = (n) => "Remove-Item " + "(gci ".repeat(n) + "'.specs'" + ").FullName".repeat(n), open = (n) => "Remove-Item " + "(gci ".repeat(n) + ".specs", again = (n) => "$a = gci .specs; " + Array.from({ length: n }, (_, i) => "$a = $a | ? { $_ -ne '" + i + "' }; ").join("") + "$a | Remove-Item";
+    const got = { deep: [at("PS", deep(3)), at("PS", deep(40)), at("PS", deep(400))], open: [at("PS", open(40)), at("PS", open(900))], again: [at("PS", again(3)), at("PS", again(140))] };
+    ok(Object.values(got).flat().every((x) => /^deny:/.test(x)) && [got.deep[1], got.deep[2], got.open[0], got.open[1], got.again[1]].every((x) => /too-long/.test(x)),
+      "1.53 state reach — nested listings (400 deep, and 900 left open) and a listing filtered from itself 140 times end, refused as too long to read; three deep they are read (got " + js(got) + ")");
+    const nested = (n) => at("B", "rm -rf " + "$(echo ".repeat(n) + ".specs" + ")".repeat(n));
+    ok([1, 4, 12].every((n) => /^deny:/.test(nested(n))), "1.53 state reach — a substitution in another, twelve deep, is read (got " + js([1, 4, 12].map(nested)) + ")");
+  }
+  // ---- what a search that removes nothing costs: find names a folder only with a delete of its own — without one, the folders below where it
+  // starts were walked for projects (7 s in a temp folder of 1,000, past the hook's deadline: a read-only command was asked about)
+  {
+    const E = require("./lib/engine/index.js"), W = (c, mode = "bash") => E.removedFolders(c, mode, p);
+    const none = ["find /tmp -maxdepth 1 -name 'a*' -newermt '2026-01-01'; ls .specs/alpha", "find / -maxdepth 2 | while read f; do grep -l x \"$f\"; done; cat .specs/roadmap.json", "find .. -name '*.json' | head; find . -type f -print0; ls .specs"].map((c) => W(c));
+    const some = ["find /tmp -maxdepth 1 -name 'a*' -delete; ls .specs/alpha", "find .. -name x -exec rm -rf {} +; ls .specs"].map((c) => W(c));
+    ok(none.every((w) => w === null || w.folders.size === 0) && some.every((w) => w && w.folders.size > 0), "1.53 state reach — a find that removes nothing names no folder to look for projects in; one with -delete, or an -exec that removes, does (got " +
+      js({ none: none.map((w) => w && w.folders.size), some: some.map((w) => w && w.folders.size) }) + ")");
+    // …and a listing of names no state file has asks the disk nothing
+    const real = {}, names = ["lstatSync", "readdirSync", "statSync", "realpathSync"];
+    const reads = (tool, command) => {
+      let n = 0;
+      for (const k of names) { real[k] = fs[k]; fs[k] = Object.assign((...a) => { if (/[\\/]\.specs(?:[\\/]|$)/.test(String(a[0]))) n++; return real[k].apply(fs, a); }, real[k]); }
+      try { S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command }, cwd: p }, "deny", { meta: {}, lang: "en", project: p }); } finally { for (const k of names) fs[k] = real[k]; }
+      return n;
+    };
+    const asked = { tmp: reads("PowerShell", "gci -Recurse -Include *.tmp | ri; gc .specs/alpha/tasks.md"), css: reads("Bash", "ls */*.css | xargs rm; cat .specs/alpha/tasks.md"), find: reads("Bash", "find . -name '*.css' | xargs rm; cat .specs/alpha/tasks.md") };
+    ok(asked.tmp === 0 && asked.css === 0 && asked.find > 0 && asked.find <= 24, "1.53 state reach — a listing of names no state file has asks the disk nothing of .specs/; find's, whose expression decides, what state there is, a few questions a feature (got " + js(asked) + ")");
   }
 };
