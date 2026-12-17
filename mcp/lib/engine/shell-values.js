@@ -247,16 +247,15 @@ function noteChosen(words, part, test, was, mode, ctx) {
     if (c === MAYBE) tested[k] = true;
     const left = was0.flatMap((v) => (v.includes(MARK) ? (itemsIn(v, mode, ctx) || []).map((x) => cut(x, c)) : RE_SHELL_WILD.test(v) && !v.includes(SHELL_VAR) ? [[v, { cuts: [MAYBE] }]] : []));
     if (left.length) ctx.folds[k] = was0.filter((v) => !v.includes(MARK)).concat(markOf(left, ctx));
-    const l = log[k] && log[k][log[k].length - 1] === was0 ? log[k] : [was0];
-    log[k] = l.concat([ctx.folds[k]]).slice(-CHOSEN);
+    log[k] = [was0, ctx.folds[k]];
   }
 }
 // The end of a pipe's stage, whose state is put back (s): what it chose of an item it was given holds after it — `case $f in a|b) …`, whose
 // `|` the lexer reads as a pipe, too
 function keepChosen(ctx, s) {
   for (const k of Object.keys(ctx.chosen || {})) {
-    const l = ctx.chosen[k];
-    if (!s.folds || !l.includes(s.folds[k]) || l[l.length - 1] !== (ctx.folds || {})[k]) continue;
+    const [was, now] = ctx.chosen[k];
+    if (!s.folds || s.folds[k] !== was || now !== (ctx.folds || {})[k]) continue;
     s.folds[k] = ctx.folds[k];
     if (ctx.tested && ctx.tested[k]) (s.tested || (s.tested = Object.create(null)))[k] = true;
   }

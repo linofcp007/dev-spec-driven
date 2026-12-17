@@ -34,7 +34,6 @@ const ITEMS_DEEP = 16, ITEMS_STEPS = 1024; // (a pipe's stages gone up for one l
 // floor: the listing is a ( … )'s of a command this deep — that command is no part of it
 function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
   const W = ctx.wholes, segs = ctx.segsNow || [], cuts = [], set = {};
-  if (W.stages > ITEMS_STEPS) return [];
   let given = null;
   let s = mode === "ps" ? blockOwner(seg0, level, segs) || seg0 : seg0;
   for (let n = 0; s; n++) {
