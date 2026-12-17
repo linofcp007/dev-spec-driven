@@ -26,10 +26,10 @@ let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWh
   wholeTakes; // shell-folders.js
 let psListed, markOf; // shell-folders.js · shell-values.js
 let psSpelled, noteValues, definitions, calledBody; // shell-values.js
-let reachTakes, listedItems; // shell-reach.js
+let reachTakes, listedItems, ownBounds; // shell-reach.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ psListed, markOf, psSpelled, noteValues, definitions, calledBody, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ psListed, markOf, psSpelled, noteValues, definitions, calledBody, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -307,8 +307,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (call) {
       const was = { args: c.args, same: c.same }, vars = mode === "ps" ? Object.assign({}, c.vars) : null;
       c.same = true;
-      call.bind(c);
-      shellApprovalActions(call.body, level, depth + 1, mode, meta, c);
+      ownBounds(c, "calls", () => { call.bind(c); shellApprovalActions(call.body, level, depth + 1, mode, meta, c); });
       Object.assign(c, was); c.segsNow = segs;
       if (vars) Object.assign(c.vars, vars);
     }

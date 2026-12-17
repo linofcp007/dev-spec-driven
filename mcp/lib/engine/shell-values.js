@@ -9,6 +9,7 @@
  */
 const { RE_BASH_GROUP_WORD, programAt, shellCommandWords } = require("./shell-lex.js"); // load time
 const { SHELL_VAR } = require("./shell-files.js"); // load time
+const { wholeCommandMayBe } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let approvalProgram; // shell-git.js
 let APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND; // shell-lex.js
@@ -230,7 +231,7 @@ function psParamList(t) {
 }
 // The definitions of a script's text, kept (ctx.fns: name → { params, body }); a `& { param( … ) … } …` is given a name and called by it before
 // itself → the text to read
-const FNS_MAX = 512;
+const FNS_MAX = 512, BODIES_TEXT = 131072;
 function definitions(text, mode, ctx) {
   if ((mode !== "bash" && mode !== "ps") || !text.includes("{") || (mode === "ps" ? !/function|filter|param|\$__arg/i.test(text) : !/function|\(\s*\)/.test(text))) return text;
   const pairs = bracePairs(text, mode), fns = ctx.fns || (ctx.fns = new Map());
@@ -262,7 +263,13 @@ function calledBody(words, mode, ctx) {
   else if (/^\$/.test(words[0]) && words[1] === "=") i = 2;
   const f = ctx.fns.get(mode === "ps" ? String(words[i] || "").toLowerCase() : words[i]);
   if (!f || (mode === "ps" && words[i][0] === "$" && i === 0 && /^[-+*/%]?=/.test(words[1] || ""))) return null;
-  if (!shellWork(ctx, f.body.length)) return null;
+  // (only a body a value of the call can change, that does something to a folder or a file; on a budget of its own: past it, too long to read
+  // where the command names the spec state — reachTakes)
+  const W = ctx.wholes;
+  if (f.does === undefined) f.does = f.body.includes("$") && (W.names || wholeCommandMayBe(f.body));
+  if (!f.does || W.reachOver) return null;
+  if (W.bodies === undefined) W.bodies = BODIES_TEXT;
+  if ((W.bodies -= f.body.length + 64) < 0) { W.reachOver = true; return null; }
   const args = words.slice(i + 1);
   if (mode === "bash") return { body: f.body, bind: (c) => { c.args = args.map((w) => shellVarText(w, c.vars, c)); } };
   // (by name, then by position; `$args`: what no parameter takes)

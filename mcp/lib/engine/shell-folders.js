@@ -203,7 +203,12 @@ function psWholeSet(words, list, ctx, next) {
 // its pipeline: the last command a pipe feeds from here
 function psListed(words, at, glued, ctx) {
   const segs = ctx.segsNow, had = segs && segs[words.idx];
-  if (!had || !(had.openParen || RE_PS_LISTS.test(glued || had[at] || "") || (/^\$/.test(had[at] || "") && segs[had.idx + 1] && segs[had.idx + 1].pipeFrom === had))) return SHELL_VAR;
+  const now = ctx.listing || (ctx.listing = new Set()); // (an assignment being read: what its own right side names)
+  if (!had || now.has(had) || !(had.openParen || RE_PS_LISTS.test(glued || had[at] || "") || (/^\$/.test(had[at] || "") && segs[had.idx + 1] && segs[had.idx + 1].pipeFrom === had))) return SHELL_VAR;
+  now.add(had);
+  try { return psListedIn(words, at, glued, ctx, segs, had); } finally { now.delete(had); }
+}
+function psListedIn(words, at, glued, ctx, segs, had) {
   // (a ( … ) or @( … ): what is in it, and a member of each item behind it)
   if (had.openParen && had.length <= at + 1 && RE_PS_GROUP_HEAD.test(glued || had[at] || "")) {
     const first = segs[had.from], c = had.cont && had.cont[0], name = c && /^\.(?:PSChild)?Name$/i.test(c);
@@ -273,7 +278,7 @@ function noteTested(words, mode, ctx) {
     test = (cond || bracket || p === "case" || /^(?:[ef]?grep|rg|diff|cmp|expr)$/.test(approvalProgram(p))) && !(bracket && (args.length === 1 || (args.length === 2 && /^-[adenrswx]$/.test(args[0]))) && RE_BASH_ITEM.test(args[args.length - 1]));
   }
   if (!test) return;
-  if (ctx.found && part.some((w) => w.includes("{}"))) ctx.found = [];
+  if (ctx.found && part.some((w) => w.includes("{}"))) ctx.found = ctx.found.map(([t, l]) => [t, { ...l, cuts: (l.cuts || []).concat(MAYBE) }]); // (1.53: for noteReach; cutsSay: no folder taken whole)
   if (!ctx.folds) return;
   const names = new Set(part.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : shellVarNames(w)))), any = (words.subst || []).length > 0 || (ctx.outs && [...names].some((n) => ctx.outs.has(n)));
   for (const k of Object.keys(ctx.folds)) if (!(ctx.tested && ctx.tested[k]) && k.startsWith(mode + ":") && (any || names.has(k.slice(mode.length + 1).replace(/^=/, "")))) {
@@ -384,7 +389,7 @@ function takeWhole(t0, o, mode, ctx) {
         ctx.found = null;
         for (const { pre, t, l, post } of its) {
           const tail = post.split(/[\\/]+/).filter((n) => n && n !== ".");
-          if (l.files || l.any || /^[^\\/]/.test(post)) continue; // (1.53: files alone, a text its filters changed: noteReach's)
+          if (l.files || l.any || (l.cuts || []).includes(MAYBE) || /^[^\\/]/.test(post)) continue; // (1.53: files alone, a text its filters changed, an item a test may stop: noteReach's)
           if (l.find) takeWhole(pre + t, { ...l, find: { ...l.find, tail, files: !o.deep, px: pre ? t : null } }, mode, ctx); else if (o.deep && (pre || !l.bare) && !(tail.length && (l.cuts || []).length)) takeWhole(pre + t + post, tail.length ? { through: o.through } : l, mode, ctx);
         }
         ctx.found = was;
@@ -435,7 +440,7 @@ function listedWhole(seg0, mode, ctx, alone, files) {
   // (… and a member of what a ( … ) gives: a path's own, else out of sight)
   if (up && up.lex === seg0.lex && up.depth > seg0.depth && seg0.length === 1 && /^\.[A-Za-z]\w*$/.test(seg0[0])) return /^\.(?:(?:Provider)?Path|FullName)$/i.test(seg0[0]) ? listedWhole(up, mode, ctx, false, files) : [];
   if (up && up.openParen && up.lex === seg0.lex && up.depth < seg0.depth) {
-    const w = String(up[up.length - 1] || ""), i = programAt(up, up.raw || up), c = i >= 0 && !(up.quoted || []).includes(i) && !/^[$@.\d,-]/.test(up[i]) ? approvalProgram(up[i]) : "";
+    const w = String(up[up.length - 1] || ""), i = programAt(up, up.raw || up), c = i >= 0 && !(up.quoted || []).includes(i) && !/^[$@.=\d,-]/.test(up[i]) ? approvalProgram(up[i]) : "";
     if (/[.:]\w+$/.test(w) && /^[$.[]/.test(w)) return [];
     if (c) return listedWhole(up, mode, ctx, false, files);
   }

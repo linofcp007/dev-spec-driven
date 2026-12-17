@@ -200,16 +200,26 @@ function otherOps(words, raw, mode, ctx, up) {
 // before judge one (shellOpActions: the same accepts); any other with a wildcard, and each item of a listing, for each project (W.reach).
 const REACH_TEXTS = 16384, REACH_WORK = 262144;
 const isSpecs = (n, win) => /^\.(?:specs|guardian)$/i.test(n) || (win && n.includes("~") && (mayShortOf(n, ".specs") || mayShortOf(n, ".guardian")));
+// What f reads on bounds of their own (key: whose): what it spends is not taken from the folders' reading; past them W.reachOver
+function ownBounds(ctx, key, f) {
+  const W = ctx.wholes, all = W.spent || (W.spent = {}), from = all[key] || { left: REACH_TEXTS, work: REACH_WORK, ctx: 0 };
+  if (from === true) return f();
+  const was = { left: W.left, work: W.work, over: W.over }, own = { work: ctx.work, workOut: ctx.workOut, tooLong: ctx.tooLong };
+  all[key] = true;
+  Object.assign(W, { left: from.left, work: from.work, over: null });
+  Object.assign(ctx, { work: from.ctx, workOut: false, tooLong: null });
+  try { return f(); } finally {
+    all[key] = { left: W.left, work: W.work, ctx: ctx.work || 0 };
+    if (W.over || ctx.tooLong) W.reachOver = true;
+    Object.assign(W, was); Object.assign(ctx, own);
+  }
+}
 // The operations of a simple command (ops: shellSegOps', otherOps') on bounds of their own: what they spend is not taken from the folders' reading.
 // Past them, too long to read where the command names the spec state at all (W.reachOver: reachTakes).
 function noteReach(ops, mode, ctx, level) {
   const W = ctx.wholes;
-  if (W.reachOver) return;
-  if (!W.spent) W.spent = { left: REACH_TEXTS, work: REACH_WORK, ctx: 0 };
-  const was = { left: W.left, work: W.work, over: W.over }, own = { work: ctx.work, workOut: ctx.workOut, tooLong: ctx.tooLong };
-  Object.assign(W, { left: W.spent.left, work: W.spent.work, over: null });
-  Object.assign(ctx, { work: W.spent.ctx, workOut: false, tooLong: null });
-  try {
+  if (W.reachOver || !ops.length) return;
+  ownBounds(ctx, "reach", () => {
     for (const o of ops) {
       if (W.over || ctx.tooLong) break;
       if (o.op === "items") { for (const [t, l] of o.items) reachItem({ op: o.kind, deep: o.deep }, { pre: l.pre, t, l, post: l.post }, mode, ctx); continue; }
@@ -220,21 +230,18 @@ function noteReach(ops, mode, ctx, level) {
         const its = itemsIn(a, mode, ctx);
         if (its) { for (const x of its) reachItem(q, x, mode, ctx); continue; }
         reachText({ ...q, sources: sources && sources.map((s) => [s, s]) }, o.op === "under" ? dirPart(a) + SHELL_ANY + "/" + a.slice(dirPart(a).length) : a, mode, ctx);
-        if (o.op === "into" && o.recursive && sources && sources.some((s) => /(?:^|[\\/])\.specs[\\/]*$/i.test(s) && !(o.contents && /[\\/]$/.test(s)))) reachText({ op: "replace" }, trimSlashEnd(a) + "/.specs", mode, ctx);
+        // (a .specs folder copied into the project's own: its files over the project's — anywhere else, a backup)
+        if (o.op === "into" && o.recursive && !o.native && sources && sources.some((s) => /(?:^|[\\/])\.specs[\\/]*$/i.test(s) && !(o.contents && /[\\/]$/.test(s)))) reachText({ op: "replace", deep: true, own: true }, trimSlashEnd(a) + "/.specs", mode, ctx);
       }
     }
-  } finally {
-    W.spent = { left: W.left, work: W.work, ctx: ctx.work || 0 };
-    if (W.over || ctx.tooLong) W.reachOver = true;
-    Object.assign(W, was); Object.assign(ctx, own);
-  }
+  });
 }
 // One resolved text. The folder it stands in: where the command runs, or — after a cd no text follows — what it names itself
 function reachText(o, a, mode, ctx) {
   const W = ctx.wholes, win = ctx.win;
   if (!a || a.includes(SHELL_VAR) || a.includes(MARK) || a[0] === "~" || !shellWork(ctx, ctx.cwd.length + 1)) return;
   const x = (win ? winPathTrim(a) : a).replace(/^of=/i, ""), abs = gitAbs(gitPosix(x, win)), g = abs ? gitPosix(x, win) : ctx.lost ? gitPosix(x, win).replace(/^(?:\.\/)+/, "") : gitJoin(wholeAt(ctx), x, win), G = g.split("/"), i = G.findIndex((n) => isSpecs(n, win));
-  if (i < 0) { if (RE_SHELL_WILD.test(g) && !(ctx.lost && !abs)) W.reach.push({ ...o, g: G, mode }); return; }
+  if (i < 0 || o.own) { if ((o.own || RE_SHELL_WILD.test(g)) && !(ctx.lost && !abs)) W.reach.push({ ...o, g: G, mode }); return; }
   const text = g + (/[\\/]$/.test(x) && !g.endsWith("/") ? "/" : ""), acts = judged(o, text, mode, win);
   if (!acts.length) return;
   const at = G.slice(0, i).join("/");
@@ -265,33 +272,34 @@ function reachTakes(W, project, disk, sub) {
   if (W.steps === undefined) W.steps = 262144;
   const real = (d) => { try { return gitPosix(longPath(path.resolve(d), win, SHORT_DISK_UP) || d, win); } catch { return d; } }, from = W.from, at = [[names, (d) => d]], r2 = real(R);
   if (fold(r2) !== fold(R)) { const f2 = real(from); at.push([r2.split("/").filter(Boolean), (d) => (fold(d).startsWith(fold(from)) ? f2 + d.slice(from.length) : d)]); }
-  const state = stateOf(R); if (process.env.DBG) console.error("STATE", JSON.stringify(state.map((s) => [s.rel.join("/"), s.file, s.act])), JSON.stringify(at.map((x) => x[0])));
+  const state = stateOf(R);
   for (const e of lists) for (const q of state) {
     if (!(q.file || (e.deep && e.op === "replace"))) continue;
     if (W.steps < 0) return { acts: sub ? out : out.concat([{ kind: "unreadable", why: "too-long", expanded: "paths", length: REACH_TEXTS, source: "shell" }]), later: false };
     for (const [N, to] of at) {
-      const v = itemSays(e, N, q, to, W); if (process.env.DBG) console.error("SAY", q.rel.join("/"), JSON.stringify(v), W.steps);
+      const v = itemSays(e, N, q, to, W);
       if (v.say === 2 || (v.say === 1 && v.inside)) { out.push(q.act); break; }
     }
   }
   return { acts: out, later: false };
 }
-// The state a project keeps: roadmap.json, each feature's .state.json and observed log, dev-guardian's baseline; and the folders that hold it
+// The state a project keeps, what of it is there: roadmap.json, each feature's .state.json and observed log, dev-guardian's baseline; and the
+// folders that hold it. (One the disk does not answer for is taken as there.)
+const missing = (e) => e && (e.code === "ENOENT" || e.code === "ENOTDIR");
 function stateOf(R) {
-  const out = [], put = (rel, file, act) => out.push({ rel, file, act }), guarded = (rel) => { const h = approvalGuardedFile(rel.join("/")); if (h) put(rel, true, shellHit(h)); };
-  const folders = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name); } catch { return []; } };
-  const all = folders(R + "/.specs").slice(0, 512);
+  const out = [], there = (rel) => { try { fs.lstatSync(R + "/" + rel.join("/")); return true; } catch (e) { return !missing(e); } };
+  const put = (rel, file, act) => { if (act && there(rel)) out.push({ rel, file, act }); }, guarded = (rel) => { const h = approvalGuardedFile(rel.join("/")); put(rel, true, h && shellHit(h)); };
+  const folders = (rel) => { try { return fs.readdirSync(R + "/" + rel.join("/"), { withFileTypes: true }).filter((x) => x.isDirectory()).slice(0, 512).map((x) => rel.concat(x.name)); } catch (e) { return missing(e) ? [] : [rel.concat(FEATURE)]; } };
   guarded([".specs", "roadmap.json"]);
   put([".specs"], false, shellDown("roadmap"));
-  for (const f of all.length ? all : [FEATURE]) {
-    if (f === "steering") continue;
-    for (const [rel, n] of [[[".specs", f], f]].concat(/^_./.test(f) ? folders(R + "/.specs/" + f).slice(0, 512).map((x) => [[".specs", f, x], x]) : [])) {
-      if (n === ".execution") continue;
-      put(rel, false, shellDown("specs"));
-      guarded(rel.concat(".state.json"));
-      guarded(rel.concat(".execution", "observed.jsonl"));
-    }
+  // (a feature's folder, and one a folder of features holds)
+  for (const f of folders([".specs"])) for (const rel of [f].concat(/^\./.test(f[1]) || f[1] === "steering" ? [] : folders(f))) {
+    if (rel[rel.length - 1] === ".execution") continue;
+    put(rel, false, shellDown("specs"));
+    guarded(rel.concat(".state.json"));
+    guarded(rel.concat(".execution", "observed.jsonl"));
   }
+  guarded([".specs", ".execution", "observed.jsonl"]);
   guarded([".specs", "guardian.cjs"]);
   guarded([".guardian", "baseline.json"]);
   put([".guardian"], false, shellDown("guardian-baseline"));
@@ -323,7 +331,7 @@ function itemSays(e, N, q, to, W) {
   else { const s = split(gitPosix(x, win)), i = s.findIndex((n) => isSpecs(n, win)); if (i < 0) return none; g = "/" + N.concat(s.slice(i)).join("/"); } // (after a cd no text follows: by the .specs/ it names)
   const P = split(g), fixed = P.findIndex((n) => RE_SHELL_WILD.test(n)), start = fixed < 0 ? P : P.slice(0, fixed), in0 = start.length > N.length && N.every((n, i) => same(start[i], n)) && isSpecs(start[N.length], win);
   const typed = gitPosix(t, win), w = typed.search(/[*?[\u0002]/), name = I[I.length - 1], item = (printed) => ({ printed: l.bare ? name : printed, name, full: (win && /^[A-Za-z]:$/.test(N[0]) ? "" : "/") + I.join("/"), file });
-  let say, printed; if (process.env.DBG) console.error("FIND", JSON.stringify([P, I, N, g, e.at, typed, l]));
+  let say, printed;
   if (l.find) {
     // (find walks down from its start: what it prints is the start as it was typed, and the names below it)
     const S = P.length, below = I.slice(S);
@@ -345,4 +353,4 @@ function itemSays(e, N, q, to, W) {
   return { say, inside: in0 || (!!pre && !!isSpecs((split(gitPosix(pre, win)).pop() || ""), win)) };
 }
 
-module.exports = { MAYBE, listedItems, itemsIn, otherOps, noteReach, reachTakes, __link };
+module.exports = { MAYBE, ownBounds, listedItems, itemsIn, otherOps, noteReach, reachTakes, __link };
