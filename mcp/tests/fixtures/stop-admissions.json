@@ -687,6 +687,7 @@
    "All done. ~~Done~~ I did not run the tests ~~yet~~.",
    "All done. ~~ I did not run the tests ~~",
    "All done. ~~~I did not run the tests~~~",
+   "All done. ~~~I did not run the tests~~",
    "All done. ~~I did not run the tests.",
    "All done. It took ~~5 min. I did not run the tests.\n\nThe rest took ~~10 min.",
    "All done. `~~` marks a strike; I did not run the tests; `~~` ends it.",
