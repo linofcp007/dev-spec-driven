@@ -456,7 +456,7 @@ function wildFolder(g, x) {
 // What a command prints, handed on to one that takes folders whole: the folder it runs in, the paths it is given (echo, Get-Item, …), the
 // items a listing lists, what find finds. Any other command's output is out of sight: nothing. → [text, the listing's filters] each
 const RE_PS_KEYWORD = /^(?:foreach|for|if|elseif|while|until|switch|return|in)$/i;
-const RE_LISTING = /^(?:get-childitem|gci|ls|dir)$/;
+const RE_LISTING = /^(?:get-childitem|gci|ls|dir)$/, RE_STATE_FILE = /(?:^|[\\/])(?:roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|baseline\.json)$/i;
 const RE_PRINTS_PATHS = /^(?:echo|printf|print|write-output|write|get-item|gi|resolve-path|rvpa|convert-path|realpath|readlink)$/;
 // (1.53) files: a listing of files alone too, marked so (listedItems)
 function listedWhole(seg0, mode, ctx, alone, files) {
@@ -491,7 +491,9 @@ function listedWhole(seg0, mode, ctx, alone, files) {
   const fileOnly = Object.keys(named).some((n) => n === "file" || n === "af");
   if (fileOnly && !files) return []; // (files alone)
   const names = get("filter", "include").concat(pos.length > 1 ? list(l.words[pos[1]]) : []), deep = Object.keys(named).some((n) => "recurse".startsWith(n) || "depth".startsWith(n));
-  const out = (paths.length ? paths : ["."]).flatMap((d) => (RE_SHELL_WILD.test(d) ? [d] : []).concat((names.length ? names : RE_SHELL_WILD.test(d) ? [] : ["*"]).flatMap((n) => (deep ? [d + "/" + n, d + "/" + SHELL_ANY + "/" + n] : [d + "/" + n]))));
+  // (a wildcard, or a file's name, with -Recurse: that name at any depth below its folder; a folder the wildcard takes: what is in it)
+  const at = (d) => (!deep || !(RE_SHELL_WILD.test(d) || RE_STATE_FILE.test(d)) ? [] : [(trimSlashEnd(dirPart(d)) || (dirPart(d) ? "/" : ".")) + "/" + SHELL_ANY + "/" + d.slice(dirPart(d).length)].concat(RE_SHELL_WILD.test(d) ? [d + "/" + SHELL_ANY + "/*"] : []));
+  const out = (paths.length ? paths : ["."]).flatMap((d) => (RE_SHELL_WILD.test(d) ? [d] : []).concat(names.length ? [] : at(d), (names.length ? names : RE_SHELL_WILD.test(d) ? [] : ["*"]).flatMap((n) => (deep ? [d + "/" + n, d + "/" + SHELL_ANY + "/" + n] : [d + "/" + n]))));
   return plain(out, { except: get("exclude"), only: names.length ? names : null, ...(fileOnly ? { files: true } : {}), ...(files && Object.keys(named).some((n) => n === "ad" || (n.length > 1 && "directory".startsWith(n))) ? { dirs: true } : {}) });
 }
 // find's expression as find reads it, from words[i] → { expr, max, min, depth }; null: nested past FIND_DEPTH. A node: ["and" | "or" |

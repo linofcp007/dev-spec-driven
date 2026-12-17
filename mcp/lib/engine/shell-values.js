@@ -9,17 +9,17 @@
  */
 const { RE_BASH_GROUP_WORD, programAt, shellCommandWords } = require("./shell-lex.js"); // load time
 const { SHELL_VAR } = require("./shell-files.js"); // load time
-const { wholeCommandMayBe } = require("../probe.js"); // load time
+const { bodyMayWrite } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let approvalProgram; // shell-git.js
 let APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND; // shell-lex.js
 let shellVarText, shellWork, psParams, PS_FILE_ALIASES, PS_FILE_CMDLETS; // shell-files.js
-let wholeWords, wholeAt, psParts, psWholeText, holdWhole; // shell-folders.js
-let listedItems; // shell-reach.js
+let wholeWords, wholeAt, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
+let listedItems, itemsIn; // shell-reach.js
 let shellProducedText; // approval.js
 let own; // core.js
 function __link(E) { ({ approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND, shellVarText, shellWork, psParams,
-  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, wholeAt, psParts, psWholeText, holdWhole, listedItems, shellProducedText, own } = E); }
+  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, wholeAt, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, shellProducedText, own } = E); }
 
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
 // or a substitution hands it on like any text —, N their place in the reading's list (W.marks).
@@ -125,7 +125,7 @@ function noteValues(words0, mode, ctx, next) {
     if (p === "read") {
       const names = [];
       for (let i = 1; i < words.length; i++) if (/^-[A-Za-z]*[dnNptuia]$/.test(words[i])) i++; else if (!/^-/.test(words[i])) names.push(words[i]);
-      const proc = (words0.procs || []).find((x) => x.stdin), loop = words0.slice(0, from).some((w) => /^(?:while|until)$/.test(w));
+      const proc = (words0.procs || []).find((x) => x.stdin), typed = (ctx.segsNow && ctx.segsNow[words0.idx]) || words0, loop = typed.slice(0, Math.max(typed.indexOf("read"), 0)).some((w) => /^(?:while|until)$/.test(w)); // (`while IFS= read …`: an assignment before it)
       const here = (words0.herestrings || [])[0], src = words0.pipeFrom || (loop ? loopSource(words0, ctx) : null);
       if (!names.length) names.push("reply");
       if (here !== undefined || proc) {
@@ -185,7 +185,7 @@ function loopSource(words, ctx) {
     const s = segs[j], w = s.find((x) => !RE_BASH_GROUP_WORD.test(x) || /^(?:while|until)$/.test(x));
     if (s.lex !== words.lex) continue;
     if (/^(?:for|while|until|select)$/.test(w || "")) open++;
-    else if (s[0] === "done" && !--open) return (s.herestrings || [])[0] !== undefined ? s.herestrings[0] : (s.procs || []).some((x) => x.stdin) ? lastOf(s, ctx) : null;
+    else if (s[0] === "done" && !--open) return (s.herestrings || [])[0] !== undefined ? s.herestrings[0].trim() || lastOf(s, ctx) : (s.procs || []).some((x) => x.stdin) ? lastOf(s, ctx) : null; // (`<<< "$( … )"`: empty as it is lexed)
   }
   return null;
 }
@@ -269,6 +269,14 @@ function definitions(text, mode, ctx) {
   }
   return out ? out + text.slice(at) : text;
 }
+// An argument's text; one that names a loop's item, with each value the loop gives it: their mark
+function heldText(w, mode, ctx) {
+  const held = /[$%]/.test(w) ? foldTexts(w, mode, ctx) : [];
+  if (!held || !held.length) return shellVarText(w, ctx.vars, ctx);
+  const each = held.map((t) => shellVarText(t, ctx.vars, ctx)).filter((t) => !t.includes(SHELL_VAR));
+  if (each.length === 1) return each[0];
+  return markOf(each.flatMap((t) => (t.includes(MARK) ? (itemsIn(t, mode, ctx) || []).map((x) => [x.t, { ...x.l, pre: x.pre, post: x.post }]) : [[t, {}]])), ctx);
+}
 // A simple command that calls one of them → { body, bind } — bind(ctx) sets what its arguments give —, or null
 function calledBody(words, mode, ctx) {
   if (!ctx.fns || !words.length || (mode === "bash" && (words.openParen || words.includes("function")))) return null; // (`f() { … }`: its definition)
@@ -280,14 +288,14 @@ function calledBody(words, mode, ctx) {
   // (only a body a value of the call can change, that does something to a folder or a file; on a budget of its own: past it, too long to read
   // where the command names the spec state — reachTakes)
   const W = ctx.wholes;
-  if (f.does === undefined) f.does = f.body.includes("$") && (W.names || wholeCommandMayBe(f.body));
+  if (f.does === undefined) f.does = f.body.includes("$") && (W.names || bodyMayWrite(f.body));
   if (!f.does || W.reachOver) return null;
   if (W.bodies === undefined) W.bodies = BODIES_TEXT;
   if ((W.bodies -= f.body.length + 64) < 0) { W.reachOver = true; return null; }
   const args = words.slice(i + 1);
-  if (mode === "bash") return { body: f.body, bind: (c) => { c.args = args.map((w) => shellVarText(w, c.vars, c)); } };
+  if (mode === "bash") return { body: f.body, bind: (c) => { c.args = args.map((w) => heldText(w, mode, c)); } };
   // (by name, then by position; `$args`: what no parameter takes)
-  const parts = psParts(words, i + 1, ctx, 0), text = (w) => shellVarText(w, ctx.vars, ctx), got = Object.create(null), rest = [];
+  const parts = psParts(words, i + 1, ctx, 0), text = (w) => heldText(w, mode, ctx), got = Object.create(null), rest = [];
   for (let j = 0; j < parts.length; j++) {
     const m = parts[j].q ? null : /^-([A-Za-z]\w*)(?::([\s\S]+))?$/.exec(parts[j].w), q = m && f.params.find((x) => x.name.startsWith(m[1].toLowerCase()));
     if (q) got[q.name] = m[2] !== undefined ? text(m[2]) : j + 1 < parts.length ? text(parts[++j].w) : ""; else rest.push(text(parts[j].w));

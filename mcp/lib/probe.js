@@ -812,13 +812,32 @@ const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g
 // blanks, the odd blanks, ANSI-C quoting
 const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync|rimraf|del-cli|trash|trash-put|gio)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
 const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)|(?:[)\\w]\\.)(?:delete|moveto)\\(|[ \\t]--remove-files|(?:^|[\\s;&|(])zip[ \\t]+-[A-Za-z]{0,16}m|[ \\t]-sdel", "i");
-// (1.53) …or write to each item of a listing: what it writes is a variable, and something lists (`for f in $(find …); do … > $f; done`)
-const RE_VAR_WRITE = />[|>]?[ \t]{0,8}["']?\$(?!\{?null\b|[(?!])|\btee(?:-object)?[ \t][^\r\n|;]{0,200}\$|\]::(?:write|append|create|copy|open|delete|move|replace)\w{0,32}\([ \t]{0,8}[^\r\n;]{0,200}\$/i;
-const RE_LISTS_MAYBE = /\*|(?:^|[\s;&|({`=])(?:find|ls|dir|gci|get-childitem|fd|fdfind|rg|[ef]?grep|git)(?=[\s;|)}]|$)/i;
-const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t) || (RE_VAR_WRITE.test(t) && RE_LISTS_MAYBE.test(t));
+// (1.53) …or write to each item of a listing: something lists, what it lists goes into a name — a loop, `read`, a call's arguments, an
+// assignment, a substitution — and a writer's target is one (`for f in $(find …); do … > $f; done`, `sed -i … $(find …)`, `Set-Content (gci …) x`).
+// Output sent to a file a variable names, beside none of it (`git log > "$OUT"`), is no reason to read more
+// (grep and rg where they name the files alone, git its files)
+const LISTERS = "(?:find|ls|dir|gci|get-childitem|fd|fdfind|du|tree|(?:rg|[ef]?grep)(?=\\s[^;|&\\r\\n]{0,200}(?:\\s-[A-Za-z]*[lL]|--files))|git(?=\\s[^;|&\\r\\n]{0,200}(?<=\\s)ls-files))(?=[\\s;|)}`]|$)";
+const RE_VAR_WRITE = />[|>]?[ \t]{0,8}["']?(?:\{\}|\$(?!\{?null\b|[(?!]))|\btee(?:-object)?[ \t][^\r\n|;]{0,200}\$|\]::(?:write|append|create|copy|open|delete|move|replace)\w{0,32}\([ \t]{0,8}[^\r\n;]{0,200}[$(]/i;
+const RE_LISTS_MAYBE = new RegExp("\\*(?!>)|(?:^|[\\s;&|({`=])" + LISTERS, "i");
+const RE_ITEM_NAME = /(?:^|[\s;&|({])(?:for|while|until|foreach|foreach-object|select|read|mapfile|readarray|xargs|parallel)(?=[\s({])|(?:^|[|;{(])[ \t]*%[ \t]*\{|\.foreach\b|\$(?:[0-9@*]|\{[0-9@*]|args\b|input\b)/i;
+const RE_LIST_WRITTEN = new RegExp(">[|>]?[ \\t]{0,8}[\"']?\\$?\\([ \\t]*" + LISTERS, "i"); // (`> $(find …)`)
+const RE_LIST_TAKEN = new RegExp("(?:[(`=]|\\$\\w+[ \\t]+=)[ \\t]*" + LISTERS + "|=@?\\([^)\\r\\n]{0,200}\\*", "i");
+const RE_ITEM_WRITER = /(?:^|[\s;&|({/$=])(?:truncate|shred|unlink|install|ln|dd|cp|copy|copy-item|cpi|scp|tee|tee-object|sponge|dos2unix|unix2dos|set-content|sc|add-content|ac|clear-content|clc|out-file|new-item|ni|export-csv|epcsv|export-clixml|(?:sed|perl|ruby)(?=(?:\.exe)?\s[^;|&\r\n]{0,200}(?<=\s)(?:-[A-Za-z0-9]*i|--in-place)))(?:\.exe)?(?=\s)/i;
+// (each simple command once: its first such word, then whether what follows names a value)
+function itemWriterMayBe(t) {
+  for (const m of t.matchAll(/[^;|&\r\n]+/g)) { const w = RE_ITEM_WRITER.exec(m[0]); if (w && (/[$%(`]|\{\}/.test(m[0].slice(w.index + w[0].length)) || RE_XARGS_WORD.test(m[0].slice(0, w.index) + " "))) return true; }
+  return false;
+}
+const itemWriteMayBe = (t) => RE_VAR_WRITE.test(t) || itemWriterMayBe(t);
+const listedWriteMayBe = (t) => RE_LISTS_MAYBE.test(t) && (RE_LIST_WRITTEN.test(t) || ((RE_LIST_TAKEN.test(t) || RE_ITEM_NAME.test(t)) && itemWriteMayBe(t)));
+const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t) || listedWriteMayBe(t);
+// (a function's body alone: what it is given may be a listing's item — the reader of the call asks, shell-values.js calledBody)
+const bodyMayWrite = (raw) => wholeCommandMayBe(raw) || itemWriteMayBe(approvalPlain(String(raw)));
 function wholeCommandMayBe(raw, decoded = false) {
   const s = String(raw);
   if (folderOpMayBe(approvalPlain(s)) || (s.search(RE_APART) >= 0 && folderOpMayBe(approvalPlain(s.replace(RE_APART, " "))))) return true;
+  // (a Bash backtick substitution, which the plain text takes out: as `$( … )`)
+  if (s.includes("`") && listedWriteMayBe(approvalPlain(s.replace(/`/g, " $( ")))) return true;
   if (RE_SHELL_BLANK_X.test(s) && wholeCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), decoded)) return true;
   return !decoded && s.includes("$'") && wholeCommandMayBe(ansiCText(s), true);
 }
@@ -1193,7 +1212,7 @@ module.exports = {
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
   SHORT_NAME_LONGS, shortNameOf, mayShortOf, mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
-  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
+  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, bodyMayWrite, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
   RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
