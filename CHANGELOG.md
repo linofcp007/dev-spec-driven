@@ -3,6 +3,69 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.53.0] — 2026-12-17
+
+The approval guard now follows what a command's words stand for, the older gap its known limits had named since 1.48. If you rely
+on it, update. No new tool, command, hook, operation or dependency; the MCP tool list is unchanged.
+
+### Fixed
+- **The approval guard let through a change to the spec state's files when no word of the command named them as written**, at `ask`
+  and at `deny` (older). Each of these is read now, in Bash, PowerShell and cmd.exe, whether the command removes, moves, copies over or
+  writes them:
+  - a loop's value after a `cd`, or inside a longer word; a brace list after a variable; what another command prints;
+  - a value set by other means than a plain assignment — Bash's builtins that read or set one, PowerShell's cmdlets, scopes, several
+    names at once, joined and formatted strings —, and an assigned command whose file list goes on over several lines;
+  - a program named by a variable, and what a child shell, a function or a script block is handed;
+  - what a listing hands on through its filters — by a pipe, to `xargs`, a loop, a variable or a pair of parentheses. The filters are
+    read: a clean-up whose filter leaves the spec state out says nothing;
+  - removers by other names: a trash, an archiver that deletes what it packs, a file object's own methods.
+
+  It only adds refusals: no command 1.52 refused or asked about is let through. Everyday clean-ups of other folders, reading the specs, and
+  copying them elsewhere say nothing.
+- **A read-only `find` beside a removal could keep the approval hook busy past its 6 seconds**, and the command was then asked about (1.52):
+  a search that removes nothing no longer has its folders searched for projects.
+- **A long chain of PowerShell assignments left the approval hook without an answer**, so it was asked about: the words behind each
+  link were read again at every link. They are read once now: 0.7 s for a 64 KB chain, with the answer its content gives.
+- **The end-of-turn gate, in Portuguese and Spanish, sent back some honest answers and let others through:**
+  - "não verifiquei o login" and "não testei — só li o código" (and their Spanish forms) now say that something was not checked, as
+    English's "I did not test it" does;
+  - "Unverified: none", "Por verificar: nada" and "0 tasks unverified" no longer count as saying so, and neither does an admission
+    that is struck through;
+  - a code span glued to a word is read as one written apart.
+
+### Known limits
+- What the reading of values and listings leaves out:
+  - a list that goes through a file, inline scripts and script files, a value changed by a string's own methods, and a listing that
+    another program rewrites into other names;
+  - in a loop over a listing that starts above `.specs/`, a condition on an item's size or date;
+  - cmd.exe's delayed variables, a shell on another machine, a link to `.specs/` that has another name, and values put together more
+    levels deep than the reading goes;
+  - the folder that holds a feature's observed log, when a listing of folders takes it.
+
+  1.52's other known limits stand, but for the listings and the removers above.
+- A command that names the spec state and is too long or too nested for these readings is refused at `deny`, as one too long for the
+  older ones is.
+- A file command that loops over the state files to rewrite them is refused even when it only adds a line break at their end: the
+  engine writes those files.
+- Judged for many projects at once on a busy machine, a 64 KB chain of PowerShell assignments can still take the hook past its 6 seconds: it
+  is asked about.
+- The end-of-turn gate sends back once an admission that names a thing it does not know; a dash or a code span after "Unverified:" still
+  counts as one.
+- What it costs, measured on Windows: a command that names the spec state takes about 11 ms longer to check with the approval guard
+  on; other commands, nothing measurable.
+
+### Tests
+- `node mcp/test.js` 3890 assertions (was 3890), `node cli/test-cli.js` 788 (was 788).
+- New: `10-guards-state-reach.js` — each class through the hook, the everyday commands that must say nothing, and what bounds it; the
+  admissions in three languages, sent back beside let through; the assignment chains' cost, as counts. Each fails on 1.52.0.
+- The commands were run for real: 13,658 random ones in Bash and PowerShell containers (4,827 changed the spec state: 1.52 missed
+  2,864, 1.53 misses 16, all in the limits above), and 196,718 commands of real sessions judged by both versions (13 answered otherwise, each a
+  write to the state files).
+
+### Docs
+- The approval guard's code is in modules of its own, out of `guards.js`, which had grown too large for one of dev-guardian's scanners
+  to read in time.
+
 ## [1.52.0] — 2026-12-17
 
 Two gaps in the guards that 1.51 named in its known limits are closed. If you rely on either guard, update. No new tool,
