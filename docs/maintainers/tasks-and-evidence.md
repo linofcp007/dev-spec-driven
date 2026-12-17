@@ -1269,7 +1269,7 @@ Engine: the `B5` block of `engine/evidence.js`.
 - **Trigger words.** Each language's `stopGate.triggers` (pt-BR keeps pt's raw, with its own `funcionando` / `passando` / `rodando`)
   lists words EVERY claim pattern of the language holds one of; `stopPatterns().triggers` runs a pattern only when the text holds a
   trigger of its languages — the same answer (`stopClaims(m, {allPatterns: true})`). Patterns, triggers and admissions compile on
-  first use (`stopLazyPattern`). **A new claim pattern adds its word to its language's triggers.**
+  first use (`stopLazyPattern`; an admission only for a text that holds its key: `stopAdmission`). **A new claim pattern adds its word to its language's triggers.**
 - **The one-byte scan.** A prose with a character past U+00FF is scanned as its one-byte projection, the patterns rewritten for it
   (mcp/lib/latin1-scan.js `latin1Text` / `latin1Table` / `latin1Pattern`; guards.js `stopScan`, hook-utils.js `claimScan`), a
   Latin-1 one as a one-byte copy — V8's two-byte regex code for `[\p{L}\p{N}_]` is large. The answer never changes

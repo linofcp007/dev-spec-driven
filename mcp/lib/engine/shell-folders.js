@@ -852,7 +852,7 @@ function takesWhole(W, project, disk, sub) {
     if (!(win && e.g[0] === "/") && (e.through || e.wild || fold(e.up) !== fold(R))) asks.push(e);
   }
   if (!asks.length || !disk) return asks.length ? "later" : false;
-  const real = (d) => { try { return gitPosix(longPath(path.resolve(win ? winPathTrim(d) : d), win, SHORT_DISK_UP) || d, win); } catch { return d; } }, read = new Map();
+  const real = diskFolder({ win }), read = new Map();
   const there = (d) => { if (!read.has(d)) read.set(d, real(d)); return read.get(d); }, own2 = split(real(R));
   for (const n of own2) same.add(fold(n));
   for (const e of asks) {
@@ -938,13 +938,17 @@ function shellHoldsSpecs(dir0, ctx) {
   return !g || specsFolder(g, gitPosix(ctx.project, ctx.win)) || (ctx.later ? g : false);
 }
 const specsFolder = (g, R) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(g, R) || gitAtOrAbove(R + "/.specs", g) || /\/\.git(?:\/|$)/i.test(g);
+// A folder's real path, as its text is read; where the disk cannot say, as it came
+function diskFolder(ctx) {
+  const real = (d) => { try { return gitPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
+  return real;
+}
 // (1.49) The folder g by its real path (an 8.3 name, a link, Windows' trailing dot): as its text is read; or with a .specs/ in it (a
 // sub-project) or in its .git/ (a main checkout: the guards' record). On Windows a path without its drive (a share: gitPosix's one slash)
 // is its text alone: never a connection to a host the command names.
 function shellFolderHolds(g, ctx) {
   if (ctx.win && g[0] === "/") return false;
-  const real = (d) => { try { return gitPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
-  const at = real(g);
+  const real = diskFolder(ctx), at = real(g);
   return specsFolder(at, real(ctx.project)) || [".specs", ".git/.specs"].some((x) => fs.existsSync(at + "/" + x));
 }
 // The paths of an operation that a code edit is (the edit guard — shellWriteTargets): written, replaced, received (the sources' names
@@ -976,6 +980,6 @@ function shellOpPaths(o, mode, ctx) {
   return out;
 }
 
-module.exports = { RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
+module.exports = { diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
   nameKeeps, globRun, listedWhole, itemIn, findRun, regexGlobs, rsyncWhole,
   wholeTakes, wholeProjects, shellHoldsSpecs, shellFolderHolds, shellOpPaths, __link };

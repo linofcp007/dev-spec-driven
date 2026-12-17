@@ -761,12 +761,17 @@ function setReviewModels(projectDir, r) {
 const STOP_WORD = Object.freeze({ pre: "(?<![\\p{L}\\p{N}_])(?:", post: ")(?![\\p{L}\\p{N}_])", flags: "gimu" });
 // A claim pattern { source, flags, langs, re } whose RegExp is built on its first use: a message runs only the patterns of
 // the languages it triggers (~18 of ~47), and each RegExp built parses its Unicode property classes (~0.2 ms).
-// key: the words it needs, what surrounds them left out — an admission's, whose labels and breaks make it ten times a claim's size (20–80 ms
-// to compile): `in(text)` false → the pattern can't match, and is never built. No key: always true.
-function stopLazyPattern(source, flags, langs, key) {
-  let re = null, words = null;
-  return { source, flags, langs, key, get re() { return re || (re = new RegExp(source, flags)); },
-    in: (text) => !key || (words || (words = new RegExp(key, "iu"))).test(text) };
+function stopLazyPattern(source, flags, langs) {
+  let re = null;
+  return { source, flags, langs, get re() { return re || (re = new RegExp(source, flags)); } };
+}
+// …an admission's, whose labels and breaks make it ten times a claim's size (20–80 ms to compile) — key: the words it needs, what surrounds
+// them left out: `in(text)` false → the pattern can't match, and is never built. No key: always true.
+function stopAdmission(source, flags, key) {
+  const p = stopLazyPattern(source, flags, null), words = key ? stopLazyPattern(key, "iu", null) : null;
+  p.key = key;
+  p.in = (text) => !words || words.re.test(text);
+  return p;
 }
 let STOP_PATTERNS = null;
 function stopPatterns() {
@@ -778,13 +783,13 @@ function stopPatterns() {
   // when the text holds one of its triggers — every pattern holds one, so the answer is the same, and a message that triggers no
   // language compiles none of the ~47 patterns (~35 ms of the first stopClaims in a process).
   // triggers / admissions: built on first use too (a text scanned as its one-byte projection runs rewritten copies of them), an admission
-  // only for a text that holds its key (stopLazyPattern; i18n stopGate.admissions [pattern, key])
+  // only for a text that holds its key (stopAdmission; i18n stopGate.admissions [pattern, key])
   let trig = null;
   STOP_PATTERNS = {
     claims: g.claims.map((c) => stopLazyPattern(STOP_WORD.pre + c.source + STOP_WORD.post, STOP_WORD.flags, new Set(c.langs))),
     triggerSources: new Map(g.triggers.map(([b, src]) => [b, STOP_WORD.pre + src + STOP_WORD.post])), // flags "iu"
     get triggers() { return trig || (trig = new Map([...this.triggerSources].map(([b, src]) => [b, new RegExp(src, "iu")]))); },
-    admissions: g.admissions.map((src, i) => stopLazyPattern(STOP_WORD.pre + src + STOP_WORD.post, STOP_WORD.flags, null, g.admissionKeys[i])),
+    admissions: g.admissions.map((src, i) => stopAdmission(STOP_WORD.pre + src + STOP_WORD.post, STOP_WORD.flags, g.admissionKeys[i])),
     negators: new Set(g.negators.map((w) => w.toLowerCase())),
     fixed: new Set(g.fixed.map((w) => w.toLowerCase())),
     // a zero count right before an admission ("0 tests failing", "none of the tests fail") — read on the few
@@ -936,7 +941,7 @@ function stopLatin1() {
   const re = (src, flags) => new RegExp(L1.latin1Pattern(src, table), flags);
   const claims = P.claims.map((c) => stopLazyPattern(L1.latin1Pattern(c.source, table), c.flags, c.langs)); // built on first use, as P's
   const triggers = new Map([...P.triggerSources].map(([b, src]) => [b, re(src, "iu")]));
-  const admissions = P.admissions.map((a) => stopLazyPattern(L1.latin1Pattern(a.source, table), a.flags, null, a.key)); // the key reads the prose itself
+  const admissions = P.admissions.map((a) => stopAdmission(L1.latin1Pattern(a.source, table), a.flags, a.key)); // the key reads the prose itself
   STOP_LATIN1 = { L1, table, P: { claims, triggers, admissions, zero: P.zero, passNow: P.passNow, negators: P.negators, fixed: P.fixed } };
   return STOP_LATIN1;
 }

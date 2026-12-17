@@ -887,7 +887,8 @@
    "PS | gci .specs -ad | % { Move-Item x/.state.json $_.FullName -Force }",
    "B | for d in $(ls -d .s*); do cp -a x/roadmap.json \"$d\"; done",
    "B | ls -d .specs/*/ | while read -r d; do cp -r x/.state.json \"$d\"; done",
-   "B | for d in .specs/*/; do cp -r x/. \"$d\"; done"
+   "B | for d in .specs/*/; do cp -r x/. \"$d\"; done",
+   "B | for d in .specs/*/; do cp -rT x \"$d\"; done"
   ],
   "silent": [
    "PS | gci src -ad | % { Move-Item x/.state.json $_.FullName -Force }",

@@ -8,18 +8,17 @@
  * Part of the engine behind mcp/lib/spec.js (the facade); the module rule is in engine/index.js.
  */
 const fs = require("fs");
-const path = require("path");
 const { trimSlashEnd, winPathTrim, mayShortOf, longPath } = require("../probe.js"); // load time
 const { programAt, blockOwner } = require("./shell-lex.js"); // load time
 const { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD } = require("./shell-files.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let gitPosix, gitAbs, gitJoin, approvalProgram, approvalGuardedFile; // shell-git.js
 let RE_NET_FILE, netFileOps, shellVarText, shellWork, shellOpActions, shellOperands, shellDown, shellHit, dirPart, psParams, SHORT_DISK_UP; // shell-files.js
-let wholeWords, psGroupText, psParts, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn; // shell-folders.js
+let wholeWords, psGroupText, psParts, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn, diskFolder; // shell-folders.js
 let MARK, marked; // shell-values.js
 let shellProducedText; // approval.js
 function __link(E) { ({ gitPosix, gitAbs, gitJoin, approvalProgram, approvalGuardedFile, RE_NET_FILE, netFileOps, psGroupText, psParts, shellVarText, shellWork, shellOpActions, shellOperands,
-  shellDown, shellHit, dirPart, psParams, SHORT_DISK_UP, wholeWords, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn,
+  shellDown, shellHit, dirPart, psParams, SHORT_DISK_UP, wholeWords, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn, diskFolder,
   MARK, marked, shellProducedText } = E); }
 
 // ---- The items a listing hands on: [text, options] each, as listedWhole gives them — and files: files alone —, with what its filters say
@@ -463,7 +462,7 @@ function reachTakes(W, project, disk, sub) {
   if (out.length || !lists.length) return { acts: out, later: later && !out.length };
   if (!disk) return { acts: out, later: true };
   W.steps = REACH_STEPS; // (a project's own: what the folders' reading asked is not taken from it)
-  const real = (d) => { try { return gitPosix(longPath(path.resolve(d), win, SHORT_DISK_UP) || d, win); } catch { return d; } }, from = W.from, at = [[names, (d) => d]], r2 = real(R);
+  const real = diskFolder({ win }), from = W.from, at = [[names, (d) => d]], r2 = real(R);
   if (fold(r2) !== fold(R)) { const f2 = real(from); at.push([r2.split("/").filter(Boolean), (d) => (fold(d).startsWith(fold(from)) ? f2 + d.slice(from.length) : d)]); }
   for (const e of lists) for (const q of state()) {
     if (!(q.file || (e.deep && e.op === "replace"))) continue;
@@ -507,7 +506,7 @@ function takesState(P, q, deep, win) {
 // the disk says whose (R: the project's folder, asked)
 function firstMay(rel, win, R) {
   const n = rel.split("/")[0];
-  if (shortSpecs(n, win)) { if (R === null) return "disk"; const l = [longPath(path.resolve(R + "/" + n), win, SHORT_DISK_UP)].flat(); return l.some((x) => !x || namesSpecs(gitPosix(x, win).replace(/^[\s\S]*\//, ""))); }
+  if (shortSpecs(n, win)) { if (R === null) return "disk"; const l = [longPath(R + "/" + n, win, SHORT_DISK_UP)].flat(); return l.some((x) => !x || namesSpecs(gitPosix(x, win).replace(/^[\s\S]*\//, ""))); }
   return n === SHELL_ANY || namesSpecs(n) || (RE_SHELL_WILD.test(n) && (nameTakes(n, ".specs") || nameTakes(n, ".guardian")));
 }
 // May an item of a listing be one of the state's, by its last name alone? (`*.log`: never; a folder removed whole, find's, one with text
