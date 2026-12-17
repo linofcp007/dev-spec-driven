@@ -1007,7 +1007,9 @@
    "PS | $i = 0; foreach ($f in gci . -Recurse -Force -File) { if (-not $DryRun) { $i++; Remove-Item $f.FullName } }",
    "PS | foreach ($f in gci . -Recurse -Force -Filter *.json) { if (!$f) { continue }; Remove-Item $f.FullName }",
    "PS | gci . -Recurse -Force | % { if (-not $_.PSIsContainer) { Remove-Item $_.FullName } }",
-   "PS | gci . -Recurse -Force | % { if (!$_.PSIsContainer) { Remove-Item $_.FullName } }"
+   "PS | gci . -Recurse -Force | % { if (!$_.PSIsContainer) { Remove-Item $_.FullName } }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { $i++; if ($i % 100 -eq 0) { Write-Host $i }; Remove-Item $f.FullName }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { $i++; if ($i -le 100) { 'keep' } else { 'x' }; Remove-Item $f.FullName }"
   ],
   "silent": [
    "B | for f in $(git ls-files); do size=$(stat -c %s \"$f\"); if ((size > 1048576)); then rm \"$f\"; fi; done",
@@ -1030,7 +1032,8 @@
    "PS | $i = 0; foreach ($f in gci . -Recurse -Force -File) { $i++; if ($i -gt 100) { Remove-Item $f.FullName } }",
    "PS | $n = 0; foreach ($f in gci . -Recurse -Force -File) { $n += $f.Length; if ($n -gt 1MB) { Remove-Item $f.FullName } }",
    "PS | $map = @{ '.jpeg' = '.jpg' }; foreach ($f in gci . -Recurse -Force -File) { $new = $map[$f.Extension]; if ($new) { Remove-Item $f.FullName } }",
-   "PS | gci . -Recurse -Force -File | % { Get-Content $_.FullName || Remove-Item $_.FullName }"
+   "PS | gci . -Recurse -Force -File | % { Get-Content $_.FullName || Remove-Item $_.FullName }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { $i++; if ($i -le 100) { 'keep' } else { Remove-Item $f.FullName } }"
   ]
  },
  "the items a try names, in its catch": {
@@ -1039,12 +1042,14 @@
    "PS | foreach ($f in gci . -Recurse -Force -File) { try { Remove-Item $f.FullName } catch { Write-Warning $f } }",
    "PS | foreach ($f in gci . -Recurse -Force -File) { try { throw 'x' } catch { Remove-Item $f.FullName } }",
    "PS | foreach ($f in gci . -Recurse -Force -File) { try { $c = gc $f.FullName } finally { Remove-Item $f.FullName } }",
-   "PS | foreach ($f in gci . -Recurse -Force -File) { try { $c = gc $f.FullName } catch [System.IO.IOException] { 'io' } catch { if ($v) { 'x' } } ; Remove-Item $f.FullName }"
+   "PS | foreach ($f in gci . -Recurse -Force -File) { try { $c = gc $f.FullName } catch [System.IO.IOException] { 'io' } catch { if ($v) { 'x' } } ; Remove-Item $f.FullName }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { try { 'y'; try { 'x' } catch { 'x' }; throw 'z' } catch { Remove-Item $f.FullName } }"
   ],
   "silent": [
    "PS | gci . -Recurse -Force -File | % { try { $c = [IO.File]::ReadAllText($_.FullName) } catch { Remove-Item $_.FullName } }",
    "PS | foreach ($f in gci . -Recurse -Force -Filter *.json) { try { gc $f.FullName -Raw | ConvertFrom-Json | Out-Null } catch { Move-Item $f.FullName x } }",
-   "PS | foreach ($f in gci . -Recurse -Force -Filter *.json) { try { $c = gc $f.FullName } catch [System.IO.IOException] { 'io' } catch { Remove-Item $f.FullName } }"
+   "PS | foreach ($f in gci . -Recurse -Force -Filter *.json) { try { $c = gc $f.FullName } catch [System.IO.IOException] { 'io' } catch { Remove-Item $f.FullName } }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { try { try { $c = gc $f.FullName } catch { 'x' } } catch { Remove-Item $f.FullName } }"
   ]
  },
  "an array filled from a command": {

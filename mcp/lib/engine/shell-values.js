@@ -259,11 +259,20 @@ const holdAt = (c, [box, k], v, says) => {
   if (box !== "folds") return;
   if (says === MAYBE) (c.tested || (c.tested = Object.create(null)))[k] = true; else if (c.tested) delete c.tested[k];
 };
+// (one value said the same of, again and again, is one text: W.said)
+function cutText(e, says, ctx) {
+  if (e.place[0] === "found") return e.to(e.was, says);
+  const all = ctx.wholes.said || (ctx.wholes.said = new Map()), n = e.was.length;
+  let held = all.get(e.was);
+  if (!held || held.n !== n) all.set(e.was, held = { n, texts: new Map() }); // (n: holdWhole adds to the list a name holds)
+  if (!held.texts.has(says)) held.texts.set(says, e.to(e.was, says));
+  const t = held.texts.get(says);
+  return Array.isArray(t) ? t.slice() : t;
+}
 // A choice on one side of its condition: "is" (where it holds), "not", "all" (either: what stood there before)
 function sideOf(e, side, ctx) {
   const says = side === "is" ? e.pair[0] : side === "not" && !e.part ? e.pair[1] : null;
-  if (says !== null && !e.texts.has(says)) e.texts.set(says, e.to(e.was, says));
-  holdAt(ctx, e.place, e.at = says === null ? e.was : e.texts.get(says), e.says = says !== null && e.loose ? MAYBE : says);
+  holdAt(ctx, e.place, e.at = says === null ? e.was : cutText(e, says, ctx), e.says = says !== null && e.loose ? MAYBE : says);
 }
 // A condition's choice: of every place whose item it names, what it says of it on that side. top: the `if`, `&&` list or `catch` it holds in
 function choose(pair, side, names, given, any, status, mode, ctx, top, part) {
@@ -271,7 +280,8 @@ function choose(pair, side, names, given, any, status, mode, ctx, top, part) {
   const cut = (l, c) => ({ ...l, cuts: (l.cuts || []).includes(c) ? l.cuts : (l.cuts || []).concat(c) });
   const left = (l, c) => l.flatMap((v) => (v.includes(MARK) ? (itemsIn(v, mode, ctx) || []).map((x) => [x.t, cut({ ...x.l, pre: x.pre, post: x.post }, c)]) : RE_SHELL_WILD.test(v) && !v.includes(SHELL_VAR) ? [[v, { cuts: [MAYBE] }]] : []));
   const at = (place, to, loose) => {
-    const was = heldAt(ctx, place), e = log[place.join("\n")] = { place, pair, part, was, at: was, says: null, texts: new Map(), to, loose }; // (loose: some of its values are no listing's, which any choice leaves undecided)
+    if (!shellWork(ctx, 8)) return; // (names set from an item times the conditions on it: each choice costs what so many characters do)
+    const was = heldAt(ctx, place), e = log[place.join("\n")] = { place, pair, part, was, at: was, says: null, to, loose }; // (loose: some of its values are no listing's, which any choice leaves undecided)
     sideOf(e, side, ctx);
     if (top) top.list.push(e);
   };
@@ -311,6 +321,8 @@ function noteChosen(words, part, test, was, mode, ctx) {
   if (mode === "bash" && !(next && next.pipeFrom && next.pipeFrom === segs[words.idx])) for (let s = words.pipeFrom, n = 0; s && n < CHOSEN; s = s.pipeFrom, n++) { all.push(...s); given.push(...s.flatMap((w) => (w.includes("{}") ? ["{}"] : givenIn(w, ctx)))); if ((s.subst || []).length) any = true; }
   const names = new Set(all.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : namesIn(w, mode).concat(mode === "bash" && isArith(words) ? w.toLowerCase().match(/[a-z_]\w*/g) || [] : []))));
   if (ctx.outs && [...names].some((n) => ctx.outs.has(n))) any = true;
+  // (a count a loop keeps, `$i++; if ($i -gt 100) { … }`: of the item it is at, in that block)
+  if (mode === "ps" && !any && !top && ctx.counts && [...names].some((n) => ctx.counts.has(n))) { any = true; ctx.turns.push(top = { segs, list: [], gone: {}, side: "is", lex: words.lex, brace: words.brace, count: true }); }
   choose(ask, side, names, given, any, all.some((w) => RE_STATUS.test(w)), mode, ctx, top, some);
 }
 // ---- How long what a condition says of the item itself lasts: in its `then` (the other way round in the `else`), in the list it starts (`&&`,
@@ -324,11 +336,14 @@ function noteBranch(words, mode, ctx) {
   const segs = ctx.segsNow, l = ctx.turns || (ctx.turns = []);
   let t = turnOf(ctx);
   if (mode === "ps") {
-    for (; t && words.lex <= t.lex && words.brace <= t.brace; t = turnOf(ctx)) { l.pop(); turn(t, "all", ctx); }
+    let tried = null; // (the names of the `try` one `catch` after another stands behind)
+    for (; t && words.lex <= t.lex && words.brace <= t.brace && !(t.count && /^else(?:if)?$/i.test(words[0])); t = turnOf(ctx)) { l.pop(); turn(t, "all", ctx); tried = words.brace === t.brace ? t.tried : null; }
     if (!/^catch$/i.test(words[0]) || !words.openBrace || !ctx.folds) return;
-    const names = new Set();
-    for (let j = words.idx - 1; j >= 0 && (segs[j].lex > words.lex || segs[j].brace > words.brace || /^catch$/i.test(segs[j][0])); j--) if (!isFileProgram(approvalProgram(segs[j][0] || ""))) for (const w of segs[j]) for (const n of namesIn(w, mode)) names.add(n);
-    l.push(t = { segs, list: [], gone: {}, side: "is", lex: words.lex, brace: words.brace });
+    const names = tried || new Set();
+    let j = tried ? -1 : words.idx - 1;
+    for (; j >= 0 && (segs[j].lex > words.lex || segs[j].brace > words.brace); j--) if (segs[j].tried) { for (const n of segs[j].tried.names) names.add(n); j = segs[j].tried.from; } else if (!isFileProgram(approvalProgram(segs[j][0] || ""))) for (const w of segs[j]) for (const n of namesIn(w, mode)) names.add(n);
+    if (segs[words.idx]) segs[words.idx].tried = { names, from: j + 1 }; // (one in another's `try`: read once)
+    l.push(t = { segs, list: [], gone: {}, side: "is", lex: words.lex, brace: words.brace, tried: names });
     choose([MAYBE, null], "is", names, [], false, false, mode, ctx, t, false);
     return;
   }
@@ -405,7 +420,7 @@ function noteValues(words0, mode, ctx, next) {
   }
   if (mode !== "ps") return;
   const up = ctx.looped && /^(?:\+\+|--)?\$([A-Za-z_]\w*)(\+\+|--|\+=|-=)?$/.exec(words0[0] || ""); // (a count a loop keeps: a test of it is one of the item it is at)
-  if (up && (up[2] || /^[-+]/.test(words0[0]) || /^[-+]=/.test(words0[1] || ""))) ctx.outs.add(up[1].toLowerCase());
+  if (up && (up[2] || /^[-+]/.test(words0[0]) || /^[-+]=/.test(words0[1] || ""))) (ctx.counts || (ctx.counts = new Set())).add(up[1].toLowerCase());
   const set = psSeveral(words0, ctx, next);
   if (set) { for (const [n, v] of set) putVar(ctx, mode, n, v); return; }
   const p = approvalProgram(words0[0] || ""), word = (i) => (i === undefined ? undefined : shellVarText(words0[i], ctx.vars, ctx));
