@@ -785,7 +785,8 @@ function psAssignForms(words) {
 // first word read so far, by the marks that change how a path is read). Not a recursion: a link is no call.
 const PS_SIDE_WORDS = 32; // the first words of a reading, which tell its right side (the whole of it where they don't: words.all)
 function psRightSides(words, raw, nextSeg, ops) {
-  const n = words.length, R = raw || words, Q = new Set(words.quoted || []), B = new Set(words.subst || []), seen = new Set(), args = Object.create(null), slash = [];
+  if (!/^[[$%]/.test(String(words[0] || ""))) return; // (what a left side starts with)
+  const n = words.length, R = raw || words, Q = new Set(words.quoted || []), B = new Set(words.subst || []), seen = new Set(), args = Object.create(null), ends = [];
   // A reading: pre — the type, the name and the operator of a spaced spelling —, then the statement's words from `s` on, the first one
   // from `first` on (cut: a part of it); own: its raw words are its words; text, approval: the marks of its operations
   const top = { pre: [], s: 0, first: words[0], cut: false, own: R === words || sameWords(R, words), text: false, approval: false };
@@ -800,14 +801,28 @@ function psRightSides(words, raw, nextSeg, ops) {
     return w;
   };
   // the right side psAssignedAt found in a reading's words, a reading of its own
-  const side = (l, a, text, approval) => { const i = Math.max(a.from - l.pre.length, 0), cut = a.value !== null; return { pre: [], s: l.s + i, first: cut ? a.value : i ? words[l.s + i] : l.first, cut: cut || (!i && l.cut), own: l.own, text: l.text || text, approval: l.approval || approval, of: l }; };
+  const side = (l, a, text, approval) => { const i = Math.max(a.from - l.pre.length, 0), cut = a.value !== null; return { pre: [], s: l.s + i, first: cut ? a.value : i ? words[l.s + i] : l.first, cut: cut || (!i && l.cut), own: l.own, text: l.text || text, approval: l.approval || approval, of: l, glued: a.value !== null, from: a.from }; };
+  // a glued link's word `s`: where its last slash is, and whether the name behind it is one every link of the word gives as its program —
+  // no line break before it, no glob (isDevSpecWord reads one in a short word alone), no wrapper (the program is a later word)
+  const endOf = (s) => {
+    if (!ends[s]) { const w = words[s], at = Math.max(w.lastIndexOf("/"), w.lastIndexOf("\\")); ends[s] = { at, plain: !/[\n\r\u2028\u2029]/.test(w) && !/[*?[]/.test(w.slice(at + 1)) && !APPROVAL_WRAPPERS.has(approvalProgram(w.slice(at + 1))) }; }
+    return ends[s];
+  };
+  // Whether a reading says what its right side `x`, marked the same, says: the same program, the same arguments, no variable before it —
+  // glued, a path's last name ends the word; spaced, programAt steps over the name and its operator (`$x -= …`)
+  const says = (l, x, w) => {
+    if (x.glued) { const e = endOf(l.s); return e.plain && e.at >= words[l.s].length - x.first.length && !/^(?:-|[A-Za-z_]\w*=)/.test(x.first) && !RE_APPROVAL_VAR_WORD.test(x.first); }
+    return programAt(w.slice(0, x.from)) < 0 && (programAt(w.slice(x.from, x.from + 1)) === 0 || /^[-+*/%]?=$/.test(String(w[x.from + 1] || "")));
+  };
+  const put = (l, o) => { if (l.approval) o.approval = true; if (l.text) o.more = "text"; ops.push(o); };
   const read = (l) => {
+    if (l.said) return;
     const c = (l.text ? "t" : "") + (l.own ? "o" : ""), from = args[c];
     // (a glued link: its program is the whole word, `=` in it — no program's name —, unless the last part of a path ends the word)
-    if (l.value && from <= l.s + 1 && !GIT_PATHSPEC_WRITERS.has(String(words[l.s + 1] || "").toLowerCase())) {
-      const w = words[l.s];
-      if (slash[l.s] === undefined) slash[l.s] = Math.max(w.lastIndexOf("/"), w.lastIndexOf("\\"));
-      if (slash[l.s] < w.length - l.value.length) return;
+    // (before a git writer word it may be a name the command defines — shellOpActions' maybe-git —, read there alone: 32 K of it a link)
+    if (l.value && from <= l.s + 1 && endOf(l.s).at < words[l.s].length - l.value.length) {
+      if (GIT_PATHSPEC_WRITERS.has(String(words[l.s + 1] || "").toLowerCase()) && (l.first.length > 200 || !isDevSpecWord(l.first))) put(l, { op: "maybe-git", kind: "name", get name() { return approvalProgram(l.first); }, get targets() { return gitWriteTargets(["git"].concat(words.slice(l.s + 1)), 0); } });
+      return;
     }
     let w = view(l, PS_SIDE_WORDS), k = l.net ? 0 : programAt(w, w.raw);
     if (w.all && (k < 0 || k + 1 >= w.length)) { w = w.all(); k = programAt(w, w.raw); }
@@ -816,11 +831,7 @@ function psRightSides(words, raw, nextSeg, ops) {
     const p = approvalProgram(w[k]), other = !l.net && /[^\w.-]/.test(p), known = shellKnownProgram(p, w[k], w.raw[k], "ps"), i = k + 1 - l.pre.length;
     if (!other || from === undefined) { if (w.all) w = w.all(); }
     else w = view(l, Math.max(from - l.s - 1, i, 0));
-    for (const o of shellSegOps(w, w.raw, "ps", other && from !== undefined ? null : nextSeg)) {
-      if (l.approval) o.approval = true;
-      if (l.text) o.more = "text";
-      ops.push(o);
-    }
+    for (const o of shellSegOps(w, w.raw, "ps", other && from !== undefined ? null : nextSeg)) put(l, o);
     if (!known && !l.net) args[c] = Math.min(from === undefined ? n : from, i > 0 ? l.s + i : l.cut ? l.s + 1 : l.s);
   };
   const todo = [top];
@@ -842,6 +853,8 @@ function psRightSides(words, raw, nextSeg, ops) {
     const rw = rhs ? null : psAssignedAt(w, true);
     if (rw) kids.push(side(l, rw, true, false));
     l.value = (rhs || rw || r150 || { value: null }).value;
+    const x = kids.find((y) => y.text === l.text && y.approval === l.approval);
+    l.said = !!x && says(l, x, w);
     // (review 1, R1-PS-04) a blank on one side of the operator or in the left side: read once more spaced, by the text alone
     const af = psAssignForms(w);
     if (af) kids.push({ pre: af.pre, s: l.s + af.v, first: af.val, cut: !af.tail, own: true, text: true, approval: l.approval, of: l });

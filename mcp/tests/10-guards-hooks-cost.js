@@ -1399,6 +1399,38 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const ms = Object.values(counts).every(Boolean) ? [time("cmd /c \"" + "@ ".repeat(8000) + "del /q x.specs\""), time("cmd /c \"" + "@@".repeat(8000) + "del /q x.specs\"")] : [Infinity, 0];
     ok(ms[0] < 8 * ms[1] + 60, "1.51 SHELL (review 1, R1-PS-02): a run of 8,000 lone @s costs a few times the same @s glued (got " + js(ms.map(Math.round)) + " ms)");
   }
+  // 1.53 (R3-PS-08) — a chain of PowerShell assignments, COUNTS of paths read at n, 2n and 4n links: each link costs the same, whatever its
+  // spelling (before: every word after a link read again at each one — the square of the length —, and behind a type that stands apart or
+  // several names the right side read twice a link: 4,544 paths for eight links, 66 now); a link that says what its right side says —
+  // glued in one word, or subtracted — costs nothing. The command at the chain's end is found at each length, whatever its links are.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const run = (link, n, end) => {
+      E.shellPathFacts.reads = 0;
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command: Array.from({ length: n }, (_, i) => link(i)).join("") + end }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      return { reads: E.shellPathFacts.reads, decision: d.decision };
+    };
+    const each = { // (the link, the links of the shortest chain)
+      "typed": [(i) => "[a]$x" + i + " = ", 10], "no type": [(i) => "$x" + i + " = ", 10], "a blank after it": [(i) => "[a]$x" + i + "= ", 10], "a blank before it": [(i) => "$x" + i + " =", 10],
+      "a nested type": [(i) => "[a[b[c]]]$x" + i + " = ", 10], "an addition": [(i) => "[a]$x" + i + " += ", 10], "the type apart": [(i) => "[a] $x" + i + " = ", 2], "apart, glued": [(i) => "[a] $x" + i + "= ", 2],
+      "two names": [(i) => "$x" + i + ",$y = ", 2], "a nested type apart": [(i) => "[a[b[c]]] $x" + i + " = ", 2],
+    };
+    const none = { "glued whole": [(i) => "[a]$x" + i + "=", 10], "glued, a nested type": [(i) => "[a[b[c]]]$x" + i + "=", 10], "subtracted": [(i) => "$x" + i + " -= ", 10] };
+    const at = (f, n, end) => [1, 2, 4].map((k) => run(f, k * n, end));
+    const got = {}, rows = {};
+    for (const [k, [f, n]] of Object.entries(each)) {
+      const r = at(f, n, "foo a .specs/notes.md").map((x) => x.reads), w = at(f, n, "Set-Content .specs/roadmap.json x");
+      got[k] = r;
+      rows[k + ": each link the same few paths, the write at its end refused"] = r[2] - r[1] === 2 * (r[1] - r[0]) && r[1] - r[0] <= 10 * n && r[1] > r[0] && w.every((x) => x.decision === "deny");
+    }
+    for (const [k, [f, n]] of Object.entries(none)) {
+      const r = ["foo a .specs/notes.md", "/x/y a .specs/notes.md"].map((end) => at(f, n, end).map((x) => x.reads)), w = at(f, n, "/x/git.exe checkout HEAD~1 -- .specs/roadmap.json");
+      got[k] = r;
+      rows[k + ": a longer chain reads no path more, the restore at its end refused"] = r.every((x) => x[0] > 0 && x[1] === x[0] && x[2] === x[0]) && w.every((x) => x.decision === "deny");
+    }
+    all("1.53 (R3-PS-08): a chain of PowerShell assignments costs its length, each link a few paths whatever its spelling (got " + js(got) + ")", rows);
+  }
   // 1.51 PRE — the second reading runs only where a child changed what the reading tracks: a child that changes nothing leaves the command
   // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, as before), and a child shell or a subshell — one that moves
   // its own folder too — adds no path of the rest of the command read twice. COUNTS of paths read (shellPathFacts.reads), never a time.
