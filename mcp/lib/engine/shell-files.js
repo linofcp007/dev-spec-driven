@@ -569,7 +569,7 @@ function psGroup(open) {
   const segs = open.list, out = [];
   if (!segs) return out;
   if (segs.groupLeft === undefined) segs.groupLeft = PS_GROUP_WORDS;
-  for (let j = open.from; j < segs.length && (segs[j].lex !== open.lex || (segs[j].depth > open.depth && !(segs[j].low <= open.depth))); j++) {
+  for (let j = open.from; j < (open.to || segs.length) && (segs[j].lex !== open.lex || (segs[j].depth > open.depth && !(segs[j].low <= open.depth))); j++) {
     if (segs[j].lex !== open.lex) continue; // a substitution's own commands: not elements of the list
     segs.groupLeft -= segs[j].length + 1;
     if (segs.groupLeft < 0) return [SHELL_ANY];
@@ -1525,4 +1525,4 @@ module.exports = { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD, APPROVAL_TRACK_WORK, APP
   shellBuilt, shellWork, braceExpand, braceAny, shellGlob, SEG_MAY, SEG_MAY_MAX, SHELL_FACTS, SHELL_FACTS_MAX, shellPathFacts, shellPathFactsOf,
   shellLoopText, SHORT_DISK_PATHS, SHORT_DISK_UP, PS_FILE_ALIASES, PS_FILE_CMDLETS, psParams, psLists, RE_FIND_VALUE, psStrings, psListWhole, psLoopList,
   RE_PS_GROUP_HEAD, psListHeld, psGroup, cmdIfCommand, cmdBare, cmdFor, cmdIfWords, sameWords, cmdGluedShell, cmdChain, dirPart, psGluedAssign,
-  psAssigned, psAssignForms, shellSegOps, shellDown, shellOpActions, __link };
+  psAssigned, psAssignForms, shellOperands, shellSegOps, shellDown, shellHit, shellOpActions, __link };

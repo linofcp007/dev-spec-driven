@@ -318,7 +318,7 @@ function judge(payload, pre, opts) {
   // (1.52) the folders the command takes whole: judged for each guarded project of the call and, with none, for those a folder it names may hold
   let known = s; // (the strictest project judged so far: no guarded one in the call, the first such folder's)
   const near = (d) => { const l = levelsOf([d])[0]; if (l.level > 0) known = l; return l.level > 0; };
-  const guarded = levels.filter((l) => l.level > 0), takes = whole && (guarded.length > 0 || (!!cwd && HU.nearGuarded(cwd, command, near)));
+  const guarded = levels.filter((l) => l.level > 0), takes = !!command && (guarded.length > 0 || (whole && !!cwd && HU.nearGuarded(cwd, command, near))); // (1.53: and the files and folders a word names through its values)
   if (!(older && s.level) && !takes) return null;
   if (known !== s) { raise([known]); if (typeof opts.onLevel === "function") opts.onLevel(known); }
 

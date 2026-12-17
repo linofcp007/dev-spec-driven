@@ -24,9 +24,12 @@ let shellWork, APPROVAL_CHILD_SEG, shellSegOps, cmdBare, cmdIfWords, sameWords, 
   psStrings, cmdFor, cmdChain, psParams, SHORT_DISK_PATHS, APPROVAL_CHILD_WORK, APPROVAL_TRACK_WORK, shellDown, shellGlob; // shell-files.js
 let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders,
   wholeTakes; // shell-folders.js
+let psListed, markOf; // shell-folders.js · shell-values.js
+let psSpelled, noteValues, definitions, calledBody; // shell-values.js
+let reachTakes, listedItems; // shell-reach.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ psListed, markOf, psSpelled, noteValues, definitions, calledBody, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -179,12 +182,13 @@ function shellStateCopy(c) {
   shellStateCopy.reads++; // (the copies asked for — a count, in-process only: none past the second reading's bound)
   if (c.workOut || !shellWork(c, 2 * (Object.keys(c.vars).length + (c.unseen ? c.unseen.size : 0)))) return null; // (past the bound: no count either)
   const dict = (o) => o && Object.assign(Object.create(null), o), set = (x) => x && new Set(x);
-  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev } : {}) };
+  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev, args: c.args, alias: dict(c.alias), splat: dict(c.splat) } : {}) };
 }
 countReads(shellStateCopy);
 function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const out = [];
   const c = ctx || { vars: Object.create(null), cwd: "" };
+  if (c.wholes) command = definitions(mode === "ps" ? psSpelled(String(command)) : String(command), mode, c); // (1.53)
   const segs = shellCommandWords(command, mode, !c.collect);
   const namesCli = /dev-?spec/i.test(approvalPlain(command));
   // (1.51) a reading added on the same text again: from a copy of the state the first one started in (s0), no file-system question at all
@@ -263,8 +267,9 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       while (stack.length > keep) Object.assign(c, stack.pop().state);
       for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
     }
-    if (c.wholes) { c.afar = afar0; words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
+    if (c.wholes) { c.segsNow = segs; c.afar = afar0; words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
     shellTrack(words.track || words, words.track ? words.track.raw : raw, mode, c, segs[si + 1]);
+    if (c.wholes) noteValues(words, mode, c, segs[si + 1]); // (1.53)
     if (cmdRe && words.span && !words.openParen && c.loops) {
       const t = src.slice(words.span[0], words.span[1]), v = t.includes("%") ? cmdForPut(t, c.loops) : t;
       if (v !== t) cmdRe.subs.push(words.span[0], words.span[1], v);
@@ -296,6 +301,17 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       c.afar = afar0 || su || by.includes("wsl") || as.some((w) => /^(?:-[A-Za-z]*[uiH]|--(?:user|login|set-home)(?:=.*)?)$/.test(w));
     }
     if (depth >= APPROVAL_SHELL_DEPTH) return;
+    // (1.53) a function or a script block called: its body once more with the arguments given — what it sets lasts (a PowerShell one's own variables
+    // but for new names: they are its scope's)
+    const call = c.wholes ? calledBody(words, mode, c) : null;
+    if (call) {
+      const was = { args: c.args, same: c.same }, vars = mode === "ps" ? Object.assign({}, c.vars) : null;
+      c.same = true;
+      call.bind(c);
+      shellApprovalActions(call.body, level, depth + 1, mode, meta, c);
+      Object.assign(c, was); c.segsNow = segs;
+      if (vars) Object.assign(c.vars, vars);
+    }
     const nested = [], seen = new Set();
     const add = (acts) => { for (const a of acts) { const k = JSON.stringify(a); if (!seen.has(k)) { seen.add(k); nested.push(a); } } };
     const lex = (script, m) => { if (want(script)) add(readScript(script, m)); };
@@ -456,9 +472,11 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
       const l = psLoopList(words), at = ctx.wholes && !l.length ? (words.length > 2 && !(words.length === 3 && words.openParen && RE_PS_GROUP_HEAD.test(words[2])) ? words.slice(2) : words.openParen ? nextSeg : null) : null;
       if (at && at !== nextSeg) Object.assign(at, { raw: (words.raw || words).slice(2), quoted: quoted.filter((i) => i > 1).map((i) => i - 2), openParen: words.openParen, list: words.list, from: words.from, depth: words.depth, lex: words.lex, cont: words.cont });
       const after = at && (at === nextSeg ? ctx.segsNow && ctx.segsNow[nextSeg.idx + 1] : nextSeg);
-      loop(m[1], at && !(after && after.pipeFrom) ? listedWhole(at, mode, ctx, true).filter(([, o]) => !o.except || !o.except.length).map(([t]) => t) : l);
+      // (1.53: and as listedItems gives them, its filters read)
+      const mark = ctx.wholes && !l.length ? [psListed(words, 2, null, ctx)].filter((t) => t !== SHELL_VAR) : [];
+      loop(m[1], (at && !(after && after.pipeFrom) ? listedWhole(at, mode, ctx, true).filter(([, o]) => !o.except || !o.except.length).map(([t]) => t) : l).concat(mark));
     }
-    else if (/^(?:%|foreach|foreach-object)$/i.test(words[0]) && words.pipeFrom) loop("_", ctx.wholes ? listedWhole(words.pipeFrom, mode, ctx).filter(([, l]) => !l.except || !l.except.length).map(([t]) => t) : psStrings(words.pipeFrom));
+    else if (/^(?:%|foreach|foreach-object)$/i.test(words[0]) && words.pipeFrom) loop("_", ctx.wholes ? listedWhole(words.pipeFrom, mode, ctx).filter(([, l]) => !l.except || !l.except.length).map(([t]) => t).concat([markOf(listedItems(words.pipeFrom, mode, ctx, words.brace || 0), ctx)].filter((t) => t !== SHELL_VAR)) : psStrings(words.pipeFrom));
     // (1.51) the elements of a list a variable takes (spaced, over lines, in @( … ) / ( … ), behind a type): held as a loop's are — read where
     // it is removed (ctx.loops), never put in ctx.vars: every other reading keeps the parent's value
   } else {
@@ -1019,8 +1037,12 @@ function approvalGuardDecision(payload, level, opts = {}) {
   if (opts.whole !== false && APPROVAL_SHELL_TOOLS.has(tool) && typeof ti.command === "string" && actions.every((a) => a.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(a.why))) {
     const W = isObj(opts.whole) ? opts.whole : removedFolders(ti.command, tool === "PowerShell" ? "ps" : "bash", payload.cwd, win);
     const took = W ? wholeTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : false;
-    if (took === "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
-    else if (took) actions = actions.concat(keep([took === true ? shellDown("specs") : { kind: "unreadable", why: "too-long", expanded: "folders", length: APPROVAL_COMMAND_MAX, source: "shell" }]));
+    // (1.53) …and the state's own files and folders, by what its words stand for
+    const got = W && took !== true ? reachTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : null, reached = got ? keep(got.acts) : [];
+    if (reached.length) actions = actions.concat(reached);
+    else if (got && got.later && took !== "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
+    if (took === "later" && !reached.length) { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
+    else if (took && took !== "later") actions = actions.concat(keep([took === true ? shellDown("specs") : { kind: "unreadable", why: "too-long", expanded: "folders", length: APPROVAL_COMMAND_MAX, source: "shell" }]));
   }
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });
@@ -1180,5 +1202,5 @@ function approvalUnparsed(command, mode) {
   return false;
 }
 
-module.exports = { GUARD_LEVELS, guardRank, shellStateCopy, shellApprovalActions, RE_UNI_BLANK, RE_CMD_UNI_BLANK, cdJoin, shellWriteTargets, decodePwshEncoded,
+module.exports = { GUARD_LEVELS, guardRank, shellStateCopy, shellApprovalActions, shellProducedText, RE_UNI_BLANK, RE_CMD_UNI_BLANK, cdJoin, shellWriteTargets, decodePwshEncoded,
   approvalCommand, approvalGuardDecision, __link };

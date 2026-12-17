@@ -810,8 +810,8 @@ const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g
 // of its own, never the one above's: a command only this one takes is read for the folders it takes whole and nothing else (shell-folders.js
 // removedFolders) — every other rule stays as silent on it as it was. The same spellings read as above: the plain text, backslashes as
 // blanks, the odd blanks, ANSI-C quoting
-const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
-const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)", "i");
+const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync|rimraf|del-cli|trash|trash-put|gio)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
+const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)|(?:[)\\w]\\.)(?:delete|moveto)\\(|[ \\t]--remove-files|[ \\t]-sdel", "i");
 const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t);
 function wholeCommandMayBe(raw, decoded = false) {
   const s = String(raw);

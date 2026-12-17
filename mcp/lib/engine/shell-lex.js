@@ -373,6 +373,22 @@ const RE_HERE_COMMAND = /^\s*\(?\s*(?:pwd(?:\s+-[LPW])?|get-location|gl|\$\{?pwd
 const RE_VAR_ALONE = /^\s*\$[A-Za-z_]\w*(?:\.\w+)?\s*$/;
 const RE_RM_DEEP = /^-(?!-)\w*r|^--r/i, RE_RM_VAR = /^[$%][^\/\\]*$/; // (1.52) a recursive rm's switch; a word that is a variable, no path behind it
 const outsIn = (w, outs) => { let out = "", at = 0; for (let i = 0; i < outs.length; i += 2) { out += w.slice(at, outs[i]) + outs[i + 1]; at = outs[i]; } return out + w.slice(at); };
+// (1.53) The last command of a substitution lexed at segs[at …] (level lex) where it is one pipeline — its output that command's —, else null
+function onePipeline(segs, at, lex) {
+  const own = segs.slice(at).filter((x) => x.lex === lex);
+  let x = own.length ? blockOwner(own[own.length - 1], 0, segs) : null;
+  const last = x;
+  while (x && x.pipeFrom) x = blockOwner(x.pipeFrom, x.brace || 0, segs);
+  return x && x === own[0] ? last : null;
+}
+// (1.53) The simple command that opened the PowerShell { … } a segment stands in, at the brace level asked (`… | Where-Object { … } | x`: what the
+// second pipe takes is Where-Object's); the segment itself where it stands in none
+function blockOwner(seg, level, segs) {
+  if (!(seg.brace > level)) return seg;
+  let j = seg.idx;
+  while (j >= 0 && !(segs[j].lex === seg.lex && segs[j].brace === level)) j--;
+  return j >= 0 && segs[j].openBrace ? segs[j] : null;
+}
 // The lexer (see shellCommandWords): reads s from `start` — to its end, or, inSub, to the `)` closing a `$(` (its index is
 // returned) — pushing every simple command it finds (nested ones too) into segs.
 function shellLexList(s, start, mode, segs, inSub, depth) {
@@ -381,13 +397,19 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   let cur = "", raw = "", has = false, quoted = false, redir = null, paren = 0, arith = 0, groups = []; // arith: the paren level inside (( … )); groups: (1.51) where each ( … ) began
   // (1.50, review 2; review 3, R3-GUARD-02) the lowest paren level a statement ENDED at since the last simple command (seg.low): a line
   // end, ; & { } — never a `)` alone (`Copy-Item @('x.json') ('.specs\roadmap.json')`: one statement)
-  let low = Infinity;
+  let low = Infinity, shut = false, again = -1; // (1.53) a ( … ) opened right behind one that closed (seg.again: its level) — another argument
   // (FX1) subIn: the word being read holds a command substitution — $( … ), `…`, <( … ) — whose output is out of sight (its text is
   // left out of the word); substAt: the indexes of such words in this simple command (seg.subst — git's pathspec reading); (FX2)
   // quotedAt: the words with a quoted part (seg.quoted — PowerShell: an unquoted value after `$x =` is a command, its output unseen)
   // (1.52) outs: where each stands in the word, and what is known of its output — wholeAt: those words' texts with it (seg.whole)
-  let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null;
-  const ran = (body) => { subIn = true; outs.push(cur.length, body.length > 64 ? SHELL_VAR : RE_HERE_COMMAND.test(body) ? "$PWD" : RE_VAR_ALONE.test(body) ? body.trim() : SHELL_VAR); };
+  // (1.53) ranAt: by word, the last command of each substitution in it whose output is not known so — null: more than one statement (seg.outs,
+  // shell-values.js printedWord) —; braces: PowerShell's { … } open here (seg.brace, openBrace: one opened behind it)
+  let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null, unsaid = [], ranAt = null, braces = 0;
+  const ran = (body, at) => {
+    const t = body.length > 64 ? SHELL_VAR : RE_HERE_COMMAND.test(body) ? "$PWD" : RE_VAR_ALONE.test(body) ? body.trim() : SHELL_VAR;
+    subIn = true; outs.push(cur.length, t);
+    if (t === SHELL_VAR) unsaid.push(at === undefined ? null : onePipeline(segs, at, depth + 1));
+  };
   // the pipeline — the simple command a `|` feeds (pipeIn: the one before it, lastSeg: the last one this list ended)
   let pipeIn = null, lastSeg = null;
   let comma = false; // (1.50) PowerShell: a comma was the last thing read but blanks, line ends and comments — a list goes on in the next line
@@ -454,12 +476,13 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
         if (redir.includes(">")) { if (!(/&$/.test(redir) && /^(?:\d+|-)?$/.test(cur))) writes.push(cur, raw); }
         else stdinRedir = true; // `< file`: the command reads its stdin from a file
       }
-      else { words.push(cur); raws.push(raw); if (subIn) { substAt.push(words.length - 1); (wholeAt || (wholeAt = new Map())).set(words.length - 1, outsIn(cur, outs)); } if (quoted) quotedAt.push(words.length - 1); }
+      else { words.push(cur); raws.push(raw); if (subIn) { substAt.push(words.length - 1); (wholeAt || (wholeAt = new Map())).set(words.length - 1, outsIn(cur, outs)); if (unsaid.length) (ranAt || (ranAt = new Map())).set(words.length - 1, unsaid); } if (quoted) quotedAt.push(words.length - 1); }
       if (cmdm) { if (segAt < 0) segAt = wAt; segEnd = i; }
       redir = null;
     }
     cur = ""; raw = ""; has = false; quoted = false; subIn = false;
     if (outs.length) outs = [];
+    if (unsaid.length) unsaid = [];
   };
   const endSeg = () => {
     endWord();
@@ -482,6 +505,8 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       seg.stdinRedir = stdinRedir;
       seg.subst = substAt;
       seg.whole = wholeAt;
+      seg.outs = ranAt;
+      if (ps) seg.brace = braces;
       seg.quoted = quotedAt;
       seg.pipeFrom = pipeIn;
       seg.depth = paren; // (1.50) how many ( … ) it stands in (psGroup) — counted in its own lexer: lex, the substitution's level
@@ -489,17 +514,19 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       // (1.50, review 2: R2-GUARD-07) and the lowest level a statement ended at since the simple command before it: a ( … ) closed, its
       // statement ended and another ( … ) opened (`… @('dist')⏎(Get-Content .specs\roadmap.json)`) is out of the first one's group
       seg.low = low;
-      low = Infinity;
+      if (again >= 0) seg.again = again;
+      low = Infinity; shut = false; again = -1;
       pipeIn = null;
       lastSeg = seg;
       seg.idx = segs.length;
       if (cmdm && segAt >= 0) { seg.span = [segAt, segEnd]; seg.src = s; }
       segs.push(seg);
       // (review 1, R1-PRE-08) a Bash pipeline's element runs in a subshell: the command a pipe feeds is another process's (ownSegs)
-      if (bash && seg.pipeFrom) ownSegs(segs, seg.idx, mode);
+      // (1.53: a compound one — `… | while read d; do …; done` — whole, where it ends: cmpClose; what its head sets, its body has)
+      if (bash && seg.pipeFrom && !/^(?:while|until|for|select|if|case)$/.test(seg[0] || "")) ownSegs(segs, seg.idx, mode);
       cmpSeg(seg);
     } else caseEnd = null;
-    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = []; quotedAt = []; wholeAt = null; segAt = segEnd = -1;
+    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = []; quotedAt = []; wholeAt = null; ranAt = null; segAt = segEnd = -1;
     return segs.length ? segs[segs.length - 1] : null;
   };
   // A `$(` whose text starts at `from` → its nested command list; returns the index of its `)` (or the end), -1 past the depth bound.
@@ -579,8 +606,8 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
           if (j + 1 < s.length && "\"\\$`".includes(s[j + 1])) { add(s[++j]); continue; }
         }
         if (ps && d === "`" && j + 1 < s.length) { j++; add(own(PS_ESCAPES, s[j]) ? PS_ESCAPES[s[j]] : s[j]); continue; }
-        if (!cmdm && d === "$" && s[j + 1] === "(") { const e = subst(j + 2); if (e >= 0) { ran(s.slice(j + 2, e)); j = e; continue; } }
-        if (bash && d === "`") { const e = backtick(j); if (e >= 0) { ran(s.slice(j + 1, e)); j = e; continue; } }
+        if (!cmdm && d === "$" && s[j + 1] === "(") { const at = segs.length, e = subst(j + 2); if (e >= 0) { ran(s.slice(j + 2, e), at); j = e; continue; } }
+        if (bash && d === "`") { const at = segs.length, e = backtick(j); if (e >= 0) { ran(s.slice(j + 1, e), at); j = e; continue; } }
         add(d);
       }
       i = j;
@@ -609,14 +636,14 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       continue;
     }
     if (!cmdm && c === "$" && n === "(") { // $( … ): a command of its own; its output is part of this word
-      const e = subst(i + 2);
-      if (e >= 0) { has = true; ran(s.slice(i + 2, e)); i = e; continue; }
+      const at = segs.length, e = subst(i + 2);
+      if (e >= 0) { has = true; ran(s.slice(i + 2, e), at); i = e; continue; }
       endSeg(); paren++; groups.push(-1); i++;
       continue;
     }
     if (bash && c === "`") {
-      const e = backtick(i);
-      if (e >= 0) { has = true; ran(s.slice(i + 1, e)); i = e; continue; }
+      const at = segs.length, e = backtick(i);
+      if (e >= 0) { has = true; ran(s.slice(i + 1, e), at); i = e; continue; }
       endSeg();
       continue;
     }
@@ -707,6 +734,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       const kw = bash && had && !!cmdPos(has ? words.concat(cur) : words);
       const sg = endSeg();
       if (had && sg) sg.openParen = true;
+      if (ps && !had && shut && low === Infinity && pipeIn === null) again = paren + 1;
       groups.push((!had || kw) && n !== "(" ? segs.length : -1); // (a Bash subshell: another process — ownSegs at its `)`)
       paren++; if (n === "(" && !arith) arith = paren + 1;
       continue;
@@ -716,6 +744,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       if (!paren) caseEnd = ")";
       endSeg();
       const at = paren ? groups.pop() : -1;
+      shut = paren > 0;
       if (at >= 0) ownSegs(segs, at, mode);
       if (paren) paren--;
       if (paren < arith) arith = 0;
@@ -739,6 +768,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       // (review 2, R2-PRE-03) a `{` where a command starts opens a group; a `}` standing first closes one (elsewhere both are words)
       const pos = bash && c === "{" ? (had ? cmdPos(has ? words.concat(cur) : words) : { own: false }) : null;
       const sg = endSeg();
+      if (ps && c === "{") { braces++; if (had && sg) sg.openBrace = true; } else if (ps && c === "}" && braces) braces--;
       if (cmdm && c === ";" && had && sg) sg.semi = true; // (1.50) cmd.exe: a separator of words too, as a blank is (cmdChain)
       if (pos) cmpOpen("{", segs.length, pos.own || (had ? !!(sg && sg.pipeFrom) : pipeIn !== null));
       else if (bash && c === "}" && !had) cmpClose("{");
@@ -801,4 +831,4 @@ module.exports = { APPROVAL_SHELL_TOOLS, APPROVAL_EDIT_TOOLS, APPROVAL_ASK_WHYS,
   devSpecGlob, isDevSpecWord, RE_APPROVAL_VAR_WORD, RE_COMSPEC_WORD, approvalCandidate, approvalEncodedMayBe, approvalCandidateOn, approvalReadBefore,
   APPROVAL_TEXT_PROGRAMS, APPROVAL_STDIN_RUNTIMES, RE_SPECS_DIR, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, APPROVAL_WRITERS_OTHER, APPROVAL_READERS, RE_PS_READER, shellCommandWords, programAt, RE_HERE_COMMAND, RE_RM_DEEP, RE_RM_VAR,
-  ownSegs, __link };
+  ownSegs, blockOwner, __link };

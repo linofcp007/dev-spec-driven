@@ -1,0 +1,282 @@
+"use strict";
+
+/**
+ * dev-spec-driven engine — what a command's words stand for (1.53), for the reading of the folders and files a command reaches
+ * (shell-folders.js, shell-reach.js) alone: what a substitution prints, what `read`, `set --`, `printf -v`, several PowerShell names or a
+ * cmdlet set, a program held in a variable, a function or a script block called with its arguments.
+ *
+ * Part of the engine behind mcp/lib/spec.js (the facade); the module rule is in engine/index.js.
+ */
+const { RE_BASH_GROUP_WORD, programAt, shellCommandWords } = require("./shell-lex.js"); // load time
+const { SHELL_VAR } = require("./shell-files.js"); // load time
+// Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
+let approvalProgram; // shell-git.js
+let APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND; // shell-lex.js
+let shellVarText, shellWork, psParams, PS_FILE_ALIASES, PS_FILE_CMDLETS; // shell-files.js
+let wholeWords, wholeAt, psParts, psWholeText, foldTexts, holdWhole; // shell-folders.js
+let listedItems; // shell-reach.js
+let shellProducedText; // approval.js
+let own; // core.js
+function __link(E) { ({ approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND, shellVarText, shellWork, psParams,
+  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, wholeAt, psParts, psWholeText, foldTexts, holdWhole, listedItems, shellProducedText, own } = E); }
+
+// ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
+// or a substitution hands it on like any text —, N their place in the reading's list (W.marks).
+const MARK = "\u0003", RE_MARK = /\u0003(\d+)\u0003/;
+function markOf(items, ctx) {
+  if (!items.length) return SHELL_VAR;
+  const all = ctx.wholes.marks || (ctx.wholes.marks = []);
+  all.push(items);
+  return MARK + (all.length - 1) + MARK;
+}
+// A text that holds a mark → { pre, items, post }; null: none
+function marked(t, ctx) {
+  const m = t.includes(MARK) ? RE_MARK.exec(t) : null, all = ctx.wholes.marks || [];
+  return m && all[Number(m[1])] ? { pre: t.slice(0, m.index), items: all[Number(m[1])], post: t.slice(m.index + m[0].length) } : null;
+}
+
+// ---- PowerShell's other spellings of a name, as the one the readings know: `${d}`, a scope before it (`$script:d`), `$args[0]`; `| & x` is
+// `| x`, `| & { … }` the block for each item. Outside single quotes; one pass.
+const RE_PS_SPELL = /'[^']*'|\$\{(?:(?:script|global|local|private|using):)?([A-Za-z_]\w*)\}(?![\w:])|\$(?:script|global|local|private|using):(?=[A-Za-z_])|\$args\[(\d{1,2})\]|\|[ \t]*&[ \t]*(\{)|\|[ \t]*&[ \t]+|(?<=[\s(|,;])[\u2013-\u2015](?=[A-Za-z])/gi;
+const RE_PS_SPELL_IN = /\$\{(?:(?:script|global|local|private|using):)?([A-Za-z_]\w*)\}(?![\w:])|\$(?:script|global|local|private|using):(?=[A-Za-z_])|\$args\[(\d{1,2})\]/gi;
+const RE_PS_QUOTED = /"(?:[^"`]|`[\s\S])*"/g;
+function psSpelled(text) {
+  if (!/\$\{|\$args\[|:|\|[ \t]*&|[\u2013-\u2015]/i.test(text)) return text;
+  const name = (m, n, k) => (n ? "$" + n : k !== undefined ? "$__arg" + k : "$");
+  let out = "", at = 0;
+  const plain = (t) => t.replace(RE_PS_SPELL, (m, n, k, b) => (m[0] === "'" ? m : /[\u2013-\u2015]/.test(m[0]) ? "-" : m[0] === "|" ? (b ? "| % {" : "| ") : name(m, n, k)));
+  for (const m of text.matchAll(RE_PS_QUOTED)) { out += plain(text.slice(at, m.index)) + m[0].replace(RE_PS_SPELL_IN, name); at = m.index + m[0].length; }
+  return out + plain(text.slice(at));
+}
+
+// ---- What a command prints, as text: echo's, printf's and a PowerShell expression's, a path's folder or its last name; the items of a
+// listing: their mark; SHELL_VAR: out of sight
+function printedText(seg, mode, ctx) {
+  if (!seg || !shellWork(ctx, 16)) return SHELL_VAR;
+  const words = wholeWords(seg, mode, ctx), raw = words.raw, k = programAt(words, raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1).filter((w) => !/^-/.test(w));
+  if (k >= 0 && RE_HERE_COMMAND.test(words.slice(k).join(" "))) return wholeAt(ctx);
+  if (mode === "ps") {
+    const t = words.length ? psWholeText(psParts(seg, 0, ctx, 0), ctx) : SHELL_VAR;
+    if (t && t !== SHELL_VAR) return t;
+  } else if (/^(?:echo|print|printf)$/.test(p)) {
+    const t = shellProducedText(Object.assign(words.map((w) => shellVarText(w, ctx.vars, ctx)), { raw, docs: seg.docs, herestrings: seg.herestrings }));
+    return t === null ? SHELL_VAR : t.trim();
+  } else if (args.length === 1 && /^(?:dirname|basename|realpath|readlink|cygpath)$/.test(p)) {
+    const t = shellVarText(args[0], ctx.vars, ctx).replace(/([^\\/])[\\/]+$/, "$1");
+    return p === "dirname" ? t.replace(/[\\/][^\\/]*$/, "") || "." : p === "basename" ? t.replace(/^[\s\S]*[\\/]/, "") : t;
+  }
+  return markOf(listedItems(seg, mode, ctx), ctx);
+}
+// A word with what each substitution in it prints put in its place (outs: the last command of each whose output the lexer could not say)
+function printedWord(t, outs, mode, ctx) {
+  if (!outs || !t.includes(SHELL_VAR)) return t;
+  const parts = t.split(SHELL_VAR);
+  return parts.length !== outs.length + 1 ? t : parts.map((p, i) => (i ? printedText(outs[i - 1], mode, ctx) + p : p)).join("");
+}
+
+// ---- The program a word stands for: one held in a variable (Bash: in quotes too — with none it is the words it holds, wholeWords), one a
+// PowerShell ( … ) gives, an alias the command sets. list: the words, each { w, r, q, s }
+const isFileProgram = (p) => PS_FILE_CMDLETS.has(own(PS_FILE_ALIASES, p) ? PS_FILE_ALIASES[p] : p) || APPROVAL_REMOVERS.has(p) || APPROVAL_MOVERS.has(p) || APPROVAL_WRITERS_ANY.has(p);
+function heldProgram(list, words, mode, ctx) {
+  let i = 0;
+  if (mode === "bash") while (i < list.length && (RE_BASH_GROUP_WORD.test(list[i].w) || /^[A-Za-z_]\w*=/.test(list[i].w) || /^-/.test(list[i].w) || APPROVAL_WRAPPERS.has(approvalProgram(list[i].w)))) i++;
+  if (mode === "bash") while (list[i + 1] && /^(?:busybox|toybox)$/.test(approvalProgram(list[i].w)) && !/^-/.test(list[i + 1].w)) list.splice(i, 1);
+  const x = list[i], put = (w) => { list[i] = { ...x, w, r: w, q: false }; };
+  if (!x) return list;
+  const v = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(x.w), n = v && v[1].toLowerCase(), t = v && own(ctx.vars, n) ? ctx.vars[n].trim() : "";
+  if (t && !/[\s,]/.test(t) && !t.includes(SHELL_VAR) && isFileProgram(approvalProgram(t)) && !/^(?:[-+*/%]?=|-[a-z]+$)/i.test(list[i + 1] ? list[i + 1].w : mode === "ps" && !words.pipeFrom ? "=" : "")) put(t);
+  else if (mode === "ps") {
+    const a = ctx.alias && own(ctx.alias, x.w.toLowerCase()) ? ctx.alias[x.w.toLowerCase()] : null, up = ctx.segsNow && words.idx > 0 && !words.contOf && !words.pipeFrom ? ctx.segsNow[words.idx - 1] : null;
+    if (a) put(a);
+    else if (up && up.lex === words.lex && up.depth > words.depth && !up.groupOf) { // (`& ('Remove' + '-Item') …`: the ( … ) stands first)
+      const g = psWholeText(psParts(up, 0, ctx, 0), ctx);
+      if (g && !/[\s,]/.test(g) && isFileProgram(approvalProgram(g))) list.unshift({ w: g, r: g, q: false, s: false });
+    }
+  }
+  return list;
+}
+
+// ---- What a simple command sets, where shellTrack reads none of it (after it, so this one's answer stands)
+const putVar = (ctx, mode, name, text) => {
+  const k = String(name).replace(/^env:/i, "").toLowerCase();
+  ctx.setN = (ctx.setN || 0) + 1;
+  ctx.vars[k] = text;
+  if (ctx.unseen) ctx.unseen.delete(k);
+  if (ctx.folds) { delete ctx.folds[mode + ":" + k]; delete ctx.folds[mode + ":=" + k]; }
+};
+function noteValues(words0, mode, ctx, next) {
+  if (mode === "bash") {
+    const from = words0.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*=/.test(w)), p = words0[from], words = words0.slice(Math.max(from, 0)), text = (w) => shellVarText(w, ctx.vars, ctx);
+    if (p === "read") {
+      const names = [];
+      for (let i = 1; i < words.length; i++) if (/^-[A-Za-z]*[dnNptuia]$/.test(words[i])) i++; else if (!/^-/.test(words[i])) names.push(words[i]);
+      const proc = (words0.procs || []).find((x) => x.stdin), loop = words0.slice(0, from).some((w) => /^(?:while|until)$/.test(w));
+      const here = (words0.herestrings || [])[0], src = words0.pipeFrom || (loop ? loopSource(words0, ctx) : null);
+      if (!names.length) names.push("reply");
+      if (here !== undefined || proc) {
+        const t = here !== undefined ? text(here) : printedText(lastOf(words0, ctx), mode, ctx), each = t.trim().split(/\s+/);
+        names.forEach((n, i) => putVar(ctx, mode, n, i === names.length - 1 ? each.slice(i).join(" ") : each[i] || ""));
+      } else if (src && names.length === 1) {
+        const t = typeof src === "string" ? text(src) : printedText(src, mode, ctx);
+        if (t && t !== SHELL_VAR) holdWhole("bash:" + names[0].toLowerCase(), [t], false, mode, ctx);
+      }
+    } else if (p === "mapfile" || p === "readarray") { // (the lines it reads: an array's elements)
+      const name = words.slice(1).filter((w, i, l) => !/^-/.test(w) && !/^-[dnOsuCc]$/.test(l[i - 1] || "")).pop(), from1 = (words0.procs || []).some((x) => x.stdin) ? lastOf(words0, ctx) : words0.pipeFrom;
+      if (name && from1) (ctx.arrays || (ctx.arrays = Object.create(null)))[name.toLowerCase()] = printedText(from1, mode, ctx);
+    } else if (p === "set") {
+      const at = words.findIndex((w, i) => i > 0 && (w === "--" || !/^[-+]/.test(w)));
+      if (at > 0) ctx.args = words.slice(words[at] === "--" ? at + 1 : at).map(text);
+    } else if (p === "shift" && ctx.args) ctx.args = ctx.args.slice(Number(words[1]) || 1);
+    else if (p === "printf" && words[1] === "-v" && words.length > 3) {
+      const t = shellProducedText(Object.assign(["printf"].concat(words.slice(3).map(text)), { docs: [], herestrings: [] }));
+      putVar(ctx, mode, words[2].replace(/\[.*$/, ""), t === null ? SHELL_VAR : t);
+    }
+    return;
+  }
+  if (mode === "cmd") { // (`for /f … %f in ('dir /s /b …') do …`: what that command lists)
+    const i = words0.findIndex((w) => /^@?for$/i.test(w)), v = /^%%?([A-Za-z])$/.exec(words0[words0.length - 2] || ""), t = v && i >= 0 && /^\/f$/i.test(words0[i + 1] || "") && next ? (/^(['`])([\s\S]*)\1$/.exec(next.join(" ")) || [])[2] : null;
+    if (!t || !shellWork(ctx, t.length)) return;
+    const was = ctx.segsNow, segs = ctx.segsNow = shellCommandWords(t, "cmd", true), l = markOf(segs.length ? listedItems(segs[segs.length - 1], "cmd", ctx) : [], ctx);
+    ctx.segsNow = was;
+    if (l !== SHELL_VAR) holdWhole("cmd:%" + v[1].toLowerCase(), [l], true, mode, ctx);
+    return;
+  }
+  if (mode !== "ps") return;
+  const set = psSeveral(words0, ctx, next);
+  if (set) { for (const [n, v] of set) putVar(ctx, mode, n, v); return; }
+  const p = approvalProgram(words0[0] || ""), word = (i) => (i === undefined ? undefined : shellVarText(words0[i], ctx.vars, ctx));
+  if (/^(?:set-variable|new-variable|sv|nv|set-alias|new-alias|sal|nal)$/.test(p)) {
+    const { named, pos } = psParams(words0, 1), get = (...l) => { for (const [n, v] of Object.entries(named)) if (l.some((x) => x.startsWith(n))) return v.i !== undefined ? word(v.i) : v.text; return undefined; };
+    const name = get("name") !== undefined ? get("name") : word(pos.shift()), value = get("value") !== undefined ? get("value") : word(pos.shift());
+    if (!name) return;
+    if (/al$|alias$/.test(p)) { if (value) (ctx.alias || (ctx.alias = Object.create(null)))[name.toLowerCase()] = value; } else putVar(ctx, mode, name, value === undefined ? SHELL_VAR : value);
+    return;
+  }
+  // (`$p = @{ Path = …; Recurse = $true }`: what `@p` hands a command, its parameters)
+  const t = /^\$([A-Za-z_]\w*)(?:=@)?$/.exec(words0[0] || "");
+  if (t && words0.openBrace && /(?:^|=)@$/.test(words0[words0.length - 1]) && ctx.segsNow) {
+    const held = [];
+    for (let j = words0.idx + 1; j < ctx.segsNow.length && ctx.segsNow[j].brace > words0.brace; j++) {
+      const s = ctx.segsNow[j], m = /^['"]?([A-Za-z]\w*)['"]?(=?)([\s\S]*)$/.exec(s[0] || ""), v = m && (m[2] ? m[3] || s[1] : s[1] === "=" ? s[2] : undefined);
+      if (s.brace === words0.brace + 1 && m && v !== undefined) held.push("-" + m[1], ...(/^\$true$/i.test(v) ? [] : /^\$false$/i.test(v) ? ["-" + m[1] + ":$false"] : [shellVarText(v, ctx.vars, ctx)]));
+    }
+    (ctx.splat || (ctx.splat = Object.create(null)))[t[1].toLowerCase()] = held;
+  }
+}
+// What feeds a Bash loop by its end — `done < <( … )`, `done <<< "…"` —: the last command of the one, the text of the other; null: none
+function loopSource(words, ctx) {
+  const segs = ctx.segsNow || [];
+  for (let j = words.idx + 1, open = 1; j < segs.length; j++) {
+    const s = segs[j], w = s.find((x) => !RE_BASH_GROUP_WORD.test(x) || /^(?:while|until)$/.test(x));
+    if (s.lex !== words.lex) continue;
+    if (/^(?:for|while|until|select)$/.test(w || "")) open++;
+    else if (s[0] === "done" && !--open) return (s.herestrings || [])[0] !== undefined ? s.herestrings[0] : (s.procs || []).some((x) => x.stdin) ? lastOf(s, ctx) : null;
+  }
+  return null;
+}
+// (the last command of the substitution a simple command's words hold: lexed just before it, one level deeper)
+const lastOf = (words, ctx) => { const s = ctx.segsNow && ctx.segsNow[words.idx - 1]; return s && s.lex > words.lex ? s : null; };
+// PowerShell: several names a value is given to — `$a, $b = 'x', 'y'`, `$a = $b = 'y'` —, or one behind an attribute with a ( … ) of its own
+// (`[ValidateNotNull()]$d = …`) → [[name, its text]]; null: one name alone, or none
+const RE_PS_ONE = /^(?:\[(?:[^[\]\s]|\[[^[\]\s]*\])*\])*\$([A-Za-z_]\w*)$/;
+function psSeveral(words, ctx) {
+  const w0 = String(words[0] || ""), attr = words.contOf && /^\]/.test(w0), eq = words.findIndex((w, i) => (words.quoted || []).indexOf(i) < 0 && /^=|=$|[\w\]]=[^=]/.test(w));
+  if (eq < 0 || !(attr || /^(?:\[|\$)/.test(w0))) return null;
+  // (the names' side and the value's, glued or not)
+  const glued = words[eq], cut = glued.indexOf("="), left = words.slice(0, eq).concat(glued.slice(0, cut) || []), rest = words.slice(eq + 1);
+  let names = left.join("").replace(/^\]+/, "").split(",").map((x) => RE_PS_ONE.exec(x)), val = (glued.slice(cut + 1) ? [glued.slice(cut + 1)] : []).concat(rest);
+  if (!names.length || names.some((x) => !x)) return null;
+  const sets = [names.map((x) => x[1])];
+  while (val.length > 2 && val[1] === "=" && RE_PS_ONE.test(val[0])) { sets.push([RE_PS_ONE.exec(val[0])[1]]); val = val.slice(2); }
+  if (!attr && sets.length === 1 && sets[0].length === 1) return null;
+  const from = words.length - val.length, seg = Object.assign([], words);
+  if (from === eq && glued.slice(cut + 1)) seg[eq] = glued.slice(cut + 1);
+  const t = psWholeText(psParts(seg, from, ctx, 0), ctx), each = t.split(",").map((x) => x.trim());
+  return sets.flatMap((l) => l.map((n, i) => [n, l.length === 1 ? t : t === SHELL_VAR ? SHELL_VAR : i === l.length - 1 ? each.slice(i).join(",") : each[i] || ""]));
+}
+
+// ---- Functions and script blocks, called with their arguments. The lexer reads a body where it is written, its parameters unknown; a call
+// reads it once more with them (shellApprovalActions).
+// Where each { … } ends, quotes and comments left out: Map(open → close). One pass.
+function bracePairs(text, mode) {
+  const out = new Map(), open = [], esc = mode === "ps" ? "`" : "\\";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === esc) i++;
+    else if (c === "'") { const e = text.indexOf("'", i + 1); i = e < 0 ? text.length : e; }
+    else if (c === '"') { for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === esc) i++; }
+    else if (c === "#" && (!i || /[\s;]/.test(text[i - 1]))) { const e = text.indexOf("\n", i); i = e < 0 ? text.length : e; }
+    else if (c === "{") open.push(i);
+    else if (c === "}" && open.length) out.set(open.pop(), i);
+  }
+  return out;
+}
+const RE_BASH_DEF = /(?:^|[;&|\n(){}]|\b(?:then|do|else)[ \t])[ \t]*(?:function[ \t]+([\w:.-]+)[ \t]*(?:\([ \t]*\))?|([A-Za-z_][\w:.-]*)[ \t]*\([ \t]*\))\s*\{/g;
+const RE_PS_DEF = /\b(?:function|filter)[ \t]+([\w-]+)[ \t]*(?:\(([^()]*(?:\([^()]*\)[^()]*)*)\))?\s*\{|\$([A-Za-z_]\w*)[ \t]*=[ \t]*\{|(?:^|[;\n{}(=])[ \t]*[&.][ \t]*\{/gi;
+const RE_PS_PARAM = /^\s*(?:\[[^\]]*\]\s*)*param\s*\(/i;
+// A PowerShell parameter list's text → [{ name, value: its default's text }]
+function psParamList(t) {
+  const out = [];
+  let at = 0, d = 0;
+  for (let i = 0; i <= t.length; i++) {
+    const c = t[i];
+    if (c === "(" || c === "[" || c === "{") d++; else if (c === ")" || c === "]" || c === "}") d--;
+    if (i < t.length && (c !== "," || d > 0)) continue;
+    const m = /\$([A-Za-z_]\w*)\s*(?:=\s*['"]?([^'"$]*)['"]?\s*)?$/.exec(t.slice(at, i));
+    if (m) out.push({ name: m[1].toLowerCase(), value: m[2] });
+    at = i + 1;
+  }
+  return out;
+}
+// The definitions of a script's text, kept (ctx.fns: name → { params, body }); a `& { param( … ) … } …` is given a name and called by it before
+// itself → the text to read
+const FNS_MAX = 512;
+function definitions(text, mode, ctx) {
+  if ((mode !== "bash" && mode !== "ps") || !text.includes("{") || (mode === "ps" ? !/function|filter|param|\$__arg/i.test(text) : !/function|\(\s*\)/.test(text))) return text;
+  const pairs = bracePairs(text, mode), fns = ctx.fns || (ctx.fns = new Map());
+  const end = (i) => { let d = 0; for (let j = i; j < text.length; j++) { if (text[j] === "(") d++; else if (text[j] === ")" && !--d) return j; } return -1; };
+  let out = "", at = 0;
+  for (const m of text.matchAll(mode === "ps" ? RE_PS_DEF : RE_BASH_DEF)) {
+    const open = m.index + m[0].length - 1, shut = pairs.get(open);
+    if (shut === undefined || fns.size >= FNS_MAX) continue;
+    let body = text.slice(open + 1, shut), params = [];
+    if (mode === "bash") { fns.set(m[1] || m[2], { params: null, body }); continue; }
+    const p = RE_PS_PARAM.exec(body), close = p ? end(open + p[0].length) : -1;
+    if (p && close > 0) { params = psParamList(text.slice(open + 1 + p[0].length, close)); body = text.slice(close + 1, shut); } else if (m[2]) params = psParamList(m[2]);
+    if (m[1]) fns.set(m[1].toLowerCase(), { params, body });
+    else if (m[3]) { if (params.length || /\$__arg|\$args/i.test(body)) fns.set("$" + m[3].toLowerCase(), { params, body }); }
+    else if (params.length) { // (its arguments: to the statement's end)
+      const name = "__block" + fns.size, rest = /^[^;|\r\n){}]*/.exec(text.slice(shut + 1))[0], from = m.index + m[0].search(/[&.][ \t]*\{$/);
+      fns.set(name, { params, body });
+      out += text.slice(at, from) + name + rest + "; ";
+      at = from;
+    }
+  }
+  return out ? out + text.slice(at) : text;
+}
+// A simple command that calls one of them → { body, bind } — bind(ctx) sets what its arguments give —, or null
+function calledBody(words, mode, ctx) {
+  if (!ctx.fns || !words.length) return null;
+  let i = 0;
+  if (mode === "bash") while (i < words.length && (RE_BASH_GROUP_WORD.test(words[i]) || /^[A-Za-z_]\w*=/.test(words[i]))) i++;
+  else if (/^\$/.test(words[0]) && words[1] === "=") i = 2;
+  const f = ctx.fns.get(mode === "ps" ? String(words[i] || "").toLowerCase() : words[i]);
+  if (!f || (mode === "ps" && words[i][0] === "$" && i === 0 && /^[-+*/%]?=/.test(words[1] || ""))) return null;
+  if (!shellWork(ctx, f.body.length)) return null;
+  const args = words.slice(i + 1);
+  if (mode === "bash") return { body: f.body, bind: (c) => { c.args = args.map((w) => shellVarText(w, c.vars, c)); } };
+  // (by name, then by position; `$args`: what no parameter takes)
+  const parts = psParts(words, i + 1, ctx, 0), text = (w) => shellVarText(w, ctx.vars, ctx), got = Object.create(null), rest = [];
+  for (let j = 0; j < parts.length; j++) {
+    const m = parts[j].q ? null : /^-([A-Za-z]\w*)(?::([\s\S]+))?$/.exec(parts[j].w), q = m && f.params.find((x) => x.name.startsWith(m[1].toLowerCase()));
+    if (q) got[q.name] = m[2] !== undefined ? text(m[2]) : j + 1 < parts.length ? text(parts[++j].w) : ""; else rest.push(text(parts[j].w));
+  }
+  for (const q of f.params) if (!own(got, q.name)) got[q.name] = rest.length ? rest.shift() : q.value === undefined ? SHELL_VAR : q.value;
+  return { body: f.body, bind: (c) => {
+    for (const n of Object.keys(got)) putVar(c, mode, n, got[n]);
+    putVar(c, mode, "args", rest.join(",") || SHELL_VAR);
+    rest.forEach((v, j) => putVar(c, mode, "__arg" + j, v));
+  } };
+}
+
+module.exports = { MARK, RE_MARK, markOf, marked, psSpelled, printedText, printedWord, heldProgram, noteValues, definitions, calledBody, __link };
