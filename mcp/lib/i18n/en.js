@@ -1015,8 +1015,9 @@ const STOP_EN_WORK = String.raw`(?:(?:(?:the|all|every|each|both|my|our|remainin
 const STOP_EN_DIDNT = String.raw`(?:i|we)\s+(?:did\s+not|didn['’]t)\s+(?:(?:yet|even|actually|really|personally|fully|manually)\s+)?(?:test|verify)(?!${STOP_NONE})` +
   String.raw`(?:${STOP_EN_END}|(?=\s+(?:\(|-{1,2}\s|(?:it|them|this|that|these|those|the|any\s+of|all\s+of|every|whether|if|because|how|on|in|your|our|my|its|their|tasks?\s+#?\d+|anything(?:${STOP_EN_END}|\s+(?:in|on|here)))(?![\p{L}\p{N}_]))))` +
   String.raw`(?!${STOP_STEP}{0,80}\s(?:only|just|solely|merely)(?![\p{L}\p{N}_]))(?![^.!?\n]{0,160}[\s(](?:until|till|before|without|twice|at\s+first)(?![\p{L}\p{N}_]))`;
-// "Nothing is left unverified", "nothing was ticked without evidence", "it was not left untested", "if anything is untested": none is (1.53). Not "nothing else is": something was named.
-const STOP_EN_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:nothing|anything|not|\p{L}{2,10}n['’]t|no[ \t](?:tasks?|items?|checks?|steps?|criteri(?:on|a)|acs?))[ \t](?:(?:is|are|was|were|been|has|have|left|remains?|went|goes|still|now|ticked|marked|done)[ \t]){0,3}`;
+// "Nothing is left unverified", "0 tasks untested", "it was not left untested", "nothing was ticked without evidence", "if anything is untested": none is
+// (1.53). Not "nothing else is" — something was named —, nor "what is not done is unverified": after a "not" the verb of state comes first.
+const STOP_EN_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:(?:nothing|anything|none(?:[ \t]of[ \t](?:them|these|those|the[ \t]\p{L}{2,12}))?|(?:no|(?<!\d[.,])0|zero)[ \t](?:tasks?|tests?|items?|checks?|steps?|criteri(?:on|a)|acs?))[ \t](?:(?:is|are|was|were|been|has|have|left|remains?|went|goes|still|now|ticked|marked|done)[ \t]){0,3}|(?:not|\p{L}{2,10}n['’]t)[ \t](?:(?:been|left|go|still|now)[ \t]){0,3}(?:(?:ticked|marked|done)[ \t]){0,2})`;
 // What the rest of a "Done." line names when it claims the work (common.js stopLineClaim).
 const STOP_EN_TESTED = String.raw`(?:tests?|tasks?|suites?|checks?|builds?|lint|verified|passing|passes|passed|green|implemented)`;
 // A gerund after "finished" / "done" is another activity ("I've finished reading the code") — unless it is the work's own.

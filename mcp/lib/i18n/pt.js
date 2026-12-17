@@ -9,7 +9,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_STEP, STOP_EOL, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_PT_NOTHING, STOP_STEP, STOP_EOL, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38) — en.js's UI_STATES, the same ids in the same order: the template's table and quality's uiState* keys
 const UI_STATES = {
   labels: { loading: "A carregar", "slow-network": "Rede lenta", "empty-first-use": "Vazio — primeiro uso", "empty-no-results": "Vazio — sem resultados",
@@ -1025,8 +1025,6 @@ const STOP_PT_INSTEAD = String.raw`(?=(?:[ \t]?[,;—–]|[ \t](?:\(|-{1,2}[ \t]
 const STOP_PT_ONLY = String.raw`(?!${STOP_STEP}{0,80}\s(?:só|apenas|somente|unicamente)(?=[\s.,;:!?)*]|$))`;
 // An obstacle its own sentence says is over ("não consegui correr os testes à primeira", "…, mas já passam") is none.
 const STOP_PT_STILL = String.raw`(?![^.!?\n]{0,160}[\s(](?:mas|até|primeira)(?=[\s.,;:!?)*]|$))`;
-// "Nada ficou por verificar", "não marquei nada sem evidência": none is (1.53; see en.js STOP_EN_NOTHING).
-const STOP_PT_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:não|nada|nenhuma?[ \t](?:tarefa|teste|item|passo|crit[ée]rio))[ \t](?:(?:est[áa]|ficou|fica|foi|marquei|marcad[oa]|deixei)[ \t]){0,2}`;
 // What the rest of a "Feito." line names when it claims the work (common.js stopLineClaim).
 const STOP_PT_TESTED = String.raw`(?:testes?|tarefas?|suites?|verificad[oa]s?|passam|passaram|passou|passando|verdes?|implementad[oa]s?|implementei|build|lint)`;
 // A first person's completion verb (singular and plural).
