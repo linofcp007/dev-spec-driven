@@ -467,7 +467,7 @@ function specsHoldProject(root, io = DISK) {
   return io.folders(root).some((n) => !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md"))));
 }
 // (1.52) The dev-spec projects a folder removed whole takes with it: the folder itself, and those directly in it — never one behind a link
-// there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: guards.js linksIn). Never a network path.
+// there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: shell-folders.js linksIn). Never a network path.
 function projectsIn(dir) {
   if (isNetwork(dir)) return [];
   let names;
@@ -606,7 +606,7 @@ function trimSlashEnd(s) {
   return t.slice(0, e);
 }
 
-// The approval guard's pre-filter — the approval hook's before the engine loads, and the engine's approvalCandidate (guards.js:
+// The approval guard's pre-filter — the approval hook's before the engine loads, and the engine's approvalCandidate (shell-lex.js:
 // plus a PowerShell -EncodedCommand's decoded script): may this shell command run the CLI or touch a file the guard stands on? Read on
 // its plain text (approvalPlain — quotes, escapes, line continuations and string joints taken out: `dev\-spec`, `d'e'v-spec`,
 // `"cli/dev" + "-spec.js"`). APPROVAL_CANDIDATE_TESTS, any one: it names dev-spec, .specs or a guarded file by name; or it holds a
@@ -776,7 +776,7 @@ const fileOpMayReach = (t) => {
   const j = t.replace(RE_PIPE_NL, (m, p) => p + " ");
   return j !== t && fileOpOnLine(j);
 };
-// (review 2, R2-PRE-05) Bash's ANSI-C quoting, which the engine's lexer decodes (guards.js ansiCEscape — a program or a name spelled with
+// (review 2, R2-PRE-05) Bash's ANSI-C quoting, which the engine's lexer decodes (shell-lex.js ansiCEscape — a program or a name spelled with
 // its escapes): each `$'…'` (to the text's end when its quote never closes) with its escapes decoded the same way
 const RE_ANSI_C = /\$'((?:[^'\\]|\\[\s\S])*)'?/g, RE_ANSI_C_ESC = /\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c[\s\S]|[\s\S])/g;
 const ANSI_C_ONE = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
@@ -791,7 +791,7 @@ const ansiCText = (s) => s.replace(RE_ANSI_C, (m, body) => body.replace(RE_ANSI_
 // a backslash an escape inside a word) and, its backslashes blanks and its lines kept, once more — a separator taken out joins two words
 // (a module and its cmdlet, a folder and a dot-led glob, a line's end and the next line); on win32 an 8.3 alias whatever stands before it
 // (mayShortIn). Past 1 M characters a text holding one goes on unread (the engine's too-long rule): the hook's main thread reads it,
-// outside the deadline. approvalMayBe alone, with gitTickWrite, is the test before 1.49 (guards.js approvalReadBefore).
+// outside the deadline. approvalMayBe alone, with gitTickWrite, is the test before 1.49 (shell-lex.js approvalReadBefore).
 const RE_APART = /\\|[`^](?=\r?\n)/g;
 function approvalCommandMayBe(raw, win = WIN, decoded = false) {
   const s = String(raw), holds = s.search(RE_APART) >= 0;
@@ -807,7 +807,7 @@ function approvalCommandMayBe(raw, win = WIN, decoded = false) {
 }
 const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g;
 // (1.52) May the command remove, move or mirror over a folder whole: the .specs/ the folder holds goes with it, and no word names it. A test
-// of its own, never the one above's: a command only this one takes is read for the folders it takes whole and nothing else (guards.js
+// of its own, never the one above's: a command only this one takes is read for the folders it takes whole and nothing else (shell-folders.js
 // removedFolders) — every other rule stays as silent on it as it was. The same spellings read as above: the plain text, backslashes as
 // blanks, the odd blanks, ANSI-C quoting
 const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
@@ -1114,7 +1114,7 @@ function observedBodies(cmd) {
 
 // ---- the CLI's flags, read before the engine loads (1.30, review 8 — ds-maint 13) ---------------------------------------------------
 // The CLI's boolean switches — ONE list: the CLI's BOOL_FLAGS (cli/commands.js; its value flags are VALUE_FLAG_SPECS there) and the
-// approval guard's shell lexer (guards.js cliApprovalAction — `dev-spec approve …` parsed: any other `--flag` takes the next word as
+// approval guard's shell lexer (approval.js cliApprovalAction — `dev-spec approve …` parsed: any other `--flag` takes the next word as
 // its value) read it, and so does the facade (spec.CLI_SWITCHES). It lived in engine/guards.js: a mistyped `--flag` loaded the whole
 // engine (~0.17 s) to be refused. A new switch goes HERE (in a CLI-only list the lexer would read the next word as its value);
 // cli/tests/02-surfaces-parity.js holds an operation argument's `type` (switch / bool) to it.

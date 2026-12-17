@@ -264,7 +264,7 @@ function approvalProjects(opts = {}) {
   for (const d of Array.isArray(opts.named) ? opts.named : []) add(named(d, cwd));
   // (FX2, review 2 R2G-2) past the 64 KB read, a folder the command names is unread too: truncated when the unread tail may matter to
   // the guard — the hook's own pre-check, `candidate` (review 3, R3G-4: approvalMayBe alone missed its backtick writer test), on the
-  // tail the engine's too-long rule reads (guards.js approvalGuardDecision: the last 64 characters read, then the rest)
+  // tail the engine's too-long rule reads (approval.js approvalGuardDecision: the last 64 characters read, then the rest)
   const full = typeof opts.command === "string" ? opts.command : "";
   const command = full.slice(0, 64 * 1024);
   if (full.length > command.length && candidate(full.slice(64 * 1024 - 64))) truncated = true;

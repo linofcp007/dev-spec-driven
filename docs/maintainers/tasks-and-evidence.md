@@ -248,7 +248,7 @@ Phase 6, opt-in.
   cli/run.js (`execCommand` runs, `runVerdict` judges, `runChecks` loops the checks), git through cli/git.js (`gitRun`). The MCP
   server and the engine never run a command or git: the engine judges the output and records the evidence. The trust is an npm
   script's: a project check ADDED, or a `_Verify:_` added or edited (`spec_init {checks}`, `spec_append_tasks`, an edit of
-  tasks.md — a spec document the agent may edit), is no guard-down; changing or removing a project check is one (guards.js
+  tasks.md — a spec document the agent may edit), is no guard-down; changing or removing a project check is one (approval.js
   `initGuardDowns`). `--run` runs what roadmap.json / tasks.md hold at that moment, and the CLI prints each command
   (`$ <command>`) before it runs it.
 - **The shell** is `resolveRunShell()`'s (engine, pure — the CLI passes `git --exec-path`): the platform default (cmd.exe /
@@ -1349,7 +1349,7 @@ warn); guards.js keeps only the call in `guardCheck` (claude-code-integration.md
   as one either) of a COVERING or FORCED feature names it exactly in `_Implements:_` (a folder or a glob never equals a file;
   `_Makes green:_` never unlocks). Else ask — deny under `meta.approvalGuard: deny`; the reason names the tasks that can start
   now — or, when a reopened task names a blocking test, that it is that task's planned test and needs a lift (`reopened`, never
-  "no task names it") —, the plan hint (the first of them) and the lift line (guards.js `approvalCommand`). **The lift line's
+  "no task names it") —, the plan hint (the first of them) and the lift line (approval.js `approvalCommand`). **The lift line's
   feature** is the one being worked on: a covering / forced feature (an unlocker) whose list holds the file, else the first
   unlocker, else a holder with open tasks, else the holder listing it with the latest tick (`state.ticks`; a tie or none: the
   first by folder name — every task ticked, no finish yet: the final review's window, and its lift is in force like any other;
@@ -2369,7 +2369,7 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   it" advice left a lift that unprotected the test for every later feature: a lift ends with its feature's finish. **INT-1 / PT-6**
   once every task was ticked (before finish) the list stopped counting — under deny the edit got the generic ask: `holders` adds
   the features with no finish recorded; archiving is a known limit. **PT-7** `spec_feature unprotect` with the file in `newName`
-  asked about no file (guards.js `mcpApprovalAction` reads `newName` as `manageFeature` does). **PT-8** finish hashed the list
+  asked about no file (approval.js `mcpApprovalAction` reads `newName` as `manageFeature` does). **PT-8** finish hashed the list
   inside the lock (~1.9 s at 2,000 files): `protectHashFirst`. **INT-4** PT / ES scope ask glued "—" to the CLI line. **T1 / T2**
   fixtures: a task after +port's open differential check unlocks nothing; a case variant of a listed test that is gone asks; a
   quoted `_Verify:_` path and an absolute `_Implements:_` / unprotect path are read.

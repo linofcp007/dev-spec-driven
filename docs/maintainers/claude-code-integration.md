@@ -672,7 +672,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 ## Guard mode
 - **`roadmap.json → meta.guard`** (`spec_init {guard}` / `init --guard on|off|scope|tests`; `"scope"` — tasks-and-evidence.md →
   End-of-turn evidence gate and scope guard; `"tests"` — scope plus protected tests, tasks-and-evidence.md → Protected tests;
-  the ladder off < on < scope < tests is guards.js `GUARD_LEVELS`). `hooks/guard-hook.js` (PreToolUse `Write|Edit|NotebookEdit|Bash|PowerShell|Monitor`;
+  the ladder off < on < scope < tests is approval.js `GUARD_LEVELS`). `hooks/guard-hook.js` (PreToolUse `Write|Edit|NotebookEdit|Bash|PowerShell|Monitor`;
   a MultiEdit payload is read too) is silent unless the guard is on (off costs one raw JSON read); `guardCheck()` reads
   roadmap.json + each feature's `.state.json` / tasks.md, never a repo walk. Before it knows the guard is on its own errors never block:
   a malformed payload, a broken roadmap.json, any exception → exit 0.
@@ -882,7 +882,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   one period loses it (`.specs.\x`), the last segment its trailing periods and spaces (cmd.exe, PowerShell and native programs write
   `.specs\roadmap.json.` as roadmap.json; Node and Git Bash keep the name), and NTFS reads a folder segment's stream designation as the
   folder (`.specs::$INDEX_ALLOCATION\roadmap.json` IS .specs\roadmap.json — cmd.exe, .NET, Node): an inner segment's `:<stream>` is
-  dropped (a drive's `C:` kept; the last segment's is `guardTargetPath`'s). **The shell reading** (guards.js `shellWinReading`, a third
+  dropped (a drive's `C:` kept; the last segment's is `guardTargetPath`'s). **The shell reading** (shell-files.js `shellWinReading`, a third
   reading in `shellPathReadings`, the `into` names too): the trim, then each alias through the file system for a local path (`longPath`
   from the payload cwd, ≤ `SHORT_DISK_UP` = 8 levels, ≤ `SHORT_DISK_PATHS` = 32 paths a call — `ctx.disk`; an alias the volume made
   expands, a folder that merely looks like one — `spe cs` holding SPECS~1 — stays itself), else (a network path, a variable or glob
@@ -1062,7 +1062,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   shell writer or an MCP file tool: `command: null` (the user makes that change), `project` the folder above `.specs/`
   (`approvalSpecsProject()`). `dev-spec merge-state … <ours>` onto a state file is one too (git runs the driver itself, never
   through the Bash tool).
-- **dev-guardian's gate (1.30, review 8)** — its rules live in engine/guardian.js, read through the guards' hook points: guards.js
+- **dev-guardian's gate (1.30, review 8)** — its rules live in engine/guardian.js, read through the guards' hook points: approval.js
   `approvalShellReaders()` (per simple command — `guardianShellActions`, given `programAt`) and `approvalActionFilters()`
   (`guardianGuardFilter`); its two files are probe.js `guardedFileOf`'s (the approval hook reads them before the engine loads), its
   pre-filter word probe.js `APPROVAL_CANDIDATE_TESTS`'. Two one-liners stay where they are: `shellOpActions`' unknown program — the
@@ -1767,7 +1767,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     folder it may take. It must stay a superset of what the engine refuses: after a change to either, compare the two over the tests'
     texts (1,965 pairs, 400 refusals, none missed) and on random paths over a real tree, with links and without (48,000: 1,774
     refusals, one of them missed — a `..` after a wildcard that takes nothing there, so nothing goes).
-  - **Read** — guards.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
+  - **Read** — shell-folders.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
     lexer and tracker in a mode of their own (`ctx.wholes`: a child shell's cd and variables stay in it, `eval` / `source` / `iex` are this
     shell's), with where each cd goes (`wholeCd`: home, `popd`, `cd -`; a folder no text gives is LOST until an absolute one — then only
     `.` and `..` count), the folder and home variables (`wholeHere`), an output that is the current folder (`seg.whole`), each value of

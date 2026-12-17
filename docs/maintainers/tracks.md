@@ -59,7 +59,7 @@ GDPR / RGPD / LGPD / CCPA / HIPAA are +privacy signals, not +saas).
   trace_check requires the ACTIVE requirements' ACs, `activeDesign`, and an inactive criterion a task cites is no phantom —
   markdown-and-trace.md → Readers). `core` can't be removed; a bugfix keeps +tdd. Removing +tdd or +ai drops a gate (the test
   / eval plan, Phase 4 — gates.js `phaseActive`), so with `meta.approvalGuard` on an agent's removal naming one
-  (`APPROVAL_GATED_TRACKS` in engine/guards.js — no other track or pack adds a phase) is a guard-down, asked / refused with
+  (`APPROVAL_GATED_TRACKS` in engine/shell-lex.js — no other track or pack adds a phase) is a guard-down, asked / refused with
   the `add-track <f> <track> --remove` line the human runs (claude-code-integration.md → Human approval guard); adding a
   track, or removing one without a phase, never is.
 - **Markers are case-sensitive tokens** everywhere (`headingHasMarker`, `inactiveMarkerLines`, `trackAcIds`,

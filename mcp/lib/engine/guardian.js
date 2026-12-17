@@ -215,7 +215,7 @@ const isGuardianCheck = (name, command) => name === GUARDIAN_CHECK || RE_GUARDIA
 // a command that runs the project's launcher (.specs/guardian.cjs) — the file verified before a run and when one is recorded
 const RE_LAUNCHER_RUN = /(?:^|[\s"'/\\])\.specs[\\/]+guardian\.cjs["']?(?=\s|$)/i;
 // spec_init {checks} + {guardian}: true / false adds / removes the `guardian` check on top of the checks given (a checks value that
-// is no object stays as it is — checksInput refuses it). The approval guard reads the same map (guards.js initGuardDowns).
+// is no object stays as it is — checksInput refuses it). The approval guard reads the same map (approval.js initGuardDowns).
 function guardianChecks(checks, on) {
   if ((on !== true && on !== false) || (checks != null && !isObj(checks))) return checks;
   return { ...(checks || {}), [GUARDIAN_CHECK]: on ? GUARDIAN_COMMAND : "" };
@@ -1106,10 +1106,10 @@ const failedRunFacts = (missing) => (missing.every((i) => i.status === "failed" 
 // a run of the gate (the launcher, or dev-spec's finish --run) under a DEV_GUARDIAN_CLI / CLAUDE_CONFIG_DIR the command sets itself
 // ("guardian-cli": another dev-guardian would answer). No dev-spec command makes them: the user does (approvalCommand: none).
 // The two files are mcp/lib/probe.js guardedFileOf's (the approval hook reads them before the engine loads; one reading, by segments);
-// guards.js reads this module's shell reader and filter through its hook points (approvalShellReaders, approvalActionFilters).
+// approval.js reads this module's shell reader and filter through its hook points (approvalShellReaders, approvalActionFilters).
 const RE_GUARDIAN_PROGRAM = /(?:^|\/)(?:guardian\.cjs|dev-guardian(?:\.mjs)?)$/i;
 const RE_GUARDIAN_ENV = /^(?:DEV_GUARDIAN_CLI|CLAUDE_CONFIG_DIR)=/i;
-// One simple command's words → its dev-guardian guard-downs. prog: the index of the program it runs (guards.js programAt — past
+// One simple command's words → its dev-guardian guard-downs. prog: the index of the program it runs (shell-lex.js programAt — past
 // node and the other launchers), devSpecAt: the CLI's script (devSpecWordAt) or -1; ctx.vars: the variables the command set before it.
 function guardianShellActions(words, prog, devSpecAt, ctx) {
   const out = [];
