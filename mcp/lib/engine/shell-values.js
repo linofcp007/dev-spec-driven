@@ -14,12 +14,12 @@ const { wholeCommandMayBe } = require("../probe.js"); // load time
 let approvalProgram; // shell-git.js
 let APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND; // shell-lex.js
 let shellVarText, shellWork, psParams, PS_FILE_ALIASES, PS_FILE_CMDLETS; // shell-files.js
-let wholeWords, wholeAt, psParts, psWholeText, foldTexts, holdWhole; // shell-folders.js
+let wholeWords, wholeAt, psParts, psWholeText, holdWhole; // shell-folders.js
 let listedItems; // shell-reach.js
 let shellProducedText; // approval.js
 let own; // core.js
 function __link(E) { ({ approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND, shellVarText, shellWork, psParams,
-  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, wholeAt, psParts, psWholeText, foldTexts, holdWhole, listedItems, shellProducedText, own } = E); }
+  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, wholeAt, psParts, psWholeText, holdWhole, listedItems, shellProducedText, own } = E); }
 
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
 // or a substitution hands it on like any text —, N their place in the reading's list (W.marks).
@@ -300,4 +300,4 @@ function calledBody(words, mode, ctx) {
   } };
 }
 
-module.exports = { MARK, RE_MARK, markOf, marked, psSpelled, printedText, printedWord, heldProgram, noteValues, definitions, calledBody, __link };
+module.exports = { MARK, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, definitions, calledBody, __link };

@@ -1831,7 +1831,50 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the folder taken: what PowerShell remoting runs (its script block is read as this machine's), an rsync whose rules stand in a file
     (`--exclude-from`: not read, so they keep nothing), a name one of the project's folders has removed from more than `WHOLE_FOLDERS`
     folders in one command.
-- **Known limits — the honest list:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
+- **The spec state reached by its words' values, or by a listing (1.53).** The older readings take a path as it is WRITTEN, with the plain
+  variables of the tracker put in. What a word stands for otherwise — a loop's value after a `cd` or inside a longer word, a brace list
+  after a variable, what another command prints, what a child shell or a function is handed, PowerShell's other ways to set a name or to put a
+  text together, a program a variable holds — and what a listing hands on through its filters passed at deny, on the state's files and its folders
+  (older: 111 of the 141 class cases of mcp/tests/10-guards-state-reach.js were not refused in 1.52). **It is a union, after the others**:
+  it runs in the folders' reading (1.52, above: its tracker, `ctx.wholes`), only where nothing before it refused, and adds refusals
+  alone — no accept of an older rule changed.
+  - **Wake.** The hook reads a command so where it names the spec state (`approvalCandidateOn` → `W.names`), takes a folder
+    (`wholeCommandMayBe`, as before), or writes to a variable beside a listing (probe.js `RE_VAR_WRITE` + `RE_LISTS_MAYBE`: only there can a
+    write reach the state with no word naming it). A session with no guarded project pays for none of it (approval-hook.js `takes`).
+  - **Values** — shell-values.js. `noteValues` runs after `shellTrack`, so its answer stands: Bash's `read` (a here-string, a pipe, what feeds
+    its loop), `mapfile`, `set --` / `shift`, `printf -v`; PowerShell's several names, chains, attributes, the variable and alias cmdlets, a splat's
+    table; cmd.exe's `for /f` over a command. `printedText` is what a substitution's last command prints — each read once while the
+    outermost one is. `definitions` keeps the bodies of functions and parameter blocks, and `calledBody` reads a body again with a
+    call's arguments: only one that uses a variable and does something to a file (`f.does`), on a budget of its own (`BODIES_TEXT`).
+  - **A listing is a value** (`MARK`, `markOf`): its items — each with the filters it went through (`cuts`) — stand in a text as one mark,
+    which a variable, a loop, a substitution or a ( … ) hands on as any text. `listedItems` (shell-reach.js) walks the pipe back to the command
+    that lists: grep's, `Where-Object`'s and `Select-Object`'s filters are EVALUATED on the item (2 goes on, 1 the text does not say, 0
+    does not); a count (head, -First) may keep any of them; what changes the text (`cut`, `awk`) leaves "some name of those".
+  - **Judge** — `noteReach` records each operation's target: one that names `.specs/` or `.guardian/` goes through `shellOpActions`, so the
+    accepts are the older ones; a wildcard's and a listing's items wait for the project (`reachTakes`), compared by name with the state the
+    project HAS (`stateOf`: roadmap.json, each feature's .state.json and observed log, dev-guardian's baseline, the folders holding them).
+    A MAYBE counts only where the listing starts in `.specs/` itself: `gci -Recurse | ? { <a test on the size> } | ri` in the project's root stays
+    silent — it is what a clean-up looks like. No disk read where no state file's name can fit (`mayName`).
+  - **Its bounds are its own** (`ownBounds`: `REACH_TEXTS`, `REACH_WORK`; `MARK_ITEMS` / `MARK_CUTS` / `MARKS_HELD`, `LISTS_DEEP`, `PRINTS_DEEP`,
+    `BODIES_TEXT`): what it spends is never taken from the folders' reading. Past one (`W.reachOver`) the command is too long to read
+    (`tooLongExpanded("paths")`) — only where it names the spec state at all. Each was found by timing hostile shapes on both versions at 4, 16
+    and 64 K, not by the suite: listings in one another read again at each level (7 s at 4 K; open ones filled the stack), a listing filtered from
+    itself doubling its items, a substitution read several times a level. **And compare the TIME of each real command, not its answer
+    alone:** a read-only `find` was recorded as a folder that may go, and its folders walked for projects: 4 ms → 7 s, past the deadline,
+    an ask, on two commands of 196,718 (a `find` counts with a delete of its own now: `f.deletes` — 1.52 did the same beside a remover).
+  - **Held against the real shells.** 13,658 random commands (Bash 5.2 and PowerShell 7 in containers, each run for real on a throwaway project):
+    4,827 changed the state; 1.52 missed 2,864 of them, this reading 16 — each in the limits below —, and it is never quieter than 1.52.
+    196,718 commands of real sessions at deny: 13 answers changed, each a real write to a .state.json or roadmap.json; none a thrown
+    error. Repeat both after a change here (the generators are not in the repository: a list of verbs × ways to name × listings × filters).
+  - **What it leaves out, by class:** a list that goes through a file; inline scripts (as everywhere); a program it does not know
+    given such a path (the older `specs-arg` ask covers a path it names); the string methods of a value; a listing another program
+    rewrites (`sed`, `awk`) into names; in a loop over a listing above `.specs/`, a condition on what is in an item (its size, its
+    date); cmd.exe's delayed variables; a shell on another machine; a link to `.specs/` under another name; a value put together deeper than
+    the readings go; the folder that holds a feature's observed log taken by a listing of folders.
+- **Known limits — the honest list** (the older readings'; since 1.53 the reading above follows many of these classes after them: a
+  value `read`, `set --`, `printf -v` or a command's output gives, a default expansion, PowerShell's variable cmdlets, braces, scopes, several names and joined
+  strings, a loop's value inside a word or after a `cd`, a write at it, a brace list after a variable, a listing through a stage or a block,
+  a path in parentheses)**:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
   readers here), a shell variable / alias / function DEFINED in an earlier tool call (a path starting with an unknown variable is
   not judged — but a git pathspec holding one covers, FX1), and within one command a variable RE-ASSIGNED in a form the tracker
   (`shellTrack`) does not follow: it keeps the earlier value, and both the git pathspec reading and the shell path reading read that
