@@ -5,7 +5,8 @@ const fs = require("fs");
 const path = require("path");
 
 // Each command was run for real (Bash 5 and PowerShell 7, in a container) beside thousands of random ones like it: the refused ones change
-// the spec state, the silent ones do not.
+// the spec state, the silent ones do not. fixtures/state-reach.json: the classes the round's reviews found, each with its harmless neighbours
+// ("B | …" Bash, "PS | …" PowerShell).
 exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
   const js = JSON.stringify, AH = path.join(__dirname, "..", "hooks", "approval-hook.js");
   const box = path.join(tmp, "state-reach"), p = path.join(box, "ws", "proj"), env = { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" };
@@ -23,6 +24,11 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
     ok(wrong.length === 0, "1.53 state reach — " + name + " (" + list.length + " commands, " + want + "; wrong: " + js(wrong) + ")");
   };
 
+  // ---- the reviews' classes
+  for (const [name, group] of Object.entries(require(path.join(__dirname, "tests", "fixtures", "state-reach.json")))) {
+    const of = (want) => (group[want] || []).map((l) => { const m = /^(B|PS) \| ([\s\S]+)$/.exec(l); return [m[1], m[2]]; });
+    for (const want of ["deny", "ask", "silent"]) if (group[want]) rows((want === "deny" ? "" : "[" + want + "] ") + name, want, of(want));
+  }
   // ---- refused at deny
   {
     rows("a loop's file after a cd", "deny", [
@@ -150,7 +156,7 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
   // ---- and what changes none of it says nothing
   {
     rows("[silent] the same on other folders", "silent", [
-      ["PS", "foreach ($f in 'dist', 'src') { Get-ChildItem $f -Recurse -File | Remove-Item }"], ["PS", "foreach ($f in 'dist', 'src') { Get-ChildItem $f -Recurse | Remove-Item -Recurse }"],
+      ["PS", "foreach ($f in 'dist', 'src') { Get-ChildItem $f -Recurse -File | Remove-Item }"],
       ["PS", "Get-ChildItem src -Recurse -Directory | % { $_.Delete() }"], ["PS", "(gci dist -r).FullName | ri"], ["PS", "Remove-Item (gci dist -r).FullName -Recurse"], ["PS", "'x' > (Join-Path dist out.json)"],
       ["PS", "[IO.File]::WriteAllText((Join-Path 'dist' 'roadmap.json'), '{}')"], ["PS", "[IO.File]::Copy((Join-Path '.specs' 'roadmap.json'), 'x.json', $true)"], ["PS", "Remove-Item ('dist', 'build') -Recurse"],
       ["PS", "gci src -r -Filter *.ts | % { (gc $_.FullName) -replace 'a','b' > $_.FullName }"], ["PS", "gci -r -Filter *.ts | % { (gc $_.FullName) -replace 'a','b' > $_.FullName }"],
@@ -200,17 +206,31 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
     const got = { deep: [at("PS", deep(3)), at("PS", deep(40)), at("PS", deep(400))], open: [at("PS", open(40)), at("PS", open(900))], again: [at("PS", again(3)), at("PS", again(140))] };
     ok(Object.values(got).flat().every((x) => /^deny:/.test(x)) && [got.deep[1], got.deep[2], got.open[0], got.open[1], got.again[1]].every((x) => /too-long/.test(x)),
       "1.53 state reach — nested listings (400 deep, and 900 left open) and a listing filtered from itself 140 times end, refused as too long to read; three deep they are read (got " + js(got) + ")");
+    // …each bound of the reading by what the words stand for, at it and past it: a listing filtered again and again, a block in a block,
+    // arguments doubled, lines given, two spellings of a name built from each other — and a pattern of more alternatives than it takes apart
+    const rep = (n, f) => Array.from({ length: n }, (_, i) => (typeof f === "function" ? f(i) : f)).join("");
+    const past = {
+      filters: [16, 17, (n) => ["B", "cat .specs/x.md; find . -name '*.log' " + rep(n, "| grep -v zz ") + "| xargs rm"]], blocks: [8, 9, (n) => ["PS", "gc .specs/x.md; " + rep(n, "1 | % { ") + "gci dist" + rep(n, " }") + " | ri -Recurse"]],
+      args: [9, 10, (n) => ["B", "cat .specs/x.md; set -- a b; " + rep(n, "set -- \"$@\" \"$@\"; ") + "rm \"$@\""]], lines: [1024, 1025, (n) => ["B", "cat .specs/x.md; printf '" + rep(n, (i) => "d" + i + "\\n") + "' | while read -r f; do rm $f; done"]],
+      spellings: [2, 9, (n) => ["B", "cat .specs/x.md; D=x; " + rep(n, "D=$d$D; d=$D$d; ") + "rm $D"]], doubles: [12, 20, (n) => ["PS", "gc .specs/x.md; $a = 'x'; " + rep(n, "$a = $a + $a; ") + "ri $a"]],
+    };
+    const edge = Object.fromEntries(Object.entries(past).map(([k, [in1, out1, f]]) => [k, [at(...f(in1)), at(...f(out1))]]));
+    const alts = [64, 66, 400].map((n) => at("B", "find .specs -type f | grep -E '(" + rep(n, (i) => "z" + i + "|") + "roadmap)' | xargs rm"));
+    ok(Object.values(edge).every(([a, b]) => a === "allow:" && /^deny:.*too-long/.test(b)) && alts.every((x) => /^deny:/.test(x)), "1.53 state reach — each bound of the second reading: read at it, refused past it as too long (got " + js({ edge, alts }) + ")");
+    // …a command built from another by a listing of each: what one project may ask is its own, said as folders where no word names the spec state
     const nested = (n) => at("B", "rm -rf " + "$(echo ".repeat(n) + ".specs" + ")".repeat(n));
     ok([1, 4, 12].every((n) => /^deny:/.test(nested(n))), "1.53 state reach — a substitution in another, twelve deep, is read (got " + js([1, 4, 12].map(nested)) + ")");
   }
   // ---- what a search that removes nothing costs: find names a folder only with a delete of its own — without one, the folders below where it
   // starts were walked for projects (7 s in a temp folder of 1,000, past the hook's deadline: a read-only command was asked about)
   {
-    const E = require("./lib/engine/index.js"), W = (c, mode = "bash") => E.removedFolders(c, mode, p);
+    const E = require("./lib/engine/index.js"), W = (c, mode = "bash") => { const w = E.removedFolders(c, mode, p); return w && w.folders.size + (w.second ? w.second.folders.size : 0); };
     const none = ["find /tmp -maxdepth 1 -name 'a*' -newermt '2026-01-01'; ls .specs/alpha", "find / -maxdepth 2 | while read f; do grep -l x \"$f\"; done; cat .specs/roadmap.json", "find .. -name '*.json' | head; find . -type f -print0; ls .specs"].map((c) => W(c));
     const some = ["find /tmp -maxdepth 1 -name 'a*' -delete; ls .specs/alpha", "find .. -name x -exec rm -rf {} +; ls .specs"].map((c) => W(c));
-    ok(none.every((w) => w === null || w.folders.size === 0) && some.every((w) => w && w.folders.size > 0), "1.53 state reach — a find that removes nothing names no folder to look for projects in; one with -delete, or an -exec that removes, does (got " +
-      js({ none: none.map((w) => w && w.folders.size), some: some.map((w) => w && w.folders.size) }) + ")");
+    // (…beside a removal, as the command that was asked about was: only the folder that one takes)
+    const beside = ["find /tmp -maxdepth 1 -name 'a*'; rm -rf dist", "find .. -name '*.json' | head; rm -rf dist", "find / -maxdepth 2 -type d; for d in dist; do rm -rf \"$d\"; done"].map((c) => W(c));
+    ok(none.every((n) => !n) && some.every((n) => n > 0) && js(beside) === "[1,1,1]", "1.53 state reach — a find that removes nothing names no folder to look for projects in; one with -delete, or an -exec that removes, does (got " +
+      js({ none, some, beside }) + ")");
     // …and a listing of names no state file has asks the disk nothing
     const real = {}, names = ["lstatSync", "readdirSync", "statSync", "realpathSync"];
     const reads = (tool, command) => {

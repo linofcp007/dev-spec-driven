@@ -285,7 +285,7 @@ function otherOps(words, raw, mode, ctx, up) {
   const pos = (takes) => shellOperands(args, 0, new Set(takes || [])).pos.map((i) => args[i]), piped = words.slice(0, Math.max(k, 0)).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w))) && words.pipeFrom;
   const taken = (l) => (l.length || !piped ? gone(l) : [{ op: "piped", kind: "replace", producer: words.pipeFrom, deep: true }]); // (xargs: what it reads)
   if (/^(?:rimraf|del-cli|trash|trash-put)$/.test(p)) return taken(pos());
-  if (p === "gio" && /^(?:trash|remove)$/.test(args[0] || "")) return gone(pos().slice(1));
+  if (p === "gio" && /^(?:trash|remove)$/.test(args[0] || "")) return taken(pos().slice(1));
   if (/^(?:tar|bsdtar|gtar)$/.test(p) && args.includes("--remove-files")) return taken(pos(["-f", "--file", "-C", "-cf", "-czf", "-cvf", "-czvf", "-cjf", "-cJf", "-T", "-X", "--exclude"]));
   if (p === "zip" && args.some((w) => /^-[A-Za-z]*m|^--move$/.test(w))) return taken(pos(["-x", "-i", "-b", "-t", "-n"]).slice(1));
   if (/^(?:gzip|bzip2|xz|lzma|zstd|lz4|compress)$/.test(p)) return args.some((w) => /^-[A-Za-z0-9]*[cdkltV]|^--(?:stdout|keep|decompress|list|test|uncompress|to-stdout|help|version)/.test(w)) || (/^(?:zstd|lz4)$/.test(p) && !args.includes("--rm")) ? [] : taken(pos(["-S", "--suffix", "-T"])).map((o) => ({ ...o, deep: false }));

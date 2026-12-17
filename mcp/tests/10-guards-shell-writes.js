@@ -654,14 +654,14 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       const pairs = [["gci dist,s~1x | Clear-Content", "gci dist,s~1x | Tee-Object -Variable v"], ["cmd /c 'rd /s /q x^ s~1x'", "cmd /c 'rd /s /q x^^ s~1x'"]].map((r) => r.map((c) => used(PS, c + "; ls *.x")));
       ok(pairs.every(([a, b]) => a === b), "1.51 SHELL (review 2): [pin] the readings added by the text alone ask the file system nothing more than the same command without them (got " + js(pairs) + ")");
     }
-    // a list that goes on in the next lines is read once for all of them (its time against the same lines without their commas)
-    const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); judge(PS, c); return Number(process.hrtime.bigint() - t) / 1e6; }));
-    const lines = (x) => "# .specs\n" + Array.from({ length: 5000 }, (_, i) => "ri a" + i + x + "\n").join(""), t1 = time(lines("")), t2 = time(lines(","));
-    ok(t2 < 8 * t1 + 50, "1.50 SHELL: a list that goes on for thousands of lines is read in one pass (got " + js([t1, t2].map(Math.round)) + " ms)");
-    // …and cmd.exe's names between ;s, from the first simple command of them alone — each name a command's own (its time against the
-    // same names between blanks)
-    const semis = (x) => "cmd /c \"del " + Array.from({ length: 4000 }, () => "del").join(x) + " .specs/roadmap.json\"", t3 = time(semis(" ")), t4 = time(semis(";"));
-    ok(t4 < 8 * t3 + 50, "1.50 SHELL: cmd.exe's names between thousands of ;s are read in one pass (got " + js([t3, t4].map(Math.round)) + " ms)");
+    // a list that goes on in the next lines is read once for all of them (the paths read, against the same lines without their commas)
+    const E = require("./lib/engine/index.js"), reads = (c) => { const was = E.shellPathFacts.reads; judge(PS, c); return E.shellPathFacts.reads - was; };
+    const lines = (x) => "# .specs\n" + Array.from({ length: 5000 }, (_, i) => "ri a" + i + x + "\n").join(""), n1 = reads(lines("")), n2 = reads(lines(","));
+    ok(n1 >= 5000 && n2 < n1 + 50, "1.50 SHELL: a list that goes on for thousands of lines is read in one pass (got " + js([n1, n2]) + " paths read)");
+    // …and cmd.exe's names between ;s, from the first simple command of them alone — each name a command's own (the paths read, against
+    // the same names between blanks)
+    const semis = (x) => "cmd /c \"del " + Array.from({ length: 4000 }, () => "del").join(x) + " .specs/roadmap.json\"", n3 = reads(semis(" ")), n4 = reads(semis(";"));
+    ok(n3 >= 4000 && n4 < n3 + 50, "1.50 SHELL: cmd.exe's names between thousands of ;s are read in one pass (got " + js([n3, n4]) + " paths read)");
     // the hook at deny, one row a piece
     const hk = (t, c) => decisionOf(hookOut(path.join(HOOKS, "approval-hook.js"), pre(p, t, { command: c }), { CLAUDE_PROJECT_DIR: p }));
     const hooked = { l: hk(PS, "Remove-Item dist, .specs -Recurse"), x: hk(PS, "Remove-Item (Join-Path $PWD '.specs') -Recurse"), f: hk(PS, "Remove-Item . -Recurse -Include *.json"), v: hk(PS, "$x = cmd /c del /s /q *.json"), o: hk(B, "for d in dist .specs; do rm -rf \"$d\"; done"), p: hk(PS, "Get-ChildItem -Path src -Filter *.tmp -Recurse | Remove-Item") };
@@ -702,6 +702,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       // the hook's deadline (names apart in each statement: the same name twice is one path)
       const R14 = (x) => Array.from({ length: 14 }, (_, i) => x + i).join(","), END = "; Remove-Item .specs -Recurse -Force", lead = "foreach ($d in '.specs') {} ; cd x; ";
       const fill = (rec) => { const unit = "ri " + R14("$d") + " " + rec + " -inc " + R14("b") + "; "; return lead + unit.repeat(Math.floor((65530 - lead.length - END.length) / unit.length)) + END; };
+      const time = (c) => Math.min(...[0, 1, 2].map(() => { const t = process.hrtime.bigint(); judge(PS, c); return Number(process.hrtime.bigint() - t) / 1e6; }));
       const tf = time(fill("-re")), tn = time(fill("-fo"));
       // (measured, Windows: 6.5 times; with no bound for the command, 42; 6f7b1895, before the round: 40 to 117)
       ok(tf < 16 * tn + 100, "1.50 SHELL (review 2): a remover's filter over thousands of statements costs a few times the same statements with no recursion (got " + js([tf, tn].map(Math.round)) + " ms)");

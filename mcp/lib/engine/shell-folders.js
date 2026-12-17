@@ -49,7 +49,18 @@ function removedFolders(command, mode, base, win = process.platform === "win32")
   // went by —, then (values) with what the words stand for; what either says holds
   const some = (W) => W && (W.folders.size || W.dots || W.lost.length || W.over || W.acts.size || W.reach.length || W.reachOver);
   const second = read(true), first = folderOp(text) || approvalEncodedMayBe(text, folderOp) ? read(false) : read(null);
+  dropAlike(first, second);
   return some(first) || some(second) ? Object.assign(first, { second: some(second) ? second : null }) : null;
+}
+// What both readings read alike — the same folder, wildcard path or search, taken the same way — the first answers for: the file system is
+// asked once. (One a listing's filters go on (cuts) is the second's alone. A list or an expression is written once, whatever names it.)
+function dropAlike(first, second) {
+  if (!first.folders.size) return;
+  const texts = new Map(), ids = new Map();
+  const idOf = (v) => { if (!texts.has(v)) { const s = JSON.stringify(v, (k, x) => (k === "id" ? undefined : x)); ids.set(s, ids.get(s) || ids.size + 1); texts.set(v, ids.get(s)); } return texts.get(v); };
+  const keyOf = (e) => JSON.stringify(e, (k, v) => (k === "pre" && v === "" ? undefined : v && typeof v === "object" && /^(?:f|only|except|keeps|rules|shown)$/.test(k) ? idOf(v) : v));
+  const had = new Set([...first.folders.values()].map(keyOf));
+  for (const [k, e] of second.folders) if (!(e.cuts && e.cuts.length) && !(e.find && e.find.cuts && e.find.cuts.length) && had.has(keyOf(e))) second.folders.delete(k);
 }
 function readFolders(text, mode, base, W) {
   const win = W.win;

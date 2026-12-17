@@ -130,7 +130,21 @@ const putVar = (ctx, mode, name, text) => {
   ctx.vars[k] = text;
   if (ctx.unseen) ctx.unseen.delete(k);
   if (ctx.folds) { delete ctx.folds[mode + ":" + k]; delete ctx.folds[mode + ":=" + k]; }
+  if (mode === "bash") noteSpelling(ctx, String(name));
 };
+// Bash tells two names apart by their case, the tracking does not (`D=.specs; d=dist`): what the other spelling holds stands beside it.
+// So many texts a name, of so much text — each spelling built from the other doubles them —; past it, where there are two, it can't be read.
+const SPELLED = 64, SPELLED_TEXT = 4096;
+function noteSpelling(ctx, name) {
+  const k = name.toLowerCase(), all = ctx.spelled || (ctx.spelled = Object.create(null)), folds = ctx.folds || (ctx.folds = Object.create(null)), others = (all[k] || []).filter(([n]) => n !== name);
+  const fits = (l) => l.length <= SPELLED && l.reduce((n, t) => n + t.length, 0) <= SPELLED_TEXT;
+  const held = [ctx.vars[k]].concat(folds["bash:" + k] || [], folds["bash:=" + k] || []).filter((t) => typeof t === "string" && t !== SHELL_VAR), texts = others.flatMap(([, l]) => l || []);
+  all[k] = others.concat([[name, fits(held) ? held : null]]); // (null: more than it keeps)
+  if (!others.length) return;
+  if (others.some(([, l]) => !l) || !fits(held.concat(texts))) { ctx.wholes.reachOver = true; all[k] = []; return; }
+  const key = (folds["bash:" + k] ? "bash:" : "bash:=") + k; // (a loop's own list is read first)
+  if (texts.length) folds[key] = (folds[key] || []).concat(texts);
+}
 // (the arguments given: so many, of so much text — `set -- "$@" "$@"` again and again doubles them; past it, none)
 const ARGS_HELD = 1024, ARGS_TEXT = 65536;
 function putArgs(ctx, list) {
@@ -159,8 +173,8 @@ function noteValues(words0, mode, ctx, next) {
         else if (t && t !== SHELL_VAR) names.forEach((n, i) => { const l = lines.map((x) => { const each = x.trim().split(/\s+/); return i === names.length - 1 ? each.slice(i).join(" ") : each[i] || ""; }).filter(Boolean); if (l.length) holdWhole("bash:" + n.toLowerCase(), l, false, mode, ctx); });
       }
     } else if (p === "mapfile" || p === "readarray") { // (the lines it reads: an array's elements)
-      const name = words.slice(1).filter((w, i, l) => !/^-/.test(w) && !/^-[dnOsuCc]$/.test(l[i - 1] || "")).pop(), from1 = (words0.procs || []).some((x) => x.stdin) ? lastOf(words0, ctx) : words0.pipeFrom;
-      if (name && from1) (ctx.arrays || (ctx.arrays = Object.create(null)))[name.toLowerCase()] = printedText(from1, mode, ctx);
+      const name = words.slice(1).filter((w, i, l) => !/^-/.test(w) && !/^-[dnOsuCc]$/.test(l[i - 1] || "")).pop(), from1 = (words0.procs || []).some((x) => x.stdin) ? lastOf(words0, ctx) : words0.pipeFrom, here = [...(words0.herestrings || []), ...docsOf(words0)][0];
+      if (name && (from1 || here !== undefined)) (ctx.arrays || (ctx.arrays = Object.create(null)))[name.toLowerCase()] = here !== undefined ? text(here).trim() : printedText(from1, mode, ctx);
     } else if (p === "set") {
       const at = words.findIndex((w, i) => i > 0 && (w === "--" || !/^[-+]/.test(w)));
       if (at > 0) putArgs(ctx, words.slice(words[at] === "--" ? at + 1 : at).map(text));
@@ -337,4 +351,4 @@ function calledBody(words, mode, ctx) {
   } };
 }
 
-module.exports = { MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, definitions, calledBody, __link };
+module.exports = { MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, noteSpelling, definitions, calledBody, __link };
