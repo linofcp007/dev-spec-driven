@@ -805,7 +805,7 @@ function psRightSides(words, raw, nextSeg, ops) {
   // a glued link's word `s`: where its last slash is, and whether the name behind it is one every link of the word gives as its program —
   // no line break before it, no glob (isDevSpecWord reads one in a short word alone), no wrapper (the program is a later word)
   const endOf = (s) => {
-    if (!ends[s]) { const w = words[s], at = Math.max(w.lastIndexOf("/"), w.lastIndexOf("\\")); ends[s] = { at, plain: !/[\n\r\u2028\u2029]/.test(w) && !/[*?[]/.test(w.slice(at + 1)) && !APPROVAL_WRAPPERS.has(approvalProgram(w.slice(at + 1))) }; }
+    if (!ends[s]) { const w = words[s], at = Math.max(w.lastIndexOf("/"), w.lastIndexOf("\\")); const line = /[\n\r\u2028\u2029]/.test(w); ends[s] = { at, line, plain: !line && !/[*?[]/.test(w.slice(at + 1)) && !APPROVAL_WRAPPERS.has(approvalProgram(w.slice(at + 1))) }; }
     return ends[s];
   };
   // Whether a reading says what its right side `x`, marked the same, says: the same program, the same arguments, no variable before it —
@@ -820,9 +820,11 @@ function psRightSides(words, raw, nextSeg, ops) {
     const c = (l.text ? "t" : "") + (l.own ? "o" : ""), from = args[c];
     // a glued link's program is the whole word, `=` in it — no program's name — unless a path's last name ends the word: no more arguments
     // than its right side's. Before a git writer word it may be a name the command defines (shellOpActions' maybe-git), made where that
-    // asks (up to 64 K a link); no dev-spec name holds `=`, and a word over 200 characters is no glob (devSpecGlob)
+    // asks (up to 64 K a link) — not one shellKnownProgram knows: a reader cmdlet's by its first characters (`[a/get-b]$x=v`), or a
+    // dev-spec glob (devSpecGlob reads none over 200 characters); no other name it knows holds `=`
     if (l.value && from <= l.s + 1 && endOf(l.s).at < words[l.s].length - l.value.length) {
-      if (GIT_PATHSPEC_WRITERS.has(String(words[l.s + 1] || "").toLowerCase()) && (l.first.length > 200 || !isDevSpecWord(l.first))) put(l, { op: "maybe-git", kind: "name", get name() { return approvalProgram(l.first); }, get targets() { return gitWriteTargets(["git"].concat(words.slice(l.s + 1)), 0); } });
+      const e = endOf(l.s), name = () => (e.line ? approvalProgram(l.first) : l.first.slice(Math.max(e.at + 1 - words[l.s].length + l.first.length, 0)).slice(0, 40).toLowerCase());
+      if (GIT_PATHSPEC_WRITERS.has(String(words[l.s + 1] || "").toLowerCase()) && !RE_PS_READER.test(name()) && (l.first.length > 200 || !isDevSpecWord(l.first))) put(l, { op: "maybe-git", kind: "name", get name() { return approvalProgram(l.first); }, get targets() { return gitWriteTargets(["git"].concat(words.slice(l.s + 1)), 0); } });
       return;
     }
     let w = l.w, k = l.net ? 0 : programAt(w, w.raw);
