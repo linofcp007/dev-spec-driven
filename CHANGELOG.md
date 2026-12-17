@@ -52,7 +52,8 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
   - a list that goes through a file, inline scripts and script files, a value changed by a string's own methods or by an expansion's
     operator, a property read on plain text, and a listing that another program rewrites into other names;
   - cmd.exe's delayed variables, a shell on another machine, a link to `.specs/` that has another name, and scripts nested in one another
-    more than a few levels deep.
+    more than a few levels deep;
+  - a listing that goes through more than 64 filters, and a command too long or too nested for these readings that does not name the spec state.
 
   1.52's other known limits stand, except those on listings and on the removers named above.
 - A command that names the spec state and is too long or too nested for these readings is refused at `deny`, as one too long for the
@@ -66,8 +67,10 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
 - Refused now, though it may be harmless:
   - a line-end converter or an in-place edit over everything git tracks, or over every `.json`: it rewrites the state files too. Leave
     `.specs/` out with git's own exclusion;
-  - inside `.specs/`, a removal in a loop whose condition picks the documents alone, and, in a session that stands in a feature's folder, the
-    removal or rename of a folder by its relative name, as with its whole path;
+  - inside `.specs/`, a removal in a loop whose condition picks the documents alone, or asks what no whole state file answers with yes (is it
+    empty, is it a link), and, in a session that stands in a feature's folder, the removal or rename of a folder by its relative name, as with
+    its whole path;
+  - an `rm` without `-r` in a loop whose listing names folders too, `.specs` among them, as `rm .specs` is: list the files alone (`-type f`);
   - a removal's text that a variable holds and hands to a script, as with the same text written there;
   - a loop over everything below the project's root that removes a file where a program of yours says so (`node check.js "$f" && rm "$f"`): the
     guard does not know what that program answers for the state files. Leave `.specs/` out of the listing with git's exclusion.

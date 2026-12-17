@@ -29,7 +29,7 @@ const MAYBE = () => 1;
 const COUNT = () => 1;
 const RE_PASSES = /^(?:sort|uniq|cat|tee|tac|shuf|sort-object|tee-object|get-item|gi|resolve-path|rvpa|convert-path)$/;
 const RE_CHANGES = /^(?:cut|awk|gawk|mawk|sed|perl|dirname|basename|xargs|tr|column|nl|rev|jq|while|python3?)$/;
-const ITEMS_DEEP = 16, ITEMS_STEPS = 1024; // (a pipe's stages gone up for one listing, and for all of a command's)
+const ITEMS_DEEP = 64, ITEMS_STEPS = 1024; // (a pipe's stages gone up for one listing, and for all of a command's)
 // floor: the listing is a ( … )'s of a command this deep — that command is no part of it
 function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
   const W = ctx.wholes, segs = ctx.segsNow || [], cuts = [], set = {};

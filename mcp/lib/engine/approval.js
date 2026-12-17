@@ -295,10 +295,8 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (sa >= 0) out.push(...cliApprovalAction(words.slice(sa + 1), level, meta));
     if (c.wholes) { // (1.53: what it does itself comes before what it says of an item — `if rm "$f"; then …`)
       c.segsNow = segs;
-      const first = !values || mode === "cmd"; // (cmd.exe's `if … del …`: one simple command)
-      if (first) noteTested(words, mode, c);
+      noteTested(words, mode, c);
       noteWhole(words, raw, mode, c, segs[si + 1]);
-      if (!first) noteTested(words, mode, c);
     }
     else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, mode, c);
     else out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
@@ -310,15 +308,15 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       login = su ? words.slice(k + 1).some((w) => /^(?:-|-l|--login)$/.test(w)) : as.some((w) => /^(?:-[A-Za-z]*i|--login)$/.test(w));
       c.afar = afar0 || su || by.includes("wsl") || as.some((w) => /^(?:-[A-Za-z]*[uiH]|--(?:user|login|set-home)(?:=.*)?)$/.test(w));
     }
-    if (depth >= APPROVAL_SHELL_DEPTH) return;
+    if (depth - (c.calls || 0) >= APPROVAL_SHELL_DEPTH) return; // (1.53: a function's own calls have a bound of their own, calledBody)
     // (1.53) a function or a script block called: its body once more with the arguments given — what it sets lasts (but a Bash one's `local`
     // names, and a PowerShell one's variables other than new names: they are its scope's)
     const call = values ? calledBody(words, mode, c) : null;
     if (call) {
-      const was = { args: c.args, same: c.same }, vars = mode === "ps" ? Object.assign({}, c.vars) : null, back = call.locals && call.locals.length ? keepNames(c, call.locals, mode) : null;
-      c.same = true;
+      const { f } = call, was = { args: c.args, same: c.same, calls: c.calls }, vars = mode === "ps" ? Object.assign({}, c.vars) : null, back = call.locals && call.locals.length ? keepNames(c, call.locals, mode) : null;
+      c.same = true; c.calls = (c.calls || 0) + 1; f.deep = (f.deep || 0) + 1;
       ownBounds(c, "calls", () => { call.bind(c); shellApprovalActions(call.body, level, depth + 1, mode, meta, c); });
-      Object.assign(c, was); c.segsNow = segs;
+      Object.assign(c, was); c.segsNow = segs; f.deep--;
       if (vars) Object.assign(c.vars, vars);
       if (back) back();
     }

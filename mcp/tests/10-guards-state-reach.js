@@ -269,7 +269,7 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     // arguments doubled, lines given, two spellings of a name built from each other, names told apart, the stages of every pipe — and a pattern of more alternatives than it takes apart
     const rep = (n, f) => Array.from({ length: n }, (_, i) => (typeof f === "function" ? f(i) : f)).join("");
     const past = {
-      filters: [16, 17, (n) => ["B", "cat .specs/x.md; find . -name '*.log' " + rep(n, "| grep -v zz ") + "| xargs rm"]], blocks: [8, 9, (n) => ["PS", "gc .specs/x.md; " + rep(n, "1 | % { ") + "gci dist" + rep(n, " }") + " | ri -Recurse"]],
+      filters: [64, 65, (n) => ["B", "cat .specs/x.md; find . -name '*.log' " + rep(n, "| grep -v zz ") + "| xargs rm"]], blocks: [8, 9, (n) => ["PS", "gc .specs/x.md; " + rep(n, "1 | % { ") + "gci dist" + rep(n, " }") + " | ri -Recurse"]],
       args: [9, 10, (n) => ["B", "cat .specs/x.md; set -- a b; " + rep(n, "set -- \"$@\" \"$@\"; ") + "rm \"$@\""]], lines: [1024, 1025, (n) => ["B", "cat .specs/x.md; printf '" + rep(n, (i) => "d" + i + "\\n") + "' | while read -r f; do rm $f; done"]],
       texts: [4, 5, (n) => ["B", rep(n, (k) => "for a in " + rep(60, (i) => k + "a" + i + " ") + "; do for b in " + rep(60, (i) => "b" + i + " ") + "; do rm $a$b; done; done; ") + "cat .specs/x.md"]],
       items: [1023, 1025, (n) => ["B", "cat .specs/x.md; rm $(ls " + rep(n, (i) => "d" + i + " ") + ")"]], cuts: [64, 65, (n) => ["B", "cat .specs/x.md; a=$(ls dist); " + rep(n, (i) => "a=$(echo \"$a\" | grep -v z" + i + "); ") + "rm $a"]],
@@ -277,6 +277,7 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
       nested: [30, 40, (n) => ["B", "cat .specs/x.md; rm $(" + rep(n, "echo $(") + "ls dist" + rep(n, ")") + ")"]], spellings: [2, 9, (n) => ["B", "cat .specs/x.md; D=x; " + rep(n, "D=$d$D; d=$D$d; ") + "rm $D"]], renamed: [5000, 5600, (n) => ["B", "cat .specs/x.md; D=x; d=y; : " + rep(n, "$d") + "; rm $d"]],
       stages: [30, 400, (n) => ["PS", "gc .specs/x.md; " + rep(n, "gci dist | sort | sort | sort | ri; ")]], choices: [60, 700, (n) => ["B", "cat .specs/x.md; for f in $(find dist -type f); do " + rep(n, (i) => "a" + i + "=$f; ") + rep(n, '[ -L "$f" ] && echo; ') + 'rm "$f"; done']],
       doubles: [12, 20, (n) => ["PS", "gc .specs/x.md; $a = 'x'; " + rep(n, "$a = $a + $a; ") + "ri $a"]],
+      calls: [15, 16, (n) => ["B", "cat .specs/x.md; " + rep(n, (i) => "f" + i + "() { f" + (i + 1) + " \"$1\"; }; ") + "f" + n + "() { rm \"dist/$1\"; }; f0 x"]],
     };
     const edge = Object.fromEntries(Object.entries(past).map(([k, [in1, out1, f]]) => [k, [at(...f(in1)), at(...f(out1))]]));
     const alts = [64, 66, 400].map((n) => at("B", "find .specs -type f | grep -E '(" + rep(n, (i) => "z" + i + "|") + "roadmap)' | xargs rm"));

@@ -1853,8 +1853,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     its loop), `mapfile` (a here-string or here-document too), `set --` / `shift`, `printf -v`; PowerShell's several names, chains,
     attributes, the variable and alias cmdlets, a splat's table; cmd.exe's `for /f` over a command. `printedText` is what a substitution's
     last command prints — each read once while the outermost one is. `definitions` keeps the bodies of functions and parameter blocks, and
-    `calledBody` reads a body again with a call's arguments: only one that uses a variable and does something to a file (`f.does`), on a budget
-    of its own (`BODIES_TEXT`). What the body sets lasts, but for the names it keeps to itself: a Bash function's `local` ones (`keepNames`:
+    `calledBody` reads a body again with a call's arguments, in the folder of the call: only one that does something to a file, itself or through another it
+    calls (`doesFile`), on a budget of its own (`BODIES_TEXT`). What the body sets lasts, but for the names it keeps to itself: a Bash function's `local` ones (`keepNames`:
     `local d=$1` in one called with the folder made a later, harmless `$d` refused), a PowerShell one's. `putVar` holds a PowerShell list as the
     values of its name, whatever set it. After a `cd` to a loop's value the folder the command stands in is a MARK (`hereText`, `ctx.cwds`): `$PWD`, a
     listing without a path and a relative `cd` start from each. The tracker's names have no case, Bash's do: `bashSpelled`
@@ -1877,24 +1877,33 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
       list, whatever way is taken: a name set there may say which item it was. What a substitution asks is open in the text too (`n=$(grep -c x "$f")`); what
       a process of its own asks — a ( … ), a `{ … }` behind a pipe — only by how that went (`shut`).
     - *A test of one operand on the item itself* (`says`): `-f` a file | a folder, `-d` a folder | a file, `-x` what may run | a file, `-L` / `-h` / `-z` some |
-      nothing, any other nothing | some (a state file is there, is read and is not empty; it is no link).
+      nothing, any other nothing | some (a state file is there, is read and is not empty; it is no link). What is known is two levels, one for a file and one for a
+      folder — it is, it may be, it is not —, in bits such that two things known are their bits together and what two ways have in common the bits of both: a file that is
+      "a folder" or "empty" is at most a maybe (one bit each, `[ -f "$f" ] && [ -s "$f" ] || rm "$f"` was refused).
     - *What asks nothing about the item* leaves it whole: a test of another name, how many a list has, a command whose result says nothing of it
       (`RE_NO_QUESTION`), a counter (`n=$((n+1))`), `if cp …`, `|| exit` / `|| echo` (`RE_LEAVES`), a file command before `||`.
     - *How long it holds: the way the script runs* (`noteFlow`, before each command is read). A state is what is known of each item where a command runs
       (bits, by the item's place); null, nothing runs there. Each list keeps two — where it went well so far, where it did not —, `&&` goes on with the one and
       `||` with the other, and where two ways meet (the end of a list, `fi`) only what BOTH know is left (`meet`; OPEN stays if either has it). So `continue`, `exit`
       and `return` need no rule: their way is null, and the other's knowledge is what is left. Frames (`ctx.flow`): the text, an `if`, a loop, a `case` (each pattern
-      begins as the `case` did: `seg.pattern`), a { … } or ( … ) (`seg.scope`). A command that does not ask does not fail either (`weak`). `continue` leaves
-      only a loop of its own process. Values are never edited in place: a place keeps what stood there (`base`) and a text for each thing known of it
-      (`putKnown`); a value set anew since is another place (`isKnown`).
+      begins as the `case` did: `seg.pattern`), a { … } or ( … ) (`seg.scope`) — a function's definition runs nothing. A command that does not ask does not
+      fail either (`weak`). `continue` leaves only a loop of its own process. Values are never edited in place: a place keeps what stood there (`base`) and a
+      text for each thing known of it (`putKnown`); a value set anew since is another place (`isKnown`).
+    - *`[[ … ]]` is ONE command* whose sides the lexer gives as commands (it splits at `&&`, `||` and a parenthesis): a frame of its own (`test`), where `&&` binds
+      before `||` (`nextStep`, `alt`) as it does not in a list, a `( … )` is no process, and a `!` before it turns the whole. Each side is asked as a `[ … ]` is (`fl.mid`);
+      what follows a group with no operator goes on with it (`fl.tail`: the `]]`, the rest of a pattern such as `\.(a|b)$`).
+    - *A substitution's commands run where the command that holds them stands* — `[ -L "$f" ] && continue; n=$(wc -l < "$f")` —, and the lexer gives them
+      BEFORE it: at the first of them the holder takes its turn (`turn`), each level on a flow of its own (`flowOf`), and is not turned again when its own segment comes. PowerShell's `$( … )` the same.
     - *PowerShell* (`psFlow`): what is known lasts, but in a `catch` — it runs for some of the items its `try` named, to its end — and in the block behind a
       count kept in the loop (`$i++`, `ctx.counts`). One side of an `-and` / `-or` is read as a condition of its own.
     - *Where the condition ends* (`inTest`): at its own `then` / `do`, where PowerShell's block opens — and never at one a substitution in it runs (the lexer
       gives a substitution's commands before the command that holds them).
-    - *The order in approval.js*: `noteFlow`, then the command's words, its operations (`noteWhole`), and only then what it asks (`noteTested`): the
-      command that is itself the condition works on the items as they were. cmd.exe's `if … del …` is one command, so there the question comes first.
+    - *The order in approval.js*: `noteFlow`, then what the command asks (`noteTested`), then its operations (`noteWhole`). What it asks stands in the result of
+      its frame (`f.res`), so it holds from the NEXT command on: the command that is itself the condition works on the items as they were. cmd.exe's `if … del …` is one
+      command, so there it holds at once.
     - *What it costs*: each choice is charged as eight characters of text (`shellWork`), what is known of one value is worked out once, and the names of a `try` are
-      read once however many `catch`es or outer `try`s follow.
+      read once however many `catch`es or outer `try`s follow. A choice made again is not added again (`choose`'s `cut`): without that a name tested 130 times ran out of
+      `MARK_CUTS` and the removal behind it was let through.
     The first design knew a list of condition forms: the first verdict pass found everyday loops refused in four classes beside it (**ask what the shell asks,
     not how it is spelled**). The second marked the items for good: the second pass found it wrong both ways — a `-f` in an `if` still held after the `fi`, the
     `else` was read as the `then`. The third turned one mark round at each `else`: a question asked under it left the mark behind (11 of 1,476 random loops inside
@@ -1909,7 +1918,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     it is what a clean-up looks like. No disk read where no state file's name can fit (`mayName`).
   - **Its bounds are its own** (`ownBounds`: `REACH_TEXTS`, `REACH_WORK`, a project's `REACH_STEPS`; `MARK_ITEMS` / `MARK_CUTS` / `MARKS_HELD`,
     `LISTS_DEEP`, `PRINTS_DEEP`, `ITEMS_DEEP`, `BLOCKS_DEEP`, `ITEMS_STEPS` (stages walked in one command), `RE_TEXTS` (a pattern's alternatives, twice for each optional character) / `RE_LONG`,
-    `RENAMED_TEXT`, `KIN` / `CHOSEN`, `ARGS_HELD` / `ARGS_TEXT`, `FNS_MAX`,
+    `RENAMED_TEXT`, `KIN` / `CHOSEN`, `ARGS_HELD` / `ARGS_TEXT`, `FNS_MAX`, `CALLS_DEEP` (a function called in a function: no nested script,
+    so `APPROVAL_SHELL_DEPTH` does not count it; one that calls itself is read `CALLS_AGAIN` times),
     `BODIES_TEXT`; and nesting past the lexer's own depth, `segs.tooDeep`): what it spends is never taken from the folders' reading. Past one (`W.reachOver`) the command is too long to read
     (`tooLongExpanded("paths")`) — only where it names the spec state at all. Each was found by timing hostile shapes on both versions at 4, 16
     and 64 K, not by the suite: listings in one another read again at each level (7 s at 4 K; open ones filled the stack), a listing filtered from
@@ -1933,6 +1943,18 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     (each repeated to 64 KB) then found two quadratic costs and one thrown error that no list of commands had. And the oracle that settled it: 21,500 random
     loops whose body chooses (`if` / `elif` / `else`, lists, groups, `case`, functions, `catch`), each run for real in Bash 5.2 or PowerShell 7 — every one that
     changed the state from inside `.specs/` is refused, and from above it every one but those whose question the text does not answer.
+    **Then the mutants again, on the new section**: 138 of 256 lived on the fixture. Each was run over the round's 20,650 listed commands, and where none told it
+    apart a command was looked for. Some thirty conditions changed no answer and are gone; the rest have their rows — and one mutant showed a real hole no reader
+    and no random loop had: a removal in a substitution was judged by what was known BEFORE its line, wrong both ways (the generators put nothing in a `$( … )`; 16,000
+    loops that do, run for real, agree now). Two of the conditions taken out had to come back: one kept only a COST bounded (the cut made again, above), the other
+    only a row of the fixture knew. **A condition without effect on every list is dead code only once the fixture, the batteries AND long repeats of it say so.**
+    And one check needs no oracle: the same loop laid out on one line and on several must get the same answer.
+    **The last 18 living mutants were worth more than the 120 before them.** A command written by hand for each showed five classes no list had: the second side of a
+    `[[ a && b ]]` (an everyday clean-up refused — and, read flat, a removal let through), a removal in a PowerShell `$( … )` behind a `catch`, a function that calls
+    another or that names a file of the folder it is called in, and two ways that meet (above). 14,000 more loops with those shapes, run for real, then found that `[[ ]]` has a precedence of its own. A generator finds
+    what its templates hold: **when a class turns up by hand, put it in the generator before fixing it.** 51,500 loops in all; what still passes inside `.specs/` is a name
+    set again in a branch (a stated limit). Of 260 mutants in the end seven live, each looked at: two guard a cost (quadratic without them), three are the same
+    program written otherwise, two defend against text the lexer should never give.
   - **What it leaves out, by class:** a list that goes through a file; inline scripts (as everywhere); a program it does not know
     given such a path (the older `specs-arg` ask covers a path it names); the string methods of a value, an expansion's operator (`${f%/*}`), and a property read on plain text; a
     listing another program rewrites (`sed`, `awk`) into names; above `.specs/`, files chosen by a condition in the loop, by their content, by git's status or attributes, by a
