@@ -7,7 +7,7 @@
 const fs = require("fs");
 const path = require("path");
 
-exports.run = async ({ all, rpc, payload, remeasure, S, tmp, require, __dirname }) => {
+exports.run = async ({ all, rpc, payload, remeasure, fsCalls, S, tmp, require, __dirname }) => {
   const js = (v) => JSON.stringify(v);
   const T = require(path.join(__dirname, "lib", "engine", "index.js")).loadLazyTier();
   const write = (dir, rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
@@ -482,15 +482,20 @@ exports.run = async ({ all, rpc, payload, remeasure, S, tmp, require, __dirname 
     const parse = () => { let n = 0; for (const [rel, t] of texts) n += T.uiChecksOf(T.viewLines(t, rel), rel).findings.length; return n; };
     const med = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];
     // (each side's CPU time, the process's with its reading workers, never the wall clock — 1.51: in a container beside another
-    // suite the pass measured 5 times its alone time while its yardsticks did not, and the row failed. In CPU time the row catches
-    // a second read of the files (1.84–2.22) and a whole second pass (2.05–2.65); a second parse alone it does not catch where the
-    // reads' CPU is large — Windows' reading workers: 1.26–1.49, as on the wall clock before — review 2, R2-REST-07)
+    // suite the pass measured 5 times its alone time while its yardsticks did not, and the row failed. 1.52: with the read-ahead
+    // pool OFF on both sides. readFileHeads starts it by the first reads' own time, the two sides read the files in another order,
+    // and on a loaded container the pass alone started it: its eight workers' ~1.4 s of CPU read as a ratio of 7.57. In one regime
+    // the ratio catches a second parse where the opens are cheap — Linux, 1.84–2.04; on Windows, 1.25–1.57, not every time — and a
+    // whole second pass; a second read is a count, below: the same calls as the bare read's, one open a file)
     const ms = (f) => { const c0 = process.cpuUsage(); f(); const c = process.cpuUsage(c0); return (c.user + c.system) / 1000; };
     // (the pass itself — uiProject over the walk's files, as the report runs it — never a difference of two reports: the scan's
     // own time would be the noise; the report runs it: the opted-in report holds the same inventory)
     const scan = { views: list, scripts: [], truncated: false };
     const pass = () => T.uiProject(scan, null);
     const same = js(pass()) === js(S.designSystemReport(p, { uiPass: true }).uiChecks);
+    const opens = { pass: fsCalls(p + path.sep, pass), bare: fsCalls(p + path.sep, bare) }; // (the pool off there too)
+    const ahead = process.env.DEV_SPEC_TEST_AHEAD;
+    process.env.DEV_SPEC_TEST_AHEAD = "off";
     bare(); parse(); // (warm)
     const sample = remeasure(() => {
       const xs = { pass: [], bare: [], parse: [] };
@@ -502,9 +507,11 @@ exports.run = async ({ all, rpc, payload, remeasure, S, tmp, require, __dirname 
       const m = Object.fromEntries(Object.entries(xs).map(([k, v]) => [k, Math.round(med(v) * 10) / 10]));
       return Object.assign(m, { ratio: Math.round(m.pass / (m.bare + m.parse) * 100) / 100 });
     }, (s) => s.ratio <= 1.5);
+    if (ahead === undefined) delete process.env.DEV_SPEC_TEST_AHEAD; else process.env.DEV_SPEC_TEST_AHEAD = ahead;
     all("1.38 project UI checks (G1′): the pass costs at most 1.5× a bare read of its 400 files plus uiChecksOf of the same texts in memory, a Sass-heavy share (" +
-      Math.round(sass / all1 * 100) + " % of the characters) among them, measured interleaved at the same moment, in CPU time (got " + js(sample) + ")", {
+      Math.round(sass / all1 * 100) + " % of the characters) among them, measured interleaved at the same moment, in CPU time, the read-ahead pool off; and it opens each file once, as the bare read does (got " + js(sample) + ")", {
       ratio: () => sample.ratio <= 1.5,
+      onceEach: () => opens.pass.openSync === 400 && js(opens.pass) === js(opens.bare),
       same: () => same,
       sassShare: () => sass * 3 >= all1,
     });

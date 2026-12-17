@@ -224,6 +224,10 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   start again when git alone outlived its time budget — UNCHECKED, as documented, and no fault of the row. Found by three runs with six
   mutation trees beside the suite, as was 15-quality-ui-checks.js's checks / raw-value ratio (a block of one side, then the other: 4.32;
   in turns now). Keep a run's whole output: a `tail` loses the failed row's name.
+  1.52, found in Docker: a cost row over 96 files or more pins the read-ahead pool off (`DEV_SPEC_TEST_AHEAD`). It starts by the first
+  reads' own time, so on a loaded machine one side of 15-quality-ui-project.js's G1′ started it and the other did not (its workers'
+  ~1.4 s of CPU: a ratio of 7.57); the reads are a count there now. And test-docker.js's limit on a suite (60 min) stays above the
+  chains' own watchdog (30): a run cut by the first has an empty log and names nothing.
 - **Cost guards — the method (1.40).** A ratio of two timings flaked under load where the property it guarded was a count, and
   a yardstick that skipped work the measured side does measured that work's speed instead. A new or changed cost check:
   (1) **counts before it times** — what the regression does to the file system is a count: `fsCalls(under, fn)` (every file
