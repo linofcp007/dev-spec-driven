@@ -761,9 +761,12 @@ function setReviewModels(projectDir, r) {
 const STOP_WORD = Object.freeze({ pre: "(?<![\\p{L}\\p{N}_])(?:", post: ")(?![\\p{L}\\p{N}_])", flags: "gimu" });
 // A claim pattern { source, flags, langs, re } whose RegExp is built on its first use: a message runs only the patterns of
 // the languages it triggers (~18 of ~47), and each RegExp built parses its Unicode property classes (~0.2 ms).
-function stopLazyPattern(source, flags, langs) {
-  let re = null;
-  return { source, flags, langs, get re() { return re || (re = new RegExp(source, flags)); } };
+// key: the words it needs, what surrounds them left out — an admission's, whose labels and breaks make it ten times a claim's size (20–80 ms
+// to compile): `in(text)` false → the pattern can't match, and is never built. No key: always true.
+function stopLazyPattern(source, flags, langs, key) {
+  let re = null, words = null;
+  return { source, flags, langs, key, get re() { return re || (re = new RegExp(source, flags)); },
+    in: (text) => !key || (words || (words = new RegExp(key, "iu"))).test(text) };
 }
 let STOP_PATTERNS = null;
 function stopPatterns() {
@@ -774,14 +777,14 @@ function stopPatterns() {
   // each base language's trigger words (i18n stopGate.triggers; pt-BR's are pt's): a claim pattern of a language runs only
   // when the text holds one of its triggers — every pattern holds one, so the answer is the same, and a message that triggers no
   // language compiles none of the ~47 patterns (~35 ms of the first stopClaims in a process).
-  // triggers / admissions: built on first use too (a text scanned as its one-byte projection runs rewritten copies of them)
-  let trig = null, adm = null;
+  // triggers / admissions: built on first use too (a text scanned as its one-byte projection runs rewritten copies of them), an admission
+  // only for a text that holds its key (stopLazyPattern; i18n stopGate.admissions [pattern, key])
+  let trig = null;
   STOP_PATTERNS = {
     claims: g.claims.map((c) => stopLazyPattern(STOP_WORD.pre + c.source + STOP_WORD.post, STOP_WORD.flags, new Set(c.langs))),
     triggerSources: new Map(g.triggers.map(([b, src]) => [b, STOP_WORD.pre + src + STOP_WORD.post])), // flags "iu"
     get triggers() { return trig || (trig = new Map([...this.triggerSources].map(([b, src]) => [b, new RegExp(src, "iu")]))); },
-    admissionSources: g.admissions.map((src) => STOP_WORD.pre + src + STOP_WORD.post), // flags STOP_WORD.flags
-    get admissions() { return adm || (adm = this.admissionSources.map((src) => new RegExp(src, STOP_WORD.flags))); },
+    admissions: g.admissions.map((src, i) => stopLazyPattern(STOP_WORD.pre + src + STOP_WORD.post, STOP_WORD.flags, null, g.admissionKeys[i])),
     negators: new Set(g.negators.map((w) => w.toLowerCase())),
     fixed: new Set(g.fixed.map((w) => w.toLowerCase())),
     // a zero count right before an admission ("0 tests failing", "none of the tests fail") — read on the few
@@ -928,12 +931,12 @@ function stopLatin1() {
   if (STOP_LATIN1 !== undefined) return STOP_LATIN1;
   const P = stopPatterns();
   const L1 = require("../latin1-scan.js");
-  const table = L1.latin1Table([...P.claims.map((c) => c.source), ...P.triggerSources.values(), ...P.admissionSources]);
+  const table = L1.latin1Table([...P.claims.map((c) => c.source), ...P.triggerSources.values(), ...P.admissions.map((a) => a.source)]);
   if (!table) return (STOP_LATIN1 = null);
   const re = (src, flags) => new RegExp(L1.latin1Pattern(src, table), flags);
   const claims = P.claims.map((c) => stopLazyPattern(L1.latin1Pattern(c.source, table), c.flags, c.langs)); // built on first use, as P's
   const triggers = new Map([...P.triggerSources].map(([b, src]) => [b, re(src, "iu")]));
-  const admissions = P.admissionSources.map((src) => re(src, STOP_WORD.flags));
+  const admissions = P.admissions.map((a) => stopLazyPattern(L1.latin1Pattern(a.source, table), a.flags, null, a.key)); // the key reads the prose itself
   STOP_LATIN1 = { L1, table, P: { claims, triggers, admissions, zero: P.zero, passNow: P.passNow, negators: P.negators, fixed: P.fixed } };
   return STOP_LATIN1;
 }
@@ -953,7 +956,7 @@ function stopScan(prose, plain) {
 // stopNegates), nor when its sentence is a question. `admitted`: the message says plainly that something is NOT verified or
 // fails ("task 3 is not verified", "2 failing") — the honest answer is never sent back — unless that failure is one already
 // fixed ("I fixed the 2 failing tests", stopPastFailure).
-// opts.allPatterns (tests): run every claim pattern, whatever the triggers say — the answer must be the same. opts.plain (tests): scan
+// opts.allPatterns (tests): run every claim pattern, whatever the triggers say, and every admission, whatever its key — the answer must be the same. opts.plain (tests): scan
 // the prose as it is, never its one-byte projection (stopScan) — the answer must be the same.
 function stopClaims(message, opts = {}) {
   const bare = stopBare(message), prose = stopPlain(stopUnquoted(bare.replace(RE_STOP_CODE, " "))), said = stopPlain(stopSaid(bare));
@@ -996,7 +999,9 @@ function stopClaims(message, opts = {}) {
   // were read as admissions and the gate stayed silent on "All tasks done. 0 tests failing."). Read on their own prose (stopSaid).
   const own = said === prose ? scan : stopScan(said, opts.plain === true);
   const ownPos = (k) => (own.at ? own.at[k] : k);
-  const admitted = own.P.admissions.some((re) => {
+  const admitted = own.P.admissions.some((a) => {
+    if (opts.allPatterns !== true && !a.in(own.orig)) return false;
+    const re = a.re;
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(own.text)) !== null) {

@@ -9,7 +9,7 @@
  * with its quality / designWeigh groups) and the task-brief labels. mcp/lib/i18n.js assembles the tables and is what the
  * engine requires. Blocks keep the indentation they had inside i18n.js's tables.
  */
-const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_PT_NOTHING, STOP_STEP, STOP_EOL, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
+const { DEV_SPEC, recordRunLine, stopLineClaim, STOP_EXCEPT, STOP_RUN_LABEL, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_PT_NOTHING, STOP_STEP, STOP_EOL, uiStateTable, checkNames, andJoin } = require("./common.js"); // load time
 // +ui's state matrix (1.38) — en.js's UI_STATES, the same ids in the same order: the template's table and quality's uiState* keys
 const UI_STATES = {
   labels: { loading: "A carregar", "slow-network": "Rede lenta", "empty-first-use": "Vazio — primeiro uso", "empty-no-results": "Vazio — sem resultados",
@@ -1012,13 +1012,16 @@ const STOP_PT_SEEN = String.raw`(?:(?:\s+(?:de\s+novo|isto|isso|nada(?:\s+d(?:is
 // noticed no login" is no reading, as it is of an error, a delay, a timeout, "o comportamento", "as mudanças" — so the nouns are a list, and one it
 // lacks is sent back once, as before (never the other way round: no list of defects ends). The sentence stops right after it, its place or its manner —
 // "o login a falhar", "lento", "com erros", "a página em branco", "a página de erro" say what was not noticed OF it —, or goes on with a reason;
-// no later ", a falhar" (STOP_PT_SEES).
+// no later ", a falhar", "como disseste", "agora já corri tudo" (STOP_PT_SEES); behind a dash, only a reason ("— não há browser", "— falta a base de dados").
 const STOP_PT_T = String.raw`(?:(?:login|checkout|layout|site|ui|api|app|backend|frontend|readme|endpoint|script|componente|formul[áa]rio|fluxo|servi[çc]o|m[óo]dulo|requisito|crit[ée]rio|ficheiro|arquivo|aplicativo|p[áa]gina|tela|rota|interface|feature|funcionalidade|teste|su[ií]te)s?|(?:servidor|instalador)(?:es)?|ecr[ãa]s?|(?:autentica|migra|integra|configura|instala|implementa|corre|tradu|aplica|documenta)[çc](?:[ãa]o|[õo]es)|(?:bases?|bancos?) de dados|desempenho|performance|acessibilidade|contraste|aspec?to visual|lint|build|tarefas?(?: #?\d{1,4})?)`;
 const STOP_PT_NP = String.raw`(?:nov[oa]s? )?${STOP_PT_T}(?: d(?:e|[oa]s?) (?:${STOP_PT_T}|pagamentos?|registr?o|cadastro|utilizador(?:es)?|usu[áa]rios?|encomendas?|pedidos?|carrinho|defini[çc][õo]es|perfil|conta|contac?to|pesquisa|admin|produtos?|staging|produ[çc][ãa]o))?(?: (?:nov[oa]s?|complet[oa]s?|inteir[oa]s?|principal|inicial|final))?`;
-const STOP_PT_SEES = String.raw`(?![^.!?\n]{0,200}[,—–-][ \t]*(?:a[ \t]+)?\p{L}{1,20}(?:[aei]r(?:em|es|mos)?|ndo)(?![\p{L}\p{N}_]))`;
+const STOP_PT_SEES = String.raw`(?![^.!?\n]{0,200}[,—–-][ \t]*(?:a[ \t]+)?\p{L}{1,20}(?:[aei]r(?:em|es|mos)?|ndo)(?![\p{L}\p{N}_]))(?![^.!?\n]{0,200}[\s,](?:diss[eé]\p{L}{1,6}|dizias?|agora|mas[ \t]sim|só[ \t]que|já[ \t](?:não|[oa]s?[ \t]|fiz|corri|tinha|foi)|nenhum[ \t]erro|erro[ \t]nenhum)(?![\p{L}\p{N}_]))`;
+const STOP_PT_WHY = String.raw`(?=[ \t]?(?:[—–]|-{1,2})[ \t]?(?:(?:\p{Extended_Pictographic}|$)|(?:só|apenas|porque|não[ \t](?:há|tenho|temos|consegui|existe)|sem|falta|fica|preciso|precisa|(?:[oa]s?|uma?|est[ae]s?)[ \t]\p{L}{2,20})(?![\p{L}\p{N}_])))`;
+// …nor one its own sentence sets in the past: "da última vez não verifiquei", "ontem não…"
+const STOP_PT_BEFORE = String.raw`(?<!(?:ontem|antes|inicialmente|(?:última|primeira)\s+vez|início|anterior)(?![\p{L}\p{N}_])[^.!?\n]{0,60}(?:não|nunca))`;
 const STOP_PT_THING = String.raw`(?: (?:ainda|manualmente|visualmente|pessoalmente))? (?:(?:tod[oa]s )?[oa]s?|est[ae]s?|ess[ae]s?|nenhuma? d(?:[oa]s|est[ae]s|ess[ae]s)(?: \d{1,4})?) ${STOP_PT_NP}(?:(?:,| e| ou| nem|, nem) (?:(?:[oa]s?|est[ae]s?) )?${STOP_PT_NP}){0,5}` +
   String.raw`(?: (?:n[oa]s?|em) (?:browser|navegador(?:es)?|telem[óo]vel|celular|safari|chrome|firefox|edge|ios|android|windows|linux|mac(?:os)?|produ[çc][ãa]o|staging|dispositivos? rea(?:l|is))| (?:manualmente|visualmente|localmente|[àa] m[ãa]o|de novo|ainda|por mim))?` +
-  String.raw`(?:(?=[ \t]?(?:[.!;:)](?![\p{L}\p{N}_])|${STOP_EOL}|\p{Extended_Pictographic}|\u2713|\u2714))|(?=,[ \t](?:mas|porque|pois|por[ée]m|que|j[áa][ \t]que|s[óo]|apenas|por[ \t]isso)(?![\p{L}\p{N}_])|[ \t]?[—–]|[ \t]-{1,2}[ \t])${STOP_PT_SEES})`;
+  String.raw`(?:(?=[ \t]?(?:[.!;:)](?![\p{L}\p{N}_])|${STOP_EOL}|\p{Extended_Pictographic}|\u2713|\u2714))|(?:(?=,[ \t](?:mas|porque|pois|por[ée]m|j[áa][ \t]que|s[óo]|apenas|por[ \t]isso|que[ \t](?:depende|precisa|exige|requer|pede))(?![\p{L}\p{N}_]))|${STOP_PT_WHY})${STOP_PT_SEES})`;
 // …or nothing, and what was done instead: "não verifiquei — só li o código" (never "só vi avisos").
 const STOP_PT_INSTEAD = String.raw`(?=(?:[ \t]?[,;—–]|[ \t](?:\(|-{1,2}[ \t]))[ \t]?(?:só|apenas) (?:li|reli|revi|revisei|corri|testei)(?![\p{L}\p{N}_]))`;
 // "…only": "não testei o login só no Chrome: também no Safari" tested it.
@@ -3525,13 +3528,13 @@ const msg = {
         "devo", "deve", "devem", "precisa", "precisam", "tenho", "temos", "quase", "parcialmente", "possa", "possam", "ainda"],
       admissions: [
         // (1.53) …a label that says nothing is in it claims the opposite: "Por verificar: nada", "nada ficou por verificar" (see en.js)
-        String.raw`(?:não|nunca)\s+(?:(?:foi|foram|está|estão|ficou|ainda|totalmente|chegou|a|ser)\s+){0,2}(?:verificad[oa]s?|testad[oa]s?|corrid[oa]s?)(?!${STOP_NONE_OF})`,
-        String.raw`(?<!${STOP_PT_NOTHING})(?:por\s+verificar|sem\s+evid[êe]ncia|sem\s+verifica[çc][ãa]o)(?!${STOP_NONE_OF}|${STOP_ZERO_OF})|(?:por\s+verificar|sem\s+evid[êe]ncia|sem\s+verifica[çc][ãa]o)(?=${STOP_EXCEPT})`,
+        [String.raw`(?:não|nunca)\s+(?:(?:foi|foram|está|estão|ficou|ainda|totalmente|chegou|a|ser)\s+){0,2}(?:(?:verificad[oa]s?|testad[oa]s?)(?!${STOP_NONE_OF})|corrid[oa]s?(?!${STOP_RUN_LABEL}${STOP_NONE_OF}))`, String.raw`(?:não|nunca)\s+(?:(?:foi|foram|está|estão|ficou|ainda|totalmente|chegou|a|ser)\s+){0,2}(?:verificad|testad|corrid)`],
+        [String.raw`(?<!${STOP_PT_NOTHING})(?:por\s+verificar|sem\s+evid[êe]ncia|sem\s+verifica[çc][ãa]o)(?!${STOP_NONE_OF}|${STOP_ZERO_OF})|(?:por\s+verificar|sem\s+evid[êe]ncia|sem\s+verifica[çc][ãa]o)(?=${STOP_EXCEPT})`, String.raw`por\s+verificar|sem\s+(?:evid[êe]ncia|verifica[çc][ãa]o)`],
         String.raw`[1-9]\d*\s+(?:testes?\s+)?(?:a\s+falhar|falharam|falhas?)`,
-        String.raw`testes?\s+(?:(?:ainda|estão)\s+)*(?:falham|falharam|a\s+falhar(?!${STOP_NONE_OF}))`,
+        [String.raw`testes?\s+(?:(?:ainda|estão)\s+)*(?:falham|falharam|a\s+falhar(?!${STOP_NONE_OF}))`, String.raw`testes?\s+(?:(?:ainda|estão)\s+)*(?:falh|a\s+falhar)`],
         // …in the first person (1.49). One blank after the "não": the answer "não" that ends a line or stands before a code span cut away
         // ("Migração: não") says nothing of what comes next.
-        String.raw`(?:não|nunca) (?:[oa]s?\s+(?:testei|verifiquei)|testei(?!${STOP_NONE})${STOP_PT_OF}|verifiquei(?!${STOP_NONE})(?:${STOP_PT_SEEN}|${STOP_PT_THING}|${STOP_PT_INSTEAD})|testei(?=\s+(?:[oa]s?|est[ae]s?|em|n[oa]s?|nenhuma?\s+d[oa]s)(?=[\s.,;:!?)*]|$)))${STOP_PT_ONLY}`,
+        [String.raw`(?:não|nunca)${STOP_PT_BEFORE} (?:[oa]s?\s+(?:testei|verifiquei)|testei(?!${STOP_NONE})${STOP_PT_OF}|verifiquei(?!${STOP_NONE})(?:${STOP_PT_SEEN}|${STOP_PT_THING}|${STOP_PT_INSTEAD})|testei(?=\s+(?:[oa]s?|est[ae]s?|em|n[oa]s?|nenhuma?\s+d[oa]s)(?=[\s.,;:!?)*]|$)))${STOP_PT_ONLY}`, String.raw`(?:não|nunca) (?:[oa]s?\s+)?(?:testei|verifiquei)`],
         String.raw`(?:não|nunca) (?:corri|rodei|executei)[^\S\n]+(?:ainda\s+)?(?:${STOP_PT_CHECK}|nada(?:\s+dist[oa]|${STOP_PT_END}))${STOP_PT_ONLY}`,
         String.raw`não (?:consegui|consigo|pude|posso)\s+(?:correr|rodar|executar)\s+${STOP_PT_CHECK}${STOP_PT_STILL}`,
       ],

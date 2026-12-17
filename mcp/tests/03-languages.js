@@ -649,10 +649,12 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
     // key, the same arity for every function and the same length for every list — the layouts (i18n.js LAYOUTS) read the text
     // block's lists by position. The documented exceptions, and nothing else: the maps EN leaves empty because they are an
     // identity in English (msg.sectionNames, msg.secPrivacy.sectionNames — merged into it —, msg.cliOutput.words: PT and ES map
-    // the same English keys), and the stop gate's pattern lists (regex sources — as many as each language needs).
+    // the same English keys), and the stop gate's pattern lists (regex sources — as many as each language needs; an
+    // admission also as [pattern, key]).
     const I = require("./lib/i18n.js");
     const IDENTITY = ["msg.sectionNames", "msg.secPrivacy.sectionNames", "msg.cliOutput.words"];
     const ANY_LENGTH = ["msg.stopGate.claims", "msg.stopGate.negators", "msg.stopGate.admissions", "msg.stopGate.fixed"];
+    const isPattern = (p, at) => typeof p === "string" || (at.endsWith(".admissions") && Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "string" && x)); // [pattern, key] (1.53)
     const kind = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : v instanceof RegExp ? "regexp" : typeof v);
     const shapeOf = (l) => {
       I.msg(l); // the language's file loads on first use — its layouts and the merged groups in place
@@ -661,7 +663,7 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, require }
       const walk = (v, at) => {
         const k = kind(v);
         if (IDENTITY.includes(at)) { identity[at] = k === "object" ? Object.keys(v).sort() : k; return; }
-        if (ANY_LENGTH.includes(at)) { shape.set(at, k); if (k === "array") patterns.push(...v.filter((p) => typeof p !== "string").map(() => at)); return; }
+        if (ANY_LENGTH.includes(at)) { shape.set(at, k); if (k === "array") patterns.push(...v.filter((p) => !isPattern(p, at)).map(() => at)); return; }
         shape.set(at, k === "function" ? "function/" + v.length : k === "array" ? "array/" + v.length : k);
         if (k === "object") for (const key of Object.keys(v)) walk(v[key], at + "." + key);
         if (k === "array") v.forEach((x, i) => walk(x, at + "[" + i + "]"));

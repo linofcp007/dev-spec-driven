@@ -1199,9 +1199,9 @@ function renderCorpusData() {
 // The corpus's task headings, steering stubs, requirement templates: { key: [string…] } — strings only, own keys.
 const taskHeadingsShape = (h) => !!h && typeof h === "object" && !Array.isArray(h) &&
   Object.values(h).every((v) => Array.isArray(v) && v.every((x) => typeof x === "string"));
-// The corpus's stop gate lists (i18n.stopGateLists' shape): claims [{source, langs}], triggers [[lang, source]], string lists.
+// The corpus's stop gate lists (i18n.stopGateLists' shape): claims [{source, langs}], triggers [[lang, source]], string lists, an admission's key at its index.
 const strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
-const stopGateShape = (g) => !!g && typeof g === "object" && ["admissions", "negators", "fixed", "zeroes", "passNow"].every((k) => strings(g[k])) &&
+const stopGateShape = (g) => !!g && typeof g === "object" && ["admissions", "admissionKeys", "negators", "fixed", "zeroes", "passNow"].every((k) => strings(g[k])) && g.admissions.length === g.admissionKeys.length &&
   Array.isArray(g.claims) && g.claims.every((c) => !!c && typeof c.source === "string" && strings(c.langs)) &&
   Array.isArray(g.triggers) && g.triggers.every((t) => strings(t) && t.length === 2);
 let BUILTIN_CORPUS = undefined; // undefined: not looked for yet · null: none usable (render) · else the data

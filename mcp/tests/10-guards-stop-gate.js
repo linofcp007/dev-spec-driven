@@ -107,11 +107,13 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
   // there), never what was not NOTICED (a defect, or a state of the thing: "o login a falhar", "a página em branco"); only — a dash or a
   // parenthesis ends the "not only" check ("não testei — só li o código"), and EN's plain "I did not test it"; none — a label that says nothing
   // is in it ("Unverified: none", "nada por verificar") claims the opposite; struck — text struck through is withdrawn; glued — a code span glued
-  // to a word is one written apart. Every row reads the same past U+00FF and with no filter; the gate and the Stop hook end to end.
+  // to a word is one written apart; over — a label with nothing in it in every shape a closing message gives it, a sentence that says it is over or
+  // was done another way; ran — "not run (n/a)" of a named check says it was not. Every row reads the same past U+00FF, with no filter and with no
+  // key (an admission is built only for a text that holds the words it needs); the gate and the Stop hook end to end.
   {
     const rows = require(path.join(__dirname, "tests", "fixtures", "stop-admissions.json"));
     const judge = (m, o) => { const c = S.stopClaims(m, o); return c.claim ? (c.admitted ? "admitted" : "back") : "no claim"; };
-    const wrong = Object.entries(rows).flatMap(([k, g]) => Object.entries(g).flatMap(([w, ms]) => ms.filter((m) => [judge(m), judge(m, { plain: true }), judge(m + " — \u{1F600}")].some((v) => v !== w)).map((m) => k + " " + w + ": " + m)));
+    const wrong = Object.entries(rows).flatMap(([k, g]) => Object.entries(g).flatMap(([w, ms]) => ms.filter((m) => [judge(m), judge(m, { plain: true }), judge(m, { allPatterns: true }), judge(m + " — \u{1F600}")].some((v) => v !== w)).map((m) => k + " " + w + ": " + m)));
     const p = path.join(tmp, "g153-admissions");
     S.initProject(p, ["core"], "pt");
     const ft = S.createFeature(p, "Billing", ["core"], "", undefined, "pt");
@@ -132,9 +134,16 @@ exports.run = async ({ ok, all, remeasure, S, tmp, hookIn, __dirname }) => {
       const least = (m) => { let best = Infinity; for (let i = 0; i < 4; i++) { const t0 = process.hrtime.bigint(); S.stopClaims(m); best = Math.min(best, Number(process.hrtime.bigint() - t0) / 1e6); } return best; };
       return { slow: unit.map((u) => [u.slice(0, 30), least(text(u, 4975)), least(text(u, 19900))]).filter(([, a, b]) => b > 12 && b > 9 * a) };
     }, (s) => s.slow.length === 0);
+    // an ordinary closing message builds none of the admissions that read what follows a label (common.js STOP_EXCEPT; ~300 ms of a fresh process); one that holds a key builds those it needs
+    const counted = spawnSync(process.execPath, ["-e", "const R = RegExp; let n = 0; globalThis.RegExp = new Proxy(R, { construct(T, a) { if (String(a[0]).includes('excluding')) n++; return new T(...a); } });" +
+      "const S = require(process.argv[1]); const of = (m) => { n = 0; S.stopClaims(m); return n; };" +
+      "console.log(JSON.stringify(['I updated the parser and its tests. All tasks are done.', 'I updated the parser \u2014 and its tests. All tasks are done.', 'Atualizei o parser. Tudo feito.', 'Todo hecho. No lo prob\u00e9.', 'All done. Unverified: none.'].map(of)))",
+      path.join(__dirname, "lib", "spec.js")], { encoding: "utf8" });
+    const built = (() => { try { return JSON.parse(counted.stdout); } catch { return [counted.stderr]; } })();
     all("1.53: the end-of-turn gate — 'não verifiquei o login' / 'no verifiqué el login' admit and what was not noticed does not; 'não testei — só li o código' and EN's 'I did not test it' admit; 'Unverified: none', a struck-through admission and a glued code span do not (wrong: " +
-      js(wrong) + ", the gate: " + js(gate) + ", the hook: " + js(hooked) + ", slow: " + js(slow) + ", timed texts that admit: " + js(admits) + ")", {
-      rows: wrong.length === 0, "the rows are there": [rows.thingPt, rows.thingEs].every((g) => g.admitted.length >= 60 && g.back.length >= 60) && rows.none.back.length >= 100 && rows.only.admitted.length >= 50 && rows.struck.back.length >= 20 && rows.glued.back.length >= 10,
+      js(wrong) + ", the gate: " + js(gate) + ", the hook: " + js(hooked) + ", slow: " + js(slow) + ", timed texts that admit: " + js(admits) + ", long patterns built: " + js(built) + ")", {
+      rows: wrong.length === 0, "the rows are there": [rows.thingPt, rows.thingEs].every((g) => g.admitted.length >= 60 && g.back.length >= 60) && rows.none.back.length >= 100 && rows.only.admitted.length >= 50 && rows.struck.back.length >= 20 && rows.glued.back.length >= 10 && rows.over.back.length >= 130 && rows.ran.admitted.length >= 40,
+      "an ordinary message builds no long pattern": built[0] === 0 && built[1] === 0 && built[2] === 0 && built[3] > 0 && built[4] > 0,
       "end to end": js(gate) === js(["admitted", "admitted", "block unverified", "block unverified", "block unverified", "block unverified"]),
       "the Stop hook": js(hooked) === js(["block", "silent"]), linear: slow.length === 0, "the timed texts never admit": admits.length === 0,
     });
