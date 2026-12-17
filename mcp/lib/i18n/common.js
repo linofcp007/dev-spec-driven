@@ -195,6 +195,28 @@ function stopLineClaim(words, tested, work) {
     String.raw`|(?=[ \t]*[.,!:—–-][^\n]*?(?<![\p{L}\p{N}_])${tested}(?![\p{L}\p{N}_]))|\s+${work})`;
 }
 
+// The stop gate's admissions, what they share (1.53) — in no language's file, as a message mixes them ("Unverified: nada").
+// STOP_NONE: what follows a label and says nothing is in it — "Unverified: none", "Por verificar (nada)", a heading or a bullet below it, the
+// next cell of a row the label opens. The clause ends right after it ("nothing was run" is honest) and takes nothing back ("none, except
+// task 3"). STOP_NONE_OF: up to four more words of the label first ("Unverified tasks: 0", "Not verified by hand: none"). STOP_ZERO_OF: a zero
+// out of a total, after a label that counts what is missing alone ("Unverified: 0 of 12" — "not run (0/12)" says none was run).
+const STOP_EXCEPT = String.raw`(?:[ \t]{0,3}(?:[,(—–-][ \t]{0,3})?(?:except|excluding|besides|apart|other|save|exceto|excepto|salvo|menos|fora|tirando|al[ée]m|aparte|a[ \t]não[ \t]ser|sen[ãa]o|sino)|[ \t]{1,3}but)(?![\p{L}\p{N}_])`;
+const STOP_NONE_END = String.raw`(?!${STOP_EXCEPT})(?=[ \t]{0,3}(?:[.!,;:](?![\p{L}\p{N}_])|[)(|—–]|-[ \t]|$|\p{Extended_Pictographic}|\u2713|\u2714))`;
+const STOP_NONE = String.raw`(?:[ \t]{0,3}(?:[:=(—–]|-{1,2})[ \t]{0,3}|[ \t]{0,3}:?[ \t]{0,3}\n[ \t\n]{0,8}(?:[-+][ \t]{1,3})?|[ \t]{0,9}(?<=^[ \t]{0,6}\|[^|\n]{0,80})\|[ \t]{0,9})_{0,2}` +
+  String.raw`(?:none|nothing|nil|n\/a|nada|nenhuma?s?|nenhuns|ning[uú]n(?:[oa]s?)?|(?:0|zero|cero)(?:[ \t](?:tasks?|items?|tarefas?|itens|tareas?|[íi]tems?))?)_{0,2}` +
+  STOP_NONE_END;
+const STOP_LABEL = String.raw`(?:[ \t]{1,2}[\p{L}\p{N}_'’#\/]{1,24}){0,4}`;
+const STOP_NONE_OF = STOP_LABEL + STOP_NONE;
+const STOP_ZERO_OF = String.raw`${STOP_LABEL}[ \t]{0,3}[:=|][ \t]{0,9}(?:0|zero|cero)[ \t]?(?:\/|of|de)[ \t]?\d{1,6}${STOP_NONE_END}`;
+// "Nada ficou por verificar", "não há tarefas por verificar", "não marquei nada sem evidência": none is — pt.js's and pt-br.js's one copy (en.js
+// STOP_EN_NOTHING). After a "não" a verb of state comes first: "o que não marquei ficou por verificar" names some.
+const STOP_PT_NOTHING = String.raw`(?<![\p{L}\p{N}_])(?:(?:nada|nenhuma?|(?:não[ \t](?:há|existem?|restam?|sobram?|ficou|ficaram|deixei|tenho|temos)(?:[ \t](?:mais|nenhuma?))?|sem|nenhuma?|0|zero)[ \t](?:tarefas?|testes?|ite(?:m|ns)|passos?|crit[ée]rios?))[ \t](?:(?:est[áa]|ficou|fica|foi|marquei|marcad[oa]|deixei)[ \t]){0,2}|não[ \t](?:(?:est[áa]|ficou|fica|foi)[ \t]){0,2}(?:marcad[oa][ \t])?)`;
+// One step of a clause, up to its next break — the "not only" checks look this far for an "only": "I did not test it only in Chrome" tested it,
+// "I did not test it — I only read the code" did not. A dash (a hyphen with blanks around it too) breaks it as a comma does; a parenthesis is one step.
+const STOP_STEP = String.raw`(?:[^.!?,;:\n(—–-]|-(?![\s-])|(?<![\s-])-(?=\s)|\([^)\n]{0,80}\))`;
+// A line that ends there: the next one is no more of its sentence (blank, a bullet, the end) — "não verifiquei o login\na falhar" goes on.
+const STOP_EOL = String.raw`$(?!\n[ \t]{0,12}(?!\d{1,3}[.)][ \t])[\p{L}\p{N}_(])`;
+
 // +ui's state matrix (1.38): a language's UI_STATES — { labels: { <English-stable id>: label, … } in the matrix's order, head,
 // view, a11y } — as the UI States template's table: a header row, its separator and one row per state, its other cells blank.
 // The one source of the rows and of quality's uiStateLabels / uiStateHead / uiStateView / uiStateA11y.
@@ -230,5 +252,5 @@ function checkNames(kinds, names) {
 const andJoin = (list, and) => (list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + and + list[list.length - 1]);
 
 module.exports = { BASE_LANGS, LANGS, LANG_ALIASES, canonicalLang, normalizeLang, baseLang, TEMPLATE_ACS, MARKER_TRACK_ORDER, MARKER_TAG, signalTracks, templateTests, greenLine, templateTestRows,
-  cliQuote, cliPrefix, DEV_SPEC_SCRIPT, DEV_SPEC, recordRunLine, portableCli, FEATURE_SIZES, SIZE_CORE_ACS, coreTemplateAcs, CORE_SUPERSEDED_BY, coreSuperseded, stopLineClaim,
+  cliQuote, cliPrefix, DEV_SPEC_SCRIPT, DEV_SPEC, recordRunLine, portableCli, FEATURE_SIZES, SIZE_CORE_ACS, coreTemplateAcs, CORE_SUPERSEDED_BY, coreSuperseded, stopLineClaim, STOP_EXCEPT, STOP_NONE, STOP_NONE_OF, STOP_ZERO_OF, STOP_PT_NOTHING, STOP_STEP, STOP_EOL,
   uiStateTable, fmtMs, isGuardianPass, checkNames, andJoin };
