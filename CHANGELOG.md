@@ -58,7 +58,7 @@ command, hook, operation or dependency; the MCP tool list is unchanged.
   1.5 s longer; an edit with guard mode on, 20 to 80 ms longer.
 
 ### Tests
-- `node mcp/test.js` 3820 assertions (was 3820), `node cli/test-cli.js` 788 (was 788).
+- `node mcp/test.js` 3890 assertions (was 3820), `node cli/test-cli.js` 788 (was 788).
 - New: the whole folder through the hook (its forms, the packages, links, short names, the sessions and everyday commands
   that must say nothing, and what it costs, as counts) and by its text alone on both platforms (cds, variables, loops,
   conditions, rsync's and robocopy's rules, find's expression, listings); the edit guard's deadline (a late, failed, out-of-memory,
