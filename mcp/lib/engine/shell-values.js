@@ -171,7 +171,7 @@ function putArgs(ctx, list) {
 // ---- What a condition chooses. A condition on a loop's item — on the item, on a name built from it (`n=${f##*.}`, `$p = $_.FullName`), on
 // what a command says of it — leaves which of them go out of sight from there on: those a wildcard or a listing gave are undecided (MAYBE: a
 // file of the state's own where the listing is inside .specs/, nothing above it); names written out still go. One that names nothing of an
-// item (`[ "$V" = 1 ]`) chooses none, and one that asks what the item is says it itself (SAYS).
+// item (`[ "$V" = 1 ]`) chooses none, and one that asks what the item is says it itself (says).
 // ctx.kin: a name → the loops' items it comes from, each by the loop's variable and when it took it (LOOPS), or the arguments it was called
 // with (GIVEN); ctx.within: the condition being read
 const LOOPS = "#", GIVEN = ":$", KIN = 8, CHOSEN = 8;
@@ -356,12 +356,20 @@ function noteBranch(words, mode, ctx) {
     l.pop();
     turn(t, after(t), ctx);
   }
-  if (words[0] === "fi" && t && !t.chain) { l.pop(); if (!t.elif || after(t) === "all") turn(t, after(t), ctx); t = turnOf(ctx); } else if (words[0] === "done" && t) t.loops--;
+  if (words[0] === "done" && t) t.loops--;
+  for (let more = words[0] === "fi"; more && t && !t.chain;) { // (an `elif` is an `if` in the `else` of the one before)
+    l.pop();
+    turn(t, after(t), ctx);
+    const up1 = turnOf(ctx);
+    more = t.inner && !!up1;
+    if (more && t.gone.is && t.gone.not) up1.gone.not = true;
+    t = up1;
+  }
   const lead = leadOf(words);
   for (const w of lead) {
-    if (w === "if") l.push(t = { segs, list: [], gone: {}, side: "is", loops: 0 });
+    if (t && !t.chain && (w === "else" || w === "elif")) turn(t, "not", ctx);
+    if (w === "if" || w === "elif") l.push(t = { segs, list: [], gone: {}, side: "is", loops: 0, inner: w === "elif" });
     else if (t && w === "do") t.loops = (t.loops || 0) + 1;
-    else if (t && !t.chain && (w === "else" || w === "elif")) { turn(t, "not", ctx); if (w === "elif") { t.elif = true; t.side = "is"; } }
   }
   if (t && RE_GONE.test(words[lead.length] || "") && (!(t.loops > 0) || /^(?:exit|return)$/.test(words[lead.length])) && (!op || (t.chain && (words.group || 0) <= t.group))) t.gone[t.side] = true;
 }

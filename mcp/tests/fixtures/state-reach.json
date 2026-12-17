@@ -929,7 +929,11 @@
    "B | for f in $(find . -type f); do if [ -L \"$f\" ] && [ -w \"$f\" ]; then echo; else rm \"$f\"; fi; done",
    "B | for f in $(find . -type f); do if [ ! -s \"$f\" ]; then bash -c 'if true; then true; fi'; fi; rm \"$f\"; done",
    "B | clean() { if [ -f \"$1\" ]; then rm \"$1\"; else echo no; fi; }; for f in $(find . -type f); do clean \"$f\"; done",
-   "B | clean() { if [ -L \"$1\" ]; then echo x; fi; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done"
+   "B | clean() { if [ -L \"$1\" ]; then echo x; fi; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then continue; elif [ ! -s \"$f\" ]; then echo x; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ ! -s \"$f\" ]; then continue; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ ! -s \"$f\" ]; then echo b; else echo c; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ \"$V\" ]; then if [ -L \"$f\" ]; then echo a; elif [ ! -s \"$f\" ]; then echo b; fi; rm \"$f\"; else rm \"$f\"; fi; done"
   ],
   "silent": [
    "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then echo \"keep $f\"; else rm \"$f\"; fi; done",
@@ -944,7 +948,10 @@
    "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then echo a; elif [ -L \"$f\" ]; then rm \"$f\"; fi; done",
    "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then echo a; elif [ \"$V\" ]; then rm \"$f\"; fi; done",
    "B | clean() { if [ -s \"$1\" ]; then echo keep; else rm \"$1\"; fi; }; for f in $(find . -type f); do clean \"$f\"; done",
-   "B | clean() { if [ -s \"$1\" ]; then return; fi; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done"
+   "B | clean() { if [ -s \"$1\" ]; then return; fi; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ -s \"$f\" ]; then continue; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ -d \"$f\" ]; then continue; else continue; fi; rm \"$f\"; done",
+   "B | for f in $(ls -A); do if [ -f \"$f\" ]; then echo a; elif [ -L \"$f\" ]; then echo b; else continue; fi; rm \"$f\"; done"
   ]
  },
  "a list that starts with a condition on the item itself": {
