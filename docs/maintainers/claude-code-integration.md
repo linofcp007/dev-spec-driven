@@ -674,10 +674,17 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   End-of-turn evidence gate and scope guard; `"tests"` — scope plus protected tests, tasks-and-evidence.md → Protected tests;
   the ladder off < on < scope < tests is guards.js `GUARD_LEVELS`). `hooks/guard-hook.js` (PreToolUse `Write|Edit|NotebookEdit|Bash|PowerShell|Monitor`;
   a MultiEdit payload is read too) is silent unless the guard is on (off costs one raw JSON read); `guardCheck()` reads
-  roadmap.json + each feature's `.state.json` / tasks.md, never a repo walk. Its own errors never block: a malformed payload, a
-  broken roadmap.json, any exception → exit 0. It has no deadline of its own (the approval hook's — Human approval guard → The
-  deadline — is not shared): a command that takes it longer than its 10-second timeout in hooks.json to read goes through, as
-  Claude Code lets a hook that times out (1.51, found in fix round 2, stated, older — 1.50 alike).
+  roadmap.json + each feature's `.state.json` / tasks.md, never a repo walk. Before it knows the guard is on its own errors never block:
+  a malformed payload, a broken roadmap.json, any exception → exit 0.
+- **Its deadline (1.52)** is the approval hook's (Human approval guard → The deadline): one runner for both, hook-utils.js
+  `runByDeadline({ file, mark, needs, decide, failed })`. The main thread runs `needs` — the payload's pre-check and `guardedIn`, the
+  session's own projects before any folder a path names —, so an unguarded project, or a call that writes no file, starts no worker;
+  `decide` runs in the worker, and no answer by 6 s, an error, an out-of-memory, an exit without an answer or a worker that cannot
+  start ASKS (`guardMode.noAnswer`, the project's language). Until 1.52 such an edit went through: 1.42 had cut "a deadline that asks on
+  slowness alone" because it would have answered from a PARTIAL plan (a protected test an unread feature holds, allowed) — this one
+  never answers from one: it asks whatever was read. What stays silent: trouble before the guard is known to be on (the session's
+  folders or its roadmap.json never answering). With the guard on an edit costs about 20–80 ms more (the worker's start; 11 runs each,
+  Windows), with it off about 10.
 - **Shell writes are edits.** A command passes the pre-filter only with an output redirection, a writer's name or `find` with a
   writing action (`mayWrite`: `RE_SHELL_WRITE`, then each simple command's first `find` and its `-delete` / `-exec`… after it;
   reads, test runs, builds and git exit there), then `spec.shellWriteTargets(command, mode)` — the approval guard's reader
@@ -738,9 +745,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   (0.70–0.83 s; 40 features 1.4–2.3 s → 0.15–0.18 s). **Per project, never one scope over two:** a scope's gate root comes from the
   OUTERMOST project it recorded (files.js `gateRootOf`) and its template / pack memo from the call's project — on ordinary layouts
   the answers are the same, but a package below a folder NAMED `.specs` (`vendor/.specs/pkg`) would read its own linked `.specs/` as
-  a refused deeper part under the root's scope. guardCheck, guards.js and the facade are unchanged. **Known limit:** a decision
-  past the hook's 10 s timeout lets the edit through, as every guard trouble does (fail-open by policy — a deadline that asked on
-  slowness alone was cut: a partial plan would silently allow a protected test an unread feature holds).
+  a refused deeper part under the root's scope. guardCheck, guards.js and the facade are unchanged. A decision past the deadline asks (1.52, above).
 - **Inside / outside the project** is decided on real paths too (`insideDirAlias()`: an 8.3 name, a junction or symlink to the
   project is inside), never for a NETWORK path (`isNetworkPath`): its realpath would open an SMB connection to a host the agent
   named — `networkPathInside()` decides on the text (inside only under root's own `\\host\share\…`), so a project on a share
@@ -773,7 +778,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   (review 9). Its own trouble before that point exits 0; past it, an engine failure ASKS (`failClosed`).
 - **The deadline: the hook decides by a deadline, not by Claude Code's timeout (1.41.1).** A PreToolUse hook past Claude Code's timeout
   lets the call through, so every slow reader was a way past the guard (R1 and review 1's S1-F1 / F2 / F3). As a process, the hook's
-  MAIN thread arms a timer at the process's start (`DEADLINE_MS` = 6 s from `process.uptime()`'s origin), reads stdin (≤ `MAX_PAYLOAD`
+  MAIN thread (hook-utils.js `runByDeadline` since 1.52, the edit guard's too) arms a timer at the process's start (`DEADLINE_MS` = 6 s from `process.uptime()`'s origin), reads stdin (≤ `MAX_PAYLOAD`
   = 64 M characters: past it the payload is not held — `runHook` drains it — and the hook asks, why `partial`, whatever the level) and
   runs the pre-check alone (`needsDecision` = decide's `preCheck`, text only: a call that can't be an approval exits silent, no worker,
   nothing read from disk; a payload past `MAX_INPUT` = 16 M is never parsed on the main thread — the worker decides on it WHOLE, as on
@@ -796,7 +801,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   approve 173 vs 177 ms: the main thread no longer loads the engine); a call that can't be an approval pays only requiring
   `worker_threads` (~1.5 ms); a Write whose path passes the text pre-check but is no guarded file (a `~1` short name in it) now
   starts a worker to read its real path: +18 ms.
-  `DEV_SPEC_TEST_APPROVAL_DEADLINE_MS` LOWERS the deadline (tests: the hermetic chains keep `DEV_SPEC_TEST_*`; a higher or malformed
+  `DEV_SPEC_TEST_APPROVAL_DEADLINE_MS` LOWERS both hooks' deadline (tests: the hermetic chains keep `DEV_SPEC_TEST_*`; a higher or malformed
   value is the default). **A worker held in a native call (1.50):** Node joins its workers at exit, so one inside ONE
   native call that never returns kept the process alive past Claude Code's timeout, and the call went through (review 2, R2H-F1: a
   FIFO named roadmap.json under a folder a command `cd`s into; a link to a network share that never answers: 21 s). Past the deadline
@@ -1749,6 +1754,79 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   a determined agent with a shell. They read each tool call as text — nothing runs — and ask whenever a command names dev-spec,
   `.specs/` or a guarded file in a form they can't follow; `deny` refuses in auto mode too, but a session with hooks disabled (or
   bypass-permissions, for `ask`) runs no gate. Docs never say a guard "holds in every mode" / "can't be bypassed".
+- **A folder taken whole (1.52).** A removal, a move, a rename or a mirror of the project's own folder, or of one above it, takes the
+  `.specs/` it holds, and no word of the command names that: it passed at deny (older). It is **a reading of its own, after the others —
+  never a rule added to them** (review 1: the first build widened the pre-check every older rule stands behind, so sessions that never
+  used dev-spec were asked about clean-ups, and a guarded package below refused its neighbours'). Three steps, each with its own bounds:
+  - **Wake** — probe.js `wholeCommandMayBe`, beside `approvalCommandMayBe`, never in it: approval-hook.js `preCheck` returns `older` and
+    `whole` apart, and a command only `whole` takes runs none of the older rules (no truncated / unplaced ask either). With no guarded
+    project in the call, hook-utils.js `nearGuarded` looks, from every folder a word names, for a guarded one — `NEAR_READS` folders,
+    `NEAR_CDS` cds — and the engine loads only then, or where the command puts a path together (`RE_SETS_NAME`, `RE_BUILDS`,
+    `RE_ENCODED`, both kinds of quotes, a blank behind a backslash: text it cannot read as folders — review 3: a folder with a blank in
+    its name was never found; every guard fixture needs one). Names after a wildcard's are looked for in each
+    folder it may take. It must stay a superset of what the engine refuses: after a change to either, compare the two over the tests'
+    texts (1,965 pairs, 400 refusals, none missed) and on random paths over a real tree, with links and without (48,000: 1,774
+    refusals, one of them missed — a `..` after a wildcard that takes nothing there, so nothing goes).
+  - **Read** — guards.js `removedFolders(command, mode, base)` → the folders taken, once a command: no project, no file system. The same
+    lexer and tracker in a mode of their own (`ctx.wholes`: a child shell's cd and variables stay in it, `eval` / `source` / `iex` are this
+    shell's), with where each cd goes (`wholeCd`: home, `popd`, `cd -`; a folder no text gives is LOST until an absolute one — then only
+    `.` and `..` count), the folder and home variables (`wholeHere`), an output that is the current folder (`seg.whole`), each value of
+    the loops (`foldTexts`), braces, wildcards. `wholeWords` gives each simple command's words for this reading alone: Bash's unquoted
+    variables, arrays and `+=`, PowerShell's ( … ) as the text it gives (`psParts` / `psWholeText`: literals, lists, `+`, Join-Path —
+    any other expression is unknown), cmd.exe's `start`, xargs' own placeholder. What a pipe hands on (`listedWhole`): a literal, a variable
+    or a list standing alone, and a listing's items; a string inside a stage's script block or a method's arguments is no folder (review 3:
+    `Where-Object` conditions were read as one). `foreach` reads what the command in its list gives the same way; `.Name` of an item is
+    the last part of its path. A condition on a loop's item (`noteTested`) leaves which items go out of
+    sight: from there on only the names written out count, never those a wildcard or a listing gave — a test that the item is there, or
+    a folder, is none. A script another user's shell runs has no home folder here (`ctx.afar`), one another machine's or a container's
+    shell runs is not read (`RE_AWAY`).
+    An operation says what it takes (`deep`: recursion given, not a dry run; `through`: the folder BEHIND a link; `only` / `except`: the
+    remover's or the listing's filters; `rules` / `pre`: rsync's, the first that takes the path deciding, down to the state's files;
+    `keeps` / `src` / `moves`: robocopy's /xd). Both tools go into a folder their source has too, whatever keeps it at the destination
+    alone — rsync's protect, robocopy's full path of the destination's —, so what stays depends on the source: the disk says ("disk"),
+    and a source no text gives, or another machine's, is not asked. Compared with rsync on 5,000 random rule sets (2,587 took the state) and with
+    robocopy on 1,200 random calls (451), each run for real on throwaway folders: never quieter (earlier rounds had found 4 and 31
+    silences: repeat it after a change there).
+    (`links`: robocopy goes through the links it meets.) Past a bound (`WHOLE_TEXTS`, `FOLD_TEXTS`, `FOLD_WORK` — every value a word puts
+    in, whoever reads it —, the tracking's work; `FIND_STEPS`, the decision's: find's tests, rsync's rules, a remover's filters) the
+    session's guarded project refuses, and nothing is said of a project below. Past the read limit only a command that starts with
+    such an operation there does (`folderOpStarts`, case as its shell writes it: a document's "Move the …" is prose), with a reason of its
+    own (`tooLongExpanded("folders")`).
+  - **Judge** — `wholeTakes(W, project, disk, sub)`, through `approvalGuardDecision`'s `opts.whole`: at or above the project →
+    `shellDown("specs")`. The hook asks for the guarded projects of the call by the text, then by the disk (the real path once, then only
+    folders whose name could be one of its path's, `WHOLE_FOLDERS` of them), then for the projects `wholeProjects(W)` finds on the disk in
+    those folders, each by its own level (`sub`: what was not read says nothing of them). An engine failure asks at the strictest level known.
+  - **find is evaluated, not approximated:** `findExpr` parses its expression, `findReaches` walks from the start down to the project's
+    `.specs/` and asks at each folder, and at a file in it, whether the action is reached — yes, no, maybe (a test it does not know: a
+    maybe counts for a folder, never for a file; `-prune` only where sure; `-regex` as globs that take at least as much). Compared with
+    GNU find on 2,400 random expressions: quieter only where its optimizer reorders two actions (one of them).
+  - **A wildcard path is followed through links on the disk** (`wildWalk`, `throughLinks`): the project is known by its real path, so a name
+    after a wildcard that is a link, or a link the wildcard takes, was matched by neither text (found by the suite on a Linux image whose
+    temp folder is a link; macOS's `/tmp` and `/var` are). The folders such a path names are listed, those reached through a link
+    compared by their real path — the last name left as it is: a link removed goes alone, unless a separator follows it —, read once a
+    command (`WHOLE_READS`; past it the session's project refuses, but for a listing of every depth). A listing of every depth
+    (SHELL_ANY) goes through links only where a name is looked for below it, as PowerShell's (`-Include`, a wildcard path's `-Filter`) and
+    cmd.exe's `for /r` were seen to (5.1 and 7, run for real); with `*`, or none, the link itself goes first, and `rd /s`, `del /s` and find
+    never go through one — a clean-up of `node_modules` with workspace links in it must say nothing. `Remove-Item -Recurse -Include` takes its names at any depth (`below`).
+    Compared with Bash on random trees with links, each command run for real in a container: 6,000 commands, 1,494 took the state, none missed for the session's own
+    project; for another's, only past the one folder below that the limits name.
+  - Held by 10-guards-whole-reading.js (texts alone, both platforms' readings), 10-guards-whole-folder.js (the hook, links, 8.3 names,
+    sessions that must be asked nothing, costs as counts). 1.51's readings unchanged on 60,184 of them; 3,496 real commands: none
+    answered differently; 1,187 everyday commands from 8 folders: none quieter, the louder ones all on a folder that holds a guarded
+    project. **Cost** (the hook as a process, Windows): `rm` / `mv` about 45 ms more with no guard, about 150 ms with one; a removing `find` from the
+    top of a tree of 2,400 folders 1.5 s more in a session with no guarded project (`NEAR_READS`, then `WHOLE_READS` folders).
+  - **What it leaves out, by class:** a folder that an unknown variable or another command's output names — a listing a variable holds
+    too —, Bash's extended patterns and its short names for the folder before; a listing another command filters on the way to the
+    remover; in a loop, the items a wildcard or a listing gave once a condition in the body tests them (`noteTested`), or where the
+    listing has an exclusion; a project more than one folder below the one taken (a wildcard's, name by name; find's and a recursive
+    listing's, three); links deeper than the folder robocopy mirrors and its package scopes; files find picks by age or size, or by a
+    name no text gives, files a listing finds by their own names behind a link; inline scripts; a shell on another machine or in a container, whatever folder it shares; git's own commands that
+    move or remove a folder or a worktree, and removers by other names; a path whose `..` follows a link; in a session with no guarded
+    project, a search past the deadline before one is found (silent there). Refused on purpose: a worktree or a fixture folder that holds
+    a guarded project, removed by a file command — everything in it moved or renamed item by item too. Refused though it may not be
+    the folder taken: what PowerShell remoting runs (its script block is read as this machine's), an rsync whose rules stand in a file
+    (`--exclude-from`: not read, so they keep nothing), a name one of the project's folders has removed from more than `WHOLE_FOLDERS`
+    folders in one command.
 - **Known limits — the honest list:** inline scripts and script files the agent wrote (`node -e`, `./x.sh` — interpreters are
   readers here), a shell variable / alias / function DEFINED in an earlier tool call (a path starting with an unknown variable is
   not judged — but a git pathspec holding one covers, FX1), and within one command a variable RE-ASSIGNED in a form the tracker
@@ -1760,38 +1838,26 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   never as joining two strings, so a join that makes a dev-spec name is not read — review 3, R3-REST-03) (review 3, R3G-2 —
   older than the round: the parent reads them the same; the plain `X=…` / `export` / `declare X=` / `$x = …` forms, `{ X=.; }`,
   `true && X=.`, `case`, `${X/src/.}`, `eval`, `source` are read or refused — but an assignment inside a Bash `eval` is not
-  read where the variable is used: 1.51 PRE, stated, older); a folder word the shell joins from quoted pieces or a brace expands
-  (`git -C ap"p" …`, `cd {app,} && …`: read as its literal text, so no project is found there and it is not `unplaced` —
+  read where the variable is used: 1.51 PRE, stated, older); a folder word the shell joins from quoted pieces or a brace expands (read as its literal text, so no project is found there and it is not `unplaced` —
   R3G-3, older; 1.51, found by the HOOK critique, older: so are a wildcard or a provider path as a cd target, a cd option word taken
   as its target, and a `.specs/` word read against another cd than the one in effect at it — under the bounds, in a session whose
-  read candidates are all off the engine never loads, so a project at deny reached that way is not judged; nor is one inside a
-  folder a recursive removal names whole, which the pre-check does not wake on and no reading names as a candidate — 1.48's "the
-  project's folder as a whole"); in Bash, a value set by `read` or `set --`, or by the output of a
+  read candidates are all off the engine never loads, so a project at deny reached that way is not judged); in Bash, a value set by `read` or `set --`, or by the output of a
   command `eval` runs, a loop's variable written inside a word and a brace list right after a variable are not followed (1.51
-  HOLES-PRE build, older: the parent reads them the same); encoded or downloaded text fed to
-  a shell when the command names nothing of dev-spec's (`… | base64 -d | bash`), splatting the CLI's own path (`& node @a`), `git -c
-  alias.x='!…'`, a copy of the CLI under another name, git forms whose files can't be known from the command (`git apply` /
+  HOLES-PRE build, older: the parent reads them the same); encoded or downloaded text fed to a shell when the command names nothing of dev-spec's, the CLI's own path splatted from an array, a git alias given on the command line, a copy of the CLI under another name, git forms whose files can't be known from the command (`git apply` /
   `am`, `git stash pop`, `git reset --hard`, a branch switch), and git's other work-tree writers that move a REF rather than name
   a pathspec (1.45, Git's pathspecs: `reset --hard|--merge|--keep`, `switch` / `checkout <branch>`, `checkout -f`, `merge`,
   `rebase`, `pull`, `revert`, `cherry-pick`, `am`, `apply`, a bare `git stash` — `-u` / `push --include-untracked` too —,
   `sparse-checkout set|add|reapply` — it drops `.specs/` from the work tree —, `read-tree -u`, history rewriters such as
   `filter-branch`) and `git archive … | tar -x` (an extraction that names nothing); for the pathspec writers (FX1, review 1 — what the
-  reading still cannot see): a dev-spec project BELOW the folder git runs in that the command neither names nor runs in — a
-  monorepo's root holding `app/.specs/` and none of its own, `git checkout <old> -- .` there; a project nested in the one judged,
+  reading still cannot see): a dev-spec project BELOW the folder git runs in that the command neither names nor runs in — a monorepo's root with no `.specs/` of its own; a project nested in the one judged,
   which the redo from BASE's exclusion leaves in (it removes the judged project's own `.specs`, R1G-1's second shape) — such a
-  project is no candidate of the hook's; a folder holding the project named by a relative name from outside it with no other
-  covering word in the command (`git checkout <old> -- proj` run from its parent: the pre-filter is text only); a cd that FAILS while
+  project is no candidate of the hook's; a folder holding the project named by a relative name from outside it with no other covering word in the command (the pre-filter is text only); a cd that FAILS while
   the command goes on (`;`) when it moves where a pathspec lands (the reader takes every cd it can follow as done); a `CDPATH`, a
-  work tree, a git dir, a function or an alias set in an earlier tool call or in the environment (a `git config core.worktree` an
-  earlier call made makes `-- .` reach another folder — the class R2G-1 found under FX1's "outside" accept); a function or alias
-  that runs git with its own subcommand (`co(){ git checkout "$@"; }; co <old> -- .`); `find … -exec git …` / `-execdir git …`
-  whatever its operands (`find .. -name app -execdir git checkout HEAD~1 -- . ';'` runs git in another folder: R2G-10); a variable
-  built from pieces into git (`A=gi; B=${A}t; $B $S -- .`: the engine reads it, the text pre-filter does not); and `.guardian/`
+  work tree, a git dir, a function or an alias set in an earlier tool call or in the environment (the class R2G-1 found under FX1's "outside" accept); a function or alias that runs git with its own subcommand; git run by find, whatever its operands (R2G-10); a program name built from pieces into git (the engine reads it, the text pre-filter does not); and `.guardian/`
   reached by a covering pathspec (read for dev-spec's files only; a named `.guardian` path is read as before), an archive
   extracted into the project root without naming `.specs/`, `patch` without a file operand, a Windows command whose files it
   does not name in plain words (a loop over what it lists, a variable or an array, the folder it runs in, a spelling only one
-  shell accepts), or one run on the project's folder as a whole (1.48, stated: the rest of that class is read — Windows' file
-  commands), a removal by a wildcard a shell option widens (find's own delete: read since 1.51 PRE), by a listing handed on through a
+  shell accepts), a removal by a wildcard a shell option widens (find's own delete: read since 1.51 PRE), by a listing handed on through a
   stage or a script block between, by a method of an object, by words a program reads from its input, of names a variable holds in a
   form the tracker does not follow (an operator in Bash's braces, PowerShell's braces — review 2, R2-GUARD-09, older), under a
   provider's full name, or
@@ -1801,9 +1867,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   the command started in rather than the one a `cd` before the loop moved to, a loop's value that is a Windows short name, a cmd.exe
   line inside another one's with no quotes of its own (read up to its first parenthesis), a cmd.exe loop's value that names a
   dev-spec path only once joined to the text written around its variable (`hold()` keeps a value only where it names one alone —
-  review 3, R3-REST-02), or behind its modifier that searches a variable's folders, a Bash script in single quotes on a cmd.exe line, a
-  recursive removal of a folder that holds a project — its own folder or one above it; a listing of that folder piped into a remover
-  is read (1.51, found in fix round 2, stated, older) —, two paths each in its own parentheses given by
+  review 3, R3-REST-02), or behind its modifier that searches a variable's folders, a Bash script in single quotes on a cmd.exe line, what the reading of a whole folder leaves out (1.52, A folder taken whole, below), two paths each in its own parentheses given by
   position or a path built by a subexpression, a loop's or a list's value carried into a variable through another command's output, a
   project inside a folder a quoted cmd.exe line removes in (its words after the quotes are read by the text alone; a line glued to its
   `/c` is read since 1.51 PRE), a recursive listing with no filter
@@ -1815,8 +1879,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   joined), a program spelled with `$'…'` escapes (review 2), a remover's own
   filter, one named with its module, a remover glued to a sign, cmd.exe's `@` or `/c` (its switches glued before it too) beside a
   wildcard, which closes 1.50's R2-REST-02 shapes; Bash's brace sequences, R1-GUARD-10, are read since 1.51 PRE too), a program that shares a reader's name (`APPROVAL_READERS` goes by the name alone), a link to a guarded FILE (not a
-  folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET
-  by hand (`fsutil file setshortname .specs ZZZ` — administrator rights; any name, no `~N`: the rule can't know it); and a command
+  folder) made by one of those routes and then edited through (only its folder's real path is read), and an 8.3 short name SET by hand (administrator rights; any name, no `~N`: the rule can't know it); and a command
   built to be slow for the guard's readers (brace expansions over a long tracked value or of a copy's destination, very long `cd`
   folds), or a file or folder it reads that never answers (a FIFO, a device, a dead network share: 1.50 — it went through before; Human
   approval guard → The deadline): the approval hook answers `ask` at the deadline instead of

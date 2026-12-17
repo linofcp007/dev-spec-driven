@@ -185,6 +185,15 @@ function shortNameOf(seg) {
   }
   return null;
 }
+// (1.52) May the segment be the 8.3 alias of the name `long`, whatever it is (a project's folder)? By the same rule, with no extension read;
+// a name with a character NTFS puts another in place of (a blank, `+`, a letter past ASCII …): by its first letter, or past one so, yes.
+function mayShortOf(seg, long) {
+  const m = RE_SHORT_SEG.exec(String(seg));
+  if (!m) return false;
+  const a = m[1].toUpperCase(), b = String(long).replace(/^\.+/, "").toUpperCase().replace(/ /g, "");
+  if (/^[A-Z0-9_$%'@!(){}^#&.-]+$/.test(b)) { const n = b.replace(/\.[^.]*$/, "").replace(/\./g, ""); return n.startsWith(a) || (a.length === 6 && n.startsWith(a.slice(0, 2)) && /^[0-9A-F]{4}$/.test(a.slice(2))); }
+  return !/^[A-Z0-9]/.test(b) || a[0] === b[0];
+}
 // May a text hold such an alias — a word starting with a short base (or the hash form) and `~<digit>`? The pre-filters' test (a superset
 // of shortNameOf on each segment: the extension is not read), one pass: each alternative is a few fixed characters.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
@@ -456,6 +465,17 @@ function specsHoldProject(root, io = DISK) {
   if (io.isDir(path.join(root, "steering"))) return true;
   if (RE_AUTOGEN.test(io.head(path.join(root, "ROADMAP.md")) || "")) return true;
   return io.folders(root).some((n) => !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md"))));
+}
+// (1.52) The dev-spec projects a folder removed whole takes with it: the folder itself, and those directly in it — never one behind a link
+// there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: guards.js linksIn). Never a network path.
+function projectsIn(dir) {
+  if (isNetwork(dir)) return [];
+  let names;
+  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.isSymbolicLink()).map((d) => d.name); } catch { return []; }
+  let at = dir;
+  try { at = fs.realpathSync.native(dir); } catch { /* as named */ } // (behind a link: the projects' own paths, never the link's)
+  const under = at.endsWith(path.sep) ? at : at + path.sep, all = [at, ...names.map((n) => under + n)]; // (a readdir's own names: one folder below)
+  return all.filter((d) => isDevSpecProject(d));
 }
 
 // ---- where it is ------------------------------------------------------------------------------------------------------------
@@ -786,6 +806,24 @@ function approvalCommandMayBe(raw, win = WIN, decoded = false) {
   return !decoded && s.includes("$'") && approvalCommandMayBe(ansiCText(s), win, true);
 }
 const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g;
+// (1.52) May the command remove, move or mirror over a folder whole: the .specs/ the folder holds goes with it, and no word names it. A test
+// of its own, never the one above's: a command only this one takes is read for the folders it takes whole and nothing else (guards.js
+// removedFolders) — every other rule stays as silent on it as it was. The same spellings read as above: the plain text, backslashes as
+// blanks, the odd blanks, ANSI-C quoting
+const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
+const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)", "i");
+const folderOpMayBe = (t) => RE_FOLDER_OP.test(t) || RE_FIND_DELETE.test(t) || RE_FIND_EXEC.test(t);
+function wholeCommandMayBe(raw, decoded = false) {
+  const s = String(raw);
+  if (folderOpMayBe(approvalPlain(s)) || (s.search(RE_APART) >= 0 && folderOpMayBe(approvalPlain(s.replace(RE_APART, " "))))) return true;
+  if (RE_SHELL_BLANK_X.test(s) && wholeCommandMayBe(s.replace(RE_SHELL_BLANK_XG, " "), decoded)) return true;
+  return !decoded && s.includes("$'") && wholeCommandMayBe(ansiCText(s), true);
+}
+// …and past the read limit, where a simple command starts with one (a long text that names one is a document, not a command)
+// — and as its own shell writes it: "Move the files …", "rename it" start a line of a text
+const RE_HEAD_BASH = /(?:^|[\r\n;&|(])[ \t]*(?:(?:sudo|command|exec|env)[ \t]+)?(?:rm|rmdir|rd|mv|robocopy|rsync)(?:\.exe)?[ \t]+\S/;
+const RE_HEAD_PS = /(?:^|[\r\n;&|(])[ \t]*(?:(?:sudo|command|exec|env)[ \t]+)?(?:rm|rmdir|rd|del|erase|ri|mv|move|mi|ren|rni|robocopy|[Rr][Ee][Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]|[Mm][Oo][Vv][Ee]-[Ii][Tt][Ee][Mm]|[Rr][Ee][Nn][Aa][Mm][Ee]-[Ii][Tt][Ee][Mm])(?:\.exe)?[ \t]+\S/;
+const folderOpStarts = (t, ps) => (ps ? RE_HEAD_PS : RE_HEAD_BASH).test(t);
 
 // The files the approval guard stands on, by their path (any separators, case-blind) → { setting, feature? } | null:
 // .specs/roadmap.json ("roadmap": the guard and the project's gates), a .state.json anywhere below .specs/ ("state": a feature's
@@ -1150,9 +1188,9 @@ function isLoopbackUrl(u) {
 module.exports = {
   SESSION_MAX_UP, PROJECT_MAX_UP, RE_AUTOGEN, RE_UNEXPANDED_VAR, unexpandedVar, usable, RE_HOME_PREFIX, expandHome, isNetwork,
   fsTargetPath, editTargets, utf16OrUtf8, textOf, jsonOf, readText, readJsonFile, isUtf16, openRegular, readRegularText, readRegularJson,
-  SHORT_NAME_LONGS, shortNameOf, mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
+  SHORT_NAME_LONGS, shortNameOf, mayShortOf, mayShortName, shortAliasesOf, mayShortIn, shortNamesRead, shortDirAt, winPathTrim, realPrefix, realPathLoose, longPath, withFsMemo,
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
-  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
+  trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf,
   RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,

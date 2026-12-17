@@ -578,7 +578,7 @@ exports.run = async ({ ok, skip, all, S, tmp, rpc, payload, hookIn, __dirname, r
     for (const c of lits) for (const tool of ["Bash", "PowerShell"]) for (const win of WIN ? [true, false] : [false]) {
       if (candidate(c, win)) continue;
       dropped++;
-      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: "# .specs\n" + c }, cwd: P }, "deny", { meta: {}, lang: "en", win, project: P });
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: "# .specs\n" + c }, cwd: P }, "deny", { meta: {}, lang: "en", win, project: P, whole: false }); // (1.52: a folder taken whole has a pre-filter of its own)
       if ((d.actions || []).some((a) => a.kind === "guard-down")) leak.push(tool + " win=" + win + " " + c.slice(0, 100));
     }
     const narrow = ["git add .", "git status .", "git diff -- .", "git -C src status .", "git log --oneline ../x", "git clone https://example.com/r.git .",

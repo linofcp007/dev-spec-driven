@@ -28,7 +28,7 @@
  *
  * It NEVER blocks on its own trouble BEFORE the pre-check passes: a malformed payload or any error there exits 0 silently — past it
  * (a guarded project, a call that may be an approval) an engine failure ASKS. As a process (1.41.1) it decides in a worker under a
- * deadline, and no answer by it asks (runAsProcess, below), a worker held in a native call that never returns included (1.50). It FAILS CLOSED on a
+ * deadline, and no answer by it asks (hook-utils.js runByDeadline), a worker held in a native call that never returns included (1.50). It FAILS CLOSED on a
  * roadmap.json that exists and doesn't parse: the strictest "approvalGuard": "ask" | "deny" its raw text names still holds
  * (appending a byte to the file must not switch the guard off; a BOM-less UTF-16 file is read through its NULs), on a missing one
  * while the .specs/ holds features (ask), on a projectDir that is no local path (a bad file:// URI — ask), and
@@ -46,7 +46,7 @@ const path = require("path");
 // The hooks' runner (stdin, the safety net, the one flushed exit) and what the hooks share before the engine loads (hooks/hook-utils.js:
 // the probe's readers, editTargets, approvalProjects, parseProjectDir — each loading the probe on first use, past the cheap pre-check).
 const HU = require("./hook-utils.js");
-const { runHook, probe } = HU;
+const { probe } = HU;
 
 const LEVELS = ["off", "ask", "deny"];
 // The tools that run a shell command — Monitor too (it runs its command in the Bash tool's shell).
@@ -212,7 +212,7 @@ function failClosed(meta, why = "error", seconds) {
 }
 
 // The pre-check — what the payload's text alone says, nothing read from disk: null (it can't be an approval — silent) or the call's parts
-// { ti, command, fp, mcpFile }. decide's first step, and the main thread's whole share of the hook as a process (needsDecision).
+// { ti, command, fp, mcpFile, tool, older, whole }. decide's first step, and the main thread's whole share of the hook as a process (needsDecision).
 function preCheck(payload) {
   if (!isObj(payload)) return null;
   const event = payload.hook_event_name || payload.hookEventName || "";
@@ -234,8 +234,11 @@ function preCheck(payload) {
       mcpFile = RE_MCP_MAYBE.test(text) || (RE_FILE_URL_TEXT.test(text) && RE_MCP_MAYBE.test(fileUrlText(text)));
     } catch { mcpFile = true; }
   }
-  if (!approvalTool && !(command && candidate(command)) && !fp && !mcpFile) return null;
-  return { ti, command, fp, mcpFile, tool };
+  // (1.52) older: every reading the guard had before; whole: may the command take a folder whole (hook-utils.js wholeCandidate) — a command
+  // that only the second takes is judged by that reading alone
+  const older = command ? candidate(command) : approvalTool || !!fp || mcpFile, whole = !!command && HU.wholeCandidate(command);
+  if (!older && !whole) return null;
+  return { ti, command, fp, mcpFile, tool, older, whole };
 }
 // The hook's decision on one payload → the object it prints (ask / deny) or null (silent). opts.timedOut: the stdin safety net fired —
 // a payload that doesn't parse is a partial one. opts.onLevel(s) (the process's worker, 1.41.1): called once the candidate projects'
@@ -255,7 +258,7 @@ function decide(raw, opts = {}) {
 }
 // decide past the pre-check: the edited paths, the candidate projects and their levels, the engine.
 function judge(payload, pre, opts) {
-  const { ti, command, fp, mcpFile, tool } = pre;
+  const { ti, command, fp, mcpFile, tool, older, whole } = pre;
   const cwd = typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd.trim() : null;
   // the edited path as the file system reads it — `./`, `..`, an NTFS stream, an 8.3 short name and a folder linked
   // to .specs/ (hook-utils editTargets, the engine's approvalEditTargets); an MCP call's strings once each.
@@ -297,18 +300,27 @@ function judge(payload, pre, opts) {
   // (FX1) a folder the call names past the candidates' bounds was not read (hook-utils approvalProjects' truncated): it may be a
   // project at deny — ask, whatever the read ones answer; (FX2, R2G-7) a folder git runs in that the reader cannot place (unplaced):
   // the engine judges the call at ask at least (it reads that folder as uncertain) — never a return before it
-  if ((unreadableProject || cands.truncated || cands.unplaced) && s.level < 1) s.level = 1;
+  if (older && (unreadableProject || cands.truncated || cands.unplaced) && s.level < 1) s.level = 1;
   // (1.46 AUTO) the user's `--autopilot away` grant raises every ask to deny: nobody is there to answer it, and an ask can be answered
   // by a PermissionRequest hook, --permission-prompt-tool or an SDK host's callback. hooks/autopilot-hook.js awayRaise — the SESSION's
   // grant, never removed here (not grantOf: its prompt_id compare removes a grant, and this hook enforces). Stricter only: an off stays
   // off, a deny stays deny; read only while some level is ask (no lstat otherwise); any throw → no raise. The floor (rawLevel) and FX1 /
   // FX2's ask are already in: both are raised. In memory, for this call — nothing is written. Each level raised is marked (`away`): the
   // engine's reason says ask, raised while away — never "meta.approvalGuard: deny" — and so does the deadline's ask (knownOf).
-  let away = false;
-  try { away = (s.level === 1 || levels.some((l) => l.level === 1)) && require("./autopilot-hook.js").awayRaise(payload) === true; } catch { away = false; }
-  if (away) { for (const l of levels) if (l.level === 1) { l.level = 2; l.away = true; } if (s.level === 1) { s.level = 2; s.away = true; } }
+  let away = null; // (read once, the first time some level is ask)
+  const raise = (ls) => {
+    if (!ls.some((l) => l.level === 1)) return;
+    if (away === null) try { away = require("./autopilot-hook.js").awayRaise(payload) === true; } catch { away = false; }
+    if (away) for (const l of ls) if (l.level === 1) { l.level = 2; l.away = true; }
+  };
+  raise([s, ...levels]);
   if (typeof opts.onLevel === "function") opts.onLevel(s);
-  if (!s.level) return null;
+  // (1.52) the folders the command takes whole: judged for each guarded project of the call and, with none, for those a folder it names may hold
+  let known = s; // (the strictest project judged so far: no guarded one in the call, the first such folder's)
+  const near = (d) => { const l = levelsOf([d])[0]; if (l.level > 0) known = l; return l.level > 0; };
+  const guarded = levels.filter((l) => l.level > 0), takes = whole && (guarded.length > 0 || (!!cwd && HU.nearGuarded(cwd, command, near)));
+  if (!(older && s.level) && !takes) return null;
+  if (known !== s) { raise([known]); if (typeof opts.onLevel === "function") opts.onLevel(known); }
 
   // Past the pre-check: an engine failure asks (failClosed), it never allows silently.
   try {
@@ -320,19 +332,19 @@ function judge(payload, pre, opts) {
     const rank = (d) => Math.max(0, LEVELS.indexOf(d));
     // (1.49) the file system last, after EVERY project's reading of the text: a folder that never answers must not hold up another project's
     // refusal (opts.later — guards.js, the folders of a recursive delete), so those are asked in a second round, where nothing stopped the call
-    const ask = (j, later) => {
+    const ask = (j, later, more) => {
       const dir = j.dir || cwd || process.cwd();
       // resolveFeature (as the MCP server): the prompt and the command name the feature the engine will act on
       // in that project — its slug — never the raw argument (slugify drops text in other scripts, which must not reach the prompt).
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
       // project (1.45): the folder this answer guards — where a git pathspec resolves to, the one .specs/ an exclude may remove
       return spec.approvalGuardDecision(payload, LEVELS[j.level], { lang: spec.projectLang(dir), meta: j.meta, resolveFeature,
-        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later, memo: j.memo || (j.memo = {}) });
+        uriPath: HU.fileUriToPath, projectUnreadable: unreadableProject, project: dir, held: j.held, away: j.away === true, later, memo: j.memo || (j.memo = {}), whole: false, ...more });
     };
     // (1.50, review 3: R3-GUARD-03) 1.49's folders in the second ("first"), the folders 1.50's added readings ask about in a third,
     // after every project's second: one of theirs that never answers must not hold up a refusal 1.49 gave
-    let r = null, round = [s, ...levels.filter((l) => l.level > 0 && l.dir !== s.dir)];
-    for (const later of [false, "first", true]) {
+    let r = null, round = older && s.level ? [s, ...levels.filter((l) => l.level > 0 && l.dir !== s.dir)] : [];
+    for (const later of round.length ? [false, "first", true] : []) {
       const left = [];
       for (const j of round) {
         const one = ask(j, later);
@@ -344,40 +356,39 @@ function judge(payload, pre, opts) {
       if (r.decision === "deny" || cands.truncated || !left.length) break;
       round = left;
     }
-    if (r.decision !== "ask" && r.decision !== "deny") return cands.truncated ? failClosed(s.meta, "projects") : null;
+    // (1.52) last, where none of that refused the call: the folders it takes whole — the text read once (removedFolders); for the projects of the
+    // call by their text, then by the disk, then for the projects on the disk in those folders, each by its own level
+    const W = takes && !(r && r.decision === "deny") ? spec.removedFolders(command, tool === "PowerShell" ? "ps" : "bash", cwd) : null;
+    const judged = (js, later, sub) => js.some((j) => { const one = ask(j, later, { whole: W, sub }); if (!r || rank(one.decision) > rank(r.decision)) r = one; return r.decision === "deny"; });
+    if (W && !judged(guarded, false, false) && !judged(guarded, true, false)) {
+      const seen = new Set(levels.map((l) => path.resolve(l.dir).toLowerCase()));
+      const subs = levelsOf(spec.wholeProjects(W).filter((d) => !seen.has(d.toLowerCase()))).filter((l) => l.level > 0);
+      raise(subs);
+      for (const l of subs) if (l.level > known.level) known = l;
+      if (known !== s && typeof opts.onLevel === "function") opts.onLevel(known);
+      judged(subs, true, true);
+    }
+    if (!r) return null;
+    if (r.decision !== "ask" && r.decision !== "deny") return older && cands.truncated ? failClosed(s.meta, "projects") : null;
     const out = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: r.decision, permissionDecisionReason: r.reason } };
     if (r.userNote) out.systemMessage = r.userNote; // deny: the reason goes to the agent — the user sees the command to run
     return out;
   } catch {
-    return failClosed(s.meta);
+    return known.level ? failClosed(known.meta) : null;
   }
 }
 
 // ---- as a process (hooks/hooks.json): a decision by the deadline (1.41.1, review 1 of the glob fix) --------------------------------
-// A PreToolUse hook past Claude Code's timeout lets the call through (code.claude.com/docs/en/hooks), so a reader that takes long — a
-// super-linear shape, a huge payload, a slow disk — was a way past the guard (R1, S1-F1 / F2 / F3). The main thread arms the deadline at
-// the process's start (DEADLINE_MS from it, process.uptime), reads stdin (≤ MAX_PAYLOAD characters) and runs the pre-check alone
-// (needsDecision: a call that can't be an approval exits here, silent — no worker, nothing read from disk; a payload past MAX_INPUT is
-// never parsed on the main thread: it goes to the worker whole). EVERYTHING else — the candidate projects, their roadmap.json, the
-// engine, the decision — runs in a worker_threads worker with a heap limit (WORKER_LIMITS), this same file. No answer by the deadline,
-// a worker error, its exit without an answer, an out-of-memory, a worker that could not start: ASK (failClosed: why "timeout" /
-// "error", in the project's language once the worker named it — the worker tells the candidate projects' strictest level before it
-// loads the engine; silent when it told level 0: no project the call may act on has the guard on). A payload past MAX_PAYLOAD — more
-// than the hook holds — asks whatever the level (why "partial"). hooks.json's timeout (10 s) minus DEADLINE_MS is the margin for the
-// process's start and the answer's write (measured: claude-code-integration.md → Human approval guard). Node ends a
-// process only once its workers have: one held in a native call that never returns (a dead network share, a device made where no reader
-// looks) kept it past Claude Code's timeout — since 1.50 the process ends itself, its answer written. The readers before the engine
-// still open no file that is not a regular one (probe.js openRegular), and the engine's read gate reads none below .specs/ (files.js).
-// DEV_SPEC_TEST_APPROVAL_DEADLINE_MS lowers the deadline (tests only: the hermetic chains keep DEV_SPEC_TEST_*; it never raises it).
-const DEADLINE_MS = 6000;
-const STUCK_MS = 500; // past the deadline: how long the worker has to end before the hook answers without it
+// hook-utils.js runByDeadline: the main thread reads stdin (≤ MAX_PAYLOAD characters) and runs the pre-check alone (needsDecision: a call
+// that can't be an approval exits here, silent — no worker, nothing read from disk; a payload past MAX_INPUT is never parsed on the main
+// thread: it goes to the worker whole). EVERYTHING else — the candidate projects, their roadmap.json, the engine, the decision — runs in
+// its worker. No answer from it: ASK (failClosed: why "timeout" / "error", in the project's language once the worker named it — the
+// worker tells the candidate projects' strictest level before it loads the engine; silent when it told level 0: no project the call may
+// act on has the guard on). A payload past MAX_PAYLOAD — more than the hook holds — asks whatever the level (why "partial"). The readers
+// before the engine still open no file that is not a regular one (probe.js openRegular), and the engine's read gate reads none below
+// .specs/ (files.js).
 const MAX_INPUT = 16 * 1024 * 1024; // past this many characters the main thread parses nothing: the worker gets the payload whole
 const MAX_PAYLOAD = 64 * 1024 * 1024; // past this many, the hook does not hold the payload (runHook drains the rest): ask
-const WORKER_LIMITS = { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64, stackSizeMb: 8 };
-function deadlineMs(env = process.env) {
-  const v = Number(env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS);
-  return env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS !== undefined && env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS !== "" && Number.isFinite(v) && v >= 0 ? Math.min(v, DEADLINE_MS) : DEADLINE_MS;
-}
 // The main thread's share of decide: may the payload need a decision? Its pre-check passes; a payload past MAX_INPUT (never parsed here:
 // the worker decides on it whole); or a payload that doesn't parse, cut short by the safety net, that names what partial() reads.
 // false: silent, no worker.
@@ -392,62 +403,18 @@ function needsDecision(raw, opts = {}) {
   }
   return preCheck(payload) !== null;
 }
-function runAsProcess() {
-  const { Worker } = require("worker_threads");
-  const deadline = deadlineMs();
-  let late = false, settle = null, known = null; // known: the worker's strictest level once it read the projects ({ level, meta })
-  // the answer without the worker's: silent once it said no project has the guard on (level 0), else ask — in the project's language
-  // once the worker named it
-  const failed = (why) => (known && known.level === 0 ? null : failClosed(known && known.meta, why, Math.ceil(deadline / 1000)));
-  // Past the deadline the worker is ended first, then the answer is written. (1.50) One held in a native call does not end (STUCK_MS), and
-  // Node joins its workers at exit — past Claude Code's timeout, which lets the call through: this process then ends itself the hard way,
-  // the answer already flushed (runHook). Its exit code is not 0; Claude Code reads the answer all the same.
-  let worker = null;
-  setTimeout(() => {
-    late = true;
-    if (worker) worker.terminate();
-    if (settle) setTimeout(() => { if (settle) settle(failed("timeout")); }, worker ? STUCK_MS : 0);
-  }, Math.max(0, deadline - process.uptime() * 1000));
-  process.on("exit", () => { if (late && worker) process.kill(process.pid, "SIGKILL"); });
-  runHook((raw, opts) => {
-    if (opts.tooBig) return failClosed(undefined, "partial"); // past MAX_PAYLOAD: not held, so not read — ask, whatever the level
-    const timedOut = !!opts.timedOut;
-    if (!needsDecision(raw, { timedOut })) return null;
-    if (late) return failed("timeout");
-    return new Promise((resolve) => {
-      settle = (out) => { settle = null; resolve(out); };
-      let w;
-      try {
-        w = new Worker(__filename, { workerData: { approvalHook: true, raw, timedOut }, resourceLimits: WORKER_LIMITS, stdout: true });
-      } catch {
-        return settle(failed("error"));
-      }
-      worker = w;
-      w.on("message", (m) => {
-        if (isObj(m) && isObj(m.known)) known = m.known;
-        else if (isObj(m) && "out" in m && settle) settle(m.out);
-      });
-      w.on("error", () => { if (settle) settle(failed("error")); });
-      w.on("exit", () => { worker = null; if (settle) settle(failed(late ? "timeout" : "error")); });
-    });
-  }, { maxInput: MAX_PAYLOAD });
-}
 // What the worker tells the main thread once the strictest level is known (s = decide's): the level (0: silent on a failure) and the
 // meta the deadline's ask is worded from — at ask when the user's away grant raised it (s.away, 1.46: the ask never says deny).
 const knownOf = (s) => ({ level: s.level, meta: { lang: s.meta && typeof s.meta.lang === "string" ? s.meta.lang : undefined, approvalGuard: s.away === true ? "ask" : LEVELS[s.level] } });
-// The worker: decide on the payload the main thread handed it (whole — parsed here when it was past MAX_INPUT), the strictest level
-// told as soon as it is known.
-function runAsWorker() {
-  const { parentPort, workerData } = require("worker_threads");
-  const onLevel = (s) => parentPort.postMessage({ known: knownOf(s) });
-  parentPort.postMessage({ out: decide(workerData.raw, { timedOut: workerData.timedOut, onLevel }) });
-}
 
-module.exports = { decide, candidate, needsDecision, deadlineMs, knownOf, DEADLINE_MS, STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS };
-// As a process: the main thread (runAsProcess), or the worker it starts (the same file, its workerData marked — whatever require.main
-// says there).
-{
-  const wt = require("worker_threads");
-  if (!wt.isMainThread && isObj(wt.workerData) && wt.workerData.approvalHook === true) runAsWorker();
-  else if (wt.isMainThread && require.main === module) runAsProcess();
-}
+module.exports = { decide, candidate, needsDecision, deadlineMs: HU.deadlineMs, knownOf, DEADLINE_MS: HU.DEADLINE_MS, STUCK_MS: HU.STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS: HU.WORKER_LIMITS };
+HU.runByDeadline({
+  file: __filename,
+  mark: "approvalHook",
+  needs: needsDecision,
+  decide: (raw, opts) => decide(raw, { timedOut: opts.timedOut, onLevel: (s) => opts.onLevel(knownOf(s)) }),
+  // silent once the worker said no project has the guard on (level 0), else ask
+  failed: (why, seconds, known) => (known && known.level === 0 ? null : failClosed(known && known.meta, why, seconds)),
+  maxInput: MAX_PAYLOAD,
+  tooBig: () => failClosed(undefined, "partial"), // past MAX_PAYLOAD: not held, so not read — ask, whatever the level
+}, require.main === module);

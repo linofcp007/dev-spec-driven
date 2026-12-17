@@ -128,8 +128,14 @@ exports.run = async ({ ok, all, S, tmp, __dirname, require }) => {
   // S9-c: its SubagentStop recorder, a reviewer's transcript outside every layout) and the plan hook. No CLAUDE_PROJECT_DIR /
   // SPEC_PROJECT_DIR: the cwd alone decides. A job's name is its hook's file, `:<event>` after it for a second event of one hook.
   const pre = path.join(base, "preload.js");
-  fs.writeFileSync(pre, "process.on('exit', () => { if (process.env.PROBE_OUT) require('fs').writeFileSync(process.env.PROBE_OUT, String(Object.keys(require.cache).some((k) => /[" +
-    BS + BS + "/]mcp[" + BS + BS + "/]lib[" + BS + BS + "/]spec" + BS + ".js$/.test(k)))); });\n");
+  // (1.52: the edit guard's engine loads in its worker, where the preload runs too — written as it loads: the process may end before that
+  // worker's own exit)
+  fs.writeFileSync(pre, ["const fs = require('fs'), Module = require('module'), o = process.env.PROBE_OUT;",
+    "if (o) {",
+    "  const load = Module._load;",
+    "  Module._load = function (request) { if (String(request).split(String.fromCharCode(92)).join('/').endsWith('/mcp/lib/spec.js')) fs.writeFileSync(o, 'true'); return load.apply(this, arguments); };",
+    "  process.on('exit', () => { if (!fs.existsSync(o)) fs.writeFileSync(o, 'false'); });",
+    "}", ""].join("\n"));
   const agentT = path.join(base, "agent-a1b2c3d4e5f6a7b80.jsonl");
   put(agentT, js({ type: "assistant", isSidechain: true, message: { id: "msg_01AAAA", model: "claude-opus-4-5", role: "assistant", content: [{ type: "text", text: "DONE" }],
     usage: { input_tokens: 3, output_tokens: 40, cache_read_input_tokens: 9000, cache_creation_input_tokens: 700 } }, uuid: "a-1", timestamp: "2026-11-20T10:00:00.000Z" }) + "\n");

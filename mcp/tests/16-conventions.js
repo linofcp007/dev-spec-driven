@@ -582,6 +582,13 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, root, tmp, libSource
       // the definition and rowsPlan's call — main() runs the plan's commands, never one it builds itself
       planOnly: () => (src.match(/\bsuiteCommand\(/g) || []).length === 2 && /\bof rowsPlan\(o\)/.test(src),
     });
+    // 1.52: a suite's time limit in the container leaves the suite's own watchdog on a chain (30 min by default) the time to name the
+    // chain that hung, one started late too: at 20 min it never could, and the run's log was empty
+    const chainMax = /CHAIN_TIMEOUT_S : (\d+)\) \* 1000;/.exec(fs.readFileSync(path.join(root, "scripts", "test-runner.js"), "utf8"));
+    all("1.52: test-docker gives a suite twice the time the suite gives one of its chains, and runs it under that limit (got " + js([TD.SUITE_TIMEOUT_MS, chainMax && chainMax[1]]) + ")", {
+      twice: () => chainMax !== null && TD.SUITE_TIMEOUT_MS >= 2 * Number(chainMax[1]) * 1000,
+      used: () => /\], \{ timeout: SUITE_TIMEOUT_MS \}\);/.test(src),
+    });
   }
 
   // 1.17: no regex literal lost its backslashes (a heredoc'd edit once turned /^\s*status\s*:/i into /^s*statuss*:/i in

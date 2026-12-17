@@ -656,7 +656,7 @@ Tracks: ${label}. Tick before calling the feature done.`,
     project: "act on a project folder (projectDir) the approval guard can't read",
     projects: "act on more folders than the approval guard reads in one call (past 12 the call names, or 16 of one kind, the rest go unread)",
     tooLong: (length) => `run a shell command too long for the approval guard to read (${length} characters) that names dev-spec or .specs/`,
-    tooLongExpanded: (what, max) => what === "total" ? `run a shell command that names dev-spec or .specs/ whose paths, with its variables and cd folder put in, add up to more text than the approval guard reads (${max} characters)` : `run a shell command that names dev-spec or .specs/ in which a variable, the cd folder or a script built from its arguments grows longer than the approval guard reads (${max} characters)`,
+    tooLongExpanded: (what, max) => what === "folders" ? "run a shell command that removes, moves or mirrors folders and is too long for the approval guard to read whole" : what === "total" ? `run a shell command that names dev-spec or .specs/ whose paths, with its variables and cd folder put in, add up to more text than the approval guard reads (${max} characters)` : `run a shell command that names dev-spec or .specs/ in which a variable, the cd folder or a script built from its arguments grows longer than the approval guard reads (${max} characters)`,
     unreadable: "run a shell command that names the dev-spec CLI with an approval word in a form the approval guard can't read (an unknown launcher, a glob, a variable or a joined string)",
     roadmapEdit: "edit .specs/roadmap.json by hand (it holds the approval guard and the project's gates)",
     stateEdit: (feature) => `edit the .state.json of '${feature}' by hand — its approvals, evidence and history`,
@@ -2406,6 +2406,7 @@ const msg = {
       ask: (pending, stale) => "dev-spec guard: no approved tasks cover code changes right now — approve a feature's tasks (spec_approve) or confirm to proceed." +
         (pending ? ` Features with tasks awaiting approval: ${pending}.` : "") +
         (stale ? ` Tasks changed after their approval (review, then re-approve the tasks phase): ${stale}.` : "") + " (Guard mode is on — " + DEV_SPEC + " init --guard off disables it.)",
+      noAnswer: (s) => (s ? `dev-spec guard: this change could not be checked in time (no answer within ${s} s)` : "dev-spec guard: this change could not be checked (the guard failed)") + " — confirm to proceed, or make it in smaller steps. (Guard mode is on — " + DEV_SPEC + " init --guard off disables it.)",
       forced: (list) => `dev-spec guard: code changes are covered only by a FORCED tasks approval (${list}) — its checks were failing when it was approved.`,
       on: "Guard mode ON — Write/Edit on code files outside .specs/ asks for confirmation while no feature has approved, unfinished tasks (roadmap.json meta.guard). Test files are allowed while a feature's test plan is approved and the feature is unfinished (Phase 4 writes the failing tests before the tasks gate), and every code file while a spike is under way (its prototype).",
       off: "Guard mode OFF — code edits are not gated.",

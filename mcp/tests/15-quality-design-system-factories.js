@@ -161,10 +161,12 @@ exports.run = async ({ all, S, tmp, remeasure, require, __dirname }) => {
       return d;
     };
     const lines = (line, n) => (line + "\n").repeat(n);
+    // (1.52: CPU time, the process's with its reading workers, never the wall clock — as the UI checks' row since 1.51: with Docker and
+    // other suites beside it the gate's row failed on time the process did not run)
     // (a sample: each side's best of `runs` runs — two, three for the gate —, interleaved: a burst on a shared machine lands on
     // one run of a side)
     const pair = (hard, soft, runs) => {
-      const t = (p) => { const t0 = Date.now(); S.designSystemReport(p); return Date.now() - t0; };
+      const t = (p) => { const c0 = process.cpuUsage(); S.designSystemReport(p); const c = process.cpuUsage(c0); return (c.user + c.system) / 1000; };
       t(hard); t(soft);
       return () => { const h = [], s = []; for (let k = 0; k < (runs || 2); k++) { h.push(t(hard)); s.push(t(soft)); } return [Math.min(...h), Math.min(...s)]; };
     };

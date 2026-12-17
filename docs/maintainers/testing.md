@@ -141,7 +141,7 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   empty temp folder as its working folder (`<temp base>/<spec-test-|cli-test->XXXXXX`, removed once it closed — The temp base) and an
   environment without the variables that steer the plugin — `SPEC_PROJECT_DIR`, `CLAUDE_PROJECT_DIR`, `SPEC_MCP_*`,
   `CLAUDE_PLUGIN_*`, `COLUMNS` and every `DEV_SPEC_*` but the suites' own `DEV_SPEC_TEST_*` (`DEV_SPEC_TEST_CHAIN`,
-  `DEV_SPEC_TEST_CWD`, `DEV_SPEC_TEST_BASH` / `_ZSH` / `_FISH`; 1.41.1: `DEV_SPEC_TEST_APPROVAL_DEADLINE_MS`, which only lowers the
+  `DEV_SPEC_TEST_CWD`, `DEV_SPEC_TEST_BASH` / `_ZSH` / `_FISH`; 1.41.1: `DEV_SPEC_TEST_APPROVAL_DEADLINE_MS` (since 1.52 the edit guard's too), which only lowers the
   approval hook's deadline — a test sets it for the hook it starts, never export it) — scripts/test-runner.js `isolate()` / `hermeticEnv()`; 1.29:
   nor the maintainer's installed plugins — `DEV_GUARDIAN_CLI` is dropped and `CLAUDE_CONFIG_DIR` names an absent folder inside
   the chain's own (`no-claude-config`), so no dev-guardian plugin cache is seen (init / spec_upgrade would offer its gate on one
@@ -220,6 +220,14 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   09-evidence.js, 10-guards.js, 10-guards-stop-gate.js, 13-imports.js and 15-quality.js (bounds unchanged; 1.32.1: 13-imports-scan.js's
   two budgets too); and on one non-timing miss seen only under load — 16-conventions.js asks git `check-ignore` once more when it
   answers nothing.
+  1.52: the approval and edit guards' stuck-worker rows (10-guards-hooks-cost.js `soon`), and 10-guards-readonly.js makes a review's
+  start again when git alone outlived its time budget — UNCHECKED, as documented, and no fault of the row. Found by three runs with six
+  mutation trees beside the suite, as was 15-quality-ui-checks.js's checks / raw-value ratio (a block of one side, then the other: 4.32;
+  in turns now). Keep a run's whole output: a `tail` loses the failed row's name.
+  1.52, found in Docker: a cost row over 96 files or more pins the read-ahead pool off (`DEV_SPEC_TEST_AHEAD`). It starts by the first
+  reads' own time, so on a loaded machine one side of 15-quality-ui-project.js's G1′ started it and the other did not (its workers'
+  ~1.4 s of CPU: a ratio of 7.57); the reads are a count there now. And test-docker.js's limit on a suite (60 min) stays above the
+  chains' own watchdog (30): a run cut by the first has an empty log and names nothing.
 - **Cost guards — the method (1.40).** A ratio of two timings flaked under load where the property it guarded was a count, and
   a yardstick that skipped work the measured side does measured that work's speed instead. A new or changed cost check:
   (1) **counts before it times** — what the regression does to the file system is a count: `fsCalls(under, fn)` (every file
@@ -250,6 +258,11 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   default `--jobs` (the pre-push's setting), its numbers in its comment. **A mutation pass over a cost guard (1.42):** a mutant
   that only the chain timeout catches — a reader the 1.17 H block (05-markdown-trace.js, 100,000-line inputs) guards made
   quadratic — is a kill: run its file with `DEV_SPEC_TEST_CHAIN_TIMEOUT_S=180` and a timeout fails it in minutes, not 30.
+  **A mutant of a source the build reads (1.52):** run `node scripts/build.js` in its copy before the tests. The hook reads the stale
+  generated file's hash and loads the engine, a test of that filter fails whatever the mutant does, and the kill says nothing: 34
+  mutants of guards.js passed for killed so, and the tests written for them found five faults. Read which test failed, never the count.
+  **A random comparison's generator (1.52):** 32-bit steps alone (`Math.imul`), never `seed * 1103515245`: the product passes 2^53, every seed
+  ends in one cycle of 10,466 draws, and runs told as thousands of cases were one or two thousand. Print how many cases are distinct.
 - **The source guards follow the layout:** the U+FEFF guard reads mcp/test.js, scripts/test-runner.js and every file of
   mcp/tests/. The engine guards (U+FEFF, backslash-stripped regex literals) also read scripts/build.js — a bundle's
   registry comes from it — and `libSources()` leaves a user-built `mcp/lib/spec.bundle.js` out (the sources verbatim: it

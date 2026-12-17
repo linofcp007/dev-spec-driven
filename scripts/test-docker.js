@@ -51,7 +51,10 @@ const ROOT = path.resolve(__dirname, "..");
 // The engines floor first (package.json engines.node — raise it, drop its image), then the LTS lines, musl and glibc both.
 const DEFAULT_IMAGES = ["node:18-alpine", "node:22-bookworm-slim", "node:24-alpine", "node:26-trixie-slim"];
 const SUITES = { mcp: "mcp/test.js", cli: "cli/test-cli.js" };
-const SUITE_TIMEOUT_MS = 20 * 60 * 1000;
+// Longer than the suite's own watchdog on a chain (test-runner.js CHAIN_TIMEOUT_MS, 30 min), for a chain that started late too:
+// that one names the chain that hung, this one leaves an empty log — the suite prints at its end (1.52: 20 min cut a run that was
+// only slow, node:18-alpine at --jobs 2 on a loaded machine; the next one took 16).
+const SUITE_TIMEOUT_MS = 60 * 60 * 1000;
 const LOG_DIR = path.join(os.tmpdir(), "dev-spec-docker");
 
 const USAGE = `usage: node scripts/test-docker.js [--image <name>]... [--suite mcp|cli] [--jobs <n>] [--no-git] [--rebuild] [--root] [--mounted] [--alias-tmp]
@@ -257,4 +260,4 @@ function main() {
 
 // (required — mcp/tests/16-conventions.js reads the arguments and the container's command offline — it runs nothing)
 if (require.main === module) main();
-else module.exports = { parseArgs, suiteCommand, aliasFor, rowsPlan, DEFAULT_IMAGES, ALIAS_TMP };
+else module.exports = { parseArgs, suiteCommand, aliasFor, rowsPlan, DEFAULT_IMAGES, ALIAS_TMP, SUITE_TIMEOUT_MS };

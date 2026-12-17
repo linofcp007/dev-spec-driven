@@ -20,8 +20,9 @@
  * under way (its prototype) — a protected test aside — spec.guardCheck decides. Every target is checked and the STRICTEST answer
  * is printed: deny > a protected test's ask > the scope ask.
  *
- * It NEVER blocks on its own trouble: a malformed payload, a broken roadmap.json or any internal error exits 0
- * silently. It is cheap: guard off costs one small file read (the engine is loaded only when the guard is on),
+ * It NEVER blocks on its own trouble before it knows the guard is on: a malformed payload, a broken roadmap.json or an error there exits 0
+ * silently. Past that (1.52) it decides in a worker under a deadline, as the approval hook does, and no answer — too slow, an internal
+ * error — asks. It is cheap: guard off costs one small file read (the engine is loaded only when the guard is on),
  * and the decision reads roadmap.json plus each feature's .state.json / tasks.md — never a repo walk — ONCE per project per call,
  * however many files a command writes (1.42: one read-cache scope per project around its checks).
  * The edited file's path is the agent's: a network one (\\host\share\…) is never stat'ed or realpath'ed — inside / outside
@@ -36,7 +37,7 @@ const path = require("path");
 // The hooks' runner (stdin, the safety net, the one flushed exit) and the project probe (mcp/lib/probe.js — the one dev-spec project
 // rule, the session's candidate projects, a JSON file read as the engine reads it: UTF-8 or UTF-16 with a BOM), required on first use
 // — past the pre-filter: a call that edits nothing loads nothing more.
-const { runHook, payloadOf, eventOf, probe, sessionFlagFile } = require("./hook-utils.js");
+const { runByDeadline, payloadOf, eventOf, probe, sessionFlagFile, rawLangOf } = require("./hook-utils.js");
 
 // the shell tools — the engine reads which files a command writes (spec.shellWriteTargets). Before it loads, a
 // command must hold an output redirection or the name of a program that writes, removes, moves, copies or extracts files (the
@@ -127,9 +128,8 @@ function guardOn(dir) {
   }
 }
 
-// The hook's decision on one payload → the object it prints (ask, or the forced-approval note) or null (silent).
-function decide(raw) {
-  const payload = payloadOf(raw);
+// The pre-check, the payload's text alone: null (no file written), or { command, target, tool, cwd } — the shell command, or the edited file.
+function preCheck(payload) {
   if (!payload) return null;
   const event = eventOf(payload);
   if (event && event !== "PreToolUse") return null;
@@ -140,20 +140,30 @@ function decide(raw) {
   if (command !== null && !mayWrite(command)) return null;
   const target = command !== null ? null : [ti.file_path, ti.notebook_path, ti.path].find((v) => typeof v === "string" && v.trim());
   if (!target && command === null) return null;
-
+  return { command, target, tool, cwd: typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd : null };
+}
+// A project this edit may belong to whose guard is on (its folder), or null.
+function guardedIn({ command, target, cwd }) {
   // The raw pre-check: is the guard on in any project this edit may belong to — the session's dev-spec projects (probe.sessionProjects:
   // the nearest at or above the session's cwd — a cd'd subfolder, a worktree —, the project dir Claude Code or the user exported) and
   // (a monorepo) the nearest one above the edited file's folder (a shell command's path-like words)? The engine
   // then picks THE project (spec.sessionProject: a worktree's copy of .specs/ maps to the checkout the MCP server writes
   // in) and spells the edited file under it.
+  // The session's own come first: with the guard on there, no path the agent names is read here (the main thread runs this, before the
+  // worker the deadline can end).
   const PR = probe();
-  const cwd = typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd : null;
-  const anchors = PR.sessionAnchors();
-  const local = (p) => typeof p === "string" && p.trim() && !PR.isNetwork(p);
+  const local = (p) => isLocal(PR, p);
   const near = (p) => { try { return local(p) ? PR.nearestDevSpec(path.dirname(path.resolve(cwd && local(cwd) ? cwd : process.cwd(), p))) : null; } catch { return null; } };
   const words = target ? [target] : pathWords(command);
-  const cands = [...PR.sessionProjects({ cwd, anchors }), ...words.map(near)].filter(Boolean);
-  if (![...new Set(cands)].some(guardOn)) return null;
+  return PR.sessionProjects({ cwd, anchors: PR.sessionAnchors() }).find(guardOn) || [...new Set(words.map(near).filter(Boolean))].find(guardOn) || null;
+}
+const isLocal = (PR, p) => typeof p === "string" && p.trim() && !PR.isNetwork(p);
+
+// The hook's decision on one payload → the object it prints (ask, or the forced-approval note) or null (silent).
+function decide(raw) {
+  const payload = payloadOf(raw), pre = preCheck(payload);
+  if (!pre || !guardedIn(pre)) return null;
+  const { command, target, tool, cwd } = pre, PR = probe(), anchors = PR.sessionAnchors(), local = (p) => isLocal(PR, p);
 
   const spec = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const targets = target ? [target] : spec.shellWriteTargets(command, tool === "PowerShell" ? "ps" : "bash");
@@ -208,6 +218,22 @@ function decide(raw) {
   return null;
 }
 
-module.exports = { decide, mayWrite, pathWords };
-// As a process (hooks/hooks.json): the payload from stdin, decide run once; any unexpected error is a silent no-op (never a block).
-if (require.main === module) runHook(decide);
+// ---- as a process (hooks/hooks.json): a decision by the deadline (1.52: hook-utils.js runByDeadline, the approval hook's) ------------
+// The main thread runs the pre-check and asks whether the guard is on: an unguarded project starts no worker. With it on, a decision that
+// does not come — a command that takes past the deadline to read, a slow disk, the engine failing — ASKS: past Claude Code's timeout the
+// edit went through. needs → { lang } (what the ask is worded in) or null.
+function needs(raw) {
+  const pre = preCheck(payloadOf(raw)), dir = pre && guardedIn(pre);
+  return dir ? { lang: rawLangOf(dir) } : null;
+}
+function failed(why, seconds, known, needed) {
+  const out = { hookEventName: "PreToolUse", permissionDecision: "ask" };
+  try {
+    const i18n = require(path.join(__dirname, "..", "mcp", "lib", "i18n.js"));
+    out.permissionDecisionReason = i18n.msg(i18n.normalizeLang(needed && needed.lang)).guardMode.noAnswer(why === "timeout" ? seconds : null);
+  } catch { /* the ask goes without a reason */ }
+  return { hookSpecificOutput: out };
+}
+
+module.exports = { decide, mayWrite, pathWords, needs };
+runByDeadline({ file: __filename, mark: "guardHook", needs, decide, failed }, require.main === module);

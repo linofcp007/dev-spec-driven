@@ -10,13 +10,15 @@
  *
  *   - runHook / finish / payloadOf / eventOf — every hook's process: the payload read from stdin and parsed, decide run once, the
  *     safety net, the one flushed exit.
+ *   - runByDeadline — a guard's hook as a process: its decision in a worker, an answer by the deadline.
  *   - probe() — mcp/lib/probe.js, required on first use (each hook's pre-filter runs before it).
  *   - editTargets / fsTargetPath — the probe's (the engine's approvalEditTargets / guardTargetPath ARE them).
  *   - parseProjectDir / fileUriToPath / unexpandedVar — ONE reading of an MCP tool's projectDir (a path or a local file:// URI), the
  *     approval hook's and the MCP server's.
  *   - approvalProjects — the projects an approval-shaped tool call may act on, for the approval hook's raw level read.
  *   - sessionFlagFile — a tiny per-session marker in the OS temp folder (the guard hook's forced-approval note, once a session).
- *   - rawLangOf — the language of a fence's deny (the e2e and schedule fences): a session project's raw meta.lang, else "en".
+ *   - rawLangOf — the language of a fence's deny (the e2e and schedule fences) and of the edit guard's unanswered ask: a session
+ *     project's raw meta.lang, else "en".
  *   - claimProse / claimMatch — the stop gate's claim scan as the Stop hook's pre-filter, from the build's
  *     hooks/stop-claims.generated.json.
  * mcp/tests/10-guards-guard-downs.js checks the readings agree with the engine's.
@@ -70,6 +72,68 @@ function runHook(decide, opts = {}) {
   process.stdin.on("error", () => finish());
   setTimeout(() => run(input, true), SAFETY_NET_MS).unref(); // the safety net
 }
+// ---- a guard's hook as a process: its decision by a deadline (1.41.1 the approval hook's; 1.52 the edit guard's too) --------------------
+// A PreToolUse hook past Claude Code's timeout lets the call through (code.claude.com/docs/en/hooks), so a reader that takes long — a
+// super-linear shape, a huge payload, a slow disk — is a way past a guard. The main thread arms the deadline at the process's start
+// (DEADLINE_MS from it, process.uptime), reads stdin and runs h.needs alone; EVERYTHING else — h.decide — runs in a worker_threads worker
+// with a heap limit (WORKER_LIMITS), the hook's own file again (h.file, its workerData marked h.mark). No answer by the deadline, a worker
+// error, its exit without an answer, an out-of-memory, a worker that could not start: h.failed's answer. hooks.json's timeout (10 s)
+// minus DEADLINE_MS is the margin for the process's start and the answer's write (measured: claude-code-integration.md → Human approval
+// guard). h: { file, mark, needs(raw, { timedOut }) → falsy: silent, no worker · decide(raw, { timedOut, onLevel }) — onLevel(known): what
+// the worker tells before its answer · failed(why "timeout" | "error", seconds, known, needed) · maxInput, tooBig() }.
+// DEV_SPEC_TEST_APPROVAL_DEADLINE_MS lowers the deadline (tests only: the hermetic chains keep DEV_SPEC_TEST_*; it never raises it).
+const DEADLINE_MS = 6000;
+const STUCK_MS = 500; // past the deadline: how long the worker has to end before the hook answers without it
+const WORKER_LIMITS = { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 64, stackSizeMb: 8 };
+function deadlineMs(env = process.env) {
+  const v = Number(env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS);
+  return env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS !== undefined && env.DEV_SPEC_TEST_APPROVAL_DEADLINE_MS !== "" && Number.isFinite(v) && v >= 0 ? Math.min(v, DEADLINE_MS) : DEADLINE_MS;
+}
+// (main: the hook's file is the process's main module — in the worker it starts, its workerData says so, whatever require.main says there)
+function runByDeadline(h, main) {
+  const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
+  if (!isMainThread) {
+    if (workerData && workerData[h.mark] === true) parentPort.postMessage({ out: h.decide(workerData.raw, { timedOut: workerData.timedOut, onLevel: (known) => parentPort.postMessage({ known }) }) });
+    return;
+  }
+  if (!main) return;
+  const deadline = deadlineMs();
+  let late = false, settle = null, known = null, needed = null;
+  const failed = (why) => h.failed(why, Math.ceil(deadline / 1000), known, needed);
+  // Past the deadline the worker is ended first, then the answer is written. (1.50) One held in a native call does not end (STUCK_MS), and
+  // Node joins its workers at exit — past Claude Code's timeout, which lets the call through: this process then ends itself the hard way,
+  // the answer already flushed (runHook). Its exit code is not 0; Claude Code reads the answer all the same.
+  let worker = null;
+  setTimeout(() => {
+    late = true;
+    if (worker) worker.terminate();
+    if (settle) setTimeout(() => { if (settle) settle(failed("timeout")); }, worker ? STUCK_MS : 0);
+  }, Math.max(0, deadline - process.uptime() * 1000));
+  process.on("exit", () => { if (late && worker) process.kill(process.pid, "SIGKILL"); });
+  runHook((raw, opts) => {
+    if (opts.tooBig) return h.tooBig();
+    const timedOut = !!opts.timedOut;
+    needed = h.needs(raw, { timedOut });
+    if (!needed) return null;
+    if (late) return failed("timeout");
+    return new Promise((resolve) => {
+      settle = (out) => { settle = null; resolve(out); };
+      let w;
+      try {
+        w = new Worker(h.file, { workerData: { [h.mark]: true, raw, timedOut }, resourceLimits: WORKER_LIMITS, stdout: true });
+      } catch {
+        return settle(failed("error"));
+      }
+      worker = w;
+      w.on("message", (m) => {
+        if (m && typeof m === "object" && m.known && typeof m.known === "object") known = m.known;
+        else if (m && typeof m === "object" && "out" in m && settle) settle(m.out);
+      });
+      w.on("error", () => { if (settle) settle(failed("error")); });
+      w.on("exit", () => { worker = null; if (settle) settle(failed(late ? "timeout" : "error")); });
+    });
+  }, { maxInput: h.maxInput });
+}
 // The payload a decide reads: its raw text → the object it holds, or null (not JSON, or JSON that is no object — an array, a string…);
 // an empty text is {}. eventOf: its event name (hook_event_name, or the camelCase hookEventName), else "".
 function payloadOf(raw) {
@@ -95,6 +159,9 @@ const candidate = (c, win) => {
   const t = P.approvalPlain(c);
   return P.approvalCommandMayBe(c, win) || (/powershell|pwsh/i.test(t) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(t));
 };
+// (1.52) …and the test beside it: may the command take a folder whole, with the .specs/ it holds? Never a part of the one above — a command
+// this one alone takes is read for that and nothing else. (An encoded script: the engine decodes it, as above)
+const wholeCandidate = (c) => probe().wholeCommandMayBe(c) || (/powershell|pwsh/i.test(c) && /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i.test(c));
 const isNetwork = (p) => probe().isNetwork(p);
 const usable = (v) => probe().usable(v);
 const expandHome = (p) => probe().expandHome(p);
@@ -264,7 +331,52 @@ function approvalProjects(opts = {}) {
   const own = [cwd && (P.nearestProject(cwd) || cwd), ...anchors.map((a) => (isNetwork(a) ? a : path.resolve(a)))];
   // (FX1, review 1 R1G-5's class) `truncated`: past a bound, a folder the call names went unread — a decoy list before `git -C app …`
   // pushed app/ out; the approval hook then asks whatever the read ones say (approval-hook.js decide)
-  return Object.defineProperties(called.concat(distinct(own, new Set(called.map(key)))), { truncated: { value: truncated }, unplaced: { value: unplaced } });
+  const list = called.concat(distinct(own, new Set(called.map(key))));
+  return Object.defineProperties(list, { truncated: { value: truncated }, unplaced: { value: unplaced } });
+}
+// (1.52) May a folder the command names hold a project `guarded` says yes to — it is one, or a folder directly in it is (under a wildcard, or
+// where the command lists what it takes: one folder further; where it finds it at any depth: two)? In a session with no guarded project the
+// approval hook loads the engine only then (a superset of what the engine reads: every word counts, whatever it does, quoted scripts' too, from
+// every folder a cd names; NEAR_READS folders looked at, NEAR_CDS cds: past those, yes) — or where the command puts a path together (a name it
+// sets, another command's output, a list in braces, texts joined, an encoded script; a blank behind a backslash, quotes in quotes) or robocopy does it (the links in its folder): the engine reads that. The first one
+// found ends it.
+const NEAR_READS = 4096, NEAR_CDS = 64, RE_LISTS = /(?:^|[\s;&|("'])(?:find|ls|dir|gci|get-childitem|for|foreach)(?=[\s(]|$)|\s-inc[a-z]*[\s:]/i, RE_DEEP = /(?:^|[\s;&|("'])(?:find(?=\s|$)|(?:gci|get-childitem|ls|dir)(?=\s)[^;|\r\n]{0,400}?\s-(?:r(?:ec[a-z]*)?|de[a-z]*)(?=[\s;|)]|$)|for\s[^;|\r\n]{0,400}?\/r\s)|\s-inc[a-z]*[\s:]/i;
+const RE_SETS_NAME = /(?:^|[\s;&|({\]"'])(?:\$[\w:]+[ \t]*\+?=(?!=)|[A-Za-z_]\w*\+?=|set[ \t]+"?\w+=)/i, RE_BUILDS = /\bjoin-path\b|\brobocopy\b|\s-f\s|["'\w)][ \t]*\+[ \t]*["'$(]|\{[^{}\s,]*,[^{}\s]*\}|\{\w+\.\.\w+\}|\$\{\w+:?[-=]|\$['(]|`|\\[\s"']/i;
+const RE_ENCODED = /(?:^|\s)[-/]e[a-z]*\s+[A-Za-z0-9+/]{8,}/i;
+function nearGuarded(cwd, command0, guarded) {
+  if ((command0.includes('"') && command0.includes("'")) || (/[$%]/.test(command0) && RE_SETS_NAME.test(command0)) || RE_BUILDS.test(command0) || (/powershell|pwsh/i.test(command0) && RE_ENCODED.test(command0))) return true;
+  const P = probe(), fs = require("fs"), home = require("os").homedir(), win = process.platform === "win32", seen = new Set();
+  let left = NEAR_READS;
+  // (`cd..`, `cd\`: a blank after it; `cd` alone: home)
+  const command = command0.replace(/((?:^|[\s;&|({"'@])(?:cd|chdir))(?=[\\/.])/gi, "$1 ").replace(/((?:^|[\s;&|({])cd)[ \t]*(?=$|[;&|)\r\n])/g, "$1 ~ ");
+  const put = (t) => t.replace(/^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/, "").replace(/\$(?:\{PWD\}|PWD(?!\w))(?:\.(?:Provider)?Path)?|%CD%/gi, ".").replace(/\$(?:\{HOME\}|HOME(?!\w)|env:USERPROFILE|env:HOME)|%USERPROFILE%/gi, () => home).replace(/^~(?=$|[\\/])/, () => home)
+    .replace(win ? /^\/([A-Za-z])(?=\/|$)/ : /^(?!)/, (m, d) => d + ":/");
+  const at = (t, b) => { try { const p = path.resolve(b, t); return P.isNetwork(p) ? null : p; } catch { return null; } };
+  const bases = new Set([path.resolve(cwd)]), words = new Set(), cds = [...command.matchAll(RE_CD)];
+  if (cds.length > NEAR_CDS) return true;
+  for (const m of command.matchAll(RE_PATH_WORD)) words.add(m[1] || m[2] || m[3] || "");
+  for (const t of [command, command.replace(/["'`^]/g, "")]) for (const w of t.split(/[\s"'`;|&<>()]+/)) words.add(w.replace(/^-[A-Za-z]+:(?=.)/, ""));
+  for (const m of cds) { const t = put(m[1] || m[2] || m[3] || ""); for (const b of [...bases].slice(-32)) { const d = /[$`%]/.test(t) ? null : at(t, b); if (d && bases.size < 64) bases.add(d); } }
+  // (links: those too — a wildcard before another name, or a separator, goes through them, and a listing of every depth may)
+  const inside = (d, links) => { left--; try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => (x.isDirectory() && !x.isSymbolicLink()) || (links && x.isSymbolicLink())).map((x) => path.join(d, x.name)); } catch { return []; } };
+  const holds = (d, down) => {
+    if (left < 0) return true;
+    const key = d + "\n" + down;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const is = (x) => fs.existsSync(path.join(x, ".specs")) && guarded(x), subs = inside(d, lists > 1);
+    left -= subs.length;
+    return is(d) || subs.some(is) || (down > 0 && subs.some((x) => !/[\\/](?:node_modules|\.git)$/.test(x) && holds(x, down - 1)));
+  };
+  const lists = RE_LISTS.test(command) ? (RE_DEEP.test(command) ? 2 : 1) : 0, from = (t, look) => [...bases].some((b) => { const d = at(t, b); return !!d && look(d); });
+  // (names after a wildcard's: in each folder it may take)
+  const takes = (d, [n, ...more], ends) => left < 0 || (n === undefined ? holds(d, lists) : !/[*?[]/.test(n) ? takes(path.join(d, n), more, ends) : (!more.length && holds(d, lists || 1)) || ((more.length > 0 || ends) && inside(d, true).some((x) => takes(x, more, ends))));
+  for (const w0 of words) for (const w1 of w0.includes("=") ? [w0, w0.slice(w0.indexOf("=") + 1)] : [w0]) for (const w2 of w1.split(",")) {
+    const w = put(w2), wild = w.search(/[*?[{$`%]/), t = wild < 0 ? w : w.slice(0, Math.max(w.lastIndexOf("/", wild), w.lastIndexOf("\\", wild)) + 1) || ".";
+    const rest = wild < 0 || /[{$`%]/.test(w) ? [] : w.slice(w.startsWith(t) ? t.length : 0).split(/[\\/]+/).filter(Boolean);
+    if (t && t[0] !== "-" && from(t, (d) => (rest.length ? takes(d, rest, /[\\/]\.?$/.test(w)) : holds(d, lists || (wild >= 0 ? 1 : 0))))) return true;
+  }
+  return lists > 0 && from(".", (d) => holds(d, lists));
 }
 
 // A per-session marker file in the OS temp folder: dev-spec-<kind>-<sha1(session id), 16 hex>.flag (the session id is Claude Code's;
@@ -335,7 +447,7 @@ function claimMatch(message, f, scan) {
   return new RegExp(sc.source(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post), String(f.word.flags).replace("g", "")).test(sc.text);
 }
 
-module.exports = { runHook, finish, payloadOf, eventOf, probe, candidate, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
+module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, wholeCandidate, nearGuarded, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
   unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],
