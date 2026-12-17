@@ -84,7 +84,7 @@ on it, update. No new tool, command, hook, operation or dependency; the MCP tool
   on; other commands, nothing measurable.
 
 ### Tests
-- `node mcp/test.js` 3890 assertions (was 3890), `node cli/test-cli.js` 788 (was 788).
+- `node mcp/test.js` 4026 assertions (was 3890), `node cli/test-cli.js` 788 (was 788).
 - New: `10-guards-state-reach.js` — each class through the hook, the everyday commands that must say nothing, and what bounds it, with the
   reviews' own spellings as a fixture; the admissions in three languages, sent back beside let through; the assignment chains' cost, as counts.
 - The commands were run for real: 13,658 random ones in Bash and PowerShell containers (4,827 changed the spec state: 1.52 missed
