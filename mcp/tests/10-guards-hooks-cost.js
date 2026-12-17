@@ -1431,6 +1431,46 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     }
     all("1.53 (R3-PS-08): a chain of PowerShell assignments costs its length, each link a few paths whatever its spelling (got " + js(got) + ")", rows);
   }
+  // …and what the walk of those readings may not change: 1.52's answer (the decision, its actions in their order) and how many files the edit
+  // guard's reading finds, one command for each thing a reading must hold — its group, its list's next lines, its words past the first 32,
+  // its marks, its variables, the names the command defines — and everyday twins.
+  {
+    const E = require("./lib/engine/index.js");
+    const P = "C:/Users/fixture-user/proj";
+    const pins = {
+      "a cmdlet's own group": ["[a] $x = Set-Content -Path (Join-Path .specs roadmap.json) -Value x", "deny roadmap", 0],
+      "a group behind a program's name": ["$env:ComSpec = @('.specs/roadmap.json', 'dist')", "ask specs-arg", 0],
+      "a .NET call behind its operator": ["$y = [a] $x =[IO.File]::Delete('.specs/roadmap.json')", "deny roadmap specs-arg", 0],
+      "a list on the next line": ["$x -=Remove-Item a,\n'.specs/roadmap.json'", "deny roadmap", 0],
+      "a value that is a path": ["$env:ComSpec = $y = .specs/roadmap.json a", "ask specs-arg", 0],
+      "an option behind its operator": ["[ a]$x =-Force .specs/roadmap.json", "ask specs-arg", 0],
+      "a program past the first words": ["[a] $x = sudo " + "-n ".repeat(40) + "rm .specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "a path past the first words": ["[a] $x = git checkout HEAD -- " + "a ".repeat(40) + ".specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "types past the first words": ["$y = " + "[a] ".repeat(40) + "$x = Remove-Item .specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "names past the first words": ["$y = " + "$a , ".repeat(40) + "$b = Remove-Item .specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "a first word programAt steps over": ["[a] $x = $a=-x/rm .specs/roadmap.json", "deny roadmap specs-arg", 0],
+      "a wrapper at a glued path's end": ["$g = 'echo'; git status; [a] $y = $a=/x/sudo $g checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "a nested type, the edit guard's too": ["$y = [a[b]]$x=/x/rm .specs/roadmap.json", "deny roadmap specs-arg", 1],
+      "a bracket 1.50 split, the edit guard's too": ["[a[b]$x=Set-Content .specs/roadmap.json x", "deny roadmap specs-arg", 1],
+      "a variable before the program": ["$g = 'echo'; git status; [a] $y = $x -= $g checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "git in a variable": ["$g = 'git checkout'; [a] $x = $g =$y HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "git and its folder in a variable": ["$g = 'git -C'; [a] $y = $g =x -c a=b checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "a name the command defines": ["Set-Alias '$b=x' git; [a] $y = $a=$b=x checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "an operator it defines": ["function = { y @args }; [a] $y = $x = checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
+      "a substitution in git's words": ["[a] $x = git checkout HEAD -- \"src$(Get-Content .specs/x.md)\"", "deny specs", 0],
+      "a name cmd.exe writes": ["%x% = Remove-Item .specs/roadmap.json", "deny roadmap specs-arg", 1],
+      "an everyday chain": ["$a = $b = 'x'; Get-Content .specs/roadmap.json", "allow", 0],
+      "an everyday chain, typed": ["[string]$a = [string]$b = Get-Content src/x.txt; Get-Content .specs/roadmap.json", "allow", 0],
+    };
+    const got = {}, rows = {};
+    for (const [k, [command, answer, files]] of Object.entries(pins)) {
+      const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "PowerShell", tool_input: { command }, cwd: P }, "deny", { meta: {}, lang: "en", win: false, project: P });
+      const x = [[d.decision, ...(d.actions || []).map((a) => a.why || a.setting || a.kind)].join(" "), E.shellWriteTargets(command, "ps", false).length];
+      rows[k] = x[0] === answer && x[1] === files;
+      if (!rows[k]) got[k] = x;
+    }
+    all("1.53 (R3-PS-08): [pin] the readings of a PowerShell assignment answer as 1.52's did (otherwise: " + js(got) + ")", rows);
+  }
   // 1.51 PRE — the second reading runs only where a child changed what the reading tracks: a child that changes nothing leaves the command
   // read once (a recursive delete's 300 names after cmd.exe's /c: 903 paths, as before), and a child shell or a subshell — one that moves
   // its own folder too — adds no path of the rest of the command read twice. COUNTS of paths read (shellPathFacts.reads), never a time.
