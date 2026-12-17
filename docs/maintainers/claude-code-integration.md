@@ -1869,30 +1869,37 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     item. The bare names `ls` prints are no path from here (`l.bare`), and an item no longer whole is judged as a file, never as the folder
     (`isFiltered`): `ls .specs | xargs -I{} … backup/{}` was refused for both. A search's set of characters, a word boundary or more
     alternatives than `RE_TEXTS` is a MAYBE (a class by its name, `RE_CLASS`, had been read as "never").
-  - **What a condition chooses** (shell-values.js, the section of that name) — ONE rule, for Bash and PowerShell, for `if`, `case`, `[[ ]]`, `&&` / `||`,
-    a `while` and the end of a pipe: a condition that names an item — a loop's, an argument, a name that comes from one (`noteKin`, `ctx.kin`) or
-    that holds what a command said of one (`ctx.outs`, `$?`) — chooses among them.
-    - *A question the text does not answer* leaves them undecided from there on (a MAYBE): above `.specs/` it says nothing, inside it counts (Judge).
-      It outlasts its `fi` or its list: a name set there may say which item it was.
-    - *A test of one operand on the item itself* says what it says, where it holds and where it does not (`says`): `-f` the files | the folders,
-      `-d` all | the files, `-L` / `-h` / `-z` undecided | all, `-x` the folders and what every file may be | undecided, any other all | undecided
-      (a state file is there, is read and is not empty; it is no link). It holds in its `then`, the other way round in its `else` and each `elif`,
-      in the list it starts (`&&` as said, `||` the other way round); after the `fi` or the list, only what a branch that leaves the round took
-      with it (`ctx.turns`: `noteBranch`, `turn`, `after`). One part of a compound condition says it in the `then` alone.
+  - **What a condition chooses** (shell-values.js, the sections "What a condition chooses", "What is known of the items where a command runs" and
+    "The way a script runs") — ONE rule, for Bash and PowerShell, for `if`, `case`, `[[ ]]`, `&&` / `||`, a loop's condition and the end of a pipe: a condition
+    that names an item — a loop's, an argument, a name that comes from one (`noteKin`, `ctx.kin`) or that holds what a command said of one (`ctx.outs`,
+    `$?`) — says something of it, and that is a pair: where the condition holds, where it does not (`asks`).
+    - *A question the text does not answer* is OPEN on both sides: above `.specs/` it says nothing, inside it counts (Judge). It lasts past its `fi` or its
+      list, whatever way is taken: a name set there may say which item it was. What a substitution asks is open in the text too (`n=$(grep -c x "$f")`); what
+      a process of its own asks — a ( … ), a `{ … }` behind a pipe — only by how that went (`shut`).
+    - *A test of one operand on the item itself* (`says`): `-f` a file | a folder, `-d` a folder | a file, `-x` what may run | a file, `-L` / `-h` / `-z` some |
+      nothing, any other nothing | some (a state file is there, is read and is not empty; it is no link).
     - *What asks nothing about the item* leaves it whole: a test of another name, how many a list has, a command whose result says nothing of it
-      (`RE_NO_QUESTION`), `if cp …`, `|| exit` / `|| echo` (`RE_LEAVES`), a file command before `||`.
-    - PowerShell's `catch` runs for some of the items its `try` named (undecided to its end); a count kept in the loop (`$i++`, `ctx.counts`) chooses
-      in its own block.
+      (`RE_NO_QUESTION`), a counter (`n=$((n+1))`), `if cp …`, `|| exit` / `|| echo` (`RE_LEAVES`), a file command before `||`.
+    - *How long it holds: the way the script runs* (`noteFlow`, before each command is read). A state is what is known of each item where a command runs
+      (bits, by the item's place); null, nothing runs there. Each list keeps two — where it went well so far, where it did not —, `&&` goes on with the one and
+      `||` with the other, and where two ways meet (the end of a list, `fi`) only what BOTH know is left (`meet`; OPEN stays if either has it). So `continue`, `exit`
+      and `return` need no rule: their way is null, and the other's knowledge is what is left. Frames (`ctx.flow`): the text, an `if`, a loop, a `case` (each pattern
+      begins as the `case` did: `seg.pattern`), a { … } or ( … ) (`seg.scope`). A command that does not ask does not fail either (`weak`). `continue` leaves
+      only a loop of its own process. Values are never edited in place: a place keeps what stood there (`base`) and a text for each thing known of it
+      (`putKnown`); a value set anew since is another place (`isKnown`).
+    - *PowerShell* (`psFlow`): what is known lasts, but in a `catch` — it runs for some of the items its `try` named, to its end — and in the block behind a
+      count kept in the loop (`$i++`, `ctx.counts`). One side of an `-and` / `-or` is read as a condition of its own.
     - *Where the condition ends* (`inTest`): at its own `then` / `do`, where PowerShell's block opens — and never at one a substitution in it runs (the lexer
-      gives a substitution's commands before the command that holds them). Both were found by a reader, not by the batteries.
-    - *The order in approval.js*: `noteBranch`, then the command's words, its operations (`noteWhole`), and only then what it asks (`noteTested`): the
+      gives a substitution's commands before the command that holds them).
+    - *The order in approval.js*: `noteFlow`, then the command's words, its operations (`noteWhole`), and only then what it asks (`noteTested`): the
       command that is itself the condition works on the items as they were. cmd.exe's `if … del …` is one command, so there the question comes first.
-    - *What it costs*: each choice is charged as eight characters of text (`shellWork`), what a condition says of one value is worked out once
-      (`cutText`), and the names of a `try` are read once however many `catch`es or outer `try`s follow. Without them 64 KB of conditions took 20 s.
-    A pipe's stages hand the choice on (`keepChosen`). The first design knew a list of condition forms, and the first verdict pass found everyday
-    loops refused in four classes beside it: a form the list lacked was read as no condition. **Ask what the shell asks, not how it is spelled.** The
-    second design marked the items for good, and the second verdict pass found it wrong both ways — a `-f` in an `if` still held after the `fi`, the
-    `else` was read as the `then`. **A rule about a condition needs three answers: where the condition ends, which branch runs, and what is left after it.**
+    - *What it costs*: each choice is charged as eight characters of text (`shellWork`), what is known of one value is worked out once, and the names of a `try` are
+      read once however many `catch`es or outer `try`s follow.
+    The first design knew a list of condition forms: the first verdict pass found everyday loops refused in four classes beside it (**ask what the shell asks,
+    not how it is spelled**). The second marked the items for good: the second pass found it wrong both ways — a `-f` in an `if` still held after the `fi`, the
+    `else` was read as the `then`. The third turned one mark round at each `else`: a question asked under it left the mark behind (11 of 1,476 random loops inside
+    `.specs/`). The fourth, this one, is the ordinary way to read a program, and its answers were right at once. **When a patch of a rule needs a patch, look for the
+    known form of the problem.**
   - **Git's own pathspecs** (`gitSpec`): `git ls-files` with magic — exclusion, top, glob, literal, icase, a folder alone — as a filter on its items,
     equal to the real git on 2,500 random lists; a word of magic it does not know excludes or takes a MAYBE.
   - **Judge** — `noteReach` records each operation's target: one that names `.specs/` or `.guardian/` goes through `shellOpActions`, so the
@@ -1923,7 +1930,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     what is refused wrongly needs a battery of its own (a clean-up loop × each way to choose). The fix went to a second reader who had not seen the
     code either: some 1,000 commands written by hand and 7,000 random ones, and five classes more, in both directions, all in the section the fix had
     added. **A fix that adds a mechanism is new code: it needs the fresh reader again, not the old list again.** A cost battery of the new shapes alone
-    (each repeated to 64 KB) then found two quadratic costs and one thrown error that no list of commands had.
+    (each repeated to 64 KB) then found two quadratic costs and one thrown error that no list of commands had. And the oracle that settled it: 21,500 random
+    loops whose body chooses (`if` / `elif` / `else`, lists, groups, `case`, functions, `catch`), each run for real in Bash 5.2 or PowerShell 7 — every one that
+    changed the state from inside `.specs/` is refused, and from above it every one but those whose question the text does not answer.
   - **What it leaves out, by class:** a list that goes through a file; inline scripts (as everywhere); a program it does not know
     given such a path (the older `specs-arg` ask covers a path it names); the string methods of a value, an expansion's operator (`${f%/*}`), and a property read on plain text; a
     listing another program rewrites (`sed`, `awk`) into names; above `.specs/`, files chosen by a condition in the loop, by their content, by git's status or attributes, by a
