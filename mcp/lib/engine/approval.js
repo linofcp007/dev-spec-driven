@@ -25,11 +25,11 @@ let shellWork, APPROVAL_CHILD_SEG, shellSegOps, cmdBare, cmdIfWords, sameWords, 
 let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders,
   wholeTakes; // shell-folders.js
 let psListed, markOf; // shell-folders.js · shell-values.js
-let psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, keepChosen; // shell-values.js
+let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteBranch, keepChosen; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, keepChosen, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteBranch, keepChosen, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -271,7 +271,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       while (stack.length > keep) { const s = stack.pop().state; if (values) keepChosen(c, s); Object.assign(c, s); }
       for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
     }
-    if (c.wholes) { c.segsNow = segs; c.afar = afar0; words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
+    if (c.wholes) { c.segsNow = segs; c.afar = afar0; if (values) noteBranch(words, mode, c); words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
     shellTrack(words.track || words, words.track ? words.track.raw : raw, mode, c, segs[si + 1]);
     if (values) noteValues(words, mode, c, segs[si + 1]); // (1.53)
     if (cmdRe && words.span && !words.openParen && c.loops) {
@@ -293,7 +293,13 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     // `node - approve … < cli/dev-spec.js` — when the command names the CLI somewhere.
     const sa = at < 0 && namesCli ? stdinScriptAt(words, raw) : -1;
     if (sa >= 0) out.push(...cliApprovalAction(words.slice(sa + 1), level, meta));
-    if (c.wholes) { c.segsNow = segs; noteTested(words, mode, c); noteWhole(words, raw, mode, c, segs[si + 1]); }
+    if (c.wholes) { // (1.53: what it does itself comes before what it says of an item — `if rm "$f"; then …`)
+      c.segsNow = segs;
+      const first = !values || mode === "cmd"; // (cmd.exe's `if … del …`: one simple command)
+      if (first) noteTested(words, mode, c);
+      noteWhole(words, raw, mode, c, segs[si + 1]);
+      if (!first) noteTested(words, mode, c);
+    }
     else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, mode, c);
     else out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
     // (1.52) a script another machine's shell runs (a container's, a cluster's, a host's): not this disk
@@ -309,7 +315,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     // names, and a PowerShell one's variables other than new names: they are its scope's)
     const call = values ? calledBody(words, mode, c) : null;
     if (call) {
-      const was = { args: c.args, same: c.same }, vars = mode === "ps" ? Object.assign({}, c.vars) : null, back = call.locals && call.locals.length ? keepNames(c, call.locals) : null;
+      const was = { args: c.args, same: c.same }, vars = mode === "ps" ? Object.assign({}, c.vars) : null, back = call.locals && call.locals.length ? keepNames(c, call.locals, mode) : null;
       c.same = true;
       ownBounds(c, "calls", () => { call.bind(c); shellApprovalActions(call.body, level, depth + 1, mode, meta, c); });
       Object.assign(c, was); c.segsNow = segs;
@@ -433,14 +439,14 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
   const set = (name, value, hidden, printed) => {
     const k = String(name).replace(/^env:/i, "").toLowerCase(), held = ctx.wholes && mode === "bash" ? foldTexts(String(value), mode, ctx) : null;
     ctx.setN = (ctx.setN || 0) + 1;
-    if (ctx.wholes && ctx.wholes.values) noteKin(k, String(value), mode, ctx); // (1.53)
+    const told = !!(ctx.wholes && ctx.wholes.values) && noteKin(k, String(value), mode, ctx); // (1.53)
     ctx.vars[k] = ctx.wholes && hidden && !value ? SHELL_VAR : shellVarText(String(value), ctx.vars, ctx); // (1.52: an output never read is no empty text)
     if (ctx.loops) delete ctx.loops[mode + ":" + k];
     if (ctx.folds) delete ctx.folds[mode + ":" + k]; // (1.52)
     if (hidden || shellVarNames(String(value)).some((n) => unseen.has(n))) unseen.add(k); else unseen.delete(k);
     if (ctx.wholes) { // (1.52) a value that names a loop's variable: held, as its own are; one a command gives in a loop: a test of it tests the item
       const outs = ctx.outs || (ctx.outs = new Set());
-      if ((hidden || printed) && (ctx.wholes.values ? ctx.looped : ctx.folds)) outs.add(k); else outs.delete(k);
+      if (told || ((hidden || printed) && (ctx.wholes.values ? ctx.looped || ctx.args || ctx.found : ctx.folds))) outs.add(k); else outs.delete(k);
       if (mode === "bash") { if (held === null) ctx.wholes.over = "texts"; else if (held.length) ctx.folds["bash:=" + k] = held.map((x) => shellVarText(x, ctx.vars, ctx, true)); else if (ctx.folds) delete ctx.folds["bash:=" + k]; }
     }
   };
@@ -495,7 +501,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
         if (i < lead || !(m = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(w))) return;
         // (a Bash array, `A=(git checkout)`: the lexer ends the word at `(` — its elements are the next simple command)
         const array = m[2] === "" && i === words.length - 1 && !!words.openParen;
-        if (array) (ctx.arrays || (ctx.arrays = Object.create(null)))[m[1].toLowerCase()] = (words.arrayMore && own(ctx.arrays, m[1].toLowerCase()) ? ctx.arrays[m[1].toLowerCase()] + " " : "") + (nextSeg ? nextSeg.join(" ") : ""); // (arrayMore, 1.52: `A+=( … )`)
+        if (array) (ctx.arrays || (ctx.arrays = Object.create(null)))[m[1].toLowerCase()] = (words.arrayMore && own(ctx.arrays, m[1].toLowerCase()) ? ctx.arrays[m[1].toLowerCase()] + " " : "") + (arrayGiven(words, ctx) || (nextSeg ? nextSeg.join(" ") : "")); // (arrayMore, 1.52: `A+=( … )`)
         set(m[1], m[2], subst.includes(i) || array, (words.printed || []).includes(i));
       });
     }

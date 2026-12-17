@@ -980,6 +980,6 @@ function shellOpPaths(o, mode, ctx) {
   return out;
 }
 
-module.exports = { diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
+module.exports = { textAt, diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
   nameKeeps, globRun, listedWhole, itemIn, findRun, regexGlobs, rsyncWhole,
   wholeTakes, wholeProjects, shellHoldsSpecs, shellFolderHolds, shellOpPaths, __link };

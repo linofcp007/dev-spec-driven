@@ -895,5 +895,171 @@
    "PS | gci .specs -ad | % { Copy-Item x/notes $_.FullName -Recurse }",
    "B | for d in $(ls -d p*/ 2>/dev/null); do cp -a x/roadmap.json \"$d\"; done"
   ]
+ },
+ "where a condition ends": {
+  "deny": [
+   "B | find . -name '*.json' | while read -r f; do b=$(basename \"$f\"); mv \"$f\" \"/tmp/out/$b\"; done",
+   "B | for f in $(git ls-files '*.json'); do if [ \"$DRY\" != 1 ]; then b=$(basename \"$f\"); mv \"$f\" \"/tmp/out/$b\"; fi; done",
+   "B | for f in $(git ls-files); do while [ \"$V\" ]; do V=; done; rm \"$f\"; done",
+   "B | for f in $(git ls-files); do if [ \"$V\" ]; then echo \"$f\"; fi; node -e 1 \"$f\"; rm \"$f\"; done",
+   "PS | foreach ($f in gci . -Recurse -Force -Filter *.json) { if (-not $DryRun) { (Get-Content $f.FullName) -replace 'a','b' | Set-Content $f.FullName } }",
+   "PS | gci . -Recurse -Force -Filter *.json | % { if (-not $DryRun) { (Get-Content $_.FullName) -replace 'a','b' | Set-Content $_.FullName } }",
+   "PS | gci . -Recurse -Force -Filter *.json | % { if ($v) { $t = (gc $_.FullName) } ; Set-Content $_.FullName 'x' }"
+  ]
+ },
+ "the branches of a condition on the item itself": {
+  "deny": [
+   "B | for f in $(ls -A); do if [ -f \"$f\" ]; then echo \"$f\"; else rm -rf \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then rm \"$f\"; else echo \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ ! -s \"$f\" ]; then echo \"$f\"; else rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -d \"$f\" ]; then echo \"$f\"; else rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo x; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ ! -s \"$f\" ]; then echo x; else echo y; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -f \"$f\" ]; then if [ \"$V\" ]; then echo a; else echo b; fi; rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then [ \"$V\" ] && echo a; rm \"$f\"; else echo b; fi; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ -s \"$f\" ]; then rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ -d \"$f\" ]; then echo b; else rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ]; then echo a; elif [ ! -s \"$f\" ]; then echo b; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ ! -s \"$f\" ]; then for x in a b; do break; done; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ ! -s \"$f\" ]; then [ \"$V\" ] && continue; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ ! -f \"$f\" ]; then continue; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -z \"$f\" ]; then continue; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -f \"$f\" ]; then :; else continue; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ] && [ -w \"$f\" ]; then echo; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ] && [ -w \"$f\" ]; then echo; else rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ ! -s \"$f\" ]; then bash -c 'if true; then true; fi'; fi; rm \"$f\"; done",
+   "B | clean() { if [ -f \"$1\" ]; then rm \"$1\"; else echo no; fi; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | clean() { if [ -L \"$1\" ]; then echo x; fi; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done"
+  ],
+  "silent": [
+   "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then echo \"keep $f\"; else rm \"$f\"; fi; done",
+   "B | for f in $(ls -A); do if [ -d \"$f\" ]; then echo \"dir $f\"; else rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then :; else rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ ! -s \"$f\" ]; then rm \"$f\"; else echo \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then echo skip; continue; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ ! -s \"$f\" ]; then echo x; else continue; fi; rm \"$f\"; done",
+   "B | for f in $(ls -A); do if [ -f \"$f\" ]; then echo x; else continue; fi; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do if [ -L \"$f\" ] && [ -w \"$f\" ]; then rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ ! -s \"$f\" ] || [ -L \"$f\" ]; then rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then echo a; elif [ -L \"$f\" ]; then rm \"$f\"; fi; done",
+   "B | for f in $(find . -type f); do if [ -s \"$f\" ]; then echo a; elif [ \"$V\" ]; then rm \"$f\"; fi; done",
+   "B | clean() { if [ -s \"$1\" ]; then echo keep; else rm \"$1\"; fi; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | clean() { if [ -s \"$1\" ]; then return; fi; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done"
+  ]
+ },
+ "a list that starts with a condition on the item itself": {
+  "deny": [
+   "B | for f in $(ls -A); do [ -f \"$f\" ] && echo x; rm -rf \"$f\"; done",
+   "B | for f in $(ls -A); do [ -f \"$f\" ] && continue; rm -rf \"$f\"; done",
+   "B | for f in $(find . -type f); do [ ! -s \"$f\" ] && echo x; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -x \"$f\" ] || echo x; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -L \"$f\" ] && { echo x; }; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -s \"$f\" ] || { echo \"empty $f\"; continue; }; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -f \"$f\" ] || { echo \"no $f\"; exit 1; } && rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -s \"$f\" ] || echo empty && rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -L \"$f\" ] && echo x || echo y; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do x=$([ -L \"$f\" ] && echo y); rm \"$f\"; done",
+   "B | for f in $(find . -type f); do ([ -L \"$f\" ] && echo y); rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -L \"$f\" ]; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -z \"$f\" ] && continue; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ ! -e \"$f\" ] && continue; rm \"$f\"; done",
+   "B | find . -type f | while read -r f; do [ -L \"$f\" ] && echo \"$f\" | tee -a /tmp/out/log; rm \"$f\"; done",
+   "B | find . -type f | while read -r f || [ -n \"$f\" ]; do rm \"$f\"; done",
+   "B | clean() { [ -L \"$1\" ] && echo x; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | clean() { [ -f \"$1\" ] || return; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done"
+  ],
+  "silent": [
+   "B | for f in $(find . -type f); do [ -s \"$f\" ] && echo \"keep $f\" || rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -s \"$f\" ] && continue; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -s \"$f\" ] && { echo keep; continue; }; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ ! -s \"$f\" ] || { echo keep; continue; }; rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -L \"$f\" ] && { echo \"$f\"; rm \"$f\"; }; done",
+   "B | for f in $(find . -type f); do [ -L \"$f\" ] && (cd x; rm \"$f\"); done",
+   "B | for f in $(find . -type f); do [ -s \"$f\" ] || { echo \"rm $f\"; rm \"$f\"; }; done",
+   "B | for f in $(find . -type f); do [[ $f == *.bak ]] && del=1; [ \"$del\" ] && rm \"$f\"; done",
+   "B | for f in $(find . -type f); do [ -x \"$f\" ] && mv \"$f\" x/; done",
+   "B | for f in $(find . -type f); do [ -h \"$f\" ] && rm \"$f\"; done",
+   "B | for f in $(ls -A); do [ -d \"$f\" ] && continue; rm \"$f\"; done",
+   "B | find . -type f | while read -r f; do [ -s \"$f\" ] && echo \"$f\" | tee -a /tmp/out/log || rm \"$f\"; done",
+   "B | git ls-files -z | while IFS= read -rd '' f; do tail -c1 \"$f\" | read -r _ || echo >> \"$f\"; done",
+   "B | clean() { [ -s \"$1\" ] && { echo keep; return; }; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | clean() { [ -s \"$1\" ] && echo keep || rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done"
+  ]
+ },
+ "the command that is itself the condition": {
+  "deny": [
+   "B | for f in $(git ls-files); do if rm \"$f\"; then echo ok; fi; done",
+   "B | for f in $(git ls-files); do if sed -i 's/a/b/' \"$f\"; then echo ok; fi; done",
+   "B | for f in $(git ls-files); do if ! mv \"$f\" /tmp/out/; then echo no; fi; done",
+   "B | for f in $(find . -type f); do if cp \"$f\" /tmp/out/; then rm \"$f\"; fi; done",
+   "PS | gci . -Recurse -Force -File | % { Remove-Item $_.FullName || Write-Host no }"
+  ]
+ },
+ "what a condition says of a value made from the item": {
+  "deny": [
+   "B | clean() { if [ \"$VERBOSE\" = 1 ]; then echo \"$1\"; fi; rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | clean() { case \"$1\" in *.bak) rm \"$1\";; esac; }; for f in $(find . -type f); do clean \"$f\"; rm \"$f\"; done",
+   "B | fix() { echo \"$1\" | grep -q bak && echo b; }; git ls-files | while read -r f; do fix \"$f\"; rm \"$f\"; done",
+   "B | find . -type f -print0 | xargs -0 -n1 sh -c '[ -f \"$0\" ] && rm \"$0\"'",
+   "B | find . -type f -print0 | xargs -0 bash -c 'for f in \"$@\"; do [ -f \"$f\" ] || continue; rm \"$f\"; done' _",
+   "PS | function Show-It($p) { \"x $p\" }; foreach ($p in gci . -Recurse -Force -Filter *.json) { Show-It $p.Name; Remove-Item $p.FullName }",
+   "PS | $i = 0; foreach ($f in gci . -Recurse -Force -File) { $i++; Remove-Item $f.FullName }",
+   "PS | $i = 0; foreach ($f in gci . -Recurse -Force -File) { if (-not $DryRun) { $i++; Remove-Item $f.FullName } }",
+   "PS | foreach ($f in gci . -Recurse -Force -Filter *.json) { if (!$f) { continue }; Remove-Item $f.FullName }",
+   "PS | gci . -Recurse -Force | % { if (-not $_.PSIsContainer) { Remove-Item $_.FullName } }",
+   "PS | gci . -Recurse -Force | % { if (!$_.PSIsContainer) { Remove-Item $_.FullName } }"
+  ],
+  "silent": [
+   "B | for f in $(git ls-files); do size=$(stat -c %s \"$f\"); if ((size > 1048576)); then rm \"$f\"; fi; done",
+   "B | for f in $(git ls-files); do m=$(stat -c %Y \"$f\"); (( m < 3 )) && rm \"$f\"; done",
+   "B | for f in $(git ls-files); do head -c1 \"$f\"; rc=$?; ((rc == 0)) || rm \"$f\"; done",
+   "B | for f in $(git ls-files); do n=$(basename \"$f\"); len=${#n}; ((len > 100)) && rm \"$f\"; done",
+   "B | declare -A seen; for f in $(git ls-files); do if [[ -n \"${seen[$f]}\" ]]; then rm \"$f\"; fi; seen[$f]=1; done",
+   "B | for f in $(git ls-files); do IFS=/ read -ra parts <<< \"$f\"; if [ \"${parts[1]}\" = logs ]; then rm \"$f\"; fi; done",
+   "B | for f in $(git ls-files); do read -r a b <<< \"$f\"; if [ \"$b\" ]; then rm \"$f\"; fi; done",
+   "B | clean() { case \"$1\" in *.bak) rm \"$1\";; esac; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | clean() { local f=\"$1\"; if [[ \"$f\" == *.bak ]]; then rm \"$f\"; fi; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | clean() { local b; b=$(basename \"$1\"); [ \"$b\" = x.bak ] && rm \"$1\"; }; for f in $(find . -type f); do clean \"$f\"; done",
+   "B | is_old() { [[ \"$1\" == *.old ]]; }; for f in $(find . -type f); do is_old \"$f\" && rm \"$f\"; done",
+   "B | fix() { if echo \"$1\" | grep -q bak; then rm \"$1\"; fi; }; git ls-files | while read -r f; do fix \"$f\"; done",
+   "B | find . -type f -print0 | xargs -0 -n1 bash -c 'sz=$(stat -c %s \"$0\"); (( sz == 0 )) && rm \"$0\"'",
+   "B | find . -type f -print0 | xargs -0 -n1 sh -c '[ -s \"$0\" ] || rm \"$0\"'",
+   "B | find . -type f -print0 | xargs -0 bash -c 'for f in \"$@\"; do [ -s \"$f\" ] && continue; rm \"$f\"; done' _",
+   "PS | function Remove-Bak($p) { if ($p -like '*.bak') { Remove-Item $p } }; gci . -Recurse -Force -File | % { Remove-Bak $_.FullName }",
+   "PS | function Remove-Bak { param($Path) $n = Split-Path $Path -Leaf; if ($n -match 'bak$') { Remove-Item $Path } }; gci . -Recurse -Force -File | % { Remove-Bak $_.FullName }",
+   "PS | $i = 0; foreach ($f in gci . -Recurse -Force -File) { $i++; if ($i -gt 100) { Remove-Item $f.FullName } }",
+   "PS | $n = 0; foreach ($f in gci . -Recurse -Force -File) { $n += $f.Length; if ($n -gt 1MB) { Remove-Item $f.FullName } }",
+   "PS | $map = @{ '.jpeg' = '.jpg' }; foreach ($f in gci . -Recurse -Force -File) { $new = $map[$f.Extension]; if ($new) { Remove-Item $f.FullName } }",
+   "PS | gci . -Recurse -Force -File | % { Get-Content $_.FullName || Remove-Item $_.FullName }"
+  ]
+ },
+ "the items a try names, in its catch": {
+  "deny": [
+   "PS | foreach ($f in gci . -Recurse -Force -File) { try { $c = gc $f.FullName } catch { Write-Warning $f }; Set-Content $f.FullName 'x' }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { try { Remove-Item $f.FullName } catch { Write-Warning $f } }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { try { throw 'x' } catch { Remove-Item $f.FullName } }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { try { $c = gc $f.FullName } finally { Remove-Item $f.FullName } }",
+   "PS | foreach ($f in gci . -Recurse -Force -File) { try { $c = gc $f.FullName } catch [System.IO.IOException] { 'io' } catch { if ($v) { 'x' } } ; Remove-Item $f.FullName }"
+  ],
+  "silent": [
+   "PS | gci . -Recurse -Force -File | % { try { $c = [IO.File]::ReadAllText($_.FullName) } catch { Remove-Item $_.FullName } }",
+   "PS | foreach ($f in gci . -Recurse -Force -Filter *.json) { try { gc $f.FullName -Raw | ConvertFrom-Json | Out-Null } catch { Move-Item $f.FullName x } }",
+   "PS | foreach ($f in gci . -Recurse -Force -Filter *.json) { try { $c = gc $f.FullName } catch [System.IO.IOException] { 'io' } catch { Remove-Item $f.FullName } }"
+  ]
+ },
+ "an array filled from a command": {
+  "deny": [
+   "B | files=($(find . -name '*.json')); for f in \"${files[@]}\"; do rm \"$f\"; done",
+   "B | files=( $(find . -name '*.json') x ); rm \"${files[@]}\"",
+   "B | files=(); files+=($(find . -name '*.json')); rm \"${files[@]}\"",
+   "B | files=($(find . -name '*.json')); [ ${#files[@]} -eq 0 ] && exit; for f in \"${files[@]}\"; do rm \"$f\"; done",
+   "B | dirs=($(ls -A)); rm -rf \"${dirs[@]}\"",
+   "PS | $files = gci . -Recurse -Force -Filter *.json; if ($files.Count -eq 0) { exit }; foreach ($f in $files) { Set-Content $f.FullName 'x' }"
+  ],
+  "silent": [
+   "B | files=($(git ls-files src)); for f in \"${files[@]}\"; do rm \"$f\"; done",
+   "B | files=($(git ls-files)); for f in \"${files[@]}\"; do [[ \"$f\" == *.bak ]] && rm \"$f\"; done",
+   "B | files=($(git ls-files)); echo \"${#files[@]}\"; rm -rf dist"
+  ]
  }
 }

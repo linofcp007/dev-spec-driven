@@ -404,7 +404,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   // (1.52) outs: where each stands in the word, and what is known of its output — wholeAt: those words' texts with it (seg.whole)
   // (1.53) ranAt: by word, the last command of each substitution in it whose output is not known so — null: more than one statement (seg.outs,
   // shell-values.js printedWord) —; braces: PowerShell's { … } open here (seg.brace, openBrace: one opened behind it)
-  let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null, unsaid = [], ranAt = null, writesRan = null, braces = 0;
+  let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null, unsaid = [], ranAt = null, writesRan = null, braces = 0, inBraces = 0;
   const ran = (body, at) => {
     const t = body.length > 64 ? SHELL_VAR : RE_HERE_COMMAND.test(body) ? "$PWD" : RE_VAR_ALONE.test(body) ? body.trim() : SHELL_VAR;
     subIn = true; outs.push(cur.length, t);
@@ -507,7 +507,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       seg.subst = substAt;
       seg.whole = wholeAt;
       seg.outs = ranAt;
-      if (ps) seg.brace = braces;
+      if (ps) seg.brace = braces; else if (inBraces) seg.group = inBraces;
       seg.quoted = quotedAt;
       seg.pipeFrom = pipeIn;
       seg.depth = paren; // (1.50) how many ( … ) it stands in (psGroup) — counted in its own lexer: lex, the substitution's level
@@ -757,7 +757,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
     if (bash && (c === "{" || c === "}") && (has || (n !== undefined && !/[\s;&|)]/.test(n)))) { add(c); continue; }
     if (c === "|") { // a pipe feeds the next simple command (`||` is no pipe; `|&` pipes stderr too)
       const sg = endSeg();
-      if (n === "|") { if (sg) sg.orElse = true; i++; pipeIn = null; closed = null; continue; } // (orElse, 1.53: what comes next runs where it fails)
+      if (n === "|") { if (sg) sg.onFail = true; i++; pipeIn = null; closed = null; continue; } // (onFail, onPass, 1.53: what comes next runs where it fails, where it does not)
       if (bash && n === "&") i++;
       pipeIn = lastSeg;
       // (review 1, R1-PRE-08) the element the pipe takes from: a subshell — (review 2, R2-PRE-03) a compound one whole
@@ -770,10 +770,12 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       // (review 2, R2-PRE-03) a `{` where a command starts opens a group; a `}` standing first closes one (elsewhere both are words)
       const pos = bash && c === "{" ? (had ? cmdPos(has ? words.concat(cur) : words) : { own: false }) : null;
       const sg = endSeg();
+      if (sg && c === "&" && n === "&") sg.onPass = true;
       if (ps && c === "{") { braces++; if (had && sg) sg.openBrace = true; } else if (ps && c === "}" && braces) braces--;
       if (cmdm && c === ";" && had && sg) sg.semi = true; // (1.50) cmd.exe: a separator of words too, as a blank is (cmdChain)
       if (pos) cmpOpen("{", segs.length, pos.own || (had ? !!(sg && sg.pipeFrom) : pipeIn !== null));
       else if (bash && c === "}" && !had) cmpClose("{");
+      if (pos) inBraces++; else if (bash && c === "}" && !had && inBraces) inBraces--; // (seg.group, 1.53: the Bash { … } it stands in)
       // (review 1, R1-PRE-08) Bash: the command a single `&` ends runs in the background — a subshell (`&&` is no such end); (review 2,
       // R2-PRE-03) a compound one whole
       if (bash && c === "&" && n !== "&" && s[i - 1] !== "&" && (closed !== null || (had && sg))) ownSegs(segs, closed !== null ? closed : sg.idx, mode);

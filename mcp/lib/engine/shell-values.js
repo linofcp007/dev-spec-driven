@@ -14,12 +14,12 @@ const { bodyMayWrite } = require("../probe.js"); // load time
 let approvalProgram; // shell-git.js
 let APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND; // shell-lex.js
 let shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams, PS_FILE_ALIASES, PS_FILE_CMDLETS; // shell-files.js
-let wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
+let textAt, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
 let listedItems, itemsIn, isFiltered, MAYBE; // shell-reach.js
 let shellProducedText; // approval.js
 let own; // core.js
 function __link(E) { ({ approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
-  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, isFiltered, MAYBE, shellProducedText, own } = E); }
+  PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, isFiltered, MAYBE, shellProducedText, own, textAt } = E); }
 
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
 // or a substitution hands it on like any text —, N their place in the reading's list (W.marks).
@@ -62,7 +62,7 @@ const RE_BASH_NAME = /(\$\{?[#!]?)([A-Za-z_]\w*)|(?<![\w$.\/:-])([A-Za-z_]\w*)(?
 const RE_BASH_NAMED = /(\$\{?[#!]?)([A-Za-z_]\w*)|(?<![\w$.\/:-])([A-Za-z_]\w*)(?=(?:\[[^\]\s]*\])?\+?=|[ \t]|$)/g; // (the words after one of those)
 const RE_OWN_NAME = /^(?:HOME|PWD|OLDPWD|USERPROFILE)$/, RENAMED_TEXT = 16384;
 function bashSpelled(text, ctx) {
-  if (!text.includes("=") || /\b(?:pwsh|powershell)\b/i.test(text)) return text; // (PowerShell's are one name)
+  if (!/=|\b(?:for|select|read|mapfile|readarray|getopts|printf)\b/.test(text) || /\b(?:pwsh|powershell)\b/i.test(text)) return text; // (PowerShell's are one name)
   const W = ctx.wholes, all = W.spelled || (W.spelled = new Map());
   const each = (f) => text.replace(RE_BASH_NAME, (m, ref, a, set, loop, b, cmd, rest) => (ref ? ref + f(a) : set ? (/^[oi]f$/.test(set) ? set : f(set)) : loop ? loop + f(b) : cmd + rest.replace(RE_BASH_NAMED, (x, r, n, w) => (r ? r + f(n) : f(w)))));
   let two = false, more = 0;
@@ -171,94 +171,194 @@ function putArgs(ctx, list) {
 // ---- What a condition chooses. A condition on a loop's item — on the item, on a name built from it (`n=${f##*.}`, `$p = $_.FullName`), on
 // what a command says of it — leaves which of them go out of sight from there on: those a wildcard or a listing gave are undecided (MAYBE: a
 // file of the state's own where the listing is inside .specs/, nothing above it); names written out still go. One that names nothing of an
-// item (`[ "$V" = 1 ]`), or asks whether it is there, chooses none; `[ -f "$f" ]` keeps the files.
-// ctx.kin: a name → the loops' items it comes from, each by the loop's variable and when it took it (LOOPS); ctx.within: the `if` read
-const LOOPS = "#", KIN = 8, CHOSEN = 8;
-const RE_OP_REF = /\$\{[#!]?([A-Za-z_]\w*)[^\w{}][^{}]*\}|\$\{[#!]([A-Za-z_]\w*)\}/g;
-const namesIn = (w, mode) => shellVarNames(w).concat(mode === "bash" ? [...w.matchAll(RE_OP_REF)].map((m) => (m[1] || m[2]).toLowerCase()) : []);
+// item (`[ "$V" = 1 ]`) chooses none, and one that asks what the item is says it itself (SAYS).
+// ctx.kin: a name → the loops' items it comes from, each by the loop's variable and when it took it (LOOPS), or the arguments it was called
+// with (GIVEN); ctx.within: the condition being read
+const LOOPS = "#", GIVEN = ":$", KIN = 8, CHOSEN = 8;
+const RE_STATUS = /\$(?:\?|LASTEXITCODE\b)/i, RE_BASH_REF = /\$\{?[#!]?([A-Za-z_]\w*|[0-9@*])/g, RE_HOW_MANY = /\$\{#\w+\[[@*]\]\}|\$\w+\.Count\b/gi; // (how many a list has: nothing of one of them)
+const namesIn = (w0, mode) => { const w = w0.replace(RE_HOW_MANY, ""); return mode === "bash" ? [...w.matchAll(RE_BASH_REF)].map((m) => m[1].toLowerCase()) : shellVarNames(w); };
+// (the arguments a text holds the items of, `$1`'s put in: each by its place)
+const givenIn = (t, ctx) => { const m = t.includes(MARK) && ctx.args ? t.match(/\u0003\d+\u0003/g) || [] : []; return m.length ? ctx.args.flatMap((a, i) => (m.some((x) => a.includes(x)) ? ["bash" + GIVEN + (i + 1)] : [])) : []; };
 function kinOf(n, mode, ctx) {
   const k = mode + ":" + n, l = mode + ":=" + n, f = ctx.folds || {};
+  if (/^[0-9@*]$/.test(n)) return (ctx.args || []).flatMap((a, i) => (a.includes(MARK) && (!/\d/.test(n) || Number(n) === i + 1) ? ["bash" + GIVEN + (i + 1)] : []));
   return (ctx.kin && ctx.kin[k]) || (own(f, k) ? [k] : own(f, l) ? [l] : []);
 }
-// A name given a value (shellTrack's set): the items that value comes from
+// A name given a value (shellTrack's set): the items that value comes from → does it come from what a command said of one (ctx.outs)?
 function noteKin(k, value, mode, ctx) {
-  const from = ctx.folds ? [...new Set(namesIn(value, mode).flatMap((n) => kinOf(n, mode, ctx)))].slice(0, KIN) : [];
+  const names = ctx.folds || ctx.args || ctx.kin ? namesIn(value, mode) : [], from = [...new Set(names.flatMap((n) => kinOf(n, mode, ctx)).concat(givenIn(value, ctx)))].slice(0, KIN);
   if (from.length) (ctx.kin || (ctx.kin = Object.create(null)))[mode + ":" + k] = from; else if (ctx.kin) delete ctx.kin[mode + ":" + k];
+  return (!!ctx.outs && names.some((n) => n !== k && ctx.outs.has(n))) || (!!ctx.looped && RE_STATUS.test(value));
 }
 const RE_ITEM_VAR = /^\$\{?(\w+)\}?(?:\.(?:FullName|(?:Provider)?Path|PSPath|PSIsContainer|Exists|Name))?[\\/]*$/i, RE_ALL_MARK = /^(?:\.\/)?\u0003\d+\u0003\/?$/;
-const FILES = (x) => (x.file ? 2 : 0);
 // Does the word stand for an item itself (or for no item at all)?
 function itsItem(w, mode, ctx) {
   const m = w === "{}" ? null : RE_ITEM_VAR.exec(w), n = m && m[1].toLowerCase(), held = m && ctx.folds && ctx.folds[mode + ":=" + n];
   if (!m) return w === "{}" || w.includes(MARK);
-  return !(ctx.outs && ctx.outs.has(n)) && (!!(ctx.folds && own(ctx.folds, mode + ":" + n)) || (held ? held.every((v) => !v.includes(MARK) || RE_ALL_MARK.test(v)) : !kinOf(n, mode, ctx).length));
+  return !(ctx.outs && ctx.outs.has(n)) && (!!(ctx.folds && own(ctx.folds, mode + ":" + n)) || (held && held.some((v) => v.includes(MARK)) ? held.every((v) => !v.includes(MARK) || RE_ALL_MARK.test(v)) : ((ctx.kin && ctx.kin[mode + ":" + n]) || []).every((x) => x.includes(GIVEN)))); // (an argument: the item it was given)
 }
-// (what may stand in a condition, or before `||`, and is no question about an item; what after `||` only ends the round)
-const RE_NO_QUESTION = /^(?:cd|chdir|pushd|popd|mkdir|md|read|echo|printf|true|false|:|sleep|touch|chmod|set)$/, RE_LEAVES = /^(?:exit|return|continue|break|true|false|:|echo|printf|logger|throw|write-(?:host|warning|error|output))$/;
+// What a test of one operand says of the item it names, [where it holds, where it does not]: the files alone, the folders alone, some of them
+// (MAYBE), or all (null). A file of the state's is there, is read and is not empty; it is no link, and runs only where every file does.
+const FILES = (x) => (x.file ? 2 : 0), FOLDERS = (x) => (x.file ? 0 : 2), RUNS = (x) => (x.file ? 1 : 2);
+const says = (op) => (op === "f" ? [FILES, FOLDERS] : op === "d" ? [null, FILES] : op === "x" ? [RUNS, MAYBE] : "Lhz".includes(op) ? [MAYBE, null] : [null, MAYBE]);
+// (what may stand in a condition, or before `||`, and is no question about an item; what after `||` only ends the round, after `&&` leaves it)
+const RE_NO_QUESTION = /^(?:cd|chdir|pushd|popd|mkdir|md|read|echo|printf|true|false|:|sleep|touch|chmod|set)$/, RE_LEAVES = /^(?:exit|return|continue|break|true|false|:|echo|printf|logger|throw|write-(?:host|warning|error|output))$/, RE_GONE = /^(?:exit|return|continue|break|throw)$/;
 const RE_GIT_ASKS = /^(?:check-ignore|grep)\b|^(?:ls-files|diff|diff-index|diff-files|cat-file|show-ref|rev-parse)\b.* (?:--error-unmatch|--quiet|--exit-code|-q|-e)(?= |$)/;
-// → null: no test; "files": one that keeps the files; "any"
-function asks(words, test, was, mode, ctx) {
-  const segs = ctx.segsNow || [], k = programAt(words, words.raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1), next = segs[words.idx + 1];
-  const item = (w) => !(words.subst || []).length && !(words.printed || []).length && itsItem(w, mode, ctx); // (an output is none)
-  const then = words.orElse && next ? next.slice(next.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && w !== "{")) : [], fails = then.length > 0 && !RE_LEAVES.test(approvalProgram(then[0])); // (`[ -s "$f" ] || rm "$f"`)
-  const idle = RE_NO_QUESTION.test(p) || isFileProgram(p), before = words.slice(0, Math.max(k, 0));
-  if (mode === "ps") {
-    const head = words.openParen && /^(?:if|elseif|while|until|switch)$/i.test(/^else$/i.test(words[0]) ? words[1] || "" : words[0] || "");
-    if (ctx.within && (head || words.lex < ctx.within.lex || (words.lex === ctx.within.lex && words.depth <= ctx.within.depth))) ctx.within = null;
-    const inside = !!ctx.within, one = words.length === 1 ? words[0] : p === "test-path" && args.filter((w) => !/^-/.test(w)).length === 1 ? args.find((w) => !/^-/.test(w)) : null;
-    if (head) { ctx.within = words; return null; }
-    if (one !== null && !words.openParen && was !== "switch" && item(one) && (was || !inside)) return null;
-    if (inside && !idle) return "any";
-  } else if (mode === "bash") {
-    const lead = words.slice(0, words.findIndex((w) => !RE_BASH_GROUP_WORD.test(w)) + 1 || words.length).filter((w) => RE_BASH_GROUP_WORD.test(w)), head = lead.some((w) => /^(?:if|elif|while|until)$/.test(w)), b = words[lead.length], bracket = /^(?:\[\[?|test)$/.test(b || "");
-    if (ctx.within && (head || lead.some((w) => /^(?:then|do)$/.test(w)))) ctx.within = null;
-    const inside = !!ctx.within;
-    if (head) ctx.within = words;
-    if (p === "read") return null;
-    if (bracket) {
-      const l = words.slice(lead.length + 1).filter((w) => !/^\]\]?$/.test(w)), at = l[l.length - 1] || "";
-      return !(l.length === 1 || (l.length === 2 && /^-[adefnrswxzL]$/.test(l[0]))) || !item(at) || fails ? "any" : l[0] === "-f" ? "files" : null;
-    }
-    if (inside && !idle) return "any";
-    if (words.depth > 1 && !words.some((w) => /^[A-Za-z_./]/.test(w))) return "any"; // (`(( ${#f} > 3 ))`)
+const RE_BASH_HEAD = /^(?:if|elif|while|until)$/, RE_PS_NOT = /^(?:-not|!)$/i, RE_PS_NULL = /^\$null$/i;
+// (Bash's `(( n > 3 ))`, whose names stand bare — two of them side by side, or a path, are a command in two pairs of parentheses)
+const isArith = (words) => words.depth > 1 && !/[A-Za-z_]\w*\s+[$A-Za-z_]|[.\/~]/.test(words.join(" "));
+// Is the command part of the condition being read? That ends at its `then` / `do`, PowerShell's where its block opens; what a substitution in it
+// runs is no part of it (the lexer gives that before the command that holds it: `do n=$(basename "$f")`).
+function inTest(words, mode, ctx) {
+  const w = ctx.within, segs = ctx.segsNow || [];
+  if (!w || w.segs !== segs) return false;
+  const { at } = w;
+  while (w.to < words.idx) {
+    const prev = segs[w.to], s = segs[++w.to];
+    if (mode === "ps" ? s.lex < at.lex || (s.lex === at.lex && s.depth <= at.depth) || (s.brace > at.brace && prev.brace <= at.brace && !prev.openBrace) : s.lex <= at.lex && /^(?:then|do)$/.test(s[0])) { ctx.within = null; return false; }
   }
-  if (test) return "any";
-  if (p === "git" && RE_GIT_ASKS.test(args.join(" "))) return "any";
-  return fails && !idle && !before.some((w) => /^(?:xargs|parallel)$/.test(w)) ? "any" : null;
+  return words.lex === at.lex && (mode !== "ps" || words.brace === at.brace);
+}
+// → null: no choice; else what it says of each item, [where it holds, where it does not] — a cut, or null: all of them
+function asks(words, test, was, mode, ctx) {
+  const segs = ctx.segsNow || [], k = programAt(words, words.raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1), next = segs[words.idx + 1], undecided = [MAYBE, MAYBE];
+  const item = (w) => !(words.subst || []).length && !(words.printed || []).length && itsItem(w, mode, ctx); // (an output is none)
+  const idle = RE_NO_QUESTION.test(p) || isFileProgram(p), inside = inTest(words, mode, ctx), lead = leadOf(words);
+  // (what comes next: run where it fails — `[ -s "$f" ] || rm "$f"` —, or leaving the round where it holds — `[ -s "$f" ] && continue`)
+  const does = next ? approvalProgram(next.find((w) => !RE_BASH_GROUP_WORD.test(w) && w !== "{") || "") : "", fails = !!does && (words.onFail ? !RE_LEAVES.test(does) || next.writes.length > 0 : !!words.onPass && RE_GONE.test(does));
+  if (mode === "ps") {
+    if (words.openParen && /^(?:if|elseif|while|until|switch)$/i.test(/^else$/i.test(words[0]) ? words[1] || "" : words[0] || "")) { ctx.within = { at: words, segs, to: words.idx }; return null; }
+    const not = RE_PS_NOT.test(words[0]), l = not ? words.slice(1) : words, path = args.filter((w) => !/^-/.test(w));
+    const one = l.length === 1 ? (not ? l[0] : l[0].replace(/^!/, "")) : p === "test-path" && path.length === 1 ? path[0] : l.length === 3 && /^-(?:eq|ne)$/i.test(l[1]) ? (RE_PS_NULL.test(l[0]) ? l[2] : RE_PS_NULL.test(l[2]) ? l[0] : null) : null;
+    if (one !== null && !words.openParen && was !== "switch" && item(one) && (was || !inside)) return /\.PSIsContainer$/i.test(one) && l.length === 1 && (not || /^!/.test(l[0])) ? [FILES, FILES] : null;
+    if (inside && !idle) return undecided;
+  } else if (mode === "bash") {
+    if (lead.some((w) => RE_BASH_HEAD.test(w))) ctx.within = { at: words, segs, to: words.idx, loop: lead.some((w) => /^(?:while|until)$/.test(w)) };
+    if (p === "read") return fails && words.onFail && words.pipeFrom && !lead.length ? undecided : null; // (a loop's own; `tail -c1 "$f" | read -r _ || …` asks)
+    if (/^(?:\[\[?|test)$/.test(words[lead.length] || "")) {
+      const l = words.slice(lead.length + 1).filter((w) => !/^\]\]?$/.test(w)), no = lead.includes("!") !== (l[0] === "!"), [op, at] = l[0] === "!" ? l.slice(1) : l, one = at === undefined ? op : at;
+      if (l.length - (l[0] === "!") > 2 || (at !== undefined && !/^-[adefhnrswxzL]$/.test(op)) || !item(one || "")) return undecided;
+      const [holds, not] = says(at === undefined ? "n" : op[1]);
+      return no ? [not, holds] : [holds, not];
+    }
+    if (isArith(words) || (inside && !idle)) return undecided;
+    if (test && isFileProgram(p)) return null; // (`if cp "$f" x; then`: whether it went well is no question about the item)
+    // (a function of the command's own that does nothing to a file: what it says is what it is for — `is_old "$f" && rm "$f"`)
+    const f = (words.onPass || words.onFail) && ctx.fns && ctx.fns.get(words[k]);
+    if (f && !bodyMayWrite(f.body)) return undecided;
+  }
+  if (test || (p === "git" && RE_GIT_ASKS.test(args.join(" ")))) return undecided;
+  return mode !== "cmd" && fails && words.onFail && !idle && !words.slice(0, Math.max(k, 0)).some((w) => /^(?:xargs|parallel)$/.test(w)) ? undecided : null;
+}
+const leadOf = (words) => words.slice(0, words.findIndex((w) => !RE_BASH_GROUP_WORD.test(w)) + 1 || words.length).filter((w) => RE_BASH_GROUP_WORD.test(w));
+// Where an item stands that a condition chooses from: a loop's values (folds), a call's arguments, a name set from them (vars), what xargs or
+// find hands a script (found)
+const heldAt = (c, [box, k]) => (box === "found" ? c.found : c[box] ? c[box][k] : undefined);
+const holdAt = (c, [box, k], v, says) => {
+  if (box === "found") c.found = v; else if (box === "args") (c.args = c.args.slice())[k] = v; else c[box][k] = v;
+  if (box !== "folds") return;
+  if (says === MAYBE) (c.tested || (c.tested = Object.create(null)))[k] = true; else if (c.tested) delete c.tested[k];
+};
+// A choice on one side of its condition: "is" (where it holds), "not", "all" (either: what stood there before)
+function sideOf(e, side, ctx) {
+  const says = side === "is" ? e.pair[0] : side === "not" && !e.part ? e.pair[1] : null;
+  if (says !== null && !e.texts.has(says)) e.texts.set(says, e.to(e.was, says));
+  holdAt(ctx, e.place, e.at = says === null ? e.was : e.texts.get(says), e.says = says !== null && e.loose ? MAYBE : says);
+}
+// A condition's choice: of every place whose item it names, what it says of it on that side. top: the `if`, `&&` list or `catch` it holds in
+function choose(pair, side, names, given, any, status, mode, ctx, top, part) {
+  const said = new Set([...names].flatMap((n) => kinOf(n, mode, ctx)).concat(given)), log = ctx.chosen || (ctx.chosen = Object.create(null));
+  const cut = (l, c) => ({ ...l, cuts: (l.cuts || []).includes(c) ? l.cuts : (l.cuts || []).concat(c) });
+  const left = (l, c) => l.flatMap((v) => (v.includes(MARK) ? (itemsIn(v, mode, ctx) || []).map((x) => [x.t, cut({ ...x.l, pre: x.pre, post: x.post }, c)]) : RE_SHELL_WILD.test(v) && !v.includes(SHELL_VAR) ? [[v, { cuts: [MAYBE] }]] : []));
+  const at = (place, to, loose) => {
+    const was = heldAt(ctx, place), e = log[place.join("\n")] = { place, pair, part, was, at: was, says: null, texts: new Map(), to, loose }; // (loose: some of its values are no listing's, which any choice leaves undecided)
+    sideOf(e, side, ctx);
+    if (top) top.list.push(e);
+  };
+  if (!top && pair[0] === null) return;
+  let handed = given.includes("{}");
+  for (const k of Object.keys(ctx.folds || {})) {
+    if (!k.startsWith(mode + ":") || (ctx.tested && ctx.tested[k]) || !shellWork(ctx, 1)) continue;
+    const n = k.slice(mode.length + 1).replace(/^=/, ""), from = kinOf(n, mode, ctx), l = ctx.folds[k];
+    if (!any && !names.has(n) && !from.some((x) => said.has(x) || (status && x.includes(LOOPS)))) continue;
+    if (l.includes("{}")) handed = true;
+    const loose = !l.every((v) => v.includes(MARK));
+    at(["folds", k], (v, c) => { const some = left(v, c); return some.length ? v.filter((x) => !x.includes(MARK)).concat(markOf(some, ctx)) : v; }, loose);
+  }
+  if (ctx.found && (handed || any)) at(["found"], (v, c) => v.map(([t, l]) => [t, cut(l, c)]));
+  // (what a call was given, and the names set from it)
+  const gave = (place, from) => { const t = heldAt(ctx, place); if (t.includes(MARK) && (any || status || from.some((x) => said.has(x))) && shellWork(ctx, 1)) at(place, (v, c) => { const l = left([v], c); return l.length ? markOf(l, ctx) : v; }); };
+  if (mode === "bash" && ctx.args) for (let i = 0; i < ctx.args.length; i++) gave(["args", i], ["bash" + GIVEN + (i + 1)]);
+  for (const k of Object.keys(ctx.kin || {})) { const n = k.slice(mode.length + 1), from = ctx.kin[k].filter((x) => x.includes(GIVEN)); if (from.length && k.startsWith(mode + ":") && typeof ctx.vars[n] === "string") gave(["vars", n], from); }
 }
 function noteChosen(words, part, test, was, mode, ctx) {
   const ask = asks(words, test, was, mode, ctx);
-  if (!ask) return;
-  const cut = (x, c) => [x.t, { ...x.l, pre: x.pre, post: x.post, cuts: (x.l.cuts || []).includes(c) ? x.l.cuts : (x.l.cuts || []).concat(c) }], all = part.slice(), segs = ctx.segsNow || [], next = segs[words.idx + 1];
-  let any = (words.subst || []).length > 0 || (words.printed || []).length > 0 || part.some((w) => w.includes(MARK));
-  if (ctx.found && part.some((w) => w.includes("{}"))) ctx.found = ctx.found.map(([t, l]) => [t, { ...l, cuts: (l.cuts || []).concat(MAYBE) }]); // (for noteReach; cutsSay: no folder taken whole)
-  if (!ctx.folds) return;
-  // (the end of a Bash pipe asks about what went in: `echo "$f" | grep -q x && …`)
-  if (mode === "bash" && !(next && next.pipeFrom && next.pipeFrom === segs[words.idx])) for (let s = words.pipeFrom, n = 0; s && n < CHOSEN; s = s.pipeFrom, n++) { all.push(...s); if ((s.subst || []).length) any = true; }
-  const names = new Set(all.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : namesIn(w, mode))));
-  if (ctx.outs && [...names].some((n) => ctx.outs.has(n))) any = true;
-  const said = new Set([...names].flatMap((n) => kinOf(n, mode, ctx))), status = names.has("lastexitcode") || all.some((w) => w.includes("$?"));
-  const tested = ctx.tested || (ctx.tested = Object.create(null)), log = ctx.chosen || (ctx.chosen = Object.create(null));
-  for (const k of Object.keys(ctx.folds)) {
-    if (tested[k] || !k.startsWith(mode + ":") || !shellWork(ctx, 1)) continue;
-    const n = k.slice(mode.length + 1).replace(/^=/, ""), from = kinOf(n, mode, ctx), was0 = ctx.folds[k];
-    if (!any && !names.has(n) && !from.some((x) => said.has(x) || (status && x.includes(LOOPS)))) continue;
-    const c = ask === "files" && was0.every((v) => v.includes(MARK)) ? FILES : MAYBE;
-    if (c === MAYBE) tested[k] = true;
-    const left = was0.flatMap((v) => (v.includes(MARK) ? (itemsIn(v, mode, ctx) || []).map((x) => cut(x, c)) : RE_SHELL_WILD.test(v) && !v.includes(SHELL_VAR) ? [[v, { cuts: [MAYBE] }]] : []));
-    if (left.length) ctx.folds[k] = was0.filter((v) => !v.includes(MARK)).concat(markOf(left, ctx));
-    log[k] = [was0, ctx.folds[k]];
+  if (!ask || (!ctx.folds && !ctx.kin && !ctx.args && !ctx.found)) return;
+  const all = part.slice(), segs = ctx.segsNow || [], next = segs[words.idx + 1], given = part.flatMap((w) => givenIn(w, ctx).concat(w.includes("{}") ? "{}" : []));
+  let top = null, side = "is", some = false;
+  // (one that says it of the item: it holds in its `if`, in the list it starts — else it chooses nothing —, or in a loop's body)
+  if (ask[0] !== ask[1]) {
+    if (inTest(words, mode, ctx)) {
+      if (words.onFail) return;
+      if (!ctx.within.loop) { top = turnOf(ctx); some = !(next && next[0] === "then" && leadOf(words).length); }
+    } else if (words.onPass || words.onFail) {
+      side = words.onFail ? "not" : "is";
+      ctx.turns.push(top = { segs, list: [], gone: {}, side, chain: true, lex: words.lex, depth: words.depth, group: words.group || 0 });
+    } else return;
   }
+  let any = (words.subst || []).length > 0 || (words.printed || []).length > 0 || part.some((w) => w.includes(MARK) && !givenIn(w, ctx).length);
+  // (the end of a Bash pipe asks about what went in: `echo "$f" | grep -q x && …`)
+  if (mode === "bash" && !(next && next.pipeFrom && next.pipeFrom === segs[words.idx])) for (let s = words.pipeFrom, n = 0; s && n < CHOSEN; s = s.pipeFrom, n++) { all.push(...s); given.push(...s.flatMap((w) => (w.includes("{}") ? ["{}"] : givenIn(w, ctx)))); if ((s.subst || []).length) any = true; }
+  const names = new Set(all.flatMap((w) => (mode === "cmd" ? [...w.matchAll(/%%?(?:~[a-z]*)?([a-z])(?![\w%])/gi)].map((m) => "%" + m[1].toLowerCase()) : namesIn(w, mode).concat(mode === "bash" && isArith(words) ? w.toLowerCase().match(/[a-z_]\w*/g) || [] : []))));
+  if (ctx.outs && [...names].some((n) => ctx.outs.has(n))) any = true;
+  choose(ask, side, names, given, any, all.some((w) => RE_STATUS.test(w)), mode, ctx, top, some);
+}
+// ---- How long what a condition says of the item itself lasts: in its `then` (the other way round in the `else`), in the list it starts (`&&`,
+// `||`); past the `fi`, or the list, only what a branch that leaves the round (`continue`, `exit`) took with it. In a PowerShell `catch` the
+// items its `try` named are undecided, to its end. (What leaves an item undecided lasts: a name set there may say which it was.)
+// ctx.turns: what is open of them, each { segs, list: its choices, side: the one that runs now, gone: those that left }
+const turnOf = (ctx) => { const l = ctx.turns || []; let i = l.length - 1; while (i >= 0 && l[i].segs !== ctx.segsNow) i--; if (i < 0) return null; l.length = i + 1; return l[i]; };
+const turn = (t, side, ctx) => { t.side = side; for (const e of t.list.slice().reverse()) if (heldAt(ctx, e.place) === e.at) sideOf(e, side, ctx); }; // (one chosen again since keeps that)
+const after = (t) => (t.gone.is && !t.gone.not ? "not" : t.gone.not && !t.gone.is ? "is" : "all");
+function noteBranch(words, mode, ctx) {
+  const segs = ctx.segsNow, l = ctx.turns || (ctx.turns = []);
+  let t = turnOf(ctx);
+  if (mode === "ps") {
+    for (; t && words.lex <= t.lex && words.brace <= t.brace; t = turnOf(ctx)) { l.pop(); turn(t, "all", ctx); }
+    if (!/^catch$/i.test(words[0]) || !words.openBrace || !ctx.folds) return;
+    const names = new Set();
+    for (let j = words.idx - 1; j >= 0 && (segs[j].lex > words.lex || segs[j].brace > words.brace || /^catch$/i.test(segs[j][0])); j--) if (!isFileProgram(approvalProgram(segs[j][0] || ""))) for (const w of segs[j]) for (const n of namesIn(w, mode)) names.add(n);
+    l.push(t = { segs, list: [], gone: {}, side: "is", lex: words.lex, brace: words.brace });
+    choose([MAYBE, null], "is", names, [], false, false, mode, ctx, t, false);
+    return;
+  }
+  if (mode !== "bash") return;
+  let b = words.idx - 1;
+  while (b >= 0 && segs[b].lex > words.lex) b--; // (past what its own substitutions run)
+  const up = b >= 0 ? segs[b] : {}, op = up.onPass ? "&&" : up.onFail ? "||" : "";
+  for (; t && t.chain && !(words.pipeFrom && words.pipeFrom === up) && words.lex <= t.lex && words.depth <= t.depth && (words.group || 0) <= t.group; t = turnOf(ctx)) {
+    if (op && words.lex === t.lex) { if (op === "||" ? t.side === "is" : t.side === "not") turn(t, op === "||" ? "not" : t.gone.not ? "is" : "all", ctx); break; }
+    l.pop();
+    turn(t, after(t), ctx);
+  }
+  if (words[0] === "fi" && t && !t.chain) { l.pop(); if (!t.elif || after(t) === "all") turn(t, after(t), ctx); t = turnOf(ctx); } else if (words[0] === "done" && t) t.loops--;
+  const lead = leadOf(words);
+  for (const w of lead) {
+    if (w === "if") l.push(t = { segs, list: [], gone: {}, side: "is", loops: 0 });
+    else if (t && w === "do") t.loops = (t.loops || 0) + 1;
+    else if (t && !t.chain && (w === "else" || w === "elif")) { turn(t, "not", ctx); if (w === "elif") { t.elif = true; t.side = "is"; } }
+  }
+  if (t && RE_GONE.test(words[lead.length] || "") && (!(t.loops > 0) || /^(?:exit|return)$/.test(words[lead.length])) && (!op || (t.chain && (words.group || 0) <= t.group))) t.gone[t.side] = true;
 }
 // The end of a pipe's stage, whose state is put back (s): what it chose of an item it was given holds after it — `case $f in a|b) …`, whose
 // `|` the lexer reads as a pipe, too
 function keepChosen(ctx, s) {
-  for (const k of Object.keys(ctx.chosen || {})) {
-    const [was, now] = ctx.chosen[k];
-    if (!s.folds || s.folds[k] !== was || now !== (ctx.folds || {})[k]) continue;
-    s.folds[k] = ctx.folds[k];
-    if (ctx.tested && ctx.tested[k]) (s.tested || (s.tested = Object.create(null)))[k] = true;
-  }
+  for (const e of Object.values(ctx.chosen || {})) if (e.place[0] !== "found" && s[e.place[0]] && e.at !== e.was && heldAt(s, e.place) === e.was && heldAt(ctx, e.place) === e.at) holdAt(s, e.place, e.at, e.says);
+}
+// (1.53) The elements of a Bash array with what their commands print, `files=($(git ls-files))`: the lexer gives those commands first
+function arrayGiven(words, ctx) {
+  const s = ctx.wholes && ctx.wholes.values && (ctx.segsNow || []).slice(words.idx + 1).find((x) => x.lex === words.lex);
+  return s && s.outs && s.depth > words.depth ? s.map((w, i) => (s.whole && s.whole.has(i) ? textAt(s, i, "bash", ctx) : w)).join(" ") : null;
 }
 const docsOf = (s) => (s.docs || []).map((h) => h.body).filter((b) => typeof b === "string" && b.trim());
 function noteValues(words0, mode, ctx, next) {
@@ -275,6 +375,7 @@ function noteValues(words0, mode, ctx, next) {
         const t = here !== undefined ? text(here) : printedText(lastOf(words0, ctx), mode, ctx), each = t.trim().split(/\s+/);
         if (list) (ctx.arrays || (ctx.arrays = Object.create(null)))[list.toLowerCase()] = t.trim();
         else names.forEach((n, i) => putVar(ctx, mode, n, i === names.length - 1 ? each.slice(i).join(" ") : each[i] || ""));
+        if (here !== undefined) for (const n of list ? [list] : names) noteKin(n.toLowerCase(), here, mode, ctx);
       } else if (src) { // (a value for each line it reads: `while read -r mode f`, its words one by one)
         const t = typeof src === "string" ? text(src) : printedText(src, mode, ctx), lines = t.includes(MARK) ? [t] : t.trim().split(/\r?\n/);
         if (lines.length > MARK_ITEMS) ctx.wholes.reachOver = true;
@@ -303,6 +404,8 @@ function noteValues(words0, mode, ctx, next) {
     return;
   }
   if (mode !== "ps") return;
+  const up = ctx.looped && /^(?:\+\+|--)?\$([A-Za-z_]\w*)(\+\+|--|\+=|-=)?$/.exec(words0[0] || ""); // (a count a loop keeps: a test of it is one of the item it is at)
+  if (up && (up[2] || /^[-+]/.test(words0[0]) || /^[-+]=/.test(words0[1] || ""))) ctx.outs.add(up[1].toLowerCase());
   const set = psSeveral(words0, ctx, next);
   if (set) { for (const [n, v] of set) putVar(ctx, mode, n, v); return; }
   const p = approvalProgram(words0[0] || ""), word = (i) => (i === undefined ? undefined : shellVarText(words0[i], ctx.vars, ctx));
@@ -432,8 +535,8 @@ function heldScripts(w, mode, ctx) {
 // The names a Bash function keeps to itself (`local d=$1`; `declare -g` sets the script's) — and what they hold now: → puts it back
 const RE_BASH_LOCAL = /(?:^|[\n;&|(){}]|\b(?:then|do|else))[ \t]*(?:local|declare|typeset)((?:[ \t]+(?:[^\s;&|"'\\]|\\.|"[^"]*"|'[^']*')+)+)/g;
 const localNames = (body) => [...new Set([...body.matchAll(RE_BASH_LOCAL)].flatMap((m) => { const l = m[1].match(/(?:[^\s"'\\]|\\.|"[^"]*"|'[^']*')+/g) || []; return l.some((w) => /^-[A-Za-z]*g/.test(w)) ? [] : l.map((w) => (/^([A-Za-z_]\w*)(?:\+?=|$)/.exec(w) || [])[1]).filter(Boolean); }).map((n) => n.toLowerCase()))];
-function keepNames(ctx, names) {
-  const held = names.map((n) => [n, !!(ctx.unseen && ctx.unseen.has(n)), [["vars", n], ["arrays", n], ["folds", "bash:" + n], ["folds", "bash:=" + n], ["kin", "bash:" + n]].map(([o, k]) => [o, k, ctx[o] && own(ctx[o], k) ? ctx[o][k] : undefined])]);
+function keepNames(ctx, names, mode) {
+  const held = names.map((n) => [n, !!(ctx.unseen && ctx.unseen.has(n)), [["vars", n], ["arrays", n], ["folds", mode + ":" + n], ["folds", mode + ":=" + n], ["kin", mode + ":" + n], ["tested", mode + ":" + n], ["tested", mode + ":=" + n]].map(([o, k]) => [o, k, ctx[o] && own(ctx[o], k) ? ctx[o][k] : undefined])]);
   return () => { for (const [n, hidden, l] of held) { if (ctx.unseen) ctx.unseen[hidden ? "add" : "delete"](n); for (const [o, k, v] of l) if (v !== undefined) (ctx[o] || (ctx[o] = Object.create(null)))[k] = v; else if (ctx[o]) delete ctx[o][k]; } };
 }
 // A simple command that calls one of them → { body, bind, locals } — bind(ctx) sets what its arguments give —, or null
@@ -460,11 +563,11 @@ function calledBody(words, mode, ctx) {
     if (q) got[q.name] = m[2] !== undefined ? text(m[2]) : j + 1 < parts.length ? text(parts[++j].w) : ""; else rest.push(text(parts[j].w));
   }
   for (const q of f.params) if (!own(got, q.name)) got[q.name] = rest.length ? rest.shift() : q.value === undefined ? SHELL_VAR : q.value;
-  return { body: f.body, bind: (c) => {
-    for (const n of Object.keys(got)) putVar(c, mode, n, got[n]);
+  return { body: f.body, locals: Object.keys(got), bind: (c) => {
+    for (const n of Object.keys(got)) { putVar(c, mode, n, got[n]); if (got[n].includes(MARK)) (c.kin || (c.kin = Object.create(null)))["ps:" + n] = ["ps:$" + n]; }
     putVar(c, mode, "args", rest.join(",") || SHELL_VAR);
     rest.forEach((v, j) => putVar(c, mode, "__arg" + j, v));
   } };
 }
 
-module.exports = { MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteChosen, keepChosen, LOOPS, __link };
+module.exports = { arrayGiven, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteBranch, noteChosen, keepChosen, LOOPS, __link };
