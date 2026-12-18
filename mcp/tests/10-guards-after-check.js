@@ -1041,6 +1041,65 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     });
   }
 
+  // ---- review round 3: a feature moved away and back by the engine carries nothing done to it elsewhere (a file that stays holds no move
+  // in its chain); a move's entry is no trim, and a trim keeps the newest lines it reads in order — a line removed by hand before it is the
+  // call's; an approved Edit before the call is no call beside it ------------------------------------------------------------------------
+  {
+    const fstate = (d, slug = "foo") => path.join(d, ".specs", slug, ".state.json");
+    const flogOf = (d, slug = "foo") => path.join(d, ".specs", slug, ".execution", "observed.jsonl");
+    const archOf = (d, rel) => path.join(d, ".specs", "_archive", "foo", rel);
+    const spike = (f) => { const j = JSON.parse(read(f)); j.kind = "spike"; fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); };
+    const away = (via) => {
+      const d = project(), f = fstate(d), was = read(f);
+      const r = call(d, () => {
+        if (via === "rename") { as("cli", SID, () => S.renameFeature(d, "foo", "baz")); spike(fstate(d, "baz")); as("cli", SID, () => S.renameFeature(d, "baz", "foo")); }
+        else { as("cli", SID, () => S.archiveFeature(d, "foo")); spike(archOf(d, ".state.json")); as("cli", SID, () => S.restoreFeature(d, "foo")); }
+      });
+      return { r, back: read(f) === was };
+    };
+    const twoRuns = js({ command: "npm test", exitCode: 0, at: "2026-12-14T00:00:00.000Z" }) + "\n" + js({ command: "npm test", exitCode: 1, at: "2026-12-15T00:00:00.000Z" }) + "\n";
+    const redGone = (via) => {
+      const d = project(), lg = flogOf(d);
+      put(lg, twoRuns);
+      const r = call(d, () => {
+        fs.writeFileSync(lg, twoRuns.split("\n")[0] + "\n");
+        if (via === "rename") as("cli", SID, () => S.renameFeature(d, "foo", "baz"));
+        else { as("cli", SID, () => S.archiveFeature(d, "foo")); as("cli", SID, () => S.restoreFeature(d, "foo")); }
+      });
+      return { r, back: read(via === "rename" ? flogOf(d, "baz") : lg) === twoRuns };
+    };
+    const rows = { awayRename: away("rename"), awayArchive: away("archive"), redRename: redGone("rename"), redRound: redGone("archive") };
+    {
+      // the project's log: the latest red run removed by hand, a line the reader drops pushing it past its bound, then the CLI's own run trims
+      const d = project("ask", "en", { checks: { test: "npm test" } }), lg = path.join(d, ".specs", ".execution", "observed.jsonl");
+      const lines = Array.from({ length: 90 }, (_, n) => js({ command: "npm test", exitCode: 0, at: "2026-12-17T00:00:00.000Z", n, pad: "x".repeat(400) }) + "\n");
+      lines.push(js({ command: "npm test", exitCode: 1, at: "2026-12-17T01:00:00.000Z", n: 90 }) + "\n");
+      put(lg, lines.join(""));
+      const was = read(lg);
+      const r = call(d, () => {
+        fs.writeFileSync(lg, lines.slice(0, 90).join("") + "y".repeat(30000) + "\n");
+        as("cli", SID, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "c1" }));
+      });
+      rows.redTrim = { r, back: read(lg) === was };
+    }
+    {
+      // the main thread's approved Edit, its ask raised before this call; a subagent's call then forges an approval
+      const d = project(), f = fstate(d);
+      asked(SID, "toolu_edit" + (++cn), { t: Date.now() - 1000, dirs: [d], all: false, c: false });
+      const r = call(d, () => forgeApproval(f), { agent: "agent-9" });
+      rows.oldEdit = { r, back: approved(f) === false };
+    }
+    all("1.54 AFTER (R3): a feature renamed or archived away and back with its kind edited by hand on the way: put back; a feature log's red run removed by hand, then renamed or archived and restored: put back; the project log's red run removed and a reader-dropped line added before the CLI's trim: put back; an approved Edit whose ask came before the call: no call beside a subagent's forgery — put back (got " +
+      js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, [x.back, x.r.reason.slice(0, 140)]]))) + ")", {
+      "renamed away, kind edited, renamed back: put back": () => rows.awayRename.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.awayRename.back,
+      "archived, kind edited, restored: put back": () => rows.awayArchive.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.awayArchive.back,
+      "a feature log's red run removed, then renamed: put back where it arrived": () => rows.redRename.r.reason.includes(".specs/baz/.execution/observed.jsonl (put back as it was)") && rows.redRename.back,
+      "…then archived and restored: put back": () => rows.redRound.r.reason.includes(".specs/foo/.execution/observed.jsonl (put back as it was)") && rows.redRound.back,
+      "the project log's red run removed before the CLI's trim: put back": () => rows.redTrim.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.redTrim.back,
+      "an approved Edit's ask before the call, a subagent's forgery: put back": () => rows.oldEdit.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.oldEdit.back,
+    });
+  }
+
   // ---- review round 2: the journal read in an order a rotation between its two reads cannot hide entries in; a log appended while the
   // check runs is judged with the journal read after it --------------------------------------------------------------------------------
   {

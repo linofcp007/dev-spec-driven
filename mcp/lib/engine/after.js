@@ -20,10 +20,10 @@ const { guardedFileOf, journalPathOf, fileKey, stateDigest, lineDigest, logLines
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE, isObj, own; // files.js · core
 let initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang, approvalGuardInput, timeOf; // approval.js · gates.js · shell-lex.js · doctor.js · state · guards.js · finish.js
-let validCheckCmd, validCheckName, savedTracks; // evidence.js · tracks.js
+let validCheckCmd, validCheckName, observedLineOk, savedTracks; // evidence.js · tracks.js
 function __link(E) { ({ withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE,
   isObj, own, initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang, approvalGuardInput, timeOf,
-  validCheckCmd, validCheckName, savedTracks } = E); }
+  validCheckCmd, validCheckName, observedLineOk, savedTracks } = E); }
 
 const AFTER_SKEW_MS = 2000; // a journal entry this much older than the snapshot still counts (two processes' clocks, a write's own span)
 const AFTER_LOCK_WAIT_MS = 2000; // the restore's wait for an engine lock — well inside the hook's 10 s (busy: left in place, said)
@@ -246,7 +246,9 @@ function judge(ch, ctx) {
   // any other change: a chain of journaled writes from what the snapshot saw to what the file holds now, each link a writer that may
   const links = chainOf(entries, ch.before ? ch.before.d : null, ch.kind === "gone" ? null : ch.after.d);
   const classed = kind === "observed" ? (e) => e.w !== "cli" : () => !beforeKnown || approvalClass(ch.file, before, after, ch.record === true);
-  if (links && links.every((e) => writerOk(e, ch, ctx, classed))) return { verdict: "accepted", why: "journal" };
+  // (a file that stays where it was holds no move in its chain: a move away and back carries what was done to it elsewhere — moveVerdict
+  // counts each place's moves, none here)
+  if (links && links.every((e) => typeof e.m !== "string" && writerOk(e, ch, ctx, classed))) return { verdict: "accepted", why: "journal" };
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
 }
 // The copy of the file from before the call — only what the snapshot read (its digest): a copy that is not is no copy (null)
@@ -258,27 +260,44 @@ const withLines = (buf, lines) => Buffer.concat([buf || Buffer.alloc(0), Buffer.
 // An observed log judged by its lines (the CLI's own run — done --run — is the CLI's, as a hook's and the MCP server's: a script's in this
 // session is not). The log now: a BASE, then new lines — each journaled (an append's `a`) by such a writer, one entry a line; an entry
 // from before the snapshot only for a line the old log does not hold already (appended just before the snapshot, landed just after). The
-// base: the old log whole; else what such a writer's whole-file write (the trim past the bound, evidence.js trimObservedLog) wrote — a
-// start of the log now whose lines are each one of the old log's or one such append (the trim keeps the newest lines it reads, drops the
-// lines it cannot read, and more lines may follow it). → { ok, whole: the base is the old log whole, kept: the new lines journaled }
+// base: the old log whole; else what such a writer's whole-file write wrote — a trim past the bound (evidence.js trimObservedLog), never
+// a move's entry (it carries the file as it is): the NEWEST lines the engine's reader takes of the old log and the appends journaled before
+// it, in their order — a line it cannot read dropped, no other (more lines may follow it). → { ok, whole: the base is the old log whole,
+// kept: the new lines journaled }
 function logJudged(before, after, entries, ch, ctx) {
-  const B = before ? logLines(textOf(before)).map(lineDigest) : [];
+  const bl = before ? logLines(textOf(before)) : [], B = bl.map(lineDigest);
   const al = logLines(textOf(after)), L = al.map(lineDigest);
   const may = (e) => writerOk(e, ch, ctx, (x) => x.w !== "cli");
   const add = (m, d, n) => m.set(d, (m.get(d) || 0) + n);
   const take = (m, d) => { const n = m.get(d) || 0; if (n > 0) m.set(d, n - 1); return n > 0; };
-  const olds = new Map(), early = new Map(), pool = new Map();
+  const olds = new Map();
   for (const d of B) add(olds, d, 1);
-  for (const e of entries) if (own(e, "a") && may(e)) add(e.t < ctx.t ? early : pool, e.a, 1);
-  for (const [d, n] of early) if (n > (olds.get(d) || 0)) add(pool, d, n - (olds.get(d) || 0));
+  const appends = []; // { d, i: its place among the entries }
+  entries.forEach((e, i) => { if (own(e, "a") && may(e) && !(e.t < ctx.t && take(olds, e.a))) appends.push({ d: e.a, i }); });
   const whole = B.length <= L.length && B.every((d, i) => d === L[i]);
   let base = whole ? B.length : -1;
+  const used = new Set();
   if (!whole) {
     const prefix = logPrefixDigests(L);
-    const trim = entries.filter((e) => own(e, "h") && typeof e.h === "string" && prefix.has(e.h) && may(e)).pop();
-    if (trim && L.slice(0, prefix.get(trim.h)).every((d) => take(olds, d) || take(pool, d))) base = prefix.get(trim.h);
+    let ti = entries.length - 1;
+    while (ti >= 0 && !(own(entries[ti], "h") && typeof entries[ti].h === "string" && typeof entries[ti].m !== "string" && prefix.has(entries[ti].h) && may(entries[ti]))) ti--;
+    if (ti >= 0) {
+      const p = prefix.get(entries[ti].h);
+      const S = [...bl.map((line, k) => ({ d: B[k], line })), ...appends.filter((x) => x.i < ti).map((x) => ({ d: x.d, ap: x }))];
+      const got = [];
+      let j = p - 1, k = S.length - 1;
+      while (j >= 0 && k >= 0) {
+        if (S[k].line !== undefined && !observedLineOk(S[k].line)) { k--; continue; } // a line the reader drops: the trim drops it too
+        if (S[k].d !== L[j]) break; // a line it reads, not kept: no trim's
+        if (S[k].ap) got.push(S[k].ap);
+        j--; k--;
+      }
+      if (j < 0) { base = p; got.forEach((x) => used.add(x)); }
+    }
   }
   if (base < 0) return { ok: false, whole: false, kept: [] };
+  const pool = new Map();
+  for (const x of appends) if (!used.has(x)) add(pool, x.d, 1);
   const fresh = al.slice(base), kept = fresh.filter((l) => take(pool, lineDigest(l)));
   return { ok: kept.length === fresh.length, whole, kept };
 }

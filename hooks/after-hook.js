@@ -266,7 +266,8 @@ function askedMine(sdir, id, now) {
 // the other asked markers whose span [t, end] meets [from, now]: every session's (a change another session's user approved while this
 // call ran is theirs) — but of this call's own agent (a: the subagent's id, none on the main thread) only a call the after-check looks at
 // (c: its PostToolUse ends its marker; another tool's never does, and one agent's calls run one after another). A subagent's, or a
-// Monitor's (bg: its command runs on after the call), counts. Read only when the call changed something.
+// Monitor's (bg: its command runs on after the call), counts — such an unended marker only when its ask was raised during this call
+// (an approved Edit an hour, or a minute, before it is no call beside it). Read only when the call changed something.
 function askedOthers(base, sdir, id, from, now, agent) {
   const others = [];
   let dirs = [];
@@ -285,7 +286,12 @@ function askedOthers(base, sdir, id, from, now, agent) {
       const set = { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
       const end = typeof m.end === "number" ? m.end : m.t + ASKED_OPEN_MS;
       if (end < now - SWEEP_MS) { if (here) unlink(f); continue; }
-      if (here && m.c === false && m.bg !== true && (typeof m.a === "string" ? m.a : null) === agent) continue;
+      if (m.c === false) {
+        // a tool the after-check never sees: this agent's own calls run one after another (counts for nothing); another's — or another
+        // session's — has no end, and its run follows its ask: only an ask raised during this call is an approved call beside it
+        if (here && m.bg !== true && (typeof m.a === "string" ? m.a : null) === agent) continue;
+        if (m.t < from) continue;
+      }
       if (m.t <= now && end >= from) others.push(set);
     }
   }
