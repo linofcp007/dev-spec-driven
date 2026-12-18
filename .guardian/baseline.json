@@ -372,6 +372,15 @@
       "added": "2026-12-18T11:35:28.199Z"
     },
     {
+      "identity": "10d35e8671b38fe74aa17dea98ff6654b11bb5a67542b1d42c039bb2a803a456",
+      "match_id": "dde06b6b4dd85441b0fbc120110d1cf36aa886b312992d5c903619a739c59aa8",
+      "fingerprint": "075433c5f5a2c3c3c44da3ceabd345d66ad1a02e1b332dac604e6e37c4cbba79",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/after.js",
+      "added": "2026-12-18T23:16:41.206Z"
+    },
+    {
       "identity": "1140d2f7670ef5a72d089df7b45714bdbab9f903a073378980a38cc4e3dd5501",
       "match_id": "4482abd700f5a3711b72f45e6026e78982ffdf7503f4ce008ad701dfe1c821e8",
       "fingerprint": "83b04ab44baa92415d3e30ce621ead970ca5832e214e75e602d26585222df42a",
@@ -876,6 +885,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "24113068521bd77e4affef585f9d1655e379fbde96f5747fe04f46e618eccc03",
+      "match_id": "7005a2d7aaa840de126a57c73c1a70c92ae38534343c13fbbbcdd4da49614425",
+      "fingerprint": "a5843878ff0e329443f0fac8688b858f562d93def0f6b105a50098aac04323bb",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/after.js",
+      "added": "2026-12-18T23:16:41.206Z"
+    },
+    {
       "identity": "2456586e30d59cfa0d39caa29a24cc5da695cd50744633e5cc0cd201d2cea11e",
       "match_id": "d82f49c7e2679296059ca3b191e4bfb94cdd7a44418d85eb54fae765ea125bdc",
       "fingerprint": "f6a4198ac1adfdc454053fd7687c5d26ebba2805d7ff3e83bb7add1a38fc4c2a",
@@ -1135,6 +1153,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "hooks/precommit-check.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "2dc6d4760e659973747eeefd7d95db36c431cc91d3353387058aa066a10fbad1",
+      "match_id": "aebd11b4cc7a3478e6de2560a07e44363de6f9f9c2733307c5164b4727578f6d",
+      "fingerprint": "ecaf00e4e02b30e8ccab13d6983fa8065f2efe46e1116874f64d3b179ceba800",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "mcp/lib/engine/after.js",
+      "added": "2026-12-18T23:16:41.206Z"
     },
     {
       "identity": "2dda23595023589f7701c5af103cfd2f1543af0ab7645aadf03e44e2c7d6852d",
@@ -2469,6 +2496,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "5dcc063aafa19452093d64f3144a55b5f3b1933536ac3e042798639b2424ac41",
+      "match_id": "a5ede0620eb4e9d349f18d32ad10c5d411f9d5700a7f6a79700751c424e9eb76",
+      "fingerprint": "ff81c4622171f5c20590ffce33023ab33d321f4fbbdccfa065c1c4f961d76c1f",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "hooks/after-hook.js",
+      "added": "2026-12-18T23:16:41.206Z"
+    },
+    {
       "identity": "5e385764fc815ac4ec2a0b39241fadc59d0d14fe91051ac670d714a49e35c619",
       "match_id": "ca80775cc76c906b3cd707a9f16399934b55dd71ff7081e90667501ec3330984",
       "fingerprint": "a3c084a1d0ff8e636fb52c601fda77d0695edc65bd5be6d602736e1ecf7a620c",
@@ -2629,6 +2665,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/design-system.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "624f10a9bf3553dfc1db98aabef0b99eb2541c6a273a3ce38dc0890062c70916",
+      "match_id": "2aa88406b571b2956d008b66a999e31296c7a641add9da770cbaba440e6206bb",
+      "fingerprint": "cd067c8fae8b51feaf80685c8a113229a7647c0354bdc553da25a419fa163559",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "hooks/after-hook.js",
+      "added": "2026-12-18T23:16:41.206Z"
     },
     {
       "identity": "6291299b99584d7ef926da3d32bc3e573555054f7e140f800b355ad64c023591",
@@ -2935,6 +2980,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/tasks.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "6c4a2eb8a91820b13e89063f9953d59503a41420f3311178b92fbd1a995c11e1",
+      "match_id": "ff4b46a8966a1489b4a9352bf85ad91909437c07503a4a62afad3af6e3ecbd5e",
+      "fingerprint": "bdf39f642033d459a92fa825d984c31c2f6e3fdaf0c572b26292a385b6149a34",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "hooks/after-hook.js",
+      "added": "2026-12-18T23:16:41.206Z"
     },
     {
       "identity": "6c8d0d16ebf42effd7799bc599d973ad82a0305f37e414da8833f01076fa9958",
@@ -4179,6 +4233,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "93a4e2a5a52f447ffe51de068187114008ac54444ebf43758a4fbec866af1fce",
+      "match_id": "08f69fb2bb5c484a0d0f60d4ae7eae6a58a1f8bc80d1810d8ab3e71fe9c9b758",
+      "fingerprint": "b2e24f869675cd930e2bf3aad356d4bf36094df5a44d9c20cd184459be2bbb8f",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "hooks/after-hook.js",
+      "added": "2026-12-18T23:16:41.206Z"
+    },
+    {
       "identity": "94891daf917577ca41a837130b1382bac4accc53def1111810de2455c71a7f20",
       "match_id": "6da28d875bf64780afb3230cf8377ff371a0039a62236868f2ed4f235ed95ca4",
       "fingerprint": "0ff757d48c87e8ee5f8a8d5eeb80a850f138dc525269b0b9df3f5b7e4d882894",
@@ -4879,6 +4942,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/finish.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "aec66319bdd4162da1431046604407e4790fbda999c369fcb98194b0c27bb408",
+      "match_id": "6712658ccfa30f8190a0a7fe396e0aaa19efd153c723cb6f7b99b85fa0de9fd3",
+      "fingerprint": "fe761631dd2801b3df6d0f7a0a3fd51af378004eced3119011c058e14ab49495",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "hooks/after-hook.js",
+      "added": "2026-12-18T23:16:41.206Z"
     },
     {
       "identity": "aef3042a392f2df876e7d5ea4163fc06edd80bd1e0f443e16d3e652b1e34e18d",
@@ -6348,6 +6420,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "e5ce7cf3041d933a8735d8384b160e251fc53fbc956ea1ccd347f70e11201d80",
+      "match_id": "6a2613b2759855a749c890b435447aac02c99eb9c7abe3c0ee1b615ad9b28d2e",
+      "fingerprint": "ac93bb395b1b814c7e26f63e9fe5e8d124242f30ab95952aa7c4f5777892fccd",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "hooks/hook-utils.js",
+      "added": "2026-12-18T23:16:41.206Z"
+    },
+    {
       "identity": "e5d8ff39ca4a8b46a08193a6b6b94cd4fc5f0a8463ef6dd42ac61a9be9bcbbad",
       "match_id": "5790dac5e72709a48389200909f0f923c52df482a02134c975c8355a9b158a43",
       "fingerprint": "f86bee8af16059ab151f3e0b4b614685ffef0ffb7be861cd1d00288fa35db738",
@@ -6976,6 +7057,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "fa2c1d04c2f2f0327b902f6f63808c22682b1e4b12c09795a8c7fd6f6dc487d5",
+      "match_id": "39dc83736101de736297a480e6c418b88a72d98c2e97f7bc1d281fab02543c7c",
+      "fingerprint": "a53225fb4258f5f441e1b14d0dbe67fc09be16f2c793ab317fa72b8a443146fd",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "hooks/after-hook.js",
+      "added": "2026-12-18T23:16:41.206Z"
     },
     {
       "identity": "fa81712d42d4b526db2ec76c65816a35faa5affd5834d53e63a57f63976eb40d",
