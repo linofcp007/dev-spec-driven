@@ -298,18 +298,21 @@ function carryFrom(sdir, pre, items) {
 // (1.55, review 3) the keys gone and the keys added that are ONE file reached through another spelling → Map(gone → added). A project
 // file: only where the two spellings differ in letter case alone (P.FOLD_CASE — a feature folder renamed by hand in case alone), the one
 // added key so spelled, and no link where the gone spelling differs (a link at a case variant of the name, in a case-sensitive folder, is
-// another place). A guards' record: only with the added record in the SAME real folder (the gitdir a .git file names respelled — in case,
-// through a link, an 8.3 name: its path is git's text, no listing's); a record of another git folder — a hard link of it among them — is
-// judged on its own (review 4: a decoy git folder above the project holding a hard link of the record made the pairing ambiguous, and
-// the respelled record, lowered in place, was kept). Both the same regular file now (device and inode, read exactly; no inode — 0 —
-// pairs nothing). A hard link or a junction under another name pairs nothing: each name is judged on its own (review 2's pairing by
-// identity alone let a hard link take the pairing and a junction at the old name hide a hand move).
+// another place). A guards' record: with an added record in the SAME folder — the folder's own identity (device and inode, through
+// links), never its path's text: the gitdir a .git file names respelled in case, through a link, an 8.3 name or an SMB path to the same
+// folder (its path is git's text, no listing's) —, any one of them: a record's name is fixed, so a same-folder candidate is the same
+// directory entry and its put back reaches what the guards read. A missed pair is the dangerous side for a record (the lowered one is
+// kept), so no uniqueness rule a second spelling could force into none; a record of another folder — a hard link of it among them — is
+// judged on its own (review 4: a decoy git folder above the project holding a hard link made identity alone ambiguous; review 5: the
+// real path's text differs for an SMB spelling of the same folder). Both the same regular file now (device and inode, read exactly; no
+// inode — 0 — pairs nothing). For a project file a hard link or a junction under another name pairs nothing: each name is judged on its
+// own (review 2's pairing by identity alone let a hard link take the pairing and a junction at the old name hide a hand move).
 // a: the walk before the call, b: after (key → entry; r: a guards' record)
 function sameFiles(a, b, gone, added) {
   const pairs = new Map();
   if (!gone.length || !added.length) return pairs;
   const id = (f) => { try { const st = fs.lstatSync(f, { bigint: true }); return st.isFile() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
-  const realDir = (f) => { try { return fs.realpathSync.native(path.dirname(f)); } catch { return null; } };
+  const dirId = (f) => { try { const st = fs.statSync(path.dirname(f), { bigint: true }); return st.isDirectory() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
   const P = probe(), rec = (e) => !!(e && e.r);
   const fold = (f) => path.resolve(f).toLowerCase();
   const recById = new Map(), byFold = new Map(); // byFold null: two added keys
@@ -329,7 +332,7 @@ function sameFiles(a, b, gone, added) {
     const k = id(f);
     if (!k) continue;
     let g = null;
-    if (rec(a[f])) { const here = realDir(f), c = here === null ? [] : (recById.get(k) || []).filter((x) => realDir(x) === here); g = c.length === 1 ? c[0] : null; }
+    if (rec(a[f])) { const here = dirId(f); g = here === null ? null : (recById.get(k) || []).find((x) => dirId(x) === here) || null; }
     else if (P.FOLD_CASE) { g = byFold.get(fold(f)) || null; if (g && (id(g) !== k || linkWhereDiffers(f, g))) g = null; }
     if (g) pairs.set(f, g);
   }

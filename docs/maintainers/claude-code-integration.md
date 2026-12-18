@@ -266,13 +266,17 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the same file reached through another spelling (after-hook.js `sameFiles`) is one change, never one gone and one added whose undo would
     remove it: a project file only where the two keys differ in letter case alone (`FOLD_CASE`: a feature folder renamed by hand in case
     alone), the one added key so spelled, no link where the gone spelling differs (a junction left at a feature's old name — or at a case
-    variant of it, in a case-sensitive folder — is another place); the guards' record only with an added record in the same real folder
-    (`realpathSync.native` of each one's folder: the gitdir a `.git` file names respelled — letter case, a junction, a link, an 8.3 name:
-    its path is git's text, not a listing), the one so reached; both the same regular file now (device and inode as bigints; an inode of 0
+    variant of it, in a case-sensitive folder — is another place); the guards' record only with an added record in the same folder
+    (the folder's own device and inode, through links — never its path's text: the gitdir a `.git` file names respelled — letter case, a
+    junction, a link, an 8.3 name, an SMB path to the same folder: its path is git's text, not a listing), any one so reached (a record's
+    name is fixed: the same directory entry, which the put back reaches); both the same regular file now (device and inode as bigints; an inode of 0
     pairs nothing). Review 3: identity alone let a hard link under a new feature's name take a pairing (a forged state accepted, the
     guards' record removed) and a junction at the old name hide a hand move; review 1's spelling rule had let the respelled record go; review 4: "the one added record of that identity" was forced into none by a decoy — a hard link of
     the record in a git folder above the project — and the respelled record, lowered in place, was kept (the guards off after a switch):
-    the pairing asks for the same real folder, never for uniqueness alone;
+    the pairing asks for the same folder, never for uniqueness alone; review 5: the real path's text differs for an SMB spelling of the
+    same folder (`\\localhost\c$\…`), so that record was kept lowered — the folder's identity instead, and no uniqueness at all: a
+    second spelling of the same folder (a `.git` file above the project naming it) would force none, and a missed pair is the dangerous
+    side for a record (the lowered one kept);
     an entry carried from an earlier call (`ct`) is read after the call whatever its signature (review 2: a lock
     released during the call moves no size, time or inode — skipped, the carried "before" never met the file); an observed log whose signature moved and whose digest did not is still handed to the
     engine (`same`: a line appended in the call and taken out again leaves the lines as they were). Where a repository's git facts moved AND its HEAD resolves to another commit than before (both ids known: a reftable
@@ -2602,7 +2606,15 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   rename, a void journaled during the check, a void's own in alone (interleaved moves, a stale in), the CLI recreating the record, a
   junction at a case variant in a case-sensitive folder (fsutil) and the decoy; stated, older: a `.git` file's link-spelled gitdir
   rewritten with its link removed. Mutation pass 5 (12 mutants): 9 killed, among them review 4's two engine survivors; K5 (two added
-  records in one real folder are one file) and G5 / G7 (a case-sensitive folder with two folded names) equivalent.
+  records in one real folder are one file) and G5 / G7 (a case-sensitive folder with two folded names) equivalent. Docker (the four
+  images) failed one row: an approved Edit of `src/x.js` passed the end stamp's pre-filter only through the Windows temp path's 8.3 `~1`
+  — the row edits a feature's state now. Review 5 (the record's pairing alone): an SMB path to the same folder (the admin share,
+  `\\localhost\c$\…`, a worktree's `commondir` so respelled, a link to that path) has another real path, so the respelled record
+  lowered in place was kept — HIGH, fix round 4's own: the folder's identity (device and inode) and any candidate there, rows for the
+  SMB spelling, for it beside a case respelling, and for a `.git` file repointed at a folder holding a hard link (reported, never called
+  put back). Mutation pass 6 (3 mutants): the uniqueness rule back (K8) killed by the SMB-beside-case row, any candidate whatever its
+  folder (K9) killed by the repointed row (the decoy rows list the right record first), the folder read with lstat (K10) equivalent
+  where `.specs` is no link.
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while

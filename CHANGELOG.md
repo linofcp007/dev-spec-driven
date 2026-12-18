@@ -43,7 +43,7 @@ approval guard (`ask` or `deny`), update. No new tool, command, operation or dep
   that project.
 - A feature folder renamed by hand only in letter case, on Windows and macOS, no longer has its state removed by the check.
 - The guards' record is no longer removed by the check when a command makes a worktree's `.git` file name the same git folder another
-  way: in other letter case, or through a junction or a link.
+  way: in other letter case, through a junction or a link, or through an SMB path to it.
 - The report for a removed feature folder now says that git can restore the documents it tracks.
 - A spec state deleted by hand is now put back when a dev-spec move or removal of it failed around the command (another agent's,
   recorded as not made before the command, during it or after it began). The failed move's record used to explain the deletion.

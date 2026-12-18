@@ -1340,7 +1340,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const d = project();
       asked("end-s", "toolu_end1", { t: Date.now() - 500, dirs: [d], all: false, c: false });
       const sp = spawnSync(process.execPath, [path.join(HOOKS, "spec-hook.js")], { cwd: d, encoding: "utf8", env: ENV,
-        input: js({ session_id: "end-s", hook_event_name: "PostToolUse", tool_name: "Edit", tool_use_id: "toolu_end1", cwd: d, tool_input: { file_path: path.join(d, "src", "x.js"), old_string: "a", new_string: "b" } }) });
+        input: js({ session_id: "end-s", hook_event_name: "PostToolUse", tool_name: "Edit", tool_use_id: "toolu_end1", cwd: d, tool_input: { file_path: stateOf(d), old_string: "a", new_string: "b" } }) });
       let m = null;
       try { m = JSON.parse(read(path.join(sdir("end-s"), "toolu_end1.asked"))); } catch { /* none */ }
       rows.endAsked = { status: sp.status, end: !!m && typeof m.end === "number" };
@@ -2137,10 +2137,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       if (rec && read(rec) !== null) { fs.rmSync(rec); reinit = { d, rec }; }
     }
     // (c) a decoy: a git folder above the project whose record is a hard link of the project's own record — the gitdir respelled (case,
-    // or through a folder link), the record lowered in place in the same call
+    // or through a folder link), the record lowered in place in the same call; (review 5) the gitdir respelled through an SMB path to
+    // the same folder (Windows' admin share: another real path, the same folder), and beside a case respelling a .git file above the
+    // project naming the same folder through that path (two added spellings of one folder: any one pairs)
     const decoys = [];
     if (hasGit) {
-      for (const how of [...(P.FOLD_CASE ? ["case"] : []), "link"]) {
+      for (const how of [...(P.FOLD_CASE ? ["case"] : []), "link", ...(WIN ? ["unc"] : []), ...(WIN && P.FOLD_CASE ? ["case+unc"] : []), "repoint"]) {
         const base = path.join(tmp, "after-r4dc" + (++pn)), d = path.join(base, "p"), gd = path.join(base, "repo.git");
         fs.mkdirSync(d, { recursive: true });
         if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) { decoys.push({ how, skip: "git init --separate-git-dir failed" }); continue; }
@@ -2148,13 +2150,20 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
         const site = P.gitSites(d).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
         if (!recB) { decoys.push({ how, skip: "no record was written" }); continue; }
-        let nt = read(path.join(d, ".git")).replace(/repo\.git/i, "REPO.GIT");
+        let nt = read(path.join(d, ".git")).replace(/repo\.git/i, "REPO.GIT"), unc = null;
+        if (how.includes("unc")) {
+          const m = /^([A-Za-z]):[\\/](.*)$/.exec(fs.realpathSync.native(gd));
+          unc = m ? "//localhost/" + m[1].toLowerCase() + "$/" + m[2].split(path.sep).join("/") : null;
+          if (!unc || !fs.existsSync(unc + "/.specs/roadmap.json")) { decoys.push({ how, skip: "no SMB path to the folder here (the admin share)" }); continue; }
+          if (how === "unc") nt = "gitdir: " + unc + "\n";
+        }
+        if (how === "repoint") nt = "gitdir: " + path.join(base, "repo2.git").split(path.sep).join("/") + "\n";
         if (how === "link") {
           const j = base + "-J";
           try { fs.symlinkSync(base, j, WIN ? "junction" : "dir"); } catch (e) { if (!WIN) throw e; decoys.push({ how, skip: "no folder links on this machine" }); continue; }
           nt = "gitdir: " + path.join(j, "repo.git").split(path.sep).join("/") + "\n";
         }
-        decoys.push({ how, base, d, rec, recB, nt });
+        decoys.push({ how, base, d, gd, rec, recB, nt, decoy: how === "unc" ? null : how === "case+unc" ? "gitdir: " + unc + "\n" : how === "repoint" ? "repoint" : "hardlink" });
       }
     }
     nap(2300);
@@ -2177,9 +2186,16 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         writeInPlace(path.join(x.d, ".git"), x.nt);
         writeInPlace(x.rec, js({ ratchet: { v: 1, projects: {} } }) + "\n");
         const dg = path.join(x.base, ".git");
-        fs.mkdirSync(path.join(dg, ".specs"), { recursive: true });
-        fs.writeFileSync(path.join(dg, "HEAD"), "ref: refs/heads/main\n");
-        fs.linkSync(x.rec, path.join(dg, ".specs", "roadmap.json"));
+        if (x.decoy === "hardlink") {
+          fs.mkdirSync(path.join(dg, ".specs"), { recursive: true });
+          fs.writeFileSync(path.join(dg, "HEAD"), "ref: refs/heads/main\n");
+          fs.linkSync(x.rec, path.join(dg, ".specs", "roadmap.json"));
+        } else if (x.decoy === "repoint") {
+          const g2 = path.join(x.base, "repo2.git");
+          fs.cpSync(x.gd, g2, { recursive: true, filter: (p) => !path.relative(x.gd, p).split(path.sep).includes(".specs") });
+          fs.mkdirSync(path.join(g2, ".specs"), { recursive: true });
+          fs.linkSync(x.rec, path.join(g2, ".specs", "roadmap.json"));
+        } else if (x.decoy) fs.writeFileSync(dg, x.decoy);
       });
     }
     const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 200) : null);
@@ -2203,9 +2219,14 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       else ok(!rows.reinit.r.out && rows.reinit.rec,
         "1.55 AFTER (R4FIX): the guards' record recreated by the session's CLI (init) — its journaled write accepted, nothing said (got " + js([rs(rows.reinit.r), rows.reinit.rec]) + ")");
       for (const x of decoys) {
-        if (x.skip) { skip("1.55 AFTER (R4FIX): a decoy record beside a respelled gitdir (" + x.how + ")", x.skip); continue; }
-        ok(/repo\.git\/\.specs\/roadmap\.json \(put back as it was\)/.test(x.r.reason) && read(x.rec) === x.recB,
-          "1.55 AFTER (R4FIX): a decoy record (a hard link in a git folder above the project) beside the gitdir respelled (" + x.how + ") and the record lowered in place — it pairs only in its own folder: put back (got " +
+        if (x.skip) { skip("1.55 AFTER (R4FIX): the record beside a respelled gitdir (" + x.how + ")", x.skip); continue; }
+        if (x.how === "repoint") {
+          ok(x.r.reason.includes("repo2.git/.specs/roadmap.json (a guard record that appeared: kept") && !/repo\.git\/\.specs\/roadmap\.json \(put back as it was\)/.test(x.r.reason),
+            "1.55 AFTER (R4FIX): a .git file pointed at another git folder holding a hard link of the record, lowered in place — the new place's record kept and reported, never called put back (the stated limit: the guards read the new place) (got " + js({ r: x.r.reason.slice(0, 400) }) + ")");
+          continue;
+        }
+        ok(/repo\.git\/\.specs\/roadmap\.json \(put back as it was\)/.test(x.r.reason) && read(x.rec) === x.recB && (x.how !== "case+unc" || x.r.reason.includes("a guard record that appeared")),
+          "1.55 AFTER (R4FIX): the gitdir respelled (" + x.how + ") and the record lowered in place, " + (x.decoy === "hardlink" ? "a decoy record (a hard link in a git folder above the project) beside it" : x.decoy ? "a .git file above naming the same folder another way" : "no decoy") + " — the record pairs with its own folder's, by the folder's identity: put back (got " +
           js({ r: x.r.reason.slice(0, 300), back: read(x.rec) === x.recB }) + ")");
       }
     }
