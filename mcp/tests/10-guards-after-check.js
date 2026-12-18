@@ -342,10 +342,10 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "archive: accepted, nothing put back": () => silentOk(rows.archive),
       "restore: accepted, nothing put back": () => silentOk(rows.restore),
       "rename: accepted, nothing put back": () => silentOk(rows.rename),
-      "remove (no end to arrive at): its state put back, said": () => rows.remove.res === true && rows.remove.r.reason.includes(".specs/foo/.state.json (deleted: put back") && rows.remove.state,
+      "remove (no end to arrive at): its state put back, said — the folder's other files not": () => rows.remove.res === true && rows.remove.r.reason.includes(".specs/foo/.state.json (deleted: put back — the folder's other files were not)") && rows.remove.state,
       "a forged approval on the moved state: removed": () => rows.forged.r.reason.includes(".specs/_archive/foo/.state.json (new: removed)") && rows.forged.gone,
       "…written through the engine in this session: removed too": () => rows.forgedJournaled.r.reason.includes(".specs/_archive/foo/.state.json (new: removed)") && rows.forgedJournaled.gone,
-      "a state removed from a folder that stays: put back": () => rows.alone.r.reason.includes(".specs/foo/.state.json (deleted: put back") && rows.alone.back,
+      "a state removed from a folder that stays: put back (its folder there: nothing more said)": () => rows.alone.r.reason.includes(".specs/foo/.state.json (deleted: put back)") && rows.alone.back,
       "a state file moved alone, its folder left: both ends put back": () => rows.fileAlone.back && rows.fileAlone.gone && rows.fileAlone.r.reason.includes(".specs/bar/.state.json (new: removed)"),
     });
   }
@@ -447,14 +447,48 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       gitAt(d, OLD, "commit", "-qm", "init");
       return d;
     };
-    // a branch whose committed state differs: switching to it is git's own (accepted)
+    // a branch whose committed state differs (written raw: no journal entry speaks for it — git alone does): switching to it, a fast-forward
+    // merge of it, a reset to the commit before are git's own (accepted)
+    const withUi = (f) => { const j = JSON.parse(read(f)); j.tracks = ["core", "ui"]; fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); };
     const g1 = repo(), f1 = stateOf(g1);
     gitAt(g1, OLD, "switch", "-q", "-c", "other");
-    as("mcp", null, () => S.addTrack(g1, "foo", "+ui"));
+    withUi(f1);
     gitAt(g1, OLD, "commit", "-qam", "other");
     gitAt(g1, OLD, "switch", "-q", "main");
     const sw = call(g1, () => gitAt(g1, OLD, "switch", "-q", "other"));
     const onOther = /ui/.test(read(f1));
+    const g5 = repo(), f5 = stateOf(g5);
+    gitAt(g5, OLD, "switch", "-q", "-c", "feat");
+    withUi(f5);
+    gitAt(g5, OLD, "commit", "-qam", "feat");
+    gitAt(g5, OLD, "switch", "-q", "main");
+    const ff = call(g5, () => gitAt(g5, OLD, "merge", "-q", "--ff-only", "feat"));
+    const merged = /ui/.test(read(f5));
+    const g6 = repo(), f6 = stateOf(g6);
+    withUi(f6);
+    gitAt(g6, OLD, "commit", "-qam", "second");
+    const rs = call(g6, () => gitAt(g6, OLD, "reset", "-q", "--hard", "HEAD~1"));
+    const reset = !/ui/.test(read(f6));
+    // a feature folder git removes on a switch, the project reached through a link (a junction on Windows): git's own — the nearest folder
+    // that is there gives the file's real path
+    const g8 = repo();
+    gitAt(g8, OLD, "switch", "-q", "-c", "feat");
+    as("mcp", null, () => S.createFeature(g8, "bar", ["core"], "another feature", null, "en"));
+    gitAt(g8, OLD, "add", "-A");
+    gitAt(g8, OLD, "commit", "-qm", "bar");
+    const link8 = path.join(tmp, "after-link" + (++pn));
+    let linked = true;
+    try { fs.symlinkSync(g8, link8, WIN ? "junction" : "dir"); } catch { linked = false; }
+    const gone8 = linked ? call(link8, () => gitAt(g8, OLD, "switch", "-q", "main"), { cwd: link8 }) : null;
+    const barGone = !fs.existsSync(path.join(g8, ".specs", "bar"));
+    // the guards' record holds ask above a roadmap.json whose meta names no level (a branch made before the guard was on): a CLI write of
+    // roadmap.json in this session lowers nothing — accepted
+    const g7 = repo(), rm7 = path.join(g7, ".specs", "roadmap.json");
+    const j7 = JSON.parse(read(rm7));
+    delete j7.meta.approvalGuard;
+    fs.writeFileSync(rm7, JSON.stringify(j7, null, 2) + "\n");
+    const held = call(g7, () => as("cli", SID, () => S.backlog(g7, "add", "later", "a note")));
+    const inBacklog = /later/.test(read(rm7));
     // a forged state committed in the same call: git moved — reported, never undone
     const g2 = repo(), f2 = stateOf(g2);
     const cm = call(g2, () => { forgeApproval(f2); gitAt(g2, {}, "commit", "-qam", "forged"); });
@@ -472,11 +506,173 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const recWas = rec && read(rec);
     const lowered = rec && call(g4, () => fs.writeFileSync(rec, recWas.replace(/"approvalGuard"\s*:\s*"ask"/g, '"approvalGuard":"off"')));
     all("1.54 AFTER (GIT): where git moved, git says whose the change is — a switch to an older commit's state is git's, a state committed in the call is reported (never undone), the merge driver's journaled write is accepted; the guards' record lowered is put back (got " +
-      js({ sw: sw.reason.slice(0, 100), onOther, cm: cm.reason.slice(0, 140), md: md.reason.slice(0, 100), rec: !!rec, lowered: lowered && lowered.reason.slice(0, 140) }) + ")", {
+      js({ sw: sw.reason.slice(0, 100), onOther, ff: ff.reason.slice(0, 100), merged, rs: rs.reason.slice(0, 100), reset, linked, gone8: gone8 && gone8.reason.slice(0, 120), barGone,
+        held: held.reason.slice(0, 120), inBacklog, cm: cm.reason.slice(0, 140), md: md.reason.slice(0, 100), rec: !!rec, lowered: lowered && lowered.reason.slice(0, 140) }) + ")", {
       "a switch: accepted": () => sw.took && !sw.out && onOther,
+      "a fast-forward merge: accepted": () => ff.took && !ff.out && merged,
+      "a reset to the commit before: accepted": () => rs.took && !rs.out && reset,
+      "a folder git removed, the project through a link: accepted": () => !linked || (gone8.took && !gone8.out && barGone),
+      "a roadmap write under a level the record holds: accepted": () => held.took && !held.out && inBacklog,
       "a commit in the call: reported": () => cm.reason.includes("(git also moved in this call: left in place)") && approved(f2) === true,
       "the merge driver: accepted": () => md.took && !md.out,
       "the record: put back": () => !!lowered && lowered.reason.includes("roadmap.json (put back as it was)") && read(rec) === recWas,
+    });
+  }
+
+  // ---- a feature's protected tests (engine/protect.js), written by the CLI in this session: what adds or re-baselines as the engine does
+  // (a file added, a first tick's re-baseline, a lift ended) is accepted; a lowering (a file dropped, a hash changed with no first tick, a
+  // lift or an accept added, a lift record dropped) is the call's -------------------------------------------------------------------
+  {
+    const LIFT = { file: "tests/a.test.js", at: "2026-12-01T00:00:00.000Z", by: "user", reason: "r" };
+    const ptRow = (base, change) => {
+      const d = project(), f = stateOf(d);
+      const j0 = JSON.parse(read(f));
+      Object.assign(j0, base);
+      as("mcp", null, () => E.writeFileAtomic(f, JSON.stringify(j0, null, 2) + "\n"));
+      const was = read(f);
+      const r = call(d, () => { const j = JSON.parse(read(f)); change(j); as("cli", SID, () => E.writeFileAtomic(f, JSON.stringify(j, null, 2) + "\n")); });
+      return { r, back: read(f) === was };
+    };
+    const pt = (files, lifts) => ({ protectedTests: { at: "2026-12-01", via: "approval", files, lifts: lifts || [] } });
+    const rows = {
+      add: ptRow(pt({ "tests/a.test.js": "aaaa" }), (j) => { j.protectedTests.files["tests/b.test.js"] = "bbbb"; }),
+      firstTick: ptRow(pt({ "tests/a.test.js": "aaaa" }), (j) => { j.protectedTests.files["tests/a.test.js"] = "cccc"; j.ticks = { 1: { at: "2026-12-17" } }; }),
+      endLift: ptRow(pt({ "tests/a.test.js": "aaaa" }, [LIFT]), (j) => { j.protectedTests.lifts.push({ file: LIFT.file, at: "2026-12-02T00:00:00.000Z", by: "user", revoked: true }); }),
+      hash: ptRow(pt({ "tests/a.test.js": "aaaa" }), (j) => { j.protectedTests.files["tests/a.test.js"] = "cccc"; }),
+      drop: ptRow(pt({ "tests/a.test.js": "aaaa" }), (j) => { delete j.protectedTests.files["tests/a.test.js"]; }),
+      lift: ptRow(pt({ "tests/a.test.js": "aaaa" }), (j) => { j.protectedTests.lifts.push(LIFT); }),
+      accept: ptRow(pt({ "tests/a.test.js": "aaaa" }), (j) => { j.protectedTests.lifts.push({ ...LIFT, accepted: true }); j.protectedTests.files["tests/a.test.js"] = "cccc"; }),
+      liftBack: ptRow(pt({ "tests/a.test.js": "aaaa" }, [LIFT, { file: LIFT.file, at: "2026-12-02T00:00:00.000Z", by: "user", revoked: true }]), (j) => { j.protectedTests.lifts.pop(); }),
+    };
+    const silent = (x) => x.r.took && !x.r.out && !x.r.left;
+    const undone = (x) => x.r.reason.includes(".specs/foo/.state.json (put back as it was)") && x.back;
+    all("1.54 AFTER (PT): a feature's protected tests written by the CLI in this session — a file added, a first tick's re-baseline, a lift ended are accepted; a file dropped, a hash changed with no first tick, a lift, an accept, a lift record dropped are put back (got " +
+      js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 90) : null]))) + ")", {
+      "a file added: accepted": () => silent(rows.add),
+      "a first tick's re-baseline: accepted": () => silent(rows.firstTick),
+      "a lift ended (protect <file>): accepted": () => silent(rows.endLift),
+      "a hash changed, no first tick: put back": () => undone(rows.hash),
+      "a file dropped: put back": () => undone(rows.drop),
+      "a lift added: put back": () => undone(rows.lift),
+      "an accept added: put back": () => undone(rows.accept),
+      "a lift's end dropped: put back": () => undone(rows.liftBack),
+    });
+  }
+
+  // ---- an observed log the call creates or trims: the observe hook's and the CLI's own runs are accepted (the log stays); a script's line
+  // in this session is not (the new log removed, the trimmed one put back) ------------------------------------------------------------
+  {
+    const obsRow = (writer, prefill) => {
+      const d = project("ask", "en", { checks: { test: "npm test" } });
+      const log = path.join(d, ".specs", ".execution", "observed.jsonl");
+      if (prefill) put(log, (js({ command: "npm test", exitCode: 0, at: "2026-12-17T00:00:00.000Z", pad: "x".repeat(400) }) + "\n").repeat(170));
+      const was = read(log);
+      const r = call(d, () => as(writer, writer === "hook" ? null : SID, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: writer })));
+      return { r, has: /"event":"/.test(read(log) || ""), back: read(log) === was, gone: !fs.existsSync(log) };
+    };
+    const rows = { hook: obsRow("hook"), cli: obsRow("cli"), lib: obsRow("lib"), cliTrim: obsRow("cli", true), libTrim: obsRow("lib", true) };
+    const silent = (x) => x.r.took && !x.r.out && !x.r.left && x.has;
+    all("1.54 AFTER (OBS): an observed log created or trimmed in the call — the observe hook's and the CLI's runs are accepted; a script's in this session is removed / put back (got " +
+      js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, { out: x.r.out ? x.r.reason.slice(0, 120) : null, has: x.has, gone: x.gone }]))) + ")", {
+      "created by the observe hook: kept": () => silent(rows.hook),
+      "created by the CLI's own run: kept": () => silent(rows.cli),
+      "created by a script in this session: removed": () => rows.lib.r.reason.includes(".specs/.execution/observed.jsonl (new: removed)") && rows.lib.gone,
+      "trimmed by the CLI's own run: kept": () => silent(rows.cliTrim),
+      "trimmed by a script in this session: put back": () => rows.libTrim.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.libTrim.back,
+    });
+  }
+
+  // ---- the asked markers: another session's approved call that ran beside this one makes its change theirs (reported, never undone); in
+  // this session a marker of a tool the after-check never sees (its PostToolUse never ends it) counts for nothing ---------------------------
+  {
+    const d = project(), f = stateOf(d);
+    const r = call(d, (id) => {
+      fs.mkdirSync(sdir("other-session"), { recursive: true });
+      fs.writeFileSync(path.join(sdir("other-session"), "toolu_o1.asked"), js({ t: Date.now(), dirs: [d], all: false, c: true }));
+      forgeApproval(f);
+    });
+    const kept = approved(f) === true;
+    const d2 = project(), f2 = stateOf(d2);
+    asked(SID, "toolu_edit1", { t: Date.now() - 1000, dirs: [d2], all: false, c: false });
+    const r2 = call(d2, () => forgeApproval(f2));
+    all("1.54 AFTER (ASK2): another session's approved call beside this one — its change reported, never undone; this session's marker of a tool the after-check never sees counts for nothing (got " +
+      js({ r: r.reason.slice(0, 160), kept, r2: r2.reason.slice(0, 160), a2: approved(f2) }) + ")", {
+      "another session's ask: reported, left": () => r.reason.includes(".specs/foo/.state.json (an approved call ran at the same time: left in place)") && kept,
+      "an Edit's marker in this session: the forge put back": () => r2.reason.includes(".specs/foo/.state.json (put back as it was)") && approved(f2) === false,
+      "the user's note says how long the copy is kept": () => r2.user.includes("24 hours"),
+    });
+  }
+
+  // ---- the check's own bounds: no undo begins after its deadline (late); a lock found busy is not waited for twice; the restore's journal
+  // test reads what the journal gained since (a write the engine journaled during the check: again) ---------------------------------
+  {
+    const d = project(), f = stateOf(d), rm = path.join(d, ".specs", "roadmap.json");
+    const before = fs.readFileSync(f), rmBefore = fs.readFileSync(rm);
+    forgeApproval(f);
+    const now = fs.readFileSync(f);
+    const base = { session: SID, t: Date.now() - 50, asked: null, overlaps: [], keep: (file) => path.join(tmp, "kept-" + path.basename(file)), win: false };
+    const ch = { file: f, kind: "changed", before: { d: P.stateDigest(f, before), b: "s" }, after: { d: P.stateDigest(f, now) }, git: null };
+    const late = S.afterCheck({ ...base, blob: () => before, deadline: Date.now() - 1, projects: [{ dir: d, level: 1, changes: [ch] }] });
+    const stillLate = read(f) === now.toString("utf8");
+    // two files under the feature's one lock, held: the second is not waited for again
+    const log = path.join(d, ".specs", "foo", ".execution", "observed.jsonl");
+    put(log, "x\n");
+    const logNow = fs.readFileSync(log);
+    const lock = path.join(d, ".specs", "foo", ".lock");
+    fs.writeFileSync(lock, js({ pid: process.pid, host: require("os").hostname(), at: new Date().toISOString(), token: "held" }));
+    const t0 = Date.now();
+    const busy = S.afterCheck({ ...base, blob: (b) => (b === "s" ? before : Buffer.from("")), projects: [{ dir: d, level: 1, changes: [ch,
+      { file: log, kind: "changed", before: { d: P.stateDigest(log, Buffer.from("")), b: "l" }, after: { d: P.stateDigest(log, logNow) }, git: null }] }] });
+    const waited = Date.now() - t0;
+    fs.unlinkSync(lock);
+    // roadmap.json written by the MCP server during the check (its bytes as they were): its undo finds the journal entry and leaves it
+    const rmForged = Buffer.from(rmBefore.toString("utf8").replace(/\}\s*$/, ', "x": 1}\n'));
+    fs.writeFileSync(rm, rmForged);
+    const tail = S.afterCheck({ ...base, blob: (b) => {
+      if (b === "r") { as("mcp", null, () => E.writeFileAtomic(rm, rmForged)); return rmBefore; }
+      return before;
+    }, projects: [{ dir: d, level: 1, changes: [ch, { file: rm, kind: "changed", before: { d: P.stateDigest(rm, rmBefore), b: "r" }, after: { d: P.stateDigest(rm, rmForged) }, git: null }] }] });
+    const item = (r, file) => (r.items || []).find((x) => x.file === file) || {};
+    all("1.54 AFTER (BOUND): no undo begins after the check's deadline (late, said); a lock found busy is not waited for again; the restore reads what the journal gained during the check (got " +
+      js({ late: late.items && late.items[0], stillLate, busy: busy.items && busy.items.map((x) => x.why), waited, tail: item(tail, rm), state: item(tail, f).verdict }) + ")", {
+      "past the deadline: reported late, left": () => late.block && late.items[0].why === "late" && late.reason.includes("(the check ran out of time: left in place)") && stillLate,
+      "one lock busy: both files left, one wait": () => busy.items.length === 2 && busy.items.every((x) => x.why === "busy") && waited < 3500,
+      "a write journaled during the check: left (again)": () => item(tail, rm).why === "again" && item(tail, f).verdict === "undone",
+    });
+  }
+
+  // ---- the snapshot's reuse: a file whose signature the session's last snapshot read is not read again (its entry reused), but only one
+  // this plugin's copy took; a file changed since is read again; a snapshot no PostToolUse took for an hour is swept -------------------
+  {
+    const d = project(), f = stateOf(d);
+    const lastFile = path.join(sdir(SID), "last.json");
+    const plant = (mut) => { const v = JSON.parse(read(lastFile)); for (const p of v.projects) for (const k of Object.keys(p.files)) if (path.resolve(k) === path.resolve(f)) p.files[k].d = "planted"; mut(v); fs.writeFileSync(lastFile, js(v)); };
+    const preEntry = (id) => { const v = JSON.parse(read(path.join(sdir(SID), id + ".pre.json"))); for (const p of v.projects) for (const k of Object.keys(p.files)) if (path.resolve(k) === path.resolve(f)) return p.files[k]; return null; };
+    call(d, null);
+    const kept = !!read(lastFile);
+    plant(() => {});
+    let reused = null, other = null, moved = null;
+    call(d, (id) => { reused = preEntry(id); });
+    plant((v) => { v.root = path.join(tmp, "elsewhere"); });
+    call(d, (id) => { other = preEntry(id); });
+    plant(() => {});
+    as("mcp", null, () => S.addTrack(d, "foo", "+ui"));
+    call(d, (id) => { moved = preEntry(id); });
+    const stale = path.join(sdir(SID), "toolu_stale.pre.json"), fresh = path.join(sdir(SID), "toolu_fresh.pre.json");
+    fs.writeFileSync(stale, "{}");
+    fs.writeFileSync(fresh, "{}");
+    const old = (Date.now() - 2 * 3600 * 1000) / 1000;
+    fs.utimesSync(stale, old, old);
+    call(d, null);
+    const swept = !fs.existsSync(stale) && fs.existsSync(fresh);
+    try { fs.unlinkSync(fresh); } catch { /* gone */ }
+    all("1.54 AFTER (REUSE): the session's last snapshot (last.json) spares reading a file whose signature it read — only this plugin copy's; a file changed since is read again; a stale snapshot is swept (got " +
+      js({ kept, reused, other, moved, swept }) + ")", {
+      "the snapshot kept as last.json": () => kept,
+      "an unchanged file's entry reused": () => !!reused && reused.d === "planted",
+      "another plugin copy's snapshot: read again": () => !!other && other.d !== "planted",
+      "a file changed since: read again": () => !!moved && moved.d !== "planted",
+      "a snapshot an hour old swept, a fresh one kept": () => swept,
     });
   }
 

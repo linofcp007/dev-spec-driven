@@ -209,7 +209,7 @@ const PTBR_YOU = {
 };
 const PTBR_YOU_SUBJ = {
   alteres: "altere", mudes: "mude", ponhas: "ponha", quebres: "quebre", refaças: "refaça", construas: "construa", decidas: "decida",
-  delegues: "delegue", corras: "execute", apagues: "apague", edites: "edite", esqueças: "esqueça", marques: "marque", saltes: "pule",
+  delegues: "delegue", corras: "execute", ajas: "aja", apagues: "apague", edites: "edite", esqueças: "esqueça", marques: "marque", saltes: "pule",
   assumas: "assuma", escrevas: "escreva", faças: "faça", digas: "diga", tentes: "tente", deixes: "deixe", inventes: "invente",
   confies: "confie", adiciones: "adicione", aproves: "aprove", removas: "remova", voltes: "volte", precises: "precise",
   tenhas: "tenha", possas: "possa", queiras: "queira", sejas: "seja", estejas: "esteja", vás: "vá", ignores: "ignore",

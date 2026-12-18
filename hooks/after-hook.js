@@ -16,15 +16,18 @@
  * (<common dir>/.specs/roadmap.json): its lstat signature, its digest (probe.js stateDigest: a JSON file's parsed value, a log's lines) and
  * a copy of its bytes (blobs/, one per content); and each repository's git facts, read from files (HEAD and the commit it names, the
  * operation files, the locks, the reflogs' sizes). Written whole to <store>/<session>/<tool_use_id>.pre.json (hook-utils.js afterBase).
- * Nothing guarded, a background call (run_in_background), no ids: nothing is written — and so nothing is checked after.
+ * A file whose signature is the one the session's last snapshot (last.json) read is not read again: its digest and copy are reused.
+ * Nothing guarded, a background call (run_in_background), no ids: nothing is written — and so nothing is checked after. A snapshot no
+ * PostToolUse took within PRE_STALE_MS (the call declined, denied by a hook or a rule, cancelled) is swept by a later call's.
  *
- * After it (PostToolUse / PostToolUseFailure): the snapshot read and removed; the same walk again; a file whose signature moved is
+ * After it (PostToolUse / PostToolUseFailure): the snapshot read and kept as last.json; the same walk again; a file whose signature moved is
  * compared by digest. Where git's facts moved, git itself says (one `cat-file --batch`) whether each changed file now holds what the
  * commit HEAD names — HEAD on a commit that is older than the call: git's own (accepted); otherwise git moved (reported, never undone).
  * What is left goes to the engine (spec.js afterCheck, engine/after.js — loaded only then): the journal tells the engine's own writes,
  * an approved call's changes are the user's (the approval hook's <tool_use_id>.asked marker, approval-hook.js settled), the rest is
  * undone under the engine's locks — the agent's version kept first in <store>/<session>/kept/<tool_use_id>/ — and the agent is told
- * (decision "block" + reason; the user: systemMessage, with the command that puts the agent's version back).
+ * (decision "block" + reason; the user: systemMessage, with the command that puts the agent's version back). No undo begins later than
+ * AFTER_BUDGET_MS after the hook started (its timeout is 10 s): what is left is reported, "late".
  *
  * Fail mode (claude-code-integration.md → Each hook's fail mode): it never blocks a call (it runs after it) and never fails a call on its
  * own trouble — a malformed payload, a store it cannot write, an internal throw: silent, nothing checked. Its stated limits (the CHANGELOG
@@ -39,7 +42,6 @@ const HU = require("./hook-utils.js");
 const { probe } = HU;
 
 const SHELLS = new Set(["Bash", "PowerShell"]);
-const OWN_MCP = "mcp__plugin_dev-spec-driven_spec-driven__";
 const BLOB_MAX = 8 * 1024 * 1024; // a file past this is compared by its digest, never copied (no copy: reported, never undone)
 const READ_MAX = 32 * 1024 * 1024; // past this a file is its signature alone, never read
 const SESSION_BLOBS_MAX = 256 * 1024 * 1024; // a session's copies; past it, no more (the changes then reported)
@@ -48,6 +50,9 @@ const ASKED_OPEN_MS = 11 * 60 * 1000; // an asked call with no end (declined, or
 const GIT_SKEW_MS = 2000; // a commit this much older than the snapshot is still new (two clocks)
 const PRE_MAX = 64 * 1024 * 1024; // a snapshot past this reads as none
 const MAX_PAYLOAD = 64 * 1024 * 1024; // the payload the hook holds (a bigger one is drained unread: nothing checked)
+const PRE_STALE_MS = 60 * 60 * 1000; // a snapshot no PostToolUse took this long (the call declined, denied, cancelled) is swept
+const AFTER_BUDGET_MS = 7000; // from the hook's start: no undo begins after it (the hook's timeout is 10 s — hooks.json)
+const LAST = "last.json"; // the session's last snapshot: a file whose signature did not move since is not read again
 const GIT_FILES = ["ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "AUTO_MERGE"];
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -58,7 +63,6 @@ const unlink = (p) => { try { fs.unlinkSync(p); } catch { /* gone */ } };
 const sessionEnv = () => ({ CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR: process.env.SPEC_PROJECT_DIR });
 const toolOf = (p) => (typeof p.tool_name === "string" ? p.tool_name : typeof p.toolName === "string" ? p.toolName : "");
 const inputOf = (p) => (isObj(p.tool_input) ? p.tool_input : isObj(p.toolInput) ? p.toolInput : {});
-const checked = (tool) => SHELLS.has(tool) || (tool.startsWith("mcp__") && !tool.startsWith(OWN_MCP));
 // the approval hook's level reading (required on first use: its file runs nothing when required)
 let AH = null;
 const rawLevel = (d) => (AH || (AH = require("./approval-hook.js"))).rawLevel(d);
@@ -77,15 +81,19 @@ function projectFiles(dir, gate) {
   }
   return out;
 }
-// One file as it is now → null (absent) | { s: its signature, d?: its digest, buf?: its bytes } — a link, a folder or anything else that is
-// no regular file is its kind alone (the engine's read gate reads it as absent); past READ_MAX its signature alone; its signature as it was
-// before the call (was: the walk after it) — that alone, never read.
-function look(file, keep, was) {
+// One file as it is now → null (absent) | { s: its signature, d?: its digest, buf?: its bytes, b?: its copy's key } — a link, a folder or
+// anything else that is no regular file is its kind alone (the engine's read gate reads it as absent); past READ_MAX its signature alone;
+// its signature as it was before the call (was: the walk after it) — that alone, never read; its signature in the session's last
+// snapshot (last: the walk before the call), read then and copied (or too big to copy) — that entry again, never read.
+function look(file, keep, was, last) {
   const st = lstat(file);
   if (!st) return null;
   if (!st.isFile()) return { s: st.isSymbolicLink() ? "link" : st.isDirectory() ? "dir" : "other" };
   const s = [st.size, st.mtimeMs, st.ctimeMs, st.ino].join(":");
   if (st.size > READ_MAX || (was !== undefined && s === was)) return { s };
+  if (isObj(last) && last.s === s && typeof last.d === "string" && (typeof last.b === "string" ? /^[0-9a-f]{64}$/.test(last.b) : st.size > BLOB_MAX)) {
+    return typeof last.b === "string" ? { s, d: last.d, b: last.b } : { s, d: last.d };
+  }
   let buf;
   try { buf = fs.readFileSync(file); } catch { return { s }; }
   const out = { s, d: probe().stateDigest(file, buf) };
@@ -137,8 +145,9 @@ function guardedProjects(payload) {
 }
 // The walk both ends share (projects: [{ dir, level, gate, files? (the walk before the call — after it, a file whose signature did not
 // move is not read) }]) → { projects: [{ dir, level, gate, files: { <abs>: entry & { r?: 1 (a guards' record) } } }], git: { <gitDir>: { top,
-// facts } } } — a file named by two projects (a record two projects share) is the first one's. blob(buf) → its copy's key (before only).
-function walk(projects, blob) {
+// facts } } } — a file named by two projects (a record two projects share) is the first one's. blob(buf) → its copy's key (before only);
+// last: { <abs>: entry } the session's last snapshot (before only).
+function walk(projects, blob, last) {
   const P = probe();
   const seen = new Set(), git = {}, real = new Map();
   const out = [];
@@ -149,7 +158,7 @@ function walk(projects, blob) {
       if (seen.has(k)) return;
       seen.add(k);
       const was = isObj(pr.files) && isObj(pr.files[f]) && typeof pr.files[f].s === "string" ? pr.files[f].s : undefined;
-      const e = look(f, !!blob, was);
+      const e = look(f, !!blob, was, last ? last.get(f) : undefined);
       if (!e) return;
       if (e.buf) { e.b = blob(e.buf); delete e.buf; }
       if (record) e.r = 1;
@@ -164,11 +173,12 @@ function walk(projects, blob) {
   }
   return { projects: out, git };
 }
-// a copy of the bytes, one per content (sha256), within the session's bound → its key, or null (none kept)
-function blobKeeper(sdir) {
+// a copy of the bytes, one per content (sha256), within the session's bound → its key, or null (none kept). total: the copies' size the
+// last snapshot counted (else counted on the first new copy); keeper.total() — the count so far, for the next snapshot.
+function blobKeeper(sdir, total0) {
   const bdir = path.join(sdir, "blobs");
-  let total = null, own = null; // the folder checked once a walk (ownDir: a mkdir and an lstat)
-  return (buf) => {
+  let total = Number.isSafeInteger(total0) && total0 >= 0 ? total0 : null, own = null; // the folder checked once a walk (ownDir: a mkdir and an lstat)
+  const keeper = (buf) => {
     if (buf.length > BLOB_MAX) return null;
     if (own === null) own = HU.ownDir(bdir);
     if (!own) return null;
@@ -182,6 +192,24 @@ function blobKeeper(sdir) {
     total += buf.length;
     return key;
   };
+  keeper.total = () => total;
+  return keeper;
+}
+// the session's last snapshot (`last.json`: the walk before the session's last checked call, kept by its PostToolUse) → Map <abs> → entry,
+// or null — one taken by this plugin's own copy (root: a plugin update reads every file again), with its copies' count (bt)
+function lastSnapshot(sdir) {
+  const v = readPre(path.join(sdir, LAST));
+  if (!v || v.root !== __dirname) return null;
+  const m = new Map();
+  for (const p of v.projects) if (isObj(p) && isObj(p.files)) for (const [f, e] of Object.entries(p.files)) if (!m.has(f)) m.set(f, e);
+  m.bt = v.bt;
+  return m;
+}
+// the snapshots in the session folder no PostToolUse took for PRE_STALE_MS (their calls never ended: declined, denied, cancelled)
+function sweepStale(sdir, now) {
+  let names = [];
+  try { names = fs.readdirSync(sdir).filter((n) => n.endsWith(".pre.json")); } catch { return; }
+  for (const n of names) { const st = lstat(path.join(sdir, n)); if (st && st.isFile() && now - st.mtimeMs > PRE_STALE_MS) unlink(path.join(sdir, n)); }
 }
 function before(payload, ids) {
   const ti = inputOf(payload);
@@ -191,9 +219,12 @@ function before(payload, ids) {
   const base = HU.afterBase(), sdir = HU.storeSessionDir(base, ids.session);
   if (!HU.ownDir(base) || !HU.ownDir(sdir)) return null;
   HU.sweepStore(base, path.basename(sdir), Date.now(), SWEEP_MS);
+  sweepStale(sdir, Date.now());
   const t = Date.now();
-  const w = walk(projects, blobKeeper(sdir));
-  HU.writeStoreJson(path.join(sdir, ids.id + ".pre.json"), { v: 1, t, tool: toolOf(payload), projects: w.projects, git: w.git });
+  const last = lastSnapshot(sdir);
+  const keeper = blobKeeper(sdir, last ? last.bt : null);
+  const w = walk(projects, keeper, last);
+  HU.writeStoreJson(path.join(sdir, ids.id + ".pre.json"), { v: 1, t, tool: toolOf(payload), root: __dirname, bt: keeper.total(), projects: w.projects, git: w.git });
   return null;
 }
 
@@ -203,22 +234,31 @@ function readPre(file) {
   if (!st || !st.isFile() || st.size > PRE_MAX) return null;
   try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return isObj(v) && v.v === 1 && Array.isArray(v.projects) ? v : null; } catch { return null; }
 }
-// the asked markers of the session → this call's (stamped with its end) and the others whose span [t, end] meets [from, now]
-function askedOf(sdir, id, from, now) {
+// the asked markers → this call's (stamped with its end) and the others whose span [t, end] meets [from, now]: every session's (a change
+// another session's user approved while this call ran is theirs) — but in this session only a call the after-check looks at (c: its
+// PostToolUse ends its marker; another tool's never does, and the session's calls run one after another)
+function askedOf(base, sdir, id, from, now) {
   let mine = null;
   const others = [];
-  let names = [];
-  try { names = fs.readdirSync(sdir).filter((n) => n.endsWith(".asked")); } catch { /* none */ }
-  for (const n of names) {
-    const f = path.join(sdir, n);
-    let m;
-    try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { continue; }
-    if (!isObj(m) || typeof m.t !== "number") continue;
-    const set = { dirs: Array.isArray(m.dirs) ? m.dirs.filter((d) => typeof d === "string") : [], all: m.all === true };
-    if (n === id + ".asked") { mine = set; HU.writeStoreJson(f, { ...m, end: now }); continue; }
-    const end = typeof m.end === "number" ? m.end : m.t + ASKED_OPEN_MS;
-    if (end < now - SWEEP_MS) { unlink(f); continue; }
-    if (m.t <= now && end >= from) others.push(set);
+  let dirs = [];
+  try { dirs = fs.readdirSync(base).filter((n) => /^[0-9a-f]{16}$/.test(n)).map((n) => path.join(base, n)); } catch { /* none */ }
+  for (const d of dirs) {
+    const here = d === sdir;
+    if (!here && !HU.isOwnDir(d)) continue;
+    let names = [];
+    try { names = fs.readdirSync(d).filter((n) => n.endsWith(".asked")); } catch { continue; }
+    for (const n of names) {
+      const f = path.join(d, n);
+      let m;
+      try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { continue; }
+      if (!isObj(m) || typeof m.t !== "number") continue;
+      const set = { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
+      if (here && n === id + ".asked") { mine = set; HU.writeStoreJson(f, { ...m, end: now }); continue; }
+      const end = typeof m.end === "number" ? m.end : m.t + ASKED_OPEN_MS;
+      if (end < now - SWEEP_MS) { if (here) unlink(f); continue; }
+      if (here && m.c === false) continue;
+      if (m.t <= now && end >= from) others.push(set);
+    }
   }
   return { mine, others };
 }
@@ -231,7 +271,7 @@ function gitVerdicts(changes, siteOf, t0) {
     const lines = ["HEAD", ...rels.map((r) => "HEAD:" + r)].join("\n") + "\n";
     let objs = null;
     if (rels.every((r) => r && !r.startsWith("..") && !/[\r\n]/.test(r))) {
-      const r = require(path.join(__dirname, "..", "cli", "git.js")).gitRun(["cat-file", "--batch"], { cwd: top, input: lines, buffer: true, timeout: 4000 });
+      const r = require(path.join(__dirname, "..", "cli", "git.js")).gitRun(["cat-file", "--batch"], { cwd: top, input: Buffer.from(lines, "utf8"), buffer: true, timeout: 4000 });
       if (r.ok) objs = batchObjects(r.stdout);
     }
     const commit = objs && objs[0] && objs[0].type === "commit" ? /^committer .* (\d+) [+-]\d{4}$/m.exec(objs[0].body.toString("utf8")) : null;
@@ -259,19 +299,30 @@ function batchObjects(buf) {
   }
   return out;
 }
-const realFile = (f) => { try { return path.join(fs.realpathSync.native(path.dirname(f)), path.basename(f)); } catch { return path.resolve(f); } };
+// a file's real path: its nearest folder that is there, real (a feature folder git removed: the folder above it — an 8.3 or a junction
+// spelling of the project still meets git's real top)
+function realFile(f) {
+  let dir = path.dirname(path.resolve(f)), rest = path.basename(f);
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(dir), rest); } catch { /* not there: one up */ }
+    const up = path.dirname(dir);
+    if (up === dir) return path.resolve(f);
+    rest = path.join(path.basename(dir), rest);
+    dir = up;
+  }
+}
 
-function after(payload, ids) {
+function after(payload, ids, started) {
   const base = HU.afterBase(), sdir = HU.storeSessionDir(base, ids.session);
   const preFile = path.join(sdir, ids.id + ".pre.json");
   if (!lstat(preFile) || !HU.isOwnDir(sdir)) return null;
   const pre = readPre(preFile);
-  unlink(preFile);
-  if (!pre) return null;
+  if (!pre) { unlink(preFile); return null; }
+  try { fs.renameSync(preFile, path.join(sdir, LAST)); } catch { unlink(preFile); } // the next call's walk reuses what it read
   const resp = isObj(payload.tool_response) ? payload.tool_response : {};
   if (resp.backgroundTaskId || resp.backgroundedByUser === true) return null; // it runs on: not checked (stated)
   const now = Date.now();
-  const { mine, others } = askedOf(sdir, ids.id, pre.t, now);
+  const { mine, others } = askedOf(base, sdir, ids.id, pre.t, now);
   const P = probe();
   // the same walk again (no copies); which git sites moved
   const nowW = walk(pre.projects.map((p) => ({ dir: String(p.dir), level: p.level, gate: p.gate === true, files: p.files })), null);
@@ -304,6 +355,7 @@ function after(payload, ids) {
   let n = 0;
   const r = spec.afterCheck({
     session: ids.session, id: ids.id, t: pre.t, projects, asked: mine, overlaps: others, win: process.platform === "win32",
+    deadline: started + AFTER_BUDGET_MS,
     blob: (key) => { if (!/^[0-9a-f]{64}$/.test(String(key))) return null; const f = path.join(sdir, "blobs", key); const st = lstat(f); if (!st || !st.isFile()) return null; try { return fs.readFileSync(f); } catch { return null; } },
     keep: (file, buf) => {
       if (!HU.ownDir(path.join(sdir, "kept")) || !HU.ownDir(keptDir)) return null;
@@ -323,17 +375,19 @@ function after(payload, ids) {
 }
 
 // ---- the hook --------------------------------------------------------------------------------------------------------------------
-function decide(raw) {
+// opts.started: when the hook began (ms; its process's start when it runs alone — the timeout counts from the spawn), else now
+function decide(raw, opts) {
+  const started = opts && Number.isFinite(opts.started) ? opts.started : Date.now();
   const payload = HU.payloadOf(raw);
   if (!payload) return null;
   const event = HU.eventOf(payload);
-  if (!checked(toolOf(payload))) return null;
+  if (!HU.afterChecked(toolOf(payload))) return null;
   const ids = HU.callIds(payload, raw);
   if (!ids.session || !ids.id) return null;
   if (event === "PreToolUse") return before(payload, ids);
-  if (event === "PostToolUse" || event === "PostToolUseFailure") return after(payload, ids);
+  if (event === "PostToolUse" || event === "PostToolUseFailure") return after(payload, ids, started);
   return null;
 }
 
 module.exports = { decide, projectFiles, gitFacts, batchObjects, BLOB_MAX, READ_MAX, SESSION_BLOBS_MAX, ASKED_OPEN_MS };
-if (require.main === module) HU.runHook((raw, opts) => (opts.tooBig ? null : decide(raw)), { maxInput: MAX_PAYLOAD });
+if (require.main === module) HU.runHook((raw, opts) => (opts.tooBig ? null : decide(raw, { started: Math.round(performance.timeOrigin) })), { maxInput: MAX_PAYLOAD });

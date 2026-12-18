@@ -18,10 +18,10 @@ const path = require("path");
 const i18n = require("../i18n.js");
 const { guardedFileOf, journalPathOf, fileKey, stateDigest, lineDigest, logLines, textOf, ratchetEntryOf, ladderRank, JOURNAL_OLD } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, FOLD_CASE, isObj, own; // files.js · core
+let withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE, isObj, own; // files.js · core
 let initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang; // approval.js · gates.js · shell-lex.js · doctor.js · state
-function __link(E) { ({ withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, FOLD_CASE, isObj, own,
-  initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang } = E); }
+function __link(E) { ({ withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE,
+  isObj, own, initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang } = E); }
 
 const AFTER_SKEW_MS = 2000; // a journal entry this much older than the snapshot still counts (two processes' clocks, a write's own span)
 const AFTER_LOCK_WAIT_MS = 2000; // the restore's wait for an engine lock — well inside the hook's 10 s (busy: left in place, said)
@@ -36,25 +36,47 @@ const jsonEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- the journal -----------------------------------------------------------------------------------------------------------------
 // The entries of the journals a file's writes go to (writes.jsonl and the rotated writes.old.jsonl beside it), from `since` on, for that
-// file's key — memoized per journal for one check (memo). A line that does not parse is skipped.
+// file's key — memoized per journal for one check (memo: { all, at: the current journal's size and identity when read }). A line that
+// does not parse is skipped.
+const entriesOf = (buf, all) => {
+  for (const line of buf.toString("utf8").split("\n")) {
+    let e;
+    try { e = JSON.parse(line); } catch { continue; }
+    if (isObj(e) && typeof e.p === "string" && typeof e.t === "number") all.push(e);
+  }
+  return all;
+};
+function journalRead(j) {
+  const all = [];
+  const old = readBytes(path.join(path.dirname(j), JOURNAL_OLD));
+  if (old) entriesOf(old, all);
+  const cur = readBytesFrom(j, 0);
+  if (!cur) return { all, at: null };
+  const end = cur.buf.lastIndexOf(10) + 1; // whole lines only: a line still being appended is read next time
+  entriesOf(cur.buf.subarray(0, end), all);
+  return { all, at: { size: end, id: cur.id } };
+}
 function journalFor(file, since, memo) {
   const j = journalPathOf(file);
   if (!j) return [];
-  if (!memo.has(j)) {
-    const all = [];
-    for (const f of [path.join(path.dirname(j), JOURNAL_OLD), j]) {
-      const buf = readBytes(f);
-      if (!buf) continue;
-      for (const line of buf.toString("utf8").split("\n")) {
-        let e;
-        try { e = JSON.parse(line); } catch { continue; }
-        if (isObj(e) && typeof e.p === "string" && typeof e.t === "number") all.push(e);
-      }
-    }
-    memo.set(j, all);
-  }
+  if (!memo.has(j)) memo.set(j, journalRead(j));
   const k = fileKey(file);
-  return memo.get(j).filter((e) => e.p === k && e.t >= since);
+  return memo.get(j).all.filter((e) => e.p === k && e.t >= since);
+}
+// Has the engine journaled a write of the file since `since` — what was read already, then only what the journal gained since (the
+// whole of both again when it was rotated or replaced meanwhile: another identity, or shorter). The memo follows what it read.
+function journalSince(file, since, memo) {
+  const j = journalPathOf(file);
+  if (!j) return false;
+  if (!memo.has(j)) memo.set(j, journalRead(j));
+  const m = memo.get(j);
+  const tail = m.at ? readBytesFrom(j, m.at.size) : null;
+  if (tail && tail.id === m.at.id && tail.size >= m.at.size) {
+    const end = tail.buf.lastIndexOf(10) + 1;
+    entriesOf(tail.buf.subarray(0, end), m.all);
+    m.at = { size: m.at.size + end, id: tail.id };
+  } else memo.set(j, journalRead(j));
+  return journalFor(file, since, memo).length > 0;
 }
 
 // ---- approval-class changes ------------------------------------------------------------------------------------------------------
@@ -62,11 +84,11 @@ function journalFor(file, since, memo) {
 // call's own session that stays the call's even when the engine journaled it? before / after: the bytes (null: absent). Anything that
 // can't be read counts (fail closed).
 // record: the file is a guards' record (<common dir>/.specs/roadmap.json — the hook's walk knows which).
-function approvalClass(file, before, after, level, record) {
+function approvalClass(file, before, after, record) {
   const g = guardedFileOf(file);
   const kind = g ? g.setting : null;
   if (kind === "state") return stateApprovalClass(before, after);
-  if (kind === "roadmap") return record ? recordLowered(before, after) : metaLowered(before, after, level);
+  if (kind === "roadmap") return record ? recordLowered(before, after) : metaLowered(before, after);
   if (kind === "guardian-launcher") return false; // the engine writes its one launcher
   return true; // dev-guardian's baseline (the engine never writes it), an observed log (only the observe hook writes one)
 }
@@ -84,15 +106,36 @@ function stateApprovalClass(before, after) {
   const had = new Set((Array.isArray(b.approvalHistory) ? b.approvalHistory : []).map((r) => JSON.stringify(r)));
   const inForce = (r) => isObj(r) && typeof r.phase === "string" && isObj(map(b, "approvals")[r.phase]) && map(b, "approvals")[r.phase].at === r.at;
   if ((Array.isArray(a.approvalHistory) ? a.approvalHistory : []).some((r) => !had.has(JSON.stringify(r)) && !(isObj(r) && r.revoked === true) && !inForce(r))) return true;
-  const pb = map(b, "protectedTests"), pa = map(a, "protectedTests");
-  if (Object.keys(pb).some((f) => !own(pa, f) || !jsonEq(pa[f], pb[f]))) return true;
+  if (protectionLowered(map(b, "protectedTests"), map(a, "protectedTests"), b, a)) return true;
   const tracks = (s) => new Set((Array.isArray(s.tracks) ? s.tracks : []).map((t) => String(t).replace(/^\+/, "").toLowerCase()));
   const tb = tracks(b), ta = tracks(a);
   return APPROVAL_GATED_TRACKS.some((t) => tb.has(t) && !ta.has(t));
 }
+// a feature's protected tests (engine/protect.js: { files: {rel: hash | null}, lifts: [records] }) lowered: a listed file dropped; a hash
+// changed that no first tick explains (protectOnTick re-baselines the files a task names at its FIRST tick — a ticks key new in the
+// change, never ticked or unticked before); a lift record added that is no `protect <file>` one (revoked: the guard back up) — a lift
+// (`unprotect`) or an accept; a lift record gone (a dropped `protect` record revives the lift before it). Files added (a snapshot, a
+// tick's, `protect`'s) are no lowering.
+function protectionLowered(pb, pa, b, a) {
+  const fb = isObj(pb.files) ? pb.files : {}, fa = isObj(pa.files) ? pa.files : {};
+  const ticked = (s) => (isObj(s.ticks) ? Object.keys(s.ticks) : []);
+  const before = new Set([...ticked(b), ...(Array.isArray(b.unticks) ? b.unticks.filter(isObj).map((u) => String(u.n)) : [])]);
+  const firstTick = ticked(a).some((n) => !before.has(n));
+  for (const f of Object.keys(fb)) {
+    if (!own(fa, f)) return true;
+    if (!jsonEq(fa[f], fb[f]) && !firstTick) return true;
+  }
+  const lifts = (p) => (Array.isArray(p.lifts) ? p.lifts.map((l) => JSON.stringify(l)) : []);
+  const lb = lifts(pb), la = new Set(lifts(pa));
+  if (lb.some((l) => !la.has(l))) return true;
+  const had = new Set(lb);
+  return (Array.isArray(pa.lifts) ? pa.lifts : []).some((l) => !had.has(JSON.stringify(l)) && !(isObj(l) && l.revoked === true));
+}
 // roadmap.json: a guard-down between the two metas, as spec_init's would be judged (approval.js initGuardDowns: the guard's level, the
-// edit guard, evidence observed → reported, the stop gate off, an approval role or a project check removed or changed)
-function metaLowered(before, after, level) {
+// edit guard, evidence observed → reported, the stop gate off, an approval role or a project check removed or changed). The level it
+// lowers from is the meta's own before the call — never the one the guards' record holds above it (the record keeps that level whatever
+// the file says, so a write that leaves the file's level as it was lowers nothing).
+function metaLowered(before, after) {
   if (after === null) return true;
   const ja = parseJson(after), jb = before === null ? {} : parseJson(before);
   if (!isObj(ja) || !isObj(jb)) return true;
@@ -107,7 +150,7 @@ function metaLowered(before, after, level) {
     roles: approvalRolesFrom(ma.approvalRoles),
     checks,
   };
-  return initGuardDowns(ch, LEVELS[level] || "ask", mb).length > 0;
+  return initGuardDowns(ch, LEVELS.includes(mb.approvalGuard) ? mb.approvalGuard : "off", mb).length > 0;
 }
 // the guards' record (<common dir>/.specs/roadmap.json): an entry's setting lowered or a revocation dropped
 function recordLowered(before, after) {
@@ -139,7 +182,7 @@ function writerOk(e, ch, ctx, classed) {
 }
 // → { verdict: "accepted" | "undo" | "report", why, restore?: Buffer | null (the bytes to write back; null: remove the file) }
 function judge(ch, ctx) {
-  const { dir, level } = ctx.project;
+  const { dir } = ctx.project;
   if (covers(ctx.asked, dir)) return { verdict: "accepted", why: "asked" };
   if (ch.git === "accepted") return { verdict: "accepted", why: "git" };
   const before = ch.before && ch.before.b ? ctx.blob(ch.before.b) : null;
@@ -147,23 +190,26 @@ function judge(ch, ctx) {
   const after = ch.kind === "gone" ? null : readBytes(ch.file);
   const entries = journalFor(ch.file, ctx.t - AFTER_SKEW_MS, ctx.memo);
   const kind = (guardedFileOf(ch.file) || {}).setting;
-  // an observed log grown by appends: line by line — a line the hook, the MCP server or the CLI's own run (done --run) journaled stays;
-  // one a script wrote in this session, or none journaled, goes
-  if (kind === "observed" && before && after && after.length >= before.length && after.subarray(0, before.length).equals(before)) {
+  // an observed log grown by appends (or created by the call: grown from nothing): line by line — a line the hook, the MCP server or the
+  // CLI's own run (done --run) journaled stays; one a script wrote in this session, or none journaled, goes
+  const from = ch.kind === "added" ? Buffer.alloc(0) : before;
+  if (kind === "observed" && from && after && after.length >= from.length && after.subarray(0, from.length).equals(from)) {
     const kept = [];
     let dropped = 0;
-    for (const l of logLines(after.subarray(before.length).toString("utf8"))) {
+    for (const l of logLines(after.subarray(from.length).toString("utf8"))) {
       const d = lineDigest(l);
       const e = entries.filter((x) => x.a === d).pop();
       if (e && writerOk(e, ch, ctx, () => e.w !== "cli")) kept.push(l.replace(/\r$/, ""));
       else dropped++;
     }
     if (!dropped) return { verdict: "accepted", why: "journal" };
-    return held(ch, ctx, { restore: Buffer.concat([before, Buffer.from(kept.map((l) => l + "\n").join(""), "utf8")]) });
+    const rest = Buffer.concat([from, Buffer.from(kept.map((l) => l + "\n").join(""), "utf8")]);
+    return held(ch, ctx, { restore: ch.kind === "added" && !rest.length ? null : rest });
   }
   const want = ch.kind === "gone" ? null : ch.after.d;
   const e = entries.filter((x) => (want === null ? x.h === null : x.h === want)).pop();
-  const classed = () => !ch.moved && (!beforeKnown || approvalClass(ch.file, before, after, level, ch.record === true));
+  // (an observed log's whole-file write — the CLI's trim past the bound — is the CLI's as its lines are: the line rule's writer test)
+  const classed = () => !ch.moved && (kind === "observed" ? e.w !== "cli" : !beforeKnown || approvalClass(ch.file, before, after, ch.record === true));
   if (e && writerOk(e, ch, ctx, classed)) return { verdict: "accepted", why: "journal" };
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
 }
@@ -217,16 +263,20 @@ function lockOf(file) {
 const specsAbove = (abs) => { let d = path.dirname(abs); for (;;) { if (path.basename(d).toLowerCase() === ".specs") return d; const up = path.dirname(d); if (up === d) return null; d = up; } };
 // Under the lock: the file still as the check saw it (compare-and-swap: its digest, no journal entry since the check began), its current
 // bytes kept (ctx.keep), then the copy from before written back (or the added file removed) — as the after-check's own write ("after").
+// The lock's wait ends at the check's deadline; a lock found busy once is busy for the rest of the check (no second wait on it).
 // → "undone" | "busy" | "again" | "failed"
 function undo(ch, r, ctx) {
+  const lock = lockOf(ch.file);
+  if (ctx.busy.has(lock)) return "busy";
   const prev = globalThis[JOURNAL_WRITER];
   globalThis[JOURNAL_WRITER] = "after";
   try {
-    return withLockFile(lockOf(ch.file), () => {
+    const waitMs = Math.max(0, Math.min(AFTER_LOCK_WAIT_MS, Math.floor(ctx.deadline - Date.now())));
+    return withLockFile(lock, () => {
       const cur = readBytes(ch.file);
       const curD = cur === null ? null : stateDigest(ch.file, cur);
       if (curD !== (ch.kind === "gone" ? null : ch.after.d)) return "again";
-      if (journalFor(ch.file, ctx.checkAt, new Map()).length) return "again";
+      if (journalSince(ch.file, ctx.checkAt, ctx.memo)) return "again";
       if (cur !== null) {
         const kept = ctx.keep(ch.file, cur, ch);
         if (!kept) return "failed"; // never undone without the bytes it replaces
@@ -234,7 +284,7 @@ function undo(ch, r, ctx) {
       }
       if (r.restore === null) { if (cur !== null) removeSpecFile(ch.file); } else writeFileAtomic(ch.file, r.restore);
       return "undone";
-    }, { waitMs: AFTER_LOCK_WAIT_MS, onBusy: () => "busy", onRefused: () => "failed" });
+    }, { waitMs, onBusy: () => { ctx.busy.add(lock); return "busy"; }, onRefused: () => "failed" });
   } catch {
     return "failed";
   } finally {
@@ -245,11 +295,13 @@ function undo(ch, r, ctx) {
 // ---- the check -------------------------------------------------------------------------------------------------------------------
 // input (hooks/after-hook.js): { session, id, t (the snapshot's ms), projects: [{ dir, level (1 ask · 2 deny), changes: [{ file, kind
 // "changed" | "added" | "gone", before: { d, b } | null, after: { d } | null, git: "accepted" | "moved" | null }] }], asked: null | {
-// dirs, all }, overlaps: [{ dirs, all }], blob(b) → Buffer | null, keep(file, buf, change) → the kept copy's path | null, win }
+// dirs, all }, overlaps: [{ dirs, all }], blob(b) → Buffer | null, keep(file, buf, change) → the kept copy's path | null, win, deadline
+// (ms: no undo starts after it — the hook's own time limit is near; the rest is reported "late") }
 // → { items: [{ file, rel, project, kind, verdict: "accepted" | "undone" | "reported", why, kept? }], block, reason, userNote }
 function afterCheck(input) {
   const ctx = { session: String(input.session || ""), t: Number(input.t) || 0, checkAt: Date.now(), memo: new Map(), asked: input.asked || null,
-    overlaps: Array.isArray(input.overlaps) ? input.overlaps : [], blob: input.blob, keep: input.keep };
+    overlaps: Array.isArray(input.overlaps) ? input.overlaps : [], blob: input.blob, keep: input.keep, busy: new Set(),
+    deadline: Number.isFinite(input.deadline) ? input.deadline : Infinity };
   const items = [];
   let lang = "en", deny = false;
   for (const project of Array.isArray(input.projects) ? input.projects : []) {
@@ -263,8 +315,8 @@ function afterCheck(input) {
       const item = { file: ch.file, rel: path.relative(project.dir, ch.file).split(path.sep).join("/"), project: project.dir, kind: ch.kind, verdict: "accepted", why: j.why };
       if (j.verdict === "report") item.verdict = "reported";
       if (j.verdict === "undo") {
-        const done = undo(ch, j, ctx);
-        if (done === "undone") { item.verdict = "undone"; item.kept = ch.kept || null; } else { item.verdict = "reported"; item.why = done; }
+        const done = Date.now() >= ctx.deadline ? "late" : undo(ch, j, ctx);
+        if (done === "undone") { item.verdict = "undone"; item.kept = ch.kept || null; item.folderGone = ch.folderGone; } else { item.verdict = "reported"; item.why = done; }
       }
       items.push(item);
       if (item.verdict !== "accepted") {
@@ -276,7 +328,8 @@ function afterCheck(input) {
   const shown = items.filter((x) => x.verdict !== "accepted");
   if (!shown.length) return { items, block: false };
   const A = i18n.msg(lang).afterCheck;
-  const line = (x) => (x.verdict === "undone" ? (x.kind === "added" ? A.line.removed(x.rel) : x.kind === "gone" ? A.line.back(x.rel) : A.line.undone(x.rel)) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel));
+  const undoneLine = (x) => (x.kind === "added" ? A.line.removed : x.kind === "gone" ? (x.folderGone ? A.line.back : A.line.restored) : A.line.undone)(x.rel);
+  const line = (x) => (x.verdict === "undone" ? undoneLine(x) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel));
   const list = (xs) => xs.slice(0, AFTER_LINES).map(line).join("; ") + (xs.length > AFTER_LINES ? "; " + A.more(xs.length - AFTER_LINES) : "");
   const undone = shown.filter((x) => x.verdict === "undone");
   const cmds = undone.slice(0, AFTER_LINES).flatMap((x) => restoreCommands(x, input.win === true));

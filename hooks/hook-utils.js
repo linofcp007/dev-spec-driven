@@ -456,31 +456,38 @@ function sweepStore(base, keep, nowMs, maxMs) {
 // hook writes it, the after-check reads it: an approved call's changes are the user's), blobs/ (the guarded files' bytes before), kept/
 // (the agent's version of each undone file). DEV_SPEC_TEST_AFTER_DIR (an absolute folder) stands in for the base in the tests.
 const RE_TOOL_ID = /^[\w-]{1,128}$/; // a tool_use_id names a file
+// The tools the after-check looks at — hooks.json's after-hook matcher, read the same way: the shells and other MCP servers' tools (dev-spec's
+// own MCP tools are the engine: journaled, and the approval-shaped ones guarded on their own).
+const AFTER_SHELLS = new Set(["Bash", "PowerShell"]);
+const OWN_MCP_PREFIX = "mcp__plugin_dev-spec-driven_spec-driven__";
+const afterChecked = (tool) => typeof tool === "string" && (AFTER_SHELLS.has(tool) || (tool.startsWith("mcp__") && !tool.startsWith(OWN_MCP_PREFIX)));
 function afterBase(env = process.env) {
   const t = env.DEV_SPEC_TEST_AFTER_DIR;
   return typeof t === "string" && t.trim() && path.isAbsolute(t) ? t : storeBase("after");
 }
 // The ids a call's payload carries → { session, id } (either null when absent or unusable). A payload past the hook's parse limit is read
 // by its JSON text: a key at the top level is the only one whose quote is no escaped one (a string value holds `\"`).
+const topKey = (raw, k) => { const m = new RegExp('"' + k + '"\\s*:\\s*"([^"\\\\]{1,4096})"').exec(String(raw || "")); return m ? m[1] : null; };
 function callIds(payload, raw) {
   const ok = (s, re) => (typeof s === "string" && s.trim() && s.length <= 4096 && (!re || re.test(s)) ? s : null);
   if (payload && typeof payload === "object") return { session: ok(payload.session_id), id: ok(payload.tool_use_id, RE_TOOL_ID) };
-  const pick = (k) => { const m = new RegExp('"' + k + '"\\s*:\\s*"([^"\\\\]{1,4096})"').exec(String(raw || "")); return m ? m[1] : null; };
-  return { session: ok(pick("session_id")), id: ok(pick("tool_use_id"), RE_TOOL_ID) };
+  return { session: ok(topKey(raw, "session_id")), id: ok(topKey(raw, "tool_use_id"), RE_TOOL_ID) };
 }
 // The approval hook asked the user about this call (its answer `out`: permissionDecision "ask") → the marker the after-check reads:
-// { t, dirs (the guarded projects the ask was about), all (no project known: a deadline's or an engine failure's ask — every one) }.
-// Written only for a call it may run — never throws, never changes the answer.
+// { t, dirs (the guarded projects the ask was about), all (no project known: a deadline's or an engine failure's ask — every one), c (a
+// tool the after-check looks at — afterChecked: its PostToolUse ends the marker; another tool's never does, so its marker counts only for
+// the other sessions' calls) }. Never throws, never changes the answer.
 function markAsked(payload, raw, out, dirs) {
   try {
     const h = out && out.hookSpecificOutput;
     if (!h || h.permissionDecision !== "ask") return;
+    const tool = payload && typeof payload === "object" ? (typeof payload.tool_name === "string" ? payload.tool_name : payload.toolName) : topKey(raw, "tool_name");
     const { session, id } = callIds(payload, raw);
     if (!session || !id) return;
     const base = afterBase(), dir = storeSessionDir(base, session);
     if (!ownDir(base) || !ownDir(dir)) return;
     const list = Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string" && d) : [];
-    writeStoreJson(path.join(dir, id + ".asked"), { t: Date.now(), dirs: list, all: !list.length });
+    writeStoreJson(path.join(dir, id + ".asked"), { t: Date.now(), dirs: list, all: !list.length, c: afterChecked(tool) });
   } catch { /* no marker: the after-check judges the call as unasked */ }
 }
 
@@ -546,7 +553,7 @@ function claimMatch(message, f, scan) {
 }
 
 module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, wholeCandidate, nearGuarded, isNetwork, shareOf, approvalProjects, sessionFlagFile, sessionHash, storeBase,
-  storeSessionDir, isOwnDir, ownDir, writeStoreFile, writeStoreJson, sweepStore, afterBase, callIds, markAsked, RE_TOOL_ID, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
+  storeSessionDir, isOwnDir, ownDir, writeStoreFile, writeStoreJson, sweepStore, afterBase, afterChecked, callIds, markAsked, RE_TOOL_ID, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
   unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

@@ -1292,6 +1292,25 @@ function readBytes(file) {
   if (gateNothing(specsReadGate(file))) return null;
   try { return fs.readFileSync(file); } catch { return null; }
 }
+// A file's bytes from `offset` on, with its size and identity (device, inode, birth time) read from the same open, through the read
+// gate — or null. The after-check's re-read of a journal it already read (engine/after.js journalSince): only what was appended.
+function readBytesFrom(file, offset) {
+  if (gateNothing(specsReadGate(file))) return null;
+  let fd = null;
+  try {
+    fd = fs.openSync(file, "r");
+    const st = fs.fstatSync(fd);
+    const from = Math.min(Math.max(0, Number(offset) || 0), st.size);
+    const buf = Buffer.allocUnsafe(st.size - from);
+    let n = 0;
+    while (n < buf.length) { const r = fs.readSync(fd, buf, n, buf.length - n, from + n); if (r <= 0) break; n += r; }
+    return { buf: buf.subarray(0, n), size: from + n, id: `${st.dev}:${st.ino}:${st.birthtimeMs}` };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) try { fs.closeSync(fd); } catch { /* already closed */ }
+  }
+}
 // A file's bytes (the first n of buf) as text, the way a Windows editor or shell wrote them: a UTF-16 BOM decides
 // — FF FE is UTF-16LE (Windows PowerShell 5.1's `>` / Out-File, Notepad's "Unicode"), FE FF UTF-16BE (swapped, then read as LE) —
 // anything else is UTF-8. Read as UTF-8, a UTF-16 file was NUL-interleaved noise: a Pester tests/Login.Tests.ps1 naming T-01 was
@@ -1489,4 +1508,4 @@ module.exports = { resolveProjectDir, unexpandedVar, expandHome, notProjectFolde
   readCacheKey, specsFileContained, specsWriteContained, readContained, readIfExists, readFileHead, readFileHeads, decodeText, existsCached,
   existsRaw, CHANGE_FILE, changeAlias, readDirCached, forgetCached, invalidateReadCache, safeReaddir, withinRoot, isDirSafe,
   FOLD_CASE, toPosix, isInsideDir, realPathLoose, networkPathInside, insideDirAlias, isNetworkPath, PROBE_IO,
-  specsReadBlocked, readBytes, specsStat, entryAt, projectFileReal, realRootOf, seedParts, journalMergedState, JOURNAL_WRITER, __link };
+  specsReadBlocked, readBytes, readBytesFrom, specsStat, entryAt, projectFileReal, realRootOf, seedParts, journalMergedState, JOURNAL_WRITER, __link };
