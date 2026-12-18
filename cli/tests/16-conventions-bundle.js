@@ -138,6 +138,11 @@ exports.run = ({ ok, run, runIn, spawnIn, tmp, CLI, __dirname }) => {
       for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
         const p = path.join(d, e.name);
         if (e.isDirectory()) walk(p);
+        // (1.54) the engine's write journal: each line's file name, writer, session and kind (a write, an appended line, a removal)
+        // compared — its clock, its file key (a real path, case-folded on Windows) and its digests (of content that holds the run's
+        // timestamps) are the run's own
+        else if (/^writes(?:\.old)?\.jsonl$/.test(e.name)) out.push(path.relative(proj, p).split(path.sep).join("/") + "\n" + fs.readFileSync(p, "utf8").split("\n").filter(Boolean)
+          .map((l) => { const j = JSON.parse(l); return JSON.stringify({ p: path.basename(j.p), w: j.w, c: j.c, kind: j.h === null ? "removed" : j.a ? "line" : "write" }); }).join("\n"));
         else out.push(path.relative(proj, p).split(path.sep).join("/") + "\n" + norm(fs.readFileSync(p, "utf8"), proj));
       }
     };
@@ -145,7 +150,13 @@ exports.run = ({ ok, run, runIn, spawnIn, tmp, CLI, __dirname }) => {
     return out;
   };
   const tm = tree(projects.modules), tb = tree(projects.bundle);
-  const treeDiff = tm.filter((x, i) => x !== tb[i]).map((x) => x.split("\n")[0]);
+  // each differing file: its name, then the first line that differs on each side
+  const treeDiff = tm.map((x, i) => [x, tb[i] || ""]).filter(([x, y]) => x !== y).map(([x, y]) => {
+    const a = x.split("\n"), b = y.split("\n");
+    let k = 0;
+    while (k < a.length && a[k] === b[k]) k++;
+    return [a[0], "line " + k + ": " + String(a[k]).slice(0, 200) + " / " + String(b[k]).slice(0, 200)].join(" — ");
+  });
   ok(tm.length > 30 && tm.length === tb.length && treeDiff.length === 0,
     "1.20 bundle: the session leaves the same .specs/ tree on the bundle as on the modules — " + tm.length + " files, byte for byte (timestamps aside) (differ: " + JSON.stringify(treeDiff) + ")");
 };

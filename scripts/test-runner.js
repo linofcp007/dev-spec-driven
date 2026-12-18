@@ -147,7 +147,10 @@ const withTmpEnv = (env, dir) => ({ ...Object.fromEntries(Object.entries(env).fi
 // bookworm's git 2.39 in the Docker matrix). git exports them to its hooks (a pre-push hook running the suites) and `git rebase
 // --exec` to its command: a test's `git init` / `git commit` in a temp repo of its own then acted on the repository the suite
 // was started from. A test that wants one sets it for the process it starts.
-const RE_HOST_ENV = /^(?:SPEC_PROJECT_DIR|SPEC_MCP_\w*|CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_\w*|CLAUDE_CONFIG_DIR|DEV_GUARDIAN_CLI|DEV_SPEC_(?!TEST_)\w*|COLUMNS)$/i;
+// 1.54: nor the Claude Code session the suite runs in — CLAUDECODE and CLAUDE_CODE_SESSION_ID, which the engine's write journal
+// records (engine/files.js journalWrite): a chain run from Claude Code's shell journaled that session's id, one run from a terminal
+// none. A test that wants them sets them for the process it starts (10-guards-after-check.js).
+const RE_HOST_ENV = /^(?:SPEC_PROJECT_DIR|SPEC_MCP_\w*|CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_\w*|CLAUDE_CONFIG_DIR|CLAUDECODE|CLAUDE_CODE_SESSION_ID|DEV_GUARDIAN_CLI|DEV_SPEC_(?!TEST_)\w*|COLUMNS)$/i;
 const RE_NODE_ENV = /^NODE_(?:OPTIONS|COMPILE_CACHE|DISABLE_COMPILE_CACHE|DEBUG|DEBUG_NATIVE|V8_COVERAGE|PATH|PRESERVE_SYMLINKS(?:_MAIN)?|NO_WARNINGS|PENDING_DEPRECATION|REDIRECT_WARNINGS)$/i;
 const RE_GIT_ENV = /^GIT_(?:ALTERNATE_OBJECT_DIRECTORIES|CONFIG|CONFIG_PARAMETERS|CONFIG_COUNT|OBJECT_DIRECTORY|DIR|WORK_TREE|IMPLICIT_WORK_TREE|GRAFT_FILE|INDEX_FILE|NO_REPLACE_OBJECTS|REPLACE_REF_BASE|PREFIX|SHALLOW_FILE|COMMON_DIR|(?:INTERNAL_)?SUPER_PREFIX)$/i;
 const KEEP_NODE_ENV = "DEV_SPEC_TEST_KEEP_NODE_ENV";

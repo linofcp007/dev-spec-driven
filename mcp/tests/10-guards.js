@@ -1517,6 +1517,10 @@ exports.run = async ({ ok, all, remeasure, rpc, payload, S, tmp, list, hookIn, f
     const ALLOWED = [
       { key: "PreToolUse: hooks/approval-hook.js × hooks/guard-hook.js", why: "both ask the human; the stricter answer wins", witness: "Bash" },
       { key: "PreToolUse: hooks/approval-hook.js × hooks/e2e-hook.js", why: "neither allows: the fence denies, the approval guard asks or denies — the stricter answer wins", witness: "mcp__playwright__browser_take_screenshot" },
+      // (c) 1.54: the after-check's PreToolUse answers nothing — it takes the snapshot its PostToolUse compares (10-guards-after-check.js
+      // holds its silence there), so beside each hook that answers a call it never contradicts one
+      ...["approval-hook.js", "e2e-hook.js", "guard-hook.js"].map((h) => ({ key: "PreToolUse: " + ["hooks/after-hook.js", "hooks/" + h].sort().join(" × "),
+        why: "the after-check answers nothing before a call (a snapshot)", witness: h === "e2e-hook.js" ? "mcp__playwright__browser_take_screenshot" : "Bash" })),
     ];
     const overlaps = overlapsOf(entries);
     const one = (ev, f) => entryOf(ev, f)[0] || {};
