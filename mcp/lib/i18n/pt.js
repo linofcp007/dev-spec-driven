@@ -2391,6 +2391,7 @@ const msg = {
         erased: (p) => `${p} (uma linha de execução que o dev-spec escreveu durante esta chamada foi retirada: ficou como estava)`,
         notFile: (p) => `${p} (já não é um ficheiro comum — agora uma pasta ou um ficheiro especial: ficou como estava)`,
         move: (p) => `${p} (movido pelo dev-spec de um modo que a verificação não segue: ficou como estava)`,
+        record: (p) => `${p} (um registo dos guardas que apareceu: mantido — removê-lo baixaria os guardas)`,
       },
       more: (n) => `e mais ${n}`,
     },

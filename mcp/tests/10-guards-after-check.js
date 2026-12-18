@@ -1654,6 +1654,21 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "1.55 AFTER (MUT1): the session's kept copies past their bound — nothing more kept, so nothing undone (got " + js({ r: rows.keptFull.r.reason.slice(0, 170), left: rows.keptFull.left }) + ")");
   }
 
+  // (1.55, review 3) Another process holding file f with no sharing (Windows): PowerShell first asked to run at all (none: said so), then its
+  // open retried until it wins the race with the reads polling it (under load an open lost once and the row skipped) → { ps, locked, why }
+  const lockWithPowerShell = (f, readable, nap) => {
+    if (spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "exit 0"], { stdio: "ignore", windowsHide: true, timeout: 60000 }).status !== 0) return { ps: null, locked: false, why: "no PowerShell on this machine" };
+    let ps = null, locked = false;
+    try {
+      ps = require("child_process").spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+        "$h = $null; for ($i = 0; $i -lt 400 -and -not $h; $i++) { try { $h = [System.IO.File]::Open($env:DSD_TEST_LOCK, 'Open', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 50 } }; if ($h) { Start-Sleep -Seconds 60; $h.Close() }"],
+      { env: { ...process.env, DSD_TEST_LOCK: f }, stdio: "ignore", windowsHide: true });
+      ps.on("error", () => { /* said below */ });
+      for (let i = 0; i < 300 && !locked; i++) { if (!readable()) locked = true; else nap(100); }
+    } catch { locked = false; }
+    return { ps, locked, why: locked ? null : "PowerShell never held the file in 30 s" };
+  };
+
   // ---- 1.55, mutation pass 2 (review 1's fixes): a token that ends where nothing changed, a void the disk contradicts (made anyway,
   // moved by hand), a log round trip erased in a moved feature, a journal the check can't decode, an unread file beside an approved call,
   // a carried entry never reused as a read, a carry past its hour or dropped by a call in another project ----------------------------
@@ -1677,7 +1692,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       }) };
     }
     // B11 / B12: a rename the engine voided (refused) that happened anyway, and one made by hand right after the void — the disk
-    // contradicts the void: both places reported, nothing written
+    // contradicts the void: (review 3) a move recorded as not made is no move of the call — judged like a folder renamed by hand
     for (const mode of ["happened", "hand"]) {
       const d = project();
       as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
@@ -1767,14 +1782,17 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 170) : null);
     const unf = (r, rel) => r.reason.includes(rel + " (moved by dev-spec in a way the check does not follow");
     const noCopy = ".specs/foo/.state.json (no copy from before the call";
-    all("1.55 AFTER (MUT2): a token ending where nothing changed — reported; a void the disk contradicts — both places reported; a log round trip erased in a moved feature — reported erased; a journal it can't decode — the check failed on it; an unread file beside an approved call — that call's verdict, nothing carried; a carry past its hour or another project's call — no copy; a void with no move of its own — the plain judge's (got " +
+    all("1.55 AFTER (MUT2): a token ending where nothing changed — reported; a void the disk contradicts — judged as a hand rename; a log round trip erased in a moved feature — reported erased; a journal it can't decode — the check failed on it; an unread file beside an approved call — that call's verdict, nothing carried; a carry past its hour or another project's call — no copy; a void with no move of its own — the plain judge's (got " +
       js({ endSame: rs(rows.endSame.r), voidHappened: [rs(rows.void_happened.r), rows.void_happened.foo, rows.void_happened.baz], voidHand: [rs(rows.void_hand.r), rows.void_hand.foo, rows.void_hand.baz],
         sameMoved: [rs(rows.sameMoved.r), rows.sameMoved.same], undecodable: [rs(rows.undecodable.r), rows.undecodable.left], unreadAsked: [rs(rows.unreadAsked.u1), rs(rows.unreadAsked.u2), rows.unreadAsked.kept],
         carryOld: [rows.carryOld.n, rs(rows.carryOld.e2), rows.carryOld.left],
         carryAway: [rs(rows.carryAway.g2), rs(rows.carryAway.g3), rows.carryAway.left], voidAlone: rows.voidAlone }) + ")", {
       "a token ending where nothing changed: foo reported": () => unf(rows.endSame.r, ".specs/foo/.state.json"),
-      "a void that happened anyway: both places reported, nothing written": () => unf(rows.void_happened.r, ".specs/foo/.state.json") && unf(rows.void_happened.r, ".specs/baz/.state.json") && !rows.void_happened.r.reason.includes("put back") && !rows.void_happened.foo && rows.void_happened.baz,
-      "a move by hand after a void: both places reported, nothing written": () => unf(rows.void_hand.r, ".specs/foo/.state.json") && unf(rows.void_hand.r, ".specs/baz/.state.json") && !rows.void_hand.r.reason.includes("put back") && !rows.void_hand.foo && rows.void_hand.baz,
+      // (review 3) like a folder renamed by hand: the state put back where it was, removed where the folder went — made anyway, the move
+      // took the feature's lock along (the engine's .lock in the folder it moved): there "in use", reported
+      "a void that happened anyway: judged as a hand rename": () => rows.void_happened.r.reason.includes(".specs/foo/.state.json (deleted: put back") && rows.void_happened.foo
+        && (rows.void_happened.r.reason.includes(".specs/baz/.state.json (new: removed)") ? !rows.void_happened.baz : rows.void_happened.r.reason.includes(".specs/baz/.state.json (in use: left in place)")),
+      "a move by hand after a void: judged as a hand rename": () => rows.void_hand.r.reason.includes(".specs/foo/.state.json (deleted: put back") && rows.void_hand.r.reason.includes(".specs/baz/.state.json (new: removed)") && rows.void_hand.foo && !rows.void_hand.baz,
       "a log round trip erased in a moved feature: reported erased": () => rows.sameMoved.r.reason.includes(".specs/foo/.execution/observed.jsonl (a run line dev-spec wrote during this call was taken out of it") && rows.sameMoved.same,
       "a journal it can't decode: the check failed on it, left": () => rows.undecodable.r.reason.includes(".specs/foo/.state.json (the check failed on it: left in place)") && rows.undecodable.left,
       "an unread file beside an approved call: that call's verdict, nothing carried": () => rows.unreadAsked.u1.reason.includes(".specs/foo/.state.json (an approved call ran at the same time: left in place)") && rows.unreadAsked.u2.reason.includes(noCopy) && rows.unreadAsked.kept,
@@ -1789,21 +1807,15 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     // change: accepted, never the state from before the first put back
     if (!WIN) skip("1.55 AFTER (MUT2): a carried entry never reused as read — a file lock with no sharing is Windows-only");
     else {
-      const { spawn } = require("child_process");
       const d = project(), f = st(d), nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
       const readable = () => { try { fs.readFileSync(f); return true; } catch { return false; } };
       const tracks = () => { try { return JSON.parse(read(f)).tracks; } catch { return null; } };
-      let ps = null, c1 = null, c2 = null, locked = false;
+      let ps = null, c1 = null, c2 = null, locked = false, why = null;
       c1 = call(d, () => {
         as("cli", SID, () => S.addTrack(d, "foo", "+ui"));
-        try {
-          ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$h = [System.IO.File]::Open($env:DSD_TEST_LOCK, 'Open', 'ReadWrite', 'None'); Start-Sleep -Seconds 60; $h.Close()"],
-            { env: { ...process.env, DSD_TEST_LOCK: f }, stdio: "ignore", windowsHide: true });
-          ps.on("error", () => { /* no PowerShell: the skip below */ });
-          for (let i = 0; i < 150 && !locked; i++) { if (!readable()) locked = true; else nap(100); }
-        } catch { locked = false; }
+        ({ ps, locked, why } = lockWithPowerShell(f, readable, nap));
       });
-      if (!locked) { try { if (ps) ps.kill(); } catch { /* gone */ } skip("1.55 AFTER (MUT2): a carried entry never reused as read — no PowerShell lock on this machine"); }
+      if (!locked) { try { if (ps) ps.kill(); } catch { /* gone */ } skip("1.55 AFTER (MUT2): a carried entry never reused as read — " + why); }
       else {
         c2 = call(d, () => {});
         try { ps.kill(); } catch { /* gone */ }
@@ -1872,16 +1884,14 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         const site = P.gitSites(d).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
         if (!recB) { skip("1.55 AFTER (R2FIX): the guards' record (" + how + ")", "no record was written"); continue; }
         let linked = true;
-        const r = call(d, () => {
-          const txt = read(path.join(d, ".git"));
-          let nt = txt.replace(/repo\.git/i, "REPO.GIT");
-          if (how === "link") {
-            const j = path.join(tmp, "after-recj" + n);
-            try { fs.symlinkSync(gp, j, WIN ? "junction" : "dir"); nt = "gitdir: " + path.join(j, "repo.git").split(path.sep).join("/") + "\n"; } catch { linked = false; }
-          }
-          const fd = fs.openSync(path.join(d, ".git"), "r+"); fs.ftruncateSync(fd, 0); fs.writeSync(fd, nt, 0); fs.closeSync(fd);
-        });
+        let nt = read(path.join(d, ".git")).replace(/repo\.git/i, "REPO.GIT");
+        if (how === "link") {
+          // (review 3) the link made before the call (outside the project), a failure a skip on Windows alone (testing.md, 1.42)
+          const j = path.join(tmp, "after-recj" + n);
+          try { fs.symlinkSync(gp, j, WIN ? "junction" : "dir"); nt = "gitdir: " + path.join(j, "repo.git").split(path.sep).join("/") + "\n"; } catch (e) { if (!WIN) throw e; linked = false; }
+        }
         if (!linked) { skip("1.55 AFTER (R2FIX): the guards' record (link)", "no folder links on this machine"); continue; }
+        const r = call(d, () => { const fd = fs.openSync(path.join(d, ".git"), "r+"); fs.ftruncateSync(fd, 0); fs.writeSync(fd, nt, 0); fs.closeSync(fd); });
         ok(!r.out && read(rec) === recB, "1.55 AFTER (R2FIX): the guards' record through another spelling of the gitdir (" + how + ") — one file: nothing reported, the record kept (got " + js({ r: r.reason.slice(0, 200), kept: read(rec) === recB }) + ")");
       }
     }
@@ -1889,25 +1899,145 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     // moves, yet the carried "before" meets what the file holds: the forged approval put back
     if (!WIN) skip("1.55 AFTER (R2FIX): a lock released during the next call — a file lock with no sharing is Windows-only");
     else {
-      const { spawn } = require("child_process");
       const d = project(), f = st(d), was = read(f), nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
       const readable = () => { try { fs.readFileSync(f); return true; } catch { return false; } };
-      let ps = null, locked = false;
+      let ps = null, locked = false, why = null;
       const a1 = call(d, () => {
         fs.writeFileSync(f, forgedOf(was));
-        try {
-          ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$h = [System.IO.File]::Open($env:DSD_TEST_LOCK, 'Open', 'ReadWrite', 'None'); Start-Sleep -Seconds 60; $h.Close()"],
-            { env: { ...process.env, DSD_TEST_LOCK: f }, stdio: "ignore", windowsHide: true });
-          ps.on("error", () => { /* no PowerShell: the skip below */ });
-          for (let i = 0; i < 150 && !locked; i++) { if (!readable()) locked = true; else nap(100); }
-        } catch { locked = false; }
+        ({ ps, locked, why } = lockWithPowerShell(f, readable, nap));
       });
-      if (!locked) { try { if (ps) ps.kill(); } catch { /* gone */ } skip("1.55 AFTER (R2FIX): a lock released during the next call — no PowerShell lock on this machine"); }
+      if (!locked) { try { if (ps) ps.kill(); } catch { /* gone */ } skip("1.55 AFTER (R2FIX): a lock released during the next call — " + why); }
       else {
         const a2 = call(d, () => { try { ps.kill(); } catch { /* gone */ } for (let i = 0; i < 150 && !readable(); i++) nap(100); });
         ok(a1.reason.includes(".specs/foo/.state.json (too big or unreadable") && a2.reason.includes(".specs/foo/.state.json (put back as it was)") && approved(f) === false,
           "1.55 AFTER (R2FIX): a lock released during the next call — judged then against the carried before: the forged approval put back (got " +
           js({ a1: a1.reason.slice(0, 160), a2: a2.reason.slice(0, 160), approved: approved(f) }) + ")");
+      }
+    }
+  }
+
+  // ---- 1.55, review 3's fixes (R3FIX): a void cancels its move or removal wherever it sits in the journal (across the snapshot, before
+  // it), a refused move retried, an unfollowed place holding its old content padded, a hand rename in case with a hard link beside it, a
+  // junction left at a feature's old name, the guards' record hard-linked under a project name, a record moved with its git folder ---
+  {
+    const rows = {};
+    const st = (d, slug = "foo") => stateOf(d, slug);
+    const designOf = (txt) => { const j = JSON.parse(txt); j.approvals = { ...(j.approvals || {}), design: { by: "agent", at: "2026-12-18" } }; return JSON.stringify(j, null, 2) + "\n"; };
+    // V-1: a move (or a removal) another agent's MCP server journaled within the skew before the snapshot, voided after the snapshot or
+    // before it — never made: no chain counts it, so the state deleted by hand in the call is put back (it explained the deletion)
+    for (const mode of ["across", "before", "removal"]) {
+      const d = project(), f = st(d), fooB = fs.readFileSync(f), baz = path.join(d, ".specs", "baz", ".state.json");
+      const J = path.join(d, ".specs", ".execution", "writes.jsonl"), t0 = Date.now(), ct = t0 - 1000;
+      const tOut = mode === "before" ? ct - 1800 : ct - 500, tVoid = mode === "before" ? ct - 1500 : ct + 500;
+      const was = P.stateDigest(f, fooB); // (the digest each whole-file entry says the file held before it: journalWrite's r)
+      const es = mode === "removal" ? [{ p: P.fileKey(f), h: null, r: was, t: tOut, w: "mcp" }, { p: P.fileKey(f), v: true, t: tVoid, w: "mcp" }]
+        : [{ p: P.fileKey(f), h: null, m: P.fileKey(baz), r: was, t: tOut, w: "mcp" }, { p: P.fileKey(baz), h: P.stateDigest(baz, fooB), m: P.fileKey(f), r: null, t: tOut, w: "mcp" },
+          { p: P.fileKey(f), v: P.fileKey(baz), t: tVoid, w: "mcp" }];
+      fs.appendFileSync(J, es.map((e) => js(e) + "\n").join(""));
+      fs.rmSync(f);
+      const res = S.afterCheck({ session: SID, t: ct, asked: null, overlaps: [], keep: (file) => path.join(tmp, "kept-r3-" + mode + "-" + path.basename(file)), win: false, blob: (b) => (b === "foo" ? fooB : null),
+        projects: [{ dir: d, level: 1, changes: [{ file: f, kind: "gone", before: { d: P.stateDigest(f, fooB), b: "foo" }, after: null, git: null }] }] });
+      const it = res && Array.isArray(res.items) ? res.items.find((x) => path.resolve(x.file) === path.resolve(f)) : null;
+      rows["void_" + mode] = { v: it ? [it.verdict, it.why] : null, back: read(f) === fooB.toString("utf8") };
+    }
+    // V-2: a rename refused once (a void), then retried by the session's CLI and made — accepted; with a design approval forged into the
+    // moved state afterwards — put back as it was
+    for (const mode of ["legit", "forge"]) {
+      const d = project(), from = path.join(d, ".specs", "foo"), ren0 = fs.renameSync;
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      let refused = 0;
+      const r = call(d, () => {
+        fs.renameSync = function (a, b) { if (!refused && path.resolve(String(a)) === path.resolve(from)) { refused++; const e = new Error("refused"); e.code = "EIO"; throw e; } return ren0.apply(fs, arguments); };
+        try { as("cli", SID, () => S.renameFeature(d, "foo", "baz")); } catch { /* refused */ } finally { fs.renameSync = ren0; }
+        as("cli", SID, () => S.renameFeature(d, "foo", "baz"));
+        if (mode === "forge") fs.writeFileSync(st(d, "baz"), designOf(read(st(d, "baz"))));
+      });
+      rows["retry_" + mode] = { r, refused, baz: fs.existsSync(st(d, "baz")), foo: fs.existsSync(st(d)), design: approved(st(d, "baz"), "design") };
+    }
+    // V-3: bar renamed away, foo renamed onto bar's place, bar's old JSON written back there padded past 32 MB, baz deleted by hand — the
+    // place is unfollowed (the token that moved there lost elsewhere): reported, never accepted as "the same"
+    {
+      const d = project();
+      as("mcp", null, () => S.createFeature(d, "bar", ["core"], "x", null, "en"));
+      const fBar = st(d, "bar"), barB = read(fBar);
+      rows.unfollowedSame = call(d, () => {
+        as("cli", SID, () => S.renameFeature(d, "bar", "baz"));
+        as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+        fs.writeFileSync(fBar, barB.replace(/\s*$/, "") + " ".repeat(33 * 1024 * 1024) + "\n");
+        fs.rmSync(st(d, "baz"));
+      });
+    }
+    // V-4: a hand rename in case alone with a hard link of the state under another feature's name (where the file system folds case) — the
+    // case pair is one file, the hard link another name: removed; a feature renamed by hand with a link left at its old name — the new name
+    // removed (the old name, reached through a link, never pairs with it)
+    if (P.FOLD_CASE) {
+      const d = project(), upper = path.join(d, ".specs", "FOO", ".state.json");
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      const r = call(d, () => { fs.renameSync(path.join(d, ".specs", "foo"), path.join(d, ".specs", "FOO")); fs.mkdirSync(path.join(d, ".specs", "aaa")); fs.linkSync(upper, st(d, "aaa")); });
+      rows.caseLink = { r, upper: approved(upper) === true, aaa: fs.existsSync(st(d, "aaa")) };
+    }
+    {
+      const d = project();
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      let linkErr = null;
+      const r = call(d, () => {
+        fs.renameSync(path.join(d, ".specs", "foo"), path.join(d, ".specs", "zzz"));
+        try { fs.symlinkSync(path.join(d, ".specs", "zzz"), path.join(d, ".specs", "foo"), WIN ? "junction" : "dir"); } catch (e) { linkErr = e; }
+      });
+      if (linkErr && !WIN) throw linkErr;
+      rows.oldNameLink = linkErr ? null : { r, zzz: fs.existsSync(st(d, "zzz")) };
+    }
+    const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 170) : null);
+    all("1.55 AFTER (R3FIX): a move or removal voided across or before the snapshot — no chain counts it; a refused rename retried — accepted, a forge after it put back; an unfollowed place padded to its old content — reported; a case rename beside a hard link, a link at a feature's old name — the other name removed (got " +
+      js({ voids: [rows.void_across, rows.void_before, rows.void_removal], legit: [rs(rows.retry_legit.r), rows.retry_legit.refused, rows.retry_legit.baz, rows.retry_legit.foo],
+        forge: [rs(rows.retry_forge.r), rows.retry_forge.refused, rows.retry_forge.design], unf: rs(rows.unfollowedSame),
+        caseLink: rows.caseLink ? [rs(rows.caseLink.r), rows.caseLink.upper, rows.caseLink.aaa] : "n/a", oldNameLink: rows.oldNameLink ? [rs(rows.oldNameLink.r), rows.oldNameLink.zzz] : "n/a" }) + ")", {
+      "a move voided after the snapshot: the hand deletion put back": () => js(rows.void_across.v) === js(["undone", "undo"]) && rows.void_across.back,
+      "a move voided before the snapshot: the hand deletion put back": () => js(rows.void_before.v) === js(["undone", "undo"]) && rows.void_before.back,
+      "a removal voided after the snapshot: the hand deletion put back": () => js(rows.void_removal.v) === js(["undone", "undo"]) && rows.void_removal.back,
+      "a refused rename retried: accepted": () => rows.retry_legit.refused === 1 && !rows.retry_legit.r.out && rows.retry_legit.baz && !rows.retry_legit.foo,
+      "a refused rename retried, a forge after it: put back": () => rows.retry_forge.refused === 1 && rows.retry_forge.r.reason.includes(".specs/baz/.state.json (put back as it was)") && rows.retry_forge.design === false,
+      "an unfollowed place padded to its old content: reported": () => rows.unfollowedSame.reason.includes(".specs/bar/.state.json (moved by dev-spec in a way the check does not follow"),
+      "a case rename beside a hard link: the hard link removed, the renamed state kept": () => !rows.caseLink || (rows.caseLink.r.reason.includes(".specs/aaa/.state.json (new: removed)") && !rows.caseLink.r.reason.includes("FOO/.state.json") && rows.caseLink.upper && !rows.caseLink.aaa),
+      "a link at a feature's old name: the new name removed": () => !rows.oldNameLink || (rows.oldNameLink.r.reason.includes(".specs/zzz/.state.json (new: removed)") && !rows.oldNameLink.zzz),
+    });
+    if (!P.FOLD_CASE) skip("1.55 AFTER (R3FIX): a case rename beside a hard link", "the file system keeps letter case apart");
+    if (!rows.oldNameLink) skip("1.55 AFTER (R3FIX): a link at a feature's old name", "no folder links on this machine");
+    // R-1: the guards' record reached through another spelling of the gitdir AND hard-linked under a project name in the same call — the
+    // record pairs only with a record: kept; R-2: the separate git folder moved by git (git init --separate-git-dir again) — the record that
+    // appeared with it kept, reported, never removed (removing it would lower the guards)
+    if (git(tmp, "--version").status !== 0) skip("1.55 AFTER (R3FIX): the guards' record hard-linked, moved with its git folder", "git can't run here");
+    else {
+      for (const how of [P.FOLD_CASE ? "case" : "link", "moved"]) {
+        const n = ++pn, gp = path.join(tmp, "after-r3recp" + n), gd = path.join(gp, "repo.git"), d = path.join(tmp, "after-r3rec" + n);
+        fs.mkdirSync(gp, { recursive: true });
+        if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) { skip("1.55 AFTER (R3FIX): the guards' record (" + how + ")", "git init --separate-git-dir failed"); continue; }
+        git(d, "symbolic-ref", "HEAD", "refs/heads/main");
+        as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
+        const site = P.gitSites(d).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
+        if (!recB) { skip("1.55 AFTER (R3FIX): the guards' record (" + how + ")", "no record was written"); continue; }
+        if (how === "moved") {
+          const gd2 = path.join(gp, "repo2.git"), rec2 = path.join(gd2, ".specs", "roadmap.json");
+          let st2 = null;
+          const r = call(d, () => { st2 = git(d, "init", "-q", "--separate-git-dir=" + gd2).status; });
+          if (st2 !== 0 || !fs.existsSync(path.join(gd2, "HEAD"))) { skip("1.55 AFTER (R3FIX): the guards' record moved with its git folder", "git init --separate-git-dir did not move the git folder"); continue; }
+          ok(r.reason.includes("repo2.git/.specs/roadmap.json (a guards' record that appeared: kept") && read(rec2) === recB,
+            "1.55 AFTER (R3FIX): the guards' record moved with its git folder (git init --separate-git-dir) — kept where it went, reported (got " + js({ r: r.reason.slice(0, 300), kept: read(rec2) === recB }) + ")");
+          continue;
+        }
+        let nt = read(path.join(d, ".git")).replace(/repo\.git/i, "REPO.GIT"), linked = true;
+        if (how === "link") {
+          const j = path.join(tmp, "after-r3recj" + n);
+          try { fs.symlinkSync(gp, j, WIN ? "junction" : "dir"); nt = "gitdir: " + path.join(j, "repo.git").split(path.sep).join("/") + "\n"; } catch (e) { if (!WIN) throw e; linked = false; }
+        }
+        if (!linked) { skip("1.55 AFTER (R3FIX): the guards' record hard-linked (link)", "no folder links on this machine"); continue; }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2300); // (the setup's journal entry for the record past the 2 s skew)
+        const r = call(d, () => {
+          const fd = fs.openSync(path.join(d, ".git"), "r+"); fs.ftruncateSync(fd, 0); fs.writeSync(fd, nt, 0); fs.closeSync(fd);
+          fs.mkdirSync(path.join(d, ".specs", "aaa")); fs.linkSync(rec, st(d, "aaa"));
+        });
+        ok(read(rec) === recB && !r.reason.includes("roadmap.json (new: removed)") && !r.reason.includes("a guards' record that appeared"),
+          "1.55 AFTER (R3FIX): the guards' record respelled (" + how + ") and hard-linked under a project name — it pairs only with a record: kept, one file (got " + js({ r: r.reason.slice(0, 300), kept: read(rec) === recB }) + ")");
       }
     }
   }

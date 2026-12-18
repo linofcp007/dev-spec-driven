@@ -40,8 +40,38 @@ const covers = (set, dir) => !!set && (set.all === true || (Array.isArray(set.di
 const parseJson = (buf) => { try { return JSON.parse(textOf(buf)); } catch { return undefined; } };
 const jsonEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sha256 = (b) => require("crypto").createHash("sha256").update(b).digest("hex");
-// (1.55, review 1 R1-02) a check's journal entries less the moves and removals the replay found voided (never made): no chain counts them
-const live = (es, ctx) => (ctx.voided && ctx.voided.size ? es.filter((e) => !ctx.voided.has(e)) : es);
+// (1.55, review 3) The entries of a journal a void says were never made, wherever they sit in it — before the snapshot too (a move another
+// agent's MCP server journaled within the skew and voided after it): a folder move's out and its in (journalMove writes them one after the
+// other, before the rename), a removal (remove's tombstone), and the void itself. No chain counts them, no replay follows them. The
+// journal's entries (the memo's array) → Set(entry), memoized on the array for the length it had.
+const CANCELLED = new WeakMap();
+function cancelled(all) {
+  const m = CANCELLED.get(all);
+  if (m && m.n === all.length) return m.set;
+  const set = new Set(), lastOut = new Map(), lastIn = new Map(), lastRm = new Map();
+  for (const e of all) {
+    if (own(e, "v")) {
+      const o = e.v === true ? lastRm.get(e.p) : typeof e.v === "string" ? lastOut.get(e.p) : undefined;
+      if (!o || (e.v !== true && o.m !== e.v)) continue;
+      set.add(o); set.add(e);
+      (e.v === true ? lastRm : lastOut).delete(e.p);
+      if (e.v === true) continue;
+      const k = e.v + "\n" + e.p, n = lastIn.get(k);
+      if (n && n.out === o) { set.add(n.e); lastIn.delete(k); } // the in its out wrote just before it
+    } else if (typeof e.m === "string") {
+      if (e.h === null) lastOut.set(e.p, e);
+      else lastIn.set(e.p + "\n" + e.m, { e, out: lastOut.get(e.m) });
+    } else if (e.h === null) lastRm.set(e.p, e);
+  }
+  CANCELLED.set(all, { n: all.length, set });
+  return set;
+}
+// (1.55, review 1 R1-02; review 3: every void of the journal) a file's journal entries less the ones never made
+const live = (es, file, ctx) => {
+  const m = ctx.memo.get(journalPathOf(file));
+  const gone = m ? cancelled(m.all) : null;
+  return gone && gone.size ? es.filter((e) => !gone.has(e)) : es;
+};
 // (1.55, review 1 R1-06) an append is journaled first, then written: another hook of the same call (the observe hook's run line) can land
 // between the check's read of a log and its read of the journal — a line called erased is read once more after this pause
 const ERASED_SETTLE_MS = 25;
@@ -278,7 +308,7 @@ function judge(ch, ctx) {
       const now = readBytes(ch.file);
       if (!now) return null;
       journalTail(ch.file, ctx.memo);
-      return logJudged(now, now, live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ctx), ch, ctx);
+      return logJudged(now, now, live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ch.file, ctx), ch, ctx);
     };
     let v = run();
     if (v && v.erased) { pause(ERASED_SETTLE_MS); v = run(); }
@@ -289,7 +319,7 @@ function judge(ch, ctx) {
   const after = ch.kind === "gone" ? null : ch.nowBuf || readBytes(ch.file);
   delete ch.nowBuf;
   journalTail(ch.file, ctx.memo); // (after the read: every write the bytes hold was journaled before it was made)
-  const entries = live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ctx);
+  const entries = live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ch.file, ctx);
   // (1.55) a "before" carried from an earlier call (the hook's carry: the file unread in between) the engine moved since: not followed
   if (Number.isFinite(ch.since) && entries.some((e) => typeof e.m === "string" || own(e, "v"))) return { verdict: "report", why: "move" };
   const kind = (guardedFileOf(ch.file) || {}).setting;
@@ -300,7 +330,7 @@ function judge(ch, ctx) {
       const again = readBytes(ch.file);
       if (again) {
         journalTail(ch.file, ctx.memo);
-        const v2 = logJudged(before, again, live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ctx), ch, ctx);
+        const v2 = logJudged(before, again, live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ch.file, ctx), ch, ctx);
         if (!v2.erased) v = v2;
       }
     }
@@ -314,6 +344,10 @@ function judge(ch, ctx) {
   const links = chainOf(entries, ch.before ? ch.before.d : null, ch.kind === "gone" ? null : ch.after.d);
   const classed = kind === "observed" ? (e) => e.w !== "cli" : () => !beforeKnown || approvalClass(ch.file, before, after, ch.record === true, () => othersRecorded(ctx, [ch.file]));
   if (links && links.every((e) => writerOk(e, ch, ctx, classed))) return { verdict: "accepted", why: "journal" };
+  // (1.55, review 3) a guards' record that appeared is never removed: the guards act on the stricter of it and the tracked value, so a
+  // record only raises them and its removal lowers them (its git folder moved — git init --separate-git-dir —, the gitdir a .git file
+  // names respelled through a link, a hard link taking its pairing): kept, reported
+  if (ch.record === true && ch.kind === "added") return { verdict: "report", why: "record" };
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
 }
 // (1.55) the time a change's "before" was read: the snapshot's — or, carried from an earlier call (ch.since), that one's
@@ -463,20 +497,17 @@ function replay(j, cs, ctx) {
   journalTail(cs[0].file, ctx.memo);
   const all = ctx.memo.get(j).all;
   const byKey = new Map(cs.map((c) => [fileKey(c.file), c]));
-  // the places a move (or a void) of the call touched — every other change is the plain judge's (a removal, a creation, a write: a chain
-  // at its own place); a token's other steps at these places are replayed with it
+  // (review 3) a move or a removal a void says was never made is no step: the replay skips it, the void with it (cancelled)
+  const gone = cancelled(all);
+  // the places a move (or a void that names none) of the call touched — every other change is the plain judge's (a removal, a creation, a
+  // write: a chain at its own place); a token's other steps at these places are replayed with it
   const K = new Set();
-  all.forEach((e) => { if (e.t >= ctx.t && (typeof e.m === "string" || own(e, "v")) && isFeatureFile(e.p)) K.add(e.p); });
+  all.forEach((e) => { if (e.t >= ctx.t && !gone.has(e) && (typeof e.m === "string" || own(e, "v")) && isFeatureFile(e.p)) K.add(e.p); });
   if (!K.size) return;
   const thereNow = (k) => (byKey.has(k) ? byKey.get(k).kind !== "gone" : regularAt(k));
-  const occ = new Map(), tokens = [], badKeys = new Set(), ignored = new Set(), lastOut = new Map(), lastRemoval = new Map();
-  // (review 1 R1-03, narrowed by review 2 to its one shape) what no void-only place clears: a move recorded as not made whose disk says
-  // it was made — its first place empty, the place it was to go to filled (followed as plain writes, its state would go back into the
-  // emptied folder and the moved folder lose it). Any other contradiction at a void-only place is the plain judge's, as before: a state
-  // written by hand where a refused move was to go is removed, one deleted where it stayed is put back
-  const hard = new Set(), hardBad = (k) => { badKeys.add(k); hard.add(k); }, voidedMoves = [];
+  const occ = new Map(), tokens = [], badKeys = new Set();
   const tok = (k, created, open) => {
-    const T = { k0: k, c0: byKey.get(k) || null, created, segs: [{ k, open, close: Infinity }], touched: new Set([k]), transit: null, removed: -1, all, ignored, byKey };
+    const T = { k0: k, c0: byKey.get(k) || null, created, segs: [{ k, open, close: Infinity }], touched: new Set([k]), transit: null, removed: -1, all, gone, byKey };
     tokens.push(T);
     occ.set(k, T);
     return T;
@@ -484,24 +515,9 @@ function replay(j, cs, ctx) {
   for (const k of K) { const c = byKey.get(k); if (c ? !!c.before : regularAt(k)) tok(k, false, -1); else occ.set(k, null); }
   const lastSeg = (T) => T.segs[T.segs.length - 1];
   all.forEach((e, i) => {
-    if (e.t < ctx.t || !K.has(e.p)) return;
+    if (e.t < ctx.t || !K.has(e.p) || gone.has(e)) return;
     const k = e.p, T = occ.get(k) || null;
-    if (own(e, "v")) { // a move (or a removal) journaled and never made: the file back where it was
-      if (e.v === true) {
-        const R = lastRemoval.get(k);
-        if (T || !R || R.T.removed !== R.i) return badKeys.add(k);
-        R.T.removed = -1; lastSeg(R.T).close = Infinity; occ.set(k, R.T); ignored.add(R.i);
-        return;
-      }
-      const M = lastOut.get(k);
-      if (T || !M || M.to !== e.v) return badKeys.add(k);
-      const X = M.T;
-      if (X.transit && X.transit.out === M.i) X.transit = null;
-      else if (occ.get(e.v) === X && lastSeg(X).k === e.v && M.in !== undefined && lastSeg(X).open === M.in) { X.segs.pop(); occ.set(e.v, null); ignored.add(M.in); }
-      else return badKeys.add(k);
-      lastSeg(X).close = Infinity; occ.set(k, X); ignored.add(M.i); voidedMoves.push({ from: k, to: e.v });
-      return;
-    }
+    if (own(e, "v")) return badKeys.add(k); // a void that names no move or removal of the journal: unplaced
     if (typeof e.m === "string" && e.h === null) { // a move out
       if (!T) return badKeys.add(k);
       // (1.55) what it takes out is what ANOTHER file held before the call, not this one: the places were swapped by hand between engine
@@ -509,21 +525,17 @@ function replay(j, cs, ctx) {
       const was = !T.created && T.c0 && T.c0.before ? T.c0.before.d : null;
       if (typeof e.r === "string" && e.r !== was && cs.some((c) => c !== T.c0 && c.before && c.before.d === e.r)) badKeys.add(k);
       occ.set(k, null); lastSeg(T).close = i; T.transit = { from: k, to: e.m, out: i };
-      lastOut.set(k, { T, i, to: e.m });
       return;
     }
     if (typeof e.m === "string") { // a move in
       const M = tokens.find((x) => x.transit && x.transit.to === k && x.transit.from === e.m);
       if (!M || T) { badKeys.add(k); if (M) badKeys.add(M.transit.from); return; }
-      const out = lastOut.get(e.m);
-      if (out && out.T === M) out.in = i;
       M.segs.push({ k, open: i, close: Infinity }); M.touched.add(k); M.transit = null; occ.set(k, M);
       return;
     }
     if (e.h === null) { // a removal (remove's tombstone too)
       if (!T) return badKeys.add(k);
       occ.set(k, null); lastSeg(T).close = i; T.removed = i;
-      lastRemoval.set(k, { T, i });
       return;
     }
     // what fills an empty place: a creation (r null), a log's first append (appendLog makes the file); any other write there: unplaced
@@ -538,12 +550,12 @@ function replay(j, cs, ctx) {
   for (const T of tokens) if (T.transit) { badKeys.add(T.transit.from); badKeys.add(T.transit.to); }
   // a removal whose first place another file fills now cannot be put back there
   for (const T of tokens) if (T.removed >= 0 && !T.created && occ.get(T.k0)) badKeys.add(T.k0);
-  for (const v of voidedMoves) if (!thereNow(v.from) && thereNow(v.to)) { hardBad(v.from); hardBad(v.to); }
-  // (1.55) a place no move the call MADE touched (each one there voided — never made): its story is plain writes, the plain judge's (a
-  // void-only place's step the replay cannot place is no move's)
+  // (1.55) a place no move the call MADE touched (only a void that names none there): its story is plain writes, the plain judge's (a
+  // void-only place's step the replay cannot place is no move's). (review 3) A move recorded as not made that happened anyway — or was
+  // made by hand right after — is no move of the call either: judged as plain writes, like a folder renamed by hand
   const made = new Set();
-  all.forEach((e, i) => { if (e.t >= ctx.t && typeof e.m === "string" && !ignored.has(i) && K.has(e.p)) made.add(e.p); });
-  const voidOnly = new Set([...K].filter((k) => !made.has(k) && !hard.has(k)));
+  all.forEach((e) => { if (e.t >= ctx.t && typeof e.m === "string" && !gone.has(e) && K.has(e.p)) made.add(e.p); });
+  const voidOnly = new Set([...K].filter((k) => !made.has(k)));
   for (const k of voidOnly) badKeys.delete(k);
   for (const T of tokens) if ([...T.touched].some((k) => badKeys.has(k))) T.bad = true;
   // (review 1 R1-01) a token that ends at a place other than its first where nothing changed: that place holds what it held before the
@@ -574,7 +586,6 @@ function replay(j, cs, ctx) {
     if (voidOnly.has(k)) delete c.passage;
     else if (unfollowed.has(k) || !c.passage) { delete c.passage; c.unfollowed = true; }
   }
-  for (const i of ignored) ctx.voided.add(all[i]); // (R1-02) the entries of the moves never made: no plain chain counts them
 }
 // A followed change's verdict, once per token: the place it left is the move's (accepted); where it ends (and, ended by a removal, where it
 // began) it is accepted, or put back as it was before the call — the content the moves carried, never an edit that rode them.
@@ -606,7 +617,7 @@ function passageVerdict(T, ctx) {
   if (ctx.memo.get(journalPathOf(fileN)).all !== T.all) return { ok: false, report: "again" };
   // its entries at a place it held, between its move in (or the snapshot, less the skew, where it began) and its move out — the windows
   // follow one another, so their entries in a row are in the journal's order
-  const windowOf = (s, si) => T.all.filter((e, i) => e.p === s.k && !T.ignored.has(i) && i <= s.close &&
+  const windowOf = (s, si) => T.all.filter((e, i) => e.p === s.k && !T.gone.has(e) && i <= s.close &&
     (si === 0 ? (T.created ? i >= s.open : e.t >= ctx.t - AFTER_SKEW_MS) : i >= s.open));
   const fail = { ok: false, restore: before };
   if (kind === "observed" && cn) {
@@ -709,7 +720,7 @@ function undo(ch, r, ctx) {
 // → { items: [{ file, rel, project, kind, verdict: "accepted" | "undone" | "reported", why, kept? }], block, reason, userNote }
 function afterCheck(input) {
   const ctx = { session: String(input.session || ""), t: Number(input.t) || 0, checkAt: Date.now(), memo: new Map(), asked: input.asked || null,
-    overlaps: Array.isArray(input.overlaps) ? input.overlaps : [], blob: input.blob, keep: input.keep, busy: new Set(), voided: new Set(),
+    overlaps: Array.isArray(input.overlaps) ? input.overlaps : [], blob: input.blob, keep: input.keep, busy: new Set(),
     deadline: Number.isFinite(input.deadline) ? input.deadline : Infinity };
   const items = [];
   let lang = "en", deny = false;

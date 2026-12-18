@@ -262,12 +262,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the main thread's) or of Monitor (`bg`: it runs on in the background) — such a marker, which nothing ends, only when its ask was
     raised during the call (an approved Edit a minute before it is no call beside it), 1.55: a Write / Edit / NotebookEdit's by its span
     once its PostToolUse stamped its end (below), and for the one file it writes (`f`) —, the same walk made again (no copies), a file
-    whose signature moved compared by digest — 1.55: a file the walk before read under one key and the walk after under another, one
-    regular file (after-hook.js `sameFiles`: the same device and inode, read as bigints; an inode of 0 pairs nothing), is one change, never
-    one gone and one added whose undo would remove it (a feature folder renamed by hand in case alone where the file system folds case;
-    review 2, the guards' record reached through another spelling of the gitdir a `.git` file names — letter case, a junction, a link —
-    whose path comes from git's text, not a listing; review 1's spelling rule broke that, and a case-sensitive folder's foo and FOO are two
-    files by identity too); an entry carried from an earlier call (`ct`) is read after the call whatever its signature (review 2: a lock
+    whose signature moved compared by digest — 1.55: a file the walk before read under one key and the walk after under another that is
+    the same file reached through another spelling (after-hook.js `sameFiles`) is one change, never one gone and one added whose undo would
+    remove it: a project file only where the two keys differ in letter case alone (`FOLD_CASE`: a feature folder renamed by hand in case
+    alone), the one added key so spelled, no link where the gone spelling differs (a junction left at a feature's old name is another
+    place); the guards' record only with an added record (the gitdir a `.git` file names respelled — letter case, a junction, a link: its
+    path is git's text, not a listing), the one so reached; both the same regular file now (device and inode as bigints; an inode of 0
+    pairs nothing). Review 3: identity alone let a hard link under a new feature's name take a pairing (a forged state accepted, the
+    guards' record removed) and a junction at the old name hide a hand move; review 1's spelling rule had let the respelled record go;
+    an entry carried from an earlier call (`ct`) is read after the call whatever its signature (review 2: a lock
     released during the call moves no size, time or inode — skipped, the carried "before" never met the file); an observed log whose signature moved and whose digest did not is still handed to the
     engine (`same`: a line appended in the call and taken out again leaves the lines as they were). Where a repository's git facts moved AND its HEAD resolves to another commit than before (both ids known: a reftable
     repository has none, its changes are `moved`), git itself is asked (cli/git.js `gitRun`, one `cat-file --batch`, its input as bytes,
@@ -293,8 +296,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `UNREAD_MAX`; the engine reads a state of any size, so a forgery padded past the walk's bound is in force) and only while the check's
     time left holds its judging (`UNREAD_MS_PER_MB`, 75: a digest, the approval class's parse and the undo's compare, dense JSON measured
     ~18 ms/MB a pass) —, then judged as any change (its raw hash kept: the undo's compare parses it no second time; the same digest as
-    before is accepted only at a place the replay did not follow — review 2: a state moved onto a place written back to its old bytes and
-    padded past the walk's bound went unjudged); still unread →
+    before is accepted only where no move of the call touched the place, neither followed nor unfollowed — review 2: a state moved onto a
+    place written back to its old bytes and padded past the walk's bound went unjudged); still unread →
     reported, and what the snapshot before that call read of it is CARRIED (after-hook.js `carry.json`: its digest, copy and that snapshot's
     time): the next snapshot that cannot read it either takes them as its "before" (`ct` → the change's `since`, the journal window from
     then), one that reads it drops the carry, as does any other verdict on it, a snapshot that does not hold the file (another project's call,
@@ -348,11 +351,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     any undo.** files.js `journalMove` journals each guarded file a folder move takes, gone at the old place and its content at the new,
     each entry naming the other end's key (`m`) — a move to a `.`-named place (remove's tombstone) only as gone at the old place: a
     removal — and, 1.55, `journalVoid` a move it then could not make (the folder busy past the retries): `{v: <the key it was to go to>}` at
-    each place it was to leave, `{v: true}` for a removal. Per journal, the places a move or a void of the call touched (the keys with an
-    `m` or a `v` since the snapshot, no skew — every other change is the plain judge's: a removal, a creation, a write is a chain at its own
+    each place it was to leave, `{v: true}` for a removal. A void CANCELS what it names wherever it sits in the journal (after.js
+    `cancelled`, memoized per journal array: the last move out at its place to that key and the move in that out wrote just before it, or
+    the last removal there — review 3: a move another agent's MCP server journaled within the skew before the snapshot and voided after it
+    explained a state deleted by hand, and one voided before it too): no chain counts a cancelled entry (`live`), no replay follows it.
+    Per journal, the places a move or a void that names none of the call touched (the keys with an uncancelled
+    `m` or `v` since the snapshot, no skew — every other change is the plain judge's: a removal, a creation, a write is a chain at its own
     place) are REPLAYED in the journal's order: each file the snapshot saw there, and each one the call creates there (a creation `r: null`
     or a log's first append at an empty place), is a TOKEN followed from place to place — a move out puts it in transit, the move in
-    that names that out lands it (an empty place only), a removal ends it, a void puts it back (a voided move in takes its landing back);
+    that names that out lands it (an empty place only), a removal ends it;
     so a round trip, a place left and filled again, a folder moved twice, a move then a removal, a feature created then moved all have
     an end: the place it holds now, or removed. A step the replay cannot place — a move in from nowhere or onto a filled place, a move out
     of or a removal at an empty one, a creation on a filled one, any other write to an empty one, an end the disk does not hold, a move
@@ -361,15 +368,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     into the other's folder; keyed on the other file's digest before the call, so a partner edited by hand first is no swap to it: both
     places get their state from before the call, the documents stay swapped — review 1, stated) — makes every place a token that touched it touched UNFOLLOWED: reported (`move`), never undone; so does (review 1) a token that ends
     at another place than its first where the walk saw no change (nothing there to judge: its first place's change went unjudged). A place
-    only voided moves touched (none made) goes back to the plain judge, the voided entries left out of its chains (after.js `live` over
-    `ctx.voided`: counted, a voided move's entry broke the chain — review 1) — unless the disk shows a voided move made anyway (its first place empty,
-    the place it was to go to filled: `hard`, reported; review 2 narrowed review 1's rule to that shape — every other contradiction there,
-    a state written by hand where a refused move was to go, one deleted where it stayed, a void no move of the call explains, went from
-    an undo to a report, and a refused move is what an agent can cause: a file held open in the folder, a folder it cannot write). A feature's log is followed only where its folder's `.state.json`
+    no move of the call made touched (only a void that names none) goes back to the plain judge. A move recorded as not made that the disk
+    says happened anyway (or was made by hand right after) is no move of the call: plain writes, a folder renamed by hand — put back where
+    it was, removed where it went (review 3 took out review 1's `hard` report and review 2's narrowing of it: each round it turned undos
+    into reports, then kept a forged state after a refused move retried — a refused move is what an agent can cause: a file held open in
+    the folder, a folder it cannot write). A feature's log is followed only where its folder's `.state.json`
     was followed through the same folders from the same step on and ended the same way (an append journals no `r`). Each followed
     change gets its token: where it ends (`arr`) it is judged; the place it left (`dep`) is the move's, accepted; where it began, ended
     by a removal (`rm`), judged as the removal. The verdict, once per token (`passageVerdict`): a state file along a chain through
-    every place it held (its entries there between its move in — the first place: the snapshot less the skew — and its move out, a voided
+    every place it held (its entries there between its move in — the first place: the snapshot less the skew — and its move out, a cancelled
     one left out), each move in writing what the move out before it replaced, no other move, each link a writer that may under the
     approval class of the whole passage; an observed log by its lines over those windows; the journal rotated since the replay read it:
     `again`, reported. Failed: put back where it ends (or began, removed) AS IT WAS before the call (`back` where it arrived: the old place
@@ -468,12 +475,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     an approved Write / Edit's end lands a little after its write (spec-hook's spawn): a check reading the markers in between counts it by
     its ask alone, and one that fails (PostToolUseFailure) or is declined gets no end; a payload slower than the hook runner's 2 s to
     arrive is not checked, unsaid. 1.55, the replay follows what the journal places: a step it cannot place leaves the feature reported,
-    never undone — a hand move between engine moves, a void the disk contradicts, an observe hook's append landing at a log's old place
+    never undone — a hand move between engine moves, an observe hook's append landing at a log's old place
     while the CLI moves its feature (1.54 accepted that one), a repeated move entry (a rotation between the journal's two reads repeats
     entries); two features swapped by hand between engine moves: the one an engine move touched reported, the other — no move of its own —
     put back as in 1.54, into the folder the swap gave it (its documents the other's), and both put back by place when the other was
     edited by hand first (the documents swapped); an MCP removal the user approved after a CLI move in
-    the same call is put back (older in the plain judge: a CLI tick, then that removal); a feature folder's documents are never put back. A feature folder renamed by hand in case alone while its state is unreadable loses its carry (keyed by the old spelling, which the next snapshot no longer holds: reported, no copy).
+    the same call is put back (older in the plain judge: a CLI tick, then that removal); a feature folder's documents are never put back. A feature folder renamed by hand in case alone while its state is unreadable loses its carry (keyed by the old spelling, which the next snapshot no longer holds): judged again only when a later call changes it (reported, no copy) — a lock simply released moves no signature and is never read again (review 3). A move recorded as not made that happened anyway is a hand rename (above); the engine's lock moved with it leaves the new place `busy` (reported), and an engine move of that folder on in the same call is a step from an empty place: that end reported, the first put back — two copies of the state. The guards' record moved with its git folder (`git init --separate-git-dir`) is the new place's added record — kept, reported (`record`: a record only raises the guards, so after.js never removes one) — and the old place's gone one, put back where nothing reads it; a lowering written into the moved record in the same call is reported, not undone.
     A file past 64 MB, one the check's time left cannot judge, or one still locked is reported, and so is one already past 32 MB at the
     snapshot (no copy from before: only one that crossed 32 MB in the call is judged); its "before" is carried to the next call
     only after such a report, so an editor's change made in between while the file stays unreadable at the next snapshot is undone as that
@@ -2576,7 +2583,14 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   signature, so the carried "before" never met the file — a carried entry is read after the call; an end place padded back to its old
   content was accepted as "same" before its passage was judged; review 1's `hard` turned undos into reports after any refused move —
   narrowed to a voided move made anyway; lockOf read a whole state to learn it was there. Stated: a case-only hand rename while the state
-  is unreadable loses its carry (reported, no copy).
+  is unreadable loses its carry (reported, no copy). Its mutation pass: the two survivors of the pairing (one volume, no zero inode) and
+  the cost of the carried read stated. Review 3 (the same three): the narrowed `hard` still reported 7 of 8 refused-then-retried
+  flows and kept a forged state after a retry, and a move voided across the snapshot (or before it) explained a hand deletion — the
+  third round of that rule lost, so `hard` came out (a move recorded as not made that happened anyway is a hand rename, stated) and a
+  void cancels its entries wherever they sit (`cancelled`); pairing by identity let a hard link take the pairing and a junction at the
+  old name hide a hand move — case alone for project files, record with record; an added guards' record was undone by removal
+  (since 1.54: `git init --separate-git-dir` lowered the guards) — kept, reported (`record`); the PowerShell lock rows retry their
+  open; the case-rename carry limit said "reported" where a released lock is never read — reworded.
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while

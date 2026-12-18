@@ -295,16 +295,41 @@ function carryFrom(sdir, pre, items) {
 }
 
 // ---- after the call --------------------------------------------------------------------------------------------------------------
-// (1.55, review 2) the keys gone and the keys added that are one regular file (the same device and inode, read exactly; a file system
-// that gives no inode — 0 — pairs nothing) → Map(gone → added)
-function sameFiles(gone, added) {
+// (1.55, review 3) the keys gone and the keys added that are ONE file reached through another spelling → Map(gone → added). A project
+// file: only where the two spellings differ in letter case alone (P.FOLD_CASE — a feature folder renamed by hand in case alone), the one
+// added key so spelled, and no link where the gone spelling differs (a junction left at a feature's old name is another place). A guards'
+// record: only with an added record (the gitdir a .git file names respelled — in case or through a link: its path is git's text, no
+// listing's), the one so reached. Both the same regular file now (device and inode, read exactly; no inode — 0 — pairs nothing). A hard
+// link or a junction under another name pairs nothing: each name is judged on its own (review 2's pairing by identity alone let a hard
+// link take the pairing and a junction at the old name hide a hand move).
+// a: the walk before the call, b: after (key → entry; r: a guards' record)
+function sameFiles(a, b, gone, added) {
   const pairs = new Map();
   if (!gone.length || !added.length) return pairs;
   const id = (f) => { try { const st = fs.lstatSync(f, { bigint: true }); return st.isFile() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
-  const byId = new Map();
-  for (const g of added) { const k = id(g); if (k && !byId.has(k)) byId.set(k, g); }
-  if (!byId.size) return pairs;
-  for (const f of gone) { const k = id(f); if (k && byId.has(k)) { pairs.set(f, byId.get(k)); byId.delete(k); } }
+  const P = probe(), rec = (e) => !!(e && e.r);
+  const fold = (f) => path.resolve(f).toLowerCase();
+  const recById = new Map(), byFold = new Map(); // null: two added keys
+  for (const g of added) {
+    if (rec(b[g])) { const k = id(g); if (k) recById.set(k, recById.has(k) ? null : g); } else if (P.FOLD_CASE) { const k = fold(g); byFold.set(k, byFold.has(k) ? null : g); }
+  }
+  // a folder of the gone spelling's way that differs from the added one's and is no plain folder (a link, a junction): another place
+  const linkWhereDiffers = (f, g) => {
+    const fa = path.resolve(f).split(path.sep), ga = path.resolve(g).split(path.sep);
+    for (let i = 1; i < fa.length - 1; i++) {
+      if (fa[i] === ga[i]) continue;
+      try { if (!fs.lstatSync(fa.slice(0, i + 1).join(path.sep)).isDirectory()) return true; } catch { return true; }
+    }
+    return false;
+  };
+  for (const f of gone) {
+    const k = id(f);
+    if (!k) continue;
+    let g = null;
+    if (rec(a[f])) g = recById.get(k) || null;
+    else if (P.FOLD_CASE) { g = byFold.get(fold(f)) || null; if (g && (id(g) !== k || linkWhereDiffers(f, g))) g = null; }
+    if (g) pairs.set(f, g);
+  }
   return pairs;
 }
 function readPre(file) {
@@ -447,11 +472,10 @@ function after(payload, ids, started) {
   pre.projects.forEach((p, i) => {
     const a = isObj(p.files) ? p.files : {}, b = nowW.projects[i] ? nowW.projects[i].files : {};
     const changes = [];
-    // (1.55) a key the walk after the call lacks and one it gained that name the SAME file (its device and inode: a feature folder renamed
-    // by hand in case alone where the file system folds case, the guards' record reached through another spelling of the gitdir a .git file
-    // names — letter case, a junction) are one file — never one gone and one added, whose undo would remove it. (review 2) By identity,
-    // never by spelling: a case-sensitive folder's foo and FOO are two files, and the record's path comes from git's text, not a listing
-    const pairs = sameFiles(Object.keys(a).filter((f) => !b[f]), Object.keys(b).filter((g) => !a[g]));
+    // (1.55) a key the walk after the call lacks and one it gained that are the SAME file reached through another spelling (sameFiles: a
+    // feature folder renamed by hand in case alone where the file system folds case, the guards' record through another spelling of the
+    // gitdir a .git file names) are one file — never one gone and one added, whose undo would remove it
+    const pairs = sameFiles(a, b, Object.keys(a).filter((f) => !b[f]), Object.keys(b).filter((g) => !a[g]));
     const paired = new Set(pairs.values());
     for (const f of [...Object.keys(a), ...Object.keys(b).filter((g) => !a[g] && !paired.has(g))]) {
       const x = a[f] || null, y = b[f] || (pairs.has(f) ? b[pairs.get(f)] : null) || null;

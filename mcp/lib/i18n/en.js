@@ -2540,6 +2540,7 @@ const msg = {
         erased: (p) => `${p} (a run line dev-spec wrote during this call was taken out of it: left in place)`,
         notFile: (p) => `${p} (no longer a regular file — a folder or a special file now: left in place)`,
         move: (p) => `${p} (moved by dev-spec in a way the check does not follow: left in place)`,
+        record: (p) => `${p} (a guards' record that appeared: kept — removing it would lower the guards)`,
       },
       more: (n) => `and ${n} more`,
     },

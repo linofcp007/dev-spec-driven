@@ -45,15 +45,25 @@ approval guard (`ask` or `deny`), update. No new tool, command, operation or dep
 - The guards' record is no longer removed by the check when a command makes a worktree's `.git` file name the same git folder another
   way: in other letter case, or through a junction or a link.
 - The report for a removed feature folder now says that git can restore the documents it tracks.
+- A spec state deleted by hand is now put back when a dev-spec move of it failed just before the command started (another agent's,
+  recorded as not made after the command began). The failed move's record used to explain the deletion.
+- A guards' record that appears during a command is kept and reported, never removed: removing it lowered the guards. This happens when
+  git moves the git folder (`git init --separate-git-dir`), or when the record gets a second name in the same command.
 
 ### Known limits
 The 1.54 limits still hold, except where the items below change them.
 - **What the check can't follow is reported, not put back:**
   - a folder moved by hand between two dev-spec moves;
-  - a move recorded as not made that happened anyway;
   - a run line added while dev-spec moves that feature.
-- **A feature folder renamed by hand in letter case alone while its state can't be read** loses what was carried: the next command
-  reports that state with no copy from before.
+- **A move recorded as not made that happened anyway, or was made by hand right after,** is judged like a folder renamed by hand. The
+  state is put back where it was and removed where the folder went, or reported there when dev-spec's own lock moved with the folder.
+  The documents stay in the moved folder. If dev-spec then moves that folder on in the same command, the state there is reported, not
+  put back, and the feature has two copies of its state.
+- **When git moves the git folder** (`git init --separate-git-dir`), the check also writes a copy of the guards' record back at the old
+  place, where nothing reads it. A record lowered by hand in the same command is reported, not put back.
+- **A feature folder renamed by hand in letter case alone while its state can't be read** loses what was carried. The state is judged
+  again only when a later command changes it, and then reported with no copy from before. A lock that is simply released is never
+  checked again.
 - **Two features swapped by hand between dev-spec moves:** the state at the moved feature's path is reported and left in place. The
   other path gets its state from before the command, written into the folder the swap put there, with the first feature's documents,
   as in 1.54. If that other state was also edited by hand before the swap, both paths get their state from before the command, and
