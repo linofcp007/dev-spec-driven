@@ -94,7 +94,7 @@ is unchanged.
   when nothing changed. Elsewhere, about the approval hook's own cost.
 
 ### Tests
-- `node mcp/test.js` 4034 assertions (was 4026), `node cli/test-cli.js` 788 (was 788).
+- `node mcp/test.js` 4053 assertions (was 4026), `node cli/test-cli.js` 788 (was 788).
 - New: `10-guards-after-check.js` — the record, the comparison, each kind of change judged, the restore's checks, git, the approval
   hook's record of an asked call, hooks.json, and no engine loaded for a call with nothing guarded.
 - Test runs no longer see the Claude Code session they were started from (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`).
