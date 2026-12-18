@@ -1652,6 +1652,132 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     });
   }
 
+  // ---- 1.55, mutation pass 2 (review 1's fixes): a token that ends where nothing changed, a void the disk contradicts (made anyway,
+  // moved by hand), a log round trip erased in a moved feature, a journal the check can't decode, an unread file beside an approved call,
+  // a carried entry never reused as a read, a carry past its hour or dropped by a call in another project ----------------------------
+  {
+    const rows = {};
+    const st = (d, slug = "foo") => stateOf(d, slug);
+    const big = (txt) => txt.replace(/\s*$/, "") + " ".repeat(65 * 1024 * 1024) + "\n";
+    const titled = (txt, t) => { const j = JSON.parse(txt); j.title = t; return JSON.stringify(j, null, 2) + "\n"; };
+    const forgedOf = (txt) => { const j = JSON.parse(txt); j.approvals = { requirements: { by: "agent", at: "2026-12-18" } }; return JSON.stringify(j, null, 2) + "\n"; };
+    // B13: bar renamed away, foo renamed onto bar's place, bar's old bytes written back there by hand — that place holds what it held
+    // before: foo's state is judged nowhere, so it is reported, never gone unsaid
+    {
+      const d = project();
+      as("mcp", null, () => S.createFeature(d, "bar", ["core"], "x", null, "en"));
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      const fBar = st(d, "bar"), barB = fs.readFileSync(fBar);
+      rows.endSame = { r: call(d, () => {
+        as("cli", SID, () => S.renameFeature(d, "bar", "baz"));
+        as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+        fs.writeFileSync(fBar, barB);
+      }) };
+    }
+    // B11 / B12: a rename the engine voided (refused) that happened anyway, and one made by hand right after the void — the disk
+    // contradicts the void: both places reported, nothing written
+    for (const mode of ["happened", "hand"]) {
+      const d = project();
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      const from = path.join(d, ".specs", "foo"), to = path.join(d, ".specs", "baz"), ren0 = fs.renameSync;
+      const r = call(d, () => {
+        fs.renameSync = function (a, b) {
+          if (path.resolve(String(a)) === path.resolve(from)) { if (mode === "happened") ren0.apply(fs, arguments); const e = new Error("refused"); e.code = "EIO"; throw e; }
+          return ren0.apply(fs, arguments);
+        };
+        try { as("cli", SID, () => S.renameFeature(d, "foo", "baz")); } catch { /* the void */ } finally { fs.renameSync = ren0; }
+        if (mode === "hand") ren0(from, to);
+      });
+      rows["void_" + mode] = { r, foo: fs.existsSync(st(d)), baz: fs.existsSync(st(d, "baz")) };
+    }
+    // B10: a feature renamed away and back, a run line the observe hook logged meanwhile taken out by hand — its lines end as they were
+    // (the hook's same): replayed where it moved, reported erased
+    {
+      const d = project("ask", "en", { checks: { test: "npm test" } });
+      const lg = (slug) => path.join(d, ".specs", slug, ".execution", "observed.jsonl");
+      const line = (code, n) => js({ command: "npm test", exitCode: code, at: new Date().toISOString(), n }) + "\n";
+      fs.mkdirSync(path.dirname(lg("foo")), { recursive: true });
+      as("hook", null, () => E.specWrite(lg("foo"), line(0, 1), { append: true }));
+      const was = fs.readFileSync(lg("foo"));
+      const r = call(d, () => {
+        as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+        as("hook", null, () => E.specWrite(lg("bar"), line(1, 2), { append: true }));
+        fs.writeFileSync(lg("bar"), was);
+        as("cli", SID, () => S.renameFeature(d, "bar", "foo"));
+      });
+      rows.sameMoved = { r, same: read(lg("foo")) === was.toString("utf8") };
+    }
+    // B6: a journal the check can't decode (its text throws when decoded: a string past V8's bound stands for it) — the replay throws: the
+    // state reported "the check failed on it", never the whole check silent
+    {
+      const d = project(), f = st(d), J = path.join(d, ".specs", ".execution", "writes.jsonl"), MARK = "R155-UNDECODABLE";
+      const ts = Buffer.prototype.toString;
+      let r = null;
+      try {
+        r = call(d, () => {
+          forgeApproval(f);
+          fs.appendFileSync(J, js({ x: MARK }) + "\n");
+          Buffer.prototype.toString = function (...a) { const out = ts.apply(this, a); if (typeof out === "string" && out.includes(MARK)) throw new RangeError("Invalid string length"); return out; };
+        });
+      } finally { Buffer.prototype.toString = ts; }
+      rows.undecodable = { r, left: approved(f) === true };
+    }
+    // B7: a state padded past the re-read's bound while another session's approved call ran — that call's verdict, not "unread": nothing
+    // carried, so the next call's shrink has no copy (reported), never the first state put back
+    {
+      const d = project(), f = st(d), was = read(f), okText = titled(was, "after the approved call"), om = path.join(sdir("other-m2"), "toolu_om2.asked");
+      const u1 = call(d, () => { fs.mkdirSync(sdir("other-m2"), { recursive: true }); fs.writeFileSync(om, js({ t: Date.now(), dirs: [d], all: false, c: true })); fs.writeFileSync(f, big(forgedOf(was))); });
+      fs.rmSync(om, { force: true });
+      const u2 = call(d, () => fs.writeFileSync(f, okText));
+      rows.unreadAsked = { u1, u2, kept: read(f) === okText };
+    }
+    // C1: a carried entry is never reused as a read — padded after the session's CLI added a track (carried), a call that changes nothing,
+    // then the pad taken off: judged from the first call's "before", where the CLI's write explains it (accepted)
+    {
+      const d = project(), f = st(d);
+      let mid = null;
+      const c1 = call(d, () => { as("cli", SID, () => S.addTrack(d, "foo", "+ui")); mid = read(f); fs.writeFileSync(f, big(mid)); });
+      const c2 = call(d, () => {});
+      const c3 = call(d, () => fs.writeFileSync(f, mid));
+      rows.carryReuse = { c1, c2, c3, kept: read(f) === mid };
+    }
+    // C2: a carry past its hour (carry.json's times set back) is dropped — the shrink next call has no copy (reported), never put back
+    {
+      const d = project(), f = st(d), was = read(f), cf = path.join(sdir(SID), "carry.json");
+      const e1 = call(d, () => fs.writeFileSync(f, big(forgedOf(was))));
+      let n = 0;
+      try { const cj = JSON.parse(read(cf)); for (const k of Object.keys(cj.files)) { cj.files[k].t -= 2 * 60 * 60 * 1000; n++; } fs.writeFileSync(cf, js(cj)); } catch { n = -1; }
+      const e2 = call(d, () => fs.writeFileSync(f, forgedOf(was)));
+      rows.carryOld = { e1, e2, n, left: approved(f) === true };
+    }
+    // C3: a carry dropped by a call in another project (its snapshot does not hold the file) — the shrink back home has no copy
+    {
+      const d = project(), f = st(d), was = read(f), dOther = project();
+      const g1 = call(d, () => fs.writeFileSync(f, big(forgedOf(was))));
+      const g2 = call(dOther, () => {});
+      const g3 = call(d, () => fs.writeFileSync(f, forgedOf(was)));
+      rows.carryAway = { g1, g2, g3, left: approved(f) === true };
+    }
+    const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 170) : null);
+    const unf = (r, rel) => r.reason.includes(rel + " (moved by dev-spec in a way the check does not follow");
+    const noCopy = ".specs/foo/.state.json (no copy from before the call";
+    all("1.55 AFTER (MUT2): a token ending where nothing changed — reported; a void the disk contradicts — both places reported; a log round trip erased in a moved feature — reported erased; a journal it can't decode — the check failed on it; an unread file beside an approved call — that call's verdict, nothing carried; a carried entry never reused as read — accepted from the first call's before; a carry past its hour or another project's call — no copy (got " +
+      js({ endSame: rs(rows.endSame.r), voidHappened: [rs(rows.void_happened.r), rows.void_happened.foo, rows.void_happened.baz], voidHand: [rs(rows.void_hand.r), rows.void_hand.foo, rows.void_hand.baz],
+        sameMoved: [rs(rows.sameMoved.r), rows.sameMoved.same], undecodable: [rs(rows.undecodable.r), rows.undecodable.left], unreadAsked: [rs(rows.unreadAsked.u1), rs(rows.unreadAsked.u2), rows.unreadAsked.kept],
+        carryReuse: [rs(rows.carryReuse.c1), rs(rows.carryReuse.c2), rs(rows.carryReuse.c3), rows.carryReuse.kept], carryOld: [rows.carryOld.n, rs(rows.carryOld.e2), rows.carryOld.left],
+        carryAway: [rs(rows.carryAway.g2), rs(rows.carryAway.g3), rows.carryAway.left] }) + ")", {
+      "a token ending where nothing changed: foo reported": () => unf(rows.endSame.r, ".specs/foo/.state.json"),
+      "a void that happened anyway: both places reported, nothing written": () => unf(rows.void_happened.r, ".specs/foo/.state.json") && unf(rows.void_happened.r, ".specs/baz/.state.json") && !rows.void_happened.r.reason.includes("put back") && !rows.void_happened.foo && rows.void_happened.baz,
+      "a move by hand after a void: both places reported, nothing written": () => unf(rows.void_hand.r, ".specs/foo/.state.json") && unf(rows.void_hand.r, ".specs/baz/.state.json") && !rows.void_hand.r.reason.includes("put back") && !rows.void_hand.foo && rows.void_hand.baz,
+      "a log round trip erased in a moved feature: reported erased": () => rows.sameMoved.r.reason.includes(".specs/foo/.execution/observed.jsonl (a run line dev-spec wrote during this call was taken out of it") && rows.sameMoved.same,
+      "a journal it can't decode: the check failed on it, left": () => rows.undecodable.r.reason.includes(".specs/foo/.state.json (the check failed on it: left in place)") && rows.undecodable.left,
+      "an unread file beside an approved call: that call's verdict, nothing carried": () => rows.unreadAsked.u1.reason.includes(".specs/foo/.state.json (an approved call ran at the same time: left in place)") && rows.unreadAsked.u2.reason.includes(noCopy) && rows.unreadAsked.kept,
+      "a carried entry never reused as read: the CLI's write explains the shrink": () => rows.carryReuse.c1.reason.includes(".specs/foo/.state.json (too big or unreadable") && !rows.carryReuse.c2.out && !rows.carryReuse.c3.out && rows.carryReuse.kept,
+      "a carry past its hour: no copy": () => rows.carryOld.n > 0 && rows.carryOld.e2.reason.includes(noCopy) && rows.carryOld.left,
+      "a carry dropped by another project's call: no copy": () => !rows.carryAway.g2.out && rows.carryAway.g3.reason.includes(noCopy) && rows.carryAway.left,
+    });
+  }
+
   // ---- 1.55 (H4): a FIFO at dev-guardian's baseline (outside .specs/: no read gate) — reported, the hook never waits on it (real processes) --
   if (WIN) skip("1.55 AFTER (FIFO): a FIFO at a guarded path — POSIX only");
   else {
@@ -1684,6 +1810,20 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       ok(pj.status === 0 && !pj.error && pj.stdout.includes(".specs/foo/.state.json (put back as it was)") && read(fj) === wasJ && tookJ < 25000,
         "1.55 AFTER (FIFO): a FIFO at the write journal — the check reads past it and its undo's journal write never waits: the forged state put back (got " + js({ status: pj.status, err: pj.error && pj.error.code, out: pj.stdout.slice(0, 200), took: tookJ }) + ")");
       fs.rmSync(J, { force: true });
+      // (mutation pass 2) a FIFO at the call's own asked marker: read as no marker (after-hook.js readMarker opens a regular file only),
+      // never waited on — the forged state put back
+      const da = project(), fa = stateOf(da), wasA = read(fa), am = path.join(sdir("fifo-a"), "toolu_fifo3.asked");
+      const runA = (ev) => spawnSync(process.execPath, [AFTER], { cwd: da, encoding: "utf8", env: ENV, timeout: 30000,
+        input: js({ session_id: "fifo-a", cwd: da, hook_event_name: ev, tool_name: "Bash", tool_input: { command: "node tool.js" }, tool_use_id: "toolu_fifo3", tool_response: {} }) });
+      runA("PreToolUse");
+      spawnSync("mkfifo", [am]);
+      forgeApproval(fa);
+      const t2 = Date.now(), pa = runA("PostToolUse"), tookA = Date.now() - t2;
+      let amFifo = false;
+      try { amFifo = fs.lstatSync(am).isFIFO(); } catch { /* replaced */ }
+      ok(pa.status === 0 && !pa.error && pa.stdout.includes(".specs/foo/.state.json (put back as it was)") && read(fa) === wasA && tookA < 25000,
+        "1.55 AFTER (FIFO): a FIFO at the call's asked marker — read as no marker, never waited on: the forged state put back (got " + js({ status: pa.status, err: pa.error && pa.error.code, out: pa.stdout.slice(0, 200), took: tookA, amFifo }) + ")");
+      fs.rmSync(am, { force: true });
     }
   }
 
