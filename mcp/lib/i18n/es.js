@@ -2375,6 +2375,8 @@ const msg = {
         failed: (p) => `${p} (no se pudo volver a escribir: se dejó como estaba)`,
         late: (p) => `${p} (la comprobación se quedó sin tiempo: se dejó como estaba)`,
         link: (p) => `${p} (ahora se llega a él por un enlace simbólico: se dejó como estaba)`,
+        unread: (p) => `${p} (demasiado grande o ilegible para comprobarlo: se dejó como estaba)`,
+        move: (p) => `${p} (movido por dev-spec de un modo que la comprobación no sigue: se dejó como estaba)`,
       },
       more: (n) => `y ${n} más`,
     },

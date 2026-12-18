@@ -897,8 +897,73 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const r = call(d, () => { as("cli", SID, () => E.specWrite(flog, line, { append: true })); as("cli", SID, () => S.archiveFeature(d, "foo")); });
       rows.logArchive = { r, d, log: read(path.join(d, ".specs", "_archive", "foo", ".execution", "observed.jsonl")), zombie: fs.existsSync(path.join(d, ".specs", "foo")) };
     }
+    {
+      // review round 3 (A2): a place left and filled again in one call — renamed bar to baz, then foo to bar
+      const d = project();
+      as("mcp", null, () => { S.createFeature(d, "bar", ["core"], "second", null, "en"); S.approvePhase(d, "foo", "requirements", "t", { force: true }); });
+      const fooWas = read(stateOf(d)), barWas = read(stateOf(d, "bar"));
+      const r = call(d, () => { as("cli", SID, () => S.renameFeature(d, "bar", "baz")); as("cli", SID, () => S.renameFeature(d, "foo", "bar")); });
+      rows.chain = { r, d, fooWas, barWas };
+      // (A3): archived, then a feature of the same name created
+      const d2 = project();
+      as("mcp", null, () => S.approvePhase(d2, "foo", "requirements", "t", { force: true }));
+      const was2 = read(stateOf(d2));
+      const r2 = call(d2, () => { as("cli", SID, () => S.archiveFeature(d2, "foo")); as("cli", SID, () => S.createFeature(d2, "foo", ["core"], "again", null, "en")); });
+      rows.recreate = { r: r2, d: d2, was: was2 };
+      // (mutation pass r4) foo renamed onto a new name, bar, bar on to baz, then qux onto bar: the last place filled again
+      const d3 = project();
+      as("mcp", null, () => S.createFeature(d3, "qux", ["core"], "third", null, "en"));
+      const fooWas3 = read(stateOf(d3)), quxWas3 = read(stateOf(d3, "qux"));
+      const r3 = call(d3, () => { as("cli", SID, () => S.renameFeature(d3, "foo", "bar")); as("cli", SID, () => S.renameFeature(d3, "bar", "baz")); as("cli", SID, () => S.renameFeature(d3, "qux", "bar")); });
+      rows.refill = { r: r3, d: d3, fooWas: fooWas3, quxWas: quxWas3 };
+      // …and bar on to kkk: a place between passed through twice
+      const d6 = project();
+      as("mcp", null, () => S.createFeature(d6, "qux", ["core"], "third", null, "en"));
+      const fooWas6 = read(stateOf(d6)), quxWas6 = read(stateOf(d6, "qux"));
+      const r6 = call(d6, () => { for (const [a, b] of [["foo", "bar"], ["bar", "baz"], ["qux", "bar"], ["bar", "kkk"]]) as("cli", SID, () => S.renameFeature(d6, a, b)); });
+      rows.passedOn = { r: r6, d: d6, fooWas: fooWas6, quxWas: quxWas6 };
+      // foo renamed to www, zed onto foo, foo on to kkk: the first place left, filled and left again
+      const d4 = project();
+      as("mcp", null, () => S.createFeature(d4, "zed", ["core"], "z", null, "en"));
+      const fooWas4 = read(stateOf(d4)), zedWas4 = read(stateOf(d4, "zed"));
+      const r4 = call(d4, () => { as("cli", SID, () => S.renameFeature(d4, "foo", "www")); as("cli", SID, () => S.renameFeature(d4, "zed", "foo")); as("cli", SID, () => S.renameFeature(d4, "foo", "kkk")); });
+      rows.reuse = { r: r4, d: d4, fooWas: fooWas4, zedWas: zedWas4 };
+      // foo removed by hand, yyy made and renamed onto foo, foo removed by hand again, yyy made again: a place a move filled, emptied by hand
+      const d5 = project(), fooWas5 = read(stateOf(d5));
+      const r5 = call(d5, () => {
+        fs.rmSync(path.join(d5, ".specs", "foo"), { recursive: true, force: true });
+        as("cli", SID, () => S.createFeature(d5, "yyy", ["core"], "first", null, "en"));
+        as("cli", SID, () => S.renameFeature(d5, "yyy", "foo"));
+        fs.rmSync(path.join(d5, ".specs", "foo"), { recursive: true, force: true });
+        as("cli", SID, () => S.createFeature(d5, "yyy", ["core"], "second", null, "en"));
+      });
+      rows.emptied = { r: r5, d: d5, fooWas: fooWas5 };
+      // (review round 4) the place a move arrived at emptied and filled again: renamed to bar, bar removed (the CLI) or removed by hand,
+      // a new bar created — and a log appended to the new bar
+      const refilled = (how) => {
+        const d = project(), lg = path.join(d, ".specs", "foo", ".execution", "observed.jsonl");
+        put(lg, js({ command: "npm test", exitCode: 0, at: "2026-12-16T00:00:00.000Z" }) + "\n");
+        const fooWas = read(stateOf(d)), logWas = read(lg), blg = path.join(d, ".specs", "bar", ".execution", "observed.jsonl");
+        const r = call(d, () => {
+          as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+          if (how === "cli" || how === "byhand") as("cli", SID, () => S.removeFeature(d, "bar"));
+          else fs.rmSync(path.join(d, ".specs", "bar"), { recursive: true, force: true });
+          if (how === "byhand") put(stateOf(d, "bar"), JSON.stringify({ tracks: ["core"], note: "by hand" }, null, 2) + "\n");
+          else as("cli", SID, () => S.createFeature(d, "bar", ["core"], "new", null, "en"));
+          if (how === "log") fs.mkdirSync(path.dirname(blg), { recursive: true });
+          if (how === "log") as("cli", SID, () => E.specWrite(blg, js({ command: "npm test", exitCode: 1, at: "2026-12-18T00:00:00.000Z" }) + "\n", { append: true }));
+        });
+        return { r, d, fooWas, logWas, bar: read(stateOf(d, "bar")), blog: read(blg) };
+      };
+      rows.refilledCli = refilled("cli");
+      rows.refilledHand = refilled("hand");
+      rows.refilledLog = refilled("log");
+      rows.refilledByHand = refilled("byhand");
+    }
+    // archived just before the call (inside the journal's skew), then its archived state written by this session's CLI: no move of the call's
+    rows.justBefore = mrow((d) => S.archiveFeature(d, "foo"), (d) => as("cli", SID, () => note(arch(d))));
     const silent = (x) => x.r.took && !x.r.out && !x.r.left;
-    all("1.54 AFTER (MOVE2): a move paired through the journal — an engine write before it (this session's CLI, another session's MCP server, a terminal), two folders moved in one call, one moved twice, a feature's log appended then moved: accepted; a removal beside a move: put back; a script's approval before the move, a hand edit made between an archive and a restore the call then archives again: put back where it arrived (got " +
+    all("1.54 AFTER (MOVE2): a move paired through the journal — an engine write before it (this session's CLI, another session's MCP server, a terminal), two folders moved in one call, one moved twice, a feature's log appended then moved: accepted; a removal beside a move: put back; a script's approval before the move, put back where it arrived; a place passed twice, left and filled again, filled and left again, filled by a move and emptied by hand, a name archived and created again: reported, nothing written; archived just before the call, then written: accepted (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 160) : null]))) + ")", {
       "a CLI write, then the archive: accepted, the track kept": () => silent(rows.trackArchive) && /ui/.test(tracks(arch(rows.trackArchive.d))),
       "another session's MCP write, then the archive: accepted": () => silent(rows.otherArchive) && /ui/.test(tracks(arch(rows.otherArchive.d))),
@@ -912,8 +977,29 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         !!read(stateOf(rows.removeBeside.d, "zed")) && !rows.removeBeside.r.reason.includes("baz") && !!read(stateOf(rows.removeBeside.d, "baz")),
       "a script's approval, then the archive: put back as it was where it arrived, the old place not made again": () => rows.libBefore.r.reason.includes(".specs/_archive/foo/.state.json (put back as it was)") &&
         read(arch(rows.libBefore.d)) === rows.libBefore.was && !fs.existsSync(path.join(rows.libBefore.d, ".specs", "foo")),
-      "archived, edited by hand, restored, archived again: put back as it was where it arrived": () => rows.roundTrip.r.reason.includes(".specs/_archive/foo/.state.json (put back as it was)") &&
-        read(arch(rows.roundTrip.d)) === rows.roundTrip.was,
+      "archived, edited by hand, restored, archived again: reported, left in place (no clean passage)": () => rows.roundTrip.r.reason.includes(".specs/_archive/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+        /"note": "hand"/.test(read(arch(rows.roundTrip.d)) || ""),
+      "renamed bar to baz, then foo to bar: every end reported, nothing written": () => ["bar", "baz", "foo"].every((s) => rows.chain.r.reason.includes(".specs/" + s + "/.state.json (moved by dev-spec in a way the check does not follow: left in place)")) &&
+        read(stateOf(rows.chain.d, "bar")) === rows.chain.fooWas && read(stateOf(rows.chain.d, "baz")) === rows.chain.barWas,
+      "archived, then a feature of the same name created: both reported, the archived state kept": () => rows.recreate.r.reason.includes(".specs/_archive/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+        approved(arch(rows.recreate.d)) === true,
+      "foo onto a new bar, bar on to baz, qux onto bar: every end reported, nothing written": () => ["foo", "bar", "baz", "qux"].every((s) => rows.refill.r.reason.includes(".specs/" + s + "/.state.json (moved by dev-spec in a way the check does not follow: left in place)")) &&
+        read(stateOf(rows.refill.d, "bar")) === rows.refill.quxWas && read(stateOf(rows.refill.d, "baz")) === rows.refill.fooWas,
+      "…then bar on to kkk: every end reported, nothing written": () => ["foo", "baz", "qux", "kkk"].every((s) => rows.passedOn.r.reason.includes(".specs/" + s + "/.state.json (moved by dev-spec in a way the check does not follow: left in place)")) &&
+        read(stateOf(rows.passedOn.d, "kkk")) === rows.passedOn.quxWas && read(stateOf(rows.passedOn.d, "baz")) === rows.passedOn.fooWas,
+      "foo to www, zed onto foo, foo on to kkk: every end reported, nothing written": () => ["foo", "www", "zed", "kkk"].every((s) => rows.reuse.r.reason.includes(".specs/" + s + "/.state.json (moved by dev-spec in a way the check does not follow: left in place)")) &&
+        read(stateOf(rows.reuse.d, "www")) === rows.reuse.fooWas && read(stateOf(rows.reuse.d, "kkk")) === rows.reuse.zedWas,
+      "a place a move filled, then emptied by hand, its source made again: the new one never overwritten": () => rows.emptied.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+        !!read(stateOf(rows.emptied.d, "yyy")) && read(stateOf(rows.emptied.d, "yyy")) !== rows.emptied.fooWas,
+      "renamed to bar, bar removed by the CLI, a new bar created: reported, the new bar never overwritten": () => rows.refilledCli.r.reason.includes(".specs/bar/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+        !!rows.refilledCli.bar && rows.refilledCli.bar !== rows.refilledCli.fooWas,
+      "…bar removed by hand: the same": () => rows.refilledHand.r.reason.includes(".specs/bar/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+        !!rows.refilledHand.bar && rows.refilledHand.bar !== rows.refilledHand.fooWas,
+      "…bar removed by the CLI, its state then written by hand: reported, never the old one written there": () => rows.refilledByHand.r.reason.includes(".specs/bar/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+        /by hand/.test(rows.refilledByHand.bar || ""),
+      "…and a log appended to the new bar: its log never overwritten by the one that moved there": () => rows.refilledLog.r.reason.includes(".specs/bar/.execution/observed.jsonl (moved by dev-spec in a way the check does not follow: left in place)") &&
+        /"exitCode":1/.test(rows.refilledLog.blog || "") && rows.refilledLog.blog !== rows.refilledLog.logWas,
+      "archived just before the call, then its state written by the CLI: accepted": () => silent(rows.justBefore) && /"note": "mcp"/.test(read(arch(rows.justBefore.d)) || ""),
     });
   }
 
@@ -950,6 +1036,19 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       rows.replay = { r, text: read(log) || "", back: read(log) === was };
     }
     {
+      // (review round 4) two runs logged by the CLI in the call — a pass, then a fail — swapped by hand: the latest run made the pass
+      const d = project("ask", "en", { checks: { test: "npm test" } }), log = path.join(d, ".specs", ".execution", "observed.jsonl");
+      as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "a0" }));
+      const r = call(d, () => {
+        as("cli", SID, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "p1" }));
+        as("cli", SID, () => S.observeRun(d, { command: "npm test", exitCode: 1, event: "f2" }));
+        const ls = read(log).split("\n").filter(Boolean);
+        fs.writeFileSync(log, [...ls.slice(0, -2), ls[ls.length - 1], ls[ls.length - 2]].join("\n") + "\n");
+      });
+      const ls = (read(log) || "").split("\n").filter(Boolean);
+      rows.swapped = { r, text: read(log) || "", lastFail: ls.length === 3 && /"exitCode":1/.test(ls[2]) && /"event":"p1"/.test(ls[1]) };
+    }
+    {
       // review round 3: a script in this session rewrites the log to its first line — a whole-file write by a writer that may not trim
       const d = project("ask", "en", { checks: { test: "npm test" } }), log = path.join(d, ".specs", ".execution", "observed.jsonl");
       as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "green" }));
@@ -962,6 +1061,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const has = (x, ev) => x.text.includes('"event":"' + ev + '"');
     all("1.54 AFTER (OBS2): an observed log's trim past a line the engine's reader drops, and a trim with an append after it, are accepted; a line logged before the snapshot appended again by hand, a hand-written line a trim then wrote again, a script's own trim are put back (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 120) : null]))) + ")", {
+      "two runs logged in the call, swapped by hand: put back in the journal's order, the fail the latest": () => rows.swapped.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.swapped.lastFail,
       "a hand-written line, then the CLI's run whose trim wrote it again: put back, the line gone": () => rows.launder.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") &&
         !rows.launder.text.includes('"forged":true'),
       "a script's whole-file write keeping only the log's first line: put back": () => rows.libTrim.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.libTrim.back,
@@ -1038,6 +1138,88 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "a copy with another digest handed to the engine: no copy, left": () => it6.verdict === "reported" && it6.why === "noCopy" && !/planted/.test(read(f6c)) && approved(f6c) === true,
       "an unknown track beside tdd: put back": () => r2.reason.includes(".specs/foo/.state.json (put back as it was)") && read(f2) === was2,
       "a check with a newline: put back": () => r3.reason.includes(".specs/roadmap.json (put back as it was)") && read(rm3) === was3,
+    });
+  }
+
+  // ---- review round 3: a feature moved away and back by the engine carries nothing done to it elsewhere (a file that stays holds no move
+  // in its chain); a move's entry is no trim, and a trim keeps the newest lines it reads in order — a line removed by hand before it is the
+  // call's; an approved Edit before the call is no call beside it ------------------------------------------------------------------------
+  {
+    const fstate = (d, slug = "foo") => path.join(d, ".specs", slug, ".state.json");
+    const flogOf = (d, slug = "foo") => path.join(d, ".specs", slug, ".execution", "observed.jsonl");
+    const archOf = (d, rel) => path.join(d, ".specs", "_archive", "foo", rel);
+    const spike = (f) => { const j = JSON.parse(read(f)); j.kind = "spike"; fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); };
+    const away = (via) => {
+      const d = project(), f = fstate(d), was = read(f);
+      const r = call(d, () => {
+        if (via === "rename") { as("cli", SID, () => S.renameFeature(d, "foo", "baz")); spike(fstate(d, "baz")); as("cli", SID, () => S.renameFeature(d, "baz", "foo")); }
+        else { as("cli", SID, () => S.archiveFeature(d, "foo")); spike(archOf(d, ".state.json")); as("cli", SID, () => S.restoreFeature(d, "foo")); }
+      });
+      return { r, back: read(f) === was };
+    };
+    const twoRuns = js({ command: "npm test", exitCode: 0, at: "2026-12-14T00:00:00.000Z" }) + "\n" + js({ command: "npm test", exitCode: 1, at: "2026-12-15T00:00:00.000Z" }) + "\n";
+    const redGone = (via) => {
+      const d = project(), lg = flogOf(d);
+      put(lg, twoRuns);
+      const r = call(d, () => {
+        fs.writeFileSync(lg, twoRuns.split("\n")[0] + "\n");
+        if (via === "rename") as("cli", SID, () => S.renameFeature(d, "foo", "baz"));
+        else { as("cli", SID, () => S.archiveFeature(d, "foo")); as("cli", SID, () => S.restoreFeature(d, "foo")); }
+      });
+      return { r, back: read(via === "rename" ? flogOf(d, "baz") : lg) === twoRuns };
+    };
+    const rows = { awayRename: away("rename"), awayArchive: away("archive"), redRename: redGone("rename"), redRound: redGone("archive") };
+    {
+      // (mutation pass r4) the OLDEST line, a red run, removed by hand, then renamed: what a trim would keep, with no trim's write — the
+      // move's own entry carries the log as it is, never a trim
+      const redFirst = js({ command: "npm test", exitCode: 1, at: "2026-12-14T00:00:00.000Z" }) + "\n" + js({ command: "npm test", exitCode: 0, at: "2026-12-15T00:00:00.000Z" }) + "\n";
+      const d = project(), lg = flogOf(d);
+      put(lg, redFirst);
+      const r = call(d, () => { fs.writeFileSync(lg, redFirst.split("\n")[1] + "\n"); as("cli", SID, () => S.renameFeature(d, "foo", "baz")); });
+      rows.oldGone = { r, back: read(flogOf(d, "baz")) === redFirst };
+    }
+    {
+      // the project's log: the latest red run removed by hand, a line the reader drops pushing it past its bound, then the CLI's own run trims
+      const d = project("ask", "en", { checks: { test: "npm test" } }), lg = path.join(d, ".specs", ".execution", "observed.jsonl");
+      const lines = Array.from({ length: 90 }, (_, n) => js({ command: "npm test", exitCode: 0, at: "2026-12-17T00:00:00.000Z", n, pad: "x".repeat(400) }) + "\n");
+      lines.push(js({ command: "npm test", exitCode: 1, at: "2026-12-17T01:00:00.000Z", n: 90 }) + "\n");
+      put(lg, lines.join(""));
+      const was = read(lg);
+      const r = call(d, () => {
+        fs.writeFileSync(lg, lines.slice(0, 90).join("") + "y".repeat(30000) + "\n");
+        as("cli", SID, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "c1" }));
+      });
+      rows.redTrim = { r, back: read(lg) === was };
+    }
+    {
+      // the main thread's approved Edit, its ask raised before this call; a subagent's call then forges an approval
+      const d = project(), f = fstate(d);
+      asked(SID, "toolu_edit" + (++cn), { t: Date.now() - 1000, dirs: [d], all: false, c: false });
+      const r = call(d, () => forgeApproval(f), { agent: "agent-9" });
+      rows.oldEdit = { r, back: approved(f) === false };
+    }
+    {
+      // a state file padded past 32 MB (the walk reads its signature alone): a new feature's, and the forged one — reported, never silent
+      const pad = " ".repeat(33 * 1024 * 1024);
+      const d = project(), nf = fstate(d, "bar");
+      const r = call(d, () => { put(nf, JSON.stringify({ tracks: ["core"], approvals: { requirements: { by: "agent", at: "2026-12-17" } } }) + pad); });
+      rows.bigNew = { r, back: false };
+      const d2 = project(), f2 = fstate(d2);
+      const r2 = call(d2, () => { const j = JSON.parse(read(f2)); j.approvals = { requirements: { by: "agent", at: "2026-12-17" } }; fs.writeFileSync(f2, JSON.stringify(j) + pad); });
+      rows.bigForged = { r: r2, back: false };
+      fs.rmSync(nf, { force: true }); fs.rmSync(f2, { force: true });
+    }
+    all("1.54 AFTER (R3): a feature renamed or archived away and back with its kind edited by hand on the way: reported, never accepted; a feature log's red run (the newest line or the oldest) removed by hand, then renamed: put back, archived and restored: reported; the project log's red run removed and a reader-dropped line added before the CLI's trim: put back; an approved Edit whose ask came before the call: no call beside a subagent's forgery — put back; a state padded past 32 MB, new or forged: reported (got " +
+      js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, [x.back, x.r.reason.slice(0, 140)]]))) + ")", {
+      "renamed away, kind edited, renamed back: reported, never accepted": () => rows.awayRename.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)"),
+      "archived, kind edited, restored: reported, never accepted": () => rows.awayArchive.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)"),
+      "a feature log's red run removed, then renamed: put back where it arrived": () => rows.redRename.r.reason.includes(".specs/baz/.execution/observed.jsonl (put back as it was)") && rows.redRename.back,
+      "a feature log's oldest line, a red run, removed, then renamed: put back where it arrived": () => rows.oldGone.r.reason.includes(".specs/baz/.execution/observed.jsonl (put back as it was)") && rows.oldGone.back,
+      "…then archived and restored: reported, never accepted": () => rows.redRound.r.reason.includes(".specs/foo/.execution/observed.jsonl (moved by dev-spec in a way the check does not follow: left in place)"),
+      "the project log's red run removed before the CLI's trim: put back": () => rows.redTrim.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.redTrim.back,
+      "an approved Edit's ask before the call, a subagent's forgery: put back": () => rows.oldEdit.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.oldEdit.back,
+      "a new state padded past 32 MB: reported": () => rows.bigNew.r.reason.includes(".specs/bar/.state.json (too big or unreadable to check: left in place)"),
+      "a forged state padded past 32 MB: reported": () => rows.bigForged.r.reason.includes(".specs/foo/.state.json (too big or unreadable to check: left in place)"),
     });
   }
 

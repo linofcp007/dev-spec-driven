@@ -52,19 +52,33 @@ is unchanged.
   reported, not put back.
 - A protected test's recorded content changed in the same write as a task's first tick is taken as that tick's.
 - The agent's kept version lasts until a day after the session's last check.
-- A feature archived, restored and archived again in one command is put back as it was before the command and reported, even when
-  nothing else changed.
+- A feature dev-spec moved in a way the check does not follow — archived, restored and archived again in one command, moved away and
+  back (renamed and renamed back, archived and restored), renamed onto a name another feature left in the same command, or archived
+  and made again under its name — has its spec state reported and left as it is. So does a feature moved and then removed (its state
+  stays gone; the approval guard asks about the removal command itself), one created and moved in the same command, and one whose move
+  dev-spec could not make (its folder busy). A forged state carried by such a move stays in force, reported.
+- A spec state file over 32 MB, or one that cannot be opened, is reported, never put back: a forged state behind it stays in force,
+  reported, and the command that makes it readable again has no copy from before it.
+- A call you approved counts as yours for 11 minutes from the question: one that runs longer (a Monitor, a background command) has what
+  it changes after that put back when another checked command is running, and so does an approved Edit, Write or Monitor asked before
+  that command started (the agent's version is kept, with its command).
+- Rare races, each with the agent's version kept or the change reported: the observe hook's trim of a log against an undo, two journal
+  rotations at once, a trim that loses another writer's run line (the whole log put back), two runs logged in the same instant (put back
+  in the order dev-spec recorded them), a hook input slower than two seconds to arrive (not checked). The kept versions have no size
+  limit of their own.
 - A change that comes through git is left alone when HEAD moved to a commit dated before the call and the files then hold what that
   commit holds, however it was made. A commit's date is set by whoever makes it, so a commit made in the same call with an earlier date
-  counts as git's too. git's other moves (a stash, a reset that keeps HEAD) are reported, never undone; so is a reftable repository's.
+  counts as git's too. git's other moves (a stash) are reported, never undone; so is a reftable repository's. A reset or checkout that
+  leaves HEAD where it was, or a stash apply, is no git move to the check: what it changes in the spec state is put back, the agent's version kept.
   The repository's guards' record is put back even then: git never writes it.
 - Its records and git's are files the call can write: a hook file run by hand, or dev-spec's CLI run with the Claude Code session's
   environment removed, writes as dev-spec. A temp folder the hook cannot use turns the check off without a word.
 - An editor's change to a state file while a guarded call runs — while Claude Code waits for your permission too — is put back like
   the agent's (kept, with its command).
 - A feature folder the call moved or removed without dev-spec gets its state files back where they were, not its documents.
-- An MCP server started before the update records nothing: a write it makes while another call runs is put back. Restart Claude Code
-  after updating.
+- An MCP server started before the update records nothing, and neither does a dev-spec command run from the previous version's folder:
+  a write it makes while a checked call runs is put back (a folder it moves gets its state files back where they were). Restart Claude
+  Code after updating, and use the command lines the new version prints.
 - A call whose input is over 64 MB is not checked; the approval guard asks the user about it instead. A call whose output is over
   64 MB is not checked either, and nothing says so.
 - On Windows and macOS file names are compared ignoring case, elsewhere exactly, whatever the folder itself does.

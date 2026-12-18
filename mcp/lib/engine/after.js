@@ -20,10 +20,10 @@ const { guardedFileOf, journalPathOf, fileKey, stateDigest, lineDigest, logLines
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE, isObj, own; // files.js · core
 let initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang, approvalGuardInput, timeOf; // approval.js · gates.js · shell-lex.js · doctor.js · state · guards.js · finish.js
-let validCheckCmd, validCheckName, savedTracks; // evidence.js · tracks.js
+let validCheckCmd, validCheckName, observedLineOk, savedTracks; // evidence.js · tracks.js
 function __link(E) { ({ withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE,
   isObj, own, initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang, approvalGuardInput, timeOf,
-  validCheckCmd, validCheckName, savedTracks } = E); }
+  validCheckCmd, validCheckName, observedLineOk, savedTracks } = E); }
 
 const AFTER_SKEW_MS = 2000; // a journal entry this much older than the snapshot still counts (two processes' clocks, a write's own span)
 const AFTER_LOCK_WAIT_MS = 2000; // the restore's wait for an engine lock — well inside the hook's 10 s (busy: left in place, said)
@@ -229,12 +229,18 @@ function judge(ch, ctx) {
   // a link now on the file's way (or the file a link): the engine reads it as absent, or its record as broken — nothing to write back
   // through a link: reported
   if (ch.linked) return { verdict: "report", why: "link" };
+  // a file the walk could not read now (past 32 MB, or locked): nothing to compare, nothing to keep — reported
+  if (ch.unread) return { verdict: "report", why: "unread" };
   if (ch.move) return judgeMove(ch, ctx);
   const before = copyOf(ch, ctx);
   const beforeKnown = !ch.before || !!before; // added: nothing before; else its copy is there
   const after = ch.kind === "gone" ? null : readBytes(ch.file);
   journalTail(ch.file, ctx.memo); // (after the read: every write the bytes hold was journaled before it was made)
   const entries = journalFor(ch.file, ctx.t - AFTER_SKEW_MS, ctx.memo);
+  // an engine move the pairing does not follow touched this file (a place left and filled again, a feature moved away and back, one
+  // moved onto a place another left): nothing tells whose content it now holds — reported, never undone (an undo could put one feature's
+  // state into another's folder, or carry back an edit made elsewhere)
+  if (entries.some((e) => typeof e.m === "string" && e.t >= ctx.t)) return { verdict: "report", why: "move" };
   const kind = (guardedFileOf(ch.file) || {}).setting;
   if (kind === "observed" && after && (ch.kind === "added" || before)) {
     const v = logJudged(before, after, entries, ch, ctx);
@@ -258,29 +264,54 @@ const withLines = (buf, lines) => Buffer.concat([buf || Buffer.alloc(0), Buffer.
 // An observed log judged by its lines (the CLI's own run — done --run — is the CLI's, as a hook's and the MCP server's: a script's in this
 // session is not). The log now: a BASE, then new lines — each journaled (an append's `a`) by such a writer, one entry a line; an entry
 // from before the snapshot only for a line the old log does not hold already (appended just before the snapshot, landed just after). The
-// base: the old log whole; else what such a writer's whole-file write (the trim past the bound, evidence.js trimObservedLog) wrote — a
-// start of the log now whose lines are each one of the old log's or one such append (the trim keeps the newest lines it reads, drops the
-// lines it cannot read, and more lines may follow it). → { ok, whole: the base is the old log whole, kept: the new lines journaled }
+// base: the old log whole; else what such a writer's whole-file write wrote — a trim past the bound (evidence.js trimObservedLog), never
+// a move's entry (it carries the file as it is): the NEWEST lines the engine's reader takes of the old log and the appends journaled before
+// it, in their order — a line it cannot read dropped, no other (more lines may follow it). → { ok, whole: the base is the old log whole,
+// kept: the new lines journaled }
 function logJudged(before, after, entries, ch, ctx) {
-  const B = before ? logLines(textOf(before)).map(lineDigest) : [];
+  const bl = before ? logLines(textOf(before)) : [], B = bl.map(lineDigest);
   const al = logLines(textOf(after)), L = al.map(lineDigest);
   const may = (e) => writerOk(e, ch, ctx, (x) => x.w !== "cli");
   const add = (m, d, n) => m.set(d, (m.get(d) || 0) + n);
   const take = (m, d) => { const n = m.get(d) || 0; if (n > 0) m.set(d, n - 1); return n > 0; };
-  const olds = new Map(), early = new Map(), pool = new Map();
+  const olds = new Map();
   for (const d of B) add(olds, d, 1);
-  for (const e of entries) if (own(e, "a") && may(e)) add(e.t < ctx.t ? early : pool, e.a, 1);
-  for (const [d, n] of early) if (n > (olds.get(d) || 0)) add(pool, d, n - (olds.get(d) || 0));
+  const appends = []; // { d, i: its place among the entries }
+  entries.forEach((e, i) => { if (own(e, "a") && may(e) && !(e.t < ctx.t && take(olds, e.a))) appends.push({ d: e.a, i }); });
   const whole = B.length <= L.length && B.every((d, i) => d === L[i]);
   let base = whole ? B.length : -1;
+  const used = new Set();
   if (!whole) {
     const prefix = logPrefixDigests(L);
-    const trim = entries.filter((e) => own(e, "h") && typeof e.h === "string" && prefix.has(e.h) && may(e)).pop();
-    if (trim && L.slice(0, prefix.get(trim.h)).every((d) => take(olds, d) || take(pool, d))) base = prefix.get(trim.h);
+    let ti = entries.length - 1;
+    while (ti >= 0 && !(own(entries[ti], "h") && typeof entries[ti].h === "string" && typeof entries[ti].m !== "string" && prefix.has(entries[ti].h) && may(entries[ti]))) ti--;
+    if (ti >= 0) {
+      const p = prefix.get(entries[ti].h);
+      const S = [...bl.map((line, k) => ({ d: B[k], line })), ...appends.filter((x) => x.i < ti).map((x) => ({ d: x.d, ap: x }))];
+      const got = [];
+      let j = p - 1, k = S.length - 1;
+      while (j >= 0 && k >= 0) {
+        if (S[k].line !== undefined && !observedLineOk(S[k].line)) { k--; continue; } // a line the reader drops: the trim drops it too
+        if (S[k].d !== L[j]) break; // a line it reads, not kept: no trim's
+        if (S[k].ap) got.push(S[k].ap);
+        j--; k--;
+      }
+      if (j < 0) { base = p; got.forEach((x) => used.add(x)); }
+    }
   }
   if (base < 0) return { ok: false, whole: false, kept: [] };
-  const fresh = al.slice(base), kept = fresh.filter((l) => take(pool, lineDigest(l)));
-  return { ok: kept.length === fresh.length, whole, kept };
+  // the new lines: each a journaled append, in the journal's order — the reader takes the last line as the latest run, so two runs'
+  // lines swapped are no append's; kept: the journaled ones, in that order (an undo writes them back so)
+  const avail = appends.filter((x) => !used.has(x)), taken = new Set(), got = [];
+  let last = -1, inOrder = true;
+  for (const l of al.slice(base)) {
+    const d = lineDigest(l), free = (y) => !taken.has(y) && y.d === d;
+    const x = avail.find((y) => free(y) && y.i > last) || avail.find(free);
+    if (!x) continue;
+    if (x.i < last) inOrder = false;
+    taken.add(x); got.push({ l, i: x.i }); last = Math.max(last, x.i);
+  }
+  return { ok: got.length === al.length - base && inOrder, whole, kept: got.sort((p, q) => p.i - q.i).map((g) => g.l) };
 }
 // A feature's folder (a .state.json's, a feature's observed log's), or null — a project-level file.
 function featureFolderOf(file) {
@@ -297,20 +328,35 @@ const entryGone = (p) => { try { fs.lstatSync(p); return false; } catch (e) { re
 // place before the call against what it holds at the new one now (judgeMove). Read before any undo.
 const MOVE_HOPS = 8; // the places one file may pass through in a call
 function pairMoves(changes, ctx) {
-  const since = ctx.t - AFTER_SKEW_MS;
   for (const dep of changes) {
     const kind = (guardedFileOf(dep.file) || {}).setting;
     if (dep.kind !== "gone" || (kind !== "state" && kind !== "observed") || dep.move) continue;
     const keys = [fileKey(dep.file)];
+    // the call's entries that move the file or change whether it is there — a removal (h null: remove's tombstone too), a creation (r
+    // null: the place was empty) — (no skew: the call's follow the snapshot)
+    const moves = (k) => keyEntries(dep.file, k, ctx.t, ctx.memo).filter((e) => typeof e.m === "string" || e.h === null || e.r === null);
     let arr = null;
-    for (let hop = 0; hop < MOVE_HOPS && !arr; hop++) {
-      const k = keys[keys.length - 1];
-      const out = keyEntries(dep.file, k, since, ctx.memo).filter((e) => e.h === null && typeof e.m === "string").pop();
-      if (!out || keys.includes(out.m) || !keyEntries(dep.file, out.m, since, ctx.memo).some((e) => e.m === k && typeof e.h === "string")) break;
+    // a clean passage alone: since the snapshot the first place holds one such entry, a move out; a place between two, the move in then a
+    // move out; the last one, the move in. The journal writes both ends of every move, so these counts and the out ARE the passage — a
+    // place passed twice, left and filled again (by a move, a creation), filled and emptied (a removal) holds one more (no passage: its
+    // changes reported, judge); moveVerdict checks each move in's place again on the chain it accepts.
+    for (let hop = 0; hop < MOVE_HOPS; hop++) {
+      const mk = moves(keys[keys.length - 1]), out = mk[mk.length - 1];
+      if (mk.length !== (hop ? 2 : 1) || out.h !== null || typeof out.m !== "string") break;
       keys.push(out.m);
-      arr = changes.find((x) => x.kind === "added" && !x.move && (guardedFileOf(x.file) || {}).setting === kind && fileKey(x.file) === out.m) || null;
+      const cand = changes.find((x) => x.kind === "added" && !x.move && (guardedFileOf(x.file) || {}).setting === kind && fileKey(x.file) === out.m);
+      if (cand) { if (moves(out.m).length === 1) arr = cand; break; }
     }
     if (arr) dep.move = arr.move = { dep, arr, keys, kind };
+  }
+  // a feature's log moves with its folder: it is paired only where the folder's .state.json was, to the same folder — an append journals
+  // no `r`, so a log a hand removal emptied and an append filled again passes its own counts
+  const stateIn = (f) => { const d = featureFolderOf(f); return d ? fileKey(path.join(d, ".state.json")) : null; };
+  for (const c of changes) {
+    const mv = c.move;
+    if (!mv || c !== mv.dep || mv.kind !== "observed") continue;
+    const sd = changes.find((x) => x.move && x === x.move.dep && x.move.kind === "state" && fileKey(x.file) === stateIn(mv.dep.file));
+    if (!sd || !stateIn(mv.arr.file) || fileKey(sd.move.arr.file) !== stateIn(mv.arr.file)) { delete mv.dep.move; delete mv.arr.move; }
   }
 }
 // The pair's verdict, once for both ends: the end it left is the move's (accepted); the end it arrived at is accepted, or put back as the

@@ -475,8 +475,9 @@ function callIds(payload, raw) {
 }
 // The approval hook asked the user about this call (its answer `out`: permissionDecision "ask") → the marker the after-check reads:
 // { t, dirs (the guarded projects the ask was about), all (no project known: a deadline's or an engine failure's ask — every one), c (a
-// tool the after-check looks at — afterChecked: its PostToolUse ends the marker; another tool's never does, so its marker counts only for
-// the other sessions' calls) }. Never throws, never changes the answer.
+// tool the after-check looks at — afterChecked: its PostToolUse ends the marker; another tool's never does, so its marker counts for
+// nothing for its own agent and, for any other call, only when its ask came during that call), a (the subagent), bg (a Monitor) }.
+// Never throws, never changes the answer.
 function markAsked(payload, raw, out, dirs) {
   try {
     const h = out && out.hookSpecificOutput;
