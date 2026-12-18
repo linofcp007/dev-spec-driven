@@ -259,10 +259,13 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     journal entry whose digest is the file's now (`null`: gone) and `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
     `hook` / `after`) accepted; the merge driver's (`driver`) only where git moved; a write with no session (a terminal outside Claude
     Code) or another session's accepted; one made in the call's own session accepted unless it is APPROVAL-CLASS (`approvalClass`:
-    in a `.state.json` an approval or sign-off added or re-stamped, an approval-history record that is no revocation, a protected
-    test's entry lifted or changed, a gated track dropped, the state gone or unreadable; in roadmap.json a guard-down between the two
+    in a `.state.json` an approval or sign-off added or re-stamped, an approval-history record that is no revocation, of an approval
+    not in force before (spec_upgrade's records document ones in force), a protected test's entry lifted or changed, a gated track dropped, the state gone or unreadable; in roadmap.json a guard-down between the two
     metas as approval.js `initGuardDowns` reads one; in the guards' record a setting lowered or a revocation dropped; the launcher never;
-    the baseline and an observed log always). What is left is the call's own: reported where git moved, where an asked call ran
+    the baseline and an observed log always — but never both ends of a feature folder the call moved whole (after.js `movePaired`, read
+    before any undo): a state file gone with its folder, and one added in the same project that adds no approval over it (an observed log:
+    the same lines) — the CLI's archive, restore and rename in the session, moves the approval guard asks about none of; a removal has no
+    end to arrive at and stays the call's, as the guard asks about `feature remove`; 10-guards-after-check.js "MOVE"). What is left is the call's own: reported where git moved, where an asked call ran
     beside it, or where no copy of what it replaced was kept — otherwise undone.
   - **The undo:** under the engine's lock for that file (the feature's `.lock`, else the `.specs/` roadmap lock; the baseline: its
     project's), waiting 2 s at most (`busy`: left in place, said); compare-and-swap — the file still has the digest the check saw and no
@@ -299,9 +302,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **Limits (classes, stated in the CHANGELOG):** the journal and the store are plain files — a call that also writes the journal in
     the engine's format, or removes or rewrites the hook's own snapshot, is not caught (no secret survives between two hook
     processes); git's moves are reported, never undone, and a state committed in the same call is git's to the check only when HEAD
-    is older than the call; a background call; a project the call does not name; a network folder; the spec documents (requirements,
+    is older than the call — by the commit's own committer time, which git takes from its caller, and a commit made in an earlier
+    call that this one checks out, merges or resets to is git's own: what a commit holds is never judged; a background call; a project the call does not name; a network folder; the spec documents (requirements,
     design, tasks: the gates' own checks read them); an editor's change during a guarded call is undone like the agent's (kept, the
-    command handed over); an MCP server started before the update writes no journal (its writes during a parallel call are undone).
+    command handed over); an MCP server started before the update writes no journal (its writes during a parallel call are undone);
+    a payload past 64 MB (after-hook.js MAX_PAYLOAD, the approval hook's too) is not held, so not checked — the approval hook asks about
+    it at either level.
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is

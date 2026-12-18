@@ -13,6 +13,7 @@
  *
  * Part of the engine behind mcp/lib/spec.js (the facade); the module rule is in engine/index.js.
  */
+const fs = require("fs");
 const path = require("path");
 const i18n = require("../i18n.js");
 const { guardedFileOf, journalPathOf, fileKey, stateDigest, lineDigest, logLines, textOf, ratchetEntryOf, ladderRank, JOURNAL_OLD } = require("../probe.js"); // load time
@@ -69,8 +70,8 @@ function approvalClass(file, before, after, level, record) {
   if (kind === "guardian-launcher") return false; // the engine writes its one launcher
   return true; // dev-guardian's baseline (the engine never writes it), an observed log (only the observe hook writes one)
 }
-// a .state.json: an approval or a sign-off added or re-stamped, an approval-history record that is no revocation, a protected test's
-// protection lifted or its content accepted, a gated track (+tdd, +ai) dropped, the feature's state gone
+// a .state.json: an approval or a sign-off added or re-stamped, an approval-history record that is no revocation, of an approval not in
+// force before, a protected test's protection lifted or its content accepted, a gated track (+tdd, +ai) dropped, the feature's state gone
 function stateApprovalClass(before, after) {
   if (after === null) return true;
   const a = parseJson(after), b = before === null ? {} : parseJson(before);
@@ -78,8 +79,11 @@ function stateApprovalClass(before, after) {
   const map = (s, k) => (isObj(s[k]) ? s[k] : {});
   const addedIn = (k) => Object.keys(map(a, k)).some((x) => !own(map(b, k), x) || !jsonEq(map(a, k)[x], map(b, k)[x]));
   if (addedIn("approvals") || addedIn("signoffs")) return true;
+  // a new history record that is no revocation, of an approval that was not in force before (spec_upgrade's legacy records and seeded
+  // snapshots document approvals in force)
   const had = new Set((Array.isArray(b.approvalHistory) ? b.approvalHistory : []).map((r) => JSON.stringify(r)));
-  if ((Array.isArray(a.approvalHistory) ? a.approvalHistory : []).some((r) => !had.has(JSON.stringify(r)) && !(isObj(r) && r.revoked === true))) return true;
+  const inForce = (r) => isObj(r) && typeof r.phase === "string" && isObj(map(b, "approvals")[r.phase]) && map(b, "approvals")[r.phase].at === r.at;
+  if ((Array.isArray(a.approvalHistory) ? a.approvalHistory : []).some((r) => !had.has(JSON.stringify(r)) && !(isObj(r) && r.revoked === true) && !inForce(r))) return true;
   const pb = map(b, "protectedTests"), pa = map(a, "protectedTests");
   if (Object.keys(pb).some((f) => !own(pa, f) || !jsonEq(pa[f], pb[f]))) return true;
   const tracks = (s) => new Set((Array.isArray(s.tracks) ? s.tracks : []).map((t) => String(t).replace(/^\+/, "").toLowerCase()));
@@ -159,8 +163,34 @@ function judge(ch, ctx) {
   }
   const want = ch.kind === "gone" ? null : ch.after.d;
   const e = entries.filter((x) => (want === null ? x.h === null : x.h === want)).pop();
-  if (e && writerOk(e, ch, ctx, () => !beforeKnown || approvalClass(ch.file, before, after, level, ch.record === true))) return { verdict: "accepted", why: "journal" };
+  const classed = () => !ch.moved && (!beforeKnown || approvalClass(ch.file, before, after, level, ch.record === true));
+  if (e && writerOk(e, ch, ctx, classed)) return { verdict: "accepted", why: "journal" };
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
+}
+// A feature's folder (a .state.json's, a feature's observed log's), or null — a project-level file.
+function featureFolderOf(file) {
+  const g = guardedFileOf(file) || {};
+  const abs = path.resolve(file);
+  return g.setting === "state" ? path.dirname(abs) : g.setting === "observed" && g.feature ? path.dirname(path.dirname(abs)) : null;
+}
+const entryGone = (p) => { try { fs.lstatSync(p); return false; } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR"; } };
+// A feature folder the call moved whole (archived, restored, renamed): its state file gone from a folder that is gone (ch.folderGone) and
+// one added elsewhere in the same project that adds no approval over it — the copy from before the call against what arrived (an
+// observed log: the same lines). Both ends are then no approval (the approval guard asks about none of these moves; a removal, with no
+// end to arrive at, stays the call's). Read before any undo: a restore removes the end it pairs with.
+function movePaired(ch, changes, ctx) {
+  const kind = (guardedFileOf(ch.file) || {}).setting;
+  if (kind !== "state" && kind !== "observed") return false;
+  const same = changes.filter((o) => o !== ch && (guardedFileOf(o.file) || {}).setting === kind);
+  if (ch.kind === "gone" && ch.folderGone) return same.some((o) => o.kind === "added" && movePair(ch, o, ctx));
+  if (ch.kind === "added") return same.some((o) => o.kind === "gone" && o.folderGone && movePair(o, ch, ctx));
+  return false;
+}
+function movePair(gone, added, ctx) {
+  if (!gone.before || !added.after) return false;
+  if ((guardedFileOf(gone.file) || {}).setting === "observed") return !!gone.before.d && gone.before.d === added.after.d;
+  const was = gone.before.b ? ctx.blob(gone.before.b) : null, now = readBytes(added.file);
+  return !!was && !!now && !stateApprovalClass(was, now);
 }
 // a change judged the call's own: undone — unless git moved where it lies or an approved call ran beside it (reported), or no copy of
 // what it replaced was kept (reported)
@@ -179,7 +209,7 @@ function lockOf(file) {
   const g = guardedFileOf(file) || {};
   const abs = path.resolve(file);
   if (g.setting === "guardian-baseline") return path.join(path.dirname(path.dirname(abs)), ".specs", ROADMAP_LOCK_FILE);
-  const folder = g.setting === "state" ? path.dirname(abs) : g.setting === "observed" && g.feature ? path.dirname(path.dirname(abs)) : null;
+  const folder = featureFolderOf(abs);
   const specs = specsAbove(abs);
   if (folder && readBytes(path.join(folder, ".state.json")) !== null) return path.join(folder, LOCK_FILE);
   return path.join(specs || path.dirname(abs), ROADMAP_LOCK_FILE);
@@ -224,6 +254,10 @@ function afterCheck(input) {
   let lang = "en", deny = false;
   for (const project of Array.isArray(input.projects) ? input.projects : []) {
     ctx.project = project;
+    // (a feature folder the call moved whole: its state files leave with it — read before any undo writes one back or removes one)
+    const changes = project.changes || [];
+    for (const ch of changes) { const d = ch.kind === "gone" ? featureFolderOf(ch.file) : null; ch.folderGone = !!d && entryGone(d); }
+    for (const ch of changes) ch.moved = movePaired(ch, changes, ctx);
     for (const ch of project.changes || []) {
       const j = judge(ch, ctx);
       const item = { file: ch.file, rel: path.relative(project.dir, ch.file).split(path.sep).join("/"), project: project.dir, kind: ch.kind, verdict: "accepted", why: j.why };

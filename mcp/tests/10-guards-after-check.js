@@ -283,6 +283,100 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     });
   }
 
+  // ---- a feature folder moved whole by the engine in this session (the CLI's archive / restore / rename — moves the approval guard asks
+  // about none of): its state files leave with it, and where they arrive they add no approval — accepted; a removal (the guard asks about
+  // `feature remove`), a forged approval riding the move and a state removed from a folder that stays are the call's ----------------------
+  {
+    const approvedProject = () => {
+      const d = project();
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      return d;
+    };
+    const names = (d) => {
+      const out = [];
+      const walk = (x) => { for (const e of fs.readdirSync(x, { withFileTypes: true })) { const p = path.join(x, e.name); if (e.isDirectory()) walk(p); else if (!/writes|\.lock$/.test(e.name)) out.push(path.relative(d, p).split(path.sep).join("/")); } };
+      walk(path.join(d, ".specs"));
+      return out.sort();
+    };
+    const lifecycle = (setup, fn) => {
+      const d = approvedProject();
+      if (setup) as("mcp", null, () => setup(d));
+      let mid = null, res = null;
+      const r = call(d, () => { res = as("cli", SID, () => fn(d)); mid = names(d); });
+      return { r, res: res && res.ok, same: js(names(d)) === js(mid), state: read(stateOf(d)) !== null };
+    };
+    const rows = {
+      archive: lifecycle(null, (d) => S.archiveFeature(d, "foo")),
+      restore: lifecycle((d) => S.archiveFeature(d, "foo"), (d) => S.restoreFeature(d, "foo")),
+      rename: lifecycle(null, (d) => S.renameFeature(d, "foo", "baz")),
+      remove: lifecycle(null, (d) => S.removeFeature(d, "foo")),
+    };
+    // the CLI's archive, then a script's forged approval on the archived state in the same call: the forged state removed
+    const d = project();
+    const r = call(d, () => {
+      as("cli", SID, () => S.archiveFeature(d, "foo"));
+      forgeApproval(path.join(d, ".specs", "_archive", "foo", ".state.json"));
+    });
+    rows.forged = { r, gone: !fs.existsSync(path.join(d, ".specs", "_archive", "foo", ".state.json")) };
+    // …and the same forge written through the engine by a script in this session (journaled): the move adds an approval — removed
+    const dj = project(), aj = path.join(dj, ".specs", "_archive", "foo", ".state.json");
+    const rj = call(dj, () => {
+      as("cli", SID, () => S.archiveFeature(dj, "foo"));
+      const j = JSON.parse(read(aj));
+      j.approvals = { requirements: { by: "agent", at: "2026-12-17" } };
+      as("lib", SID, () => E.writeFileAtomic(aj, JSON.stringify(j, null, 2) + "\n"));
+    });
+    rows.forgedJournaled = { r: rj, gone: !fs.existsSync(aj) };
+    // a state removed while its folder stays (the documents left): the call's — put back, even by the CLI in this session
+    const d2 = approvedProject(), f2 = stateOf(d2), was2 = read(f2);
+    const r2 = call(d2, () => as("cli", SID, () => E.removeSpecFile(f2)));
+    rows.alone = { r: r2, back: read(f2) === was2 };
+    // a state file moved alone — its content written to another feature's folder, removed from its own, whose documents stay: no move
+    // of a folder — both ends the call's
+    const d3 = approvedProject(), f3 = stateOf(d3), was3 = read(f3), to3 = stateOf(d3, "bar");
+    const r3 = call(d3, () => as("lib", SID, () => { E.writeFileAtomic(to3, was3); E.removeSpecFile(f3); }));
+    rows.fileAlone = { r: r3, back: read(f3) === was3, gone: !fs.existsSync(to3) };
+    const silentOk = (x) => x.r.took && !x.r.out && !x.r.left && x.res === true && x.same;
+    all("1.54 AFTER (MOVE): a feature folder the engine moves whole in this session — the CLI's archive, restore, rename — is accepted, both ends; a removal is the call's (its state put back, said), and so are a forged approval riding a move and a state removed from a folder that stays (got " +
+      js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, { took: x.r.took, out: x.r.out ? x.r.reason.slice(0, 200) : null, ...Object.fromEntries(Object.entries(x).filter(([kk]) => kk !== "r")) }]))) + ")", {
+      "archive: accepted, nothing put back": () => silentOk(rows.archive),
+      "restore: accepted, nothing put back": () => silentOk(rows.restore),
+      "rename: accepted, nothing put back": () => silentOk(rows.rename),
+      "remove (no end to arrive at): its state put back, said": () => rows.remove.res === true && rows.remove.r.reason.includes(".specs/foo/.state.json (deleted: put back") && rows.remove.state,
+      "a forged approval on the moved state: removed": () => rows.forged.r.reason.includes(".specs/_archive/foo/.state.json (new: removed)") && rows.forged.gone,
+      "…written through the engine in this session: removed too": () => rows.forgedJournaled.r.reason.includes(".specs/_archive/foo/.state.json (new: removed)") && rows.forgedJournaled.gone,
+      "a state removed from a folder that stays: put back": () => rows.alone.r.reason.includes(".specs/foo/.state.json (deleted: put back") && rows.alone.back,
+      "a state file moved alone, its folder left: both ends put back": () => rows.fileAlone.back && rows.fileAlone.gone && rows.fileAlone.r.reason.includes(".specs/bar/.state.json (new: removed)"),
+    });
+  }
+
+  // ---- spec_upgrade's migrations in this session (the CLI's `upgrade --apply`, which the approval guard does not ask about): the history
+  // records and snapshots it adds document approvals in force — accepted; a history record of an approval that was not — the call's ------
+  {
+    const undoneOf2 = (r, rel) => !!r.out && r.out.decision === "block" && r.reason.includes(rel + " (put back as it was)");
+    const d = project(), f = stateOf(d);
+    as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+    // a pre-1.12 state: its approvals, no history
+    const legacy = JSON.parse(read(f));
+    delete legacy.approvalHistory;
+    fs.writeFileSync(f, JSON.stringify(legacy, null, 2) + "\n");
+    let up = null;
+    const r = call(d, () => { up = as("cli", SID, () => S.specUpgrade(d, { apply: true })); });
+    const after = JSON.parse(read(f));
+    const d2 = project(), f2 = stateOf(d2);
+    const r2 = call(d2, () => {
+      const j = JSON.parse(read(f2));
+      j.approvalHistory = [...(j.approvalHistory || []), { phase: "design", at: "2026-12-17T00:00:00.000Z", by: "agent" }];
+      as("lib", SID, () => E.writeFileAtomic(f2, JSON.stringify(j, null, 2) + "\n"));
+    });
+    all("1.54 AFTER (UPG): spec_upgrade's history records in this session document approvals in force — accepted; a history record of an approval that was not in force — undone (got " +
+      js({ took: r.took, out: r.out ? r.reason.slice(0, 200) : null, hist: Array.isArray(after.approvalHistory) ? after.approvalHistory.length : null, out2: r2.out ? r2.reason.slice(0, 200) : null }) + ")", {
+      "the upgrade ran and wrote the history": () => !!up && Array.isArray(after.approvalHistory) && after.approvalHistory.length >= 1,
+      "accepted, nothing put back": () => r.took && !r.out && !r.left,
+      "a record of an approval not in force: put back": () => undoneOf2(r2, ".specs/foo/.state.json") && !(JSON.parse(read(f2)).approvalHistory || []).some((h) => h.by === "agent"),
+    });
+  }
+
   // ---- the restore's own refusals: changed again since the check began (again), the lock held (busy) ---------------------------
   {
     const d = project(), f = stateOf(d);
