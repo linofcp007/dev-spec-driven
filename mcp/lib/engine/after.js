@@ -40,6 +40,12 @@ const covers = (set, dir) => !!set && (set.all === true || (Array.isArray(set.di
 const parseJson = (buf) => { try { return JSON.parse(textOf(buf)); } catch { return undefined; } };
 const jsonEq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sha256 = (b) => require("crypto").createHash("sha256").update(b).digest("hex");
+// (1.55, review 1 R1-02) a check's journal entries less the moves and removals the replay found voided (never made): no chain counts them
+const live = (es, ctx) => (ctx.voided && ctx.voided.size ? es.filter((e) => !ctx.voided.has(e)) : es);
+// (1.55, review 1 R1-06) an append is journaled first, then written: another hook of the same call (the observe hook's run line) can land
+// between the check's read of a log and its read of the journal — a line called erased is read once more after this pause
+const ERASED_SETTLE_MS = 25;
+const pause = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* no wait */ } };
 
 // ---- the journal -----------------------------------------------------------------------------------------------------------------
 // The entries of the journals a file's writes go to (writes.jsonl and the rotated writes.old.jsonl beside it), from `since` on, for that
@@ -244,14 +250,20 @@ function judge(ch, ctx) {
   // (1.55) a folder or a special file (a FIFO, a device) now where the file was: an undo's read could wait on it for ever, its write fail —
   // reported, never undone
   if (ch.notFile) return { verdict: "report", why: "notFile" };
+  // (1.55, review 1 R1-07) its project's replay threw (a journal that can't be read whole): never judged on half a replay
+  if (ch.replayFailed) return { verdict: "report", why: "unchecked" };
   // (1.55) a file the walk could not read now (past 32 MB, or locked) is read once more, whole up to UNREAD_MAX — the engine reads a
   // state of any size, so a forged one padded past the walk's bound is in force —: read, it is judged as any change (a lock gone by now:
   // the journal tells an engine write); still not (a lock, no permission, past UNREAD_MAX): nothing to compare, nothing to keep — reported
   if (ch.unread) {
+    // (review 1 R2-02) still unread: what keeps a change from being undone — git moved there, an approved call beside it — says so;
+    // "unread" (whose "before" the hook carries to the next call) only where nothing did
+    const unread = () => { const h = held(ch, ctx, { noCopy: true }); return h.why === "noCopy" ? { verdict: "report", why: "unread" } : h; };
     const now = rereadUnread(ch.file, ctx);
-    if (!now) return { verdict: "report", why: "unread" };
-    try { ch.after = { d: stateDigest(ch.file, now) }; } catch { return { verdict: "report", why: "unread" }; }
+    if (!now) return unread();
+    try { ch.after = { d: stateDigest(ch.file, now) }; } catch { return unread(); }
     ch.raw = sha256(now); // (the undo's compare: these bytes again are this digest, no second parse)
+    ch.nowBuf = now; // (review 1 R1-08) the bytes judged below — read once
     delete ch.unread;
     if (ch.before && ch.before.d === ch.after.d) return { verdict: "accepted", why: "same" };
   }
@@ -260,22 +272,36 @@ function judge(ch, ctx) {
   // (1.55) an observed log whose lines did not change (the hook's same): a line a writer journaled in the call and that is gone again —
   // erased, reported; else nothing happened (no copy needed: the lines are the snapshot's)
   if (ch.same) {
-    const now = readBytes(ch.file);
-    if (!now) return { verdict: "accepted", why: "same" };
-    journalTail(ch.file, ctx.memo);
-    const v = logJudged(now, now, journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ch, ctx);
-    return v.erased ? { verdict: "report", why: "erased" } : { verdict: "accepted", why: "same" };
+    const run = () => {
+      const now = readBytes(ch.file);
+      if (!now) return null;
+      journalTail(ch.file, ctx.memo);
+      return logJudged(now, now, live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ctx), ch, ctx);
+    };
+    let v = run();
+    if (v && v.erased) { pause(ERASED_SETTLE_MS); v = run(); }
+    return v && v.erased ? { verdict: "report", why: "erased" } : { verdict: "accepted", why: "same" };
   }
   const before = copyOf(ch, ctx);
   const beforeKnown = !ch.before || !!before; // added: nothing before; else its copy is there
-  const after = ch.kind === "gone" ? null : readBytes(ch.file);
+  const after = ch.kind === "gone" ? null : ch.nowBuf || readBytes(ch.file);
+  delete ch.nowBuf;
   journalTail(ch.file, ctx.memo); // (after the read: every write the bytes hold was journaled before it was made)
-  const entries = journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo);
+  const entries = live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ctx);
   // (1.55) a "before" carried from an earlier call (the hook's carry: the file unread in between) the engine moved since: not followed
   if (Number.isFinite(ch.since) && entries.some((e) => typeof e.m === "string" || own(e, "v"))) return { verdict: "report", why: "move" };
   const kind = (guardedFileOf(ch.file) || {}).setting;
   if (kind === "observed" && after && (ch.kind === "added" || before)) {
-    const v = logJudged(before, after, entries, ch, ctx);
+    let v = logJudged(before, after, entries, ch, ctx);
+    if (v.erased) { // (R1-06) read once more after a pause: a line still on its way is no line taken out
+      pause(ERASED_SETTLE_MS);
+      const again = readBytes(ch.file);
+      if (again) {
+        journalTail(ch.file, ctx.memo);
+        const v2 = logJudged(before, again, live(journalFor(ch.file, sinceOf(ch, ctx) - AFTER_SKEW_MS, ctx.memo), ctx), ch, ctx);
+        if (!v2.erased) v = v2;
+      }
+    }
     if (v.ok) return { verdict: "accepted", why: "journal" };
     if (v.clean) return { verdict: "report", why: "erased" }; // (1.55) a run line taken out: nothing to write back (the journal holds no line)
     if (!v.whole) return held(ch, ctx, { restore: before });
@@ -303,7 +329,7 @@ function othersRecorded(ctx, own) {
     for (const f of featureDirs(pr.dir).filter((x) => !x.archived)) {
       const file = path.join(f.dir, ".state.json"), c = changed.get(key(file));
       if (c) continue;
-      const b = readBytes(file);
+      const b = readBytes(file, UNREAD_MAX); // (review 1 R1-08: no state read past the unread bound — past it, unknown)
       if (b) { const v = parseJson(b); m.set(key(file), v === undefined ? null : v); } else if (regularAt(file)) m.set(key(file), undefined); // (a regular file it cannot read: unknown — a link, a FIFO: none, as the engine reads it)
     }
     for (const [k, c] of changed) {
@@ -421,7 +447,9 @@ const regularAt = (p) => { try { return fs.lstatSync(p).isFile(); } catch { retu
 function passages(changes, ctx) {
   const byJournal = new Map();
   for (const c of changes) {
-    if (!isFeatureFile(c.file) || Number.isFinite(c.since) || c.same) continue; // (a carried "before", a log's lines as they were: the plain judge's)
+    // (a carried "before": the plain judge's; review 1 R1-05: a log whose lines end as they were is replayed where the call moved it — a line
+    // appended while it was away and taken out again is seen there)
+    if (!isFeatureFile(c.file) || Number.isFinite(c.since)) continue;
     const j = journalPathOf(c.file);
     if (!j) continue;
     if (!byJournal.has(j)) byJournal.set(j, []);
@@ -440,6 +468,8 @@ function replay(j, cs, ctx) {
   if (!K.size) return;
   const thereNow = (k) => (byKey.has(k) ? byKey.get(k).kind !== "gone" : regularAt(k));
   const occ = new Map(), tokens = [], badKeys = new Set(), ignored = new Set(), lastOut = new Map(), lastRemoval = new Map();
+  // (review 1 R1-03) what no void-only place clears: a void the replay cannot place, the disk contradicting where the replay ends
+  const hard = new Set(), hardBad = (k) => { badKeys.add(k); hard.add(k); };
   const tok = (k, created, open) => {
     const T = { k0: k, c0: byKey.get(k) || null, created, segs: [{ k, open, close: Infinity }], touched: new Set([k]), transit: null, removed: -1, all, ignored, byKey };
     tokens.push(T);
@@ -454,16 +484,16 @@ function replay(j, cs, ctx) {
     if (own(e, "v")) { // a move (or a removal) journaled and never made: the file back where it was
       if (e.v === true) {
         const R = lastRemoval.get(k);
-        if (T || !R || R.T.removed !== R.i) return badKeys.add(k);
+        if (T || !R || R.T.removed !== R.i) return hardBad(k);
         R.T.removed = -1; lastSeg(R.T).close = Infinity; occ.set(k, R.T); ignored.add(R.i);
         return;
       }
       const M = lastOut.get(k);
-      if (T || !M || M.to !== e.v) return badKeys.add(k);
+      if (T || !M || M.to !== e.v) return hardBad(k);
       const X = M.T;
       if (X.transit && X.transit.out === M.i) X.transit = null;
       else if (occ.get(e.v) === X && lastSeg(X).k === e.v && M.in !== undefined && lastSeg(X).open === M.in) { X.segs.pop(); occ.set(e.v, null); ignored.add(M.in); }
-      else return badKeys.add(k);
+      else return hardBad(k);
       lastSeg(X).close = Infinity; occ.set(k, X); ignored.add(M.i);
       return;
     }
@@ -499,17 +529,20 @@ function replay(j, cs, ctx) {
     }
     if (typeof e.h === "string" && e.r === null) badKeys.add(k); // a creation on a filled place
   });
-  for (const k of K) if (!!occ.get(k) !== thereNow(k)) badKeys.add(k);
-  for (const T of tokens) if (T.transit) { badKeys.add(T.transit.from); badKeys.add(T.transit.to); }
+  for (const k of K) if (!!occ.get(k) !== thereNow(k)) hardBad(k);
+  for (const T of tokens) if (T.transit) { hardBad(T.transit.from); hardBad(T.transit.to); }
   // a removal whose first place another file fills now cannot be put back there
-  for (const T of tokens) if (T.removed >= 0 && !T.created && occ.get(T.k0)) badKeys.add(T.k0);
+  for (const T of tokens) if (T.removed >= 0 && !T.created && occ.get(T.k0)) hardBad(T.k0);
   // (1.55) a place no move the call MADE touched (each one there voided — never made): its story is plain writes, the plain judge's (a
   // void-only place's step the replay cannot place is no move's)
   const made = new Set();
   all.forEach((e, i) => { if (e.t >= ctx.t && typeof e.m === "string" && !ignored.has(i) && K.has(e.p)) made.add(e.p); });
-  const voidOnly = new Set([...K].filter((k) => !made.has(k)));
+  const voidOnly = new Set([...K].filter((k) => !made.has(k) && !hard.has(k)));
   for (const k of voidOnly) badKeys.delete(k);
   for (const T of tokens) if ([...T.touched].some((k) => badKeys.has(k))) T.bad = true;
+  // (review 1 R1-01) a token that ends at a place other than its first where nothing changed: that place holds what it held before the
+  // call, not what the token carried — nothing would judge where it went: not followed (each place it touched reported)
+  for (const T of tokens) if (!T.bad && T.removed < 0 && lastSeg(T).k !== T.k0 && !byKey.has(lastSeg(T).k)) T.bad = true;
   // a feature's log moves with its folder: it is followed only where its folder's .state.json was followed through the same folders from
   // the same step on (and ended the same way) — an append journals no r, so a log emptied by hand and appended to again passes its own steps
   const folders = (segs) => segs.map((s) => featureFolderOf(s.k)).map((f) => (f ? (FOLD_CASE ? f.toLowerCase() : f) : null)).join("\n");
@@ -535,6 +568,7 @@ function replay(j, cs, ctx) {
     if (voidOnly.has(k)) delete c.passage;
     else if (unfollowed.has(k) || !c.passage) { delete c.passage; c.unfollowed = true; }
   }
+  for (const i of ignored) ctx.voided.add(all[i]); // (R1-02) the entries of the moves never made: no plain chain counts them
 }
 // A followed change's verdict, once per token: the place it left is the move's (accepted); where it ends (and, ended by a removal, where it
 // began) it is accepted, or put back as it was before the call — the content the moves carried, never an edit that rode them.
@@ -570,7 +604,15 @@ function passageVerdict(T, ctx) {
     (si === 0 ? (T.created ? i >= s.open : e.t >= ctx.t - AFTER_SKEW_MS) : i >= s.open));
   const fail = { ok: false, restore: before };
   if (kind === "observed" && cn) {
-    const v = logJudged(before, after, T.segs.flatMap(windowOf), cn, ctx);
+    let v = logJudged(before, after, T.segs.flatMap(windowOf), cn, ctx);
+    if (v.erased) { // (R1-06) read once more after a pause
+      pause(ERASED_SETTLE_MS);
+      const again = readBytes(cn.file);
+      if (again) {
+        journalTail(fileN, ctx.memo);
+        if (ctx.memo.get(journalPathOf(fileN)).all === T.all) { const v2 = logJudged(before, again, T.segs.flatMap(windowOf), cn, ctx); if (!v2.erased) v = v2; }
+      }
+    }
     if (v.ok) return { ok: true };
     if (v.clean) return { ok: false, report: "erased" };
     const rest = v.whole ? withLines(before, v.kept) : before;
@@ -660,7 +702,7 @@ function undo(ch, r, ctx) {
 // → { items: [{ file, rel, project, kind, verdict: "accepted" | "undone" | "reported", why, kept? }], block, reason, userNote }
 function afterCheck(input) {
   const ctx = { session: String(input.session || ""), t: Number(input.t) || 0, checkAt: Date.now(), memo: new Map(), asked: input.asked || null,
-    overlaps: Array.isArray(input.overlaps) ? input.overlaps : [], blob: input.blob, keep: input.keep, busy: new Set(),
+    overlaps: Array.isArray(input.overlaps) ? input.overlaps : [], blob: input.blob, keep: input.keep, busy: new Set(), voided: new Set(),
     deadline: Number.isFinite(input.deadline) ? input.deadline : Infinity };
   const items = [];
   let lang = "en", deny = false;
@@ -670,7 +712,11 @@ function afterCheck(input) {
     // (a feature folder the call moved whole: its state files leave with it — read before any undo writes one back or removes one)
     const changes = project.changes || [];
     for (const ch of changes) { const d = ch.kind === "gone" ? featureFolderOf(ch.file) : null; ch.folderGone = !!d && entryGone(d); }
-    passages(changes, ctx);
+    try { passages(changes, ctx); } catch {
+      // (review 1 R1-07) a replay that throws (a journal that can't be read whole): its project's feature files are reported, never judged
+      // on half a replay
+      for (const ch of changes) { delete ch.passage; delete ch.unfollowed; if (isFeatureFile(ch.file)) ch.replayFailed = true; }
+    }
     for (const ch of changes) queue.push({ project, ch });
   }
   // (1.55) the files the walk could not read last: their re-read is the slow part, and it takes no other file's undo past the deadline
@@ -678,7 +724,7 @@ function afterCheck(input) {
   for (const { project, ch } of queue) {
     ctx.project = project;
     let j;
-    try { j = judge(ch, ctx); } catch { j = { verdict: "report", why: "failed" }; } // (a judge that throws reports its file, never the whole check)
+    try { j = judge(ch, ctx); } catch { j = { verdict: "report", why: "unchecked" }; } // (a judge that throws reports its file, never the whole check)
     const item = { file: ch.file, rel: path.relative(project.dir, ch.file).split(path.sep).join("/"), project: project.dir, kind: ch.kind, verdict: "accepted", why: j.why };
     if (j.verdict === "report") item.verdict = "reported";
     if (j.verdict === "undo") {

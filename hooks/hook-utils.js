@@ -515,11 +515,19 @@ function markAsked(payload, raw, out, dirs) {
       ...(typeof agent === "string" && agent ? { a: agent } : {}), ...(tool === "Monitor" ? { bg: true } : {}), ...(files ? { f: files } : {}) });
   } catch { /* no marker: the after-check judges the call as unasked */ }
 }
+// A Write / Edit target that can't be one: its text names no .specs, no 8.3 short name (`SPECS~1`, `ROADMA~1.JSO`) and none of
+// the guarded file names (a trailing dot or space too: Win32 drops it) — through a folder linked to .specs/ (`sx/roadmap.json`) only its
+// real path names .specs. The approval hook's pre-check (it asks about no other target, so it marks none) and endAsked's.
+const RE_EDIT_MAYBE = /\.specs|\.guardian|~\d|(?:^|[\\/])(?:roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|baseline\.json)[\s.]*$/i;
 // (1.55) A call's asked marker stamped with its end — at the PostToolUse of a tool the after-check never sees (Write, Edit, NotebookEdit:
-// spec-hook.js), so its span [t, end] is known, as the after-hook stamps its own calls'. One lstat when there is none. Never throws.
+// spec-hook.js), so its span [t, end] is known, as the after-hook stamps its own calls'. (review 1 R2-05) Only a target the approval
+// hook could have asked about (RE_EDIT_MAYBE: a regex on every edit of every project), then one lstat when there is no marker. Never throws.
 function endAsked(payload, now = Date.now()) {
   const fs = require("fs");
   try {
+    const ti = payload && typeof payload === "object" && payload.tool_input && typeof payload.tool_input === "object" ? payload.tool_input : {};
+    const fp = typeof ti.file_path === "string" ? ti.file_path : typeof ti.notebook_path === "string" ? ti.notebook_path : "";
+    if (!RE_EDIT_MAYBE.test(fp)) return;
     const { session, id } = callIds(payload);
     if (!session || !id) return;
     const base = afterBase(), dir = storeSessionDir(base, session), f = path.join(dir, id + ".asked");
@@ -593,7 +601,7 @@ function claimMatch(message, f, scan) {
 }
 
 module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, wholeCandidate, nearGuarded, isNetwork, shareOf, approvalProjects, sessionFlagFile, sessionHash, storeBase,
-  storeSessionDir, isOwnDir, ownDir, writeStoreFile, writeStoreJson, sweepStore, afterBase, afterChecked, callIds, markAsked, endAsked, RE_TOOL_ID, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
+  storeSessionDir, isOwnDir, ownDir, writeStoreFile, writeStoreJson, sweepStore, afterBase, afterChecked, callIds, markAsked, endAsked, RE_EDIT_MAYBE, RE_TOOL_ID, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
   unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

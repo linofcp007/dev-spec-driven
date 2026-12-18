@@ -2365,7 +2365,7 @@ const msg = {
       line: {
         undone: (p) => `${p} (restaurado como estaba)`,
         removed: (p) => `${p} (nuevo: eliminado)`,
-        back: (p) => `${p} (borrado: restaurado — los demás ficheros de la carpeta no; git restaura los que sigue)`,
+        back: (p) => `${p} (borrado: restaurado — los demás ficheros de la carpeta no; git puede restaurar los que tiene bajo control)`,
         restored: (p) => `${p} (borrado: restaurado)`,
         git: (p) => `${p} (git también se movió en esta llamada: se dejó como estaba)`,
         overlap: (p) => `${p} (una llamada aprobada se ejecutó a la vez: se dejó como estaba)`,
@@ -2376,6 +2376,7 @@ const msg = {
         late: (p) => `${p} (la comprobación se quedó sin tiempo: se dejó como estaba)`,
         link: (p) => `${p} (ahora se llega a él por un enlace simbólico: se dejó como estaba)`,
         unread: (p) => `${p} (demasiado grande o ilegible para comprobarlo: se dejó como estaba)`,
+        unchecked: (p) => `${p} (la comprobación falló en este fichero: se dejó como estaba)`,
         erased: (p) => `${p} (una línea de ejecución que dev-spec escribió durante esta llamada fue quitada: se dejó como estaba)`,
         notFile: (p) => `${p} (ya no es un fichero normal — ahora una carpeta o un fichero especial: se dejó como estaba)`,
         move: (p) => `${p} (movido por dev-spec de un modo que la comprobación no sigue: se dejó como estaba)`,

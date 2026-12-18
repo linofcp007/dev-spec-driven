@@ -169,7 +169,7 @@ function writeIfAbsent(file, content) {
   }
   forgetCached(file);
   mkdirp(path.dirname(file));
-  journalWrite(file, () => [{ h: PROBE.stateDigest(file, toBuf(content)) }]); // (1.54) an entry no file matches when it exists: harmless
+  journalWrite(file, () => [{ h: PROBE.stateDigest(file, toBuf(content)) }]); // (1.54) an entry no file matches when it exists (see journalWrite)
   try {
     fs.writeFileSync(file, content, { encoding: "utf8", flag: "wx" }); // atomic "create only" — never clobbers
     return true;
@@ -300,7 +300,8 @@ function removeEmptySpecDir(dir) {
 // racing an engine write (the observe hook's async append, the MCP server in the same batch) never meets one the journal doesn't hold.
 // One line per entry, { p: probe.js fileKey, h: stateDigest of the new content | null (gone) — or a: an appended line's lineDigest —, t },
 // in the journal beside the file (probe.js journalPathOf: <the nearest .specs>/.execution/writes.jsonl; .execution/ ignores itself),
-// rotated past JOURNAL_MAX bytes to writes.old.jsonl. A write that then fails leaves an entry no file matches: harmless. Best effort: a
+// rotated past JOURNAL_MAX bytes to writes.old.jsonl. A write that then fails leaves an entry no file matches: harmless for a state
+// file (nothing matches it); an appended line that never landed is read as taken out (a stated false report, 1.55). Best effort: a
 // journal that can't be written (a read-only folder, a link on the way — the gate) never fails the write — the after-check then reads
 // that change as not the engine's (it undoes it, keeping the bytes, and says so). Never in a dry run. entries(): built only for a
 // guarded file (no digest on any other write). Each entry also says who wrote it: w — the process's surface, set on globalThis under

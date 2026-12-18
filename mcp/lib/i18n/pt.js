@@ -2376,7 +2376,7 @@ const msg = {
       line: {
         undone: (p) => `${p} (reposto como estava)`,
         removed: (p) => `${p} (novo: removido)`,
-        back: (p) => `${p} (apagado: reposto — os outros ficheiros da pasta não; o git repõe os que acompanha)`,
+        back: (p) => `${p} (apagado: reposto — os outros ficheiros da pasta não; o git pode repor os que acompanha)`,
         restored: (p) => `${p} (apagado: reposto)`,
         git: (p) => `${p} (o git também mexeu nesta chamada: ficou como estava)`,
         overlap: (p) => `${p} (uma chamada aprovada correu ao mesmo tempo: ficou como estava)`,
@@ -2387,6 +2387,7 @@ const msg = {
         late: (p) => `${p} (a verificação ficou sem tempo: ficou como estava)`,
         link: (p) => `${p} (o caminho até ele passa agora por uma ligação simbólica: ficou como estava)`,
         unread: (p) => `${p} (grande demais ou ilegível para verificar: ficou como estava)`,
+        unchecked: (p) => `${p} (a verificação falhou neste ficheiro: ficou como estava)`,
         erased: (p) => `${p} (uma linha de execução que o dev-spec escreveu durante esta chamada foi retirada: ficou como estava)`,
         notFile: (p) => `${p} (já não é um ficheiro comum — agora uma pasta ou um ficheiro especial: ficou como estava)`,
         move: (p) => `${p} (movido pelo dev-spec de um modo que a verificação não segue: ficou como estava)`,

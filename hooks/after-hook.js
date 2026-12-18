@@ -21,7 +21,8 @@
  * PostToolUse took within PRE_STALE_MS (the call declined, denied by a hook or a rule, cancelled) is swept by a later call's.
  *
  * After it (PostToolUse / PostToolUseFailure): the snapshot read and kept as last.json; the same walk again; a file whose signature moved is
- * compared by digest (a file the walk could not read — past READ_MAX, or locked — is `unread`: reported). Where git's facts moved and
+ * compared by digest (a file the walk could not read — past READ_MAX, or locked — is `unread`: the engine reads it again, whole, up to its
+ * UNREAD_MAX when it has time; still unread, it is reported and its "before" carried to the session's next call — CARRY, carryInto). Where git's facts moved and
  * HEAD names another commit, git itself says (one `cat-file --batch`) whether each changed file now holds what that commit holds (a gone
  * one: the commit before held it) — the commit older than the call, never the guards' record: git's own (accepted); otherwise git moved
  * (reported, never undone — the guards' record undone even then).
@@ -33,7 +34,7 @@
  *
  * Fail mode (claude-code-integration.md → Each hook's fail mode): it never blocks a call (it runs after it) and never fails a call on its
  * own trouble — a malformed payload, a store it cannot write, an internal throw: silent, nothing checked. Its stated limits (the CHANGELOG
- * [1.54.0] and the maintainer note): a background call, a project it does not know of, a network folder, a call that also writes the
+ * [1.54.0] and [1.55.0], and the maintainer note): a background call, a project it does not know of, a network folder, a call that also writes the
  * engine's journal or the hook's own store, git's moves (reported only), a commit made in the same call.
  */
 
@@ -100,7 +101,9 @@ function look(file, keep, was, last) {
   if (!st.isFile()) return { s: st.isSymbolicLink() ? "link" : st.isDirectory() ? "dir" : "other" };
   const s = [st.size, st.mtimeMs, st.ctimeMs, st.ino].join(":");
   if (st.size > READ_MAX || (was !== undefined && s === was)) return { s };
-  if (isObj(last) && last.s === s && typeof last.d === "string" && (typeof last.b === "string" ? /^[0-9a-f]{64}$/.test(last.b) : st.size > BLOB_MAX)) {
+  // (1.55, review 1 R2-01) an entry the last snapshot CARRIED (ct: an earlier call's reading of a file it could not read) is no reading of
+  // the file as it is: read again
+  if (isObj(last) && last.s === s && typeof last.d === "string" && !Number.isFinite(last.ct) && (typeof last.b === "string" ? /^[0-9a-f]{64}$/.test(last.b) : st.size > BLOB_MAX)) {
     return typeof last.b === "string" ? { s, d: last.d, b: last.b } : { s, d: last.d };
   }
   let buf;
@@ -249,29 +252,30 @@ function before(payload, ids) {
   const last = lastSnapshot(sdir);
   const keeper = blobKeeper(sdir, last ? last.bt : null);
   const w = walk(projects, keeper, last);
-  carryInto(sdir, w.projects);
+  carryInto(sdir, w.projects, t);
   HU.writeStoreJson(path.join(sdir, ids.id + ".pre.json"), { v: 1, t, tool: toolOf(payload), root: __dirname, bt: keeper.total(), projects: w.projects, git: w.git });
   return null;
 }
 // (1.55) the carried entries (CARRY) → into a snapshot's files: one it could not read either takes the carried digest and copy (ct: when
-// they were read); one it read drops its carry. → nothing
+// they were read); one it read drops its carry — and so does (review 1 R2-02) a file this snapshot does not hold (another project's call,
+// the feature archived or removed: the carry never comes back to it) and one older than PRE_STALE_MS. → nothing
 const unreadEntry = (e) => isObj(e) && !e.d && typeof e.s === "string" && !["link", "dir", "other"].includes(e.s);
 function readCarry(sdir) {
   const f = path.join(sdir, CARRY), st = lstat(f);
   if (!st || !st.isFile() || st.size > 1024 * 1024) return {};
-  try { const v = JSON.parse(fs.readFileSync(f, "utf8")); return isObj(v) && isObj(v.files) ? v.files : {}; } catch { return {}; }
+  try { const v = JSON.parse(probe().readRegularText(f) || ""); return isObj(v) && isObj(v.files) ? v.files : {}; } catch { return {}; }
 }
-function carryInto(sdir, projects) {
+function carryInto(sdir, projects, now) {
   const c = readCarry(sdir);
   if (!Object.keys(c).length) return;
-  let moved = false;
-  for (const p of projects) for (const [f, e] of Object.entries(p.files)) {
-    const k = c[f];
-    if (!isObj(k)) continue;
-    if (unreadEntry(e) && typeof k.d === "string" && Number.isFinite(k.t)) Object.assign(e, { d: k.d, ...(typeof k.b === "string" ? { b: k.b } : {}), ct: k.t });
-    else { delete c[f]; moved = true; }
+  const held = new Map();
+  for (const p of projects) for (const [f, e] of Object.entries(p.files)) if (!held.has(f)) held.set(f, e);
+  for (const [f, k] of Object.entries(c)) {
+    const e = held.get(f);
+    if (e && unreadEntry(e) && isObj(k) && typeof k.d === "string" && Number.isFinite(k.t) && now - k.t <= PRE_STALE_MS) Object.assign(e, { d: k.d, ...(typeof k.b === "string" ? { b: k.b } : {}), ct: k.t });
+    else delete c[f];
   }
-  if (moved) HU.writeStoreJson(path.join(sdir, CARRY), { v: 1, files: c });
+  HU.writeStoreJson(path.join(sdir, CARRY), { v: 1, files: c });
 }
 // (1.55) after a check: a file reported unread keeps what the snapshot read of it (or what it carried) for the next one; any other verdict
 // on it ends its carry
@@ -289,6 +293,16 @@ function carryFrom(sdir, pre, items) {
 }
 
 // ---- after the call --------------------------------------------------------------------------------------------------------------
+// (1.55, review 1 R2-03) Does no folder between `top` (excluded) and the file list the file's path in its own spelling any more? A
+// folder that can't be listed: gone.
+function spellingGone(file, top) {
+  for (let d = file; d.length > top.length && path.dirname(d) !== d; d = path.dirname(d)) {
+    let names;
+    try { names = fs.readdirSync(path.dirname(d)); } catch { return true; }
+    if (!names.includes(path.basename(d))) return true;
+  }
+  return false;
+}
 function readPre(file) {
   const st = lstat(file);
   if (!st || !st.isFile() || st.size > PRE_MAX) return null;
@@ -296,11 +310,13 @@ function readPre(file) {
 }
 // this call's asked marker → its projects, stamped with its end (every PostToolUse with a snapshot: an unended marker counts as an overlap
 // for 11 minutes) — or null
+// (1.55, review 1 R2-06) a marker's JSON, read only from a regular file (probe.js openRegular: a FIFO planted as x.asked never waits) → the
+// value | null
+const readMarker = (f) => { try { return JSON.parse(probe().readRegularText(f) || ""); } catch { return null; } };
 function askedMine(sdir, id, now) {
   const f = path.join(sdir, id + ".asked");
   if (!lstat(f)) return null;
-  let m;
-  try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; }
+  const m = readMarker(f);
   if (!isObj(m) || typeof m.t !== "number") return null;
   HU.writeStoreJson(f, { ...m, end: now });
   return { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
@@ -321,8 +337,7 @@ function askedOthers(base, sdir, id, from, now, agent) {
     try { names = fs.readdirSync(d).filter((n) => n.endsWith(".asked")); } catch { continue; }
     for (const n of names) {
       const f = path.join(d, n);
-      let m;
-      try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { continue; }
+      const m = readMarker(f);
       if (!isObj(m) || typeof m.t !== "number") continue;
       if (here && n === id + ".asked") continue;
       const set = { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
@@ -430,10 +445,14 @@ function after(payload, ids, started) {
     const a = isObj(p.files) ? p.files : {}, b = nowW.projects[i] ? nowW.projects[i].files : {};
     const changes = [];
     // (1.55) the two walks paired by the folded name where the file system folds case: a feature folder renamed by hand in case alone
-    // holds the same files — never one gone and one added (whose undo would remove the state)
-    const bOf = new Map(Object.keys(b).map((f) => [fold(f), f])), aFold = new Set(Object.keys(a).map(fold));
-    for (const f of [...Object.keys(a), ...Object.keys(b).filter((f) => !aFold.has(fold(f)))]) {
-      const x = a[f] || null, y = b[f] || (x && bOf.has(fold(f)) ? b[bOf.get(fold(f))] : null) || null;
+    // holds the same files — never one gone and one added (whose undo would remove the state). (review 1 R2-03) Only where no folder on
+    // the name's way still lists it in its own spelling: a case-sensitive folder (WSL's, fsutil's, a case-sensitive APFS volume) holding
+    // foo and FOO keeps the two names apart, as in 1.54
+    const bOf = new Map(Object.keys(b).map((f) => [fold(f), f])), pairs = new Map();
+    for (const f of Object.keys(a)) if (!b[f] && bOf.has(fold(f)) && !a[bOf.get(fold(f))] && spellingGone(f, p.dir)) pairs.set(f, bOf.get(fold(f)));
+    const paired = new Set(pairs.values());
+    for (const f of [...Object.keys(a), ...Object.keys(b).filter((g) => !a[g] && !paired.has(g))]) {
+      const x = a[f] || null, y = b[f] || (pairs.has(f) ? b[pairs.get(f)] : null) || null;
       if (x && y && x.s === y.s) continue;
       // (1.55) a digest that did not move: no change — but an observed log's lines may be as before because a line appended in the call was
       // taken out again: judged by its journal (same: erased or accepted, nothing written)

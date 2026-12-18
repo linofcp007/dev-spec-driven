@@ -5,7 +5,7 @@
  * dev-spec-driven — local hook handler (zero-dependency).
  *
  * Wired from hooks/hooks.json for two events:
- *   - PostToolUse (Write|Edit): when a `.specs/.../requirements.md` is saved, lint EARS;
+ *   - PostToolUse (Write|Edit|NotebookEdit — 1.55: an approved edit's asked marker gets its end, hook-utils endAsked): when a `.specs/.../requirements.md` is saved, lint EARS;
  *     when a `.specs/.../tasks.md` is saved, run a traceability check; when a `.specs/.../design.md`
  *     is saved, run its mandatory checks for the active tracks. Surfaces gaps in the moment, with zero CI and zero
  *     cost. Any spec edit also marks ROADMAP.md / SPECS.md stale (a stamp, .specs/.execution/roadmap-stale —
