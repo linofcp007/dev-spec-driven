@@ -157,6 +157,7 @@ const PTBR_PHRASES = {
   "à espera das": "aguardando as", "à espera": "aguardando",
   // a symlink is a "link" in Brazil (a "ligação" is a phone call); a connection to the harness, an integration
   "é uma ligação simbólica": "é um link simbólico", "uma ligação (simbólica, ou uma junction)": "um link (simbólico ou junction)",
+  "passa agora por uma ligação simbólica": "passa agora por um link simbólico", // 1.54 the after-check's link line
   "uma ligação (link simbólico, junction)": "um link (simbólico ou junction)",
   "é uma ligação ou uma pasta": "é um link ou uma pasta", "uma ligação para fora do projeto": "um link simbólico para fora do projeto",
   "repõe a ligação": "restaura o vínculo", "ligação ao harness": "integração com o harness",
