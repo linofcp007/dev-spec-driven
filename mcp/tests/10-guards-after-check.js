@@ -897,8 +897,22 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const r = call(d, () => { as("cli", SID, () => E.specWrite(flog, line, { append: true })); as("cli", SID, () => S.archiveFeature(d, "foo")); });
       rows.logArchive = { r, d, log: read(path.join(d, ".specs", "_archive", "foo", ".execution", "observed.jsonl")), zombie: fs.existsSync(path.join(d, ".specs", "foo")) };
     }
+    {
+      // review round 3 (A2): a place left and filled again in one call — renamed bar to baz, then foo to bar
+      const d = project();
+      as("mcp", null, () => { S.createFeature(d, "bar", ["core"], "second", null, "en"); S.approvePhase(d, "foo", "requirements", "t", { force: true }); });
+      const fooWas = read(stateOf(d)), barWas = read(stateOf(d, "bar"));
+      const r = call(d, () => { as("cli", SID, () => S.renameFeature(d, "bar", "baz")); as("cli", SID, () => S.renameFeature(d, "foo", "bar")); });
+      rows.chain = { r, d, fooWas, barWas };
+      // (A3): archived, then a feature of the same name created
+      const d2 = project();
+      as("mcp", null, () => S.approvePhase(d2, "foo", "requirements", "t", { force: true }));
+      const was2 = read(stateOf(d2));
+      const r2 = call(d2, () => { as("cli", SID, () => S.archiveFeature(d2, "foo")); as("cli", SID, () => S.createFeature(d2, "foo", ["core"], "again", null, "en")); });
+      rows.recreate = { r: r2, d: d2, was: was2 };
+    }
     const silent = (x) => x.r.took && !x.r.out && !x.r.left;
-    all("1.54 AFTER (MOVE2): a move paired through the journal — an engine write before it (this session's CLI, another session's MCP server, a terminal), two folders moved in one call, one moved twice, a feature's log appended then moved: accepted; a removal beside a move: put back; a script's approval before the move, a hand edit made between an archive and a restore the call then archives again: put back where it arrived (got " +
+    all("1.54 AFTER (MOVE2): a move paired through the journal — an engine write before it (this session's CLI, another session's MCP server, a terminal), two folders moved in one call, one moved twice, a feature's log appended then moved: accepted; a removal beside a move: put back; a script's approval before the move, put back where it arrived; a place passed twice, left and filled again, a name archived and created again: reported, nothing written (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 160) : null]))) + ")", {
       "a CLI write, then the archive: accepted, the track kept": () => silent(rows.trackArchive) && /ui/.test(tracks(arch(rows.trackArchive.d))),
       "another session's MCP write, then the archive: accepted": () => silent(rows.otherArchive) && /ui/.test(tracks(arch(rows.otherArchive.d))),
@@ -912,8 +926,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         !!read(stateOf(rows.removeBeside.d, "zed")) && !rows.removeBeside.r.reason.includes("baz") && !!read(stateOf(rows.removeBeside.d, "baz")),
       "a script's approval, then the archive: put back as it was where it arrived, the old place not made again": () => rows.libBefore.r.reason.includes(".specs/_archive/foo/.state.json (put back as it was)") &&
         read(arch(rows.libBefore.d)) === rows.libBefore.was && !fs.existsSync(path.join(rows.libBefore.d, ".specs", "foo")),
-      "archived, edited by hand, restored, archived again: put back as it was where it arrived": () => rows.roundTrip.r.reason.includes(".specs/_archive/foo/.state.json (put back as it was)") &&
-        read(arch(rows.roundTrip.d)) === rows.roundTrip.was,
+      "archived, edited by hand, restored, archived again: reported, left in place (no clean passage)": () => rows.roundTrip.r.reason.includes(".specs/_archive/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+        /"note": "hand"/.test(read(arch(rows.roundTrip.d)) || ""),
+      "renamed bar to baz, then foo to bar: every end reported, nothing written": () => ["bar", "baz", "foo"].every((s) => rows.chain.r.reason.includes(".specs/" + s + "/.state.json (moved by dev-spec in a way the check does not follow: left in place)")) &&
+        read(stateOf(rows.chain.d, "bar")) === rows.chain.fooWas && read(stateOf(rows.chain.d, "baz")) === rows.chain.barWas,
+      "archived, then a feature of the same name created: both reported, the archived state kept": () => rows.recreate.r.reason.includes(".specs/_archive/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+        approved(arch(rows.recreate.d)) === true,
     });
   }
 
@@ -1100,12 +1118,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       rows.bigForged = { r: r2, back: false };
       fs.rmSync(nf, { force: true }); fs.rmSync(f2, { force: true });
     }
-    all("1.54 AFTER (R3): a feature renamed or archived away and back with its kind edited by hand on the way: put back; a feature log's red run removed by hand, then renamed or archived and restored: put back; the project log's red run removed and a reader-dropped line added before the CLI's trim: put back; an approved Edit whose ask came before the call: no call beside a subagent's forgery — put back; a state padded past 32 MB, new or forged: reported (got " +
+    all("1.54 AFTER (R3): a feature renamed or archived away and back with its kind edited by hand on the way: reported, never accepted; a feature log's red run removed by hand, then renamed: put back, archived and restored: reported; the project log's red run removed and a reader-dropped line added before the CLI's trim: put back; an approved Edit whose ask came before the call: no call beside a subagent's forgery — put back; a state padded past 32 MB, new or forged: reported (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, [x.back, x.r.reason.slice(0, 140)]]))) + ")", {
-      "renamed away, kind edited, renamed back: put back": () => rows.awayRename.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.awayRename.back,
-      "archived, kind edited, restored: put back": () => rows.awayArchive.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.awayArchive.back,
+      "renamed away, kind edited, renamed back: reported, never accepted": () => rows.awayRename.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)"),
+      "archived, kind edited, restored: reported, never accepted": () => rows.awayArchive.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)"),
       "a feature log's red run removed, then renamed: put back where it arrived": () => rows.redRename.r.reason.includes(".specs/baz/.execution/observed.jsonl (put back as it was)") && rows.redRename.back,
-      "…then archived and restored: put back": () => rows.redRound.r.reason.includes(".specs/foo/.execution/observed.jsonl (put back as it was)") && rows.redRound.back,
+      "…then archived and restored: reported, never accepted": () => rows.redRound.r.reason.includes(".specs/foo/.execution/observed.jsonl (moved by dev-spec in a way the check does not follow: left in place)"),
       "the project log's red run removed before the CLI's trim: put back": () => rows.redTrim.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.redTrim.back,
       "an approved Edit's ask before the call, a subagent's forgery: put back": () => rows.oldEdit.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.oldEdit.back,
       "a new state padded past 32 MB: reported": () => rows.bigNew.r.reason.includes(".specs/bar/.state.json (too big or unreadable to check: left in place)"),

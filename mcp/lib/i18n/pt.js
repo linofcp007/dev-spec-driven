@@ -2387,6 +2387,7 @@ const msg = {
         late: (p) => `${p} (a verificação ficou sem tempo: ficou como estava)`,
         link: (p) => `${p} (o caminho até ele passa agora por uma ligação simbólica: ficou como estava)`,
         unread: (p) => `${p} (grande demais ou ilegível para verificar: ficou como estava)`,
+        move: (p) => `${p} (movido pelo dev-spec de um modo que a verificação não segue: ficou como estava)`,
       },
       more: (n) => `e mais ${n}`,
     },

@@ -237,6 +237,10 @@ function judge(ch, ctx) {
   const after = ch.kind === "gone" ? null : readBytes(ch.file);
   journalTail(ch.file, ctx.memo); // (after the read: every write the bytes hold was journaled before it was made)
   const entries = journalFor(ch.file, ctx.t - AFTER_SKEW_MS, ctx.memo);
+  // an engine move the pairing does not follow touched this file (a place left and filled again, a feature moved away and back, one
+  // moved onto a place another left): nothing tells whose content it now holds — reported, never undone (an undo could put one feature's
+  // state into another's folder, or carry back an edit made elsewhere)
+  if (entries.some((e) => typeof e.m === "string" && e.t >= ctx.t)) return { verdict: "report", why: "move" };
   const kind = (guardedFileOf(ch.file) || {}).setting;
   if (kind === "observed" && after && (ch.kind === "added" || before)) {
     const v = logJudged(before, after, entries, ch, ctx);
@@ -248,9 +252,7 @@ function judge(ch, ctx) {
   // any other change: a chain of journaled writes from what the snapshot saw to what the file holds now, each link a writer that may
   const links = chainOf(entries, ch.before ? ch.before.d : null, ch.kind === "gone" ? null : ch.after.d);
   const classed = kind === "observed" ? (e) => e.w !== "cli" : () => !beforeKnown || approvalClass(ch.file, before, after, ch.record === true);
-  // (a file that stays where it was holds no move in its chain: a move away and back carries what was done to it elsewhere — moveVerdict
-  // counts each place's moves, none here)
-  if (links && links.every((e) => typeof e.m !== "string" && writerOk(e, ch, ctx, classed))) return { verdict: "accepted", why: "journal" };
+  if (links && links.every((e) => writerOk(e, ch, ctx, classed))) return { verdict: "accepted", why: "journal" };
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
 }
 // The copy of the file from before the call — only what the snapshot read (its digest): a copy that is not is no copy (null)
@@ -323,13 +325,22 @@ function pairMoves(changes, ctx) {
     const kind = (guardedFileOf(dep.file) || {}).setting;
     if (dep.kind !== "gone" || (kind !== "state" && kind !== "observed") || dep.move) continue;
     const keys = [fileKey(dep.file)];
+    const moves = (k) => keyEntries(dep.file, k, ctx.t, ctx.memo).filter((e) => typeof e.m === "string"); // (the call's: no skew — its moves follow the snapshot)
     let arr = null;
-    for (let hop = 0; hop < MOVE_HOPS && !arr; hop++) {
-      const k = keys[keys.length - 1];
-      const out = keyEntries(dep.file, k, since, ctx.memo).filter((e) => e.h === null && typeof e.m === "string").pop();
-      if (!out || keys.includes(out.m) || !keyEntries(dep.file, out.m, since, ctx.memo).some((e) => e.m === k && typeof e.h === "string")) break;
+    // a clean passage alone: since the snapshot the first place holds this file's move out and nothing else moved there, a place between
+    // its move in (naming the place before) then its move out, the last its move in — a place left and filled again, a feature moved
+    // away and back, one moved onto a place another left are no passage (their changes reported: judge)
+    for (let hop = 0; hop < MOVE_HOPS; hop++) {
+      const k = keys[keys.length - 1], mk = moves(k);
+      const want = hop ? 2 : 1;
+      if (mk.length !== want || mk[want - 1].h !== null || (hop && (typeof mk[0].h !== "string" || mk[0].m !== keys[keys.length - 2]))) break;
+      const out = mk[want - 1];
+      if (keys.includes(out.m)) break;
+      const next = moves(out.m);
+      if (!next.length || typeof next[0].h !== "string" || next[0].m !== k) break;
       keys.push(out.m);
-      arr = changes.find((x) => x.kind === "added" && !x.move && (guardedFileOf(x.file) || {}).setting === kind && fileKey(x.file) === out.m) || null;
+      const cand = changes.find((x) => x.kind === "added" && !x.move && (guardedFileOf(x.file) || {}).setting === kind && fileKey(x.file) === out.m);
+      if (cand) { if (next.length === 1) arr = cand; break; }
     }
     if (arr) dep.move = arr.move = { dep, arr, keys, kind };
   }
