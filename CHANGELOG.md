@@ -45,7 +45,9 @@ is unchanged.
   folder, and the spec documents themselves (requirements, design, tasks — their gates read them).
 - A check cut short (Esc while it runs, or its 10-second limit) leaves the rest unchecked and says nothing. After 7 seconds it puts
   nothing more back and reports the rest.
-- A change that keeps a file's size, times and identity exactly is not seen.
+- A change that keeps a file's size, times and identity exactly is not seen; on a file system with coarse file times (FAT, exFAT), a
+  rewrite of the same size within the same second may not be seen either.
+- A folder on the way to a guarded file that is turned into a link is reported, not put back.
 - After the user declines a call the approval guard asked about, a change to that project by another command in the next 11 minutes is
   reported, not put back.
 - A protected test's recorded content changed in the same write as a task's first tick is taken as that tick's.

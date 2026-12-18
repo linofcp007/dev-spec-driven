@@ -336,12 +336,19 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const d3 = approvedProject(), f3 = stateOf(d3), was3 = read(f3), to3 = stateOf(d3, "bar");
     const r3 = call(d3, () => as("lib", SID, () => { E.writeFileAtomic(to3, was3); E.removeSpecFile(f3); }));
     rows.fileAlone = { r: r3, back: read(f3) === was3, gone: !fs.existsSync(to3) };
+    // an archive whose folder holds an observed log: the log is the move's (its lines were appended before the call) — kept where it arrives
+    const d4 = approvedProject(), log4 = path.join(d4, ".specs", "foo", ".execution", "observed.jsonl");
+    put(log4, [1, 2].map((n) => js({ command: "npm test", exitCode: 0, at: "2026-12-1" + n + "T00:00:00.000Z" }) + "\n").join(""));
+    const was4 = read(log4);
+    const r4 = call(d4, () => as("cli", SID, () => S.archiveFeature(d4, "foo")));
+    rows.withLog = { r: r4, kept: read(path.join(d4, ".specs", "_archive", "foo", ".execution", "observed.jsonl")) === was4 };
     const silentOk = (x) => x.r.took && !x.r.out && !x.r.left && x.res === true && x.same;
     all("1.54 AFTER (MOVE): a feature folder the engine moves whole in this session — the CLI's archive, restore, rename — is accepted, both ends; a removal is the call's (its state put back, said), and so are a forged approval riding a move and a state removed from a folder that stays (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, { took: x.r.took, out: x.r.out ? x.r.reason.slice(0, 200) : null, ...Object.fromEntries(Object.entries(x).filter(([kk]) => kk !== "r")) }]))) + ")", {
       "archive: accepted, nothing put back": () => silentOk(rows.archive),
       "restore: accepted, nothing put back": () => silentOk(rows.restore),
       "rename: accepted, nothing put back": () => silentOk(rows.rename),
+      "archive with an observed log: accepted, the log kept where it arrives": () => rows.withLog.r.took && !rows.withLog.r.out && !rows.withLog.r.left && rows.withLog.kept,
       "remove (no end to arrive at): its state put back, said — the folder's other files not": () => rows.remove.res === true && rows.remove.r.reason.includes(".specs/foo/.state.json (deleted: put back — the folder's other files were not)") && rows.remove.state,
       "a forged approval on the moved state: removed": () => rows.forged.r.reason.includes(".specs/_archive/foo/.state.json (new: removed)") && rows.forged.gone,
       "…written through the engine in this session: removed too": () => rows.forgedJournaled.r.reason.includes(".specs/_archive/foo/.state.json (new: removed)") && rows.forgedJournaled.gone,
@@ -383,7 +390,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const d = project("ask", "en", { checks: { test: "npm test" } });
     const log = path.join(d, ".specs", ".execution", "observed.jsonl");
     const line = js({ command: "npm test", exitCode: 0, at: "2026-12-17T00:00:00.000Z", event: "old", pad: "x".repeat(400) }) + "\n";
-    put(log, line.repeat(Math.ceil((70 * 1024) / line.length)));
+    // distinct lines (each its own n): the trim keeps the old log's END, which a start-of-log reading would not match
+    put(log, Array.from({ length: Math.ceil((70 * 1024) / line.length) }, (_, i) => line.split('"event":"old"').join('"event":"old","n":' + i)).join(""));
     const size0 = fs.statSync(log).size;
     const r = call(d, () => as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "hook" })));
     const size1 = fs.statSync(log).size;
@@ -584,7 +592,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const obsRow = (writer, prefill) => {
       const d = project("ask", "en", { checks: { test: "npm test" } });
       const log = path.join(d, ".specs", ".execution", "observed.jsonl");
-      if (prefill) put(log, (js({ command: "npm test", exitCode: 0, at: "2026-12-17T00:00:00.000Z", pad: "x".repeat(400) }) + "\n").repeat(170));
+      if (prefill) put(log, Array.from({ length: 170 }, (_, n) => js({ command: "npm test", exitCode: 0, at: "2026-12-17T00:00:00.000Z", n, pad: "x".repeat(400) }) + "\n").join(""));
       const was = read(log);
       const r = call(d, () => as(writer, writer === "hook" ? null : SID, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: writer })));
       return { r, has: /"event":"/.test(read(log) || ""), back: read(log) === was, gone: !fs.existsSync(log) };
@@ -747,16 +755,18 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       sinceLater: metaRow({ evidence: "observed", evidenceSince: "2026-12-01T00:00:00.000Z" }, (m) => { m.evidenceSince = "2026-12-15T00:00:00.000Z"; }),
       sinceEarlier: metaRow({ evidence: "observed", evidenceSince: "2026-12-15T00:00:00.000Z" }, (m) => { m.evidenceSince = "2026-12-01T00:00:00.000Z"; }),
       capitals: metaRow({ approvalGuard: "Ask" }, (d) => S.backlog(d, "add", "later", "a note"), undefined, "cli"),
+      capsDown: metaRow({ approvalGuard: "Ask" }, (m) => { m.approvalGuard = "off"; }),
     };
     const silent = (x) => x.r.took && !x.r.out;
     const undone = (x) => x.r.reason.includes(".specs/roadmap.json (put back as it was)") && x.back;
-    all("1.54 AFTER (META): roadmap.json's meta read as the engine reads it — the stop gate off through the user's option, observed evidence's since moved later: put back; the option on, since moved earlier, a level in capitals: accepted (got " +
+    all("1.54 AFTER (META): roadmap.json's meta read as the engine reads it — the stop gate off through the user's option, observed evidence's since moved later: put back; the option on, since moved earlier, a level in capitals: accepted; that level lowered: put back (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 120) : null]))) + ")", {
       "the stop gate off through the user's option: put back": () => undone(rows.stopOff),
       "the same with the option on: accepted": () => silent(rows.stopOn),
       "observed since moved later: put back": () => undone(rows.sinceLater),
       "observed since moved earlier: accepted": () => silent(rows.sinceEarlier),
       "a level in capitals, a CLI write: accepted": () => silent(rows.capitals),
+      "a level in capitals lowered to off: put back": () => undone(rows.capsDown),
     });
   }
 

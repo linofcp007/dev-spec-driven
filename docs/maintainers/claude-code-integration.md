@@ -241,7 +241,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     inode; a link or a folder is its kind — the read gate reads it as absent), its digest (probe.js `stateDigest`: a JSON file's
     parsed value, an observed log's line digests — a formatter, CRLF, a BOM, UTF-16 is no change) and a copy of its bytes
     (`blobs/<sha256>`, ≤ 8 MB each, ≤ 256 MB a session; past either, none — such a change is reported, never undone); past 32 MB the
-    signature alone. Per repository its git facts, from files (HEAD and the commit it resolves to, ORIG_HEAD, MERGE_HEAD,
+    signature alone; a file with a link on its way (`linkOnWay`: a folder below the project's .specs/, from `<common dir>/.specs` on
+    for a record, `.guardian/` for the baseline — one lstat per folder a walk) is the link's kind: the engine's read gate reads what lies
+    below it as absent, its record reader a linked `<common dir>/.specs` as broken. Per repository its git facts, from files (HEAD and the commit it resolves to, ORIG_HEAD, MERGE_HEAD,
     CHERRY_PICK_HEAD, REVERT_HEAD, REBASE_HEAD, AUTO_MERGE, rebase-merge/ and rebase-apply/, index.lock and HEAD.lock, the sizes of
     logs/HEAD and logs/refs/stash, the stash). All of it in `<tool_use_id>.pre.json`, written whole. A file whose signature is the one
     the session's last snapshot read (`last.json`: the previous checked call's, taken by this plugin copy — its `root`; a plugin update
@@ -250,8 +252,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `run_in_background`, no session or tool_use_id, no guarded project. It prints nothing.
   - **After (PostToolUse / PostToolUseFailure, synchronous — its block must be read):** no snapshot → one lstat and out, no engine.
     Else the snapshot is read and kept as `last.json` (a call the user moved to the background — `backgroundTaskId` / `backgroundedByUser`
-    — goes unchecked), the call's asked marker read and stamped with its end, the asked markers of EVERY session under the base whose span
-    meets the call's kept as overlaps (a change another session's user approved while this call ran is theirs) — in the call's own session
+    — goes unchecked), the call's asked marker read and stamped with its end, and — only when the call changed something — the asked
+    markers of EVERY session under the base whose span meets the call's kept as overlaps (a change another session's user approved while this call ran is theirs) — in the call's own session
     only those of a tool the after-check sees (`c`), the same walk made again (no copies), a file whose signature moved compared by
     digest. Where a repository's git facts moved, git itself is asked (cli/git.js `gitRun`, one `cat-file --batch`, its input as bytes):
     a file is placed by its real path through its nearest folder that is there (a feature folder git removed, the project reached by an
@@ -259,21 +261,28 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     time is older than the snapshot (less 2 s for two clocks), is git's own
     (`accepted` — a switch, a checkout, a reset to an older commit; rolled-back guards stay held by the record, Human approval guard);
     anything else there is `moved`. Then the engine, once: `spec.afterCheck` (engine/after.js).
-  - **The judge** (per change): an asked call covering the project (`dirs` names it, or `all`) → accepted; git's own → accepted; an
-    observed log that only grew, or that the call created (grown from nothing) → line by line: a line the journal names by the hook, the
-    MCP server or the CLI (a `done --run`'s) stays, a line a script wrote in the call's session or none journaled goes (the restore: the
-    old log plus the kept lines; a created log with none kept: removed); an observed log's whole-file write (the CLI's trim past the
-    bound) is judged by its writer as its lines are; else the latest
-    journal entry whose digest is the file's now (`null`: gone) and `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
+  - **The judge** (per change): an asked call covering the project (`dirs` names it, or `all`) → accepted; git's own → accepted; a file
+    now reached through a link → reported (`link`: nothing is written through one); an observed log (not one moved with its folder) by
+    its lines, compared by digest: the log now is the END of the old one (all of it, or what a trim kept) followed by new lines — each new
+    line journaled (an `a`) by a writer that may (the hook, the MCP server, the CLI's own run — a `done --run`'s; a script's in the call's
+    session not), old lines gone only by such a writer's whole-file write of exactly what the log holds (the trim); else the restore: the
+    old log plus the kept lines when nothing old went (a created log with none kept: removed), the old log otherwise. Any other change: a
+    CHAIN of journaled writes (`chainOf`) — from the latest entry that wrote what the file holds now (`null`: gone), each entry's `r`
+    (what it replaced) the digest an earlier one wrote, back to what the snapshot saw; an edit the journal never saw breaks it, even when
+    a later engine write read it and carried it (a CLI command in the same call); the arriving end of a move: its first link, the move,
+    carried what the end it left held. Each link's writer passes `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
     `hook` / `after`) accepted; the merge driver's (`driver`) only where git moved; a write with no session (a terminal outside Claude
     Code) or another session's accepted; one made in the call's own session accepted unless it is APPROVAL-CLASS (`approvalClass`:
     in a `.state.json` an approval or sign-off added or re-stamped, an approval-history record that is no revocation, of an approval
     not in force before (spec_upgrade's records document ones in force), the protected tests lowered (`protectionLowered`: a listed file
     dropped, its hash changed with no first tick in the same write — protectOnTick re-baselines at a task's FIRST tick —, a lift or an
     accept added, a lift record dropped; files added and a `protect <file>` record ending a lift are no lowering), a gated track dropped,
-    the state gone or unreadable; in roadmap.json a guard-down between the two metas as approval.js `initGuardDowns` reads one, from the
-    before meta's OWN level — never the one the guards' record holds above it (a branch made before the guard was on names none: the
-    record keeps the level whatever the file says); in the guards' record a setting lowered or a revocation dropped; the launcher never;
+    the state gone or unreadable; in roadmap.json a guard-down between the two metas, each read as the engine reads it (the level through
+    guards.js `approvalGuardInput` — trimmed, any case —, the stop gate through the user's option when the value is no boolean, observed
+    evidence's `evidenceSince` moved later or newly set — evidence.js `observedProof` grandfathers an older red proof) and the rest as
+    approval.js `initGuardDowns` reads one, from the before meta's OWN level — never the one the guards' record holds above it (a branch
+    made before the guard was on names none: the record keeps the level whatever the file says); in the guards' record a setting lowered,
+    a revocation dropped or moved earlier (state.js `revocationCut` cuts by time); the launcher never;
     the baseline always — but never both ends of a feature folder the call moved whole (after.js `movePaired`, read
     before any undo): a state file gone with its folder, and one added in the same project that adds no approval over it (an observed log:
     the same lines) — the CLI's archive, restore and rename in the session, moves the approval guard asks about none of; a removal has no
@@ -298,7 +307,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **The journal — engine/files.js `journalWrite`.** Every write primitive journals a guarded file's write BEFORE it writes —
     writeFileAtomic and writeIfAbsent (`h`: the new content's digest), specWrite's appends (one `a` per line), removeSpecFile (`h:
     null`), renameDirSync's folder move (gone at its origin, the content where it goes) — one JSON line `{p (probe.js fileKey: the
-    nearest existing folder's real path + the rest, case-folded where the file system folds), h | a, t (ms), w, c?}` in the nearest
+    nearest existing folder's real path + the rest, case-folded where the file system folds), h | a, r?, t (ms), w, c?}` — `r` on a
+    whole-file entry: what it replaced, the file's digest just before the write (`journalPrior`: null absent, `?` there but unreadable) — in the nearest
     `.specs/.execution/writes.jsonl` (the guards' record's: `<common dir>/.specs/.execution/`; `.execution/` ignores itself),
     O_APPEND, rotated past 512 KB to `writes.old.jsonl` (both read). `w` is the process's: `globalThis[Symbol.for(
     "dev-spec-driven.journalWriter")]`, set by mcp/server.js (`mcp`), cli/main.js (`cli` — the CLI, an in-process `main()` too), hook-utils.js (`hook`, unless set
@@ -333,7 +343,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     it at either level; a call with no PostToolUse (declined, denied by a hook or a deny rule, cancelled) is not checked, and one running
     past an hour loses its snapshot to the sweep; a check cut short (Esc during the hook, its 10 s timeout) leaves the rest unchecked and
     unsaid, and past 7 s no undo begins (`late`); a change that keeps a file's size, times and inode exactly is unseen (the signature —
-    on Windows a process can set a file's times), and the reuse carries that blind spot across calls; after a declined ask, a change in
+    on Windows a process can set a file's times; on a file system with coarse times — FAT, exFAT — a rewrite of the same size within one
+    tick), and the reuse carries that blind spot across calls; a folder on the way turned into a link is reported, never put back; after a declined ask, a change in
     that project by another checked call within 11 minutes — this session's or another's — is reported, never undone; a protected test's
     hash changed in the same write as a task's first tick is no lowering; Monitor's commands, like a background call's, are not checked;
     a kept copy lasts until 24 h after its session's last check.
@@ -2341,7 +2352,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   path never ran (the GIT rows now commit raw writes); `protectedTests` was read by its top-level keys (`at`, `files`, `lifts`), so
   every `done --run` at guard `tests` lost its tick; a log created in the call fell to the whole-file path no append journals; the
   record's level was taken for the file's; the check had no overall time limit (a kill mid-undo left half the files); an Edit's asked
-  marker, never ended by an after-check, kept the session's next calls reported for 11 minutes.
+  marker, never ended by an after-check, kept the session's next calls reported for 11 minutes. The parity review (the engine's
+  readings against the after-check's): a CLI write in the same call carried an edit it read (a spike's kind, forged finish checks) under
+  its own journal entry — hence `r` and the chain, a property where a list of fields would have aged; a junction on the way to the record
+  kept its signature (same inode) while the engine read it as broken; a revocation moved earlier kept its key; the meta was compared raw
+  (`null` for the stop gate, a level in capitals, `evidenceSince` not at all).
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while
