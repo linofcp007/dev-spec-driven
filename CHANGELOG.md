@@ -103,12 +103,16 @@ The 1.54 limits still hold, except where the items below change them.
   doesn't reach: the spec documents, other projects, calls it doesn't check.
 
 ### Tests
-- `node mcp/test.js` 4053 assertions (was 4053), `node cli/test-cli.js` 788 (was 788).
+- `node mcp/test.js` 4077 assertions (was 4053), `node cli/test-cli.js` 788 (was 788).
 - `10-guards-after-check.js` gains the 1.55 rows: a move never made, a feature created and moved, a protected test's content through
   another feature's list, an approved Edit's end and file, a folder or FIFO at a guarded path, a file over 64 MB judged on the next
   command, a run line taken out, a trim's race, a hand swap between moves, a rename in letter case alone; and, from a mutation pass, the
   rows its survivors showed missing (a FIFO at the write journal, a carry ended, the kept copies' bound, a judge that throws, among
-  them). `10-guards-protected-tests.js`: a re-tick's added test.
+  them). From the five reviews and their mutation passes: a move or removal recorded as not made anywhere in the journal (before,
+  across or during the check), a refused rename retried or a copy put where it was going, a link at a feature's old name (or at a case
+  variant in a case-sensitive folder), and the guards' record respelled (letter case, a link, an SMB path), hard-linked, moved with its
+  git folder, recreated by the CLI, beside a decoy record above the project or a repointed `.git` file. `10-guards-protected-tests.js`:
+  a re-tick's added test.
 
 ## [1.54.0] — 2026-12-18
 
