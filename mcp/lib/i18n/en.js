@@ -2535,6 +2535,7 @@ const msg = {
         failed: (p) => `${p} (could not be written back: left in place)`,
         late: (p) => `${p} (the check ran out of time: left in place)`,
         link: (p) => `${p} (now reached through a link: left in place)`,
+        unread: (p) => `${p} (too big or unreadable to check: left in place)`,
       },
       more: (n) => `and ${n} more`,
     },

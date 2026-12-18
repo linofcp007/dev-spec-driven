@@ -1089,7 +1089,18 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const r = call(d, () => forgeApproval(f), { agent: "agent-9" });
       rows.oldEdit = { r, back: approved(f) === false };
     }
-    all("1.54 AFTER (R3): a feature renamed or archived away and back with its kind edited by hand on the way: put back; a feature log's red run removed by hand, then renamed or archived and restored: put back; the project log's red run removed and a reader-dropped line added before the CLI's trim: put back; an approved Edit whose ask came before the call: no call beside a subagent's forgery — put back (got " +
+    {
+      // a state file padded past 32 MB (the walk reads its signature alone): a new feature's, and the forged one — reported, never silent
+      const pad = " ".repeat(33 * 1024 * 1024);
+      const d = project(), nf = fstate(d, "bar");
+      const r = call(d, () => { put(nf, JSON.stringify({ tracks: ["core"], approvals: { requirements: { by: "agent", at: "2026-12-17" } } }) + pad); });
+      rows.bigNew = { r, back: false };
+      const d2 = project(), f2 = fstate(d2);
+      const r2 = call(d2, () => { const j = JSON.parse(read(f2)); j.approvals = { requirements: { by: "agent", at: "2026-12-17" } }; fs.writeFileSync(f2, JSON.stringify(j) + pad); });
+      rows.bigForged = { r: r2, back: false };
+      fs.rmSync(nf, { force: true }); fs.rmSync(f2, { force: true });
+    }
+    all("1.54 AFTER (R3): a feature renamed or archived away and back with its kind edited by hand on the way: put back; a feature log's red run removed by hand, then renamed or archived and restored: put back; the project log's red run removed and a reader-dropped line added before the CLI's trim: put back; an approved Edit whose ask came before the call: no call beside a subagent's forgery — put back; a state padded past 32 MB, new or forged: reported (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, [x.back, x.r.reason.slice(0, 140)]]))) + ")", {
       "renamed away, kind edited, renamed back: put back": () => rows.awayRename.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.awayRename.back,
       "archived, kind edited, restored: put back": () => rows.awayArchive.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.awayArchive.back,
@@ -1097,6 +1108,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "…then archived and restored: put back": () => rows.redRound.r.reason.includes(".specs/foo/.execution/observed.jsonl (put back as it was)") && rows.redRound.back,
       "the project log's red run removed before the CLI's trim: put back": () => rows.redTrim.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.redTrim.back,
       "an approved Edit's ask before the call, a subagent's forgery: put back": () => rows.oldEdit.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.oldEdit.back,
+      "a new state padded past 32 MB: reported": () => rows.bigNew.r.reason.includes(".specs/bar/.state.json (too big or unreadable to check: left in place)"),
+      "a forged state padded past 32 MB: reported": () => rows.bigForged.r.reason.includes(".specs/foo/.state.json (too big or unreadable to check: left in place)"),
     });
   }
 

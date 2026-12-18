@@ -52,11 +52,18 @@ is unchanged.
   reported, not put back.
 - A protected test's recorded content changed in the same write as a task's first tick is taken as that tick's.
 - The agent's kept version lasts until a day after the session's last check.
-- A feature archived, restored and archived again in one command is put back as it was before the command and reported, even when
-  nothing else changed.
+- A feature archived, restored and archived again in one command, or moved away and back (renamed and renamed back, archived and
+  restored), is put back as it was before the command and reported, even when nothing else changed.
+- A spec state file over 32 MB, or one that cannot be opened, is reported, never put back.
+- A call you approved counts as yours for 11 minutes from the question: one that runs longer (a Monitor, a background command) has what
+  it changes after that put back when another checked command is running, and so does an approved Edit, Write or Monitor asked before
+  that command started (the agent's version is kept, with its command).
+- Rare races, each with the agent's version kept or the change reported: the observe hook's trim of a log against an undo, two journal
+  rotations at once, a hook input slower than two seconds to arrive (not checked). The kept versions have no size limit of their own.
 - A change that comes through git is left alone when HEAD moved to a commit dated before the call and the files then hold what that
   commit holds, however it was made. A commit's date is set by whoever makes it, so a commit made in the same call with an earlier date
-  counts as git's too. git's other moves (a stash, a reset that keeps HEAD) are reported, never undone; so is a reftable repository's.
+  counts as git's too. git's other moves (a stash) are reported, never undone; so is a reftable repository's. A reset or checkout that
+  leaves HEAD where it was is no git move to the check: what it changes in the spec state is put back, the agent's version kept.
   The repository's guards' record is put back even then: git never writes it.
 - Its records and git's are files the call can write: a hook file run by hand, or dev-spec's CLI run with the Claude Code session's
   environment removed, writes as dev-spec. A temp folder the hook cannot use turns the check off without a word.

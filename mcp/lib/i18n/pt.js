@@ -2386,6 +2386,7 @@ const msg = {
         failed: (p) => `${p} (não foi possível escrevê-lo de volta: ficou como estava)`,
         late: (p) => `${p} (a verificação ficou sem tempo: ficou como estava)`,
         link: (p) => `${p} (o caminho até ele passa agora por uma ligação simbólica: ficou como estava)`,
+        unread: (p) => `${p} (grande demais ou ilegível para verificar: ficou como estava)`,
       },
       more: (n) => `e mais ${n}`,
     },

@@ -229,6 +229,8 @@ function judge(ch, ctx) {
   // a link now on the file's way (or the file a link): the engine reads it as absent, or its record as broken — nothing to write back
   // through a link: reported
   if (ch.linked) return { verdict: "report", why: "link" };
+  // a file the walk could not read now (past 32 MB, or locked): nothing to compare, nothing to keep — reported
+  if (ch.unread) return { verdict: "report", why: "unread" };
   if (ch.move) return judgeMove(ch, ctx);
   const before = copyOf(ch, ctx);
   const beforeKnown = !ch.before || !!before; // added: nothing before; else its copy is there

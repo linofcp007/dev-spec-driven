@@ -15,14 +15,16 @@
  * launcher and baseline while a check runs its gate (probe.js guardianGuardOn) — and each repository's guards' record
  * (<common dir>/.specs/roadmap.json): its lstat signature, its digest (probe.js stateDigest: a JSON file's parsed value, a log's lines) and
  * a copy of its bytes (blobs/, one per content); and each repository's git facts, read from files (HEAD and the commit it names, the
- * operation files, the locks, the reflogs' sizes). Written whole to <store>/<session>/<tool_use_id>.pre.json (hook-utils.js afterBase).
+ * operation files, the locks, the stash, a reftable repository's tables.list signatures). Written whole to <store>/<session>/<tool_use_id>.pre.json (hook-utils.js afterBase).
  * A file whose signature is the one the session's last snapshot (last.json) read is not read again: its digest and copy are reused.
  * Nothing guarded, a background call (run_in_background), no ids: nothing is written — and so nothing is checked after. A snapshot no
  * PostToolUse took within PRE_STALE_MS (the call declined, denied by a hook or a rule, cancelled) is swept by a later call's.
  *
  * After it (PostToolUse / PostToolUseFailure): the snapshot read and kept as last.json; the same walk again; a file whose signature moved is
- * compared by digest. Where git's facts moved, git itself says (one `cat-file --batch`) whether each changed file now holds what the
- * commit HEAD names — HEAD on a commit that is older than the call: git's own (accepted); otherwise git moved (reported, never undone).
+ * compared by digest (a file the walk could not read — past READ_MAX, or locked — is `unread`: reported). Where git's facts moved and
+ * HEAD names another commit, git itself says (one `cat-file --batch`) whether each changed file now holds what that commit holds (a gone
+ * one: the commit before held it) — the commit older than the call, never the guards' record: git's own (accepted); otherwise git moved
+ * (reported, never undone — the guards' record undone even then).
  * What is left goes to the engine (spec.js afterCheck, engine/after.js — loaded only then): the journal tells the engine's own writes,
  * an approved call's changes are the user's (the approval hook's <tool_use_id>.asked marker, approval-hook.js settled), the rest is
  * undone under the engine's locks — the agent's version kept first in <store>/<session>/kept/<tool_use_id>/ — and the agent is told
@@ -385,11 +387,13 @@ function after(payload, ids, started) {
       const x = a[f] || null, y = b[f] || null;
       if (x && y && x.s === y.s) continue;
       if (x && y && x.d && y.d && x.d === y.d) continue;
-      const regular = (e) => !!e && !!e.d;
+      // a regular file the walk did not read (past READ_MAX, or it could not be opened): there, unread — a change to report, never a gone one
+      const unread = (e) => !!e && !e.d && !["link", "dir", "other"].includes(e.s);
+      const regular = (e) => !!e && (!!e.d || unread(e));
       const kind = !regular(y) ? "gone" : !x ? "added" : "changed";
       if (kind === "gone" && !x) continue;
-      changes.push({ file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d } : null, git: null, record: !!(x && x.r) || !!(y && y.r),
-        ...(y && y.s === "link" ? { linked: true } : {}) });
+      changes.push({ file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d || null } : null, git: null, record: !!(x && x.r) || !!(y && y.r),
+        ...(y && y.s === "link" ? { linked: true } : {}), ...(unread(y) ? { unread: true } : {}) });
     }
     if (changes.length) { projects.push({ dir: p.dir, level: p.level, changes }); all.push(...changes); }
   });
