@@ -955,6 +955,13 @@ function stateDigest(file, buf) {
   }
   return "b:" + sha256(buf);
 }
+// An observed log's first k lines' digests (stateDigest's "l:" form, k = 0 … n) from its line digests → Map digest → k: one hash carried
+// line by line (the after-check finds the part of a log a whole-file write — the trim — wrote, with the lines appended after it).
+function logPrefixDigests(digests) {
+  const h = require("crypto").createHash("sha256"), out = new Map([["l:" + h.copy().digest("hex"), 0]]);
+  digests.forEach((d, i) => { h.update(i ? "\n" + d : d); out.set("l:" + h.copy().digest("hex"), i + 1); });
+  return out;
+}
 
 // ---- the guards' floor (1.46 RATCHET) ---------------------------------------------------------------------------------------
 // A .specs/roadmap.json rolled back (a git reset, a branch switch, a stash, an older commit checked out) lowered the guards. Each
@@ -1288,7 +1295,7 @@ module.exports = {
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, bodyMayWrite, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
-  guardedFileOf, specsParentOf, GUARDIAN_CHECK, RE_GUARDIAN_SCAN, isGuardianCheck, guardianGuardOn, JOURNAL_FILE, JOURNAL_OLD, JOURNAL_MAX, journalPathOf, fileKey, lineDigest, logLines, stateDigest,
+  guardedFileOf, specsParentOf, GUARDIAN_CHECK, RE_GUARDIAN_SCAN, isGuardianCheck, guardianGuardOn, JOURNAL_FILE, JOURNAL_OLD, JOURNAL_MAX, journalPathOf, fileKey, lineDigest, logLines, stateDigest, logPrefixDigests,
   RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, nodeFileUrlPath, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,

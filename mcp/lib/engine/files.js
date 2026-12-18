@@ -359,15 +359,19 @@ function journalMergedState(file, text) {
 const toBuf = (content) => (Buffer.isBuffer(content) ? content : ArrayBuffer.isView(content) ? Buffer.from(content.buffer, content.byteOffset, content.byteLength)
   : Buffer.from(String(content), "utf8"));
 // The guarded files a folder move takes along — the ones the after-check reads (a feature's .state.json and observed log) — each
-// journaled gone at `from` and with its content at `to`, before the move. A folder whose entries can't be read: none.
+// journaled gone at `from` and with its content at `to`, before the move, each entry naming the other end (m: its key — the after-check
+// pairs the two by it). A folder whose entries can't be read: none.
 function journalMove(from, to) {
   if (CTX.DRY_RUN) return;
   for (const rel of [".state.json", path.join(".execution", "observed.jsonl")]) {
     let buf = null;
     try { if (fs.lstatSync(path.join(from, rel)).isFile()) buf = fs.readFileSync(path.join(from, rel)); } catch { buf = null; }
     if (buf === null) continue;
-    journalWrite(path.join(from, rel), () => [{ h: null }]);
-    journalWrite(path.join(to, rel), () => [{ h: PROBE.stateDigest(path.join(to, rel), buf) }]);
+    const a = path.join(from, rel), b = path.join(to, rel);
+    let ka, kb;
+    try { ka = PROBE.fileKey(a); kb = PROBE.fileKey(b); } catch { ka = kb = undefined; } // (no key: the ends unpaired — each judged alone)
+    journalWrite(a, () => [{ h: null, m: kb }]);
+    journalWrite(b, () => [{ h: PROBE.stateDigest(b, buf), m: ka }]);
   }
 }
 

@@ -53,7 +53,9 @@ const MAX_PAYLOAD = 64 * 1024 * 1024; // the payload the hook holds (a bigger on
 const PRE_STALE_MS = 60 * 60 * 1000; // a snapshot no PostToolUse took this long (the call declined, denied, cancelled) is swept
 const AFTER_BUDGET_MS = 7000; // from the hook's start: no undo begins after it (the hook's timeout is 10 s — hooks.json)
 const LAST = "last.json"; // the session's last snapshot: a file whose signature did not move since is not read again
-const GIT_FILES = ["ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "AUTO_MERGE"];
+// an operation at work (ORIG_HEAD and AUTO_MERGE — what one leaves behind — are no sign of one: a call can write them by hand)
+const GIT_FILES = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD"];
+const COMMIT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
@@ -101,7 +103,9 @@ function look(file, keep, was, last) {
   return out;
 }
 // Each repository a project lies in → its git facts, read from files: what HEAD names and the commit it resolves to, the operation files
-// (a merge, a cherry-pick, a revert, a rebase), the locks, the reflogs' sizes, the stash. Two equal facts: git did not move.
+// (a merge, a cherry-pick, a revert, a rebase at work), the locks, the stash. Two equal facts: git did not move. A reflog's growth is no
+// move (a reset to the same commit is judged as the call's); a reftable repository's refs (no ref files to read) are its tables.list —
+// HEAD's commit unknown there, so git's work is reported, never taken as git's own.
 function refId(ref, gitDir, commonDir) {
   for (const base of [gitDir, commonDir]) { const v = readText(path.join(base, ref)); if (v) return v; }
   const packed = readText(path.join(commonDir, "packed-refs"));
@@ -113,14 +117,15 @@ function gitFacts(site) {
   const g = site.gitDir, c = site.commonDir;
   const head = readText(path.join(g, "HEAD"));
   const m = head && /^ref:\s*(\S+)$/.exec(head);
-  const size = (p) => { const st = lstat(p); return st ? st.size : -1; };
+  const sig = (p) => { const st = lstat(p); return st ? st.size + ":" + st.mtimeMs : null; };
+  const id = m ? refId(m[1], g, c) : head;
   return {
-    head, id: m ? refId(m[1], g, c) : head,
+    head, id: id && COMMIT_ID.test(id) ? id : null,
     ops: GIT_FILES.map((f) => readText(path.join(g, f))),
     dirs: ["rebase-merge", "rebase-apply"].map((d) => !!lstat(path.join(g, d))),
     locks: ["index.lock", "HEAD.lock"].map((f) => !!lstat(path.join(g, f))),
-    logs: [size(path.join(g, "logs", "HEAD")), size(path.join(c, "logs", "refs", "stash"))],
     stash: refId("refs/stash", g, c),
+    reftable: [sig(path.join(g, "reftable", "tables.list")), sig(path.join(c, "reftable", "tables.list"))],
   };
 }
 
@@ -170,9 +175,9 @@ function walk(projects, blob, last) {
       if (seen.has(k)) return;
       seen.add(k);
       const was = isObj(pr.files) && isObj(pr.files[f]) && typeof pr.files[f].s === "string" ? pr.files[f].s : undefined;
-      let e = look(f, !!blob, was, last ? last.get(f) : undefined);
+      // (a link on the way first: what lies past it is never read)
+      const e = linkOnWay(f, stop, links) ? (lstat(f) ? { s: "link" } : null) : look(f, !!blob, was, last ? last.get(f) : undefined);
       if (!e) return;
-      if (linkOnWay(f, stop, links)) e = { s: "link" };
       if (e.buf) { e.b = blob(e.buf); delete e.buf; }
       if (record) e.r = 1;
       files[f] = e;
@@ -259,9 +264,10 @@ function askedMine(sdir, id, now) {
   return { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
 }
 // the other asked markers whose span [t, end] meets [from, now]: every session's (a change another session's user approved while this
-// call ran is theirs) — but in this session only a call the after-check looks at (c: its PostToolUse ends its marker; another tool's never
-// does, and the session's calls run one after another). Read only when the call changed something.
-function askedOthers(base, sdir, id, from, now) {
+// call ran is theirs) — but of this call's own agent (a: the subagent's id, none on the main thread) only a call the after-check looks at
+// (c: its PostToolUse ends its marker; another tool's never does, and one agent's calls run one after another). A subagent's, or a
+// Monitor's (bg: its command runs on after the call), counts. Read only when the call changed something.
+function askedOthers(base, sdir, id, from, now, agent) {
   const others = [];
   let dirs = [];
   try { dirs = fs.readdirSync(base).filter((n) => /^[0-9a-f]{16}$/.test(n)).map((n) => path.join(base, n)); } catch { /* none */ }
@@ -279,30 +285,38 @@ function askedOthers(base, sdir, id, from, now) {
       const set = { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
       const end = typeof m.end === "number" ? m.end : m.t + ASKED_OPEN_MS;
       if (end < now - SWEEP_MS) { if (here) unlink(f); continue; }
-      if (here && m.c === false) continue;
+      if (here && m.c === false && m.bg !== true && (typeof m.a === "string" ? m.a : null) === agent) continue;
       if (m.t <= now && end >= from) others.push(set);
     }
   }
   return others;
 }
-// git moved where a file lies: does the file hold what HEAD names, HEAD on a commit older than the call? → "accepted" | "moved"
-function gitVerdicts(changes, siteOf, t0) {
+// git moved where a file lies → "accepted" (git's own: HEAD moved to another commit, older than the call, and the file holds what that
+// commit holds — or, gone, the commit before held it and the new one does not; never a guards' record, which no commit holds) | "moved"
+// (reported). deadline: past it no git runs (reported).
+function gitVerdicts(changes, siteOf, t0, deadline) {
   const byTop = new Map();
-  for (const ch of changes) { const s = siteOf(ch.file); if (s) { if (!byTop.has(s.top)) byTop.set(s.top, []); byTop.get(s.top).push(ch); } }
-  for (const [top, chs] of byTop) {
+  for (const ch of changes) { const s = siteOf(ch.file); if (s) { if (!byTop.has(s.top)) byTop.set(s.top, { s, chs: [] }); byTop.get(s.top).chs.push(ch); } }
+  for (const [top, { s, chs }] of byTop) {
+    const was = s.was.id, now = s.now.id; // (reftable: null — never git's own)
+    const headMoved = !!was && !!now && was !== now;
     const rels = chs.map((ch) => path.relative(top, realFile(ch.file)).split(path.sep).join("/"));
-    const lines = ["HEAD", ...rels.map((r) => "HEAD:" + r)].join("\n") + "\n";
+    const gone = chs.map((ch, i) => (ch.kind === "gone" ? i : -1)).filter((i) => i >= 0);
+    const lines = ["HEAD", ...rels.map((r) => "HEAD:" + r), ...gone.map((i) => was + ":" + rels[i])].join("\n") + "\n";
+    const budget = Math.min(4000, Math.floor(deadline - Date.now()));
     let objs = null;
-    if (rels.every((r) => r && !r.startsWith("..") && !/[\r\n]/.test(r))) {
-      const r = require(path.join(__dirname, "..", "cli", "git.js")).gitRun(["cat-file", "--batch"], { cwd: top, input: Buffer.from(lines, "utf8"), buffer: true, timeout: 4000 });
+    if (headMoved && budget >= 250 && rels.every((r) => r && !r.startsWith("..") && !/[\r\n]/.test(r))) {
+      const r = require(path.join(__dirname, "..", "cli", "git.js")).gitRun(["cat-file", "--batch"], { cwd: top, input: Buffer.from(lines, "utf8"), buffer: true, timeout: budget });
       if (r.ok) objs = batchObjects(r.stdout);
     }
     const commit = objs && objs[0] && objs[0].type === "commit" ? /^committer .* (\d+) [+-]\d{4}$/m.exec(objs[0].body.toString("utf8")) : null;
     const old = !!commit && Number(commit[1]) * 1000 < t0 - GIT_SKEW_MS;
     chs.forEach((ch, i) => {
       const o = objs ? objs[i + 1] : null;
-      const same = !!o && (ch.kind === "gone" ? o.missing : !o.missing && o.type === "blob" && probe().stateDigest(ch.file, o.body) === ch.after.d);
-      ch.git = old && same ? "accepted" : "moved";
+      const held = ch.kind === "gone" && objs ? objs[1 + rels.length + gone.indexOf(i)] : null; // what the commit before held
+      const same = !!o && (ch.kind === "gone" ? o.missing && !!held && !held.missing && held.type === "blob"
+        : !o.missing && o.type === "blob" && probe().stateDigest(ch.file, o.body) === ch.after.d);
+      ch.git = old && same && !ch.record ? "accepted" : "moved";
     });
   }
 }
@@ -352,7 +366,8 @@ function after(payload, ids, started) {
   const moved = new Map();
   for (const [g, v] of Object.entries(isObj(pre.git) ? pre.git : {})) {
     const site = P.gitSites(v.top).sites.find((s) => s.gitDir === g);
-    if (!site || JSON.stringify(gitFacts(site)) !== JSON.stringify(v.facts)) moved.set(path.resolve(v.top), { top: v.top });
+    const now2 = site ? gitFacts(site) : null;
+    if (!now2 || JSON.stringify(now2) !== JSON.stringify(v.facts)) moved.set(path.resolve(v.top), { top: v.top, was: isObj(v.facts) ? v.facts : {}, now: now2 || {} });
   }
   const siteOf = (f) => { const r = realFile(f); for (const [top, s] of moved) if (r === top || r.startsWith(top + path.sep)) return s; return null; };
   const projects = [];
@@ -373,15 +388,16 @@ function after(payload, ids, started) {
     if (changes.length) { projects.push({ dir: p.dir, level: p.level, changes }); all.push(...changes); }
   });
   if (!all.length) return null;
-  const others = askedOthers(base, sdir, ids.id, pre.t, now);
-  gitVerdicts(all.filter((ch) => siteOf(ch.file)), siteOf, pre.t);
+  const others = askedOthers(base, sdir, ids.id, pre.t, now, typeof payload.agent_id === "string" && payload.agent_id ? payload.agent_id : null);
+  gitVerdicts(all.filter((ch) => siteOf(ch.file)), siteOf, pre.t, started + AFTER_BUDGET_MS);
   const spec = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const keptDir = path.join(sdir, "kept", ids.id);
   let n = 0;
   const r = spec.afterCheck({
     session: ids.session, id: ids.id, t: pre.t, projects, asked: mine, overlaps: others, win: process.platform === "win32",
     deadline: started + AFTER_BUDGET_MS,
-    blob: (key) => { if (!/^[0-9a-f]{64}$/.test(String(key))) return null; const f = path.join(sdir, "blobs", key); const st = lstat(f); if (!st || !st.isFile()) return null; try { return fs.readFileSync(f); } catch { return null; } },
+    // (a copy is its key's content, or none: a file planted under that name is never written back)
+    blob: (key) => { if (!/^[0-9a-f]{64}$/.test(String(key))) return null; const f = path.join(sdir, "blobs", key); const st = lstat(f); if (!st || !st.isFile()) return null; try { const b = fs.readFileSync(f); return sha256(b) === key ? b : null; } catch { return null; } },
     keep: (file, buf) => {
       if (!HU.ownDir(path.join(sdir, "kept")) || !HU.ownDir(keptDir)) return null;
       const f = path.join(keptDir, ++n + "-" + path.basename(file));

@@ -487,7 +487,10 @@ function markAsked(payload, raw, out, dirs) {
     const base = afterBase(), dir = storeSessionDir(base, session);
     if (!ownDir(base) || !ownDir(dir)) return;
     const list = Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string" && d) : [];
-    writeStoreJson(path.join(dir, id + ".asked"), { t: Date.now(), dirs: list, all: !list.length, c: afterChecked(tool) });
+    // a: the subagent the call is made in (hook input's agent_id; none on the main thread) · bg: a Monitor, whose command runs on
+    const agent = payload && typeof payload === "object" ? payload.agent_id : topKey(raw, "agent_id");
+    writeStoreJson(path.join(dir, id + ".asked"), { t: Date.now(), dirs: list, all: !list.length, c: afterChecked(tool),
+      ...(typeof agent === "string" && agent ? { a: agent } : {}), ...(tool === "Monitor" ? { bg: true } : {}) });
   } catch { /* no marker: the after-check judges the call as unasked */ }
 }
 
