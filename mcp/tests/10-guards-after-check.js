@@ -566,6 +566,32 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const h5 = repo(), f5h = stateOf(h5);
     as("mcp", null, () => S.approvePhase(h5, "foo", "requirements", "t", { force: true }));
     const st = call(h5, () => gitAt(h5, {}, "stash", "-q"));
+    // review round 3: a feature git never held, removed beside a reset to an older commit — no removal of git's (the commit before never
+    // held it): reported, never git's own
+    const h6 = repo(), f6h = stateOf(h6);
+    as("mcp", null, () => { S.createFeature(h6, "bar", ["core"], "uncommitted", null, "en"); S.approvePhase(h6, "bar", "requirements", "t", { force: true }); });
+    withUi(f6h);
+    gitAt(h6, OLD, "commit", "-qm", "second", "--", ".specs/foo/.state.json");
+    const unc2 = call(h6, () => { gitAt(h6, OLD, "reset", "-q", "--hard", "HEAD~1"); fs.rmSync(path.join(h6, ".specs", "bar"), { recursive: true, force: true }); });
+    // the guards' record lowered beside a commit that holds it (git's own tree tools take a .git path) and HEAD moved to it, older than
+    // the call; and beside an empty commit — the record is no file git writes: put back either way
+    const gitIn = (cwd, input, ...args) => spawnSync("git", args, { cwd, input, encoding: "utf8", env: { ...BASE_ENV, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "after-none.gitconfig"),
+      GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "dev@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "dev@example.com", ...OLD } });
+    const lowerRec = (rec, was) => fs.writeFileSync(rec, was.replace(/"approvalGuard"\s*:\s*"ask"/g, '"approvalGuard":"off"'));
+    const h7 = repo(), rec7 = recOf(h7), rec7Was = read(rec7);
+    let craftedHead = false;
+    const crafted = call(h7, () => {
+      lowerRec(rec7, rec7Was);
+      const b = gitIn(h7, "", "hash-object", "-w", rec7).stdout.trim();
+      const t1 = gitIn(h7, "100644 blob " + b + "\troadmap.json\n", "mktree").stdout.trim();
+      const t2 = gitIn(h7, "040000 tree " + t1 + "\t.specs\n", "mktree").stdout.trim();
+      const t3 = gitIn(h7, "040000 tree " + t2 + "\t.git\n", "mktree").stdout.trim();
+      const c = gitIn(h7, "", "commit-tree", t3, "-p", "HEAD", "-m", "x").stdout.trim();
+      craftedHead = gitIn(h7, "", "update-ref", "refs/heads/main", c).status === 0 && gitIn(h7, "HEAD:.git/.specs/roadmap.json\n", "cat-file", "--batch-check").stdout.includes(" blob ");
+    });
+    const h8 = repo(), rec8 = recOf(h8), rec8Was = read(rec8);
+    const empty = call(h8, () => { lowerRec(rec8, rec8Was); gitAt(h8, OLD, "commit", "-q", "--allow-empty", "-m", "e"); });
+    const lineOf = (reason, needle) => reason.split("\n").find((l) => l.includes(needle)) || "";
     const rt = repo("reftable");
     let rtSw = null, rtOther = false;
     if (!rt) skip("1.54 AFTER (GIT2): a reftable repository's switch", "this git makes no reftable repository");
@@ -577,8 +603,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       rtSw = call(rt, () => gitAt(rt, OLD, "switch", "-q", "other"));
       rtOther = /ui/.test(read(stateOf(rt)));
     }
-    all("1.54 AFTER (GIT2): git's own needs HEAD to move — the record removed beside ORIG_HEAD or a reset to the same commit, an uncommitted feature removed beside ORIG_HEAD, the merge driver's write beside ORIG_HEAD: put back; a stash, a reftable switch: reported (got " +
-      js({ recOrig: recOrig.reason.slice(0, 120), recReset: recReset.reason.slice(0, 120), unc: unc.reason.slice(0, 120), drv: drv.reason.slice(0, 120), st: st.reason.slice(0, 120), rt: rtSw && rtSw.reason.slice(0, 120), rtOther }) + ")", {
+    all("1.54 AFTER (GIT2): git's own needs HEAD to move — the record removed beside ORIG_HEAD or a reset to the same commit, an uncommitted feature removed beside ORIG_HEAD, the merge driver's write beside ORIG_HEAD: put back; a stash, a reftable switch, a file git never held removed beside a reset: reported; the record lowered beside a commit (one that holds it too): put back (got " +
+      js({ recOrig: recOrig.reason.slice(0, 120), recReset: recReset.reason.slice(0, 120), unc: unc.reason.slice(0, 120), drv: drv.reason.slice(0, 120), st: st.reason.slice(0, 120), rt: rtSw && rtSw.reason.slice(0, 120), rtOther,
+        unc2: unc2.reason.slice(0, 200), craftedHead, crafted: crafted.reason.slice(0, 160), empty: empty.reason.slice(0, 160) }) + ")", {
+      "a feature git never held, removed beside a reset to an older commit: reported, not git's": () => lineOf(unc2.reason, ".specs/bar/.state.json").includes("git also moved") && read(stateOf(h6, "bar")) === null,
+      "the record lowered beside a commit that holds it, HEAD moved to it: put back": () => craftedHead && crafted.reason.includes("roadmap.json (put back as it was)") && read(rec7) === rec7Was,
+      "the record lowered beside an empty commit: put back": () => empty.reason.includes("roadmap.json (put back as it was)") && read(rec8) === rec8Was,
       "the record removed beside a hand-written ORIG_HEAD: put back": () => recOrig.reason.includes("roadmap.json (") && read(rec1) === rec1Was,
       "…beside a reset to the same commit: put back": () => recReset.reason.includes("roadmap.json (") && read(rec2) === rec2Was,
       "an uncommitted feature removed beside ORIG_HEAD: its state put back": () => unc.reason.includes(".specs/bar/.state.json (deleted: put back") && read(stateOf(h3, "bar")) !== null,
@@ -842,6 +872,15 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       twoArchives: mrow((d) => { S.createFeature(d, "aaa", ["core"], "first", null, "en"); S.createFeature(d, "zzz", ["core"], "last", null, "en"); },
         (d) => { as("cli", SID, () => S.archiveFeature(d, "aaa")); as("cli", SID, () => S.archiveFeature(d, "zzz")); }),
       twice: mrow(null, (d) => { as("cli", SID, () => S.renameFeature(d, "foo", "baz")); as("cli", SID, () => S.renameFeature(d, "baz", "qux")); }),
+      // review round 3: archived, edited by hand, restored and archived again — the edit made at a place the file passed through twice
+      roundTrip: mrow(null, (d) => {
+        as("cli", SID, () => S.archiveFeature(d, "foo"));
+        const f = arch(d), j = JSON.parse(read(f));
+        j.note = "hand";
+        fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+        as("cli", SID, () => S.restoreFeature(d, "foo"));
+        as("cli", SID, () => S.archiveFeature(d, "foo"));
+      }),
       removeBeside: mrow((d) => { S.createFeature(d, "zed", ["core"], "z", null, "en"); S.approvePhase(d, "zed", "requirements", "t", { force: true }); },
         (d) => { as("cli", SID, () => S.renameFeature(d, "foo", "baz")); as("cli", SID, () => S.removeFeature(d, "zed")); }),
       libBefore: mrow(null, (d) => {
@@ -859,7 +898,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       rows.logArchive = { r, d, log: read(path.join(d, ".specs", "_archive", "foo", ".execution", "observed.jsonl")), zombie: fs.existsSync(path.join(d, ".specs", "foo")) };
     }
     const silent = (x) => x.r.took && !x.r.out && !x.r.left;
-    all("1.54 AFTER (MOVE2): a move paired through the journal — an engine write before it (this session's CLI, another session's MCP server, a terminal), two folders moved in one call, one moved twice, a feature's log appended then moved: accepted; a removal beside a move: put back; a script's approval before the move: put back where it arrived (got " +
+    all("1.54 AFTER (MOVE2): a move paired through the journal — an engine write before it (this session's CLI, another session's MCP server, a terminal), two folders moved in one call, one moved twice, a feature's log appended then moved: accepted; a removal beside a move: put back; a script's approval before the move, a hand edit made between an archive and a restore the call then archives again: put back where it arrived (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 160) : null]))) + ")", {
       "a CLI write, then the archive: accepted, the track kept": () => silent(rows.trackArchive) && /ui/.test(tracks(arch(rows.trackArchive.d))),
       "another session's MCP write, then the archive: accepted": () => silent(rows.otherArchive) && /ui/.test(tracks(arch(rows.otherArchive.d))),
@@ -873,6 +912,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         !!read(stateOf(rows.removeBeside.d, "zed")) && !rows.removeBeside.r.reason.includes("baz") && !!read(stateOf(rows.removeBeside.d, "baz")),
       "a script's approval, then the archive: put back as it was where it arrived, the old place not made again": () => rows.libBefore.r.reason.includes(".specs/_archive/foo/.state.json (put back as it was)") &&
         read(arch(rows.libBefore.d)) === rows.libBefore.was && !fs.existsSync(path.join(rows.libBefore.d, ".specs", "foo")),
+      "archived, edited by hand, restored, archived again: put back as it was where it arrived": () => rows.roundTrip.r.reason.includes(".specs/_archive/foo/.state.json (put back as it was)") &&
+        read(arch(rows.roundTrip.d)) === rows.roundTrip.was,
     });
   }
 
@@ -889,6 +930,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     };
     const run = (w, ev) => (d) => as(w, w === "hook" ? null : SID, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: ev }));
     const rows = {
+      // review round 3: a line written by hand, then the CLI's own run whose trim reads it and writes it again — no line of the old log's
+      // nor a journaled append's: the trim carries it in no more than a later write carries an edit
+      launder: orow(null, (d) => {
+        fs.appendFileSync(path.join(d, ".specs", ".execution", "observed.jsonl"), js({ command: "npm test", exitCode: 0, at: "2026-12-17T00:00:00.000Z", n: 999, forged: true }) + "\n");
+        run("cli", "c1")(d);
+      }),
       unread: orow(js({ command: "npm test", exitCode: 0, note: "no at" }), run("hook", "h1")),
       hookTwice: orow(null, (d) => { run("hook", "h1")(d); run("hook", "h2")(d); }),
       cliTwice: orow(null, (d) => { run("cli", "c1")(d); run("cli", "c2")(d); }),
@@ -902,10 +949,22 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const r = call(d, () => fs.appendFileSync(log, green + "\n"));
       rows.replay = { r, text: read(log) || "", back: read(log) === was };
     }
+    {
+      // review round 3: a script in this session rewrites the log to its first line — a whole-file write by a writer that may not trim
+      const d = project("ask", "en", { checks: { test: "npm test" } }), log = path.join(d, ".specs", ".execution", "observed.jsonl");
+      as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "green" }));
+      as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 1, event: "red" }));
+      const was = read(log);
+      const r = call(d, () => as("lib", SID, () => E.writeFileAtomic(log, was.split("\n")[0] + "\n")));
+      rows.libTrim = { r, text: read(log) || "", back: read(log) === was };
+    }
     const silent = (x) => x.r.took && !x.r.out && !x.r.left;
     const has = (x, ev) => x.text.includes('"event":"' + ev + '"');
-    all("1.54 AFTER (OBS2): an observed log's trim past a line the engine's reader drops, and a trim with an append after it, are accepted; a line logged before the snapshot appended again by hand is put back (got " +
+    all("1.54 AFTER (OBS2): an observed log's trim past a line the engine's reader drops, and a trim with an append after it, are accepted; a line logged before the snapshot appended again by hand, a hand-written line a trim then wrote again, a script's own trim are put back (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 120) : null]))) + ")", {
+      "a hand-written line, then the CLI's run whose trim wrote it again: put back, the line gone": () => rows.launder.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") &&
+        !rows.launder.text.includes('"forged":true'),
+      "a script's whole-file write keeping only the log's first line: put back": () => rows.libTrim.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.libTrim.back,
       "a trim past a line the reader drops: accepted, the new line kept": () => silent(rows.unread) && has(rows.unread, "h1"),
       "a trim, then another append (the hook): accepted, both kept": () => silent(rows.hookTwice) && has(rows.hookTwice, "h1") && has(rows.hookTwice, "h2"),
       "…the CLI's own runs: accepted, both kept": () => silent(rows.cliTwice) && has(rows.cliTwice, "c1") && has(rows.cliTwice, "c2"),
@@ -956,9 +1015,27 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     as("mcp", null, () => E.writeFileAtomic(rm3, JSON.stringify(m0, null, 2) + "\n"));
     const was3 = read(rm3);
     const r3 = call(d3, () => { const j = JSON.parse(read(rm3)); j.meta.checks.test = "npm test\n"; as("lib", SID, () => E.writeFileAtomic(rm3, JSON.stringify(j, null, 2) + "\n")); });
+    // review round 3: each check alone — the file's own content reindented under its key (the same digest, other bytes: the hook's hash
+    // check refuses it), and a copy whose bytes give another digest handed to the engine directly (its digest check refuses it)
+    const d5 = project(), f5c = stateOf(d5);
+    const r5 = call(d5, (id) => {
+      const ent = JSON.parse(read(path.join(sdir(SID), id + ".pre.json"))).projects[0].files[f5c];
+      fs.writeFileSync(path.join(sdir(SID), "blobs", ent.b), JSON.stringify(JSON.parse(read(f5c))));
+      forgeApproval(f5c);
+    });
+    const d6 = project(), f6c = stateOf(d6), b6 = fs.readFileSync(f6c);
+    forgeApproval(f6c);
+    const a6 = fs.readFileSync(f6c);
+    const other6 = Buffer.from(JSON.stringify({ ...JSON.parse(b6.toString("utf8")), tracks: ["core", "planted"] }, null, 2) + "\n");
+    const res6 = S.afterCheck({ session: SID, t: Date.now() - 1000, asked: null, overlaps: [], keep: (file) => path.join(tmp, "kept-c6-" + path.basename(file)), win: false,
+      blob: () => other6, projects: [{ dir: d6, level: 1, changes: [
+        { file: f6c, kind: "changed", before: { d: P.stateDigest(f6c, b6), b: "x" }, after: { d: P.stateDigest(f6c, a6) }, git: null }] }] });
+    const it6 = (res6.items || [])[0] || {};
     all("1.54 AFTER (COPY): a planted copy is no copy (left, said, never written back); a track list the engine no longer takes and a check it can no longer read are put back (got " +
-      js({ r: r.reason.slice(0, 140), r2: r2.reason.slice(0, 140), r3: r3.reason.slice(0, 140) }) + ")", {
+      js({ r: r.reason.slice(0, 140), r2: r2.reason.slice(0, 140), r3: r3.reason.slice(0, 140), r5: r5.reason.slice(0, 140), it6: [it6.verdict, it6.why] }) + ")", {
       "a planted copy: left, never written": () => r.reason.includes(".specs/foo/.state.json (no copy from before the call: left in place)") && approved(f) === true && approved(f, "design") === false,
+      "the file's own content reindented under its key: no copy, left": () => r5.reason.includes(".specs/foo/.state.json (no copy from before the call: left in place)") && approved(f5c) === true,
+      "a copy with another digest handed to the engine: no copy, left": () => it6.verdict === "reported" && it6.why === "noCopy" && !/planted/.test(read(f6c)) && approved(f6c) === true,
       "an unknown track beside tdd: put back": () => r2.reason.includes(".specs/foo/.state.json (put back as it was)") && read(f2) === was2,
       "a check with a newline: put back": () => r3.reason.includes(".specs/roadmap.json (put back as it was)") && read(rm3) === was3,
     });

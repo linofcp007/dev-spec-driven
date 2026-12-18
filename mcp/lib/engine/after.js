@@ -351,9 +351,10 @@ function moveVerdict(mv, ctx) {
   return { ok: links.every((e) => writerOk(e, arr, ctx, classed)), restore: before };
 }
 // a change judged the call's own: undone — unless git moved where it lies or an approved call ran beside it (reported), or no copy of
-// what it replaced was kept (reported)
+// what it replaced was kept (reported). The guards' record is no file git writes (in the git dir, held by no commit): its change is the
+// call's whatever git did — undone where git moved too, or a git move beside it would keep a lowered guard.
 function held(ch, ctx, r) {
-  if (ch.git === "moved") return { verdict: "report", why: "git" };
+  if (ch.git === "moved" && ch.record !== true) return { verdict: "report", why: "git" };
   if (ctx.overlaps.some((o) => covers(o, ctx.project.dir))) return { verdict: "report", why: "overlap" };
   if (r.noCopy) return { verdict: "report", why: "noCopy" };
   return { verdict: "undo", why: "undo", restore: r.restore, back: r.back === true }; // back: a moved file put back as it was

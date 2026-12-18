@@ -52,9 +52,12 @@ is unchanged.
   reported, not put back.
 - A protected test's recorded content changed in the same write as a task's first tick is taken as that tick's.
 - The agent's kept version lasts until a day after the session's last check.
+- A feature archived, restored and archived again in one command is put back as it was before the command and reported, even when
+  nothing else changed.
 - A change that comes through git is left alone when HEAD moved to a commit dated before the call and the files then hold what that
   commit holds, however it was made. A commit's date is set by whoever makes it, so a commit made in the same call with an earlier date
   counts as git's too. git's other moves (a stash, a reset that keeps HEAD) are reported, never undone; so is a reftable repository's.
+  The repository's guards' record is put back even then: git never writes it.
 - Its records and git's are files the call can write: a hook file run by hand, or dev-spec's CLI run with the Claude Code session's
   environment removed, writes as dev-spec. A temp folder the hook cannot use turns the check off without a word.
 - An editor's change to a state file while a guarded call runs — while Claude Code waits for your permission too — is put back like

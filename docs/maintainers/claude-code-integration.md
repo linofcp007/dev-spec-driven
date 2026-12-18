@@ -303,7 +303,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     against what the new one holds now — a state file by a chain through every place (each move in naming the place before it and
     writing what the move out there took; no other move), an observed log by its lines over every place's entries — and, failed, put
     back AS IT WAS where it arrived (`back`: the old place is never made again). A removal has no end to arrive at and stays the call's,
-    as the guard asks about `feature remove` (10-guards-after-check.js "MOVE", "MOVE2"). What is left is the call's own: reported where git moved, where an asked call ran
+    as the guard asks about `feature remove` (10-guards-after-check.js "MOVE", "MOVE2"). What is left is the call's own: reported where git moved (never the guards' record: git never writes it — undone even then, or a git
+    move beside it would keep a lowered guard), where an asked call ran
     beside it, or where no copy of what it replaced was kept — otherwise undone.
   - **The undo:** under the engine's lock for that file (the feature's `.lock`, else the `.specs/` roadmap lock; the baseline: its
     project's), waiting 2 s at most and never past the check's deadline (`busy`: left in place, said — a lock found busy is not waited
@@ -374,7 +375,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     tick), and the reuse carries that blind spot across calls; a folder on the way turned into a link is reported, never put back; after a declined ask, a change in
     that project by another checked call within 11 minutes — this session's or another's — is reported, never undone; a protected test's
     hash changed in the same write as a task's first tick is no lowering; Monitor's commands, like a background call's, are not checked;
-    a kept copy lasts until 24 h after its session's last check.
+    a kept copy lasts until 24 h after its session's last check; a feature folder moved through the same place twice in one call (archived,
+    restored, archived again) is put back as it was before the call and said, even with nothing else changed — each place's moves are
+    counted, or an edit made between two passes would ride the last one.
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
@@ -2393,7 +2396,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   skipped though a subagent's and Monitor's calls run beside the thread's (`a`, `bg`); a blob planted in the store was written back
   (the hash and digest checks); a rotation between the journal's two reads hid entries; a link on the way was read before it was seen;
   the git process could outlive the check's deadline. Stated, not built: a hook file run by hand or the CLI with the session's
-  environment removed, a store the hook cannot use, a PostToolUse past 64 MB, the walks' missing deadline.
+  environment removed, a store the hook cannot use, a PostToolUse past 64 MB, the walks' missing deadline. The mutation pass after round 2:
+  seven of its fixes were held by no row (each has one now — a reindented copy and one with another digest, a trim carrying a line written
+  by hand, a script's trim, a feature git never held removed beside a reset, the record held by a crafted commit, a round trip hiding an
+  edit); it found that a git move beside a lowered guards' record kept the record lowered, only reported — git never writes it, so its
+  change is undone whatever git did; four mutants are equivalent: the commit id's shape (reftable's id is none anyway, a malformed HEAD
+  stops git), a move in's `r` and the back-reference (journalMove writes both ends from one read), the link checked before the file (a
+  read spared, no verdict changed).
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while
