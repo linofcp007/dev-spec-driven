@@ -172,9 +172,9 @@ const tickRecorded = (st, n) => isObj(st) && ((isObj(st.ticks) && Object.prototy
   (Array.isArray(st.unticks) && st.unticks.some((u) => isObj(u) && String(u.n) === String(n))));
 // completeTask (tasks.js), under the feature lock, when the call TICKS a task at level tests — BEFORE it stamps ticks[n]: the test files
 // its task names EXACTLY in _Implements:_ are re-baselined at its FIRST tick (planned — their content now is the authorised one; a
-// re-tick after an untick keeps a recorded hash, so finish names an edit made meanwhile) and the test files its _Verify:_ runs join the
-// list when absent — one another live feature lists with a hash that feature recorded (1.36.0 review 4), never its content now. An
-// untick never removes one. Changes `state` in place (written with the tick).
+// re-tick after an untick keeps a recorded hash, so finish names an edit made meanwhile — and, 1.55, one it adds joins as a _Verify:_ test
+// does) and the test files its _Verify:_ runs join the list when absent — one another live feature lists with a hash that feature
+// recorded (1.36.0 review 4), never its content now. An untick never removes one. Changes `state` in place (written with the tick).
 function protectOnTick(projectDir, slug, state, task) {
   if (guardLevel(projectDir) !== "tests") return;
   const root = path.resolve(projectDir);
@@ -188,12 +188,17 @@ function protectOnTick(projectDir, slug, state, task) {
   const files = isObj(pt.files) ? pt.files : (pt.files = {});
   const keyOf = new Map(Object.keys(files).map((k) => [fold(k), k]));
   const rootReal = realRootOf(root);
-  for (const r of planned) { const k = keyOf.get(fold(r)); if (!(retick && k)) files[k || r] = hashRel(root, rootReal, r); }
-  let hashOf = null; // the other features' lists, read only when a _Verify:_ test joins
+  let hashOf = null; // the other features' lists, read only when a test joins otherwise than by a first tick
+  const others = () => hashOf || (hashOf = recordedHashOf(otherStates(projectDir, slug)));
+  for (const r of planned) {
+    const k = keyOf.get(fold(r));
+    if (!retick) files[k || r] = hashRel(root, rootReal, r);
+    // (1.55, the after-check's B-F6 rule) a re-tick's new one: never its content now — a hash another feature recorded, as a _Verify:_ test
+    else if (!k) { const h = others()(r, () => hashRel(root, rootReal, r)); if (h) files[r] = h; }
+  }
   for (const r of ran) {
     if (keyOf.has(fold(r)) || planned.has(r)) continue;
-    if (!hashOf) hashOf = recordedHashOf(otherStates(projectDir, slug));
-    const h = hashOf(r, () => hashRel(root, rootReal, r));
+    const h = others()(r, () => hashRel(root, rootReal, r));
     if (h) files[r] = h;
   }
 }
@@ -537,4 +542,5 @@ function protectedTestsDoctor(projectDir, slug, state, lng, open) {
 module.exports = { protectWalkFirst, protectOnApproval, protectApprovalNote, protectOnTick, protectedCount, tickRecorded, protectedTestDecision,
   protectTests, protectHashFirst, protectedTestsFinish, protectedFinishWarning, protectedSummaryLines, protectedTestsDoctor,
   verifyTestPaths, // the engine's, for a test (10-guards-protected-tests.js: the trim's table and its cost) — not the facade's
+  recordedHashes, // the engine's: engine/after.js's B-F6 reading (1.55) — not the facade's
   __link };

@@ -60,10 +60,8 @@ const EDITS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 // A path under .specs/ or .guardian/ — where the guarded files live (.guardian/baseline.json and .specs/guardian.cjs: dev-guardian's
 // gate, 1.30 — the engine counts them only while a check runs it).
 const RE_GUARDED_DIR = /(?:^|[\\/])\.(?:specs|guardian)(?:[\\/]|$)/i;
-// A Write / Edit target that can't be one: its text names no .specs, no 8.3 short name (`SPECS~1`, `ROADMA~1.JSO`) and none of
-// the guarded file names (a trailing dot or space too: Win32 drops it) — through a folder linked to .specs/ (`sx/roadmap.json`) only its
-// real path names .specs.
-const RE_EDIT_MAYBE = /\.specs|\.guardian|~\d|(?:^|[\\/])(?:roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|baseline\.json)[\s.]*$/i;
+// A Write / Edit target that can't be one — hook-utils.js RE_EDIT_MAYBE (1.55: endAsked reads it too, one predicate).
+const RE_EDIT_MAYBE = HU.RE_EDIT_MAYBE;
 // The hook's pre-check — hook-utils.js candidate, ONE predicate: approvalProjects reads the unread tail past 64 KB with it too (1.45
 // review 3, R3G-4).
 const candidate = HU.candidate;

@@ -476,8 +476,28 @@ function callIds(payload, raw) {
 // The approval hook asked the user about this call (its answer `out`: permissionDecision "ask") → the marker the after-check reads:
 // { t, dirs (the guarded projects the ask was about), all (no project known: a deadline's or an engine failure's ask — every one), c (a
 // tool the after-check looks at — afterChecked: its PostToolUse ends the marker; another tool's never does, so its marker counts for
-// nothing for its own agent and, for any other call, only when its ask came during that call), a (the subagent), bg (a Monitor) }.
+// nothing for its own agent and, for any other call, only when its ask came during that call), a (the subagent), bg (a Monitor), f (1.55:
+// a Write / Edit / NotebookEdit — the one file it writes, as journal keys: the path's readings and, a link, its target — beside another
+// call it covers that file alone; its path unread, e.g. from a payload past the parse limit: every file of its projects) }.
 // Never throws, never changes the answer.
+const FILE_TOOLS = { Write: "file_path", Edit: "file_path", NotebookEdit: "notebook_path" };
+function askedFiles(tool, payload, raw) {
+  try {
+    const k = FILE_TOOLS[tool];
+    if (!k) return null;
+    const ti = payload && typeof payload === "object" ? payload.tool_input : null;
+    const fp = payload && typeof payload === "object" ? (ti && typeof ti === "object" ? ti[k] : null) : topKey(raw, k);
+    const cwd = payload && typeof payload === "object" ? payload.cwd : topKey(raw, "cwd");
+    if (typeof fp !== "string" || !fp.trim()) return null;
+    const fs = require("fs"), P = probe();
+    const keys = new Set();
+    for (const t of P.editTargets(fp, typeof cwd === "string" ? cwd : undefined)) {
+      keys.add(P.fileKey(t));
+      try { keys.add(P.fileKey(fs.realpathSync.native(t))); } catch { /* not there yet */ }
+    }
+    return keys.size ? [...keys] : null;
+  } catch { return null; }
+}
 function markAsked(payload, raw, out, dirs) {
   try {
     const h = out && out.hookSpecificOutput;
@@ -490,9 +510,33 @@ function markAsked(payload, raw, out, dirs) {
     const list = Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string" && d) : [];
     // a: the subagent the call is made in (hook input's agent_id; none on the main thread) · bg: a Monitor, whose command runs on
     const agent = payload && typeof payload === "object" ? payload.agent_id : topKey(raw, "agent_id");
+    const files = askedFiles(tool, payload, raw);
     writeStoreJson(path.join(dir, id + ".asked"), { t: Date.now(), dirs: list, all: !list.length, c: afterChecked(tool),
-      ...(typeof agent === "string" && agent ? { a: agent } : {}), ...(tool === "Monitor" ? { bg: true } : {}) });
+      ...(typeof agent === "string" && agent ? { a: agent } : {}), ...(tool === "Monitor" ? { bg: true } : {}), ...(files ? { f: files } : {}) });
   } catch { /* no marker: the after-check judges the call as unasked */ }
+}
+// A Write / Edit target that can't be one: its text names no .specs, no 8.3 short name (`SPECS~1`, `ROADMA~1.JSO`) and none of
+// the guarded file names (a trailing dot or space too: Win32 drops it) — through a folder linked to .specs/ (`sx/roadmap.json`) only its
+// real path names .specs. The approval hook's pre-check (it asks about no other target, so it marks none) and endAsked's.
+const RE_EDIT_MAYBE = /\.specs|\.guardian|~\d|(?:^|[\\/])(?:roadmap\.json|\.state\.json|observed\.jsonl|guardian\.cjs|baseline\.json)[\s.]*$/i;
+// (1.55) A call's asked marker stamped with its end — at the PostToolUse of a tool the after-check never sees (Write, Edit, NotebookEdit:
+// spec-hook.js), so its span [t, end] is known, as the after-hook stamps its own calls'. (review 1 R2-05) Only a target the approval
+// hook could have asked about (RE_EDIT_MAYBE: a regex on every edit of every project), then one lstat when there is no marker. Never throws.
+function endAsked(payload, now = Date.now()) {
+  const fs = require("fs");
+  try {
+    const ti = payload && typeof payload === "object" && payload.tool_input && typeof payload.tool_input === "object" ? payload.tool_input : {};
+    const fp = typeof ti.file_path === "string" ? ti.file_path : typeof ti.notebook_path === "string" ? ti.notebook_path : "";
+    if (!RE_EDIT_MAYBE.test(fp)) return;
+    const { session, id } = callIds(payload);
+    if (!session || !id) return;
+    const base = afterBase(), dir = storeSessionDir(base, session), f = path.join(dir, id + ".asked");
+    const st = fs.lstatSync(f);
+    if (!st.isFile() || !isOwnDir(dir)) return;
+    const m = JSON.parse(fs.readFileSync(f, "utf8"));
+    if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.t !== "number" || typeof m.end === "number") return;
+    writeStoreJson(f, { ...m, end: now });
+  } catch { /* none, or not ours: nothing stamped */ }
 }
 
 // The language of a fence's deny (hooks/e2e-hook.js, 1.46; hooks/schedule-hook.js, 1.47): the raw meta.lang of the first session
@@ -557,7 +601,7 @@ function claimMatch(message, f, scan) {
 }
 
 module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, wholeCandidate, nearGuarded, isNetwork, shareOf, approvalProjects, sessionFlagFile, sessionHash, storeBase,
-  storeSessionDir, isOwnDir, ownDir, writeStoreFile, writeStoreJson, sweepStore, afterBase, afterChecked, callIds, markAsked, RE_TOOL_ID, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
+  storeSessionDir, isOwnDir, ownDir, writeStoreFile, writeStoreJson, sweepStore, afterBase, afterChecked, callIds, markAsked, endAsked, RE_EDIT_MAYBE, RE_TOOL_ID, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
   unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

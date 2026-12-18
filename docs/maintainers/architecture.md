@@ -123,7 +123,7 @@ hooks/hooks.json               UserPromptSubmit → prompt-hook.js · PreToolUse
                                e2e-hook.js (the e2e tester's 26 browser tools — probe.js e2eHookMatcher) +
                                schedule-hook.js (CronCreate|ScheduleWakeup, 1.47) + after-hook.js (Bash|PowerShell|other MCP
                                servers' tools, 1.54: the snapshot) ·
-                               PostToolUse → spec-hook.js (Write|Edit) + observe-hook.js (Bash|PowerShell, async) + plan-hook.js
+                               PostToolUse → spec-hook.js (Write|Edit|NotebookEdit, 1.55) + observe-hook.js (Bash|PowerShell, async) + plan-hook.js
                                (ExitPlanMode) + readonly-hook.js (Agent|Task) + after-hook.js (the same as before, synchronous) ·
                                PostToolUseFailure → observe-hook.js + after-hook.js ·
                                SessionStart → spec-hook.js · Stop + SubagentStop (^(dev-spec-driven:)?spec-(implementer|

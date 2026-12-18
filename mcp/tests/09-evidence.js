@@ -728,9 +728,9 @@ exports.run = async ({ ok, skip, all, remeasure, rpc, payload, S, tmp, list, hoo
     // (1.25.1: exec form — `node` spawned directly, the script its one argument: no shell per spawn)
     const execOf = (h) => (h && h.command === "node" && Array.isArray(h.args) && h.args.length === 1 ? h.args[0] : "");
     const wired = (ev) => (hc[ev] || []).find((e) => e.matcher === "^(Bash|PowerShell)$" && execOf(e.hooks[0]) === "${CLAUDE_PLUGIN_ROOT}/hooks/observe-hook.js" && e.hooks[0].timeout === 10); // + PowerShell (review R5)
-    ok(!!wired("PostToolUse") && !!wired("PostToolUseFailure") && (hc.PostToolUse || []).some((e) => e.matcher === "Write|Edit" && /spec-hook\.js/.test(execOf(e.hooks[0]))) &&
+    ok(!!wired("PostToolUse") && !!wired("PostToolUseFailure") && (hc.PostToolUse || []).some((e) => e.matcher === "Write|Edit|NotebookEdit" && /spec-hook\.js/.test(execOf(e.hooks[0]))) &&
       !fs.readFileSync(obsJs, "utf8").includes(String.fromCharCode(0xfeff)),
-      "feature F1: hooks.json runs hooks/observe-hook.js on PostToolUse and PostToolUseFailure (matcher ^(Bash|PowerShell)$, timeout 10) beside spec-hook's Write|Edit entry; no literal BOM in observe-hook.js");
+      "feature F1: hooks.json runs hooks/observe-hook.js on PostToolUse and PostToolUseFailure (matcher ^(Bash|PowerShell)$, timeout 10) beside spec-hook's Write|Edit|NotebookEdit entry; no literal BOM in observe-hook.js");
 
     // Both payload shapes: PostToolUse with exit_code (or none → 0), PostToolUseFailure with `error` ("exit code 3", else 1).
     const h1 = obsHook(pO, bash(pO, "node t1.js", { tool_response: { stdout: "ok", stderr: "", interrupted: false, exit_code: 0 } }));

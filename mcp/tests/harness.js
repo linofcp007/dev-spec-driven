@@ -121,16 +121,17 @@ function enterProcessContext(env, cwd) {
 }
 function hookIn(file, o = {}) {
   const restore = enterProcessContext(o.env, o.cwd);
-  let out = null;
+  let out = null, threw;
   try {
     const raw = o.input == null ? "" : Buffer.isBuffer(o.input) ? o.input.toString("utf8") : String(o.input);
     out = require(file).decide(raw, { timedOut: o.timedOut === true });
-  } catch {
+  } catch (e) {
     out = null;
+    threw = String((e && e.stack) || e); // (1.55, review 1 R3-02: the process's runner answers nothing either — a test reads this to tell a crash from silence)
   } finally {
     restore();
   }
-  return { status: 0, signal: null, stdout: out ? JSON.stringify(out) : "", stderr: "" };
+  return { status: 0, signal: null, stdout: out ? JSON.stringify(out) : "", stderr: "", ...(threw !== undefined ? { threw } : {}) };
 }
 // One CLI call IN THIS PROCESS (r14): cliIn(args, { env, cwd, input }) → spawnSync's { status, stdout, stderr } for
 // `node cli/dev-spec.js <args>` — cli/main.js main, which applies the call's env (the WHOLE environment, as spawnSync's; default

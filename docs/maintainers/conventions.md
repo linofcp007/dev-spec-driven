@@ -194,7 +194,9 @@ History at the end.
   file's digest, the writer the process names, its Claude Code session) — the after-check tells the engine's writes from the
   call's by it (claude-code-integration.md → The after-check). A new write primitive journals too; a raw fs write of a guarded
   file outside files.js would read as the agent's and be undone (the write gate's source guard already refuses one). Gated like
-  every write; never in a dry run; a journal that can't be written never fails the write.
+  every write; never in a dry run; a journal that can't be written never fails the write. (1.55) The journal is opened `O_NONBLOCK`
+  and written only when its open is a regular file: a FIFO planted at its path (no reader) fails the open at once and a device is
+  no journal — never an open that waits (the after-check's undo writes through it).
 
 ### Merging the spec state — git's merge driver
 - **The driver:** `dev-spec merge-state <base> <ours> <theirs> [<path>]` is git's `%O %A %B %P` driver — `mergeStateText()`

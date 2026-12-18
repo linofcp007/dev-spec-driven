@@ -3,6 +3,117 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.55.0] — 2026-12-18
+
+The after-check follows dev-spec's own folder moves to where they end, so it now puts back what 1.54 only reported. If you use the
+approval guard (`ask` or `deny`), update. No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Changed
+- **Moves are followed, not just reported.** The after-check replays, in order, what dev-spec recorded about a command's folder moves.
+  A feature can be renamed away and back, archived and restored, moved twice, moved and then removed, or created and moved in one
+  command, and it is judged where it ends.
+  - A change dev-spec made on the way is left alone.
+  - An edit made by hand on the way is put back to the state from before the command. A feature the command created has its state
+    file removed; its folder and documents stay.
+  - A move dev-spec could not make (its folder busy) is now recorded as not made, so later changes to that feature are judged as usual.
+- **A spec state file that grows past 32 MB during a command is now judged.** The check reads it again, whole, up to 64 MB, when it has
+  time, and judges it like any other file. One already over 32 MB before the command has no copy from before: a change to it is still
+  reported.
+- **A file the check could not read after a command is judged on the next one.** It is reported, and the next command in the same
+  session that makes it readable is judged against the state from before the first command: put back when that state was 8 MB or
+  less, reported otherwise. That ends when the file is readable again before the next command, at any other verdict on it (an
+  approved command beside it, git moving it), when the feature is archived or removed, when a command in another project comes first,
+  or an hour after the first command.
+- **An Edit or Write you approved now covers only the file it writes, and only while it runs.** Its end is now recorded. A change to
+  another file by a command running at the same time is put back as usual.
+- **A protected test's content can no longer be slipped in through another feature's list.** finish reads every live feature's
+  protected tests together. The check now counts it as lowering the guard when a write adds a test with content that no feature
+  recorded to another feature's list, or to the feature's own list under another letter case on Windows and macOS. When it re-ticks a
+  task, dev-spec now records, for a test it adds, the content another feature recorded, as it already did for other added tests.
+- **A run line missing from an observed-run log is now reported.** That is a line dev-spec wrote during the command that is gone
+  afterwards; it used to pass without a word. A log trimmed while another run line was being added is left alone only when the file the
+  trim replaced held that line.
+
+### Fixed
+- A FIFO or a device put where a guarded file was (dev-guardian's baseline among them) no longer stalls the check. It is reported and
+  left in place, as a folder there already was. A FIFO put where dev-spec's write journal is no longer stalls a dev-spec write, the
+  check's own included.
+- If the check fails on one file, that file is reported as left in place ("the check failed on it") and the other files are still
+  checked. A failure while it follows the moves reports, as left in place, every feature state file and run log the command changed in
+  that project.
+- A feature folder renamed by hand only in letter case, on Windows and macOS, no longer has its state removed by the check.
+- The guards' record is no longer removed by the check when a command makes a worktree's `.git` file name the same git folder another
+  way: in other letter case, through a junction or a link, or through an SMB path to it.
+- The report for a removed feature folder now says that git can restore the documents it tracks.
+- A spec state deleted by hand is now put back when a dev-spec move or removal of it failed around the command (another agent's,
+  recorded as not made before the command, during it or after it began). The failed move's record used to explain the deletion.
+- A guards' record that appears during a command is kept and reported, never removed: removing it lowered the guards. This happens when
+  the git folder is moved, by git (`git init --separate-git-dir`) or by hand, or when a worktree's `.git` file is pointed at another git
+  folder.
+
+### Known limits
+The 1.54 limits still hold, except where the items below change them.
+- **What the check can't follow is reported, not put back:**
+  - a folder moved by hand between two dev-spec moves;
+  - a run line added while dev-spec moves that feature.
+- **A move recorded as not made that happened anyway, or was made by hand right after,** is judged like a folder renamed by hand. The
+  state is put back where it was and removed where the folder went, or reported there when dev-spec's own lock moved with the folder.
+  The documents stay in the moved folder. If dev-spec then moves that folder on in the same command, the state there is reported, not
+  put back, and the feature has two copies of its state.
+- **When the git folder is moved or replaced** (by git with `git init --separate-git-dir`, by hand, or by pointing a worktree's `.git`
+  file at another git folder), the guards' record at the new place is kept and reported. A record lowered in the same command is
+  reported, not put back, and the guards follow it (1.46's limit: replacing the git folder drops its record). At the old place the
+  check writes the record back where the folder still exists, though nothing reads it there. Where `.git` became a file, it says the
+  record could not be written back. A record still at the old place is reported as "changed again since", even when nothing changed
+  it. The same holds when a `.git` file that named its git folder through a link is rewritten to name it directly and the link is
+  removed in the same command.
+- **A feature renamed by hand with a link left at its old name** (or, in a case-sensitive folder on Windows, at a case variant of the
+  name): the state at the new name is removed and nothing is written back through the link. The feature then has no state in either
+  place; the agent's version is kept.
+- **A feature folder renamed by hand in letter case alone while its state can't be read** loses what was carried. The state is judged
+  again only when a later command changes it, and then reported with no copy from before. A lock that is simply released is never
+  checked again.
+- **Two features swapped by hand between dev-spec moves:** the state at the moved feature's path is reported and left in place. The
+  other path gets its state from before the command, written into the folder the swap put there, with the first feature's documents,
+  as in 1.54. If that other state was also edited by hand before the swap, both paths get their state from before the command, and
+  the documents stay swapped.
+- **A removal you approved over MCP after a dev-spec move in the same command** is put back. The agent's version is kept.
+- **A feature folder's documents are never put back.** git can restore the ones it tracks.
+- **Files the check can't read are reported:** one over 64 MB, one it has no time left to read, or one still locked. An editor's change
+  made between two commands, while the file is still unreadable, is put back as the second command's change. The agent's version is
+  kept.
+- **The protected-test rule compares with the lists from before the command:**
+  - A test re-baselined by another feature's first tick earlier in the same command, then copied by another dev-spec write, is put
+    back. The agent's version is kept.
+  - A restore brings back an archived feature's recorded content and lifts.
+  - A first tick in the same write still explains that write's changes to protected tests. A forged write can add a first tick too.
+- **A background process that writes after the command returns is never checked.** The next command takes what it wrote as its
+  starting point. The after-check covers what the approval guard lets through only for writes that land before the command returns.
+- **The end of an approved Edit or Write is recorded a moment after it writes.** A check that reads in between counts it from its
+  question only. A failed or declined Edit or Write has no end. Monitor keeps 1.54's rule.
+- **Run lines:**
+  - A run line taken out is reported, never written back. dev-spec records each line's fingerprint, not its text.
+  - A trim that drops another writer's run line it never read puts the log back as it was before the command. The agent's version is
+    kept.
+  - Two runs logged in the same instant are put back in the order dev-spec recorded them.
+  - A run line dev-spec lost itself is reported as taken out: one whose write failed after dev-spec recorded it, one still being
+    written when the check reads the log, or one dropped by a trim that dev-spec recorded before that line. Nothing is written back.
+- **The agent's kept versions are limited to 512 MB per session.** Past that, nothing more is put back; the rest is reported.
+- **The approval guard's reading of command text is unchanged.** Its 1.53 limits and false refusals still apply where the after-check
+  doesn't reach: the spec documents, other projects, calls it doesn't check.
+
+### Tests
+- `node mcp/test.js` 4077 assertions (was 4053), `node cli/test-cli.js` 788 (was 788).
+- `10-guards-after-check.js` gains the 1.55 rows: a move never made, a feature created and moved, a protected test's content through
+  another feature's list, an approved Edit's end and file, a folder or FIFO at a guarded path, a file over 64 MB judged on the next
+  command, a run line taken out, a trim's race, a hand swap between moves, a rename in letter case alone; and, from a mutation pass, the
+  rows its survivors showed missing (a FIFO at the write journal, a carry ended, the kept copies' bound, a judge that throws, among
+  them). From the five reviews and their mutation passes: a move or removal recorded as not made anywhere in the journal (before,
+  across or during the check), a refused rename retried or a copy put where it was going, a link at a feature's old name (or at a case
+  variant in a case-sensitive folder), and the guards' record respelled (letter case, a link, an SMB path), hard-linked, moved with its
+  git folder, recreated by the CLI, beside a decoy record above the project or a repointed `.git` file. `10-guards-protected-tests.js`:
+  a re-tick's added test.
+
 ## [1.54.0] — 2026-12-18
 
 A check after each command now catches a change to the spec state that the approval guard could not read in the command's text. If

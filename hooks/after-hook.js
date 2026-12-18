@@ -21,7 +21,8 @@
  * PostToolUse took within PRE_STALE_MS (the call declined, denied by a hook or a rule, cancelled) is swept by a later call's.
  *
  * After it (PostToolUse / PostToolUseFailure): the snapshot read and kept as last.json; the same walk again; a file whose signature moved is
- * compared by digest (a file the walk could not read — past READ_MAX, or locked — is `unread`: reported). Where git's facts moved and
+ * compared by digest (a file the walk could not read — past READ_MAX, or locked — is `unread`: the engine reads it again, whole, up to its
+ * UNREAD_MAX when it has time; still unread, it is reported and its "before" carried to the session's next call — CARRY, carryInto). Where git's facts moved and
  * HEAD names another commit, git itself says (one `cat-file --batch`) whether each changed file now holds what that commit holds (a gone
  * one: the commit before held it) — the commit older than the call, never the guards' record: git's own (accepted); otherwise git moved
  * (reported, never undone — the guards' record undone even then).
@@ -33,7 +34,7 @@
  *
  * Fail mode (claude-code-integration.md → Each hook's fail mode): it never blocks a call (it runs after it) and never fails a call on its
  * own trouble — a malformed payload, a store it cannot write, an internal throw: silent, nothing checked. Its stated limits (the CHANGELOG
- * [1.54.0] and the maintainer note): a background call, a project it does not know of, a network folder, a call that also writes the
+ * [1.54.0] and [1.55.0], and the maintainer note): a background call, a project it does not know of, a network folder, a call that also writes the
  * engine's journal or the hook's own store, git's moves (reported only), a commit made in the same call.
  */
 
@@ -55,6 +56,11 @@ const MAX_PAYLOAD = 64 * 1024 * 1024; // the payload the hook holds (a bigger on
 const PRE_STALE_MS = 60 * 60 * 1000; // a snapshot no PostToolUse took this long (the call declined, denied, cancelled) is swept
 const AFTER_BUDGET_MS = 7000; // from the hook's start: no undo begins after it (the hook's timeout is 10 s — hooks.json)
 const LAST = "last.json"; // the session's last snapshot: a file whose signature did not move since is not read again
+// (1.55) a file a check reported unread (the walk and the re-read could not read it): what the snapshot before that call read of it — its
+// digest, its copy, that snapshot's time — the next snapshot that cannot read it either takes as its "before" (a lock, a permission
+// taken away in one call and given back in the next: the change judged against the content before the first)
+const CARRY = "carry.json";
+const KEPT_MAX = 512 * 1024 * 1024; // (1.55) a session's kept copies (the agent's versions); past it no more is kept, and so nothing undone
 // an operation at work (ORIG_HEAD and AUTO_MERGE — what one leaves behind — are no sign of one: a call can write them by hand)
 const GIT_FILES = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD"];
 const COMMIT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -95,7 +101,9 @@ function look(file, keep, was, last) {
   if (!st.isFile()) return { s: st.isSymbolicLink() ? "link" : st.isDirectory() ? "dir" : "other" };
   const s = [st.size, st.mtimeMs, st.ctimeMs, st.ino].join(":");
   if (st.size > READ_MAX || (was !== undefined && s === was)) return { s };
-  if (isObj(last) && last.s === s && typeof last.d === "string" && (typeof last.b === "string" ? /^[0-9a-f]{64}$/.test(last.b) : st.size > BLOB_MAX)) {
+  // (1.55, review 1 R2-01) an entry the last snapshot CARRIED (ct: an earlier call's reading of a file it could not read) is no reading of
+  // the file as it is: read again
+  if (isObj(last) && last.s === s && typeof last.d === "string" && !Number.isFinite(last.ct) && (typeof last.b === "string" ? /^[0-9a-f]{64}$/.test(last.b) : st.size > BLOB_MAX)) {
     return typeof last.b === "string" ? { s, d: last.d, b: last.b } : { s, d: last.d };
   }
   let buf;
@@ -176,7 +184,9 @@ function walk(projects, blob, last) {
       const k = P.fileKey(f, real);
       if (seen.has(k)) return;
       seen.add(k);
-      const was = isObj(pr.files) && isObj(pr.files[f]) && typeof pr.files[f].s === "string" ? pr.files[f].s : undefined;
+      // (review 2) an entry carried from an earlier call (ct) is read again whatever its signature: a lock released during the call moves
+      // no size, time or inode, and its carried "before" must meet what the file holds now
+      const was = isObj(pr.files) && isObj(pr.files[f]) && typeof pr.files[f].s === "string" && !Number.isFinite(pr.files[f].ct) ? pr.files[f].s : undefined;
       // (a link on the way first: what lies past it is never read)
       const e = linkOnWay(f, stop, links) ? (lstat(f) ? { s: "link" } : null) : look(f, !!blob, was, last ? last.get(f) : undefined);
       if (!e) return;
@@ -244,11 +254,90 @@ function before(payload, ids) {
   const last = lastSnapshot(sdir);
   const keeper = blobKeeper(sdir, last ? last.bt : null);
   const w = walk(projects, keeper, last);
+  carryInto(sdir, w.projects, t);
   HU.writeStoreJson(path.join(sdir, ids.id + ".pre.json"), { v: 1, t, tool: toolOf(payload), root: __dirname, bt: keeper.total(), projects: w.projects, git: w.git });
   return null;
 }
+// (1.55) the carried entries (CARRY) → into a snapshot's files: one it could not read either takes the carried digest and copy (ct: when
+// they were read); one it read drops its carry — and so does (review 1 R2-02) a file this snapshot does not hold (another project's call,
+// the feature archived or removed: the carry never comes back to it) and one older than PRE_STALE_MS. → nothing
+const unreadEntry = (e) => isObj(e) && !e.d && typeof e.s === "string" && !["link", "dir", "other"].includes(e.s);
+function readCarry(sdir) {
+  const f = path.join(sdir, CARRY), st = lstat(f);
+  if (!st || !st.isFile() || st.size > 1024 * 1024) return {};
+  try { const v = JSON.parse(probe().readRegularText(f) || ""); return isObj(v) && isObj(v.files) ? v.files : {}; } catch { return {}; }
+}
+function carryInto(sdir, projects, now) {
+  const c = readCarry(sdir);
+  if (!Object.keys(c).length) return;
+  const held = new Map();
+  for (const p of projects) for (const [f, e] of Object.entries(p.files)) if (!held.has(f)) held.set(f, e);
+  for (const [f, k] of Object.entries(c)) {
+    const e = held.get(f);
+    if (e && unreadEntry(e) && isObj(k) && typeof k.d === "string" && Number.isFinite(k.t) && now - k.t <= PRE_STALE_MS) Object.assign(e, { d: k.d, ...(typeof k.b === "string" ? { b: k.b } : {}), ct: k.t });
+    else delete c[f];
+  }
+  HU.writeStoreJson(path.join(sdir, CARRY), { v: 1, files: c });
+}
+// (1.55) after a check: a file reported unread keeps what the snapshot read of it (or what it carried) for the next one; any other verdict
+// on it ends its carry
+function carryFrom(sdir, pre, items) {
+  const c = readCarry(sdir);
+  let moved = false;
+  const entryOf = (f) => { for (const p of pre.projects) if (isObj(p.files) && isObj(p.files[f])) return p.files[f]; return null; };
+  for (const x of items) {
+    const e = entryOf(x.file);
+    if (x.verdict === "reported" && x.why === "unread") {
+      if (e && typeof e.d === "string") { c[x.file] = { d: e.d, b: typeof e.b === "string" ? e.b : null, t: Number.isFinite(e.ct) ? e.ct : pre.t }; moved = true; }
+    } else if (c[x.file]) { delete c[x.file]; moved = true; }
+  }
+  if (moved) HU.writeStoreJson(path.join(sdir, CARRY), { v: 1, files: c });
+}
 
 // ---- after the call --------------------------------------------------------------------------------------------------------------
+// (1.55, review 3) the keys gone and the keys added that are ONE file reached through another spelling → Map(gone → added). A project
+// file: only where the two spellings differ in letter case alone (P.FOLD_CASE — a feature folder renamed by hand in case alone), the one
+// added key so spelled, and no link where the gone spelling differs (a link at a case variant of the name, in a case-sensitive folder, is
+// another place). A guards' record: with an added record in the SAME folder — the folder's own identity (device and inode, through
+// links), never its path's text: the gitdir a .git file names respelled in case, through a link, an 8.3 name or an SMB path to the same
+// folder (its path is git's text, no listing's) —, any one of them: a record's name is fixed, so a same-folder candidate is the same
+// directory entry and its put back reaches what the guards read. A missed pair is the dangerous side for a record (the lowered one is
+// kept), so no uniqueness rule a second spelling could force into none; a record of another folder — a hard link of it among them — is
+// judged on its own (review 4: a decoy git folder above the project holding a hard link made identity alone ambiguous; review 5: the
+// real path's text differs for an SMB spelling of the same folder). Both the same regular file now (device and inode, read exactly; no
+// inode — 0 — pairs nothing). For a project file a hard link or a junction under another name pairs nothing: each name is judged on its
+// own (review 2's pairing by identity alone let a hard link take the pairing and a junction at the old name hide a hand move).
+// a: the walk before the call, b: after (key → entry; r: a guards' record)
+function sameFiles(a, b, gone, added) {
+  const pairs = new Map();
+  if (!gone.length || !added.length) return pairs;
+  const id = (f) => { try { const st = fs.lstatSync(f, { bigint: true }); return st.isFile() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
+  const dirId = (f) => { try { const st = fs.statSync(path.dirname(f), { bigint: true }); return st.isDirectory() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
+  const P = probe(), rec = (e) => !!(e && e.r);
+  const fold = (f) => path.resolve(f).toLowerCase();
+  const recById = new Map(), byFold = new Map(); // byFold null: two added keys
+  for (const g of added) {
+    if (rec(b[g])) { const k = id(g); if (k) { if (!recById.has(k)) recById.set(k, []); recById.get(k).push(g); } } else if (P.FOLD_CASE) { const k = fold(g); byFold.set(k, byFold.has(k) ? null : g); }
+  }
+  // a folder of the gone spelling's way that differs from the added one's and is no plain folder (a link, a junction): another place
+  const linkWhereDiffers = (f, g) => {
+    const fa = path.resolve(f).split(path.sep), ga = path.resolve(g).split(path.sep);
+    for (let i = 1; i < fa.length - 1; i++) {
+      if (fa[i] === ga[i]) continue;
+      try { if (!fs.lstatSync(fa.slice(0, i + 1).join(path.sep)).isDirectory()) return true; } catch { return true; }
+    }
+    return false;
+  };
+  for (const f of gone) {
+    const k = id(f);
+    if (!k) continue;
+    let g = null;
+    if (rec(a[f])) { const here = dirId(f); g = here === null ? null : (recById.get(k) || []).find((x) => dirId(x) === here) || null; }
+    else if (P.FOLD_CASE) { g = byFold.get(fold(f)) || null; if (g && (id(g) !== k || linkWhereDiffers(f, g))) g = null; }
+    if (g) pairs.set(f, g);
+  }
+  return pairs;
+}
 function readPre(file) {
   const st = lstat(file);
   if (!st || !st.isFile() || st.size > PRE_MAX) return null;
@@ -256,11 +345,13 @@ function readPre(file) {
 }
 // this call's asked marker → its projects, stamped with its end (every PostToolUse with a snapshot: an unended marker counts as an overlap
 // for 11 minutes) — or null
+// (1.55, review 1 R2-06) a marker's JSON, read only from a regular file (probe.js openRegular: a FIFO planted as x.asked never waits) → the
+// value | null
+const readMarker = (f) => { try { return JSON.parse(probe().readRegularText(f) || ""); } catch { return null; } };
 function askedMine(sdir, id, now) {
   const f = path.join(sdir, id + ".asked");
   if (!lstat(f)) return null;
-  let m;
-  try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; }
+  const m = readMarker(f);
   if (!isObj(m) || typeof m.t !== "number") return null;
   HU.writeStoreJson(f, { ...m, end: now });
   return { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
@@ -281,18 +372,22 @@ function askedOthers(base, sdir, id, from, now, agent) {
     try { names = fs.readdirSync(d).filter((n) => n.endsWith(".asked")); } catch { continue; }
     for (const n of names) {
       const f = path.join(d, n);
-      let m;
-      try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { continue; }
+      const m = readMarker(f);
       if (!isObj(m) || typeof m.t !== "number") continue;
       if (here && n === id + ".asked") continue;
       const set = { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
+      // (1.55) a Write / Edit / NotebookEdit's marker: the one file it writes (hook-utils.js markAsked's f)
+      const fk = m.c === false && Array.isArray(m.f) ? m.f.filter((x) => typeof x === "string" && x) : [];
+      if (fk.length) set.files = fk;
       const end = typeof m.end === "number" ? m.end : m.t + ASKED_OPEN_MS;
       if (end < now - SWEEP_MS) { if (here) unlink(f); continue; }
       if (m.c === false) {
-        // a tool the after-check never sees: this agent's own calls run one after another (counts for nothing); another's — or another
-        // session's — has no end, and its run follows its ask: only an ask raised during this call is an approved call beside it
+        // a tool the after-check never sees: this agent's own calls run one after another (counts for nothing) — but a Monitor's (bg: its
+        // command runs on); another's — or another session's — counts by its span when its PostToolUse ended it (1.55: spec-hook.js stamps
+        // Write / Edit / NotebookEdit — hook-utils.js endAsked); with no end (declined, not run yet, a Monitor) its run follows its ask: only
+        // an ask raised during this call is a call beside it
         if (here && m.bg !== true && (typeof m.a === "string" ? m.a : null) === agent) continue;
-        if (m.t < from) continue;
+        if (typeof m.end !== "number" && m.t < from) continue;
       }
       if (m.t <= now && end >= from) others.push(set);
     }
@@ -383,17 +478,30 @@ function after(payload, ids, started) {
   pre.projects.forEach((p, i) => {
     const a = isObj(p.files) ? p.files : {}, b = nowW.projects[i] ? nowW.projects[i].files : {};
     const changes = [];
-    for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      const x = a[f] || null, y = b[f] || null;
-      if (x && y && x.s === y.s) continue;
-      if (x && y && x.d && y.d && x.d === y.d) continue;
+    // (1.55) a key the walk after the call lacks and one it gained that are the SAME file reached through another spelling (sameFiles: a
+    // feature folder renamed by hand in case alone where the file system folds case, the guards' record through another spelling of the
+    // gitdir a .git file names) are one file — never one gone and one added, whose undo would remove it
+    const pairs = sameFiles(a, b, Object.keys(a).filter((f) => !b[f]), Object.keys(b).filter((g) => !a[g]));
+    const paired = new Set(pairs.values());
+    for (const f of [...Object.keys(a), ...Object.keys(b).filter((g) => !a[g] && !paired.has(g))]) {
+      const x = a[f] || null, y = b[f] || (pairs.has(f) ? b[pairs.get(f)] : null) || null;
+      // (review 2) a carried "before" (ct) and an unchanged signature: still unreadable — nothing new; read now, its digest decides
+      if (x && y && x.s === y.s && (!Number.isFinite(x.ct) || !y.d)) continue;
+      // (1.55) a digest that did not move: no change — but an observed log's lines may be as before because a line appended in the call was
+      // taken out again: judged by its journal (same: erased or accepted, nothing written)
+      if (x && y && x.d && y.d && x.d === y.d) {
+        if ((P.guardedFileOf(f) || {}).setting === "observed") changes.push({ file: f, kind: "changed", before: { d: x.d, b: x.b || null }, after: { d: y.d }, git: null, record: false, same: true });
+        continue;
+      }
       // a regular file the walk did not read (past READ_MAX, or it could not be opened): there, unread — a change to report, never a gone one
       const unread = (e) => !!e && !e.d && !["link", "dir", "other"].includes(e.s);
       const regular = (e) => !!e && (!!e.d || unread(e));
       const kind = !regular(y) ? "gone" : !x ? "added" : "changed";
       if (kind === "gone" && !x) continue;
       changes.push({ file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d || null } : null, git: null, record: !!(x && x.r) || !!(y && y.r),
-        ...(y && y.s === "link" ? { linked: true } : {}), ...(unread(y) ? { unread: true } : {}) });
+        ...(y && y.s === "link" ? { linked: true } : {}), ...(unread(y) ? { unread: true } : {}),
+        ...(y && (y.s === "dir" || y.s === "other") ? { notFile: true } : {}), // (1.55) a folder, a FIFO, a device there now: reported
+        ...(x && Number.isFinite(x.ct) ? { since: x.ct } : {}) }); // (1.55) its "before" carried from an earlier call (CARRY)
     }
     if (changes.length) { projects.push({ dir: p.dir, level: p.level, changes }); all.push(...changes); }
   });
@@ -402,18 +510,29 @@ function after(payload, ids, started) {
   gitVerdicts(all.filter((ch) => siteOf(ch.file)), siteOf, pre.t, started + AFTER_BUDGET_MS);
   const spec = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const keptDir = path.join(sdir, "kept", ids.id);
-  let n = 0;
+  let n = 0, keptTotal = null;
+  // (1.55) the session's kept copies counted once a check, on the first one (KEPT_MAX)
+  const keptSoFar = () => {
+    if (keptTotal !== null) return keptTotal;
+    keptTotal = 0;
+    try { for (const d of fs.readdirSync(path.join(sdir, "kept"))) { const dd = path.join(sdir, "kept", d); try { for (const f of fs.readdirSync(dd)) { const st = lstat(path.join(dd, f)); if (st) keptTotal += st.size; } } catch { /* a file */ } } } catch { /* none */ }
+    return keptTotal;
+  };
   const r = spec.afterCheck({
     session: ids.session, id: ids.id, t: pre.t, projects, asked: mine, overlaps: others, win: process.platform === "win32",
     deadline: started + AFTER_BUDGET_MS,
     // (a copy is its key's content, or none: a file planted under that name is never written back)
     blob: (key) => { if (!/^[0-9a-f]{64}$/.test(String(key))) return null; const f = path.join(sdir, "blobs", key); const st = lstat(f); if (!st || !st.isFile()) return null; try { const b = fs.readFileSync(f); return sha256(b) === key ? b : null; } catch { return null; } },
     keep: (file, buf) => {
+      if (keptSoFar() + buf.length > KEPT_MAX) return null;
       if (!HU.ownDir(path.join(sdir, "kept")) || !HU.ownDir(keptDir)) return null;
       const f = path.join(keptDir, ++n + "-" + path.basename(file));
-      return HU.writeStoreFile(f, buf) ? f : null;
+      if (!HU.writeStoreFile(f, buf)) return null;
+      keptTotal += buf.length;
+      return f;
     },
   });
+  if (r && Array.isArray(r.items)) carryFrom(sdir, pre, r.items);
   if (!r || !r.block) return null;
   // PostToolUse: decision "block" — the reason goes to the agent beside the tool's result and it carries on, told to run nothing more toward
   // the change and to tell the user (a live Claude Code 2.1.335 run: it did, and its turn ended there); a failed call's event
