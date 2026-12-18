@@ -300,10 +300,18 @@ function logJudged(before, after, entries, ch, ctx) {
     }
   }
   if (base < 0) return { ok: false, whole: false, kept: [] };
-  const pool = new Map();
-  for (const x of appends) if (!used.has(x)) add(pool, x.d, 1);
-  const fresh = al.slice(base), kept = fresh.filter((l) => take(pool, lineDigest(l)));
-  return { ok: kept.length === fresh.length, whole, kept };
+  // the new lines: each a journaled append, in the journal's order — the reader takes the last line as the latest run, so two runs'
+  // lines swapped are no append's; kept: the journaled ones, in that order (an undo writes them back so)
+  const avail = appends.filter((x) => !used.has(x)), taken = new Set(), got = [];
+  let last = -1, inOrder = true;
+  for (const l of al.slice(base)) {
+    const d = lineDigest(l), free = (y) => !taken.has(y) && y.d === d;
+    const x = avail.find((y) => free(y) && y.i > last) || avail.find(free);
+    if (!x) continue;
+    if (x.i < last) inOrder = false;
+    taken.add(x); got.push({ l, i: x.i }); last = Math.max(last, x.i);
+  }
+  return { ok: got.length === al.length - base && inOrder, whole, kept: got.sort((p, q) => p.i - q.i).map((g) => g.l) };
 }
 // A feature's folder (a .state.json's, a feature's observed log's), or null — a project-level file.
 function featureFolderOf(file) {
@@ -324,20 +332,31 @@ function pairMoves(changes, ctx) {
     const kind = (guardedFileOf(dep.file) || {}).setting;
     if (dep.kind !== "gone" || (kind !== "state" && kind !== "observed") || dep.move) continue;
     const keys = [fileKey(dep.file)];
-    const moves = (k) => keyEntries(dep.file, k, ctx.t, ctx.memo).filter((e) => typeof e.m === "string"); // (the call's: no skew — its moves follow the snapshot)
+    // the call's entries that move the file or change whether it is there — a removal (h null: remove's tombstone too), a creation (r
+    // null: the place was empty) — (no skew: the call's follow the snapshot)
+    const moves = (k) => keyEntries(dep.file, k, ctx.t, ctx.memo).filter((e) => typeof e.m === "string" || e.h === null || e.r === null);
     let arr = null;
-    // a clean passage alone: since the snapshot the first place holds one move, out; a place between two, the move in then one out; the
-    // last one, the move in. The journal writes both ends of every move, so these counts and the out ARE the passage — a place passed
-    // twice, left and filled again, filled and left again holds one more (no passage: its changes reported, judge); moveVerdict checks
-    // each move in's place again on the chain it accepts.
+    // a clean passage alone: since the snapshot the first place holds one such entry, a move out; a place between two, the move in then a
+    // move out; the last one, the move in. The journal writes both ends of every move, so these counts and the out ARE the passage — a
+    // place passed twice, left and filled again (by a move, a creation), filled and emptied (a removal) holds one more (no passage: its
+    // changes reported, judge); moveVerdict checks each move in's place again on the chain it accepts.
     for (let hop = 0; hop < MOVE_HOPS; hop++) {
       const mk = moves(keys[keys.length - 1]), out = mk[mk.length - 1];
-      if (mk.length !== (hop ? 2 : 1) || out.h !== null) break;
+      if (mk.length !== (hop ? 2 : 1) || out.h !== null || typeof out.m !== "string") break;
       keys.push(out.m);
       const cand = changes.find((x) => x.kind === "added" && !x.move && (guardedFileOf(x.file) || {}).setting === kind && fileKey(x.file) === out.m);
       if (cand) { if (moves(out.m).length === 1) arr = cand; break; }
     }
     if (arr) dep.move = arr.move = { dep, arr, keys, kind };
+  }
+  // a feature's log moves with its folder: it is paired only where the folder's .state.json was, to the same folder — an append journals
+  // no `r`, so a log a hand removal emptied and an append filled again passes its own counts
+  const stateIn = (f) => { const d = featureFolderOf(f); return d ? fileKey(path.join(d, ".state.json")) : null; };
+  for (const c of changes) {
+    const mv = c.move;
+    if (!mv || c !== mv.dep || mv.kind !== "observed") continue;
+    const sd = changes.find((x) => x.move && x === x.move.dep && x.move.kind === "state" && fileKey(x.file) === stateIn(mv.dep.file));
+    if (!sd || !stateIn(mv.arr.file) || fileKey(sd.move.arr.file) !== stateIn(mv.arr.file)) { delete mv.dep.move; delete mv.arr.move; }
   }
 }
 // The pair's verdict, once for both ends: the end it left is the move's (accepted); the end it arrived at is accepted, or put back as the

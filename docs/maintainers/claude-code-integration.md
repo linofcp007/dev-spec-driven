@@ -275,20 +275,22 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `spec.afterCheck` (engine/after.js).
   - **The judge** (per change): an asked call covering the project (`dirs` names it, or `all`) → accepted; git's own → accepted; a file
     now reached through a link → reported (`link`: nothing is written through one); an observed log (not one that moved: below) by
-    its lines, compared by digest as counts (after.js `logJudged`): the log now is a BASE followed by new lines — the base the old log
+    its lines, compared by digest (after.js `logJudged`): the log now is a BASE followed by new lines — the base the old log
     whole, or else what a trim wrote: the latest whole-file write (`h`) by a writer that may — never a move's entry (`m`: it carries the
     file as it is) — whose digest is one of the log's prefix digests (probe.js `logPrefixDigests`), its lines the NEWEST the engine's reader
     takes of the old log and the appends journaled before it, in their order, only a line the reader drops left out (evidence.js
     `observedLineOk`, readObservedLog's own test; evidence.js trimObservedLog keeps exactly that); each new line takes one journaled append
     (an `a`) by a writer that may (the hook, the MCP server, the CLI's own run — a `done --run`'s; a script's in the call's session not),
-    an append from before the snapshot only past the old log's copies of that line (a replay of an old line is no new one); else the
-    restore: the old log plus the kept lines when the base was the old log whole (a created log with none kept: removed), the old log
-    otherwise. Each verdict reads the file's bytes first, then brings the journal up to date (`journalTail`: every write those bytes hold
+    an append from before the snapshot only past the old log's copies of that line (a replay of an old line is no new one), and the new
+    lines in the journal's order (the reader takes the last line as the latest run: two runs swapped are no appends'); else the
+    restore: the old log plus the kept lines in the journal's order when the base was the old log whole (a created log with none kept:
+    removed), the old log otherwise. Each verdict reads the file's bytes first, then brings the journal up to date (`journalTail`: every write those bytes hold
     was journaled before it was made — a write that landed during the check is judged with its entry). Any other change: a
     CHAIN of journaled writes (`chainOf`) — from the latest entry that wrote what the file holds now (`null`: gone), each entry's `r`
     (what it replaced) the digest an earlier one wrote, back to what the snapshot saw; an edit the journal never saw breaks it, even when
     a later engine write read it and carried it (a CLI command in the same call). Before any of this a file the walk could not read now
-    (`unread`) is reported, and so is one at a place a move of the call's own touched outside a pair (`move`: a journal entry with `m` since
+    (`unread`) is reported, and so is one at a place a move made during the call — by any writer — touched outside a pair (`move`: a
+    journal entry with `m` since
     the snapshot — a place left and filled again, a feature moved away and back, one moved onto a place another left; nothing tells whose
     content it holds, and an undo could put one feature's state into another's folder or carry back an edit made elsewhere). Each link's writer passes `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
     `hook` / `after`) accepted; the merge driver's (`driver`) only where git moved; a write with no session (a terminal outside Claude
@@ -309,9 +311,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     journals each guarded file a folder move takes, gone at the old place and its content at the new, each entry naming the other end's
     key (`m`) — a move to a `.`-named place (remove's tombstone) only as gone at the old place: a removal; a file gone in the call is
     paired with the one that arrived where those entries lead (through up to 8 places: a folder moved twice), one to one, along a CLEAN
-    passage only — the call's moves (no skew: they follow the snapshot) at the first place one move out, at each place between a move in
-    from the place before then a move out, at the last one move in; any other shape is no pair, and its ends are reported (`move`, the
-    judge). The departing end is accepted; the arriving end is judged as what the old place held before the call
+    passage only — the call's entries that move the file or change whether it is there (a move, a removal `h: null`, a creation `r:
+    null`; no skew: they follow the snapshot) at the first place one move out, at each place between a move in from the place before then
+    a move out, at the last one move in; any other shape is no pair, and its ends are reported (`move`, the judge). A feature's log is
+    paired only where its folder's `.state.json` was, to the same folder (an append journals no `r`: a log emptied by hand and appended
+    to again would pass its own counts). The departing end is accepted; the arriving end is judged as what the old place held before the call
     against what the new one holds now — a state file by a chain through every place (each move in naming the place before it and
     writing what the move out there took; no other move), an observed log by its lines over every place's entries — and, failed, put
     back AS IT WAS where it arrived (`back`: the old place is never made again). A removal has no end to arrive at and stays the call's,
@@ -351,8 +355,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     — `dirs` the projects the worker judged (its `onAsked`), `all` when it said none, `c` the tool is one the after-check sees
     (hook-utils.js `afterChecked` — the hooks.json matcher, read the same way: its PostToolUse ends the marker; another tool's never
     does), `a` the subagent it is made in (the payload's `agent_id`; none on the main thread), `bg` a Monitor. A marker of a tool the
-    after-check never sees counts for nothing for its own agent (one agent's calls run one after another) unless it is a Monitor's, and
-    for any other call only when its ask was raised during that call.
+    after-check never sees counts beside a call only when its ask was raised during that call, and never beside its own agent's calls
+    (they run one after another) unless it is a Monitor's (asked in parallel with the call).
     A deny is never marked (the call does not run). An unended marker (a declined ask) counts 11 minutes, Bash's longest run.
   - **The store:** hook-utils.js `afterBase()` — `os.tmpdir()/dev-spec-after/` (on POSIX `dev-spec-after-<uid>/`), the read-only
     check's rules (`storeBase`, `ownDir`, `writeStoreFile`, `sweepStore`: one base per user, 0700, this user's, written whole, session
@@ -394,15 +398,21 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     a kept copy lasts until 24 h after its session's last check, and the kept copies have no bound of their own (≤ 32 MB a file, one per
     undo); a feature folder moved through the same place twice in one call (archived, restored, archived again), away and back (renamed
     and renamed back, archived and restored), onto a place another left in the same call (a rename onto the name a rename freed), or
-    archived and then made again under its name, is reported and left in place, even with nothing else changed — no clean passage, no
-    pair; a
-    guarded file past 32 MB, or one the walk cannot open, is reported, never undone; an approved call's marker counts 11 minutes from its
+    archived and then made again under its name, is reported and left in place — no clean passage, no pair (one that ends where it began
+    with its state unchanged is no change: nothing judged); so a forged state carried by a round trip stays in force, reported, and a
+    feature moved and then removed (the CLI's remove, or by hand) has its state gone, reported (the approval guard asks about the removal
+    command itself); a feature created and moved in the same call is reported (no copy of it starts a passage); a move the engine
+    journaled and then could not make (the folder busy) leaves its entries, so a later change to that feature in the call is reported; a
+    guarded file past 32 MB, or one the walk cannot open, is reported, never undone — a forged state behind a lock or a mode the agent
+    set stays in force, reported, and the call that makes it readable again has no copy from before it (reported again); an approved call's marker counts 11 minutes from its
     ask (`end`: its PostToolUse, which a call run in the background never has) — a call approved and running longer (a Monitor, a
     background or slow-approved call) has what it changes after that undone as the checked call's, kept; an approved Edit, Write or
     Monitor whose ask came before a checked call and that writes during it is undone the same way (its marker has no end: only an ask
     during the call counts); a payload slower than the hook runner's 2 s to arrive is not checked, unsaid; an undo can race the observe
     hook's append or trim (they take no lock) and lose to it; two writers rotating the journal at once can lose the rotated half (an engine
-    write in it then judged unjournaled: undone, kept).
+    write in it then judged unjournaled: undone, kept); a trim that loses another writer's append in the same instant (the race
+    trimObservedLog admits) is undone as a whole — the log put back as before the call, the agent's version, holding the new lines, kept —
+    and two writers' appends landing in the other order than journaled are put back in the journal's order.
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
@@ -2443,7 +2453,17 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   size, a stash apply put back like a reset that keeps HEAD, a CLI older than 1.54 (no journal). The mutation pass after it: the
   pairing's clauses overlapped (the journal writes both ends of every move, so the places' counts and the out ARE the passage) — cut to
   those, each held by a row of its own (a place filled again, passed on twice, left, filled and left again, emptied by hand), with one for
-  a move just before the call and one for an oldest line removed by hand before a rename.
+  a move just before the call and one for an oldest line removed by hand before a rename. Review round 4 (2 reviewers): the place a move
+  arrived at emptied and filled again — `rename foo bar`, `remove bar`, `create bar` — paired foo with the new bar and wrote foo's old
+  state over it (older than round 3, but the tombstone change let the CLI-only form past the counts): a removal (`h: null`) and a
+  creation (`r: null`) now count as the moves do, and a log pairs only where its folder's state did; new log lines were matched as a
+  multiset, so two runs swapped by hand passed — now in the journal's order. Stated, not built: a round trip or a move then a removal
+  reported where the parent put it back (a judge of a round trip as one passage — moveVerdict over [foo, …, foo] — is the 1.55 candidate),
+  a trim that loses a concurrent append undone whole, an approved Edit landing during another agent's call undone, an unreadable forged
+  state reported, a busy rename's entries, a feature created and moved in one call reported. Its mutation pass: 8 mutants, 5 killed (the removal's
+  count by a row of its own — a CLI removal, then a state written there by hand), 3 equivalent (the out's own `m`: an undefined place holds
+  nothing; the log's arrival folder: journalMove writes a folder's state and log with the same ends; the earliest-after-the-last match:
+  log lines carry a millisecond time).
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while
