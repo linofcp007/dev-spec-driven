@@ -345,8 +345,8 @@ function judge(ch, ctx) {
   const classed = kind === "observed" ? (e) => e.w !== "cli" : () => !beforeKnown || approvalClass(ch.file, before, after, ch.record === true, () => othersRecorded(ctx, [ch.file]));
   if (links && links.every((e) => writerOk(e, ch, ctx, classed))) return { verdict: "accepted", why: "journal" };
   // (1.55, review 3) a guards' record that appeared is never removed: the guards act on the stricter of it and the tracked value, so a
-  // record only raises them and its removal lowers them (its git folder moved — git init --separate-git-dir —, the gitdir a .git file
-  // names respelled through a link, a hard link taking its pairing): kept, reported
+  // record only raises them and its removal lowers them (its git folder moved — by git init --separate-git-dir or by hand —, a .git file
+  // pointed at another git folder, a new git folder above the project): kept, reported
   if (ch.record === true && ch.kind === "added") return { verdict: "report", why: "record" };
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
 }

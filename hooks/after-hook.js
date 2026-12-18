@@ -297,21 +297,24 @@ function carryFrom(sdir, pre, items) {
 // ---- after the call --------------------------------------------------------------------------------------------------------------
 // (1.55, review 3) the keys gone and the keys added that are ONE file reached through another spelling → Map(gone → added). A project
 // file: only where the two spellings differ in letter case alone (P.FOLD_CASE — a feature folder renamed by hand in case alone), the one
-// added key so spelled, and no link where the gone spelling differs (a junction left at a feature's old name is another place). A guards'
-// record: only with an added record (the gitdir a .git file names respelled — in case or through a link: its path is git's text, no
-// listing's), the one so reached. Both the same regular file now (device and inode, read exactly; no inode — 0 — pairs nothing). A hard
-// link or a junction under another name pairs nothing: each name is judged on its own (review 2's pairing by identity alone let a hard
-// link take the pairing and a junction at the old name hide a hand move).
+// added key so spelled, and no link where the gone spelling differs (a link at a case variant of the name, in a case-sensitive folder, is
+// another place). A guards' record: only with the added record in the SAME real folder (the gitdir a .git file names respelled — in case,
+// through a link, an 8.3 name: its path is git's text, no listing's); a record of another git folder — a hard link of it among them — is
+// judged on its own (review 4: a decoy git folder above the project holding a hard link of the record made the pairing ambiguous, and
+// the respelled record, lowered in place, was kept). Both the same regular file now (device and inode, read exactly; no inode — 0 —
+// pairs nothing). A hard link or a junction under another name pairs nothing: each name is judged on its own (review 2's pairing by
+// identity alone let a hard link take the pairing and a junction at the old name hide a hand move).
 // a: the walk before the call, b: after (key → entry; r: a guards' record)
 function sameFiles(a, b, gone, added) {
   const pairs = new Map();
   if (!gone.length || !added.length) return pairs;
   const id = (f) => { try { const st = fs.lstatSync(f, { bigint: true }); return st.isFile() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
+  const realDir = (f) => { try { return fs.realpathSync.native(path.dirname(f)); } catch { return null; } };
   const P = probe(), rec = (e) => !!(e && e.r);
   const fold = (f) => path.resolve(f).toLowerCase();
-  const recById = new Map(), byFold = new Map(); // null: two added keys
+  const recById = new Map(), byFold = new Map(); // byFold null: two added keys
   for (const g of added) {
-    if (rec(b[g])) { const k = id(g); if (k) recById.set(k, recById.has(k) ? null : g); } else if (P.FOLD_CASE) { const k = fold(g); byFold.set(k, byFold.has(k) ? null : g); }
+    if (rec(b[g])) { const k = id(g); if (k) { if (!recById.has(k)) recById.set(k, []); recById.get(k).push(g); } } else if (P.FOLD_CASE) { const k = fold(g); byFold.set(k, byFold.has(k) ? null : g); }
   }
   // a folder of the gone spelling's way that differs from the added one's and is no plain folder (a link, a junction): another place
   const linkWhereDiffers = (f, g) => {
@@ -326,7 +329,7 @@ function sameFiles(a, b, gone, added) {
     const k = id(f);
     if (!k) continue;
     let g = null;
-    if (rec(a[f])) g = recById.get(k) || null;
+    if (rec(a[f])) { const here = realDir(f), c = here === null ? [] : (recById.get(k) || []).filter((x) => realDir(x) === here); g = c.length === 1 ? c[0] : null; }
     else if (P.FOLD_CASE) { g = byFold.get(fold(f)) || null; if (g && (id(g) !== k || linkWhereDiffers(f, g))) g = null; }
     if (g) pairs.set(f, g);
   }

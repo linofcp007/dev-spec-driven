@@ -45,10 +45,11 @@ approval guard (`ask` or `deny`), update. No new tool, command, operation or dep
 - The guards' record is no longer removed by the check when a command makes a worktree's `.git` file name the same git folder another
   way: in other letter case, or through a junction or a link.
 - The report for a removed feature folder now says that git can restore the documents it tracks.
-- A spec state deleted by hand is now put back when a dev-spec move of it failed just before the command started (another agent's,
-  recorded as not made after the command began). The failed move's record used to explain the deletion.
+- A spec state deleted by hand is now put back when a dev-spec move or removal of it failed around the command (another agent's,
+  recorded as not made before the command, during it or after it began). The failed move's record used to explain the deletion.
 - A guards' record that appears during a command is kept and reported, never removed: removing it lowered the guards. This happens when
-  git moves the git folder (`git init --separate-git-dir`), or when the record gets a second name in the same command.
+  the git folder is moved, by git (`git init --separate-git-dir`) or by hand, or when a worktree's `.git` file is pointed at another git
+  folder.
 
 ### Known limits
 The 1.54 limits still hold, except where the items below change them.
@@ -59,8 +60,16 @@ The 1.54 limits still hold, except where the items below change them.
   state is put back where it was and removed where the folder went, or reported there when dev-spec's own lock moved with the folder.
   The documents stay in the moved folder. If dev-spec then moves that folder on in the same command, the state there is reported, not
   put back, and the feature has two copies of its state.
-- **When git moves the git folder** (`git init --separate-git-dir`), the check also writes a copy of the guards' record back at the old
-  place, where nothing reads it. A record lowered by hand in the same command is reported, not put back.
+- **When the git folder is moved or replaced** (by git with `git init --separate-git-dir`, by hand, or by pointing a worktree's `.git`
+  file at another git folder), the guards' record at the new place is kept and reported. A record lowered in the same command is
+  reported, not put back, and the guards follow it (1.46's limit: replacing the git folder drops its record). At the old place the
+  check writes the record back where the folder still exists, though nothing reads it there. Where `.git` became a file, it says the
+  record could not be written back. A record still at the old place is reported as "changed again since", even when nothing changed
+  it. The same holds when a `.git` file that named its git folder through a link is rewritten to name it directly and the link is
+  removed in the same command.
+- **A feature renamed by hand with a link left at its old name** (or, in a case-sensitive folder on Windows, at a case variant of the
+  name): the state at the new name is removed and nothing is written back through the link. The feature then has no state in either
+  place; the agent's version is kept.
 - **A feature folder renamed by hand in letter case alone while its state can't be read** loses what was carried. The state is judged
   again only when a later command changes it, and then reported with no copy from before. A lock that is simply released is never
   checked again.
