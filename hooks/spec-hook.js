@@ -24,7 +24,7 @@
 const fs = require("fs");
 const path = require("path");
 // The hooks' runner (stdin, the safety net, the one flushed exit) and the project probe getter (hooks/hook-utils.js).
-const { runHook, payloadOf, eventOf, probe } = require("./hook-utils.js");
+const { runHook, payloadOf, eventOf, probe, endAsked } = require("./hook-utils.js");
 
 // The engine is loaded LAZILY: this hook runs on every Write / Edit in EVERY project, and loading the engine cost
 // ~100 ms before the `/.specs/` path check could send an unrelated edit away (197 vs 71 ms median per edit). loadSpec() runs
@@ -85,6 +85,7 @@ function decide(raw) {
   // The cheap pre-check, before the engine loads: only SessionStart and a PostToolUse on a `.specs/` file (not its scratch
   // `.execution/` folder, not a folder being removed) go on.
   if (event === "PostToolUse") {
+    endAsked(payload); // (1.55) an approved Write / Edit / NotebookEdit ended: the after-check counts it beside another call by its span
     const ti = payload.tool_input || payload.toolInput || {};
     const filePath = typeof ti.file_path === "string" ? ti.file_path : typeof ti.path === "string" ? ti.path : "";
     const fwd = filePath.replace(/\\/g, "/");

@@ -363,19 +363,28 @@ const toBuf = (content) => (Buffer.isBuffer(content) ? content : ArrayBuffer.isV
 // pairs the two by it). A folder whose entries can't be read: none. A move into a `.`-named folder (remove's tombstone, deleted next) is
 // no place a feature is read from — neither by the engine's listings nor by the after-check's walk: journaled as the removal it is.
 function journalMove(from, to) {
-  if (CTX.DRY_RUN) return;
+  const done = []; // (1.55) what it journaled at `from`, for journalVoid: [{ a: the file, v: the other end's key | true (a removal) }]
+  if (CTX.DRY_RUN) return done;
   const gone = path.basename(to).startsWith(".");
   for (const rel of [".state.json", path.join(".execution", "observed.jsonl")]) {
     let buf = null;
     try { if (fs.lstatSync(path.join(from, rel)).isFile()) buf = fs.readFileSync(path.join(from, rel)); } catch { buf = null; }
     if (buf === null) continue;
     const a = path.join(from, rel), b = path.join(to, rel);
-    if (gone) { journalWrite(a, () => [{ h: null }]); continue; }
+    if (gone) { journalWrite(a, () => [{ h: null }]); done.push({ a, v: true }); continue; }
     let ka, kb;
     try { ka = PROBE.fileKey(a); kb = PROBE.fileKey(b); } catch { ka = kb = undefined; } // (no key: the ends unpaired — each judged alone)
     journalWrite(a, () => [{ h: null, m: kb }]);
     journalWrite(b, () => [{ h: PROBE.stateDigest(b, buf), m: ka }]);
+    if (typeof kb === "string") done.push({ a, v: kb });
   }
+  return done;
+}
+// (1.55) A folder move journalMove journaled and renameDirSync then could not make (the folder busy past its retries, or any other refusal:
+// a rename is whole or nothing): each file it named is journaled again at `from` as void — { v: the key it was to move to, or true for a
+// removal (remove's tombstone) } — and engine/after.js's replay takes it back to its place. Best effort, as every journal write.
+function journalVoid(done) {
+  for (const x of done) journalWrite(x.a, () => [{ v: x.v }]);
 }
 
 // Synchronous sleep (the engine is synchronous end to end): blocks this thread only, no busy loop.
@@ -672,12 +681,15 @@ function withMoveLock(projectDir, dir, slug, rel, fn) {
 const DIR_RENAME_RETRY_MS = [10, 20, 40, 80, 120, 180, 250, 300, 400];
 function renameDirSync(from, to) {
   dryRunRefused("a folder move");
-  journalMove(from, to); // (1.54) the guarded files it takes along
+  const journaled = journalMove(from, to); // (1.54) the guarded files it takes along
   for (let attempt = 0; ; attempt++) {
     try {
       return fs.renameSync(from, to);
     } catch (e) {
-      if (process.platform !== "win32" || attempt >= DIR_RENAME_RETRY_MS.length || !RENAME_RETRY_CODES.has(e.code)) throw e;
+      if (process.platform !== "win32" || attempt >= DIR_RENAME_RETRY_MS.length || !RENAME_RETRY_CODES.has(e.code)) {
+        journalVoid(journaled); // (1.55) never made: the journal says so
+        throw e;
+      }
       sleepSync(DIR_RENAME_RETRY_MS[attempt]);
     }
   }
@@ -1307,18 +1319,30 @@ function readRaw(file) {
   return text;
 }
 // A spec file's BYTES (a tick rewrites tasks.md's checkbox bytes and nothing else: tasks.js tasksBytes) through the read gate — or null.
-// Uncached: the caller writes them back at once.
-function readBytes(file) {
+// Uncached: the caller writes them back at once. (1.55) A regular file only (probe.js openRegular): a FIFO or a device planted at a spec
+// path is null, never an open that waits (the after-check's restore read one at dev-guardian's baseline, outside the read gate's .specs/).
+// max (bytes): a bigger file — by the open's own fstat, then by what was read — is null (the after-check's re-read of an unread file).
+function readBytes(file, max) {
   if (gateNothing(specsReadGate(file))) return null;
-  try { return fs.readFileSync(file); } catch { return null; }
+  let fd = null;
+  try {
+    fd = PROBE.openRegular(file);
+    if (fd === null || (max !== undefined && fs.fstatSync(fd).size > max)) return null;
+    const b = fs.readFileSync(fd);
+    return max !== undefined && b.length > max ? null : b;
+  } catch { return null; } finally {
+    if (fd !== null) try { fs.closeSync(fd); } catch { /* already closed */ }
+  }
 }
 // A file's bytes from `offset` on, with its size and identity (device, inode, birth time) read from the same open, through the read
-// gate — or null. The after-check's re-read of a journal it already read (engine/after.js journalSince): only what was appended.
+// gate — or null. The after-check's re-read of a journal it already read (engine/after.js journalSince): only what was appended. (1.55) A
+// regular file only (probe.js openRegular), as readBytes.
 function readBytesFrom(file, offset) {
   if (gateNothing(specsReadGate(file))) return null;
   let fd = null;
   try {
-    fd = fs.openSync(file, "r");
+    fd = PROBE.openRegular(file);
+    if (fd === null) return null;
     const st = fs.fstatSync(fd);
     const from = Math.min(Math.max(0, Number(offset) || 0), st.size);
     const buf = Buffer.allocUnsafe(st.size - from);

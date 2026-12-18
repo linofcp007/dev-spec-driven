@@ -935,6 +935,34 @@ exports.run = async ({ ok, all, eq, remeasure, fsCalls, rpc, payload, S, tmp, ho
     });
   }
 
+  { // 1.55 (the after-check's B-F6 rule, critique A M2): a re-tick that adds a planned test its list no longer holds joins it with the hash
+    // another live feature recorded — never its content now (B-F6 done by the engine: untick, edit the test, re-tick); a first tick still
+    // records the content now
+    const p = project("retick-add", { approvalGuard: "ask" });
+    w(p, "test/c.test.js", "c\n"); w(p, "test/x.test.js", "x\n");
+    const fC = S.createFeature(p, "Cart", ["core"], "", undefined, "en");
+    const fO = S.createFeature(p, "Other", ["core"], "", undefined, "en");
+    setState(fO, { protectedTests: { at: "2026-12-18T00:00:00.000Z", files: { "test/x.test.js": "feedfacefeedface" }, lifts: [] } });
+    tasks(fC, "- [ ] 1. Red tests\n  - _Implements: test/c.test.js, test/x.test.js_\n");
+    approveTasks(p, "cart");
+    const first = S.completeTask(p, "cart", 1, { summary: "done" });
+    const hFirst = listOf(fC).files["test/x.test.js"];
+    const undo = S.completeTask(p, "cart", 1, null, { undo: true, reason: "redo" });
+    const pt = listOf(fC);
+    const files = { ...pt.files };
+    delete files["test/x.test.js"]; // (a list that no longer holds it)
+    setState(fC, { protectedTests: { ...pt, files } });
+    w(p, "test/x.test.js", "weakened\n");
+    const re = S.completeTask(p, "cart", 1, { summary: "done" });
+    const hRe = listOf(fC).files["test/x.test.js"];
+    all("1.55 guard tests: a re-tick adding a planned test its list no longer holds records the hash another live feature recorded, never its content now; a first tick records the content now (got " +
+      js([first.ok, hFirst, undo.ok, re.ok, hRe]) + ")", {
+      first: () => first.ok && typeof hFirst === "string" && hFirst !== "feedfacefeedface",
+      reticked: () => undo.ok && re.ok,
+      recorded: () => hRe === "feedfacefeedface",
+    });
+  }
+
   { // 1.36.0 review 2 (R2-PT-3): a reopened task's planned test still asks, and the ask says why — the planned test of a task reopened after
     // its tick needs a lift — never "no task that can start now names it"; another protected test keeps the plain text; the reopened task's
     // brief says so too (never "edit it when THIS task's _Implements:_ names it"), another task's brief keeps the plain line
