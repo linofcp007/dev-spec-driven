@@ -19,8 +19,8 @@ is unchanged.
     when the approval guard asked about the call is left alone.
   - Any other change is put back as it was. The agent's version is kept, the agent is told what changed and to ask the user (at `deny`:
     that only the user can make it), and the user sees the list with the command that keeps the agent's version instead.
-  - A change it cannot put back safely — git also moved in that call, an approved call ran at the same time, no copy from before, the
-    file in use or changed again — is left in place and reported the same way.
+  - A change it cannot put back safely — git also moved in that call, an approved call ran at the same time (in any session), no copy
+    from before, the file in use or changed again, the check out of time — is left in place and reported the same way.
   - A CLI or a script run inside the same Claude Code session that adds an approval or lowers a guard counts as the call's own; the
     CLI's other writes — a feature archived, restored or renamed among them — and anything run outside the session (a terminal, a
     teammate) are left alone.
@@ -40,8 +40,16 @@ is unchanged.
 ### Known limits
 - The after-check is no sandbox. Its records are plain files in the project and in the temp folder: a call that changes them as well as
   the spec state is not caught.
-- Not checked: a call run in the background (by the agent or by the user), a project the call does not name, a project on a network
+- Not checked: a call run in the background (by the agent or by the user; Monitor's too), a call Claude Code never reports as finished
+  (declined, denied by a hook or a rule, cancelled) or that runs over an hour, a project the call does not name, a project on a network
   folder, and the spec documents themselves (requirements, design, tasks — their gates read them).
+- A check cut short (Esc while it runs, or its 10-second limit) leaves the rest unchecked and says nothing. After 7 seconds it puts
+  nothing more back and reports the rest.
+- A change that keeps a file's size, times and identity exactly is not seen.
+- After the user declines a call the approval guard asked about, a change to that project by another command in the next 11 minutes is
+  reported, not put back.
+- A protected test's recorded content changed in the same write as a task's first tick is taken as that tick's.
+- The agent's kept version lasts until a day after the session's last check.
 - A change that comes through git is left alone when the files then hold what the commit git moved to holds, however and whenever
   that commit was made. git's other moves are reported, never undone, and so is a change committed in the same call.
 - An editor's change to a state file while a guarded call runs is put back like the agent's (kept, with its command).

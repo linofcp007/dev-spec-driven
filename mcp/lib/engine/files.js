@@ -307,8 +307,18 @@ function removeEmptySpecDir(dir) {
 // JOURNAL_WRITER by the process itself ("mcp" mcp/server.js, "cli" cli/main.js, "hook" hooks/hook-utils.js, "after" the after-check's
 // restore; "lib" a script that required the engine and set none — a process setting, never an environment variable a child inherits) —
 // and c — the Claude Code session whose shell ran it (CLAUDECODE=1: CLAUDE_CODE_SESSION_ID, "?" without one): an approval-class change
-// a CLI or a script made inside the call's own session is the call's own, journaled or not (engine/after.js).
+// a CLI or a script made inside the call's own session is the call's own, journaled or not (engine/after.js). A whole-file entry (h) also
+// says what it replaced — r: the digest of the file as it is just before the write (null: absent; "?": there, unreadable) — so the
+// after-check accepts a change only along a chain of journaled writes from what it saw before the call: a CLI write that carries an
+// unjournaled edit it read is no link of it.
 const JOURNAL_WRITER = Symbol.for("dev-spec-driven.journalWriter");
+function journalPrior(file) {
+  let st;
+  try { st = fs.lstatSync(file); } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? null : "?"; }
+  if (!st.isFile()) return null; // a link, a folder: what the after-check's walk reads as no file
+  const buf = readBytes(file);
+  return buf ? PROBE.stateDigest(file, buf) : "?";
+}
 function journalWrite(file, entries) {
   if (CTX.DRY_RUN) return;
   let j;
@@ -317,7 +327,10 @@ function journalWrite(file, entries) {
   try {
     const p = PROBE.fileKey(file), t = Date.now(), w = typeof globalThis[JOURNAL_WRITER] === "string" ? globalThis[JOURNAL_WRITER] : "lib";
     const c = process.env.CLAUDECODE === "1" ? String(process.env.CLAUDE_CODE_SESSION_ID || "").trim() || "?" : null;
-    const text = entries().map((e) => JSON.stringify(Object.assign({ p }, e, { t, w }, c ? { c } : {})) + "\n").join("");
+    const list = entries();
+    const whole = (e) => Object.prototype.hasOwnProperty.call(e, "h");
+    const r = list.some(whole) ? journalPrior(file) : undefined;
+    const text = list.map((e) => JSON.stringify(Object.assign({ p }, e, whole(e) ? { r } : {}, { t, w }, c ? { c } : {})) + "\n").join("");
     if (!text) return;
     const ex = path.dirname(j);
     ensureDir(ex);
@@ -1113,7 +1126,7 @@ function changeAlias(file) {
   const ch = path.join(dir, CHANGE_FILE);
   if (!existsRaw(ch)) return null;
   const raw = readRaw(path.join(dir, ".state.json"));
-  if (raw == null || !raw.includes("change")) return null;
+  if (raw == null || (!raw.includes("change") && !raw.includes("\\"))) return null; // (an escaped "kind" holds a backslash: parsed)
   try {
     const j = JSON.parse(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
     return j && typeof j === "object" && j.kind === "change" ? ch : null;

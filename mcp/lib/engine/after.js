@@ -19,9 +19,9 @@ const i18n = require("../i18n.js");
 const { guardedFileOf, journalPathOf, fileKey, stateDigest, lineDigest, logLines, textOf, ratchetEntryOf, ladderRank, JOURNAL_OLD } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE, isObj, own; // files.js · core
-let initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang; // approval.js · gates.js · shell-lex.js · doctor.js · state
+let initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang, approvalGuardInput, timeOf; // approval.js · gates.js · shell-lex.js · doctor.js · state · guards.js · finish.js
 function __link(E) { ({ withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE,
-  isObj, own, initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang } = E); }
+  isObj, own, initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang, approvalGuardInput, timeOf } = E); }
 
 const AFTER_SKEW_MS = 2000; // a journal entry this much older than the snapshot still counts (two processes' clocks, a write's own span)
 const AFTER_LOCK_WAIT_MS = 2000; // the restore's wait for an engine lock — well inside the hook's 10 s (busy: left in place, said)
@@ -131,28 +131,33 @@ function protectionLowered(pb, pa, b, a) {
   const had = new Set(lb);
   return (Array.isArray(pa.lifts) ? pa.lifts : []).some((l) => !had.has(JSON.stringify(l)) && !(isObj(l) && l.revoked === true));
 }
-// roadmap.json: a guard-down between the two metas, as spec_init's would be judged (approval.js initGuardDowns: the guard's level, the
-// edit guard, evidence observed → reported, the stop gate off, an approval role or a project check removed or changed). The level it
-// lowers from is the meta's own before the call — never the one the guards' record holds above it (the record keeps that level whatever
-// the file says, so a write that leaves the file's level as it was lowers nothing).
+// roadmap.json: a guard-down between the two metas, each read as the engine reads it — the approval guard's level (guards.js
+// approvalGuardInput: trimmed, any case), the stop gate (a boolean, else the user's option: guards.js stopCheckEnabled), the evidence mode
+// and, observed, since when (evidence.js observedProof grandfathers a red proof older than it: a later one, or one where there was none,
+// lets more through) — and the rest as spec_init's would be judged (approval.js initGuardDowns: the edit guard, an approval role or a
+// project check removed or changed). The level it lowers from is the meta's own before the call — never the one the guards' record holds
+// above it (the record keeps that level whatever the file says, so a write that leaves the file's level as it was lowers nothing).
 function metaLowered(before, after) {
   if (after === null) return true;
   const ja = parseJson(after), jb = before === null ? {} : parseJson(before);
   if (!isObj(ja) || !isObj(jb)) return true;
   const ma = isObj(ja.meta) ? ja.meta : {}, mb = isObj(jb.meta) ? jb.meta : {};
+  const level = (m) => approvalGuardInput(m.approvalGuard) || "off";
+  const stop = (m) => (typeof m.stopCheck === "boolean" ? m.stopCheck : userDefaults().stopCheck !== false);
+  const observed = (m) => m.evidence === "observed";
+  if (LEVELS.indexOf(level(ma)) < LEVELS.indexOf(level(mb))) return true;
+  if (stop(mb) && !stop(ma)) return true;
+  if (observed(mb) && !observed(ma)) return true;
+  const sa = timeOf(ma.evidenceSince), sb = timeOf(mb.evidenceSince);
+  if (observed(mb) && sa !== null && (sb === null || sa > sb)) return true;
   const checks = {};
   for (const [n, c] of Object.entries(isObj(mb.checks) ? mb.checks : {})) if (typeof c === "string") checks[n] = isObj(ma.checks) && typeof ma.checks[n] === "string" ? ma.checks[n] : "";
-  const ch = {
-    approvalGuard: typeof ma.approvalGuard === "string" ? ma.approvalGuard : "off",
-    evidence: ma.evidence === "observed" ? "observed" : "reported",
-    stopCheck: ma.stopCheck === false ? false : undefined,
-    guard: own(ma, "guard") ? ma.guard : userDefaults().guard || false,
-    roles: approvalRolesFrom(ma.approvalRoles),
-    checks,
-  };
-  return initGuardDowns(ch, LEVELS.includes(mb.approvalGuard) ? mb.approvalGuard : "off", mb).length > 0;
+  const ch = { guard: own(ma, "guard") ? ma.guard : userDefaults().guard || false, roles: approvalRolesFrom(ma.approvalRoles), checks };
+  return initGuardDowns(ch, level(mb), mb).length > 0;
 }
-// the guards' record (<common dir>/.specs/roadmap.json): an entry's setting lowered or a revocation dropped
+// the guards' record (<common dir>/.specs/roadmap.json): an entry's setting lowered, a revocation dropped or moved earlier (state.js
+// revocationCut cuts an approval older than the revocation's time: an earlier time cuts fewer)
+const revokedAt = (v) => { const n = typeof v === "string" ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : -Infinity; };
 function recordLowered(before, after) {
   if (after === null) return true;
   const ja = parseJson(after), jb = before === null ? {} : parseJson(before);
@@ -165,52 +170,78 @@ function recordLowered(before, after) {
     if (!ea || ea.broken) return true;
     if (["approvalGuard", "guard", "evidence"].some((s) => own(eb, s) && ladderRank(s, ea[s]) < ladderRank(s, eb[s]))) return true;
     const rb = isObj(eb.revoked) ? eb.revoked : {}, ra = isObj(ea.revoked) ? ea.revoked : {};
-    return Object.keys(rb).some((f) => !isObj(ra[f]) || Object.keys(rb[f]).some((ph) => !own(ra[f], ph)));
+    return Object.keys(rb).some((f) => !isObj(ra[f]) || Object.keys(rb[f]).some((ph) => !own(ra[f], ph) || revokedAt(ra[f][ph]) < revokedAt(rb[f][ph])));
   });
 }
 
 // ---- judging one change ----------------------------------------------------------------------------------------------------------
 // Is a journaled write the engine's own business (accepted) — or the call's? The MCP server's, a hook's, a restore's: accepted; git's
 // merge driver's: while git is at work there (the hook saw it move); a CLI's or a script's run by someone else (another session, a
-// terminal outside Claude Code: no `c`): accepted; one made in this call's own session: accepted unless `classed()` — the change is one
+// terminal outside Claude Code: no `c`): accepted; one made in this call's own session: accepted unless `classed(e)` — the change is one
 // the approval guard asks about.
 function writerOk(e, ch, ctx, classed) {
   if (ACCEPTED_WRITERS.has(e.w)) return true;
   if (e.w === "driver" && ch.git === "moved") return true;
   if (!(e.c && (e.c === ctx.session || e.c === "?"))) return true;
-  return !classed();
+  return !classed(e);
+}
+// The journaled writes that lead from the file as the snapshot saw it (from: its digest, null absent) to the file now (to), oldest first:
+// from the latest entry that wrote `to`, each one's r (what it replaced) the digest an earlier entry wrote, back to `from` — or null, a step
+// no entry accounts for: an edit the journal never saw, carried or not by a later engine write that read it (files.js journalPrior).
+function chainOf(entries, from, to) {
+  const hs = entries.filter((x) => own(x, "h"));
+  const links = [];
+  let want = to, end = hs.length;
+  while (links.length < hs.length) {
+    let k = end - 1;
+    while (k >= 0 && hs[k].h !== want) k--;
+    if (k < 0) return null;
+    links.unshift(hs[k]);
+    if (hs[k].r === from) return links;
+    if (!own(hs[k], "r") || hs[k].r === "?") return null;
+    want = hs[k].r;
+    end = k;
+  }
+  return null;
 }
 // → { verdict: "accepted" | "undo" | "report", why, restore?: Buffer | null (the bytes to write back; null: remove the file) }
 function judge(ch, ctx) {
   const { dir } = ctx.project;
   if (covers(ctx.asked, dir)) return { verdict: "accepted", why: "asked" };
   if (ch.git === "accepted") return { verdict: "accepted", why: "git" };
+  // a link now on the file's way (or the file a link): the engine reads it as absent, or its record as broken — nothing to write back
+  // through a link: reported
+  if (ch.linked) return { verdict: "report", why: "link" };
   const before = ch.before && ch.before.b ? ctx.blob(ch.before.b) : null;
   const beforeKnown = !ch.before || !!before; // added: nothing before; else its copy is there
   const after = ch.kind === "gone" ? null : readBytes(ch.file);
   const entries = journalFor(ch.file, ctx.t - AFTER_SKEW_MS, ctx.memo);
   const kind = (guardedFileOf(ch.file) || {}).setting;
-  // an observed log grown by appends (or created by the call: grown from nothing): line by line — a line the hook, the MCP server or the
-  // CLI's own run (done --run) journaled stays; one a script wrote in this session, or none journaled, goes
-  const from = ch.kind === "added" ? Buffer.alloc(0) : before;
-  if (kind === "observed" && from && after && after.length >= from.length && after.subarray(0, from.length).equals(from)) {
-    const kept = [];
-    let dropped = 0;
-    for (const l of logLines(after.subarray(from.length).toString("utf8"))) {
-      const d = lineDigest(l);
-      const e = entries.filter((x) => x.a === d).pop();
-      if (e && writerOk(e, ch, ctx, () => e.w !== "cli")) kept.push(l.replace(/\r$/, ""));
-      else dropped++;
-    }
-    if (!dropped) return { verdict: "accepted", why: "journal" };
-    const rest = Buffer.concat([from, Buffer.from(kept.map((l) => l + "\n").join(""), "utf8")]);
+  // an observed log is judged by its lines (the CLI's own run — done --run — is the CLI's, as a hook's and the MCP server's: a script's
+  // in this session is not): the log now is the end of the old one (all of it, or what a trim kept) and then new lines; each new line
+  // journaled by such a writer (an append's `a`), and old lines gone only by such a writer's whole-file write of what it is now (the trim)
+  const logWriter = (e) => !ch.moved && e.w !== "cli";
+  // (a log that moved with its feature folder — movePaired — is the move's: the chain below, as its state file)
+  if (kind === "observed" && !ch.moved && after && (ch.kind === "added" || before)) {
+    const bl = before ? logLines(textOf(before)) : [], al = logLines(textOf(after));
+    const B = bl.map(lineDigest), L = al.map(lineDigest);
+    let p = Math.min(B.length, L.length);
+    while (p > 0 && !L.slice(0, p).every((d, i) => d === B[B.length - p + i])) p--;
+    const whole = p === B.length; // the old log whole, then new lines (a log the call created: only new lines)
+    const lineOk = (l) => { const d = lineDigest(l); const e = entries.filter((x) => x.a === d).pop(); return !!e && writerOk(e, ch, ctx, logWriter); };
+    const fresh = al.slice(p), kept = fresh.filter(lineOk);
+    const trim = whole || entries.some((x) => x.h === ch.after.d && writerOk(x, ch, ctx, logWriter));
+    if (kept.length === fresh.length && trim) return { verdict: "accepted", why: "journal" };
+    if (!whole) return held(ch, ctx, { restore: before });
+    const rest = Buffer.concat([before || Buffer.alloc(0), Buffer.from(kept.map((l) => l.replace(/\r$/, "") + "\n").join(""), "utf8")]);
     return held(ch, ctx, { restore: ch.kind === "added" && !rest.length ? null : rest });
   }
-  const want = ch.kind === "gone" ? null : ch.after.d;
-  const e = entries.filter((x) => (want === null ? x.h === null : x.h === want)).pop();
-  // (an observed log's whole-file write — the CLI's trim past the bound — is the CLI's as its lines are: the line rule's writer test)
-  const classed = () => !ch.moved && (kind === "observed" ? e.w !== "cli" : !beforeKnown || approvalClass(ch.file, before, after, ch.record === true));
-  if (e && writerOk(e, ch, ctx, classed)) return { verdict: "accepted", why: "journal" };
+  // any other change: a chain of journaled writes from what the snapshot saw to what the file holds now, each link a writer that may
+  // (the arriving end of a move: its first link — the move — carried what the end it left held before the call, not an edit made there)
+  const links = chainOf(entries, ch.before ? ch.before.d : null, ch.kind === "gone" ? null : ch.after.d);
+  const carried = ch.carried === undefined || (!!links && links[0].h === ch.carried);
+  const classed = kind === "observed" ? logWriter : () => !ch.moved && (!beforeKnown || approvalClass(ch.file, before, after, ch.record === true));
+  if (links && carried && links.every((e) => writerOk(e, ch, ctx, classed))) return { verdict: "accepted", why: "journal" };
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
 }
 // A feature's folder (a .state.json's, a feature's observed log's), or null — a project-level file.
@@ -229,8 +260,10 @@ function movePaired(ch, changes, ctx) {
   if (kind !== "state" && kind !== "observed") return false;
   const same = changes.filter((o) => o !== ch && (guardedFileOf(o.file) || {}).setting === kind);
   if (ch.kind === "gone" && ch.folderGone) return same.some((o) => o.kind === "added" && movePair(ch, o, ctx));
-  if (ch.kind === "added") return same.some((o) => o.kind === "gone" && o.folderGone && movePair(o, ch, ctx));
-  return false;
+  if (ch.kind !== "added") return false;
+  const o = same.find((x) => x.kind === "gone" && x.folderGone && movePair(x, ch, ctx));
+  if (o) ch.carried = o.before.d; // what the move must have carried: the end it left, as the snapshot saw it
+  return !!o;
 }
 function movePair(gone, added, ctx) {
   if (!gone.before || !added.after) return false;

@@ -2534,6 +2534,7 @@ const msg = {
         again: (p) => `${p} (changed again since: left in place)`,
         failed: (p) => `${p} (could not be written back: left in place)`,
         late: (p) => `${p} (the check ran out of time: left in place)`,
+        link: (p) => `${p} (now reached through a link: left in place)`,
       },
       more: (n) => `and ${n} more`,
     },

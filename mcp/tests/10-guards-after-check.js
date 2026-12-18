@@ -59,11 +59,11 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
   const call = (dir, fn, o = {}) => {
     const id = "toolu_" + (o.idPrefix || "") + (++cn), sid = o.session || SID;
     const base = { session_id: sid, cwd: o.cwd || dir, tool_name: o.tool || "Bash", tool_input: o.input || { command: "node tool.js" }, tool_use_id: id };
-    const pre = hookIn(AFTER, { input: js({ ...base, hook_event_name: "PreToolUse" }), env: ENV, cwd: o.cwd || dir });
+    const pre = hookIn(AFTER, { input: js({ ...base, hook_event_name: "PreToolUse" }), env: o.env ? { ...ENV, ...o.env } : ENV, cwd: o.cwd || dir });
     const took = fs.existsSync(path.join(sdir(sid), id + ".pre.json"));
     if (o.asked) asked(sid, id, o.asked);
     if (fn) fn(id);
-    const post = hookIn(AFTER, { input: js({ ...base, hook_event_name: o.event || "PostToolUse", tool_response: o.response || {} }), env: ENV, cwd: o.cwd || dir });
+    const post = hookIn(AFTER, { input: js({ ...base, hook_event_name: o.event || "PostToolUse", tool_response: o.response || {} }), env: o.env ? { ...ENV, ...o.env } : ENV, cwd: o.cwd || dir });
     const out = post.stdout ? JSON.parse(post.stdout) : null;
     const reason = (out && (out.reason || (out.hookSpecificOutput && out.hookSpecificOutput.additionalContext))) || "";
     return { id, sid, took, preOut: pre.stdout, out, reason, user: (out && out.systemMessage) || "", left: fs.existsSync(path.join(sdir(sid), id + ".pre.json")) };
@@ -505,6 +505,22 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const rec = P.gitSites(g4).sites[0] ? path.join(P.gitSites(g4).sites[0].commonDir, ".specs", "roadmap.json") : null;
     const recWas = rec && read(rec);
     const lowered = rec && call(g4, () => fs.writeFileSync(rec, recWas.replace(/"approvalGuard"\s*:\s*"ask"/g, '"approvalGuard":"off"')));
+    // the guards' record: a revocation moved earlier by a script in this session (it cuts fewer approvals) — put back; later — accepted
+    const g9 = repo();
+    const rec9 = P.gitSites(g9).sites[0] ? path.join(P.gitSites(g9).sites[0].commonDir, ".specs", "roadmap.json") : null;
+    const withRev = (at) => { const j = JSON.parse(read(rec9)); for (const k of Object.keys(j.ratchet.projects)) j.ratchet.projects[k].revoked = { foo: { requirements: at } }; return JSON.stringify(j, null, 2) + "\n"; };
+    if (rec9) as("mcp", null, () => E.writeFileAtomic(rec9, withRev("2026-12-10T00:00:00.000Z")));
+    const recW = rec9 && read(rec9);
+    const early = rec9 && call(g9, () => as("lib", SID, () => E.writeFileAtomic(rec9, withRev("1970-01-01T00:00:00.000Z"))));
+    const earlyBack = !!rec9 && read(rec9) === recW;
+    const later = rec9 && call(g9, () => as("lib", SID, () => E.writeFileAtomic(rec9, withRev("2026-12-12T00:00:00.000Z"))));
+    // the record's folder turned into a link (a junction on Windows) to the same files: the engine reads the record as broken — reported
+    const g10 = repo();
+    const cd10 = P.gitSites(g10).sites[0] ? P.gitSites(g10).sites[0].commonDir : null;
+    let linkedRec = false;
+    const lk = cd10 && call(g10, () => {
+      try { fs.renameSync(path.join(cd10, ".specs"), path.join(cd10, "specs-real")); fs.symlinkSync(path.join(cd10, "specs-real"), path.join(cd10, ".specs"), WIN ? "junction" : "dir"); linkedRec = true; } catch { linkedRec = false; }
+    });
     all("1.54 AFTER (GIT): where git moved, git says whose the change is — a switch to an older commit's state is git's, a state committed in the call is reported (never undone), the merge driver's journaled write is accepted; the guards' record lowered is put back (got " +
       js({ sw: sw.reason.slice(0, 100), onOther, ff: ff.reason.slice(0, 100), merged, rs: rs.reason.slice(0, 100), reset, linked, gone8: gone8 && gone8.reason.slice(0, 120), barGone,
         held: held.reason.slice(0, 120), inBacklog, cm: cm.reason.slice(0, 140), md: md.reason.slice(0, 100), rec: !!rec, lowered: lowered && lowered.reason.slice(0, 140) }) + ")", {
@@ -516,6 +532,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "a commit in the call: reported": () => cm.reason.includes("(git also moved in this call: left in place)") && approved(f2) === true,
       "the merge driver: accepted": () => md.took && !md.out,
       "the record: put back": () => !!lowered && lowered.reason.includes("roadmap.json (put back as it was)") && read(rec) === recWas,
+      "a revocation moved earlier: put back": () => !!early && early.reason.includes("roadmap.json (put back as it was)") && earlyBack,
+      "a revocation moved later: accepted": () => !!later && later.took && !later.out,
+      "the record's folder made a link: reported": () => !linkedRec || (!!lk && lk.reason.includes("roadmap.json (now reached through a link: left in place)")),
     });
   }
 
@@ -571,6 +590,17 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       return { r, has: /"event":"/.test(read(log) || ""), back: read(log) === was, gone: !fs.existsSync(log) };
     };
     const rows = { hook: obsRow("hook"), cli: obsRow("cli"), lib: obsRow("lib"), cliTrim: obsRow("cli", true), libTrim: obsRow("lib", true) };
+    // an old line changed in place, and an old line dropped beside the hook's append (no trim wrote it): put back
+    const lineRow = (fn) => {
+      const d = project("ask", "en", { checks: { test: "npm test" } });
+      const log = path.join(d, ".specs", ".execution", "observed.jsonl");
+      put(log, [1, 2, 3].map((n) => js({ command: "npm test", exitCode: n === 2 ? 1 : 0, at: "2026-12-1" + n + "T00:00:00.000Z" }) + "\n").join(""));
+      const was = read(log);
+      const r = call(d, () => fn(d, log));
+      return { r, back: read(log) === was, has: true, gone: false };
+    };
+    rows.flip = lineRow((d, log) => fs.writeFileSync(log, read(log).replace('"exitCode":1', '"exitCode":0')));
+    rows.rawDrop = lineRow((d, log) => { fs.writeFileSync(log, read(log).split("\n").slice(1).join("\n")); as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "hook" })); });
     const silent = (x) => x.r.took && !x.r.out && !x.r.left && x.has;
     all("1.54 AFTER (OBS): an observed log created or trimmed in the call — the observe hook's and the CLI's runs are accepted; a script's in this session is removed / put back (got " +
       js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, { out: x.r.out ? x.r.reason.slice(0, 120) : null, has: x.has, gone: x.gone }]))) + ")", {
@@ -579,6 +609,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "created by a script in this session: removed": () => rows.lib.r.reason.includes(".specs/.execution/observed.jsonl (new: removed)") && rows.lib.gone,
       "trimmed by the CLI's own run: kept": () => silent(rows.cliTrim),
       "trimmed by a script in this session: put back": () => rows.libTrim.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.libTrim.back,
+      "an old line changed in place: put back": () => rows.flip.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.flip.back,
+      "an old line dropped beside the hook's append: put back": () => rows.rawDrop.r.reason.includes(".specs/.execution/observed.jsonl (put back as it was)") && rows.rawDrop.back,
     });
   }
 
@@ -674,6 +706,71 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "a file changed since: read again": () => !!moved && moved.d !== "planted",
       "a snapshot an hour old swept, a fresh one kept": () => swept,
     });
+  }
+
+  // ---- the chain: a change is the engine's only along journaled writes from what the snapshot saw (each entry's r: what it replaced) —
+  // an edit the journal never saw, carried by a later CLI write that read it, is the call's; two journaled writes in a row chain ----------
+  {
+    const raw = (f, mut) => { const j = JSON.parse(read(f)); mut(j); fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); };
+    const row = (fn) => { const d = project(), f = stateOf(d), was = read(f); const r = call(d, () => fn(d, f)); return { r, back: read(f) === was, d, f }; };
+    const rows = {
+      spike: row((d, f) => { raw(f, (j) => { j.kind = "spike"; }); as("cli", SID, () => S.addTrack(d, "foo", "+ui")); }),
+      checks: row((d, f) => { raw(f, (j) => { j.finishChecks = { test: { exitCode: 0, observed: true, at: "2026-12-17T00:00:00.000Z" } }; }); as("cli", SID, () => S.addTrack(d, "foo", "+ui")); }),
+      two: row((d) => { as("cli", SID, () => S.addTrack(d, "foo", "+ui")); as("cli", SID, () => S.addTrack(d, "foo", "+api")); }),
+      moved: row((d, f) => { raw(f, (j) => { j.kind = "spike"; }); as("cli", SID, () => S.renameFeature(d, "foo", "baz")); }),
+    };
+    const baz = path.join(rows.moved.d, ".specs", "baz", ".state.json");
+    all("1.54 AFTER (CHAIN): an edit the journal never saw, carried by a CLI write in the same call, is put back — a feature kind, forged finish checks, one riding a rename; two journaled writes in a row are accepted (got " +
+      js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 160) : null]))) + ")", {
+      "a kind changed, then a CLI write: put back": () => rows.spike.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.spike.back,
+      "forged finish checks, then a CLI write: put back": () => rows.checks.r.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.checks.back,
+      "two CLI writes in a row: accepted": () => rows.two.r.took && !rows.two.r.out,
+      "an edit riding a rename: the arriving state removed, the left one put back": () => rows.moved.r.reason.includes(".specs/baz/.state.json (new: removed)") && !fs.existsSync(baz) && rows.moved.back,
+    });
+  }
+
+  // ---- roadmap.json's meta read as the engine reads it: the stop gate's user option behind a value that is no boolean, observed evidence's
+  // since moved later, a level spelled in capitals ------------------------------------------------------------------------------------
+  {
+    const metaRow = (base, change, env, writer = "lib") => {
+      const d = project(), rm = path.join(d, ".specs", "roadmap.json");
+      const j0 = JSON.parse(read(rm));
+      Object.assign(j0.meta, base);
+      as("mcp", null, () => E.writeFileAtomic(rm, JSON.stringify(j0, null, 2) + "\n"));
+      const was = read(rm);
+      const r = call(d, () => { if (writer === "cli") as("cli", SID, () => change(d)); else { const j = JSON.parse(read(rm)); change(j.meta); as("lib", SID, () => E.writeFileAtomic(rm, JSON.stringify(j, null, 2) + "\n")); } }, { env });
+      return { r, back: read(rm) === was };
+    };
+    const rows = {
+      stopOff: metaRow({ stopCheck: true }, (m) => { m.stopCheck = null; }, { DEV_SPEC_STOP_CHECK: "off" }),
+      stopOn: metaRow({ stopCheck: true }, (m) => { m.stopCheck = null; }),
+      sinceLater: metaRow({ evidence: "observed", evidenceSince: "2026-12-01T00:00:00.000Z" }, (m) => { m.evidenceSince = "2026-12-15T00:00:00.000Z"; }),
+      sinceEarlier: metaRow({ evidence: "observed", evidenceSince: "2026-12-15T00:00:00.000Z" }, (m) => { m.evidenceSince = "2026-12-01T00:00:00.000Z"; }),
+      capitals: metaRow({ approvalGuard: "Ask" }, (d) => S.backlog(d, "add", "later", "a note"), undefined, "cli"),
+    };
+    const silent = (x) => x.r.took && !x.r.out;
+    const undone = (x) => x.r.reason.includes(".specs/roadmap.json (put back as it was)") && x.back;
+    all("1.54 AFTER (META): roadmap.json's meta read as the engine reads it — the stop gate off through the user's option, observed evidence's since moved later: put back; the option on, since moved earlier, a level in capitals: accepted (got " +
+      js(Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, x.r.out ? x.r.reason.slice(0, 120) : null]))) + ")", {
+      "the stop gate off through the user's option: put back": () => undone(rows.stopOff),
+      "the same with the option on: accepted": () => silent(rows.stopOn),
+      "observed since moved later: put back": () => undone(rows.sinceLater),
+      "observed since moved earlier: accepted": () => silent(rows.sinceEarlier),
+      "a level in capitals, a CLI write: accepted": () => silent(rows.capitals),
+    });
+  }
+
+  // ---- a change's alias reads an escaped "kind" as the parser does (the after-check's digest is the parsed value: one reading) ----------
+  {
+    const d = project();
+    as("mcp", null, () => S.createFeature(d, "chg", ["core"], "a change", null, "en", "change"));
+    const sf = stateOf(d, "chg");
+    const esc = read(sf).replace(/"kind"\s*:\s*"change"/, '"kind": "' + String.fromCharCode(92) + 'u0063hange"');
+    fs.writeFileSync(sf, esc);
+    E.invalidateReadCache && E.invalidateReadCache();
+    const req = E.readIfExists(path.join(d, ".specs", "chg", "requirements.md"));
+    ok(esc.includes(String.fromCharCode(92) + "u0063") && typeof req === "string" && req.length > 0,
+      "1.54 AFTER (ALIAS): a change whose .state.json spells its kind with an escape still reads its requirements from change.md (got " + js({ escaped: esc.includes(String.fromCharCode(92) + "u0063"), req: typeof req }) + ")");
   }
 
   // ---- the approval hook marks its asks (a real process: the main thread's settled step) -----------------------------------------

@@ -143,30 +143,43 @@ function guardedProjects(payload) {
   }
   return out;
 }
+// A folder on the way from `stop` (excluded) to a file that is no folder — a link or a junction (lstat): the engine's read gate reads what
+// lies below it as absent (below the project's .specs/), and its record reader reads a linked <common dir>/.specs as broken. memo: one
+// lstat per folder a walk.
+function linkOnWay(file, stop, memo) {
+  for (let d = path.dirname(file); d !== stop && d.length > stop.length; d = path.dirname(d)) {
+    if (!memo.has(d)) { const st = lstat(d); memo.set(d, !!st && !st.isDirectory()); }
+    if (memo.get(d)) return true;
+  }
+  return false;
+}
 // The walk both ends share (projects: [{ dir, level, gate, files? (the walk before the call — after it, a file whose signature did not
 // move is not read) }]) → { projects: [{ dir, level, gate, files: { <abs>: entry & { r?: 1 (a guards' record) } } }], git: { <gitDir>: { top,
 // facts } } } — a file named by two projects (a record two projects share) is the first one's. blob(buf) → its copy's key (before only);
-// last: { <abs>: entry } the session's last snapshot (before only).
+// last: { <abs>: entry } the session's last snapshot (before only). A file with a link on its way (linkOnWay: below the project's .specs/,
+// or from <common dir>/.specs on for a record; .guardian/ for the baseline) is the link's kind, never read.
 function walk(projects, blob, last) {
   const P = probe();
-  const seen = new Set(), git = {}, real = new Map();
+  const seen = new Set(), git = {}, real = new Map(), links = new Map();
   const out = [];
   for (const pr of projects) {
     const files = {};
-    const add = (f, record) => {
+    const specs = path.join(pr.dir, ".specs");
+    const add = (f, record, stop) => {
       const k = P.fileKey(f, real);
       if (seen.has(k)) return;
       seen.add(k);
       const was = isObj(pr.files) && isObj(pr.files[f]) && typeof pr.files[f].s === "string" ? pr.files[f].s : undefined;
-      const e = look(f, !!blob, was, last ? last.get(f) : undefined);
+      let e = look(f, !!blob, was, last ? last.get(f) : undefined);
       if (!e) return;
+      if (linkOnWay(f, stop, links)) e = { s: "link" };
       if (e.buf) { e.b = blob(e.buf); delete e.buf; }
       if (record) e.r = 1;
       files[f] = e;
     };
-    for (const f of projectFiles(pr.dir, pr.gate === true)) add(f, false);
+    for (const f of projectFiles(pr.dir, pr.gate === true)) add(f, false, f.startsWith(specs + path.sep) ? specs : pr.dir);
     for (const site of P.gitSites(pr.dir).sites) {
-      add(path.join(site.commonDir, ".specs", "roadmap.json"), true);
+      add(path.join(site.commonDir, ".specs", "roadmap.json"), true, site.commonDir);
       if (!git[site.gitDir]) git[site.gitDir] = { top: site.top, facts: gitFacts(site) };
     }
     out.push({ dir: pr.dir, level: pr.level, gate: pr.gate === true, files });
@@ -234,11 +247,21 @@ function readPre(file) {
   if (!st || !st.isFile() || st.size > PRE_MAX) return null;
   try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return isObj(v) && v.v === 1 && Array.isArray(v.projects) ? v : null; } catch { return null; }
 }
-// the asked markers → this call's (stamped with its end) and the others whose span [t, end] meets [from, now]: every session's (a change
-// another session's user approved while this call ran is theirs) — but in this session only a call the after-check looks at (c: its
-// PostToolUse ends its marker; another tool's never does, and the session's calls run one after another)
-function askedOf(base, sdir, id, from, now) {
-  let mine = null;
+// this call's asked marker → its projects, stamped with its end (every PostToolUse with a snapshot: an unended marker counts as an overlap
+// for 11 minutes) — or null
+function askedMine(sdir, id, now) {
+  const f = path.join(sdir, id + ".asked");
+  if (!lstat(f)) return null;
+  let m;
+  try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; }
+  if (!isObj(m) || typeof m.t !== "number") return null;
+  HU.writeStoreJson(f, { ...m, end: now });
+  return { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
+}
+// the other asked markers whose span [t, end] meets [from, now]: every session's (a change another session's user approved while this
+// call ran is theirs) — but in this session only a call the after-check looks at (c: its PostToolUse ends its marker; another tool's never
+// does, and the session's calls run one after another). Read only when the call changed something.
+function askedOthers(base, sdir, id, from, now) {
   const others = [];
   let dirs = [];
   try { dirs = fs.readdirSync(base).filter((n) => /^[0-9a-f]{16}$/.test(n)).map((n) => path.join(base, n)); } catch { /* none */ }
@@ -252,15 +275,15 @@ function askedOf(base, sdir, id, from, now) {
       let m;
       try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { continue; }
       if (!isObj(m) || typeof m.t !== "number") continue;
+      if (here && n === id + ".asked") continue;
       const set = { dirs: Array.isArray(m.dirs) ? m.dirs.filter((x) => typeof x === "string") : [], all: m.all === true };
-      if (here && n === id + ".asked") { mine = set; HU.writeStoreJson(f, { ...m, end: now }); continue; }
       const end = typeof m.end === "number" ? m.end : m.t + ASKED_OPEN_MS;
       if (end < now - SWEEP_MS) { if (here) unlink(f); continue; }
       if (here && m.c === false) continue;
       if (m.t <= now && end >= from) others.push(set);
     }
   }
-  return { mine, others };
+  return others;
 }
 // git moved where a file lies: does the file hold what HEAD names, HEAD on a commit older than the call? → "accepted" | "moved"
 function gitVerdicts(changes, siteOf, t0) {
@@ -322,7 +345,7 @@ function after(payload, ids, started) {
   const resp = isObj(payload.tool_response) ? payload.tool_response : {};
   if (resp.backgroundTaskId || resp.backgroundedByUser === true) return null; // it runs on: not checked (stated)
   const now = Date.now();
-  const { mine, others } = askedOf(base, sdir, ids.id, pre.t, now);
+  const mine = askedMine(sdir, ids.id, now);
   const P = probe();
   // the same walk again (no copies); which git sites moved
   const nowW = walk(pre.projects.map((p) => ({ dir: String(p.dir), level: p.level, gate: p.gate === true, files: p.files })), null);
@@ -344,11 +367,13 @@ function after(payload, ids, started) {
       const regular = (e) => !!e && !!e.d;
       const kind = !regular(y) ? "gone" : !x ? "added" : "changed";
       if (kind === "gone" && !x) continue;
-      changes.push({ file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d } : null, git: null, record: !!(x && x.r) || !!(y && y.r) });
+      changes.push({ file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d } : null, git: null, record: !!(x && x.r) || !!(y && y.r),
+        ...(y && y.s === "link" ? { linked: true } : {}) });
     }
     if (changes.length) { projects.push({ dir: p.dir, level: p.level, changes }); all.push(...changes); }
   });
   if (!all.length) return null;
+  const others = askedOthers(base, sdir, ids.id, pre.t, now);
   gitVerdicts(all.filter((ch) => siteOf(ch.file)), siteOf, pre.t);
   const spec = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
   const keptDir = path.join(sdir, "kept", ids.id);
