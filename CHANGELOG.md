@@ -3,6 +3,75 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.55.0] — 2026-12-18
+
+The after-check follows dev-spec's own folder moves to where they end, so it now puts back what 1.54 only reported. If you use the
+approval guard (`ask` or `deny`), update. No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Changed
+- **Moves are followed, not just reported.** The after-check replays, in order, what dev-spec recorded about a command's folder moves.
+  A feature can be renamed away and back, archived and restored, moved twice, moved and then removed, or created and moved in one
+  command, and it is judged where it ends.
+  - A change dev-spec made on the way is left alone.
+  - An edit made by hand on the way is put back to the state from before the command. A feature the command created is removed.
+  - A move dev-spec could not make (its folder busy) is now recorded as not made, so later changes to that feature are judged as usual.
+- **A spec state file over 32 MB is now judged.** The check reads it again, whole, up to 64 MB, when it has time, and judges it like any
+  other file. If it still can't be read, it is reported, and the next command that makes it readable is judged against the state from
+  before the first command.
+- **An Edit or Write you approved now covers only the file it writes, and only while it runs.** Its end is now recorded. A change to
+  another file by a command running at the same time is put back as usual.
+- **A protected test's content can no longer be slipped in through another feature's list.** finish reads every live feature's
+  protected tests together. The check now counts it as lowering the guard when a write adds a test with content that no feature
+  recorded to another feature's list, or to the feature's own list under another letter case on Windows and macOS. When it re-ticks a
+  task, dev-spec now records, for a test it adds, the content another feature recorded, as it already did for other added tests.
+- **A run line missing from an observed-run log is now reported.** That is a line dev-spec wrote during the command that is gone
+  afterwards; it used to pass without a word. A log trimmed while another run line was being added is left alone only when the trim had
+  read that line.
+
+### Fixed
+- A FIFO, a device or a folder put where a guarded file was (dev-guardian's baseline among them) no longer stalls the check. It is
+  reported and left in place.
+- A feature folder renamed by hand only in letter case, on Windows and macOS, no longer has its state removed by the check.
+- The report for a removed feature folder now says that git can restore the documents it tracks.
+
+### Known limits
+The 1.54 limits still hold, except where the items below change them.
+- **What the check can't follow is reported, not put back:**
+  - a folder moved by hand between two dev-spec moves;
+  - a move recorded as not made that happened anyway;
+  - a run line added while dev-spec moves that feature.
+- **Two features swapped by hand between dev-spec moves:** the one dev-spec moved is reported. The other is put back into the folder the
+  swap gave it, as in 1.54.
+- **A removal you approved over MCP after a dev-spec move in the same command** is put back. The agent's version is kept.
+- **A feature folder's documents are never put back.** git restores the ones it tracks.
+- **Files the check can't read are reported:** one over 64 MB, one it has no time left to read, or one still locked. An editor's change
+  made between two commands, while the file is still unreadable, is put back as the second command's change. The agent's version is
+  kept.
+- **The protected-test rule compares with the lists from before the command:**
+  - A test re-baselined by another feature's first tick earlier in the same command, then copied by another dev-spec write, is put
+    back. The agent's version is kept.
+  - A restore brings back an archived feature's recorded content and lifts.
+  - A first tick in the same write still explains that write's changes to protected tests. A forged write can add a first tick too.
+- **A background process that writes after the command returns is never checked.** The next command takes what it wrote as its
+  starting point. The after-check covers what the approval guard lets through only for writes that land before the command returns.
+- **The end of an approved Edit or Write is recorded a moment after it writes.** A check that reads in between counts it from its
+  question only. A failed or declined Edit or Write has no end. Monitor keeps 1.54's rule.
+- **Run lines:**
+  - A run line taken out is reported, never written back. dev-spec records each line's fingerprint, not its text.
+  - A trim that drops another writer's run line it never read puts the log back as it was before the command. The agent's version is
+    kept.
+  - Two runs logged in the same instant are put back in the order dev-spec recorded them.
+- **The agent's kept versions are limited to 512 MB per session.** Past that, nothing more is put back; the rest is reported.
+- **The approval guard's reading of command text is unchanged.** Its 1.53 limits and false refusals still apply where the after-check
+  doesn't reach: the spec documents, other projects, calls it doesn't check.
+
+### Tests
+- `node mcp/test.js` 4053 assertions (was 4053), `node cli/test-cli.js` 788 (was 788).
+- `10-guards-after-check.js` gains the 1.55 rows: a move never made, a feature created and moved, a protected test's content through
+  another feature's list, an approved Edit's end and file, a folder or FIFO at a guarded path, a file over 64 MB judged on the next
+  command, a run line taken out, a trim's race, a hand swap between moves, a rename in letter case alone. `10-guards-protected-tests.js`:
+  a re-tick's added test.
+
 ## [1.54.0] — 2026-12-18
 
 A check after each command now catches a change to the spec state that the approval guard could not read in the command's text. If
