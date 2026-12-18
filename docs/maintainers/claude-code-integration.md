@@ -274,7 +274,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     writer `after`. A feature folder the call removed gets its `.state.json` and observed log back, never its documents (the line
     says so).
   - **The report:** PostToolUse `decision: "block"` + `reason` (the agent: what changed, not to act on it, to ask the user — at `deny`,
-    never another way; the turn ends) and `systemMessage` (the user: the same list and, for each undone file, the terminal command that
+    never another way — the agent carries on with it: `decision: "block"` on PostToolUse ends no turn; a live Claude Code 2.1.335 run told
+    the user and stopped) and `systemMessage` (the user: the same list and, for each undone file, the terminal command that
     puts the agent's version back — `cp` / `rm`, and on Windows `Copy-Item` / `Remove-Item` too; a terminal, because whether Claude
     Code's `!` runs hooks is not documented). PostToolUseFailure takes only `hookSpecificOutput.additionalContext` (the hooks
     reference's Decision control) — the reason goes there. Ten files a report, then "and N more"; i18n `afterCheck`, in the language
@@ -298,7 +299,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     folders last written more than 24 h ago swept at each snapshot); `DEV_SPEC_TEST_AFTER_DIR` (absolute) in the tests.
   - **Cost:** the snapshot runs beside the approval hook (the call waits for the slower); an unguarded session's call: the projects'
     raw level reads and no engine (10-guards-after-check.js "COST"), a PostToolUse with no snapshot one lstat. A check with changes
-    loads the engine (~200 ms) and, where git moved, one git process.
+    loads the engine (~200 ms) and, where git moved, one git process. The walk after the call reads only a file whose signature moved;
+    each walk resolves a folder's real path once (probe.js `fileKey`'s memo) and checks the blob folder once. Measured (Windows 11,
+    Node 26, interleaved medians, the machine under other load; `node -e 0` = 1): the approval hook 1.3, an unguarded Pre 1.5, a Post
+    with no snapshot 1.3; a guarded Pre 2.0 with 10 features and 3.8 with 100 (it reads and digests every state file), its Post with
+    nothing changed 1.6 and 1.9.
   - **Limits (classes, stated in the CHANGELOG):** the journal and the store are plain files — a call that also writes the journal in
     the engine's format, or removes or rewrites the hook's own snapshot, is not caught (no secret survives between two hook
     processes); git's moves are reported, never undone, and a state committed in the same call is git's to the check only when HEAD

@@ -917,13 +917,19 @@ function journalPathOf(file) {
 }
 // A file's key in the journal: the real path of its nearest folder that exists (links resolved — the engine's write and the hook's walk
 // may name it differently: an 8.3 alias, a cd'd relative path; a folder a move is about to make is not there yet), then the rest as named,
-// case-folded where the file system folds case. Nothing resolves: as named.
-function fileKey(file) {
+// case-folded where the file system folds case. Nothing resolves: as named. memo (a Map, optional): each folder's real path once —
+// the after-check's walk names hundreds of files in a few folders.
+function fileKey(file, memo) {
   const abs = path.resolve(String(file));
   const fold = (k) => (FOLD_CASE ? k.toLowerCase() : k);
   const tail = [path.basename(abs)];
   for (let head = path.dirname(abs); ;) {
-    try { return fold(path.join(fs.realpathSync.native(head), ...tail)); } catch { /* not there: one folder up */ }
+    let real = memo ? memo.get(head) : undefined;
+    if (real === undefined) {
+      try { real = fs.realpathSync.native(head); } catch { real = null; /* not there: one folder up */ }
+      if (memo) memo.set(head, real);
+    }
+    if (real !== null) return fold(path.join(real, ...tail));
     const up = path.dirname(head);
     if (up === head) return fold(abs);
     tail.unshift(path.basename(head));

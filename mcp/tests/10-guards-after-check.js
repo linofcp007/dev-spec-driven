@@ -377,6 +377,22 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     });
   }
 
+  // ---- an observed log past its bound (evidence.js OBSERVED_MAX_BYTES): the observe hook's run trims it to its newest lines — a whole
+  // write the journal names — accepted ---------------------------------------------------------------------------------------------
+  {
+    const d = project("ask", "en", { checks: { test: "npm test" } });
+    const log = path.join(d, ".specs", ".execution", "observed.jsonl");
+    const line = js({ command: "npm test", exitCode: 0, at: "2026-12-17T00:00:00.000Z", event: "old", pad: "x".repeat(400) }) + "\n";
+    put(log, line.repeat(Math.ceil((70 * 1024) / line.length)));
+    const size0 = fs.statSync(log).size;
+    const r = call(d, () => as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "hook" })));
+    const size1 = fs.statSync(log).size;
+    const last = (read(log) || "").trim().split("\n").pop();
+    ok(size0 > 64 * 1024 && size1 < size0 && /"event":"hook"/.test(last) && r.took && !r.out && !r.left,
+      "1.54 AFTER (TRIM): an observed log past its bound, trimmed by the observe hook's run to its newest lines (one whole write the journal names), is accepted (got " +
+      js({ size0, size1, last: String(last).slice(0, 80), took: r.took, out: r.out ? r.reason.slice(0, 160) : null }) + ")");
+  }
+
   // ---- the restore's own refusals: changed again since the check began (again), the lock held (busy) ---------------------------
   {
     const d = project(), f = stateOf(d);

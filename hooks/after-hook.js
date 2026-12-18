@@ -78,13 +78,14 @@ function projectFiles(dir, gate) {
   return out;
 }
 // One file as it is now → null (absent) | { s: its signature, d?: its digest, buf?: its bytes } — a link, a folder or anything else that is
-// no regular file is its kind alone (the engine's read gate reads it as absent); past READ_MAX its signature alone.
-function look(file, keep) {
+// no regular file is its kind alone (the engine's read gate reads it as absent); past READ_MAX its signature alone; its signature as it was
+// before the call (was: the walk after it) — that alone, never read.
+function look(file, keep, was) {
   const st = lstat(file);
   if (!st) return null;
   if (!st.isFile()) return { s: st.isSymbolicLink() ? "link" : st.isDirectory() ? "dir" : "other" };
   const s = [st.size, st.mtimeMs, st.ctimeMs, st.ino].join(":");
-  if (st.size > READ_MAX) return { s };
+  if (st.size > READ_MAX || (was !== undefined && s === was)) return { s };
   let buf;
   try { buf = fs.readFileSync(file); } catch { return { s }; }
   const out = { s, d: probe().stateDigest(file, buf) };
@@ -134,19 +135,21 @@ function guardedProjects(payload) {
   }
   return out;
 }
-// The walk both ends share (projects: [{ dir, level, gate }]) → { projects: [{ dir, level, gate, files: { <abs>: entry & { r?: 1 (a guards' record) } } }], git: { <gitDir>: { top,
+// The walk both ends share (projects: [{ dir, level, gate, files? (the walk before the call — after it, a file whose signature did not
+// move is not read) }]) → { projects: [{ dir, level, gate, files: { <abs>: entry & { r?: 1 (a guards' record) } } }], git: { <gitDir>: { top,
 // facts } } } — a file named by two projects (a record two projects share) is the first one's. blob(buf) → its copy's key (before only).
 function walk(projects, blob) {
   const P = probe();
-  const seen = new Set(), git = {};
+  const seen = new Set(), git = {}, real = new Map();
   const out = [];
   for (const pr of projects) {
     const files = {};
     const add = (f, record) => {
-      const k = P.fileKey(f);
+      const k = P.fileKey(f, real);
       if (seen.has(k)) return;
       seen.add(k);
-      const e = look(f, !!blob);
+      const was = isObj(pr.files) && isObj(pr.files[f]) && typeof pr.files[f].s === "string" ? pr.files[f].s : undefined;
+      const e = look(f, !!blob, was);
       if (!e) return;
       if (e.buf) { e.b = blob(e.buf); delete e.buf; }
       if (record) e.r = 1;
@@ -164,9 +167,11 @@ function walk(projects, blob) {
 // a copy of the bytes, one per content (sha256), within the session's bound → its key, or null (none kept)
 function blobKeeper(sdir) {
   const bdir = path.join(sdir, "blobs");
-  let total = null;
+  let total = null, own = null; // the folder checked once a walk (ownDir: a mkdir and an lstat)
   return (buf) => {
-    if (buf.length > BLOB_MAX || !HU.ownDir(bdir)) return null;
+    if (buf.length > BLOB_MAX) return null;
+    if (own === null) own = HU.ownDir(bdir);
+    if (!own) return null;
     const key = sha256(buf), f = path.join(bdir, key);
     if (lstat(f)) return key;
     if (total === null) {
@@ -269,7 +274,7 @@ function after(payload, ids) {
   const { mine, others } = askedOf(sdir, ids.id, pre.t, now);
   const P = probe();
   // the same walk again (no copies); which git sites moved
-  const nowW = walk(pre.projects.map((p) => ({ dir: String(p.dir), level: p.level, gate: p.gate === true })), null);
+  const nowW = walk(pre.projects.map((p) => ({ dir: String(p.dir), level: p.level, gate: p.gate === true, files: p.files })), null);
   const moved = new Map();
   for (const [g, v] of Object.entries(isObj(pre.git) ? pre.git : {})) {
     const site = P.gitSites(v.top).sites.find((s) => s.gitDir === g);
@@ -307,7 +312,8 @@ function after(payload, ids) {
     },
   });
   if (!r || !r.block) return null;
-  // PostToolUse: decision "block" — the reason beside the tool's result, and the turn ends (the user decides); a failed call's event
+  // PostToolUse: decision "block" — the reason goes to the agent beside the tool's result and it carries on, told to run nothing more toward
+  // the change and to tell the user (a live Claude Code 2.1.335 run: it did, and its turn ended there); a failed call's event
   // (PostToolUseFailure) takes only additionalContext (code.claude.com/docs/en/hooks → Decision control). systemMessage: the user's.
   const out = HU.eventOf(payload) === "PostToolUseFailure"
     ? { hookSpecificOutput: { hookEventName: "PostToolUseFailure", additionalContext: r.reason } }
