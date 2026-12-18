@@ -269,8 +269,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     (less 2 s for two clocks), never the guards' record (no commit holds it), is git's own
     (`accepted` — a switch, a checkout, a reset to an older commit; rolled-back guards stay held by the record, Human approval guard);
     anything else there is `moved` (a stash; a commit made in the call whose tree does not hold what the file holds). A reset or a
-    checkout that leaves HEAD where it was, and a hand-written ORIG_HEAD, move no fact: what they change is the call's own (undone, the
-    agent's version kept — 10-guards-after-check.js "GIT2"). Then the engine, once:
+    checkout that leaves HEAD where it was, a stash apply (the stash ref stays; a pop drops it: moved) and a hand-written ORIG_HEAD
+    move no fact: what they change is the call's own (undone, the agent's version kept — 10-guards-after-check.js "GIT2"). Then the
+    engine, once:
     `spec.afterCheck` (engine/after.js).
   - **The judge** (per change): an asked call covering the project (`dirs` names it, or `all`) → accepted; git's own → accepted; a file
     now reached through a link → reported (`link`: nothing is written through one); an observed log (not one that moved: below) by
@@ -286,9 +287,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     was journaled before it was made — a write that landed during the check is judged with its entry). Any other change: a
     CHAIN of journaled writes (`chainOf`) — from the latest entry that wrote what the file holds now (`null`: gone), each entry's `r`
     (what it replaced) the digest an earlier one wrote, back to what the snapshot saw; an edit the journal never saw breaks it, even when
-    a later engine write read it and carried it (a CLI command in the same call), and none may be a move (`m`): a file that stays where it
-    was and went away and back in the call carries what was done to it elsewhere (moveVerdict counts each place's moves; none here). A file
-    the walk could not read now (`unread`) is reported before any of this. Each link's writer passes `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
+    a later engine write read it and carried it (a CLI command in the same call). Before any of this a file the walk could not read now
+    (`unread`) is reported, and so is one at a place a move of the call's own touched outside a pair (`move`: a journal entry with `m` since
+    the snapshot — a place left and filled again, a feature moved away and back, one moved onto a place another left; nothing tells whose
+    content it holds, and an undo could put one feature's state into another's folder or carry back an edit made elsewhere). Each link's writer passes `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
     `hook` / `after`) accepted; the merge driver's (`driver`) only where git moved; a write with no session (a terminal outside Claude
     Code) or another session's accepted; one made in the call's own session accepted unless it is APPROVAL-CLASS (`approvalClass`:
     in a `.state.json` an approval or sign-off added or re-stamped, an approval-history record that is no revocation, of an approval
@@ -305,8 +307,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     the baseline always). A file the engine moved with its folder — the CLI's archive, restore and rename in the session,
     moves the approval guard asks about none of — is ONE file (after.js `pairMoves`, read before any undo): files.js `journalMove`
     journals each guarded file a folder move takes, gone at the old place and its content at the new, each entry naming the other end's
-    key (`m`); a file gone in the call is paired with the one that arrived where those entries lead (through up to 8 places: a folder
-    moved twice), one to one. The departing end is accepted; the arriving end is judged as what the old place held before the call
+    key (`m`) — a move to a `.`-named place (remove's tombstone) only as gone at the old place: a removal; a file gone in the call is
+    paired with the one that arrived where those entries lead (through up to 8 places: a folder moved twice), one to one, along a CLEAN
+    passage only — the call's moves (no skew: they follow the snapshot) at the first place one move out, at each place between a move in
+    from the place before then a move out, at the last one move in; any other shape is no pair, and its ends are reported (`move`, the
+    judge). The departing end is accepted; the arriving end is judged as what the old place held before the call
     against what the new one holds now — a state file by a chain through every place (each move in naming the place before it and
     writing what the move out there took; no other move), an observed log by its lines over every place's entries — and, failed, put
     back AS IT WAS where it arrived (`back`: the old place is never made again). A removal has no end to arrive at and stays the call's,
@@ -370,7 +375,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     is older than the call — by the commit's own committer time, which git takes from its caller, and a commit made in an earlier
     call that this one checks out, merges or resets to is git's own: what a commit holds is never judged; a background call; a project the call does not name; a network folder; the spec documents (requirements,
     design, tasks: the gates' own checks read them); an editor's change during a guarded call — the permission prompt's wait
-    included: the snapshot is taken before it — is undone like the agent's (kept, the command handed over); an MCP server started before the update writes no journal (its writes during a parallel call are undone);
+    included: the snapshot is taken before it — is undone like the agent's (kept, the command handed over); an MCP server started before the update, or a CLI older than 1.54 (an old printed line naming the
+    previous version's folder), writes no journal: its writes during a checked call are undone, and a folder it moves gets its state files
+    back where they were, not its documents;
     a payload past 64 MB (after-hook.js MAX_PAYLOAD, the approval hook's too) is not held, so not checked — before the call the approval
     hook asks about it at either level, after it (a call's output past 64 MB) it is dropped unread: that call goes unchecked, unsaid;
     the keys fold case by platform (Windows, macOS), not by file system: a case-sensitive folder there, or a case-insensitive one
@@ -385,9 +392,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     that project by another checked call within 11 minutes — this session's or another's — is reported, never undone; a protected test's
     hash changed in the same write as a task's first tick is no lowering; Monitor's commands, like a background call's, are not checked;
     a kept copy lasts until 24 h after its session's last check, and the kept copies have no bound of their own (≤ 32 MB a file, one per
-    undo); a feature folder moved through the same place twice in one call (archived, restored, archived again), or away and back (renamed
-    and renamed back, archived and restored), is put back as it was before the call and said, even with nothing else changed or with an
-    engine write made to it on the way — each place's moves are counted, or an edit made between two passes would ride the last one; a
+    undo); a feature folder moved through the same place twice in one call (archived, restored, archived again), away and back (renamed
+    and renamed back, archived and restored), onto a place another left in the same call (a rename onto the name a rename freed), or
+    archived and then made again under its name, is reported and left in place, even with nothing else changed — no clean passage, no
+    pair; a
     guarded file past 32 MB, or one the walk cannot open, is reported, never undone; an approved call's marker counts 11 minutes from its
     ask (`end`: its PostToolUse, which a call run in the background never has) — a call approved and running longer (a Monitor, a
     background or slow-approved call) has what it changes after that undone as the checked call's, kept; an approved Edit, Write or
@@ -2426,8 +2434,13 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   or the CLI's own trim was accepted — a trim is now the newest lines the reader takes, in order; an approved Edit's marker, never ended,
   made a subagent's forgery in the next 11 minutes only reported — an unended marker counts only when its ask came during the call; a
   guarded file padded past 32 MB was read as gone (a new one skipped unsaid, a forged one "changed again") — `unread`, reported; the docs
-  still said a reset that keeps HEAD is reported (round 2 made it the call's: undone). Stated: an approved long call's 11 minutes, a slow
-  payload, the observe hook's unlocked trim, two journal rotations at once, the kept copies' size.
+  still said a reset that keeps HEAD is reported (round 2 made it the call's: undone). Two moves chained in one call (a rename onto the
+  name a rename freed) paired the old file with the new one through a stale move out, and an archive then a create under the same name
+  removed the archived state: move shapes kept escaping the pairing for three rounds, so it now follows a clean passage only and any
+  other change a move of the call touched is reported (`move`) — the round trip too (this round's first fix put it back, carrying a
+  later engine write along); remove's dot tombstone is journaled as a removal (it was a move to a folder nothing reads). Stated: an
+  approved long call's 11 minutes, a slow payload, the observe hook's unlocked trim, two journal rotations at once, the kept copies'
+  size, a stash apply put back like a reset that keeps HEAD, a CLI older than 1.54 (no journal).
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while

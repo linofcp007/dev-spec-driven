@@ -186,7 +186,9 @@ change that neither dev-spec itself (it journals its own writes in `.specs/.exec
 is put back and the agent's version kept in the OS temp folder (for a day after the session's last check). The agent is told not to
 act on the change, and you get the list and the command that keeps the agent's version instead.
 A change git made in the call is left alone when HEAD moved to an older commit whose content the files then hold (a checkout, a
-merge, a reset); a stash is only reported, and a reset or checkout that leaves HEAD in place is put back like any other change. It does not see a background command, a project
+merge, a reset); a stash or its pop is only reported, and a reset or checkout that leaves HEAD in place, or a stash apply, is put back like any other
+change. A feature folder dev-spec moved in a way the check does not follow (away and back in one command, onto a name another left) is
+reported, not put back. It does not see a background command, a project
 the call does not name, a network folder, nor a determined agent that also writes dev-spec's journal or the hook's own copies.
 
 **Teams: a merge driver for the spec state (opt-in, once per clone).** Two branches that both approve phases, tick tasks

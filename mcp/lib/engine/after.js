@@ -320,7 +320,6 @@ const entryGone = (p) => { try { fs.lstatSync(p); return false; } catch (e) { re
 // place before the call against what it holds at the new one now (judgeMove). Read before any undo.
 const MOVE_HOPS = 8; // the places one file may pass through in a call
 function pairMoves(changes, ctx) {
-  const since = ctx.t - AFTER_SKEW_MS;
   for (const dep of changes) {
     const kind = (guardedFileOf(dep.file) || {}).setting;
     if (dep.kind !== "gone" || (kind !== "state" && kind !== "observed") || dep.move) continue;
