@@ -2357,6 +2357,24 @@ const msg = {
         more: (n) => `y ${n} más`,
       },
     },
+    afterCheck: {
+      blockReason: (level, list, anyUndone) => `dev-spec comprobación tras el comando: esta llamada cambió ficheros protegidos del estado de las specs ${level === "deny" ? "que la guardia de aprobaciones (deny) solo deja cambiar al usuario" : "sin que la guardia de aprobaciones preguntara al usuario"}: ${list}. ${anyUndone ? "Lo que se pudo deshacer se ha restaurado; el cambio lo decide el usuario." : "Se dejó como estaba."} No actúes sobre ese cambio ni ejecutes nada más en ese sentido — dile al usuario qué cambió. ${level === "deny"
+        ? "Nunca lo hagas de otra forma: solo el usuario puede hacerlo."
+        : "Para hacer el cambio, pídeselo al usuario, que lo hace o lo aprueba cuando lo vuelvas a hacer con un comando simple que nombre el fichero (la guardia de aprobaciones le pregunta)."}`,
+      userNote: (list, cmds) => `dev-spec comprobación tras el comando: una llamada cambió ficheros protegidos del estado de las specs sin su aprobación: ${list}.` + (cmds.length ? ` Para quedarse con la versión del agente, ejecute en una terminal: ${cmds.map((c) => "`" + c + "`").join(" · ")}` : ""),
+      line: {
+        undone: (p) => `${p} (restaurado como estaba)`,
+        removed: (p) => `${p} (nuevo: eliminado)`,
+        back: (p) => `${p} (borrado: restaurado — los demás ficheros de la carpeta no)`,
+        git: (p) => `${p} (git también se movió en esta llamada: se dejó como estaba)`,
+        overlap: (p) => `${p} (una llamada aprobada se ejecutó a la vez: se dejó como estaba)`,
+        noCopy: (p) => `${p} (sin copia de antes de la llamada: se dejó como estaba)`,
+        busy: (p) => `${p} (en uso: se dejó como estaba)`,
+        again: (p) => `${p} (cambiado de nuevo desde entonces: se dejó como estaba)`,
+        failed: (p) => `${p} (no se pudo volver a escribir: se dejó como estaba)`,
+      },
+      more: (n) => `y ${n} más`,
+    },
     fastCheck: {
       on: (name, cmd) => `Verificación rápida ACTIVADA (roadmap.json meta.fastCheck: ${name} — \`${cmd}\`): ejecútala sola después de cada pequeña edición y antes del _Verify:_ de una tarea — next_task y el brief de la tarea la nombran; ${DEV_SPEC} done <feature> <n> --run la ejecuta primero mientras el código haya cambiado desde su última ejecución, y una tarea de código marcada sin una ejecución limpia desde su última edición recibe una nota (nunca un rechazo). Como verificación del proyecto, spec_finish también la necesita pasando en el código final.`,
       off: "Verificación rápida DESACTIVADA (roadmap.json meta.fastCheck).",

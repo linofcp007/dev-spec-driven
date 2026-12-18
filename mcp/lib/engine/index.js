@@ -15,7 +15,7 @@
  *
  * THE LAZY TIER (1.30.1). LAZY lists modules no hook and no frequent call needs — the importers, the duplicate-code detector, the
  * design-system code scan (1.35), its UI checks (1.37), its breakpoints (1.38), the garden (1.43, spec_doctor {all: true}) and the
- * autopilot (1.45: only a granted session's hook asks it): ~15 ms of every engine load until then. They load on the first call of one of LAZY_ENTRIES, the tier's functions the rest
+ * autopilot (1.45: only a granted session's hook asks it), the after-check's judge (1.54: only a call that changed a guarded file): ~15 ms of every engine load until then. They load on the first call of one of LAZY_ENTRIES, the tier's functions the rest
  * of the engine links and the facade takes: until then E holds a stub of each, which loads the tier and calls the real one.
  * The tier's modules follow the rule above among themselves and toward the eager modules (they require eager modules at load
  * time and link their names), and link in their own namespace — E's names, every tier export, the real entries. An eager
@@ -29,9 +29,9 @@ const MODULES = ["./core.js", "./files.js", "./state.js", "./markdown.js", "./tr
   "./shell-values.js", "./shell-folders.js", "./shell-reach.js", "./approval.js", "./guards.js", "./protect.js", "./upgrade.js",
   "./scan.js"];
 const LAZY = ["./dupes.js", "./design-values.js", "./design-system.js", "./ui-checks.js", "./breakpoints.js", "./import/common.js", "./import/kiro.js", "./import/speckit.js", "./import/openspec.js",
-  "./import/plan.js", "./import/bmad.js", "./import/fluidplan.js", "./import/steering.js", "./import/index.js", "./garden.js", "./autopilot.js"];
+  "./import/plan.js", "./import/bmad.js", "./import/fluidplan.js", "./import/steering.js", "./import/index.js", "./garden.js", "./autopilot.js", "./after.js"];
 const LAZY_ENTRIES = ["duplicateRuns", "duplicationReport", "designSystemReport", "designSystemSeed", "designSystemFinish", "importSpec", "planPaths", "garden", "gardenLines",
-  "autopilotGrant", "autopilotStep", "autopilotPause", "autopilotRecord", "runPlan", "runReport"];
+  "autopilotGrant", "autopilotStep", "autopilotPause", "autopilotRecord", "runPlan", "runReport", "afterCheck"];
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function merge(into, m, file, stubs) {

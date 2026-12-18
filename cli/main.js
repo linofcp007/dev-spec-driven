@@ -23,6 +23,9 @@ const fs = require("fs");
 const path = require("path");
 const CMD = require(path.join(__dirname, "commands.js"));
 const COMPLETION = require(path.join(__dirname, "completion.js"));
+// (1.54) the engine's write journal names the CLI's writes "cli" (engine/files.js journalWrite — the after-check judges an
+// approval-class one made inside the call's own Claude Code session): set where the CLI is, for cli/dev-spec.js and an in-process main()
+globalThis[Symbol.for("dev-spec-driven.journalWriter")] = "cli";
 
 const { spec, VALUE_FLAGS, REPEATABLE_FLAGS, OPTIONAL_VALUE_FLAGS, GLOBAL_OPTIONS, COMMAND_OPTIONS, TEXT_ONLY_COMMANDS, BOOL_FLAGS } = CMD;
 

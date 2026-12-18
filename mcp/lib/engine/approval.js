@@ -1216,4 +1216,4 @@ function approvalUnparsed(command, mode) {
 }
 
 module.exports = { GUARD_LEVELS, guardRank, shellStateCopy, shellApprovalActions, shellProducedText, RE_UNI_BLANK, RE_CMD_UNI_BLANK, cdJoin, shellWriteTargets, decodePwshEncoded,
-  approvalCommand, approvalGuardDecision, __link };
+  approvalCommand, approvalGuardDecision, initGuardDowns, __link }; // (initGuardDowns: 1.54 — the after-check judges two metas with it)

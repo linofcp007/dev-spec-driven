@@ -883,6 +883,73 @@ function specsParentOf(p, win = process.platform === "win32") {
   return at >= 0 ? trimSlashEnd(t.slice(0, at)) || "." : t;
 }
 
+// ---- dev-guardian's gate (1.30 engine/guardian.js; ONE rule here since 1.54 — the engine and the after-check read it) -------------
+// Does a project check run dev-guardian's gate? The check named "guardian", or a command naming dev-guardian (or the launcher)
+// followed by `scan`. guardianGuardOn: does the project run the gate — so its files are guarded? meta: roadmap.json's meta; unknown (a
+// broken roadmap.json) → yes (fail closed, as every other guard-down).
+const GUARDIAN_CHECK = "guardian";
+const RE_GUARDIAN_SCAN = /(?:^|[\s"'/\\])(?:dev-guardian(?:\.mjs)?|guardian\.cjs)["']?\s+scan(?=\s|$)/i;
+const isGuardianCheck = (name, command) => name === GUARDIAN_CHECK || RE_GUARDIAN_SCAN.test(String(command || ""));
+const isPlainObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function guardianGuardOn(meta) {
+  if (!isPlainObj(meta)) return true;
+  return isPlainObj(meta.checks) && Object.entries(meta.checks).some(([n, c]) => typeof c === "string" && isGuardianCheck(n, c));
+}
+
+// ---- the after-check's shared rules (1.54) ----------------------------------------------------------------------------------
+// The approval guard reads a call's TEXT before it runs; the after-check (hooks/after-hook.js) looks at the guarded files the engine reads
+// before and after a Bash / PowerShell / other MCP server's call and undoes a change the engine did not write. The engine journals each
+// write it makes to a guarded file (engine/files.js journalWrite) BEFORE making it: one JSON line { p: fileKey, h: digest | null (gone) |
+// a: an appended line's digest, t: ms } in the journal beside the file — <the nearest .specs above it>/.execution/writes.jsonl (the guards'
+// record's: <common dir>/.specs/.execution/; .execution/ ignores itself). Rotated past JOURNAL_MAX bytes to writes.old.jsonl (both read).
+const JOURNAL_FILE = "writes.jsonl";
+const JOURNAL_OLD = "writes.old.jsonl";
+const JOURNAL_MAX = 512 * 1024;
+// A guarded file → the journal its writes go to, or null: no guarded file, or none of its folders is a .specs (dev-guardian's
+// .guardian/baseline.json — the engine never writes it).
+function journalPathOf(file) {
+  if (!guardedFileOf(file)) return null;
+  const segs = path.resolve(String(file)).split(path.sep);
+  for (let i = segs.length - 2; i >= 1; i--) {
+    if (segs[i].toLowerCase() === ".specs") return path.join(segs.slice(0, i + 1).join(path.sep) || path.sep, ".execution", JOURNAL_FILE);
+  }
+  return null;
+}
+// A file's key in the journal: the real path of its nearest folder that exists (links resolved — the engine's write and the hook's walk
+// may name it differently: an 8.3 alias, a cd'd relative path; a folder a move is about to make is not there yet), then the rest as named,
+// case-folded where the file system folds case. Nothing resolves: as named.
+function fileKey(file) {
+  const abs = path.resolve(String(file));
+  const fold = (k) => (FOLD_CASE ? k.toLowerCase() : k);
+  const tail = [path.basename(abs)];
+  for (let head = path.dirname(abs); ;) {
+    try { return fold(path.join(fs.realpathSync.native(head), ...tail)); } catch { /* not there: one folder up */ }
+    const up = path.dirname(head);
+    if (up === head) return fold(abs);
+    tail.unshift(path.basename(head));
+    head = up;
+  }
+}
+// What a guarded file holds, as the after-check compares it → a digest. A JSON file (roadmap.json, a .state.json, baseline.json): its
+// PARSED value ("j:") — a formatter, a line-end fixer, a BOM or UTF-16 is no change; an observed log: its lines' digests in order ("l:",
+// lineDigest each); anything else, or JSON that doesn't parse: its bytes ("b:"). sha256 hex after the prefix.
+const sha256 = (data) => require("crypto").createHash("sha256").update(data).digest("hex");
+function lineDigest(line) {
+  const t = String(line).replace(/\r$/, "");
+  try { return "j:" + sha256(JSON.stringify(JSON.parse(t))); } catch { return "b:" + sha256(t); }
+}
+// A log's text → its lines' digests, in order (a blank line is none; the last line counts without its newline).
+const logLines = (text) => String(text).split("\n").filter((l) => l.replace(/\r$/, "").trim() !== "");
+function stateDigest(file, buf) {
+  const g = guardedFileOf(file);
+  const kind = g ? g.setting : null;
+  if (kind === "observed") return "l:" + sha256(logLines(textOf(buf)).map(lineDigest).join("\n"));
+  if (kind === "roadmap" || kind === "state" || kind === "guardian-baseline") {
+    try { return "j:" + sha256(JSON.stringify(JSON.parse(textOf(buf)))); } catch { /* not JSON: its bytes */ }
+  }
+  return "b:" + sha256(buf);
+}
+
 // ---- the guards' floor (1.46 RATCHET) ---------------------------------------------------------------------------------------
 // A .specs/roadmap.json rolled back (a git reset, a branch switch, a stash, an older commit checked out) lowered the guards. Each
 // repository now keeps, per project, the strictest guard settings it has seen in a record git never writes — inside its COMMON git
@@ -1215,7 +1282,7 @@ module.exports = {
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, bodyMayWrite, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
-  guardedFileOf, specsParentOf,
+  guardedFileOf, specsParentOf, GUARDIAN_CHECK, RE_GUARDIAN_SCAN, isGuardianCheck, guardianGuardOn, JOURNAL_FILE, JOURNAL_OLD, JOURNAL_MAX, journalPathOf, fileKey, lineDigest, logLines, stateDigest,
   RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, nodeFileUrlPath, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,

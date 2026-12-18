@@ -26,6 +26,9 @@ const content = require("./lib/prompts-resources.js"); // MCP prompts + resource
 const OPS = require("./lib/operations.js");
 // the projectDir reading the approval hook shares (zero-dependency — a path or a local file:// URI): ONE parser
 const HOOK_UTILS = require("../hooks/hook-utils.js");
+// (1.54) the engine's write journal names this process's writes "mcp" (engine/files.js journalWrite): the after-check accepts them —
+// an approval-shaped tool call went through the approval guard (the hook, MCP elicitation) on its own
+globalThis[Symbol.for("dev-spec-driven.journalWriter")] = "mcp";
 
 let VERSION = "0.0.0";
 try {
