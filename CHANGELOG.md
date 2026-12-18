@@ -21,8 +21,9 @@ approval guard (`ask` or `deny`), update. No new tool, command, operation or dep
   reported.
 - **A file the check could not read after a command is judged on the next one.** It is reported, and the next command in the same
   session that makes it readable is judged against the state from before the first command: put back when that state was 8 MB or
-  less, reported otherwise. The file readable again before the next command, a call in another project, or an hour since the first
-  command ends that.
+  less, reported otherwise. That ends when the file is readable again before the next command, at any other verdict on it (an
+  approved command beside it, git moving it), when the feature is archived or removed, when a command in another project comes first,
+  or an hour after the first command.
 - **An Edit or Write you approved now covers only the file it writes, and only while it runs.** Its end is now recorded. A change to
   another file by a command running at the same time is put back as usual.
 - **A protected test's content can no longer be slipped in through another feature's list.** finish reads every live feature's
@@ -38,8 +39,11 @@ approval guard (`ask` or `deny`), update. No new tool, command, operation or dep
   left in place, as a folder there already was. A FIFO put where dev-spec's write journal is no longer stalls a dev-spec write, the
   check's own included.
 - If the check fails on one file, that file is reported as left in place ("the check failed on it") and the other files are still
-  checked. A failure while it follows the moves reports every feature's state file it changed that way.
+  checked. A failure while it follows the moves reports, as left in place, every feature state file and run log the command changed in
+  that project.
 - A feature folder renamed by hand only in letter case, on Windows and macOS, no longer has its state removed by the check.
+- The guards' record is no longer removed by the check when a command makes a worktree's `.git` file name the same git folder another
+  way: in other letter case, or through a junction or a link.
 - The report for a removed feature folder now says that git can restore the documents it tracks.
 
 ### Known limits
@@ -48,6 +52,8 @@ The 1.54 limits still hold, except where the items below change them.
   - a folder moved by hand between two dev-spec moves;
   - a move recorded as not made that happened anyway;
   - a run line added while dev-spec moves that feature.
+- **A feature folder renamed by hand in letter case alone while its state can't be read** loses what was carried: the next command
+  reports that state with no copy from before.
 - **Two features swapped by hand between dev-spec moves:** the state at the moved feature's path is reported and left in place. The
   other path gets its state from before the command, written into the folder the swap put there, with the first feature's documents,
   as in 1.54. If that other state was also edited by hand before the swap, both paths get their state from before the command, and

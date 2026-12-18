@@ -265,7 +265,9 @@ function judge(ch, ctx) {
     ch.raw = sha256(now); // (the undo's compare: these bytes again are this digest, no second parse)
     ch.nowBuf = now; // (review 1 R1-08) the bytes judged below — read once
     delete ch.unread;
-    if (ch.before && ch.before.d === ch.after.d) return { verdict: "accepted", why: "same" };
+    // (review 2) a place the replay followed is judged by its passage: the same content as before there may be what a token should NOT
+    // have left (a state moved onto a place written back to its old bytes, padded past the walk's bound)
+    if (ch.before && ch.before.d === ch.after.d && !ch.passage && !ch.unfollowed) return { verdict: "accepted", why: "same" };
   }
   if (ch.passage) return judgePassage(ch, ctx);
   if (ch.unfollowed) return { verdict: "report", why: "move" };
@@ -468,8 +470,11 @@ function replay(j, cs, ctx) {
   if (!K.size) return;
   const thereNow = (k) => (byKey.has(k) ? byKey.get(k).kind !== "gone" : regularAt(k));
   const occ = new Map(), tokens = [], badKeys = new Set(), ignored = new Set(), lastOut = new Map(), lastRemoval = new Map();
-  // (review 1 R1-03) what no void-only place clears: a void the replay cannot place, the disk contradicting where the replay ends
-  const hard = new Set(), hardBad = (k) => { badKeys.add(k); hard.add(k); };
+  // (review 1 R1-03, narrowed by review 2 to its one shape) what no void-only place clears: a move recorded as not made whose disk says
+  // it was made — its first place empty, the place it was to go to filled (followed as plain writes, its state would go back into the
+  // emptied folder and the moved folder lose it). Any other contradiction at a void-only place is the plain judge's, as before: a state
+  // written by hand where a refused move was to go is removed, one deleted where it stayed is put back
+  const hard = new Set(), hardBad = (k) => { badKeys.add(k); hard.add(k); }, voidedMoves = [];
   const tok = (k, created, open) => {
     const T = { k0: k, c0: byKey.get(k) || null, created, segs: [{ k, open, close: Infinity }], touched: new Set([k]), transit: null, removed: -1, all, ignored, byKey };
     tokens.push(T);
@@ -484,17 +489,17 @@ function replay(j, cs, ctx) {
     if (own(e, "v")) { // a move (or a removal) journaled and never made: the file back where it was
       if (e.v === true) {
         const R = lastRemoval.get(k);
-        if (T || !R || R.T.removed !== R.i) return hardBad(k);
+        if (T || !R || R.T.removed !== R.i) return badKeys.add(k);
         R.T.removed = -1; lastSeg(R.T).close = Infinity; occ.set(k, R.T); ignored.add(R.i);
         return;
       }
       const M = lastOut.get(k);
-      if (T || !M || M.to !== e.v) return hardBad(k);
+      if (T || !M || M.to !== e.v) return badKeys.add(k);
       const X = M.T;
       if (X.transit && X.transit.out === M.i) X.transit = null;
       else if (occ.get(e.v) === X && lastSeg(X).k === e.v && M.in !== undefined && lastSeg(X).open === M.in) { X.segs.pop(); occ.set(e.v, null); ignored.add(M.in); }
-      else return hardBad(k);
-      lastSeg(X).close = Infinity; occ.set(k, X); ignored.add(M.i);
+      else return badKeys.add(k);
+      lastSeg(X).close = Infinity; occ.set(k, X); ignored.add(M.i); voidedMoves.push({ from: k, to: e.v });
       return;
     }
     if (typeof e.m === "string" && e.h === null) { // a move out
@@ -529,10 +534,11 @@ function replay(j, cs, ctx) {
     }
     if (typeof e.h === "string" && e.r === null) badKeys.add(k); // a creation on a filled place
   });
-  for (const k of K) if (!!occ.get(k) !== thereNow(k)) hardBad(k);
-  for (const T of tokens) if (T.transit) { hardBad(T.transit.from); hardBad(T.transit.to); }
+  for (const k of K) if (!!occ.get(k) !== thereNow(k)) badKeys.add(k);
+  for (const T of tokens) if (T.transit) { badKeys.add(T.transit.from); badKeys.add(T.transit.to); }
   // a removal whose first place another file fills now cannot be put back there
-  for (const T of tokens) if (T.removed >= 0 && !T.created && occ.get(T.k0)) hardBad(T.k0);
+  for (const T of tokens) if (T.removed >= 0 && !T.created && occ.get(T.k0)) badKeys.add(T.k0);
+  for (const v of voidedMoves) if (!thereNow(v.from) && thereNow(v.to)) { hardBad(v.from); hardBad(v.to); }
   // (1.55) a place no move the call MADE touched (each one there voided — never made): its story is plain writes, the plain judge's (a
   // void-only place's step the replay cannot place is no move's)
   const made = new Set();
@@ -659,7 +665,8 @@ function lockOf(file) {
   if (g.setting === "guardian-baseline") return path.join(path.dirname(path.dirname(abs)), ".specs", ROADMAP_LOCK_FILE);
   const folder = featureFolderOf(abs);
   const specs = specsAbove(abs);
-  if (folder && readBytes(path.join(folder, ".state.json")) !== null) return path.join(folder, LOCK_FILE);
+  // (review 2: whether a regular state is there, through the read gate — never its bytes: a padded state read whole for each undo)
+  if (folder && readBytesFrom(path.join(folder, ".state.json"), Number.MAX_SAFE_INTEGER) !== null) return path.join(folder, LOCK_FILE);
   return path.join(specs || path.dirname(abs), ROADMAP_LOCK_FILE);
 }
 const specsAbove = (abs) => { let d = path.dirname(abs); for (;;) { if (path.basename(d).toLowerCase() === ".specs") return d; const up = path.dirname(d); if (up === d) return null; d = up; } };

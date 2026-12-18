@@ -184,7 +184,9 @@ function walk(projects, blob, last) {
       const k = P.fileKey(f, real);
       if (seen.has(k)) return;
       seen.add(k);
-      const was = isObj(pr.files) && isObj(pr.files[f]) && typeof pr.files[f].s === "string" ? pr.files[f].s : undefined;
+      // (review 2) an entry carried from an earlier call (ct) is read again whatever its signature: a lock released during the call moves
+      // no size, time or inode, and its carried "before" must meet what the file holds now
+      const was = isObj(pr.files) && isObj(pr.files[f]) && typeof pr.files[f].s === "string" && !Number.isFinite(pr.files[f].ct) ? pr.files[f].s : undefined;
       // (a link on the way first: what lies past it is never read)
       const e = linkOnWay(f, stop, links) ? (lstat(f) ? { s: "link" } : null) : look(f, !!blob, was, last ? last.get(f) : undefined);
       if (!e) return;
@@ -293,15 +295,17 @@ function carryFrom(sdir, pre, items) {
 }
 
 // ---- after the call --------------------------------------------------------------------------------------------------------------
-// (1.55, review 1 R2-03) Does no folder between `top` (excluded) and the file list the file's path in its own spelling any more? A
-// folder that can't be listed: gone.
-function spellingGone(file, top) {
-  for (let d = file; d.length > top.length && path.dirname(d) !== d; d = path.dirname(d)) {
-    let names;
-    try { names = fs.readdirSync(path.dirname(d)); } catch { return true; }
-    if (!names.includes(path.basename(d))) return true;
-  }
-  return false;
+// (1.55, review 2) the keys gone and the keys added that are one regular file (the same device and inode, read exactly; a file system
+// that gives no inode — 0 — pairs nothing) → Map(gone → added)
+function sameFiles(gone, added) {
+  const pairs = new Map();
+  if (!gone.length || !added.length) return pairs;
+  const id = (f) => { try { const st = fs.lstatSync(f, { bigint: true }); return st.isFile() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
+  const byId = new Map();
+  for (const g of added) { const k = id(g); if (k && !byId.has(k)) byId.set(k, g); }
+  if (!byId.size) return pairs;
+  for (const f of gone) { const k = id(f); if (k && byId.has(k)) { pairs.set(f, byId.get(k)); byId.delete(k); } }
+  return pairs;
 }
 function readPre(file) {
   const st = lstat(file);
@@ -440,20 +444,19 @@ function after(payload, ids, started) {
   const siteOf = (f) => { const r = realFile(f); for (const [top, s] of moved) if (r === top || r.startsWith(top + path.sep)) return s; return null; };
   const projects = [];
   const all = [];
-  const fold = (f) => (P.FOLD_CASE ? f.toLowerCase() : f);
   pre.projects.forEach((p, i) => {
     const a = isObj(p.files) ? p.files : {}, b = nowW.projects[i] ? nowW.projects[i].files : {};
     const changes = [];
-    // (1.55) the two walks paired by the folded name where the file system folds case: a feature folder renamed by hand in case alone
-    // holds the same files — never one gone and one added (whose undo would remove the state). (review 1 R2-03) Only where no folder on
-    // the name's way still lists it in its own spelling: a case-sensitive folder (WSL's, fsutil's, a case-sensitive APFS volume) holding
-    // foo and FOO keeps the two names apart, as in 1.54
-    const bOf = new Map(Object.keys(b).map((f) => [fold(f), f])), pairs = new Map();
-    for (const f of Object.keys(a)) if (!b[f] && bOf.has(fold(f)) && !a[bOf.get(fold(f))] && spellingGone(f, p.dir)) pairs.set(f, bOf.get(fold(f)));
+    // (1.55) a key the walk after the call lacks and one it gained that name the SAME file (its device and inode: a feature folder renamed
+    // by hand in case alone where the file system folds case, the guards' record reached through another spelling of the gitdir a .git file
+    // names — letter case, a junction) are one file — never one gone and one added, whose undo would remove it. (review 2) By identity,
+    // never by spelling: a case-sensitive folder's foo and FOO are two files, and the record's path comes from git's text, not a listing
+    const pairs = sameFiles(Object.keys(a).filter((f) => !b[f]), Object.keys(b).filter((g) => !a[g]));
     const paired = new Set(pairs.values());
     for (const f of [...Object.keys(a), ...Object.keys(b).filter((g) => !a[g] && !paired.has(g))]) {
       const x = a[f] || null, y = b[f] || (pairs.has(f) ? b[pairs.get(f)] : null) || null;
-      if (x && y && x.s === y.s) continue;
+      // (review 2) a carried "before" (ct) and an unchanged signature: still unreadable — nothing new; read now, its digest decides
+      if (x && y && x.s === y.s && (!Number.isFinite(x.ct) || !y.d)) continue;
       // (1.55) a digest that did not move: no change — but an observed log's lines may be as before because a line appended in the call was
       // taken out again: judged by its journal (same: erased or accepted, nothing written)
       if (x && y && x.d && y.d && x.d === y.d) {

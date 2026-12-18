@@ -1455,7 +1455,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "the approval hook marks an Edit's file": () => /"permissionDecision":"ask"/.test(rows.markF.out) && Array.isArray(rows.markF.f) && rows.markF.f.includes(rows.markF.key),
       "a folder at a state's path: reported, left": () => rows.dir.stillDir && rows.dir.r.reason.includes(".specs/foo/.state.json (no longer a regular file"),
       "past 64 MB: reported; shrunk next call: put back": () => rows.carry.r1.reason.includes(".specs/foo/.state.json (too big or unreadable to check: left in place)") && rows.carry.r2.reason.includes(".specs/foo/.state.json (put back as it was)") && rows.carry.back,
-      "after an approved call: nothing carried": () => !rows.carryAsked.q1.out && rows.carryAsked.q2.reason.includes(".specs/foo/.state.json") && !rows.carryAsked.q2.reason.includes("(put back as it was)") && rows.carryAsked.kept,
+      "after an approved call: nothing carried": () => !rows.carryAsked.q1.out && rows.carryAsked.q2.reason.includes(".specs/foo/.state.json (no copy from before the call") && rows.carryAsked.kept,
       "a run line taken out: reported, left": () => rows.erased.left && rows.erased.r.reason.includes(".specs/.execution/observed.jsonl (a run line dev-spec wrote during this call was taken out of it"),
       "a run line kept: accepted": () => !rows.appended.r.out,
       "a trim lacking an append its r held: accepted": () => js(rows.trimRaced.v) === js(["accepted", "journal"]),
@@ -1646,10 +1646,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "…in a feature's log moved with its folder: reported erased": () => rows.erasedMoved.r.reason.includes(".specs/bar/.execution/observed.jsonl (a run line dev-spec wrote during this call was taken out of it") && !rows.erasedMoved.r.reason.includes("put back"),
       "a carry ended by an approved call: no copy, the approved text kept": () => !rows.carryEnded.s2.out && rows.carryEnded.s3.reason.includes(".specs/foo/.state.json (no copy from before the call") && rows.carryEnded.kept,
       "a carry ended by a snapshot that read the file: no copy, kept": () => !rows.carryDropped.u2.out && rows.carryDropped.u3.reason.includes(".specs/foo/.state.json (no copy from before the call") && rows.carryDropped.kept,
-      "kept copies past their bound: nothing undone": () => !rows.keptFull.made || (rows.keptFull.r.reason.includes(".specs/foo/.state.json (could not be written back") && rows.keptFull.left),
       "an Edit asked before the call, ended during it: left": () => rows.editSpan.r.reason.includes(".specs/foo/.state.json (an approved call ran at the same time") && rows.editSpan.left,
       "a removal voided after a rename: accepted": () => rows.voidRemove.res && rows.voidRemove.voided && rows.voidRemove.bar && !rows.voidRemove.r.out,
     });
+    if (!rows.keptFull.made) skip("1.55 AFTER (MUT1): the kept copies past their bound — no room for a 513 MB file here");
+    else ok(rows.keptFull.r.reason.includes(".specs/foo/.state.json (could not be written back") && rows.keptFull.left,
+      "1.55 AFTER (MUT1): the session's kept copies past their bound — nothing more kept, so nothing undone (got " + js({ r: rows.keptFull.r.reason.slice(0, 170), left: rows.keptFull.left }) + ")");
   }
 
   // ---- 1.55, mutation pass 2 (review 1's fixes): a token that ends where nothing changed, a void the disk contradicts (made anyway,
@@ -1731,16 +1733,6 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const u2 = call(d, () => fs.writeFileSync(f, okText));
       rows.unreadAsked = { u1, u2, kept: read(f) === okText };
     }
-    // C1: a carried entry is never reused as a read — padded after the session's CLI added a track (carried), a call that changes nothing,
-    // then the pad taken off: judged from the first call's "before", where the CLI's write explains it (accepted)
-    {
-      const d = project(), f = st(d);
-      let mid = null;
-      const c1 = call(d, () => { as("cli", SID, () => S.addTrack(d, "foo", "+ui")); mid = read(f); fs.writeFileSync(f, big(mid)); });
-      const c2 = call(d, () => {});
-      const c3 = call(d, () => fs.writeFileSync(f, mid));
-      rows.carryReuse = { c1, c2, c3, kept: read(f) === mid };
-    }
     // C2: a carry past its hour (carry.json's times set back) is dropped — the shrink next call has no copy (reported), never put back
     {
       const d = project(), f = st(d), was = read(f), cf = path.join(sdir(SID), "carry.json");
@@ -1758,24 +1750,166 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const g3 = call(d, () => fs.writeFileSync(f, forgedOf(was)));
       rows.carryAway = { g1, g2, g3, left: approved(f) === true };
     }
+    // B11: a void with no move of its own in the call (the rename journaled its move before the snapshot and was refused after it: a race)
+    // — a step the replay cannot place at a place no move the call made touched: the plain judge's (review 2), the hand edit put back
+    {
+      const d = project(), f = st(d), fooB = fs.readFileSync(f), baz = path.join(d, ".specs", "baz", ".state.json");
+      const J = path.join(d, ".specs", ".execution", "writes.jsonl"), t0 = Date.now();
+      // (the snapshot a second back: the move journaled before its skew window, the void inside it — never after the check began)
+      fs.appendFileSync(J, [{ p: P.fileKey(f), h: null, m: P.fileKey(baz), t: t0 - 6000, w: "cli" }, { p: P.fileKey(baz), h: P.stateDigest(baz, fooB), m: P.fileKey(f), t: t0 - 6000, w: "cli" },
+        { p: P.fileKey(f), v: P.fileKey(baz), t: t0 - 500, w: "cli" }].map((e) => js(e) + "\n").join(""));
+      forgeApproval(f);
+      const res = S.afterCheck({ session: SID, t: t0 - 1000, asked: null, overlaps: [], keep: (file) => path.join(tmp, "kept-m2-b11-" + path.basename(file)), win: false, blob: (b) => (b === "foo" ? fooB : null),
+        projects: [{ dir: d, level: 1, changes: [{ file: f, kind: "changed", before: { d: P.stateDigest(f, fooB), b: "foo" }, after: { d: P.stateDigest(f, fs.readFileSync(f)) }, git: null }] }] });
+      const it = res && Array.isArray(res.items) ? res.items.find((x) => path.resolve(x.file) === path.resolve(f)) : null;
+      rows.voidAlone = { v: it ? [it.verdict, it.why] : null, left: approved(f) === true };
+    }
     const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 170) : null);
     const unf = (r, rel) => r.reason.includes(rel + " (moved by dev-spec in a way the check does not follow");
     const noCopy = ".specs/foo/.state.json (no copy from before the call";
-    all("1.55 AFTER (MUT2): a token ending where nothing changed — reported; a void the disk contradicts — both places reported; a log round trip erased in a moved feature — reported erased; a journal it can't decode — the check failed on it; an unread file beside an approved call — that call's verdict, nothing carried; a carried entry never reused as read — accepted from the first call's before; a carry past its hour or another project's call — no copy (got " +
+    all("1.55 AFTER (MUT2): a token ending where nothing changed — reported; a void the disk contradicts — both places reported; a log round trip erased in a moved feature — reported erased; a journal it can't decode — the check failed on it; an unread file beside an approved call — that call's verdict, nothing carried; a carry past its hour or another project's call — no copy; a void with no move of its own — the plain judge's (got " +
       js({ endSame: rs(rows.endSame.r), voidHappened: [rs(rows.void_happened.r), rows.void_happened.foo, rows.void_happened.baz], voidHand: [rs(rows.void_hand.r), rows.void_hand.foo, rows.void_hand.baz],
         sameMoved: [rs(rows.sameMoved.r), rows.sameMoved.same], undecodable: [rs(rows.undecodable.r), rows.undecodable.left], unreadAsked: [rs(rows.unreadAsked.u1), rs(rows.unreadAsked.u2), rows.unreadAsked.kept],
-        carryReuse: [rs(rows.carryReuse.c1), rs(rows.carryReuse.c2), rs(rows.carryReuse.c3), rows.carryReuse.kept], carryOld: [rows.carryOld.n, rs(rows.carryOld.e2), rows.carryOld.left],
-        carryAway: [rs(rows.carryAway.g2), rs(rows.carryAway.g3), rows.carryAway.left] }) + ")", {
+        carryOld: [rows.carryOld.n, rs(rows.carryOld.e2), rows.carryOld.left],
+        carryAway: [rs(rows.carryAway.g2), rs(rows.carryAway.g3), rows.carryAway.left], voidAlone: rows.voidAlone }) + ")", {
       "a token ending where nothing changed: foo reported": () => unf(rows.endSame.r, ".specs/foo/.state.json"),
       "a void that happened anyway: both places reported, nothing written": () => unf(rows.void_happened.r, ".specs/foo/.state.json") && unf(rows.void_happened.r, ".specs/baz/.state.json") && !rows.void_happened.r.reason.includes("put back") && !rows.void_happened.foo && rows.void_happened.baz,
       "a move by hand after a void: both places reported, nothing written": () => unf(rows.void_hand.r, ".specs/foo/.state.json") && unf(rows.void_hand.r, ".specs/baz/.state.json") && !rows.void_hand.r.reason.includes("put back") && !rows.void_hand.foo && rows.void_hand.baz,
       "a log round trip erased in a moved feature: reported erased": () => rows.sameMoved.r.reason.includes(".specs/foo/.execution/observed.jsonl (a run line dev-spec wrote during this call was taken out of it") && rows.sameMoved.same,
       "a journal it can't decode: the check failed on it, left": () => rows.undecodable.r.reason.includes(".specs/foo/.state.json (the check failed on it: left in place)") && rows.undecodable.left,
       "an unread file beside an approved call: that call's verdict, nothing carried": () => rows.unreadAsked.u1.reason.includes(".specs/foo/.state.json (an approved call ran at the same time: left in place)") && rows.unreadAsked.u2.reason.includes(noCopy) && rows.unreadAsked.kept,
-      "a carried entry never reused as read: the CLI's write explains the shrink": () => rows.carryReuse.c1.reason.includes(".specs/foo/.state.json (too big or unreadable") && !rows.carryReuse.c2.out && !rows.carryReuse.c3.out && rows.carryReuse.kept,
       "a carry past its hour: no copy": () => rows.carryOld.n > 0 && rows.carryOld.e2.reason.includes(noCopy) && rows.carryOld.left,
       "a carry dropped by another project's call: no copy": () => !rows.carryAway.g2.out && rows.carryAway.g3.reason.includes(noCopy) && rows.carryAway.left,
+      "a void with no move of its own in the call: the plain judge's, put back": () => js(rows.voidAlone.v) === js(["undone", "undo"]) && !rows.voidAlone.left,
     });
+    // C1 (Windows): a carried entry is never reused as a read — the session's CLI adds a track, then another process locks the state (no
+    // sharing: a file under 32 MB unreadable — a pad past 32 MB never reaches the reuse, the snapshot reads no such file) and it is carried;
+    // a call while it stays locked changes nothing; the lock gone and, past the journal's 2 s skew, the CLI adds another track — the
+    // snapshot read the state again (never the carried digest under the same signature), so both of the session's writes explain the
+    // change: accepted, never the state from before the first put back
+    if (!WIN) skip("1.55 AFTER (MUT2): a carried entry never reused as read — a file lock with no sharing is Windows-only");
+    else {
+      const { spawn } = require("child_process");
+      const d = project(), f = st(d), nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+      const readable = () => { try { fs.readFileSync(f); return true; } catch { return false; } };
+      const tracks = () => { try { return JSON.parse(read(f)).tracks; } catch { return null; } };
+      let ps = null, c1 = null, c2 = null, locked = false;
+      c1 = call(d, () => {
+        as("cli", SID, () => S.addTrack(d, "foo", "+ui"));
+        try {
+          ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$h = [System.IO.File]::Open($env:DSD_TEST_LOCK, 'Open', 'ReadWrite', 'None'); Start-Sleep -Seconds 60; $h.Close()"],
+            { env: { ...process.env, DSD_TEST_LOCK: f }, stdio: "ignore", windowsHide: true });
+          ps.on("error", () => { /* no PowerShell: the skip below */ });
+          for (let i = 0; i < 150 && !locked; i++) { if (!readable()) locked = true; else nap(100); }
+        } catch { locked = false; }
+      });
+      if (!locked) { try { if (ps) ps.kill(); } catch { /* gone */ } skip("1.55 AFTER (MUT2): a carried entry never reused as read — no PowerShell lock on this machine"); }
+      else {
+        c2 = call(d, () => {});
+        try { ps.kill(); } catch { /* gone */ }
+        for (let i = 0; i < 150 && !readable(); i++) nap(100);
+        nap(2300);
+        const c3 = call(d, () => as("cli", SID, () => S.addTrack(d, "foo", "+api")));
+        const t = tracks() || [];
+        ok(c1.reason.includes(".specs/foo/.state.json (too big or unreadable") && !c2.out && !c3.out && t.includes("ui") && t.includes("api"),
+          "1.55 AFTER (MUT2): a carried entry never reused as read — locked (carried), a call that changes nothing, the lock gone, then the session's CLI: both writes kept, nothing put back (got " +
+          js({ c1: c1.reason.slice(0, 160), c2: c2.reason.slice(0, 160), c3: c3.reason.slice(0, 160), tracks: t }) + ")");
+      }
+    }
+  }
+
+  // ---- 1.55, review 2's fixes (R2FIX): a state moved onto a place padded back to its old content (an unread end), a refused move then a
+  // state written where it was to go or deleted where it stayed (the plain judge's), the guards' record reached through another spelling of
+  // the gitdir (one file), a lock released during the next call (judged then) -------------------------------------------------------
+  {
+    const rows = {};
+    const st = (d, slug = "foo") => stateOf(d, slug);
+    const forgedOf = (txt) => { const j = JSON.parse(txt); j.approvals = { requirements: { by: "agent", at: "2026-12-18" } }; return JSON.stringify(j, null, 2) + "\n"; };
+    const norm = (t) => (t === null ? null : t.replace(/\s/g, ""));
+    // E-1: bar renamed away, foo renamed onto bar's place, bar's old JSON written back there padded past the walk's 32 MB (the same digest)
+    // — the place the replay followed foo's state to is judged by its passage, never accepted as "the same": foo's state put back there
+    {
+      const d = project();
+      as("mcp", null, () => S.createFeature(d, "bar", ["core"], "x", null, "en"));
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      const fBar = st(d, "bar"), barB = read(fBar), fooB = read(st(d));
+      const r = call(d, () => {
+        as("cli", SID, () => S.renameFeature(d, "bar", "baz"));
+        as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+        fs.writeFileSync(fBar, barB.replace(/\s*$/, "") + " ".repeat(33 * 1024 * 1024) + "\n");
+      });
+      rows.unreadEnd = { r, fooAtBar: norm(read(fBar)) === norm(fooB), barAtBaz: norm(read(st(d, "baz"))) === norm(barB) };
+    }
+    // E-2: a rename refused (a void, no move made), then by hand a forged state where it was to go, or the state deleted where it stayed —
+    // the plain judge's: the new state removed, the deleted one put back (never "moved by dev-spec")
+    for (const mode of ["forge", "delete"]) {
+      const d = project(), from = path.join(d, ".specs", "foo"), ren0 = fs.renameSync, fooB = read(st(d));
+      const r = call(d, () => {
+        fs.renameSync = function (a, b) { if (path.resolve(String(a)) === path.resolve(from)) { const e = new Error("refused"); e.code = "EIO"; throw e; } return ren0.apply(fs, arguments); };
+        try { as("cli", SID, () => S.renameFeature(d, "foo", "baz")); } catch { /* refused */ } finally { fs.renameSync = ren0; }
+        if (mode === "forge") { fs.mkdirSync(path.join(d, ".specs", "baz"), { recursive: true }); fs.writeFileSync(st(d, "baz"), forgedOf(fooB)); } else fs.rmSync(st(d));
+      });
+      rows["voidThen_" + mode] = { r, foo: read(st(d)) === fooB, baz: fs.existsSync(st(d, "baz")) };
+    }
+    const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 170) : null);
+    all("1.55 AFTER (R2FIX): a state moved onto a place padded back to its old content — put back by its passage; a refused move, then a state written where it was to go — removed, or deleted where it stayed — put back (got " +
+      js({ unreadEnd: [rs(rows.unreadEnd.r), rows.unreadEnd.fooAtBar, rows.unreadEnd.barAtBaz], forge: [rs(rows.voidThen_forge.r), rows.voidThen_forge.foo, rows.voidThen_forge.baz], del: [rs(rows.voidThen_delete.r), rows.voidThen_delete.foo] }) + ")", {
+      "an unread end place with the old content: foo's state put back there": () => rows.unreadEnd.r.reason.includes(".specs/bar/.state.json (put back as it was)") && rows.unreadEnd.fooAtBar && rows.unreadEnd.barAtBaz,
+      "a refused move, a forged state where it was to go: removed": () => rows.voidThen_forge.r.reason.includes(".specs/baz/.state.json (new: removed)") && rows.voidThen_forge.foo && !rows.voidThen_forge.baz,
+      "a refused move, the state deleted where it stayed: put back": () => rows.voidThen_delete.r.reason.includes(".specs/foo/.state.json (deleted: put back") && rows.voidThen_delete.foo,
+    });
+    // H-1: the guards' record reached through another spelling of the gitdir a .git file names — letter case (where the file system folds
+    // it), a junction or a link to its folder — is one file: nothing changed, the record kept (paired by identity, never removed as "new")
+    if (git(tmp, "--version").status !== 0) skip("1.55 AFTER (R2FIX): the guards' record through another gitdir spelling", "git can't run here");
+    else {
+      const ways = [...(P.FOLD_CASE ? ["case"] : []), "link"];
+      for (const how of ways) {
+        const n = ++pn, gp = path.join(tmp, "after-recp" + n), gd = path.join(gp, "repo.git"), d = path.join(tmp, "after-rec" + n);
+        fs.mkdirSync(gp, { recursive: true });
+        if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) { skip("1.55 AFTER (R2FIX): the guards' record (" + how + ")", "git init --separate-git-dir failed"); continue; }
+        git(d, "symbolic-ref", "HEAD", "refs/heads/main");
+        as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
+        const site = P.gitSites(d).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
+        if (!recB) { skip("1.55 AFTER (R2FIX): the guards' record (" + how + ")", "no record was written"); continue; }
+        let linked = true;
+        const r = call(d, () => {
+          const txt = read(path.join(d, ".git"));
+          let nt = txt.replace(/repo\.git/i, "REPO.GIT");
+          if (how === "link") {
+            const j = path.join(tmp, "after-recj" + n);
+            try { fs.symlinkSync(gp, j, WIN ? "junction" : "dir"); nt = "gitdir: " + path.join(j, "repo.git").split(path.sep).join("/") + "\n"; } catch { linked = false; }
+          }
+          const fd = fs.openSync(path.join(d, ".git"), "r+"); fs.ftruncateSync(fd, 0); fs.writeSync(fd, nt, 0); fs.closeSync(fd);
+        });
+        if (!linked) { skip("1.55 AFTER (R2FIX): the guards' record (link)", "no folder links on this machine"); continue; }
+        ok(!r.out && read(rec) === recB, "1.55 AFTER (R2FIX): the guards' record through another spelling of the gitdir (" + how + ") — one file: nothing reported, the record kept (got " + js({ r: r.reason.slice(0, 200), kept: read(rec) === recB }) + ")");
+      }
+    }
+    // H-2 (Windows): a state forged and locked (unreadable: carried), then the lock released during the next call — no size, time or inode
+    // moves, yet the carried "before" meets what the file holds: the forged approval put back
+    if (!WIN) skip("1.55 AFTER (R2FIX): a lock released during the next call — a file lock with no sharing is Windows-only");
+    else {
+      const { spawn } = require("child_process");
+      const d = project(), f = st(d), was = read(f), nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+      const readable = () => { try { fs.readFileSync(f); return true; } catch { return false; } };
+      let ps = null, locked = false;
+      const a1 = call(d, () => {
+        fs.writeFileSync(f, forgedOf(was));
+        try {
+          ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$h = [System.IO.File]::Open($env:DSD_TEST_LOCK, 'Open', 'ReadWrite', 'None'); Start-Sleep -Seconds 60; $h.Close()"],
+            { env: { ...process.env, DSD_TEST_LOCK: f }, stdio: "ignore", windowsHide: true });
+          ps.on("error", () => { /* no PowerShell: the skip below */ });
+          for (let i = 0; i < 150 && !locked; i++) { if (!readable()) locked = true; else nap(100); }
+        } catch { locked = false; }
+      });
+      if (!locked) { try { if (ps) ps.kill(); } catch { /* gone */ } skip("1.55 AFTER (R2FIX): a lock released during the next call — no PowerShell lock on this machine"); }
+      else {
+        const a2 = call(d, () => { try { ps.kill(); } catch { /* gone */ } for (let i = 0; i < 150 && !readable(); i++) nap(100); });
+        ok(a1.reason.includes(".specs/foo/.state.json (too big or unreadable") && a2.reason.includes(".specs/foo/.state.json (put back as it was)") && approved(f) === false,
+          "1.55 AFTER (R2FIX): a lock released during the next call — judged then against the carried before: the forged approval put back (got " +
+          js({ a1: a1.reason.slice(0, 160), a2: a2.reason.slice(0, 160), approved: approved(f) }) + ")");
+      }
+    }
   }
 
   // ---- 1.55 (H4): a FIFO at dev-guardian's baseline (outside .specs/: no read gate) — reported, the hook never waits on it (real processes) --
@@ -1817,11 +1951,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         input: js({ session_id: "fifo-a", cwd: da, hook_event_name: ev, tool_name: "Bash", tool_input: { command: "node tool.js" }, tool_use_id: "toolu_fifo3", tool_response: {} }) });
       runA("PreToolUse");
       spawnSync("mkfifo", [am]);
-      forgeApproval(fa);
-      const t2 = Date.now(), pa = runA("PostToolUse"), tookA = Date.now() - t2;
       let amFifo = false;
-      try { amFifo = fs.lstatSync(am).isFIFO(); } catch { /* replaced */ }
-      ok(pa.status === 0 && !pa.error && pa.stdout.includes(".specs/foo/.state.json (put back as it was)") && read(fa) === wasA && tookA < 25000,
+      try { amFifo = fs.lstatSync(am).isFIFO(); } catch { /* none made */ }
+      forgeApproval(fa);
+      const t2 = Date.now(), pa = amFifo ? runA("PostToolUse") : null, tookA = Date.now() - t2;
+      if (!amFifo) skip("1.55 AFTER (FIFO): a FIFO at the call's asked marker — mkfifo made none here");
+      else ok(pa.status === 0 && !pa.error && pa.stdout.includes(".specs/foo/.state.json (put back as it was)") && read(fa) === wasA && tookA < 25000,
         "1.55 AFTER (FIFO): a FIFO at the call's asked marker — read as no marker, never waited on: the forged state put back (got " + js({ status: pa.status, err: pa.error && pa.error.code, out: pa.stdout.slice(0, 200), took: tookA, amFifo }) + ")");
       fs.rmSync(am, { force: true });
     }
