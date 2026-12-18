@@ -1286,6 +1286,16 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     };
     rows.voidCli = busy((d) => as("cli", SID, () => S.addTrack(d, "foo", "+ui")));
     rows.voidHand = busy((d, f) => forgeApproval(f));
+    // (critique A M4) a place only a voided move touched is the plain judge's: the state removed by hand, then made again by an engine
+    // write of the call's session — accepted; one that adds an approval — put back
+    const remake = (approval) => (d, f) => {
+      const j = JSON.parse(read(f));
+      if (approval) j.approvals = { requirements: { by: "agent", at: "2026-12-18" } }; else j.title = "remade";
+      fs.rmSync(f);
+      as("cli", SID, () => E.writeFileAtomic(f, JSON.stringify(j, null, 2) + "\n"));
+    };
+    rows.voidRemade = busy(remake(false));
+    rows.voidRemadeApproval = busy(remake(true));
     // A2: a feature created and moved in one call — accepted; its state then forged by hand: removed (nothing of it before the call)
     {
       const d = project();
@@ -1416,13 +1426,15 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     }
     const rs = (x) => (x && x.r ? x.r.reason.slice(0, 170) : null);
     all("1.55 AFTER (B155): a move never made (voided): an engine write after it accepted, a hand edit put back; created and moved: accepted, then forged: removed; B-F6 put back (a new hash added to another feature's list; a case variant in its own), the recorded hash accepted; an approved Edit's end stamped by spec-hook; beside the call it covers its own file, a marker with no file the project, an ended one nothing; the approval hook marks an Edit's file; a folder at a state: reported; padded past 64 MB: reported, then shrunk: put back (carried), not after an approved call; a run line taken out: reported; a trim's race accepted only on its r; a hand swap between renames: reported (got " +
-      js({ voidCli: [rows.voidCli.voided, rows.voidCli.baz, rows.voidCli.res && (rows.voidCli.res.ok === false || !!rows.voidCli.res.threw), rs(rows.voidCli)], voidHand: [rows.voidHand.voided, rs(rows.voidHand)],
+      js({ voidRemade: rs(rows.voidRemade), voidRemadeApproval: rs(rows.voidRemadeApproval), voidCli: [rows.voidCli.voided, rows.voidCli.baz, rows.voidCli.res && (rows.voidCli.res.ok === false || !!rows.voidCli.res.threw), rs(rows.voidCli)], voidHand: [rows.voidHand.voided, rs(rows.voidHand)],
         createdMoved: [rows.createdMoved.there, rs(rows.createdMoved)], createdForged: [rows.createdForged.gone, rs(rows.createdForged)], bf6: [rows.bf6.back, rs(rows.bf6)], bf6Same: rs(rows.bf6Same),
         bf6Case: [rows.bf6Case.back, rs(rows.bf6Case)], endAsked: rows.endAsked, editFile: [rows.editFile.aLeft, rows.editFile.bBack, rs(rows.editFile)], editAll: rs(rows.editAll), editEnded: [rows.editEnded.back, rs(rows.editEnded)],
         markF: rows.markF, dir: [rows.dir.stillDir, rs(rows.dir)], carry: [rs({ r: rows.carry.r1 }), rs({ r: rows.carry.r2 }), rows.carry.back], carryAsked: [rs({ r: rows.carryAsked.q1 }), rs({ r: rows.carryAsked.q2 }), rows.carryAsked.kept],
         erased: [rows.erased.left, rs(rows.erased)], appended: rs(rows.appended), trimRaced: rows.trimRaced, trimTaken: rows.trimTaken, swap: [rows.swap.notInto, rs(rows.swap)], caseRename: rows.caseRename && [rows.caseRename.kept, rs(rows.caseRename)] }) + ")", {
       "a voided move, then the session's CLI: accepted": () => rows.voidCli.voided && !rows.voidCli.baz && !rows.voidCli.r.out && /ui/.test(JSON.stringify(JSON.parse(read(rows.voidCli.f)).tracks)),
       "a voided move, then a hand edit: put back": () => rows.voidHand.voided && rows.voidHand.r.reason.includes(".specs/foo/.state.json (put back as it was)") && read(rows.voidHand.f) === rows.voidHand.was,
+      "a voided move, removed by hand, made again by the session's engine write: accepted": () => rows.voidRemade.voided && !rows.voidRemade.r.out && JSON.parse(read(rows.voidRemade.f)).title === "remade",
+      "…made again with an approval: put back": () => rows.voidRemadeApproval.r.reason.includes(".specs/foo/.state.json (put back as it was)") && read(rows.voidRemadeApproval.f) === rows.voidRemadeApproval.was,
       "created and moved in one call: accepted": () => rows.createdMoved.there && !rows.createdMoved.r.out,
       "created, moved, forged by hand: removed": () => rows.createdForged.gone && rows.createdForged.r.reason.includes(".specs/baz/.state.json (new: removed)"),
       "B-F6: a new hash added to another feature's list: put back": () => rows.bf6.back && rows.bf6.r.reason.includes(".specs/bar/.state.json (put back as it was)"),
