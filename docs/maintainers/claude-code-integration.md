@@ -2440,7 +2440,10 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   other change a move of the call touched is reported (`move`) — the round trip too (this round's first fix put it back, carrying a
   later engine write along); remove's dot tombstone is journaled as a removal (it was a move to a folder nothing reads). Stated: an
   approved long call's 11 minutes, a slow payload, the observe hook's unlocked trim, two journal rotations at once, the kept copies'
-  size, a stash apply put back like a reset that keeps HEAD, a CLI older than 1.54 (no journal).
+  size, a stash apply put back like a reset that keeps HEAD, a CLI older than 1.54 (no journal). The mutation pass after it: the
+  pairing's clauses overlapped (the journal writes both ends of every move, so the places' counts and the out ARE the passage) — cut to
+  those, each held by a row of its own (a place filled again, passed on twice, left, filled and left again, emptied by hand), with one for
+  a move just before the call and one for an oldest line removed by hand before a rename.
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while

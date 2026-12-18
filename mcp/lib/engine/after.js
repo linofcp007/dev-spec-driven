@@ -326,20 +326,16 @@ function pairMoves(changes, ctx) {
     const keys = [fileKey(dep.file)];
     const moves = (k) => keyEntries(dep.file, k, ctx.t, ctx.memo).filter((e) => typeof e.m === "string"); // (the call's: no skew — its moves follow the snapshot)
     let arr = null;
-    // a clean passage alone: since the snapshot the first place holds this file's move out and nothing else moved there, a place between
-    // its move in (naming the place before) then its move out, the last its move in — a place left and filled again, a feature moved
-    // away and back, one moved onto a place another left are no passage (their changes reported: judge)
+    // a clean passage alone: since the snapshot the first place holds one move, out; a place between two, the move in then one out; the
+    // last one, the move in. The journal writes both ends of every move, so these counts and the out ARE the passage — a place passed
+    // twice, left and filled again, filled and left again holds one more (no passage: its changes reported, judge); moveVerdict checks
+    // each move in's place again on the chain it accepts.
     for (let hop = 0; hop < MOVE_HOPS; hop++) {
-      const k = keys[keys.length - 1], mk = moves(k);
-      const want = hop ? 2 : 1;
-      if (mk.length !== want || mk[want - 1].h !== null || (hop && (typeof mk[0].h !== "string" || mk[0].m !== keys[keys.length - 2]))) break;
-      const out = mk[want - 1];
-      if (keys.includes(out.m)) break;
-      const next = moves(out.m);
-      if (!next.length || typeof next[0].h !== "string" || next[0].m !== k) break;
+      const mk = moves(keys[keys.length - 1]), out = mk[mk.length - 1];
+      if (mk.length !== (hop ? 2 : 1) || out.h !== null) break;
       keys.push(out.m);
       const cand = changes.find((x) => x.kind === "added" && !x.move && (guardedFileOf(x.file) || {}).setting === kind && fileKey(x.file) === out.m);
-      if (cand) { if (next.length === 1) arr = cand; break; }
+      if (cand) { if (moves(out.m).length === 1) arr = cand; break; }
     }
     if (arr) dep.move = arr.move = { dep, arr, keys, kind };
   }
