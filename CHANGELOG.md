@@ -3,6 +3,62 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.54.0] — 2026-12-18
+
+A check after each command now catches a change to the spec state that the approval guard could not read in the command's text. If
+you use the approval guard (`ask` or `deny`), update. One new hook; no new tool, command, operation or dependency; the MCP tool list
+is unchanged.
+
+### Added
+- **The after-check (`hooks/after-hook.js`).** The approval guard reads what a command SAYS before it runs, and its known limits list
+  the spellings it cannot follow (a script the agent wrote, a program, a value it cannot trace). The after-check looks at the FILES:
+  before each Bash, PowerShell or other MCP server's call in a project whose approval guard is at `ask` or `deny` (the repository's
+  guards' record counts), it records the spec state's guarded files — each feature's `.state.json`, `roadmap.json`, the observed-run
+  logs, the guards' record, dev-guardian's launcher and baseline when a check runs its gate — and compares them after the call.
+  - A change that dev-spec's own tools made, that git made (a checkout, a merge, a reset to an older commit), or that the user approved
+    when the approval guard asked about the call is left alone.
+  - Any other change is put back as it was. The agent's version is kept, the agent is told what changed and to ask the user (at `deny`:
+    that only the user can make it), and the user sees the list with the command that keeps the agent's version instead.
+  - A change it cannot put back safely — git also moved in that call, an approved call ran at the same time, no copy from before, the
+    file in use or changed again — is left in place and reported the same way.
+  - A CLI or a script run inside the same Claude Code session that adds an approval or lowers a guard counts as the call's own; the
+    CLI's other writes — a feature archived, restored or renamed among them — and anything run outside the session (a terminal, a
+    teammate) are left alone.
+- **The engine records its writes to the spec state** before it makes them, beside the files (`.specs/.execution/writes.jsonl`,
+  ignored by git, rotated past 512 KB): which file, what it will hold, which part of dev-spec wrote it and, inside Claude Code, in which
+  session. The after-check reads it to tell dev-spec's own writes from the call's.
+
+### Fixed
+- **The spec state's JSON files end with a line break**, as editors and formatters write them: a hand edit or a formatter no longer
+  shows a one-line change at the end of `.state.json` or `roadmap.json`.
+
+### Checked, unchanged
+- The end-of-turn gate's quick filter, for a claim that names its subject after "then": 201,600 generated messages in English,
+  Portuguese and Spanish, and none the gate would answer that the filter let pass.
+- A PowerShell function named like a built-in alias that removes or moves the spec state: refused, as before.
+
+### Known limits
+- The after-check is no sandbox. Its records are plain files in the project and in the temp folder: a call that changes them as well as
+  the spec state is not caught.
+- Not checked: a call run in the background (by the agent or by the user), a project the call does not name, a project on a network
+  folder, and the spec documents themselves (requirements, design, tasks — their gates read them).
+- A change that comes through git is left alone when the files then hold what the commit git moved to holds, however and whenever
+  that commit was made. git's other moves are reported, never undone, and so is a change committed in the same call.
+- An editor's change to a state file while a guarded call runs is put back like the agent's (kept, with its command).
+- A feature folder the call moved or removed without dev-spec gets its state files back where they were, not its documents.
+- An MCP server started before the update records nothing: a write it makes while another call runs is put back. Restart Claude Code
+  after updating.
+- A call whose input is over 64 MB is not checked; the approval guard asks the user about it instead.
+- The approval guard's false refusals and costs that 1.53 stated are unchanged: the after-check catches what the guard misses, and
+  the guard was not narrowed.
+- What it costs: see Tests.
+
+### Tests
+- `node mcp/test.js` 4034 assertions (was 4026), `node cli/test-cli.js` 788 (was 788).
+- New: `10-guards-after-check.js` — the record, the comparison, each kind of change judged, the restore's checks, git, the approval
+  hook's record of an asked call, hooks.json, and no engine loaded for a call with nothing guarded.
+- Test runs no longer see the Claude Code session they were started from (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`).
+
 ## [1.53.0] — 2026-12-17
 
 The approval guard now follows what a command's words stand for, the older gap its known limits had named since 1.48. If you rely
