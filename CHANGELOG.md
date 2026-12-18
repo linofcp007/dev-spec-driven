@@ -52,17 +52,28 @@ is unchanged.
   reported, not put back.
 - A protected test's recorded content changed in the same write as a task's first tick is taken as that tick's.
 - The agent's kept version lasts until a day after the session's last check.
-- A change that comes through git is left alone when the files then hold what the commit git moved to holds, however and whenever
-  that commit was made. git's other moves are reported, never undone, and so is a change committed in the same call.
-- An editor's change to a state file while a guarded call runs is put back like the agent's (kept, with its command).
+- A change that comes through git is left alone when HEAD moved to a commit dated before the call and the files then hold what that
+  commit holds, however it was made. A commit's date is set by whoever makes it, so a commit made in the same call with an earlier date
+  counts as git's too. git's other moves (a stash, a reset that keeps HEAD) are reported, never undone; so is a reftable repository's.
+- Its records and git's are files the call can write: a hook file run by hand, or dev-spec's CLI run with the Claude Code session's
+  environment removed, writes as dev-spec. A temp folder the hook cannot use turns the check off without a word.
+- An editor's change to a state file while a guarded call runs — while Claude Code waits for your permission too — is put back like
+  the agent's (kept, with its command).
 - A feature folder the call moved or removed without dev-spec gets its state files back where they were, not its documents.
 - An MCP server started before the update records nothing: a write it makes while another call runs is put back. Restart Claude Code
   after updating.
-- A call whose input is over 64 MB is not checked; the approval guard asks the user about it instead.
+- A call whose input is over 64 MB is not checked; the approval guard asks the user about it instead. A call whose output is over
+  64 MB is not checked either, and nothing says so.
+- On Windows and macOS file names are compared ignoring case, elsewhere exactly, whatever the folder itself does.
+- The same agent's calls are taken to run one after another: an Edit or Write you approved, run by that agent beside a checked command,
+  does not count in that command's check.
+- The record and comparison have no time limit of their own: in a project with very many features the hook can run out of time, and
+  that call goes unchecked without a word.
 - The approval guard's false refusals and costs that 1.53 stated are unchanged: the after-check catches what the guard misses, and
   the guard was not narrowed.
 - What it costs, measured on Windows (as a multiple of starting Node alone): before each command in a guarded project, 1.7× with 10
-  features and 2.4× with 100 — it runs beside the approval hook (1.3×), so the command waits for the slower; after it, 1.6× and 2.2×
+  features and 2.4× with 100 (a session's later calls; its first call, the first after an update and a file that changed cost 2.0× and
+  3.8×) — it runs beside the approval hook (1.3×), so the command waits for the slower; after it, 1.6× and 2.2×
   when nothing changed. Elsewhere, about the approval hook's own cost.
 
 ### Tests

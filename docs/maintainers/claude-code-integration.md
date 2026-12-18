@@ -240,12 +240,15 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     guards' record (`<common dir>/.specs/roadmap.json`, probe.js `gitSites`). Per file: its lstat signature (size, mtime, ctime,
     inode; a link or a folder is its kind — the read gate reads it as absent), its digest (probe.js `stateDigest`: a JSON file's
     parsed value, an observed log's line digests — a formatter, CRLF, a BOM, UTF-16 is no change) and a copy of its bytes
-    (`blobs/<sha256>`, ≤ 8 MB each, ≤ 256 MB a session; past either, none — such a change is reported, never undone); past 32 MB the
+    (`blobs/<sha256>`, ≤ 8 MB each, ≤ 256 MB a session; past either, none — such a change is reported, never undone; read back only
+    when its bytes still hash to that name and give the digest the snapshot recorded — after-hook.js's blob reader, after.js `copyOf`: a
+    blob planted in the store is no copy); past 32 MB the
     signature alone; a file with a link on its way (`linkOnWay`: a folder below the project's .specs/, from `<common dir>/.specs` on
-    for a record, `.guardian/` for the baseline — one lstat per folder a walk) is the link's kind: the engine's read gate reads what lies
-    below it as absent, its record reader a linked `<common dir>/.specs` as broken. Per repository its git facts, from files (HEAD and the commit it resolves to, ORIG_HEAD, MERGE_HEAD,
-    CHERRY_PICK_HEAD, REVERT_HEAD, REBASE_HEAD, AUTO_MERGE, rebase-merge/ and rebase-apply/, index.lock and HEAD.lock, the sizes of
-    logs/HEAD and logs/refs/stash, the stash). All of it in `<tool_use_id>.pre.json`, written whole. A file whose signature is the one
+    for a record, `.guardian/` for the baseline — one lstat per folder a walk, before the file is looked at: nothing past a link is read) is the link's kind: the engine's read gate reads what lies
+    below it as absent, its record reader a linked `<common dir>/.specs` as broken. Per repository its git facts, from files (HEAD and the commit it resolves to — a 40- or 64-hex id, else none —,
+    MERGE_HEAD, CHERRY_PICK_HEAD, REVERT_HEAD and REBASE_HEAD — an operation at work; ORIG_HEAD and AUTO_MERGE are what one leaves
+    behind, and a call can write them by hand: no sign of one —, rebase-merge/ and rebase-apply/, index.lock and HEAD.lock, the stash,
+    a reftable repository's `tables.list` signatures; a reflog's growth is no move). All of it in `<tool_use_id>.pre.json`, written whole. A file whose signature is the one
     the session's last snapshot read (`last.json`: the previous checked call's, taken by this plugin copy — its `root`; a plugin update
     reads everything again) is not read again: its digest and copy are reused (`look`'s `last`). A snapshot no PostToolUse took for an
     hour (the call declined, denied by a hook or a rule, cancelled) is swept by a later call's. No snapshot (so no check):
@@ -254,45 +257,60 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     Else the snapshot is read and kept as `last.json` (a call the user moved to the background — `backgroundTaskId` / `backgroundedByUser`
     — goes unchecked), the call's asked marker read and stamped with its end, and — only when the call changed something — the asked
     markers of EVERY session under the base whose span meets the call's kept as overlaps (a change another session's user approved while this call ran is theirs) — in the call's own session
-    only those of a tool the after-check sees (`c`), the same walk made again (no copies), a file whose signature moved compared by
-    digest. Where a repository's git facts moved, git itself is asked (cli/git.js `gitRun`, one `cat-file --batch`, its input as bytes):
+    only those of a tool the after-check sees (`c`), of another agent (`a`, the payload's `agent_id`: a subagent's calls run beside
+    the main thread's) or of Monitor (`bg`: it runs on in the background), the same walk made again (no copies), a file whose signature moved compared by
+    digest. Where a repository's git facts moved AND its HEAD resolves to another commit than before (both ids known: a reftable
+    repository has none, its changes are `moved`), git itself is asked (cli/git.js `gitRun`, one `cat-file --batch`, its input as bytes,
+    its timeout the check's time left — ≤ 4 s, not run under 250 ms):
     a file is placed by its real path through its nearest folder that is there (a feature folder git removed, the project reached by an
-    8.3 or a junction spelling); a changed file that holds what HEAD names (a gone one: HEAD has none), HEAD on a commit whose committer
-    time is older than the snapshot (less 2 s for two clocks), is git's own
+    8.3 or a junction spelling); a changed file that holds what the new HEAD names (a gone one: the new HEAD has none AND the old one
+    held a blob there — a file git never held is no removal of git's), HEAD on a commit whose committer time is older than the snapshot
+    (less 2 s for two clocks), never the guards' record (no commit holds it), is git's own
     (`accepted` — a switch, a checkout, a reset to an older commit; rolled-back guards stay held by the record, Human approval guard);
-    anything else there is `moved`. Then the engine, once: `spec.afterCheck` (engine/after.js).
+    anything else there is `moved` (a stash, a reset that keeps HEAD, a hand-written ORIG_HEAD). Then the engine, once:
+    `spec.afterCheck` (engine/after.js).
   - **The judge** (per change): an asked call covering the project (`dirs` names it, or `all`) → accepted; git's own → accepted; a file
-    now reached through a link → reported (`link`: nothing is written through one); an observed log (not one moved with its folder) by
-    its lines, compared by digest: the log now is the END of the old one (all of it, or what a trim kept) followed by new lines — each new
-    line journaled (an `a`) by a writer that may (the hook, the MCP server, the CLI's own run — a `done --run`'s; a script's in the call's
-    session not), old lines gone only by such a writer's whole-file write of exactly what the log holds (the trim); else the restore: the
-    old log plus the kept lines when nothing old went (a created log with none kept: removed), the old log otherwise. Any other change: a
+    now reached through a link → reported (`link`: nothing is written through one); an observed log (not one that moved: below) by
+    its lines, compared by digest as counts (after.js `logJudged`): the log now is a BASE followed by new lines — the base the old log
+    whole, or else what a trim wrote: the latest whole-file write (`h`) by a writer that may whose digest is one of the log's prefix digests
+    (probe.js `logPrefixDigests`), each of its lines one of the old log's or one journaled append; each new line takes one journaled append
+    (an `a`) by a writer that may (the hook, the MCP server, the CLI's own run — a `done --run`'s; a script's in the call's session not),
+    an append from before the snapshot only past the old log's copies of that line (a replay of an old line is no new one); else the
+    restore: the old log plus the kept lines when the base was the old log whole (a created log with none kept: removed), the old log
+    otherwise. Each verdict reads the file's bytes first, then brings the journal up to date (`journalTail`: every write those bytes hold
+    was journaled before it was made — a write that landed during the check is judged with its entry). Any other change: a
     CHAIN of journaled writes (`chainOf`) — from the latest entry that wrote what the file holds now (`null`: gone), each entry's `r`
     (what it replaced) the digest an earlier one wrote, back to what the snapshot saw; an edit the journal never saw breaks it, even when
-    a later engine write read it and carried it (a CLI command in the same call); the arriving end of a move: its first link, the move,
-    carried what the end it left held. Each link's writer passes `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
+    a later engine write read it and carried it (a CLI command in the same call). Each link's writer passes `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
     `hook` / `after`) accepted; the merge driver's (`driver`) only where git moved; a write with no session (a terminal outside Claude
     Code) or another session's accepted; one made in the call's own session accepted unless it is APPROVAL-CLASS (`approvalClass`:
     in a `.state.json` an approval or sign-off added or re-stamped, an approval-history record that is no revocation, of an approval
     not in force before (spec_upgrade's records document ones in force), the protected tests lowered (`protectionLowered`: a listed file
     dropped, its hash changed with no first tick in the same write — protectOnTick re-baselines at a task's FIRST tick —, a lift or an
-    accept added, a lift record dropped; files added and a `protect <file>` record ending a lift are no lowering), a gated track dropped,
+    accept added, a lift record dropped; files added and a `protect <file>` record ending a lift are no lowering), a gated track dropped (the tracks as state.js `savedTracks` reads them),
     the state gone or unreadable; in roadmap.json a guard-down between the two metas, each read as the engine reads it (the level through
     guards.js `approvalGuardInput` — trimmed, any case —, the stop gate through the user's option when the value is no boolean, observed
-    evidence's `evidenceSince` moved later or newly set — evidence.js `observedProof` grandfathers an older red proof) and the rest as
+    evidence's `evidenceSince` moved later or newly set — evidence.js `observedProof` grandfathers an older red proof, a project check as
+    evidence.js reads one — `validCheckName` / `validCheckCmd`: only a check valid before can be lowered, and one made invalid is dropped) and the rest as
     approval.js `initGuardDowns` reads one, from the before meta's OWN level — never the one the guards' record holds above it (a branch
     made before the guard was on names none: the record keeps the level whatever the file says); in the guards' record a setting lowered,
     a revocation dropped or moved earlier (state.js `revocationCut` cuts by time); the launcher never;
-    the baseline always — but never both ends of a feature folder the call moved whole (after.js `movePaired`, read
-    before any undo): a state file gone with its folder, and one added in the same project that adds no approval over it (an observed log:
-    the same lines) — the CLI's archive, restore and rename in the session, moves the approval guard asks about none of; a removal has no
-    end to arrive at and stays the call's, as the guard asks about `feature remove`; 10-guards-after-check.js "MOVE"). What is left is the call's own: reported where git moved, where an asked call ran
+    the baseline always). A file the engine moved with its folder — the CLI's archive, restore and rename in the session,
+    moves the approval guard asks about none of — is ONE file (after.js `pairMoves`, read before any undo): files.js `journalMove`
+    journals each guarded file a folder move takes, gone at the old place and its content at the new, each entry naming the other end's
+    key (`m`); a file gone in the call is paired with the one that arrived where those entries lead (through up to 8 places: a folder
+    moved twice), one to one. The departing end is accepted; the arriving end is judged as what the old place held before the call
+    against what the new one holds now — a state file by a chain through every place (each move in naming the place before it and
+    writing what the move out there took; no other move), an observed log by its lines over every place's entries — and, failed, put
+    back AS IT WAS where it arrived (`back`: the old place is never made again). A removal has no end to arrive at and stays the call's,
+    as the guard asks about `feature remove` (10-guards-after-check.js "MOVE", "MOVE2"). What is left is the call's own: reported where git moved, where an asked call ran
     beside it, or where no copy of what it replaced was kept — otherwise undone.
   - **The undo:** under the engine's lock for that file (the feature's `.lock`, else the `.specs/` roadmap lock; the baseline: its
     project's), waiting 2 s at most and never past the check's deadline (`busy`: left in place, said — a lock found busy is not waited
     for again in the same check); compare-and-swap — the file still has the digest the check saw and no journal entry has come since the
-    check began (`again` — read from where the check's first read of that journal ended, whole lines only; both files again when it was
-    rotated or replaced meanwhile: another identity, or shorter); the agent's version kept first in `<store>/<session>/kept/<tool_use_id>/`
+    check began (`again` — read from where the check's last read of that journal ended, whole lines only; both files again when it was
+    rotated or replaced meanwhile: another identity, or shorter; the current journal is read before the rotated one, so a rotation
+    between the two reads repeats entries, never hides them); the agent's version kept first in `<store>/<session>/kept/<tool_use_id>/`
     (not kept → `failed`, never undone without it); then the copy written back (writeFileAtomic) or an added file removed, as the
     writer `after`. No undo begins past the deadline — 7 s from the hook's start (after-hook.js `AFTER_BUDGET_MS`; its process's start,
     as the 10 s timeout counts): what is left is reported `late`. A feature folder the call removed gets its `.state.json` and observed
@@ -306,8 +324,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     of the first project with a change shown.
   - **The journal — engine/files.js `journalWrite`.** Every write primitive journals a guarded file's write BEFORE it writes —
     writeFileAtomic and writeIfAbsent (`h`: the new content's digest), specWrite's appends (one `a` per line), removeSpecFile (`h:
-    null`), renameDirSync's folder move (gone at its origin, the content where it goes) — one JSON line `{p (probe.js fileKey: the
-    nearest existing folder's real path + the rest, case-folded where the file system folds), h | a, r?, t (ms), w, c?}` — `r` on a
+    null`), renameDirSync's folder move (`journalMove`: gone at its origin, the content where it goes, each naming the other end's key, `m`) — one JSON line `{p (probe.js fileKey: the
+    nearest existing folder's real path + the rest, case-folded on Windows and macOS — by platform, not by file system: stated), h | a, r?, t (ms), w, c?}` — `r` on a
     whole-file entry: what it replaced, the file's digest just before the write (`journalPrior`: null absent, `?` there but unreadable) — in the nearest
     `.specs/.execution/writes.jsonl` (the guards' record's: `<common dir>/.specs/.execution/`; `.execution/` ignores itself),
     O_APPEND, rotated past 512 KB to `writes.old.jsonl` (both read). `w` is the process's: `globalThis[Symbol.for(
@@ -331,17 +349,25 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     only a file whose signature the session's last snapshot did not read (the copies' total carried with it). Measured (Windows 11,
     Node 26, interleaved medians, the machine under other load; `node -e 0` = 1): the approval hook 1.3, an unguarded Pre 1.5, a Post
     with no snapshot 1.3; a guarded Pre 1.7 with 10 features and 2.4 with 100 (a session's later calls: every guarded file lstat'd, one
-    read only where its signature moved — before the reuse 2.0 and 3.8, every state file read and digested), its Post with nothing
+    read only where its signature moved — before the reuse 2.0 and 3.8, every state file read and digested, which a session's first call,
+    the first after a plugin update and each file whose signature moved still cost), its Post with nothing
     changed 1.6 and 2.2 (one lstat per folder on the way: the link check).
   - **Limits (classes, stated in the CHANGELOG):** the journal and the store are plain files — a call that also writes the journal in
     the engine's format, or removes or rewrites the hook's own snapshot, is not caught (no secret survives between two hook
-    processes); git's moves are reported, never undone, and a state committed in the same call is git's to the check only when HEAD
+    processes) — and so are git's facts and the hook files: a call that runs a hook file by hand journals as the hook, one that runs the
+    CLI with the session's environment removed (`CLAUDECODE` unset, another session id) as a write from outside the session, both
+    accepted; a store the hook cannot use (the temp base not this user's, not writable) turns the check off and says nothing; git's moves are reported, never undone, and a state committed in the same call is git's to the check only when HEAD
     is older than the call — by the commit's own committer time, which git takes from its caller, and a commit made in an earlier
     call that this one checks out, merges or resets to is git's own: what a commit holds is never judged; a background call; a project the call does not name; a network folder; the spec documents (requirements,
-    design, tasks: the gates' own checks read them); an editor's change during a guarded call is undone like the agent's (kept, the
-    command handed over); an MCP server started before the update writes no journal (its writes during a parallel call are undone);
-    a payload past 64 MB (after-hook.js MAX_PAYLOAD, the approval hook's too) is not held, so not checked — the approval hook asks about
-    it at either level; a call with no PostToolUse (declined, denied by a hook or a deny rule, cancelled) is not checked, and one running
+    design, tasks: the gates' own checks read them); an editor's change during a guarded call — the permission prompt's wait
+    included: the snapshot is taken before it — is undone like the agent's (kept, the command handed over); an MCP server started before the update writes no journal (its writes during a parallel call are undone);
+    a payload past 64 MB (after-hook.js MAX_PAYLOAD, the approval hook's too) is not held, so not checked — before the call the approval
+    hook asks about it at either level, after it (a call's output past 64 MB) it is dropped unread: that call goes unchecked, unsaid;
+    the keys fold case by platform (Windows, macOS), not by file system: a case-sensitive folder there, or a case-insensitive one
+    elsewhere, can join or split two files' entries; the same agent's calls are taken to run one after another (Claude Code runs a turn's
+    writing tools in order): an approved Edit or Write the same agent ran beside a checked call would count for nothing in its check; the
+    walks before and after the call have no time limit of their own (the hook's 10 s timeout only: a project with very many features can
+    run it out of time — that call unchecked, unsaid); a call with no PostToolUse (declined, denied by a hook or a deny rule, cancelled) is not checked, and one running
     past an hour loses its snapshot to the sweep; a check cut short (Esc during the hook, its 10 s timeout) leaves the rest unchecked and
     unsaid, and past 7 s no undo begins (`late`); a change that keeps a file's size, times and inode exactly is unseen (the signature —
     on Windows a process can set a file's times; on a file system with coarse times — FAT, exFAT — a rewrite of the same size within one
@@ -2357,7 +2383,17 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   readings against the after-check's): a CLI write in the same call carried an edit it read (a spike's kind, forged finish checks) under
   its own journal entry — hence `r` and the chain, a property where a list of fields would have aged; a junction on the way to the record
   kept its signature (same inode) while the engine read it as broken; a revocation moved earlier kept its key; the meta was compared raw
-  (`null` for the stop gate, a level in capitals, `evidenceSince` not at all).
+  (`null` for the stop gate, a level in capitals, `evidenceSince` not at all). Review round 2 (3 reviewers): round 1's fix for a move
+  (keyed on a field of the snapshot) removed the arriving state when an engine write came before the move in the same call, and two
+  folders archived in one call lost the second's — hence the journal's own pairing (`m`) and one verdict for both ends; a trim past a
+  malformed line, or one followed by another append, was put back, and an append replayed from before the snapshot counted as new —
+  hence the counts and the trim base; git's own was granted whenever ANY git fact moved, so a hand-written ORIG_HEAD made a forged state
+  git's and a file git never held git's removal — hence HEAD must move, the old commit must have held a gone file, ORIG_HEAD /
+  AUTO_MERGE / the reflogs are no sign and reftable is never git's; a same-session marker of a tool the after-check does not see was
+  skipped though a subagent's and Monitor's calls run beside the thread's (`a`, `bg`); a blob planted in the store was written back
+  (the hash and digest checks); a rotation between the journal's two reads hid entries; a link on the way was read before it was seen;
+  the git process could outlive the check's deadline. Stated, not built: a hook file run by hand or the CLI with the session's
+  environment removed, a store the hook cannot use, a PostToolUse past 64 MB, the walks' missing deadline.
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while
