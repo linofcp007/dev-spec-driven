@@ -61,8 +61,8 @@ is unchanged.
 - A call whose input is over 64 MB is not checked; the approval guard asks the user about it instead.
 - The approval guard's false refusals and costs that 1.53 stated are unchanged: the after-check catches what the guard misses, and
   the guard was not narrowed.
-- What it costs, measured on Windows (as a multiple of starting Node alone): before each command in a guarded project, 2× with 10
-  features and 3.8× with 100 — it runs beside the approval hook (1.3×), so the command waits for the slower; after it, 1.6× and 1.9×
+- What it costs, measured on Windows (as a multiple of starting Node alone): before each command in a guarded project, 1.7× with 10
+  features and 2.4× with 100 — it runs beside the approval hook (1.3×), so the command waits for the slower; after it, 1.6× and 2.2×
   when nothing changed. Elsewhere, about the approval hook's own cost.
 
 ### Tests

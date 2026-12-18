@@ -330,8 +330,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     each walk resolves a folder's real path once (probe.js `fileKey`'s memo) and checks the blob folder once; the walk before it reads
     only a file whose signature the session's last snapshot did not read (the copies' total carried with it). Measured (Windows 11,
     Node 26, interleaved medians, the machine under other load; `node -e 0` = 1): the approval hook 1.3, an unguarded Pre 1.5, a Post
-    with no snapshot 1.3; a guarded Pre 2.0 with 10 features and 3.8 with 100 (it reads and digests every state file), its Post with
-    nothing changed 1.6 and 1.9.
+    with no snapshot 1.3; a guarded Pre 1.7 with 10 features and 2.4 with 100 (a session's later calls: every guarded file lstat'd, one
+    read only where its signature moved — before the reuse 2.0 and 3.8, every state file read and digested), its Post with nothing
+    changed 1.6 and 2.2 (one lstat per folder on the way: the link check).
   - **Limits (classes, stated in the CHANGELOG):** the journal and the store are plain files — a call that also writes the journal in
     the engine's format, or removes or rewrites the hook's own snapshot, is not caught (no secret survives between two hook
     processes); git's moves are reported, never undone, and a state committed in the same call is git's to the check only when HEAD
