@@ -79,28 +79,14 @@ const gitRunOf = (o) => (o && typeof o.gitRun === "function" ? o.gitRun : (GIT |
 const clockOf = (o) => (o && typeof o.clock === "function" ? o.clock : Date.now);
 const own = (o, k) => (o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 const usableSession = (s) => typeof s === "string" && s.trim() !== "" && s.length <= 4096;
-const posix = () => process.platform !== "win32" && typeof process.getuid === "function";
 const projectOf = (cwd) => HU.probe().sessionProjects({ cwd })[0] || null;
 
 // ---- the record's folders and files --------------------------------------------------------------------------------------------
-// one base per user: a POSIX temp folder is shared (/tmp), so another account's folder (another user, or this one under sudo) never
-// stands in the way — its name carries the uid; Windows' temp folder is the user's own
-const baseDir = () => path.join(os.tmpdir(), posix() ? "dev-spec-readonly-" + process.getuid() : "dev-spec-readonly");
-const sessionDir = (sid) => path.join(baseDir(), crypto.createHash("sha1").update(String(sid)).digest("hex").slice(0, 16));
-// a folder of ours, as it is: a real folder (never a link), on POSIX this user's and 0700 (tightened when it is ours)
-function isOwnDir(d) {
-  let st;
-  try { st = fs.lstatSync(d); } catch { return false; }
-  if (!st.isDirectory()) return false;
-  if (!posix()) return true;
-  if (st.uid !== process.getuid()) return false;
-  if ((st.mode & 0o077) !== 0) { try { fs.chmodSync(d, 0o700); } catch { return false; } }
-  return true;
-}
-function ownDir(d) {
-  try { fs.mkdirSync(d, { mode: 0o700 }); } catch (e) { if (!e || e.code !== "EEXIST") return false; }
-  return isOwnDir(d);
-}
+// the store's rules — one base per user, folders of ours, whole-file writes, the sweep — are hook-utils.js's (the after-check's store
+// shares them, 1.54)
+const { isOwnDir, ownDir } = HU;
+const baseDir = () => HU.storeBase("readonly");
+const sessionDir = (sid) => HU.storeSessionDir(baseDir(), sid);
 // the record folder the hook refused — the base, then the session's: there (or unreadable) but no folder of ours → its path; absent → null
 function refusedDir(dir) {
   for (const d of [baseDir(), dir]) {
@@ -118,34 +104,10 @@ function readJson(file, max) {
     return v && typeof v === "object" && !Array.isArray(v) ? v : null;
   } catch { return null; }
 }
-// written whole or not at all: an exclusive temp twin (a leftover of this pid removed first, never written through) renamed over it
-function writeJson(file, value) {
-  const tmp = file + "." + process.pid + ".tmp";
-  try {
-    try { fs.unlinkSync(tmp); } catch { /* none */ }
-    fs.writeFileSync(tmp, JSON.stringify(value), { flag: "wx", mode: 0o600 });
-    fs.renameSync(tmp, file);
-    return true;
-  } catch {
-    try { fs.unlinkSync(tmp); } catch { /* never written */ }
-    return false;
-  }
-}
+const writeJson = (file, value) => HU.writeStoreJson(file, value);
 const unlink = (f) => { try { fs.unlinkSync(f); } catch { /* gone */ } };
 const removeRecord = (f) => { unlink(f.fp); unlink(f.state); };
-// the session folders older than SWEEP_MS but this session's — one readdir of the base, never of the temp folder itself
-function sweep(base, keep, nowMs) {
-  let names;
-  try { names = fs.readdirSync(base); } catch { return; }
-  for (const n of names) {
-    if (n === keep || !/^[0-9a-f]{16}$/.test(n)) continue;
-    const d = path.join(base, n);
-    try {
-      const st = fs.lstatSync(d);
-      if (st.isDirectory() && nowMs - st.mtimeMs > SWEEP_MS) fs.rmSync(d, { recursive: true, force: true });
-    } catch { /* left for the next sweep */ }
-  }
-}
+const sweep = (base, keep, nowMs) => HU.sweepStore(base, keep, nowMs, SWEEP_MS);
 
 // ---- the fingerprint -------------------------------------------------------------------------------------------------------------
 // git status --porcelain=v2 -z → { head, branch, entries: {path: its line}, dirty: [the tracked paths whose work tree differs from

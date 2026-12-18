@@ -330,10 +330,12 @@ function judge(payload, pre, opts) {
     // review 9: one meta (the strictest level's) judged every project's files — sub/.guardian/baseline.json of a nested project whose
     // check runs, from a stricter outer one without it, went through.
     const rank = (d) => Math.max(0, LEVELS.indexOf(d));
+    const judgedDirs = new Set(); // (1.54) the projects judged: what an ask is about, for the after-check (opts.onAsked)
     // (1.49) the file system last, after EVERY project's reading of the text: a folder that never answers must not hold up another project's
     // refusal (opts.later — shell-folders.js, the folders of a recursive delete), so those are asked in a second round, where nothing stopped the call
     const ask = (j, later, more) => {
       const dir = j.dir || cwd || process.cwd();
+      judgedDirs.add(dir);
       // resolveFeature (as the MCP server): the prompt and the command name the feature the engine will act on
       // in that project — its slug — never the raw argument (slugify drops text in other scripts, which must not reach the prompt).
       const resolveFeature = (n) => { const f = spec.existingFeature(dir, n); return f.ok ? f.slug : null; };
@@ -371,6 +373,7 @@ function judge(payload, pre, opts) {
     if (!r) return null;
     if (r.decision !== "ask" && r.decision !== "deny") return older && cands.truncated ? failClosed(s.meta, "projects") : null;
     const out = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: r.decision, permissionDecisionReason: r.reason } };
+    if (r.decision === "ask" && typeof opts.onAsked === "function") opts.onAsked([...judgedDirs]);
     if (r.userNote) out.systemMessage = r.userNote; // deny: the reason goes to the agent — the user sees the command to run
     return out;
   } catch {
@@ -407,12 +410,20 @@ function needsDecision(raw, opts = {}) {
 // meta the deadline's ask is worded from — at ask when the user's away grant raised it (s.away, 1.46: the ask never says deny).
 const knownOf = (s) => ({ level: s.level, meta: { lang: s.meta && typeof s.meta.lang === "string" ? s.meta.lang : undefined, approvalGuard: s.away === true ? "ask" : LEVELS[s.level] } });
 
-module.exports = { decide, candidate, needsDecision, deadlineMs: HU.deadlineMs, knownOf, DEADLINE_MS: HU.DEADLINE_MS, STUCK_MS: HU.STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS: HU.WORKER_LIMITS };
+module.exports = { decide, candidate, needsDecision, rawLevel, deadlineMs: HU.deadlineMs, knownOf, DEADLINE_MS: HU.DEADLINE_MS, STUCK_MS: HU.STUCK_MS, MAX_INPUT, MAX_PAYLOAD, WORKER_LIMITS: HU.WORKER_LIMITS };
 HU.runByDeadline({
   file: __filename,
   mark: "approvalHook",
   needs: needsDecision,
-  decide: (raw, opts) => decide(raw, { timedOut: opts.timedOut, onLevel: (s) => opts.onLevel(knownOf(s)) }),
+  decide: (raw, opts) => decide(raw, { timedOut: opts.timedOut, onLevel: (s) => opts.onLevel(knownOf(s)), onAsked: opts.onAsked }),
+  // (1.54) an ask — the worker's, the deadline's, an engine failure's — is marked for the after-check (hooks/after-hook.js): the user
+  // approves what the call then changes in the projects it was about (asked: the worker's; none said → every project)
+  // (the payload parsed again only on an ask, and never past MAX_INPUT on this thread: its ids are then read from its text)
+  settled: (out, raw, asked) => {
+    if (!out || !out.hookSpecificOutput || out.hookSpecificOutput.permissionDecision !== "ask") return;
+    const text = String(raw || "");
+    HU.markAsked(text.length <= MAX_INPUT ? HU.payloadOf(text) : null, text, out, asked);
+  },
   // silent once the worker said no project has the guard on (level 0), else ask
   failed: (why, seconds, known) => (known && known.level === 0 ? null : failClosed(known && known.meta, why, seconds)),
   maxInput: MAX_PAYLOAD,

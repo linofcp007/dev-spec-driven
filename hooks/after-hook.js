@@ -1,0 +1,333 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * dev-spec-driven — the after-check (1.54, zero-dependency). The approval guard (approval-hook.js) reads a call's TEXT before it runs;
+ * a spelling it does not read still reaches the spec state. This hook looks at the FILES: wired from hooks/hooks.json as PreToolUse
+ * (beside the approval hook — the hooks of one event run in parallel) and as a synchronous PostToolUse / PostToolUseFailure, matcher
+ * ^(Bash|PowerShell|mcp__(?!plugin_dev-spec-driven_spec-driven__).+)$ — dev-spec's own MCP tools are the engine (journaled, and the
+ * approval-shaped ones guarded on their own).
+ *
+ * Before the call (PreToolUse): the projects the call may act on (hook-utils.js approvalProjects — the approval hook's set: the session's,
+ * the ones the command or the MCP input names; local folders only) whose effective guard level (approval-hook.js rawLevel: the tracked
+ * level, raised by the guards' record) is ask or deny. For each: the guarded files the engine reads (probe.js guardedFileOf) —
+ * .specs/roadmap.json, the project's and each feature's (active and archived) .state.json and .execution/observed.jsonl, dev-guardian's
+ * launcher and baseline while a check runs its gate (probe.js guardianGuardOn) — and each repository's guards' record
+ * (<common dir>/.specs/roadmap.json): its lstat signature, its digest (probe.js stateDigest: a JSON file's parsed value, a log's lines) and
+ * a copy of its bytes (blobs/, one per content); and each repository's git facts, read from files (HEAD and the commit it names, the
+ * operation files, the locks, the reflogs' sizes). Written whole to <store>/<session>/<tool_use_id>.pre.json (hook-utils.js afterBase).
+ * Nothing guarded, a background call (run_in_background), no ids: nothing is written — and so nothing is checked after.
+ *
+ * After it (PostToolUse / PostToolUseFailure): the snapshot read and removed; the same walk again; a file whose signature moved is
+ * compared by digest. Where git's facts moved, git itself says (one `cat-file --batch`) whether each changed file now holds what the
+ * commit HEAD names — HEAD on a commit that is older than the call: git's own (accepted); otherwise git moved (reported, never undone).
+ * What is left goes to the engine (spec.js afterCheck, engine/after.js — loaded only then): the journal tells the engine's own writes,
+ * an approved call's changes are the user's (the approval hook's <tool_use_id>.asked marker, approval-hook.js settled), the rest is
+ * undone under the engine's locks — the agent's version kept first in <store>/<session>/kept/<tool_use_id>/ — and the agent is told
+ * (decision "block" + reason; the user: systemMessage, with the command that puts the agent's version back).
+ *
+ * Fail mode (claude-code-integration.md → Each hook's fail mode): it never blocks a call (it runs after it) and never fails a call on its
+ * own trouble — a malformed payload, a store it cannot write, an internal throw: silent, nothing checked. Its stated limits (the CHANGELOG
+ * [1.54.0] and the maintainer note): a background call, a project it does not know of, a network folder, a call that also writes the
+ * engine's journal or the hook's own store, git's moves (reported only), a commit made in the same call.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const HU = require("./hook-utils.js");
+const { probe } = HU;
+
+const SHELLS = new Set(["Bash", "PowerShell"]);
+const OWN_MCP = "mcp__plugin_dev-spec-driven_spec-driven__";
+const BLOB_MAX = 8 * 1024 * 1024; // a file past this is compared by its digest, never copied (no copy: reported, never undone)
+const READ_MAX = 32 * 1024 * 1024; // past this a file is its signature alone, never read
+const SESSION_BLOBS_MAX = 256 * 1024 * 1024; // a session's copies; past it, no more (the changes then reported)
+const SWEEP_MS = 24 * 3600 * 1000; // a session folder last written longer ago is swept
+const ASKED_OPEN_MS = 11 * 60 * 1000; // an asked call with no end (declined, or still waiting) counts this long: Bash's longest run
+const GIT_SKEW_MS = 2000; // a commit this much older than the snapshot is still new (two clocks)
+const PRE_MAX = 64 * 1024 * 1024; // a snapshot past this reads as none
+const MAX_PAYLOAD = 64 * 1024 * 1024; // the payload the hook holds (a bigger one is drained unread: nothing checked)
+const GIT_FILES = ["ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "AUTO_MERGE"];
+
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
+const lstat = (p) => { try { return fs.lstatSync(p); } catch { return null; } };
+const readText = (p) => { try { return fs.readFileSync(p, "utf8").trim(); } catch { return null; } };
+const unlink = (p) => { try { fs.unlinkSync(p); } catch { /* gone */ } };
+const sessionEnv = () => ({ CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR: process.env.SPEC_PROJECT_DIR });
+const toolOf = (p) => (typeof p.tool_name === "string" ? p.tool_name : typeof p.toolName === "string" ? p.toolName : "");
+const inputOf = (p) => (isObj(p.tool_input) ? p.tool_input : isObj(p.toolInput) ? p.toolInput : {});
+const checked = (tool) => SHELLS.has(tool) || (tool.startsWith("mcp__") && !tool.startsWith(OWN_MCP));
+// the approval hook's level reading (required on first use: its file runs nothing when required)
+let AH = null;
+const rawLevel = (d) => (AH || (AH = require("./approval-hook.js"))).rawLevel(d);
+
+// ---- what the hook looks at ------------------------------------------------------------------------------------------------------
+// The guarded files of one project the engine reads (each a path; there or not). gate: a project check runs dev-guardian's gate (its
+// launcher and baseline guarded — decided once, before the call, and kept for the walk after it).
+function projectFiles(dir, gate) {
+  const specs = path.join(dir, ".specs");
+  const out = [path.join(specs, "roadmap.json"), path.join(specs, ".execution", "observed.jsonl")];
+  if (gate) out.push(path.join(specs, "guardian.cjs"), path.join(dir, ".guardian", "baseline.json"));
+  for (const root of [specs, path.join(specs, "_archive")]) {
+    let ents = [];
+    try { ents = fs.readdirSync(root, { withFileTypes: true }); } catch { /* none */ }
+    for (const d of ents) if (d.isDirectory() && !/^[._]/.test(d.name)) out.push(path.join(root, d.name, ".state.json"), path.join(root, d.name, ".execution", "observed.jsonl"));
+  }
+  return out;
+}
+// One file as it is now → null (absent) | { s: its signature, d?: its digest, buf?: its bytes } — a link, a folder or anything else that is
+// no regular file is its kind alone (the engine's read gate reads it as absent); past READ_MAX its signature alone.
+function look(file, keep) {
+  const st = lstat(file);
+  if (!st) return null;
+  if (!st.isFile()) return { s: st.isSymbolicLink() ? "link" : st.isDirectory() ? "dir" : "other" };
+  const s = [st.size, st.mtimeMs, st.ctimeMs, st.ino].join(":");
+  if (st.size > READ_MAX) return { s };
+  let buf;
+  try { buf = fs.readFileSync(file); } catch { return { s }; }
+  const out = { s, d: probe().stateDigest(file, buf) };
+  if (keep) out.buf = buf;
+  return out;
+}
+// Each repository a project lies in → its git facts, read from files: what HEAD names and the commit it resolves to, the operation files
+// (a merge, a cherry-pick, a revert, a rebase), the locks, the reflogs' sizes, the stash. Two equal facts: git did not move.
+function refId(ref, gitDir, commonDir) {
+  for (const base of [gitDir, commonDir]) { const v = readText(path.join(base, ref)); if (v) return v; }
+  const packed = readText(path.join(commonDir, "packed-refs"));
+  if (!packed) return null;
+  const line = packed.split(/\r?\n/).find((l) => l.endsWith(" " + ref));
+  return line ? line.split(" ")[0] : null;
+}
+function gitFacts(site) {
+  const g = site.gitDir, c = site.commonDir;
+  const head = readText(path.join(g, "HEAD"));
+  const m = head && /^ref:\s*(\S+)$/.exec(head);
+  const size = (p) => { const st = lstat(p); return st ? st.size : -1; };
+  return {
+    head, id: m ? refId(m[1], g, c) : head,
+    ops: GIT_FILES.map((f) => readText(path.join(g, f))),
+    dirs: ["rebase-merge", "rebase-apply"].map((d) => !!lstat(path.join(g, d))),
+    locks: ["index.lock", "HEAD.lock"].map((f) => !!lstat(path.join(g, f))),
+    logs: [size(path.join(g, "logs", "HEAD")), size(path.join(c, "logs", "refs", "stash"))],
+    stash: refId("refs/stash", g, c),
+  };
+}
+
+// ---- before the call -------------------------------------------------------------------------------------------------------------
+// The projects the call may act on (local folders) with their effective level ≥ ask → [{ dir, level, meta }].
+function guardedProjects(payload) {
+  const P = probe();
+  const tool = toolOf(payload), ti = inputOf(payload);
+  const cwd = typeof payload.cwd === "string" && payload.cwd.trim() ? payload.cwd.trim() : null;
+  const command = SHELLS.has(tool) && typeof ti.command === "string" ? ti.command : "";
+  let named = [];
+  if (!command) {
+    try { named = [...new Set(P.mcpPathArgs(ti, HU.fileUriToPath).flatMap((p) => HU.editTargets(p, cwd)).filter((t) => /(?:^|[\\/])\.(?:specs|guardian)(?:[\\/]|$)/i.test(t)).map((t) => P.specsParentOf(t)))]; } catch { named = []; }
+  }
+  const dirs = HU.approvalProjects({ cwd, env: sessionEnv(), named, command }).filter((d) => !HU.isNetwork(d));
+  const out = [];
+  for (const d of dirs) {
+    const l = rawLevel(d);
+    if (l.level >= 1) out.push({ dir: path.resolve(d), level: l.level, gate: P.guardianGuardOn(l.meta) });
+  }
+  return out;
+}
+// The walk both ends share (projects: [{ dir, level, gate }]) → { projects: [{ dir, level, gate, files: { <abs>: entry & { r?: 1 (a guards' record) } } }], git: { <gitDir>: { top,
+// facts } } } — a file named by two projects (a record two projects share) is the first one's. blob(buf) → its copy's key (before only).
+function walk(projects, blob) {
+  const P = probe();
+  const seen = new Set(), git = {};
+  const out = [];
+  for (const pr of projects) {
+    const files = {};
+    const add = (f, record) => {
+      const k = P.fileKey(f);
+      if (seen.has(k)) return;
+      seen.add(k);
+      const e = look(f, !!blob);
+      if (!e) return;
+      if (e.buf) { e.b = blob(e.buf); delete e.buf; }
+      if (record) e.r = 1;
+      files[f] = e;
+    };
+    for (const f of projectFiles(pr.dir, pr.gate === true)) add(f, false);
+    for (const site of P.gitSites(pr.dir).sites) {
+      add(path.join(site.commonDir, ".specs", "roadmap.json"), true);
+      if (!git[site.gitDir]) git[site.gitDir] = { top: site.top, facts: gitFacts(site) };
+    }
+    out.push({ dir: pr.dir, level: pr.level, gate: pr.gate === true, files });
+  }
+  return { projects: out, git };
+}
+// a copy of the bytes, one per content (sha256), within the session's bound → its key, or null (none kept)
+function blobKeeper(sdir) {
+  const bdir = path.join(sdir, "blobs");
+  let total = null;
+  return (buf) => {
+    if (buf.length > BLOB_MAX || !HU.ownDir(bdir)) return null;
+    const key = sha256(buf), f = path.join(bdir, key);
+    if (lstat(f)) return key;
+    if (total === null) {
+      total = 0;
+      try { for (const n of fs.readdirSync(bdir)) { const st = lstat(path.join(bdir, n)); if (st) total += st.size; } } catch { /* counted as 0 */ }
+    }
+    if (total + buf.length > SESSION_BLOBS_MAX || !HU.writeStoreFile(f, buf)) return null;
+    total += buf.length;
+    return key;
+  };
+}
+function before(payload, ids) {
+  const ti = inputOf(payload);
+  if (ti.run_in_background === true) return null; // it runs on after its PostToolUse: not checked (stated)
+  const projects = guardedProjects(payload);
+  if (!projects.length) return null;
+  const base = HU.afterBase(), sdir = HU.storeSessionDir(base, ids.session);
+  if (!HU.ownDir(base) || !HU.ownDir(sdir)) return null;
+  HU.sweepStore(base, path.basename(sdir), Date.now(), SWEEP_MS);
+  const t = Date.now();
+  const w = walk(projects, blobKeeper(sdir));
+  HU.writeStoreJson(path.join(sdir, ids.id + ".pre.json"), { v: 1, t, tool: toolOf(payload), projects: w.projects, git: w.git });
+  return null;
+}
+
+// ---- after the call --------------------------------------------------------------------------------------------------------------
+function readPre(file) {
+  const st = lstat(file);
+  if (!st || !st.isFile() || st.size > PRE_MAX) return null;
+  try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return isObj(v) && v.v === 1 && Array.isArray(v.projects) ? v : null; } catch { return null; }
+}
+// the asked markers of the session → this call's (stamped with its end) and the others whose span [t, end] meets [from, now]
+function askedOf(sdir, id, from, now) {
+  let mine = null;
+  const others = [];
+  let names = [];
+  try { names = fs.readdirSync(sdir).filter((n) => n.endsWith(".asked")); } catch { /* none */ }
+  for (const n of names) {
+    const f = path.join(sdir, n);
+    let m;
+    try { m = JSON.parse(fs.readFileSync(f, "utf8")); } catch { continue; }
+    if (!isObj(m) || typeof m.t !== "number") continue;
+    const set = { dirs: Array.isArray(m.dirs) ? m.dirs.filter((d) => typeof d === "string") : [], all: m.all === true };
+    if (n === id + ".asked") { mine = set; HU.writeStoreJson(f, { ...m, end: now }); continue; }
+    const end = typeof m.end === "number" ? m.end : m.t + ASKED_OPEN_MS;
+    if (end < now - SWEEP_MS) { unlink(f); continue; }
+    if (m.t <= now && end >= from) others.push(set);
+  }
+  return { mine, others };
+}
+// git moved where a file lies: does the file hold what HEAD names, HEAD on a commit older than the call? → "accepted" | "moved"
+function gitVerdicts(changes, siteOf, t0) {
+  const byTop = new Map();
+  for (const ch of changes) { const s = siteOf(ch.file); if (s) { if (!byTop.has(s.top)) byTop.set(s.top, []); byTop.get(s.top).push(ch); } }
+  for (const [top, chs] of byTop) {
+    const rels = chs.map((ch) => path.relative(top, realFile(ch.file)).split(path.sep).join("/"));
+    const lines = ["HEAD", ...rels.map((r) => "HEAD:" + r)].join("\n") + "\n";
+    let objs = null;
+    if (rels.every((r) => r && !r.startsWith("..") && !/[\r\n]/.test(r))) {
+      const r = require(path.join(__dirname, "..", "cli", "git.js")).gitRun(["cat-file", "--batch"], { cwd: top, input: lines, buffer: true, timeout: 4000 });
+      if (r.ok) objs = batchObjects(r.stdout);
+    }
+    const commit = objs && objs[0] && objs[0].type === "commit" ? /^committer .* (\d+) [+-]\d{4}$/m.exec(objs[0].body.toString("utf8")) : null;
+    const old = !!commit && Number(commit[1]) * 1000 < t0 - GIT_SKEW_MS;
+    chs.forEach((ch, i) => {
+      const o = objs ? objs[i + 1] : null;
+      const same = !!o && (ch.kind === "gone" ? o.missing : !o.missing && o.type === "blob" && probe().stateDigest(ch.file, o.body) === ch.after.d);
+      ch.git = old && same ? "accepted" : "moved";
+    });
+  }
+}
+// `git cat-file --batch` output → [{ type, body } | { missing: true }], in order
+function batchObjects(buf) {
+  const out = [];
+  let at = 0;
+  while (at < buf.length) {
+    const nl = buf.indexOf(10, at);
+    if (nl < 0) break;
+    const head = buf.subarray(at, nl).toString("utf8");
+    const m = /^\S+ (\S+) (\d+)$/.exec(head);
+    if (!m) { out.push({ missing: true }); at = nl + 1; continue; }
+    const n = Number(m[2]);
+    out.push({ type: m[1], body: buf.subarray(nl + 1, nl + 1 + n) });
+    at = nl + 1 + n + 1;
+  }
+  return out;
+}
+const realFile = (f) => { try { return path.join(fs.realpathSync.native(path.dirname(f)), path.basename(f)); } catch { return path.resolve(f); } };
+
+function after(payload, ids) {
+  const base = HU.afterBase(), sdir = HU.storeSessionDir(base, ids.session);
+  const preFile = path.join(sdir, ids.id + ".pre.json");
+  if (!lstat(preFile) || !HU.isOwnDir(sdir)) return null;
+  const pre = readPre(preFile);
+  unlink(preFile);
+  if (!pre) return null;
+  const resp = isObj(payload.tool_response) ? payload.tool_response : {};
+  if (resp.backgroundTaskId || resp.backgroundedByUser === true) return null; // it runs on: not checked (stated)
+  const now = Date.now();
+  const { mine, others } = askedOf(sdir, ids.id, pre.t, now);
+  const P = probe();
+  // the same walk again (no copies); which git sites moved
+  const nowW = walk(pre.projects.map((p) => ({ dir: String(p.dir), level: p.level, gate: p.gate === true })), null);
+  const moved = new Map();
+  for (const [g, v] of Object.entries(isObj(pre.git) ? pre.git : {})) {
+    const site = P.gitSites(v.top).sites.find((s) => s.gitDir === g);
+    if (!site || JSON.stringify(gitFacts(site)) !== JSON.stringify(v.facts)) moved.set(path.resolve(v.top), { top: v.top });
+  }
+  const siteOf = (f) => { const r = realFile(f); for (const [top, s] of moved) if (r === top || r.startsWith(top + path.sep)) return s; return null; };
+  const projects = [];
+  const all = [];
+  pre.projects.forEach((p, i) => {
+    const a = isObj(p.files) ? p.files : {}, b = nowW.projects[i] ? nowW.projects[i].files : {};
+    const changes = [];
+    for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const x = a[f] || null, y = b[f] || null;
+      if (x && y && x.s === y.s) continue;
+      if (x && y && x.d && y.d && x.d === y.d) continue;
+      const regular = (e) => !!e && !!e.d;
+      const kind = !regular(y) ? "gone" : !x ? "added" : "changed";
+      if (kind === "gone" && !x) continue;
+      changes.push({ file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d } : null, git: null, record: !!(x && x.r) || !!(y && y.r) });
+    }
+    if (changes.length) { projects.push({ dir: p.dir, level: p.level, changes }); all.push(...changes); }
+  });
+  if (!all.length) return null;
+  gitVerdicts(all.filter((ch) => siteOf(ch.file)), siteOf, pre.t);
+  const spec = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));
+  const keptDir = path.join(sdir, "kept", ids.id);
+  let n = 0;
+  const r = spec.afterCheck({
+    session: ids.session, id: ids.id, t: pre.t, projects, asked: mine, overlaps: others, win: process.platform === "win32",
+    blob: (key) => { if (!/^[0-9a-f]{64}$/.test(String(key))) return null; const f = path.join(sdir, "blobs", key); const st = lstat(f); if (!st || !st.isFile()) return null; try { return fs.readFileSync(f); } catch { return null; } },
+    keep: (file, buf) => {
+      if (!HU.ownDir(path.join(sdir, "kept")) || !HU.ownDir(keptDir)) return null;
+      const f = path.join(keptDir, ++n + "-" + path.basename(file));
+      return HU.writeStoreFile(f, buf) ? f : null;
+    },
+  });
+  if (!r || !r.block) return null;
+  // PostToolUse: decision "block" — the reason beside the tool's result, and the turn ends (the user decides); a failed call's event
+  // (PostToolUseFailure) takes only additionalContext (code.claude.com/docs/en/hooks → Decision control). systemMessage: the user's.
+  const out = HU.eventOf(payload) === "PostToolUseFailure"
+    ? { hookSpecificOutput: { hookEventName: "PostToolUseFailure", additionalContext: r.reason } }
+    : { decision: "block", reason: r.reason };
+  if (r.userNote) out.systemMessage = r.userNote;
+  return out;
+}
+
+// ---- the hook --------------------------------------------------------------------------------------------------------------------
+function decide(raw) {
+  const payload = HU.payloadOf(raw);
+  if (!payload) return null;
+  const event = HU.eventOf(payload);
+  if (!checked(toolOf(payload))) return null;
+  const ids = HU.callIds(payload, raw);
+  if (!ids.session || !ids.id) return null;
+  if (event === "PreToolUse") return before(payload, ids);
+  if (event === "PostToolUse" || event === "PostToolUseFailure") return after(payload, ids);
+  return null;
+}
+
+module.exports = { decide, projectFiles, gitFacts, batchObjects, BLOB_MAX, READ_MAX, SESSION_BLOBS_MAX, ASKED_OPEN_MS };
+if (require.main === module) HU.runHook((raw, opts) => (opts.tooBig ? null : decide(raw)), { maxInput: MAX_PAYLOAD });
