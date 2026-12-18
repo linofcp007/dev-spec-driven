@@ -30,7 +30,7 @@ approval guard (`ask` or `deny`), update. No new tool, command, operation or dep
 
 ### Fixed
 - A FIFO, a device or a folder put where a guarded file was (dev-guardian's baseline among them) no longer stalls the check. It is
-  reported and left in place.
+  reported and left in place. A FIFO put where dev-spec's write journal is no longer stalls a dev-spec write, the check's own included.
 - A feature folder renamed by hand only in letter case, on Windows and macOS, no longer has its state removed by the check.
 - The report for a removed feature folder now says that git can restore the documents it tracks.
 
@@ -69,8 +69,9 @@ The 1.54 limits still hold, except where the items below change them.
 - `node mcp/test.js` 4053 assertions (was 4053), `node cli/test-cli.js` 788 (was 788).
 - `10-guards-after-check.js` gains the 1.55 rows: a move never made, a feature created and moved, a protected test's content through
   another feature's list, an approved Edit's end and file, a folder or FIFO at a guarded path, a file over 64 MB judged on the next
-  command, a run line taken out, a trim's race, a hand swap between moves, a rename in letter case alone. `10-guards-protected-tests.js`:
-  a re-tick's added test.
+  command, a run line taken out, a trim's race, a hand swap between moves, a rename in letter case alone; and, from a mutation pass, the
+  rows its survivors showed missing (a FIFO at the write journal, a carry ended, the kept copies' bound, a judge that throws, among
+  them). `10-guards-protected-tests.js`: a re-tick's added test.
 
 ## [1.54.0] — 2026-12-18
 

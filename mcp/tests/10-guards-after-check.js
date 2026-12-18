@@ -1458,6 +1458,189 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     if (!P.FOLD_CASE) skip("1.55 AFTER (B155): a case-only rename of a feature folder — a file system that folds case (Windows, macOS) only");
   }
 
+  // ---- 1.55, mutation pass 1: what the first pass's survivors showed no row held — another feature's state with no copy (unknown: a
+  // hash added counts), the journal replaced between the replay and a verdict, an unread file past the check's time, a carried file the
+  // engine moved, a judge that throws, a run line erased beside a kept one (in place and in a moved feature), a carry ended by another
+  // verdict or by a snapshot that read the file, the session's kept copies past their bound, an approved Edit asked before the call and
+  // ended during it, a removal that could not be made after a rename -----------------------------------------------------------------
+  {
+    const rows = {};
+    const st = (d, slug = "foo") => stateOf(d, slug);
+    const setJ = (f, patch) => { const j = JSON.parse(read(f)); Object.assign(j, patch); fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); };
+    const tryRun = (fn) => { try { return fn(); } catch (e) { return { threw: e.code || e.message }; } };
+    const big = (txt) => txt.replace(/\s*$/, "") + " ".repeat(65 * 1024 * 1024) + "\n";
+    const titled = (txt, t) => { const j = JSON.parse(txt); j.title = t; return JSON.stringify(j, null, 2) + "\n"; };
+    const forgedOf = (txt) => { const j = JSON.parse(txt); j.approvals = { requirements: { by: "agent", at: "2026-12-18" } }; return JSON.stringify(j, null, 2) + "\n"; };
+    const item = (res, f) => (res && Array.isArray(res.items) ? res.items.find((x) => path.resolve(x.file) === path.resolve(f)) : null);
+    const vw = (x) => (x ? [x.verdict, x.why] : null);
+    const kept = (tag) => (file) => path.join(tmp, "kept-m1-" + tag + "-" + path.basename(file));
+    // A9: another feature's state the call changed, its copy missing — what it recorded is unknown: a protected test added to this
+    // feature's list by the session's CLI counts as lowering (put back)
+    {
+      const d = project();
+      as("mcp", null, () => S.createFeature(d, "bar", ["core"], "x", null, "en"));
+      const fFoo = st(d), fBar = st(d, "bar");
+      setJ(fFoo, { protectedTests: { at: "2026-12-18T00:00:00.000Z", files: { "tests/a.test.js": "h0h0h0h0h0h0h0h0" }, lifts: [] } });
+      const fooB = fs.readFileSync(fFoo), barB = fs.readFileSync(fBar), t0 = Date.now() - 100;
+      as("cli", SID, () => { const j = JSON.parse(barB); j.protectedTests = { at: "2026-12-18T00:00:00.000Z", files: { "tests/a.test.js": "h1h1h1h1h1h1h1h1" }, lifts: [] }; E.writeFileAtomic(fBar, JSON.stringify(j, null, 2) + "\n"); });
+      const res = S.afterCheck({ session: SID, t: t0, asked: null, overlaps: [], keep: kept("a9"), win: false, blob: (b) => (b === "bar" ? barB : null),
+        projects: [{ dir: d, level: 1, changes: [
+          { file: fFoo, kind: "changed", before: { d: P.stateDigest(fFoo, fooB), b: "none" }, after: { d: P.stateDigest(fFoo, fooB) }, git: null },
+          { file: fBar, kind: "changed", before: { d: P.stateDigest(fBar, barB), b: "bar" }, after: { d: P.stateDigest(fBar, fs.readFileSync(fBar)) }, git: null }] }] });
+      rows.unknown = { v: vw(item(res, fBar)), back: read(fBar) === barB.toString("utf8") };
+    }
+    // A11: the journal replaced (another identity) between the replay's read and a followed file's verdict: its places are another
+    // array's — reported "changed again", never judged on the old one
+    {
+      const d = project(), f = st(d), fB = fs.readFileSync(f), J = path.join(d, ".specs", ".execution", "writes.jsonl");
+      const t0 = (() => { const w = Date.now() + 5; while (Date.now() < w); return Date.now(); })(); // (the feature's creation before the call)
+      as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+      const f2 = st(d, "bar"), now = fs.readFileSync(f2);
+      let swapped = false;
+      const res = S.afterCheck({ session: SID, t: t0, asked: null, overlaps: [], keep: kept("a11"), win: false,
+        blob: () => { if (!swapped) { swapped = true; fs.writeFileSync(J + ".new", fs.readFileSync(J)); fs.renameSync(J + ".new", J); } return fB; },
+        projects: [{ dir: d, level: 1, changes: [
+          { file: f, kind: "gone", before: { d: P.stateDigest(f, fB), b: "x" }, after: null, git: null },
+          { file: f2, kind: "added", before: null, after: { d: P.stateDigest(f2, now) }, git: null }] }] });
+      rows.rotated = { swapped, v: vw(item(res, f2)) };
+    }
+    // A12: an unread file whose judging the check's time left cannot hold (4 MB, 50 ms left): reported unread, never read
+    {
+      const d = project(), f = st(d), fB = fs.readFileSync(f), t0 = Date.now() - 100;
+      fs.writeFileSync(f, fB.toString("utf8").replace(/\s*$/, "") + " ".repeat(4 * 1024 * 1024) + "\n");
+      const res = S.afterCheck({ session: SID, t: t0, asked: null, overlaps: [], keep: kept("a12"), win: false, blob: () => fB, deadline: Date.now() + 50,
+        projects: [{ dir: d, level: 1, changes: [{ file: f, kind: "changed", before: { d: P.stateDigest(f, fB), b: "x" }, after: { d: null }, git: null, unread: true }] }] });
+      rows.noTime = { v: vw(item(res, f)) };
+    }
+    // A15 / A19 / H9: a file reported unread, its "before" carried — the next call's engine rename takes it away: reported "moved",
+    // nothing written back where it was (the replay never reads a carried file: moves between the calls are not in its window)
+    {
+      const d = project(), f = st(d), was = read(f);
+      const r1 = call(d, () => fs.writeFileSync(f, big(was)));
+      const r2 = call(d, () => as("cli", SID, () => S.renameFeature(d, "foo", "bar")));
+      rows.carryMoved = { r1, r2, fooGone: !fs.existsSync(f), bar: fs.existsSync(st(d, "bar")) };
+    }
+    // A17: a judge that throws reports its file and the check goes on (the other file put back)
+    {
+      const d = project();
+      as("mcp", null, () => S.createFeature(d, "bar", ["core"], "x", null, "en"));
+      const fA = st(d), fB = st(d, "bar"), bB = fs.readFileSync(fB), t0 = Date.now() - 100;
+      forgeApproval(fB);
+      const boom = { file: fA, kind: "changed", before: { d: "x", b: null }, after: { d: "y" }, git: null, get linked() { throw new Error("boom"); } };
+      const res = tryRun(() => S.afterCheck({ session: SID, t: t0, asked: null, overlaps: [], keep: kept("a17"), win: false, blob: () => bB,
+        projects: [{ dir: d, level: 1, changes: [boom, { file: fB, kind: "changed", before: { d: P.stateDigest(fB, bB), b: "b" }, after: { d: P.stateDigest(fB, fs.readFileSync(fB)) }, git: null }] }] }));
+      rows.boom = { threw: res && res.threw, a: vw(item(res, fA)), b: vw(item(res, fB)), back: read(fB) === bB.toString("utf8") };
+    }
+    // A20: two run lines a hook appended in the call, the first taken out by hand (the log's lines changed): reported erased, never "put back"
+    {
+      const d = project("ask", "en", { checks: { test: "npm test" } }), lg = path.join(d, ".specs", ".execution", "observed.jsonl");
+      as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 0, event: "e0" }));
+      rows.erasedOne = { r: call(d, () => {
+        as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 1, event: "e1" }));
+        as("hook", null, () => S.observeRun(d, { command: "npm test", exitCode: 2, event: "e2" }));
+        const ls = read(lg).split("\n").filter(Boolean);
+        fs.writeFileSync(lg, [...ls.slice(0, -2), ls[ls.length - 1]].map((l) => l + "\n").join(""));
+      }) };
+    }
+    // A21: the same in a feature's log the call then moved with its folder: reported erased where it arrived
+    {
+      const d = project(), lg = path.join(d, ".specs", "foo", ".execution", "observed.jsonl"), blg = path.join(d, ".specs", "bar", ".execution", "observed.jsonl");
+      put(lg, js({ command: "npm test", exitCode: 0, at: "2026-12-16T00:00:00.000Z" }) + "\n");
+      const L = (n) => js({ command: "npm test", exitCode: n, at: "2026-12-18T00:00:0" + n + ".000Z" }) + "\n";
+      rows.erasedMoved = { r: call(d, () => {
+        as("hook", null, () => E.specWrite(lg, L(1), { append: true }));
+        as("hook", null, () => E.specWrite(lg, L(2), { append: true }));
+        as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+        fs.writeFileSync(blg, read(blg).split(L(1)).join(""));
+      }) };
+    }
+    // H3: a carry ended by another verdict — padded (carried), then an APPROVED call padded again (accepted: the carry ends), then
+    // shrunk: no copy (reported), the approved text kept — never the first call's state put back
+    {
+      const d = project(), f = st(d), was = read(f), okText = titled(was, "approved edit");
+      const s1 = call(d, () => fs.writeFileSync(f, big(forgedOf(was))));
+      const s2 = call(d, () => fs.writeFileSync(f, big(okText) + " "), { asked: { t: Date.now(), dirs: [d], all: false, c: true } });
+      const s3 = call(d, () => fs.writeFileSync(f, okText));
+      rows.carryEnded = { s1, s2, s3, kept: read(f) === okText };
+    }
+    // H4: a carry ended by a snapshot that read the file — padded (carried), made small between the calls (an approved Write: no
+    // after-check), a call that changes nothing, padded again between the calls, then shrunk: no copy (reported), never the first state
+    {
+      const d = project(), f = st(d), was = read(f), x = titled(was, "between the calls");
+      const u1 = call(d, () => fs.writeFileSync(f, big(forgedOf(was))));
+      fs.writeFileSync(f, x);
+      const u2 = call(d, () => {});
+      fs.writeFileSync(f, big(x));
+      const u3 = call(d, () => fs.writeFileSync(f, x));
+      rows.carryDropped = { u1, u2, u3, kept: read(f) === x };
+    }
+    // H10: the session's kept copies past KEPT_MAX (512 MB — a sparse file stands for them): nothing more kept, so nothing undone
+    {
+      const d = project(), f = st(d), kd = path.join(sdir(SID), "kept", "toolu_m1pad"), pad = path.join(kd, "1-pad");
+      fs.mkdirSync(kd, { recursive: true });
+      fs.closeSync(fs.openSync(pad, "w"));
+      fs.truncateSync(pad, 513 * 1024 * 1024);
+      let r;
+      try { r = call(d, () => forgeApproval(f)); } finally { fs.rmSync(kd, { recursive: true, force: true }); }
+      rows.keptFull = { r, left: approved(f) === true };
+    }
+    // H12: another agent's approved Edit asked BEFORE the call and ended during it (its PostToolUse stamped the end): it ran beside the
+    // call — its file reported, left
+    {
+      const d = project(), f = st(d);
+      rows.editSpan = { r: call(d, () => { asked(SID, "toolu_m1ed" + (++cn), { t: Date.now() - 5000, dirs: [d], all: false, c: false, a: "agent-3", f: [P.fileKey(f)], end: Date.now() + 5 }); forgeApproval(f); }), left: approved(f) === true };
+    }
+    // F6: a rename, then a removal the engine journaled and could not make (busy) — voided: the feature followed to where it is, accepted
+    {
+      const d = project(), ren0 = fs.renameSync;
+      let res = null;
+      const r = call(d, () => {
+        as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+        fs.renameSync = function (a, b) {
+          if (path.basename(String(a)) === "bar" && path.basename(String(b)).startsWith(".")) { const e = new Error("busy"); e.code = "EBUSY"; throw e; }
+          return ren0.apply(fs, arguments);
+        };
+        try { res = tryRun(() => as("cli", SID, () => S.removeFeature(d, "bar"))); } finally { fs.renameSync = ren0; }
+      });
+      rows.voidRemove = { r, res: !!res, voided: journal(d).some((e) => e.v === true), bar: fs.existsSync(st(d, "bar")) };
+    }
+    // U2: an Edit through a file link to a state — the approval hook's marker names the file the link reaches (its real path's key), so
+    // beside another call it covers the state the Edit writes. (The link's text names .specs: the hook's pre-check reads text, and a link
+    // whose text names nothing guarded is the guard's stated limit — on Windows a temp folder's 8.3 name, ~1, passed it.)
+    {
+      const d = project(), fA = st(d), alias = path.join(d, "notes.specs", "alias.json");
+      let linkedOk = true;
+      try { fs.mkdirSync(path.dirname(alias), { recursive: true }); fs.symlinkSync(fA, alias, "file"); } catch { linkedOk = false; }
+      if (linkedOk) {
+        const sp = spawnSync(process.execPath, [path.join(HOOKS, "approval-hook.js")], { cwd: d, encoding: "utf8", env: ENV,
+          input: js({ session_id: "mark-l", cwd: d, hook_event_name: "PreToolUse", tool_name: "Edit", tool_use_id: "toolu_ml1", tool_input: { file_path: alias, old_string: "\"tracks\"", new_string: "\"tracks\"" } }) });
+        let m = null;
+        try { m = JSON.parse(read(path.join(sdir("mark-l"), "toolu_ml1.asked"))); } catch { /* none */ }
+        ok(/"permissionDecision":"ask"/.test(sp.stdout) && !!m && Array.isArray(m.f) && m.f.includes(P.fileKey(fs.realpathSync.native(fA))),
+          "1.55 AFTER (MUT1): an Edit through a file link to a state — its marker names the state the link reaches (got " + js({ out: sp.stdout.slice(0, 90), f: m && m.f, key: P.fileKey(fs.realpathSync.native(fA)) }) + ")");
+      } else skip("1.55 AFTER (MUT1): an Edit through a file link — no file links on this machine");
+    }
+    const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 170) : null);
+    all("1.55 AFTER (MUT1): another feature's state with no copy — a hash added counts; the journal replaced before a verdict — changed again; an unread file past the time left — reported unread; a carried file the engine moved — reported, nothing written back; a judge that throws — its file reported, the check goes on; a run line erased beside a kept one, in place and moved — reported erased; a carry ended by another verdict or a snapshot that read the file — no copy; kept copies past their bound — nothing undone; an Edit asked before the call, ended during it — left; a removal voided after a rename — accepted (got " +
+      js({ unknown: rows.unknown, rotated: rows.rotated, noTime: rows.noTime, carryMoved: [rs(rows.carryMoved.r1), rs(rows.carryMoved.r2), rows.carryMoved.fooGone, rows.carryMoved.bar], boom: rows.boom,
+        erasedOne: rs(rows.erasedOne.r), erasedMoved: rs(rows.erasedMoved.r), carryEnded: [rs(rows.carryEnded.s1), rs(rows.carryEnded.s2), rs(rows.carryEnded.s3), rows.carryEnded.kept],
+        carryDropped: [rs(rows.carryDropped.u1), rs(rows.carryDropped.u2), rs(rows.carryDropped.u3), rows.carryDropped.kept], keptFull: [rs(rows.keptFull.r), rows.keptFull.left],
+        editSpan: [rs(rows.editSpan.r), rows.editSpan.left], voidRemove: [rs(rows.voidRemove.r), rows.voidRemove.res, rows.voidRemove.voided, rows.voidRemove.bar] }) + ")", {
+      "another feature's state with no copy: a hash added counts (put back)": () => js(rows.unknown.v) === js(["undone", "undo"]) && rows.unknown.back,
+      "the journal replaced before a verdict: changed again": () => rows.rotated.swapped && js(rows.rotated.v) === js(["reported", "again"]),
+      "an unread file past the check's time left: reported unread": () => js(rows.noTime.v) === js(["reported", "unread"]),
+      "a carried file the engine moved: reported, nothing written back": () => rows.carryMoved.r1.reason.includes(".specs/foo/.state.json (too big or unreadable") && rows.carryMoved.r2.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow") && rows.carryMoved.fooGone && rows.carryMoved.bar,
+      "a judge that throws: its file reported, the other put back": () => !rows.boom.threw && js(rows.boom.a) === js(["reported", "failed"]) && js(rows.boom.b) === js(["undone", "undo"]) && rows.boom.back,
+      "a run line erased beside a kept one: reported erased": () => rows.erasedOne.r.reason.includes(".specs/.execution/observed.jsonl (a run line dev-spec wrote during this call was taken out of it") && !rows.erasedOne.r.reason.includes("put back"),
+      "…in a feature's log moved with its folder: reported erased": () => rows.erasedMoved.r.reason.includes(".specs/bar/.execution/observed.jsonl (a run line dev-spec wrote during this call was taken out of it") && !rows.erasedMoved.r.reason.includes("put back"),
+      "a carry ended by an approved call: no copy, the approved text kept": () => !rows.carryEnded.s2.out && rows.carryEnded.s3.reason.includes(".specs/foo/.state.json (no copy from before the call") && rows.carryEnded.kept,
+      "a carry ended by a snapshot that read the file: no copy, kept": () => !rows.carryDropped.u2.out && rows.carryDropped.u3.reason.includes(".specs/foo/.state.json (no copy from before the call") && rows.carryDropped.kept,
+      "kept copies past their bound: nothing undone": () => rows.keptFull.r.reason.includes(".specs/foo/.state.json (could not be written back") && rows.keptFull.left,
+      "an Edit asked before the call, ended during it: left": () => rows.editSpan.r.reason.includes(".specs/foo/.state.json (an approved call ran at the same time") && rows.editSpan.left,
+      "a removal voided after a rename: accepted": () => rows.voidRemove.res && rows.voidRemove.voided && rows.voidRemove.bar && !rows.voidRemove.r.out,
+    });
+  }
+
   // ---- 1.55 (H4): a FIFO at dev-guardian's baseline (outside .specs/: no read gate) — reported, the hook never waits on it (real processes) --
   if (WIN) skip("1.55 AFTER (FIFO): a FIFO at a guarded path — POSIX only");
   else {
@@ -1477,6 +1660,19 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       ok(post.status === 0 && !post.error && post.stdout.includes(".guardian/baseline.json (no longer a regular file") && fifo && took < 25000,
         "1.55 AFTER (FIFO): a FIFO where dev-guardian's baseline was is reported and left — the check never opens it to wait (got " + js({ status: post.status, err: post.error && post.error.code, out: post.stdout.slice(0, 200), took, fifo }) + ")");
       fs.rmSync(bl, { force: true });
+      // (mutation pass 1) a FIFO at the write journal: the check's reads (files.js readBytesFrom) and the undo's own journal write
+      // (journalWrite) never wait on it — the forged state put back in time
+      const dj = project(), fj = stateOf(dj), wasJ = read(fj), J = path.join(dj, ".specs", ".execution", "writes.jsonl");
+      const runJ = (ev) => spawnSync(process.execPath, [AFTER], { cwd: dj, encoding: "utf8", env: ENV, timeout: 30000,
+        input: js({ session_id: "fifo-j", cwd: dj, hook_event_name: ev, tool_name: "Bash", tool_input: { command: "node tool.js" }, tool_use_id: "toolu_fifo2", tool_response: {} }) });
+      runJ("PreToolUse");
+      fs.rmSync(J, { force: true });
+      spawnSync("mkfifo", [J]);
+      forgeApproval(fj);
+      const t1 = Date.now(), pj = runJ("PostToolUse"), tookJ = Date.now() - t1;
+      ok(pj.status === 0 && !pj.error && pj.stdout.includes(".specs/foo/.state.json (put back as it was)") && read(fj) === wasJ && tookJ < 25000,
+        "1.55 AFTER (FIFO): a FIFO at the write journal — the check reads past it and its undo's journal write never waits: the forged state put back (got " + js({ status: pj.status, err: pj.error && pj.error.code, out: pj.stdout.slice(0, 200), took: tookJ }) + ")");
+      fs.rmSync(J, { force: true });
     }
   }
 

@@ -340,8 +340,11 @@ function journalWrite(file, entries) {
     try { st = fs.lstatSync(j); } catch { st = null; }
     if (st && st.isFile() && st.size > PROBE.JOURNAL_MAX) fs.renameSync(j, path.join(ex, PROBE.JOURNAL_OLD)); // both are read
     const C = fs.constants;
-    const fd = fs.openSync(j, C.O_WRONLY | C.O_APPEND | C.O_CREAT | (C.O_NOFOLLOW || 0), 0o666);
+    // (1.55) never an open that waits: a FIFO planted at the journal's path (no reader) fails at once (O_NONBLOCK), and a special file
+    // that opens is no journal — nothing written
+    const fd = fs.openSync(j, C.O_WRONLY | C.O_APPEND | C.O_CREAT | (C.O_NOFOLLOW || 0) | (C.O_NONBLOCK || 0), 0o666);
     try {
+      if (!fs.fstatSync(fd).isFile()) return;
       const buf = Buffer.from(text, "utf8");
       for (let off = 0; off < buf.length;) off += fs.writeSync(fd, buf, off, buf.length - off);
     } finally {
