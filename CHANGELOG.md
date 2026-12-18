@@ -3,6 +3,36 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.55.1] — 2026-12-18
+
+Two corrections to what the after-check says about the guards' record. No new tool, command, operation or dependency; the MCP tool
+list is unchanged.
+
+### Fixed
+- **A guards' record the project no longer uses is now named as such.** When a command moves the project's git folder, or points its
+  `.git` file at another git folder, the record at the old place is no longer the one the guards read. The report used to call an
+  untouched record there "changed again since", and one it wrote back "deleted: put back", which read as if the guards still held.
+  It now says that the record belongs to a git folder this project no longer uses, so its guards no longer apply here, whether the
+  check left it in place or wrote it back there. When the new git folder holds no record of its own, that line is what tells you the
+  guards fell to the level in `.specs/roadmap.json`. Everything reported before is still reported.
+- **A record put back through another spelling of its folder is read again through the spelling the project uses.** If that copy did
+  not change, the report says the record could not be written back instead of "put back as it was". This happens only when two
+  different folders carry the same volume and file identifiers, as a shadow copy or a cloned volume can, which needs an administrator.
+
+### Known limits
+The 1.55 limits still hold, except where the items below change them.
+- When a command moves or replaces the git folder, the record at the old place is written back even where git moved that folder away:
+  the check makes its `.specs/` folder again to hold it, and nothing reads it there. Where `.git` became a file, the report says the
+  record could not be written back. A record lowered at the new place in the same command is still reported, not put back (1.46's
+  limit: replacing the git folder drops its record).
+- A record at the old place that the command lowered in place is left as it is. Nothing reads it unless the project's `.git` names
+  that folder again.
+
+### Tests
+- `node mcp/test.js` 4080 assertions (was 4077), `node cli/test-cli.js` 788 (was 788).
+- `10-guards-after-check.js`: a `.git` file pointed at a git folder with no record, with the old record untouched or deleted; a record
+  whose write-back reaches another file than the one read; the moved and the repointed git folder rows now check the old place's line.
+
 ## [1.55.0] — 2026-12-18
 
 The after-check follows dev-spec's own folder moves to where they end, so it now puts back what 1.54 only reported. If you use the

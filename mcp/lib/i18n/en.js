@@ -2541,6 +2541,9 @@ const msg = {
         notFile: (p) => `${p} (no longer a regular file — a folder or a special file now: left in place)`,
         move: (p) => `${p} (moved by dev-spec in a way the check does not follow: left in place)`,
         record: (p) => `${p} (a guard record that appeared: kept — removing it would lower the guards)`,
+        // (1.55.1) a guards' record the project no longer reads: its .git moved, or names another git folder
+        recordLeft: (p) => `${p} (the guard record of a git folder this project no longer uses — its .git moved or names another folder, so these guards no longer apply here: left in place)`,
+        recordLeftBack: (p) => `${p} (the guard record of a git folder this project no longer uses — its .git moved or names another folder, so these guards no longer apply here: put back there)`,
       },
       more: (n) => `and ${n} more`,
     },

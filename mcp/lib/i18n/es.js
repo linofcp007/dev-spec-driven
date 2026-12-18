@@ -2381,6 +2381,8 @@ const msg = {
         notFile: (p) => `${p} (ya no es un fichero normal — ahora una carpeta o un fichero especial: se dejó como estaba)`,
         move: (p) => `${p} (movido por dev-spec de un modo que la comprobación no sigue: se dejó como estaba)`,
         record: (p) => `${p} (un registro de los guardias que apareció: se mantiene — quitarlo bajaría los guardias)`,
+        recordLeft: (p) => `${p} (el registro de los guardias de una carpeta git que este proyecto ya no usa — su .git se movió o apunta a otra carpeta, así que estos guardias ya no se aplican aquí: se dejó como estaba)`,
+        recordLeftBack: (p) => `${p} (el registro de los guardias de una carpeta git que este proyecto ya no usa — su .git se movió o apunta a otra carpeta, así que estos guardias ya no se aplican aquí: restaurado allí)`,
       },
       more: (n) => `y ${n} más`,
     },

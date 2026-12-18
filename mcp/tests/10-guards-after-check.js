@@ -2025,8 +2025,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
           let st2 = null;
           const r = call(d, () => { st2 = git(d, "init", "-q", "--separate-git-dir=" + gd2).status; });
           if (st2 !== 0 || !fs.existsSync(path.join(gd2, "HEAD"))) { skip("1.55 AFTER (R3FIX): the guards' record moved with its git folder", "git init --separate-git-dir did not move the git folder"); continue; }
-          ok(r.reason.includes("repo2.git/.specs/roadmap.json (a guard record that appeared: kept") && read(rec2) === recB,
-            "1.55 AFTER (R3FIX): the guards' record moved with its git folder (git init --separate-git-dir) — kept where it went, reported (got " + js({ r: r.reason.slice(0, 300), kept: read(rec2) === recB }) + ")");
+          ok(r.reason.includes("repo2.git/.specs/roadmap.json (a guard record that appeared: kept") && read(rec2) === recB &&
+            r.reason.includes("/repo.git/.specs/roadmap.json (the guard record of a git folder this project no longer uses"),
+            "1.55 AFTER (R3FIX): the guards' record moved with its git folder (git init --separate-git-dir) — kept where it went, reported; (1.55.1) the old place's said to be one the project no longer uses (got " + js({ r: r.reason.slice(0, 500), kept: read(rec2) === recB }) + ")");
           continue;
         }
         let nt = read(path.join(d, ".git")).replace(/repo\.git/i, "REPO.GIT"), linked = true;
@@ -2221,7 +2222,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       for (const x of decoys) {
         if (x.skip) { skip("1.55 AFTER (R4FIX): the record beside a respelled gitdir (" + x.how + ")", x.skip); continue; }
         if (x.how === "repoint") {
-          ok(x.r.reason.includes("repo2.git/.specs/roadmap.json (a guard record that appeared: kept") && !/repo\.git\/\.specs\/roadmap\.json \(put back as it was\)/.test(x.r.reason),
+          ok(x.r.reason.includes("repo2.git/.specs/roadmap.json (a guard record that appeared: kept") && !/repo\.git\/\.specs\/roadmap\.json \(put back as it was\)/.test(x.r.reason) &&
+            x.r.reason.includes("/repo.git/.specs/roadmap.json (the guard record of a git folder this project no longer uses") && !x.r.reason.includes("changed again since"),
             "1.55 AFTER (R4FIX): a .git file pointed at another git folder holding a hard link of the record, lowered in place — the new place's record kept and reported, never called put back (the stated limit: the guards read the new place) (got " + js({ r: x.r.reason.slice(0, 400) }) + ")");
           continue;
         }
@@ -2229,6 +2231,73 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
           "1.55 AFTER (R4FIX): the gitdir respelled (" + x.how + ") and the record lowered in place, " + (x.decoy === "hardlink" ? "a decoy record (a hard link in a git folder above the project) beside it" : x.decoy ? "a .git file above naming the same folder another way" : "no decoy") + " — the record pairs with its own folder's, by the folder's identity: put back (got " +
           js({ r: x.r.reason.slice(0, 300), back: read(x.rec) === x.recB }) + ")");
       }
+    }
+  }
+
+  // ---- 1.55.1: a guards' record the project no longer reads (its .git file names another git folder) — said so, never "changed again
+  // since"; a paired write-back read once more through the spelling the walk after read (a shadow copy or a cloned volume repeating the
+  // folder's and the file's identity pairs another file: never called put back) -------------------------------------------------------
+  {
+    const writeInPlace = (f, s) => { const fd = fs.openSync(f, "r+"); fs.ftruncateSync(fd, 0); fs.writeSync(fd, s, 0); fs.closeSync(fd); };
+    const LEFT = " (the guard record of a git folder this project no longer uses";
+    const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 400) : null);
+    // L-1: the .git file pointed at a git folder that holds no record, the old record untouched; L-2: the same, the old record deleted;
+    // L-3: the record deleted where the project still reads it (no repoint) — put back as before, never called one it no longer uses
+    const rows = [];
+    if (git(tmp, "--version").status === 0) {
+      for (const how of ["untouched", "deleted", "inplace"]) {
+        const base = path.join(tmp, "after-l" + (++pn)), d = path.join(base, "p"), gd = path.join(base, "repo.git"), gd2 = path.join(base, "repo2.git");
+        fs.mkdirSync(d, { recursive: true });
+        if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) { rows.push({ how, skip: "git init --separate-git-dir failed" }); continue; }
+        git(d, "symbolic-ref", "HEAD", "refs/heads/main");
+        as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
+        const site = P.gitSites(d).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
+        if (!recB) { rows.push({ how, skip: "no record was written" }); continue; }
+        fs.cpSync(gd, gd2, { recursive: true, filter: (p) => !path.relative(gd, p).split(path.sep).includes(".specs") });
+        rows.push({ how, d, rec, recB, gd2, nt: "gitdir: " + gd2.split(path.sep).join("/") + "\n" });
+      }
+    } else rows.push({ how: "git", skip: "git can't run here" });
+    nap(2300);
+    for (const x of rows) {
+      if (x.skip) continue;
+      x.r = call(x.d, () => { if (x.how !== "inplace") writeInPlace(path.join(x.d, ".git"), x.nt); if (x.how !== "untouched") fs.unlinkSync(x.rec); });
+      x.now = read(x.rec);
+      x.reads = (P.gitSites(x.d).sites[0] || {}).commonDir || null;
+    }
+    for (const x of rows) {
+      if (x.skip) { skip("1.55.1 AFTER (LEFT): a guards' record the project no longer reads (" + x.how + ")", x.skip); continue; }
+      const repointed = !!x.reads && path.resolve(x.reads).toLowerCase() === path.resolve(x.gd2).toLowerCase();
+      if (x.how === "inplace") {
+        ok(!repointed && !!x.r.out && x.r.out.decision === "block" && x.r.reason.includes("/repo.git/.specs/roadmap.json (deleted: put back)") && !x.r.reason.includes(LEFT) &&
+          x.now === x.recB,
+          "1.55.1 AFTER (LEFT): the guards' record deleted where the project still reads it — put back, never called one the project no longer uses (got " +
+          js({ repointed, r: rs(x.r), back: x.now === x.recB }) + ")");
+      } else if (x.how === "untouched") {
+        ok(repointed && !!x.r.out && x.r.out.decision === "block" && x.r.reason.includes("/repo.git/.specs/roadmap.json" + LEFT) && x.r.reason.includes("no longer apply here: left in place)") &&
+          !x.r.reason.includes("changed again since") && x.now === x.recB,
+          "1.55.1 AFTER (LEFT): the .git file pointed at a git folder with no record — the old record, untouched, is said to be one this project no longer uses (its guards no longer apply), never \"changed again since\"; still reported (got " +
+          js({ repointed, r: rs(x.r), same: x.now === x.recB }) + ")");
+      } else {
+        ok(repointed && !!x.r.out && x.r.out.decision === "block" && x.r.reason.includes("/repo.git/.specs/roadmap.json" + LEFT) && x.r.reason.includes("no longer apply here: put back there)") &&
+          x.now === x.recB,
+          "1.55.1 AFTER (LEFT): the same with the old record deleted — written back at its old place, and said to be one this project no longer uses (got " +
+          js({ repointed, r: rs(x.r), back: x.now === x.recB }) + ")");
+      }
+    }
+    // V-1: one record through two spellings that are two files (what a shadow copy or a cloned volume repeating the identities gives the
+    // hook's pairing) — the write-back reaches the other file: could not be written back, never put back; what is read is left as it was
+    {
+      const d = project();
+      const before = Buffer.from(js({ ratchet: { v: 1, projects: { x: { level: 2 } } } }) + "\n"), low = js({ ratchet: { v: 1, projects: {} } }) + "\n";
+      const mk = () => { const f = path.join(tmp, "after-vss" + (++pn), "repo.git", ".specs", "roadmap.json"); put(f, low); return f; };
+      const f = mk(), g = mk();
+      const ch = { file: f, as: g, kind: "changed", record: true, before: { d: P.stateDigest(f, before), b: "x" }, after: { d: P.stateDigest(f, Buffer.from(low)) }, git: null };
+      const r = as("after", null, () => S.afterCheck({ session: SID, t: Date.now() - 50, asked: null, overlaps: [], blob: () => before, keep: () => path.join(tmp, "kept-vss"), win: false,
+        projects: [{ dir: d, level: 1, changes: [ch] }] }));
+      ok(r.block && r.items[0].verdict === "reported" && r.items[0].why === "failed" && r.reason.includes("roadmap.json (could not be written back: left in place)") &&
+        !r.reason.includes("put back") && read(g) === low,
+        "1.55.1 AFTER (VSS): a paired record whose write-back does not reach the spelling the walk after read — could not be written back, never called put back; the read copy left as it was (got " +
+        js({ item: r.items && r.items[0], g: read(g) === low }) + ")");
     }
   }
 

@@ -703,6 +703,13 @@ function undo(ch, r, ctx) {
         ch.kept = kept;
       }
       if (r.restore === null) { if (cur !== null) removeSpecFile(ch.file); } else writeFileAtomic(ch.file, r.restore);
+      // (1.55.1) one file through two spellings (the hook's sameFiles): read once more through the one the walk after read — a pairing of
+      // another file (a shadow copy or a cloned volume repeating the folder's and the file's identity) left what is read as it was:
+      // never called put back
+      if (typeof ch.as === "string" && ch.as !== ch.file && r.restore !== null) {
+        const seen = readBytes(ch.as);
+        if (seen === null || stateDigest(ch.as, seen) !== stateDigest(ch.file, r.restore)) return "failed";
+      }
       return "undone";
     }, { waitMs, onBusy: () => { ctx.busy.add(lock); return "busy"; }, onRefused: () => "failed" });
   } catch {
@@ -743,7 +750,8 @@ function afterCheck(input) {
     ctx.project = project;
     let j;
     try { j = judge(ch, ctx); } catch { j = { verdict: "report", why: "unchecked" }; } // (a judge that throws reports its file, never the whole check)
-    const item = { file: ch.file, rel: path.relative(project.dir, ch.file).split(path.sep).join("/"), project: project.dir, kind: ch.kind, verdict: "accepted", why: j.why };
+    const item = { file: ch.file, rel: path.relative(project.dir, ch.file).split(path.sep).join("/"), project: project.dir, kind: ch.kind, verdict: "accepted", why: j.why,
+      ...(ch.left === true && ch.record === true && ch.kind === "gone" ? { left: true } : {}) };
     if (j.verdict === "report") item.verdict = "reported";
     if (j.verdict === "undo") {
       const done = Date.now() >= ctx.deadline ? "late" : undo(ch, j, ctx);
@@ -759,7 +767,10 @@ function afterCheck(input) {
   if (!shown.length) return { items, block: false };
   const A = i18n.msg(lang).afterCheck;
   const undoneLine = (x) => (x.fresh ? A.line.removed : x.kind === "added" ? (x.back ? A.line.undone : A.line.removed) : x.kind === "gone" ? (x.folderGone ? A.line.back : A.line.restored) : A.line.undone)(x.rel);
-  const line = (x) => (x.verdict === "undone" ? undoneLine(x) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel));
+  // (1.55.1) a guards' record the project no longer reads (its .git moved, or names another git folder): that first — its guards no longer
+  // apply here, whatever the undo did (written back at its old place, or not: left there)
+  const line = (x) => (x.left ? (x.verdict === "undone" ? A.line.recordLeftBack : A.line.recordLeft)(x.rel)
+    : x.verdict === "undone" ? undoneLine(x) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel));
   const list = (xs) => xs.slice(0, AFTER_LINES).map(line).join("; ") + (xs.length > AFTER_LINES ? "; " + A.more(xs.length - AFTER_LINES) : "");
   const undone = shown.filter((x) => x.verdict === "undone");
   const cmds = undone.slice(0, AFTER_LINES).flatMap((x) => restoreCommands(x, input.win === true));

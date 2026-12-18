@@ -172,12 +172,15 @@ function linkOnWay(file, stop, memo) {
 // move is not read) }]) → { projects: [{ dir, level, gate, files: { <abs>: entry & { r?: 1 (a guards' record) } } }], git: { <gitDir>: { top,
 // facts } } } — a file named by two projects (a record two projects share) is the first one's. blob(buf) → its copy's key (before only);
 // last: { <abs>: entry } the session's last snapshot (before only). A file with a link on its way (linkOnWay: below the project's .specs/,
-// or from <common dir>/.specs on for a record; .guardian/ for the baseline) is the link's kind, never read.
+// or from <common dir>/.specs on for a record; .guardian/ for the baseline) is the link's kind, never read. recs (1.55.1, never in a
+// snapshot): per project, the set of guards' record paths it looked at, there or not — the records the project reads now.
 function walk(projects, blob, last) {
   const P = probe();
   const seen = new Set(), git = {}, real = new Map(), links = new Map();
-  const out = [];
+  const out = [], recs = [];
   for (const pr of projects) {
+    const mine = new Set();
+    recs.push(mine);
     const files = {};
     const specs = path.join(pr.dir, ".specs");
     const add = (f, record, stop) => {
@@ -196,12 +199,14 @@ function walk(projects, blob, last) {
     };
     for (const f of projectFiles(pr.dir, pr.gate === true)) add(f, false, f.startsWith(specs + path.sep) ? specs : pr.dir);
     for (const site of P.gitSites(pr.dir).sites) {
-      add(path.join(site.commonDir, ".specs", "roadmap.json"), true, site.commonDir);
+      const rec = path.join(site.commonDir, ".specs", "roadmap.json");
+      mine.add(rec);
+      add(rec, true, site.commonDir);
       if (!git[site.gitDir]) git[site.gitDir] = { top: site.top, facts: gitFacts(site) };
     }
     out.push({ dir: pr.dir, level: pr.level, gate: pr.gate === true, files });
   }
-  return { projects: out, git };
+  return { projects: out, git, recs };
 }
 // a copy of the bytes, one per content (sha256), within the session's bound → its key, or null (none kept). total: the copies' size the
 // last snapshot counted (else counted on the first new copy); keeper.total() — the count so far, for the next snapshot.
@@ -483,6 +488,7 @@ function after(payload, ids, started) {
     // gitdir a .git file names) are one file — never one gone and one added, whose undo would remove it
     const pairs = sameFiles(a, b, Object.keys(a).filter((f) => !b[f]), Object.keys(b).filter((g) => !a[g]));
     const paired = new Set(pairs.values());
+    const readsNow = nowW.recs[i] || new Set(); // (1.55.1) the guards' records the project reads after the call, there or not
     for (const f of [...Object.keys(a), ...Object.keys(b).filter((g) => !a[g] && !paired.has(g))]) {
       const x = a[f] || null, y = b[f] || (pairs.has(f) ? b[pairs.get(f)] : null) || null;
       // (review 2) a carried "before" (ct) and an unchanged signature: still unreadable — nothing new; read now, its digest decides
@@ -501,7 +507,13 @@ function after(payload, ids, started) {
       changes.push({ file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d || null } : null, git: null, record: !!(x && x.r) || !!(y && y.r),
         ...(y && y.s === "link" ? { linked: true } : {}), ...(unread(y) ? { unread: true } : {}),
         ...(y && (y.s === "dir" || y.s === "other") ? { notFile: true } : {}), // (1.55) a folder, a FIFO, a device there now: reported
-        ...(x && Number.isFinite(x.ct) ? { since: x.ct } : {}) }); // (1.55) its "before" carried from an earlier call (CARRY)
+        ...(x && Number.isFinite(x.ct) ? { since: x.ct } : {}), // (1.55) its "before" carried from an earlier call (CARRY)
+        // (1.55.1) a guards' record gone from the walk that the project no longer reads (its .git moved, or names another git folder): its
+        // guards no longer apply here — said so, whatever its undo does (never "changed again since" for a record nothing touched)
+        ...(kind === "gone" && x && x.r && !readsNow.has(f) ? { left: true } : {}),
+        // (1.55.1) one file through two spellings: the one the walk after read, where a write-back is read once more (a shadow copy or a
+        // cloned volume repeating the folder's and the file's identity pairs another file — never called put back)
+        ...(pairs.has(f) ? { as: pairs.get(f) } : {}) });
     }
     if (changes.length) { projects.push({ dir: p.dir, level: p.level, changes }); all.push(...changes); }
   });
