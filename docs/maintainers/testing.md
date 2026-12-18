@@ -152,7 +152,9 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   `NODE_REDIRECT_WARNINGS` — unless `DEV_SPEC_TEST_KEEP_NODE_ENV=1` (a coverage run's `NODE_V8_COVERAGE`, a profiler's preload); 1.32.1:
   nor git's repository variables (`RE_GIT_ENV`: every name `git rev-parse --local-env-vars` prints — `GIT_DIR`, `GIT_WORK_TREE`,
   `GIT_INDEX_FILE`, `GIT_COMMON_DIR`…). git exports them to its hooks and to `git rebase --exec`'s command, so a suite run from a
-  pre-push hook had every test's `git init` / `git commit` in a temp repo of its own act on the maintainer's repository. The
+  pre-push hook had every test's `git init` / `git commit` in a temp repo of its own act on the maintainer's repository; 1.54: nor
+  the Claude Code session the suite runs in (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` — the engine's write journal records that
+  session: a chain run from Claude Code's shell journaled it, one run from a terminal did not). The
   child runs `isolate()` again before it loads a file, and both harnesses first thing (a no-op in the folder the runner gave
   it), so a chain started by hand (`DEV_SPEC_TEST_CHAIN=<file> node mcp/test.js`) is isolated too. Why: the main checkout
   keeps a git-ignored dogfood `.specs/` (meta.lang pt) at the repo root, and a test that started the CLI or a hook without

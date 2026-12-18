@@ -1054,7 +1054,7 @@ function recordSpecEdit(projectDir, name) {
     if (state.invalid) return { ok: false, error: state.invalid }; // never "repaired"
     const at = new Date().toISOString();
     state.lastEditAt = at;
-    writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
+    writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2) + "\n");
     return { ok: true, feature: f.slug, at };
   }, { waitMs: SPEC_EDIT_LOCK_WAIT_MS, onBusy: () => ({ ok: false, busy: true }) });
 }

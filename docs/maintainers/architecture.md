@@ -97,6 +97,9 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
   autopilot.js                 1.45 the autopilot (autopilotGrant, autopilotStep, autopilotPause): what hooks/autopilot-hook.js asks
                                the engine — a typed grant's check, one Stop's push or end, the agent's Status pause; hook-only, no
                                tool, no CLI command, no write — LAZY (claude-code-integration.md → Hooks and commands)
+  after.js                     1.54 the after-check (afterCheck): what hooks/after-hook.js asks once a guarded call changed a guarded
+                               file — each change judged (the write journal, the asked marker, git's verdict), undone under the
+                               engine's locks, the report worded; hook-only — LAZY (claude-code-integration.md → The after-check)
   import/                      spec_import: index.js · common.js · kiro · speckit · openspec · plan · bmad · fluidplan · steering —
                                LAZY (the tool lists IMPORT_TOOLS / STEERING_IMPORT_TOOLS: scaffold.js)
 mcp/lib/i18n.js · i18n/        the localized content: the facade (the tables, LAYOUTS — the structure every language shares)
@@ -118,9 +121,11 @@ hooks/hooks.json               UserPromptSubmit → prompt-hook.js · PreToolUse
                                (Write|Edit|NotebookEdit|Bash|PowerShell|Monitor) + approval-hook.js (approval tools, shells,
                                Write / Edit / NotebookEdit, other MCP servers' file tools) + autopilot-hook.js (AskUserQuestion) +
                                e2e-hook.js (the e2e tester's 26 browser tools — probe.js e2eHookMatcher) +
-                               schedule-hook.js (CronCreate|ScheduleWakeup, 1.47) ·
+                               schedule-hook.js (CronCreate|ScheduleWakeup, 1.47) + after-hook.js (Bash|PowerShell|other MCP
+                               servers' tools, 1.54: the snapshot) ·
                                PostToolUse → spec-hook.js (Write|Edit) + observe-hook.js (Bash|PowerShell, async) + plan-hook.js
-                               (ExitPlanMode) + readonly-hook.js (Agent|Task) · PostToolUseFailure → observe-hook.js ·
+                               (ExitPlanMode) + readonly-hook.js (Agent|Task) + after-hook.js (the same as before, synchronous) ·
+                               PostToolUseFailure → observe-hook.js + after-hook.js ·
                                SessionStart → spec-hook.js · Stop + SubagentStop (^(dev-spec-driven:)?spec-(implementer|
                                simplifier)$) → stop-hook.js, then (the seven plugin agents, async) → observe-hook.js, then
                                (reviewer|verifier) → readonly-hook.js · SubagentStart (reviewer|verifier) → readonly-hook.js —
@@ -132,11 +137,13 @@ hooks/*-hook.js                guard (opt-in guard mode) · approval (opt-in hum
                                autopilot (1.45: the autopilot — the user's grant, the Stop push, away's denied questions) ·
                                readonly (1.45: the read-only review —
                                a reviewer / verifier whose repository changed is VOID) · e2e (1.46: the e2e fence — the
-                               tester's screenshot folder and typed navigation; denies on its own trouble) —
+                               tester's screenshot folder and typed navigation; denies on its own trouble) · after (1.54: the
+                               after-check — a guarded session's call that changed the spec state's guarded files without the
+                               engine or the user's approval is undone) —
                                each exports its decide(raw, opts), run as a process only as the main module (the tests call it
                                in-process: hookIn)
 hooks/hook-utils.js            what the hooks share before the engine loads (the runner — runHook / finish, runByDeadline for the two guards —, probe.js
-                               re-exported on first use, the claim pre-filter…)
+                               re-exported on first use, the claim pre-filter, 1.54 the hooks' temp-folder store and the asked marker…)
 hooks/precommit-check.js       optional git pre-commit validator (a stale ROADMAP.* / SPECS.md refreshed and re-staged)
 hooks/stop-claims.generated.json GENERATED (npm run build, committed): the stop gate's claim patterns, the Stop hook's pre-filter
 AGENTS.md · GEMINI.md · .cursor/ .windsurf/ .github/copilot-instructions.md   rule files for other tools · INTEGRATIONS.md
@@ -174,10 +181,11 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   relative file.
 - **The lazy tier (1.30.1) — the second way to reach a name.** `LAZY` lists the modules no hook and no frequent call needs —
   dupes.js, design-values.js (1.38), design-system.js (1.35), ui-checks.js (1.37), breakpoints.js (1.38), garden.js (1.43),
-  autopilot.js (1.45: only a granted session's hook asks it) and import/ (~15 ms of every engine load until then) —, loaded on
+  autopilot.js (1.45: only a granted session's hook asks it), after.js (1.54: only a guarded call that changed a guarded file) and
+  import/ (~15 ms of every engine load until then) —, loaded on
   the first call of one of `LAZY_ENTRIES` (`duplicateRuns`, `duplicationReport`, `designSystemReport`, `designSystemSeed`,
   `designSystemFinish`, `importSpec`, `planPaths`, `garden`, `gardenLines`, `autopilotGrant`, `autopilotStep`,
-  `autopilotPause`): the tier's functions an eager module links or the facade
+  `autopilotPause`, `afterCheck`): the tier's functions an eager module links or the facade
   takes. Until then `E` holds a STUB of each (a function of the same name that loads the tier, then calls the real one), so the
   eager modules and the facade keep the ordinary `__link` / destructure — the stub IS the name they link. `loadLazyTier()`
   requires the tier's modules in order, merges their exports into the tier's own namespace (`E`'s names, every tier export, the
@@ -204,7 +212,7 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   a new one goes there); operations.js, which no engine module requires, it doesn't.
 - **Few, cohesive files.** Every hook and CLI call is a fresh process that loads the whole engine, and on Windows each file
   costs ~0.65 ms before any compile (the open is the expensive part): 35 modules loaded with the engine (+ dupes.js, design-values.js,
-  design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
+  design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js, after.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
   the module of the concept; a new file must earn its load cost. The facade's first line enables Node's compile cache (`module.enableCompileCache()`, Node ≥ 22.8; `NODE_COMPILE_CACHE`,
   `NODE_DISABLE_COMPILE_CACHE=1`): it saves the compile of large modules but costs a cache-file read per module — a tiny module
   loads SLOWER with it. Measure by interleaving the variants in fresh processes, p50 + spread — never one run. On a slow file
@@ -334,6 +342,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.53** — shell-values.js and shell-reach.js (claude-code-integration.md → The spec state reached by its words' values): concerns of their
   own, between approval.js and shell-folders.js in what they call, eager as both are (the approval hook reads them on every shell command that
   names the spec state or takes a folder). The eager count is 35; a fresh process takes 4 ms more (p50 of 101 in turns, Windows: 180.7 → 184.7 ms).
+- **1.54** — engine/after.js, the after-check's judge (claude-code-integration.md → The after-check): LAZY — only a guarded session's call
+  that changed a guarded file reaches it, through hooks/after-hook.js; every other engine load pays nothing. Its shared rules (the journal's
+  place, a file's key, a guarded file's digest) and dev-guardian's gate rule (`guardianGuardOn`, moved from guardian.js) live in probe.js: the
+  engine's journal writer (files.js) and the hook read them without the engine. The hooks' temp-folder store (the read-only check's since 1.45)
+  moved into hook-utils.js, where the after-check's store and the approval hook's asked marker use it too.
 - **1.36.0 review 2** — the eager count (Few, cohesive files) and the entry above still said 24, protect.js alone: 25 with
   port.js; mcp/tests/17-docs-identifiers.js now holds the eager count to engine/index.js `MODULES`, as it holds README's tree.
 - **1.37** — engine/ui-checks.js, the UI checks (quality.md → UI checks): LAZY after design-system.js — only the feature

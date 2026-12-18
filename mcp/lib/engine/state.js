@@ -421,7 +421,7 @@ function roadmapError(projectDir) {
 function writeRoadmap(projectDir, rm) {
   const bad = roadmapError(projectDir);
   if (bad) throw new Error(bad); // last line of defence; mutators return this as { ok:false } first
-  writeFileAtomic(roadmapPath(projectDir), JSON.stringify(rm, null, 2));
+  writeFileAtomic(roadmapPath(projectDir), JSON.stringify(rm, null, 2) + "\n");
 }
 
 function findCycle(depsMap) {

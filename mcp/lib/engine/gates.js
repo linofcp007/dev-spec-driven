@@ -322,7 +322,7 @@ function approvePhase(projectDir, name, phase, by, opts = {}) {
   // lock (opts.protectWalk, protect.js protectWalkFirst); a later approval keeps that snapshot; a test another feature lists keeps that
   // feature's hash (1.36.0 review 4)
   const protectSnap = p === "tasks" && (!so || so.complete) ? protectOnApproval(projectDir, f.slug, state, opts.protectWalk) : null;
-  writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2) + "\n");
   // a fast-forward refreshes ROADMAP.md once, after its last phase (opts.noRefresh — internal, never a tool argument)
   if (opts.noRefresh !== true) maybeRefreshRoadmap(projectDir);
   const res = { ok: true, feature: f.slug, approved: p, approvals: state.approvals };
@@ -541,7 +541,7 @@ function revokeApproval(projectDir, name, phase, by, opts) {
     if (rest.length) state.lastApprovedPhase = rest[rest.length - 1][0];
     else delete state.lastApprovedPhase;
   }
-  writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2) + "\n");
   // 1.46 a FULL revocation at ask / deny is kept by the repository's record (guards.js recordRevocation, the record's lock waited for): a
   // .state.json restored from before it reads the phase as revoked (state.js revocationCut); one not kept is said (W2's reporter)
   const kept = appr ? recordRevocation(projectDir, f.slug, p, record.at) : undefined;
@@ -1420,7 +1420,7 @@ function impactReport(projectDir, name, opts = {}) {
   const change = { at: new Date().toISOString(), phase, snapshot: snap.rel, added: keys(res.added, idKey), modified: keys(res.modified, idKey),
     removed: keys(res.removed, idKey), reopened: toReopen.map((b) => b.number), digests };
   state.changes = (state.changes || []).concat([change]);
-  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2) + "\n");
   maybeRefreshRoadmap(projectDir);
   const note = change.reopened.length ? [I.reopened(change.reopened.map((n) => "#" + n).join(", "), slug, ap), retireList ? RT.retireNote(retireList) : null].filter(Boolean).join(" ")
     : retireList ? RT.recordedRetire(state.changes.length, retireList, slug, ap) : I.recordedOnly(state.changes.length, slug, ap);
@@ -1562,7 +1562,7 @@ function setFeatureFlow(projectDir, name, flow) {
   if (res.changed) {
     if (pf.flow === "design-first") state.flow = "design-first";
     else delete state.flow; // the default order: no key (a pre-1.14 engine reads the feature as it always did)
-    writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
+    writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2) + "\n");
     maybeRefreshRoadmap(projectDir);
   }
   res.order = flowOrderText(f.dir, tracks, pf.flow);
@@ -1593,7 +1593,7 @@ function storeCreateFlow(dir, flow) {
   const j = stateData(dir);
   if (!isObj(j.data)) return;
   j.data.flow = flow;
-  writeFileAtomic(statePath(dir), JSON.stringify(j.data, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(j.data, null, 2) + "\n");
 }
 
 // a change stays XS: 1–3 acceptance criteria, 1–3 tasks, no optional track (a +track is a design's worth of sections).

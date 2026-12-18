@@ -157,6 +157,7 @@ const PTBR_PHRASES = {
   "à espera das": "aguardando as", "à espera": "aguardando",
   // a symlink is a "link" in Brazil (a "ligação" is a phone call); a connection to the harness, an integration
   "é uma ligação simbólica": "é um link simbólico", "uma ligação (simbólica, ou uma junction)": "um link (simbólico ou junction)",
+  "passa agora por uma ligação simbólica": "passa agora por um link simbólico", // 1.54 the after-check's link line
   "uma ligação (link simbólico, junction)": "um link (simbólico ou junction)",
   "é uma ligação ou uma pasta": "é um link ou uma pasta", "uma ligação para fora do projeto": "um link simbólico para fora do projeto",
   "repõe a ligação": "restaura o vínculo", "ligação ao harness": "integração com o harness",
@@ -209,7 +210,7 @@ const PTBR_YOU = {
 };
 const PTBR_YOU_SUBJ = {
   alteres: "altere", mudes: "mude", ponhas: "ponha", quebres: "quebre", refaças: "refaça", construas: "construa", decidas: "decida",
-  delegues: "delegue", corras: "execute", apagues: "apague", edites: "edite", esqueças: "esqueça", marques: "marque", saltes: "pule",
+  delegues: "delegue", corras: "execute", ajas: "aja", apagues: "apague", edites: "edite", esqueças: "esqueça", marques: "marque", saltes: "pule",
   assumas: "assuma", escrevas: "escreva", faças: "faça", digas: "diga", tentes: "tente", deixes: "deixe", inventes: "invente",
   confies: "confie", adiciones: "adicione", aproves: "aprove", removas: "remova", voltes: "volte", precises: "precise",
   tenhas: "tenha", possas: "possa", queiras: "queira", sejas: "seja", estejas: "esteja", vás: "vá", ignores: "ignore",

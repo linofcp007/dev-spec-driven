@@ -36,6 +36,17 @@
         ]
       },
       {
+        "matcher": "^(Bash|PowerShell|mcp__(?!plugin_dev-spec-driven_spec-driven__).+)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/after-hook.js"],
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "^AskUserQuestion$",
         "hooks": [
           {
@@ -94,6 +105,17 @@
         ]
       },
       {
+        "matcher": "^(Bash|PowerShell|mcp__(?!plugin_dev-spec-driven_spec-driven__).+)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/after-hook.js"],
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "ExitPlanMode",
         "hooks": [
           {
@@ -125,6 +147,17 @@
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/observe-hook.js"],
             "async": true,
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "^(Bash|PowerShell|mcp__(?!plugin_dev-spec-driven_spec-driven__).+)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/after-hook.js"],
             "timeout": 10
           }
         ]

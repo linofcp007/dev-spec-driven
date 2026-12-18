@@ -92,7 +92,7 @@ const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVEL
   traceGaps, traceMatrix, traceWarningLines, TRACK_MARKER, TRACK_SECTIONS, TRACKERS, trackLabel, trackPacks, FEATURE_SIZES, TRACK_OVERLAPS, TRACK_TASK_OVERLAPS,
   changeViews, closestName, today, dayOf, decodeText, specsReadBlocked, featureBranch, IMPORT_TOOLS,
   userDefaults, VALID_TRACKS, verificationStatus, verifyPipeMasked, commandHasControl, controlVisible, windowsShellFailure, withFeatureLock, withinRoot,
-  withReadCache, writeFileAtomic, writeRoadmapHtml, writeRoadmapMd } = engine;
+  withReadCache, writeFileAtomic, writeRoadmapHtml, writeRoadmapMd, journalMergedState, afterCheck } = engine;
 
 module.exports = {
   CLI_SWITCHES, // the CLI's boolean switches — ONE list (cli/commands.js BOOL_FLAGS, the approval hook's lexer)
@@ -208,6 +208,8 @@ module.exports = {
   // the write gate for a .specs/ file a script outside the engine owns — the eval harness's evals/baseline.json
   // (it wrote with a raw fs.writeFileSync, through any link under .specs/). → { ok: true, file } | the gate's refusal (the wrapper below).
   writeSpecFile: (file, text) => { writeFileAtomic(file, text); return { ok: true, file }; },
+  afterCheck, // 1.54: the after-check's judge — what a call changed in the guarded files: accepted, undone or reported (hooks/after-hook.js)
+  journalMergedState, // 1.54: git's merge driver — its merge journaled at the work tree's path before git writes it there (the after-check)
 
   traceGaps,
   traceGapLines,

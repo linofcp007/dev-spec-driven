@@ -73,12 +73,12 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   detector · Design-system registry · UI checks · UI state matrix · Reference examples.
 - **`docs/maintainers/claude-code-integration.md`** — before changing a hook (the one UserPromptSubmit process, the
   autopilot and away's raise — its `all` / `run`, the run's record and the end notice, 1.47 —, the read-only check, the e2e
-  fence, the schedule fence — each hook's fail mode), a command name, guard mode, the
+  fence, the schedule fence, the after-check — its snapshot, judge, write journal and asked marker, 1.54 — each hook's fail mode), a command name, guard mode, the
   approval guard (git's pathspecs, Windows' file commands, other MCP servers' tools, the floor — the guards' record in git's common dir, 1.46), the
   status line, user defaults, the dev-spec project probe or the plan-mode bridge: Hooks and commands · Guard mode · Human
   approval guard · Claude Code integration.
 - **`docs/maintainers/conventions.md`** — before touching feature folders, `.state.json` / roadmap.json writes (or adding a key
-  to them — the merge driver must know it), any write under .specs/ (the write gate, the dry-run sink) or read below it (the read
+  to them — the merge driver must know it), any write under .specs/ (the write gate, the dry-run sink, the write journal — 1.54) or read below it (the read
   gate: nothing read through a link, 1.41.1), the locks (the guards' record's too), process
   I/O or the CLI's table, flags and exit codes: Conventions & gotchas — Feature folders · The project folder · The write
   gate · The read gate · The dry-run sink · JSON state · Merging the spec state · The locks · Flush stdout before exiting · Calendar dates ·
@@ -177,7 +177,7 @@ cli/run.js · cli/git.js        done --run / finish --run's runs (process tree, 
 cli/completion.js              shell completion + the hidden __complete and the status line's pre-check (no engine)
 hooks/                         hooks.json (auto-loaded) + guard / approval / observe / spec / stop / plan / prompt (ONE
                                UserPromptSubmit process) / autopilot / readonly / e2e (the e2e tester's fence) / schedule
-                               (the schedule fence) hooks + pre-commit
+                               (the schedule fence) / after (the after-check, 1.54) hooks + pre-commit
 commands/ · agents/            the 23 slash commands (also the MCP prompts) · the 7 plugin subagents
 skills/dev-spec-driven/        SKILL.md (the workflow — its source of truth) + references/ (read on demand)
 evals/                         plugin evals for `claude plugin eval` (maintainer-side, local only) · e2e-real/ (the real-browser
@@ -191,7 +191,7 @@ AGENTS.md · GEMINI.md · .cursor/ · .windsurf/ · .github/copilot-instructions
 
 ## Tests
 `node mcp/test.js` drives the full MCP handshake and exercises every tool, prompt and resource against a temp project
-(4026 assertions, incl. a PT and an ES end-to-end scaffold, per-feature lang override, the prose guards —
+(4053 assertions, incl. a PT and an ES end-to-end scaffold, per-feature lang override, the prose guards —
 README tool tables, rule files, no PR/CI steering — the behavioural eval fixtures, and a regression per review finding);
 `node cli/test-cli.js` adds 788 for the CLI. The harness fails (exit 1) if the server dies or stops
 answering — never let it drain to exit 0. Add an assertion when you add a tool or change behavior — in the file of its

@@ -1412,8 +1412,15 @@ function observedLogFile(projectDir, slug) {
   return f.ok ? path.join(f.dir, ".execution", OBSERVED_LOG) : null;
 }
 // The log's entries, oldest first (malformed lines skipped; at most the newest 4 × OBSERVED_MAX_BYTES read).
+const observedRecord = (e) => typeof e.command === "string" && Number.isInteger(e.exitCode) && typeof e.at === "string";
 function readObservedLog(file) {
-  return readLogTail(file, 4 * OBSERVED_MAX_BYTES).records.filter((e) => typeof e.command === "string" && Number.isInteger(e.exitCode) && typeof e.at === "string");
+  return readLogTail(file, 4 * OBSERVED_MAX_BYTES).records.filter(observedRecord);
+}
+// One line as readObservedLog takes it (a record with a command, an integer exit code and a time) — what a trim keeps of a log
+function observedLineOk(line) {
+  let e;
+  try { e = JSON.parse(line); } catch { return false; }
+  return isRecord(e) && observedRecord(e);
 }
 // A git-ignored .execution/ JSON-lines log (observed.jsonl, 1.41 friction's timings.jsonl), its newest `max` bytes at most → { records
 // (the lines that parse to an object, oldest first), read (the bytes read) } — no file: none.
@@ -1988,7 +1995,7 @@ function recordFinishChecks(projectDir, slug, dir, evidence, lng, ranBy, runStar
       history: hist.concat([run]).slice(-EVIDENCE_HISTORY) };
   }
   state.finishChecks = fc;
-  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(state, null, 2) + "\n");
   // the observed stamp: suiteChecks[].observed · a guardian check's verdict (stable): here and in suiteChecks[].guardian · 1.41: metrics
   // (the count read), metricsMalformed / metricsLastMalformed / metricsDropped (what the reader could not read)
   return { recorded: runs.map((r) => Object.assign({ name: r.name, exitCode: r.run.exitCode }, r.guardian ? { guardian: r.guardian.verdict } : {}, r.read ? metricResultFields(r.read.read, true) : {})) };
@@ -2354,6 +2361,7 @@ module.exports = { normalizeEvidence, placeholderCommand, taskStamp, isRecord, e
   setEvidenceMode, observedRun, observedAny, observedStamp, stripCdPrefix, runRootStamp, proofIncomplete, runProvesVerify,
   observeRun, observedNorm, observedBodies, projectChecks, checksInput, checksPlanError, writeChecks, recordFinishChecks,
   appendLog, readLogTail, validCheckName, // 1.41 friction.js: the one appender and tail reader of the .execution/ logs, a check-shaped name
+  validCheckCmd, observedLineOk, // 1.54 after.js: a project check's command as projectChecks reads it, an observed line as the trim keeps it
   fastCheckOf, fastCheckInput, fastPlan, setFastCheck, fastCheckStatus, fastCheckOffer, fixerCommand, // 1.36 the fast check (meta.fastCheck)
   suiteStatus, runStartStamp, runStartOf, suiteLabel, commitTag, suiteSummaryLines, b5DoctorChecks, parseGitLog, taskCommits,
   unverifiedLabel, specChangedSince, untickedSince,

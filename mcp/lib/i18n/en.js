@@ -2513,6 +2513,33 @@ const msg = {
         more: (n) => `and ${n} more`,
       },
     },
+    // 1.54 the after-check (hooks/after-hook.js + engine/after.js): a Bash / PowerShell / other MCP server's call of a guarded session
+    // changed the spec state's guarded files (the approvals, the guards' settings, observed evidence, dev-guardian's baseline) and nothing
+    // that may change them did it. blockReason is read by the agent (level "ask" | "deny" — the project's approval guard), userNote by the
+    // user ({cmds}: the terminal commands that put the agent's version of each undone file back). Paths come as they are.
+    afterCheck: {
+      blockReason: (level, list, anyUndone) => `dev-spec after-check: this call changed the spec state's guarded files ${level === "deny" ? "that the approval guard (deny) lets only the user change" : "without the approval guard asking the user"}: ${list}. ${anyUndone ? "What could be undone was put back; the user decides on the change." : "It was left in place."} Don't act on that change and run nothing more toward it — tell the user what changed. ${level === "deny"
+        ? "Never make it another way: only the user can make it."
+        : "To make the change, ask the user: they make it, or approve it when you make it again with a plain command naming the file (the approval guard asks them)."}`,
+      userNote: (list, cmds) => `dev-spec after-check: a call changed the spec state's guarded files without your approval: ${list}.` + (cmds.length ? ` To keep the agent's version instead, run in a terminal (its copy is kept until 24 hours after this session's last check): ${cmds.map((c) => "`" + c + "`").join(" · ")}` : ""),
+      line: {
+        undone: (p) => `${p} (put back as it was)`,
+        removed: (p) => `${p} (new: removed)`,
+        back: (p) => `${p} (deleted: put back — the folder's other files were not)`,
+        restored: (p) => `${p} (deleted: put back)`,
+        git: (p) => `${p} (git also moved in this call: left in place)`,
+        overlap: (p) => `${p} (an approved call ran at the same time: left in place)`,
+        noCopy: (p) => `${p} (no copy from before the call: left in place)`,
+        busy: (p) => `${p} (in use: left in place)`,
+        again: (p) => `${p} (changed again since: left in place)`,
+        failed: (p) => `${p} (could not be written back: left in place)`,
+        late: (p) => `${p} (the check ran out of time: left in place)`,
+        link: (p) => `${p} (now reached through a link: left in place)`,
+        unread: (p) => `${p} (too big or unreadable to check: left in place)`,
+        move: (p) => `${p} (moved by dev-spec in a way the check does not follow: left in place)`,
+      },
+      more: (n) => `and ${n} more`,
+    },
     // 1.36 the fast check (roadmap.json meta.fastCheck · spec_init {fastCheck} · `dev-spec init --fast-check`): ONE project check run on
     // its own after each small edit — warn only. `meta.fastCheck`, `_Verify:_`, the flags and the check names stay English.
     fastCheck: {

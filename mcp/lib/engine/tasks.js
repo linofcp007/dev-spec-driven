@@ -748,7 +748,7 @@ function completeTask(projectDir, name, number, evidence, opts = {}) {
     // when this task was ticked (state.ticks[n]) — the roadmap forecasts' completion times; a hand-broken ticks value is left alone
     if (state.ticks === undefined || isRecord(state.ticks)) state.ticks = { ...(state.ticks || {}), [key]: now };
   }
-  if (ev || ticks) writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2)); // one write, before the tick
+  if (ev || ticks) writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2) + "\n"); // one write, before the tick
   let updated = text;
   if (ticks) {
     // Tick the resolved line at its checkbox column (line endings, CRLF included, are kept).
@@ -940,7 +940,7 @@ function untickTask(projectDir, name, number, opts = {}) {
   const entry = { n, at: new Date().toISOString() };
   if (reason.value) entry.reason = reason.value;
   state.unticks = (Array.isArray(state.unticks) ? state.unticks : []).concat([entry]);
-  writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2) + "\n");
   const lines = text.split("\n");
   const raw = lines[task.line];
   lines[task.line] = raw.slice(0, task.col) + " " + raw.slice(task.col + 1);

@@ -28,17 +28,19 @@ const gitEnv = (env) => ({ ...(env || process.env), GIT_OPTIONAL_LOCKS: "0", GIT
 
 // → { ok, status, stdout, stderr, error } — ok: git ran and exited 0. `error`: git could not run (not installed, ENOENT; the
 // timeout, ETIMEDOUT; output past the buffer, ENOBUFS) or spawnSync threw. Never throws. opts.timeout: a shorter limit than the 30 s
-// (1.45: the read-only review's hook, inside its own 10 s).
+// (1.45: the read-only review's hook, inside its own 10 s). opts.input: what git reads on stdin; opts.buffer: stdout as bytes (1.54: the
+// after-check's `cat-file --batch`, a file's committed bytes).
 function gitRun(args, opts) {
   const o = opts || {};
   let r;
   try {
-    r = spawnSync("git", args, { cwd: o.cwd, encoding: "utf8", timeout: o.timeout > 0 ? o.timeout : GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: GIT_MAX_BUFFER, env: gitEnv(o.env) });
+    r = spawnSync("git", args, { cwd: o.cwd, encoding: o.buffer === true ? "buffer" : "utf8", input: o.input, timeout: o.timeout > 0 ? o.timeout : GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: GIT_MAX_BUFFER, env: gitEnv(o.env) });
   } catch (e) {
     return { ok: false, status: null, stdout: "", stderr: "", error: e };
   }
   const error = (r && r.error) || null;
-  return { ok: !error && r.status === 0, status: r ? r.status : null, stdout: String((r && r.stdout) || ""), stderr: String((r && r.stderr) || ""), error };
+  const out = o.buffer === true ? (r && Buffer.isBuffer(r.stdout) ? r.stdout : Buffer.alloc(0)) : String((r && r.stdout) || "");
+  return { ok: !error && r.status === 0, status: r ? r.status : null, stdout: out, stderr: String((r && r.stderr) || ""), error };
 }
 // What git printed when it succeeded, else null (git missing, not a repository, a failed command).
 function gitText(args, opts) {

@@ -214,7 +214,8 @@ en otros clientes MCP son los prompts del servidor.
 
 **Las aprobaciones son tuyas.** Con la guardia de aprobaciones activada (`/spec-setup init`, `approvalGuard` ask / deny),
 la aprobación de un agente, la eliminación de una función o una escritura del estado de las specs te pregunta primero o se
-rechaza. Frena accidentes y atajos casuales, no a un agente decidido con una shell — una barrera, no una sandbox
+rechaza; tras cada comando, un segundo hook restaura un cambio en los ficheros del estado de las specs que no hicieron ni
+dev-spec ni tú (1.54). Frena accidentes y atajos casuales, no a un agente decidido con una shell — una barrera, no una sandbox
 ([INSTALL.md](./INSTALL.md)). ¿Usas también superpowers? dev-spec-driven cubre sus skills de planificación, TDD,
 depuración, verificación, revisión y cierre en el trabajo de funciones; `/spec-setup superpowers` escribe esa precedencia
 en tu `CLAUDE.md`.
@@ -363,13 +364,13 @@ dev-spec-driven/                      ← raíz del plugin
 │   ├── server.js                     ← servidor MCP local por stdio (32 herramientas + prompts + recursos, sin dependencias)
 │   ├── servers.json                  ← registro MCP del plugin (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← la fachada del motor (el único objeto que cargan el servidor, la CLI y los hooks)
-│   ├── lib/engine/                   ← el motor: 42 módulos, uno por asunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + un importador por herramienta de origen (import/)
+│   ├── lib/engine/                   ← el motor: 43 módulos, uno por asunto (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + un importador por herramienta de origen (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← contenido localizado (en · pt · es) + la derivación pt-BR
 │   ├── lib/prompts-resources.js      ← prompts MCP (uno por comando) + recursos specs://
 │   ├── evals/run-evals.js            ← harness de evals local (tu clave de API; --dry-run sin conexión)
 │   └── test.js · tests/              ← la suite MCP, un fichero por área (cli/test-cli.js + cli/tests/: la suite de la CLI)
 ├── scripts/                          ← build.js · test-runner.js (el runner de las dos suites) · test-docker.js (contenedores Linux)
-├── hooks/                            ← comprobaciones al guardar, estado en SessionStart, gate de evidencia Stop / SubagentStop, registro de la evidencia observada, el hook del prompt, el autopilot, revisiones de solo lectura, la valla del e2e, la valla de las programaciones, guardias opcionales, pre-commit
+├── hooks/                            ← comprobaciones al guardar, estado en SessionStart, gate de evidencia Stop / SubagentStop, registro de la evidencia observada, el hook del prompt, el autopilot, revisiones de solo lectura, la valla del e2e, la valla de las programaciones, guardias opcionales y la comprobación tras el comando, pre-commit
 ├── AGENTS.md                         ← flujo portable (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← reglas por herramienta
 ├── integrations/                     ← plantillas de configuración MCP por herramienta (`mcp-config` rellena la ruta)

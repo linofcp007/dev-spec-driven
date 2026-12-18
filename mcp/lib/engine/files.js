@@ -169,6 +169,7 @@ function writeIfAbsent(file, content) {
   }
   forgetCached(file);
   mkdirp(path.dirname(file));
+  journalWrite(file, () => [{ h: PROBE.stateDigest(file, toBuf(content)) }]); // (1.54) an entry no file matches when it exists: harmless
   try {
     fs.writeFileSync(file, content, { encoding: "utf8", flag: "wx" }); // atomic "create only" — never clobbers
     return true;
@@ -212,8 +213,8 @@ function writeFileAtomic(file, content) {
   if (CTX.DRY_RUN) { dryPut(file, content); return; } // recorded, not written
   forgetCached(file);
   mkdirp(path.dirname(file));
-  const data = Buffer.isBuffer(content) ? content : ArrayBuffer.isView(content) ? Buffer.from(content.buffer, content.byteOffset, content.byteLength)
-    : Buffer.from(String(content), "utf8");
+  const data = toBuf(content);
+  journalWrite(file, () => [{ h: PROBE.stateDigest(file, data) }]); // (1.54) before the write: the after-check's journal
   const tmp = file + "." + process.pid + "." + Date.now() + ".tmp";
   let created = false, moved = false;
   try {
@@ -251,6 +252,7 @@ function specWrite(file, text, opts = {}) {
   specsWriteGate(file);
   if (CTX.DRY_RUN) { dryPut(file, (readRaw(file) || "") + String(text)); return true; } // the appended text, recorded
   forgetCached(file);
+  journalWrite(file, () => PROBE.logLines(String(text)).map((l) => ({ a: PROBE.lineDigest(l) }))); // (1.54) each appended line
   const C = fs.constants;
   const fd = fs.openSync(file, C.O_WRONLY | C.O_APPEND | C.O_CREAT | (C.O_NOFOLLOW || 0), 0o666);
   try {
@@ -268,6 +270,7 @@ function removeSpecFile(file) {
   specsWriteGate(file);
   if (CTX.DRY_RUN) { const had = existsRaw(file); dryPut(file, null); return had; } // recorded as removed
   forgetCached(file);
+  journalWrite(file, () => [{ h: null }]); // (1.54)
   try {
     fs.unlinkSync(file);
     return true;
@@ -288,6 +291,90 @@ function removeEmptySpecDir(dir) {
     return true;
   } catch {
     return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The write journal (1.54 — the after-check, hooks/after-hook.js). Each write this module makes to a guarded file (probe.js guardedFileOf:
+// roadmap.json, a .state.json, an observed log, guardian.cjs — the guards' record too) is journaled BEFORE it is made: an after-check
+// racing an engine write (the observe hook's async append, the MCP server in the same batch) never meets one the journal doesn't hold.
+// One line per entry, { p: probe.js fileKey, h: stateDigest of the new content | null (gone) — or a: an appended line's lineDigest —, t },
+// in the journal beside the file (probe.js journalPathOf: <the nearest .specs>/.execution/writes.jsonl; .execution/ ignores itself),
+// rotated past JOURNAL_MAX bytes to writes.old.jsonl. A write that then fails leaves an entry no file matches: harmless. Best effort: a
+// journal that can't be written (a read-only folder, a link on the way — the gate) never fails the write — the after-check then reads
+// that change as not the engine's (it undoes it, keeping the bytes, and says so). Never in a dry run. entries(): built only for a
+// guarded file (no digest on any other write). Each entry also says who wrote it: w — the process's surface, set on globalThis under
+// JOURNAL_WRITER by the process itself ("mcp" mcp/server.js, "cli" cli/main.js, "hook" hooks/hook-utils.js, "after" the after-check's
+// restore; "lib" a script that required the engine and set none — a process setting, never an environment variable a child inherits) —
+// and c — the Claude Code session whose shell ran it (CLAUDECODE=1: CLAUDE_CODE_SESSION_ID, "?" without one): an approval-class change
+// a CLI or a script made inside the call's own session is the call's own, journaled or not (engine/after.js). A whole-file entry (h) also
+// says what it replaced — r: the digest of the file as it is just before the write (null: absent; "?": there, unreadable) — so the
+// after-check accepts a change only along a chain of journaled writes from what it saw before the call: a CLI write that carries an
+// unjournaled edit it read is no link of it.
+const JOURNAL_WRITER = Symbol.for("dev-spec-driven.journalWriter");
+function journalPrior(file) {
+  let st;
+  try { st = fs.lstatSync(file); } catch (e) { return e && (e.code === "ENOENT" || e.code === "ENOTDIR") ? null : "?"; }
+  if (!st.isFile()) return null; // a link, a folder: what the after-check's walk reads as no file
+  const buf = readBytes(file);
+  return buf ? PROBE.stateDigest(file, buf) : "?";
+}
+function journalWrite(file, entries) {
+  if (CTX.DRY_RUN) return;
+  let j;
+  try { j = PROBE.journalPathOf(file); } catch { return; }
+  if (!j) return;
+  try {
+    const p = PROBE.fileKey(file), t = Date.now(), w = typeof globalThis[JOURNAL_WRITER] === "string" ? globalThis[JOURNAL_WRITER] : "lib";
+    const c = process.env.CLAUDECODE === "1" ? String(process.env.CLAUDE_CODE_SESSION_ID || "").trim() || "?" : null;
+    const list = entries();
+    const whole = (e) => Object.prototype.hasOwnProperty.call(e, "h");
+    const r = list.some(whole) ? journalPrior(file) : undefined;
+    const text = list.map((e) => JSON.stringify(Object.assign({ p }, e, whole(e) ? { r } : {}, { t, w }, c ? { c } : {})) + "\n").join("");
+    if (!text) return;
+    const ex = path.dirname(j);
+    ensureDir(ex);
+    writeIfAbsent(path.join(ex, ".gitignore"), "*\n"); // (no guarded file: never journaled itself)
+    specsWriteGate(j);
+    let st = null;
+    try { st = fs.lstatSync(j); } catch { st = null; }
+    if (st && st.isFile() && st.size > PROBE.JOURNAL_MAX) fs.renameSync(j, path.join(ex, PROBE.JOURNAL_OLD)); // both are read
+    const C = fs.constants;
+    const fd = fs.openSync(j, C.O_WRONLY | C.O_APPEND | C.O_CREAT | (C.O_NOFOLLOW || 0), 0o666);
+    try {
+      const buf = Buffer.from(text, "utf8");
+      for (let off = 0; off < buf.length;) off += fs.writeSync(fd, buf, off, buf.length - off);
+    } finally {
+      try { fs.closeSync(fd); } catch { /* closed */ }
+    }
+  } catch { /* best effort: never fails the write */ }
+}
+// git's merge driver (`dev-spec merge-state`): the CLI writes its merge into git's temp file, and git then writes the work tree's file at
+// <path> — journaled there, as the driver's ("driver": the after-check accepts it only while git is at work in that repository).
+function journalMergedState(file, text) {
+  const prev = globalThis[JOURNAL_WRITER];
+  globalThis[JOURNAL_WRITER] = "driver";
+  try { journalWrite(file, () => [{ h: PROBE.stateDigest(file, toBuf(text)) }]); } finally { globalThis[JOURNAL_WRITER] = prev; }
+}
+const toBuf = (content) => (Buffer.isBuffer(content) ? content : ArrayBuffer.isView(content) ? Buffer.from(content.buffer, content.byteOffset, content.byteLength)
+  : Buffer.from(String(content), "utf8"));
+// The guarded files a folder move takes along — the ones the after-check reads (a feature's .state.json and observed log) — each
+// journaled gone at `from` and with its content at `to`, before the move, each entry naming the other end (m: its key — the after-check
+// pairs the two by it). A folder whose entries can't be read: none. A move into a `.`-named folder (remove's tombstone, deleted next) is
+// no place a feature is read from — neither by the engine's listings nor by the after-check's walk: journaled as the removal it is.
+function journalMove(from, to) {
+  if (CTX.DRY_RUN) return;
+  const gone = path.basename(to).startsWith(".");
+  for (const rel of [".state.json", path.join(".execution", "observed.jsonl")]) {
+    let buf = null;
+    try { if (fs.lstatSync(path.join(from, rel)).isFile()) buf = fs.readFileSync(path.join(from, rel)); } catch { buf = null; }
+    if (buf === null) continue;
+    const a = path.join(from, rel), b = path.join(to, rel);
+    if (gone) { journalWrite(a, () => [{ h: null }]); continue; }
+    let ka, kb;
+    try { ka = PROBE.fileKey(a); kb = PROBE.fileKey(b); } catch { ka = kb = undefined; } // (no key: the ends unpaired — each judged alone)
+    journalWrite(a, () => [{ h: null, m: kb }]);
+    journalWrite(b, () => [{ h: PROBE.stateDigest(b, buf), m: ka }]);
   }
 }
 
@@ -585,6 +672,7 @@ function withMoveLock(projectDir, dir, slug, rel, fn) {
 const DIR_RENAME_RETRY_MS = [10, 20, 40, 80, 120, 180, 250, 300, 400];
 function renameDirSync(from, to) {
   dryRunRefused("a folder move");
+  journalMove(from, to); // (1.54) the guarded files it takes along
   for (let attempt = 0; ; attempt++) {
     try {
       return fs.renameSync(from, to);
@@ -1045,7 +1133,7 @@ function changeAlias(file) {
   const ch = path.join(dir, CHANGE_FILE);
   if (!existsRaw(ch)) return null;
   const raw = readRaw(path.join(dir, ".state.json"));
-  if (raw == null || !raw.includes("change")) return null;
+  if (raw == null || (!raw.includes("change") && !raw.includes("\\"))) return null; // (an escaped "kind" holds a backslash: parsed)
   try {
     const j = JSON.parse(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
     return j && typeof j === "object" && j.kind === "change" ? ch : null;
@@ -1223,6 +1311,25 @@ function readRaw(file) {
 function readBytes(file) {
   if (gateNothing(specsReadGate(file))) return null;
   try { return fs.readFileSync(file); } catch { return null; }
+}
+// A file's bytes from `offset` on, with its size and identity (device, inode, birth time) read from the same open, through the read
+// gate — or null. The after-check's re-read of a journal it already read (engine/after.js journalSince): only what was appended.
+function readBytesFrom(file, offset) {
+  if (gateNothing(specsReadGate(file))) return null;
+  let fd = null;
+  try {
+    fd = fs.openSync(file, "r");
+    const st = fs.fstatSync(fd);
+    const from = Math.min(Math.max(0, Number(offset) || 0), st.size);
+    const buf = Buffer.allocUnsafe(st.size - from);
+    let n = 0;
+    while (n < buf.length) { const r = fs.readSync(fd, buf, n, buf.length - n, from + n); if (r <= 0) break; n += r; }
+    return { buf: buf.subarray(0, n), size: from + n, id: `${st.dev}:${st.ino}:${st.birthtimeMs}` };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) try { fs.closeSync(fd); } catch { /* already closed */ }
+  }
 }
 // A file's bytes (the first n of buf) as text, the way a Windows editor or shell wrote them: a UTF-16 BOM decides
 // — FF FE is UTF-16LE (Windows PowerShell 5.1's `>` / Out-File, Notepad's "Unicode"), FE FF UTF-16BE (swapped, then read as LE) —
@@ -1421,4 +1528,4 @@ module.exports = { resolveProjectDir, unexpandedVar, expandHome, notProjectFolde
   readCacheKey, specsFileContained, specsWriteContained, readContained, readIfExists, readFileHead, readFileHeads, decodeText, existsCached,
   existsRaw, CHANGE_FILE, changeAlias, readDirCached, forgetCached, invalidateReadCache, safeReaddir, withinRoot, isDirSafe,
   FOLD_CASE, toPosix, isInsideDir, realPathLoose, networkPathInside, insideDirAlias, isNetworkPath, PROBE_IO,
-  specsReadBlocked, readBytes, specsStat, entryAt, projectFileReal, realRootOf, seedParts, __link };
+  specsReadBlocked, readBytes, readBytesFrom, specsStat, entryAt, projectFileReal, realRootOf, seedParts, journalMergedState, JOURNAL_WRITER, __link };

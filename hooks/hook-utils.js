@@ -26,6 +26,10 @@
 
 const os = require("os");
 const path = require("path");
+// (1.54) The engine's write journal names a hook process's writes "hook" (engine/files.js journalWrite — a process setting, kept when a
+// surface set its own first: mcp/server.js requires this file too, and says "mcp").
+const JOURNAL_WRITER = Symbol.for("dev-spec-driven.journalWriter");
+if (typeof globalThis[JOURNAL_WRITER] !== "string") globalThis[JOURNAL_WRITER] = "hook";
 
 // ---- the hooks' runner ------------------------------------------------------------------------------------------------------
 // ONE process shape for every hook. A hook is its decision — `decide(raw, opts)` → the ONE object it prints (a permission decision,
@@ -80,7 +84,7 @@ function runHook(decide, opts = {}) {
 // error, its exit without an answer, an out-of-memory, a worker that could not start: h.failed's answer. hooks.json's timeout (10 s)
 // minus DEADLINE_MS is the margin for the process's start and the answer's write (measured: claude-code-integration.md → Human approval
 // guard). h: { file, mark, needs(raw, { timedOut }) → falsy: silent, no worker · decide(raw, { timedOut, onLevel }) — onLevel(known): what
-// the worker tells before its answer · failed(why "timeout" | "error", seconds, known, needed) · maxInput, tooBig() }.
+// the worker tells before its answer · failed(why "timeout" | "error", seconds, known, needed) · maxInput, tooBig() · settled(out, raw, asked)? — decide's opts.onAsked(dirs) }.
 // DEV_SPEC_TEST_APPROVAL_DEADLINE_MS lowers the deadline (tests only: the hermetic chains keep DEV_SPEC_TEST_*; it never raises it).
 const DEADLINE_MS = 6000;
 const STUCK_MS = 500; // past the deadline: how long the worker has to end before the hook answers without it
@@ -93,12 +97,13 @@ function deadlineMs(env = process.env) {
 function runByDeadline(h, main) {
   const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
   if (!isMainThread) {
-    if (workerData && workerData[h.mark] === true) parentPort.postMessage({ out: h.decide(workerData.raw, { timedOut: workerData.timedOut, onLevel: (known) => parentPort.postMessage({ known }) }) });
+    if (workerData && workerData[h.mark] === true) parentPort.postMessage({ out: h.decide(workerData.raw, { timedOut: workerData.timedOut, onLevel: (known) => parentPort.postMessage({ known }),
+      onAsked: (dirs) => parentPort.postMessage({ asked: Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string") : [] }) }) });
     return;
   }
   if (!main) return;
   const deadline = deadlineMs();
-  let late = false, settle = null, known = null, needed = null;
+  let late = false, settle = null, known = null, needed = null, asked = null;
   const failed = (why) => h.failed(why, Math.ceil(deadline / 1000), known, needed);
   // Past the deadline the worker is ended first, then the answer is written. (1.50) One held in a native call does not end (STUCK_MS), and
   // Node joins its workers at exit — past Claude Code's timeout, which lets the call through: this process then ends itself the hard way,
@@ -110,7 +115,14 @@ function runByDeadline(h, main) {
     if (settle) setTimeout(() => { if (settle) settle(failed("timeout")); }, worker ? STUCK_MS : 0);
   }, Math.max(0, deadline - process.uptime() * 1000));
   process.on("exit", () => { if (late && worker) process.kill(process.pid, "SIGKILL"); });
+  // (1.54) h.settled(out, raw, asked): the answer as it goes out, seen in the main thread (the approval hook marks an ask for the
+  // after-check there) — never changing it; asked: the folders the worker said its ask was about (null: none said)
+  const done = (out, raw) => { if (typeof h.settled === "function") try { h.settled(out, raw, asked); } catch { /* the answer stands */ } return out; };
   runHook((raw, opts) => {
+    const out = step(raw, opts);
+    return out && typeof out.then === "function" ? out.then((o) => done(o, raw)) : done(out, raw);
+  }, { maxInput: h.maxInput });
+  function step(raw, opts) {
     if (opts.tooBig) return h.tooBig();
     const timedOut = !!opts.timedOut;
     needed = h.needs(raw, { timedOut });
@@ -127,12 +139,13 @@ function runByDeadline(h, main) {
       worker = w;
       w.on("message", (m) => {
         if (m && typeof m === "object" && m.known && typeof m.known === "object") known = m.known;
+        else if (m && typeof m === "object" && Array.isArray(m.asked)) asked = m.asked;
         else if (m && typeof m === "object" && "out" in m && settle) settle(m.out);
       });
       w.on("error", () => { if (settle) settle(failed("error")); });
       w.on("exit", () => { worker = null; if (settle) settle(failed(late ? "timeout" : "error")); });
     });
-  }, { maxInput: h.maxInput });
+  }
 }
 // The payload a decide reads: its raw text → the object it holds, or null (not JSON, or JSON that is no object — an array, a string…);
 // an empty text is {}. eventOf: its event name (hook_event_name, or the camelCase hookEventName), else "".
@@ -381,9 +394,105 @@ function nearGuarded(cwd, command0, guarded) {
 
 // A per-session marker file in the OS temp folder: dev-spec-<kind>-<sha1(session id), 16 hex>.flag (the session id is Claude Code's;
 // hashed, so no path is ever built from it).
+const sessionHash = (sessionId) => require("crypto").createHash("sha1").update(String(sessionId)).digest("hex").slice(0, 16);
 function sessionFlagFile(kind, sessionId) {
-  const h = require("crypto").createHash("sha1").update(String(sessionId)).digest("hex").slice(0, 16);
-  return path.join(os.tmpdir(), "dev-spec-" + String(kind).replace(/[^a-z0-9-]/gi, "") + "-" + h + ".flag");
+  return path.join(os.tmpdir(), "dev-spec-" + String(kind).replace(/[^a-z0-9-]/gi, "") + "-" + sessionHash(sessionId) + ".flag");
+}
+
+// ---- a hook's own store in the OS temp folder (1.45 the read-only check's records; 1.54 the after-check's snapshots) ---------------
+// os.tmpdir()/dev-spec-<kind>[-<uid>]/<sha1(session id), 16 hex>/… — one base per user: a POSIX temp folder is shared (/tmp), so another
+// account's folder never stands in the way (its name carries the uid); Windows' temp folder is the user's own. Hook-owned raw fs, never
+// under .specs/. The folders are 0700 and, on POSIX, this user's: a folder that is not (a link, a file, another user's) is refused.
+const posixUser = () => process.platform !== "win32" && typeof process.getuid === "function";
+const storeBase = (kind) => path.join(os.tmpdir(), "dev-spec-" + kind + (posixUser() ? "-" + process.getuid() : ""));
+const storeSessionDir = (base, sessionId) => path.join(base, sessionHash(sessionId));
+// a folder of ours, as it is: a real folder (never a link), on POSIX this user's and 0700 (tightened when it is ours)
+function isOwnDir(d) {
+  const fs = require("fs");
+  let st;
+  try { st = fs.lstatSync(d); } catch { return false; }
+  if (!st.isDirectory()) return false;
+  if (!posixUser()) return true;
+  if (st.uid !== process.getuid()) return false;
+  if ((st.mode & 0o077) !== 0) { try { fs.chmodSync(d, 0o700); } catch { return false; } }
+  return true;
+}
+function ownDir(d) {
+  try { require("fs").mkdirSync(d, { mode: 0o700 }); } catch (e) { if (!e || e.code !== "EEXIST") return false; }
+  return isOwnDir(d);
+}
+// written whole or not at all: an exclusive temp twin (a leftover of this pid removed first, never written through) renamed over it
+function writeStoreFile(file, data) {
+  const fs = require("fs");
+  const tmp = file + "." + process.pid + ".tmp";
+  try {
+    try { fs.unlinkSync(tmp); } catch { /* none */ }
+    fs.writeFileSync(tmp, data, { flag: "wx", mode: 0o600 });
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    try { fs.unlinkSync(tmp); } catch { /* never written */ }
+    return false;
+  }
+}
+const writeStoreJson = (file, value) => writeStoreFile(file, JSON.stringify(value));
+// the session folders last written more than maxMs ago but `keep` — one readdir of the base, never of the temp folder itself
+function sweepStore(base, keep, nowMs, maxMs) {
+  const fs = require("fs");
+  let names;
+  try { names = fs.readdirSync(base); } catch { return; }
+  for (const n of names) {
+    if (n === keep || !/^[0-9a-f]{16}$/.test(n)) continue;
+    const d = path.join(base, n);
+    try {
+      const st = fs.lstatSync(d);
+      if (st.isDirectory() && nowMs - st.mtimeMs > maxMs) fs.rmSync(d, { recursive: true, force: true });
+    } catch { /* left for the next sweep */ }
+  }
+}
+
+// ---- the after-check's store (1.54, hooks/after-hook.js) -------------------------------------------------------------------------
+// <store>/<session>/<tool_use_id>.pre.json (the snapshot before a call), .asked (the approval guard asked the user about that call — this
+// hook writes it, the after-check reads it: an approved call's changes are the user's), blobs/ (the guarded files' bytes before), kept/
+// (the agent's version of each undone file). DEV_SPEC_TEST_AFTER_DIR (an absolute folder) stands in for the base in the tests.
+const RE_TOOL_ID = /^[\w-]{1,128}$/; // a tool_use_id names a file
+// The tools the after-check looks at — hooks.json's after-hook matcher, read the same way: the shells and other MCP servers' tools (dev-spec's
+// own MCP tools are the engine: journaled, and the approval-shaped ones guarded on their own).
+const AFTER_SHELLS = new Set(["Bash", "PowerShell"]);
+const OWN_MCP_PREFIX = "mcp__plugin_dev-spec-driven_spec-driven__";
+const afterChecked = (tool) => typeof tool === "string" && (AFTER_SHELLS.has(tool) || (tool.startsWith("mcp__") && !tool.startsWith(OWN_MCP_PREFIX)));
+function afterBase(env = process.env) {
+  const t = env.DEV_SPEC_TEST_AFTER_DIR;
+  return typeof t === "string" && t.trim() && path.isAbsolute(t) ? t : storeBase("after");
+}
+// The ids a call's payload carries → { session, id } (either null when absent or unusable). A payload past the hook's parse limit is read
+// by its JSON text: a key at the top level is the only one whose quote is no escaped one (a string value holds `\"`).
+const topKey = (raw, k) => { const m = new RegExp('"' + k + '"\\s*:\\s*"([^"\\\\]{1,4096})"').exec(String(raw || "")); return m ? m[1] : null; };
+function callIds(payload, raw) {
+  const ok = (s, re) => (typeof s === "string" && s.trim() && s.length <= 4096 && (!re || re.test(s)) ? s : null);
+  if (payload && typeof payload === "object") return { session: ok(payload.session_id), id: ok(payload.tool_use_id, RE_TOOL_ID) };
+  return { session: ok(topKey(raw, "session_id")), id: ok(topKey(raw, "tool_use_id"), RE_TOOL_ID) };
+}
+// The approval hook asked the user about this call (its answer `out`: permissionDecision "ask") → the marker the after-check reads:
+// { t, dirs (the guarded projects the ask was about), all (no project known: a deadline's or an engine failure's ask — every one), c (a
+// tool the after-check looks at — afterChecked: its PostToolUse ends the marker; another tool's never does, so its marker counts for
+// nothing for its own agent and, for any other call, only when its ask came during that call), a (the subagent), bg (a Monitor) }.
+// Never throws, never changes the answer.
+function markAsked(payload, raw, out, dirs) {
+  try {
+    const h = out && out.hookSpecificOutput;
+    if (!h || h.permissionDecision !== "ask") return;
+    const tool = payload && typeof payload === "object" ? (typeof payload.tool_name === "string" ? payload.tool_name : payload.toolName) : topKey(raw, "tool_name");
+    const { session, id } = callIds(payload, raw);
+    if (!session || !id) return;
+    const base = afterBase(), dir = storeSessionDir(base, session);
+    if (!ownDir(base) || !ownDir(dir)) return;
+    const list = Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string" && d) : [];
+    // a: the subagent the call is made in (hook input's agent_id; none on the main thread) · bg: a Monitor, whose command runs on
+    const agent = payload && typeof payload === "object" ? payload.agent_id : topKey(raw, "agent_id");
+    writeStoreJson(path.join(dir, id + ".asked"), { t: Date.now(), dirs: list, all: !list.length, c: afterChecked(tool),
+      ...(typeof agent === "string" && agent ? { a: agent } : {}), ...(tool === "Monitor" ? { bg: true } : {}) });
+  } catch { /* no marker: the after-check judges the call as unasked */ }
 }
 
 // The language of a fence's deny (hooks/e2e-hook.js, 1.46; hooks/schedule-hook.js, 1.47): the raw meta.lang of the first session
@@ -447,7 +556,8 @@ function claimMatch(message, f, scan) {
   return new RegExp(sc.source(f.word.pre + "(?:" + f.claims.join(")|(?:") + ")" + f.word.post), String(f.word.flags).replace("g", "")).test(sc.text);
 }
 
-module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, wholeCandidate, nearGuarded, isNetwork, shareOf, approvalProjects, sessionFlagFile, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
+module.exports = { runHook, runByDeadline, deadlineMs, DEADLINE_MS, STUCK_MS, WORKER_LIMITS, finish, payloadOf, eventOf, probe, candidate, wholeCandidate, nearGuarded, isNetwork, shareOf, approvalProjects, sessionFlagFile, sessionHash, storeBase,
+  storeSessionDir, isOwnDir, ownDir, writeStoreFile, writeStoreJson, sweepStore, afterBase, afterChecked, callIds, markAsked, RE_TOOL_ID, rawLangOf, claimProse, claimPlain, claimScan, claimMatch,
   unexpandedVar, RE_DOTDOT, fileUriToPath, parseProjectDir };
 // the probe's names, read through on first use — readJson is its readJsonFile
 for (const [name, key] of [["utf16OrUtf8"], ["textOf"], ["jsonOf"], ["readText"], ["readJson", "readJsonFile"], ["isUtf16"], ["fsTargetPath"],

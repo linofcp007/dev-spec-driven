@@ -184,7 +184,7 @@ function applyUpgradePlan(dir, st, plan) {
   }
   if (plan.tracks) st.tracks = plan.tracks;
   if (plan.records.length || seeded.length) st.approvalHistory = hist;
-  writeFileAtomic(statePath(dir), JSON.stringify(st, null, 2));
+  writeFileAtomic(statePath(dir), JSON.stringify(st, null, 2) + "\n");
   return seeded;
 }
 

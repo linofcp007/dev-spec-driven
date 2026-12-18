@@ -400,7 +400,7 @@ function protectLocked(projectDir, slug, o) {
     const conf = confirmationOf(o.confirmation); // the user confirmed it in the MCP client (elicitation)
     if (conf) rec.confirmed = conf;
     pt.lifts = (Array.isArray(pt.lifts) ? pt.lifts : []).concat([rec]);
-    writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
+    writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2) + "\n");
     return { ok: true, feature: f.slug, action: "unprotect", lifted: rec, listed: listed(), note: P.lifted(o.rel, f.slug, listed()) };
   }
   let added = 0, unlifted = null, accepted = null;
@@ -434,7 +434,7 @@ function protectLocked(projectDir, slug, o) {
     } else if (key === undefined) pt.files[o.rel] = hashOf(o.rel, () => hashRel(path.resolve(projectDir), realRootOf(path.resolve(projectDir)), o.rel)); // never re-hashes a listed one
     if (key === undefined) added = 1;
   }
-  writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2));
+  writeFileAtomic(statePath(f.dir), JSON.stringify(state, null, 2) + "\n");
   const pt = listOf(state);
   const inForce = activeLifts(others); // as the guard reads them: any feature's later record ends a lift
   const lifts = pt.lifts.map((l) => Object.assign({ file: l.file, at: l.at, by: l.by }, l.revoked === true ? { revoked: true }

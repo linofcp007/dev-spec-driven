@@ -314,6 +314,9 @@ function mergeStateRun(c, baseF, oursF, theirsF, rel) {
     c.exitCode = 1;
     return;
   }
+  // (1.54) git then writes the merge into the work tree's file at <path>: journaled there first, as the driver's (the after-check accepts it
+  // while git is at work in that repository — its parsed value, whatever line ends git gives it)
+  if (rel) spec.journalMergedState(path.resolve(c.cwd, rel), r.text);
   fs.writeFileSync(path.resolve(c.cwd, oursF), r.text);
   if (flags.json) {
     c.log(JSON.stringify({ ok: true, kind: r.kind, clean: r.clean, conflicts: r.conflicts }, null, 2));
