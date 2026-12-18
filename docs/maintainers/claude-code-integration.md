@@ -2593,7 +2593,16 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   void cancels its entries wherever they sit (`cancelled`); pairing by identity let a hard link take the pairing and a junction at the
   old name hide a hand move — case alone for project files, record with record; an added guards' record was undone by removal
   (since 1.54: `git init --separate-git-dir` lowered the guards) — kept, reported (`record`); the PowerShell lock rows retry their
-  open; the case-rename carry limit said "reported" where a released lock is never read — reworded.
+  open; the case-rename carry limit said "reported" where a released lock is never read — reworded. Its mutation pass (18 mutants):
+  the survivors were equivalent (a move's in written right after its out, the chains' latest entries) or differed only in a case-sensitive
+  folder. Review 4 (the same three): pairing the record with "the one added record of its identity" was forced into none by a decoy
+  (a hard link of the record in a git folder above the project), so a respelled gitdir's record lowered in place was kept — HIGH, fix
+  round 3's own: the same real folder now, never uniqueness alone; the moved or replaced git folder's limit widened (a hand move, a
+  repointed `.git` file) and its old-place wording corrected (no copy where `.git` became a file); rows for a copy after a refused
+  rename, a void journaled during the check, a void's own in alone (interleaved moves, a stale in), the CLI recreating the record, a
+  junction at a case variant in a case-sensitive folder (fsutil) and the decoy; stated, older: a `.git` file's link-spelled gitdir
+  rewritten with its link removed. Mutation pass 5 (12 mutants): 9 killed, among them review 4's two engine survivors; K5 (two added
+  records in one real folder are one file) and G5 / G7 (a case-sensitive folder with two folded names) equivalent.
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while
