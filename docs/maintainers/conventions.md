@@ -188,6 +188,13 @@ History at the end.
   a scanner, the indexer) is retried ~1.6 s, never for a read-only target; then the write is REFUSED — the old content
   untouched, the temp file removed. Never an in-place `writeFileSync` fallback (it truncates first and follows links). The
   cost: an editor holding a spec file without delete sharing blocks writes to it; ~0.5 ms per write.
+- **Every write to a guarded file is journaled first (1.54).** writeFileAtomic, writeIfAbsent, specWrite's appends, removeSpecFile and
+  renameDirSync's folder moves call `journalWrite` before they touch a file probe.js `guardedFileOf` names (roadmap.json, a
+  `.state.json`, an observed log, dev-guardian's launcher; the guards' record): one line in `.specs/.execution/writes.jsonl` (the
+  file's digest, the writer the process names, its Claude Code session) — the after-check tells the engine's writes from the
+  call's by it (claude-code-integration.md → The after-check). A new write primitive journals too; a raw fs write of a guarded
+  file outside files.js would read as the agent's and be undone (the write gate's source guard already refuses one). Gated like
+  every write; never in a dry run; a journal that can't be written never fails the write.
 
 ### Merging the spec state — git's merge driver
 - **The driver:** `dev-spec merge-state <base> <ours> <theirs> [<path>]` is git's `%O %A %B %P` driver — `mergeStateText()`

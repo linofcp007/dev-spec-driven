@@ -158,7 +158,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   `^mcp__(playwright|plugin_playwright_playwright)__browser_(navigate|…|evaluate)$` → `e2e-hook.js` (the e2e fence, above; no
   `onFailure` key anywhere in hooks.json — 10-guards-e2e-hook.js). 1.47: PreToolUse `^(CronCreate|ScheduleWakeup)$` →
   `schedule-hook.js` (The schedule rule, below; no other PreToolUse hook takes either name — no new stated pair; 10-guards.js
-  "1.47 (D0)"). **The blocking hooks answer disjoint
+  "1.47 (D0)"). 1.54: PreToolUse, PostToolUse and PostToolUseFailure `^(Bash|PowerShell|mcp__(?!plugin_dev-spec-driven_spec-driven__).+)$`
+  → `after-hook.js` (The after-check, below), its PreToolUse entry right after the approval hook's. **The blocking hooks answer disjoint
   names** — a property, 10-guards.js "1.45 (D0)": per event, two entries of different hook files whose hook can block (every
   entry that is not `async` — an async hook's answer is never waited for) answer no common tool or agent, read as Claude Code
   matches (a matcher of letters, digits, `_`, `-` and `|` is a list of exact names, any other a regex, none takes every name)
@@ -168,7 +169,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   reason and a witness name in the test (the pair must still answer that name): the edit guard × the approval hook on the shell
   and edit tools (witness `Bash`) — both ask the human; and, 1.46, the approval hook × the e2e fence on the tester's 26 browser
   tools (witness `mcp__playwright__browser_take_screenshot`: X-1 sends every other MCP server's tool to the approval hook) — the
-  fence denies, the approval guard asks or denies. Claude Code answers the call with the stricter decision (deny over ask over
+  fence denies, the approval guard asks or denies; and, 1.54, the after-check's PreToolUse beside the edit guard, the approval hook
+  and the e2e fence (witnesses `Bash`, `Bash`, the screenshot tool) — it answers nothing before a call (a snapshot; 10-guards-after-check.js
+  holds its silence). Claude Code answers the call with the stricter decision (deny over ask over
   allow), and no hook of either pair ever allows, so they never contradict; 10-guards-e2e-hook.js runs one call through both at
   `ask` and `deny` (a screenshot the fence allows meets no approval ask, one at a guarded file is refused).
 - **One UserPromptSubmit process — `hooks/prompt-hook.js` (1.45).** The autopilot (the grant, its end, the carry-over at a
@@ -217,8 +220,88 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     re-created at the stop to leave its VOID); untracked files' bytes the start can't read within its budget → their names
     only (1.46 RU: the degrade, as 1.45 — never unchecked); a malformed payload or a throw at the start is silent; its block
     fires once (`stop_hook_active`).
+  - after-hook (PreToolUse, PostToolUse, PostToolUseFailure, 1.54) — enforces "the spec state changes through the engine or the
+    user": it runs after the call, so it never blocks one; its own trouble (a malformed payload, a store it cannot write, a throw) is
+    silence — nothing checked, never a block (The after-check, below). A restore it cannot make safely (the lock held, the file
+    changed again, no copy, its own copy of the agent's version not written) leaves the file and says so.
   - prompt-hook (UserPromptSubmit) — never blocks a prompt; a branch's trouble is its silence.
   - observe-hook (async), spec-hook, plan-hook — record or note; never block.
+- **The after-check (1.54) — `hooks/after-hook.js`, engine/after.js (the lazy tier).** The approval guard reads a call's TEXT; a
+  spelling it does not read (an inline script, a program the agent wrote, a value it cannot follow — its stated limits) still reaches
+  the spec state. The after-check looks at the FILES, before and after each `Bash`, `PowerShell` and other MCP server's call (dev-spec's
+  own MCP tools are the engine: journaled, the approval-shaped ones guarded on their own), in a session where a project the call may
+  act on has the approval guard at `ask` or `deny`.
+  - **Before (PreToolUse, its own entry right after the approval hook's — Claude Code runs them in parallel, the call waits for both):**
+    the projects are hook-utils.js `approvalProjects` (the approval hook's set: the session's, the ones the command or the MCP input
+    names), local folders only, each with approval-hook.js `rawLevel` (the tracked level raised by the guards' record) ≥ ask. Per
+    project the guarded files the engine reads: `.specs/roadmap.json`, `.specs/.execution/observed.jsonl`, each feature folder's (no
+    `.` or `_` prefix; and `_archive/`'s) `.state.json` and `.execution/observed.jsonl`, dev-guardian's launcher and baseline while a
+    check runs its gate (probe.js `guardianGuardOn`, decided once before the call and kept for the walk after it), and each repository's
+    guards' record (`<common dir>/.specs/roadmap.json`, probe.js `gitSites`). Per file: its lstat signature (size, mtime, ctime,
+    inode; a link or a folder is its kind — the read gate reads it as absent), its digest (probe.js `stateDigest`: a JSON file's
+    parsed value, an observed log's line digests — a formatter, CRLF, a BOM, UTF-16 is no change) and a copy of its bytes
+    (`blobs/<sha256>`, ≤ 8 MB each, ≤ 256 MB a session; past either, none — such a change is reported, never undone); past 32 MB the
+    signature alone. Per repository its git facts, from files (HEAD and the commit it resolves to, ORIG_HEAD, MERGE_HEAD,
+    CHERRY_PICK_HEAD, REVERT_HEAD, REBASE_HEAD, AUTO_MERGE, rebase-merge/ and rebase-apply/, index.lock and HEAD.lock, the sizes of
+    logs/HEAD and logs/refs/stash, the stash). All of it in `<tool_use_id>.pre.json`, written whole. No snapshot (so no check):
+    `run_in_background`, no session or tool_use_id, no guarded project. It prints nothing.
+  - **After (PostToolUse / PostToolUseFailure, synchronous — its block must be read):** no snapshot → one lstat and out, no engine.
+    Else the snapshot is read and removed (a call the user moved to the background — `backgroundTaskId` / `backgroundedByUser` — goes
+    unchecked), the call's asked marker read and stamped with its end, the other asked markers whose span meets the call's kept as
+    overlaps, the same walk made again (no copies), a file whose signature moved compared by digest. Where a repository's git facts
+    moved, git itself is asked (cli/git.js `gitRun`, one `cat-file --batch`): a changed file that holds what HEAD names (a gone one:
+    HEAD has none), HEAD on a commit whose committer time is older than the snapshot (less 2 s for two clocks), is git's own
+    (`accepted` — a switch, a checkout, a reset to an older commit; rolled-back guards stay held by the record, Human approval guard);
+    anything else there is `moved`. Then the engine, once: `spec.afterCheck` (engine/after.js).
+  - **The judge** (per change): an asked call covering the project (`dirs` names it, or `all`) → accepted; git's own → accepted; an
+    observed log that only grew → line by line: a line the journal names by the hook, the MCP server or the CLI (a `done --run`'s) stays,
+    a line a script wrote in the call's session or none journaled goes (the restore: the old log plus the kept lines); else the latest
+    journal entry whose digest is the file's now (`null`: gone) and `writerOk` — the MCP server's, a hook's or a restore's (`mcp` /
+    `hook` / `after`) accepted; the merge driver's (`driver`) only where git moved; a write with no session (a terminal outside Claude
+    Code) or another session's accepted; one made in the call's own session accepted unless it is APPROVAL-CLASS (`approvalClass`:
+    in a `.state.json` an approval or sign-off added or re-stamped, an approval-history record that is no revocation, a protected
+    test's entry lifted or changed, a gated track dropped, the state gone or unreadable; in roadmap.json a guard-down between the two
+    metas as approval.js `initGuardDowns` reads one; in the guards' record a setting lowered or a revocation dropped; the launcher never;
+    the baseline and an observed log always). What is left is the call's own: reported where git moved, where an asked call ran
+    beside it, or where no copy of what it replaced was kept — otherwise undone.
+  - **The undo:** under the engine's lock for that file (the feature's `.lock`, else the `.specs/` roadmap lock; the baseline: its
+    project's), waiting 2 s at most (`busy`: left in place, said); compare-and-swap — the file still has the digest the check saw and no
+    journal entry has come since the check began (`again`); the agent's version kept first in `<store>/<session>/kept/<tool_use_id>/`
+    (not kept → `failed`, never undone without it); then the copy written back (writeFileAtomic) or an added file removed, as the
+    writer `after`. A feature folder the call removed gets its `.state.json` and observed log back, never its documents (the line
+    says so).
+  - **The report:** PostToolUse `decision: "block"` + `reason` (the agent: what changed, not to act on it, to ask the user — at `deny`,
+    never another way; the turn ends) and `systemMessage` (the user: the same list and, for each undone file, the terminal command that
+    puts the agent's version back — `cp` / `rm`, and on Windows `Copy-Item` / `Remove-Item` too; a terminal, because whether Claude
+    Code's `!` runs hooks is not documented). PostToolUseFailure takes only `hookSpecificOutput.additionalContext` (the hooks
+    reference's Decision control) — the reason goes there. Ten files a report, then "and N more"; i18n `afterCheck`, in the language
+    of the first project with a change shown.
+  - **The journal — engine/files.js `journalWrite`.** Every write primitive journals a guarded file's write BEFORE it writes —
+    writeFileAtomic and writeIfAbsent (`h`: the new content's digest), specWrite's appends (one `a` per line), removeSpecFile (`h:
+    null`), renameDirSync's folder move (gone at its origin, the content where it goes) — one JSON line `{p (probe.js fileKey: the
+    nearest existing folder's real path + the rest, case-folded where the file system folds), h | a, t (ms), w, c?}` in the nearest
+    `.specs/.execution/writes.jsonl` (the guards' record's: `<common dir>/.specs/.execution/`; `.execution/` ignores itself),
+    O_APPEND, rotated past 512 KB to `writes.old.jsonl` (both read). `w` is the process's: `globalThis[Symbol.for(
+    "dev-spec-driven.journalWriter")]`, set by mcp/server.js (`mcp`), cli/main.js (`cli` — the CLI, an in-process `main()` too), hook-utils.js (`hook`, unless set
+    first), the restore (`after`) and `journalMergedState` (`driver`: the CLI's `merge-state` names the work-tree file git then
+    writes); unset — a script requiring the facade — `lib`. `c` is `CLAUDE_CODE_SESSION_ID` when `CLAUDECODE=1`. A dry run journals
+    nothing; a journal that can't be written never fails the write (that write is then judged as unjournaled).
+  - **The asked marker:** approval-hook.js `settled` — runByDeadline's main thread, after the answer is known, never changing it:
+    an ask (the worker's, the deadline's, an engine failure's) writes `<store>/<session>/<tool_use_id>.asked` `{t, dirs, all}` —
+    `dirs` the projects the worker judged (its `onAsked`), `all` when it said none. A deny is never marked (the call does not run).
+    An unended marker (a declined ask) counts 11 minutes, Bash's longest run.
+  - **The store:** hook-utils.js `afterBase()` — `os.tmpdir()/dev-spec-after/` (on POSIX `dev-spec-after-<uid>/`), the read-only
+    check's rules (`storeBase`, `ownDir`, `writeStoreFile`, `sweepStore`: one base per user, 0700, this user's, written whole, session
+    folders last written more than 24 h ago swept at each snapshot); `DEV_SPEC_TEST_AFTER_DIR` (absolute) in the tests.
+  - **Cost:** the snapshot runs beside the approval hook (the call waits for the slower); an unguarded session's call: the projects'
+    raw level reads and no engine (10-guards-after-check.js "COST"), a PostToolUse with no snapshot one lstat. A check with changes
+    loads the engine (~200 ms) and, where git moved, one git process.
+  - **Limits (classes, stated in the CHANGELOG):** the journal and the store are plain files — a call that also writes the journal in
+    the engine's format, or removes or rewrites the hook's own snapshot, is not caught (no secret survives between two hook
+    processes); git's moves are reported, never undone, and a state committed in the same call is git's to the check only when HEAD
+    is older than the call; a background call; a project the call does not name; a network folder; the spec documents (requirements,
+    design, tasks: the gates' own checks read them); an editor's change during a guarded call is undone like the agent's (kept, the
+    command handed over); an MCP server started before the update writes no journal (its writes during a parallel call are undone).
 - **The autopilot (1.45) — `hooks/autopilot-hook.js`, engine/autopilot.js (the lazy tier).** "Don't stop to ask whether to
   continue" as a hook, granted by the USER's typed line only: `/executeTask <feature> --autopilot [away]` (or `/dsx`, the
   `dev-spec-driven:` prefix too) STARTING the prompt, the whole word `--autopilot`, the feature named (its first argument that is
@@ -2213,6 +2296,12 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
 How the rules above came to be, section by section — grep a release (`1.21.1`) or a finding id (`M8`, `r6 I-I1`) here.
 
 ### Hooks and commands
+- **1.54** — the after-check (The after-check): the 1.53 round's stated limits were all spellings of a write the approval guard does not
+  read; the round's idea, accepted by the owner, was to look at the files instead of the words. Design choices a critique settled: a
+  snapshot hook of its own beside the approval hook (never its main thread: a slow walk there would pass the 6 s deadline), the journal
+  beside the files and written BEFORE each write (a crash between leaves an entry for a write that never landed — accepted, never the
+  reverse), a parsed digest so a formatter is no change, git's moves reported and never undone, an asked call's change the user's, the
+  CLI's approval-class writes in the call's own session the call's.
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while

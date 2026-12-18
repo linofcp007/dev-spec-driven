@@ -1461,7 +1461,9 @@ warn); guards.js keeps only the call in `guardCheck` (claude-code-integration.md
   `meta.approvalGuard` off (the default) one appended line forges an observed run (the guard asks / refuses that write —
   claude-code-integration.md → Human approval guard). So `initProject` returns `observedWarning` (`observed.unguarded`; `init`
   prints it) whenever its result is `observed` with `approvalGuard` `off`, and `specDoctor` warns `observed-unguarded`. It raises the
-  bar on a hallucinated or paraphrased report. `observed.on` says the PowerShell tool alone logs only runs whose exit code Claude
+  bar on a hallucinated or paraphrased report — and, 1.54, with the guard on, a line appended by any other route during a Bash /
+  PowerShell / other MCP server's call is taken out again after it (the after-check keeps the lines the engine journaled for the observe
+  hook, the MCP server or a `done --run`: claude-code-integration.md → The after-check). `observed.on` says the PowerShell tool alone logs only runs whose exit code Claude
   Code reports; MCP-only clients (no hook) record runs with `dev-spec done <f> <n> --run` under `"observed"`.
 - **The log.** `hooks/observe-hook.js` (**PostToolUse** + **PostToolUseFailure**, `^(Bash|PowerShell)$`, `"async": true`; PowerShell
   only with an EXPLICIT exit code; never Monitor, which reports no finished run) logs a run of a task's runnable `_Verify:_` as the

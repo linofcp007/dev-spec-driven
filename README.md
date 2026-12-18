@@ -202,7 +202,8 @@ are yours to type, so their descriptions stay out of its context. As a plugin th
 | aliases | `/ds` · `/dss` · `/dsx` | `/spec` · `/spec-status` · `/executeTask` |
 
 **Approvals are yours.** With the approval guard on (`/spec-setup init`, `approvalGuard` ask / deny), an agent's
-approval, a feature removal or a write of the spec state asks you first or is refused. It stops accidents and casual
+approval, a feature removal or a write of the spec state asks you first or is refused; after each command, a second hook puts
+back a change to the spec state's files that neither dev-spec nor you made (1.54). It stops accidents and casual
 workarounds, not a determined agent with a shell — a guardrail, not a sandbox ([INSTALL.md](./INSTALL.md)). Using
 superpowers too? dev-spec-driven covers its planning, TDD, debugging, verification, review and finishing skills for
 feature work; `/spec-setup superpowers` writes that precedence into your `CLAUDE.md`.
@@ -348,13 +349,13 @@ dev-spec-driven/                      ← plugin root
 │   ├── server.js                     ← local stdio MCP server (32 tools + prompts + resources, zero-dependency)
 │   ├── servers.json                  ← plugin MCP registration (plugin.json → mcpServers)
 │   ├── lib/spec.js                   ← the spec engine's facade (the one object the server, CLI and hooks require)
-│   ├── lib/engine/                   ← the engine: 42 modules, one per concern (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + one importer per source tool (import/)
+│   ├── lib/engine/                   ← the engine: 43 modules, one per concern (core, files, state, markdown, tracks, classify, scaffold, tasks, port, evidence, trace, gates, doctor, finish, scan, …) + one importer per source tool (import/)
 │   ├── lib/i18n.js · lib/i18n/       ← localized content (en · pt · es) + the pt-BR derivation
 │   ├── lib/prompts-resources.js      ← MCP prompts (one per command) + specs:// resources
 │   ├── evals/run-evals.js            ← local eval harness (your API key; --dry-run offline)
 │   └── test.js · tests/              ← the MCP suite, one file per area (cli/test-cli.js + cli/tests/: the CLI suite)
 ├── scripts/                          ← build.js · test-runner.js (both suites' runner) · test-docker.js (Linux containers)
-├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, the e2e fence, the schedule fence, opt-in guards, pre-commit
+├── hooks/                            ← save checks, SessionStart status, Stop / SubagentStop evidence gate, observed-evidence log, the prompt hook, the autopilot, read-only reviews, the e2e fence, the schedule fence, opt-in guards and the after-check, pre-commit
 ├── AGENTS.md                         ← portable workflow (Codex / Gemini / Cursor / Windsurf / …)
 ├── .cursor/ · .windsurf/ · .github/copilot-instructions.md · GEMINI.md   ← per-tool rules
 ├── integrations/                     ← MCP config templates per tool (`mcp-config` fills the path)

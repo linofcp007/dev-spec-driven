@@ -178,6 +178,15 @@ no record. In other MCP clients the MCP server enforces the same setting itself:
 shows you the question (Approve + an optional note) and only your explicit approve records it; a client without it runs
 `ask` as before and refuses `deny` with the command to run yourself.
 
+**The after-check (1.54, with the approval guard on).** The guards above read commands as text; a second hook
+(`hooks/after-hook.js`) looks at the files. Before each Bash / PowerShell / other MCP server's call in a project whose approval
+guard is `ask` or `deny`, it copies the spec state's guarded files (`roadmap.json`, each feature's `.state.json` and observed log,
+dev-guardian's baseline while a check runs its gate, the repository's guard record); after the call, a change that neither dev-spec
+itself (it journals its own writes in `.specs/.execution/writes.jsonl`), git nor a call you approved made is put back, the agent's
+version kept in the OS temp folder, and the turn stops: you get the list and the command that keeps the agent's version instead.
+Where git moved in the same call (a commit, a merge, a stash) it only tells you. It does not see a background command, a project
+the call does not name, a network folder, nor a determined agent that also writes dev-spec's journal or the hook's own copies.
+
 **Teams: a merge driver for the spec state (opt-in, once per clone).** Two branches that both approve phases, tick tasks
 or record evidence change the same `.state.json` / `roadmap.json`; `merge-state --install` makes git merge them
 semantically (both sides united; a real conflict stays valid JSON under `mergeConflicts`, and doctor fails until you
