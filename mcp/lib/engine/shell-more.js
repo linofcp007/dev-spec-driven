@@ -33,6 +33,7 @@ const RE_MORE = [
   /\$\([^()]*(?:[;\n{]|&&|\|\|)|\$\([ \t]*(?:if|switch|foreach|for|while|try)\b|=[ \t]*(?:if|switch|foreach|for|while|do|try)\b/i, // what several commands, or a block, print
   /\b(?:pwsh|powershell)\b/i,
   /\b(?:cd|pushd|chdir|sl|set-location|push-location)[ \t]+(?:-[a-z]+[ \t]+)?["']?[$`(]/i, // a folder a listing gives
+  /(?:^|[\r\n;&|({]|\b(?:do|then|else|sudo|command|exec|env|nohup|time|xargs))[ \t]*(?:"\$\{?\w+\}?"|\$\{?(?:SHELL|BASH)\}?)[ \t]|(?:^|[\r\n;&|({])[ \t]*[&.][ \t]*["']?\$\{?\w+\}?["']?[ \t]+-[a-z]|(?:^|[\r\n;&|({])[ \t]*\.[ \t]+["'$\w]|\b(?:gcm|get-command|get-alias|gal|which)\b|\b(?:command|type|whence)[ \t]+-[vp]\b|\$\{\w+:?=/i, // a program a name holds, or a command hands back; one run by `.`; a name set where it is read
   /\.ForEach[ \t]*[({]|\$\w+\.Invoke(?:ReturnAsIs)?\(|(?:%|foreach-object|foreach)[ \t]+-m|\b(?:invoke-command|icm)\b/i, // a block for each item
 ];
 const RE_SETS = /(?<![\w$./-])\$?([A-Za-z_]\w*)[ \t]*\+?=(?!=)|\bread[ \t]+(?:-[a-z]+[ \t]+)*([A-Za-z_]\w*)/gi, SHELLS_IN = /\b(?:ba|z|da|k|c|fi)?sh\b|\b(?:eval|iex|invoke-expression|pwsh|powershell|cmd)\b/gi;

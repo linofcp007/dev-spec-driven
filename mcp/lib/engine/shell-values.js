@@ -12,14 +12,14 @@ const { SHELL_VAR } = require("./shell-files.js"); // load time
 const { bodyMayWrite } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let approvalProgram; // shell-git.js
-let APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND; // shell-lex.js
+let APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, APPROVAL_SHELLS, RE_HERE_COMMAND; // shell-lex.js
 let shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams, PS_FILE_ALIASES, PS_FILE_CMDLETS; // shell-files.js
 let textAt, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
 let listedItems, itemsIn, isFiltered, MAYBE; // shell-reach.js
 let shellProducedText; // approval.js
 let byMore, callForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas; // shell-more.js
 let own; // core.js
-function __link(E) { ({ byMore, callForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas, approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
+function __link(E) { ({ byMore, callForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas, approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, APPROVAL_SHELLS, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
   PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, isFiltered, MAYBE, shellProducedText, own, textAt } = E); }
 
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
@@ -100,6 +100,7 @@ function printedText(seg, mode, ctx) {
 function printedNow(seg, mode, ctx) {
   const words = wholeWords(seg, mode, ctx), raw = words.raw, k = programAt(words, raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1).filter((w) => !/^-/.test(w));
   if (k >= 0 && RE_HERE_COMMAND.test(words.slice(k).join(" "))) return hereText(ctx);
+  if (byMore(ctx) && mode === "bash" && (words[0] === "which" || (/^(?:command|type|whence)$/.test(words[0] || "") && /^-[vVpP]$/.test(words[1] || "")))) { const l = words.slice(1).filter((w) => !/^-/.test(w)); if (l.length === 1) return shellVarText(l[0], ctx.vars, ctx); } // (1.57: where a program is: that program)
   const given = calledItems(words, mode, ctx); // (1.57)
   if (given) return given.length ? itemsText(given, ctx) : SHELL_VAR;
   if (mode === "ps") {
@@ -136,20 +137,25 @@ function printedWord(t, outs, mode, ctx) {
 // ---- The program a word stands for: one held in a variable (Bash: in quotes too — with none it is the words it holds, wholeWords), one a
 // PowerShell ( … ) gives, an alias the command sets. list: the words, each { w, r, q, s }
 const isFileProgram = (p) => PS_FILE_CMDLETS.has(own(PS_FILE_ALIASES, p) ? PS_FILE_ALIASES[p] : p) || APPROVAL_REMOVERS.has(p) || APPROVAL_MOVERS.has(p) || APPROVAL_WRITERS_ANY.has(p);
+const RE_PS_OPERATOR = /^-(?:[ci]?(?:eq|ne|g[te]|l[te]|(?:not)?(?:like|match|contains|in)|replace|split)|join|is(?:not)?|as|and|or|xor|not|b(?:and|or|xor|not)|sh[lr])$/i; // (the language's own, all of them but `-f`)
 function heldProgram(list, words, mode, ctx) {
   let i = 0;
   if (mode === "bash") while (i < list.length && (RE_BASH_GROUP_WORD.test(list[i].w) || /^[A-Za-z_]\w*=/.test(list[i].w) || /^-/.test(list[i].w) || APPROVAL_WRAPPERS.has(approvalProgram(list[i].w)))) i++;
   if (mode === "bash") while (list[i + 1] && /^(?:busybox|toybox)$/.test(approvalProgram(list[i].w)) && !/^-/.test(list[i + 1].w)) list.splice(i, 1);
+  // (1.57: `. $r …` runs it too, in the scope it stands in; the one of several words `Get-Command ri -CommandType Alias` hands back; find, its actions; a shell, its script)
+  const more = byMore(ctx), runs = (p) => isFileProgram(p) || (more && (p === "find" || APPROVAL_SHELLS.has(p))), oneOf = (s) => (more && s.includes(",") && !s.includes(SHELL_VAR) && shellWork(ctx, s.length) ? s.split(",").map((w) => w.trim()).find((w) => runs(approvalProgram(w))) || s : s);
+  if (more && mode === "ps" && list.length > 1 && list[0].w === "." && !list[0].q) { const l = heldProgram(list.slice(1), words, mode, ctx); if (l[0] && runs(approvalProgram(l[0].w))) return l; }
   const x = list[i], put = (w) => { list[i] = { ...x, w, r: w, q: false }; };
   if (!x) return list;
-  const v = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(x.w), n = v && v[1].toLowerCase(), t = v && own(ctx.vars, n) ? ctx.vars[n].trim() : "";
-  if (t && !/[\s,]/.test(t) && !t.includes(SHELL_VAR) && isFileProgram(approvalProgram(t)) && !/^(?:[-+*/%]?=|-[a-z]+$)/i.test(list[i + 1] ? list[i + 1].w : mode === "ps" && !words.pipeFrom ? "=" : "")) put(t);
+  const v = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(x.w), n = v && v[1].toLowerCase(), t = v && own(ctx.vars, n) ? oneOf(ctx.vars[n].trim()) : more && mode === "bash" && (n === "shell" || n === "bash") ? "bash" : ""; // (`"$SHELL" -c …`: the user's, where the command sets none)
+  const next = list[i + 1] ? list[i + 1].w : mode === "ps" && !words.pipeFrom ? "=" : ""; // (1.57: `"$R" -rf x`, `& $r -Recurse x` — a switch, not an operator of PowerShell's)
+  if (t && !/[\s,]/.test(t) && !t.includes(SHELL_VAR) && runs(approvalProgram(t)) && !(/^[-+*/%]?=/.test(next) || (!more ? /^-[a-z]+$/i.test(next) : mode === "ps" && RE_PS_OPERATOR.test(next)))) put(t);
   else if (mode === "ps") {
     const a = ctx.alias && own(ctx.alias, x.w.toLowerCase()) ? ctx.alias[x.w.toLowerCase()] : null, up = ctx.segsNow && words.idx > 0 && !words.contOf && !words.pipeFrom ? ctx.segsNow[words.idx - 1] : null;
     if (a) put(a);
     else if (up && up.lex === words.lex && up.depth > words.depth && !up.groupOf) { // (`& ('Remove' + '-Item') …`: the ( … ) stands first)
-      const g = psWholeText(psParts(up, 0, ctx, 0), ctx);
-      if (g && !/[\s,]/.test(g) && isFileProgram(approvalProgram(g))) list.unshift({ w: g, r: g, q: false, s: false });
+      const g = oneOf(psWholeText(psParts(up, 0, ctx, 0), ctx));
+      if (g && !/[\s,]/.test(g) && runs(approvalProgram(g))) { if (more && /^\.(?:Path|Source|Definition|Name)$/i.test(x.w)) list.shift(); list.unshift({ w: g, r: g, q: false, s: false }); }
     }
   }
   return list;
@@ -491,8 +497,10 @@ function arrayGiven(words, ctx) {
   return s && s.outs && s.depth > words.depth ? s.map((w, i) => (s.whole && s.whole.has(i) ? textAt(s, i, "bash", ctx) : w)).join(" ") : null;
 }
 const docsOf = (s) => (s.docs || []).map((h) => h.body).filter((b) => typeof b === "string" && b.trim());
+const RE_SET_REF = /\$\{([A-Za-z_]\w*):?=([^{}$`]*)\}/g;
 function noteValues(words0, mode, ctx, next) {
   if (mode === "bash") {
+    if (byMore(ctx)) for (const w of (ctx.segsNow && ctx.segsNow[words0.idx]) || []) for (const m of w.matchAll(RE_SET_REF)) if (!own(ctx.vars, m[1].toLowerCase())) putVar(ctx, mode, m[1], m[2]); // (1.57: `: ${R:=rm}`)
     const from = words0.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*=/.test(w)), p = words0[from], words = words0.slice(Math.max(from, 0)), text = (w) => shellVarText(w, ctx.vars, ctx);
     if (p === "read") {
       const names = [];

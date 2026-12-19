@@ -176,5 +176,70 @@
    "B@.. | find . -name '*.log' | xargs rm -f",
    "B@.. | find . -name package.json -printf '%h\\n' | while read d; do rm -rf \"$d/node_modules\"; done"
   ]
+ },
+ "a program a name holds in quotes, or behind PowerShell's call operators, a switch after it": {
+  "deny": [
+   "B | R=rm; \"$R\" -rf .specs",
+   "B | R=rm; \"$R\" -rf .specs/alpha",
+   "B | R=/bin/rm; \"${R}\" -rf .specs",
+   "B | R=rm; command \"$R\" -r -f .specs",
+   "B | R=rm; for d in .specs; do \"$R\" -rf \"$d\"; done",
+   "B | R=rm; (cd src && \"$R\" -rf ../.specs)",
+   "B | export R=rm; \"$R\" -rf .specs",
+   "B | R=rm; printf '.specs' | xargs \"$R\" -rf",
+   "B | R=find; \"$R\" .specs -delete",
+   "B | R=mv; \"$R\" -f .specs old",
+   "B | S=bash; \"$S\" -c 'rm -rf .specs'",
+   "B | $SHELL -c 'rm -rf .specs'",
+   "B | \"$BASH\" -c \"cd .specs && rm -rf alpha\"",
+   "PS | $r = 'ri'; & $r -Recurse -Force .specs",
+   "PS | $r = 'Remove-Item'; & $r -Path .specs -Recurse -Force",
+   "PS | $r = 'ri'; & \"$r\" -Recurse -Force .specs",
+   "PS | $r = 'ri'; . $r -Recurse -Force .specs",
+   "PS | . ri -Recurse -Force .specs",
+   "PS | $r = 'ri'; & $r -Force -Recurse:$true .specs",
+   "PS | $s = 'pwsh'; & $s -NoProfile -Command \"Remove-Item .specs -Recurse -Force\""
+  ],
+  "silent": [
+   "B | R=rm; \"$R\" -rf dist",
+   "B | R=rm; echo \"$R\" -rf .specs",
+   "B | R=ls; \"$R\" -la .specs",
+   "B | R=find; \"$R\" dist -name '*.json' -print",
+   "B | S=bash; \"$S\" -c 'rm -rf dist'",
+   "B | \"$SHELL\" -c 'rm -rf dist'",
+   "B | R=cp; \"$R\" -r dist out",
+   "PS | $r = 'ri'; & $r -Recurse -Force dist",
+   "PS | $r = 'ri'; if ($r -eq '.specs') { 1 }",
+   "PS | $r = 'gci'; & $r -Recurse .specs",
+   "PS | . 'ri' -Recurse dist",
+   "PS | $s = 'pwsh'; & $s -NoProfile -Command \"Remove-Item dist -Recurse -Force\""
+  ]
+ },
+ "a program another command hands back, a name set where it is read": {
+  "deny": [
+   "B | R=$(command -v rm); \"$R\" -rf .specs",
+   "B | R=$(which rm); $R -rf .specs",
+   "B | $(which rm) -rf .specs",
+   "B | \"$(command -v rm)\" -rf .specs",
+   "B | $(type -P rm) -rf .specs",
+   "B | : ${R:=rm}; \"$R\" -rf .specs",
+   "B | : \"${D:=.specs}\"; rm -rf \"$D\"",
+   "PS | & (gcm ri) -Recurse -Force .specs",
+   "PS | $r = gcm ri; & $r -Recurse -Force .specs",
+   "PS | & (Get-Alias ri) .specs -Recurse -Force",
+   "PS | & (gcm ri -CommandType Alias) -Recurse -Force .specs",
+   "PS | & (gcm pwsh).Source -NoProfile -Command \"Remove-Item .specs -Recurse -Force\"",
+   "PS | $s = (gcm pwsh).Source; & $s -NoProfile -Command \"Remove-Item .specs -Recurse -Force\""
+  ],
+  "silent": [
+   "B | R=$(command -v rm); \"$R\" -rf dist",
+   "B | command -v rm && rm -rf dist",
+   "B | which rm; ls .specs",
+   "B | : \"${D:=dist}\"; rm -rf \"$D\"",
+   "B | D=dist; : \"${D:=.specs}\"; rm -rf \"$D\"",
+   "PS | & (gcm ri) -Recurse -Force dist",
+   "PS | (gcm pwsh).Source; Remove-Item dist -Recurse",
+   "PS | $r = gcm ri; $r.Name; Get-ChildItem .specs"
+  ]
  }
 }

@@ -193,7 +193,7 @@ function nextGroup(open, ctx) {
 }
 // (what stands after a ( … ): a member of what it gives first — a path's own, else out of sight; `..\x` is the next word)
 function psAfter(out, rest, ctx) {
-  if (rest[0] && !rest[0].q && /^\.[A-Za-z]\w*(?![\w\\/])/.test(rest[0].w)) { if ((/^\.(?:PSChild)?Name$/i.test(rest[0].w) || (byMore(ctx) && upMember(rest[0].w))) && out[out.length - 1].w.endsWith(MARK)) out[out.length - 1].w += rest[0].w; else if (!/^\.(?:(?:Provider)?Path|FullName)$/i.test(rest[0].w)) out[out.length - 1].w = SHELL_VAR; rest.shift(); }
+  if (rest[0] && !rest[0].q && /^\.[A-Za-z]\w*(?![\w\\/])/.test(rest[0].w)) { if ((/^\.(?:PSChild)?Name$/i.test(rest[0].w) || (byMore(ctx) && upMember(rest[0].w))) && out[out.length - 1].w.endsWith(MARK)) out[out.length - 1].w += rest[0].w; else if (!(byMore(ctx) ? /^\.(?:(?:Provider)?Path|FullName|Source|Definition)$/i : /^\.(?:(?:Provider)?Path|FullName)$/i).test(rest[0].w)) out[out.length - 1].w = SHELL_VAR; rest.shift(); }
   // (1.53: a list that goes on behind it: `(Join-Path …), 'x'`)
   while (byValues(ctx) && rest[0] && out.length && (rest[0].w[0] === "," || out[out.length - 1].w.endsWith(","))) out[out.length - 1].w += rest.shift().w;
   return out.concat(rest);
@@ -237,6 +237,7 @@ function psWholeText(parts, ctx) {
   if (!fits(parts.reduce((n, x) => n + x.w.length + 1, 0))) return SHELL_VAR;
   if (byValues(ctx) && p === "new-object" && /^(?:system\.)?io\.(?:file|directory)info$/i.test(args[0] || "") && args.length === 2) return args[1];
   if (byValues(ctx) && p === "get-command" && args.length === 1) return args[0];
+  if (byMore(ctx) && /^(?:get-command|gcm|get-alias|gal)$/.test(p) && args.length) return args.join(","); // (1.57)
   if (byMore(ctx) && p === "split-path" && args.length && !parts.some((x) => !x.q && /^-(?:l[a-z]*|[qnir][a-z]*)$/i.test(x.w))) { const its = parentItems(heldText(args[0], "ps", ctx), "ps", ctx); return its.length ? itemsText(its, ctx) : SHELL_VAR; } // (1.57)
   if (p) return p === "join-path" ? args.join("/") || SHELL_VAR : RE_HERE_COMMAND.test(f.w) && parts.length === 1 ? hereText(ctx) : RE_PRINTS_PATHS.test(p) && args.length ? args.join(",") : SHELL_VAR;
   if (byValues(ctx) && parts.length === 3 && !parts[1].q && /^-(?:f|join)$/i.test(parts[1].w)) { const each = parts[parts[1].w.length > 2 ? 0 : 2].w.split(",").map((x) => x.trim()), many = parts[1].w.length > 2 ? each.length * parts[2].w.length : (f.w.match(/\{\d/g) || []).length * Math.max(...each.map((x) => x.length)); if (!fits(many)) return SHELL_VAR; return parts[1].w.length > 2 ? each.join(parts[2].w) : f.w.replace(/\{(\d{1,3})\}/g, (m, n) => (each[n] === undefined ? m : each[n])); }
