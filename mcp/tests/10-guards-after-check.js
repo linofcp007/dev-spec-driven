@@ -2307,8 +2307,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         if (git(b, "init", "-q", "--bare", other).status !== 0) return { skip: "git init --bare failed" };
         return recB ? { d: cwdMain ? m : w, w, m, rec, recB, other } : { skip: "no record was written" };
       }, act: (x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); if (lower) writeInPlace(x.rec, LOW); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: cwdMain ? x.w : x.m } }),
-      check: (x) => (lower ? x.r.reason.includes("/.git/.specs/roadmap.json (put back as it was);") && x.r.reason.includes("/.git/.specs/roadmap.json (changed or removed in this call: judged for the other project of this call that held it)" + NOTE) && lineCount(x.r) === 2
-        : x.r.reason.includes("/.git/.specs/roadmap.json (left in place)" + NOTE) && lineCount(x.r) === 1) && read(x.rec) === x.recB });
+      // (the path tails with no separator before them: relative to the cwd, m's record is ".git/…" where no 8.3 name or aliased tmp climbs)
+      check: (x) => (lower ? x.r.reason.includes(".git/.specs/roadmap.json (put back as it was);") && x.r.reason.includes(".git/.specs/roadmap.json (changed or removed in this call: judged for the other project of this call that held it)" + NOTE) && lineCount(x.r) === 2
+        : x.r.reason.includes(".git/.specs/roadmap.json (left in place)" + NOTE) && lineCount(x.r) === 1) && read(x.rec) === x.recB });
     // (1.56, review 2) two projects in git folders of their own (A ask, B deny), A's <git folder>/.specs replaced by a junction to B's and
     // B's record lowered in place: B's put back, A's line a link — in either order (swap: the cwd is B)
     const specsTwoRow = (swap) => ({ setup: (b) => {
