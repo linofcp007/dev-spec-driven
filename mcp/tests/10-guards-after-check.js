@@ -2255,7 +2255,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     };
     const bare = (gd, to) => fs.cpSync(gd, to, { recursive: true, filter: (p) => !path.relative(gd, p).split(path.sep).includes(".specs") }); // the git folder, no record
     const gitdirLine = (p) => "gitdir: " + p.split(path.sep).join("/") + "\n";
-    const ELSEWHERE = "another folder now stands where its git folder was: left in place)";
+    const ELSEWHERE = "another folder now stands where its git folder was, holding a different record: left in place)";
     const repoint = (x) => { bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git"))); };
     const link = (to, at) => fs.symlinkSync(to, at, WIN ? "junction" : "dir");
     const canLink = (b) => { try { fs.mkdirSync(path.join(b, "probe-t"), { recursive: true }); link(path.join(b, "probe-t"), path.join(b, "probe-l")); return true; } catch { return false; } };

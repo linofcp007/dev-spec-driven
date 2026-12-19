@@ -2645,6 +2645,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   whatever lies behind it. Mutation pass 2 (9 mutants): all killed but N7 (`elsewhere` read on the gone spelling), equivalent — a
   pairing asks for the same `.specs`, so the two spellings share the git folder. Stated LOWs: the two-projects lines (one file, two
   lines from two loops, older), a VSS failure's kept copy (counted, no command), a left record now read once (up to the walk's bound).
+  Verdict pass: both HIGHs fixed, no new silence or write; legitimate identity cases (a junction at a parent folder pointing back, a
+  UNC spelling in both walks, `git init --separate-git-dir` re-run on the same folder, `git gc` / `worktree prune`) all still put back;
+  the copy case judged an acceptable trade (the parent already reports a `.git` repointed at a lowered copy). Not run, stated: FAT /
+  exFAT (a folder id from a directory slot a copy could reuse) and inode-0 file systems (no `g`: the older overwrite). Its LOW: the
+  `elsewhere` line now says the folder holds a different record.
   Left stated: the made-anyway two copies, the moved record's lowering (1.46), the old-name link (fail-closed: a revocation keyed by the
   old slug would not cut a state kept at the new name), the case rename's carry, the races — each fix there trades a report for a
   silence or adds a write path, what every 1.54 / 1.55 fix round showed breaking.

@@ -22,9 +22,9 @@ operation or dependency; the MCP tool list is unchanged.
   letter case, a link, a short 8.3 name or a network path to the same folder.
 - **Another repository's record is never overwritten.** Suppose a command puts a link at the project's git folder name that leads to
   another repository's git folder, or moves another git folder into that name. Before, that repository's record could be overwritten
-  with this project's, and its guards fell. It is now reported as "another folder now stands where its git folder was", and nothing
-  is written. This also holds when the project's `.git` still names that path. If no record is there (for example after `rm -rf .git`
-  and `git init`), the record is written back as before.
+  with this project's, and its guards fell. It is now reported as "another folder now stands where its git folder was, holding a
+  different record", and nothing is written. This also holds when the project's `.git` still names that path. If no record is there
+  (for example after `rm -rf .git` and `git init`), the record is written back as before.
 - **A record whose `.specs` folder is now a link is reported, and nothing is written through the link,** even when the link leads to
   a folder that holds no record.
 - **A record put back through another spelling of its folder is read again through the spelling the project uses.** If that copy did
