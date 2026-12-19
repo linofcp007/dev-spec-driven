@@ -563,7 +563,6 @@
    "PS | gci .specs -r -Exclude *.json | ri",
    "PS | gci .specs -r -Exclude *.md | ri",
    "PS | gci -Exclude .specs | ri",
-   "PS | gci -File | ri",
    "PS | gci -r -File -Filter .specs | ri -Recurse",
    "PS | gci -Directory | ri -Recurse",
    "PS | gci .specs -Directory -Filter roadmap.json | ri",
@@ -612,7 +611,8 @@
    "PS | gci .specs -r | ? { $_.Name -match '\\.zzz$' } | ri",
    "B | find .specs -name '*.json' | xargs -I{} cp {} {}.bak",
    "PS | gci .specs -r | % { ri \"$($_.FullName).bak\" }",
-   "B | trash *"
+   "B | trash *",
+   "PS | gci -File | ri"
   ],
   "ask": [
    "B | shopt -s expand_aliases; alias zap='rm -rf'; zap .specs"

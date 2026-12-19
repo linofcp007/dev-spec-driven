@@ -18,7 +18,7 @@ let APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadB
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS; // shell-lex.js
 let lowersApprovalGuard, approvalGuardInput, guardInput; // guards.js
-let approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions; // shell-git.js
+let approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadOf; // shell-git.js
 let shellWork, APPROVAL_CHILD_SEG, shellSegOps, cmdBare, cmdIfWords, sameWords, cmdGluedShell, psAssignForms, psAssigned, psGluedAssign, shellBuilt,
   SHELL_VAR, shellVarText, shellVarNames, shellLoopText, braceExpand, braceAny, SHELL_ANY, shellPathFacts, psListHeld, psLoopList, RE_PS_GROUP_HEAD,
   psStrings, cmdFor, cmdChain, psParams, SHORT_DISK_PATHS, APPROVAL_CHILD_WORK, APPROVAL_TRACK_WORK, shellDown, shellGlob; // shell-files.js
@@ -33,7 +33,7 @@ let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksIn
 function __link(E) { ({ byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
-  approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
+  approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadOf, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
   cmdBare, cmdIfWords, sameWords, cmdGluedShell, psAssignForms, psAssigned, psGluedAssign, shellBuilt, SHELL_VAR, shellVarText, shellVarNames,
   shellLoopText, braceExpand, braceAny, SHELL_ANY, shellPathFacts, psListHeld, psLoopList, RE_PS_GROUP_HEAD, psStrings, cmdFor, cmdChain, psParams,
   SHORT_DISK_PATHS, APPROVAL_CHILD_WORK, APPROVAL_TRACK_WORK, shellDown, shellGlob, wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts,
@@ -301,7 +301,11 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       noteWhole(words, raw, mode, c, segs[si + 1]);
     }
     else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, mode, c);
-    else out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
+    else {
+      c.lead = depth === 0 && si < 2 ? leadOf(command, words, si, mode) : null; // (1.57)
+      out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
+      c.lead = null;
+    }
     // (1.52) a script another machine's shell runs (a container's, a cluster's, a host's): not this disk
     // (wsl's, or another user's: its own home folder — a login shell's starts there, a folder no text gives)
     if (c.wholes) {

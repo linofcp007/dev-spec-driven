@@ -11,10 +11,11 @@ const path = require("path");
 const { fsTargetPath: guardTargetPath, guardedFileOf, GIT_VALUE_OPTIONS, GIT_COMMANDS, GIT_PATHSPEC_WRITERS } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR; // shell-lex.js
-let SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps; // shell-files.js
+let SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps, SHORT_DISK_PATHS; // shell-files.js
+let shellHoldsSpecs; // shell-folders.js
 let cdJoin; // approval.js
 let own; // core.js
-function __link(E) { ({ RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR, SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps, cdJoin, own } = E); }
+function __link(E) { ({ SHORT_DISK_PATHS, shellHoldsSpecs, RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR, SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps, cdJoin, own } = E); }
 
 const approvalProgram = (w) => (RE_COMSPEC_WORD.test(w) ? "cmd" : w.replace(/^.*[\\/]/, "").toLowerCase().replace(/\.exe$/, ""));
 // The index of the CLI's script in a simple command, when it is the program run (after launchers / env assignments / options) —
@@ -365,12 +366,49 @@ function gitPathspecActions(o, mode, ctx) {
 // -ItemType Junction…), PowerShell's file cmdlets by their parameters and the [IO.File] methods, a target fed by a pipe (`gci .specs
 // -Filter roadmap.json | Remove-Item`, `find … | xargs rm`), and — fail closed — a program the guard doesn't know run on .specs/,
 // roadmap.json or a .state.json (`unreadable`, why "specs-arg": ask). ctx: { vars (assigned earlier in the command), cwd (an earlier cd) }.
+// (1.57) The command's first simple command, all of it plain text, that removes what stands directly in a folder it names (`Remove-Item dist/* -Recurse`,
+// `rm -rf dist/.*`) or what find lists below one (`find dist -name '*.json' -delete`): by the text its wildcard may be any .specs/ — that folder's own
+// text says whose, and then the file system, asked at the decision's end as of any other folder (ctx.later: shellOpActions' "under"). Nothing runs
+// before it or beside it: no link it would go through is one the command itself makes. And (files) PowerShell's listing of the files directly in the
+// project's own folder: no .specs/ is one, and none of its files is there.
+const RE_LEAD = /^[ \t\r\n]*(?:rm|rmdir|rd|ri|del|erase|remove-item|find)(?:[ \t]+(?:[\w./*?@+,=![\]-]|\\(?:(?=[\w*.])|[;()](?=[ \t]|$))|\{\}|'[^'\n]*'|"[^"$`\\\n]*")+)+[ \t]*(?:$|;|\r?\n|&&|\|\|)/i;
+const RE_LEAD_FILES = /^[ \t\r\n]*(?:gci|get-childitem|ls|dir)(?=[^|\r\n]*[ \t]-File[ \t|])(?:[ \t]+(?:-File|-Force|\.[\\/]?|(?:-Filter[ \t]+)?["']?[\w*-]*\.[\w*]+["']?))+[ \t]*\|[ \t]*(?:remove-item|ri|move-item|mi)(?:[ \t]+(?:-(?:Force|Dest[a-z]*|Path|Verbose)|(?![.-])[\w\\/.-]+))*[ \t]*(?:$|;|\r?\n)/i;
+function leadOf(command, words, si, mode) {
+  if (si === 0) return !words.pipeFrom && RE_LEAD.test(command) ? "folder" : null;
+  return si === 1 && mode === "ps" && words.pipeFrom && RE_LEAD_FILES.test(command) ? "files" : null;
+}
+const RE_PLAIN_NAME = /^(?!\.\.?$)[\w.@+-]+$/, RE_FIND_PLAIN = /^-(?:i?name|type|m(?:ax|in)depth|[acm](?:time|min)|size|empty|delete|not|o|or|a|and|depth|print0?|\d+)$/;
+// find's own words: no start followed through a link, nothing it runs but rm
+function findPlain(words) {
+  for (let i = 1; i < words.length; i++) {
+    if (words[i] === "-exec") {
+      if (words[i + 1] !== "rm") return false;
+      for (i += 2; i < words.length && !/^[;+]$/.test(words[i]); i++) if (!/^(?:-[rRfv]+|\{\})$/.test(words[i])) return false;
+    } else if (/^-/.test(words[i]) && !RE_FIND_PLAIN.test(words[i])) return false;
+  }
+  return true;
+}
+// An operation of it → what of it is still judged by its text alone
+function leadRest(o, words, mode, ctx) {
+  if (ctx.lead === "files") return o.op === "piped" && o.kind === "replace" && !ctx.cwd && !ctx.lost && typeof ctx.project === "string" && gitPosix(ctx.base, ctx.win) === gitPosix(ctx.project, ctx.win) ? [] : [o];
+  const find = approvalProgram(words[0]) === "find";
+  if (find ? !o.cross || !findPlain(words) : o.op !== "replace" || o.cross || o.produced) return [o];
+  const plain = (t) => { const d = (mode === "ps" ? t.replace(/\\/g, "/") : t).replace(/^(?:\.\/+)+|\/+$/g, ""); return d && d.split("/").every((n) => RE_PLAIN_NAME.test(n)) ? d : null; };
+  const part = (t) => { const m = /^([\s\S]*)[\\/]([^\\/]*)$/.exec(t); return m && /[*?[]/.test(m[2]) ? plain(m[1]) : null; };
+  // the folders as the file system has to tell of them; null: the text alone judges one of them, or they are too many
+  const toAsk = (dirs) => { const ats = dirs.map((d) => (d === null || !ctx.later ? null : shellHoldsSpecs(d, ctx))); return ats.every((at) => typeof at === "string" && !(ctx.win && at[0] === "/")) && new Set([...ctx.later.keys(), ...ats]).size <= SHORT_DISK_PATHS ? ats : null; };
+  // (kept for the decision's end, with what it would be refused for)
+  const later = (ats, r) => { const got = shellOpActions(r, mode, ctx); if (got.length) for (const at of new Set(ats)) if (ctx.later.has(at)) ctx.later.get(at).push(...got); else ctx.later.set(at, got.slice()); };
+  if (find) { const ats = o.cross.dirs.length > SHORT_DISK_PATHS ? null : toAsk(o.cross.dirs.map(plain)); if (ats) later(ats, o); return ats ? [] : [o]; }
+  const paths = (o.paths || []).filter((pr) => { const ats = toAsk([part(pr[0])]); if (ats) later(ats, { ...o, paths: [pr] }); return !ats; });
+  return paths.length ? [{ ...o, paths }] : [];
+}
 function specsWriteActions(words, raw, ctx, mode, nextSeg) {
   const m = mode === "ps" || mode === "cmd" ? mode : "bash";
   const out = new Map(); // (each action once, as it comes — never spread into a call: a command can hold more than a call takes)
-  for (const o of shellSegOps(words, raw || words, m, nextSeg)) for (const a of shellOpActions(o, m, ctx)) out.set(JSON.stringify(a), a);
+  for (const o of shellSegOps(words, raw || words, m, nextSeg)) for (const r of ctx && ctx.lead ? leadRest(o, words, m, ctx) : [o]) for (const a of shellOpActions(r, m, ctx)) out.set(JSON.stringify(a), a);
   return [...out.values()];
 }
 
 module.exports = { approvalProgram, devSpecWordAt, approvalPathText, approvalGuardedFile, approvalGuardedDir, gitWriteTargets, gitPathspecs, gitPosix, gitAbs, gitJoin,
-  gitAtOrAbove, gitRoots, gitPathspecActions, specsWriteActions, __link };
+  gitAtOrAbove, gitRoots, gitPathspecActions, specsWriteActions, leadOf, __link };
