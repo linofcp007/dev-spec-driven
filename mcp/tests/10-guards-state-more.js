@@ -28,6 +28,22 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
   // …a branch that always runs is not read as one: what the name held before may still be there
   rows("[stated] a name set again in a branch that always runs", "deny", ["B | D=.specs; case x in x) D=src;; esac; rm -rf $D", "B | D=.specs; { true; } | cat && { D=src; true; }; rm -rf $D"]);
 
+  // ---- a call nothing looks behind — in the background, or Monitor's: the after-check compares the files once a call is over, and these run on —: a
+  // listing above .specs/ whose filter the text does not decide asks; in the foreground it says nothing, as before
+  {
+    const by = (command, more = {}, tool = "Bash", level = "deny") => { const d = S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command, ...more }, cwd: p }, level, { meta: {}, lang: "en", project: p }); return d.decision; };
+    const bg = { run_in_background: true }, undecided = ["for f in $(find . -type f); do if grep -q approvals \"$f\"; then rm -f \"$f\"; fi; done", "grep -rl approvals . | xargs rm -f", "rg -l approvals --hidden | xargs rm -f", "git ls-files -m | xargs rm -f", "git diff --name-only | xargs rm -f"];
+    const got = { background: undecided.map((c) => by(c, bg)), ask: by(undecided[0], bg, "Bash", "ask"), monitor: by(undecided[0], {}, "Monitor"), ps: by("Get-ChildItem -Recurse -Force -File | Where-Object { $_.Length -gt 100 } | Remove-Item -Force", bg, "PowerShell"), foreground: undecided.map((c) => by(c)) };
+    ok(got.background.every((d) => d === "ask") && got.ask === "ask" && got.monitor === "ask" && got.ps === "ask" && got.foreground.every((d) => d === "allow"), "1.57 state reach — a clean-up chosen by a condition the text does not decide: asked about in the background and under Monitor, where no check looks after it (got " + js(got) + ")");
+    const quiet = ["rg -l approvals | xargs sed -i 's/a/b/'", "fd -e log | xargs rm", "grep -rl approvals src | xargs rm -f", "grep -rl --include='*.js' approvals . | xargs sed -i 's/a/b/'", "for f in $(find . -name '*.log'); do if grep -q x \"$f\"; then rm -f \"$f\"; fi; done", "git diff --name-only -- src | xargs rm -f", "grep -rl approvals . | xargs cat",
+      "find . -name requirements.md | xargs dirname | grep -v specs | xargs rm -rf", "npm run build && node serve.js"].map((c) => [by(c, bg), c]).filter((r) => r[0] !== "allow");
+    ok(!quiet.length, "1.57 state reach — [silent] a background call whose listing takes none of the state, or removes nothing (wrong: " + js(quiet) + ")");
+    const langs = ["en", "pt", "es"].map((lang) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: undecided[1], ...bg }, cwd: p }, "deny", { meta: {}, lang, project: p }).reason);
+    ok(/in the background/.test(langs[0]) && /em segundo plano/.test(langs[1]) && /en segundo plano/.test(langs[2]), "1.57 state reach — that ask says why, in the project's language (got " + js(langs.map((t) => String(t).slice(0, 160))) + ")");
+  }
+  rows("files git's diff, status or log names, by a path in .specs/", "deny", ["B | git diff --name-only -- .specs | xargs rm -f", "B | git status --porcelain .specs | cut -c4- | xargs rm -f", "B | for f in $(git diff --name-only .specs); do rm -f $f; done"]);
+  rows("files git's diff, status or log names", "silent", ["B | git diff --name-only | xargs rm -f", "B | git diff --name-only -- src | xargs sed -i 's/a/b/'", "B | git status --porcelain .specs", "B | git log --name-only .specs | head"]);
+
   // ---- what it costs, beside what the two readings before it do with a text of the same length (never in milliseconds alone)
   {
     const ms = (command, mode = "bash") => Math.min(...[1, 2, 3].map(() => { const t = process.hrtime.bigint(); E.removedFolders(command, mode, p); return Number(process.hrtime.bigint() - t) / 1e6; }));

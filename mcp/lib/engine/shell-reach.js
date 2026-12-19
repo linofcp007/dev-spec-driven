@@ -294,6 +294,12 @@ function producedItems(s, mode, ctx, alone) {
   const below = (list, l = {}) => (list.length ? list : ["."]).flatMap((d) => [[d, l], [(trimSlashEnd(d) || "/") + "/" + SHELL_ANY + "/*", { all: true, ...l }]]), given = (a, takes) => shellOperands(a, 0, new Set(takes || [])).pos.map((i) => a[i]);
   if (p === "git") {
     const i = args.indexOf("ls-files"), rest = i < 0 ? [] : args.slice(i + 1);
+    // (1.57: the files a diff, a status or a log names, by the paths given behind `--`, or one that names .specs/)
+    const sub = i < 0 ? args.findIndex((w) => !/^-/.test(w)) : -1, more = args.slice(sub + 1);
+    if (sub >= 0 && (args[sub] === "status" ? more.some((w) => /^(?:--porcelain(?:=\S*)?|--short|-[a-z]*s[a-z]*)$/.test(w)) : /^(?:diff|diff-tree|diff-index|show|log)$/.test(args[sub]) && more.some((w) => /^--name-(?:only|status)$/.test(w)))) {
+      const at = more.indexOf("--");
+      return below(more.filter((w, n) => (at >= 0 && n > at) || namesSpecs(w.split(/[\\/]/)[0])), { files: true, cuts: [MAYBE] });
+    }
     if (i < 0 || args.slice(0, i).some((w) => !/^-/.test(w))) return [];
     const l = { files: true, cuts: rest.some((w) => /^-[A-Za-z]*[modiu]|^--(?:modified|others|deleted|ignored|unmerged)/.test(w)) ? [MAYBE] : [] };
     // (what it is given: a folder or a file; a wildcard — `*.js` alone is not the whole tree —; with git's own magic, the tree's files those take)
@@ -307,9 +313,10 @@ function producedItems(s, mode, ctx, alone) {
     if (!names) return [];
     for (let i = 0; i < args.length; i++) { const m = /^(?:--include|--glob|-g)(?:=([\s\S]*))?$/.exec(args[i]); if (m) only.push(m[1] !== undefined ? m[1] : args[++i] || ""); else rest.push(args[i]); }
     const pos = given(rest, ["-e", "--regexp", "-f", "-m", "-A", "-B", "-C", "-t", "--type", "--exclude", "--exclude-dir"]);
-    return below(rest.some((w) => /^(?:-e|--regexp|--files$)/.test(w)) ? pos : pos.slice(1), { files: true, only: only.length && only.every((g) => g[0] !== "!") ? only : null, cuts: [MAYBE] });
+    const dotless = /^(?:rg|ag)$/.test(p) && !rest.some((w) => /^(?:--hidden|-[A-Za-z]*[u.][A-Za-z.]*|--unrestricted)$/.test(w)); // (1.57: they enter no folder whose name starts with a dot)
+    return below(rest.some((w) => /^(?:-e|--regexp|--files$)/.test(w)) ? pos : pos.slice(1), { files: true, dotless, only: only.length && only.every((g) => g[0] !== "!") ? only : null, cuts: [MAYBE] });
   }
-  if (p === "fd" || p === "fdfind") return below(given(args, ["-e", "--extension", "-t", "--type", "-d", "--max-depth", "-E", "--exclude"]).slice(1), { cuts: [MAYBE] });
+  if (p === "fd" || p === "fdfind") return below(given(args, ["-e", "--extension", "-t", "--type", "-d", "--max-depth", "-E", "--exclude"]).slice(1), { cuts: [MAYBE], dotless: !args.some((w) => /^(?:--hidden|-[A-Za-z]*[Hu][A-Za-z]*|--unrestricted)$/.test(w)) });
   if (p === "du" || p === "tree") return below(given(args, ["-L", "-P", "-I", "-d"]), { any: true });
   const text = mode === "ps" ? null : shellProducedText(Object.assign(words.map((w) => shellVarText(w, ctx.vars, ctx)), { raw: words.raw, docs: s.docs, herestrings: s.herestrings }));
   return text === null ? [] : (p === "printf" ? text.replace(/\\0+/g, "\n") : text).trim().split(/\s+/).filter(Boolean).slice(0, 256).map((w) => [w, {}]);
@@ -480,6 +487,7 @@ function reachTakes(W, project, disk, sub) {
     else if (e.op !== "replace" || e.own || !RE_SHELL_WILD.test(rel) || state().some((q) => takesState(rel.split("/"), q, e.deep, win))) out.push(...judged(e, rel, e.mode, win));
   }
   if (out.length || !lists.length) return { acts: out, later: later && !out.length };
+  let maybe = false; // (1.57: a listing above .specs/ whose filter the text does not decide)
   if (!disk) return { acts: out, later: true };
   W.steps = REACH_STEPS; // (a project's own: what the folders' reading asked is not taken from it)
   const kids = kidsOf(R, W), real = diskFolder({ win }), from = W.from, at = [[names, (d) => d]], r2 = real(R);
@@ -490,11 +498,12 @@ function reachTakes(W, project, disk, sub) {
     for (const [N, to] of at) {
       const v = e.item.l.up ? upSays(e, N, q, to, W, kids) : itemSays(e, N, q, to, W);
       if (v.say === 2 || (v.say === 1 && v.inside)) { out.push(q.act); break; }
+      if (v.say === 1 && !e.item.l.dotless) maybe = true;
     }
   }
   // (1.57: the project's own folder, or one above it, as the folder of an item)
   for (const e of lists) if (e.item.l.up && e.deep && e.op === "replace" && W.steps >= 0) for (const [N, to] of at) if (aboveProject(N, e.item.l.up, shellDown("specs")).some((x) => upSays(e, x.N, x.q, to, W, kids).say === 2)) { out.push(shellDown("specs")); break; }
-  return { acts: out, later: false };
+  return { acts: out, later: false, maybe };
 }
 // The state a project keeps, what of it is there: roadmap.json, each feature's .state.json and observed log, dev-guardian's baseline; and the
 // folders that hold it. (One the disk does not answer for is taken as there.)

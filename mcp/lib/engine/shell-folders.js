@@ -53,8 +53,9 @@ function removedFolders(command, mode, base, win = process.platform === "win32")
   dropAlike(first, second);
   // (1.57) …and a third time, where the text has a shape the two do not read (shell-more.js): past its bounds it says so only of a command that names the spec state
   const third = moreShapes(text) || approvalEncodedMayBe(text, moreShapes) ? read(true, true) : null;
+  const told = !!third && !third.over && !third.reachOver; // (it read all of it: what its filters leave undecided is undecided — approvalGuardDecision)
   if (third) { if (!names) third.over = null; dropAlike(first, third); dropAlike(second, third); }
-  return some(first) || some(second) || some(third) ? Object.assign(first, { second: some(second) ? second : null, third: some(third) ? third : null }) : null;
+  return some(first) || some(second) || some(third) ? Object.assign(first, { second: some(second) ? second : null, third: some(third) ? third : null, told }) : null;
 }
 // What both readings read alike — the same folder, wildcard path or search, taken the same way — the first answers for: the file system is
 // asked once. (One a listing's filters go on (cuts) is the second's alone. A list or an expression is written once, whatever names it.)

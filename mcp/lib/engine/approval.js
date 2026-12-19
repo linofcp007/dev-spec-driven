@@ -1062,11 +1062,14 @@ function approvalGuardDecision(payload, level, opts = {}) {
     const took = W ? wholeTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : false;
     // (1.53) …and the state's own files and folders, by what its words stand for
     // (1.57: and by its third reading)
-    const got = W && took !== true ? [W.second, W.third].reduce((g, R) => { if (!R || (g && keep(g.acts).length)) return g; const r = reachTakes(R, opts.project || payload.cwd, opts.later !== false, opts.sub === true); return { acts: r.acts, later: r.later || !!(g && g.later) }; }, null) : null, reached = got ? keep(got.acts) : [];
+    const got = W && took !== true ? [W.second, W.third].reduce((g, R) => { if (!R || (g && keep(g.acts).length)) return g; const r = reachTakes(R, opts.project || payload.cwd, opts.later !== false, opts.sub === true); return { acts: r.acts, later: r.later || !!(g && g.later), maybe: (!!r.maybe && (!W.told || R === W.third)) || !!(g && g.maybe) }; }, null) : null, reached = got ? keep(got.acts) : [];
     if (reached.length) actions = actions.concat(reached);
     else if (got && got.later && took !== "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
     if (took === "later" && !reached.length) { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
     else if (took && took !== "later") actions = actions.concat(keep([took === true ? shellDown("specs") : { kind: "unreadable", why: "too-long", expanded: "folders", length: APPROVAL_COMMAND_MAX, source: "shell" }]));
+    // (1.57) what a condition the text does not decide may take, above .specs/: the after-check looks at the files once the call is over — in the
+    // background, or under Monitor, it runs on and nothing looks: the user is asked
+    else if (got && got.maybe && !actions.length && opts.sub !== true && (tool === "Monitor" || ti.run_in_background === true)) actions.push({ kind: "unreadable", why: "background", source: "shell" });
   }
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });
