@@ -24,7 +24,7 @@ const { fsTargetPath: guardTargetPath, editTargets: approvalEditTargets } = requ
 const { realPathLoose, CLI_SWITCHES } = require("../probe.js"); // load time
 // 1.46 the guards' floor (probe.js — the hooks read the same, before the engine loads): the repositories holding a project (gitSites), a
 // site's record read raw (siteRecordRead), THE parse of an entry and the max over the sites (ratchetFloorOf), the ladders' order.
-const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS, specsHoldProject } = require("../probe.js"); // load time
+const { ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetEntryBroken, ratchetReader, ratchetFloorOf, ratchetMeta, RATCHET_LADDERS, specsHoldProject, jsonText } = require("../probe.js"); // load time
 const { CTX } = require("./ctx.js"); // load time — the read-cache scope the floor's reading is memoized in
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let projectLang, insideDirAlias, toPosix, FOLD_CASE, isCodeFile, specsRoot, safeReaddir, isFeatureFolder, stateData, isObj, readIfExists, taskBlocks,
@@ -526,13 +526,13 @@ function writeFloor(projectDir, patch, mode, revoke) {
 }
 // A record's text THE parse (probe.js ratchetEntryOf) reads WHOLE — the project's own key and every entry it holds, none broken (text
 // that doesn't parse, another version's shape, an entry that is no object or holds an approvalGuard off its ladder) → what a revocation
-// may rewrite (1.46 R1-RAT-02: a rewrite from {} dropped the broken text's deny and every other project's entry). Each entry is read on
-// its own text: one pass over the record.
+// may rewrite (1.46 R1-RAT-02: a rewrite from {} dropped the broken text's deny and every other project's entry). One reading of the text
+// (probe.js ratchetReader — 1.57: each entry was written out and parsed again, and a value nested thousands of levels deep threw there on
+// Node 18 – 24: init failed with a stack overflow).
 function recordWhole(text, key) {
-  const mine = ratchetEntryOf(text, key);
-  if (mine && mine.broken) return false;
-  const j = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text); // (parses: ratchetEntryOf read its shape)
-  return Object.keys(j.ratchet.projects).every((k) => { const e = ratchetEntryOf(JSON.stringify({ ratchet: { projects: { [k]: j.ratchet.projects[k] } } }), k); return !(e && e.broken); });
+  const read = ratchetReader(text);
+  if (!read.shaped) return false;
+  return [key, ...Object.keys(read.json.ratchet.projects)].every((k) => { const e = read(k); return !(e && e.broken); });
 }
 // The site's record holds an entry for the project (or can't be read: a broken record is one a set rewrites).
 function siteHoldsEntry(s) {
@@ -559,15 +559,15 @@ function notRecordWhy(commonDir, raise, revoke) {
   if (isObj(j) && isObj(j.ratchet)) return null;
   return raise ? "broken" : revoke ? "unparsed" : "notRecord";
 }
-function writeSite(site, patch, mode, revoke) {
-  const raise = mode === "raise";
+// THE door to a site's record (writeSite's, and 1.57 raiseRecord's): the folder pinned, the refusals, the lock, and fn(r, write) under it
+// — r: siteRecordRead's answer as it is now; write(text) → null | the refusal. raise / revoke: what notRecordWhy answers for.
+function onRecord(commonDir, raise, revoke, waitMs, fn) {
   // (1.46.1 R1461-01) the site pinned to its REAL path once — every check, the lock and the write on it, never again through a link the
   // walk met (a junction in the commondir's path, flipped after the check, sent the write into another project's .specs/) — and that
   // path read again right before the write: a link made on it since → refused (notFolder). Stated: a folder swapped in the instant
   // between that last reading and the temp file's open.
   let real;
-  try { real = fs.realpathSync.native(site.commonDir); } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
-  const s = Object.assign({}, site, { commonDir: real });
+  try { real = fs.realpathSync.native(commonDir); } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
   const specs = path.join(real, ".specs");
   const fold = (p) => (FOLD_CASE ? p.toLowerCase() : p);
   const stillPinned = () => { try { return fold(fs.realpathSync.native(specs)) === fold(specs); } catch { return false; } };
@@ -576,14 +576,22 @@ function writeSite(site, patch, mode, revoke) {
   let st = null;
   try { st = fs.lstatSync(specs); } catch { st = null; }
   if (st && (st.isSymbolicLink() || !st.isDirectory())) return { ok: false, why: "notFolder" };
-  const pre = st ? notRecordWhy(s.commonDir, raise, revoke) : null; // (1.46.1) no lock, no .gitignore made in a project's .specs
+  const pre = st ? notRecordWhy(real, raise, revoke) : null; // (1.46.1) no lock, no .gitignore made in a project's .specs
   if (pre) return notRecord(pre);
   try { ensureDir(specs); } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
   const fail = (why) => () => ({ ok: false, why });
   return withLockFile(path.join(specs, ROADMAP_LOCK_FILE), () => {
-    const nr = notRecordWhy(s.commonDir, raise, revoke); // (1.46.1, under the lock: as it is now)
+    const nr = notRecordWhy(real, raise, revoke); // (1.46.1, under the lock: as it is now)
     if (nr) return notRecord(nr);
-    const r = siteRecordRead(s.commonDir); // under the lock: the record as it is now (no memo)
+    return fn(siteRecordRead(real), (text) => { // under the lock: the record as it is now (no memo)
+      if (!stillPinned()) return { ok: false, why: "notFolder" }; // (1.46.1 R1461-01) a link made on the pinned path since the checks
+      try { writeFileAtomic(path.join(specs, "roadmap.json"), text); return null; } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
+    });
+  }, { waitMs, onBusy: fail("busy"), onRefused: fail("notFolder") });
+}
+function writeSite(s, patch, mode, revoke) {
+  const raise = mode === "raise";
+  return onRecord(s.commonDir, raise, revoke, raise ? 0 : undefined, (r, write) => {
     if (r === "broken") return { ok: false, why: raise ? "broken" : "unreadable" };
     let rec = null, whole = true;
     if (r !== "none") {
@@ -630,17 +638,24 @@ function writeSite(site, patch, mode, revoke) {
     // lowers it, nor a set while the record AS WRITTEN still holds an entry it can't read whole (a broken entry reads as the strictest
     // level the whole text names, this meta included — R2-GUARD-03: a set in another project wrote it down from deny to ask; fix round 3,
     // R3-DSD-07: the project's own broken entry, rewritten by this set, no longer holds it)
-    const held = raise || (!whole && Object.keys(projects).some((k) => { const e = ratchetEntryOf(JSON.stringify({ ratchet: { projects: { [k]: projects[k] } } }), k); return !!(e && e.broken); }));
+    const held = raise || (!whole && Object.keys(projects).some((k) => ratchetEntryBroken(projects[k])));
     let top = held && isObj(rec.meta) ? Math.max(0, ladderRank("approvalGuard", rec.meta.approvalGuard)) : 0;
     for (const k of Object.keys(projects)) if (isObj(projects[k])) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
     rec.meta = Object.assign(isObj(rec.meta) ? rec.meta : {}, { approvalGuard: APPROVAL_GUARD_LEVELS[top] });
     rec.ratchet = Object.assign(ratchet, { v: 1, projects });
-    if (!stillPinned()) return { ok: false, why: "notFolder" }; // (1.46.1 R1461-01) a link made on the pinned path since the checks
-    try { writeFileAtomic(path.join(specs, "roadmap.json"), JSON.stringify(rec, null, 2) + "\n"); } catch (e) {
-      return { ok: false, why: "error", detail: String(e && e.message || e) };
-    }
-    return lowered ? { ok: true, changed: true, lowered: true } : { ok: true, changed: true };
-  }, { waitMs: raise ? 0 : undefined, onBusy: fail("busy"), onRefused: fail("notFolder") });
+    // (1.57) compact, whatever its depth (probe.js jsonText): indented, a value nested a thousand levels deep made 2 KB a 2 MB record
+    return write(jsonText(rec) + "\n") || (lowered ? { ok: true, changed: true, lowered: true } : { ok: true, changed: true });
+  });
+}
+// (1.57) The after-check's carry (engine/after.js): what another record held raised into the record of commonDir — raised(text now | null:
+// none there) → the text to write | null (it holds all of it already) | undefined (it can't be raised into). Never through a link, never a
+// project's .specs, never a record that can't be read (onRecord, as a raise). → { ok: true, changed? } | { ok: false, why }
+function raiseRecord(commonDir, raised, waitMs) {
+  return onRecord(commonDir, true, null, waitMs, (r, write) => {
+    const text = r === "broken" ? undefined : raised(r === "none" ? null : r.text);
+    if (text === undefined) return { ok: false, why: "broken" };
+    return text === null ? { ok: true } : write(text) || { ok: true, changed: true };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1460,7 +1475,7 @@ function scopeGuardDecision(pdir, abs, features, blocksOf, allow, extra, level) 
     reason: S.ask(rel, list(features), hint, level).replace(/ {2,}/g, " ") + (extra.note ? " " + extra.note : "") };
 }
 
-module.exports = { guardEnabled, guardCheck, setGuard, APPROVAL_GUARD_LEVELS, CLI_SWITCHES, approvalGuardInput, rawApprovalGuard, approvalGuardLevel, setApprovalGuard,
+module.exports = { guardEnabled, guardCheck, setGuard, raiseRecord, APPROVAL_GUARD_LEVELS, CLI_SWITCHES, approvalGuardInput, rawApprovalGuard, approvalGuardLevel, setApprovalGuard,
   approvalGuardState, guardTracked, guardFloor, setFloor, recordRevocation, floorRecordNote, ratchetedMeta, STOP_RECENT_HOURS, guardLevel, guardInput,
   stopCheckEnabled, setStopCheck, stopProse, stopPlain, reviewModelsInput, reviewModelsSetting, setReviewModels, stopClaimSources, STOP_FILTER_SOURCES,
   stopClaimFilter, stopClaims, stopActivity, recordSpecEdit, stopCheck, guardTargetPath, SESSION_MAX_UP, worktreeProject, sessionProject, sessionPath,

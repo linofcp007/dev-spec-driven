@@ -2393,6 +2393,14 @@ const msg = {
         move: (p) => `${p} (movido por dev-spec de un modo que la comprobación no sigue: se dejó como estaba)`,
         record: (p) => `${p} (un registro de los guardias que apareció: se mantiene — quitarlo bajaría los guardias)`,
         leftInPlace: (p) => `${p} (se dejó como estaba)`,
+        // (1.57)
+        gitMoved: (p) => `${p} (su carpeta git ya no está allí: no se volvió a crear)`,
+        carry: {
+          raised: (to) => `; los guardias que tenía se subieron en ${to}, el registro que este proyecto lee ahora`,
+          held: (to) => `; ${to}, el registro que este proyecto lee ahora, tiene los guardias que él tenía`,
+          failed: (to) => `; NO se pudieron subir los guardias que tenía en ${to}, el registro que este proyecto lee ahora`,
+        },
+        relinked: (p, to) => `${p} (repuesto en su propia carpeta: se quitó el enlace que la llamada dejó con ese nombre, a ${to})`,
         leftNote: () => " — un registro de los guardias que este proyecto ya no lee: su carpeta git se movió, se quitó o se sustituyó, o su .git apunta ahora a otra",
       },
       more: (n) => `y ${n} más`,

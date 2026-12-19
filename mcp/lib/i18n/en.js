@@ -2563,6 +2563,16 @@ const msg = {
         // (1.55.1) a guards' record the project no longer reads (its git folder moved, removed or replaced, or its .git names another):
         // the line for one nothing put back (unchanged, or changed by dev-spec), and what every such line ends with
         leftInPlace: (p) => `${p} (left in place)`,
+        // (1.57) a record whose git folder is gone, its guards in the record the project reads now: not made again at the old place
+        gitMoved: (p) => `${p} (its git folder is no longer there: not made again)`,
+        // (1.57) what became of the guards that record held — ends the line of a record the project lost, or of one that is another's file now
+        carry: {
+          raised: (to) => `; the guards it held were raised into ${to}, the record this project reads now`,
+          held: (to) => `; ${to}, the record this project reads now, holds the guards it held`,
+          failed: (to) => `; the guards it held could NOT be raised into ${to}, the record this project reads now`,
+        },
+        // (1.57) a feature folder renamed by hand with a link left at its old name: the link removed, the state back in its own folder
+        relinked: (p, to) => `${p} (put back in its own folder: the link the call left at that name, to ${to}, was removed)`,
         leftNote: () => " — a guard record this project no longer reads: its git folder was moved, removed or replaced, or its .git now names another one",
       },
       more: (n) => `and ${n} more`,

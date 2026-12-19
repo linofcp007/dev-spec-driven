@@ -339,7 +339,7 @@ function journalWrite(file, entries) {
     specsWriteGate(j);
     let st = null;
     try { st = fs.lstatSync(j); } catch { st = null; }
-    if (st && st.isFile() && st.size > PROBE.JOURNAL_MAX) fs.renameSync(j, path.join(ex, PROBE.JOURNAL_OLD)); // both are read
+    if (st && st.isFile() && st.size > PROBE.JOURNAL_MAX) rotateJournal(j, path.join(ex, PROBE.JOURNAL_OLD));
     const C = fs.constants;
     // (1.55) never an open that waits: a FIFO planted at the journal's path (no reader) fails at once (O_NONBLOCK), and a special file
     // that opens is no journal — nothing written
@@ -352,6 +352,16 @@ function journalWrite(file, entries) {
       try { fs.closeSync(fd); } catch { /* closed */ }
     }
   } catch { /* best effort: never fails the write */ }
+}
+// The journal past its bound moved aside (both are read). (1.57) One process at a time, its size asked again under the lock: two that rotated
+// at once moved the second's few new lines over the half the first had just put aside — writes the after-check then took for an agent's.
+// Never waited for (busy: another is rotating it — this write goes on, into whichever is there).
+function rotateJournal(j, old) {
+  withLockFile(j + ".lock", () => {
+    let st = null;
+    try { st = fs.lstatSync(j); } catch { st = null; }
+    if (st && st.isFile() && st.size > PROBE.JOURNAL_MAX) fs.renameSync(j, old);
+  }, { waitMs: 0, onBusy: () => undefined, onRefused: () => undefined, forget: () => undefined });
 }
 // git's merge driver (`dev-spec merge-state`): the CLI writes its merge into git's temp file, and git then writes the work tree's file at
 // <path> — journaled there, as the driver's ("driver": the after-check accepts it only while git is at work in that repository).
@@ -582,6 +592,26 @@ function withLockFile(lock, fn, opts = {}) {
     releaseLock(lock, mine); // only our own: after a folder move the old path is empty — or another process's lock
   }
 }
+// A feature's folder (a guarded file that is its .state.json or its observed log), or null — a project-level file.
+function featureFolderOf(file) {
+  const g = PROBE.guardedFileOf(file) || {};
+  const abs = path.resolve(file);
+  return g.setting === "state" ? path.dirname(abs) : g.setting === "observed" && g.feature ? path.dirname(path.dirname(abs)) : null;
+}
+// The engine lock a guarded file is written under (the after-check's undo; 1.57: an observed log's append and trim too, evidence.js): its
+// feature folder's (a .state.json, a feature's observed log), else the .specs folder's roadmap lock (roadmap.json, the project's observed
+// log, the launcher, the guards' record; dev-guardian's baseline: the project's). A folder that is gone, or holds no state: the .specs
+// folder's.
+function guardedLockOf(file) {
+  const g = PROBE.guardedFileOf(file) || {};
+  const abs = path.resolve(file);
+  if (g.setting === "guardian-baseline") return path.join(path.dirname(path.dirname(abs)), ".specs", ROADMAP_LOCK_FILE);
+  const folder = featureFolderOf(abs);
+  // (1.55 review 2: whether a regular state is there, through the read gate — never its bytes: a padded state read whole for each undo)
+  if (folder && readBytesFrom(path.join(folder, ".state.json"), Number.MAX_SAFE_INTEGER) !== null) return path.join(folder, LOCK_FILE);
+  return path.join(specsAbove(abs) || path.dirname(abs), ROADMAP_LOCK_FILE);
+}
+const specsAbove = (abs) => { let d = path.dirname(abs); for (;;) { if (path.basename(d).toLowerCase() === ".specs") return d; const up = path.dirname(d); if (up === d) return null; d = up; } };
 // The write gate on a lock file, with the lock file's own TRANSIENT refusals retried: on Windows a lock another holder is
 // releasing sits "delete pending" for a moment, and lstat / realpath of it answer EPERM — the gate read that as "unreadable, maybe
 // a link" and the waiter was refused (2 of 180 contended backlog adds failed with "…/.roadmap.lock: that file is a link"). Only a
@@ -1552,7 +1582,7 @@ function insideDirAlias(root, p) {
 module.exports = { resolveProjectDir, unexpandedVar, expandHome, notProjectFolder, specsRoot, ensureDir, withDryRun, isDryRun, writeIfAbsent,
   writeFileAtomic, specWrite, removeSpecFile, removeEmptySpecDir, specsWriteBlock, gateRefusal, LOCK_FILE, withFeatureLock,
   featureLocked, featureBusyResult, withMoveLock, renameDirSync, removeLinkEntry, moveDirOrBusy, LOCK_IGNORE_LINES,
-  ensureLockIgnore, specsDirOf, roadmapBusyResult, withRoadmapLock, withLockFile, ROADMAP_LOCK_FILE, readJson, isObj, jsonRel, shapeError, withReadCache,
+  ensureLockIgnore, specsDirOf, roadmapBusyResult, withRoadmapLock, withLockFile, guardedLockOf, featureFolderOf, specsAbove, ROADMAP_LOCK_FILE, readJson, isObj, jsonRel, shapeError, withReadCache,
   readCacheKey, specsFileContained, specsWriteContained, readContained, readIfExists, readFileHead, readFileHeads, decodeText, existsCached,
   existsRaw, CHANGE_FILE, changeAlias, readDirCached, forgetCached, invalidateReadCache, safeReaddir, withinRoot, isDirSafe,
   FOLD_CASE, toPosix, isInsideDir, realPathLoose, networkPathInside, insideDirAlias, isNetworkPath, PROBE_IO,

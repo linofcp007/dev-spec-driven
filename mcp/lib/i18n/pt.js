@@ -2404,6 +2404,14 @@ const msg = {
         move: (p) => `${p} (movido pelo dev-spec de um modo que a verificação não segue: ficou como estava)`,
         record: (p) => `${p} (um registo dos guardas que apareceu: mantido — removê-lo baixaria os guardas)`,
         leftInPlace: (p) => `${p} (ficou como estava)`,
+        // (1.57)
+        gitMoved: (p) => `${p} (a sua pasta git já não está lá: não foi criado de novo)`,
+        carry: {
+          raised: (to) => `; os guardas que tinha foram subidos em ${to}, o registo que este projeto lê agora`,
+          held: (to) => `; ${to}, o registo que este projeto lê agora, tem os guardas que ele tinha`,
+          failed: (to) => `; NÃO foi possível subir os guardas que tinha em ${to}, o registo que este projeto lê agora`,
+        },
+        relinked: (p, to) => `${p} (reposto na sua própria pasta: a ligação que a chamada deixou com esse nome, para ${to}, foi removida)`,
         leftNote: () => " — um registo dos guardas que este projeto já não lê: a sua pasta git foi movida, removida ou substituída, ou o seu .git aponta agora para outra",
       },
       more: (n) => `e mais ${n}`,

@@ -955,6 +955,29 @@ function stateDigest(file, buf) {
   }
   return "b:" + sha256(buf);
 }
+// (1.57) A value JSON.parse made → its compact JSON text, whatever its depth. JSON.stringify recurses on Node 18 – 24 and throws on a value
+// nested some 4000 levels deep, which JSON.parse reads: the same text then built with a stack of its own (the guards' record is written
+// with it — guards.js writeSite, the after-check's merge: a value an agent nested in it stopped every write of the record).
+function jsonText(value) {
+  try { return JSON.stringify(value); } catch (e) { if (!(e instanceof RangeError)) throw e; }
+  const out = [], open = [];
+  const put = (v) => {
+    if (v === null || typeof v !== "object") { out.push(JSON.stringify(v)); return; }
+    const keys = Array.isArray(v) ? null : Object.keys(v);
+    out.push(keys ? "{" : "[");
+    open.push({ v, keys, n: keys ? keys.length : v.length, i: 0 });
+  };
+  put(value);
+  while (open.length) {
+    const f = open[open.length - 1];
+    if (f.i === f.n) { out.push(f.keys ? "}" : "]"); open.pop(); continue; }
+    const k = f.keys ? f.keys[f.i] : f.i;
+    out.push((f.i ? "," : "") + (f.keys ? JSON.stringify(k) + ":" : ""));
+    f.i++;
+    put(f.v[k]);
+  }
+  return out.join("");
+}
 // An observed log's first k lines' digests (stateDigest's "l:" form, k = 0 … n) from its line digests → Map digest → k: one hash carried
 // line by line (the after-check finds the part of a log a whole-file write — the trim — wrote, with the lines appended after it).
 function logPrefixDigests(digests) {
@@ -1050,6 +1073,9 @@ const RE_RECORD_GUARD = /"approvalGuard"\s*:\s*"\s*(ask|deny)\s*"/gi;
 function ratchetEntryOf(text, key) {
   return ratchetReader(text)(key);
 }
+// One entry's value the reading takes as broken: no object, or an approvalGuard off its ladder.
+const ratchetEntryBroken = (e) => !e || typeof e !== "object" || Array.isArray(e) ||
+  (Object.prototype.hasOwnProperty.call(e, "approvalGuard") && e.approvalGuard !== undefined && ladderRank("approvalGuard", e.approvalGuard) < 0);
 // (1.56, review 2) The same reading for many keys of one text: parsed once, the broken level found once (the after-check's merge reads
 // every entry of a record an agent may pad with thousands — one parse per entry was quadratic: the hook killed at its timeout, the call
 // unchecked and unsaid). → read(key), ratchetEntryOf's answer; read.json: the parsed value (undefined: it does not parse — the reading's
@@ -1057,10 +1083,14 @@ function ratchetEntryOf(text, key) {
 // mutated by a caller.
 function ratchetReader(text) {
   const s = String(text == null ? "" : text);
-  let lvl = -1;
+  let answer = null; // (1.57: one answer for every broken entry — a record padded with a million of them made a million)
   const broken = () => {
-    if (lvl < 0) { lvl = 1; for (const m of s.replace(/\0/g, "").matchAll(RE_RECORD_GUARD)) lvl = Math.max(lvl, RATCHET_LADDERS.approvalGuard.indexOf(m[1].toLowerCase())); }
-    return { approvalGuard: RATCHET_LADDERS.approvalGuard[lvl], broken: true };
+    if (answer === null) {
+      let lvl = 1;
+      for (const m of s.replace(/\0/g, "").matchAll(RE_RECORD_GUARD)) lvl = Math.max(lvl, RATCHET_LADDERS.approvalGuard.indexOf(m[1].toLowerCase()));
+      answer = Object.freeze({ approvalGuard: RATCHET_LADDERS.approvalGuard[lvl], broken: true });
+    }
+    return answer;
   };
   const obj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -1071,13 +1101,9 @@ function ratchetReader(text) {
     if (!shaped) return broken();
     if (!has(j.ratchet.projects, key)) return null;
     const e = j.ratchet.projects[key];
-    if (!obj(e)) return broken();
+    if (ratchetEntryBroken(e)) return broken();
     const out = {};
-    if (has(e, "approvalGuard") && e.approvalGuard !== undefined) {
-      const r = ladderRank("approvalGuard", e.approvalGuard);
-      if (r < 0) return broken();
-      out.approvalGuard = RATCHET_LADDERS.approvalGuard[r];
-    }
+    if (has(e, "approvalGuard") && e.approvalGuard !== undefined) out.approvalGuard = RATCHET_LADDERS.approvalGuard[ladderRank("approvalGuard", e.approvalGuard)];
     if (has(e, "guard") && ladderRank("guard", e.guard) >= 0) out.guard = e.guard;
     if (has(e, "evidence") && ladderRank("evidence", e.evidence) >= 0) out.evidence = e.evidence;
     if (has(e, "revoked") && obj(e.revoked)) out.revoked = e.revoked;
@@ -1309,8 +1335,8 @@ module.exports = {
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, bodyMayWrite, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
-  guardedFileOf, specsParentOf, GUARDIAN_CHECK, RE_GUARDIAN_SCAN, isGuardianCheck, guardianGuardOn, JOURNAL_FILE, JOURNAL_OLD, JOURNAL_MAX, journalPathOf, fileKey, lineDigest, logLines, stateDigest, logPrefixDigests,
-  RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetReader, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
+  guardedFileOf, specsParentOf, GUARDIAN_CHECK, RE_GUARDIAN_SCAN, isGuardianCheck, guardianGuardOn, JOURNAL_FILE, JOURNAL_OLD, JOURNAL_MAX, journalPathOf, fileKey, lineDigest, logLines, stateDigest, jsonText, logPrefixDigests,
+  RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetEntryBroken, ratchetReader, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, nodeFileUrlPath, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
   E2E_PAGE_TOOLS, E2E_SERVERS, e2eHookMatcher, RE_E2E_TESTER, E2E_ORIGIN_FILE, isLoopbackUrl,
