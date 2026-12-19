@@ -3,6 +3,56 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.55.1] — 2026-12-19
+
+Fixes to how the after-check handles the guards' record when a command changes which git folder a project uses. If you use the
+approval guard (`ask` or `deny`) with linked worktrees, or with several projects in one session, update. No new tool, command,
+operation or dependency; the MCP tool list is unchanged.
+
+### Fixed
+- **A record lowered in place is put back when the same command repoints `.git`.** Suppose one command points a project's `.git` at
+  another git folder and also lowers the record it used to read. In 1.55 the lowered record was kept and reported as "changed again
+  since". Other readers still depend on that record: the main worktree of a linked worktree, or another guarded project in the same
+  call. It is now read where it is and put back as it was.
+- **The report says when a record is no longer the one this project reads.** This happens when a command moves, removes or replaces
+  the project's git folder, or points its `.git` at another one. The line for the old record still says what happened to it ("left in
+  place", "deleted: put back", "could not be written back"). It now adds that this project no longer reads that record. When the new
+  git folder holds no record of its own, that line is what tells you the guards fell to the level in `.specs/roadmap.json`. A call
+  you approved still reports nothing. A record the project still reads through another spelling of its folder gets no such note:
+  letter case, a link, a short 8.3 name or a network path to the same folder.
+- **Another repository's record is never overwritten.** Suppose a command puts a link at the project's git folder name that leads to
+  another repository's git folder, or moves another git folder into that name. Before, that repository's record could be overwritten
+  with this project's, and its guards fell. It is now reported as "another folder now stands where its git folder was, holding a
+  different record", and nothing is written. This also holds when the project's `.git` still names that path. If no record is there
+  (for example after `rm -rf .git` and `git init`), the record is written back as before.
+- **A record whose `.specs` folder is now a link is reported, and nothing is written through the link,** even when the link leads to
+  a folder that holds no record.
+- **A record put back through another spelling of its folder is read again through the spelling the project uses.** If that copy did
+  not change, the file that was written is returned to what the command left. The report then says the record could not be written
+  back instead of "put back as it was". This happens only when two different folders carry the same volume and file identifiers, as
+  a shadow copy or a cloned volume can, and setting that up needs an administrator.
+
+### Known limits
+The 1.55 limits still hold, except where the items below change them.
+- When git moves the folder away, the record at the old place is still written back there. The check makes that folder's `.specs/`
+  again to hold it, and nothing reads it. Where `.git` became a file, the report says the record could not be written back.
+- A record lowered at the new place in the same command is still reported, not put back (1.46's limit: replacing the git folder drops
+  its record). This now also covers a git folder replaced by a copy with its record lowered. 1.55 put that record back; 1.55.1 reports
+  it, because the check cannot tell such a copy from another repository's git folder.
+- When one command changes the same record for two projects, the report gives it two lines, one per project.
+- These 1.55 limits are left as they were: the two copies of a state made by a move recorded as not made, a link left at a feature's
+  old name, the case rename's carry, and races with writers that take no lock.
+
+### Tests
+- `node mcp/test.js` 4095 assertions (was 4077), `node cli/test-cli.js` 788 (was 788).
+- `10-guards-after-check.js`: rows where `.git` is pointed at a git folder with no record, with the old record untouched (in a `deny`
+  project), deleted, lowered in place, or behind a linked `.specs`, and the same in a call the user approved. Also: the record deleted
+  where the project still reads it, directly or through another spelling of its folder; a `.git` folder turned into a `.git` file; a
+  linked worktree; two projects in one call; and a record whose write-back reaches another file than the one read. Another
+  repository's git folder at the old place, by a link or moved into the name, with and without the project still naming it; a
+  `.specs` linked to an empty folder; `rm -rf .git` and `git init`; a copy with its record lowered. The rows for a moved and for a
+  repointed git folder now check the old place's line.
+
 ## [1.55.0] — 2026-12-18
 
 The after-check follows dev-spec's own folder moves to where they end, so it now puts back what 1.54 only reported. If you use the

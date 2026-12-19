@@ -2539,8 +2539,13 @@ const msg = {
         unchecked: (p) => `${p} (the check failed on it: left in place)`,
         erased: (p) => `${p} (a run line dev-spec wrote during this call was taken out of it: left in place)`,
         notFile: (p) => `${p} (no longer a regular file — a folder or a special file now: left in place)`,
+        elsewhere: (p) => `${p} (another folder now stands where its git folder was, holding a different record: left in place)`,
         move: (p) => `${p} (moved by dev-spec in a way the check does not follow: left in place)`,
         record: (p) => `${p} (a guard record that appeared: kept — removing it would lower the guards)`,
+        // (1.55.1) a guards' record the project no longer reads (its git folder moved, removed or replaced, or its .git names another):
+        // the line for one nothing put back (unchanged, or changed by dev-spec), and what every such line ends with
+        leftInPlace: (p) => `${p} (left in place)`,
+        leftNote: () => " — a guard record this project no longer reads: its git folder was moved, removed or replaced, or its .git now names another one",
       },
       more: (n) => `and ${n} more`,
     },
