@@ -238,6 +238,52 @@ function recordLowered(before, after) {
     return Object.keys(rb).some((f) => !isObj(ra[f]) || Object.keys(rb[f]).some((ph) => !own(ra[f], ph) || revokedAt(ra[f][ph]) < revokedAt(rb[f][ph])));
   });
 }
+// (1.56) A guards' record the merge reads whole: its ratchet.projects a map of entries, each an object whose approvalGuard (if it has one)
+// is on its ladder and whose revoked map (if it has one) is a map of maps — what recordLowered and probe.js ratchetEntryOf read without a
+// broken reading (one that reads the whole text's strictest level, which no entry-by-entry merge keeps)
+const RECORD_SETTINGS = ["approvalGuard", "guard", "evidence"];
+const mergeable = (j) => isObj(j) && isObj(j.ratchet) && isObj(j.ratchet.projects) && Object.keys(j.ratchet.projects).every((k) => {
+  const e = j.ratchet.projects[k];
+  return isObj(e) && (!own(e, "approvalGuard") || ladderRank("approvalGuard", e.approvalGuard) >= 0) && (!own(e, "revoked") || (isObj(e.revoked) && Object.keys(e.revoked).every((f) => isObj(e.revoked[f]))));
+});
+// (1.56) A guards' record raised back, never lowered — for one whose git folder may not be the one before the call (hooks/after-hook.js
+// merge: the file system gives no folder identity, or another folder stands at the path and a project of the call reads it): the record
+// now (cur) with every entry of the one before (bef) raised into it — each setting at the stricter of the two (probe.js ladderRank), each
+// revocation at the later time, an entry it lacks added whole, every other entry, field and key it holds kept — and its meta.approvalGuard
+// the strictest of both metas and every entry (guards.js writeSite's rule: a raise never lowers it). → { buf, asWas } — asWas: the record
+// now holds nothing past the one before (recordLowered from now to before finds nothing), which is written back byte for byte — |
+// { none: true } (the record now lowers nothing of the one before: nothing to raise) | null (either is no record the merge reads whole)
+function recordRaised(bef, cur) {
+  const jb = parseJson(bef), jc = parseJson(cur);
+  if (!mergeable(jb) || !mergeable(jc)) return null;
+  // (the record's own meta.approvalGuard judges a command aimed at the record itself: never lowered either — recordLowered reads entries)
+  const metaRank = (j) => (isObj(j.meta) && own(j.meta, "approvalGuard") ? ladderRank("approvalGuard", j.meta.approvalGuard) : -1);
+  if (!recordLowered(cur, bef) && metaRank(jc) <= metaRank(jb)) return { buf: bef, asWas: true };
+  if (!recordLowered(bef, cur) && metaRank(jc) >= metaRank(jb)) return { none: true };
+  const R = JSON.parse(JSON.stringify(jc)), copy = (v) => JSON.parse(JSON.stringify(v));
+  // (an own key named __proto__ — JSON.parse makes one — is set as a key, never as the prototype)
+  const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+  const projects = R.ratchet.projects;
+  for (const k of Object.keys(jb.ratchet.projects)) {
+    const eb = jb.ratchet.projects[k];
+    if (!own(projects, k)) { put(projects, k, copy(eb)); continue; }
+    const e = projects[k];
+    for (const s of RECORD_SETTINGS) if (own(eb, s) && ladderRank(s, eb[s]) > ladderRank(s, own(e, s) ? e[s] : undefined)) put(e, s, eb[s]);
+    if (!own(eb, "revoked")) continue;
+    if (!own(e, "revoked")) put(e, "revoked", {});
+    for (const f of Object.keys(eb.revoked)) {
+      if (!own(e.revoked, f)) put(e.revoked, f, {});
+      for (const ph of Object.keys(eb.revoked[f])) if (!own(e.revoked[f], ph) || revokedAt(eb.revoked[f][ph]) > revokedAt(e.revoked[f][ph])) put(e.revoked[f], ph, eb.revoked[f][ph]);
+    }
+  }
+  let top = Math.max(0, metaRank(jb), metaRank(jc));
+  for (const k of Object.keys(projects)) if (own(projects[k], "approvalGuard")) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
+  if (!isObj(R.meta)) R.meta = {};
+  put(R.meta, "approvalGuard", LEVELS[top]);
+  const buf = Buffer.from(JSON.stringify(R, null, 2) + "\n", "utf8");
+  // (what it writes lowers neither: checked by the reader that judges a lowering, never assumed)
+  return recordLowered(cur, buf) || recordLowered(bef, buf) || metaRank(R) < Math.max(metaRank(jb), metaRank(jc)) ? null : { buf };
+}
 
 // ---- judging one change ----------------------------------------------------------------------------------------------------------
 // Is a journaled write the engine's own business (accepted) — or the call's? The MCP server's, a hook's, a restore's: accepted; git's
@@ -280,8 +326,9 @@ function judge(ch, ctx) {
   // (1.55) a folder or a special file (a FIFO, a device) now where the file was: an undo's read could wait on it for ever, its write fail —
   // reported, never undone
   if (ch.notFile) return { verdict: "report", why: "notFile" };
-  // (1.55.1, review 2) a guards' record now in another git folder at the same path (the hook's elsewhere): that folder's — never written over
-  if (ch.elsewhere) return { verdict: "report", why: "elsewhere" };
+  // (1.55.1, review 2) a guards' record no project of the call reads, in another git folder at the same path now (the hook's elsewhere):
+  // that folder's — never written over; (1.56) nor written into, holding none
+  if (ch.elsewhere) return { verdict: "report", why: ch.kind === "gone" ? "elsewhereNone" : "elsewhere" };
   // (1.55, review 1 R1-07) its project's replay threw (a journal that can't be read whole): never judged on half a replay
   if (ch.replayFailed) return { verdict: "report", why: "unchecked" };
   // (1.55.1) a guards' record the project no longer reads, as it was (the hook's left, read again where it is): nothing happened to it
@@ -352,6 +399,14 @@ function judge(ch, ctx) {
   // record only raises them and its removal lowers them (its git folder moved — by git init --separate-git-dir or by hand —, a .git file
   // pointed at another git folder, a new git folder above the project): kept, reported
   if (ch.record === true && ch.kind === "added") return { verdict: "report", why: "record" };
+  // (1.56) a guards' record whose git folder may not be the one before (the hook's merge — other: another folder stands at its path, a
+  // project of the call reads it): the entries from before raised into it, its own kept — never written over (recordRaised); one the merge
+  // can't read whole, or one that lowers nothing, left in place and reported
+  if (ch.record === true && ch.merge === true && beforeKnown && ch.before) {
+    const m = after ? recordRaised(before, after) : null;
+    if (!m || m.none) return { verdict: "report", why: ch.other ? "elsewhere" : m ? "raisedOnly" : "unmerged" };
+    return held(ch, ctx, { restore: m.buf, merged: m.asWas ? false : ch.other ? "elsewhere" : "here" });
+  }
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
 }
 // (1.55) the time a change's "before" was read: the snapshot's — or, carried from an earlier call (ch.since), that one's
@@ -667,7 +722,9 @@ function held(ch, ctx, r) {
   const keys = () => (ch.passage ? [...ch.passage.T.touched] : [fileKey(ch.file)]);
   if (ctx.overlaps.some((o) => covers(o, ctx.project.dir) && (!Array.isArray(o.files) || keys().some((k) => o.files.includes(k))))) return { verdict: "report", why: "overlap" };
   if (r.noCopy) return { verdict: "report", why: "noCopy" };
-  return { verdict: "undo", why: "undo", restore: r.restore, back: r.back === true, fresh: r.fresh === true }; // back: a moved file put back as it was; fresh: one the call created, removed
+  // back: a moved file put back as it was; fresh: one the call created, removed; merged (1.56): a guards' record raised back, not put back
+  // as it was — "here", or "elsewhere" (another folder at its path)
+  return { verdict: "undo", why: "undo", restore: r.restore, back: r.back === true, fresh: r.fresh === true, merged: r.merged || false };
 }
 
 // ---- undoing one change ----------------------------------------------------------------------------------------------------------
@@ -715,7 +772,9 @@ function undo(ch, r, ctx) {
       if (ch.record === true && typeof ch.as === "string" && ch.as !== ch.file && r.restore !== null) {
         const seen = readBytes(ch.as);
         if (seen === null || stateDigest(ch.as, seen) !== stateDigest(ch.file, r.restore)) {
-          if (cur !== null) try { writeFileAtomic(ch.file, cur); } catch { /* failed either way */ }
+          // (1.56) the agent's bytes back in place, its kept copy no longer needed (the hook removes a copy no undone file names); not
+          // written back, the copy stays named (keptStays) with the command that puts it back
+          if (cur !== null) try { writeFileAtomic(ch.file, cur); } catch { ch.keptStays = true; }
           return "failed";
         }
       }
@@ -765,7 +824,10 @@ function afterCheck(input) {
     if (j.verdict === "report") item.verdict = "reported";
     if (j.verdict === "undo") {
       const done = Date.now() >= ctx.deadline ? "late" : undo(ch, j, ctx);
-      if (done === "undone") { item.verdict = "undone"; item.kept = ch.kept || null; item.folderGone = ch.folderGone; item.back = j.back === true; item.fresh = j.fresh === true; } else { item.verdict = "reported"; item.why = done; }
+      if (done === "undone") { item.verdict = "undone"; item.kept = ch.kept || null; item.folderGone = ch.folderGone; item.back = j.back === true; item.fresh = j.fresh === true; item.merged = j.merged || false; } else {
+        item.verdict = "reported"; item.why = done;
+        if (ch.keptStays === true && ch.kept) item.kept = ch.kept; // (1.56) the agent's version is only in its kept copy
+      }
     }
     items.push(item);
     if (item.verdict !== "accepted" || item.left) {
@@ -776,14 +838,16 @@ function afterCheck(input) {
   const shown = items.filter((x) => x.verdict !== "accepted" || x.left);
   if (!shown.length) return { items, block: false };
   const A = i18n.msg(lang).afterCheck;
-  const undoneLine = (x) => (x.fresh ? A.line.removed : x.kind === "added" ? (x.back ? A.line.undone : A.line.removed) : x.kind === "gone" ? (x.folderGone ? A.line.back : A.line.restored) : A.line.undone)(x.rel);
+  const undoneLine = (x) => (x.merged === "elsewhere" ? A.line.mergedElsewhere : x.merged ? A.line.merged : x.fresh ? A.line.removed : x.kind === "added" ? (x.back ? A.line.undone : A.line.removed) :
+    x.kind === "gone" ? (x.folderGone ? A.line.back : A.line.restored) : A.line.undone)(x.rel);
   // (1.55.1) a guards' record the project no longer reads: what happened to it, then that — never in place of it (review 1: a record
   // lowered in place, one that could not be written back, read as harmless)
   const line = (x) => (x.verdict === "undone" ? undoneLine(x) : x.verdict === "accepted" ? A.line.leftInPlace(x.rel) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel)) +
     (x.left ? A.line.leftNote() : "");
   const list = (xs) => xs.slice(0, AFTER_LINES).map(line).join("; ") + (xs.length > AFTER_LINES ? "; " + A.more(xs.length - AFTER_LINES) : "");
   const undone = shown.filter((x) => x.verdict === "undone");
-  const cmds = undone.slice(0, AFTER_LINES).flatMap((x) => restoreCommands(x, input.win === true));
+  // (1.56) and a file reported whose agent's version is only in its kept copy (keptStays)
+  const cmds = shown.filter((x) => x.verdict === "undone" || x.kept).slice(0, AFTER_LINES).flatMap((x) => restoreCommands(x, input.win === true));
   return { items, block: true, reason: A.blockReason(deny ? "deny" : "ask", list(shown), undone.length > 0), userNote: A.userNote(list(shown), cmds) };
 }
 // The command that puts the agent's version of one undone file back — for the user to run (with Claude Code's `!`, or in a terminal):

@@ -2540,6 +2540,14 @@ const msg = {
         erased: (p) => `${p} (a run line dev-spec wrote during this call was taken out of it: left in place)`,
         notFile: (p) => `${p} (no longer a regular file — a folder or a special file now: left in place)`,
         elsewhere: (p) => `${p} (another folder now stands where its git folder was, holding a different record: left in place)`,
+        // (1.56) a record no project of the call reads, another folder at its git folder's place holding none: nothing written there
+        elsewhereNone: (p) => `${p} (another folder now stands where its git folder was, holding no record: nothing written there)`,
+        // (1.56) a guards' record raised back into what is there now (its own entries kept), not put back as it was
+        merged: (p) => `${p} (its guards raised back to what they were; the rest it now holds kept)`,
+        mergedElsewhere: (p) => `${p} (another folder now stands where its git folder was and this project reads it: the guards it held were raised into that folder's record, whose own entries were kept)`,
+        // (1.56) the file system gives the record's git folder no identity (an inode of 0): never written over
+        unmerged: (p) => `${p} (the file system can't tell whether its git folder is still the same one, and the record can't be read to merge: left in place)`,
+        raisedOnly: (p) => `${p} (the file system can't tell whether its git folder is still the same one, and the record lowers none of the guards: left in place)`,
         move: (p) => `${p} (moved by dev-spec in a way the check does not follow: left in place)`,
         record: (p) => `${p} (a guard record that appeared: kept — removing it would lower the guards)`,
         // (1.55.1) a guards' record the project no longer reads (its git folder moved, removed or replaced, or its .git names another):
