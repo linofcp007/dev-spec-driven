@@ -2544,13 +2544,15 @@ const msg = {
         elsewhereNone: (p) => `${p} (another folder now stands where its git folder was, holding no record: nothing written there)`,
         // (1.56) a guards' record raised back into what is there now (its own entries kept), not put back as it was
         merged: (p) => `${p} (its guards raised back to what they were; the rest it now holds kept)`,
-        mergedElsewhere: (p) => `${p} (another folder now stands where its git folder was and this project reads it: the guards it held were raised into that folder's record, whose own entries were kept)`,
+        mergedElsewhere: (p) => `${p} (another folder now stands where its git folder was and a project of this call reads it: the guards it held were raised into that folder's record, whose own entries were kept)`,
         // (1.56) the file system gives the record's git folder no identity (an inode of 0): never written over
-        unmerged: (p) => `${p} (the file system can't tell whether its git folder is still the same one, and the record can't be read to merge: left in place)`,
+        unmerged: (p) => `${p} (the file system can't tell whether its git folder is still the same one, and the record there, or the one from before, can't be read to merge: left in place)`,
         raisedOnly: (p) => `${p} (the file system can't tell whether its git folder is still the same one, and the record lowers none of the guards: left in place)`,
         // (1.56) two guard records of the call that are one file now (a junction put at a git folder): the other one's line judges it
-        shared: (p) => `${p} (now the same file as another guard record this call checked — its git folder was replaced or linked: left to that record's line)`,
+        shared: (p) => `${p} (now the same file as another guard record this call checked — a folder on its way was replaced or linked: left to that record's line)`,
         // (1.56) a record no project reads, its git folder gone and the folder that held it gone or another one now
+        // (1.56, review 2) a record another project of the call held before the call (the hook's via), changed or gone: judged there
+        heldElsewhere: (p) => `${p} (changed or removed in this call: judged for the other project of this call that held it)`,
         notThere: (p) => `${p} (its git folder is gone, and the folder that held it is gone or is another one now: nothing written there)`,
         // (1.56) a paired record's write-back that the guards' spelling did not show, the agent's bytes not written back either
         keptOnly: (p) => `${p} (the check's write did not reach the copy the guards read, and the agent's version could not be put back: it is in the kept copy)`,

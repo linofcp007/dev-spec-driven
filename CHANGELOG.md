@@ -35,13 +35,25 @@ list is unchanged.
 - **Two records that became one file are judged once.** A link put at one project's git folder, pointing to another's, makes two
   records one file. So does a nested repository's `.git` linked to the outer one's. The check could write one project's record over
   the other's and lose an entry. Now the record in its own git folder is put back. The other's line says it was left to that record.
+  A record reached through a link, or one nothing changed, is never the one chosen, so a record lowered in place is always put back.
+- **Folders whose names differ only in case are two folders.** Windows can make a folder case-sensitive, and then `repo.git` and
+  `REPO.git` are two git folders. The check treated their records as one file, so it could miss a lowered record or leave it to the
+  other's line. Records are now matched by the folder itself, not by the spelling of its path. A record reached through a network
+  path to a local folder now gets one line, not two.
+- **A record with thousands of entries is checked in time.** The merge read the whole record once per entry. With a few thousand
+  entries added by a command, the check ran past its 10 seconds and was stopped, with no report and the guards left low. It now reads
+  each record once: 20,000 entries take well under a second.
+- **Damaged values no longer stop the check.** A revocation set to `null`, a value nested thousands of levels deep, or two byte order
+  marks at the start made the check fail on the record, or write back a file much larger than the one it read. The record is now put
+  back or merged, and written compactly.
 - **The project that loses a record always gets the note.** When a command points one project away from a record that another project
   still reads (for example a linked worktree's `.git`), the note that its guards may have fallen was missing. With the record untouched
-  there was no line at all.
+  there was no line at all. This now holds in either order of the projects: 1.56's first cut missed the linked worktree when the main
+  worktree was the session's working folder.
 - **A copy kept for an undo that then failed is deleted.** The file still holds those bytes, so the copy is not needed. Before, it
   stayed and counted against the session's 512 MB of kept copies. If putting the agent's version back also fails, the copy stays. The
-  line then says the file holds the version from before and the agent's version is in the kept copy. The report also gives the
-  command that restores it.
+  line then says the file holds the version from before and the agent's version is in the kept copy, and the report no longer says
+  that something was put back. It also gives the command that restores the agent's version.
 
 ### Known limits
 The 1.55.1 limits still hold, except where the items above change them.
@@ -51,8 +63,9 @@ The 1.55.1 limits still hold, except where the items above change them.
   folder's `.specs/` again to hold it, and nothing reads it until a git folder is made there again (`git init`).
 - A record lowered at a new git folder in the same command is still reported, not put back (1.46's limit: replacing the git folder
   drops its record).
-- Two projects that read the same record by paths the file system does not resolve to one folder still get two lines. Examples are a
-  hard link, or a network path to a local folder.
+- Two projects that read the same record through a hard link (one file in two folders) still get two lines.
+- A record that is now `{}`, `[]` or another file that is not a record is left in place and reported where the folder may not be the
+  one before. The guards read such a file as damaged, at `ask` at least.
 - These 1.55 limits are left as they were: the two copies of a state made by a move recorded as not made, a link left at a feature's
   old name, the case rename's carry, and races with writers that take no lock. Each is a report, never a silent change.
 
@@ -66,7 +79,9 @@ The 1.55.1 limits still hold, except where the items above change them.
   put back, the other left to it. The folder above a git folder replaced by a link (nothing made). A project that joins a repository
   (the record that appeared). The merge on its own: raised back, written back as it was, left in place when it lowers nothing or
   isn't a record, an entry named `__proto__`, a stricter meta, damaged entries beside the merged ones, and a key named twice. The
-  double failure's line. Kept copies no item names are removed (never through a link), and on Windows a real undo refused by a
+  double failure's line. From review 2: the two worktrees in the other order, a link put at a `.specs` folder (nested, and between two
+  projects in both orders), a record left untouched beside its new reader, two git folders differing only in case (Windows), the
+  meta lowered alone, `null` revocations, two byte order marks, deep values, and the time 10,000 entries take. Kept copies no item names are removed (never through a link), and on Windows a real undo refused by a
   read-only file leaves no copy behind.
 
 ## [1.55.1] — 2026-12-19
