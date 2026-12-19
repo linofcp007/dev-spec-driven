@@ -16,7 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const i18n = require("../i18n.js");
-const { guardedFileOf, journalPathOf, fileKey, stateDigest, lineDigest, logLines, logPrefixDigests, textOf, ratchetEntryOf, ladderRank, JOURNAL_OLD } = require("../probe.js"); // load time
+const { guardedFileOf, journalPathOf, fileKey, stateDigest, lineDigest, logLines, logPrefixDigests, textOf, ratchetReader, ladderRank, JOURNAL_OLD } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let withLockFile, LOCK_FILE, ROADMAP_LOCK_FILE, writeFileAtomic, removeSpecFile, JOURNAL_WRITER, readBytes, readBytesFrom, FOLD_CASE, isObj, own; // files.js · core
 let initGuardDowns, approvalRolesFrom, APPROVAL_GATED_TRACKS, userDefaults, projectLang, approvalGuardInput, timeOf; // approval.js · gates.js · shell-lex.js · doctor.js · state · guards.js · finish.js
@@ -32,6 +32,12 @@ const UNREAD_MAX = 64 * 1024 * 1024; // (1.55) a file the walk did not read (pas
 // (1.55) the time an unread file's judging may take, by its size: a digest (a parse and a hash), the approval class's parse, the undo's
 // compare — dense JSON measured ~18 ms/MB a pass, the margin for a slower machine; a re-read the check's time left cannot hold: reported
 const UNREAD_MS_PER_MB = 75;
+// (1.56, verdict pass) the merge reads, copies, writes and checks the records whole — some eight passes over every entry (a record padded
+// with 1.5 M entries, 17.5 MB, took 12 s and the hook was killed at 10 s with nothing said): it runs on at most MERGE_MAX of both records
+// together (a real record is a few KB: an entry per project of the repository), with the check's time left for it by size (measured
+// ~0.5 s/MB, the margin for a slower machine); past either, reported — left in place
+const MERGE_MAX = 1024 * 1024;
+const MERGE_MS_PER_MB = 1500;
 const ACCEPTED_WRITERS = new Set(["mcp", "hook", "after"]); // the MCP server (its approval-shaped tools are guarded on their own), a hook, a restore
 const LEVELS = ["off", "ask", "deny"];
 
@@ -228,15 +234,92 @@ function recordLowered(before, after) {
   const ja = parseJson(after), jb = before === null ? {} : parseJson(before);
   if (!isObj(ja) || !isObj(jb)) return true;
   const keys = isObj(jb.ratchet) && isObj(jb.ratchet.projects) ? Object.keys(jb.ratchet.projects) : [];
-  const ta = textOf(after), tb = textOf(before || Buffer.from("{}"));
+  // (1.56, review 2: one reading per text — a per-key parse was quadratic in the entries an agent adds)
+  const ra = ratchetReader(textOf(after)), rb = ratchetReader(textOf(before || Buffer.from("{}")));
   return keys.some((k) => {
-    const eb = ratchetEntryOf(tb, k), ea = ratchetEntryOf(ta, k);
+    const eb = rb(k), ea = ra(k);
     if (!eb) return false;
     if (!ea || ea.broken) return true;
     if (["approvalGuard", "guard", "evidence"].some((s) => own(eb, s) && ladderRank(s, ea[s]) < ladderRank(s, eb[s]))) return true;
-    const rb = isObj(eb.revoked) ? eb.revoked : {}, ra = isObj(ea.revoked) ? ea.revoked : {};
-    return Object.keys(rb).some((f) => !isObj(ra[f]) || Object.keys(rb[f]).some((ph) => !own(ra[f], ph) || revokedAt(ra[f][ph]) < revokedAt(rb[f][ph])));
+    // (a feature's revocations that are no map revoke nothing — state.js revocationCut reads only a map; review 2: one holding null
+    // threw, the judge's "unchecked" leaving the record as the agent wrote it)
+    const vb = isObj(eb.revoked) ? eb.revoked : {}, va = isObj(ea.revoked) ? ea.revoked : {};
+    return Object.keys(vb).filter((f) => isObj(vb[f])).some((f) => !own(va, f) || !isObj(va[f]) || Object.keys(vb[f]).some((ph) => !own(va[f], ph) || revokedAt(va[f][ph]) < revokedAt(vb[f][ph])));
   });
+}
+const RECORD_SETTINGS = ["approvalGuard", "guard", "evidence"];
+// (1.56) Does a record (r) keep what the guards read in another (x), entry by entry? Both as probe.js ratchetReader readings — the guards'
+// own reading, one parse each —, for every entry x holds: each setting at least as strict, each revocation there and no earlier; an entry
+// r reads broken holds only where x's names no edit guard, evidence mode or revocation (a broken reading keeps a level alone: the whole
+// text's strictest) and its level is no lower. A check of the bytes, never assumed.
+function holdsAll(x, r) {
+  if (!x.shaped) return false;
+  return Object.keys(x.json.ratchet.projects).every((k) => {
+    const ex = x(k), er = r(k);
+    if (!ex) return true;
+    if (!er || ladderRank("approvalGuard", er.approvalGuard) < ladderRank("approvalGuard", ex.approvalGuard)) return false;
+    if (er.broken) return !own(ex, "guard") && !own(ex, "evidence") && !own(ex, "revoked");
+    if (["guard", "evidence"].some((s) => own(ex, s) && ladderRank(s, er[s]) < ladderRank(s, ex[s]))) return false;
+    const vx = isObj(ex.revoked) ? ex.revoked : {}, vr = isObj(er.revoked) ? er.revoked : {};
+    return Object.keys(vx).filter((f) => isObj(vx[f])).every((f) => own(vr, f) && isObj(vr[f]) && Object.keys(vx[f]).every((ph) => own(vr[f], ph) && revokedAt(vr[f][ph]) >= revokedAt(vx[f][ph])));
+  });
+}
+// (1.56) A guards' record raised back, never lowered — for one whose git folder may not be the one before the call (hooks/after-hook.js
+// merge: the file system gives no folder identity, or another folder stands at the path and a project of the call reads it — other). Both
+// records read as the guards read them (probe.js ratchetReader: its parse, its BOM rule — review 2: a double BOM read "can't be read" by
+// the engine was read lowered by the guards) and need only the shape. → { buf, asWas } — asWas: the record now holds nothing past the one
+// before (holdsAll from now to before, its meta no stricter) and its folder may be the same one (never for other: another folder's record
+// is never written over — review 1): the one before back byte for byte | { none: true } (the record now holds all of the one before and
+// its meta: nothing to raise) | { buf } (the record now with every entry of the one before raised into it, as the guards read it — each
+// setting at the stricter of the two, each revocation at the later time, an entry it lacks added, every other entry, field and key it
+// holds kept; an entry either reads broken kept at least at that reading's level — and its meta.approvalGuard the strictest of both metas
+// and every entry's reading: guards.js writeSite's rule, a raise never lowers it) | null (either is no record's shape, or the result fails
+// the check, or a value this Node's JSON.stringify can't write). One parse of each text whatever its entries (review 2: a parse per entry,
+// quadratic, let a padded record outrun the hook); the judge runs it on at most MERGE_MAX of both, in the time left for their size.
+function recordRaised(bef, cur, other) {
+  const rb = ratchetReader(textOf(bef)), rc = ratchetReader(textOf(cur));
+  if (!rb.shaped || !rc.shaped) return null;
+  const jb = rb.json, jc = rc.json;
+  // (the record's own meta.approvalGuard judges a command aimed at the record itself: never lowered either — the entries' reading is not it)
+  const metaRank = (j) => (isObj(j.meta) && own(j.meta, "approvalGuard") ? ladderRank("approvalGuard", j.meta.approvalGuard) : -1);
+  if (!other && holdsAll(rc, rb) && metaRank(jc) <= metaRank(jb)) return { buf: bef, asWas: true };
+  if (holdsAll(rb, rc) && metaRank(jc) >= metaRank(jb)) return { none: true };
+  // (verdict pass: on Node 18 – 24 JSON.stringify recurses — a value nested some 4000 deep, which JSON.parse reads, throws there: the merge
+  // can't write it — null, left in place and reported, never "the check failed on it")
+  try { return raise(); } catch { return null; }
+  function raise() {
+    const R = JSON.parse(JSON.stringify(jc)), copy = (v) => JSON.parse(JSON.stringify(v));
+    // (an own key named __proto__ — JSON.parse makes one — is set as a key, never as the prototype; every key is looked up as an OWN one)
+    const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+    const projects = R.ratchet.projects;
+    let top = Math.max(0, metaRank(jb), metaRank(jc));
+    for (const k of Object.keys(jb.ratchet.projects)) {
+      const eb = rb(k), cr = rc(k), raw = jb.ratchet.projects[k];
+      if (!own(projects, k)) put(projects, k, isObj(raw) ? copy(raw) : {});
+      else if (!isObj(projects[k])) put(projects, k, {});
+      const e = projects[k];
+      // (a level either reads broken — no object, an approvalGuard off its ladder: the whole text's strictest — is the floor of the entry)
+      for (const x of [cr, eb]) if (x && x.broken && ladderRank("approvalGuard", x.approvalGuard) > ladderRank("approvalGuard", own(e, "approvalGuard") ? e.approvalGuard : undefined)) put(e, "approvalGuard", x.approvalGuard);
+      for (const s of RECORD_SETTINGS) if (own(eb, s) && ladderRank(s, eb[s]) > ladderRank(s, own(e, s) ? e[s] : undefined)) put(e, s, eb[s]);
+      if (eb.broken) top = Math.max(top, ladderRank("approvalGuard", eb.approvalGuard));
+      const vb = isObj(eb.revoked) ? eb.revoked : {};
+      for (const f of Object.keys(vb).filter((g) => isObj(vb[g]))) {
+        if (!own(e, "revoked") || !isObj(e.revoked)) put(e, "revoked", {});
+        if (!own(e.revoked, f) || !isObj(e.revoked[f])) put(e.revoked, f, {});
+        for (const ph of Object.keys(vb[f])) if (!own(e.revoked[f], ph) || revokedAt(vb[f][ph]) > revokedAt(e.revoked[f][ph])) put(e.revoked[f], ph, vb[f][ph]);
+      }
+    }
+    // (and at least the level the guards read in each entry of the record now — a broken one's is the whole text's strictest, which the
+    // text written must still name)
+    for (const k of Object.keys(projects)) if (isObj(projects[k]) && own(projects[k], "approvalGuard")) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
+    for (const k of Object.keys(jc.ratchet.projects)) top = Math.max(top, ladderRank("approvalGuard", (rc(k) || {}).approvalGuard));
+    if (!isObj(R.meta)) R.meta = {};
+    put(R.meta, "approvalGuard", LEVELS[top]);
+    // (written compact: indentation grows with depth — review 2: 22 KB of nesting written back as 63 MB, past what the walk reads after)
+    const buf = Buffer.from(JSON.stringify(R) + "\n", "utf8"), rr = ratchetReader(textOf(buf));
+    // (what it writes lowers neither — by the guards' reading of all three, never assumed)
+    return !holdsAll(rc, rr) || !holdsAll(rb, rr) || metaRank(R) < Math.max(metaRank(jb), metaRank(jc)) ? null : { buf };
+  }
 }
 
 // ---- judging one change ----------------------------------------------------------------------------------------------------------
@@ -274,14 +357,24 @@ function judge(ch, ctx) {
   const { dir } = ctx.project;
   if (covers(ctx.asked, dir)) return { verdict: "accepted", why: "asked" };
   if (ch.git === "accepted") return { verdict: "accepted", why: "git" };
+  // (1.56, review 2) a guards' record another project of the call held in the walk before, that this one no longer reads (the hook's via):
+  // its note on this project's line — as it was, or changed (that change judged on the line of the project that held it); never written
+  // from here
+  if (ch.via === true) return ch.before && ch.after && ch.before.d && ch.before.d === ch.after.d ? { verdict: "accepted", why: "same" } : { verdict: "report", why: "heldElsewhere" };
   // a link now on the file's way (or the file a link): the engine reads it as absent, or its record as broken — nothing to write back
   // through a link: reported
   if (ch.linked) return { verdict: "report", why: "link" };
   // (1.55) a folder or a special file (a FIFO, a device) now where the file was: an undo's read could wait on it for ever, its write fail —
   // reported, never undone
   if (ch.notFile) return { verdict: "report", why: "notFile" };
-  // (1.55.1, review 2) a guards' record now in another git folder at the same path (the hook's elsewhere): that folder's — never written over
-  if (ch.elsewhere) return { verdict: "report", why: "elsewhere" };
+  // (1.56, review 1) a guards' record that is now one file with another this call checked (the hook's shared: a junction put at its git
+  // folder, a nested project's .git linked to the outer one's) — left to that record's line, never written from here
+  if (ch.shared) return { verdict: "report", why: "shared" };
+  // (1.55.1, review 2) a guards' record no project of the call reads, in another git folder at the same path now (the hook's elsewhere):
+  // that folder's — never written over; (1.56) nor written into, holding none
+  if (ch.elsewhere) return { verdict: "report", why: ch.kind === "gone" ? "elsewhereNone" : "elsewhere" };
+  // (1.56, review 1) one no project reads whose git folder is gone, the folder that held it gone or another one now: nothing made there
+  if (ch.parentOther) return { verdict: "report", why: "notThere" };
   // (1.55, review 1 R1-07) its project's replay threw (a journal that can't be read whole): never judged on half a replay
   if (ch.replayFailed) return { verdict: "report", why: "unchecked" };
   // (1.55.1) a guards' record the project no longer reads, as it was (the hook's left, read again where it is): nothing happened to it
@@ -352,6 +445,19 @@ function judge(ch, ctx) {
   // record only raises them and its removal lowers them (its git folder moved — by git init --separate-git-dir or by hand —, a .git file
   // pointed at another git folder, a new git folder above the project): kept, reported
   if (ch.record === true && ch.kind === "added") return { verdict: "report", why: "record" };
+  // (1.56) a guards' record whose git folder may not be the one before (the hook's merge — other: another folder stands at its path, a
+  // project of the call reads it): the entries from before raised into it, its own kept — never written over (recordRaised); one the merge
+  // can't read whole, or one that lowers nothing, left in place and reported
+  if (ch.record === true && ch.merge === true && beforeKnown && ch.before) {
+    // (review 2: the merge reads both records whole — past the check's deadline none begins, as no undo does)
+    if (Date.now() >= ctx.deadline) return { verdict: "report", why: "late" };
+    const size = before.length + (after ? after.length : 0);
+    if (size > MERGE_MAX) return { verdict: "report", why: "mergeBig" };
+    if (ctx.deadline - Date.now() < (size / 1048576) * MERGE_MS_PER_MB) return { verdict: "report", why: "late" };
+    const m = after ? recordRaised(before, after, ch.other === true) : null;
+    if (!m || m.none) return { verdict: "report", why: ch.other ? "elsewhere" : m ? "raisedOnly" : "unmerged" };
+    return held(ch, ctx, { restore: m.buf, merged: m.asWas ? false : ch.other ? "elsewhere" : "here" });
+  }
   return held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown });
 }
 // (1.55) the time a change's "before" was read: the snapshot's — or, carried from an earlier call (ch.since), that one's
@@ -667,7 +773,9 @@ function held(ch, ctx, r) {
   const keys = () => (ch.passage ? [...ch.passage.T.touched] : [fileKey(ch.file)]);
   if (ctx.overlaps.some((o) => covers(o, ctx.project.dir) && (!Array.isArray(o.files) || keys().some((k) => o.files.includes(k))))) return { verdict: "report", why: "overlap" };
   if (r.noCopy) return { verdict: "report", why: "noCopy" };
-  return { verdict: "undo", why: "undo", restore: r.restore, back: r.back === true, fresh: r.fresh === true }; // back: a moved file put back as it was; fresh: one the call created, removed
+  // back: a moved file put back as it was; fresh: one the call created, removed; merged (1.56): a guards' record raised back, not put back
+  // as it was — "here", or "elsewhere" (another folder at its path)
+  return { verdict: "undo", why: "undo", restore: r.restore, back: r.back === true, fresh: r.fresh === true, merged: r.merged || false };
 }
 
 // ---- undoing one change ----------------------------------------------------------------------------------------------------------
@@ -715,7 +823,9 @@ function undo(ch, r, ctx) {
       if (ch.record === true && typeof ch.as === "string" && ch.as !== ch.file && r.restore !== null) {
         const seen = readBytes(ch.as);
         if (seen === null || stateDigest(ch.as, seen) !== stateDigest(ch.file, r.restore)) {
-          if (cur !== null) try { writeFileAtomic(ch.file, cur); } catch { /* failed either way */ }
+          // (1.56) the agent's bytes back in place, its kept copy no longer needed (the hook removes a copy no undone file names); not
+          // written back, the copy stays named (keptStays) with the command that puts it back
+          if (cur !== null) try { writeFileAtomic(ch.file, cur); } catch { ch.keptStays = true; }
           return "failed";
         }
       }
@@ -765,7 +875,12 @@ function afterCheck(input) {
     if (j.verdict === "report") item.verdict = "reported";
     if (j.verdict === "undo") {
       const done = Date.now() >= ctx.deadline ? "late" : undo(ch, j, ctx);
-      if (done === "undone") { item.verdict = "undone"; item.kept = ch.kept || null; item.folderGone = ch.folderGone; item.back = j.back === true; item.fresh = j.fresh === true; } else { item.verdict = "reported"; item.why = done; }
+      if (done === "undone") { item.verdict = "undone"; item.kept = ch.kept || null; item.folderGone = ch.folderGone; item.back = j.back === true; item.fresh = j.fresh === true; item.merged = j.merged || false; } else {
+        item.verdict = "reported"; item.why = done;
+        // (1.56) the agent's version is only in its kept copy, the file holding the one from before (review 1: "left in place" said it
+        // held the agent's)
+        if (ch.keptStays === true && ch.kept) { item.kept = ch.kept; item.why = "keptOnly"; }
+      }
     }
     items.push(item);
     if (item.verdict !== "accepted" || item.left) {
@@ -776,14 +891,16 @@ function afterCheck(input) {
   const shown = items.filter((x) => x.verdict !== "accepted" || x.left);
   if (!shown.length) return { items, block: false };
   const A = i18n.msg(lang).afterCheck;
-  const undoneLine = (x) => (x.fresh ? A.line.removed : x.kind === "added" ? (x.back ? A.line.undone : A.line.removed) : x.kind === "gone" ? (x.folderGone ? A.line.back : A.line.restored) : A.line.undone)(x.rel);
+  const undoneLine = (x) => (x.merged === "elsewhere" ? A.line.mergedElsewhere : x.merged ? A.line.merged : x.fresh ? A.line.removed : x.kind === "added" ? (x.back ? A.line.undone : A.line.removed) :
+    x.kind === "gone" ? (x.folderGone ? A.line.back : A.line.restored) : A.line.undone)(x.rel);
   // (1.55.1) a guards' record the project no longer reads: what happened to it, then that — never in place of it (review 1: a record
   // lowered in place, one that could not be written back, read as harmless)
   const line = (x) => (x.verdict === "undone" ? undoneLine(x) : x.verdict === "accepted" ? A.line.leftInPlace(x.rel) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel)) +
     (x.left ? A.line.leftNote() : "");
   const list = (xs) => xs.slice(0, AFTER_LINES).map(line).join("; ") + (xs.length > AFTER_LINES ? "; " + A.more(xs.length - AFTER_LINES) : "");
   const undone = shown.filter((x) => x.verdict === "undone");
-  const cmds = undone.slice(0, AFTER_LINES).flatMap((x) => restoreCommands(x, input.win === true));
+  // (1.56) and a file reported whose agent's version is only in its kept copy (keptStays)
+  const cmds = shown.filter((x) => x.verdict === "undone" || x.kept).slice(0, AFTER_LINES).flatMap((x) => restoreCommands(x, input.win === true));
   return { items, block: true, reason: A.blockReason(deny ? "deny" : "ask", list(shown), undone.length > 0), userNote: A.userNote(list(shown), cmds) };
 }
 // The command that puts the agent's version of one undone file back — for the user to run (with Claude Code's `!`, or in a terminal):

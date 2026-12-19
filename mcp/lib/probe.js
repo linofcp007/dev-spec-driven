@@ -1048,30 +1048,44 @@ function siteRecordRead(commonDir) {
 // guard fails closed; the edit guard and the evidence mode keep the tracked value). The entries are read as OWN keys.
 const RE_RECORD_GUARD = /"approvalGuard"\s*:\s*"\s*(ask|deny)\s*"/gi;
 function ratchetEntryOf(text, key) {
+  return ratchetReader(text)(key);
+}
+// (1.56, review 2) The same reading for many keys of one text: parsed once, the broken level found once (the after-check's merge reads
+// every entry of a record an agent may pad with thousands — one parse per entry was quadratic: the hook killed at its timeout, the call
+// unchecked and unsaid). → read(key), ratchetEntryOf's answer; read.json: the parsed value (undefined: it does not parse — the reading's
+// own BOM rule); read.shaped: its ratchet.projects is an object (else every key reads broken). Readings share the parsed value: never
+// mutated by a caller.
+function ratchetReader(text) {
   const s = String(text == null ? "" : text);
+  let lvl = -1;
   const broken = () => {
-    let lvl = 1;
-    for (const m of s.replace(/\0/g, "").matchAll(RE_RECORD_GUARD)) lvl = Math.max(lvl, RATCHET_LADDERS.approvalGuard.indexOf(m[1].toLowerCase()));
+    if (lvl < 0) { lvl = 1; for (const m of s.replace(/\0/g, "").matchAll(RE_RECORD_GUARD)) lvl = Math.max(lvl, RATCHET_LADDERS.approvalGuard.indexOf(m[1].toLowerCase())); }
     return { approvalGuard: RATCHET_LADDERS.approvalGuard[lvl], broken: true };
   };
   const obj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   let j;
-  try { j = JSON.parse(s.charCodeAt(0) === 0xfeff ? s.slice(1) : s); } catch { return broken(); }
-  if (!obj(j) || !obj(j.ratchet) || !obj(j.ratchet.projects)) return broken();
-  if (!has(j.ratchet.projects, key)) return null;
-  const e = j.ratchet.projects[key];
-  if (!obj(e)) return broken();
-  const out = {};
-  if (has(e, "approvalGuard") && e.approvalGuard !== undefined) {
-    const r = ladderRank("approvalGuard", e.approvalGuard);
-    if (r < 0) return broken();
-    out.approvalGuard = RATCHET_LADDERS.approvalGuard[r];
-  }
-  if (has(e, "guard") && ladderRank("guard", e.guard) >= 0) out.guard = e.guard;
-  if (has(e, "evidence") && ladderRank("evidence", e.evidence) >= 0) out.evidence = e.evidence;
-  if (has(e, "revoked") && obj(e.revoked)) out.revoked = e.revoked;
-  return out;
+  try { j = JSON.parse(s.charCodeAt(0) === 0xfeff ? s.slice(1) : s); } catch { j = undefined; }
+  const shaped = obj(j) && obj(j.ratchet) && obj(j.ratchet.projects);
+  const read = (key) => {
+    if (!shaped) return broken();
+    if (!has(j.ratchet.projects, key)) return null;
+    const e = j.ratchet.projects[key];
+    if (!obj(e)) return broken();
+    const out = {};
+    if (has(e, "approvalGuard") && e.approvalGuard !== undefined) {
+      const r = ladderRank("approvalGuard", e.approvalGuard);
+      if (r < 0) return broken();
+      out.approvalGuard = RATCHET_LADDERS.approvalGuard[r];
+    }
+    if (has(e, "guard") && ladderRank("guard", e.guard) >= 0) out.guard = e.guard;
+    if (has(e, "evidence") && ladderRank("evidence", e.evidence) >= 0) out.evidence = e.evidence;
+    if (has(e, "revoked") && obj(e.revoked)) out.revoked = e.revoked;
+    return out;
+  };
+  read.json = j;
+  read.shaped = shaped;
+  return read;
 }
 // A project's floor — every repository it lies in (S: gitSites' answer), each site's entry for it (read: a site's record reader,
 // siteRecordRead — the engine's memoized) → null (no entry, nothing broken) | { approvalGuard?, guard?, evidence?, revoked: [each
@@ -1296,7 +1310,7 @@ module.exports = {
   trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, bodyMayWrite, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
   guardedFileOf, specsParentOf, GUARDIAN_CHECK, RE_GUARDIAN_SCAN, isGuardianCheck, guardianGuardOn, JOURNAL_FILE, JOURNAL_OLD, JOURNAL_MAX, journalPathOf, fileKey, lineDigest, logLines, stateDigest, logPrefixDigests,
-  RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
+  RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetReader, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, nodeFileUrlPath, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
   E2E_PAGE_TOOLS, E2E_SERVERS, e2eHookMatcher, RE_E2E_TESTER, E2E_ORIGIN_FILE, isLoopbackUrl,
