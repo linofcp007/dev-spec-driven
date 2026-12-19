@@ -5106,6 +5106,15 @@
       "added": "2026-12-02T05:56:41.408Z"
     },
     {
+      "identity": "b3b567857a0498501d8bf5f93ab7139719c7f3cf0773d21baa539587fd1ae16b",
+      "match_id": "40cdd792f466d50663b62b7cffd007217a84595b41ec1891540a45091d67649e",
+      "fingerprint": "e288db33163a273c88696434381f018e6794e5b2ed1f897075e99c5e78c16b8f",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "hooks/after-hook.js",
+      "added": "2026-12-19T13:51:20.808Z"
+    },
+    {
       "identity": "b3b5ee83587d166b93c2e1812f6fbaba4155016fcd235f939b2e6591c93741ec",
       "match_id": "9e074270bbf9cac91f816f4ce754cd7c9bdd0547f259cf6a685759c77b741824",
       "fingerprint": "28512b6213ee9e0be367bbdb51d43b6ea65939231da20a8dc92ef1ff3b5a2685",
