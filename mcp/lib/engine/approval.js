@@ -302,7 +302,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     }
     else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, mode, c);
     else {
-      c.lead = depth === 0 && si < 2 ? leadOf(command, words, si, mode) : null; // (1.57)
+      c.lead = depth === 0 && si < 4 ? leadOf(command, words, si, mode) : null; // (1.57)
       out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
       c.lead = null;
     }

@@ -373,9 +373,14 @@ function gitPathspecActions(o, mode, ctx) {
 // project's own folder: no .specs/ is one, and none of its files is there.
 const RE_LEAD = /^[ \t\r\n]*(?:rm|rmdir|rd|ri|del|erase|remove-item|find)(?:[ \t]+(?:[\w./*?@+,=![\]-]|\\(?:(?=[\w*.])|[;()](?=[ \t]|$))|\{\}|'[^'\n]*'|"[^"$`\\\n]*")+)+[ \t]*(?:$|;|\r?\n|&&|\|\|)/i;
 const RE_LEAD_FILES = /^[ \t\r\n]*(?:gci|get-childitem|ls|dir)(?=[^|\r\n]*[ \t]-File[ \t|])(?:[ \t]+(?:-File|-Force|\.[\\/]?|(?:-Filter[ \t]+)?["']?[\w*-]*\.[\w*]+["']?))+[ \t]*\|[ \t]*(?:remove-item|ri|move-item|mi)(?:[ \t]+(?:-(?:Force|Dest[a-z]*|Path|Verbose)|(?![.-])[\w\\/.-]+))*[ \t]*(?:$|;|\r?\n)/i;
+// (…and PowerShell's loop over folders written out that empties each: `foreach ($d in 'dist','out') { Remove-Item "$d/*" -Recurse }`)
+const RE_LEAD_EACH = /^[ \t\r\n]*(?:foreach[ \t]*\([ \t]*(\$\w+)[ \t]+in[ \t]+('[^'\n]*'(?:[ \t]*,[ \t]*'[^'\n]*')*)[ \t]*\)|('[^'\n]*'(?:[ \t]*,[ \t]*'[^'\n]*')*)[ \t]*\|[ \t]*(?:foreach-object|foreach|%))[ \t]*\{[ \t]*(?:remove-item|ri|rm|del|erase|rd|rmdir)[ \t]+"(\$\w+)[\\/]\*"(?:[ \t]+-[rf][a-z]*)*[ \t]*;?[ \t]*\}[ \t]*(?:$|;|\r?\n)/i;
 function leadOf(command, words, si, mode) {
-  if (si === 0) return !words.pipeFrom && RE_LEAD.test(command) ? "folder" : null;
-  return si === 1 && mode === "ps" && words.pipeFrom && RE_LEAD_FILES.test(command) ? "files" : null;
+  if (si === 0 && !words.pipeFrom && RE_LEAD.test(command)) return "folder";
+  if (mode !== "ps" || !si) return null;
+  if (si === 1 && words.pipeFrom && RE_LEAD_FILES.test(command)) return "files";
+  const m = RE_LEAD_EACH.exec(command);
+  return m && m[4].toLowerCase() === (m[1] ? m[1].toLowerCase() : "$_") ? { each: (m[2] || m[3]).split(",").map((x) => x.trim().slice(1, -1)) } : null;
 }
 const RE_PLAIN_NAME = /^(?!\.\.?$)[\w.@+-]+$/, RE_FIND_PLAIN = /^-(?:i?name|type|m(?:ax|in)depth|[acm](?:time|min)|size|empty|delete|not|o|or|a|and|depth|print0?|\d+)$/;
 // find's own words: no start followed through a link, nothing it runs but rm
@@ -391,7 +396,7 @@ function findPlain(words) {
 // An operation of it → what of it is still judged by its text alone
 function leadRest(o, words, mode, ctx) {
   if (ctx.lead === "files") return o.op === "piped" && o.kind === "replace" && !ctx.cwd && !ctx.lost && typeof ctx.project === "string" && gitPosix(ctx.base, ctx.win) === gitPosix(ctx.project, ctx.win) ? [] : [o];
-  const find = approvalProgram(words[0]) === "find";
+  const find = !ctx.lead.each && approvalProgram(words[0]) === "find";
   if (find ? !o.cross || !findPlain(words) : o.op !== "replace" || o.cross || o.produced) return [o];
   const plain = (t) => { const d = (mode === "ps" ? t.replace(/\\/g, "/") : t).replace(/^(?:\.\/+)+|\/+$/g, ""); return d && d.split("/").every((n) => RE_PLAIN_NAME.test(n)) ? d : null; };
   const part = (t) => { const m = /^([\s\S]*)[\\/]([^\\/]*)$/.exec(t); return m && /[*?[]/.test(m[2]) ? plain(m[1]) : null; };
@@ -400,6 +405,7 @@ function leadRest(o, words, mode, ctx) {
   // (kept for the decision's end, with what it would be refused for)
   const later = (ats, r) => { const got = shellOpActions(r, mode, ctx); if (got.length) for (const at of new Set(ats)) if (ctx.later.has(at)) ctx.later.get(at).push(...got); else ctx.later.set(at, got.slice()); };
   if (find) { const ats = o.cross.dirs.length > SHORT_DISK_PATHS ? null : toAsk(o.cross.dirs.map(plain)); if (ats) later(ats, o); return ats ? [] : [o]; }
+  if (ctx.lead.each) { const ats = toAsk(ctx.lead.each.map(plain)); if (ats) later(ats, o); return ats ? [] : [o]; }
   const paths = (o.paths || []).filter((pr) => { const ats = toAsk([part(pr[0])]); if (ats) later(ats, { ...o, paths: [pr] }); return !ats; });
   return paths.length ? [{ ...o, paths }] : [];
 }

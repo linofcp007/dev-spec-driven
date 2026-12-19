@@ -55,14 +55,15 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     lead("what stands directly in a build folder, what find lists below one, the files directly in the project's folder", "silent", [
       "PS | Remove-Item dist/* -Recurse", "PS | Remove-Item dist\\* -Recurse -Force", "PS | Remove-Item -Path ./dist/* -Recurse -Force; npm run build", "PS | ri dist\\*,out\\* -r -fo", "PS | Remove-Item .next/* -Recurse -Force", "B | rm -rf dist/.*", "B | rm -rf dist/.* dist/* && npm run build",
       "B | find dist -name '*.json' -delete", "B | find ./dist -type f -name '*.json' -exec rm -f {} +", "PS | gci . -File | Remove-Item", "PS | Get-ChildItem -File | Move-Item -Destination dist", "PS | gci -File *.json | ri",
+      "PS | foreach ($d in 'dist','out') { Remove-Item \"$d/*\" -Recurse -Force }", "PS | 'dist','out' | ForEach-Object { Remove-Item \"$_/*\" -Recurse -Force }",
     ]);
     lead("the same where the folder is the project's, holds it or stands in .specs/", "deny", [
       "PS | Remove-Item ./* -Recurse", "PS | Remove-Item ../lead/* -Recurse", "PS | Remove-Item .specs/* -Recurse", "PS | Remove-Item dist/../* -Recurse", "PS | Remove-Item dist/*/* -Recurse", "PS | Remove-Item .specs/alpha/* -Recurse", "PS | Remove-Item sub/* -Recurse", "PS | Remove-Item app/* -Recurse",
-      "B | rm -rf .*", "B | rm -rf sub/.*", "B | find . -name '*.json' -delete", "B | find sub -name '*.json' -delete", "B | find app -name '*.json' -delete", "B | find dist .specs -name '*.json' -delete", "PS | gci . -File -Recurse | Remove-Item", "PS | gci .specs -File | Remove-Item", "PS@.specs | gci -File | ri", "PS@.. | Remove-Item lead/* -Recurse", "B@.. | rm -rf lead/.*",
+      "B | rm -rf .*", "B | rm -rf sub/.*", "B | find . -name '*.json' -delete", "B | find sub -name '*.json' -delete", "B | find app -name '*.json' -delete", "B | find dist .specs -name '*.json' -delete", "PS | gci . -File -Recurse | Remove-Item", "PS | gci .specs -File | Remove-Item", "PS@.specs | gci -File | ri", "PS | foreach ($d in 'dist','.') { Remove-Item \"$d/*\" -Recurse }", "PS | 'dist','.specs' | % { Remove-Item \"$_/*\" -Recurse }", "PS | foreach ($d in 'dist','sub') { Remove-Item \"$d/*\" -Recurse }", "PS@.. | Remove-Item lead/* -Recurse", "B@.. | rm -rf lead/.*",
     ]);
     lead("the same behind another command, beside one, in a loop, or through a link find follows", "deny", [
       "B | ln -s . d; rm -rf d/.*", "B | rm -rf d/.* & ln -s . d", "B | rm -rf d/.* $(ln -s . d)", "B | while rm -rf d/.*; do ln -s . d; done", "PS | New-Item -ItemType Junction d -Target .; Remove-Item d/* -Recurse", "PS | function f { Remove-Item d/* -Recurse }; New-Item -ItemType Junction d -Target .; f",
-      "PS | cd sub; Remove-Item dist/* -Recurse", "PS | cd .specs; gci . -File | Remove-Item", "B | find -L dist -name '*.json' -delete", "B | find dist -name '*.json' -exec ln -s .. d \\; -delete",
+      "PS | cd sub; Remove-Item dist/* -Recurse", "PS | cd .specs; gci . -File | Remove-Item", "PS | cd sub; foreach ($d in 'dist') { Remove-Item \"$d/*\" -Recurse }", "PS | foreach ($d in 'd') { Remove-Item \"$d/*\" -Recurse; New-Item -ItemType Junction d -Target . }", "B | find -L dist -name '*.json' -delete", "B | find dist -name '*.json' -exec ln -s .. d \\; -delete",
     ]);
     let why = null;
     try { fs.symlinkSync(q, path.join(q, "lnk"), "junction"); fs.symlinkSync(path.join(q, ".specs", "alpha"), path.join(q, "feat"), "junction"); } catch (e) { why = e.code || String(e); }
