@@ -178,7 +178,7 @@ function linkOnWay(file, stop, memo) {
 // alone in a case-sensitive folder are two files, and the walk dropped the second one's record).
 function walk(projects, blob, last) {
   const P = probe();
-  const seen = new Set(), git = {}, real = new Map(), links = new Map(), ids = new Map();
+  const seen = new Set(), git = {}, links = new Map(), ids = new Map();
   const out = [], recs = [];
   for (const pr of projects) {
     const mine = new Set();
@@ -186,7 +186,7 @@ function walk(projects, blob, last) {
     const files = {};
     const specs = path.join(pr.dir, ".specs");
     const add = (f, record, stop) => {
-      const k = entryKey(f, ids, P, real);
+      const k = entryKey(f, ids);
       if (seen.has(k)) return;
       seen.add(k);
       // (review 2) an entry carried from an earlier call (ct) is read again whatever its signature: a lock released during the call moves
@@ -361,24 +361,21 @@ function folderId(dir) {
 }
 const gitFolderId = (rec) => folderId(path.dirname(path.dirname(rec)));
 const gitParentId = (rec) => folderId(path.dirname(path.dirname(path.dirname(rec))));
-// (1.56, review 2) a file's key — one file whatever spelling reached it: the identity of its nearest folder that is there now (folderId:
-// device and inode, through links; a name that is no folder is skipped, as one not there) and the rest of its path as spelled. Never the
-// path's text folded where the file system folds case (review 2: a case-sensitive folder on Windows holds `repo.git` and `REPO.git` as two
-// folders — one key dropped a record from the walk, and made one record's change the owner of the other's). No identity (an inode of 0:
-// some SMB servers) → probe.js fileKey (the real path, folded). memo: dir → identity | null (none) | false (not a folder), real: fileKey's.
-function entryKey(f, memo, P, real) {
+// (1.56, review 2) a file's key — one file whatever spelling reached it: the real path of its nearest folder that is there now, as the file
+// system spells it (realpath.native: links, junctions and 8.3 names resolved, each name in its own case), and the rest of its path as
+// spelled. Never folded where the file system folds case (review 2: a case-sensitive folder on Windows holds `repo.git` and `REPO.git` as
+// two folders — one folded key dropped a record from the walk, and made one record's change the owner of the other's); never a folder's
+// identity alone (review 3: two folders may report one — ReFS / Dev Drive file ids are not unique, a cloned volume repeats them — and
+// the walk would drop the second one's record with no line). Two spellings the file system resolves to two paths (an SMB path to a local
+// folder) stay two keys: two lines, the safe side. memo: dir → its real path | null (not there).
+function entryKey(f, memo) {
   let dir = path.dirname(path.resolve(f)), rest = path.basename(f);
   for (;;) {
-    if (!memo.has(dir)) {
-      let id = false;
-      try { const st = fs.statSync(dir, { bigint: true }); if (st.isDirectory()) id = st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { /* not there */ }
-      memo.set(dir, id);
-    }
-    const id = memo.get(dir);
-    if (id === null) return "k:" + P.fileKey(f, real);
-    if (id !== false) return id + "/" + rest;
+    if (!memo.has(dir)) { let r = null; try { r = fs.realpathSync.native(dir); } catch { /* not there */ } memo.set(dir, r); }
+    const r = memo.get(dir);
+    if (r !== null) return r + "/" + rest;
     const up = path.dirname(dir);
-    if (up === dir) return "k:" + P.fileKey(f, real);
+    if (up === dir) return path.resolve(f);
     rest = path.basename(dir) + "/" + rest;
     dir = up;
   }
@@ -531,8 +528,8 @@ function after(payload, ids, started) {
   }
   const siteOf = (f) => { const r = realFile(f); for (const [top, s] of moved) if (r === top || r.startsWith(top + path.sep)) return s; return null; };
   const perProject = [];
-  // (1.56) a file's key NOW (entryKey: its nearest folder's identity and the rest as spelled) — one file however the walks spelled it
-  const ekMemo = new Map(), ekReal = new Map(), ek = (f) => entryKey(f, ekMemo, P, ekReal);
+  // (1.56) a file's key NOW (entryKey: its nearest folder's real path, unfolded, and the rest as spelled) — one file however the walks spelled it
+  const ekMemo = new Map(), ek = (f) => entryKey(f, ekMemo);
   // (1.56) each guards' record the walk before held → the project that held it (the walk gives a file to the first project naming it), its
   // path and entry
   const held = new Map();
@@ -635,11 +632,12 @@ function after(payload, ids, started) {
   });
   // (1.56, review 1) guards' record changes that are one file NOW (a junction put at a git folder, a nested project's .git linked to the
   // outer one's: two records before, one after) — judged once: an added one another project's walk held before is that project's record
-  // seen from here (dropped where that project has its line; alone it is a record that appeared — kept, said so); of those that would
-  // write it (review 2: never a change through a link, one left as it was, a note — a linked record or an untouched one made the owner, or
-  // left none, and the record lowered in place stayed lowered), the one in its own git folder (SAME) is judged, the others left to its line
+  // seen from here (dropped where a line judges that record — a via note is none: review 3, the line of a project joining the repository
+  // was dropped for a linked worktree's note; alone it is a record that appeared — kept, said so); of those that would write it (review 2:
+  // never a change through a link, one left as it was, a note — a linked record or an untouched one made the owner, or left none, and the
+  // record lowered in place stayed lowered; review 3: a file the walk could not read IS written — the engine reads it again, up to 64 MB), the one in its own git folder (SAME) is judged, the others left to its line
   // (shared: reported, never written — review 1: I's record written over J's, one project's entry lost); with no such one, none is written
-  const writes = (ch) => !!ch.before && !ch.linked && !ch.notFile && !ch.unread && !ch.elsewhere && !ch.parentOther && !ch.via &&
+  const writes = (ch) => !!ch.before && !ch.linked && !ch.notFile && !ch.elsewhere && !ch.parentOther && !ch.via &&
     !(ch.after && ch.before.d && ch.before.d === ch.after.d);
   const groups = new Map();
   for (const pp of perProject) for (const ch of pp.changes) if (ch.record) { const k = ek(ch.file); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(ch); }
@@ -647,7 +645,7 @@ function after(payload, ids, started) {
   for (const g of groups.values()) {
     if (g.length < 2) continue;
     let rest = g.filter((ch) => !FROM_OTHER.has(ch));
-    if (!rest.length) rest = g.slice(0, 1);
+    if (!rest.some((ch) => !ch.via)) rest = [...rest, ...g.filter((ch) => FROM_OTHER.has(ch)).slice(0, 1)];
     for (const ch of g) if (!rest.includes(ch)) drop.add(ch);
     const w = rest.filter(writes);
     if (w.length < 2) continue;

@@ -38,14 +38,15 @@ list is unchanged.
   A record reached through a link, or one nothing changed, is never the one chosen, so a record lowered in place is always put back.
 - **Folders whose names differ only in case are two folders.** Windows can make a folder case-sensitive, and then `repo.git` and
   `REPO.git` are two git folders. The check treated their records as one file, so it could miss a lowered record or leave it to the
-  other's line. Records are now matched by the folder itself, not by the spelling of its path. A record reached through a network
-  path to a local folder now gets one line, not two.
+  other's line. Records are now matched by their folder's real path as the file system spells it, without folding case.
 - **A record with thousands of entries is checked in time.** The merge read the whole record once per entry. With a few thousand
   entries added by a command, the check ran past its 10 seconds and was stopped, with no report and the guards left low. It now reads
-  each record once: 20,000 entries take well under a second.
+  each record once: 20,000 entries take well under a second. A record padded past 1 MB is not merged at all: the check reports it as
+  too big to merge in time and leaves it in place, instead of being stopped with nothing said.
 - **Damaged values no longer stop the check.** A revocation set to `null`, a value nested thousands of levels deep, or two byte order
   marks at the start made the check fail on the record, or write back a file much larger than the one it read. The record is now put
-  back or merged, and written compactly.
+  back or merged, and written compactly. On Node 18 to 24 a value nested more than about 4,000 levels deep still can't be written, so
+  that record is left in place and reported as one the check can't merge.
 - **The project that loses a record always gets the note.** When a command points one project away from a record that another project
   still reads (for example a linked worktree's `.git`), the note that its guards may have fallen was missing. With the record untouched
   there was no line at all. This now holds in either order of the projects: 1.56's first cut missed the linked worktree when the main
@@ -63,9 +64,12 @@ The 1.55.1 limits still hold, except where the items above change them.
   folder's `.specs/` again to hold it, and nothing reads it until a git folder is made there again (`git init`).
 - A record lowered at a new git folder in the same command is still reported, not put back (1.46's limit: replacing the git folder
   drops its record).
-- Two projects that read the same record through a hard link (one file in two folders) still get two lines.
+- Two projects that read the same record by paths the file system does not resolve to one folder still get two lines. Examples are a
+  hard link, or a network path to a local folder.
 - A record that is now `{}`, `[]` or another file that is not a record is left in place and reported where the folder may not be the
   one before. The guards read such a file as damaged, at `ask` at least.
+- Where the folder may not be the one before, a record that can't be merged is left in place and reported. That is one past 1 MB
+  together with the record before, and on Node 18 to 24 one holding a value nested thousands of levels deep.
 - These 1.55 limits are left as they were: the two copies of a state made by a move recorded as not made, a link left at a feature's
   old name, the case rename's carry, and races with writers that take no lock. Each is a report, never a silent change.
 
@@ -81,8 +85,10 @@ The 1.55.1 limits still hold, except where the items above change them.
   isn't a record, an entry named `__proto__`, a stricter meta, damaged entries beside the merged ones, and a key named twice. The
   double failure's line. From review 2: the two worktrees in the other order, a link put at a `.specs` folder (nested, and between two
   projects in both orders), a record left untouched beside its new reader, two git folders differing only in case (Windows), the
-  meta lowered alone, `null` revocations, two byte order marks, deep values, and the time 10,000 entries take. Kept copies no item names are removed (never through a link), and on Windows a real undo refused by a
-  read-only file leaves no copy behind.
+  meta lowered alone, `null` revocations, two byte order marks, deep values, and the time 10,000 entries take. From the verdict pass:
+  a record two projects share, too big for the first read, a project that starts reading a record beside a worktree's note, and a
+  record padded past what the merge can do in time, or with too little time left for its size. Kept copies no item names are removed
+  (never through a link), and on Windows a real undo refused by a read-only file leaves no copy behind.
 
 ## [1.55.1] — 2026-12-19
 

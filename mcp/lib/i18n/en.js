@@ -2551,6 +2551,8 @@ const msg = {
         // (1.56) two guard records of the call that are one file now (a junction put at a git folder): the other one's line judges it
         shared: (p) => `${p} (now the same file as another guard record this call checked — a folder on its way was replaced or linked: left to that record's line)`,
         // (1.56) a record no project reads, its git folder gone and the folder that held it gone or another one now
+        // (1.56, verdict pass) a merge past what the check's time can hold (both records together past 1 MB): never begun
+        mergeBig: (p) => `${p} (too big for the check to merge in time: left in place)`,
         // (1.56, review 2) a record another project of the call held before the call (the hook's via), changed or gone: judged there
         heldElsewhere: (p) => `${p} (changed or removed in this call: judged for the other project of this call that held it)`,
         notThere: (p) => `${p} (its git folder is gone, and the folder that held it is gone or is another one now: nothing written there)`,

@@ -2397,6 +2397,7 @@ const msg = {
         unmerged: (p) => `${p} (o sistema de ficheiros não diz se a sua pasta git ainda é a mesma, e o registo que lá está, ou o de antes, não pode ser lido para os juntar: ficou como estava)`,
         raisedOnly: (p) => `${p} (o sistema de ficheiros não diz se a sua pasta git ainda é a mesma, e o registo não baixa nenhum guarda: ficou como estava)`,
         shared: (p) => `${p} (agora é o mesmo ficheiro que outro registo dos guardas verificado nesta chamada — uma pasta no caminho até ele foi substituída ou ligada: fica para a linha desse registo)`,
+        mergeBig: (p) => `${p} (grande demais para a verificação o juntar a tempo: ficou como estava)`,
         heldElsewhere: (p) => `${p} (alterado ou removido nesta chamada: verificado no outro projeto desta chamada que o tinha)`,
         notThere: (p) => `${p} (a sua pasta git já não existe, e a pasta que a continha desapareceu ou é agora outra: nada foi lá escrito)`,
         keptOnly: (p) => `${p} (a escrita da verificação não chegou à cópia que os guardas leem, e a versão do agente não pôde ser reposta: está na cópia guardada)`,

@@ -32,6 +32,12 @@ const UNREAD_MAX = 64 * 1024 * 1024; // (1.55) a file the walk did not read (pas
 // (1.55) the time an unread file's judging may take, by its size: a digest (a parse and a hash), the approval class's parse, the undo's
 // compare — dense JSON measured ~18 ms/MB a pass, the margin for a slower machine; a re-read the check's time left cannot hold: reported
 const UNREAD_MS_PER_MB = 75;
+// (1.56, verdict pass) the merge reads, copies, writes and checks the records whole — some eight passes over every entry (a record padded
+// with 1.5 M entries, 17.5 MB, took 12 s and the hook was killed at 10 s with nothing said): it runs on at most MERGE_MAX of both records
+// together (a real record is a few KB: an entry per project of the repository), with the check's time left for it by size (measured
+// ~0.5 s/MB, the margin for a slower machine); past either, reported — left in place
+const MERGE_MAX = 1024 * 1024;
+const MERGE_MS_PER_MB = 1500;
 const ACCEPTED_WRITERS = new Set(["mcp", "hook", "after"]); // the MCP server (its approval-shaped tools are guarded on their own), a hook, a restore
 const LEVELS = ["off", "ask", "deny"];
 
@@ -268,7 +274,8 @@ function holdsAll(x, r) {
 // setting at the stricter of the two, each revocation at the later time, an entry it lacks added, every other entry, field and key it
 // holds kept; an entry either reads broken kept at least at that reading's level — and its meta.approvalGuard the strictest of both metas
 // and every entry's reading: guards.js writeSite's rule, a raise never lowers it) | null (either is no record's shape, or the result fails
-// the check). One parse of each text whatever its entries (review 2: a parse per entry, quadratic, let a padded record outrun the hook).
+// the check, or a value this Node's JSON.stringify can't write). One parse of each text whatever its entries (review 2: a parse per entry,
+// quadratic, let a padded record outrun the hook); the judge runs it on at most MERGE_MAX of both, in the time left for their size.
 function recordRaised(bef, cur, other) {
   const rb = ratchetReader(textOf(bef)), rc = ratchetReader(textOf(cur));
   if (!rb.shaped || !rc.shaped) return null;
@@ -277,37 +284,42 @@ function recordRaised(bef, cur, other) {
   const metaRank = (j) => (isObj(j.meta) && own(j.meta, "approvalGuard") ? ladderRank("approvalGuard", j.meta.approvalGuard) : -1);
   if (!other && holdsAll(rc, rb) && metaRank(jc) <= metaRank(jb)) return { buf: bef, asWas: true };
   if (holdsAll(rb, rc) && metaRank(jc) >= metaRank(jb)) return { none: true };
-  const R = JSON.parse(JSON.stringify(jc)), copy = (v) => JSON.parse(JSON.stringify(v));
-  // (an own key named __proto__ — JSON.parse makes one — is set as a key, never as the prototype; every key is looked up as an OWN one)
-  const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
-  const projects = R.ratchet.projects;
-  let top = Math.max(0, metaRank(jb), metaRank(jc));
-  for (const k of Object.keys(jb.ratchet.projects)) {
-    const eb = rb(k), cr = rc(k), raw = jb.ratchet.projects[k];
-    if (!own(projects, k)) put(projects, k, isObj(raw) ? copy(raw) : {});
-    else if (!isObj(projects[k])) put(projects, k, {});
-    const e = projects[k];
-    // (a level either reads broken — no object, an approvalGuard off its ladder: the whole text's strictest — is the floor of the entry)
-    for (const x of [cr, eb]) if (x && x.broken && ladderRank("approvalGuard", x.approvalGuard) > ladderRank("approvalGuard", own(e, "approvalGuard") ? e.approvalGuard : undefined)) put(e, "approvalGuard", x.approvalGuard);
-    for (const s of RECORD_SETTINGS) if (own(eb, s) && ladderRank(s, eb[s]) > ladderRank(s, own(e, s) ? e[s] : undefined)) put(e, s, eb[s]);
-    if (eb.broken) top = Math.max(top, ladderRank("approvalGuard", eb.approvalGuard));
-    const vb = isObj(eb.revoked) ? eb.revoked : {};
-    for (const f of Object.keys(vb).filter((g) => isObj(vb[g]))) {
-      if (!own(e, "revoked") || !isObj(e.revoked)) put(e, "revoked", {});
-      if (!own(e.revoked, f) || !isObj(e.revoked[f])) put(e.revoked, f, {});
-      for (const ph of Object.keys(vb[f])) if (!own(e.revoked[f], ph) || revokedAt(vb[f][ph]) > revokedAt(e.revoked[f][ph])) put(e.revoked[f], ph, vb[f][ph]);
+  // (verdict pass: on Node 18 – 24 JSON.stringify recurses — a value nested some 4000 deep, which JSON.parse reads, throws there: the merge
+  // can't write it — null, left in place and reported, never "the check failed on it")
+  try { return raise(); } catch { return null; }
+  function raise() {
+    const R = JSON.parse(JSON.stringify(jc)), copy = (v) => JSON.parse(JSON.stringify(v));
+    // (an own key named __proto__ — JSON.parse makes one — is set as a key, never as the prototype; every key is looked up as an OWN one)
+    const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+    const projects = R.ratchet.projects;
+    let top = Math.max(0, metaRank(jb), metaRank(jc));
+    for (const k of Object.keys(jb.ratchet.projects)) {
+      const eb = rb(k), cr = rc(k), raw = jb.ratchet.projects[k];
+      if (!own(projects, k)) put(projects, k, isObj(raw) ? copy(raw) : {});
+      else if (!isObj(projects[k])) put(projects, k, {});
+      const e = projects[k];
+      // (a level either reads broken — no object, an approvalGuard off its ladder: the whole text's strictest — is the floor of the entry)
+      for (const x of [cr, eb]) if (x && x.broken && ladderRank("approvalGuard", x.approvalGuard) > ladderRank("approvalGuard", own(e, "approvalGuard") ? e.approvalGuard : undefined)) put(e, "approvalGuard", x.approvalGuard);
+      for (const s of RECORD_SETTINGS) if (own(eb, s) && ladderRank(s, eb[s]) > ladderRank(s, own(e, s) ? e[s] : undefined)) put(e, s, eb[s]);
+      if (eb.broken) top = Math.max(top, ladderRank("approvalGuard", eb.approvalGuard));
+      const vb = isObj(eb.revoked) ? eb.revoked : {};
+      for (const f of Object.keys(vb).filter((g) => isObj(vb[g]))) {
+        if (!own(e, "revoked") || !isObj(e.revoked)) put(e, "revoked", {});
+        if (!own(e.revoked, f) || !isObj(e.revoked[f])) put(e.revoked, f, {});
+        for (const ph of Object.keys(vb[f])) if (!own(e.revoked[f], ph) || revokedAt(vb[f][ph]) > revokedAt(e.revoked[f][ph])) put(e.revoked[f], ph, vb[f][ph]);
+      }
     }
+    // (and at least the level the guards read in each entry of the record now — a broken one's is the whole text's strictest, which the
+    // text written must still name)
+    for (const k of Object.keys(projects)) if (isObj(projects[k]) && own(projects[k], "approvalGuard")) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
+    for (const k of Object.keys(jc.ratchet.projects)) top = Math.max(top, ladderRank("approvalGuard", (rc(k) || {}).approvalGuard));
+    if (!isObj(R.meta)) R.meta = {};
+    put(R.meta, "approvalGuard", LEVELS[top]);
+    // (written compact: indentation grows with depth — review 2: 22 KB of nesting written back as 63 MB, past what the walk reads after)
+    const buf = Buffer.from(JSON.stringify(R) + "\n", "utf8"), rr = ratchetReader(textOf(buf));
+    // (what it writes lowers neither — by the guards' reading of all three, never assumed)
+    return !holdsAll(rc, rr) || !holdsAll(rb, rr) || metaRank(R) < Math.max(metaRank(jb), metaRank(jc)) ? null : { buf };
   }
-  // (and at least the level the guards read in each entry of the record now — a broken one's is the whole text's strictest, which the
-  // text written must still name)
-  for (const k of Object.keys(projects)) if (isObj(projects[k]) && own(projects[k], "approvalGuard")) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
-  for (const k of Object.keys(jc.ratchet.projects)) top = Math.max(top, ladderRank("approvalGuard", (rc(k) || {}).approvalGuard));
-  if (!isObj(R.meta)) R.meta = {};
-  put(R.meta, "approvalGuard", LEVELS[top]);
-  // (written compact: indentation grows with depth — review 2: 22 KB of nesting written back as 63 MB, past what the walk reads after)
-  const buf = Buffer.from(JSON.stringify(R) + "\n", "utf8"), rr = ratchetReader(textOf(buf));
-  // (what it writes lowers neither — by the guards' reading of all three, never assumed)
-  return !holdsAll(rc, rr) || !holdsAll(rb, rr) || metaRank(R) < Math.max(metaRank(jb), metaRank(jc)) ? null : { buf };
 }
 
 // ---- judging one change ----------------------------------------------------------------------------------------------------------
@@ -439,6 +451,9 @@ function judge(ch, ctx) {
   if (ch.record === true && ch.merge === true && beforeKnown && ch.before) {
     // (review 2: the merge reads both records whole — past the check's deadline none begins, as no undo does)
     if (Date.now() >= ctx.deadline) return { verdict: "report", why: "late" };
+    const size = before.length + (after ? after.length : 0);
+    if (size > MERGE_MAX) return { verdict: "report", why: "mergeBig" };
+    if (ctx.deadline - Date.now() < (size / 1048576) * MERGE_MS_PER_MB) return { verdict: "report", why: "late" };
     const m = after ? recordRaised(before, after, ch.other === true) : null;
     if (!m || m.none) return { verdict: "report", why: ch.other ? "elsewhere" : m ? "raisedOnly" : "unmerged" };
     return held(ch, ctx, { restore: m.buf, merged: m.asWas ? false : ch.other ? "elsewhere" : "here" });

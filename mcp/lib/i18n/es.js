@@ -2386,6 +2386,7 @@ const msg = {
         unmerged: (p) => `${p} (el sistema de ficheros no dice si su carpeta git sigue siendo la misma, y el registro que hay allí, o el de antes, no se puede leer para unirlos: se dejó como estaba)`,
         raisedOnly: (p) => `${p} (el sistema de ficheros no dice si su carpeta git sigue siendo la misma, y el registro no baja ningún guardia: se dejó como estaba)`,
         shared: (p) => `${p} (ahora es el mismo fichero que otro registro de los guardias comprobado en esta llamada — una carpeta en su camino se sustituyó o se enlazó: queda para la línea de ese registro)`,
+        mergeBig: (p) => `${p} (demasiado grande para que la comprobación lo una a tiempo: se dejó como estaba)`,
         heldElsewhere: (p) => `${p} (cambiado o quitado en esta llamada: comprobado en el otro proyecto de esta llamada que lo tenía)`,
         notThere: (p) => `${p} (su carpeta git ya no existe, y la carpeta que la contenía desapareció o ahora es otra: no se escribió nada allí)`,
         keptOnly: (p) => `${p} (la escritura de la comprobación no llegó a la copia que leen los guardias, y la versión del agente no se pudo restaurar: está en la copia guardada)`,
