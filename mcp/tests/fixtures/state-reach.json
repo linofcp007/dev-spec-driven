@@ -596,7 +596,8 @@
    "PS | gci -r -Filter *.json | % { $_.MoveTo('C:/x/' + $_.Name) }",
    "PS | Remove-Item (gci (gci (gci '.specs').FullName).FullName).FullName",
    "PS | Remove-Item (gci (gci (gci (gci '.specs').FullName).FullName).FullName).FullName",
-   "PS | $a, $b = 'x', 'dist', '.specs'; Remove-Item $b -Recurse"
+   "PS | $a, $b = 'x', 'dist', '.specs'; Remove-Item $b -Recurse",
+   "PS | $d = '.specs'; function f { $d = 'dist' }; f; Remove-Item $d -Recurse"
   ],
   "silent": [
    "B | rm -rf \"$(dirname dist/.specs)\"",
@@ -614,8 +615,7 @@
    "B | trash *"
   ],
   "ask": [
-   "B | shopt -s expand_aliases; alias zap='rm -rf'; zap .specs",
-   "PS | $d = '.specs'; function f { $d = 'dist' }; f; Remove-Item $d -Recurse"
+   "B | shopt -s expand_aliases; alias zap='rm -rf'; zap .specs"
   ]
  },
  "a PowerShell name given a list": {

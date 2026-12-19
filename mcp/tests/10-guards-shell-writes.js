@@ -1477,9 +1477,11 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         ["u5", B, "find " + list(40, (i) => "d" + i) + " " + group(40, (i) => "-ipath '*/x*.e" + i + "'") + " -delete"],
         ["o3", B, "find " + list(40, (i) => "@" + i) + " " + group(40, (i) => "-name n" + i + ".log") + " -exec rm {} +"],
         ["L1", B, "D=src; { cd dist; true; } | tee log; rm -rf $D"], ["L3", B, "D=.specs; { D=src; true; }; rm -rf $D"], ["L6", B, "{ D=.specs; true; } | cat; D=src; rm -rf $D"],
-        ["L7", B, "D=.specs; { true; } | cat; D=src; rm -rf $D"], ["L8", B, "D=.specs; case x in x) D=src;; esac; rm -rf $D"], ["L9", B, "D=.specs; { true; } | cat && { D=src; true; }; rm -rf $D"],
+        ["L7", B, "D=.specs; { true; } | cat; D=src; rm -rf $D"],
         ["L10", B, "D=.specs; if true; then true; fi | cat; D=src; rm -rf $D"],
       ];
+      // (1.57) two that stood with them: a name set again in a branch may hold what it held before — a branch that always runs is not told apart
+      refused2.push(["L8", B, "D=.specs; case x in x) D=src;; esac; rm -rf $D"], ["L9", B, "D=.specs; { true; } | cat && { D=src; true; }; rm -rf $D"]);
       const wrong2 = off(refused2, "deny"), lost2 = off(kept2, "deny/too-long"), loud2 = off(quiet2, "allow");
       ok(!wrong2.length, "1.51 review 2: refused at deny — " + [D2, Q2, S2, C2, F2].join("; ") + " (wrong: " + js(wrong2) + ")");
       ok(!lost2.length, "1.51 review 2: [pin] find's own -exec on many starts × names after an absolute cd: too long, as before — the starts read once charged the first's work (wrong: " + js(lost2) + ")");

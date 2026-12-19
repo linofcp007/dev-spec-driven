@@ -1,0 +1,47 @@
+"use strict";
+// Guards and hooks — the approval guard's third reading (1.57, shell-more.js): the folder of an item a listing gives, an expansion's operator, what a function, a block or a list of commands prints, a name set again in a branch, PowerShell's other ways to run a block for each item.
+
+const fs = require("fs");
+const path = require("path");
+
+// fixtures/state-more.json: each class with its harmless neighbours ("B | …" Bash, "PS | …" PowerShell; "B@.. | …": run in the folder above the
+// project's). Each was run for real (Bash 5 and PowerShell 7, in a container): the refused ones change the spec state — the files the after-check
+// keeps, or a feature's documents, which it does not —, the silent ones do not. The reading adds to the two before it (1.52, 1.53): it takes none
+// of theirs away.
+exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
+  const js = JSON.stringify, AH = path.join(__dirname, "..", "hooks", "approval-hook.js"), E = require("./lib/engine/index.js");
+  const box = path.join(tmp, "state-more"), p = path.join(box, "ws", "proj"), env = { ...process.env, CLAUDE_PROJECT_DIR: "", SPEC_PROJECT_DIR: "" };
+  fs.mkdirSync(p, { recursive: true });
+  S.initProject(p, ["core"], "en", { approvalGuard: "deny" });
+  S.createFeature(p, "alpha", ["core"], "", undefined, "en");
+  for (const f of ["src/a.json", "src/b.js", "dist/b.txt", "x.json", "package.json"]) { fs.mkdirSync(path.dirname(path.join(p, f)), { recursive: true }); fs.writeFileSync(path.join(p, f), "{}"); }
+  const judge = (tool, command, cwd = p) => {
+    const r = hookIn(AH, { input: js({ session_id: "s", hook_event_name: "PreToolUse", cwd, tool_name: tool === "B" ? "Bash" : "PowerShell", tool_input: { command } }), env, cwd: tmp });
+    const m = /"permissionDecision"\s*:\s*"(\w+)"/.exec(r.stdout);
+    return m ? m[1] : r.stdout || r.stderr ? "unparsed: " + (r.stdout || r.stderr).slice(0, 80) : "silent";
+  };
+  const rows = (name, want, list) => {
+    const wrong = list.map((l) => { const m = /^(B|PS)(?:@(\S+))? \| ([\s\S]+)$/.exec(l); return [judge(m[1], m[3], m[2] ? path.join(p, m[2]) : p), l]; }).filter((r) => r[0] !== want);
+    ok(wrong.length === 0, "1.57 state reach — " + (want === "deny" ? "" : "[" + want + "] ") + name + " (" + list.length + " commands, " + want + "; wrong: " + js(wrong) + ")");
+  };
+  for (const [name, group] of Object.entries(require(path.join(__dirname, "tests", "fixtures", "state-more.json")))) for (const want of ["deny", "silent"]) rows(name, want, group[want]);
+  // …a branch that always runs is not read as one: what the name held before may still be there
+  rows("[stated] a name set again in a branch that always runs", "deny", ["B | D=.specs; case x in x) D=src;; esac; rm -rf $D", "B | D=.specs; { true; } | cat && { D=src; true; }; rm -rf $D"]);
+
+  // ---- what it costs, beside what the two readings before it do with a text of the same length (never in milliseconds alone)
+  {
+    const ms = (command, mode = "bash") => Math.min(...[1, 2, 3].map(() => { const t = process.hrtime.bigint(); E.removedFolders(command, mode, p); return Number(process.hrtime.bigint() - t) / 1e6; }));
+    const rep = (n, u) => u.repeat(n), fill = (u, n = 16000) => rep(Math.ceil(n / u.length), u), twin = ms(fill("for f in dist/*; do rm -f \"$f\"; done; "));
+    const took = {
+      operators: ms("f=dist/a/b; " + fill("rm -rf \"${f%/*}\"; ")), branches: ms("D=dist; " + fill("[ -d x ] && D=out; rm -rf \"$D\"; ")), nested: ms("D=dist; " + rep(400, "if [ -d x ]; then D=a; ") + rep(400, "fi; ") + "rm -rf \"$D\""),
+      calls: ms("f() { echo dist; }; " + fill("rm -rf \"$(f)\"; ")), folders: ms(fill("find . -name x -printf '%h\\n' | xargs rm -rf; ")), blocks: ms(fill("$x = if ($a) { 'dist' } else { 'out' }; ri $x -r; "), "ps"), each: ms(fill("(gci dist).ForEach('Delete'); "), "ps"),
+    };
+    ok(Object.values(took).every((t) => t <= 12 * twin), "1.57 state reach — the third reading's own shapes, 16 KB of each, beside as long a text of loops (ms: " + js(Object.fromEntries(Object.entries({ twin, ...took }).map(([k, v]) => [k, Math.round(v)]))) + ")");
+    // …and a listing whose names are none of the state's is not walked for projects below where it starts
+    const real = fs.readdirSync, seen = [];
+    fs.readdirSync = (d, ...a) => { seen.push(String(d)); return real.call(fs, d, ...a); };
+    let of;
+    try { of = ["find .. -name '*.log' | while read f; do rm -f $f; done", "find .. -name '*.json' | while read f; do rm -f $f; done"].map((c) => { const W = E.removedFolders(c, "bash", p), n = seen.length, got = E.wholeProjects(W).length; return [seen.length - n, got]; }); } finally { fs.readdirSync = real; }
+    ok(of[0][0] === 0 && of[1][0] > 0 && of[1][0] <= 600 && of[1][1] === 1, "1.57 state reach — the projects below where a listing starts are looked for only where it may name their state, in so many folders (reads, projects: " + js(of) + ")");
+  }
+};

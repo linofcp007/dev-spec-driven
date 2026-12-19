@@ -393,7 +393,7 @@ function blockOwner(seg, level, segs) {
 // returned) — pushing every simple command it finds (nested ones too) into segs.
 function shellLexList(s, start, mode, segs, inSub, depth) {
   const bash = mode === "bash", ps = mode === "ps", cmdm = mode === "cmd";
-  let words = [], raws = [], redirs = [], herestrings = [], segDocs = [], writes = [], procs = [], stdinRedir = false;
+  let words = [], raws = [], redirs = [], herestrings = [], segDocs = [], writes = [], procs = [], stdinRedir = false, muted = false;
   let cur = "", raw = "", has = false, quoted = false, redir = null, paren = 0, arith = 0, groups = []; // arith: the paren level inside (( … )); groups: (1.51) where each ( … ) began
   // (1.50, review 2; review 3, R3-GUARD-02) the lowest paren level a statement ENDED at since the last simple command (seg.low): a line
   // end, ; & { } — never a `)` alone (`Copy-Item @('x.json') ('.specs\roadmap.json')`: one statement)
@@ -408,7 +408,9 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   const ran = (body, at) => {
     const t = body.length > 64 ? SHELL_VAR : RE_HERE_COMMAND.test(body) ? "$PWD" : RE_VAR_ALONE.test(body) ? body.trim() : SHELL_VAR;
     subIn = true; outs.push(cur.length, t);
-    if (t === SHELL_VAR) unsaid.push(at === undefined ? null : onePipeline(segs, at, depth + 1));
+    if (t !== SHELL_VAR) return;
+    unsaid.push(at === undefined ? null : onePipeline(segs, at, depth + 1));
+    (unsaid.from || (unsaid.from = [])).push(at === undefined || at >= segs.length ? null : [at, segs.length]); // (1.57: its commands, where they are no one pipeline)
   };
   // the pipeline — the simple command a `|` feeds (pipeIn: the one before it, lastSeg: the last one this list ended)
   let pipeIn = null, lastSeg = null;
@@ -474,6 +476,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       else if (redir) {
         redirs.push(cur, raw);
         // an OUTPUT redirection's target (> >> >| &> 2> *> <>) is written; `2>&1` / `>&-` duplicate or close a descriptor
+        if (/^[1&*]?>>?$/.test(redir) && (cur === "/dev/null" || (mode === "ps" && /^\$null$/i.test(cur)))) muted = true; // (1.57: what it prints goes nowhere)
         if (redir.includes(">")) { if (!(/&$/.test(redir) && /^(?:\d+|-)?$/.test(cur))) { if (subIn) (writesRan || (writesRan = [])).push([writes.length, outsIn(cur, outs), unsaid.length ? unsaid : null]); writes.push(cur, raw); } }
         else stdinRedir = true; // `< file`: the command reads its stdin from a file
       }
@@ -501,6 +504,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       // what the reader of writes and of fed scripts needs — the output redirections' targets, the heredocs (their
       // bodies once read), the process substitutions <( … ) / >( … ) among the words, a `< file` stdin, and the command a `|` feeds in
       seg.writes = writes;
+      if (muted) seg.muted = true;
       seg.writesRan = writesRan; // (1.53) …and those a substitution names: [place, its text as `whole` has it, its commands as `outs` has them]
       seg.docs = segDocs;
       seg.procs = procs;
@@ -528,7 +532,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       if (bash && seg.pipeFrom && !/^(?:while|until|for|select|if|case)$/.test(seg[0] || "")) ownSegs(segs, seg.idx, mode);
       cmpSeg(seg);
     } else caseEnd = null;
-    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; substAt = []; quotedAt = []; wholeAt = null; ranAt = null; writesRan = null; segAt = segEnd = -1;
+    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; muted = false; substAt = []; quotedAt = []; wholeAt = null; ranAt = null; writesRan = null; segAt = segEnd = -1;
     return segs.length ? segs[segs.length - 1] : null;
   };
   // A `$(` whose text starts at `from` → its nested command list; returns the index of its `)` (or the end), -1 past the depth bound.

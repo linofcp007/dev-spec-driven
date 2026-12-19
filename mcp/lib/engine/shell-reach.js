@@ -15,11 +15,12 @@ const { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD } = require("./shell-files.js"); // 
 let gitPosix, gitAbs, gitJoin, approvalProgram, approvalGuardedFile; // shell-git.js
 let RE_NET_FILE, netFileOps, shellVarText, shellWork, shellOpActions, shellOperands, shellDown, shellHit, dirPart, psParams, SHORT_DISK_UP; // shell-files.js
 let wholeWords, psGroupText, psParts, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn, diskFolder; // shell-folders.js
-let MARK, marked; // shell-values.js
+let heldText, MARK, marked; // shell-values.js
+let byMore, calledItems, cutItem, parentItems, upMember, upSays, kidsOf, aboveProject; // shell-more.js
 let shellProducedText; // approval.js
-function __link(E) { ({ gitPosix, gitAbs, gitJoin, approvalProgram, approvalGuardedFile, RE_NET_FILE, netFileOps, psGroupText, psParts, shellVarText, shellWork, shellOpActions, shellOperands,
+function __link(E) { ({ byMore, calledItems, cutItem, parentItems, upMember, upSays, kidsOf, aboveProject, gitPosix, gitAbs, gitJoin, approvalProgram, approvalGuardedFile, RE_NET_FILE, netFileOps, psGroupText, psParts, shellVarText, shellWork, shellOpActions, shellOperands,
   shellDown, shellHit, dirPart, psParams, SHORT_DISK_UP, wholeWords, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn, diskFolder,
-  MARK, marked, shellProducedText } = E); }
+  heldText, MARK, marked, shellProducedText } = E); }
 
 // ---- The items a listing hands on: [text, options] each, as listedWhole gives them — and files: files alone —, with what its filters say
 // (cuts); dirs: folders alone. A cut: an item — { printed, name, full, file } — → 2 it goes on, 0 it does not, 1 the text does not say. any: the text handed on is no
@@ -32,15 +33,17 @@ const RE_CHANGES = /^(?:cut|awk|gawk|mawk|sed|perl|dirname|basename|xargs|tr|col
 const ITEMS_DEEP = 64, ITEMS_STEPS = 1024; // (a pipe's stages gone up for one listing, and for all of a command's)
 // floor: the listing is a ( … )'s of a command this deep — that command is no part of it
 function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
-  const W = ctx.wholes, segs = ctx.segsNow || [], cuts = [], set = {};
-  let given = null;
+  const W = ctx.wholes, segs = ctx.segsNow || [], set = {};
+  let given = null, cuts = [], up = 0, upCuts = []; // (up, 1.57: the folder of each item, so many up; upCuts: the filters behind that)
+  const folder = (n) => { up += n; upCuts = cuts.concat(upCuts); cuts = []; };
   let s = mode === "ps" ? blockOwner(seg0, level, segs) || seg0 : seg0;
   for (let n = 0; s; n++) {
     if (n > ITEMS_DEEP || (W.stages = (W.stages || 0) + 1) > ITEMS_STEPS || !shellWork(ctx, 16)) { W.reachOver = true; return []; }
     if (mode === "ps" && s.contOf && s.contOf.depth > floor) s = s.contOf; // (the words after a ( … ) argument: the command they belong to)
     const g = mode === "ps" ? groupBefore(s, segs) : null;
     if (g) {
-      if (/^\.(?:PSChild)?Name$/i.test(s[0])) set.bare = true; else if (!/^\.(?:(?:Provider)?Path|FullName)$/i.test(s[0])) return [];
+      const m = byMore(ctx) ? upMember(s[0]) : null;
+      if (m) folder(m.n); else if (/^\.(?:PSChild)?Name$/i.test(s[0])) set.bare = true; else if (!/^\.(?:(?:Provider)?Path|FullName)$/i.test(s[0])) return [];
       s = g;
       continue;
     }
@@ -49,17 +52,18 @@ function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
     if (f.stop) return [];
     if (f.items) { given = f.items; break; }
     if (f.cut) cuts.push(f.cut);
+    if (f.up) folder(f.up);
     if (f.any) set.any = true; else if (f.bare) set.bare = true;
     s = mode === "ps" ? blockOwner(s.pipeFrom, s.brace || 0, segs) || s.pipeFrom : s.pipeFrom; // (`& { … } | …`: the last command in it)
   }
   if (!s) return [];
   const out = [];
-  const up = segs[s.idx - 1];
-  for (const [t0, l] of given || producedItems(s, mode, ctx, floor >= 0 && !!up && up.depth <= floor)) for (const t of /[$%]/.test(t0) ? wholeTexts(t0, mode, ctx) || [] : [t0]) {
+  const prev = segs[s.idx - 1];
+  for (const [t0, l] of given || producedItems(s, mode, ctx, floor >= 0 && !!prev && prev.depth <= floor)) for (const t of /[$%]/.test(t0) ? wholeTexts(t0, mode, ctx) || [] : [t0]) {
     const inner = itemsIn(t, mode, ctx);
     // (PowerShell's listing started at another one's item, a file there: itself)
-    if (inner && mode === "ps" && l.except) for (const x of inner) if (/^[\\/](?:\u0002[\\/])?[^\\/]*$/.test(x.post)) out.push([x.t, { ...x.l, ...set, pre: x.pre, post: "", files: true, cuts: (x.l.cuts || []).concat(l.cuts || [], cuts) }]);
-    for (const x of inner || [{ pre: "", t, l, post: "" }]) out.push([x.t, { ...x.l, ...set, pre: x.pre, post: x.post, cuts: (x.l.cuts || []).concat(cuts) }]);
+    if (inner && mode === "ps" && l.except) for (const x of inner) if (/^[\\/](?:\u0002[\\/])?[^\\/]*$/.test(x.post)) out.push([x.t, { ...cutItem({ ...x.l, ...set }, (l.cuts || []).concat(cuts), up, upCuts), pre: x.pre, post: "", files: true }]);
+    for (const x of inner || [{ pre: "", t, l, post: "" }]) out.push([x.t, { ...cutItem({ ...x.l, ...set }, cuts, up, upCuts), pre: x.pre, post: x.post }]);
   }
   return out;
 }
@@ -72,10 +76,11 @@ function groupBefore(s, segs) {
 function itemsIn(a, mode, ctx) {
   const m = marked(a, ctx), at = !m && ctx.found ? itemIn(a) : null;
   if (!m && !at) return null;
-  let pre = m ? m.pre : at.pre, post = m ? m.post : at.post, bare = false;
+  let pre = m ? m.pre : at.pre, post = m ? m.post : at.post, bare = false, up = 0;
+  if (m && mode === "ps" && byMore(ctx)) { const u = upMember(post); if (u) { up = u.n; post = post.slice(u.length); } } // (1.57: `$_.DirectoryName`)
   // (PowerShell: the item's own path, or its name alone)
   if (m && mode === "ps") { const p = /^\.(?:(FullName|(?:Provider)?Path|PSPath|ToString\(\))|(?:PSChild)?Name)(?!\w)/i.exec(post); if (p) { post = post.slice(p[0].length); bare = !p[1]; } }
-  return (m ? m.items : ctx.found).map(([t, l]) => ({ pre: pre + (l.pre || ""), t, l: bare ? { ...l, bare } : l, post: (l.post || "") + post }));
+  return (m ? m.items : ctx.found).map(([t, l]) => ({ pre: pre + (l.pre || ""), t, l: bare || up ? { ...l, ...(bare ? { bare } : {}), ...(up ? { up: (l.up || 0) + up } : {}) } : l, post: (l.post || "") + post }));
 }
 // What a command a pipe feeds does to the items: { cut }, { any }, { bare }, {} — all go on —, { stop }; null: it lists its own
 function itemFilter(s, mode, ctx, segs) {
@@ -84,15 +89,24 @@ function itemFilter(s, mode, ctx, segs) {
     if (/^(?:where-object|where|\?)$/.test(p)) return { cut: whereCut(s, args, ctx, segs) };
     if (/^(?:select-object|select)$/.test(p)) {
       const { named } = psParams(words, k + 1), get = (n) => Object.keys(named).find((x) => n.startsWith(x)), e = get("expandproperty"), v = e && named[e].i !== undefined ? words[named[e].i] : "";
-      const some = ["first", "last", "skip", "index", "unique"].some(get);
+      const some = ["first", "last", "skip", "index", "unique"].some(get), u = e && byMore(ctx) ? upMember("." + v) : null;
+      if (u) return { up: u.n, cut: some ? COUNT : null };
       return e && !/^(?:fullname|(?:ps)?path)$/i.test(v) ? (/^(?:ps(?:child))?name$/i.test(v) ? { bare: true, cut: some ? COUNT : null } : { any: true }) : { cut: some ? COUNT : null };
     }
     if (/^(?:foreach-object|foreach|%)$/.test(p)) {
       const b = s.openBrace ? blockSegs(s, segs) : null, t = b ? (b.length === 1 && b[0].length === 1 ? b[0][0] : "") : "$_." + (args[0] || "");
+      const u = byMore(ctx) ? upMember(t.replace(/^\$(?:_|PSItem)(?=\.)/i, "")) || (b && b.length === 1 && approvalProgram(b[0][0]) === "split-path" && b[0].some((w) => /^\$(?:_|PSItem)(?:\.(?:FullName|(?:PS)?Path))?$/i.test(w)) && !b[0].some((w) => /^-[lqnir]/i.test(w)) ? { n: 1 } : null) : null; // (1.57)
+      if (u) return { up: u.n };
       const given = b && t === "" ? blockItems(s, segs, ctx) : [];
       if (given.length) return { items: given };
       return /^\$(?:_|PSItem)(?:\.(?:FullName|(?:PS)?Path))?$/i.test(t) ? {} : /^\$(?:_|PSItem)\.(?:PSChild)?Name$/i.test(t) ? { bare: true } : { any: true };
     }
+  }
+  if (byMore(ctx)) { // (1.57: the folder of each item, its last name)
+    if (p === "split-path" && !args.some((w) => /^-[qnir]/i.test(w))) return args.some((w) => /^-l/i.test(w)) ? { bare: true } : { up: 1 };
+    if (p === "dirname") return { up: 1 };
+    if (p === "basename") return { bare: true };
+    if (p === "sed" && args.length < 3 && /^s([^\w\s])\/\[\^\/\]\*\$\1\1$/.test((args[args.length - 1] || "").replace(/\\\//g, "/"))) return { up: 1 };
   }
   if (RE_PASSES.test(p) && (!/^(?:cat|get-item|gi|resolve-path|rvpa|convert-path)$/.test(p) || !args.some((w) => w && !/^-/.test(w)))) return {};
   if (/^(?:[ef]?grep|rg|ag|findstr|select-string|sls)$/.test(p)) return p === "findstr" || /^s/.test(p) ? { cut: MAYBE } : grepCut(p, args);
@@ -262,8 +276,12 @@ function gitSpec(w) {
 // What a command lists, before any filter: listedWhole's, files alone too, and the listings of other tools — git's files, grep's and rg's that
 // name the files alone, fd, du, tree, cmd.exe's dir, the text a command prints line by line
 function producedItems(s, mode, ctx, alone) {
+  const held = byMore(ctx) && mode === "ps" && s.length === 1 ? calledItems(s, mode, ctx) : null; // (1.57: `& $f | …`)
+  if (held) return held;
   if (mode === "ps" && s.length === 1 && /^\$[A-Za-z_]\w*(?:\.\w+)?$/.test(s[0]) && !s.openParen) return [[s[0], {}]]; // (`$list | …`)
-  const words = wholeWords(s, mode, ctx), k = programAt(words, words.raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1);
+  const words = wholeWords(s, mode, ctx), called = calledItems(words, mode, ctx), k = programAt(words, words.raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1);
+  if (called) return called;
+  if (byMore(ctx) && mode === "bash" && p === "dirname" && args.length) return args.flatMap((w) => { const t = heldText(w, mode, ctx); return t.includes(SHELL_VAR) ? [] : parentItems(t, mode, ctx); }); // (1.57)
   if (words.length === 1 && words[0].includes(MARK)) return [[words[0], {}]]; // (`$( … ) | …`)
   if (mode === "cmd" && p === "dir") {
     const deep = args.some((w) => /^\/(?:\S*\/)?s(?:\/|$)/i.test(w)), dirs = args.filter((w) => !/^\//.test(w)), l = { files: args.some((w) => /^\/a-d$/i.test(w)), dirs: args.some((w) => /^\/a:?d$/i.test(w)), all: true };
@@ -403,7 +421,7 @@ function reachText(o, a, mode, ctx) {
   const W = ctx.wholes, win = ctx.win;
   if (!a || a.includes(SHELL_VAR) || a.includes(MARK) || a[0] === "~") return;
   const x = win ? winPathTrim(a) : a, abs = gitAbs(gitPosix(x, win));
-  if (ctx.lost && ctx.cwds && !abs) { const all = ctx.cwds; try { ctx.cwds = null; for (const [t, l] of all) reachItem(o, { pre: "", t, l, post: "/" + x }, mode, ctx); } finally { ctx.cwds = all; } } // (`cd "$d"` in a loop: each folder it goes to)
+  if (ctx.lost && ctx.cwds && !abs) { const all = ctx.cwds; try { ctx.cwds = null; for (const [t, l] of all) reachItem(o, { pre: "", t, l, post: (byMore(ctx) && l.post ? trimSlashEnd(l.post) : "") + "/" + x }, mode, ctx); } finally { ctx.cwds = all; } } // (`cd "$d"` in a loop: each folder it goes to)
   const g = abs ? gitPosix(x, win) : ctx.lost ? gitPosix(x, win).replace(/^(?:\.\/)+/, "") : gitJoin(wholeAt(ctx), x, win), G = g.split("/"), at0 = !ctx.lost || abs, i = G.findIndex((n) => (at0 ? namesSpecs(n) : isSpecs(n, win)));
   // (by what may be its 8.3 name alone: for each project, the disk asked)
   if (i < 0 || o.own) { if (at0 && (o.own || RE_SHELL_WILD.test(g) || G.some((n) => shortSpecs(n, win)))) W.reach.push({ ...o, g: G, mode }); return; }
@@ -419,12 +437,12 @@ function reachItem(o, x, mode, ctx) {
   const W = ctx.wholes, win = ctx.win, inner = x.t.includes(MARK) ? itemsIn(x.t, mode, ctx) : null;
   // (find, or PowerShell's listing, started at what another listing gives, a path each — a file there: itself)
   if (inner) { for (const y of inner) if (!y.l.find && !y.l.any) {
-    const l = { ...x.l, cuts: (x.l.cuts || []).concat(y.l.cuts || []) };
+    const l = byMore(ctx) && y.l.up ? { ...cutItem(y.l, x.l.cuts || []), any: true } : { ...x.l, cuts: (x.l.cuts || []).concat(y.l.cuts || []) };
     reachItem(o, { ...x, t: y.pre + y.t + y.post, l }, mode, ctx);
     if (mode === "ps" && !x.l.find && /^[\\/](?:\u0002[\\/])?[^\\/]*$/.test(y.post)) reachItem(o, { ...x, t: y.pre + y.t, l: { ...l, files: true } }, mode, ctx);
   } return; }
   if (o.op === "write" && /[\\/]$/.test(x.post || x.t)) return; // (a folder: no file of that name is written, as a text's)
-  const plain = !x.l.find && !x.l.files && !RE_SHELL_WILD.test(x.t) && !x.l.any && !(x.l.cuts || []).length;
+  const plain = !x.l.find && !x.l.files && !x.l.up && !RE_SHELL_WILD.test(x.t) && !x.l.any && !(x.l.cuts || []).length;
   if (--W.left < 0) { W.over = "texts"; return; }
   if (plain) { if (shellWork(ctx, ctx.cwd.length + 1)) reachText(o, x.pre + x.t + x.post, mode, ctx); return; }
   if (!(x.pre + x.t)) return;
@@ -433,12 +451,13 @@ function reachItem(o, x, mode, ctx) {
   W.reach.push(e);
   // (made in a folder a loop goes into: in each of them)
   if (ctx.lost && ctx.cwds && !gitAbs(gitPosix(win ? winPathTrim(x.pre + x.t) : x.pre + x.t, win))) for (const [t, l] of ctx.cwds) {
+    if (l.find || l.up) continue; // (1.57: a folder find gives — what is found in it is not followed)
     if (--W.left < 0) { W.over = "texts"; return; }
     W.reach.push({ ...e, at: t, in: isFiltered(l) ? l : null });
   }
 }
 // Does a listing hand on only some of what it lists, by a filter of its own? (a count may keep any of them)
-const isFiltered = (l) => !!((l.cuts && l.cuts.some((c) => c !== COUNT)) || l.only || (l.except && l.except.length));
+const isFiltered = (l) => !!(l.up || (l.cuts && l.cuts.some((c) => c !== COUNT)) || l.only || (l.except && l.except.length));
 
 // ---- For one project: what of it the command reaches → { acts, later }. later: the disk may say so (disk false).
 const REACH_STEPS = 1048576; // (what the decision of one project may ask: each listing × each piece of its state)
@@ -447,8 +466,9 @@ function reachTakes(W, project, disk, sub) {
   const win = W.win, R = typeof project === "string" ? gitPosix(project.trim(), win) : "", fold = (s) => (win ? s.toLowerCase() : s), out = [];
   if (!gitAbs(R) || R.includes(SHELL_VAR)) return { acts: out, later: false };
   if (W.reachOver && W.names && !sub) return { acts: [{ kind: "unreadable", why: "too-long", expanded: "paths", length: REACH_TEXTS, source: "shell" }], later: false };
-  for (const [at, acts] of W.acts) if (!sub || fold(at) === fold(R)) out.push(...acts);
-  const names = R.split("/").filter(Boolean), lists = W.reach.filter((e) => e.item && mayName(e, win));
+  const names = R.split("/").filter(Boolean), isIt = (at) => fold(at) === fold(R) || (RE_SHELL_WILD.test(at) && belowProject((at + "/x").split("/").filter(Boolean), names, win).includes("x")); // (1.57: `*/.specs/…`)
+  for (const [at, acts] of W.acts) if (!sub || isIt(at)) out.push(...acts);
+  const lists = W.reach.filter((e) => e.item && mayName(e, win));
   let later = false;
   let held = null;
   const state = () => held || (held = stateOf(R));
@@ -462,16 +482,18 @@ function reachTakes(W, project, disk, sub) {
   if (out.length || !lists.length) return { acts: out, later: later && !out.length };
   if (!disk) return { acts: out, later: true };
   W.steps = REACH_STEPS; // (a project's own: what the folders' reading asked is not taken from it)
-  const real = diskFolder({ win }), from = W.from, at = [[names, (d) => d]], r2 = real(R);
+  const kids = kidsOf(R, W), real = diskFolder({ win }), from = W.from, at = [[names, (d) => d]], r2 = real(R);
   if (fold(r2) !== fold(R)) { const f2 = real(from); at.push([r2.split("/").filter(Boolean), (d) => (fold(d).startsWith(fold(from)) ? f2 + d.slice(from.length) : d)]); }
   for (const e of lists) for (const q of state()) {
     if (!(q.file || (e.deep && e.op === "replace"))) continue;
     if (W.steps < 0) return { acts: sub ? out : out.concat([{ kind: "unreadable", why: "too-long", expanded: W.names ? "paths" : "folders", length: REACH_TEXTS, source: "shell" }]), later: false };
     for (const [N, to] of at) {
-      const v = itemSays(e, N, q, to, W);
+      const v = e.item.l.up ? upSays(e, N, q, to, W, kids) : itemSays(e, N, q, to, W);
       if (v.say === 2 || (v.say === 1 && v.inside)) { out.push(q.act); break; }
     }
   }
+  // (1.57: the project's own folder, or one above it, as the folder of an item)
+  for (const e of lists) if (e.item.l.up && e.deep && e.op === "replace" && W.steps >= 0) for (const [N, to] of at) if (aboveProject(N, e.item.l.up, shellDown("specs")).some((x) => upSays(e, x.N, x.q, to, W, kids).say === 2)) { out.push(shellDown("specs")); break; }
   return { acts: out, later: false };
 }
 // The state a project keeps, what of it is there: roadmap.json, each feature's .state.json and observed log, dev-guardian's baseline; and the
@@ -514,7 +536,7 @@ function firstMay(rel, win, R) {
 const STATE_NAMES = ["roadmap.json", ".state.json", "observed.jsonl", "guardian.cjs", "baseline.json"];
 function mayName(e, win) {
   const { pre, t, l, post } = e.item, last = gitPosix(win ? winPathTrim(pre + t) : pre + t, win).replace(/^[\s\S]*\//, "");
-  if ((e.deep && e.op === "replace") || l.find || l.any || post) return true;
+  if ((e.deep && e.op === "replace") || l.find || l.any || l.up || post) return true;
   return STATE_NAMES.some((n) => (nameTakes(last, n) || (win && last.includes("~") && mayShortOf(last, n)) || RE_REF.test(last)) && (!l.only || l.only.some((o) => RE_REF.test(o) || nameTakes(o, n))));
 }
 // A path with wildcards, from its root → what it may name below the project's folder: the rest after the names that may be the project's
@@ -547,7 +569,7 @@ function itemSays(e, N, q, to, W) {
   // (in a folder a loop goes into: one its listing's own filters hand on; what the listing prints starts below it)
   const atWild = !abs && e.at !== null && RE_SHELL_WILD.test(e.at), A = e.in || atWild ? split(to(e.at)) : null;
   if (e.in && (I.length < A.length || !itemSays({ mode: e.mode, item: { pre: "", t: e.at, l: e.in, post: "" }, at: null }, N, { rel: I.slice(N.length, A.length), file: false }, to, W).say)) return none;
-  const typed = gitPosix(t, win), w = typed.search(/[*?[\u0002]/), from = atWild ? (w < 0 ? P.length : P.length - split(typed.slice(dirPart(typed.slice(0, w)).length)).length) : start.length, name = I[I.length - 1], item = (printed) => ({ printed: l.bare ? name : printed, name, full: (win && /^[A-Za-z]:$/.test(N[0]) ? "" : "/") + I.join("/"), file });
+  const typed = gitPosix(l.typed || t, win), w = typed.search(/[*?[\u0002]/), from = atWild ? (w < 0 ? P.length : P.length - split(typed.slice(dirPart(typed.slice(0, w)).length)).length) : start.length, name = I[I.length - 1], item = (printed) => ({ printed: l.bare ? name : printed, name, full: (win && /^[A-Za-z]:$/.test(N[0]) ? "" : "/") + I.join("/"), file });
   let say, printed;
   if (l.find) {
     // (find walks down from its start: what it prints is the start as it was typed, and the names below it)
@@ -569,7 +591,35 @@ function itemSays(e, N, q, to, W) {
   for (const c of l.cuts || []) { if (c === COUNT) continue; say = Math.min(say, c(item(printed))); W.steps -= 8; if (!say) return none; }
   // (a listing whose own text names the file: `find . -name .state.json | head -1`)
   const aimed = file && ((l.only || []).some((o) => o.toLowerCase() === name.toLowerCase()) || (l.find && findNames(l.find.f, name)));
-  return { say, inside: in0 || aimed || (!!pre && !!isSpecs((split(gitPosix(pre, win)).pop() || ""), win)) };
+  return { say, inside: in0 || aimed || (!!pre && !!isSpecs((split(gitPosix(pre, win)).pop() || ""), win)), printed };
 }
 
-module.exports = { MAYBE, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, __link };
+// (1.57) The folders on the disk where the two later readings' listings of state files start, the projects below them unnamed: `*/.specs/…`,
+// `find … -name .state.json` handed to a loop, the folder of an item — visited (wholeProjects: each with a .specs/ in it) down to NEAR_DEEP
+// names, NEAR_READS folders read in all
+const NEAR_READS = 512, NEAR_DEEP = 3;
+const STATE_RELS = [[".specs", "roadmap.json"], [".specs", FEATURE, ".state.json"], [".specs", FEATURE, ".execution", "observed.jsonl"], [".specs", "guardian.cjs"], [".guardian", "baseline.json"]].flatMap((rel) => rel.map((n, i) => ({ rel: rel.slice(0, i + 1), file: i === rel.length - 1 })));
+function reachStarts(W) {
+  const out = new Map(), win = W.win;
+  for (const R of [W.second, W.third]) {
+    if (!R) continue;
+    const put = (g, open) => {
+      const at = g.search(/\/[^/]*[*?[\u0002]/);
+      if (!gitAbs(g) || (at < 0 && !open)) return;
+      const N = at < 0 ? [] : g.slice(at + 1).split("/"), i = N.findIndex(namesSpecs), rest = (i < 0 ? N.concat(open ? SHELL_ANY : []) : N.slice(0, i)).join("/"), fixed = at < 0 ? g : g.slice(0, at) || "/";
+      if (!fixed.split("/").some(namesSpecs)) out.set(fixed + "\n" + rest, { fixed, rest });
+    };
+    for (const at of R.acts.keys()) put(at + "/.specs", false); // (named by their text)
+    R.steps = REACH_STEPS;
+    for (const e of R.reach) {
+      if (!e.item) { if (e.g.some(namesSpecs)) put(e.g.join("/"), false); continue; }
+      const { pre, t, l } = e.item, x = win ? winPathTrim(pre + t) : pre + t, p = gitPosix(x, win), g = gitAbs(p) ? p : e.at === null ? "" : gitJoin(e.at, x, win);
+      // (find's: one whose tests take no name of the state's is not walked — `find /tmp -name '*.log'`)
+      const from = g.split("/").filter(Boolean), may = !l.find || l.up || /\["(?:path|regex)/.test(JSON.stringify(l.find.f.expr)) || Array.from({ length: NEAR_DEEP + 1 }, (_, n) => from.concat(Array(n).fill(FEATURE))).some((N) => STATE_RELS.some((q) => (q.file || (e.deep && e.op === "replace")) && itemSays(e, N, q, (d) => d, R).say));
+      if (g && may && mayName(e, win)) put(g, !!(l.find || l.up));
+    }
+  }
+  return out.values();
+}
+
+module.exports = { MAYBE, itemSays, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, reachStarts, NEAR_READS, __link };

@@ -76,6 +76,8 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
   shell-values.js              1.53: what a command's words stand for — a substitution's output, what read / set -- / printf -v / several names /
                                a cmdlet set, a program in a variable, a function's arguments — for the folders' reading and the next one
   shell-reach.js               1.53: the spec state a command reaches by those values, and by the items of a listing handed on; per project
+  shell-more.js                1.57: the third reading beside those two — the folder of an item, an expansion's operator, what functions, blocks and
+                               lists of commands print, a name set again in a branch, PowerShell's other ways to run a block for each item
   protect.js                   1.36 guard tests' protected tests: the snapshot, the tick record, the edit decision, protect / unprotect, finish's check
   upgrade.js · scan.js         spec_upgrade · the brownfield scan, coverage, the ONE notion of code / test file (isCodeFile)
   dupes.js                     the duplicate-code detector (duplicationReport, duplicateRuns): spec_scan {duplicates}, finish — LAZY
@@ -211,7 +213,7 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   the facade). The two the engine requires are its helpers: the bundle holds them (`ENGINE_HELPERS` in scripts/build.js —
   a new one goes there); operations.js, which no engine module requires, it doesn't.
 - **Few, cohesive files.** Every hook and CLI call is a fresh process that loads the whole engine, and on Windows each file
-  costs ~0.65 ms before any compile (the open is the expensive part): 35 modules loaded with the engine (+ dupes.js, design-values.js,
+  costs ~0.65 ms before any compile (the open is the expensive part): 36 modules loaded with the engine (+ dupes.js, design-values.js,
   design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js, after.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
   the module of the concept; a new file must earn its load cost. The facade's first line enables Node's compile cache (`module.enableCompileCache()`, Node ≥ 22.8; `NODE_COMPILE_CACHE`,
   `NODE_DISABLE_COMPILE_CACHE=1`): it saves the compile of large modules but costs a cache-file read per module — a tiny module
@@ -342,6 +344,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.53** — shell-values.js and shell-reach.js (claude-code-integration.md → The spec state reached by its words' values): concerns of their
   own, between approval.js and shell-folders.js in what they call, eager as both are (the approval hook reads them on every shell command that
   names the spec state or takes a folder). The eager count is 35; a fresh process takes 4 ms more (p50 of 101 in turns, Windows: 180.7 → 184.7 ms).
+- **1.57** — shell-more.js (claude-code-integration.md → The third reading): the shapes 1.53's reading stated as its limits, beside the two
+  readings before it, on a state of its own and only where the text has one of those shapes. Eager, as the files it reads with are; the eager
+  count is 36.
 - **1.54** — engine/after.js, the after-check's judge (claude-code-integration.md → The after-check): LAZY — only a guarded session's call
   that changed a guarded file reaches it, through hooks/after-hook.js; every other engine load pays nothing. Its shared rules (the journal's
   place, a file's key, a guarded file's digest) and dev-guardian's gate rule (`guardianGuardOn`, moved from guardian.js) live in probe.js: the

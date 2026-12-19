@@ -811,7 +811,8 @@ const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g
 // removedFolders) — every other rule stays as silent on it as it was. The same spellings read as above: the plain text, backslashes as
 // blanks, the odd blanks, ANSI-C quoting
 const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync|rimraf|del-cli|trash|trash-put|gio)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
-const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)|(?:[)\\w]\\.)(?:delete|moveto)\\(|[ \\t]--remove-files|(?:^|[\\s;&|(])zip[ \\t]+-[A-Za-z]{0,16}m|[ \\t]-sdel", "i");
+// (1.57: the method by its name alone, for each item)
+const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)|(?:[)\\w]\\.)(?:delete|moveto)\\(|\\.foreach\\([ \\t]*[\"']?(?:delete|moveto)\\b|(?:^|[\\s;&|({])(?:%|foreach(?:-object)?)[ \\t]+(?:-m[a-z]*[ \\t:]+)?[\"']?(?:delete|moveto)\\b|[ \\t]--remove-files|(?:^|[\\s;&|(])zip[ \\t]+-[A-Za-z]{0,16}m|[ \\t]-sdel", "i");
 // (1.53) …or write to each item of a listing: something lists, what it lists goes into a name — a loop, `read`, a call's arguments, an
 // assignment, a substitution — and a writer's target is one (`for f in $(find …); do … > $f; done`, `sed -i … $(find …)`, `Set-Content (gci …) x`).
 // Output sent to a file a variable names, beside none of it (`git log > "$OUT"`), is no reason to read more
