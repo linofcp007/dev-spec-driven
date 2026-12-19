@@ -1931,6 +1931,17 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const own = (() => { try { return fs.lstatSync(path.join(d, ".specs", "foo")).isDirectory(); } catch { return false; } })();
       rows.oldNameLink = linkErr ? null : { r, zzz: fs.existsSync(st(d, "zzz")), own, back: read(st(d)) === was, log: read(log("foo")) === line, docs: fs.existsSync(path.join(d, ".specs", "zzz", "requirements.md")) };
     }
+    // (1.57, mutation pass) the same with the folder moved out of .specs/: the link leads where the call pointed it — never removed, never
+    // written through: reported, the state where the call put it
+    {
+      const d = project(), far = path.join(tmp, "after-far" + nextN()), old = path.join(d, ".specs", "foo");
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      const was = read(st(d));
+      let linkErr = null;
+      const r = call(d, () => { fs.renameSync(old, far); try { fs.symlinkSync(far, old, WIN ? "junction" : "dir"); } catch (e) { linkErr = e; } });
+      if (linkErr && !WIN) throw linkErr;
+      rows.farLink = linkErr ? null : { r, link: fs.lstatSync(old).isSymbolicLink(), far: read(path.join(far, ".state.json")) === was };
+    }
     const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 170) : null);
     all("1.55 AFTER (R3FIX): a move or removal voided across or before the snapshot — no chain counts it; a refused rename retried — accepted, a forge after it put back; an unfollowed place padded to its old content — reported (got " +
       js({ voids: [rows.void_across, rows.void_before, rows.void_removal], legit: [rs(rows.retry_legit.r), rows.retry_legit.refused, rows.retry_legit.baz, rows.retry_legit.foo],
@@ -1950,6 +1961,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     else ok(rows.oldNameLink.r.reason.includes(".specs/zzz/.state.json (new: removed)") && rows.oldNameLink.r.reason.includes(".specs/foo/.state.json (put back in its own folder: the link the call left at that name, to .specs/zzz, was removed)") &&
       rows.oldNameLink.r.reason.includes(".specs/foo/.execution/observed.jsonl (deleted: put back") && !rows.oldNameLink.zzz && rows.oldNameLink.own && rows.oldNameLink.back && rows.oldNameLink.log && rows.oldNameLink.docs,
       "1.55 AFTER (R3FIX): a link left at a feature's old name — the new name removed, nothing written back through the link; (1.57) the link removed, the state and its log back in a folder of their own, the documents where the folder went (got " + js(rows.oldNameLink) + ")");
+    if (!rows.farLink) skip("1.57 AFTER: a link at a feature's old name to a folder outside .specs/", "no folder links on this machine");
+    else ok(/\.specs\/foo\/\.state\.json \([^)]*left in place\)/.test(rows.farLink.r.reason) && !rows.farLink.r.reason.includes("put back") && rows.farLink.link && rows.farLink.far,
+      "1.57 AFTER: a link at a feature's old name to a folder outside .specs/ — reported, the link left, nothing written through it (got " + js(rows.farLink) + ")");
     // R-1: the guards' record reached through another spelling of the gitdir AND hard-linked under a project name in the same call — the
     // record pairs only with a record: kept; R-2: the separate git folder moved by git (git init --separate-git-dir again) — the record that
     // appeared with it kept, reported, never removed (removing it would lower the guards)

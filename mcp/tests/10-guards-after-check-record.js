@@ -79,7 +79,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       };
     };
     // (1.57) a linked worktree (w, deny) inside its main one (m); act; dest(x) → [the record, the key] its entry must stand under after
-    const nestedWt = (act, dest) => ({ setup: (b) => {
+    const nestedWt = (act, dest, more) => ({ setup: (b) => {
         const m = path.join(b, "m"), w = path.join(m, "wt", "w1"), other = path.join(b, "other.git");
         fs.mkdirSync(m, { recursive: true });
         if (git(m, "init", "-q").status !== 0 || git(b, "init", "-q", "--bare", other).status !== 0) return { skip: "git init failed" };
@@ -87,7 +87,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         if (git(m, "commit", "-q", "--allow-empty", "-m", "init").status !== 0 || git(m, "worktree", "add", "-q", "-b", "w1", w).status !== 0) return { skip: "git worktree add failed" };
         as("mcp", null, () => { S.initProject(w, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(w); });
         const rec = path.join(m, ".git", ".specs", "roadmap.json"), recB = read(rec);
-        return recB && (P.ratchetEntryOf(recB, ".") || {}).approvalGuard === "deny" && !P.ratchetEntryOf(recB, "wt/w1") ? { d: w, w, m, rec, recB, other } : { skip: "no record was written as expected" };
+        if (!recB || (P.ratchetEntryOf(recB, ".") || {}).approvalGuard !== "deny" || P.ratchetEntryOf(recB, "wt/w1")) return { skip: "no record was written as expected" };
+        const x = { d: w, w, m, rec, recB, other };
+        return (more && more(x)) || x;
       }, act, check: (x) => { const [f, k] = dest(x), now = read(f); return !!now && (P.ratchetEntryOf(now, k) || {}).approvalGuard === "deny" && x.r.reason.includes("this project no longer reads its own entry in that guard record") &&
         x.r.reason.includes("the guards it held were raised into ") && lineCount(x.r) === 1 && js(P.ratchetEntryOf(read(x.rec), ".")) === js(P.ratchetEntryOf(x.recB, ".")); } });
     const READS_NOW = ", the record this project reads now"; // (1.57)
@@ -297,12 +299,40 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       nestedWtInit: nestedWt((x) => { fs.unlinkSync(path.join(x.w, ".git")); git(x.w, "init", "-q"); }, (x) => [path.join(x.w, ".git", ".specs", "roadmap.json"), "."]),
       // the same worktree, its `.git` written again as it was: nothing lost, nothing said
       nestedWtSame: { ...nestedWt((x) => writeInPlace(path.join(x.w, ".git"), read(path.join(x.w, ".git"))), () => null), quiet: true, check: (x) => read(x.rec) === x.recB },
+      // (mutation pass) it pointed at a repository whose record holds its guards already (that record's line alone), or holding no entry under "." itself: nothing lost,
+      // nothing said of it; its own record lowered in the same call and it alone in the call: put back, its entry raised where it reads now; its
+      // `.git` naming the same folder through a link, beside another call the user approved: the same record by the same key — nothing said
+      nestedWtHeld: { ...nestedWt((x) => writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)), () => null, (x) => { put(path.join(x.other, ".specs", "roadmap.json"), x.recB); }), check: (x) => x.r.reason.includes("other.git/.specs/roadmap.json (a guard record that appeared: kept") && lineCount(x.r) === 1 && !x.r.reason.includes("its own entry in that guard record") && read(path.join(x.other, ".specs", "roadmap.json")) === x.recB && read(x.rec) === x.recB },
+      nestedWtNoEntry: { ...nestedWt((x) => writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)), () => null, (x) => { x.recB = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { "wt/w1": { approvalGuard: "deny" } } } }) + "\n"; fs.writeFileSync(x.rec, x.recB); }), quiet: true, check: (x) => !fs.existsSync(path.join(x.other, ".specs")) && read(x.rec) === x.recB },
+      nestedWtLowered: nestedWt((x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); writeInPlace(x.rec, LOW); }, (x) => [path.join(x.other, ".specs", "roadmap.json"), "."]),
+      nestedWtRespelled: { ...nestedWt((x) => { asked(SID, "toolu_other" + nextN(), { t: Date.now(), dirs: [x.w], all: false, c: 1, a: "agent-x" }); const l = path.join(path.dirname(x.m), "ml"); link(x.m, l); writeInPlace(path.join(x.w, ".git"), gitdirLine(path.join(l, ".git", "worktrees", "w1"))); }, () => null, (x) => (canLink(path.dirname(x.m)) ? null : { skip: "no folder links on this machine" })), quiet: true, check: (x) => read(x.rec) === x.recB },
       // (review 1) a project folder deleted with its own repository, inside another one: no entry made for it there
       projectGone: { setup: (b) => { const x = nestedRepo(b); return x.skip ? x : { ...x, cwd: x.B }; }, act: (x) => { fs.rmSync(x.d, { recursive: true, force: true }); }, opts: (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } }),
         check: (x) => read(x.rec) === x.recB && !x.r.reason.includes("raised into") },
       // (review 1) beside another call the user approved: the guards not raised, and said so
       carriedOverlap: { setup: (b) => sepRepo(b, "deny"), act: (x) => { asked(SID, "toolu_other" + nextN(), { t: Date.now(), dirs: [x.d], all: false, c: 1, a: "agent-x" }); repoint(x); },
         check: (x) => x.r.reason.includes("an approved call ran at the same time: the guards it held were not raised into ") && !fs.existsSync(path.join(nowAt(x), ".specs", "roadmap.json")) },
+      // (mutation pass) a record that held no guard (off), the project pointed at a folder holding no record: nothing to carry — none made
+      // there, nothing said of it; the new folder's record a link to a file: said, never written over
+      carriedOff: { setup: (b) => { const x = sepRepo(b, "deny"); if (x.skip) return x; x.recB = js({ meta: { approvalGuard: "off" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "off" } } } }) + "\n"; fs.writeFileSync(x.rec, x.recB); return x; }, act: (x) => { repoint(x); },
+        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (left in place)" + NOTE) && !x.r.reason.includes("the guards it held") && !fs.existsSync(path.join(nowAt(x), ".specs")) },
+      carriedUnreadable: { setup: (b) => { const x = sepRepo(b, "deny"); if (x.skip) return x; x.far = path.join(b, "far.json"); fs.writeFileSync(x.far, LOW); try { fs.symlinkSync(x.far, path.join(b, "probe.json"), "file"); } catch { return { skip: "no file links on this machine" }; } return x; },
+        act: (x) => { repoint(x); const at = path.join(nowAt(x), ".specs"); fs.mkdirSync(at); fs.symlinkSync(x.far, path.join(at, "roadmap.json"), "file"); },
+        check: (x) => x.r.reason.includes("the guards it held could NOT be raised into ") && fs.lstatSync(path.join(nowAt(x), ".specs", "roadmap.json")).isSymbolicLink() && read(x.far) === LOW && read(x.rec) === x.recB },
+      // (mutation pass) two projects (I the cwd, J the session's, deny each), both git folders replaced by a junction to a third repository's,
+      // whose record (ask) holds an entry of its own: no change in its own folder — the first one's guards raised into that record, the other's line left
+      // to it, its guards raised in after; the same with the folder of J maybe the one before (its birth time another): J's line is the one judged
+      bothReplaced: { setup: (b) => { const I = sepRepo(path.join(b, "i"), "deny"); if (I.skip) return I; if (!canLink(b)) return { skip: "no folder links on this machine" }; const J = sepRepo(path.join(b, "j"), "deny"), V = sepRepo(path.join(b, "v")); if (J.skip || V.skip) return J.skip ? J : V; addEntry(V.rec, "sub/x"); return { ...I, J, V }; },
+        act: (x) => { for (const p of [x, x.J]) { fs.renameSync(p.gd, p.gd + "-old"); link(x.V.gd, p.gd); } }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.J.d } }),
+        check: (x) => x.r.reason.includes("repo.git/.specs/roadmap.json (" + MERGED_ELSEWHERE) && x.r.reason.includes("repo.git/.specs/roadmap.json (" + SHARED) && lineCount(x.r) === 2 && raisedOver(x.V.rec, x.recB, "sub/x") },
+      likeOwner: { setup: (b) => { const I = sepRepo(path.join(b, "i")); if (I.skip) return I; if (!canLink(b)) return { skip: "no folder links on this machine" }; const J = sepRepo(path.join(b, "j"), "deny"); return J.skip ? J : { ...I, J }; }, pin: 1n, pinAt: (x) => x.J.gd,
+        act: (x) => { fs.renameSync(x.gd, x.gd + "-old"); link(x.J.gd, x.gd); writeInPlace(x.J.rec, LOW); pinId(x.J.gd, 2n); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.J.d } }),
+        check: (x) => x.r.reason.includes("repo.git/.specs/roadmap.json (" + SHARED) && x.r.reason.includes("repo.git/.specs/roadmap.json (put back as it was)") && !x.r.reason.includes(MERGED_ELSEWHERE) && lineCount(x.r) === 2 && read(x.J.rec) === x.J.recB },
+      // (mutation pass) two projects of one call, J's record lowered and I pointed at a third folder that holds a record: J's line never takes
+      // the place of the one of the record that appeared for I
+      appearedBeside: { setup: (b) => { const I = sepRepo(path.join(b, "i")); if (I.skip) return I; const J = sepRepo(path.join(b, "j"), "deny"), V = sepRepo(path.join(b, "v"), "deny"); return J.skip ? J : V.skip ? V : { ...I, J, V }; },
+        act: (x) => { writeInPlace(path.join(x.d, ".git"), gitdirLine(x.V.gd)); writeInPlace(x.J.rec, LOW); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.J.d } }),
+        check: (x) => x.r.reason.includes("(a guard record that appeared: kept") && x.r.reason.includes("(put back as it was)") && lineCount(x.r) === 3 && read(x.J.rec) === x.J.recB },
       // C-7: the record's own meta level alone taken down by the session's CLI (journaled): the call's own — put back
       metaByCli: { setup: (b) => sepRepo(b, "deny"), act: (x) => { const j = JSON.parse(x.recB); j.meta.approvalGuard = "off"; as("cli", SID, () => E.writeFileAtomic(x.rec, js(j) + "\n")); },
         check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (put back as it was)") && read(x.rec) === x.recB },
@@ -527,7 +557,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       for (const k of Object.keys(rows)) {
         const x = res[k], stat0 = fs.statSync;
         if (x.skip) continue;
-        if (rows[k].pin !== undefined) pinId(x.gd, rows[k].pin);
+        if (rows[k].pin !== undefined) pinId(rows[k].pinAt ? rows[k].pinAt(x) : x.gd, rows[k].pin);
         try { x.r = call(x.d, () => rows[k].act(x), rows[k].opts ? rows[k].opts(x) : {}); } finally { fs.statSync = stat0; }
       }
       if (!res.two.skip) {
@@ -745,6 +775,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const ask1 = rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "ask" } } } });
       const empties = ["{}\n", "[]", "", " \n", "null", "7", js({ meta: { approvalGuard: "off" } }), js({ meta: {}, ratchet: { v: 1, projects: [] } }), js({ ratchet: "x" })].map((t) => run(t));
       const kept = ["{\"a\": ", "{\"meta\": {\"lang\": \"pt\"},}", js({ meta: { lang: "pt" } }), js({ meta: {}, ratchet: { v: 2, entries: { a: 1 } } }), js(["x"]), js({ meta: {}, ratchet: { v: 1, projects: ["x"] } })].map((t) => [t, run(t)]);
+      const metaDeny = js({ meta: { approvalGuard: "deny" } }), bareDeny = run(metaDeny, { before: ask1 });
       const strict = run("{\"approvalGuard\": \"deny\", ", { before: ask1 }), elseEmpty = run("{}\n", { other: true });
       const wasBroken = run(rec({ meta: {}, ratchet: { v: 1, projects: { ".": { approvalGuard: "off" } } } }), { before: "{\"approvalGuard\": \"deny\", " });
       all("1.57 AFTER (MERGE): a record that is no record any more — put back where its folder may be the same one and nothing in it is anyone's, left in place else (got " +
@@ -752,6 +783,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         "{}, [], an empty file, null, a number, a skeleton: the one before back": () => empties.every((x) => x.r.items[0].verdict === "undone" && x.now === B && x.r.reason.includes("(put back as it was)")),
         "text that does not parse, a project's roadmap, another version's record, a list with something in it: left": () => kept.every(([t, x]) => x.r.items[0].why === "unmerged" && x.now === t),
         "text naming a stricter level than the one before: left": () => strict.r.items[0].why === "unmerged" && strict.now === "{\"approvalGuard\": \"deny\", ",
+        "a skeleton whose meta names a stricter level than the one before: left": () => bareDeny.r.items[0].why === "unmerged" && bareDeny.now === metaDeny,
         "{} in another folder: left": () => elseEmpty.r.items[0].why === "elsewhere" && elseEmpty.now === "{}\n",
         "a damaged record naming deny, now a whole one with the guard off: the damaged one back": () => wasBroken.r.items[0].verdict === "undone" && wasBroken.now === "{\"approvalGuard\": \"deny\", ",
       });
