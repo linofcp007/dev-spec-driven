@@ -106,7 +106,8 @@ mcp/lib/i18n.js · i18n/        the localized content: the facade (the tables, L
                                + en.js · pt.js · es.js (each language's `text`) · common.js · pt-br.js (the derivation)
 mcp/lib/prompts-resources.js   MCP prompts (= commands/*.md) + specs:// resources (read-only, confined)
 mcp/evals/run-evals.js         local eval harness (ANTHROPIC_API_KEY; --dry-run offline)
-mcp/test.js · mcp/tests/       the MCP suite: entry point + NN-<area>[-<topic>].js files + harness.js (testing.md → The suites)
+mcp/test.js · mcp/tests/       the MCP suite: entry point + NN-<area>[-<topic>].js files + harness.js (testing.md → The suites) +
+                               after-check-kit.js (what the two after-check files share)
 cli/dev-spec.js                the CLI's entry point alone (`bin`, every printed CLI line, git's merge driver, the status line)
 cli/main.js                    main(argv, io) → the exit code: the parser, the shared checks, the dispatch, `c.call`; no exit
 cli/commands.js                THE command table (`COMMANDS`): options, arguments, completion, help, handler — everything else

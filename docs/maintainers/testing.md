@@ -43,7 +43,9 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   `16-conventions.js` was the MCP suite's critical path — ~30 s alone, 33–40 s under load, the rest of the suite done long
   before it; its "1.20 build" block — the committed corpus and stop-claim filter, the bundle, the race of sources updated under
   a running process, the all-language sets — is `16-conventions-build.js` now, in a process of its own: ~16 s each, every
-  assertion kept, 56 + 14. Split a file the same way when `--times` shows it alone on the critical path.)
+  assertion kept, 56 + 14. Split a file the same way when `--times` shows it alone on the critical path. 1.57: the after-check's rows on
+  the guards' record are `10-guards-after-check-record.js`; what both files use — the project, the snapshot and the check of one call —
+  is `after-check-kit.js`, no test file: the runner takes `NN-` names only.)
 - **The harnesses.** `mcp/tests/harness.js`: ONE server per process (mcp/server.js over stdio, its default project a
   throwaway temp dir), the handshake, and the context every file's `run` receives, destructured in its signature
   (`exports.run = async ({ ok, rpc, S, tmp }) => { … }` — no parameter name a test could redeclare): `ok`, `rpc`,

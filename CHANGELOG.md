@@ -3,6 +3,65 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.57.0] — 2026-12-19
+
+The guards now follow a project to another git folder, and the after-check settles the cases 1.55 and 1.56 only reported. Update if you
+use the approval guard (`ask` or `deny`). No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Changed
+- **The guards follow the project to its new git folder.** Each repository's git folder keeps a record of the strictest guard settings
+  it has seen. When a command moved or replaced the git folder, or pointed `.git` at another one, that record stayed behind, and the
+  guards fell to the level in `.specs/roadmap.json`. The after-check now raises what the old record held into the record the project
+  reads now. It only raises: that record's own entries stay, and nothing in it gets weaker. The report says whether the guards were
+  raised, were already there, or could not be raised. A command you approved is left as it is.
+- **An old record is no longer made again where nothing reads it.** When git moved the git folder away, the check used to make the old
+  folder again to hold the record. It no longer does, once the project's new record holds the guards.
+- **A record replaced by something that is no record is put back.** A record emptied to `{}`, `[]` or unreadable text was left in place
+  where the check could not tell whether the git folder was the same one. The record from before is now put back there. A file that
+  holds something else, such as a project's own `roadmap.json`, is still left alone.
+- **Larger records are merged.** The limit is now 4 MB for both records together (it was 1 MB). Past it, where the git folder may be the
+  same one, the record from before is put back whole instead of only being reported.
+
+### Fixed
+- **A git folder deleted and replaced by a copy is recognised on Linux.** Linux gives a new folder the number of the one just deleted,
+  so the check took the copy for the original and wrote the old record over the copy's. It now compares the folders' creation times
+  too, and merges where it can't be sure. On FAT and exFAT drives under Windows those numbers are reused as well, so there it
+  always merges.
+- **A record whose own approval level is lowered is put back**, also when the command line did it and no entry changed. That level
+  decides whether a command aimed at the record itself is asked about.
+- **Values nested thousands of levels deep no longer stop the record.** On Node 18 to 24 one such value in a record made every later
+  write of it fail. On every version it could grow the file to many megabytes.
+- **A feature renamed by hand, with a link left at its old name, keeps its state.** The check removed the state at the new name and
+  could put nothing back through the link, so the feature had none. It now removes the link and puts the state back in its own folder.
+  The documents stay where you moved them. A link that leads anywhere but another feature is not touched.
+- **No second copy of a feature's state.** If dev-spec was refused a rename, the folder was then renamed by hand and renamed again by
+  dev-spec, the state ended up in two folders. The identical copy is now removed.
+- **A state too big to read is still checked after its folder changes case.** A folder renamed in letter case alone lost what the check
+  had kept for it.
+- **The check no longer races the hooks that log test runs.** A run logged while the check was undoing a forged one could be lost, or
+  stop the undo. A run still being written could be reported as taken out. Both now take the same lock.
+- **Two processes moving the write journal aside at once no longer lose part of it.** The check would then have undone changes dev-spec
+  itself had made.
+- **One line for a record reached by a network path.** A project that starts reading a local record through a network path in the same
+  command no longer adds a second line for it, and two projects that already did are both reported as put back.
+
+### Known limits
+The 1.56.0 limits still hold, except where the items above change them.
+- The merge can raise another repository's guards. This happens only when this project now reads that repository's git folder, because
+  the two then share the record. It never lowers them.
+- A record and its hard link are two files to the guards, so they get two lines.
+- A run is logged without the lock if it stays busy for more than a second and a half. It can then still be lost to an undo.
+- The check on FAT drives is tested with simulated folder numbers, not on a real drive.
+
+### Tests
+- `node mcp/test.js` 4123 assertions (was 4123), `node cli/test-cli.js` 788.
+- `10-guards-after-check-record.js` (split out of `10-guards-after-check.js`): a record moved with its git folder to one that holds
+  none, to one that holds its own, through a link, and from a nested project; a git folder put back on the same number with another
+  creation time; the record's level lowered by the command line; a network path to a local folder, before and during the call; records
+  that are none any more. `10-guards-after-check.js`: the link at the old name, the two copies of a state, the case rename, a run logged
+  during an undo, before it and while it is written, and the journal's rotation. `10-guards-ratchet.js`: a record with a value nested
+  8,000 levels deep.
+
 ## [1.56.0] — 2026-12-19
 
 The after-check no longer overwrites a guards' record it can't be sure is this repository's, and it raises the guards back where 1.55.1

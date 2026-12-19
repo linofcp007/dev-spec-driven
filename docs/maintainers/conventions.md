@@ -196,7 +196,9 @@ History at the end.
   file outside files.js would read as the agent's and be undone (the write gate's source guard already refuses one). Gated like
   every write; never in a dry run; a journal that can't be written never fails the write. (1.55) The journal is opened `O_NONBLOCK`
   and written only when its open is a regular file: a FIFO planted at its path (no reader) fails the open at once and a device is
-  no journal — never an open that waits (the after-check's undo writes through it).
+  no journal — never an open that waits (the after-check's undo writes through it). (1.57) Past 512 KB it is moved aside to
+  `writes.old.jsonl` (`rotateJournal`) by one process at a time, under `<journal>.lock`, its size asked again there: two at once moved the
+  second's few lines over the half the first had put aside. Never waited for — busy, this write goes on into the journal as it is.
 
 ### Merging the spec state — git's merge driver
 - **The driver:** `dev-spec merge-state <base> <ours> <theirs> [<path>]` is git's `%O %A %B %P` driver — `mergeStateText()`
@@ -295,6 +297,10 @@ History at the end.
   junction, a file) is never written through (`notFolder`). Not tracked (git never writes inside its own dir) — so no key of it
   reaches the merge driver, and none is added to it. The lock's `ensureLockIgnore()` leaves a `.specs/.gitignore` beside the
   record (harmless: nothing there is a work tree).
+- **The observed logs (1.57)** are appended to and trimmed under the lock the after-check's undo takes — files.js `guardedLockOf`, the
+  one answer to "which lock is this guarded file written under": the feature's `.lock` (its state, its log), else `.specs/.roadmap.lock`
+  (the project's log, roadmap.json, the launcher, the guards' record in its git folder). evidence.js `appendObserved` waits 1.5 s at
+  most, then appends without it: a run is never left out for a lock. No lock is taken inside it but the journal's rotation (`waitMs: 0`).
 - **The lock files are git-ignored:** `ensureLockIgnore()` keeps the lock names, killed processes' temp files
   (`*.[0-9]*.[0-9]*.tmp`) and `.removing-*/` in `.specs/.gitignore` before any lock is taken (missing lines only; it never
   creates `.specs/`).
