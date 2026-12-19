@@ -194,7 +194,12 @@ function walk(projects, blob, last) {
       const e = linkOnWay(f, stop, links) ? (lstat(f) ? { s: "link" } : null) : look(f, !!blob, was, last ? last.get(f) : undefined);
       if (!e) return;
       if (e.buf) { e.b = blob(e.buf); delete e.buf; }
-      if (record) e.r = 1;
+      if (record) {
+        e.r = 1;
+        // (1.55.1, review 2) its git folder's identity before the call (gitFolderId): a record found after it in another folder at the
+        // same path is that folder's, never this one changed
+        if (blob) { const g = gitFolderId(f); if (g) e.g = g; }
+      }
       files[f] = e;
     };
     for (const f of projectFiles(pr.dir, pr.gate === true)) add(f, false, f.startsWith(specs + path.sep) ? specs : pr.dir);
@@ -511,10 +516,11 @@ function after(payload, ids, started) {
       let y = b[f] || (pairs.has(f) ? b[pairs.get(f)] : null) || null;
       // (1.55.1, review 1) a guards' record the walk after did not find at its place — the project no longer reads it (left: its git folder
       // moved, removed or replaced, or its .git names another), or another project of the call named it first: looked at again where it
-      // is, by the walk's own rule (no link from its git folder on), and judged as a change there — a record lowered in place stays in
-      // force for whoever still reads it (another worktree of that repository, another project)
+      // is, by the walk's own rule (no link from its git folder on — a link there with nothing behind it is a link too: review 2, an
+      // undo wrote through it), and judged as a change there — a record lowered in place stays in force for whoever still reads it
+      // (another worktree of that repository, another project)
       const left = !y && !!x && !!x.r && !stillRead(f);
-      if (!y && x && x.r) y = linkOnWay(f, path.dirname(path.dirname(f)), links) ? (lstat(f) ? { s: "link" } : null) : look(f, false);
+      if (!y && x && x.r) y = linkOnWay(f, path.dirname(path.dirname(f)), links) ? { s: "link" } : look(f, false);
       // (review 2) a carried "before" (ct) and an unchanged signature: still unreadable — nothing new; read now, its digest decides
       if (x && y && x.s === y.s && (!Number.isFinite(x.ct) || !y.d) && !left) continue;
       // (1.55) a digest that did not move: no change — but an observed log's lines may be as before because a line appended in the call was
@@ -529,13 +535,19 @@ function after(payload, ids, started) {
       const regular = (e) => !!e && (!!e.d || unread(e));
       const kind = !regular(y) ? "gone" : !x ? "added" : "changed";
       if (kind === "gone" && !x) continue;
+      // (1.55.1, review 2) a guards' record there now whose git folder is another folder than before (a junction to another repository's,
+      // another git folder moved into the name, a copy put in its place): the new place's record — reported, never written over (1.46: a
+      // replaced git folder's record is the new place's; review 2: another repository's record overwritten with this one, its guards
+      // fallen). None there now: written back as before (a git folder made again at the path gets this one back)
+      const nowG = x && x.r && typeof x.g === "string" && regular(y) ? gitFolderId(pairs.has(f) ? pairs.get(f) : f) : null;
+      const elsewhere = nowG !== null && nowG !== x.g;
       changes.push({ file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d || null } : null, git: null, record: !!(x && x.r) || !!(y && y.r),
         ...(y && y.s === "link" ? { linked: true } : {}), ...(unread(y) ? { unread: true } : {}),
         ...(y && (y.s === "dir" || y.s === "other") ? { notFile: true } : {}), // (1.55) a folder, a FIFO, a device there now: reported
         ...(x && Number.isFinite(x.ct) ? { since: x.ct } : {}), // (1.55) its "before" carried from an earlier call (CARRY)
         // (1.55.1) a guards' record the project no longer reads: the engine adds that to its line, whatever the verdict (a paired key is the
         // same record through another spelling: still read)
-        ...(left ? { left: true } : {}),
+        ...(left ? { left: true } : {}), ...(elsewhere ? { elsewhere: true } : {}),
         // (1.55.1) one file through two spellings: the one the walk after read, where a record's write-back is read once more (a shadow
         // copy or a cloned volume repeating the folder's and the file's identity pairs another file — never called put back)
         ...(pairs.has(f) ? { as: pairs.get(f) } : {}) });

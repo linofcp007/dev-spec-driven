@@ -2255,17 +2255,40 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     };
     const bare = (gd, to) => fs.cpSync(gd, to, { recursive: true, filter: (p) => !path.relative(gd, p).split(path.sep).includes(".specs") }); // the git folder, no record
     const gitdirLine = (p) => "gitdir: " + p.split(path.sep).join("/") + "\n";
+    const ELSEWHERE = "another folder now stands where its git folder was: left in place)";
+    const repoint = (x) => { bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git"))); };
+    const link = (to, at) => fs.symlinkSync(to, at, WIN ? "junction" : "dir");
+    const canLink = (b) => { try { fs.mkdirSync(path.join(b, "probe-t"), { recursive: true }); link(path.join(b, "probe-t"), path.join(b, "probe-l")); return true; } catch { return false; } };
+    // a plain repository (its .git a folder in the project) → { d, rec, recB } | { skip }
+    const plainRepo = (b) => {
+      const d = path.join(b, "p");
+      fs.mkdirSync(d, { recursive: true });
+      if (git(d, "init", "-q").status !== 0) return { skip: "git init failed" };
+      git(d, "symbolic-ref", "HEAD", "refs/heads/main");
+      as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
+      const rec = path.join(d, ".git", ".specs", "roadmap.json"), recB = read(rec);
+      return recB ? { d, rec, recB } : { skip: "no record was written" };
+    };
+    // a project and another repository's git folder with its own record (deny) — V, outside the call
+    const withVictim = (b, links) => {
+      const x = sepRepo(b);
+      if (x.skip) return x;
+      if (links && !canLink(b)) return { skip: "no folder links on this machine" };
+      const V = sepRepo(path.join(b, "V"), "deny");
+      return V.skip ? V : { ...x, V };
+    };
+    const withEmpty = (b) => { const x = sepRepo(b); if (x.skip) return x; if (!canLink(b)) return { skip: "no folder links on this machine" }; x.behind = path.join(b, "empty"); fs.mkdirSync(x.behind); return x; };
     // each row: setup → { d, rec, recB, … } | { skip }, act(x) (the call), check(x) → [ok, detail]
     const rows = {
       // L-1: the .git file pointed at a git folder that holds no record, the old record untouched — left in place, with the note (a deny
       // project: the line alone sets the wording)
-      untouched: { setup: (b) => sepRepo(b, "deny"), act: (x) => { bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git"))); },
+      untouched: { setup: (b) => sepRepo(b, "deny"), act: (x) => { repoint(x); },
         check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (left in place)" + NOTE) && x.r.reason.includes("approval guard (deny)") && !x.r.reason.includes("changed again since") && read(x.rec) === x.recB },
       // L-2: the same, the old record deleted — written back at its old place, with the note
-      deleted: { setup: (b) => sepRepo(b), act: (x) => { bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git"))); fs.unlinkSync(x.rec); },
+      deleted: { setup: (b) => sepRepo(b), act: (x) => { repoint(x); fs.unlinkSync(x.rec); },
         check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (deleted: put back)" + NOTE) && read(x.rec) === x.recB },
       // L-3: the same, the old record lowered in place — read again where it is: put back as it was, with the note
-      lowered: { setup: (b) => sepRepo(b), act: (x) => { bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git"))); writeInPlace(x.rec, LOW); },
+      lowered: { setup: (b) => sepRepo(b), act: (x) => { repoint(x); writeInPlace(x.rec, LOW); },
         check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (put back as it was)" + NOTE) && read(x.rec) === x.recB },
       // L-4: the record deleted where the project still reads it (no repoint) — put back, no note
       inplace: { setup: (b) => sepRepo(b), act: (x) => fs.unlinkSync(x.rec),
@@ -2284,16 +2307,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         check: (x) => /repo\.git\/\.specs\/roadmap\.json \(deleted: put back\)/i.test(x.r.reason) && !x.r.reason.includes(NOTE) && read(x.rec) === x.recB },
       // L-6: a .git folder turned into a .git file (git init --separate-git-dir on a plain repository) — nothing can be written where a file
       // is: could not be written back, with the note (review 1: the first labels said "left in place" over it)
-      gitfile: { setup: (b) => {
-          const d = path.join(b, "p");
-          fs.mkdirSync(d, { recursive: true });
-          if (git(d, "init", "-q").status !== 0) return { skip: "git init failed" };
-          git(d, "symbolic-ref", "HEAD", "refs/heads/main");
-          as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
-          const rec = path.join(d, ".git", ".specs", "roadmap.json"), recB = read(rec);
-          return recB ? { d, rec, recB, moved: path.join(b, "moved.git") } : { skip: "no record was written" };
-        }, act: (x) => { x.st = git(x.d, "init", "-q", "--separate-git-dir=" + x.moved).status; },
-        check: (x) => x.st === 0 && x.r.reason.includes("/.git/.specs/roadmap.json (could not be written back: left in place)" + NOTE) && read(path.join(x.moved, ".specs", "roadmap.json")) === x.recB },
+      gitfile: { setup: (b) => { const x = plainRepo(b); return x.skip ? x : { ...x, moved: path.join(b, "moved.git") }; }, act: (x) => { x.st = git(x.d, "init", "-q", "--separate-git-dir=" + x.moved).status; },
+        check: (x) => x.st === 0 && x.r.reason.includes(".git/.specs/roadmap.json (could not be written back: left in place)" + NOTE) && read(path.join(x.moved, ".specs", "roadmap.json")) === x.recB },
       // L-7: a linked worktree (its record is the repository's, which the main worktree reads too) pointed at another git folder, the shared
       // record lowered in place — put back for the main worktree, with the note (review 1: kept lowered before, "changed again since")
       worktree: { setup: (b) => {
@@ -2311,21 +2326,45 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         }, act: (x) => { writeInPlace(path.join(x.d, ".git"), gitdirLine(x.other)); writeInPlace(x.rec, LOW); },
         check: (x) => x.r.reason.includes("/.git/.specs/roadmap.json (put back as it was)" + NOTE) && read(x.rec) === x.recB },
       // L-9: L-1 in a call the user approved — nothing said (the record as it was, beside an approved call: the parent's silence)
-      approved: { setup: (b) => sepRepo(b), act: (x) => { bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git"))); },
+      approved: { setup: (b) => sepRepo(b), act: (x) => { repoint(x); },
         opts: (x) => ({ asked: { t: Date.now(), dirs: [x.d], all: false, c: true } }), quiet: true, check: (x) => read(x.rec) === x.recB },
       // L-10: L-3 with the old record's .specs now a link to a folder holding the lowered one — the walk's own rule (no link from the git
       // folder on): reported, with the note, nothing written through the link
       linkedSpecs: { setup: (b) => {
           const x = sepRepo(b);
           if (x.skip) return x;
-          try { fs.mkdirSync(path.join(b, "probe-t")); fs.symlinkSync(path.join(b, "probe-t"), path.join(b, "probe-l"), WIN ? "junction" : "dir"); } catch { return { skip: "no folder links on this machine" }; }
+          if (!canLink(b)) return { skip: "no folder links on this machine" };
           x.behind = path.join(b, "elsewhere");
           return x;
         }, act: (x) => {
-          bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git")));
-          fs.renameSync(path.dirname(x.rec), x.behind); writeInPlace(path.join(x.behind, "roadmap.json"), LOW); fs.symlinkSync(x.behind, path.dirname(x.rec), WIN ? "junction" : "dir");
+          repoint(x);
+          fs.renameSync(path.dirname(x.rec), x.behind); writeInPlace(path.join(x.behind, "roadmap.json"), LOW); link(x.behind, path.dirname(x.rec));
         },
         check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (now reached through a link: left in place)" + NOTE) && read(path.join(x.behind, "roadmap.json")) === LOW },
+      // ---- review 2: another git folder at the old place is never this record's (the snapshot's git folder identity, `g`)
+      // L-11: .git repointed, the old git folder moved away and a link left at its name to ANOTHER repository's git folder (its record, deny)
+      // — that record reported, never written over (review 2 HIGH-1: overwritten with this one, that repository's guards fell)
+      swappedLink: { setup: (b) => withVictim(b, true), act: (x) => { repoint(x); fs.renameSync(x.gd, x.gd + "-old"); link(x.V.gd, x.gd); },
+        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + ELSEWHERE + NOTE) && read(x.V.rec) === x.V.recB },
+      // L-12: the same with no link — the other repository's git folder moved into the old name
+      movedIn: { setup: (b) => withVictim(b, false), act: (x) => { repoint(x); fs.renameSync(x.gd, x.gd + "-old"); fs.renameSync(x.V.gd, x.gd); },
+        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + ELSEWHERE + NOTE) && read(x.rec) === x.V.recB },
+      // L-13: .git untouched (the project names the same path), the git folder there replaced by a link to the other repository's — older
+      // than 1.55.1 (both trees overwrote it): reported, no note (the project still names it), never written over
+      stillNamed: { setup: (b) => withVictim(b, true), act: (x) => { fs.renameSync(x.gd, x.gd + "-old"); link(x.V.gd, x.gd); },
+        check: (x) => x.r.reason.includes("roadmap.json (" + ELSEWHERE) && !x.r.reason.includes(NOTE) && read(x.V.rec) === x.V.recB },
+      // L-14: the old record's .specs turned into a link to a folder holding nothing — a link (review 2 HIGH-2: "gone", written through it)
+      emptyLinkLeft: { setup: (b) => withEmpty(b), act: (x) => { repoint(x); fs.renameSync(path.dirname(x.rec), x.gd + "-specs-old"); link(x.behind, path.dirname(x.rec)); },
+        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (now reached through a link: left in place)" + NOTE) && fs.readdirSync(x.behind).length === 0 },
+      emptyLinkRead: { setup: (b) => withEmpty(b), act: (x) => { fs.renameSync(path.dirname(x.rec), x.gd + "-specs-old"); link(x.behind, path.dirname(x.rec)); },
+        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (now reached through a link: left in place)") && !x.r.reason.includes(NOTE) && fs.readdirSync(x.behind).length === 0 },
+      // L-15: rm -rf .git, git init — a new git folder at the path holding no record: this one written back (no undo traded for a report)
+      reinit: { setup: (b) => plainRepo(b), act: (x) => { fs.rmSync(path.join(x.d, ".git"), { recursive: true, force: true }); x.st = git(x.d, "init", "-q").status; },
+        check: (x) => x.st === 0 && x.r.reason.includes(".git/.specs/roadmap.json (deleted: put back)") && !x.r.reason.includes(NOTE) && read(x.rec) === x.recB },
+      // L-16: the git folder replaced by a copy whose record is lowered — the new place's record: reported, not undone (1.46's limit: a
+      // replaced git folder's record is the new place's)
+      copied: { setup: (b) => sepRepo(b), act: (x) => { fs.cpSync(x.gd, x.gd + "-copy", { recursive: true }); writeInPlace(path.join(x.gd + "-copy", ".specs", "roadmap.json"), LOW); fs.renameSync(x.gd, x.gd + "-old"); fs.renameSync(x.gd + "-copy", x.gd); },
+        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + ELSEWHERE) && !x.r.reason.includes(NOTE) && read(x.rec) === LOW },
     };
     const res = {};
     if (!hasGit) skip("1.55.1 AFTER (LEFT): a guards' record the project no longer reads", "git can't run here");

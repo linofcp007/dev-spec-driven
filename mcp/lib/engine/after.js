@@ -280,6 +280,8 @@ function judge(ch, ctx) {
   // (1.55) a folder or a special file (a FIFO, a device) now where the file was: an undo's read could wait on it for ever, its write fail —
   // reported, never undone
   if (ch.notFile) return { verdict: "report", why: "notFile" };
+  // (1.55.1, review 2) a guards' record now in another git folder at the same path (the hook's elsewhere): that folder's — never written over
+  if (ch.elsewhere) return { verdict: "report", why: "elsewhere" };
   // (1.55, review 1 R1-07) its project's replay threw (a journal that can't be read whole): never judged on half a replay
   if (ch.replayFailed) return { verdict: "report", why: "unchecked" };
   // (1.55.1) a guards' record the project no longer reads, as it was (the hook's left, read again where it is): nothing happened to it
