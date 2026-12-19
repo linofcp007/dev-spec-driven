@@ -26,8 +26,11 @@ use the approval guard (`ask` or `deny`). No new tool, command, operation or dep
 ### Fixed
 - **A git folder deleted and replaced by a copy is recognised on Linux.** Linux gives a new folder the number of the one just deleted,
   so the check took the copy for the original and wrote the old record over the copy's. It now compares the folders' creation times
-  too, and merges where it can't be sure. On FAT and exFAT drives under Windows those numbers are reused as well, so there it
-  always merges.
+  too. Where these differ or are missing, it raises the guards into the record that is there and keeps the rest of it. That includes
+  Docker images with a repository inside, Windows drives seen from WSL or Docker, and FAT or exFAT drives.
+- **A worktree inside its main repository keeps its guards.** Claude Code makes its worktrees there (`.claude/worktrees/`). When a command
+  pointed such a worktree's `.git` elsewhere or removed it, its guards fell and the report said nothing. They are now raised into the
+  record the worktree reads next, and the report says so.
 - **A record whose own approval level is lowered is put back**, also when the command line did it and no entry changed. That level
   decides whether a command aimed at the record itself is asked about.
 - **Values nested thousands of levels deep no longer stop the record.** On Node 18 to 24 one such value in a record made every later
@@ -51,7 +54,9 @@ use the approval guard (`ask` or `deny`). No new tool, command, operation or dep
 ### Known limits
 The 1.56.0 limits still hold, except where the items above change them.
 - The merge can raise another repository's guards. This happens only when this project now reads that repository's git folder, because
-  the two then share the record. It never lowers them.
+  the two then share the record. It never lowers them. Revocations go with the guards: if that repository has a feature with the same
+  name, an approval given there before the revocation has to be given again.
+- Guards are not raised while another command you approved runs in the same project. The report says so.
 - A record and its hard link are two files to the guards, so they get two lines.
 - A run is logged without the lock if it stays busy for more than a second and a half. It can then still be lost to an undo.
 - If the disk refuses the write after a link at a feature's old name was removed, an empty folder is left there. The report says the state

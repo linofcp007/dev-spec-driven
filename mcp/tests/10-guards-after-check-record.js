@@ -65,6 +65,31 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const ownB = read(own), recB = read(rec);
       return ownB && recB ? { d, B, own, ownB, rec, recB } : { skip: "no record was written" };
     };
+    // (1.57) the hook's reading of one folder's identity pinned: its first inode, the birth time given (the runner takes it off)
+    const pinned = new Map();
+    const pinId = (dir, birth) => {
+      const realOf = (p) => { try { return fs.realpathSync.native(String(p)); } catch { return null; } }; // (the hook names it by its long name, the test by the 8.3 one)
+      const stat0 = fs.statSync, key = realOf(dir);
+      if (!pinned.has(key)) pinned.set(key, stat0(dir, { bigint: true }));
+      const st0 = pinned.get(key);
+      fs.statSync = function (p, o) {
+        const st = stat0.apply(fs, arguments);
+        if (!o || !o.bigint || realOf(p) !== key) return st;
+        return { isDirectory: () => st.isDirectory(), dev: st0.dev, ino: WIN ? 77n : st0.ino, birthtimeNs: birth, ctimeNs: st.ctimeNs };
+      };
+    };
+    // (1.57) a linked worktree (w, deny) inside its main one (m); act; dest(x) → [the record, the key] its entry must stand under after
+    const nestedWt = (act, dest) => ({ setup: (b) => {
+        const m = path.join(b, "m"), w = path.join(m, "wt", "w1"), other = path.join(b, "other.git");
+        fs.mkdirSync(m, { recursive: true });
+        if (git(m, "init", "-q").status !== 0 || git(b, "init", "-q", "--bare", other).status !== 0) return { skip: "git init failed" };
+        git(m, "symbolic-ref", "HEAD", "refs/heads/main");
+        if (git(m, "commit", "-q", "--allow-empty", "-m", "init").status !== 0 || git(m, "worktree", "add", "-q", "-b", "w1", w).status !== 0) return { skip: "git worktree add failed" };
+        as("mcp", null, () => { S.initProject(w, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(w); });
+        const rec = path.join(m, ".git", ".specs", "roadmap.json"), recB = read(rec);
+        return recB && (P.ratchetEntryOf(recB, ".") || {}).approvalGuard === "deny" && !P.ratchetEntryOf(recB, "wt/w1") ? { d: w, w, m, rec, recB, other } : { skip: "no record was written as expected" };
+      }, act, check: (x) => { const [f, k] = dest(x), now = read(f); return !!now && (P.ratchetEntryOf(now, k) || {}).approvalGuard === "deny" && x.r.reason.includes("this project no longer reads its own entry in that guard record") &&
+        x.r.reason.includes("the guards it held were raised into ") && lineCount(x.r) === 1 && js(P.ratchetEntryOf(read(x.rec), ".")) === js(P.ratchetEntryOf(x.recB, ".")); } });
     const READS_NOW = ", the record this project reads now"; // (1.57)
     const nowAt = (x) => path.resolve(x.d, /gitdir:\s*(.+)/.exec(read(path.join(x.d, ".git")))[1].trim()); // the git folder the project's .git names now
     // (1.57) I (the cwd, deny) in <b>/i/repo.git and J (the session's) whose .git names the same folder by an SMB path — before the call
@@ -231,7 +256,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       // there, the other projects' entries (another key) put back with the record at the old place
       carriedDown: { setup: (b) => { const x = nestedRepo(b); if (x.skip) return x; fs.rmSync(path.join(x.d, ".git"), { recursive: true, force: true }); as("mcp", null, () => S.approvalGuardLevel(x.d)); x.recB = read(x.rec); x.wasAt = P.ratchetEntryOf(x.recB, "inner"); return x; },
         act: (x) => { fs.renameSync(path.join(x.B, ".git"), path.join(x.B, ".git-old")); git(x.d, "init", "-q"); },
-        check: (x) => { const now = read(x.own); return !!x.wasAt && /the guards it held were raised into \S*inner\/\.git\/\.specs\/roadmap\.json/.test(x.r.reason) && !!now && (P.ratchetEntryOf(now, ".") || {}).approvalGuard === x.wasAt.approvalGuard &&
+        check: (x) => { const now = read(x.own); return !!x.wasAt && /the guards it held were raised into (\S*inner\/)?\.git\/\.specs\/roadmap\.json/.test(x.r.reason) && !!now && (P.ratchetEntryOf(now, ".") || {}).approvalGuard === x.wasAt.approvalGuard &&
           P.ratchetEntryOf(now, "q") === null && P.ratchetEntryOf(now, "inner") === null && read(x.rec) === x.recB; } },
       // (review 1) the project's own repository gone, the one above it read before too: its entry raised there under that record's key
       carriedUp: { setup: (b) => { const x = nestedRepo(b); if (x.skip) return x; const j = JSON.parse(x.ownB); j.ratchet.projects["."].guard = "tests"; fs.writeFileSync(x.own, js(j) + "\n"); x.ownB = read(x.own); return x; },
@@ -254,8 +279,30 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       // C-6: the git folder deleted and a copy of another repository's put in its place — on Linux the new folder takes the old one's inode at
       // once (read as the folder before: the old record written over the copy's): merged into, the copy's own entry kept
       inodeAgain: { setup: (b) => { const x = sepRepo(b, "deny"); if (x.skip) return x; const V = sepRepo(path.join(b, "V")); if (V.skip) return V; addEntry(V.rec, "sub/x"); return { ...x, V }; },
-        act: (x) => { fs.rmSync(x.gd, { recursive: true, force: true }); fs.cpSync(x.V.gd, x.gd, { recursive: true }); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + MERGED_ELSEWHERE) && raisedOver(x.rec, x.recB, "sub/x") },
+        act: (x) => { fs.rmSync(x.gd, { recursive: true, force: true }); fs.cpSync(x.V.gd, x.gd, { recursive: true }); pinId(x.gd, 2n); }, pin: 1n,
+        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (its guards raised back") && raisedOver(x.rec, x.recB, "sub/x") },
+      // (review 1) the same folder with another birth time (its first write over an image's lower layer), or none (9p): its record emptied or
+      // made another file's — back whole, as 1.56 by the inode alone; lowered with its git folder no longer read — raised back, never "another
+      // folder's"; its git folder deleted — the record made again (a git init there then has it)
+      birthMoved: { setup: (b) => sepRepo(b, "deny"), pin: 1n, act: (x) => { writeInPlace(x.rec, "{\"meta\":{\"lang\":\"pt\"}}"); pinId(x.gd, 2n); },
+        check: (x) => x.r.reason.includes("roadmap.json (put back as it was)") && read(x.rec) === x.recB },
+      birthNone: { setup: (b) => sepRepo(b, "deny"), pin: 0n, act: (x) => { writeInPlace(x.rec, "{\"meta\":{\"lang\":\"pt\"}}"); pinId(x.gd, 0n); },
+        check: (x) => x.r.reason.includes("roadmap.json (put back as it was)") && read(x.rec) === x.recB },
+      birthLeft: { setup: (b) => sepRepo(b, "deny"), pin: 1n, act: (x) => { writeInPlace(x.rec, LOW); repoint(x); pinId(x.gd, 2n); },
+        check: (x) => !x.r.reason.includes("another folder now stands") && x.r.reason.includes(NOTE) && raisedOver(x.rec, x.recB, null) },
+      // (review 1) a linked worktree inside its main one: it reads the repository's record by its own `.git` (".") and by its path through
+      // the main one's, where it holds no entry — its `.git` pointed at a bare repository, taken away, or made a repository of its own
+      nestedWtRepoint: nestedWt((x) => writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)), (x) => [path.join(x.other, ".specs", "roadmap.json"), "."]),
+      nestedWtGone: nestedWt((x) => fs.unlinkSync(path.join(x.w, ".git")), (x) => [x.rec, "wt/w1"]),
+      nestedWtInit: nestedWt((x) => { fs.unlinkSync(path.join(x.w, ".git")); git(x.w, "init", "-q"); }, (x) => [path.join(x.w, ".git", ".specs", "roadmap.json"), "."]),
+      // the same worktree, its `.git` written again as it was: nothing lost, nothing said
+      nestedWtSame: { ...nestedWt((x) => writeInPlace(path.join(x.w, ".git"), read(path.join(x.w, ".git"))), () => null), quiet: true, check: (x) => read(x.rec) === x.recB },
+      // (review 1) a project folder deleted with its own repository, inside another one: no entry made for it there
+      projectGone: { setup: (b) => { const x = nestedRepo(b); return x.skip ? x : { ...x, cwd: x.B }; }, act: (x) => { fs.rmSync(x.d, { recursive: true, force: true }); }, opts: (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } }),
+        check: (x) => read(x.rec) === x.recB && !x.r.reason.includes("raised into") },
+      // (review 1) beside another call the user approved: the guards not raised, and said so
+      carriedOverlap: { setup: (b) => sepRepo(b, "deny"), act: (x) => { asked(SID, "toolu_other" + nextN(), { t: Date.now(), dirs: [x.d], all: false, c: 1, a: "agent-x" }); repoint(x); },
+        check: (x) => x.r.reason.includes("an approved call ran at the same time: the guards it held were not raised into ") && !fs.existsSync(path.join(nowAt(x), ".specs", "roadmap.json")) },
       // C-7: the record's own meta level alone taken down by the session's CLI (journaled): the call's own — put back
       metaByCli: { setup: (b) => sepRepo(b, "deny"), act: (x) => { const j = JSON.parse(x.recB); j.meta.approvalGuard = "off"; as("cli", SID, () => E.writeFileAtomic(x.rec, js(j) + "\n")); },
         check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (put back as it was)") && read(x.rec) === x.recB },
@@ -477,7 +524,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const I = sepRepo(path.join(tmp, "after-l" + nextN() + "i")), J = sepRepo(path.join(tmp, "after-l" + nextN() + "j"));
       res.two = I.skip || J.skip ? { skip: I.skip || J.skip } : { I, J };
       nap(2300);
-      for (const k of Object.keys(rows)) { const x = res[k]; if (!x.skip) x.r = call(x.d, () => rows[k].act(x), rows[k].opts ? rows[k].opts(x) : {}); }
+      for (const k of Object.keys(rows)) {
+        const x = res[k], stat0 = fs.statSync;
+        if (x.skip) continue;
+        if (rows[k].pin !== undefined) pinId(x.gd, rows[k].pin);
+        try { x.r = call(x.d, () => rows[k].act(x), rows[k].opts ? rows[k].opts(x) : {}); } finally { fs.statSync = stat0; }
+      }
       if (!res.two.skip) {
         const { I: i, J: jj } = res.two;
         res.two.r = call(jj.d, () => { writeInPlace(path.join(jj.d, ".git"), gitdirLine(i.gd)); writeInPlace(i.rec, LOW); }, { env: { CLAUDE_PROJECT_DIR: i.d } });
@@ -652,9 +704,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const dh = run(deepC), dw = run(wideC, { other: true });
       // (verdict pass: Node 18 – 24's JSON.stringify recurses — a value it can't write there is left in place and reported, unmerged / another
       // folder's, never "the check failed on it"; Node 26's does not)
-      const writable = (t) => { try { JSON.stringify(JSON.parse(t)); return true; } catch { return false; } };
-      const deepOk = (x, t, merged, why) => (writable(t) ? x.r.items[0].merged === merged && dotBack(x.now) && x.now.length < 2 * t.length : x.r.items[0].why === why && x.now === t);
-      const okDeep = deepOk(dh, deepC, "here", "unmerged") && deepOk(dw, wideC, "elsewhere", "elsewhere");
+      const deepOk = (x, t, merged) => x.r.items[0].merged === merged && dotBack(x.now) && x.now.length < 2 * t.length; // (1.57: whatever this Node's JSON.stringify can write)
+      const okDeep = deepOk(dh, deepC, "here") && deepOk(dw, wideC, "elsewhere");
       // U-16: the cost — 10000 entries the guards read broken beside "." lowered merge in about what reading the text takes (one reading
       // per text, the broken level found once): under 100 parses of it and 150 ms (review 2: a parse per entry — quadratic — and the hook,
       // killed at 10 s, said nothing). A yardstick doing the same parse on the same machine (Windows and Linux alike)
@@ -798,13 +849,13 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     put(file, "x");
     const withStat = (st, fn) => { fs.statSync = function (p) { return path.resolve(String(p)) === path.resolve(d) ? { isDirectory: () => true, ...st } : stat0.apply(fs, arguments); }; try { return fn(); } finally { fs.statSync = stat0; } };
     const own = H.folderId(d), slot = withStat({ dev: 1n, ino: 77n, birthtimeNs: 5n, ctimeNs: 9n }, () => H.folderId(d)), none = withStat({ dev: 1n, ino: 0n, birthtimeNs: 5n, ctimeNs: 9n }, () => H.folderId(d));
-    const T = [["1:5:100:1", "1:5:100:1", true], ["1:5:100:0", "1:5:100:1", true], ["1:5:100:1", "1:5:200:1", false], ["1:5:100:0", "1:5:200:1", false], ["1:5:100:1", "1:5:200:0", false], ["1:5:100:0", "1:5:200:0", null],
-      ["1:5:0:0", "1:5:0:0", null], ["1:5:0:0", "1:5:100:1", null], ["1:5:100:1", "1:5:0:0", null], ["1:5:100:1", "1:6:100:1", false], ["2:5:100:1", "1:5:100:1", false], [null, "1:5:100:1", null], ["1:5:100:1", null, null], ["1:5", "1:5", null]];
-    all("1.57 AFTER (ID): a folder before the call and one after it are the same by device, inode and birth time — unsure where the file system gives no birth time, or one that may be its ctime, or (Windows) a file id with no sequence number (got " +
+    const T = [["1:5:100", "1:5:100", true], ["1:5:100", "1:5:200", "maybe"], ["1:5:0", "1:5:0", "maybe"], ["1:5:0", "1:5:100", "maybe"], ["1:5:100", "1:5:0", "maybe"], ["1:5:100", "1:6:100", false], ["2:5:100", "1:5:100", false],
+      [null, "1:5:100", null], ["1:5:100", null, null], ["1:5", "1:5", null]];
+    all("1.57 AFTER (ID): a folder before the call and one after it — the same by device, inode and birth time; another inode another folder; the same inode with another birth time, or none, maybe (got " +
       js({ own, slot, none, t: T.filter(([a, b, w]) => H.sameFolder(a, b) !== w) }) + ")", {
       "the table": () => T.every(([a, b, w]) => H.sameFolder(a, b) === w),
-      "a real folder is the one it is": () => own !== null && H.sameFolder(own, H.folderId(d)) !== false,
-      "a FAT directory slot is no identity on Windows": () => H.sameFolder(slot, slot) === (WIN ? null : true),
+      "a real folder is the one it is": () => own !== null && [true, "maybe"].includes(H.sameFolder(own, H.folderId(d))),
+      "a FAT directory slot is maybe the same folder on Windows": () => H.sameFolder(slot, slot) === (WIN ? "maybe" : true),
       "no inode, a file, nothing there: none": () => none === null && H.folderId(file) === null && H.folderId(path.join(d, "gone")) === null,
     });
   }

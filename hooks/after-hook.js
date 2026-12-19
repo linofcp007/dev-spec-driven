@@ -364,29 +364,29 @@ function sameFiles(a, b, gone, added) {
   return pairs;
 }
 // (1.55.1) a folder → its identity, or null where it is not a folder now: device and inode through links (bigints; an inode of 0 — none —
-// is no identity), and (1.57) its birth time, with 1 where that is surely one (never the ctime some file systems answer for it). Two
-// folders at one moment are one by the first part (hereId); a folder before the call and one after it by sameFolder: an inode is given
-// out again as soon as its folder is gone (ext4, overlayfs: 19 – 20 of 20 measured — rm -rf .git, then a copy put in its place, read as
-// the folder before, and the old record written over the copy's). Windows: a file id below 2^48 holds no sequence number (FAT, exFAT: a
-// directory slot the next folder there takes) — no identity across a call; above, the sequence number tells a slot given out again (and
-// the birth time can't: Windows gives a name made again within seconds the one before's).
+// is no identity), and (1.57) its birth time, 0 where that tells nothing. Two folders at one moment are one by the first part (hereId); a
+// folder before the call and one after it by sameFolder: another inode is another folder, but the same one may be a new folder's too — it is
+// given out again as soon as its folder is gone (ext4, overlayfs: 19 – 20 of 20 measured — rm -rf .git, then a copy put in its place, read
+// as the folder before, and the old record written over the copy's). The birth time tells them apart only one way: the same one, the same
+// folder; another one, or none, maybe (review 1: a folder of an image's lower layer keeps its inode and gets a new birth time at its first
+// write; 9p, the file system of a Windows drive in WSL and Docker Desktop, gives none; BSD's utimes moves it). Windows: from 2^48 on a file
+// id holds a sequence number and is the identity alone (a name made again within seconds takes the old one's birth time); below (FAT, exFAT:
+// a directory slot the next folder there takes), maybe.
 function folderId(dir) {
   try {
     const st = fs.statSync(dir, { bigint: true });
     if (!st.isDirectory() || st.ino === 0n) return null;
-    const win = process.platform === "win32", sure = win ? st.ino >= 2n ** 48n : st.birthtimeNs !== st.ctimeNs;
-    return `${st.dev}:${st.ino}:${win ? (sure ? 1 : 0) : st.birthtimeNs > 0n ? st.birthtimeNs : 0}:${sure ? 1 : 0}`;
+    return `${st.dev}:${st.ino}:${process.platform === "win32" ? (st.ino >= 2n ** 48n ? 1 : 0) : st.birthtimeNs > 0n ? st.birthtimeNs : 0}`;
   } catch { return null; }
 }
-const FOLDER_ID = /^(\d+:\d+):(\d+):([01])$/;
+const FOLDER_ID = /^(\d+:\d+):(\d+)$/;
 const hereId = (id) => { const m = FOLDER_ID.exec(id || ""); return m ? m[1] : null; };
-// was: a snapshot's; now: folderId now → true | false | null (it can't be told: no birth time, or two that differ and may both be ctimes)
+// was: a snapshot's; now: folderId now → true | "maybe" | false (another folder) | null (no identity on one side)
 function sameFolder(was, now) {
   const a = FOLDER_ID.exec(was || ""), b = FOLDER_ID.exec(now || "");
   if (!a || !b) return null;
   if (a[1] !== b[1]) return false;
-  if (a[2] === "0" || b[2] === "0") return null;
-  return a[2] === b[2] ? true : a[3] === "1" || b[3] === "1" ? false : null;
+  return a[2] !== "0" && a[2] === b[2] ? true : "maybe";
 }
 // gitFolderId: a guards' record's git folder (<common dir>, the folder above its .specs); (1.56) gitParentId: the folder above it
 const gitFolderId = (rec) => folderId(path.dirname(path.dirname(rec)));
@@ -576,16 +576,18 @@ function after(payload, ids, started) {
     return idsOf.get(set).has(k);
   };
   const readsAll = new Set(nowW.recs.flatMap((s) => [...s]));
-  // (1.57) the record a project reads now where it read `rec` before — through the same `.git` (the folder holding it: t) → { into } —, or,
-  // none in that folder now, the nearest it reads (a `.git` made in the project's own folder, or the one above it): the project's own entry
-  // alone, under its key there → { into, intoKey: [key before, key now] } | {}
-  const sitesOf = (p) => (Array.isArray(p.sites) ? p.sites.filter((s) => isObj(s) && typeof s.t === "string" && typeof s.r === "string") : []);
-  const intoNow = (i, rec) => {
-    const was = sitesOf(pre.projects[i]).find((s) => s.r === rec), now = was && (nowW.sites[i] || []).find((s) => s.t === was.t);
-    if (now) return now.r !== rec ? { into: now.r } : {};
-    const near = (nowW.sites[i] || [])[0];
-    return was && near && near.r !== rec && typeof was.k === "string" ? { into: near.r, intoKey: [was.k, near.k] } : {};
+  // (1.57) the record a project reads now where it read one before (site: { t, r, k }) — through the same `.git` (the folder holding it: t) →
+  // { into } —, or, none in that folder now, the nearest it reads (a `.git` made in the project's own folder, or the one above it): the
+  // project's own entry alone, under its key there → { into, intoKey: [key before, key now] } | {} (it reads none, the same one by the same
+  // key, or its folder is gone: review 1, a nested clone deleted got an entry in the repository above)
+  const sitesOf = (p) => (Array.isArray(p.sites) ? p.sites.filter((s) => isObj(s) && typeof s.t === "string" && typeof s.r === "string" && typeof s.k === "string") : []);
+  const intoNow = (i, was) => {
+    if (!was || !lstat(path.join(pre.projects[i].dir, ".specs"))) return {};
+    const sites = nowW.sites[i] || [], now = sites.find((s) => s.t === was.t) || sites[0];
+    if (!now || (now.r === was.r && now.k === was.k)) return {};
+    return now.t === was.t ? { into: now.r } : { into: now.r, intoKey: [was.k, now.k] };
   };
+  const siteNaming = (p, rec) => sitesOf(p).find((s) => s.r === rec);
   const SAME = new Set(), FROM_OTHER = new Set(); // (1.56) record changes: in their own git folder; added here, held by another's walk before
   pre.projects.forEach((p, i) => {
     const a = isObj(p.files) ? p.files : {}, b = nowW.projects[i] ? nowW.projects[i].files : {};
@@ -618,7 +620,7 @@ function after(payload, ids, started) {
       // taken out again: judged by its journal (same: erased or accepted, nothing written); (1.55.1) a record left as it was: said so
       if (x && y && x.d && y.d && x.d === y.d) {
         if ((P.guardedFileOf(f) || {}).setting === "observed") changes.push({ file: f, kind: "changed", before: { d: x.d, b: x.b || null }, after: { d: y.d }, git: null, record: false, same: true });
-        else if (left) changes.push({ file: f, kind: "changed", before: { d: x.d, b: x.b || null }, after: { d: y.d }, git: null, record: true, left: true, ...intoNow(i, f) });
+        else if (left) changes.push({ file: f, kind: "changed", before: { d: x.d, b: x.b || null }, after: { d: y.d }, git: null, record: true, left: true, ...intoNow(i, siteNaming(p, f)) });
         continue;
       }
       // a regular file the walk did not read (past READ_MAX, or it could not be opened): there, unread — a change to report, never a gone one
@@ -634,7 +636,9 @@ function after(payload, ids, started) {
       // into, never written over (merge: the engine raises the entries from before into it, keeping its own — after.js recordRaised); a
       // record gone from a path the project still reads is written back as before (rm -rf .git, git init: the new folder gets it back)
       const nowG = x && x.r ? gitFolderId(pairs.has(f) ? pairs.get(f) : f) : null;
-      const stays = x && x.r ? sameFolder(x.g, nowG) : null, same = stays === true, other = stays === false;
+      // (1.57) the same inode with another birth time, or none, is maybe the same folder ("maybe": like): merged into as well, so a copy's own
+      // entries stay — and where nothing can be merged, the record before back whole, as in the folder it was
+      const stays = x && x.r ? sameFolder(x.g, nowG) : null, same = stays === true, like = stays === "maybe", other = stays === false;
       const elsewhere = other && unreadAll;
       // (1.56, review 1) a record no project reads whose git folder is gone: made again at its old place (git init there then has it) only
       // where the folder that held it is the one before (`gp`) — a junction put at it, or that folder gone, leads elsewhere (both trees made
@@ -648,15 +652,15 @@ function after(payload, ids, started) {
         // (1.55.1) a guards' record the project no longer reads: the engine adds that to its line, whatever the verdict (a paired key is the
         // same record through another spelling: still read)
         ...(left ? { left: true } : {}), ...(elsewhere ? { elsewhere: true } : {}), ...(parentOther ? { parentOther: true } : {}),
-        ...(merge ? { merge: true, ...(other ? { other: true } : {}) } : {}),
+        ...(merge ? { merge: true, ...(other ? { other: true } : {}), ...(like ? { like: true } : {}) } : {}),
         // (1.57) the record the project reads now through the same `.git` (into: its guards are raised into it — after.js carry); its old
         // git folder gone (gitGone): then not made again there, where the guards were carried
-        ...(left ? intoNow(i, f) : {}), ...(left && kind === "gone" && nowG === null ? { gitGone: true } : {}),
+        ...(left ? intoNow(i, siteNaming(p, f)) : {}), ...(left && kind === "gone" && nowG === null ? { gitGone: true } : {}),
         // (1.55.1) one file through two spellings: the one the walk after read, where a record's write-back is read once more (a shadow
         // copy or a cloned volume repeating the folder's and the file's identity pairs another file — never called put back)
         ...(pairs.has(f) ? { as: pairs.get(f) } : {}) };
       changes.push(ch);
-      if (same) SAME.add(ch);
+      if (same || like) SAME.add(ch);
       if (!x && y && y.r) { const h = held.get(ek(f)); if (h && h.i !== i) FROM_OTHER.add(ch); }
     }
     // (1.56, review 2) a guards' record this project looked at before that another project's walk held (the first naming it: the main
@@ -668,7 +672,19 @@ function after(payload, ids, started) {
       const h = held.get(ek(r));
       if (!h || h.i === i || readBy(mineNow, r)) continue;
       const y = linkOnWay(r, path.dirname(path.dirname(r)), links) ? null : look(r, false);
-      changes.push({ file: r, kind: "changed", before: { d: h.e.d || null, b: h.e.b || null }, after: y && y.d ? { d: y.d } : null, git: null, record: true, left: true, via: true, ...intoNow(i, r) });
+      changes.push({ file: r, kind: "changed", before: { d: h.e.d || null, b: h.e.b || null }, after: y && y.d ? { d: y.d } : null, git: null, record: true, left: true, via: true, ...intoNow(i, siteNaming(p, r)) });
+    }
+    // (1.57, review 1) a record the project still reads, but no more by the key its guards stand under: a linked worktree inside its main
+    // one (<main>/.claude/worktrees/w1) reads its repository's record as "." through its own `.git` and, by its path, through the main
+    // one's — its `.git` pointed elsewhere or taken away, the entry was read no more and no line said so
+    for (const s of sitesOf(p)) {
+      if (!readBy(mineNow, s.r) || (nowW.sites[i] || []).some((n) => n.k === s.k && (n.r === s.r || (hereId(gitFolderId(n.r)) !== null && hereId(gitFolderId(n.r)) === hereId(gitFolderId(s.r)))))) continue;
+      const to = intoNow(i, s), h = held.get(ek(s.r));
+      if (!to.into || !h) continue;
+      const mine = changes.find((ch) => ch.record && ch.before && ch.file === s.r);
+      if (mine) { Object.assign(mine, to, { left: true, lostKey: s.k }); continue; }
+      const y = linkOnWay(s.r, path.dirname(path.dirname(s.r)), links) ? null : look(s.r, false);
+      changes.push({ file: s.r, kind: "changed", before: { d: h.e.d || null, b: h.e.b || null }, after: y && y.d ? { d: y.d } : null, git: null, record: true, left: true, via: true, lostKey: s.k, ...to });
     }
     perProject.push({ dir: p.dir, level: p.level, changes });
   });
@@ -679,7 +695,7 @@ function after(payload, ids, started) {
   // never a change through a link, one left as it was, a note — a linked record or an untouched one made the owner, or left none, and the
   // record lowered in place stayed lowered; review 3: a file the walk could not read IS written — the engine reads it again, up to 64 MB), the one in its own git folder (SAME) is judged, the others left to its line
   // (shared: reported, never written over — review 1: I's record written over J's, one project's entry lost — but, 1.57, the guards it
-  // held raised into that one file once its line is settled: into); with no such one, each is raised into it in turn
+  // held raised into that one file once its line is settled: into); with no such one, the first is (merged into the file there: other)
   const writes = (ch) => !!ch.before && !ch.linked && !ch.notFile && !ch.elsewhere && !ch.parentOther && !ch.via &&
     !(ch.after && ch.before.d && ch.before.d === ch.after.d);
   const groups = new Map();
@@ -692,7 +708,7 @@ function after(payload, ids, started) {
     for (const ch of g) if (!rest.includes(ch)) drop.add(ch);
     const w = rest.filter(writes);
     if (w.length < 2) continue;
-    const owner = w.find((ch) => SAME.has(ch));
+    const owner = w.find((ch) => SAME.has(ch)) || w[0];
     for (const ch of w) if (ch !== owner) { ch.shared = true; if (!ch.left) ch.into = ch.file; }
   }
   // (1.57) a record that appeared for one project and IS the file another project's change is about, reached by a path the file system

@@ -488,6 +488,9 @@ function judge(ch, ctx) {
     if (no && !ch.other) return held(ch, ctx, { restore: before });
     if (no) return { verdict: "report", why: no };
     const m = after ? recordRaised(before, after, ch.other === true) : null;
+    // (1.57, review 1) maybe the folder it was (the hook's like: the same inode, its birth time another or none): nothing to merge there, the
+    // one before back whole — where 1.56 took the inode alone as the folder
+    if (!m && ch.like === true && !ch.other) return held(ch, ctx, { restore: before });
     if (!m || m.none) return { verdict: "report", why: ch.other ? "elsewhere" : m ? "raisedOnly" : "unmerged" };
     return held(ch, ctx, { restore: m.buf, merged: m.asWas ? false : ch.other ? "elsewhere" : "here" });
   }
@@ -502,14 +505,15 @@ const noMerge = (size, ctx) => (size > MERGE_MAX ? "mergeBig" : ctx.deadline - D
 // through its own door (guards.js raiseRecord: never through a link, never a project's .specs, never over a record it can't read), after
 // every undo of the check: one of them may be of that very file. Not beside a call the user approved: what it did stays as it did it.
 // ch.intoKey ([the project's key there before, its key here]): its `.git` is in another folder now — its own entry alone, under its key
-// in the record it reads now. → "raised" | "held" (that record holds them already) | "failed" (or the one before can't be read: the guards
-// read a broken record at ask at least) | null (it held none, an approved call)
+// in the record it reads now. ch.lostKey: the record is read still, but no more by that key — nothing lost where the key held no entry. →
+// "raised" | "held" (that record holds them already) | "failed" (or the one before can't be read: the guards read a broken record at ask at
+// least) | "overlap" (beside another call the user approved: not raised, said) | null (it held none, or the user approved this call)
 function carry(ch, ctx) {
   const dir = ctx.project.dir;
-  if (covers(ctx.asked, dir) || ctx.overlaps.some((o) => covers(o, dir) && !Array.isArray(o.files))) return null;
-  if (!ch.before) return null;
+  if (covers(ctx.asked, dir) || !ch.before) return null;
   let before = copyOf(ch, ctx), rb = before ? ratchetReader(textOf(before)) : null;
-  if (!rb || !rb.shaped) return "failed";
+  if (!rb || !rb.shaped) return typeof ch.lostKey === "string" ? null : "failed";
+  if (typeof ch.lostKey === "string" && !rb(ch.lostKey)) return null;
   if (ch.intoKey) {
     const e = rb(ch.intoKey[0]), raw = rb.json.ratchet.projects[ch.intoKey[0]];
     if (!e) return null;
@@ -522,6 +526,7 @@ function carry(ch, ctx) {
     return !!e && (RECORD_SETTINGS.some((s) => ladderRank(s, own(e, s) ? e[s] : undefined) > 0) || (isObj(e.revoked) && Object.keys(e.revoked).length > 0));
   });
   if (!some) return null;
+  if (ctx.overlaps.some((o) => covers(o, dir) && !Array.isArray(o.files))) return "overlap";
   if (Date.now() >= ctx.deadline) return "failed";
   const prev = globalThis[JOURNAL_WRITER];
   globalThis[JOURNAL_WRITER] = "after";
@@ -964,7 +969,7 @@ function afterCheck(input) {
       let done = Date.now() >= ctx.deadline ? "late" : undo(ch, j, ctx);
       // (1.57) an observed log another hook added its run line to between the judging and the undo: judged once more as it is now
       if (done === "again" && !ch.passage && (guardedFileOf(ch.file) || {}).setting === "observed") {
-        ch.checkAt = Date.now();
+        ch.checkAt = Date.now() + 1; // (the line it judges now may be of this very millisecond; the undo compares the bytes under the log's lock)
         const now = readBytes(ch.file);
         if (now) {
           ch.after = { d: stateDigest(ch.file, now) };
@@ -999,6 +1004,9 @@ function afterCheck(input) {
     if (j.verdict === "undo" && Date.now() < ctx.deadline && undo(ch, j, ctx) === "undone") Object.assign(item, { verdict: "undone", why: "undo", kept: ch.kept || null, fresh: true });
   }
   for (const { ch, item, project } of seen) {
+    // (lostKey: the record is read still — its line only where its guards had to be raised)
+    if (typeof ch.lostKey === "string" && (typeof ch.carried !== "string" || ch.carried === "held")) { delete item.left; delete ch.carried; }
+    if (typeof ch.lostKey === "string" && item.left) item.lostKey = true;
     if (typeof ch.carried === "string" && ch.into) item.carry = { how: ch.carried, to: path.relative(project.dir, ch.into).split(path.sep).join("/") };
     if (item.verdict === "accepted" && !item.left) continue;
     if (!shownAny) { lang = projectLang(project.dir); shownAny = true; }
@@ -1012,7 +1020,7 @@ function afterCheck(input) {
   // (1.55.1) a guards' record the project no longer reads: what happened to it, then that — never in place of it (review 1: a record
   // lowered in place, one that could not be written back, read as harmless)
   const line = (x) => (x.verdict === "undone" ? undoneLine(x) : x.verdict === "accepted" ? A.line.leftInPlace(x.rel) : x.why === "move" && x.kind === "gone" ? A.line.moveGone(x.rel) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel)) +
-    (x.left ? A.line.leftNote() : "") + (x.carry ? A.line.carry[x.carry.how](x.carry.to) : "");
+    (x.lostKey ? A.line.keyNote() : x.left ? A.line.leftNote() : "") + (x.carry ? A.line.carry[x.carry.how](x.carry.to) : "");
   const list = (xs) => xs.slice(0, AFTER_LINES).map(line).join("; ") + (xs.length > AFTER_LINES ? "; " + A.more(xs.length - AFTER_LINES) : "");
   const undone = shown.filter((x) => x.verdict === "undone");
   // (1.56) and a file reported whose agent's version is only in its kept copy (keptStays)
