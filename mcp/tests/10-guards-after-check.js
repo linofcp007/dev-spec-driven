@@ -2292,8 +2292,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     };
     const lineCount = (r) => (r.reason.match(/\.specs\/roadmap\.json \(/g) || []).length;
     // (1.56) a main worktree (m) and a linked one (w1) of one repository, both guarded (deny), and a bare git folder holding no record — the
-    // linked one pointed at it, their shared record untouched: one line, with the note. cwdMain: the cwd is m (the session's w1), else w1 (m)
-    const wtRow = (cwdMain) => ({ setup: (b) => {
+    // linked one pointed at it, their shared record untouched: one line, with the note. cwdMain: the cwd is m (the session's w1), else w1 (m);
+    // lower: the record lowered in place too — the main worktree's line puts it back, the linked one's says it was judged there (via)
+    const wtRow = (cwdMain, lower) => ({ setup: (b) => {
         const m = path.join(b, "m"), w = path.join(b, "w1");
         fs.mkdirSync(m, { recursive: true });
         if (git(m, "init", "-q").status !== 0) return { skip: "git init failed" };
@@ -2305,8 +2306,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         const other = path.join(b, "other.git");
         if (git(b, "init", "-q", "--bare", other).status !== 0) return { skip: "git init --bare failed" };
         return recB ? { d: cwdMain ? m : w, w, m, rec, recB, other } : { skip: "no record was written" };
-      }, act: (x) => writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)), opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: cwdMain ? x.w : x.m } }),
-      check: (x) => x.r.reason.includes("/.git/.specs/roadmap.json (left in place)" + NOTE) && lineCount(x.r) === 1 && read(x.rec) === x.recB });
+      }, act: (x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); if (lower) writeInPlace(x.rec, LOW); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: cwdMain ? x.w : x.m } }),
+      check: (x) => (lower ? x.r.reason.includes("/.git/.specs/roadmap.json (put back as it was);") && x.r.reason.includes("/.git/.specs/roadmap.json (changed or removed in this call: judged for the other project of this call that held it)" + NOTE) && lineCount(x.r) === 2
+        : x.r.reason.includes("/.git/.specs/roadmap.json (left in place)" + NOTE) && lineCount(x.r) === 1) && read(x.rec) === x.recB });
     // (1.56, review 2) two projects in git folders of their own (A ask, B deny), A's <git folder>/.specs replaced by a junction to B's and
     // B's record lowered in place: B's put back, A's line a link — in either order (swap: the cwd is B)
     const specsTwoRow = (swap) => ({ setup: (b) => {
@@ -2500,6 +2502,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       // R2-4: the same with the order reversed (the cwd: the main worktree M, whose walk before holds the record; the session's: W, whose
       // snapshot names it among its records only) — W gets its line and note (review 2: no line at all, W's floor gone unsaid)
       wtReversed: wtRow(true),
+      wtReversedLowered: wtRow(true, true),
       // H-3: two projects (the cwd I, the session's J, deny), I's git folder replaced by a junction to J's and J's record lowered in place —
       // one file now: J's put back, I's line left to it (review 1: I's record written over J's, J's put back then "changed again since")
       swapJunction: { setup: (b) => {
