@@ -774,4 +774,21 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       fs.rmSync(am, { force: true });
     }
   }
+
+  // ---- 1.57: a folder's identity across a call (after-hook.js folderId, sameFolder) -------------------------------------------------
+  {
+    const H = require(AFTER), stat0 = fs.statSync, d = path.join(tmp, "after-ids"), file = path.join(d, "f");
+    put(file, "x");
+    const withStat = (st, fn) => { fs.statSync = function (p) { return path.resolve(String(p)) === path.resolve(d) ? { isDirectory: () => true, ...st } : stat0.apply(fs, arguments); }; try { return fn(); } finally { fs.statSync = stat0; } };
+    const own = H.folderId(d), slot = withStat({ dev: 1n, ino: 77n, birthtimeNs: 5n, ctimeNs: 9n }, () => H.folderId(d)), none = withStat({ dev: 1n, ino: 0n, birthtimeNs: 5n, ctimeNs: 9n }, () => H.folderId(d));
+    const T = [["1:5:100:1", "1:5:100:1", true], ["1:5:100:0", "1:5:100:1", true], ["1:5:100:1", "1:5:200:1", false], ["1:5:100:0", "1:5:200:1", false], ["1:5:100:1", "1:5:200:0", false], ["1:5:100:0", "1:5:200:0", null],
+      ["1:5:0:0", "1:5:0:0", null], ["1:5:0:0", "1:5:100:1", null], ["1:5:100:1", "1:5:0:0", null], ["1:5:100:1", "1:6:100:1", false], ["2:5:100:1", "1:5:100:1", false], [null, "1:5:100:1", null], ["1:5:100:1", null, null], ["1:5", "1:5", null]];
+    all("1.57 AFTER (ID): a folder before the call and one after it are the same by device, inode and birth time — unsure where the file system gives no birth time, or one that may be its ctime, or (Windows) a file id with no sequence number (got " +
+      js({ own, slot, none, t: T.filter(([a, b, w]) => H.sameFolder(a, b) !== w) }) + ")", {
+      "the table": () => T.every(([a, b, w]) => H.sameFolder(a, b) === w),
+      "a real folder is the one it is": () => own !== null && H.sameFolder(own, H.folderId(d)) !== false,
+      "a FAT directory slot is no identity on Windows": () => H.sameFolder(slot, slot) === (WIN ? null : true),
+      "no inode, a file, nothing there: none": () => none === null && H.folderId(file) === null && H.folderId(path.join(d, "gone")) === null,
+    });
+  }
 };

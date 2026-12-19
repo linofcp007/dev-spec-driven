@@ -766,5 +766,5 @@ function decide(raw, opts) {
   return null;
 }
 
-module.exports = { decide, projectFiles, gitFacts, batchObjects, pruneKept, BLOB_MAX, READ_MAX, SESSION_BLOBS_MAX, ASKED_OPEN_MS };
+module.exports = { decide, projectFiles, gitFacts, batchObjects, pruneKept, folderId, sameFolder, BLOB_MAX, READ_MAX, SESSION_BLOBS_MAX, ASKED_OPEN_MS };
 if (require.main === module) HU.runHook((raw, opts) => (opts.tooBig ? null : decide(raw, { started: Math.round(performance.timeOrigin) })), { maxInput: MAX_PAYLOAD });

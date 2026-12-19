@@ -1166,4 +1166,40 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
     "none admits": () => rows.every((x) => x.admits === false),
     "each, after the claim: still sent back": () => rows.every((x) => x.sent),
   });
+
+  // ---- 1.57: the record written compact, whatever its depth -------------------------------------------------------------------------
+  // probe.js jsonText: JSON.stringify's own text, and the same one where JSON.stringify refuses a value for its depth (Node 18 – 24)
+  {
+    const real = JSON.stringify;
+    const VALUES = ['{"a":[1,-2.5e-7,null,true,false,"x\\n\\"\\u2028\\ud800"],"":{},"e":[],"__proto__":{"b":[{}]},"10":1,"2":[[],[[]]]}', "[]", "{}", "null", "7", '"s"', "[[1],{\"a\":{\"b\":[]}}]"].map((t) => JSON.parse(t));
+    const got = [];
+    let other = null;
+    try {
+      JSON.stringify = function (v) { if (v !== null && typeof v === "object") throw new RangeError("depth"); return real.apply(JSON, arguments); };
+      for (const v of VALUES) got.push(P.jsonText(v));
+      JSON.stringify = () => { throw new TypeError("another"); };
+      try { P.jsonText({}); } catch (e) { other = e; }
+    } finally { JSON.stringify = real; }
+    const deep = "[".repeat(60000) + "]".repeat(60000);
+    // a record whose other project holds a value nested 8000 levels deep: the user's set lowers this one's entry — written, compact, that entry
+    // as it was, the meta at the strictest entry left (indented, 16 KB of nesting made it tens of MB; refused on Node 18 – 24)
+    const r = repo("deep157");
+    guardUp(r);
+    const f = recFile(path.join(r.top, ".git")), nest = "[".repeat(8000) + "]".repeat(8000);
+    const was = JSON.parse(fs.readFileSync(f, "utf8"));
+    fs.writeFileSync(f, real(was).replace('"projects":{', '"projects":{"zz/other":{"approvalGuard":"ask","x":' + nest + "},"));
+    const before = fs.statSync(f).size, t0 = process.hrtime.bigint();
+    const set = S.initProject(r.p, ["core"], "en", { approvalGuard: "off", guard: "off", evidence: "reported" });
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6, text = fs.readFileSync(f, "utf8"), rr = P.ratchetReader(text);
+    all("1.57 RATCHET: the guards' record is written compact whatever its depth — jsonText's text is JSON.stringify's, a value nested thousands of levels deep in another project's entry stops no write of it and is kept (got " +
+      js({ got, other: other && other.name, size: [before, text.length], ms: Math.round(ms), mine: rr.entry && rr.entry("."), meta: text.slice(0, 60), ok: set.ok }) + ")", {
+      "the same text where JSON.stringify refuses": () => got.every((t, i) => t === real(VALUES[i])),
+      "another error is the caller's": () => other instanceof TypeError,
+      "60000 levels": () => P.jsonText(JSON.parse(deep)) === deep,
+      "the set lands: this project's entry lowered": () => { const e = P.ratchetEntryOf(text, "."); return !!e && !e.broken && e.approvalGuard === "off"; },
+      "the other entry as it was": () => text.includes('"zz/other":{"approvalGuard":"ask","x":' + nest + "}"),
+      "the meta at the strictest entry": () => JSON.parse(text).meta.approvalGuard === "ask",
+      "compact: no larger than it was": () => text.length <= before + 200,
+    });
+  }
 };
