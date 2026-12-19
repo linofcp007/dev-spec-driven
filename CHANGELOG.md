@@ -3,6 +3,54 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.56.0] — 2026-12-19
+
+The after-check no longer overwrites a guards' record it can't be sure is this repository's, and it raises the guards back where 1.55.1
+only reported them. Update if you use the approval guard (`ask` or `deny`). No new tool, command, operation or dependency; the MCP tool
+list is unchanged.
+
+### Changed
+- **A record in a folder that may not be the one before is merged into, not written over.** Suppose a command puts another folder at
+  the git folder's path: a copy, another repository's git folder moved into the name, or a link to one. If the project still reads
+  that folder, the check now raises this project's guards into the record there. Each setting goes back up to at least what it was,
+  each revocation keeps the later time, and the record's own entries stay. 1.55.1 reported this case and left the guards low. A copy
+  whose record was only lowered gets the record back exactly as it was. The report says "its guards raised back" or, for another
+  folder, that this project's guards were raised into that folder's record.
+- **The same happens where the file system gives folders no identity.** On some network shares and overlay file systems the check
+  can't tell whether the git folder is still the same one. 1.55.1 then wrote the old record over whatever was there. It now merges, and
+  it leaves in place a file it can't read as a record (for example a project's own `roadmap.json`).
+
+### Fixed
+- **A record no project reads any more is never written into another folder.** When `.git` is pointed elsewhere and a different
+  folder, or a link, takes the old git folder's place, 1.55.1 could make a `.specs/roadmap.json` there, even in an empty folder a
+  link led to. It now reports the change and writes nothing there.
+- **One line per record.** When one command makes a second guarded project read the same record, the report gave that record two
+  lines with opposite outcomes ("put back" and "kept"). It now gives one.
+- **A copy kept for an undo that then failed is deleted.** The file still holds those bytes, so the copy is not needed. Before, it
+  stayed and counted against the session's 512 MB of kept copies. If putting the agent's version back also fails, the copy stays and
+  the report gives the command that restores it.
+
+### Known limits
+The 1.55.1 limits still hold, except where the items above change them.
+- The merge can raise another repository's guards. This happens only when this project now reads that repository's git folder,
+  because the two share the record. Two repositories' top-level projects share an entry there.
+- When git moves the folder away and nothing takes its place, the record is still written back at the old place. The check makes the
+  folder's `.specs/` again to hold it, and nothing reads it until a git folder is made there again (`git init`).
+- A record lowered at a new git folder in the same command is still reported, not put back (1.46's limit: replacing the git folder
+  drops its record).
+- The same record read through two spellings by two projects still gets two lines.
+- These 1.55 limits are left as they were: the two copies of a state made by a move recorded as not made, a link left at a feature's
+  old name, the case rename's carry, and races with writers that take no lock. Each is a report, never a silent change.
+
+### Tests
+- `node mcp/test.js` TBD assertions (was 4095), `node cli/test-cli.js` 788 (was 788).
+- `10-guards-after-check.js`: a copy with its record lowered (put back as it was), and one with an entry of its own (merged); another
+  repository's weaker git folder moved into the name (merged into); `.git` pointed elsewhere with another folder holding no record, or
+  a link to an empty folder, left at the old name (nothing written). The two-projects row checks for one line per record. The merge
+  on its own: raised back, written back as it was, left in place when it lowers nothing or isn't a record, an entry named `__proto__`,
+  and a stricter meta. Kept copies no item names are removed (never through a link), and on Windows a real undo refused by a
+  read-only file leaves no copy behind.
+
 ## [1.55.1] — 2026-12-19
 
 Fixes to how the after-check handles the guards' record when a command changes which git folder a project uses. If you use the
