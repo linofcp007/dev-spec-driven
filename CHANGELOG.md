@@ -74,7 +74,7 @@ The 1.55.1 limits still hold, except where the items above change them.
   old name, the case rename's carry, and races with writers that take no lock. Each is a report, never a silent change.
 
 ### Tests
-- `node mcp/test.js` TBD assertions (was 4095), `node cli/test-cli.js` 788 (was 788).
+- `node mcp/test.js` 4123 assertions (was 4095), `node cli/test-cli.js` 788.
 - `10-guards-after-check.js`: a copy with its record lowered, and one with an entry of its own (both merged into); another
   repository's weaker git folder moved into the name (merged into); `.git` pointed elsewhere with another folder holding no record, or
   a link to an empty folder, left at the old name (nothing written). A record lowered in its own git folder (put back as it was). The
