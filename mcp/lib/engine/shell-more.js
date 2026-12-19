@@ -12,14 +12,14 @@ const fs = require("fs");
 const { RE_BASH_GROUP_WORD, blockOwner, shellCommandWords } = require("./shell-lex.js"); // load time
 const { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD } = require("./shell-files.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let gitPosix; // shell-git.js
+let fsPosix; // shell-git.js
 let shellVarText, shellWork; // shell-files.js
 let wholeWords, psParts, psWholeText, psListed, globRun; // shell-folders.js
 let itemsIn, itemSays, listedItems, MAYBE, ownBounds; // shell-reach.js
 let MARK, markOf, calledBody, noteValues, bracePairs; // shell-values.js
 let shellStateCopy, shellTrack; // approval.js
 let own; // core.js
-function __link(E) { ({ gitPosix, shellVarText, shellWork, wholeWords, psParts, psWholeText, psListed, globRun, itemsIn, itemSays, listedItems, MAYBE, ownBounds, MARK, markOf,
+function __link(E) { ({ fsPosix, shellVarText, shellWork, wholeWords, psParts, psWholeText, psListed, globRun, itemsIn, itemSays, listedItems, MAYBE, ownBounds, MARK, markOf,
   calledBody, noteValues, bracePairs, shellStateCopy, shellTrack, own } = E); }
 
 // Is this the third reading?
@@ -152,7 +152,14 @@ const RE_ITS_BLOCK = /^(?:[&.?%]|[a-z]+-[a-z]+|where|foreach|icm|function|filter
 // Does the command's output go out where the list of commands runs — not into a pipe, a name, or the block of another command?
 function goesOut(s, level, depth, fed, segs) {
   if (s.muted || /^\[void\]/i.test(s[0] || "") || fed.has(s) || (s.depth || 0) > depth + 1 || ((s.depth || 0) > depth && segs[s.idx - 1] && segs[s.idx - 1].openParen)) return false;
-  for (let b = (s.brace || 0) - 1; b >= level; b--) { const o = blockOwner(s, b, segs); if (o && (o.pipeFrom || RE_ITS_BLOCK.test(psKey(o)))) return false; }
+  // (the command that opened each block around it: blockOwner's, every level in one walk)
+  const seen = new Set();
+  for (let j = s.idx, n = (s.brace || 0) - level; j >= 0 && n > 0; j--) {
+    const o = segs[j];
+    if (o.lex !== s.lex || !(o.brace >= level && o.brace < s.brace) || seen.has(o.brace)) continue;
+    seen.add(o.brace); n--;
+    if (o.openBrace && (o.pipeFrom || RE_ITS_BLOCK.test(psKey(o)))) return false;
+  }
   return true;
 }
 // the commands segs[a … b[ of one list, read in their order on a copy of the state; level: the braces they stand in
@@ -335,7 +342,7 @@ function callForms(text0) {
 // item its listing gives: what the disk has in it is asked (kids: each folder read once, counted in the decision's work).
 const NO = { say: 0, inside: false };
 function upSays(e, N, q, to, W, kids) {
-  const { l, post, pre, t } = e.item, tail = post ? gitPosix(post, W.win).split("/").filter((n) => n && n !== ".") : [], at = q.rel.slice(0, q.rel.length - tail.length), fold = (x) => x.toLowerCase();
+  const { l, post, pre, t } = e.item, tail = post ? fsPosix(post, W.win).split("/").filter((n) => n && n !== ".") : [], at = q.rel.slice(0, q.rel.length - tail.length), fold = (x) => x.toLowerCase();
   if ((post && !/^[\\/]/.test(post)) || l.bare || tail.length > q.rel.length || (q.file && !tail.length) || !tail.every((n, i) => (RE_SHELL_WILD.test(n) ? globRun([...fold(n)], [...fold(q.rel[at.length + i])], "*", (a, b) => a === "?" || a === b) : fold(n) === fold(q.rel[at.length + i])))) return NO;
   const one = { ...e, item: { pre, t, post: "", l: { ...l, up: 0, upCuts: null } } };
   let best = NO;

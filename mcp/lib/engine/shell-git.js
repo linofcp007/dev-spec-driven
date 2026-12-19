@@ -190,6 +190,16 @@ const gitAbs = (t) => /^(?:[A-Za-z]:)?\//.test(t);
 const gitJoin = (g, t, win) => gitPosix(gitAbs(gitPosix(t, win)) ? t : g + "/" + t, win);
 // a is b or a folder above it (case folded: a false match only makes a path cover — an exclude counts by gitRedoExact's text alone)
 const gitAtOrAbove = (a, b) => { const x = a.toLowerCase().replace(/\/$/, ""), y = b.toLowerCase(); return y === x || y.startsWith(x + "/"); };
+// (1.57) The same two for the readings of the folders a command takes (shell-folders.js, shell-reach.js): a path that climbs past its drive is
+// at the drive's root, as Windows and PowerShell have it — it lost the drive, and named nothing. A folder there of the drive's own letter: Git
+// Bash's root, above the drives (`../../../c/Users`).
+function fsPosix(s, win) {
+  const n = gitPosix(s, win), t = win && !gitAbs(n) ? guardTargetPath(String(s), win).replace(/\\/g, "/") : "";
+  if (!/^[A-Za-z]:\//.test(t)) return n;
+  const r = path.posix.normalize(t.slice(2));
+  return gitPosix(r[1] && r[1].toLowerCase() === t[0].toLowerCase() && (r.length === 2 || r[2] === "/") ? r : t.slice(0, 2) + r, win);
+}
+const fsJoin = (g, t, win) => fsPosix(gitAbs(fsPosix(t, win)) ? t : g + "/" + t, win);
 const gitDotDots = (t) => t !== "" && t.split("/").every((x) => x === "..");
 // A pathspec's path as the shell reading reads it (approvalPathText: `.` / `..` folded, `\` as `/`), its trailing `/` taken off (a root
 // keeps its own): `./` is "" as `.` is, `../` is `..`.
@@ -416,5 +426,5 @@ function specsWriteActions(words, raw, ctx, mode, nextSeg) {
   return [...out.values()];
 }
 
-module.exports = { approvalProgram, devSpecWordAt, approvalPathText, approvalGuardedFile, approvalGuardedDir, gitWriteTargets, gitPathspecs, gitPosix, gitAbs, gitJoin,
+module.exports = { approvalProgram, devSpecWordAt, approvalPathText, approvalGuardedFile, approvalGuardedDir, gitWriteTargets, gitPathspecs, gitAbs, fsPosix, fsJoin,
   gitAtOrAbove, gitRoots, gitPathspecActions, specsWriteActions, leadOf, __link };

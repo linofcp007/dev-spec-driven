@@ -77,9 +77,9 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const rep = (n, u) => u.repeat(n), fill = (u, n = 16000) => rep(Math.ceil(n / u.length), u), twin = ms(fill("for f in dist/*; do rm -f \"$f\"; done; "));
     const took = {
       operators: ms("f=dist/a/b; " + fill("rm -rf \"${f%/*}\"; ")), branches: ms("D=dist; " + fill("[ -d x ] && D=out; rm -rf \"$D\"; ")), nested: ms("D=dist; " + rep(400, "if [ -d x ]; then D=a; ") + rep(400, "fi; ") + "rm -rf \"$D\""),
-      calls: ms("f() { echo dist; }; " + fill("rm -rf \"$(f)\"; ")), folders: ms(fill("find . -name x -printf '%h\\n' | xargs rm -rf; ")), blocks: ms(fill("$x = if ($a) { 'dist' } else { 'out' }; ri $x -r; "), "ps"), each: ms(fill("(gci dist).ForEach('Delete'); "), "ps"),
+      climbs: ms(rep(2200, "cd ..; ") + "rm -rf x"), calls: ms("f() { echo dist; }; " + fill("rm -rf \"$(f)\"; ")), folders: ms(fill("find . -name x -printf '%h\\n' | xargs rm -rf; ")), blocks: ms(fill("$x = if ($a) { 'dist' } else { 'out' }; ri $x -r; "), "ps"), each: ms(fill("(gci dist).ForEach('Delete'); "), "ps"),
     };
-    ok(Object.values(took).every((t) => t <= 12 * twin), "1.57 state reach — the third reading's own shapes, 16 KB of each, beside as long a text of loops (ms: " + js(Object.fromEntries(Object.entries({ twin, ...took }).map(([k, v]) => [k, Math.round(v)]))) + ")");
+    ok(Object.values(took).every((t) => t <= 12 * twin), "1.57 state reach — the third reading's own shapes and a climb past the root, 16 KB of each, beside as long a text of loops (ms: " + js(Object.fromEntries(Object.entries({ twin, ...took }).map(([k, v]) => [k, Math.round(v)]))) + ")");
     // …and a listing whose names are none of the state's is not walked for projects below where it starts
     const real = fs.readdirSync, seen = [];
     fs.readdirSync = (d, ...a) => { seen.push(String(d)); return real.call(fs, d, ...a); };

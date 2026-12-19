@@ -12,7 +12,7 @@ const os = require("os");
 const path = require("path");
 const { wholeCommandMayBe, folderOpStarts, trimSlashEnd, winPathTrim, mayShortOf, longPath, projectsIn } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let gitPosix, gitAbs, gitJoin, approvalProgram, gitAtOrAbove, gitRoots; // shell-git.js
+let fsPosix, gitAbs, fsJoin, approvalProgram, gitAtOrAbove, gitRoots; // shell-git.js
 let approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD, RE_HERE_COMMAND, RE_RM_DEEP, RE_RM_VAR, APPROVAL_SHELLS; // shell-lex.js
 let shellApprovalActions, cdJoin; // approval.js
 let SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES, shellBuilt, shellWork, psListWhole, RE_PS_GROUP_HEAD, psGroup, shellVarText,
@@ -22,7 +22,7 @@ let heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS; // shel
 let MAYBE, isFiltered, listedItems, itemsIn, otherOps, groupOps, noteReach, reachStarts, NEAR_READS; // shell-reach.js
 let byMore, moreShapes, opRefs, parentItems, itemsText, upMember; // shell-more.js
 let own; // core.js
-function __link(E) { ({ byMore, moreShapes, opRefs, parentItems, itemsText, upMember, reachStarts, NEAR_READS, approvalCandidateOn, blockOwner, isFiltered, heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, gitPosix, gitAbs, gitJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
+function __link(E) { ({ byMore, moreShapes, opRefs, parentItems, itemsText, upMember, reachStarts, NEAR_READS, approvalCandidateOn, blockOwner, isFiltered, heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, fsPosix, gitAbs, fsJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
   RE_HERE_COMMAND, RE_RM_DEEP, RE_RM_VAR, APPROVAL_SHELLS, shellApprovalActions, cdJoin, SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES,
   shellBuilt, shellWork, psListWhole, RE_PS_GROUP_HEAD, psGroup, shellVarText, cmdIfCommand, shellVarNames, RE_SHELL_WILD, shellSegOps, SHELL_ANY,
   braceExpand, braceAny, dirPart, psLists, psParams, RE_FIND_VALUE, SHORT_DISK_UP, own } = E); }
@@ -41,7 +41,7 @@ const RE_PACKAGE_RUN = /^(?:\S+ )*(?:npm|pnpm|yarn|bun)(?: (?!(?:exec|dlx|x)(?= 
 const RE_SAME_SHELL = /^(?:eval|source|\.|iex|invoke-expression)$/;
 const RE_NAMES_STATE = /specs|guardian|roadmap|\.state\b|observed\.jsonl|\.s[pec]*[*?[{]/i;
 function removedFolders(command, mode, base, win = process.platform === "win32") {
-  const text = String(command == null ? "" : command), from = typeof base === "string" && base.trim() ? gitPosix(base.trim(), win) : "";
+  const text = String(command == null ? "" : command), from = typeof base === "string" && base.trim() ? fsPosix(base.trim(), win) : "";
   // (1.53: what the pre-check takes is read for what its words stand for too, noteReach; names: the text names the spec state itself)
   const may = approvalCandidateOn(text, win), names = RE_NAMES_STATE.test(text), folderOp = (t) => wholeCommandMayBe(t, false, true);
   if (!gitAbs(from) || !(may || wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe))) return null;
@@ -81,7 +81,7 @@ function readFolders(text, mode, base, W) {
 const byValues = (ctx) => ctx.wholes.values;
 // where the command is, absolute (SHELL_VAR: after a cd that could not be followed), and a text with the folder variables every shell holds
 // put in — that folder, the home folder —, where the command sets none of that name
-const wholeAt = (ctx) => (ctx.lost ? SHELL_VAR : ctx.cwd ? gitJoin(ctx.wholes.from, ctx.cwd, ctx.win) : ctx.wholes.from);
+const wholeAt = (ctx) => (ctx.lost ? SHELL_VAR : ctx.cwd ? fsJoin(ctx.wholes.from, ctx.cwd, ctx.win) : ctx.wholes.from);
 // …as text: after a cd to a loop's value, each folder it goes to, as one mark (shell-values.js)
 const hereText = (ctx) => (ctx.lost && ctx.cwds ? markOf(ctx.cwds, ctx) : wholeAt(ctx));
 // (the home folder: not this user's in a script wsl, or another user's shell, runs)
@@ -230,7 +230,7 @@ function groupItems(open, g, ctx) {
 // (1.53: and a text -f formats, a list -join joins, the path a file's own object is made of)
 const RE_PS_PATH_CALL = /^\[(?:system\.)?io\.(?:path\]::combine|(?:file|directory)info\]::new)$/i, RE_PS_PATH_TYPE = /^\[(?:string|(?:system\.)?io\.(?:file|directory)info)\]/i;
 function psWholeText(parts, ctx) {
-  const f = parts[0], p = f && !f.q && !/^[$\d.,~\\/\u0001]/.test(f.w) && !gitAbs(gitPosix(f.w, ctx.win)) ? approvalProgram(f.w) : "", args = parts.slice(1).filter((x) => x.q || !/^-/.test(x.w)).map((x) => x.w);
+  const f = parts[0], p = f && !f.q && !/^[$\d.,~\\/\u0001]/.test(f.w) && !gitAbs(fsPosix(f.w, ctx.win)) ? approvalProgram(f.w) : "", args = parts.slice(1).filter((x) => x.q || !/^-/.test(x.w)).map((x) => x.w);
   if (!f) return "";
   // (1.53: a text put together again and again from itself doubles: past the read limit, out of sight — and too long where the command names the spec state)
   const fits = (n) => !byValues(ctx) || n <= APPROVAL_COMMAND_MAX || !(ctx.wholes.reachOver = true);
@@ -376,16 +376,16 @@ function foldTexts(w, mode, ctx) {
 // name (`cd ..`, `cd sub`); null: none, or one the text gives alone
 function cdsTo(words, k, mode, ctx) {
   const t = words.slice(k + 1).find((w) => !/^-/.test(w)), held = t && /[$%]/.test(t) ? foldTexts(t, mode, ctx) : null, from = wholeAt(ctx), out = [];
-  if (t && ctx.lost && ctx.cwds && !/[$%~]|^-$/.test(t) && !t.includes(SHELL_VAR) && !t.includes(MARK) && !gitAbs(gitPosix(t, ctx.win))) {
-    for (const [c, l] of ctx.cwds) if (!isFiltered(l) && !l.find && !l.up && shellWork(ctx, c.length + t.length)) out.push([trimSlashEnd(gitJoin(c, t, ctx.win)), {}]);
+  if (t && ctx.lost && ctx.cwds && !/[$%~]|^-$/.test(t) && !t.includes(SHELL_VAR) && !t.includes(MARK) && !gitAbs(fsPosix(t, ctx.win))) {
+    for (const [c, l] of ctx.cwds) if (!isFiltered(l) && !l.find && !l.up && shellWork(ctx, c.length + t.length)) out.push([trimSlashEnd(fsJoin(c, t, ctx.win)), {}]);
     return out.length ? out : null;
   }
   // (a cd to what a listing gives, in no loop: `cd "$(ls -d .specs)"`)
   const given = t && !(held && held.length) ? shellVarText(t, ctx.vars, ctx) : "";
   for (const h of given.includes(MARK) ? [given] : held || []) for (const x of (h.includes(MARK) ? itemsIn(h, mode, ctx) || [] : [{ pre: "", t: h, l: {}, post: "" }])) {
-    const item = byMore(ctx) && !!(x.l.find || x.l.up), d = shellVarText(x.pre + x.t + (item ? "" : x.post), ctx.vars, ctx), abs = gitAbs(gitPosix(d, ctx.win)); // (1.57: a folder find gives, or the one an item is in)
+    const item = byMore(ctx) && !!(x.l.find || x.l.up), d = shellVarText(x.pre + x.t + (item ? "" : x.post), ctx.vars, ctx), abs = gitAbs(fsPosix(d, ctx.win)); // (1.57: a folder find gives, or the one an item is in)
     if (!d || d.includes(SHELL_VAR) || d.includes(MARK) || d[0] === "~" || (x.l.find && !item) || x.l.any || (x.l.files && !x.l.up) || (!abs && from === SHELL_VAR) || out.length >= WHOLE_FOLDERS) continue;
-    out.push([trimSlashEnd(abs ? d : gitJoin(from, d, ctx.win)), item ? { ...x.l, pre: "", post: x.post, typed: d } : x.l]);
+    out.push([trimSlashEnd(abs ? d : fsJoin(from, d, ctx.win)), item ? { ...x.l, pre: "", post: x.post, typed: d } : x.l]);
   }
   return out.length ? out : null;
 }
@@ -404,9 +404,16 @@ function wholeCd(words, k, p, mode, ctx) {
   const dir = shellVarText(/^~(?=$|[\\/])/.test(t) ? homeOf(ctx) + t.slice(1) : t, ctx.vars, ctx);
   if (dir === "-" && ctx.prev) Object.assign(ctx, ctx.prev);
   else if (!dir || dir === "-" || dir[0] === "~" || dir.includes(SHELL_VAR) || dir.includes(MARK) || (words.subst || []).includes(ti) || odd) lose();
-  else if (gitAbs(gitPosix(dir, ctx.win))) { ctx.cwd = dir; ctx.lost = false; }
-  else if (!ctx.lost) { const cwd = cdJoin(ctx.cwd, dir); if (shellBuilt(ctx, cwd.length)) ctx.cwd = cwd; else lose(); }
+  else if (gitAbs(fsPosix(dir, ctx.win))) { ctx.cwd = dir; ctx.lost = false; }
+  else if (!ctx.lost) { const cwd = cdUnder(ctx, dir); if (shellBuilt(ctx, cwd.length)) ctx.cwd = cwd; else lose(); }
   ctx.prev = was;
+}
+// (1.57: one `..` past the root says as much as a thousand: `cd ..` ×4000 wrote — and read — a path that grew by each; from a drive's own
+// folder, at that drive's root)
+function cdUnder(ctx, dir) {
+  const cwd = cdJoin(ctx.cwd, dir), up = /^(?:\.\.(?:\/|$))*/.exec(cwd)[0], most = 3 * ctx.wholes.from.split("/").length;
+  if (ctx.cwd && gitAbs(fsPosix(ctx.cwd, ctx.win)) && !gitAbs(fsPosix(cwd, ctx.win))) return fsJoin(ctx.cwd, dir, ctx.win);
+  return up.length > most ? up.slice(0, most) + cwd.slice(up.length) : cwd;
 }
 // The folders a simple command takes whole. (A variable before it, its value known: where that is the program run — `G=echo; $G rm …` —, none.)
 function noteWhole(words, raw, mode, ctx, next) {
@@ -456,10 +463,10 @@ function wholeTexts(t0, mode, ctx) {
 function takeWhole(t0, o, mode, ctx) {
   const W = ctx.wholes, win = ctx.win, texts = wholeTexts(t0, mode, ctx), keeps = o.keeps && o.keeps.length ? o.keeps : null, F = o.find;
   // (robocopy's source: an extra folder it has too is gone through, not removed)
-  const from = (keeps || o.shown) && o.from ? gitPosix(shellVarText(wholeHere(o.from, ctx), ctx.vars, ctx), win) : SHELL_VAR, src = from.includes(SHELL_VAR) || (ctx.lost && !gitAbs(from)) ? null : gitAbs(from) ? from : gitJoin(wholeAt(ctx), from, win);
+  const from = (keeps || o.shown) && o.from ? fsPosix(shellVarText(wholeHere(o.from, ctx), ctx.vars, ctx), win) : SHELL_VAR, src = from.includes(SHELL_VAR) || (ctx.lost && !gitAbs(from)) ? null : gitAbs(from) ? from : fsJoin(wholeAt(ctx), from, win);
   if (!texts) return;
   // (one rule list for every source of a command: its number in the key, never its text once a source)
-  const names = keeps && keeps.map((n) => gitPosix(trimSlashEnd(n), win).toLowerCase()), except = o.except && o.except.length ? o.except : null;
+  const names = keeps && keeps.map((n) => fsPosix(trimSlashEnd(n), win).toLowerCase()), except = o.except && o.except.length ? o.except : null;
   const idOf = (l) => { if (l && !W.lists.has(l)) W.lists.set(l, W.lists.size + 1); return l ? W.lists.get(l) : 0; };
   {
     for (const a of texts) {
@@ -476,10 +483,10 @@ function takeWhole(t0, o, mode, ctx) {
         continue;
       }
       if (a.includes(MARK)) continue;
-      const x = !win ? a : (mode !== "bash" && /^[\\/](?![\\/])/.test(a) && /^[A-Za-z]:/.test(W.from) ? W.from.slice(0, 2) : "") + winPathTrim(a), abs = gitAbs(gitPosix(x, win)), dots = /^\.{1,2}(?:[\\/]+\.{1,2})*[\\/]*$/.test(x);
+      const x = !win ? a : (mode !== "bash" && /^[\\/](?![\\/])/.test(a) && /^[A-Za-z]:/.test(W.from) ? W.from.slice(0, 2) : "") + winPathTrim(a), abs = gitAbs(fsPosix(x, win)), dots = /^\.{1,2}(?:[\\/]+\.{1,2})*[\\/]*$/.test(x);
       // (after a cd to a folder no text gives: the folder it runs in, or one above it, may be the project's — any other name is another's)
       if (ctx.lost && !abs) { if (dots && F) W.lost.push({ find: F, px: F.px || a, x }); else if (dots) W.dots = true; continue; }
-      const g = abs ? gitPosix(x, win) : gitJoin(wholeAt(ctx), x, win), j = g.lastIndexOf("/"), wild = RE_SHELL_WILD.test(x), fixed = wild ? wildFolder(g, x) : g;
+      const g = abs ? fsPosix(x, win) : !ctx.cwd || gitAbs(fsPosix(ctx.cwd, win)) ? fsJoin(wholeAt(ctx), x, win) : fsJoin(W.from, ctx.cwd + "/" + x, win), j = g.lastIndexOf("/"), wild = RE_SHELL_WILD.test(x), fixed = wild ? wildFolder(g, x) : g;
       const through = !!o.through || dots || /[\\/]\.?$/.test(a), more = o.only || (o.except && o.except.length) || keeps || o.rules || o.links || o.all || (o.cuts && o.cuts.length);
       const e = { g, x, wild, through, fixed, rest: wild ? g.slice(trimSlashEnd(fixed).length + 1) : "", up: g.slice(0, j) || "/", last: g.slice(j + 1), dot: wild && (mode !== "bash" || !!o.all || /^[.[]/.test(g.slice(j + 1))) };
       if (o.cuts && o.cuts.length) Object.assign(e, { cuts: o.cuts, typed: a, bare: !!o.bare }); // (1.53)
@@ -817,7 +824,7 @@ function wholeTakes(W, project, disk, sub) {
   return all;
 }
 function takesWhole(W, project, disk, sub) {
-  const win = W.win, R = typeof project === "string" ? gitPosix(project.trim(), win) : "", fold = (s) => (win ? s.toLowerCase() : s), asks = [];
+  const win = W.win, R = typeof project === "string" ? fsPosix(project.trim(), win) : "", fold = (s) => (win ? s.toLowerCase() : s), asks = [];
   if (!gitAbs(R) || R.includes(SHELL_VAR)) return false;
   if (!sub && (W.over || W.dots)) return W.dots || W.over === "texts" ? true : "over";
   const split = (s) => s.split("/").filter(Boolean), names = split(R), same = new Set(names.map(fold)), unknown = (n) => /[$%\u0001]/.test(n);
@@ -865,7 +872,7 @@ function takesWhole(W, project, disk, sub) {
     return may && "disk";
   };
   if (W.steps === undefined) W.steps = FIND_STEPS;
-  if (!sub && W.lost.some((e) => hits(e, gitPosix(R + "/" + e.x, win), names))) return true;
+  if (!sub && W.lost.some((e) => hits(e, fsPosix(R + "/" + e.x, win), names))) return true;
   for (const e of W.folders.values()) {
     const h = hits(e, e.g, names);
     if (h === true) return W.steps >= 0 || !sub;
@@ -960,16 +967,16 @@ function shellHoldsSpecs(dir0, ctx) {
   if (!ctx || !ctx.project || typeof ctx.cwd !== "string" || !shellWork(ctx, ctx.cwd.length + 1)) return true;
   const { roots } = gitRoots({ dirs: dir ? [dir] : [], tree: null }, { base: ctx.base, cwd: ctx.cwd, lost: ctx.lost, win: ctx.win });
   const g = roots && roots[0];
-  return !g || specsFolder(g, gitPosix(ctx.project, ctx.win)) || (ctx.later ? g : false);
+  return !g || specsFolder(g, fsPosix(ctx.project, ctx.win)) || (ctx.later ? g : false);
 }
 const specsFolder = (g, R) => (g[0] === "/") !== (R[0] === "/") || gitAtOrAbove(g, R) || gitAtOrAbove(R + "/.specs", g) || /\/\.git(?:\/|$)/i.test(g);
 // A folder's real path, as its text is read; where the disk cannot say, as it came
 function diskFolder(ctx) {
-  const real = (d) => { try { return gitPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
+  const real = (d) => { try { return fsPosix(longPath(path.resolve(ctx.win ? winPathTrim(d) : d), ctx.win, SHORT_DISK_UP) || d, ctx.win); } catch { return d; } };
   return real;
 }
 // (1.49) The folder g by its real path (an 8.3 name, a link, Windows' trailing dot): as its text is read; or with a .specs/ in it (a
-// sub-project) or in its .git/ (a main checkout: the guards' record). On Windows a path without its drive (a share: gitPosix's one slash)
+// sub-project) or in its .git/ (a main checkout: the guards' record). On Windows a path without its drive (a share: fsPosix's one slash)
 // is its text alone: never a connection to a host the command names.
 function shellFolderHolds(g, ctx) {
   if (ctx.win && g[0] === "/") return false;
