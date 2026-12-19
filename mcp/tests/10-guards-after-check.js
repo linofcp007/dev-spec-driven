@@ -930,7 +930,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         read(stateOf(rows.passedOn.d, "kkk")) === rows.passedOn.quxWas && read(stateOf(rows.passedOn.d, "baz")) === rows.passedOn.fooWas,
       "foo to www, zed onto foo, foo on to kkk: accepted, each where it went": () => silent(rows.reuse) &&
         read(stateOf(rows.reuse.d, "www")) === rows.reuse.fooWas && read(stateOf(rows.reuse.d, "kkk")) === rows.reuse.zedWas,
-      "a place a move filled, then emptied by hand, its source made again: the new one never overwritten": () => rows.emptied.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+      "a place a move filled, then emptied by hand, its source made again: the new one never overwritten": () => rows.emptied.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: no longer there, not put back)") &&
         !!read(stateOf(rows.emptied.d, "yyy")) && read(stateOf(rows.emptied.d, "yyy")) !== rows.emptied.fooWas,
       "renamed to bar, bar removed by the CLI, a new bar created: the removal put back at the first place, the new bar never overwritten": () => rows.refilledCli.r.reason.includes(".specs/foo/.state.json (deleted: put back") &&
         read(stateOf(rows.refilledCli.d)) === rows.refilledCli.fooWas && !!rows.refilledCli.bar && rows.refilledCli.bar !== rows.refilledCli.fooWas && !rows.refilledCli.r.reason.includes(".specs/bar/"),
@@ -2209,6 +2209,22 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const r3 = call(d, () => fs.writeFileSync(F, forgedOf(was)));
       rows.caseCarry = { r1: r1.reason.slice(0, 260), r2: r2.reason.slice(0, 260), r3: r3.reason.slice(0, 260), back: approved(F) === false };
     }
+    // T-1b (review 1): two features holding one content (a folder copied from another, a run line logged for both) — one deleted, the other
+    // moved on past the journal by hand: the deleted one put back, the other's only copy left where it went
+    {
+      const d = project(), dir = (x) => path.join(d, ".specs", x), lg = (x) => path.join(dir(x), ".execution", "observed.jsonl");
+      fs.cpSync(dir("foo"), dir("baz"), { recursive: true });
+      const line = js({ command: "npm test", exitCode: 0, at: "2026-12-18T10:00:00.000Z" }) + "\n";
+      for (const x of ["foo", "baz"]) put(lg(x), line);
+      const was = read(st(d));
+      const r = call(d, () => {
+        as("cli", SID, () => S.renameFeature(d, "baz", "tmp1"));
+        fs.renameSync(dir("tmp1"), dir("tmp2"));
+        as("cli", SID, () => S.renameFeature(d, "tmp2", "qux"));
+        fs.rmSync(dir("foo"), { recursive: true });
+      });
+      rows.twins = { r: r.reason.slice(0, 900), foo: read(st(d)) === was && read(lg("foo")) === line, qux: read(st(d, "qux")) === was && read(lg("qux")) === line };
+    }
     // T-3: the write journal past its bound while another process rotates it (its lock held) — not moved aside, the entry written; the lock
     // free — moved aside once, both read
     {
@@ -2230,7 +2246,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const log = path.join(dir, ".specs", "foo", ".execution", "observed.jsonl");
       if (mode === "slow") { // journaled, its line written half a second later, the log's lock held over both — the append of a slow machine
         const P = require(path.join(lib, "probe.js")), line = JSON.stringify({ command: "npm test", exitCode: 0, at: new Date().toISOString(), n: "slow" });
-        E.withLockFile(E.guardedLockOf(log), () => {
+        E.withLockFile(E.logLockOf(log), () => {
           fs.appendFileSync(path.join(dir, ".specs", ".execution", "writes.jsonl"), JSON.stringify({ p: P.fileKey(log), a: P.lineDigest(line), t: Date.now(), w: "hook" }) + "\\n");
           fs.writeFileSync(go, "x");
           Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
@@ -2249,6 +2265,16 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     };
     const judgeLog = (x, o = {}) => as("after", null, () => S.afterCheck({ session: SID, t: x.t, asked: null, overlaps: [], blob: () => Buffer.from(x.was), win: false, keep: o.keep || ((f, b) => { const k = path.join(tmp, "after-log-kept" + nextN()); put(k, b); return k; }),
       projects: [{ dir: x.d, level: 1, changes: [{ file: x.log, kind: "changed", before: { d: P.stateDigest(x.log, Buffer.from(x.was)), b: "x" }, after: { d: P.stateDigest(x.log, fs.readFileSync(x.log)) }, git: null, ...(o.same ? { same: true } : {}) }] }] }));
+    // T-3b (review 1): a run logged while another process holds the feature's lock (a rename waiting on a busy folder) — logged at once,
+    // into the folder that then moves; and no file git tracks is made for it
+    {
+      const x = logProject(), ig = path.join(x.d, ".specs", ".gitignore"), lock = path.join(x.d, ".specs", "foo", ".lock");
+      fs.rmSync(ig, { force: true });
+      fs.writeFileSync(lock, js({ pid: process.ppid, host: require("os").hostname(), at: new Date().toISOString(), token: "other" }));
+      const t0 = Date.now(), o = S.observeRun(x.d, { command: "npm test", exitCode: 0, at: new Date().toISOString(), event: "PostToolUse" }), ms = Date.now() - t0;
+      fs.rmSync(lock);
+      rows.busyFeature = { n: (o.recorded || []).filter((y) => y.feature === "foo").length, lines: read(x.log).split("\n").filter(Boolean).length, ms, ignore: fs.existsSync(ig), lock: fs.existsSync(x.log + ".lock") };
+    }
     // T-4: a run line the observe hook logs while the undo of a forged one is under way (between its reading and its write) — kept: the hook
     // waits for the log's lock (lost before: written into the file the undo then replaced)
     {
@@ -2287,6 +2313,9 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     all("1.57 AFTER (RACES): two copies of a state, a carry through a case rename, the journal's rotation, an undo beside another hook's run line (got " + js({ ...rows, copySame: { ...rows.copySame, r: rows.copySame.r.reason.slice(0, 500) }, copyEdited: { ...rows.copyEdited, r: rows.copyEdited.r.reason.slice(0, 500) } }) + ")", {
       "moved by hand after a refused rename, then on by dev-spec: one state, where it was": () => rows.copySame.foo && !rows.copySame.qux && rows.copySame.docs && rows.copySame.r.reason.includes(".specs/qux/.state.json (new: removed)"),
       "the same with the state edited on the way: the copy reported, left": () => rows.copyEdited.foo && rows.copyEdited.qux && rows.copyEdited.r.reason.includes(".specs/qux/.state.json (moved by dev-spec in a way the check does not follow"),
+      "two features holding one content, one deleted, the other moved on: no only copy removed": () => rows.twins.foo && rows.twins.qux &&
+        rows.twins.r.includes(".specs/baz/.state.json (moved by dev-spec in a way the check does not follow: no longer there, not put back)"),
+      "a run logged beside a held feature lock: at once, no file git tracks made": () => rows.busyFeature.n === 1 && rows.busyFeature.lines === 3 && rows.busyFeature.ms < 1200 && !rows.busyFeature.ignore && !rows.busyFeature.lock,
       "an unread state's carry goes on under the folder's new case": () => !rows.caseCarry || (rows.caseCarry.r1.includes("too big or unreadable") && rows.caseCarry.r3.includes("put back as it was") && rows.caseCarry.back),
       "the journal's rotation under way elsewhere: not moved aside again, the entry written": () => !rows.rotate.held.old && rows.rotate.held.size > 512 * 1024 && rows.rotate.held.has,
       "the rotation's lock free: moved aside whole": () => rows.rotate.free.old && rows.rotate.free.small && rows.rotate.free.kept && !rows.rotate.free.lock,

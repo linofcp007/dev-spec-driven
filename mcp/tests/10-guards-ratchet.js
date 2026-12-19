@@ -1202,4 +1202,28 @@ exports.run = async ({ ok, all, skip, rpc, payload, S, tmp, hookIn, fsCalls, app
       "compact: no larger than it was": () => text.length <= before + 200,
     });
   }
+
+  // ---- 1.57, review 1: the record's own meta falls only where the user takes the project's approval guard down ----------------------
+  {
+    const r = repo("meta157");
+    guardUp(r, { approvalGuard: "ask" });
+    const f = recFile(path.join(r.top, ".git")), meta = () => JSON.parse(fs.readFileSync(f, "utf8")).meta.approvalGuard;
+    const high = JSON.parse(fs.readFileSync(f, "utf8"));
+    high.meta.approvalGuard = "deny";
+    const metaUp = () => fs.writeFileSync(f, js(high) + "\n");
+    metaUp();
+    S.approvePhase(r.p, "alpha", "requirements", "t", { force: true });
+    const rev = S.approvePhase(r.p, "alpha", "requirements", "t", { revoke: true, reason: "x" });
+    const revoked = { meta: meta(), kept: Object.keys((entry(path.join(r.top, ".git"), ".") || {}).revoked || {}) };
+    metaUp();
+    S.initProject(r.p, ["core"], "en", { guard: "tests" });
+    const guard = { meta: meta(), guard: (entry(path.join(r.top, ".git"), ".") || {}).guard };
+    S.initProject(r.p, ["core"], "en", { approvalGuard: "off" });
+    const off = { meta: meta(), level: (entry(path.join(r.top, ".git"), ".") || {}).approvalGuard };
+    all("1.57 RATCHET (review 1): a record whose own meta stands above its entries — a revocation and an edit guard raised keep it, the user's own approval guard taken down releases it (got " + js({ rev: rev && rev.ok, revoked, guard, off }) + ")", {
+      "a revocation": () => revoked.meta === "deny" && revoked.kept.includes("alpha"),
+      "the edit guard raised": () => guard.meta === "deny" && guard.guard === "tests",
+      "the approval guard taken down": () => off.meta === "off" && off.level === "off",
+    });
+  }
 };

@@ -297,10 +297,11 @@ History at the end.
   junction, a file) is never written through (`notFolder`). Not tracked (git never writes inside its own dir) — so no key of it
   reaches the merge driver, and none is added to it. The lock's `ensureLockIgnore()` leaves a `.specs/.gitignore` beside the
   record (harmless: nothing there is a work tree).
-- **The observed logs (1.57)** are appended to and trimmed under the lock the after-check's undo takes — files.js `guardedLockOf`, the
-  one answer to "which lock is this guarded file written under": the feature's `.lock` (its state, its log), else `.specs/.roadmap.lock`
-  (the project's log, roadmap.json, the launcher, the guards' record in its git folder). evidence.js `appendObserved` waits 1.5 s at
-  most, then appends without it: a run is never left out for a lock. No lock is taken inside it but the journal's rotation (`waitMs: 0`).
+- **The logs of `.execution/` (1.57: observed.jsonl, timings.jsonl)** are appended to and trimmed under a lock of their own, `<log>.lock`
+  (files.js `logLockOf`; evidence.js `appendLog`): 1.5 s at most, then without it — a run is never left out for a lock, nor held up by the
+  feature's, which a rename or a command's run keeps. The after-check's undo takes the lock the engine writes that file under
+  (`guardedLockOf`: the feature's `.lock` for its state and its log, else `.specs/.roadmap.lock`), THEN the log's — never the reverse. A lock
+  in `.execution/` touches no `.specs/.gitignore`: that folder ignores itself.
 - **The lock files are git-ignored:** `ensureLockIgnore()` keeps the lock names, killed processes' temp files
   (`*.[0-9]*.[0-9]*.tmp`) and `.removing-*/` in `.specs/.gitignore` before any lock is taken (missing lines only; it never
   creates `.specs/`).

@@ -13,12 +13,13 @@ use the approval guard (`ask` or `deny`). No new tool, command, operation or dep
   it has seen. When a command moved or replaced the git folder, or pointed `.git` at another one, that record stayed behind, and the
   guards fell to the level in `.specs/roadmap.json`. The after-check now raises what the old record held into the record the project
   reads now. It only raises: that record's own entries stay, and nothing in it gets weaker. The report says whether the guards were
-  raised, were already there, or could not be raised. A command you approved is left as it is.
+  raised, were already there, or could not be raised. A command you approved is left as it is. This also covers a repository above the
+  project replaced by one in the project's own folder, or the other way round: there, only this project's own guards are raised.
 - **An old record is no longer made again where nothing reads it.** When git moved the git folder away, the check used to make the old
   folder again to hold the record. It no longer does, once the project's new record holds the guards.
-- **A record replaced by something that is no record is put back.** A record emptied to `{}`, `[]` or unreadable text was left in place
-  where the check could not tell whether the git folder was the same one. The record from before is now put back there. A file that
-  holds something else, such as a project's own `roadmap.json`, is still left alone.
+- **An emptied record is put back.** A record emptied to nothing, `{}` or `[]` was left in place where the check could not tell whether the
+  git folder was the same one. The record from before is now put back there. A file that holds something else, such as a project's own
+  `roadmap.json` or text that doesn't parse, is still left alone.
 - **Larger records are merged.** The limit is now 4 MB for both records together (it was 1 MB). Past it, where the git folder may be the
   same one, the record from before is put back whole instead of only being reported.
 
@@ -33,13 +34,15 @@ use the approval guard (`ask` or `deny`). No new tool, command, operation or dep
   write of it fail. On every version it could grow the file to many megabytes.
 - **A feature renamed by hand, with a link left at its old name, keeps its state.** The check removed the state at the new name and
   could put nothing back through the link, so the feature had none. It now removes the link and puts the state back in its own folder.
-  The documents stay where you moved them. A link that leads anywhere but another feature is not touched.
+  The documents stay where you moved them. A link that leads outside `.specs/` is not touched.
+- **A revocation keeps a record's own level.** Revoking an approval, or raising the edit guard, could lower a record's own level when it
+  stood above its entries. Only taking a project's approval guard down lowers it now.
 - **No second copy of a feature's state.** If dev-spec was refused a rename, the folder was then renamed by hand and renamed again by
   dev-spec, the state ended up in two folders. The identical copy is now removed.
 - **A state too big to read is still checked after its folder changes case.** A folder renamed in letter case alone lost what the check
   had kept for it.
 - **The check no longer races the hooks that log test runs.** A run logged while the check was undoing a forged one could be lost, or
-  stop the undo. A run still being written could be reported as taken out. Both now take the same lock.
+  stop the undo. A run still being written could be reported as taken out. Each log now has a lock that both take.
 - **Two processes moving the write journal aside at once no longer lose part of it.** The check would then have undone changes dev-spec
   itself had made.
 - **One line for a record reached by a network path.** A project that starts reading a local record through a network path in the same
@@ -51,6 +54,8 @@ The 1.56.0 limits still hold, except where the items above change them.
   the two then share the record. It never lowers them.
 - A record and its hard link are two files to the guards, so they get two lines.
 - A run is logged without the lock if it stays busy for more than a second and a half. It can then still be lost to an undo.
+- If the disk refuses the write after a link at a feature's old name was removed, an empty folder is left there. The report says the state
+  could not be written back.
 - The check on FAT drives is tested with simulated folder numbers, not on a real drive.
 
 ### Tests

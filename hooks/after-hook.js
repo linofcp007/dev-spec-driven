@@ -174,7 +174,7 @@ function linkOnWay(file, stop, memo) {
 // last: { <abs>: entry } the session's last snapshot (before only). A file with a link on its way (linkOnWay: below the project's .specs/,
 // or from <common dir>/.specs on for a record; .guardian/ for the baseline) is the link's kind, never read. recs (1.55.1): per
 // project, the set of guards' record paths it looked at, there or not — the records the project reads now; sites (1.57, kept in the
-// snapshot): the same as a list, each with the folder holding the `.git` that leads to it ({ t, r }). One file is one entryKey (1.56, review 2: never a folded path — two folders differing in case
+// snapshot): the same as a list, nearest first, each with the folder holding the `.git` that leads to it and the project's key there ({ t, r, k }). One file is one entryKey (1.56, review 2: never a folded path — two folders differing in case
 // alone in a case-sensitive folder are two files, and the walk dropped the second one's record).
 function walk(projects, blob, last) {
   const P = probe();
@@ -210,7 +210,7 @@ function walk(projects, blob, last) {
     for (const site of P.gitSites(pr.dir).sites) {
       const rec = path.join(site.commonDir, ".specs", "roadmap.json");
       mine.add(rec);
-      at.push({ t: site.top, r: rec });
+      at.push({ t: site.top, r: rec, k: site.key });
       add(rec, true, site.commonDir);
       if (!git[site.gitDir]) git[site.gitDir] = { top: site.top, facts: gitFacts(site) };
     }
@@ -576,11 +576,15 @@ function after(payload, ids, started) {
     return idsOf.get(set).has(k);
   };
   const readsAll = new Set(nowW.recs.flatMap((s) => [...s]));
-  // (1.57) the record a project reads now where it read `rec` before — through the same `.git` (the folder holding it: t) → { into } | {}
+  // (1.57) the record a project reads now where it read `rec` before — through the same `.git` (the folder holding it: t) → { into } —, or,
+  // none in that folder now, the nearest it reads (a `.git` made in the project's own folder, or the one above it): the project's own entry
+  // alone, under its key there → { into, intoKey: [key before, key now] } | {}
   const sitesOf = (p) => (Array.isArray(p.sites) ? p.sites.filter((s) => isObj(s) && typeof s.t === "string" && typeof s.r === "string") : []);
   const intoNow = (i, rec) => {
     const was = sitesOf(pre.projects[i]).find((s) => s.r === rec), now = was && (nowW.sites[i] || []).find((s) => s.t === was.t);
-    return now && now.r !== rec ? { into: now.r } : {};
+    if (now) return now.r !== rec ? { into: now.r } : {};
+    const near = (nowW.sites[i] || [])[0];
+    return was && near && near.r !== rec && typeof was.k === "string" ? { into: near.r, intoKey: [was.k, near.k] } : {};
   };
   const SAME = new Set(), FROM_OTHER = new Set(); // (1.56) record changes: in their own git folder; added here, held by another's walk before
   pre.projects.forEach((p, i) => {

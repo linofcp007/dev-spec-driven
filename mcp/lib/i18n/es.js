@@ -2358,7 +2358,7 @@ const msg = {
       },
     },
     afterCheck: {
-      blockReason: (level, list, anyUndone) => `dev-spec comprobación tras el comando: esta llamada cambió ficheros protegidos del estado de las specs ${level === "deny" ? "que la guardia de aprobaciones (deny) solo deja cambiar al usuario" : "sin que la guardia de aprobaciones preguntara al usuario"}: ${list}. ${anyUndone ? "Lo que se pudo deshacer se ha restaurado; el cambio lo decide el usuario." : "Se dejó como estaba."} No actúes sobre ese cambio ni ejecutes nada más en ese sentido — dile al usuario qué cambió. ${level === "deny"
+      blockReason: (level, list, anyUndone) => `dev-spec comprobación tras el comando: esta llamada cambió ficheros protegidos del estado de las specs ${level === "deny" ? "que la guardia de aprobaciones (deny) solo deja cambiar al usuario" : "sin que la guardia de aprobaciones preguntara al usuario"}: ${list}. ${anyUndone ? "Lo que se pudo deshacer se ha restaurado; el cambio lo decide el usuario." : "No se deshizo nada; el cambio lo decide el usuario."} No actúes sobre ese cambio ni ejecutes nada más en ese sentido — dile al usuario qué cambió. ${level === "deny"
         ? "Nunca lo hagas de otra forma: solo el usuario puede hacerlo."
         : "Para hacer el cambio, pídeselo al usuario, que lo hace o lo aprueba cuando lo vuelvas a hacer con un comando simple que nombre el fichero (la guardia de aprobaciones le pregunta)."}`,
       userNote: (list, cmds) => `dev-spec comprobación tras el comando: una llamada cambió ficheros protegidos del estado de las specs sin tu aprobación: ${list}.` + (cmds.length ? ` Para quedarte con la versión del agente, ejecuta en una terminal (la copia se guarda hasta 24 horas después de la última comprobación de esta sesión): ${cmds.map((c) => "`" + c + "`").join(" · ")}` : ""),
@@ -2391,6 +2391,7 @@ const msg = {
         notThere: (p) => `${p} (su carpeta git ya no existe, y la carpeta que la contenía desapareció o ahora es otra: no se escribió nada allí)`,
         keptOnly: (p) => `${p} (la escritura de la comprobación no llegó a la copia que leen los guardias, y la versión del agente no se pudo restaurar: está en la copia guardada)`,
         move: (p) => `${p} (movido por dev-spec de un modo que la comprobación no sigue: se dejó como estaba)`,
+        moveGone: (p) => `${p} (movido por dev-spec de un modo que la comprobación no sigue: ya no está ahí y no se restauró)`,
         record: (p) => `${p} (un registro de los guardias que apareció: se mantiene — quitarlo bajaría los guardias)`,
         leftInPlace: (p) => `${p} (se dejó como estaba)`,
         // (1.57)

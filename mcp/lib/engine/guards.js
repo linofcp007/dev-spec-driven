@@ -611,12 +611,13 @@ function writeSite(s, patch, mode, revoke) {
     if (isObj(ratchet.projects)) for (const k of Object.keys(ratchet.projects)) projects[k] = ratchet.projects[k];
     const cur = own(projects, s.key) && isObj(projects[s.key]) ? projects[s.key] : {};
     const next = Object.assign({}, cur);
-    let changed = false, lowered = false, levels = false;
+    let changed = false, lowered = false, levels = false, guardDown = false;
     for (const k of Object.keys(patch)) {
       const v = patch[k], was = own(next, k) ? next[k] : undefined;
       const rv = ladderRank(k, v), rw = ladderRank(k, was);
       if (rv < 0 || (raise ? rv <= rw : rv === rw && was !== undefined)) continue;
       if (rw > rv) lowered = true;
+      if (k === "approvalGuard" && (rw > rv || (own(projects, s.key) && ratchetEntryBroken(projects[s.key])))) guardDown = true; // (its own broken entry: read at the strictest)
       next[k] = v;
       changed = levels = true;
     }
@@ -638,7 +639,9 @@ function writeSite(s, patch, mode, revoke) {
     // lowers it, nor a set while the record AS WRITTEN still holds an entry it can't read whole (a broken entry reads as the strictest
     // level the whole text names, this meta included — R2-GUARD-03: a set in another project wrote it down from deny to ask; fix round 3,
     // R3-DSD-07: the project's own broken entry, rewritten by this set, no longer holds it)
-    const held = raise || (!whole && Object.keys(projects).some((k) => ratchetEntryBroken(projects[k])));
+    // (1.57) nor one that takes no approval guard down (a revocation, an edit guard raised): the meta held above its entries fell with it,
+    // and the after-check, which counts the meta, put the record back without the revocation
+    const held = raise || !guardDown || (!whole && Object.keys(projects).some((k) => ratchetEntryBroken(projects[k])));
     let top = held && isObj(rec.meta) ? Math.max(0, ladderRank("approvalGuard", rec.meta.approvalGuard)) : 0;
     for (const k of Object.keys(projects)) if (isObj(projects[k])) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
     rec.meta = Object.assign(isObj(rec.meta) ? rec.meta : {}, { approvalGuard: APPROVAL_GUARD_LEVELS[top] });

@@ -357,7 +357,7 @@ function journalWrite(file, entries) {
 // at once moved the second's few new lines over the half the first had just put aside — writes the after-check then took for an agent's.
 // Never waited for (busy: another is rotating it — this write goes on, into whichever is there).
 function rotateJournal(j, old) {
-  withLockFile(j + ".lock", () => {
+  withLockFile(logLockOf(j), () => {
     let st = null;
     try { st = fs.lstatSync(j); } catch { st = null; }
     if (st && st.isFile() && st.size > PROBE.JOURNAL_MAX) fs.renameSync(j, old);
@@ -532,7 +532,9 @@ function withLockFile(lock, fn, opts = {}) {
   const refused = lockGateError(lock);
   if (refused && refused.gate.kind === "link") return opts.onRefused ? opts.onRefused(refused) : gateRefusal(refused);
   if (CTX.DRY_RUN) return fn(); // a dry run writes nothing — no lock file either (its writes go to the sink)
-  ensureLockIgnore(specsDirOf(path.dirname(lock))); // before the lock exists: one left by a killed process is never committable
+  // before the lock exists: one left by a killed process is never committable (a lock in .execution/ — a log's — is ignored there: that
+  // folder ignores itself, and logging a run writes nothing git tracks)
+  if (path.basename(path.dirname(lock)) !== ".execution") ensureLockIgnore(specsDirOf(path.dirname(lock)));
   const waitMs = Number.isSafeInteger(opts.waitMs) && opts.waitMs >= 0 ? opts.waitMs : lockWaitMs();
   const now0 = Date.now();
   // Nested (this process already inside another lock): what is left of the outer acquisition's budget, at least
@@ -598,8 +600,10 @@ function featureFolderOf(file) {
   const abs = path.resolve(file);
   return g.setting === "state" ? path.dirname(abs) : g.setting === "observed" && g.feature ? path.dirname(path.dirname(abs)) : null;
 }
-// The engine lock a guarded file is written under (the after-check's undo; 1.57: an observed log's append and trim too, evidence.js): its
-// feature folder's (a .state.json, a feature's observed log), else the .specs folder's roadmap lock (roadmap.json, the project's observed
+// (1.57) The lock a log of .execution/ is appended to and trimmed under (evidence.js appendLog; the journal's rotation), and the after-check
+// puts one back under, inside the feature's lock: its own, beside it — never the feature's, which a rename or a command's run holds for long.
+const logLockOf = (file) => path.resolve(file) + ".lock";
+// The engine lock a guarded file is written under (the after-check's undo): its feature folder's (a .state.json, a feature's observed log), else the .specs folder's roadmap lock (roadmap.json, the project's observed
 // log, the launcher, the guards' record; dev-guardian's baseline: the project's). A folder that is gone, or holds no state: the .specs
 // folder's.
 function guardedLockOf(file) {
@@ -1582,7 +1586,7 @@ function insideDirAlias(root, p) {
 module.exports = { resolveProjectDir, unexpandedVar, expandHome, notProjectFolder, specsRoot, ensureDir, withDryRun, isDryRun, writeIfAbsent,
   writeFileAtomic, specWrite, removeSpecFile, removeEmptySpecDir, specsWriteBlock, gateRefusal, LOCK_FILE, withFeatureLock,
   featureLocked, featureBusyResult, withMoveLock, renameDirSync, removeLinkEntry, moveDirOrBusy, LOCK_IGNORE_LINES,
-  ensureLockIgnore, specsDirOf, roadmapBusyResult, withRoadmapLock, withLockFile, guardedLockOf, featureFolderOf, specsAbove, ROADMAP_LOCK_FILE, readJson, isObj, jsonRel, shapeError, withReadCache,
+  ensureLockIgnore, specsDirOf, roadmapBusyResult, withRoadmapLock, withLockFile, logLockOf, guardedLockOf, featureFolderOf, specsAbove, ROADMAP_LOCK_FILE, readJson, isObj, jsonRel, shapeError, withReadCache,
   readCacheKey, specsFileContained, specsWriteContained, readContained, readIfExists, readFileHead, readFileHeads, decodeText, existsCached,
   existsRaw, CHANGE_FILE, changeAlias, readDirCached, forgetCached, invalidateReadCache, safeReaddir, withinRoot, isDirSafe,
   FOLD_CASE, toPosix, isInsideDir, realPathLoose, networkPathInside, insideDirAlias, isNetworkPath, PROBE_IO,

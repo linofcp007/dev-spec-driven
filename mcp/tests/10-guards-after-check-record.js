@@ -220,6 +220,23 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       // (off) and holds an entry of its own, lowered in the same call — raised into it, that entry kept; the old record as it was
       carriedNone: { setup: (b) => sepRepo(b, "deny"), act: (x) => { repoint(x); },
         check: (x) => { const to = path.join(nowAt(x), ".specs", "roadmap.json"); return x.r.reason.includes("/repo.git/.specs/roadmap.json (left in place)" + NOTE) && x.r.reason.includes(RAISED) && x.r.reason.includes(READS_NOW) && read(to) === x.recB && read(x.rec) === x.recB && lineCount(x.r) === 1; } },
+      // (review 1) the new git folder's record the old one's copy behind three byte order marks — no record to the guards: never said to
+      // hold them, the old one put back where its folder still is
+      carriedBom: { setup: (b) => sepRepo(b, "deny"), act: (x) => { repoint(x); x.bom = String.fromCharCode(0xfeff).repeat(3) + x.recB; put(path.join(nowAt(x), ".specs", "roadmap.json"), x.bom); },
+        check: (x) => x.r.reason.includes("the guards it held could NOT be raised into ") && read(path.join(nowAt(x), ".specs", "roadmap.json")) === x.bom && read(x.rec) === x.recB },
+      // (review 1) a damaged record (read at the strictest level it names) the project no longer reads: said, never left unsaid
+      carriedBroken: { setup: (b) => { const x = sepRepo(b, "deny"); if (x.skip) return x; x.recB = "{\"approvalGuard\": \"deny\", "; fs.writeFileSync(x.rec, x.recB); return x; }, act: (x) => { repoint(x); },
+        check: (x) => x.r.reason.includes("the guards it held could NOT be raised into ") && read(x.rec) === x.recB && !fs.existsSync(path.join(nowAt(x), ".specs", "roadmap.json")) },
+      // (review 1) the repository above the project gone, one made in the project's own folder: its entry raised into that one under its key
+      // there, the other projects' entries (another key) put back with the record at the old place
+      carriedDown: { setup: (b) => { const x = nestedRepo(b); if (x.skip) return x; fs.rmSync(path.join(x.d, ".git"), { recursive: true, force: true }); as("mcp", null, () => S.approvalGuardLevel(x.d)); x.recB = read(x.rec); x.wasAt = P.ratchetEntryOf(x.recB, "inner"); return x; },
+        act: (x) => { fs.renameSync(path.join(x.B, ".git"), path.join(x.B, ".git-old")); git(x.d, "init", "-q"); },
+        check: (x) => { const now = read(x.own); return !!x.wasAt && /the guards it held were raised into \S*inner\/\.git\/\.specs\/roadmap\.json/.test(x.r.reason) && !!now && (P.ratchetEntryOf(now, ".") || {}).approvalGuard === x.wasAt.approvalGuard &&
+          P.ratchetEntryOf(now, "q") === null && P.ratchetEntryOf(now, "inner") === null && read(x.rec) === x.recB; } },
+      // (review 1) the project's own repository gone, the one above it read before too: its entry raised there under that record's key
+      carriedUp: { setup: (b) => { const x = nestedRepo(b); if (x.skip) return x; const j = JSON.parse(x.ownB); j.ratchet.projects["."].guard = "tests"; fs.writeFileSync(x.own, js(j) + "\n"); x.ownB = read(x.own); return x; },
+        act: (x) => { fs.renameSync(path.join(x.d, ".git"), path.join(x.d, ".git-old")); },
+        check: (x) => { const now = read(x.rec); return x.r.reason.includes("the guards it held were raised into ") && (P.ratchetEntryOf(now, "inner") || {}).guard === "tests" && js(P.ratchetEntryOf(now, "q")) === js(P.ratchetEntryOf(x.recB, "q")) && read(x.own) === x.ownB; } },
       carriedOver: { setup: (b) => sepRepo(b, "deny"), act: (x) => { repoint(x); put(path.join(nowAt(x), ".specs", "roadmap.json"), js({ meta: {}, ratchet: { v: 1, projects: { ".": { approvalGuard: "off" }, "sub/x": { approvalGuard: "deny" } } } })); writeInPlace(x.rec, LOW); },
         check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (put back as it was)" + NOTE) && x.r.reason.includes(RAISED) && x.r.reason.includes("(a guard record that appeared: kept") && raisedOver(path.join(nowAt(x), ".specs", "roadmap.json"), x.recB, "sub/x") && read(x.rec) === x.recB },
       // C-3: that git folder's .specs is a project's own (a steering folder in it) — never written into: said, the guards not raised
@@ -518,7 +535,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       ok(n >= 2 && !!it && it.verdict === "reported" && it.why === "keptOnly" && it.kept === keptAt && read(f) === before.toString() && read(keptAt) === low &&
         r.reason.includes("roadmap.json (the check's write did not reach the copy the guards read, and the agent's version could not be put back: it is in the kept copy)") &&
         // (review 2) nothing was put back: the line says it was left in place, never "What could be undone was put back"
-        r.reason.includes("It was left in place.") && !r.reason.includes("What could be undone was put back") && r.userNote.includes(keptAt),
+        r.reason.includes("Nothing was undone;") && !r.reason.includes("What could be undone was put back") && r.userNote.includes(keptAt),
         "1.56 AFTER (VSS): the agent's version not written back either — the file holds the one from before, the agent's in its kept copy: said so, with its command (got " +
         js({ n, item: it, f: read(f) === before.toString(), reason: r && r.reason.slice(0, 300) }) + ")");
     }
@@ -675,14 +692,14 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       // ---- 1.57: a record that is no record any more, its folder maybe the same one — nothing in it to keep: the one before back byte for
       // byte; another folder's, one naming a stricter level than the one before, a project's own roadmap, another version's record: left
       const ask1 = rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "ask" } } } });
-      const empties = ["{}\n", "[]", "", "{\"a\": ", "null", "7", js({ meta: { approvalGuard: "off" } }), js({ meta: {}, ratchet: { v: 1, projects: [] } }), js({ ratchet: "x" })].map((t) => run(t));
-      const kept = [js({ meta: { lang: "pt" } }), js({ meta: {}, ratchet: { v: 2, entries: { a: 1 } } }), js(["x"]), js({ meta: {}, ratchet: { v: 1, projects: ["x"] } })].map((t) => [t, run(t)]);
+      const empties = ["{}\n", "[]", "", " \n", "null", "7", js({ meta: { approvalGuard: "off" } }), js({ meta: {}, ratchet: { v: 1, projects: [] } }), js({ ratchet: "x" })].map((t) => run(t));
+      const kept = ["{\"a\": ", "{\"meta\": {\"lang\": \"pt\"},}", js({ meta: { lang: "pt" } }), js({ meta: {}, ratchet: { v: 2, entries: { a: 1 } } }), js(["x"]), js({ meta: {}, ratchet: { v: 1, projects: ["x"] } })].map((t) => [t, run(t)]);
       const strict = run("{\"approvalGuard\": \"deny\", ", { before: ask1 }), elseEmpty = run("{}\n", { other: true });
       const wasBroken = run(rec({ meta: {}, ratchet: { v: 1, projects: { ".": { approvalGuard: "off" } } } }), { before: "{\"approvalGuard\": \"deny\", " });
       all("1.57 AFTER (MERGE): a record that is no record any more — put back where its folder may be the same one and nothing in it is anyone's, left in place else (got " +
         js({ empties: empties.map((x) => x.r.items[0].verdict + "/" + (x.now === B)), kept: kept.map(([, x]) => x.r.items[0].why), strict: strict.r.items[0].why, elseEmpty: elseEmpty.r.items[0].why, wasBroken: wasBroken.r.items[0].verdict }) + ")", {
-        "{}, [], an empty file, cut text, null, a number, a skeleton: the one before back": () => empties.every((x) => x.r.items[0].verdict === "undone" && x.now === B && x.r.reason.includes("(put back as it was)")),
-        "a project's roadmap, another version's record, a list with something in it: left": () => kept.every(([t, x]) => x.r.items[0].why === "unmerged" && x.now === t),
+        "{}, [], an empty file, null, a number, a skeleton: the one before back": () => empties.every((x) => x.r.items[0].verdict === "undone" && x.now === B && x.r.reason.includes("(put back as it was)")),
+        "text that does not parse, a project's roadmap, another version's record, a list with something in it: left": () => kept.every(([t, x]) => x.r.items[0].why === "unmerged" && x.now === t),
         "text naming a stricter level than the one before: left": () => strict.r.items[0].why === "unmerged" && strict.now === "{\"approvalGuard\": \"deny\", ",
         "{} in another folder: left": () => elseEmpty.r.items[0].why === "elsewhere" && elseEmpty.now === "{}\n",
         "a damaged record naming deny, now a whole one with the guard off: the damaged one back": () => wasBroken.r.items[0].verdict === "undone" && wasBroken.now === "{\"approvalGuard\": \"deny\", ",
