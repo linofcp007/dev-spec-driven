@@ -2548,6 +2548,12 @@ const msg = {
         // (1.56) the file system gives the record's git folder no identity (an inode of 0): never written over
         unmerged: (p) => `${p} (the file system can't tell whether its git folder is still the same one, and the record can't be read to merge: left in place)`,
         raisedOnly: (p) => `${p} (the file system can't tell whether its git folder is still the same one, and the record lowers none of the guards: left in place)`,
+        // (1.56) two guard records of the call that are one file now (a junction put at a git folder): the other one's line judges it
+        shared: (p) => `${p} (now the same file as another guard record this call checked — its git folder was replaced or linked: left to that record's line)`,
+        // (1.56) a record no project reads, its git folder gone and the folder that held it gone or another one now
+        notThere: (p) => `${p} (its git folder is gone, and the folder that held it is gone or is another one now: nothing written there)`,
+        // (1.56) a paired record's write-back that the guards' spelling did not show, the agent's bytes not written back either
+        keptOnly: (p) => `${p} (the check's write did not reach the copy the guards read, and the agent's version could not be put back: it is in the kept copy)`,
         move: (p) => `${p} (moved by dev-spec in a way the check does not follow: left in place)`,
         record: (p) => `${p} (a guard record that appeared: kept — removing it would lower the guards)`,
         // (1.55.1) a guards' record the project no longer reads (its git folder moved, removed or replaced, or its .git names another):

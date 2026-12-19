@@ -238,51 +238,80 @@ function recordLowered(before, after) {
     return Object.keys(rb).some((f) => !isObj(ra[f]) || Object.keys(rb[f]).some((ph) => !own(ra[f], ph) || revokedAt(ra[f][ph]) < revokedAt(rb[f][ph])));
   });
 }
-// (1.56) A guards' record the merge reads whole: its ratchet.projects a map of entries, each an object whose approvalGuard (if it has one)
-// is on its ladder and whose revoked map (if it has one) is a map of maps — what recordLowered and probe.js ratchetEntryOf read without a
-// broken reading (one that reads the whole text's strictest level, which no entry-by-entry merge keeps)
+// (1.56) The record from before as the merge reads it: whole — its ratchet.projects a map of entries, each an object whose approvalGuard
+// (if it has one) is on its ladder and whose revoked map (if it has one) is a map of maps (no broken reading: one that reads the whole
+// text's strictest level, which no entry-by-entry merge keeps). The record now needs only the shape (review 1: a junk entry beside the
+// ones merged left the record lowered where 1.55.1 put it back) — its entries the guards read broken are kept at that reading at least.
 const RECORD_SETTINGS = ["approvalGuard", "guard", "evidence"];
-const mergeable = (j) => isObj(j) && isObj(j.ratchet) && isObj(j.ratchet.projects) && Object.keys(j.ratchet.projects).every((k) => {
+const shaped = (j) => isObj(j) && isObj(j.ratchet) && isObj(j.ratchet.projects);
+const mergeable = (j) => shaped(j) && Object.keys(j.ratchet.projects).every((k) => {
   const e = j.ratchet.projects[k];
   return isObj(e) && (!own(e, "approvalGuard") || ladderRank("approvalGuard", e.approvalGuard) >= 0) && (!own(e, "revoked") || (isObj(e.revoked) && Object.keys(e.revoked).every((f) => isObj(e.revoked[f]))));
 });
+// (1.56) Does a record (r) keep what the guards read in another (x), entry by entry? probe.js ratchetEntryOf — the guards' own reading — on
+// both texts, for every entry x holds: each setting at least as strict, each revocation there and no earlier; an entry r's reading finds
+// broken (one kept as the record now had it) holds only where x's names no edit guard, evidence mode or revocation (a broken reading keeps
+// a level alone: the whole text's strictest) and its level is no lower. A check of the bytes written, never assumed.
+function holdsAll(x, r) {
+  const jx = parseJson(x);
+  if (!shaped(jx)) return false;
+  const tx = textOf(x), tr = textOf(r);
+  return Object.keys(jx.ratchet.projects).every((k) => {
+    const ex = ratchetEntryOf(tx, k), er = ratchetEntryOf(tr, k);
+    if (!ex) return true;
+    if (!er || ladderRank("approvalGuard", er.approvalGuard) < ladderRank("approvalGuard", ex.approvalGuard)) return false;
+    if (er.broken) return !own(ex, "guard") && !own(ex, "evidence") && !own(ex, "revoked");
+    if (["guard", "evidence"].some((s) => own(ex, s) && ladderRank(s, er[s]) < ladderRank(s, ex[s]))) return false;
+    const rx = isObj(ex.revoked) ? ex.revoked : {}, rr = isObj(er.revoked) ? er.revoked : {};
+    return Object.keys(rx).filter((f) => isObj(rx[f])).every((f) => own(rr, f) && isObj(rr[f]) && Object.keys(rx[f]).every((ph) => own(rr[f], ph) && revokedAt(rr[f][ph]) >= revokedAt(rx[f][ph])));
+  });
+}
 // (1.56) A guards' record raised back, never lowered — for one whose git folder may not be the one before the call (hooks/after-hook.js
-// merge: the file system gives no folder identity, or another folder stands at the path and a project of the call reads it): the record
-// now (cur) with every entry of the one before (bef) raised into it — each setting at the stricter of the two (probe.js ladderRank), each
-// revocation at the later time, an entry it lacks added whole, every other entry, field and key it holds kept — and its meta.approvalGuard
-// the strictest of both metas and every entry (guards.js writeSite's rule: a raise never lowers it). → { buf, asWas } — asWas: the record
-// now holds nothing past the one before (recordLowered from now to before finds nothing), which is written back byte for byte — |
-// { none: true } (the record now lowers nothing of the one before: nothing to raise) | null (either is no record the merge reads whole)
-function recordRaised(bef, cur) {
+// merge: the file system gives no folder identity, or another folder stands at the path and a project of the call reads it — other): the
+// record now (cur) with every entry of the one before (bef) raised into it — each setting at the stricter of the two (probe.js ladderRank),
+// each revocation at the later time, an entry it lacks added whole, every other entry, field and key it holds kept — and its
+// meta.approvalGuard the strictest of both metas and every entry (guards.js writeSite's rule: a raise never lowers it). → { buf, asWas } —
+// asWas: the record now holds nothing past the one before (recordLowered from now to before finds nothing) and its folder may be the same
+// one (never for other: another folder's record is never written over — review 1), so the one before goes back byte for byte — |
+// { none: true } (the record now lowers nothing of the one before: nothing to raise) | null (the one before not whole, the one now not shaped)
+function recordRaised(bef, cur, other) {
   const jb = parseJson(bef), jc = parseJson(cur);
-  if (!mergeable(jb) || !mergeable(jc)) return null;
+  if (!mergeable(jb) || !shaped(jc)) return null;
   // (the record's own meta.approvalGuard judges a command aimed at the record itself: never lowered either — recordLowered reads entries)
   const metaRank = (j) => (isObj(j.meta) && own(j.meta, "approvalGuard") ? ladderRank("approvalGuard", j.meta.approvalGuard) : -1);
-  if (!recordLowered(cur, bef) && metaRank(jc) <= metaRank(jb)) return { buf: bef, asWas: true };
+  if (!other && !recordLowered(cur, bef) && metaRank(jc) <= metaRank(jb)) return { buf: bef, asWas: true };
   if (!recordLowered(bef, cur) && metaRank(jc) >= metaRank(jb)) return { none: true };
   const R = JSON.parse(JSON.stringify(jc)), copy = (v) => JSON.parse(JSON.stringify(v));
-  // (an own key named __proto__ — JSON.parse makes one — is set as a key, never as the prototype)
+  // (an own key named __proto__ — JSON.parse makes one — is set as a key, never as the prototype; every key is looked up as an OWN one)
   const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+  const tc = textOf(cur);
   const projects = R.ratchet.projects;
   for (const k of Object.keys(jb.ratchet.projects)) {
     const eb = jb.ratchet.projects[k];
     if (!own(projects, k)) { put(projects, k, copy(eb)); continue; }
+    // (an entry the guards read broken now — no object, an approvalGuard off its ladder: at that reading's level, then raised)
+    const cr = ratchetEntryOf(tc, k);
+    if (!isObj(projects[k])) put(projects, k, {});
     const e = projects[k];
+    if (cr && cr.broken) put(e, "approvalGuard", cr.approvalGuard);
     for (const s of RECORD_SETTINGS) if (own(eb, s) && ladderRank(s, eb[s]) > ladderRank(s, own(e, s) ? e[s] : undefined)) put(e, s, eb[s]);
     if (!own(eb, "revoked")) continue;
-    if (!own(e, "revoked")) put(e, "revoked", {});
+    if (!own(e, "revoked") || !isObj(e.revoked)) put(e, "revoked", {});
     for (const f of Object.keys(eb.revoked)) {
-      if (!own(e.revoked, f)) put(e.revoked, f, {});
+      if (!own(e.revoked, f) || !isObj(e.revoked[f])) put(e.revoked, f, {});
       for (const ph of Object.keys(eb.revoked[f])) if (!own(e.revoked[f], ph) || revokedAt(eb.revoked[f][ph]) > revokedAt(e.revoked[f][ph])) put(e.revoked[f], ph, eb.revoked[f][ph]);
     }
   }
+  // (and at least the level the guards read in each entry of the record now — a broken one's is the whole text's strictest, which the
+  // text written must still name)
   let top = Math.max(0, metaRank(jb), metaRank(jc));
-  for (const k of Object.keys(projects)) if (own(projects[k], "approvalGuard")) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
+  for (const k of Object.keys(projects)) if (isObj(projects[k]) && own(projects[k], "approvalGuard")) top = Math.max(top, ladderRank("approvalGuard", projects[k].approvalGuard));
+  for (const k of Object.keys(jc.ratchet.projects)) top = Math.max(top, ladderRank("approvalGuard", (ratchetEntryOf(tc, k) || {}).approvalGuard));
   if (!isObj(R.meta)) R.meta = {};
   put(R.meta, "approvalGuard", LEVELS[top]);
   const buf = Buffer.from(JSON.stringify(R, null, 2) + "\n", "utf8");
-  // (what it writes lowers neither: checked by the reader that judges a lowering, never assumed)
-  return recordLowered(cur, buf) || recordLowered(bef, buf) || metaRank(R) < Math.max(metaRank(jb), metaRank(jc)) ? null : { buf };
+  // (what it writes lowers neither — by the guards' reading of both, never assumed)
+  return !holdsAll(cur, buf) || !holdsAll(bef, buf) || metaRank(R) < Math.max(metaRank(jb), metaRank(jc)) ? null : { buf };
 }
 
 // ---- judging one change ----------------------------------------------------------------------------------------------------------
@@ -326,9 +355,14 @@ function judge(ch, ctx) {
   // (1.55) a folder or a special file (a FIFO, a device) now where the file was: an undo's read could wait on it for ever, its write fail —
   // reported, never undone
   if (ch.notFile) return { verdict: "report", why: "notFile" };
+  // (1.56, review 1) a guards' record that is now one file with another this call checked (the hook's shared: a junction put at its git
+  // folder, a nested project's .git linked to the outer one's) — left to that record's line, never written from here
+  if (ch.shared) return { verdict: "report", why: "shared" };
   // (1.55.1, review 2) a guards' record no project of the call reads, in another git folder at the same path now (the hook's elsewhere):
   // that folder's — never written over; (1.56) nor written into, holding none
   if (ch.elsewhere) return { verdict: "report", why: ch.kind === "gone" ? "elsewhereNone" : "elsewhere" };
+  // (1.56, review 1) one no project reads whose git folder is gone, the folder that held it gone or another one now: nothing made there
+  if (ch.parentOther) return { verdict: "report", why: "notThere" };
   // (1.55, review 1 R1-07) its project's replay threw (a journal that can't be read whole): never judged on half a replay
   if (ch.replayFailed) return { verdict: "report", why: "unchecked" };
   // (1.55.1) a guards' record the project no longer reads, as it was (the hook's left, read again where it is): nothing happened to it
@@ -403,7 +437,7 @@ function judge(ch, ctx) {
   // project of the call reads it): the entries from before raised into it, its own kept — never written over (recordRaised); one the merge
   // can't read whole, or one that lowers nothing, left in place and reported
   if (ch.record === true && ch.merge === true && beforeKnown && ch.before) {
-    const m = after ? recordRaised(before, after) : null;
+    const m = after ? recordRaised(before, after, ch.other === true) : null;
     if (!m || m.none) return { verdict: "report", why: ch.other ? "elsewhere" : m ? "raisedOnly" : "unmerged" };
     return held(ch, ctx, { restore: m.buf, merged: m.asWas ? false : ch.other ? "elsewhere" : "here" });
   }
@@ -826,7 +860,9 @@ function afterCheck(input) {
       const done = Date.now() >= ctx.deadline ? "late" : undo(ch, j, ctx);
       if (done === "undone") { item.verdict = "undone"; item.kept = ch.kept || null; item.folderGone = ch.folderGone; item.back = j.back === true; item.fresh = j.fresh === true; item.merged = j.merged || false; } else {
         item.verdict = "reported"; item.why = done;
-        if (ch.keptStays === true && ch.kept) item.kept = ch.kept; // (1.56) the agent's version is only in its kept copy
+        // (1.56) the agent's version is only in its kept copy, the file holding the one from before (review 1: "left in place" said it
+        // held the agent's)
+        if (ch.keptStays === true && ch.kept) { item.kept = ch.kept; item.why = "keptOnly"; }
       }
     }
     items.push(item);
@@ -845,7 +881,7 @@ function afterCheck(input) {
   const line = (x) => (x.verdict === "undone" ? undoneLine(x) : x.verdict === "accepted" ? A.line.leftInPlace(x.rel) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel)) +
     (x.left ? A.line.leftNote() : "");
   const list = (xs) => xs.slice(0, AFTER_LINES).map(line).join("; ") + (xs.length > AFTER_LINES ? "; " + A.more(xs.length - AFTER_LINES) : "");
-  const undone = shown.filter((x) => x.verdict === "undone");
+  const undone = shown.filter((x) => x.verdict === "undone" || x.why === "keptOnly");
   // (1.56) and a file reported whose agent's version is only in its kept copy (keptStays)
   const cmds = shown.filter((x) => x.verdict === "undone" || x.kept).slice(0, AFTER_LINES).flatMap((x) => restoreCommands(x, input.win === true));
   return { items, block: true, reason: A.blockReason(deny ? "deny" : "ask", list(shown), undone.length > 0), userNote: A.userNote(list(shown), cmds) };
