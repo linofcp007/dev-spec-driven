@@ -2413,7 +2413,7 @@ const msg = {
           failed: (to) => `; NÃO foi possível subir os guardas que tinha em ${to}, o registo que este projeto lê agora`,
           overlap: (to) => `; ao mesmo tempo correu uma chamada aprovada: os guardas que tinha não foram subidos em ${to}, o registo que este projeto lê agora`,
         },
-        relinked: (p, to) => `${p} (reposto na sua própria pasta: a ligação que a chamada deixou com esse nome, para ${to}, foi removida)`,
+        relinked: (p, to) => `${p} (reposto na sua própria pasta: removida a ligação que a chamada deixou com esse nome, para ${to})`,
         keyNote: () => " — este projeto já não lê a sua própria entrada nesse registo dos guardas: o seu .git foi movido, removido ou substituído, ou aponta agora para outra pasta git",
         leftNote: () => " — um registo dos guardas que este projeto já não lê: a sua pasta git foi movida, removida ou substituída, ou o seu .git aponta agora para outra",
       },
