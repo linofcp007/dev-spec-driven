@@ -282,6 +282,8 @@ function judge(ch, ctx) {
   if (ch.notFile) return { verdict: "report", why: "notFile" };
   // (1.55, review 1 R1-07) its project's replay threw (a journal that can't be read whole): never judged on half a replay
   if (ch.replayFailed) return { verdict: "report", why: "unchecked" };
+  // (1.55.1) a guards' record the project no longer reads, as it was (the hook's left, read again where it is): nothing happened to it
+  if (ch.left === true && ch.record === true && ch.before && ch.after && ch.before.d && ch.before.d === ch.after.d) return { verdict: "accepted", why: "same" };
   // (1.55) a file the walk could not read now (past 32 MB, or locked) is read once more, whole up to UNREAD_MAX — the engine reads a
   // state of any size, so a forged one padded past the walk's bound is in force —: read, it is judged as any change (a lock gone by now:
   // the journal tells an engine write); still not (a lock, no permission, past UNREAD_MAX): nothing to compare, nothing to keep — reported
@@ -703,12 +705,17 @@ function undo(ch, r, ctx) {
         ch.kept = kept;
       }
       if (r.restore === null) { if (cur !== null) removeSpecFile(ch.file); } else writeFileAtomic(ch.file, r.restore);
-      // (1.55.1) one file through two spellings (the hook's sameFiles): read once more through the one the walk after read — a pairing of
-      // another file (a shadow copy or a cloned volume repeating the folder's and the file's identity) left what is read as it was:
-      // never called put back
-      if (typeof ch.as === "string" && ch.as !== ch.file && r.restore !== null) {
+      // (1.55.1) a guards' record through two spellings (the hook's sameFiles: its folder's identity): read once more, under the record's
+      // lock still, through the one the walk after read — a pairing of another file (a shadow copy or a cloned volume repeating the
+      // folder's and the file's identity) left what the guards read as it was: the file written is put back as the agent left it, and
+      // the record is never called put back (records only: a project file pairs by its folded path, and an observed log takes appends
+      // under no lock — review 1)
+      if (ch.record === true && typeof ch.as === "string" && ch.as !== ch.file && r.restore !== null) {
         const seen = readBytes(ch.as);
-        if (seen === null || stateDigest(ch.as, seen) !== stateDigest(ch.file, r.restore)) return "failed";
+        if (seen === null || stateDigest(ch.as, seen) !== stateDigest(ch.file, r.restore)) {
+          if (cur !== null) try { writeFileAtomic(ch.file, cur); } catch { /* failed either way */ }
+          return "failed";
+        }
       }
       return "undone";
     }, { waitMs, onBusy: () => { ctx.busy.add(lock); return "busy"; }, onRefused: () => "failed" });
@@ -750,27 +757,28 @@ function afterCheck(input) {
     ctx.project = project;
     let j;
     try { j = judge(ch, ctx); } catch { j = { verdict: "report", why: "unchecked" }; } // (a judge that throws reports its file, never the whole check)
+    // (1.55.1) left: a guards' record this project no longer reads — always shown, but beside a call the user approved (asked)
     const item = { file: ch.file, rel: path.relative(project.dir, ch.file).split(path.sep).join("/"), project: project.dir, kind: ch.kind, verdict: "accepted", why: j.why,
-      ...(ch.left === true && ch.record === true && ch.kind === "gone" ? { left: true } : {}) };
+      ...(ch.left === true && ch.record === true && j.why !== "asked" ? { left: true } : {}) };
     if (j.verdict === "report") item.verdict = "reported";
     if (j.verdict === "undo") {
       const done = Date.now() >= ctx.deadline ? "late" : undo(ch, j, ctx);
       if (done === "undone") { item.verdict = "undone"; item.kept = ch.kept || null; item.folderGone = ch.folderGone; item.back = j.back === true; item.fresh = j.fresh === true; } else { item.verdict = "reported"; item.why = done; }
     }
     items.push(item);
-    if (item.verdict !== "accepted") {
-      if (items.filter((x) => x.verdict !== "accepted").length === 1) lang = projectLang(project.dir);
+    if (item.verdict !== "accepted" || item.left) {
+      if (items.filter((x) => x.verdict !== "accepted" || x.left).length === 1) lang = projectLang(project.dir);
       if (project.level >= 2) deny = true;
     }
   }
-  const shown = items.filter((x) => x.verdict !== "accepted");
+  const shown = items.filter((x) => x.verdict !== "accepted" || x.left);
   if (!shown.length) return { items, block: false };
   const A = i18n.msg(lang).afterCheck;
   const undoneLine = (x) => (x.fresh ? A.line.removed : x.kind === "added" ? (x.back ? A.line.undone : A.line.removed) : x.kind === "gone" ? (x.folderGone ? A.line.back : A.line.restored) : A.line.undone)(x.rel);
-  // (1.55.1) a guards' record the project no longer reads (its .git moved, or names another git folder): that first — its guards no longer
-  // apply here, whatever the undo did (written back at its old place, or not: left there)
-  const line = (x) => (x.left ? (x.verdict === "undone" ? A.line.recordLeftBack : A.line.recordLeft)(x.rel)
-    : x.verdict === "undone" ? undoneLine(x) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel));
+  // (1.55.1) a guards' record the project no longer reads: what happened to it, then that — never in place of it (review 1: a record
+  // lowered in place, one that could not be written back, read as harmless)
+  const line = (x) => (x.verdict === "undone" ? undoneLine(x) : x.verdict === "accepted" ? A.line.leftInPlace(x.rel) : A.line[x.why] ? A.line[x.why](x.rel) : A.line.failed(x.rel)) +
+    (x.left ? A.line.leftNote() : "");
   const list = (xs) => xs.slice(0, AFTER_LINES).map(line).join("; ") + (xs.length > AFTER_LINES ? "; " + A.more(xs.length - AFTER_LINES) : "");
   const undone = shown.filter((x) => x.verdict === "undone");
   const cmds = undone.slice(0, AFTER_LINES).flatMap((x) => restoreCommands(x, input.win === true));
