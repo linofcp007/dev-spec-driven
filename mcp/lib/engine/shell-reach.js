@@ -473,13 +473,20 @@ function reachTakes(W, project, disk, sub) {
   const win = W.win, R = typeof project === "string" ? fsPosix(project.trim(), win) : "", fold = (s) => (win ? s.toLowerCase() : s), out = [];
   if (!gitAbs(R) || R.includes(SHELL_VAR)) return { acts: out, later: false };
   if (W.reachOver && W.names && !sub) return { acts: [{ kind: "unreadable", why: "too-long", expanded: "paths", length: REACH_TEXTS, source: "shell" }], later: false };
-  const names = R.split("/").filter(Boolean), isIt = (at) => fold(at) === fold(R) || (RE_SHELL_WILD.test(at) && belowProject((at + "/x").split("/").filter(Boolean), names, win).includes("x")); // (1.57: `*/.specs/…`)
-  for (const [at, acts] of W.acts) if (!sub || isIt(at)) out.push(...acts);
+  // The project by its text and, where it or the folder the command runs in is another by its real path — a link, an 8.3 name —, by that one too: [its names, what it
+  // makes of a path of the command's]. (1.57: the command's own folder as well — a project found below it is known by its real path. The file system is asked for a listing that may name the state, or of a project found there.)
+  const split = (t) => t.split("/").filter(Boolean), names = split(R), ways = [[names, (d) => d]];
   const lists = W.reach.filter((e) => e.item && mayName(e, win));
+  if (disk && (sub || lists.length)) {
+    const real = diskFolder({ win }), from = W.from, r2 = real(R), f2 = real(from);
+    if (fold(r2) !== fold(R) || fold(f2) !== fold(from)) ways.push([split(r2), (d) => (fold(d) === fold(from) || fold(d).startsWith(trimSlashEnd(fold(from)) + "/") ? f2 + d.slice(from.length) : d)]);
+  }
+  const isIt = (at) => ways.some(([N, to]) => { const A = split(to(at)); return (A.length === N.length && A.every((n, i) => fold(n) === fold(N[i]))) || (RE_SHELL_WILD.test(at) && belowProject(A.concat("x"), N, win).includes("x")); }); // (1.57: `*/.specs/…`)
+  for (const [at, acts] of W.acts) if (!sub || isIt(at)) out.push(...acts);
   let later = false;
   let held = null;
   const state = () => held || (held = stateOf(R));
-  for (const e of W.reach) if (e.g) for (const rel of belowProject(e.g.filter(Boolean), names, win)) {
+  for (const e of W.reach) if (e.g) for (const rel of new Set(ways.flatMap(([N, to]) => belowProject(split(to(e.g.join("/"))), N, win)))) {
     const may = firstMay(rel, win, disk ? R : null);
     if (!may) continue;
     // (a remover's wildcard takes what is there: `**/dist` is no feature's folder where none has that name)
@@ -490,19 +497,18 @@ function reachTakes(W, project, disk, sub) {
   let maybe = false; // (1.57: a listing above .specs/ whose filter the text does not decide)
   if (!disk) return { acts: out, later: true };
   W.steps = REACH_STEPS; // (a project's own: what the folders' reading asked is not taken from it)
-  const kids = kidsOf(R, W), real = diskFolder({ win }), from = W.from, at = [[names, (d) => d]], r2 = real(R);
-  if (fold(r2) !== fold(R)) { const f2 = real(from); at.push([r2.split("/").filter(Boolean), (d) => (fold(d).startsWith(fold(from)) ? f2 + d.slice(from.length) : d)]); }
+  const kids = kidsOf(R, W);
   for (const e of lists) for (const q of state()) {
     if (!(q.file || (e.deep && e.op === "replace"))) continue;
     if (W.steps < 0) return { acts: sub ? out : out.concat([{ kind: "unreadable", why: "too-long", expanded: W.names ? "paths" : "folders", length: REACH_TEXTS, source: "shell" }]), later: false };
-    for (const [N, to] of at) {
+    for (const [N, to] of ways) {
       const v = e.item.l.up ? upSays(e, N, q, to, W, kids) : itemSays(e, N, q, to, W);
       if (v.say === 2 || (v.say === 1 && v.inside)) { out.push(q.act); break; }
       if (v.say === 1 && !e.item.l.dotless) maybe = true;
     }
   }
   // (1.57: the project's own folder, or one above it, as the folder of an item)
-  for (const e of lists) if (e.item.l.up && e.deep && e.op === "replace" && W.steps >= 0) for (const [N, to] of at) if (aboveProject(N, e.item.l.up, shellDown("specs")).some((x) => upSays(e, x.N, x.q, to, W, kids).say === 2)) { out.push(shellDown("specs")); break; }
+  for (const e of lists) if (e.item.l.up && e.deep && e.op === "replace" && W.steps >= 0) for (const [N, to] of ways) if (aboveProject(N, e.item.l.up, shellDown("specs")).some((x) => upSays(e, x.N, x.q, to, W, kids).say === 2)) { out.push(shellDown("specs")); break; }
   return { acts: out, later: false, maybe };
 }
 // The state a project keeps, what of it is there: roadmap.json, each feature's .state.json and observed log, dev-guardian's baseline; and the

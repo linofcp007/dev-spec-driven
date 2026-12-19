@@ -25,6 +25,18 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     ok(wrong.length === 0, "1.57 state reach — " + (want === "deny" ? "" : "[" + want + "] ") + name + " (" + list.length + " commands, " + want + "; wrong: " + js(wrong) + ")");
   };
   for (const [name, group] of Object.entries(require(path.join(__dirname, "tests", "fixtures", "state-more.json")))) for (const want of ["deny", "silent"]) rows(name, want, group[want]);
+  // …the folder the command runs in reached through a link: the projects below are known by their real path
+  {
+    const via = path.join(box, "via");
+    let why = null;
+    try { fs.symlinkSync(path.join(box, "ws"), via, "junction"); } catch (e) { why = e.code || String(e); }
+    if (why) skip("1.57 state reach — a project below a folder reached through a link", "no links here (" + why + ")");
+    else {
+      const list = [["deny", "for f in $(find . -name .state.json); do rm -f $f; done"], ["deny", "for f in */.specs/*/.state.json; do rm -rf ${f%/*}; done"], ["deny", "find . -name package.json | xargs dirname | xargs rm -rf"], ["silent", "for d in */; do rm -rf \"$d/dist\"; done"]];
+      const got = list.map(([, c]) => judge("B", c, via));
+      ok(list.every(([want], i) => got[i] === want), "1.57 state reach — a project below a folder reached through a link (got " + js(got) + ")");
+    }
+  }
   // …a branch that always runs is not read as one: what the name held before may still be there
   rows("[stated] a name set again in a branch that always runs", "deny", ["B | D=.specs; case x in x) D=src;; esac; rm -rf $D", "B | D=.specs; { true; } | cat && { D=src; true; }; rm -rf $D"]);
 
