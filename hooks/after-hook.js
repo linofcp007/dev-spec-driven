@@ -579,19 +579,23 @@ function after(payload, ids, started) {
     return idsOf.get(set).has(k);
   };
   const readsAll = new Set(nowW.recs.flatMap((s) => [...s]));
-  // (1.57) the record a project reads now where it read one before (site: { t, r, k }) — through the same `.git` (the folder holding it: t) →
-  // { into } —, or, none in that folder now, the nearest it reads (a `.git` made in the project's own folder, or the one above it), or one it
-  // reads by another key (review 2: its folder renamed in letter case, or moved with a link left at its old name): the project's own
-  // entry alone, under its key there → { into, intoKey: [its keys in the record before, its key now] } (review 2: every key it read that record
-  // by — the stricter of two was lost) | {} (it reads none, the same one by the same key, or its folder is gone: review 1, a nested clone
-  // deleted got an entry in the repository above; its .specs/ moved aside is no such case — review 2)
+  // (1.57) the record the `.git` in the folder that led to one before the call (site: { t, r, k }) leads to now: another → { into } (what the
+  // one before held is raised into it — after.js carry) | {}
   const sitesOf = (p) => (Array.isArray(p.sites) ? p.sites.filter((s) => isObj(s) && typeof s.t === "string" && typeof s.r === "string" && typeof s.k === "string") : []);
+  // a project still at its place: a folder holding something, or a link to one holding .specs/ — its .specs/ moved aside in the call
+  // is one (review 2); a nested clone deleted, a submodule git emptied, a file or a link to another folder put there is none (review 1 and 3:
+  // an entry was raised in the repository above, for a project that is gone)
+  const there = (dir) => { try { return fs.lstatSync(dir).isDirectory() ? fs.readdirSync(dir).length > 0 : fs.lstatSync(dir).isSymbolicLink() && fs.statSync(path.join(dir, ".specs")).isDirectory(); } catch { return false; } };
   const intoNow = (i, was) => {
-    if (!was || !lstat(pre.projects[i].dir)) return {};
-    const sites = nowW.sites[i] || [], now = sites.find((s) => s.t === was.t) || sites[0];
-    if (!now || (now.r === was.r && now.k === was.k)) return {};
-    return now.t === was.t && now.k === was.k ? { into: now.r } : { into: now.r, intoKey: [[...new Set([was, ...sitesOf(pre.projects[i]).filter((s) => s.r === was.r)].map((s) => s.k))], now.k] };
+    const now = was ? (nowW.sites[i] || []).find((s) => s.t === was.t) : null;
+    return now && now.r !== was.r ? { into: now.r } : {};
   };
+  // (1.57, review 3) each place (a record and the project's key there) its guards stood at before the call and it reads no more — its
+  // `.git` moved, replaced or pointed elsewhere, its folder renamed (in letter case too) or moved with a link left; a linked worktree inside
+  // its main one stands at two in one record; one respelled counts too: it is in force still — → the engine holds the project's floor by its outcome
+  // (after.js settle), whichever changed
+  const lostBy = (i) => sitesOf(pre.projects[i]).filter((s) => !(nowW.sites[i] || []).some((n) => n.k === s.k && n.r === s.r))
+    .map((s) => ({ s, h: held.get(ek(s.r)) })).filter((x) => x.h).map(({ s, h }) => ({ r: s.r, k: s.k, before: { d: h.e.d || null, b: h.e.b || null } }));
   const siteNaming = (p, rec) => sitesOf(p).find((s) => s.r === rec);
   const SAME = new Set(), FROM_OTHER = new Set(); // (1.56) record changes: in their own git folder; added here, held by another's walk before
   pre.projects.forEach((p, i) => {
@@ -679,19 +683,8 @@ function after(payload, ids, started) {
       const y = linkOnWay(r, path.dirname(path.dirname(r)), links) ? null : look(r, false);
       changes.push({ file: r, kind: "changed", before: { d: h.e.d || null, b: h.e.b || null }, after: y && y.d ? { d: y.d } : null, git: null, record: true, left: true, via: true, ...intoNow(i, siteNaming(p, r)) });
     }
-    // (1.57, review 1) a record the project still reads, but no more by the key its guards stand under: a linked worktree inside its main
-    // one (<main>/.claude/worktrees/w1) reads its repository's record as "." through its own `.git` and, by its path, through the main
-    // one's — its `.git` pointed elsewhere or taken away, the entry was read no more and no line said so
-    for (const s of sitesOf(p)) {
-      if (!readBy(mineNow, s.r) || (nowW.sites[i] || []).some((n) => n.k === s.k && (n.r === s.r || (hereId(gitFolderId(n.r)) !== null && hereId(gitFolderId(n.r)) === hereId(gitFolderId(s.r)))))) continue;
-      const to = intoNow(i, s), h = held.get(ek(s.r));
-      if (!to.into || !h) continue;
-      const mine = changes.find((ch) => ch.record && ch.before && ch.file === s.r);
-      if (mine) { Object.assign(mine, to, { left: true, lostKey: s.k }); continue; }
-      const y = linkOnWay(s.r, path.dirname(path.dirname(s.r)), links) ? null : look(s.r, false);
-      changes.push({ file: s.r, kind: "changed", before: { d: h.e.d || null, b: h.e.b || null }, after: y && y.d ? { d: y.d } : null, git: null, record: true, left: true, via: true, lostKey: s.k, ...to });
-    }
-    perProject.push({ dir: p.dir, level: p.level, changes });
+    const lost = there(p.dir) ? lostBy(i) : [];
+    perProject.push({ dir: p.dir, level: p.level, changes, ...(lost.length ? { lost, now: nowW.sites[i] || [] } : {}) });
   });
   // (1.56, review 1) guards' record changes that are one file NOW (a junction put at a git folder, a nested project's .git linked to the
   // outer one's: two records before, one after) — judged once: an added one another project's walk held before is that project's record
@@ -735,9 +728,9 @@ function after(payload, ids, started) {
   const projects = [], all = [];
   for (const pp of perProject) {
     const changes = pp.changes.filter((ch) => !drop.has(ch));
-    if (changes.length) { projects.push({ dir: pp.dir, level: pp.level, changes }); all.push(...changes); }
+    if (changes.length || pp.lost) { projects.push({ ...pp, changes }); all.push(...changes); }
   }
-  if (!all.length) return null;
+  if (!projects.length) return null;
   const others = askedOthers(base, sdir, ids.id, pre.t, now, typeof payload.agent_id === "string" && payload.agent_id ? payload.agent_id : null);
   gitVerdicts(all.filter((ch) => !ch.via && siteOf(ch.file)), siteOf, pre.t, started + AFTER_BUDGET_MS);
   const spec = require(path.join(__dirname, "..", "mcp", "lib", "spec.js"));

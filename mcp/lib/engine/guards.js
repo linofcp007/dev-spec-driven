@@ -550,8 +550,9 @@ function siteHoldsEntry(s) {
 // parses with no ratchet object (a project's roadmap, or a hand edit of one) → what each mode answers for a record of another shape — a
 // raise "broken", a revocation "unparsed" (their own rules below), a set notRecord. Text that doesn't parse is still rewritten by a set
 // (by design: doctor's remedy for a broken record is the user's init). Asked before anything is made there and again under the lock.
-function notRecordWhy(commonDir, raise, revoke) {
-  if (specsHoldProject(path.join(commonDir, ".specs"))) return "notRecord";
+// until (the after-check's raise): the time this look may take — past it, it throws.
+function notRecordWhy(commonDir, raise, revoke, until) {
+  if (specsHoldProject(path.join(commonDir, ".specs"), undefined, until)) return "notRecord";
   const r = siteRecordRead(commonDir);
   if (r === "none" || r === "broken") return null;
   let j;
@@ -561,7 +562,7 @@ function notRecordWhy(commonDir, raise, revoke) {
 }
 // THE door to a site's record (writeSite's, and 1.57 raiseRecord's): the folder pinned, the refusals, the lock, and fn(r, write) under it
 // — r: siteRecordRead's answer as it is now; write(text) → null | the refusal. raise / revoke: what notRecordWhy answers for.
-function onRecord(commonDir, raise, revoke, waitMs, fn) {
+function onRecord(commonDir, raise, revoke, waitMs, fn, until) {
   // (1.46.1 R1461-01) the site pinned to its REAL path once — every check, the lock and the write on it, never again through a link the
   // walk met (a junction in the commondir's path, flipped after the check, sent the write into another project's .specs/) — and that
   // path read again right before the write: a link made on it since → refused (notFolder). Stated: a folder swapped in the instant
@@ -576,12 +577,12 @@ function onRecord(commonDir, raise, revoke, waitMs, fn) {
   let st = null;
   try { st = fs.lstatSync(specs); } catch { st = null; }
   if (st && (st.isSymbolicLink() || !st.isDirectory())) return { ok: false, why: "notFolder" };
-  const pre = st ? notRecordWhy(real, raise, revoke) : null; // (1.46.1) no lock, no .gitignore made in a project's .specs
+  const pre = st ? notRecordWhy(real, raise, revoke, until) : null; // (1.46.1) no lock, no .gitignore made in a project's .specs
   if (pre) return notRecord(pre);
   try { ensureDir(specs); } catch (e) { return { ok: false, why: "error", detail: String(e && e.message || e) }; }
   const fail = (why) => () => ({ ok: false, why });
   return withLockFile(path.join(specs, ROADMAP_LOCK_FILE), () => {
-    const nr = notRecordWhy(real, raise, revoke); // (1.46.1, under the lock: as it is now)
+    const nr = notRecordWhy(real, raise, revoke, until); // (1.46.1, under the lock: as it is now)
     if (nr) return notRecord(nr);
     return fn(siteRecordRead(real), (text) => { // under the lock: the record as it is now (no memo)
       if (!stillPinned()) return { ok: false, why: "notFolder" }; // (1.46.1 R1461-01) a link made on the pinned path since the checks
@@ -652,13 +653,14 @@ function writeSite(s, patch, mode, revoke) {
 }
 // (1.57) The after-check's carry (engine/after.js): what another record held raised into the record of commonDir — raised(text now | null:
 // none there) → the text to write | null (it holds all of it already) | undefined (it can't be raised into). Never through a link, never a
-// project's .specs, never a record that can't be read (onRecord, as a raise). → { ok: true, changed? } | { ok: false, why }
-function raiseRecord(commonDir, raised, waitMs) {
+// project's .specs, never a record that can't be read (onRecord, as a raise). until: no look at that .specs past it (throws). → { ok: true,
+// changed? } | { ok: false, why }
+function raiseRecord(commonDir, raised, waitMs, until) {
   return onRecord(commonDir, true, null, waitMs, (r, write) => {
     const text = r === "broken" ? undefined : raised(r === "none" ? null : r.text);
     if (text === undefined) return { ok: false, why: "broken" };
     return text === null ? { ok: true } : write(text) || { ok: true, changed: true };
-  });
+  }, until);
 }
 
 // ---------------------------------------------------------------------------

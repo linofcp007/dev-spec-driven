@@ -2400,6 +2400,7 @@ const msg = {
           raised: (to) => `; los guardias que tenía se subieron en ${to}, el registro que este proyecto lee ahora`,
           held: (to) => `; ${to}, el registro que este proyecto lee ahora, tiene los guardias que él tenía`,
           failed: (to) => `; NO se pudieron subir los guardias que tenía en ${to}, el registro que este proyecto lee ahora`,
+          own: (to) => `; los guardias de este proyecto se subieron en ${to}, el registro que lee ahora — NO se pudo subir el resto de ese registro`,
           overlap: (to) => `; a la vez se ejecutó una llamada aprobada: los guardias que tenía no se subieron en ${to}, el registro que este proyecto lee ahora`,
         },
         relinked: (p, to) => `${p} (repuesto en su propia carpeta: se quitó el enlace que la llamada dejó con ese nombre, a ${to})`,

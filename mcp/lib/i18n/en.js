@@ -2571,6 +2571,7 @@ const msg = {
           raised: (to) => `; the guards it held were raised into ${to}, the record this project reads now`,
           held: (to) => `; ${to}, the record this project reads now, holds the guards it held`,
           failed: (to) => `; the guards it held could NOT be raised into ${to}, the record this project reads now`,
+          own: (to) => `; this project's own guards were raised into ${to}, the record it reads now — the rest that record held could NOT be`,
           overlap: (to) => `; an approved call ran at the same time: the guards it held were not raised into ${to}, the record this project reads now`,
         },
         // (1.57) a feature folder renamed by hand with a link left at its old name: the link removed, the state back in its own folder

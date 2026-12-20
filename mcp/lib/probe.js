@@ -460,11 +460,14 @@ function isDevSpecProject(dir, io = DISK) {
 }
 // The rule's clauses besides roadmap.json, on a .specs/ folder `root`: a steering/ folder, a generated ROADMAP.md or a feature folder —
 // what a project holds and the guards' record (a .specs/roadmap.json in git's common dir) never does: the record's writer
-// (guards.js writeSite, 1.46.1) refuses such a folder.
-function specsHoldProject(root, io = DISK) {
+// (guards.js writeSite, 1.46.1) refuses such a folder. until (1.57, the after-check's raise: ms): past it, it throws.
+function specsHoldProject(root, io = DISK, until = Infinity) {
   if (io.isDir(path.join(root, "steering"))) return true;
   if (RE_AUTOGEN.test(io.head(path.join(root, "ROADMAP.md")) || "")) return true;
-  return io.folders(root).some((n) => !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md"))));
+  return io.folders(root).some((n) => {
+    if (Date.now() >= until) throw new Error("too many folders to look at in time");
+    return !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md")));
+  });
 }
 // (1.52) The dev-spec projects a folder removed whole takes with it: the folder itself, and those directly in it — never one behind a link
 // there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: shell-folders.js linksIn). Never a network path.

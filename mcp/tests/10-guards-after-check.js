@@ -1944,6 +1944,19 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       if (linkErr && !WIN) throw linkErr;
       return linkErr ? null : { r: r.reason.slice(0, 600), link: fs.lstatSync(dir("foo")).isSymbolicLink(), bar: fs.existsSync(st(d, "bar")), state: (read(st(d, on ? "foo" : "bar")) || "").includes('"approvals"') === was.includes('"approvals"') && !!read(st(d, on ? "foo" : "bar")) };
     });
+    // (1.57, review 3) another feature renamed away by dev-spec — in the same call, or right before it —, this one put at its name by hand and
+    // a link left: the place is free again, not where dev-spec moved it — back in its own folder; and the other one's state stays where dev-spec
+    // moved it (removed as a copy of the one put back)
+    rows.freedName = ["same", "before"].map((how) => {
+      const d = project(), dir = (x) => path.join(d, ".specs", x);
+      as("mcp", null, () => { S.createFeature(d, "bar", ["core"], "another", null, "en"); S.approvePhase(d, "bar", "requirements", "t", { force: true }); });
+      const was = read(st(d)), wasBar = read(st(d, "bar")), away = () => as("cli", SID, () => S.renameFeature(d, "bar", "zed"));
+      if (how === "before") away();
+      let linkErr = null;
+      const r = call(d, () => { if (how === "same") away(); fs.renameSync(dir("foo"), dir("bar")); try { fs.symlinkSync(dir("bar"), dir("foo"), WIN ? "junction" : "dir"); } catch (e) { linkErr = e; } });
+      if (linkErr && !WIN) throw linkErr;
+      return linkErr ? null : { how, r: r.reason.slice(0, 900), zed: (read(st(d, "zed")) || "").includes('"requirements"'), own: how === "same" || (!fs.lstatSync(dir("foo")).isSymbolicLink() && read(st(d)) === was), had: !!wasBar };
+    });
     // (1.57, mutation pass) the same with the folder moved out of .specs/: the link leads where the call pointed it — never removed, never
     // written through: reported, the state where the call put it
     {
@@ -1977,6 +1990,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     if (!rows.farLink) skip("1.57 AFTER: a link at a feature's old name to a folder outside .specs/", "no folder links on this machine");
     else ok(/\.specs\/foo\/\.state\.json \([^)]*left in place\)/.test(rows.farLink.r.reason) && !rows.farLink.r.reason.includes("put back") && rows.farLink.link && rows.farLink.far,
       "1.57 AFTER: a link at a feature's old name to a folder outside .specs/ — reported, the link left, nothing written through it (got " + js(rows.farLink) + ")");
+    if (rows.freedName.includes(null)) skip("1.57 AFTER: a feature put by hand at a name dev-spec freed", "no folder links on this machine");
+    else ok(rows.freedName.every((x) => x.zed && x.own && x.had), "1.57 AFTER: a feature put by hand at the name of one dev-spec renamed away, a link left — back in its own folder, the other one's state where dev-spec moved it (got " + js(rows.freedName) + ")");
     if (rows.ownLink.includes(null)) skip("1.57 AFTER: a link at the old name of a feature dev-spec renamed", "no folder links on this machine");
     else ok(rows.ownLink[0].link && rows.ownLink[0].bar && rows.ownLink[0].state && !rows.ownLink[1].link && rows.ownLink[1].state,
       "1.57 AFTER: a feature renamed by dev-spec with a link left at its old name — the state left where dev-spec moved it; moved on by hand, put back at the old name (got " + js(rows.ownLink) + ")");
@@ -2337,6 +2352,24 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       const r = judgeLog(x);
       return { v: r.items[0].verdict, back: read(x.log) === x.was };
     });
+    // T-4c (review 3): the guards' record lowered in a call that leaves a live lock beside four logs it forged a line in — the record first, and
+    // the waits on the locks one budget: all put back, none out of time (a wait each took the check's time: the record left lowered)
+    {
+      const x = logProject(), logs = [x.log], rec = path.join(x.d, "record.git", ".specs", "roadmap.json");
+      for (const f of ["l2", "l3", "l4"]) { as("mcp", null, () => S.createFeature(x.d, f, ["core"], "a feature", null, "en")); const l = path.join(x.d, ".specs", f, ".execution", "observed.jsonl"); put(l, x.was); logs.push(l); }
+      const high = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny" } } } }) + "\n", low = js({ meta: {}, ratchet: { v: 1, projects: {} } }) + "\n";
+      put(rec, low);
+      const t = Date.now() - 50, blobs = { log: Buffer.from(x.was), rec: Buffer.from(high) }, changes = [];
+      for (const l of logs) {
+        fs.appendFileSync(l, x.forged + "\n");
+        fs.writeFileSync(l + ".lock", js({ pid: process.pid, host: require("os").hostname(), at: new Date().toISOString(), token: "another" }));
+        changes.push({ file: l, kind: "changed", before: { d: P.stateDigest(l, blobs.log), b: "log" }, after: { d: P.stateDigest(l, fs.readFileSync(l)) }, git: null, record: false });
+      }
+      changes.push({ file: rec, kind: "changed", before: { d: P.stateDigest(rec, blobs.rec), b: "rec" }, after: { d: P.stateDigest(rec, fs.readFileSync(rec)) }, git: null, record: true });
+      const r = S.afterCheck({ session: SID, id: "x", t, asked: null, overlaps: [], win: WIN, deadline: Date.now() + 5000, blob: (b) => blobs[b] || null,
+        keep: (f, b) => { const k = path.join(tmp, "after-log-kept" + nextN()); put(k, b); return k; }, projects: [{ dir: x.d, level: 2, changes }] });
+      rows.recordFirst = { order: path.basename(r.items[0].file), v: r.items.map((i) => i.verdict + "/" + i.why), rec: read(rec) === high, logs: logs.every((l) => read(l) === x.was) };
+    }
     // T-5: a line journaled whose writing is still under way (half a second, under the log's lock) — waited for: accepted, never "taken out"
     {
       const x = logProject(), go = path.join(tmp, "after-go" + nextN());
@@ -2367,6 +2400,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         rows.twins.r.includes(".specs/baz/.state.json (moved by dev-spec in a way the check does not follow: no longer there, not put back)"),
       "the place it left filled again in the call: no only copy removed": () => rows.refilled.foo && rows.refilled.qux,
       "a lock of the log's nobody holds: the forged line out all the same": () => rows.logLock.every((x) => x.v === "undone" && x.back),
+      "four logs locked, the record lowered: the record first, every line put back in time": () => rows.recordFirst.order === "roadmap.json" && rows.recordFirst.v.length === 5 && rows.recordFirst.v.every((v) => v === "undone/undo") && rows.recordFirst.rec && rows.recordFirst.logs,
       "a run logged beside a held feature lock: at once, no file git tracks made": () => rows.busyFeature.n === 1 && rows.busyFeature.lines === 3 && rows.busyFeature.ms < 1200 && !rows.busyFeature.ignore && !rows.busyFeature.lock,
       "an unread state's carry goes on under the folder's new case": () => !rows.caseCarry || (rows.caseCarry.r1.includes("too big or unreadable") && rows.caseCarry.r3.includes("put back as it was") && rows.caseCarry.back),
       "the journal's rotation under way elsewhere: not moved aside again, the entry written": () => !rows.rotate.held.old && rows.rotate.held.size > 512 * 1024 && rows.rotate.held.has,
