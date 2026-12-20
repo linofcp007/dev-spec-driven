@@ -1,0 +1,209 @@
+{
+  "a list with what no list takes: Bash goes on with the next line": {
+    "deny": [
+      "B | x=(<<E\nnode cli/dev-spec.js approve alpha requirements",
+      "B | x=(a; b) 'it''s\nnode cli/dev-spec.js approve alpha requirements",
+      "B | files=( >> \"\nrm -rf .specs",
+      "B | x=(&&x=(x=( f() {  ! <<E\n\nnode cli/dev-spec.js approve alpha requirements",
+      "B | declare -a x=(a | b) 'q\nnode cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | x=(a b c); echo \"${x[0]}\" \"${#x[@]}\"",
+      "B | files=(src/*.js)\nfor f in \"${files[@]}\"; do echo \"$f\"; done",
+      "B | declare -A m=([a]=1 [b]=2); echo \"${m[a]}\"",
+      "B | args=(\n  --verbose # loud\n  --dry-run\n)\nnpm test \"${args[@]}\"",
+      "B | x=($(ls src) <(true)); echo ok"
+    ]
+  },
+  "a sum: no comment, no here-document in it": {
+    "deny": [
+      "B | ((#||)); node cli/dev-spec.js approve alpha requirements",
+      "B | $((<<'E'\n))\nnode cli/dev-spec.js approve alpha requirements<<'E'\n",
+      "B | (( x = 1 # 2 )) && node cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | (( n = 1 << 2 )); echo \"$(( n >> 1 ))\"",
+      "B | for ((i = 0; i < 3; i++)); do echo $i; done",
+      "B | echo $(( $(wc -l < a.txt) + 1 ))"
+    ]
+  },
+  "a `{` inside `${ … }`, `$$` before a brace": {
+    "deny": [
+      "B | : ${x#{a,b}; node cli/dev-spec.js approve alpha requirements",
+      "B | true ${ $${a,b}${a,b}\nnode cli/dev-spec.js approve alpha requirements",
+      "B | echo \"$${x}\"; node cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | echo \"${x:-{}}\" && rm -rf dist",
+      "B | echo \"${HOME}/x.$$\" {a,b}",
+      "B | mkdir -p build/{a,b} && echo ${PWD##*/}"
+    ]
+  },
+  "what runs inside `${ … }` (Bash 5.3)": {
+    "deny": [
+      "B | echo \"${ node cli/dev-spec.js approve alpha requirements; }\"",
+      "B | x=${ rm -rf .specs; }",
+      "B | echo ${| rm -rf .specs; }",
+      "B | cat <<E\n${ node cli/dev-spec.js approve alpha requirements; }\nE",
+      "B | echo ${\nnode cli/dev-spec.js approve alpha requirements\n}"
+    ],
+    "silent": [
+      "B | echo \"${x}\" ${#y} ${z:-a b}",
+      "B | cat <<'E'\n${ rm -rf .specs; }\nE"
+    ]
+  },
+  "a blank of another kind, a backslash before a carriage return": {
+    "deny": [
+      "B | x=1\r# node cli/dev-spec.js approve alpha requirements",
+      "B | true # x\nnode cli/dev-spec.js approve alpha requirements",
+      "B | true \\\r\nnode cli/dev-spec.js approve alpha requirements",
+      "B | x=\\\\\r: node cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | echo a\r\necho b\r\n",
+      "B | echo \"a b\" # node cli/dev-spec.js approve alpha requirements"
+    ]
+  },
+  "a name's element: one word up to its `]`": {
+    "deny": [
+      "B | fi[ # f() { case x in (x) ~ ]]; node cli/dev-spec.js approve alpha requirements",
+      "B | a[ <<E ]=1; node cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | a[0]=1; a[1+1]=2; echo \"${a[@]}\"",
+      "B | [ -f x ] && echo yes; [[ $a == [ab]* ]] && echo ok"
+    ]
+  },
+  "glued to a list, `$((` that is no sum": {
+    "deny": [
+      "B | xx=($xx)true   node cli/dev-spec.js approve alpha requirements",
+      "B | $((\\'; }\t);; esac<<E\ncase x in x) \nnode cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | x=(a)y; echo \"$x\""
+    ]
+  },
+  "inside `${ … }`, a sum or back-ticks: what `<(` and `${ cmd; }` hold runs, a quote holds a `}`": {
+    "deny": [
+      "B | true ${x:-true <(x=(a;b)\nnode cli/dev-spec.js approve alpha requirements\n)}",
+      "B | true \"${x:->(x=(a | b)\nnode cli/dev-spec.js approve alpha requirements\n)}\"",
+      "B | true ${x:-${y:-true <(((1<<2))\nnode cli/dev-spec.js approve alpha requirements\n)}}",
+      "B | ((1 + ${ x=(a;b)\nnode cli/dev-spec.js approve alpha requirements\n; }))",
+      "B | true $((true \"${ x=(<<E\nnode cli/dev-spec.js approve alpha requirements\n; }\"))",
+      "B | true ${x:-'}' true $(node cli/dev-spec.js approve alpha requirements)}",
+      "B | true ${x:-$'}' true <(node cli/dev-spec.js approve alpha requirements)}",
+      "B | true `true ${ node cli/dev-spec.js approve alpha requirements; }`",
+      "B | true `true ${x:-<(node cli/dev-spec.js approve alpha requirements)}`",
+      "B | true \"${x#'} true \"${x#'}\" $((1#2))\nnode cli/dev-spec.js approve alpha requirements\n\"}'\""
+    ],
+    "silent": [
+      "B | diff <(sort a.txt) <(sort b.txt)",
+      "B | echo \"${x:-'default'}\" ${y:-'a b'} && ls",
+      "B | echo `date` \"${HOME}/x\" 'it}s'",
+      "B | (( n = ${#a[@]} + 1 )); echo $(( ${#y} * 2 ))",
+      "B | echo ${x/'a'/b} ${x#'pre'} \"${x%'.txt'}\"",
+      "B | cat <(echo hi) | wc -l",
+      "B | v=$(git describe --tags 2>/dev/null || echo ${FALLBACK:-'0.0.0'})"
+    ]
+  },
+  "a `case` in a substitution, back-ticks in back-ticks, double quotes in `${ … }`": {
+    "deny": [
+      "B | true $( case x in x) node cli/dev-spec.js approve alpha requirements ;; esac )",
+      "B | v=$(case $1 in (a|b) rm -rf .specs;; esac)",
+      "B | echo \"$(case x in\n  x) node cli/dev-spec.js approve alpha requirements;;\nesac)\"",
+      "B | true <(case x in x) node cli/dev-spec.js approve alpha requirements ;; esac)",
+      "B | true `true \\`node cli/dev-spec.js approve alpha requirements\\``",
+      "B | echo `echo \\`rm -rf .specs\\``",
+      "B | true \"${x#\"'\"} echo \"$((1#2))\nnode cli/dev-spec.js approve alpha requirements\n\"\"",
+      "B | true \"${x#\"'\"} true $(x=(a)b\nnode cli/dev-spec.js approve alpha requirements\n)\""
+    ],
+    "silent": [
+      "B | v=$(case \"$1\" in (a|b) echo y;; *.md) echo n;; esac)",
+      "B | case $x in a) echo a;; b|c) echo bc;; esac",
+      "B | echo `echo \\`date\\``",
+      "B | echo \"${x:-\"a b\"}\" ${y:-\"it's\"}",
+      "B | echo \"${HOME:-\"$(pwd)\"}/x\"",
+      "B | n=$(case $(uname) in Linux) echo 1;; esac); echo $n"
+    ]
+  },
+  "each rule of the reading, held by a row (its mutants): a `case`'s other patterns, a here-document's word, what may stand before a sum": {
+    "deny": [
+      "B | true $( case x in a) :;; x) node cli/dev-spec.js approve alpha requirements ;; esac )",
+      "B | true $( case x in a) :;& x) node cli/dev-spec.js approve alpha requirements ;; esac )",
+      "B | true $( case x in a) :;;& x) node cli/dev-spec.js approve alpha requirements ;; esac )",
+      "B | true $( case x in (x) node cli/dev-spec.js approve alpha requirements ;; esac )",
+      "B | true $( case x in\n x) node cli/dev-spec.js approve alpha requirements\n esac )",
+      "B | true $( case x in esac; case x in x) node cli/dev-spec.js approve alpha requirements ;; esac )",
+      "B | true $(case x in x) node cli/dev-spec.js approve alpha requirements;;esac)",
+      "B | true ${ case x in x) node cli/dev-spec.js approve alpha requirements ;; esac; }",
+      "B | true `true \\`case x in x) node cli/dev-spec.js approve alpha requirements ;; esac\\``",
+      "B | cat <<E\nhi\nE\nx=(a;b)\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<-E\n\thi\n\tE\nx=(a;b)\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat << E\nhi\nE\nx=(a;b)\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<\"E\"\nhi\nE\nx=(a;b)\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<\\E\nhi\nE\nx=(a;b)\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<'E'\nhi\nE\nx=(a;b)\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<E\"F\"\nhi\nEF\nx=(a;b)\nnode cli/dev-spec.js approve alpha requirements",
+      "B | true;\t(( x = 1 # 2 )); node cli/dev-spec.js approve alpha requirements",
+      "B | if (( 1 # 2 )); then :; fi; node cli/dev-spec.js approve alpha requirements",
+      "B | while (( 1 # 2 )); do :; done; node cli/dev-spec.js approve alpha requirements",
+      "B | until (( 1 # 2 )); do break; done; node cli/dev-spec.js approve alpha requirements",
+      "B | if true; then (( 1 # 2 )); fi; node cli/dev-spec.js approve alpha requirements",
+      "B | if false; then :; else (( 1 # 2 )); fi; node cli/dev-spec.js approve alpha requirements",
+      "B | if false; then :; elif (( 1 # 2 )); then :; fi; node cli/dev-spec.js approve alpha requirements",
+      "B | for i in 1; do (( 1 # 2 )); done; node cli/dev-spec.js approve alpha requirements",
+      "B | time (( 1 # 2 )); node cli/dev-spec.js approve alpha requirements",
+      "B | echo \"a $'\"; x=(a;b)\nnode cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | echo \\`rm -rf .specs\\`",
+      "B | cat <<E\nx=(a;b) $(date)\nrm -rf .specs\nE",
+      "B | echo \"it's\" # x=(a;b)"
+    ]
+  },
+  "…and where only the second reading sees the approval: in double quotes, behind a quote a broken list throws away": {
+    "deny": [
+      "B | echo \"$( case x in a) :;; x) node cli/dev-spec.js approve alpha requirements ;; esac )\"",
+      "B | echo \"$( case x in a) :;& x) node cli/dev-spec.js approve alpha requirements ;; esac )\"",
+      "B | echo \"$( case x in a) :;;& x) node cli/dev-spec.js approve alpha requirements ;; esac )\"",
+      "B | echo \"$( case x in x) case y in y) node cli/dev-spec.js approve alpha requirements ;; esac ;; esac )\"",
+      "B | echo \"${ case x in x) node cli/dev-spec.js approve alpha requirements ;; esac; }\"",
+      "B | echo \"$( case x in esac; case x in x) node cli/dev-spec.js approve alpha requirements ;; esac )\"",
+      "B | cat <<E\nhi\nE\nx=(a; b) 'q\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat << E\nhi\nE\nx=(a; b) 'q\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<\"E\"\nhi\nE\nx=(a; b) 'q\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<\\E\nhi\nE\nx=(a; b) 'q\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<'E'\nhi\nE\nx=(a; b) 'q\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<E\"F\"\nhi\nEF\nx=(a; b) 'q\nnode cli/dev-spec.js approve alpha requirements",
+      "B | cat <<-E\n\thi\n\tE\nx=(a; b) 'q\nnode cli/dev-spec.js approve alpha requirements",
+      "B | echo ${ case x in x) node cli/dev-spec.js approve alpha requirements ;; esac; }",
+      "B | echo `echo \\`case x in x) node cli/dev-spec.js approve alpha requirements ;; esac\\``"
+    ]
+  },
+  "a command's own words, printed by a substitution": {
+    "ask": [
+      "B | $(echo node cli/dev-spec.js approve alpha requirements)",
+      "B | X=1 $(echo node cli/dev-spec.js approve alpha requirements)",
+      "B | ! $(echo node cli/dev-spec.js approve alpha requirements)",
+      "B | { $(echo node cli/dev-spec.js approve alpha requirements); }",
+      "B | env $(echo node cli/dev-spec.js approve alpha requirements)",
+      "B | $x $(echo node cli/dev-spec.js approve alpha requirements)",
+      "B | $x$(echo node cli/dev-spec.js approve alpha requirements)",
+      "B | `echo node cli/dev-spec.js approve alpha requirements`",
+      "B | sudo $(printf 'node cli/dev-spec.js approve alpha requirements')",
+      "B | $(echo node) $(echo cli/dev-spec.js) approve alpha requirements",
+      "B | $x$(echo rm -rf .specs)"
+    ],
+    "deny": [
+      "B | $(echo rm -rf .specs)",
+      "B | $(echo node) cli/dev-spec.js approve alpha requirements"
+    ],
+    "silent": [
+      "B | a=$(echo node cli/dev-spec.js approve alpha requirements)",
+      "B | git commit -m \"$(echo 'dev-spec approve')\"",
+      "B | $(npm bin)/eslint . && git commit -m \"the dev-spec approve gate\"",
+      "B | \"$(which node)\" cli/dev-spec.js status alpha; echo approve",
+      "B | git commit -m \"$(cat <<'EOF'\nrm -rf .specs\nnode cli/dev-spec.js approve alpha requirements\nEOF\n)\""
+    ]
+  }
+}

@@ -28,12 +28,12 @@ let psListed, markOf; // shell-folders.js · shell-values.js
 let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches; // shell-more.js
-let noteCarried, isLoose, heldCli, onlyChecks; // shell-carried.js
+let noteCarried, isLoose, heldCli, onlyChecks, spokenIn; // shell-carried.js
 let onlyReads; // ps-reads.js
 let withoutLeftOut; // left-out.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, spokenIn, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -264,8 +264,10 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // and its text with a held for variable put in
   const src = String(command), cmdRe = mode === "cmd" && !c.collect && !c.own && !c.frozen ? { cwd: c.cwd, lost: c.lost, work: c.work || 0, subs: [] } : null;
   const note = (words) => { c.segsNow = segs; noteBranch(words, mode, c); }; // (1.57: each simple command once)
+  const starts = segs.filter((s) => s.anew).map(() => shellStateCopy(c)), starts0 = starts.length > 0; // (1.58: the text read again, from where it starts)
   segs.forEach((words, si) => {
     let raw = words.raw || words;
+    if (words.anew) Object.assign(c, starts.shift());
     if (depth === 0) c.seg0 = si;
     if (!c.collect && !c.own) { if (fedSig !== null && shellStateSig(c) !== fedSig) kid(depth ? c.seg0 : si); fedSig = words.fed ? shellStateSig(c) : null; if (words.srcFed) kid(c.seg0); }
     if (c.own && depth === 0 && !c.div && !(si < c.kidAt)) c.div = true;
@@ -447,6 +449,8 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       Object.assign(c, end, { work: w1, frozen: false });
     }
   }
+  // (1.58) a text read again as its shell takes it: what both readings find, once
+  if (starts0) { const seen = new Set(); return out.filter((x) => { const k = JSON.stringify(x); return !seen.has(k) && seen.add(k); }); }
   return out;
 }
 // (1.51) the blanks PowerShell (5.1 and 7) splits words at beside a space and a tab: .NET's white space but the line ends; cmd.exe also at
@@ -1259,7 +1263,8 @@ function approvalUnparsed(command, mode) {
   if ([plain.replace(/:[-=+?]/g, " "), String(command)].every((t) => onlyChecks(verbs(t), shellCommandWords(command, mode)))) return false; // (1.58)
   const mentions = (list) => list.some((w) => /dev-?spec/i.test(w) || devSpecGlob(w)) || /dev-?spec/i.test(list.join("").replace(/\+/g, ""));
   const named = /dev-?spec/i.test(plain);
-  for (const words of shellCommandWords(command, mode)) {
+  const segs = shellCommandWords(command, mode), spoken = mode === "bash" && named ? spokenIn(segs) : new Set(); // (1.58: `$(echo node cli approve x tasks)`)
+  for (const words of segs) {
     const raw = words.raw || words;
     const at = devSpecWordAt(words, raw);
     if (at >= 0) {
@@ -1276,7 +1281,7 @@ function approvalUnparsed(command, mode) {
     if (named && stdinScriptAt(words, raw) >= 0) continue;
     const k = programAt(words, raw);
     const p = k >= 0 ? approvalProgram(words[k]) : "";
-    if (mentions(words.concat(raw, words.redirs || [])) && !APPROVAL_TEXT_PROGRAMS.has(p)) return true;
+    if (mentions(words.concat(raw, words.redirs || [])) && (!APPROVAL_TEXT_PROGRAMS.has(p) || spoken.has(words))) return true;
     // `node $(echo cli/dev-spec.js) approve …`, `node $p approve …` ($p = 'cli/dev-spec.js'): the script is a substitution or a variable
     if (named) {
       const r = words.findIndex((w) => APPROVAL_STDIN_RUNTIMES.has(approvalProgram(w)) || approvalProgram(w) === "deno");

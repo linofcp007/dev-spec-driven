@@ -305,8 +305,15 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   puts the commands of fixtures/ps-reads.json together wrong, millions of times, and has the parser of each PowerShell installed judge what the reader takes
   for a read (nothing is run; exit 1: one is not). The suite runs 150,000 of them, the same each time, and skips where no PowerShell is installed.
 - **What a command leaves out against the shells (1.58):** after any change to `mcp/lib/engine/left-out.js`, run `node scripts/left-out-check.js [--count N] [--seed N] [--shell <name>]`.
-  It puts together commands that only print, and runs each beside the one the module makes of it, in a small tree of files in the temp folder: all the first prints has to be among what the other prints (exit 1:
-  it is not). Git Bash takes ~0.2 s a command on Windows; a container runs thousands a minute. The suite runs a few of each, the same each time, with the shells it finds.
+  It puts together commands that list, filter and remove, and runs each beside the one the module makes of it, in a small tree of files in the temp folder, with a `rm`, a `sed` and a `Remove-Item` that only print what they are given:
+  none of it may be a file of the state, and all the first does has to be among what the other does (exit 1: it is not). Git Bash takes ~0.2 s a command on Windows; a container runs thousands a minute. The suite runs a few of each,
+  the same each time, with the shells it finds.
+- **The lexer against the shells (1.58):** after any change to `mcp/lib/engine/shell-lex.js`, `ps-reads.js` or `bash-plain.js`, run `node scripts/shell-lex-check.js [--count N] [--seed N] [--shell <name>]`.
+  It makes texts at random around one approval by the CLI, has the shell say whether it runs it — PowerShell's own parser (shell-lex-check.ps1, nothing run); Bash runs the text, with a `node` in its PATH that only
+  marks that it was called —, and wants the guard to say something of every one that does (exit 1: it is silent on one). Run Bash in a container (`docker run --rm --network none -v <repo>:/repo:ro
+  dev-spec-test:node-22-bookworm-slim node /repo/scripts/shell-lex-check.js --shell bash`), and once with a Bash 5.3, whose `${ cmd; }` runs commands: a `FROM node:22-alpine` image with `/usr/local/bin/bash` copied
+  from `bash:5.3`. `--nest 2` puts each Bash construct of a list inside each other one instead (some 50,000 texts, ~10 minutes in 8 containers: split it by payload). The suite runs 2,000 texts a
+  PowerShell and, in a Linux Bash, 3,000 at random plus the nested ones of depth 1 and every 50th of depth 2 (40 at random in Git Bash), the same each time.
 - **Release counts (1.30):** the suites' totals are stated in two places — CLAUDE.md → Tests ("(N assertions, incl." and
   "`node cli/test-cli.js` adds N") and the current CHANGELOG entry's tests line ("`node mcp/test.js` N assertions, `node
   cli/test-cli.js` N") — and the user-facing docs state none (17-docs.js). They are WRITTEN FROM A RUN, at release, never

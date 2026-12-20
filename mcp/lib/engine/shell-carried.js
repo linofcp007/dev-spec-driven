@@ -7,7 +7,7 @@
  *
  * Part of the engine behind mcp/lib/spec.js (the facade); the module rule is in engine/index.js.
  */
-const { APPROVAL_COMMAND_MAX, APPROVAL_SHELLS, RE_BASH_GROUP_WORD, isDevSpecWord, programAt, shellCommandWords } = require("./shell-lex.js"); // load time
+const { APPROVAL_COMMAND_MAX, APPROVAL_SHELLS, APPROVAL_WRAPPERS, RE_APPROVAL_VAR_WORD, RE_BASH_GROUP_WORD, isDevSpecWord, programAt, shellCommandWords } = require("./shell-lex.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let approvalProgram, gitPosix, gitAbs, fsPosix, fsJoin, gitWriteTargets, gitPathspecs; // shell-git.js
 let wholeAt; // shell-folders.js
@@ -82,6 +82,13 @@ const first = (list, f) => { for (const x of list) { const t = f(x); if (t !== n
 // The commands a simple command's substitutions run (the lexer gives them before it, deeper), and those of the groups behind it ( … ), { … } — `(a), (b)`: with what stands between them
 function within(seg, segs) { const out = []; for (let j = seg.idx - 1; j >= 0 && segs[j].lex > seg.lex; j--) out.push(segs[j]); return out; }
 function behind(seg, segs) { const out = []; for (let j = seg.idx + 1; j < segs.length && (segs[j].lex > seg.lex || segs[j].depth > seg.depth || (segs[j].brace || 0) > (seg.brace || 0) || segs[j].contOf === seg); j++) out.push(segs[j]); return out; }
+// `$(echo node cli approve x tasks)`, `$x$(echo rm) y`: does a substitution give a Bash command its own first word — behind what may come to nothing, a name's value?
+function saysItself(seg) {
+  const subst = seg.subst || [], i = subst.length ? seg.findIndex((w, j) => subst.includes(j) || !(w === "" || RE_BASH_GROUP_WORD.test(w) || /^[A-Za-z_]\w*\+?=/.test(w) || RE_APPROVAL_VAR_WORD.test(w) || APPROVAL_WRAPPERS.has(approvalProgram(w)))) : -1;
+  return i >= 0 && subst.includes(i) && !/^[A-Za-z_]\w*\+?=/.test(seg[i]);
+}
+// … the simple commands that print those words
+const spokenIn = (segs) => new Set(segs.filter(saysItself).flatMap((s) => within(s, segs)));
 
 // (PowerShell: does it stand in a block Measure-Command times — what it gives is dropped)
 function timed(s, segs) { for (let j = s.idx - 1, b = s.brace || 0; b > 0 && j >= 0 && s.idx - j < 64; j--) if ((segs[j].brace || 0) < b) { b = segs[j].brace || 0; if (segs[j].openBrace && segs[j].some((w) => /^measure-command$/i.test(w))) return true; } return false; }
@@ -135,6 +142,8 @@ function noteCarried(words, mode, ctx) {
     } else if (grows) set(grows[1], first(behind(seg, segs), value), true);
     else if (/^\$[A-Za-z_]\w*$/.test(seg[0] || "") && /^in$/i.test(seg[1] || "")) { let t = says(seg.slice(2).join(" ")); if (t === null) t = fileCarried(seg.slice(2), ctx); set(seg[0].slice(1), t === null ? first(behind(seg, segs), value) : t); }
   }
+  // (`$x$(echo rm -rf …)`: its own words, behind one no text gives)
+  if (mode === "bash" && saysItself(seg)) noteLoose(W, first(within(seg, segs), hands));
   // (a folder no text gives, that carries one: what stands in it is read from there)
   if (RE_CDS.test(p)) ctx.carryAt = ctx.lost && !ctx.cwds ? carriedBy(seg.slice(k + 1).join(" "), mode, ctx) : null;
   // (the names a remover reads from a text — `xargs rm <<< …` —, and those a function of the command's own is fed, where it does something to a file)
@@ -242,4 +251,4 @@ function onlyChecks(verbs, segs) {
   return verbs.length <= segs.filter((s) => { const i = s.indexOf("--check"); return i > 0 && RE_CHECKS.test(s.slice(0, i).filter((w) => !RE_BASH_GROUP_WORD.test(w)).map(approvalProgram).join(" ")); }).length;
 }
 
-module.exports = { noteCarried, notePath, notePiped, isLoose, heldGit, heldCli, onlyChecks, __link };
+module.exports = { spokenIn, noteCarried, notePath, notePiped, isLoose, heldGit, heldCli, onlyChecks, __link };

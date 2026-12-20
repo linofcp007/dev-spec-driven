@@ -13,10 +13,11 @@ const { approvalCommandMayBe, approvalPlain, mayShortIn, approvalMayBe, gitTickW
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let decodePwshEncoded, RE_CMD_UNI_BLANK, RE_UNI_BLANK; // approval.js
 let psPlain; // ps-reads.js
+let bashPlain; // bash-plain.js
 let approvalProgram; // shell-git.js
 let SHELL_VAR; // shell-files.js
 let own; // core.js
-function __link(E) { ({ decodePwshEncoded, psPlain, RE_CMD_UNI_BLANK, RE_UNI_BLANK, approvalProgram, SHELL_VAR, own } = E); }
+function __link(E) { ({ bashPlain, decodePwshEncoded, psPlain, RE_CMD_UNI_BLANK, RE_UNI_BLANK, approvalProgram, SHELL_VAR, own } = E); }
 
 // The approve-shaped MCP tools, under any server prefix (Claude Code: mcp__plugin_dev-spec-driven_spec-driven__spec_approve;
 // a project server: mcp__spec-driven__spec_approve; any name a user registered the server under) or bare: probe.js RE_APPROVAL_MCP
@@ -310,9 +311,14 @@ function shellCommandWords(cmd, mode, uni) {
   const segs = [];
   segs.uni = uni === true; // (1.51) the approval reading: a blank only PowerShell / cmd.exe split words at is a blank (RE_UNI_BLANK)
   segs.edit = uni === false; // (the edit guard's reading — shellApprovalActions with collect: a heredoc a shell sources read as in 1.50)
-  // (1.58) a PowerShell text that hangs on what this lexer reads otherwise than PowerShell does: its commands in plain spelling first (ps-reads.js psPlain), then as below
-  if (mode === "ps") for (const t of psPlain(String(cmd))) shellLexList(t, 0, mode, segs, false, 0);
-  shellLexList(String(cmd), 0, mode === "ps" || mode === "cmd" ? mode : "bash", segs, false, 0);
+  // (1.58) a text that hangs on what this lexer reads otherwise than its shell does: first in plain spelling, as that shell takes it (ps-reads.js psPlain: texts, each the whole
+  // of it; bash-plain.js bashPlain: each in the parts Bash runs it in), then as it is — each reading from where the command starts (anew: shellApprovalActions)
+  const text = String(cmd), shell = mode === "ps" || mode === "cmd" ? mode : "bash", plain = shell === "ps" ? psPlain(text).map((t) => [t]) : shell === "bash" ? bashPlain(text) : [];
+  for (const parts of plain.concat([[text]])) {
+    const at = segs.length;
+    for (const t of parts) shellLexList(t, 0, shell, segs, false, 0);
+    if (at && segs[at]) segs[at].anew = true;
+  }
   // (1.50) openList → listNext: the simple command that may be the rest of this one's list (psLists)
   segs.forEach((sg, i) => { if (sg.openList && segs[i + 1]) { sg.listNext = segs[i + 1]; segs[i + 1].listTail = true; segs[i + 1].listPrev = sg; } });
   // (1.50) cmd.exe's `;` → semiNext: the words after it; a ( … ) → the simple commands in it (psGroup: from, the list, its depth), and
