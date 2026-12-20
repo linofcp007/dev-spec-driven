@@ -37,9 +37,11 @@ function taken(onlyReads, seeds, { tries = Infinity, seed = 1, until = Infinity 
 const seedsOf = (file = path.join(ROOT, "mcp", "tests", "fixtures", "ps-reads.json")) => Object.values(JSON.parse(fs.readFileSync(file, "utf8"))).flat();
 // → { status, out } of PowerShell's judgement, or null: no such shell here
 function judge(texts, dir, shell) {
+  if (!/^(?:pwsh|powershell)$/.test(shell)) throw new Error("--shell: pwsh or powershell");
   const file = path.join(dir, "ps-reads-taken.json");
   fs.writeFileSync(file, JSON.stringify(texts));
-  const r = spawnSync(shell, ["-NoProfile", "-NonInteractive", ...(process.platform === "win32" ? ["-ExecutionPolicy", "Bypass"] : []), "-File", path.join(__dirname, "ps-reads-check.ps1"), "-In", file, "-Reader", READER], { encoding: "utf8", timeout: 240000, windowsHide: true });
+  const opts = { encoding: "utf8", timeout: 240000, windowsHide: true }, run = shell === "pwsh" ? (a) => spawnSync("pwsh", a, opts) : (a) => spawnSync("powershell", a, opts);
+  const r = run(["-NoProfile", "-NonInteractive", ...(process.platform === "win32" ? ["-ExecutionPolicy", "Bypass"] : []), "-File", path.join(__dirname, "ps-reads-check.ps1"), "-In", file, "-Reader", READER]);
   return r.error && r.error.code === "ENOENT" ? null : { status: r.status, out: String(r.stdout || "") + String(r.stderr || "") };
 }
 

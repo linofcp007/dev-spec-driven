@@ -59,6 +59,7 @@ const PS = "$ErrorActionPreference = 'SilentlyContinue'; $ProgressPreference = '
   + "[Console]::Out.Write($o.ToString())";
 // Runs them in a shell, in a tree below dir → { ran, some (print something), wrong: [[command, without, what only the first prints]…] }; null: the shell is not here
 function judge(list, dir, shell) {
+  if (!/^(?:bash|pwsh|powershell)$/.test(shell)) throw new Error("--shell: bash, pwsh or powershell");
   const box = fs.mkdtempSync(path.join(dir, "left-out-")), tree = path.join(box, "proj");
   try {
     for (const f of TREE) { fs.mkdirSync(path.dirname(path.join(tree, f)), { recursive: true }); fs.writeFileSync(path.join(tree, f), "1"); }
@@ -68,7 +69,7 @@ function judge(list, dir, shell) {
     else {
       fs.writeFileSync(path.join(box, "ps.json"), JSON.stringify(texts));
       fs.writeFileSync(path.join(box, "run.ps1"), PS);
-      r = spawnSync(shell, ["-NoProfile", "-NonInteractive", ...(process.platform === "win32" ? ["-ExecutionPolicy", "Bypass"] : []), "-File", path.join(box, "run.ps1"), tree, box], opts);
+      r = (shell === "pwsh" ? (a) => spawnSync("pwsh", a, opts) : (a) => spawnSync("powershell", a, opts))(["-NoProfile", "-NonInteractive", ...(process.platform === "win32" ? ["-ExecutionPolicy", "Bypass"] : []), "-File", path.join(box, "run.ps1"), tree, box]);
     }
     if (r.error) return null;
     const said = r.stdout.split("\x01").map((t) => new Set(t.split(shell === "bash" ? /[\s\0]+/ : "\x02").filter(Boolean))), wrong = [];
