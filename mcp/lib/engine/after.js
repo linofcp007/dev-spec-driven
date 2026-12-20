@@ -405,9 +405,9 @@ function judge(ch, ctx) {
   // (1.57) a guards' record whose git folder is gone, its guards already in the record the project reads now (carry): not made again at the
   // old place, where nothing reads it — unless another project of the call lost it too and has its guards nowhere, or it lay in the `.git`
   // folder of a work tree (review 3: a main worktree whose `.git` was deleted while its linked one was pointed elsewhere, the main one in the
-  // call or not: `git init` there found no record), but that folder itself moved to where the guards are now (gitThere: a repository made bare)
+  // call or not: `git init` there found no record; verdict pass: nor one whose `.git` was moved to make a bare repository — review 5 left it out)
   const gitDir = path.dirname(path.dirname(ch.file));
-  if (ch.gitGone && okCarry(ch.carried) && !ch.parentOther && (ch.gitThere || path.basename(gitDir).toLowerCase() !== ".git" || !entryGone(gitDir)) && ctx.projects.every((p) => !(p.lost || []).some((s) => s.r === ch.file) || !p.floor || okCarry(p.floor.how))) return { verdict: "report", why: "gitMoved" };
+  if (ch.gitGone && okCarry(ch.carried) && !ch.parentOther && (path.basename(gitDir).toLowerCase() !== ".git" || !entryGone(gitDir)) && ctx.projects.every((p) => !(p.lost || []).some((s) => s.r === ch.file) || !p.floor || okCarry(p.floor.how))) return { verdict: "report", why: "gitMoved" };
   // (1.55.1, review 2) a guards' record no project of the call reads, in another git folder at the same path now (the hook's elsewhere):
   // that folder's — never written over; (1.56) nor written into, holding none
   if (ch.elsewhere) return { verdict: "report", why: ch.kind === "gone" ? "elsewhereNone" : "elsewhere" };
@@ -549,7 +549,7 @@ function carry(ch, ctx) {
   if (!some.length && (theirs.length || !(metaOf(rb.json) > 0))) return null;
   if (approvedBeside(dir, ctx)) return "overlap";
   if (!theirs.length) return raisedInto(ch.into, was.buf, ctx);
-  const level = Math.max(0, ...some.map((k) => ladderRank("approvalGuard", rb(k).approvalGuard)));
+  const level = some.reduce((n, k) => Math.max(n, ladderRank("approvalGuard", rb(k).approvalGuard)), 0); // (never spread: a record of 200,000 entries threw)
   const rest = { meta: { approvalGuard: LEVELS[level] }, ratchet: { v: 1, projects: Object.fromEntries(keys.map((k) => [k, rb.json.ratchet.projects[k]])) } };
   return raisedInto(ch.into, Buffer.from(jsonText(rest) + "\n", "utf8"), ctx);
 }
@@ -626,13 +626,13 @@ function settle(project, ctx) {
   return failed;
 }
 // (review 3) Is the project gone from its path, once the undos are done → true (a file or nothing there: a clone deleted) | "empty" (its
-// folder is there and holds nothing: a submodule git emptied — or only a `.git` folder, such as the one this check made again for its record:
-// on Linux a folder deleted and made again has the number it had) | false. No entry is raised for one that is gone, in a repository that may never have
+// folder is there and holds nothing: a submodule git emptied — or only a `.git` folder that is no repository, the one this check made again
+// for its record: on Linux a folder deleted and made again has the number it had) | false. No entry is raised for one that is gone, in a repository that may never have
 // been its own; an empty one keeps one in a record it read before (review 5: filled again in the next call it is the project). Anything
 // else there counts as the project: its .specs/ moved out of it, or out of the copy put in its place, comes back in the next call, and its
 // guards are held by then (review 2 and 3: they fell)
 function projectGone(p) {
-  try { return fs.readdirSync(p.dir).every((n) => n === ".git" && fs.lstatSync(path.join(p.dir, n)).isDirectory()) ? "empty" : false; } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR"; }
+  try { return fs.readdirSync(p.dir).every((n) => n === ".git" && fs.lstatSync(path.join(p.dir, n)).isDirectory() && entryGone(path.join(p.dir, n, "HEAD"))) ? "empty" : false; } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR"; }
 }
 // (1.57) A feature's folder renamed by hand with a link left at its old name: the undo removed the state at the new name and could put none
 // back through the link — the feature had none in either place. → the folder the link leads to, when that is another folder of the same
@@ -1059,7 +1059,7 @@ function afterCheck(input) {
   const lost = queue.filter((q) => q.ch.into);
   let settled1 = false;
   const carryAll = () => {
-    for (const { project, ch } of lost.splice(0)) { ctx.project = project; ch.carried = carry(ch, ctx); }
+    for (const { project, ch } of lost.splice(0)) { ctx.project = project; try { ch.carried = carry(ch, ctx); } catch { ch.carried = "failed"; } }
     if (!settled1) for (const p of ctx.projects) { try { p.floor = settle(p, ctx); } catch { p.floor = { how: "failed", to: (p.now[0] || p.lost[0]).r, of: p.lost.map((s) => s.r) }; } }
     settled1 = true;
   };

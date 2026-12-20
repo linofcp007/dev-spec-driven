@@ -178,7 +178,9 @@ function linkOnWay(file, stop, memo) {
 // last: { <abs>: entry } the session's last snapshot (before only). A file with a link on its way (linkOnWay: below the project's .specs/,
 // or from <common dir>/.specs on for a record; .guardian/ for the baseline) is the link's kind, never read. recs (1.55.1): per
 // project, the set of guards' record paths it looked at, there or not — the records the project reads now; sites (1.57, kept in the
-// snapshot): the same as a list, nearest first, each with the folder holding the `.git` that leads to it and the project's key there ({ t, r, k }). One file is one entryKey (1.56, review 2: never a folded path — two folders differing in case
+// snapshot): the same as a list, nearest first, each with the folder holding the `.git` that leads to it and the project's key there ({ t, r, k };
+// y: 1 — the key a folder that isn't there had by the path as given, probe.js gitSites' typed. After the call such a one counts only where it did
+// before it: a project this call took away may be made again by the check, and reads its record by the other key then). One file is one entryKey (1.56, review 2: never a folded path — two folders differing in case
 // alone in a case-sensitive folder are two files, and the walk dropped the second one's record).
 function walk(projects, blob, last) {
   const P = probe();
@@ -212,9 +214,10 @@ function walk(projects, blob, last) {
     };
     for (const f of projectFiles(pr.dir, pr.gate === true)) add(f, false, f.startsWith(specs + path.sep) ? specs : pr.dir);
     for (const site of P.gitSites(pr.dir).sites) {
+      if (site.typed && !blob && !(Array.isArray(pr.sites) && pr.sites.some((s) => isObj(s) && s.y === 1))) continue;
       const rec = path.join(site.commonDir, ".specs", "roadmap.json");
       mine.add(rec);
-      at.push({ t: site.top, r: rec, k: site.key });
+      at.push({ t: site.top, r: rec, k: site.key, ...(site.typed ? { y: 1 } : {}) });
       add(rec, true, site.commonDir);
       if (!git[site.gitDir]) git[site.gitDir] = { top: site.top, facts: gitFacts(site) };
     }
@@ -552,7 +555,7 @@ function after(payload, ids, started) {
   const mine = askedMine(sdir, ids.id, now);
   const P = probe();
   // the same walk again (no copies); which git sites moved
-  const nowW = walk(pre.projects.map((p) => ({ dir: String(p.dir), level: p.level, gate: p.gate === true, files: p.files })), null);
+  const nowW = walk(pre.projects.map((p) => ({ dir: String(p.dir), level: p.level, gate: p.gate === true, files: p.files, sites: p.sites })), null);
   const moved = new Map();
   for (const [g, v] of Object.entries(isObj(pre.git) ? pre.git : {})) {
     const site = P.gitSites(v.top).sites.find((s) => s.gitDir === g);
@@ -565,8 +568,11 @@ function after(payload, ids, started) {
   const ekMemo = new Map(), ek = (f) => entryKey(f, ekMemo);
   // (1.56) each guards' record the walk before held → the project that held it (the walk gives a file to the first project naming it), its
   // path and entry
-  const held = new Map();
-  pre.projects.forEach((p, i) => { for (const [f, e] of Object.entries(isObj(p.files) ? p.files : {})) if (isObj(e) && e.r && !held.has(ek(f))) held.set(ek(f), { i, f, e }); });
+  const held = new Map(), heldAt = new Map();
+  pre.projects.forEach((p, i) => { for (const [f, e] of Object.entries(isObj(p.files) ? p.files : {})) if (isObj(e) && e.r) { const h = { i, f, e }; if (!held.has(ek(f))) held.set(ek(f), h); if (!heldAt.has(f)) heldAt.set(f, h); } });
+  // …and the one at this very path (verdict pass: two records one file now — the first one's "before" was read as both's, and the line said raised
+  // what another project's entry held)
+  const heldOf = (f) => heldAt.get(f) || held.get(ek(f));
   // (1.55.1) a record read after the call by a set of the walk after's records (recs: one project's, or every project's) — by path, or by
   // git folder identity (device and inode, through links: the gitdir respelled in case, through a link, an 8.3 name or an SMB path is the
   // same folder; never the path's text alone — review 1)
@@ -592,7 +598,7 @@ function after(payload, ids, started) {
   // t: the folder of the `.git` that led there. A record respelled (its `.git` naming the same folder another way) is the one it was
   const oneRecord = (f, g) => { const k = hereId(gitFolderId(f)); return f === g || (k !== null && k === hereId(gitFolderId(g))); };
   const lostBy = (i) => sitesOf(pre.projects[i]).filter((s) => !(nowW.sites[i] || []).some((n) => n.k === s.k && oneRecord(n.r, s.r)))
-    .map((s) => ({ s, h: held.get(ek(s.r)) })).filter((x) => x.h).map(({ s, h }) => ({ t: s.t, r: s.r, k: s.k, before: { d: h.e.d || null, b: h.e.b || null } }));
+    .map((s) => ({ s, h: heldOf(s.r) })).filter((x) => x.h).map(({ s, h }) => ({ t: s.t, r: s.r, k: s.k, before: { d: h.e.d || null, b: h.e.b || null } }));
   const siteNaming = (p, rec) => sitesOf(p).find((s) => s.r === rec);
   const SAME = new Set(), FROM_OTHER = new Set(); // (1.56) record changes: in their own git folder; added here, held by another's walk before
   pre.projects.forEach((p, i) => {
@@ -660,8 +666,8 @@ function after(payload, ids, started) {
         ...(left ? { left: true } : {}), ...(elsewhere ? { elsewhere: true } : {}), ...(parentOther ? { parentOther: true } : {}),
         ...(merge ? { merge: true, ...(other ? { other: true } : {}), ...(like ? { like: true } : {}) } : {}),
         // (1.57) the record the project reads now through the same `.git` (into: its guards are raised into it — after.js carry); its old
-        // git folder gone (gitGone; gitThere: it is that folder itself, moved): then not made again there, where the guards were carried
-        ...to, ...(left && kind === "gone" && nowG === null ? { gitGone: true, ...(to.into && x && sameFolder(x.g, gitFolderId(to.into)) === true ? { gitThere: true } : {}) } : {}),
+        // git folder gone (gitGone): then not made again there, where the guards were carried
+        ...to, ...(left && kind === "gone" && nowG === null ? { gitGone: true } : {}),
         // (1.55.1) one file through two spellings: the one the walk after read, where a record's write-back is read once more (a shadow
         // copy or a cloned volume repeating the folder's and the file's identity pairs another file — never called put back)
         ...(pairs.has(f) ? { as: pairs.get(f) } : {}) };

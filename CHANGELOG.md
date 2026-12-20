@@ -18,7 +18,8 @@ harmless. Update if you use the approval guard (`ask` or `deny`). No new tool, c
   project replaced by one in the project's own folder, or the other way round, and a project folder renamed in letter case, or moved with a
   link left at its old name, or several of these in one command. In these cases only this project's own guards are raised.
 - **An old record is no longer made again where nothing reads it.** When git moved the git folder away, the check used to make the old
-  folder again to hold the record. It no longer does, once the project's new record holds the guards.
+  folder again to hold the record. It no longer does, once the project's new record holds the guards. The exception is a project folder left
+  with no `.git` at all: the record is still put back there, so that a later `git init` finds it.
 - **An emptied record is put back.** A record emptied to nothing, `{}` or `[]` was left in place where the check could not tell whether the
   git folder was the same one. The record from before is now put back there. A file that holds something else, such as a project's own
   `roadmap.json` or text that doesn't parse, is still left alone.

@@ -1016,18 +1016,31 @@ function ladderRank(k, v) {
 // and a `.git` that can't be stat'ed is none. top: the folder holding that `.git`; key: the folder's real path relative to it,
 // "/"-separated ("." at the top). nearestBroken: the nearest `.git` that is there leads to no repository (git refuses that folder:
 // state.js gitDirsOf, its nearest site, reads none then). A network path is never walked (the rule above): no site.
+// (1.57) A folder that isn't there is named by the real path of what is above it, and by the path as given: below a folder renamed in letter
+// case, or turned to a link, they are two keys — the first the one it has once it is made again (review 5: read by the other alone, a project the
+// after-check put back went deny to off), the other the one its entry was written under (verdict pass: read by the first alone, its guards
+// were off for as long as it was missing). The second's sites come last, typed: true, its `.git`'s folder named by its real path.
 function gitSites(dir) {
   const out = { sites: [], broken: false, nearestBroken: false };
   if (typeof dir !== "string" || !dir.trim() || isNetwork(dir)) return out;
-  // (1.57, review 5: a folder that isn't there is named by the real path of what is above it — its key was the path as typed, and a project
-  // the after-check then made again, below a folder renamed in letter case or turned to a link, reads its record by another: deny to off)
-  const real = realPathLoose(dir) || path.resolve(dir);
+  const given = path.resolve(dir), real = realPathLoose(dir) || given;
+  sitesAbove(real, false, out);
+  if (real !== given && !isDir(given)) {
+    const typed = sitesAbove(given, true, { sites: [], broken: false, nearestBroken: false });
+    if (typed.broken) out.broken = true;
+    out.sites.push(...typed.sites.filter((s) => !out.sites.some((x) => x.commonDir === s.commonDir && x.key === s.key)));
+  }
+  return out;
+}
+// The repositories above one spelling of the folder, nearest first, put into out (gitSites, above) → out
+function sitesAbove(from, typed, out) {
   const holdsHead = (d) => { try { return fs.statSync(path.join(d, "HEAD")).isFile(); } catch { return false; } };
   let met = false; // a `.git` that is there (a HEAD-less folder aside) was met already
-  for (let d = real; ;) {
-    const dotGit = path.join(d, ".git");
+  for (let at = from; ;) {
+    let dotGit = path.join(at, ".git"), d = at;
     let st = null, gitDir = null, bad = false;
     try { st = fs.statSync(dotGit); } catch { st = null; }
+    if (st && typed) { d = realPathLoose(at) || at; dotGit = path.join(d, ".git"); }
     if (st && st.isDirectory()) { if (holdsHead(dotGit)) gitDir = dotGit; }
     else if (st && st.isFile()) {
       let text = null;
@@ -1045,13 +1058,13 @@ function gitSites(dir) {
       } catch (e) { if (!(e && e.code === "ENOENT")) commonDir = null; }
       if (commonDir !== null && !isDir(commonDir)) commonDir = null;
       if (commonDir === null) bad = true;
-      else out.sites.push({ gitDir, commonDir, top: d, key: path.relative(d, real).split(path.sep).join("/") || "." });
+      else out.sites.push({ gitDir, commonDir, top: d, key: path.relative(at, from).split(path.sep).join("/") || ".", ...(typed ? { typed: true } : {}) });
     }
     if (bad) { out.broken = true; if (!met) out.nearestBroken = true; }
     if (bad || gitDir) met = true;
-    const up = path.dirname(d);
-    if (up === d) break;
-    d = up;
+    const up = path.dirname(at);
+    if (up === at) break;
+    at = up;
   }
   return out;
 }
