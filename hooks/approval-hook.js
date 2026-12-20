@@ -324,14 +324,15 @@ function judge(payload, pre, opts) {
 
   // (1.57) One clean-up has an accept: what the disk proves a plain folder (the engine's opts.proof). The whole decision is taken without it first, as it always
   // was; where the answer hangs on that proof alone (open), it is the answer — and the deadline's, and a failure's (onLevel: stands) — until the same decision,
-  // the proof asked for, comes to its end with every proof given. The one place an answer is taken back.
-  const given = (a) => { if (a.asked && typeof opts.onAsked === "function") opts.onAsked(a.asked); return a.out; }; // (an ask: what it is about, told with the answer it is)
-  const first = settle(false), held = given(first);
-  if (!first.open || first.failed || !held || cands.truncated) return held; // (truncated: a folder the call names was not read — the proof says nothing of it)
+  // the proof asked for, comes to its end with nothing left to say. The one place an answer is taken back.
+  const first = settle(false), held = first.out;
+  if (first.asked && typeof opts.onAsked === "function") opts.onAsked(first.asked); // (an ask: what it is about)
+  if (!first.open || first.failed || !held) return held;
   stands = held;
   tell(known);
-  const proven = settle(true);
-  return proven.open || proven.failed ? held : given(proven);
+  // (a proof takes the whole answer back, or none of it: one not given, a failure, a folder the call names past those read, what asks beside the clean-up — each
+  // of them an answer of its own there — leave the refusal its text had)
+  return settle(true).out ? held : null;
 
   // Past the pre-check: an engine failure asks (failClosed), it never allows silently. → { out, open, asked (the projects an ask is about), failed }
   function settle(proof) {
