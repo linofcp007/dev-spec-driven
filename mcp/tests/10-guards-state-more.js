@@ -238,7 +238,9 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const at0 = fs.realpathSync.native(p), own1 = read("for f in $(find . -name requirements.md); do rm -f \"$f\"; done", "bash", at0), steps0 = own1.shared.steps;
     E.reachTakes(own1.second, at0, true, false);
     const whose = ["rm -rf .s*", "mv -f .s* x"].map((c) => { const w = E.removedFolders(c, "ps", p); return ["older", "more"].map((part) => E.wholeTakes(w, p, true, false, part)); });
-    ok(climbs[0] >= 30 && climbs[1] <= 10 && own1.shared.steps === steps0 && js(whose) === js([[false, true], [false, true]]), "1.57 state reach — the two readings before the third are as they were: no walk made twice, no budget shared, nothing of the third's in theirs (got " + js([climbs, steps0 - own1.shared.steps, whose]) + ")");
+    // (…and where the folders' filters spent this one's own steps, a folder it names by the text alone is not refused)
+    const spent = [0, -1].map((n) => { const w = read("f=../" + path.basename(p) + "/x; rm -rf \"${f%/*}\""); if (n) w.third.steps = n; return E.wholeTakes(w, p, true, false, "more"); });
+    ok(climbs[0] >= 30 && climbs[1] <= 10 && own1.shared.steps === steps0 && js(whose.concat([spent])) === js([[false, true], [false, true], [true, false]]), "1.57 state reach — the two readings before the third are as they were: no walk made twice, no budget shared, nothing of the third's in theirs (got " + js([climbs, steps0 - own1.shared.steps, whose, spent]) + ")");
     // …one budget for the whole decision: the same listing again is one entry, what one project's asking spent is spent for the next, and past it the
     // third reading leaves it undecided — the ones before it, for the projects they know, keep theirs
     const up = "for f in $(find . -name requirements.md); do " + rep(50, "rm -rf \"${f%/*}\"; ") + "done", W = read(up), n50 = W.third.reach.length, had = W.shared.steps, first = E.reachTakes(W.third, p, true, false), left = W.shared.steps;

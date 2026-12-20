@@ -78,6 +78,7 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
   shell-reach.js               1.53: the spec state a command reaches by those values, and by the items of a listing handed on; per project
   shell-more.js                1.57: the third reading beside those two — the folder of an item, an expansion's operator, what functions, blocks and
                                lists of commands print, a name set again in a branch, PowerShell's other ways to run a block for each item
+                               (the proof a clean-up of one plain folder needs is in shell-folders.js: plainFolder)
   protect.js                   1.36 guard tests' protected tests: the snapshot, the tick record, the edit decision, protect / unprotect, finish's check
   upgrade.js · scan.js         spec_upgrade · the brownfield scan, coverage, the ONE notion of code / test file (isCodeFile)
   dupes.js                     the duplicate-code detector (duplicationReport, duplicateRuns): spec_scan {duplicates}, finish — LAZY

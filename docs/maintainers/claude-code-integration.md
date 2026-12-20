@@ -2258,34 +2258,74 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     tracks (it does write the state).
 - **The third reading (1.57) — engine/shell-more.js.** What 1.53 stated as its limits, read the same way and held the same way: after the two above, on a
   state of its own (`W.third`; `byMore(ctx)` asks whether this is the one), and only where the text has a shape neither of them reads (`moreShapes`, one pass of each
-  pattern). It adds to the union: it takes nothing away from the two before it, and past a bound it says so only of a command that names the spec state.
-  - **What it reads:** an expansion's operator, on each value a name holds and on a listing's items (`opRefs`: tokens and a matcher of its own, never a regex
-    built of the text); the folder of an item (`up`, with the filters after it, `upCuts`: `dirname`, find's own `%h`, Split-Path, the members that are the folder above, a `sed` that cuts the
-    last name); a value printed and read again, the item still known (`heldText`); what a function, a held block, several commands in a substitution or a block an assignment takes its value from print
-    (`givenBy`: the commands in their order on a copy of the state; `goesOut` — never one sent to nothing, `seg.muted`); PowerShell's other ways to run a block or a
-    method for each item (`callForms`); a name set again in a branch (`noteBranch`: where the branch ends it may hold what it held before, or what any side left); names apart by case where the
-    text names PowerShell; scripts `NESTED` deep (8; the two before it stop at `APPROVAL_SHELL_DEPTH`); a `cd` to a folder a listing gives; and the program a word stands for (`heldProgram`) where a switch
-    comes right behind it — the two before it take any `-word` there for an operator of PowerShell's: `RE_PS_OPERATOR` is the language's own list —, behind its dot operator, or
-    handed back by a command's look-up (`command -v`, `which`, `Get-Command`).
+  pattern) or a path that climbs past its drive (`W.climbed`). It adds to the union: it takes nothing away from the two before it.
+  - **When:** made once (`W.next`, `moreFolders`), after those two have judged every project of the call and every one found below the folders they name, and refused none: the hook's two parts, `opts.part` "older" then
+    "more" (`readingsOf`). No project, no time and no budget of theirs is spent on it; where it runs out of its own, what they said stands.
+  - **The two before it are 1.56's, line by line (review 2).** They run through the same functions, so a changed line of shell-*.js is one of three things: behind `byMore(ctx)` / `W.more`; a record only this reading, or
+    the background's question, takes up (`aside`, `muted`, `prints`, `climbed`, `walked`); or an operation put BEHIND the parent's (`o.unix`, which `segOps` takes out of their folders). Four answers had got weaker through a line all
+    three share — the format a file finder prints in, a listing's key that left out the folders a loop goes to, a budget two readings drew on, a climb past the drive's root — and no row of this reading's could see it. **An
+    edit there asks first which readings reach the line**, and is checked by the parent's engine and this one side by side: their two readings compared entry by entry over the corpora, not by the verdicts alone.
+  - **What it reads:** an expansion's operator, on each value a name holds, on a listing's items and on a script's own arguments (`opRefs`, `opArguments`: tokens and a matcher of its own, never a
+    regex built of the text); the folder of an item (`up`: `dirname`, find's own format — with the text behind it —, Split-Path, the members that are the folder above, a `sed` that cuts the last name) with
+    the filters after it, each asked of the folder it stands behind (`upCuts`: pairs, how many folders up follow the filter; a test of that folder written in a branch is not one: the folder stays); a value printed and read again, the item still known (`heldText`); what a function, a
+    held block, several commands in a substitution or a block an assignment takes its value from print (`givenBy`: the commands in their order on a copy of the state; `goesOut` — never one sent to nothing,
+    `seg.muted`); Bash's other spellings of a function's body and of a loop over the arguments (`bashForms`); PowerShell's other ways to run a block or a method for each item (`callForms`); a held block where it is
+    called, with what its names hold there; an argument's default, and some of the arguments; what `xargs` hands on behind operands of the command's own, and the files a git command names; names apart by case where the text names PowerShell; scripts `NESTED` deep (8; the two before it stop at `APPROVAL_SHELL_DEPTH`); a `cd` to a folder a listing gives; and the
+    program a word stands for (`heldProgram`) where a switch comes right behind it — the two before it take any `-word` there for an operator of PowerShell's: `RE_PS_OPERATOR` is the language's own list —, behind its
+    dot operator, or handed back by a command's look-up.
+  - **A name set again in a branch** (`noteBranch`): where the branch ends the name may hold what it held before, or what any side left. Which command a side begins and ends with is the whole question, and each of these was
+    wrong once: a name given what a statement's blocks print is set where the STATEMENT ends (`givesName`, `open.given`: the blocks still see the old value); a list's side is as long as the group behind it (the
+    record stands where the command before the operator does); an assignment in front of a command is that command's alone (`k: "one"`); what one command of a list set may stay where the next does not run (`t.sets`); a side that ends in a plain `exit` hands nothing on (`endsHere`, `r.out`) — only where that
+    ends the script itself: no pipe, no list, no subshell, no function. `note(words)` runs before a pipeline's or a group's own state is entered, or its `else` is noted there.
+  - **A text cut off what a wildcard gave** (`cutOff`: a loop over the archives, the folder of each) is a condition, not a bare wildcard: the name with the cut text must be on the disk (`.disk`: asked late, after
+    the names that need no disk). A text cut once goes on under a name of its own with its `kin`, so that a second cut still knows it for a wildcard's (review 2: an ordinary loop over archives was refused at the second).
   - **What 1.51's list still had** (loops after a `cd`, joined values, a remover in a variable, PowerShell's left sides, `+=` on texts) was already read by 1.53: 52 commands of those classes run for
     real, two let through — both the switch right behind the held program, above. Found by running the old list, not by reading the code.
-  - **A project below the folder a listing starts in** (`reachStarts`): looked for at most `NEAR_DEEP` folders down and `NEAR_READS` folders in all, and only where the listing
-    may name its state. `removedFolders` reads the text alone, as before.
-  - **Undecided, above `.specs/`:** a filter the text does not decide takes the state's own files alone, and the after-check puts those back — in a call that has ended. In the background, or under
-    Monitor, nothing looks after it: there it asks (`approvalActions.background`, at both levels), never in the foreground, where it is what a clean-up looks like. Where the third reading read all of the
-    command (`W.told`) its undecided items alone count: the second marks an item undecided that the third can tell.
-  - **A path that climbs past its drive** is at the drive's root (`fsPosix`, `fsJoin`, `cdUnder` — these readings' alone; git's own keep `gitPosix`): it lost the drive and named nothing. One climb past the
-    root says as much as a thousand: the text grew by each and was written out again for every path after it (4,000 of them: 25 s, now under one).
-  - **What it leaves out, by class:** a branch that always runs, read as one that may not (refused); a name set where it is read, beyond a plain default; a program looked up by a variable no text gives; the classes 1.53's
-    list keeps. A name's value is still a text: what a program computes is out of sight.
+  - **A project below the folder a listing starts in** (`reachStarts`, `wholeProjects`): looked for at most `NEAR_DEEP` folders down and only where the listing may name its state. A word of no known text starts no
+    walk (`l.nowhere`). `NEAR_READS` (512) is for EVERY question to the disk: a folder read is one, a look at whether a subfolder holds a project an eighth — review 1b counted some 30,000 looks behind the reads
+    alone. A root one of the two before it walked is not walked again under another spelling (`W.walked`). `removedFolders` reads the text alone, as before.
+  - **One budget** (`W.shared`, `REACH_STEPS`) for the whole decision: the third reading's questions, and any of a project that only the walk above found, are paid from it; the two before it keep a budget per project, as
+    before 1.57, and are never asked again on what this one left. The same listing taken the same way twice, in the same folders, is one entry (`alikeKey(true)`, `W.ins`: the key says the folders a loop goes to). A copy of a name's record in a branch, a segment read for what it prints and an operator's passes are charged to `shellWork` BEFORE they run.
+    **Past any of these bounds, and past the folders whose files the disk is asked for (`WHOLE_FOLDERS`: there the two before it refuse a command that may, as they always did), this reading says nothing of its own:
+    undecided, never a refusal** — what the two before it say stands. One exception: scripts nested past `NESTED` in a command that names the spec
+    state are refused as too long (`W.deep`) — there the two before it read nothing at all, and nobody writes such a command by hand.
+  - **Undecided, above `.specs/`:** a filter the text does not decide takes the state's own files alone, and the after-check puts those back — in a call that has ended. Where nothing looks after the call it asks
+    (`approvalActions.background`, at both levels): a background call, Monitor, and a clean-up the command itself leaves running (`seg.aside`, `e.aside` → `maybe` 2: the list before a single `&`, a job's block, a
+    launcher that detaches). Never in the foreground, where it is what a clean-up looks like; never for a file nothing guards (`keep`). Where the third reading read all of the command (`W.told`) its undecided
+    items alone count: the second marks an item undecided that the third can tell. A content search that leaves the spec folder out by its own option, named literally and never taken back by a later one, is not
+    asked about (`leavesSpecs`, `leftOut`; a pattern that says where it starts counts in the project's folder alone). Asked about though harmless: the same exclusion made by a later stage of the pipe, a `[[ … ]]` or a
+    `case` in the loop, or the side of an `-and` the text decides.
+  - **A path that climbs past its drive** is at the drive's root (`fsPosix`, `fsJoin`, `cdUnder` — this reading's alone; the two before it, and git's own, keep `gitPosix`): it lost the drive and named nothing. One climb past the
+    root says as much as a thousand, so this reading keeps no more of them than three times the depth it started at. The two before it still write each one out, for every path after it, as in 1.56: some thousands
+    in one command reach the hook's deadline there (asked) — older, left as it was with the rest of those two.
+  - **PowerShell's short names of the system's programs** (`PS_UNIX`: a remover, a mover, a copier with switches bundled as Unix does): on Linux and macOS they are the system's own. The same words are read as that program's too —
+    added to the cmdlet's reading, its wildcards as Bash opens them.
+  - **What it leaves out, by class.** Let through: a cut whose count is worked out (arithmetic, a name, a length); the operators that quote or describe a value; extended globs; a name split by `IFS`; a name whose text is
+    rewritten, joined or cut by a program or a method but for its folder and its last name; a search by content whose result's FOLDER is taken; a file finder's own placeholders, and what it runs with operands beside
+    them; `**` with dotglob; a list handed to xargs by a here-string or a file, and xargs with no command; a script block made from text; a program looked up by a variable no text gives; a name a launcher hands its child
+    shell (`env`, `sudo`); an associative array; a function or a filter of PowerShell's that reads what a pipe feeds it, an item's own folder object held in a name, objects grouped, a value chosen by PowerShell 7's
+    ternary; the name kept by a resolved alias' own member; a job known to be one only by a word behind its block; a launcher's argument list, for an undecided clean-up; a `%` block's or a remote block's output where a
+    group, a function or a name holds it; the classes 1.53's list keeps. A name's value is still a text: what a program computes is out of sight. Refused though harmless: a value tested before its use (the branch that would
+    have removed the project is not taken: the test is not read); a side that ends in `return`, `throw`, `break` or `continue`, or in an `exit` inside a function or a group (its values are taken to flow on); a name
+    unset before its default is read, or not exported to the child shell that reads it; a PowerShell function's parameter or variable that shares an outer name; a branch that always runs, read as one that may not (both
+    sides of a list that each set the name); the first folder cut off a loop's path where it has no such file.
   - Held by 10-guards-state-more.js and its fixture, each row run for real in a container, both ways.
-- **A clean-up judged by its folder (1.57) — shell-git.js `leadOf` / `leadRest`.** The one place where a wildcard's refusal is taken back: what stands directly in a folder the command
-  names, what `find` lists below one, the files directly in the project's folder (PowerShell's `-File`), and a loop that empties folders written out. A wildcard there *may* be any `.specs/` by the text; what it is below is
-  known. The conditions are properties, none a name: the command's FIRST simple command (nothing ran before it that could make the folder a link, and nothing beside it), every word plain text, only the last name a wildcard, the folder a plain
-  relative path that climbs nowhere and names no spec folder (`shellHoldsSpecs`), and the file system asked at the decision's end as of any other folder (`ctx.later`: its real path, a project in it, a link to one; at most
-  `SHORT_DISK_PATHS` folders — past them the text alone judges, as before). One `find` is judged once for all its starts. Thirty-nine neighbours of these shapes (behind another command, in a function, through a link, with `..`, a second start) stay refused, as rows.
-  Left refused, though harmless: the same `find` behind a pipe into `xargs` (it splits a name at its blanks: a path may become another), any of them after a `cd`, the three inside `.specs/` (a whole state file may be empty; `.specs` may be a link, which goes), a copy of a folder into a
-  feature's folder (it may carry a state file).
+- **A clean-up judged by its folder (1.57) — shell-git.js `leadFolder` / `proven`, shell-folders.js `plainFolder`.** The one place where a wildcard's refusal is taken back, and it takes a PROOF from the disk, never the command's shape. The
+  shape only says which folder to ask about: the command's FIRST simple command, all of it plain text, that removes what stands directly in ONE folder it names (a Bash remover, PowerShell's with one path and the switches and
+  filters of `RE_LEAD_PS`, nothing else) or what `find` lists below one.
+  - **The folder's names are plain (`RE_PLAIN_NAME`):** letters, digits, `_` and `-`, dots between them. Every other spelling — a dot or a blank at its end, a stream, an 8.3 name, a device — may be one folder to Windows and
+    another to Git Bash, so the folder proven would not be the one emptied. A filter's value is a name's, never a path's: no separator, no drive, none that starts with two dots.
+  - **What stands behind it is text no reading takes up** (`mayTake`, the test by which `removedFolders` reads a command at all), in a command the guard read to its end. A command that does more keeps the refusal its whole
+    text had: that refusal may stand for what the rest does.
+  - **The proof:** the folder's real path is the one its name gives — no link on the way from the project's folder —, has no name spec state has, lies neither in, above nor around what the project's `.specs/` or
+    `.guardian/` really are, and a walk of EVERYTHING below it finds plain files and folders alone: no link, no junction, no `.specs`, `.guardian`, `.git` or state file. A folder that can't be read, or `PLAIN_FOLDERS` (1,000),
+    `PLAIN_ENTRIES` (10,000) or `PLAIN_MS` (1 s) reached: not proven.
+  - **The refusal stands until the proof is given — one place (review 2).** The hook takes the whole decision first with the proof not asked for (`settle(false)`: the engine answers as it always did, and `open` where an accept
+    hangs on it). That answer is the hook's, and the deadline's and a failure's too (`stands`, told by `onLevel`), until the same decision with the proof asked (`settle(true)`) comes to its end with every proof given. A folder
+    the call names and the hook did not read (`truncated`), a failure, a disk that never answers: the refusal. An accept kept as an exception inside the loop had turned a refusal into a question wherever the loop ended early.
+  - **Two accepts are gone (review 1), the older rule stands there:** a loop that empties folders written out, and the files directly in the project's folder. Each was narrowed and still let through a command that takes state. They are refused though
+    harmless, as is the same `find` behind a pipe into `xargs`, any of these after a `cd`, a folder whose name starts with a dot, the three inside `.specs/`, and a folder copied into a feature's folder. **When refining an accept keeps losing, go back to the older rule.**
+  - Their neighbours (behind another command, in a function, through a link, with `..`, a second folder or statement, a variable) stay refused, as rows; the proof has rows of its own (a link at any depth, a project deep below, an unreadable folder, each bound).
 - **Known limits — the honest list** (the older readings'; since 1.53 the reading above follows many of these classes after them: a
   value `read`, `set --`, `printf -v` or a command's output gives, a default expansion, PowerShell's variable cmdlets, braces, scopes, several names and joined
   strings, a loop's value inside a word or after a `cd`, a write at it, a brace list after a variable, a listing through a stage or a block,
@@ -2765,8 +2805,19 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
   which only Node 18 – 24 can kill (Node 26 writes the deep row: the Docker run's deep row is its kill).
 - **1.57, the guard's text** — 1.53's stated limits, after the after-check (1.54) had made the first question of each "does the after-check already put this back?". Triage ran every class for real before anything was
   written: what loses a state file alone, in a call that ends, was left to the after-check; what loses a feature's documents, a project the call does not name, or runs in the background was built.
-  Two things were found by a run and by no list: the program held in a name with a switch right behind it (above), and the chain of climbs, whose cost a profile put in one line. The first cut of `leadRest` judged find's
-  starts one by one and lost three rows of 1.50's: one judgement for all of them, or the older rule.
+  Two things were found by a run and by no list: the program held in a name with a switch right behind it (above), and the chain of climbs, whose cost a profile put in one line (taken back out of the two older readings by review 2's rule).
+  - **Review 1** — three HIGHs, all in the accept for a clean-up: the PowerShell side took a second path, an automatic variable and a statement behind the first for the one folder it had judged; a link or a guarded project deep below the folder
+    was never looked for. Two of the three accepts went back to the older rule, the third got its proof from the disk (above). The readings' misses were variations of shapes the notes claimed: a body in parentheses, a one-line loop over the
+    arguments, a name given again for one command alone, a filter between two folders taken of an item.
+  - **Review 1b (honest use, cost)** — seven MEDIUMs, each a false refusal or a cost this reading had ADDED: a name given what a block prints kept its old value too; a branch ended after the first command of the group behind a list; a text cut off a
+    wildcard's item was read as the bare wildcard; a side that ends the script handed its value on; 30,000 looks at the disk behind a budget of 512 reads, and refusals past a bound where these notes said "undecided" — two claims that did not
+    hold, both corrected above; four quadratic costs. **A new reading's bounds are its own promise: count every question to the disk, not the kind that was slow when it was written.**
+  - **Review 2** — six HIGHs. Four were one mistake: a line the parent's two readings share, changed for the third (above). Two were in the accept: a filter whose value is a path, and the exception that outlived the loop it was
+    made in; with them the folder named two ways. One MEDIUM: the second cut off a wildcard's text. Answered by giving the two older readings back their own lines, by one place for the accept, and by taking shapes out of it;
+    a corpus of some 60,000 commands then found one more, a clean-up with a loop behind it, which is why the rest must be text nothing reads. Stated, not built: a value tested before its use.
+  - **The mutation pass** — 321 mutants over all of the round's code, each killed on the tree that shipped: 214 by the fixture's rows, the rest by the rows of 10-guards-state-more.js and 10-guards-whole-reading.js. What no row told apart got a row or was
+    taken out (a dozen conditions another line already held). Asking "which row would see this?" found one false refusal nobody had reported: past the folders the disk is asked about, the third reading refused a command that may, as the two
+    before it do — an ordinary loop over some hundreds of folders.
 - **v1.8** — projects of that era hold only a generated ROADMAP.md (no roadmap.json, steering/ or `.state.json`); the save hook
   served them, hence the `RE_AUTOGEN` marker in the project rule.
 - **v1.11** — `/init`, `/status`, `/doctor` and `/commit` collided with the built-ins (a bare `/doctor` ran Claude Code's while
