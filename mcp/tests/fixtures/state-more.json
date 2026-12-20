@@ -405,5 +405,29 @@
    "PS | $a = @('dist'); ri @a -Recurse -Force",
    "PS | $a = 'x.json','dist/a.json'; cp @a"
   ]
+ },
+ "a filter between two folders taken of an item, a member's folder of a member's": {
+  "deny": [
+   "B | find . -name requirements.md | xargs dirname | grep alpha | xargs dirname | xargs rm -rf",
+   "B | for d in $(find . -name requirements.md | xargs dirname | grep alpha); do rm -rf \"$(dirname \"$d\")\"; done",
+   "B | find . -name requirements.md | grep alpha | xargs dirname | xargs dirname | grep specs | xargs rm -rf",
+   "B | echo .specs/alpha/x | xargs dirname | grep alpha | xargs dirname | xargs rm -rf",
+   "B | find . -name requirements.md | xargs dirname | head -1 | xargs dirname | xargs rm -rf",
+   "PS | gci . -r -fo -fi requirements.md | Split-Path | ? { $_ -like '*alpha' } | Split-Path | ri -r -fo",
+   "PS | (gci . -r -fo -fi requirements.md | ? FullName -like '*alpha*').Directory.Parent | ri -r -fo",
+   "PS | (gci . -r -fo -fi requirements.md).Directory.Parent | ri -r -fo",
+   "B | x=dist-.specs; rm -rf \"${x:(-6)}\""
+  ],
+  "silent": [
+   "B | find . -name requirements.md | xargs dirname | grep zz | xargs dirname | xargs rm -rf",
+   "B | find . -name requirements.md | xargs dirname | xargs dirname | grep alpha | xargs rm -rf",
+   "B | for d in $(find . -name requirements.md | xargs dirname | grep zz); do rm -rf \"$(dirname \"$d\")\"; done",
+   "B | echo .specs/alpha/x | xargs dirname | grep zz | xargs dirname | xargs rm -rf",
+   "B | echo .specs/alpha/x | xargs dirname | xargs dirname | grep zz | xargs rm -rf",
+   "PS | gci . -r -fo -fi requirements.md | Split-Path | ? { $_ -like '*zz' } | Split-Path | ri -r -fo",
+   "PS | (gci . -r -fo -fi requirements.md | ? FullName -like '*zz*').Directory.Parent | ri -r -fo",
+   "PS | (gci src -r -fo -fi *.js).Directory.Parent | ri -r -fo",
+   "B | x=dist-.cache; rm -rf \"${x:(-6)}\""
+  ]
  }
 }

@@ -35,7 +35,7 @@ const ITEMS_DEEP = 64, ITEMS_STEPS = 1024; // (a pipe's stages gone up for one l
 function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
   const W = ctx.wholes, segs = ctx.segsNow || [], set = {};
   let given = null, cuts = [], up = 0, upCuts = []; // (up, 1.57: the folder of each item, so many up; upCuts: the filters behind that)
-  const folder = (n) => { up += n; upCuts = cuts.concat(upCuts); cuts = []; };
+  const folder = (n) => { upCuts = cuts.map((c) => [up, c]).concat(upCuts); up += n; cuts = []; };
   let s = mode === "ps" ? blockOwner(seg0, level, segs) || seg0 : seg0;
   for (let n = 0; s; n++) {
     if (n > ITEMS_DEEP || (W.stages = (W.stages || 0) + 1) > ITEMS_STEPS || !shellWork(ctx, 16)) { W.reachOver = true; return []; }
@@ -64,7 +64,13 @@ function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
     // (PowerShell's listing started at another one's item, a file there: itself)
     if (inner && mode === "ps" && l.except) for (const x of inner) if (/^[\\/](?:\u0002[\\/])?[^\\/]*$/.test(x.post)) out.push([x.t, { ...cutItem({ ...x.l, ...set }, (l.cuts || []).concat(cuts), up, upCuts), pre: x.pre, post: "", files: true }]);
     // (1.57: the folder of a path written out: its text, whatever the disk has)
-    if (up && !inner && !cuts.length && isPlain(l)) { let d = t; for (let n = 0; n < up; n++) d = folderOf(d); out.push([d, { ...set, cuts: upCuts }]); continue; }
+    if (up && !inner && !cuts.length && isPlain(l)) {
+      const ds = [t]; // (it, and each folder above it: a filter between two of them, asked of the text)
+      while (ds.length <= up) ds.push(folderOf(ds[ds.length - 1]));
+      const said = upCuts.map(([n, c]) => (n && c !== COUNT ? c({ printed: ds[up - n], name: ds[up - n].replace(/^[\s\S]*[\\/]/, ""), full: ds[up - n], file: false }) : 2));
+      if (!said.includes(0)) out.push([ds[up], { ...set, cuts: (said.includes(1) ? [MAYBE] : []).concat(upCuts.filter((c) => !c[0]).map((c) => c[1])) }]);
+      continue;
+    }
     for (const x of inner || [{ pre: "", t, l, post: "" }]) out.push([x.t, { ...cutItem({ ...x.l, ...set }, cuts, up, upCuts), pre: x.pre, post: x.post }]);
   }
   return out;
@@ -82,7 +88,7 @@ function itemsIn(a, mode, ctx) {
   if (m && mode === "ps" && byMore(ctx)) { const u = upMember(post); if (u) { up = u.n; post = post.slice(u.length); } } // (1.57: `$_.DirectoryName`)
   // (PowerShell: the item's own path, or its name alone)
   if (m && mode === "ps") { const p = /^\.(?:(FullName|(?:Provider)?Path|PSPath|ToString\(\))|(?:PSChild)?Name)(?!\w)/i.exec(post); if (p) { post = post.slice(p[0].length); bare = !p[1]; } }
-  return (m ? m.items : ctx.found).map(([t, l]) => ({ pre: pre + (l.pre || ""), t, l: bare || up ? { ...l, ...(bare ? { bare } : {}), ...(up ? { up: (l.up || 0) + up } : {}) } : l, post: (l.post || "") + post }));
+  return (m ? m.items : ctx.found).map(([t, l]) => ({ pre: pre + (l.pre || ""), t, l: bare || up ? { ...(up ? cutItem(l, [], up) : l), ...(bare ? { bare } : {}) } : l, post: (l.post || "") + post }));
 }
 // What a command a pipe feeds does to the items: { cut }, { any }, { bare }, {} — all go on —, { stop }; null: it lists its own
 // sed that leaves the folder of each line: `s|/[^/]*$||`, `s|\(.*\)/.*|\1|` (its `\(`, `\+`, `\/` as they are without -E)
@@ -642,4 +648,4 @@ function reachStarts(W) {
   return out.values();
 }
 
-module.exports = { MAYBE, itemSays, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, reachStarts, NEAR_READS, __link };
+module.exports = { COUNT, MAYBE, itemSays, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, reachStarts, NEAR_READS, __link };

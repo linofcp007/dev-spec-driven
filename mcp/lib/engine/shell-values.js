@@ -455,7 +455,7 @@ function psFlow(words, fl, ctx) {
 // A condition's choice: every place whose item it names
 function choose(names, given, any, status, mode, ctx) {
   const from0 = new Set([...names].flatMap((n) => kinOf(n, mode, ctx)).concat(given)), { known } = ctx.flow, out = [];
-  const cut = (l, c) => (l.up ? ((l.upCuts || []).includes(c) ? l : cutItem(l, [c])) : { ...l, cuts: (l.cuts || []).includes(c) ? l.cuts : (l.cuts || []).concat(c) });
+  const cut = (l, c) => (l.up ? ((l.upCuts || []).some(([n, x]) => !n && x === c) ? l : cutItem(l, [c])) : { ...l, cuts: (l.cuts || []).includes(c) ? l.cuts : (l.cuts || []).concat(c) });
   const left = (l, c) => l.flatMap((v) => (v.includes(MARK) ? (itemsIn(v, mode, ctx) || []).map((x) => [x.t, cut({ ...x.l, pre: x.pre, post: x.post }, c)]) : RE_SHELL_WILD.test(v) ? [[v, { cuts: [MAYBE] }]] : []));
   const at = (place, to) => {
     if (!shellWork(ctx, 8)) return; // (names set from an item times the conditions on it: each choice costs what so many characters do)

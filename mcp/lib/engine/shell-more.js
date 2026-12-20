@@ -15,11 +15,11 @@ const { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD } = require("./shell-files.js"); // 
 let fsPosix, approvalProgram; // shell-git.js
 let shellVarText, shellWork; // shell-files.js
 let wholeWords, psParts, psWholeText, psListed, globRun; // shell-folders.js
-let itemsIn, itemSays, listedItems, MAYBE, ownBounds; // shell-reach.js
+let itemsIn, itemSays, listedItems, COUNT, ownBounds; // shell-reach.js
 let MARK, markOf, calledBody, noteValues, bracePairs, isFileProgram; // shell-values.js
 let shellStateCopy, shellTrack; // approval.js
 let own; // core.js
-function __link(E) { ({ isFileProgram, approvalProgram, fsPosix, shellVarText, shellWork, wholeWords, psParts, psWholeText, psListed, globRun, itemsIn, itemSays, listedItems, MAYBE, ownBounds, MARK, markOf,
+function __link(E) { ({ isFileProgram, approvalProgram, fsPosix, shellVarText, shellWork, wholeWords, psParts, psWholeText, psListed, globRun, itemsIn, itemSays, listedItems, COUNT, ownBounds, MARK, markOf,
   calledBody, noteValues, bracePairs, shellStateCopy, shellTrack, own } = E); }
 
 // Is this the third reading?
@@ -27,7 +27,7 @@ const byMore = (ctx) => !!(ctx.wholes && ctx.wholes.more);
 // Does the text have a shape only this reading reads? (One pass each.)
 const RE_MORE = [
   /\bfor[ \t]+[A-Za-z_]\w*\s*(?:;|\bdo\b)/, // a loop over the arguments
-  /\$\{(?:[A-Za-z_]\w*(?:\[[@*\d]+\])?|\d)(?:[%#^/,]|:[ \t]*(?:-?[ \t(]*\d|:))/, // an expansion's operator
+  /\$\{(?:[A-Za-z_]\w*(?:\[[@*\d]+\])?|\d)(?:[%#^/,]|:[ \t]*(?:[ \t(-]*\d|:))/, // an expansion's operator
   /\bdirname\b|-printf\b|\bsplit-path\b|\.(?:Directory(?:Name)?|Parent|PSParentPath)\b|\b(?:DirectoryName|PSParentPath)\b|\bsed\b/i, // the folder of an item
   /<<<|(?:\$\(|`)[ \t]*(?:echo|printf|print)\b|\b(?:echo|printf|print)\b[^|;&\n]{0,256}\|/, // a value printed, read again
   /\([ \t]*\)\s*[{(]|\bfunction\b|\bfilter\b|=[ \t]*\{/i, // a function, a block held
@@ -71,16 +71,16 @@ function parentItems(t, mode, ctx) {
   return (itemsIn(t, mode, ctx) || [{ pre: "", t, l: {}, post: "" }]).flatMap((x) => {
     if (isPlain(x.l) && !x.t.includes(MARK)) return [[folderOf(x.pre + x.t + x.post), {}]];
     if (x.post) return /^[\\/]/.test(x.post) ? [[x.t, { ...x.l, pre: x.pre, post: folderOf(x.post).replace(/^[\\/]$/, "") }]] : [];
-    return x.l.bare ? [] : [[x.t, { ...x.l, pre: x.pre, post: "", up: (x.l.up || 0) + 1 }]];
+    return x.l.bare ? [] : [[x.t, { ...cutItem(x.l, [], 1), pre: x.pre, post: "" }]];
   });
 }
 // A member of PowerShell's that is the folder of the item (`.Directory`, `.DirectoryName`, `.Parent.Parent`): how many up; 0: none of them
 const RE_UP_MEMBER = /^((?:\.(?:Directory|Parent|DirectoryName|PSParentPath)(?![\w(]))+)(?:\.FullName(?![\w(]))?/i;
 function upMember(t) { const m = RE_UP_MEMBER.exec(t); return m ? { n: m[1].split(".").length - 1, length: m[0].length } : null; }
-// The filters of a pipe on an item, the folder taken of it (up), and those that come after that (upCuts)
+// The filters of a pipe on an item, the folder taken of it (up), and those that come after that — upCuts: [how many folders up follow it, the filter]
 function cutItem(l, cuts, up = 0, upCuts = []) {
-  const had = l.up ? { ...l, upCuts: (l.upCuts || []).concat(cuts) } : { ...l, cuts: (l.cuts || []).concat(cuts) };
-  return up ? { ...had, up: (l.up || 0) + up, upCuts: ((had.upCuts || []).length ? [MAYBE] : []).concat(upCuts) } : had;
+  const had = l.up ? { ...l, upCuts: (l.upCuts || []).concat(cuts.map((c) => [0, c])) } : { ...l, cuts: (l.cuts || []).concat(cuts) };
+  return up ? { ...had, up: (l.up || 0) + up, upCuts: (had.upCuts || []).map(([n, c]) => [n + up, c]).concat(upCuts) } : had;
 }
 
 // ---- Bash's expansions with an operator: `${f%/*}`, `${f##*/}`, `${f/a/b}`, `${f,,}`, `${f:2:6}` — of each value the name holds. One value: the text it
@@ -384,10 +384,10 @@ function upSays(e, N, q, to, W, kids) {
     const v = itemSays(one, N, c, to, W);
     let { say } = v;
     if (!say) continue;
-    const printed = Array(l.up).fill(0).reduce((x) => folderOf(x), v.printed || ""), name = at[at.length - 1] || N[N.length - 1] || "";
+    const ups = (n) => Array(n).fill(0).reduce((x) => folderOf(x), v.printed || ""), printed = ups(l.up), all = N.concat(c.rel);
     // (rm refuses `.` and `..`; PowerShell the folder it is in, or one above it)
     if (!at.length && /(?:^|[\\/])\.{1,2}$/.test(printed)) continue;
-    for (const cut of l.upCuts || []) say = Math.min(say, cut({ printed, name, full: "/" + N.concat(at).join("/"), file: false }));
+    for (const [n, cut] of l.upCuts || []) if (cut !== COUNT) { const F = all.slice(0, all.length - l.up + n); say = Math.min(say, cut({ printed: n ? ups(l.up - n) : printed, name: F[F.length - 1] || "", full: "/" + F.join("/"), file: false })); }
     if (say > best.say) best = { say, inside: v.inside };
     if (say === 2) break;
   }

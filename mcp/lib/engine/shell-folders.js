@@ -20,9 +20,9 @@ let SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES, shellBuilt, s
 let approvalCandidateOn, blockOwner; // shell-lex.js
 let heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS; // shell-values.js
 let MAYBE, isFiltered, listedItems, itemsIn, otherOps, groupOps, noteReach, reachStarts, NEAR_READS; // shell-reach.js
-let byMore, moreShapes, opRefs, parentItems, itemsText, upMember, blocksIn; // shell-more.js
+let byMore, moreShapes, opRefs, parentItems, itemsText, upMember, cutItem, blocksIn; // shell-more.js
 let own; // core.js
-function __link(E) { ({ byMore, moreShapes, opRefs, parentItems, itemsText, upMember, blocksIn, reachStarts, NEAR_READS, approvalCandidateOn, blockOwner, isFiltered, heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, fsPosix, gitAbs, fsJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
+function __link(E) { ({ byMore, moreShapes, opRefs, parentItems, itemsText, upMember, cutItem, blocksIn, reachStarts, NEAR_READS, approvalCandidateOn, blockOwner, isFiltered, heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, fsPosix, gitAbs, fsJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
   RE_HERE_COMMAND, RE_RM_DEEP, RE_RM_VAR, APPROVAL_SHELLS, shellApprovalActions, cdJoin, SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES,
   shellBuilt, shellWork, psListWhole, RE_PS_GROUP_HEAD, psGroup, shellVarText, cmdIfCommand, shellVarNames, RE_SHELL_WILD, shellSegOps, SHELL_ANY,
   braceExpand, braceAny, dirPart, psLists, psParams, RE_FIND_VALUE, SHORT_DISK_UP, own } = E); }
@@ -275,7 +275,7 @@ function psListedIn(words, at, glued, ctx, segs, had) {
     const first = segs[had.from], c = had.cont && had.cont[0], name = c && /^\.(?:PSChild)?Name$/i.test(c), up = c && byMore(ctx) ? upMember(c) : null;
     if (!first || (c && !name && !up && !/^\.(?:(?:Provider)?Path|FullName)$/i.test(c))) return SHELL_VAR;
     const l = listedItems(pipelineEnd(first, segs, ctx), "ps", ctx, first.brace || 0);
-    if (up) return markOf(l.map(([t, o]) => [t, { ...o, up: (o.up || 0) + up.n }]), ctx); // (1.57)
+    if (up) return markOf(l.map(([t, o]) => [t, cutItem(o, [], up.n)]), ctx); // (1.57)
     return markOf(name ? l.map(([t, o]) => [t, { ...o, bare: true }]) : l, ctx);
   }
   const w = had.slice(at), shift = (o) => (o ? new Map([...o].filter(([i]) => i >= at).map(([i, v]) => [i - at, v])) : null), cut = Object.assign([], had), level = had.brace || 0;
@@ -523,7 +523,7 @@ function wildFolder(g, x) {
   return d.includes("/") ? d : d + "/"; // (a root: "/", "C:/")
 }
 // A segment that is a member of what a ( … ) before it gives (`( … ).FullName`) — a string in quotes is none (`if (…) { '.specs' }`), but the name of such a member
-const isMember = (s) => s.length === 1 && /^\.(?:[A-Za-z]\w*|(?:(?:Directory|Parent)\.)+FullName)$/i.test(s[0]) && (!(s.quoted || []).includes(0) || /^\.(?:(?:PSChild)?Name|(?:Provider)?Path|(?:(?:Directory|Parent)\.)*FullName|Directory(?:Name)?|Parent|PSParentPath)$/i.test(s[0]));
+const isMember = (s) => s.length === 1 && /^\.(?:[A-Za-z]\w*|(?:(?:Directory|Parent)\.)+(?:FullName|Directory|Parent))$/i.test(s[0]) && (!(s.quoted || []).includes(0) || /^\.(?:(?:PSChild)?Name|(?:Provider)?Path|(?:(?:Directory|Parent)\.)*(?:FullName|Directory|Parent)|DirectoryName|PSParentPath)$/i.test(s[0]));
 // What a command prints, handed on to one that takes folders whole: the folder it runs in, the paths it is given (echo, Get-Item, …), the
 // items a listing lists, what find finds. Any other command's output is out of sight: nothing. → [text, the listing's filters] each
 const RE_PS_KEYWORD = /^(?:foreach|for|if|elseif|while|until|switch|return|in)$/i;
