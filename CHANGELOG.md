@@ -119,7 +119,7 @@ The 1.56.0 limits still hold, except where the items above change them.
 - Some thousands of climbs in one command still reach the hook's deadline, and the guard then asks, as in 1.56.
 
 ### Tests
-- `node mcp/test.js` 4308 assertions (was 4123), `node cli/test-cli.js` 788.
+- `node mcp/test.js` 4321 assertions (was 4123), `node cli/test-cli.js` 788.
 - `10-guards-after-check-record.js` (split out of `10-guards-after-check.js`): a record moved with its git folder to one that holds
   none, to one that holds its own, through a link, and from a nested project; a git folder put back on the same number with another
   creation time; the record's level lowered by the command line; a network path to a local folder, before and during the call; records
