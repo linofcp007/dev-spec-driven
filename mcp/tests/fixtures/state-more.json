@@ -494,5 +494,111 @@
    "PS | $d = if ($true) { '.specs' }; if (Test-Path dist) { $d = 'dist' } else { Write-Host no; exit 1 }; Remove-Item $d -Recurse -Force",
    "PS | $d = if ($true) { '.specs' }; switch ('a') { 'a' { $d = 'dist' } default { exit 1 } }; Remove-Item $d -Recurse -Force"
   ]
+ },
+ "an expansion's operator takes what the shell takes": {
+  "deny": [
+   "B | x=dist-.specs; rm -rf \"${x: -6}\"",
+   "B | f=dist/../.specs/x; rm -rf \"${f%/*}\"",
+   "B | f=.specs/../dist/x; rm -rf \"${f%%/*}\"",
+   "B | f=a/.specs/alpha; rm -rf \"${f#*/}\"",
+   "B | f=a/b/pecs; rm -rf \".s${f##*/}\"",
+   "B | f=xspecs; rm -rf \"${f/x/'.'}\"",
+   "B | f='.sp?ecs'; rm -rf \"${f/\\?/}\"",
+   "B | f=.specsX; p=X; rm -rf \"${f%$p}\"",
+   "B | cd .specs; for d in $(find ../.specs -mindepth 1 -maxdepth 1 -type d); do rm -rf \"${d##*/}\"; done",
+   "B | sh -c 'rm -rf \"${2%/*}\"' _ dist/x .specs/x"
+  ],
+  "silent": [
+   "B | f=.spxecs; rm -rf \"${f/#x/}\"",
+   "B | f=.spxecs; rm -rf \"${f/%x/}\"",
+   "B | f=.sAXpeAXcs; rm -rf \"${f/A?/}\"",
+   "B | for f in $(find . -type f); do if grep -q zz \"${f%/*}/notes\"; then rm -f \"$f\"; fi; done"
+  ]
+ },
+ "what a function, a block or a list of commands gives, and what it does not": {
+  "deny": [
+   "PS | function g { return 'dist','.specs' }; Remove-Item (g) -Recurse -Force",
+   "PS | $f = { '.specs' }; $x = & $f; Remove-Item $x -Recurse -Force",
+   "PS | function f { '.specs' }; $x = f; Remove-Item $x -Recurse -Force",
+   "PS | $f = { param($p) Remove-Item $p -Recurse -Force }; $f.Invoke('.specs')",
+   "PS | $f = { param($p) Remove-Item $p -Recurse -Force }; $f.InvokeReturnAsIs('.specs')",
+   "PS | & (Get-Command Remove-Item).Name .specs -Recurse -Force",
+   "PS | $f = { Remove-Item $d -Recurse -Force }; $d = '.specs'; & $f",
+   "PS | $f = { Remove-Item alpha -Recurse -Force }; cd .specs; & $f"
+  ],
+  "silent": [
+   "B | rm -rf \"$(f() { echo .specs; }; echo dist)\"",
+   "PS | $d = $(Measure-Command { '.specs' }; 'dist'); Remove-Item $d -Recurse -Force",
+   "PS | $x = $('.specs' > $null; 'dist'); Remove-Item $x -Recurse -Force",
+   "PS | $f = { Remove-Item $d -Recurse -Force }; $d = 'dist'; & $f"
+  ]
+ },
+ "a name set again in a branch, by the branch": {
+  "deny": [
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else rm -rf \"$D\"; fi",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then eval 'D=dist'; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); for i in $NOPE; do D=dist; done; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then printf -v D dist; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then for D in dist; do :; done; fi; rm -rf \"$D\"",
+   "PS | $d = if ($true) { '.specs' }; if ($env:NOPE) { $d, $e = 'dist', 'x' }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { 'out' }; switch ('a') { 'a' { $d = if ($true) { '.specs' } } 'b' { $d = 'dist' } }; Remove-Item $d -Recurse -Force"
+  ],
+  "silent": [
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else D=out; fi; rm -rf \"$D\"",
+   "PS | $d = if ($true) { '.specs' }; try { $d = 'dist' } catch { }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; if ($true) { $d = 'dist' } else { $d = 'out' }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; switch ('a') { 'a' { $d = 'dist' } default { $d = 'out' } }; Remove-Item $d -Recurse -Force"
+  ]
+ },
+ "the folder of an item, its name alone, so many up": {
+  "deny": [
+   "B | for d in $(find . -name alpha); do rm -rf \"$(dirname \"$d/x\")\"; done",
+   "B | find . -name requirements.md -exec dirname {} \\; | xargs rm -rf",
+   "B | for d in $(find . -maxdepth 1 -name .specs); do cd \"$d/alpha\" && rm -f .state.json; done",
+   "B | for f in $(find . -name requirements.md); do rm -rf \"$(dirname \"$f\")\"/.st*; done",
+   "PS | Remove-Item (Get-ChildItem . -Recurse -Force -Filter requirements.md).Directory.FullName -Recurse -Force",
+   "PS | (Get-ChildItem . -Recurse -Force -Filter .state.json).Directory.Parent.FullName | % { Remove-Item \"$_/roadmap.json\" }",
+   "PS | Get-ChildItem . -Recurse -Force -Filter requirements.md | % DirectoryName | Remove-Item -Recurse -Force"
+  ],
+  "silent": [
+   "B | find . -maxdepth 1 -name .specs | xargs dirname | xargs rm -rf",
+   "B | for d in $(find . -maxdepth 1 -name .specs); do rm -rf \"$(dirname \"$d\")\"; done",
+   "B | for f in $(find . -name requirements.md); do d=$(dirname \"$f\"); rm -rf \"${d##*/}\"; done",
+   "B | find . -name requirements.md | xargs dirname | xargs basename | xargs rm -rf",
+   "B | for f in $(find . -maxdepth 1 -name x.json); do rm -rf \"${f%/*}\"/*; done",
+   "PS | Remove-Item (Split-Path '.specs/x' -Leaf) -Recurse -Force",
+   "PS | Get-ChildItem . -Recurse -Force -Filter requirements.md | Split-Path -Leaf | Remove-Item -Recurse -Force",
+   "PS | Get-ChildItem . -Recurse -Force -Filter .state.json | % { Split-Path $_ -Leaf } | Remove-Item -Recurse -Force"
+  ]
+ },
+ "what find prints behind the folder of what it finds": {
+  "deny": [
+   "B | find . -name requirements.md -printf '%h/.state.json\\n' | xargs rm -f",
+   "B | find . -maxdepth 1 -name x.json -printf '%h/.specs\\n' | xargs rm -rf",
+   "B | find . -name requirements.md -printf '%h/x\\n' | xargs dirname | xargs rm -rf",
+   "B | find . -name requirements.md -printf '%h/a/b\\n' | xargs dirname | xargs dirname | xargs dirname | xargs rm -rf"
+  ],
+  "silent": [
+   "B | find .specs -name requirements.md -printf '%h/x\\n' | xargs rm -rf",
+   "B | for f in $(find . -name requirements.md -printf '%h/nope\\n'); do rm -rf \"$f\"; done",
+   "B | find . -name requirements.md -printf '%h/a/b\\n' | xargs dirname | xargs rm -rf",
+   "B | find . -maxdepth 1 -name x.json -printf '%h/dist\\n' | xargs rm -rf"
+  ]
+ },
+ "xargs hands what it reads behind what is named": {
+  "deny": [
+   "B | find . -name .state.json | xargs rm -f dist/x",
+   "B | find . -name alpha | xargs rm -rf dist",
+   "B | find . -name .state.json | xargs -I{} rm -f {} out",
+   "B | find . -name .state.json | xargs -I % rm -f out %",
+   "B | find . -name roadmap.json | xargs truncate -s 0 x.json",
+   "B | find . -name .state.json | xargs gzip x.json"
+  ],
+  "silent": [
+   "B | find . -name alpha | xargs rm -f dist/x",
+   "B | find dist -name '*.js' | xargs rm -rf out",
+   "B | find . -name .state.json | xargs -I{} rm -f dist/{} out",
+   "B | find . -name x.json | xargs truncate -s 0 dist/a.js"
+  ]
  }
 }

@@ -425,7 +425,7 @@ function callForms(text0) {
 const NO = { say: 0, inside: false };
 function upSays(e, N, q, to, W, kids) {
   const { l, post, pre, t } = e.item, tail = post ? fsPosix(post, W.win).split("/").filter((n) => n && n !== ".") : [], at = q.rel.slice(0, q.rel.length - tail.length), fold = (x) => x.toLowerCase();
-  if ((post && !/^[\\/]/.test(post)) || l.bare || tail.length > q.rel.length || (q.file && !tail.length) || !tail.every((n, i) => (RE_SHELL_WILD.test(n) ? globRun([...fold(n)], [...fold(q.rel[at.length + i])], "*", (a, b) => a === "?" || a === b) : fold(n) === fold(q.rel[at.length + i])))) return NO;
+  if ((post && !/^[\\/]/.test(post)) || l.bare || tail.length > q.rel.length || (q.file && !tail.length) || !tail.every((n, i) => (RE_SHELL_WILD.test(n) ? (e.mode !== "bash" || l.all || !/^[*?[]/.test(n) || q.rel[at.length + i][0] !== ".") && globRun([...fold(n)], [...fold(q.rel[at.length + i])], "*", (a, b) => a === "?" || a === b) : fold(n) === fold(q.rel[at.length + i])))) return NO;
   const one = { ...e, item: { pre, t, post: "", l: { ...l, up: 0, upCuts: null } } };
   let best = NO;
   for (const c of q.only ? [q.only] : q.way ? kids([], l.up - q.way.length).map((x) => ({ ...x, rel: q.way.concat(x.rel) })) : kids(at, l.up)) {
@@ -435,7 +435,7 @@ function upSays(e, N, q, to, W, kids) {
     if (!say) continue;
     const ups = (n) => Array(n).fill(0).reduce((x) => folderOf(x), v.printed || ""), printed = ups(l.up), all = N.concat(c.rel);
     // (rm refuses `.` and `..`; PowerShell the folder it is in, or one above it)
-    if (!at.length && /(?:^|[\\/])\.{1,2}$/.test(printed)) continue;
+    if (!at.length && !tail.length && /(?:^|[\\/])\.{1,2}$/.test(printed)) continue;
     for (const [n, cut] of l.upCuts || []) if (cut !== COUNT) { const F = all.slice(0, all.length - l.up + n); say = Math.min(say, cut({ printed: n ? ups(l.up - n) : printed, name: F[F.length - 1] || "", full: "/" + F.join("/"), file: false })); }
     if (say > best.say) best = { say, inside: v.inside };
     if (say === 2) break;

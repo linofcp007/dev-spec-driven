@@ -703,7 +703,7 @@ function calledBody(words, mode, ctx, prints) {
   if (!f || (mode === "ps" && words[i][0] === "$" && i === 0 && /^[-+*/%]?=/.test(words[1] || ""))) return null;
   // (on a budget of its own: past it, too long to read where the command names the spec state — reachTakes)
   const W = ctx.wholes;
-  if (W.reachOver || f.deep >= CALLS_AGAIN || (prints ? i > 0 && mode === "ps" : f.plain || !doesFile(f, mode, ctx))) return null; // (prints, 1.57: what it gives is asked — calledItems)
+  if (W.reachOver || f.deep >= CALLS_AGAIN || (prints ? i > 0 && mode === "ps" : (f.plain && !byMore(ctx)) || !doesFile(f, mode, ctx))) return null; // (prints, 1.57: what it gives is asked — calledItems)
   if (ctx.calls >= CALLS_DEEP) { W.reachOver = true; return null; }
   if (W.bodies === undefined) W.bodies = BODIES_TEXT;
   if ((W.bodies -= f.body.length + 64) < 0) { W.reachOver = true; return null; }

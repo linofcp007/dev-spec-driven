@@ -71,7 +71,13 @@ function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
       if (!said.includes(0)) out.push([ds[up], { ...set, cuts: (said.includes(1) ? [MAYBE] : []).concat(upCuts.filter((c) => !c[0]).map((c) => c[1])) }]);
       continue;
     }
-    for (const x of inner || [{ pre: "", t, l, post: "" }]) out.push([x.t, { ...cutItem({ ...x.l, ...set }, cuts, up, upCuts), pre: x.pre, post: x.post }]);
+    // (1.57: what the listing prints before and behind its item — find's `-printf '%h/x'` —, the folder of that: of the text behind it first)
+    const its = inner || [{ pre: (byMore(ctx) && l.pre) || "", t, l, post: (byMore(ctx) && l.post) || "" }];
+    for (const x of its) {
+      let n = up, { post } = x;
+      if (!inner && !upCuts.length) for (; n && post; n--) post = folderOf(post).replace(/^[\\/]$/, "");
+      out.push([x.t, { ...cutItem({ ...x.l, ...set }, cuts, n, upCuts), pre: x.pre, post }]);
+    }
   }
   return out;
 }
@@ -351,10 +357,13 @@ const RE_DOT_DIR = /(?:^|[\\/])\.(?:specs|[^\\/]*[*?[{])[^\\/]*[\\/]/i;
 function otherOps(words, raw, mode, ctx, up) {
   const k = programAt(words, raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1), gone = (l) => (l.length ? [{ op: "replace", paths: l.map((t) => [t, t]), deep: true }] : []);
   const pos = (takes) => shellOperands(args, 0, new Set(takes || [])).pos.map((i) => args[i]), piped = words.slice(0, Math.max(k, 0)).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w))) && words.pipeFrom;
-  const taken = (l) => (l.length || !piped ? gone(l) : [{ op: "piped", kind: "replace", producer: words.pipeFrom, deep: true }]); // (xargs: what it reads)
+  // (xargs: what it reads — behind what the command names itself, where it does not say where they go)
+  const named = args.some((w) => w.includes("{}")), taken = (l) => gone(l).concat(piped && (!l.length || !named) ? [{ op: "piped", kind: "replace", producer: words.pipeFrom, deep: true }] : []);
   // (they open a wildcard themselves, `**` at any depth — but in no folder whose name starts with a dot that the pattern does not name)
   if (/^(?:rimraf|del-cli)$/.test(p) || (mode === "bash" && p === "del")) return taken(pos().map((w) => (RE_DOT_DIR.test(w) ? w.split("/").map((n) => (n === "**" ? SHELL_ANY : n)).join("/") : w)));
   if (/^(?:trash|trash-put)$/.test(p)) return taken(pos());
+  // (`xargs rm -f x`, `xargs -I{} rm -f x {}`: shellSegOps' has x alone)
+  if (piped && /^(?:rm|tee|truncate|shred|sponge)$/.test(p) && (!named || args.includes("{}")) && pos().some((w) => w !== "{}")) return [{ op: "piped", kind: p === "rm" ? "replace" : "write", producer: words.pipeFrom, deep: p === "rm" && args.some((w) => /^-[a-z]*r|^--r/i.test(w)) }];
   if (p === "gio" && /^(?:trash|remove)$/.test(args[0] || "")) return taken(pos().slice(1));
   if (/^(?:tar|bsdtar|gtar)$/.test(p) && args.includes("--remove-files")) return taken(pos(["-f", "--file", "-C", "-cf", "-czf", "-cvf", "-czvf", "-cjf", "-cJf", "-T", "-X", "--exclude"]));
   if (p === "zip" && args.some((w) => /^-[A-Za-z]*m|^--move$/.test(w))) return taken(pos(["-x", "-i", "-b", "-t", "-n"]).slice(1));
