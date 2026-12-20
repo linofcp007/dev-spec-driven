@@ -12,14 +12,14 @@ const fs = require("fs");
 const { RE_BASH_GROUP_WORD, blockOwner, shellCommandWords } = require("./shell-lex.js"); // load time
 const { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD } = require("./shell-files.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let fsPosix, approvalProgram; // shell-git.js
+let gitPosix, approvalProgram; // shell-git.js
 let shellVarText, shellWork; // shell-files.js
 let wholeWords, psParts, psWholeText, psListed, globRun; // shell-folders.js
 let itemsIn, itemSays, listedItems, COUNT, MAYBE, ownBounds; // shell-reach.js
 let MARK, markOf, calledBody, noteValues, bracePairs, isFileProgram; // shell-values.js
 let shellStateCopy, shellTrack; // approval.js
 let own; // core.js
-function __link(E) { ({ isFileProgram, approvalProgram, fsPosix, shellVarText, shellWork, wholeWords, psParts, psWholeText, psListed, globRun, itemsIn, itemSays, listedItems, COUNT, MAYBE, ownBounds, MARK, markOf,
+function __link(E) { ({ isFileProgram, approvalProgram, gitPosix, shellVarText, shellWork, wholeWords, psParts, psWholeText, psListed, globRun, itemsIn, itemSays, listedItems, COUNT, MAYBE, ownBounds, MARK, markOf,
   calledBody, noteValues, bracePairs, shellStateCopy, shellTrack, own } = E); }
 
 // Is this the third reading?
@@ -36,12 +36,14 @@ const RE_MORE = [
   /\b(?:cd|pushd|chdir|sl|set-location|push-location)[ \t]+(?:-[a-z]+[ \t]+)?["']?[$`(]/i, // a folder a listing gives
   /(?:^|[\r\n;&|({]|\b(?:do|then|else|sudo|command|exec|env|nohup|time|xargs))[ \t]*(?:"\$\{?\w+\}?"|\$\{?(?:SHELL|BASH)\}?)[ \t]|(?:^|[\r\n;&|({])[ \t]*[&.][ \t]*["']?\$\{?\w+\}?["']?[ \t]+-[a-z]|(?:^|[\r\n;&|({])[ \t]*\.[ \t]+["'$\w]|\b(?:gcm|get-command|get-alias|gal|which)\b|\b(?:command|type|whence)[ \t]+-[vp]\b|\$\{\w+:?=/i, // a program a name holds, or a command hands back; one run by `.`; a name set where it is read
   /\.ForEach[ \t]*[({]|\$\w+\.Invoke(?:ReturnAsIs)?\(|(?:%|foreach-object|foreach)[ \t]+-m|\b(?:invoke-command|icm)\b/i, // a block for each item
+  /\b(?:xargs|parallel)\b|\bgit\b[^|;&\n]{0,256}(?:[ \t]--name-|[ \t]status\b)/, // what xargs hands behind operands of the command's own; the files a git command names
 ];
+const RE_MORE_PS = /\b(?:rm|cp|mv|rmdir|tee)\b[^|;&\r\n]{0,256}[ \t]-/i; // (the system's own programs, where PowerShell has no such aliases)
 // (a name set for one command alone, `D=dist ls`)
 const RE_PREFIX = /(?:^|[;\r\n&|({])[ \t]*[A-Za-z_]\w*=(?:[^\s;&|'"()<>]|'[^']*'|"[^"]*")*[ \t]+[^\s;&|#)<>]/;
 const RE_SETS = /(?<![\w$./-])\$?([A-Za-z_]\w*)[ \t]*\+?=(?!=)|\bread[ \t]+(?:-[a-z]+[ \t]+)*([A-Za-z_]\w*)/gi, SHELLS_IN = /\b(?:ba|z|da|k|c|fi)?sh\b|\b(?:eval|iex|invoke-expression|pwsh|powershell|cmd)\b/gi;
-function moreShapes(text) {
-  if (RE_MORE.some((re) => re.test(text))) return true;
+function moreShapes(text, mode) {
+  if (RE_MORE.some((re) => re.test(text)) || (mode === "ps" && RE_MORE_PS.test(text))) return true;
   if ((text.match(SHELLS_IN) || []).length > 3) return true; // (a script in a script in …: NESTED)
   if (!/&&|\|\||\{|\b(?:then|do|in)\b/i.test(text) && !RE_PREFIX.test(text)) return false;
   const had = new Set(); // (a name set twice, one of them in a branch)
@@ -165,7 +167,7 @@ function opRefs(text, ctx) {
       }
     }
     if (!texts.length && !items.length) return m;
-    if (texts.length === 1 && !items.length && !/\s/.test(texts[0])) return texts[0];
+    if (texts.length === 1 && !items.length && !/\s/.test(texts[0]) && !(kin && RE_SHELL_WILD.test(texts[0]))) return texts[0]; // (a wildcard's: under a name, so that the next cut knows it for one — `${f##*/}`, then `${n%.zip}`)
     const all = [...new Set(texts)].concat(items.length ? [itemsText(items, ctx)] : []), names = W.ops || (W.ops = new Map()), key = [n, op, rest, ...all].join("\u0000");
     if (!names.has(key)) names.set(key, "__op" + names.size);
     for (const t of texts) if (/\s/.test(t)) all.push(...t.trim().split(/\s+/)); // (a word each, where it stands unquoted)
@@ -427,7 +429,7 @@ function callForms(text0) {
 // item its listing gives: what the disk has in it is asked (kids: each folder read once, counted in the decision's work).
 const NO = { say: 0, inside: false };
 function upSays(e, N, q, to, W, kids) {
-  const { l, post, pre, t } = e.item, tail = post ? fsPosix(post, W.win).split("/").filter((n) => n && n !== ".") : [], at = q.rel.slice(0, q.rel.length - tail.length), fold = (x) => x.toLowerCase();
+  const { l, post, pre, t } = e.item, tail = post ? gitPosix(post, W.win).split("/").filter((n) => n && n !== ".") : [], at = q.rel.slice(0, q.rel.length - tail.length), fold = (x) => x.toLowerCase();
   if ((post && !/^[\\/]/.test(post)) || l.bare || tail.length > q.rel.length || (q.file && !tail.length) || !tail.every((n, i) => (RE_SHELL_WILD.test(n) ? (e.mode !== "bash" || l.all || !/^[*?[]/.test(n) || q.rel[at.length + i][0] !== ".") && globRun([...fold(n)], [...fold(q.rel[at.length + i])], "*", (a, b) => a === "?" || a === b) : fold(n) === fold(q.rel[at.length + i])))) return NO;
   const one = { ...e, item: { pre, t, post: "", l: { ...l, up: 0, upCuts: null } } };
   let best = NO;

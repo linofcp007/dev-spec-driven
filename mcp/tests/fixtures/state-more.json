@@ -637,5 +637,54 @@
    "B | bash -c 'rm -rf \"${1:-dist}\"' _ out",
    "B | f() { rm -rf \"${1:-.specs}\"; }; for d in dist out; do f \"$d\"; done"
   ]
+ },
+ "what find prints in a format of its own is a path like any other (review 2)": {
+  "deny": [
+   "B | find . -name .state.json -printf '%P\\n' | while read -r f; do rm -f \"$f\"; done",
+   "B | for f in $(find . -type f -name '*.json' -printf '%h/%f\\n'); do rm -f \"$f\"; done",
+   "B | rm -rf $(find . -maxdepth 1 -name '.s*' -printf '%P ')",
+   "B | find . -type f -name '*.json' -printf '%P\\n' | while read -r f; do echo '{}' > \"$f\"; done",
+   "B | find . -name '*.json' -printf '%P\\n' | xargs -I{} cp x.json {}",
+   "B | for f in $(find . -name roadmap.json -printf '%p %s\\n'); do rm -f \"$f\"; done",
+   "B | for f in $(find . -name roadmap.json -printf '%s %p\\n'); do rm -f \"$f\"; done",
+   "B | for f in $(find . -name roadmap.json -printf '%p:%m\\n'); do rm -f \"$f\"; done",
+   "B | for f in $(find . -name roadmap.json -printf '%H/%P\\n'); do rm -f \"$f\"; done",
+   "B | for f in $(find . -name roadmap.json -printf './%P\\n'); do rm -f \"$f\"; done",
+   "B | find . -type d -printf '%P\\n' | grep specs | xargs rm -rf"
+  ],
+  "silent": [
+   "B | find dist -name '*.js' -printf '%P\\n' | while read -r f; do rm -f \"$f\"; done",
+   "B | find src -type f -name '*.js' -printf '%h/%f\\n' | xargs rm -f",
+   "B | find . -name '*.log' -printf '%P\\n' | xargs rm -f",
+   "B | find . -name requirements.md -printf '%h\\n' | grep zz | xargs rm -rf"
+  ]
+ },
+ "the same listing in each folder two loops go to (review 2)": {
+  "deny": [
+   "PS | 'src','dist' | % { Push-Location $_; gci *.json | ri; Pop-Location }; '.specs/alpha','.specs/beta' | % { Push-Location $_; gci *.json | ri; Pop-Location }",
+   "B | for d in src dist; do (cd \"$d\" && git ls-files | xargs rm -f); done; for d in .specs/*; do (cd \"$d\" && git ls-files | xargs rm -f); done",
+   "B | for d in src dist; do (cd \"$d\" && rm -f *.json); done; for d in .specs/*; do (cd \"$d\" && rm -f *.json .*.json); done"
+  ],
+  "silent": [
+   "PS | 'src','dist' | % { Push-Location $_; gci *.json | ri; Pop-Location }; 'out' | % { Push-Location $_; gci *.json | ri; Pop-Location }",
+   "B | for d in src dist; do (cd \"$d\" && git ls-files | xargs rm -f); done; for d in out; do (cd \"$d\" && git ls-files | xargs rm -f); done"
+  ]
+ },
+ "two texts cut off a wildcard's item, one after the other (review 2)": {
+  "deny": [
+   "B@.. | for f in *; do n=\"${f##*/}\"; n=\"${n%.zip}\"; rm -rf \"$n\"; done"
+  ],
+  "silent": [
+   "B@.. | for f in *.zip; do n=\"${f##*/}\"; n=\"${n%.zip}\"; rm -rf \"$n\"; done",
+   "B@.. | for f in *.dmg; do n=\"${f##*/}\"; n=\"${n%.dmg}\"; rm -rf \"$n\"; done"
+  ]
+ },
+ "a climb past the drive's root, as it was read before (review 2)": {
+  "deny": [
+   "B@.. | for d in C:/../*; do rm -rf \"$d\"; done",
+   "PS@.. | $d='C:/../*'; ri $d -Recurse -Force",
+   "PS@.. | $d='C:/Users/../../*'; ri $d -Recurse -Force"
+  ],
+  "silent": []
  }
 }

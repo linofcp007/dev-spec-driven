@@ -22,8 +22,8 @@ let approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, lead
 let shellWork, APPROVAL_CHILD_SEG, shellSegOps, cmdBare, cmdIfWords, sameWords, cmdGluedShell, psAssignForms, psAssigned, psGluedAssign, shellBuilt,
   SHELL_VAR, shellVarText, shellVarNames, shellLoopText, braceExpand, braceAny, SHELL_ANY, shellPathFacts, psListHeld, psLoopList, RE_PS_GROUP_HEAD,
   psStrings, cmdFor, cmdChain, psParams, SHORT_DISK_PATHS, APPROVAL_CHILD_WORK, APPROVAL_TRACK_WORK, shellDown, shellGlob; // shell-files.js
-let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, plainFolder, removedFolders,
-  wholeTakes; // shell-folders.js
+let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders,
+  wholeTakes, readingsOf; // shell-folders.js
 let psListed, markOf; // shell-folders.js · shell-values.js
 let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
@@ -37,7 +37,7 @@ function __link(E) { ({ byMore, NESTED, opArguments, noteWas, noteBranch, enterB
   cmdBare, cmdIfWords, sameWords, cmdGluedShell, psAssignForms, psAssigned, psGluedAssign, shellBuilt, SHELL_VAR, shellVarText, shellVarNames,
   shellLoopText, braceExpand, braceAny, SHELL_ANY, shellPathFacts, psListHeld, psLoopList, RE_PS_GROUP_HEAD, psStrings, cmdFor, cmdChain, psParams,
   SHORT_DISK_PATHS, APPROVAL_CHILD_WORK, APPROVAL_TRACK_WORK, shellDown, shellGlob, wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts,
-  holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, plainFolder, removedFolders, wholeTakes, isObj, userDefaults, approvalRolesFrom, own,
+  holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders, wholeTakes, readingsOf, isObj, userDefaults, approvalRolesFrom, own,
   validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption, GUARDIAN_COMMAND, guardianShellActions,
   guardianGuardFilter, normalizeLang } = E); }
 
@@ -963,6 +963,8 @@ function approvalCommand(a, cli) {
 // opts.held / opts.away (1.46, the approval hook's facts about the level): the repository's record holds it; the user's away grant
 // raised it from ask to deny — each only changes the reason's closing words.
 // opts.later (1.49, the approval hook's): false — leave out what only the file system can tell (the answer's `later`: true where there is).
+// opts.proof (1.57, the approval hook's): true — ask the disk for the proof a clean-up's folder is plain; open in the answer: a refusal, or an ask, that only such
+// a proof would take back, not asked for or not given.
 // opts.resolveFeature (the MCP server): name → the slug the engine resolves it to, or null; a resolved action shows (and
 // its command names) that slug, never the raw argument — slugify drops text in other scripts, which must not reach the question.
 // Another concern's guard-down rules — the hook points, each list naming the readers its owner exports (linked; dev-guardian's gate,
@@ -990,6 +992,9 @@ function approvalGuardDecision(payload, level, opts = {}) {
   // without it — the shell's unparsed ask, the next guarded path of an edit (review 9: `dev-guardian baseline update; eval node <cli>
   // approve …` and an MCP move of .guardian/baseline.json onto .specs/roadmap.json went from ask / deny to allow without the check).
   const keep = (list) => approvalActionFilters().reduce((l, filter) => filter(l, meta), list);
+  // (1.57) the one plain folder a clean-up empties (shell-git.js leadFolder): opts.proof — the hook, once it holds the refusal the text gives — asks the disk for
+  // the proof that it holds nothing of a .specs/; not asked, or not given, the refusal stands and the answer says so (open)
+  const held0 = opts.memo && typeof opts.memo === "object" ? opts.memo : {}, proof = { ask: opts.proof === true, open: false, given: held0.given || (held0.given = new Map()) };
   let actions = [], laterLeft = false; // laterLeft: an ask with folders still to ask the file system about (the hook's second round)
   const m = RE_APPROVAL_MCP.exec(tool);
   // 1.46 (AUTO) opts.away === true: the approval hook RAISED this level from ask to deny (the user's away grant — its fact, never read
@@ -1014,7 +1019,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // ctx: the payload's cwd (a relative path's folder for Windows' reading of it) and that reading's disk budget
       // (1.45) project: the folder whose guard judges the call (opts.project — the approval hook's candidate): where a git pathspec
       // resolves to, and the -C folder of the one command whose exclude counts (gitCovers, gitRedoExact)
-      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS }, later: new Map(), laterMore: new Map(), proof: { at: null, acts: [] },
+      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS }, later: new Map(), laterMore: new Map(), proof,
         project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null };
       actions = keep(shellApprovalActions(head, readLvl, 0, mode, meta, ctx));
       // (1.51) a script another process runs keeps its cd and variables: where a child changed what the reading tracks (kids) and the
@@ -1026,7 +1031,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
         const memo = opts.memo && typeof opts.memo === "object" ? opts.memo : {}, key = JSON.stringify([head, mode, readLvl, win, ctx.project]), lm = ctx.laterMore;
         if (memo.key !== key) {
           const before = new Map([...lm].map(([d, g]) => [d, g.length]));
-          const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: lm, laterMore: lm, proof: ctx.proof,
+          const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: lm, laterMore: lm, proof,
             project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK, kidAt: ctx.kidAt };
           const acts = keep(shellApprovalActions(head, readLvl, 0, mode, meta, own));
           Object.assign(memo, { key, acts, queued: [...lm].map(([d, g]) => [d, g.slice(before.get(d) || 0)]).filter(([, g]) => g.length), tooLong: own.tooLong, out: !!own.workOut });
@@ -1050,13 +1055,10 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // second round) asks the parent's alone and says whether any are left; otherwise all, the parent's first (the hook's third)
       const asks = !actions.length || actions.every((a) => a.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(a.why));
       const ordered = opts.later === "first" ? [...ctx.later] : [...ctx.later, ...ctx.laterMore];
-      // (1.57) …and after all of them, every project's: the one plain folder a clean-up empties, where the disk has to PROVE it holds nothing of a .specs/
-      const proof = keep(ctx.proof.acts);
-      const left = opts.later === false ? ctx.later.size + ctx.laterMore.size + proof.length : opts.later === "first" ? ctx.laterMore.size + proof.length : 0;
+      const left = opts.later === false ? ctx.later.size + ctx.laterMore.size : opts.later === "first" ? ctx.laterMore.size : 0;
       let held = false;
       if (asks && opts.later !== false) for (const [dir, got] of ordered) { const kept = keep(got); if (kept.length && shellFolderHolds(dir, ctx)) { actions = actions.concat(kept); held = true; break; } }
       if (asks && !held && left) { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
-      else if (asks && !held && proof.length && !plainFolder(ctx.proof.at, ctx)) actions = actions.concat(proof);
     }
   } else if (APPROVAL_EDIT_TOOLS.has(tool) && (typeof ti.file_path === "string" || typeof ti.notebook_path === "string")) {
     // a hand edit of .specs/roadmap.json or of a feature's .state.json (its approvals, evidence, history); 
@@ -1076,17 +1078,27 @@ function approvalGuardDecision(payload, level, opts = {}) {
   // opts.sub: a project found in one of those folders — only a folder that takes it counts, nothing the reading could not follow
   if (opts.whole !== false && APPROVAL_SHELL_TOOLS.has(tool) && typeof ti.command === "string" && actions.every((a) => a.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(a.why))) {
     const W = isObj(opts.whole) ? opts.whole : removedFolders(ti.command, tool === "PowerShell" ? "ps" : "bash", payload.cwd, win);
-    const took = W ? wholeTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : false;
+    // (1.57) opts.part: "older" — the readings of 1.53 alone —, "more" — what 1.57's adds: the hook judges every project by the first before any by the second —; none: both
+    const P = opts.project || payload.cwd, disk = opts.later !== false, sub = opts.sub === true, took = W ? wholeTakes(W, P, disk, sub, opts.part) : false;
     // (1.53) …and the state's own files and folders, by what its words stand for
-    // (1.57: and by its third reading)
-    const got = W && took !== true ? [W.second, W.third].reduce((g, R) => { if (!R || (g && keep(g.acts).length)) return g; const r = reachTakes(R, opts.project || payload.cwd, opts.later !== false, opts.sub === true, keep); return { acts: r.acts, later: r.later || !!(g && g.later), maybe: Math.max(!W.told || R === W.third ? r.maybe || 0 : 0, (g && g.maybe) || 0) }; }, null) : null, reached = got ? keep(got.acts) : [];
+    const got = { later: false, maybe: 0 }, open = W && (W.open || (W.open = new Map())); // (open: by project, what 1.53's reading leaves undecided)
+    let reached = [];
+    if (W && took !== true) for (const R of readingsOf(W, P, sub, opts.part)) {
+      const r = R === W || reached.length ? null : reachTakes(R, P, disk, sub, keep);
+      if (!r) continue;
+      reached = keep(r.acts);
+      got.later = got.later || r.later;
+      if (R.more) got.maybe = r.maybe || 0; else if (disk) open.set(P, r.maybe || 0);
+    }
+    // (undecided for the one, decided by the other — where that read all of it —: decided)
+    if (W && !W.next && !W.told) got.maybe = Math.max(got.maybe, open.get(P) || 0);
     if (reached.length) actions = actions.concat(reached);
-    else if (got && got.later && took !== "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
+    else if (got.later && took !== "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
     if (took === "later" && !reached.length) { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
     else if (took && took !== "later") actions = actions.concat(keep([took === true ? shellDown("specs") : { kind: "unreadable", why: "too-long", expanded: "folders", length: APPROVAL_COMMAND_MAX, source: "shell" }]));
     // (1.57) what a condition the text does not decide may take, above .specs/: the after-check looks at the files once the call is over — in the
     // background, or under Monitor, or where the command itself leaves it running (2), it runs on and nothing looks: the user is asked
-    else if (got && got.maybe > (tool === "Monitor" || ti.run_in_background === true ? 0 : 1) && !actions.length && opts.sub !== true) actions.push({ kind: "unreadable", why: "background", source: "shell" });
+    else if (got.maybe > (tool === "Monitor" || ti.run_in_background === true ? 0 : 1) && !actions.length && !sub) actions.push({ kind: "unreadable", why: "background", source: "shell" });
   }
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });
@@ -1125,6 +1137,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
     reason: decision === "deny" ? (plain ? A.denyMcp(text, command, closing) : A.deny(text, command, closing)) : A.ask(text, force, raised ? "ask" : lvl, held) };
   if (decision === "deny") res.userNote = A.denyUser(text, command);
   if (laterLeft && decision === "ask") res.later = true;
+  if (proof.open) res.open = true;
   return res;
 }
 // { level, tracked } (approvalGuardState's, held) → the localized clause, else null — only for the level the call is judged at (a

@@ -925,8 +925,8 @@ function shellSegOps(words, raw, mode, nextSeg) {
     // (1.51) a ( … ) path with the parameters written after its `)` (cont): read as one command, by the text alone
     const c = words.cont, cw = c ? psContWords(words, false) : null;
     if (cw) ops.push(...text(psFileOps(p, cw, cw.raw, k, c.openParen ? c.list[c.from] : null, () => {}, true, c.openParen ? c : null)));
-    if (unix) { const each = words.slice(); each.pipeFrom = words.pipeFrom; ops.push(...text(shellSegOps(each, each, "bash", null)).map((o) => ({ ...o, unix: true }))); } // (1.57: a list written `a,b` is one word to a system's program)
-    return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped), again ? text(psFileOps(p, l.words, l.raw, k, nextSeg, () => {}, true, words.openParen ? words : null)) : []);
+    const asBash = () => { const each = words.slice(); each.pipeFrom = words.pipeFrom; return text(shellSegOps(each, each, "bash", null)).map((o) => ({ ...o, unix: true })); }; // (1.57: a list written `a,b` is one word to a system's program)
+    return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped), again ? text(psFileOps(p, l.words, l.raw, k, nextSeg, () => {}, true, words.openParen ? words : null)) : [], unix ? asBash() : []);
   }
   // (1.50, review 2: R2-GUARD-04) one with its switches glued on (`rd/s/q`, `del/q`): read once more spaced out, its lists too — its
   // program the word's first part (the reading of the word whole takes its last)

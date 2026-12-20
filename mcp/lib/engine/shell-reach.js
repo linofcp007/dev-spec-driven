@@ -12,13 +12,13 @@ const { trimSlashEnd, winPathTrim, mayShortOf, longPath } = require("../probe.js
 const { programAt, blockOwner } = require("./shell-lex.js"); // load time
 const { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD } = require("./shell-files.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let fsPosix, gitAbs, fsJoin, approvalProgram, approvalGuardedFile; // shell-git.js
+let gitPosix, fsPosix, gitAbs, fsJoin, approvalProgram, approvalGuardedFile; // shell-git.js
 let RE_NET_FILE, netFileOps, braceExpand, shellVarText, shellWork, shellOpActions, shellOperands, shellDown, shellHit, dirPart, psParams, SHORT_DISK_UP; // shell-files.js
 let wholeWords, psGroupText, psParts, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn, diskFolder, isMember, alikeKey; // shell-folders.js
 let heldText, MARK, marked; // shell-values.js
 let byMore, calledItems, cutItem, isPlain, folderOf, parentItems, upMember, upSays, kidsOf, aboveProject; // shell-more.js
 let shellProducedText; // approval.js
-function __link(E) { ({ byMore, calledItems, cutItem, isPlain, folderOf, parentItems, upMember, upSays, kidsOf, aboveProject, fsPosix, gitAbs, fsJoin, approvalProgram, approvalGuardedFile, RE_NET_FILE, netFileOps, braceExpand, psGroupText, psParts, shellVarText, shellWork, shellOpActions, shellOperands,
+function __link(E) { ({ byMore, calledItems, cutItem, isPlain, folderOf, parentItems, upMember, upSays, kidsOf, aboveProject, gitPosix, fsPosix, gitAbs, fsJoin, approvalProgram, approvalGuardedFile, RE_NET_FILE, netFileOps, braceExpand, psGroupText, psParts, shellVarText, shellWork, shellOpActions, shellOperands,
   shellDown, shellHit, dirPart, psParams, SHORT_DISK_UP, wholeWords, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn, diskFolder, isMember, alikeKey,
   heldText, MARK, marked, shellProducedText } = E); }
 
@@ -40,7 +40,7 @@ function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
   for (let n = 0; s; n++) {
     if (n > ITEMS_DEEP || (W.stages = (W.stages || 0) + 1) > ITEMS_STEPS || !shellWork(ctx, 16)) { W.reachOver = true; return []; }
     if (mode === "ps" && s.contOf && s.contOf.depth > floor) s = s.contOf; // (the words after a ( … ) argument: the command they belong to)
-    const g = mode === "ps" ? groupBefore(s, segs) : null;
+    const g = mode === "ps" ? groupBefore(s, segs, ctx) : null;
     if (g) {
       const m = byMore(ctx) ? upMember(s[0]) : null;
       if (m) folder(m.n); else if (/^\.(?:PSChild)?Name$/i.test(s[0])) set.bare = true; else if (!/^\.(?:(?:Provider)?Path|FullName)$/i.test(s[0])) return [];
@@ -82,8 +82,8 @@ function listedItems(seg0, mode, ctx, level = 0, floor = -1) {
   return out;
 }
 // A member of what a ( … ) gives, by itself (`( … ).FullName | …`) → the last command in it; null: none
-function groupBefore(s, segs) {
-  const up = !s.pipeFrom && !s.contOf && isMember(s) ? segs[s.idx - 1] : null, g = up && up.lex === s.lex ? blockOwner(up, s.brace || 0, segs) : null;
+function groupBefore(s, segs, ctx) {
+  const up = !s.pipeFrom && !s.contOf && isMember(s, ctx) ? segs[s.idx - 1] : null, g = up && up.lex === s.lex ? blockOwner(up, s.brace || 0, segs) : null;
   return g && g.depth > s.depth ? g : null;
 }
 // A text that names items another command lists → each, with what stands before and after it; null: none
@@ -324,7 +324,7 @@ function producedItems(s, mode, ctx, alone) {
   if (p === "git") {
     const i = args.indexOf("ls-files"), rest = i < 0 ? [] : args.slice(i + 1);
     // (1.57: the files a diff, a status or a log names, by the paths given behind `--`, or one that names .specs/)
-    const sub = i < 0 ? args.findIndex((w) => !/^-/.test(w)) : -1, more = args.slice(sub + 1);
+    const sub = i < 0 && byMore(ctx) ? args.findIndex((w) => !/^-/.test(w)) : -1, more = args.slice(sub + 1);
     if (sub >= 0 && (args[sub] === "status" ? more.some((w) => /^(?:--porcelain(?:=\S*)?|--short|-[a-z]*s[a-z]*)$/.test(w)) : /^(?:diff|diff-tree|diff-index|show|log)$/.test(args[sub]) && more.some((w) => /^--name-(?:only|status)$/.test(w)))) {
       const at = more.indexOf("--");
       return below(more.filter((w, n) => (at >= 0 && n > at) || namesSpecs(w.split(/[\\/]/)[0])), { files: true, cuts: [MAYBE] });
@@ -358,12 +358,12 @@ function otherOps(words, raw, mode, ctx, up) {
   const k = programAt(words, raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1), gone = (l) => (l.length ? [{ op: "replace", paths: l.map((t) => [t, t]), deep: true }] : []);
   const pos = (takes) => shellOperands(args, 0, new Set(takes || [])).pos.map((i) => args[i]), piped = words.slice(0, Math.max(k, 0)).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w))) && words.pipeFrom;
   // (xargs: what it reads — behind what the command names itself, where it does not say where they go)
-  const named = args.some((w) => w.includes("{}")), taken = (l) => gone(l).concat(piped && (!l.length || !named) ? [{ op: "piped", kind: "replace", producer: words.pipeFrom, deep: true }] : []);
+  const named = args.some((w) => w.includes("{}")), taken = (l) => gone(l).concat(piped && (!l.length || (byMore(ctx) && !named)) ? [{ op: "piped", kind: "replace", producer: words.pipeFrom, deep: true }] : []);
   // (they open a wildcard themselves, `**` at any depth — but in no folder whose name starts with a dot that the pattern does not name)
   if (/^(?:rimraf|del-cli)$/.test(p) || (mode === "bash" && p === "del")) return taken(pos().map((w) => (RE_DOT_DIR.test(w) ? w.split("/").map((n) => (n === "**" ? SHELL_ANY : n)).join("/") : w)));
   if (/^(?:trash|trash-put)$/.test(p)) return taken(pos());
   // (`xargs rm -f x`, `xargs -I{} rm -f x {}`: shellSegOps' has x alone)
-  if (piped && /^(?:rm|tee|truncate|shred|sponge)$/.test(p) && (!named || args.includes("{}")) && pos().some((w) => w !== "{}")) return [{ op: "piped", kind: p === "rm" ? "replace" : "write", producer: words.pipeFrom, deep: p === "rm" && args.some((w) => /^-[a-z]*r|^--r/i.test(w)) }];
+  if (byMore(ctx) && piped && /^(?:rm|tee|truncate|shred|sponge)$/.test(p) && (!named || args.includes("{}")) && pos().some((w) => w !== "{}")) return [{ op: "piped", kind: p === "rm" ? "replace" : "write", producer: words.pipeFrom, deep: p === "rm" && args.some((w) => /^-[a-z]*r|^--r/i.test(w)) }];
   if (p === "gio" && /^(?:trash|remove)$/.test(args[0] || "")) return taken(pos().slice(1));
   if (/^(?:tar|bsdtar|gtar)$/.test(p) && args.includes("--remove-files")) return taken(pos(["-f", "--file", "-C", "-cf", "-czf", "-cvf", "-czvf", "-cjf", "-cJf", "-T", "-X", "--exclude"]));
   if (p === "zip" && args.some((w) => /^-[A-Za-z]*m|^--move$/.test(w))) return taken(pos(["-x", "-i", "-b", "-t", "-n"]).slice(1));
@@ -460,9 +460,9 @@ function noteReach(ops, mode, ctx, level) {
 function reachText(o, a, mode, ctx) {
   const W = ctx.wholes, win = ctx.win;
   if (!a || a.includes(SHELL_VAR) || a.includes(MARK) || a[0] === "~") return;
-  const x = win ? winPathTrim(a) : a, abs = gitAbs(fsPosix(x, win));
+  const x = win ? winPathTrim(a) : a, abs = gitAbs(fsPosix(x, win, W));
   if (ctx.lost && ctx.cwds && !abs) { const all = ctx.cwds; try { ctx.cwds = null; for (const [t, l] of all) reachItem(o, { pre: "", t, l, post: (byMore(ctx) && l.post ? trimSlashEnd(l.post) : "") + "/" + x }, mode, ctx); } finally { ctx.cwds = all; } } // (`cd "$d"` in a loop: each folder it goes to)
-  const g = abs ? fsPosix(x, win) : ctx.lost ? fsPosix(x, win).replace(/^(?:\.\/)+/, "") : fsJoin(wholeAt(ctx), x, win), G = g.split("/"), at0 = !ctx.lost || abs, i = G.findIndex((n) => (at0 ? namesSpecs(n) : isSpecs(n, win)));
+  const g = abs ? fsPosix(x, win, W) : ctx.lost ? fsPosix(x, win, W).replace(/^(?:\.\/)+/, "") : fsJoin(wholeAt(ctx), x, win, W), G = g.split("/"), at0 = !ctx.lost || abs, i = G.findIndex((n) => (at0 ? namesSpecs(n) : isSpecs(n, win)));
   // (by what may be its 8.3 name alone: for each project, the disk asked)
   if (i < 0 || o.own) { if (at0 && (o.own || RE_SHELL_WILD.test(g) || G.some((n) => shortSpecs(n, win)))) W.reach.push({ ...o, g: G, mode }); return; }
   const text = g + (/[\\/]$/.test(x) && !g.endsWith("/") ? "/" : ""), acts = judged(o, text, mode, win);
@@ -488,12 +488,16 @@ function reachItem(o, x, mode, ctx) {
   if (!(x.pre + x.t)) return;
   if ([x.pre, x.t, x.post].some((t) => t.includes(SHELL_VAR) || t.includes(MARK)) || (x.pre + x.t)[0] === "~") return;
   const e = { op: o.op, deep: o.deep, item: x, mode, at: ctx.lost ? null : wholeAt(ctx), aside: ctx.aside };
-  const key = (W.alike || (W.alike = alikeKey(true)))(e), had = W.had || (W.had = new Set());
-  if (had.has(key)) return; // (1.57: the same listing, taken the same way, again)
-  had.add(key);
+  if (byMore(ctx)) { // (1.57: the same listing, taken the same way, again — in the same folders: those a cd in a loop goes to)
+    const at = ctx.lost && ctx.cwds, keyOf = W.alike || (W.alike = alikeKey(true)), ins = W.ins || (W.ins = new Map()), had = W.had || (W.had = new Set());
+    if (at && !ins.has(at)) ins.set(at, keyOf(at));
+    const key = keyOf(e) + (at ? ins.get(at) : "");
+    if (had.has(key)) return;
+    had.add(key);
+  }
   W.reach.push(e);
   // (made in a folder a loop goes into: in each of them)
-  if (ctx.lost && ctx.cwds && !gitAbs(fsPosix(win ? winPathTrim(x.pre + x.t) : x.pre + x.t, win))) for (const [t, l] of ctx.cwds) {
+  if (ctx.lost && ctx.cwds && !gitAbs(fsPosix(win ? winPathTrim(x.pre + x.t) : x.pre + x.t, win, W))) for (const [t, l] of ctx.cwds) {
     if (l.find || l.up) continue; // (1.57: a folder find gives — what is found in it is not followed)
     if (--W.left < 0) { W.over = "texts"; return; }
     W.reach.push({ ...e, at: t, in: isFiltered(l) ? l : null });
@@ -509,49 +513,71 @@ const leftOut = (e, n, N, to) => { const leaves = (e.item.l.leaves || {})[n]; re
 const REACH_STEPS = 1048576; // (what the decision of one project may ask: each listing × each piece of its state)
 const FEATURE = "_"; // (a project whose .specs/ cannot be read: some feature's name)
 function reachTakes(W, project, disk, sub, keep) {
-  const win = W.win, R = typeof project === "string" ? fsPosix(project.trim(), win) : "", fold = (s) => (win ? s.toLowerCase() : s), out = [];
+  const win = W.win, R = typeof project === "string" ? gitPosix(project.trim(), win) : "", fold = (t) => (win ? t.toLowerCase() : t), out = [];
   if (!gitAbs(R) || R.includes(SHELL_VAR)) return { acts: out, later: false };
   if (W.reachOver && W.names && !sub && (!W.more || W.deep)) return { acts: [{ kind: "unreadable", why: "too-long", expanded: "paths", length: REACH_TEXTS, source: "shell" }], later: false };
-  // The project by its text and, where it or the folder the command runs in is another by its real path — a link, an 8.3 name —, by that one too: [its names, what it
-  // makes of a path of the command's]. (1.57: the command's own folder as well — a project found below it is known by its real path. The file system is asked for a listing that may name the state, or of a project found there.)
-  const split = (t) => t.split("/").filter(Boolean), names = split(R), ways = [[names, (d) => d]];
-  const lists = W.reach.filter((e) => e.item && mayName(e, win));
-  if (disk && (sub || lists.length)) {
-    const real = diskFolder({ win }), from = W.from, r2 = real(R), f2 = real(from);
-    if (fold(r2) !== fold(R) || fold(f2) !== fold(from)) ways.push([split(r2), (d) => (fold(d) === fold(from) || fold(d).startsWith(trimSlashEnd(fold(from)) + "/") ? f2 + d.slice(from.length) : d)]);
-  }
-  const isIt = (at) => ways.some(([N, to]) => { const A = split(to(at)); return (A.length === N.length && A.every((n, i) => fold(n) === fold(N[i]))) || (RE_SHELL_WILD.test(at) && belowProject(A.concat("x"), N, win).includes("x")); }); // (1.57: `*/.specs/…`)
-  for (const [at, acts] of W.acts) if (!sub || isIt(at)) out.push(...acts);
-  let later = false;
-  let held = null;
+  for (const [at, acts] of W.acts) if (!sub || fold(at) === fold(R)) out.push(...acts);
+  const split = (t) => t.split("/").filter(Boolean), names = split(R), lists = W.reach.filter((e) => e.item && mayName(e, W));
+  let later = false, held = null;
   const state = () => held || (held = stateOf(R));
-  for (const e of W.reach) if (e.g) for (const rel of new Set(ways.flatMap(([N, to]) => belowProject(split(to(e.g.join("/"))), N, win)))) {
-    const may = firstMay(rel, win, disk ? R : null);
-    if (!may) continue;
-    // (a remover's wildcard takes what is there: `**/dist` is no feature's folder where none has that name)
-    if (may !== true || (!disk && e.op === "replace" && !e.own && RE_SHELL_WILD.test(rel))) later = true;
-    else if (e.op !== "replace" || e.own || !RE_SHELL_WILD.test(rel) || state().some((q) => takesState(rel.split("/"), q, e.deep, win))) out.push(...judged(e, rel, e.mode, win));
-  }
+  const below = (e, rels) => {
+    for (const rel of rels) {
+      const may = firstMay(rel, win, disk ? R : null);
+      if (!may) continue;
+      // (a remover's wildcard takes what is there: `**/dist` is no feature's folder where none has that name)
+      if (may !== true || (!disk && e.op === "replace" && !e.own && RE_SHELL_WILD.test(rel))) later = true;
+      else if (e.op !== "replace" || e.own || !RE_SHELL_WILD.test(rel) || state().some((q) => takesState(rel.split("/"), q, e.deep, win))) out.push(...judged(e, rel, e.mode, win));
+    }
+  };
+  for (const e of W.reach) if (e.g) below(e, belowProject(e.g.filter(Boolean), names, win));
   // (1.57: a listing above .specs/ whose filter the text does not decide; 2: in a command left running behind the call — or what the third reading did not read to its end)
   let maybe = W.past && W.names && !sub ? 1 : 0;
-  if (out.length || !lists.length) return { acts: out, later: later && !out.length, maybe };
+  if (out.length || (!disk && !lists.length)) return { acts: out, later: later && !out.length, maybe };
   if (!disk) return { acts: out, later: true };
-  // (a project's own: what the folders' reading asked is not taken from it. 1.57: the third reading's, and that of a project only it knows — one for the whole decision)
-  const { shared } = W, alone = !W.more && !(sub && shared.near && shared.near.has(fold(R))), was = W.steps;
-  W.steps = alone ? REACH_STEPS : shared.steps;
-  const end = (got) => { if (!alone) { shared.steps = W.steps; W.steps = was; } return got; }, kids = kidsOf(R, W);
-  for (const e of lists) for (const q of state()) {
-    if (!(q.file || (e.deep && e.op === "replace"))) continue;
-    if (W.steps < 0) return end({ acts: sub || !alone ? out : out.concat([{ kind: "unreadable", why: "too-long", expanded: W.names ? "paths" : "folders", length: REACH_TEXTS, source: "shell" }]), later: false, maybe: alone ? 0 : Math.max(maybe, 1) });
-    for (const [N, to] of ways) {
-      const v = e.item.l.up ? upSays(e, N, q, to, W, kids) : itemSays(e, N, q, to, W);
-      if (v.say === 2 || (v.say === 1 && v.inside)) { out.push(q.act); break; }
-      if (v.say === 1 && !e.item.l.dotless && !leftOut(e, q.rel[0], N, to) && (!keep || keep([q.act]).length)) maybe = Math.max(maybe, e.aside ? 2 : 1);
+  // The project by its text and, where it is another by its real path — a link, an 8.3 name —, by that one too: [its names, what it makes of a path of the command's]
+  const real = diskFolder({ win }), from = W.from, r2 = lists.length || sub ? real(R) : R, f2 = lists.length || sub ? real(from) : from, ways = [[names, (d) => d]], kids = kidsOf(R, W);
+  if (fold(r2) !== fold(R)) ways.push([split(r2), (d) => (fold(d).startsWith(fold(from)) ? f2 + d.slice(from.length) : d)]);
+  // → past the budget?
+  const look = (by) => {
+    for (const e of lists) for (const q of state()) {
+      if (!(q.file || (e.deep && e.op === "replace"))) continue;
+      if (W.steps < 0) return true;
+      for (const [N, to] of by) {
+        const v = e.item.l.up ? upSays(e, N, q, to, W, kids) : itemSays(e, N, q, to, W);
+        if (v.say === 2 || (v.say === 1 && v.inside)) { out.push(q.act); break; }
+        if (v.say === 1 && !e.item.l.dotless && !leftOut(e, q.rel[0], N, to) && (!keep || keep([q.act]).length)) maybe = Math.max(maybe, e.aside ? 2 : 1);
+      }
     }
+    return false;
+  };
+  // (a project's own budget: what the folders' reading asked is not taken from it. 1.57: the third reading's, and that of a project only it knows: the one it shares)
+  if (!W.more && !onlyMore(W, R, sub)) {
+    if (lists.length) W.steps = REACH_STEPS;
+    if (look(ways)) return { acts: sub ? out : out.concat([{ kind: "unreadable", why: "too-long", expanded: W.names ? "paths" : "folders", length: REACH_TEXTS, source: "shell" }]), later: false, maybe: 0 };
+    ways.length = 0; // (looked at)
+    if (out.length) return { acts: out, later: false, maybe };
   }
-  // (1.57: the project's own folder, or one above it, as the folder of an item)
-  for (const e of lists) if (e.item.l.up && e.deep && e.op === "replace" && W.steps >= 0) for (const [N, to] of ways) if (aboveProject(N, e.item.l.up, shellDown("specs")).some((x) => upSays(e, x.N, x.q, to, W, kids).say === 2)) { out.push(shellDown("specs")); break; }
-  return end({ acts: out, later: false, maybe });
+  // (1.57) …then what else the same entries say, on the budget the third reading has: the command's own folder by its real path — a project found below it is known by
+  // that —, and `*/.specs/…`, for a project found there
+  return onShared(W, () => {
+    let past = ways.length > 0 && look(ways);
+    const under = (d) => fold(d) === fold(from) || fold(d).startsWith(trimSlashEnd(fold(from)) + "/"), by = [split(r2), (d) => (under(d) ? f2 + d.slice(from.length) : d)], other = fold(f2) !== fold(from), at = other || fold(r2) !== fold(R) ? [[names, (d) => d], by] : [[names, (d) => d]];
+    const isIt = (t) => at.some(([N, to]) => { const A = split(to(t)); return (A.length === N.length && A.every((n, i) => fold(n) === fold(N[i]))) || (RE_SHELL_WILD.test(t) && belowProject(A.concat("x"), N, win).includes("x")); });
+    if (sub) for (const [t, acts] of W.acts) if (isIt(t)) out.push(...acts);
+    if (at.length > 1) for (const e of W.reach) if (e.g) below(e, belowProject(split(by[1](e.g.join("/"))), by[0], win));
+    if (other && !past) past = look([by]);
+    // (the project's own folder, or one above it, as the folder of an item)
+    for (const e of lists) if (e.item.l.up && e.deep && e.op === "replace" && W.steps >= 0) for (const [N, to] of at) if (aboveProject(N, e.item.l.up, shellDown("specs")).some((x) => upSays(e, x.N, x.q, to, W, kids).say === 2)) { out.push(shellDown("specs")); break; }
+    return { acts: out, later: false, maybe: past ? Math.max(maybe, 1) : maybe };
+  });
+}
+// (1.57) Is this a project only the third reading knows (wholeProjects)? What any reading asks of one, as what the third asks of any, comes off one budget for
+// the whole decision (W.shared): the two before it keep theirs
+const onlyMore = (W, R, sub) => !!(sub && W.shared && W.shared.near && W.shared.near.has(W.win ? R.toLowerCase() : R));
+function onShared(W, run) {
+  const { shared } = W, was = W.steps;
+  W.steps = shared.steps;
+  try { return run(); } finally { shared.steps = W.steps; W.steps = was; }
 }
 // The state a project keeps, what of it is there: roadmap.json, each feature's .state.json and observed log, dev-guardian's baseline; and the
 // folders that hold it. (One the disk does not answer for is taken as there.)
@@ -585,14 +611,14 @@ function takesState(P, q, deep, win) {
 // the disk says whose (R: the project's folder, asked)
 function firstMay(rel, win, R) {
   const n = rel.split("/")[0];
-  if (shortSpecs(n, win)) { if (R === null) return "disk"; const l = [longPath(R + "/" + n, win, SHORT_DISK_UP)].flat(); return l.some((x) => !x || namesSpecs(fsPosix(x, win).replace(/^[\s\S]*\//, ""))); }
+  if (shortSpecs(n, win)) { if (R === null) return "disk"; const l = [longPath(R + "/" + n, win, SHORT_DISK_UP)].flat(); return l.some((x) => !x || namesSpecs(gitPosix(x, win).replace(/^[\s\S]*\//, ""))); }
   return n === SHELL_ANY || namesSpecs(n) || (RE_SHELL_WILD.test(n) && (nameTakes(n, ".specs") || nameTakes(n, ".guardian")));
 }
 // May an item of a listing be one of the state's, by its last name alone? (`*.log`: never; a folder removed whole, find's, one with text
 // after it: the disk says)
 const STATE_NAMES = ["roadmap.json", ".state.json", "observed.jsonl", "guardian.cjs", "baseline.json"];
-function mayName(e, win) {
-  const { pre, t, l, post } = e.item, last = fsPosix(win ? winPathTrim(pre + t) : pre + t, win).replace(/^[\s\S]*\//, "");
+function mayName(e, W) {
+  const { win } = W, { pre, t, l, post } = e.item, last = fsPosix(win ? winPathTrim(pre + t) : pre + t, win, W).replace(/^[\s\S]*\//, "");
   if ((e.deep && e.op === "replace") || l.find || l.any || l.up || post) return true;
   return STATE_NAMES.some((n) => (nameTakes(last, n) || (win && last.includes("~") && mayShortOf(last, n)) || RE_REF.test(last)) && (!l.only || l.only.some((o) => RE_REF.test(o) || nameTakes(o, n))));
 }
@@ -614,19 +640,19 @@ function itemSays(e, N, q, to, W) {
   const win = W.win, { pre, t, l, post } = e.item, none = { say: 0, inside: false }, split = (s) => s.split("/").filter(Boolean), T = N.concat(q.rel);
   W.steps -= T.length + 4;
   // what stands after the item: text glued to its last name, then names below it
-  const p1 = post ? fsPosix(post, win) : "", glue = /^[^/]*/.exec(p1)[0], tail = split(p1.slice(glue.length)), same = (a, b) => nameTakes(a, b) || (win && a.includes("~") && mayShortOf(a, b));
+  const p1 = post ? gitPosix(post, win) : "", glue = /^[^/]*/.exec(p1)[0], tail = split(p1.slice(glue.length)), same = (a, b) => nameTakes(a, b) || (win && a.includes("~") && mayShortOf(a, b));
   if (tail.length >= T.length || !tail.every((n, i) => same(n, T[T.length - tail.length + i])) || (tail.length && l.files)) return none;
   const I = T.slice(0, T.length - tail.length), last = I[I.length - 1];
   if (glue) { if (!last.toLowerCase().endsWith(glue.toLowerCase()) || last.length === glue.length) return none; I[I.length - 1] = last.slice(0, last.length - glue.length); }
-  const file = q.file && !tail.length, x = win ? winPathTrim(pre + t) : pre + t, abs = gitAbs(fsPosix(x, win));
+  const file = q.file && !tail.length, x = win ? winPathTrim(pre + t) : pre + t, abs = gitAbs(fsPosix(x, win, W));
   let g;
-  if (abs || e.at !== null) g = to(abs ? fsPosix(x, win) : fsJoin(e.at, x, win));
-  else { const s = split(fsPosix(x, win)), i = s.findIndex((n) => isSpecs(n, win)); if (i < 0) return none; g = "/" + N.concat(s.slice(i)).join("/"); } // (after a cd no text follows: by the .specs/ it names)
+  if (abs || e.at !== null) g = to(abs ? fsPosix(x, win, W) : fsJoin(e.at, x, win, W));
+  else { const s = split(fsPosix(x, win, W)), i = s.findIndex((n) => isSpecs(n, win)); if (i < 0) return none; g = "/" + N.concat(s.slice(i)).join("/"); } // (after a cd no text follows: by the .specs/ it names)
   const P = split(g), fixed = P.findIndex((n) => RE_SHELL_WILD.test(n)), start = fixed < 0 ? P : P.slice(0, fixed), in0 = start.length > N.length && N.every((n, i) => same(start[i], n)) && isSpecs(start[N.length], win);
   // (in a folder a loop goes into: one its listing's own filters hand on; what the listing prints starts below it)
   const atWild = !abs && e.at !== null && RE_SHELL_WILD.test(e.at), A = e.in || atWild ? split(to(e.at)) : null;
   if (e.in && (I.length < A.length || !itemSays({ mode: e.mode, item: { pre: "", t: e.at, l: e.in, post: "" }, at: null }, N, { rel: I.slice(N.length, A.length), file: false }, to, W).say)) return none;
-  const typed = fsPosix(l.typed || t, win), w = typed.search(/[*?[\u0002]/), from = atWild ? (w < 0 ? P.length : P.length - split(typed.slice(dirPart(typed.slice(0, w)).length)).length) : start.length, name = I[I.length - 1], item = (printed) => ({ printed: l.bare ? name : printed, name, full: (win && /^[A-Za-z]:$/.test(N[0]) ? "" : "/") + I.join("/"), file });
+  const typed = fsPosix(l.typed || t, win, W), w = typed.search(/[*?[\u0002]/), from = atWild ? (w < 0 ? P.length : P.length - split(typed.slice(dirPart(typed.slice(0, w)).length)).length) : start.length, name = I[I.length - 1], item = (printed) => ({ printed: l.bare ? name : printed, name, full: (win && /^[A-Za-z]:$/.test(N[0]) ? "" : "/") + I.join("/"), file });
   let say, printed;
   if (l.find) {
     // (find walks down from its start: what it prints is the start as it was typed, and the names below it)
@@ -648,7 +674,7 @@ function itemSays(e, N, q, to, W) {
   for (const c of l.cuts || []) { if (c === COUNT) continue; say = Math.min(say, c(item(printed))); W.steps -= 8; if (!say) return none; }
   // (a listing whose own text names the file: `find . -name .state.json | head -1`)
   const aimed = file && ((l.only || []).some((o) => o.toLowerCase() === name.toLowerCase()) || (l.find && findNames(l.find.f, name)));
-  return { say, inside: in0 || aimed || (!!pre && !!isSpecs((split(fsPosix(pre, win)).pop() || ""), win)), printed };
+  return { say, inside: in0 || aimed || (!!pre && !!isSpecs((split(gitPosix(pre, win)).pop() || ""), win)), printed };
 }
 
 // (1.57) The folders on the disk where the two later readings' listings of state files start, the projects below them unnamed: `*/.specs/…`,
@@ -667,18 +693,18 @@ function reachStarts(W) {
       if (!fixed.split("/").some(namesSpecs)) out.set(fixed + "\n" + rest, { fixed, rest });
     };
     for (const at of R.acts.keys()) put(at + "/.specs", false); // (named by their text)
-    R.steps = W.shared.steps;
+    const S = Object.assign(Object.create(R), { steps: W.shared.steps }); // (never the reading's own budget)
     for (const e of R.reach) {
       if (e.item && e.item.l.nowhere) continue;
       if (!e.item) { if (e.g.some(namesSpecs)) put(e.g.join("/"), false); continue; }
-      const { pre, t, l } = e.item, x = win ? winPathTrim(pre + t) : pre + t, p = fsPosix(x, win), g = gitAbs(p) ? p : e.at === null ? "" : fsJoin(e.at, x, win);
+      const { pre, t, l } = e.item, x = win ? winPathTrim(pre + t) : pre + t, p = fsPosix(x, win, S), g = gitAbs(p) ? p : e.at === null ? "" : fsJoin(e.at, x, win, S);
       // (find's: one whose tests take no name of the state's is not walked — `find /tmp -name '*.log'`)
-      const from = g.split("/").filter(Boolean), may = !l.find || l.up || /\["(?:path|regex)/.test(JSON.stringify(l.find.f.expr)) || Array.from({ length: NEAR_DEEP + 1 }, (_, n) => from.concat(Array(n).fill(FEATURE))).some((N) => STATE_RELS.some((q) => (q.file || (e.deep && e.op === "replace")) && itemSays(e, N, q, (d) => d, R).say));
-      if (g && may && mayName(e, win)) put(g, !!(l.find || l.up));
+      const from = g.split("/").filter(Boolean), may = !l.find || l.up || /\["(?:path|regex)/.test(JSON.stringify(l.find.f.expr)) || Array.from({ length: NEAR_DEEP + 1 }, (_, n) => from.concat(Array(n).fill(FEATURE))).some((N) => STATE_RELS.some((q) => (q.file || (e.deep && e.op === "replace")) && itemSays(e, N, q, (d) => d, S).say));
+      if (g && may && mayName(e, S)) put(g, !!(l.find || l.up));
     }
-    W.shared.steps = R.steps;
+    W.shared.steps = S.steps;
   }
   return out.values();
 }
 
-module.exports = { REACH_STEPS, COUNT, MAYBE, itemSays, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, reachStarts, NEAR_READS, __link };
+module.exports = { onlyMore, onShared, REACH_STEPS, COUNT, MAYBE, itemSays, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, reachStarts, NEAR_READS, __link };

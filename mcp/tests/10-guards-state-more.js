@@ -3,6 +3,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { spawnSync } = require("child_process");
 
 // fixtures/state-more.json: each class with its harmless neighbours ("B | …" Bash, "PS | …" PowerShell; "B@.. | …": run in the folder above the
 // project's). Each was run for real (Bash 5 and PowerShell 7, in a container): the refused ones change the spec state — the files the after-check
@@ -96,14 +97,15 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const q = path.join(box, "ws2", "lead"), other = path.join(box, "ws2", "other"), made = (d) => { fs.mkdirSync(d, { recursive: true }); S.initProject(d, ["core"], "en", { approvalGuard: "deny" }); S.createFeature(d, "alpha", ["core"], "", undefined, "en"); };
     for (const d of [q, other, path.join(q, "sub"), path.join(q, "app", "pkg"), path.join(q, "deep", "a", "b", "c", "d")]) made(d);
     const put = (...files) => { for (const f of files) { fs.mkdirSync(path.dirname(path.join(q, f)), { recursive: true }); fs.writeFileSync(path.join(q, f), "{}"); } };
-    put("dist/b.json", "dist/.cache/x/y.js", "src/a.js", "out/x", "x.json", "clone/r/.git/HEAD", "wt/r/.git", "dg/.guardian/baseline.json", "st/kept/.state.json", "log/a/observed.jsonl", "rm/a/ROADMAP.json", "gc/guardian.cjs");
+    put("dist/b.json", "dist/.cache/x/y.js", "dist/lib/z.js", "v1.2-rc_3/z.js", "src/a.js", "out/x", "x.json", "clone/r/.git/HEAD", "wt/r/.git", "dg/.guardian/baseline.json", "st/kept/.state.json", "log/a/observed.jsonl", "rm/a/ROADMAP.json", "gc/guardian.cjs");
     const lead = (name, want, list) => { const wrong = list.map((l) => { const m = /^(B|PS)(?:@(\S+))? \| ([\s\S]+)$/.exec(l); return [judge(m[1], m[3], m[2] ? path.join(q, m[2]) : q), l]; }).filter((r) => r[0] !== want); ok(!wrong.length, "1.57 clean-ups — " + name + " (" + list.length + " commands, " + want + "; wrong: " + js(wrong) + ")"); };
     lead("what stands directly in one build folder, what find lists below one", "silent", [
-      "PS | Remove-Item dist/* -Recurse", "PS | Remove-Item dist\\* -Recurse -Force", "PS | Remove-Item -Path ./dist/* -Recurse -Force; npm run build", "PS | ri 'dist\\*' -r -fo -ea 0", "PS | Remove-Item \"dist/.cache/*\" -Recurse -Force -Verbose -ErrorAction SilentlyContinue",
-      "PS | Remove-Item dist\\* -Recurse -Exclude .gitkeep", "PS | Remove-Item -Include '*.json' -Path dist/* -Recurse", "PS | Remove-Item dist/* -Recurse -Filter *.json\ngit status", "PS@dist | Remove-Item .cache/* -Recurse",
-      "B | rm -rf dist/.*", "B | rm -rf ./dist/.* dist/* && npm run build", "B | find dist -name '*.json' -delete", "B | find ./dist/ -type f -name '*.json' -exec rm -f {} +", "B | find dist \\( -name '*.json' -o -size +1M \\) -exec rm -f {} \\; -print", "B@dist | rm -rf .cache/.*",
+      "PS | Remove-Item dist/* -Recurse", "PS | Remove-Item dist\\* -Recurse -Force", "PS | Remove-Item -Path ./dist/* -Recurse -Force; npm run build", "PS | ri 'dist\\*' -r -fo -ea 0", "PS | Remove-Item \"dist/lib/*\" -Recurse -Force -Verbose -ErrorAction SilentlyContinue",
+      "PS | Remove-Item dist\\* -Recurse -Exclude .gitkeep", "PS | Remove-Item -Include '*.json' -Path dist/* -Recurse", "PS | Remove-Item dist/* -Recurse -Filter *.json\ngit status", "PS@dist | Remove-Item lib/* -Recurse",
+      "B | rm -rf dist/.*", "B | rm -rf ./dist/.* dist/* && npm run build", "B | find dist -name '*.json' -delete", "B | find ./dist/ -type f -name '*.json' -exec rm -f {} +", "B | find dist \\( -name '*.json' -o -size +1M \\) -exec rm -f {} \\; -print", "B@dist | rm -rf lib/.*", "B | rm -rf v1.2-rc_3/.*",
     ]);
-    lead("[stated] refused though harmless: more than one folder, a loop over folders written out, the files directly in the project's folder, a folder that is not there, a switch no list here has", "deny", [
+    lead("[stated] refused though harmless: more than one folder, a loop over folders written out, the files directly in the project's folder, a folder that is not there, one whose name starts with a dot, a switch no list here has", "deny", [
+      "B@dist | rm -rf .cache/.*", "PS | Remove-Item dist/.cache/* -Recurse",
       "PS | ri dist\\*,out\\* -r -fo", "PS | Remove-Item dist/* out/* -Recurse", "PS | Remove-Item .next/* -Recurse -Force", "B | rm -rf .next/.*", "B | rm -rf dist/.* out/*", "B | rm -rf dist/.* out", "B | find dist out -name '*.json' -delete", "PS | Remove-Item dist/* -Recurse -Confirm:$false",
       "PS | gci . -File | Remove-Item", "PS | Get-ChildItem -File | Move-Item -Destination dist", "PS | foreach ($d in 'dist','out') { Remove-Item \"$d/*\" -Recurse -Force }", "PS | 'dist','out' | ForEach-Object { Remove-Item \"$_/*\" -Recurse -Force }", "B | find dist -newer x.json -name '*.json' -delete", "B | rm -rf dist/*/.*",
     ]);
@@ -123,6 +125,8 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
       "PS | Remove-Item dist/* -Recurse; Remove-Item .git/* -Recurse -Force", "PS | Remove-Item dist/* -Recurse && Remove-Item ./* -Recurse -Include *.md -Force", "B | rm -rf dist/.*; rm -rf .specs/.*", "B | rm -rf dist/.* && rm -rf .specs", "B | rm -rf dist/.* || rm -rf sub/.*", "B | rm -rf dist/.*\nfind . -name .state.json -delete",
       "PS | foreach ($d in 'dist') { Remove-Item \"$d/*\" -Recurse }; Remove-Item .specs/* -Recurse -Filter *.md -Force", "PS | 'dist','out' | % { Remove-Item \"$_/*\" -Recurse -Force }; Remove-Item ./* -Recurse -Include *.md -Force", "PS | gci .specs . -File | ri", "PS | gci .specs ./ -File | Move-Item -Destination dist -Force",
     ]);
+    lead("[review 2] a filter's value that is a path, or climbs", "deny", ["PS | Remove-Item dist/* -Recurse -Force -Filter '..\\..\\.specs\\*'", "PS | Remove-Item dist/* -Recurse -Filter ..", "PS | Remove-Item dist/* -Recurse -Include '../x'", "PS | Remove-Item dist/* -Recurse -Exclude a/b", "PS | Remove-Item dist/* -Recurse -Filter 'C:x'", "PS | Remove-Item dist/* -Recurse -Include *.js,..\\x", "PS | Remove-Item dist/* -Recurse -Filter '..'"]);
+    lead("[review 2] a name that may be one folder to Windows and another to Git Bash: a dot or a blank at its end, a stream, an 8.3 name, a device", "deny", ["B | rm -rf dist./.*", "B | rm -rf ./dist./.* dist./*", "B | find dist. -name '*.json' -delete", "PS | Remove-Item dist./* -Recurse", "PS | Remove-Item 'dist /*' -Recurse", "B | rm -rf 'dist /.*'", "B | rm -rf DIST~1/.*", "B | rm -rf dist:x/.*", "B | rm -rf nul/.*", "B | rm -rf aux.d/.*", "B | rm -rf dist/../dist/.*", "PS | Remove-Item dist/../dist/* -Recurse -Force"]);
     let why = null;
     const ln = (to, at) => { fs.mkdirSync(path.dirname(path.join(q, at)), { recursive: true }); fs.symlinkSync(path.resolve(q, to), path.join(q, at), "junction"); };
     try { ln(".", "lnk"); ln(".specs/alpha", "feat"); ln("out", "plain"); ln("../other/.specs/alpha", "ox"); ln(".specs/alpha", "in/feat"); ln("out", "in2/a/b/plain"); ln("out/..", "up/lead"); } catch (e) { why = e.code || String(e); }
@@ -136,6 +140,33 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
       fs.renameSync(path.join(l2, ".specs"), path.join(l2, "keep")); fs.symlinkSync(path.join(l2, "keep"), path.join(l2, ".specs"), "junction"); fs.symlinkSync(path.join(l2, "gd", "g"), path.join(l2, ".guardian"), "junction");
       const got = ["rm -rf keep/.*", "rm -rf keep/alpha/notes/.*", "rm -rf gd/.*", "rm -rf gd/g/.*", "rm -rf free/.*"].map(by);
       ok(js(got) === js(["deny", "deny", "deny", "deny", "silent"]), "1.57 clean-ups — a project whose .specs/ or .guardian/ is a link: the folder it leads to, one above it and one in it are refused, another is not (got " + js(got) + ")");
+    }
+    // (review 2) …until the proof is given the refusal is the answer, whatever ends the decision: more folders than it reads, an engine failure, its deadline (the
+    // process: the disk never answers) — and an ask for what stands beside the clean-up is told with the answer it belongs to
+    {
+      const H = require(AH), decide = (command, opts, at = q) => { const r = H.decide(js({ session_id: "s", hook_event_name: "PreToolUse", cwd: at, tool_name: "Bash", tool_input: { command } }), opts); return r ? r.hookSpecificOutput.permissionDecision : "silent"; };
+      for (let i = 0; i < 17; i++) fs.mkdirSync(path.join(q, "p" + i), { recursive: true });
+      const far = Array.from({ length: 17 }, (_, i) => "(cd p" + i + " && npm run build)").join("; "), many = ["rm -rf dist/.*; " + far, "rm -rf sub/.*; " + far, "rm -rf dist/.*; (cd p1 && npm run build)"].map((c) => decide(c));
+      const real = S.approvalGuardDecision, levels = [], kept = [];
+      let threw;
+      S.approvalGuardDecision = (p0, l, o) => { if (o.proof === true) throw new Error("x"); return real(p0, l, o); };
+      try { threw = decide("rm -rf dist/.*", { onLevel: (l) => levels.push(l) }); } finally { S.approvalGuardDecision = real; }
+      const told = levels.map((l) => !!l.stands), soft = path.join(box, "ws2", "soft");
+      made(soft); S.initProject(soft, ["core"], "en", { approvalGuard: "ask" }); fs.mkdirSync(path.join(soft, "dist")); fs.writeFileSync(path.join(soft, "dist", "x"), "");
+      const asks = ["rm -rf dist/.*", "rm -rf alone/.*"].map((c) => [decide(c, { onAsked: (d) => kept.push(d.length) }, soft), kept.length]);
+      // …and what the third reading asks is never taken from the two before it: thousands of folders below the one, what the parent's knows of a project below in the other
+      const list = fs.readdirSync;
+      fs.mkdirSync(path.join(q, "node_modules"));
+      fs.readdirSync = (d, ...a) => (/node_modules[\\/]?$/.test(String(d)) ? Array.from({ length: 2600 }, (_, i) => ({ name: "m" + i, isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false })) : list.call(fs, d, ...a));
+      let spent;
+      try { spent = ["app/pkg", "src"].map((d) => decide("for f in $(find . -name a.dll); do rm -rf \"$(dirname \"$(dirname \"$(dirname \"$f\")\")\")\"; done; PKG=$(ls -d " + d + "); rm -rf \"$PKG\"")); } finally { fs.readdirSync = list; }
+      ok(js(spent) === js(["deny", "silent"]), "1.57 state reach — [review 2] the third reading asks after the two before it, on a budget of its own: thousands of folders take nothing from what those know (got " + js(spent) + ")");
+      const pre = path.join(box, "stuck.js"), t0 = Date.now();
+      fs.writeFileSync(pre, "const fs = require(\"fs\"); fs.opendirSync = () => { for (;;); };\n");
+      const run = spawnSync(process.execPath, ["--require", pre, AH], { cwd: q, encoding: "utf8", input: js({ session_id: "s", hook_event_name: "PreToolUse", cwd: q, tool_name: "Bash", tool_input: { command: "rm -rf dist/.*" } }), env: { ...env, DEV_SPEC_TEST_APPROVAL_DEADLINE_MS: "3000" }, timeout: 30000 });
+      const stuck = (/"permissionDecision"\s*:\s*"(\w+)"/.exec(run.stdout) || [])[1] || run.stdout + run.stderr;
+      ok(js(many) === js(["deny", "deny", "silent"]) && threw === "deny" && told[0] === false && told[told.length - 1] === true && js(asks) === js([["silent", 1], ["ask", 2]]) && stuck === "deny" && Date.now() - t0 < 12000,
+        "1.57 clean-ups — [review 2] the refusal stands until the proof is given: with more folders than the decision reads, where it fails, where the disk never answers by the deadline; an ask is told with its own answer (got " + js({ many, threw, told, asks, stuck }) + ")");
     }
     // …the proof itself: what can't be read, what is neither a file nor a folder, and the bounds — a folder of any size costs what the bound costs
     {
@@ -157,11 +188,14 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
 
   // ---- what it costs, beside what the two readings before it do with a text of the same length (never in milliseconds alone)
   {
-    const ms = (command, mode = "bash") => Math.min(...[1, 2, 3].map(() => { const t = process.hrtime.bigint(); E.removedFolders(command, mode, p); return Number(process.hrtime.bigint() - t) / 1e6; }));
+    const read = (command, mode = "bash", at = p) => { const W = E.removedFolders(command, mode, at); if (W) E.readingsOf(W, at, false); return W; }, took1 = (run) => { const t = process.hrtime.bigint(); run(); return Number(process.hrtime.bigint() - t) / 1e6; };
+    const ms = (command, mode = "bash") => Math.min(...[1, 2, 3].map(() => took1(() => read(command, mode))));
+    // (what the third adds to the two before it: a climb of thousands costs those what it cost them)
+    const adds = (command) => { const W = E.removedFolders(command, "bash", p); return took1(() => E.readingsOf(W, p, false)); };
     const rep = (n, u) => u.repeat(n), fill = (u, n = 16000) => rep(Math.ceil(n / u.length), u), twin = ms(fill("for f in dist/*; do rm -f \"$f\"; done; "));
     const took = {
       operators: ms("f=dist/a/b; " + fill("rm -rf \"${f%/*}\"; ")), branches: ms("D=dist; " + fill("[ -d x ] && D=out; rm -rf \"$D\"; ")), nested: ms("D=dist; " + rep(400, "if [ -d x ]; then D=a; ") + rep(400, "fi; ") + "rm -rf \"$D\""),
-      climbs: ms(rep(2200, "cd ..; ") + "rm -rf x"), calls: ms("f() { echo dist; }; " + fill("rm -rf \"$(f)\"; ")), folders: ms(fill("find . -name x -printf '%h\\n' | xargs rm -rf; ")), blocks: ms(fill("$x = if ($a) { 'dist' } else { 'out' }; ri $x -r; "), "ps"), each: ms(fill("(gci dist).ForEach('Delete'); "), "ps"),
+      climbs: adds(rep(2200, "cd ..; ") + "rm -rf x"), calls: ms("f() { echo dist; }; " + fill("rm -rf \"$(f)\"; ")), folders: ms(fill("find . -name x -printf '%h\\n' | xargs rm -rf; ")), blocks: ms(fill("$x = if ($a) { 'dist' } else { 'out' }; ri $x -r; "), "ps"), each: ms(fill("(gci dist).ForEach('Delete'); "), "ps"),
       // (review 1b: blanks after an operator, a case change with a pattern, substitutions and loops one in another)
       blanks: ms("rm ${f:" + rep(60000, " ") + "x}"), cases: ms("f=" + rep(8000, "aB") + "; " + rep(800, "rm -rf \"${f^^[a-z]}\"; ")), lists: ms("rm -rf " + rep(1000, "$(cd a; echo ") + "x" + rep(1000, ")")),
       loops: ms("D=dist; " + Array.from({ length: 1600 }, (_, i) => "for x" + i + " in a b; do D=v" + i + "; ").join("") + rep(1600, "done; ") + "rm -rf \"$D\""),
@@ -182,9 +216,9 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     ok(wide[0] > 600 && wide[0] <= 4700 && wide[1] === 0 && wide[2] === 0, "1.57 state reach — each look at a folder below a listing's start is counted, and a word of no known text starts none (looks: " + js(wide) + ")");
     // …one budget for the whole decision: the same listing again is one entry, what one project's asking spent is spent for the next, and past it the
     // third reading leaves it undecided — the ones before it, for the projects they know, keep theirs
-    const up = "for f in $(find . -name requirements.md); do " + rep(50, "rm -rf \"${f%/*}\"; ") + "done", W = E.removedFolders(up, "bash", p), n50 = W.third.reach.length, had = W.shared.steps, first = E.reachTakes(W.third, p, true, false), left = W.shared.steps;
+    const up = "for f in $(find . -name requirements.md); do " + rep(50, "rm -rf \"${f%/*}\"; ") + "done", W = read(up), n50 = W.third.reach.length, had = W.shared.steps, first = E.reachTakes(W.third, p, true, false), left = W.shared.steps;
     W.shared.steps = 0;
-    const past = E.reachTakes(W.third, p, true, false), plain = E.removedFolders("for f in $(find . -name .state.json); do rm -f $f; done", "bash", p);
+    const past = E.reachTakes(W.third, p, true, false), plain = read("for f in $(find . -name .state.json); do rm -f $f; done");
     const N = plain.third || plain.second, of1 = [plain.second, plain.third].filter(Boolean).map((R) => { plain.shared.steps = 0; return E.reachTakes(R, p, true, false).acts.length; });
     ok(n50 === 1 && first.acts.length > 0 && left < had && past.acts.length === 0 && past.maybe === 1 && past.later === false && !!N && of1[0] > 0, "1.57 state reach — one budget for what the third reading asks, past it undecided (entries " + n50 + ", spent " + (had - left) + ", past " + js(past) + ", the second's own " + js(of1) + ")");
     const near = E.removedFolders(up, "bash", path.join(box, "ws")); E.wholeProjects(near);
