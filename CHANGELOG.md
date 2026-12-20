@@ -3,10 +3,11 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
-## [1.57.0] — 2026-12-19
+## [1.57.0] — 2026-12-20
 
-The guards now follow a project to another git folder, and the after-check settles the cases 1.55 and 1.56 only reported. Update if you
-use the approval guard (`ask` or `deny`). No new tool, command, operation or dependency; the MCP tool list is unchanged.
+The guards now follow a project to another git folder, and the after-check settles the cases 1.55 and 1.56 only reported. The approval
+guard reads more of what a command's words stand for, and no longer refuses a clean-up of one plain folder that the disk proves
+harmless. Update if you use the approval guard (`ask` or `deny`). No new tool, command, operation or dependency; the MCP tool list is unchanged.
 
 ### Changed
 - **The guards follow the project to its new git folder.** Each repository's git folder keeps a record of the strictest guard settings
@@ -24,7 +25,29 @@ use the approval guard (`ask` or `deny`). No new tool, command, operation or dep
 - **Larger records are merged.** The limit is now 4 MB for both records together (it was 1 MB). Past it, where the git folder may be the
   same one, the record from before is put back whole instead of only being reported.
 
+- **A clean-up of one plain folder is no longer refused when the disk proves it harmless.** Emptying a folder through a wildcard, or
+  deleting what `find` lists below it, was refused at `deny` and asked about at `ask`, whatever the folder held: by its text alone, such a
+  command can take any project's `.specs/`. The guard now looks at the folder. If everything below it is plain files and folders, with no
+  link, no `.specs/`, `.guardian/` or `.git`, and no state file, the command runs. The command must name the folder itself, inside the
+  project, with a plain name. The clean-up must be its first step, with nothing behind it that the guard reads or would ask about. Where
+  this can't be proved (a folder that can't be read, a very large one, a slow disk), the refusal stands as in 1.56.
+- **A clean-up left running in the background is asked about, at `ask` and at `deny`.** Some commands remove or change files a filter picks,
+  in a folder above `.specs/`, and their text doesn't say whether a state file is among them. The guard lets these run, because the
+  check after the command puts a lost state file back. A command in the background, under Monitor, or one that leaves the clean-up
+  running behind it has no such check, so the guard now asks first. It doesn't ask about a clean-up in a folder of its own, nor about
+  one that leaves `.specs` out by name.
+
 ### Fixed
+- **The guard follows more of what a command's words stand for.** A third reading follows much of what 1.53 listed as out of reach, after
+  the two readings 1.56 had and in addition to them: the folder of an item in a loop or a listing; a value cut or replaced as it is used;
+  what a function, a block or several commands in a substitution print; a name set again in a branch; PowerShell's other ways to run a
+  block for each item; what `xargs` adds behind a command's own arguments; the files a git command lists; a folder a listing gives to
+  `cd`; scripts nested up to eight deep; and a path that climbs past its drive. A listing that starts above the project is also followed
+  into the projects a few folders below it. Nothing 1.56 stopped is let through, except the clean-up of one plain folder above.
+- **The system's own `rm`, `cp`, `mv` and `tee` in PowerShell on Linux and macOS.** There these names are the system's programs, not
+  PowerShell's, and take other switches. Both meanings are now read.
+- **Scripts nested more than eight deep** are refused as too long to read, in a command that names the spec state. 1.56 read four levels
+  and said nothing about the rest.
 - **A git folder deleted and replaced by a copy is recognised on Linux.** Linux gives a new folder the number of the one just deleted,
   so the check took the copy for the original and wrote the old record over the copy's. It now compares the folders' creation times
   too. Where these differ or are missing, it raises the guards into the record that is there and keeps the rest of it. That includes
@@ -76,6 +99,20 @@ The 1.56.0 limits still hold, except where the items above change them.
 - If the disk refuses the write after a link at a feature's old name was removed, an empty folder is left there. The report says the state
   could not be written back.
 - The check on FAT drives is tested with simulated folder numbers, not on a real drive.
+- The guard still lets through: text a program or a method computes (joined, reversed, taken from the middle, quoted, or built by an
+  operator); a count worked out by arithmetic; extended globs; a name split by `IFS`; a script block made from text; a program looked up
+  by a variable no text gives; a PowerShell function or filter that reads what a pipe feeds it; an item's folder object held in a name,
+  grouped objects and PowerShell 7's ternary; a name a launcher hands to its child shell; associative arrays; `xargs` with no command, or
+  with its list from a file or a here-string; `find`'s own placeholder for a folder, and what it runs with other operands beside the item.
+  A state file of the project lost this way, in a call that ends, is put back by the check after the command. A feature's documents and
+  another project's files are not.
+- The guard still refuses, though harmless: a value tested before it is used, where the test rules the project out; a branch that always
+  runs, read as one that may not; a function's own variable that shares a name with an outer one; a name that is not exported, read by
+  a child shell.
+- In the background, the guard still asks about a clean-up that leaves `.specs` out by a later step of the pipe, or by a test inside its loop.
+- A clean-up is still refused behind another command, after a `cd`, through a variable, in a loop over several folders, or for the files
+  directly in the project's folder.
+- Some thousands of climbs in one command still reach the hook's deadline, and the guard then asks, as in 1.56.
 
 ### Tests
 - `node mcp/test.js` 4123 assertions (was 4123), `node cli/test-cli.js` 788.
@@ -83,7 +120,8 @@ The 1.56.0 limits still hold, except where the items above change them.
   none, to one that holds its own, through a link, and from a nested project; a git folder put back on the same number with another
   creation time; the record's level lowered by the command line; a network path to a local folder, before and during the call; records
   that are none any more. `10-guards-after-check.js`: the link at the old name, the two copies of a state, the case rename, a run logged
-  during an undo, before it and while it is written, and the journal's rotation. `10-guards-ratchet.js`: a record with a value nested
+  during an undo, before it and while it is written, and the journal's rotation. `10-guards-state-more.js` (new): the guard's third
+  reading, the clean-up the disk proves and the ones it doesn't, and the background question. `10-guards-ratchet.js`: a record with a value nested
   8,000 levels deep.
 
 ## [1.56.0] — 2026-12-19

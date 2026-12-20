@@ -488,6 +488,7 @@ function approvalAction(X, a) {
     if (a.why === "partial") return X.partial;
     if (a.why === "fed") return X.fed;
     if (a.why === "specs-arg") return X.specsArg;
+    if (a.why === "background") return X.background; // (1.57) a listing no check looks behind
     if (a.why === "pathspec-file") return X.pathspecFile; // (FX1, R1G-11) git's --pathspec-from-file: its paths are out of sight
     if (a.why === "error") return X.error;
     if (a.why === "timeout") return X.timeout(a.seconds);

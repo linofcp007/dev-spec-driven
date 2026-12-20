@@ -901,7 +901,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, fsCalls, __dirname }) => {
       const src = fs.readFileSync(APPROVAL_FILE, "utf8");
       const body = src.slice(src.indexOf("function decide(raw"), src.indexOf("function needsDecision("));
       const raw = src.slice(src.indexOf("function rawLevel("), src.indexOf("function trackedLevel("));
-      const at = { levels: body.indexOf("levelsOf(cands)"), fx: body.indexOf("&& s.level < 1) s.level = 1;"), raise: body.indexOf(".awayRaise(payload)"), onLevel: body.indexOf("opts.onLevel(s)") };
+      const at = { levels: body.indexOf("levelsOf(cands)"), fx: body.indexOf("&& s.level < 1) s.level = 1;"), raise: body.indexOf(".awayRaise(payload)"), onLevel: body.indexOf("  tell(s);") }; // (1.57: tell — decide's one way to onLevel)
       all("1.46 autopilot (B1-order): in the approval hook's source the floor is read in rawLevel (ratchetFloorRaw) before the levels are known, and the raise comes after FX1 / FX2's line and before onLevel — the one call of awayRaise, never grantOf (got " + js(at) + ")", {
         "rawLevel reads the floor": () => /\bP\.ratchetFloorRaw\(dir\)/.test(raw) && /levelsOf = \(dirs\) => dirs\.map\(\(d\) => Object\.assign\(\{ dir: d \}, rawLevel\(d\)\)\)/.test(src),
         "levels → FX1 / FX2 → the raise → onLevel": () => at.levels > 0 && at.fx > at.levels && at.raise > at.fx && at.onLevel > at.raise,

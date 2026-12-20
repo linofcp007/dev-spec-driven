@@ -351,6 +351,9 @@ const PS_FILE_CMDLETS = new Set(["remove-item", "copy-item", "move-item", "renam
   "out-file", "tee-object", "export-csv", "export-clixml", "expand-archive"]);
 const PS_SWITCHES = new Set(["recurse", "force", "confirm", "whatif", "passthru", "nonewline", "append", "noclobber", "container", "asbytestream",
   "verbose", "debug", "usetransaction", "wait", "r", "fo"]);
+// (1.57) On Linux and macOS PowerShell has no such aliases: these words are the system's own programs — the switches each takes there (none
+// is a short form of the cmdlet's parameters)
+const PS_UNIX = { rm: /^-(?:[dfiIPrRvWx]*|-.*)$/, cp: /^-(?:[abcdfHilLnNpPrRsStTuvVxXZ]*|-.*)$/, mv: /^-(?:[bfinStTuvZ]*|-.*)$/, rmdir: /^-(?:[pv]*|-.*)$/, tee: /^-(?:[aip]*|-.*)$/ };
 const RE_PS_SHORT_SWITCH = /^(?:re|cf|wi|vb|db)$/; // (1.50) their other short names: read as switches by the added reading alone
 // A PowerShell command's parameters from words[from] → { named: {name: {i} | {text} | {sw} | {missing}}, pos: [indices] }. `-Name:value`
 // carries its value; a parameter whose value is a ( … ) expression ends the lexer's simple command (missing).
@@ -908,6 +911,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   const gitOf = (from) => { const gw = ["git"].concat(all().slice(from)); return gitWriteTargets(gw, 0); };
   // (1.49) "$G rm": a program of its own too (read as one below) — git's only where the variable's value is git (writer: false)
   if (vias.length && p === "rm") ops.push({ op: "maybe-git", kind: "var", vias, writer: false, get targets() { return gitOf(k); } });
+  const unix = mode === "ps" && own(PS_UNIX, p) && words.every((w, i) => i <= k || w[0] !== "-" || PS_UNIX[p].test(w));
   if (mode === "ps" && own(PS_FILE_ALIASES, p)) p = PS_FILE_ALIASES[p];
   const xargs = words.slice(0, k).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)));
   const piped = (kind, report, deep, below) => { if (words.pipeFrom) ops.push({ op: "piped", kind, producer: words.pipeFrom, report, deep, below }); };
@@ -921,7 +925,8 @@ function shellSegOps(words, raw, mode, nextSeg) {
     // (1.51) a ( … ) path with the parameters written after its `)` (cont): read as one command, by the text alone
     const c = words.cont, cw = c ? psContWords(words, false) : null;
     if (cw) ops.push(...text(psFileOps(p, cw, cw.raw, k, c.openParen ? c.list[c.from] : null, () => {}, true, c.openParen ? c : null)));
-    return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped), again ? text(psFileOps(p, l.words, l.raw, k, nextSeg, () => {}, true, words.openParen ? words : null)) : []);
+    const asBash = () => { const each = words.slice(); each.pipeFrom = words.pipeFrom; return text(shellSegOps(each, each, "bash", null)).map((o) => ({ ...o, unix: true })); }; // (1.57: a list written `a,b` is one word to a system's program)
+    return ops.concat(psFileOps(p, words, raw, k, nextSeg, piped), again ? text(psFileOps(p, l.words, l.raw, k, nextSeg, () => {}, true, words.openParen ? words : null)) : [], unix ? asBash() : []);
   }
   // (1.50, review 2: R2-GUARD-04) one with its switches glued on (`rd/s/q`, `del/q`): read once more spaced out, its lists too — its
   // program the word's first part (the reading of the word whole takes its last)
