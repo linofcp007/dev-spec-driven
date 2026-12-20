@@ -189,18 +189,22 @@ function gitPlain(w) {
 // ---- A program held in a variable the text sets once, to words written out: read as if they stood where the name does
 // What may give a Bash name another value, or a word another meaning: the shell's own commands that do (nothing else can), wherever in the text they stand, a
 // name read by another, a word spelled in parts. (A message that says `local`, `read`: asked about, as before.)
-const RE_MOVES = /(?<![\w.\/-])(?:eval|source|read|mapfile|readarray|getopts|alias|unalias|unset|declare|local|typeset|readonly|let|exec|builtin|command|enable|hash|trap|coproc|function|shopt|select|printf[ \t]+-v|wait[ \t]+-p|set[ \t]+[-+]\w*[ako])(?![\w-])|(?<![\w-])(?:PATH|IFS|BASH_\w+|ENV|SHELLOPTS)(?:\[[^\]\n]{0,256}\])?\+?=|\(\)|\$\{!|\$['"]|\\[A-Za-z]|\w["']+\w|(?:^|[\n;&|({]|\b(?:then|do|else))[ \t]*\.[ \t]/;
+const RE_MOVES = /(?<![\w.\/-])(?:eval|source|read|mapfile|readarray|getopts|alias|unalias|unset|declare|local|typeset|readonly|let|exec|builtin|command|enable|disable|hash|trap|coproc|function|autoload|zmodload|shopt|select)(?![\w-])|(?<![\w-])(?:PATH|path|IFS|BASH_\w+|ENV|SHELLOPTS)(?:\[|\+?=)|(?<![\w-])(?:aliases|functions|commands)\[|\([ \t]*\)|\$\{!|\$['"]|\\[A-Za-z]|\w["']+\w|(?:^|[\n;&|({]|\b(?:then|do|else))[ \t]*\.[ \t]/;
+// … and three that do by an option, however that is written: `printf` whose first word is no format written out, `wait` with any word, `set` with more than -e, -u, -x
+const RE_MOVES_BY_OPTION = /(?<![\w.\/-])(?:set(?![\w-]|[ \t]+[-+][eux]+[ \t]*(?:$|[;\n|)]|&(?!>)))|printf(?![ \t]+(?:["'][\w%=*#+<>[({~.,:\/ ]|[\w%=:,.\/+@][\w%=:,.\/+@-]*(?![^\s;|&)])))|wait(?![ \t]*(?:$|[;\n|)]|&(?!>))))/;
 // (the last text asked about: each use of the name asks again)
 const moved = { text: null, name: "", says: false };
 function movesNames(text, name) {
   if (moved.text === text && moved.name === name) return moved.says;
   const mine = new RegExp("^\\$\\{?" + name + "\\}?$"), runs = (s) => { const i = s.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(w)); return i < 0 ? "" : (s.subst || []).includes(i) ? "$(" : s[i]; };
-  const says = RE_MOVES.test(text) || timesSet(text, name) !== 1 || shellCommandWords(text, "bash").some((s) => /[$`]/.test(runs(s)) && !mine.test(runs(s)));
+  // (whatever gives a name its value has to say it: but for where it is set, it stands behind a `$` alone)
+  const bare = text.replace(/["'\\]/g, "").match(new RegExp("(?<!\\$\\{?)(?:(?<!\\w)|(?<=(?<!\\w)-\\w*))" + name + "(?!\\w)", "g")) || [];
+  const says = RE_MOVES.test(text) || RE_MOVES_BY_OPTION.test(text) || bare.length !== 1 || timesSet(text, name) !== 1 || shellCommandWords(text, "bash").some((s) => /[$`]/.test(runs(s)) && !mine.test(runs(s)));
   return Object.assign(moved, { text, name, says }).says;
 }
 // how often the text gives the name a value — `NAME=`, `NAME+=`, `$name = `, a loop's
 function timesSet(text, name) {
-  const all = text.match(new RegExp("(?<![\\w-])\\$?\\{?" + name + "\\}?(?:\\[[^\\]]*\\])?\\s*[-+*/%?]{0,2}=(?!=)", "gi")) || [], loops = text.match(new RegExp("\\b(?:for|foreach|select)[ \\t(]+\\$?" + name + "\\b", "gi")) || [];
+  const all = text.match(new RegExp("(?<![\\w-])\\$?\\{?" + name + "\\}?(?:\\[[^\\]]*\\])?\\s*[-+*/%?:]{0,2}=(?!=)", "gi")) || [], loops = text.match(new RegExp("\\b(?:for|foreach|select)[ \\t(]+\\$?" + name + "\\b", "gi")) || [];
   return all.length + loops.length;
 }
 // `G="git -c core.autocrlf=false"; $G add .specs` (o: an operation on a program the guard does not know, behind a variable): is it a git command that only

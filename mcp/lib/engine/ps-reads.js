@@ -55,7 +55,7 @@ function reader(text) {
       const m = at(/(?:[^"$`\r\u2018-\u201f]|""|\r\n|`[ntr0"$`])+/y);
       if (m) out += m[0];
       else if (at(/\$\(/y)) { within(() => statements(")")); out += "\0"; }
-      else if (at(/\$(?![({])(?:[A-Za-z_]\w*)?|\$\{\w+\}/y)) out += "\0";
+      else if (at(/\$(?![({$?^])(?:[A-Za-z_]\w*)?|\$[?^](?!\()|\$\{\w+\}/y)) out += "\0";
       else if (at(/"/y)) return out;
       else no();
     }
@@ -210,7 +210,125 @@ function reader(text) {
 }
 function onlyReads(text, mode) {
   if (mode !== "ps") return false;
+  if (psPlain(String(text)).length) return false; // (a string's `$( … )` PowerShell ends by its count, not where this reader would: another text than the one read here)
   try { return reader(String(text)); } catch (e) { if (e === NO) return false; throw e; }
 }
 
-module.exports = { onlyReads, __link };
+// ---- A PowerShell text in plain spelling
+// The approval guard's lexer (shell-lex.js) reads PowerShell in one pass, for what people write. PowerShell itself ends a string at a quote of another alphabet, a
+// comment at a lone CR, a `$( … )` in a string by counting parentheses whatever quotes they stand in, and takes `$$` and `${…}` for names. Where a text hangs on one
+// of these, this gives it written so that both read it alike, and the guard reads that one too (shellApprovalActions): the two answers together, never one for the other.
+// glued: whether a `#` (1) and a `<#` (2) right behind a word start a comment — they do behind a value, not in a command's word: the caller asks for each.
+const DQ = /["\u201c-\u201e]/, SQ = /['\u2018-\u201b]/, ANY_QUOTE = /[\u2018-\u201e]/, NEW = /[\r\n]/;
+const BACKTICK = "`", RE_OWN_ESCAPE = /[`"\u201c-\u201e](["\u201c-\u201e])/g, PLAIN_DEEP = 32;
+// the `)` a string's `$(` (its text from i on) ends at for PowerShell: counted, no quote looked at → the index behind it, -1: none
+const NOTHING = "(?:['\u2018-\u201b]{2}|[\"\u201c-\u201e]{2}|`(?=[-%]))*", RE_VERBATIM = new RegExp(NOTHING + "-" + NOTHING + "-" + NOTHING + "%" + NOTHING + "(?=[\\s\u0085;|&(){},]|$)", "y"); // (however `--%` is spelled)
+function countedEnd(t, i) { for (let n = 1; i < t.length; i++) { if (t[i] === "(") n++; else if (t[i] === ")" && !--n) return i + 1; } return -1; }
+function plainPs(text, glued, deep = 0, sub = false) {
+  let out = "", i = 0, paren = 0, has = false, odd = false, bare = -1; // (bare: an `@` no back-tick escapes ends there)
+  const own = []; // (of each ( open: a `$(`?)
+  const verb = () => { RE_VERBATIM.lastIndex = i; return RE_VERBATIM.exec(text); };
+  // a name in braces at i (`${`): its text as a name the lexer reads
+  const braced = () => { let k = i + 2; while (k < text.length && text[k] !== "}") k += text[k] === BACKTICK ? 2 : 1; const name = text.slice(i + 2, k); i = Math.min(k + 1, text.length); if (/^[\w:?]*$/.test(name)) return "${" + name + "}"; odd = true; return "${" + name.replace(/[^\w:]/g, "_") + "}"; };
+  // a `$( … )` in a string or a here-string at i: what it runs, read by itself (a string's own escapes taken off first), and the string goes on where the count ends
+  const inner = (here) => {
+    const e = countedEnd(text, i + 2);
+    if (e < 0 || deep >= PLAIN_DEEP) { odd = true; const rest = text.slice(i); i = text.length; return rest; }
+    const raw = text.slice(i + 2, e), own = here ? raw : raw.replace(RE_OWN_ESCAPE, (m, q) => q), r = plainPs(own, glued, deep + 1, true);
+    if (own !== raw || r.odd || !r.closed || r.end !== own.length) odd = true;
+    i = e;
+    return "$(" + r.out + ")";
+  };
+  // the inside of an expandable text, up to what ends() says stands at i
+  const expandable = (ends, here) => {
+    let o = "";
+    while (i < text.length && !ends()) {
+      const c = text[i], n = text[i + 1];
+      if (c === BACKTICK && n !== undefined) { o += c + n; i += 2; }
+      else if (c === "$" && n === "(") o += inner(here);
+      else if (c === "$" && n === "{") o += braced();
+      else if (c === "$" && n !== undefined && "$?^".includes(n)) { o += c + n; i += 2; if (text[i] === "(") { o += BACKTICK; odd = true; } }
+      else if (!here && DQ.test(c)) { o += '""'; i += 2; if (c !== '"' || n !== '"') odd = true; } // (doubled: ends() has seen to it)
+      else { o += c; i++; }
+    }
+    return o;
+  };
+  while (i < text.length) {
+    const c = text[i], n = text[i + 1];
+    if (c === "@" && !has && n !== undefined && (DQ.test(n) || SQ.test(n))) { // a here-string
+      const head = /^[ \t]*(?:\r\n|\n|\r)/.exec(text.slice(i + 2, i + 130)), two = DQ.test(n), q = two ? '"' : "'";
+      if (head) {
+        i += 2 + head[0].length;
+        const from = i, shut = () => { const m = /^(?:\r\n|\n|\r)/.exec(text.slice(i, i + 2)), k = m ? i + m[0].length : i === from ? i : -1; return k >= 0 && (two ? DQ : SQ).test(text[k] || "") && text[k + 1] === "@" ? k : -1; };
+        let body = "";
+        if (two) body = expandable(() => shut() >= 0, true); else while (i < text.length && shut() < 0) body += text[i++];
+        const k = shut();
+        if (n !== q || /\r$/.test(head[0]) || (k >= 0 && (text[k] !== q || text[k - 1] === "\r")) || /\n["']@/.test(body)) odd = true;
+        out += "@" + q + "\n" + body.replace(/\n(?=["']@)/g, "\n ") + "\n" + q + "@";
+        i = k >= 0 ? k + 2 : text.length;
+        has = true;
+        continue;
+      }
+    }
+    if (!has && /[-`'"\u2018-\u201e]/.test(c) && verb()) { // `--%`: the rest of the line as it stands, up to a pipe outside a "…"
+      if (verb()[0] !== "--%") odd = true;
+      i += verb()[0].length - 3;
+      let k = i + 3, q = false;
+      for (; k < text.length && !NEW.test(text[k]); k++) { if (DQ.test(text[k])) q = !q; else if (!q && (text[k] === "|" || (text[k] === "&" && text[k + 1] === "&"))) break; }
+      if ((text[k] === "\r" && text[k + 1] !== "\n") || text[k] === "&" || /[\u201c-\u201e]/.test(text.slice(i, k))) odd = true;
+      if (/[^ \t\r\n|]/.test(text[i + 3] || " ") || /\S$/.test(out)) odd = true;
+      out += " --% " + text.slice(i + 3, k).replace(/[\u201c-\u201e]/g, '"') + (text[k] === "&" ? "\n" : ""); i = k; has = false;
+    } else if (SQ.test(c)) {
+      let o = "";
+      for (i++; i < text.length; i++) { if (SQ.test(text[i])) { if (!SQ.test(text[i + 1] || "")) break; if (text[i] !== "'" || text[i + 1] !== "'") odd = true; o += "''"; i++; } else o += text[i]; }
+      if (c !== "'" || text[i] !== "'") odd = true;
+      if (has && bare === out.length) { out = out.slice(0, -1) + BACKTICK + "@"; odd = true; }
+      out += "'" + o + "'"; i++; has = true;
+    } else if (DQ.test(c)) {
+      i++;
+      const o = expandable(() => DQ.test(text[i]) && !DQ.test(text[i + 1] || ""), false);
+      if (c !== '"' || text[i] !== '"') odd = true;
+      if (has && bare === out.length) { out = out.slice(0, -1) + BACKTICK + "@"; odd = true; }
+      out += '"' + o + '"'; i++; has = true;
+    } else if (c === BACKTICK) {
+      if (n === undefined) { i++; continue; }
+      const line = NEW.test(n);
+      out += c + (line ? "\n" : n); i += n === "\r" && text[i + 2] === "\n" ? 3 : 2; if (n === "\r" && text[i - 1] !== "\n") odd = true; if (!line) has = true;
+    } else if (c === "$" && n === "{") { out += braced(); has = true; }
+    else if (c === "$" && n === "(" && has && !(glued & 1)) out += inner(false); // (in a command's word: counted, as in a string)
+    else if (c === "$" && n !== undefined && "$?^".includes(n)) { out += c + n; i += 2; has = true; }
+    else if (c === "#" && (!has || glued & 1)) { // a comment, to the line's end
+      let k = i;
+      while (k < text.length && !NEW.test(text[k])) k++;
+      if (has || /[^\s;|&(){}<>]/.test(text[i - 1] || " ") || (text[k] === "\r" && text[k + 1] !== "\n")) odd = true;
+      i = k; has = false;
+    } else if (c === "<" && n === "#") {
+      if (has && !(glued & 2)) { out += BACKTICK + "<" + BACKTICK + "#"; odd = true; i += 2; continue; }
+      const k = text.indexOf("#>", i + 2);
+      i = k < 0 ? text.length : k + 2; out += " "; has = false;
+    } else if (c === "#") { // (in a word)
+      if (/[\s;|&(){}<>]/.test(text[i - 1])) odd = true;
+      out += BACKTICK + c; i++;
+    } else {
+      if (c === ")" && sub && !paren) return { out, end: i + 1, odd, closed: true };
+      if (c === "(") { paren++; own.push(text[i - 1] === "$"); } else if (c === ")" && paren) paren--;
+      if (c === "\r" && n !== "\n") out += "\n"; else out += c;
+      if (c === "@") bare = out.length;
+      has = /[<>]/.test(c) ? has && !(glued & 1) : c === ")" ? !!own.pop() && !(glued & 1) : c === "]" ? !(glued & 1) : !/[\s;|&(){},\u0085]/.test(c); i++;
+    }
+  }
+  return { out, end: i, odd, closed: false };
+}
+// → the plain texts that differ from the text as it stands (none: the lexer reads it as PowerShell does)
+const RE_MAY_DIFFER = /[\u2018-\u201e]|\r(?!\n)|(?:\S|`\r?\n[ \t]*)(?:#|<#|@["'])|\$[$?^({]|--%/;
+let plainOf = null, plains = []; // (the last text asked about: each pass of a decision reads it anew)
+function psPlain(text) {
+  if (!RE_MAY_DIFFER.test(text)) return [];
+  if (plainOf === text) return plains;
+  const got = new Set();
+  for (const glued of [0, 1, 2, 3]) { const r = plainPs(text, glued); if (r.odd && r.out !== text) got.add(r.out); }
+  plainOf = text;
+  return (plains = [...got]);
+}
+
+module.exports = { onlyReads, psPlain, __link };

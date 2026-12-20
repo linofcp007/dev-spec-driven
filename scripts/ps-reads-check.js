@@ -14,17 +14,20 @@
 const fs = require("fs"), os = require("os"), path = require("path"), { spawnSync } = require("child_process"), { Worker, isMainThread, workerData, parentPort } = require("worker_threads");
 const ROOT = path.join(__dirname, ".."), READER = path.join(ROOT, "mcp", "lib", "engine", "ps-reads.js"), C = String.fromCharCode;
 // what is put in a command's place, between its parts: what ends, opens or joins something, and what does something
-const BITS = ["'", '"', "''", '""', "\r", "\n", "\r\n", C(0xa0), C(0x85), C(0x3000), C(0x2018), C(0x2019), C(0x201c), C(0x2013), C(0x2014), "\t", "\v", "\f", " ", "  ", ";", "|", "||", "&&", "&", ">", ">>", "2>", "2>&1", ">$null", "> $null", "$null", "<", "$(", "@(", "(", ")", "{", "}", "@{", "[", "]", "@'", "'@", '@"', '"@', "@'\n", "\n'@", "`", "`\n", "``", "#", "<#", "#>", "--%", " --% ", "--", ",", ".", "..", "::", ":", "%", " % ", " ? ", "-", " -o ", "=", " = ", "+=", "++", "!", "$", "$x", "${x}", "$_", "@x", "$env:x", "$env:x='1'", "ri", " ri x ", "; ri x", "\nri x\n", "\rri x\r", "| ri", "{ ri x }", "$(ri x)", ".Delete()", ".Replace('a','b')", ".FullName", "git", " git ", "-c", " --output=x ", "function ", "filter ", "foreach", " foreach ", "if", "else", "for", "while", "do", "try", "return ", "param(", "switch", "in", " in ", "0", "1", "0x", "1kb", "7z", "1.5", "\\", "/", "*", "~", "^", "sort", " sort '-o' x", "'-o'", "ForEach-Object", "-Process", "-Property", " -replace ", " -f ", " -join ", "-not", "[string]", "[int]", "[IO.File]", "[IO.File]::ReadAllText", "[IO.File]::Delete", "[scriptblock]", "é", "ª"];
+const ODD = ['"$("(")" #")"; ', '"$(\'(\')" #)"; ', '"$(#()" #)"; ', '"$(1)" #"; ', '"$$("; ', '; ")"', '"$$("; ")"; ', '"$?("; ', '; "$("(")"; ', '"$(""("")" #)"; ']; // (a string PowerShell ends elsewhere than the eye does)
+const BITS = ["'('", "')'", '"("', '")"', '"$("', "'$('", "#(", " #)", "$$", "$$(", "$?(", "$^(", '"$(', ')"', '"$$(', "'", '"', "''", '""', "\r", "\n", "\r\n", C(0xa0), C(0x85), C(0x3000), C(0x2018), C(0x2019), C(0x201c), C(0x2013), C(0x2014), "\t", "\v", "\f", " ", "  ", ";", "|", "||", "&&", "&", ">", ">>", "2>", "2>&1", ">$null", "> $null", "$null", "<", "$(", "@(", "(", ")", "{", "}", "@{", "[", "]", "@'", "'@", '@"', '"@', "@'\n", "\n'@", "`", "`\n", "``", "#", "<#", "#>", "--%", " --% ", "--", ",", ".", "..", "::", ":", "%", " % ", " ? ", "-", " -o ", "=", " = ", "+=", "++", "!", "$", "$x", "${x}", "$_", "@x", "$env:x", "$env:x='1'", "ri", " ri x ", "; ri x", "\nri x\n", "\rri x\r", "| ri", "{ ri x }", "$(ri x)", ".Delete()", ".Replace('a','b')", ".FullName", "git", " git ", "-c", " --output=x ", "function ", "filter ", "foreach", " foreach ", "if", "else", "for", "while", "do", "try", "return ", "param(", "switch", "in", " in ", "0", "1", "0x", "1kb", "7z", "1.5", "\\", "/", "*", "~", "^", "sort", " sort '-o' x", "'-o'", "ForEach-Object", "-Process", "-Property", " -replace ", " -f ", " -join ", "-not", "[string]", "[int]", "[IO.File]", "[IO.File]::ReadAllText", "[IO.File]::Delete", "[scriptblock]", "é", "ª"];
 // The texts `onlyReads` takes of `tries` made from `seeds` (the same `seed`: the same texts); until: a time to stop at
 function taken(onlyReads, seeds, { tries = Infinity, seed = 1, until = Infinity } = {}) {
-  let s = seed >>> 0;
-  const rnd = (n) => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return Math.floor((s >>> 8) / 0x1000000 * n); };
+  let s = seed | 0;
+  const rnd = (n) => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n); }; // (mulberry32)
   const T = seeds.map((t) => t.match(/\s+|\w+|./gs) || []), got = new Set();
   for (let n = 0; n < tries && (n % 1024 || Date.now() < until); n++) {
     const a = T[rnd(T.length)].slice(), from = a.length > 60 ? rnd(a.length - 50) : 0;
     for (let m = 1 + rnd(4); m--;) {
-      const i = from + rnd(Math.min(60, a.length - from + 1)), k = rnd(7);
+      const i = from + rnd(Math.min(60, a.length - from + 1)), k = rnd(8);
       if (k < 3) a.splice(i, 0, BITS[rnd(BITS.length)]);
+      else if (k === 7 && rnd(3)) a.splice(rnd(4) ? i : 0, 0, ODD[rnd(ODD.length)]);
+      else if (k === 7) { const j = i + 1 + rnd(6); a.splice(i, 0, '"$(', ...(rnd(2) ? [BITS[rnd(15)]] : [])); a.splice(j + 1, 0, ...(rnd(2) ? [BITS[rnd(15)]] : []), ')"', ...(rnd(2) ? [';'] : [])); } // (a piece of it run inside a string)
       else if (k === 3) a.splice(i, 1 + rnd(2));
       else if (k === 4) a.splice(i, 1, BITS[rnd(BITS.length)]);
       else if (k === 5) { const b = T[rnd(T.length)], j = rnd(b.length); a.splice(i, rnd(3), ...b.slice(j, j + 1 + rnd(10))); } else { const j = rnd(a.length); if (a[i] !== undefined && a[j] !== undefined) [a[i], a[j]] = [a[j], a[i]]; }

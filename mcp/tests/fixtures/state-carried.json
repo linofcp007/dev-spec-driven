@@ -368,7 +368,6 @@
       "PS | $p = '.specs/roadmap.json'; [ IO.StreamWriter ]$p",
       "PS | $p = '.specs/roadmap.json'; $t = 'IO.StreamWriter'; $w = $p -as $t",
       "PS | $p = '.specs/roadmap.json'; function f([IO.StreamWriter]$w) {}; f $p",
-      "PS | $p = '.specs/roadmap.json'; $n = (gc $p).Count# '\n$w = [IO.StreamWriter]$p # '",
       "PS | $d = Get-Item .specs -Force; $d.Delete{}",
       "PS | $p = '.specs/roadmap.json'; $f = Get-Item $p; $f | % ('Delete')",
       "PS | $p = '.specs/roadmap.json'; (Get-Item x.json).Replace($p, 'b.json')",
@@ -388,13 +387,24 @@
       "PS | $p = '.specs/roadmap.json'; git show \"HEAD:$p\" | Select-Object -First 3",
       "PS | $p = '.specs/roadmap.json'; $x = [string]$p; [int]$n = 3; \"a [IO.StreamWriter] x::y $x $n\"",
       "PS | $p = '.specs/roadmap.json'; @\"\n$p [IO.File]::Delete('x')\n\"@; gc $p # it's only read",
-      "PS | $p = '.specs/roadmap.json'; function size($f) { (gc $f -Raw).Length }; size $p"
+      "PS | $p = '.specs/roadmap.json'; function size($f) { (gc $f -Raw).Length }; size $p",
+      "PS | $p = '.specs/roadmap.json'; \"$$(\" + 'a'; gc $p"
     ],
     "silent": [
       "PS | $p = '.specs/roadmap.json'; git log --oneline -5 -- $p",
       "PS | $p = '.specs'; gci $p | sort LastWriteTime -Descending | ft Name, Length",
       "PS | $p = '.specs'; gci $p | % { $_.FullName.Replace($pwd.Path, '') }",
       "PS | $p = '.specs'; $x = $env:TEMP; gci $p | ft @{ n = 'a'; e = { $_.Name } }"
+    ],
+    "deny": [
+      "PS | $p = '.specs/roadmap.json'; $n = (gc $p).Count# '\n$w = [IO.StreamWriter]$p # '",
+      "PS | $p = '.specs/roadmap.json'; \"$$( \"; Add-Content -Path $p -Value 'x'; \" )\"",
+      "PS | $p = '.specs/roadmap.json'; \"$$(\"; 'x' | Add-Content $p; \")\"",
+      "PS | $p = '.specs/roadmap.json'; $x = \"cost $$(usd) \"; Add-Content $p 'x'; $y = \"total (x)\"",
+      "PS | $p = '.specs/roadmap.json'; \"$$(\"; 'x' >> $p; \")\"",
+      "PS | \"$$(\"; 'x' | Add-Content .specs/roadmap.json; \")\"",
+      "PS | $p = '.specs/roadmap.json'; \"$$( \"; node cli/dev-spec.js 'appro've alpha requirements; \" )\"",
+      "PS | $p = '.specs/roadmap.json'; \"$$(\"; git log '--output'=$p; \")\""
     ]
   },
   "git held in a name: what of it is only a read, an add, a commit": {
