@@ -700,6 +700,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const d = project(), f = stateOf(d);
     const lastFile = path.join(sdir(SID), "last.json");
     const plant = (mut) => { const v = JSON.parse(read(lastFile)); for (const p of v.projects) for (const k of Object.keys(p.files)) if (path.resolve(k) === path.resolve(f)) p.files[k].d = "planted"; mut(v); fs.writeFileSync(lastFile, js(v)); };
+    const coarse = fs.lstatSync(f).mtimeMs % 1000 === 0; // (1.58) a file system whose times are whole seconds (FAT): every file read again
     const preEntry = (id) => { const v = JSON.parse(read(path.join(sdir(SID), id + ".pre.json"))); for (const p of v.projects) for (const k of Object.keys(p.files)) if (path.resolve(k) === path.resolve(f)) return p.files[k]; return null; };
     call(d, null);
     const kept = !!read(lastFile);
@@ -722,10 +723,38 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     all("1.54 AFTER (REUSE): the session's last snapshot (last.json) spares reading a file whose signature it read — only this plugin copy's; a file changed since is read again; a stale snapshot is swept (got " +
       js({ kept, reused, other, moved, swept }) + ")", {
       "the snapshot kept as last.json": () => kept,
-      "an unchanged file's entry reused": () => !!reused && reused.d === "planted",
+      "an unchanged file's entry reused": () => !!reused && (reused.d === "planted") === !coarse,
       "another plugin copy's snapshot: read again": () => !!other && other.d !== "planted",
       "a file changed since: read again": () => !!moved && moved.d !== "planted",
       "a snapshot an hour old swept, a fresh one kept": () => swept,
+    });
+  }
+
+  // ---- 1.58: a file system whose times are whole seconds (FAT: two by two; run on a real FAT32 drive too) — a second write of the same size in the
+  // tick of the first, or one that puts the time back, leaves size, time and number as they were: such a file is read again after the call, and by
+  // the next snapshot
+  {
+    const real = fs.lstatSync;
+    const under = (tick, fn) => {
+      fs.lstatSync = (p, o) => { const st = real(p, o); if (st && !(o && o.bigint) && st.isFile() && path.basename(String(p)) === "roadmap.json") { st.mtimeMs = tick; st.ctimeMs = 1; } return st; };
+      try { return fn(); } finally { fs.lstatSync = real; }
+    };
+    const tick = Math.floor(Date.now() / 1000) * 1000, aged = tick - 86400000;
+    const d = project(), rm = path.join(d, ".specs", "roadmap.json"), was = read(rm), lower = () => fs.writeFileSync(rm, was.replace('"approvalGuard": "ask"', '"approvalGuard": "off"'));
+    const shaped = was.includes('"approvalGuard": "ask"'), other = was.replace('"lang": "en"', '"lang": "es"');
+    const now = under(tick, () => call(d, lower)), back = read(rm) === was;
+    const still = under(tick, () => call(d, null));
+    // (the time put back by hand to a day ago)
+    const old = under(aged, () => call(d, lower)), oldBack = read(rm) === was;
+    // (nor does the next call's snapshot take it over: written again in that tick, between two calls, its entry is read anew)
+    const next = under(tick, () => { call(d, null); fs.writeFileSync(rm, other); let seen = null; call(d, (id) => { const v = JSON.parse(read(path.join(sdir(SID), id + ".pre.json"))); for (const p of v.projects) for (const k of Object.keys(p.files)) if (path.resolve(k) === path.resolve(rm)) seen = p.files[k].d; }); return seen; });
+    const dOther = P.stateDigest(rm, Buffer.from(other));
+    fs.writeFileSync(rm, was);
+    all("1.58 AFTER (TICK): a file whose time is a whole second (FAT) is read again after the call: its signature tells no second write of the same size (got " + js({ shaped, now: now.reason.slice(0, 120), still: still.reason, old: old.reason.slice(0, 120), next: next === dOther }) + ")", {
+      "the guard lowered at the same size, in the same tick: put back": () => shaped && now.reason.includes("roadmap.json") && back,
+      "its time put back by hand: put back": () => old.reason.includes("roadmap.json") && oldBack,
+      "nothing changed: nothing said": () => !still.reason,
+      "the next snapshot reads it anew": () => other !== was && other.length === was.length && next === dOther,
     });
   }
 

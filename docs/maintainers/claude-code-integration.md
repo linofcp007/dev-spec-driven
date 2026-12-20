@@ -449,7 +449,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     folders last written more than 24 h ago swept at each snapshot); `DEV_SPEC_TEST_AFTER_DIR` (absolute) in the tests.
   - **Cost:** the snapshot runs beside the approval hook (the call waits for the slower); an unguarded session's call: the projects'
     raw level reads and no engine (10-guards-after-check.js "COST"), a PostToolUse with no snapshot one lstat. A check with changes
-    loads the engine (~200 ms) and, where git moved, one git process. The walk after the call reads only a file whose signature moved;
+    loads the engine (~200 ms) and, where git moved, one git process. The walk after the call reads only a file whose signature moved (or is `coarse`, 1.58: a time of whole seconds — FAT);
     each walk resolves a folder's real path once (probe.js `fileKey`'s memo) and checks the blob folder once; the walk before it reads
     only a file whose signature the session's last snapshot did not read (the copies' total carried with it). Measured (Windows 11,
     Node 26, interleaved medians, the machine under other load; `node -e 0` = 1): the approval hook 1.3, an unguarded Pre 1.5, a Post
@@ -477,8 +477,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     run it out of time — that call unchecked, unsaid); a call with no PostToolUse (declined, denied by a hook or a deny rule, cancelled) is not checked, and one running
     past an hour loses its snapshot to the sweep; a check cut short (Esc during the hook, its 10 s timeout) leaves the rest unchecked and
     unsaid, and past 7 s no undo begins (`late`); a change that keeps a file's size, times and inode exactly is unseen (the signature —
-    on Windows a process can set a file's times; on a file system with coarse times — FAT, exFAT — a rewrite of the same size within one
-    tick), and the reuse carries that blind spot across calls; a folder on the way turned into a link is reported, never put back; after a declined ask, a change in
+    on Windows a process can set a file's times; a file whose time is a whole second, as FAT counts them, is read again whatever its
+    signature: `coarse`, 1.58), and the reuse carries that blind spot across calls; a folder on the way turned into a link is reported, never put back; after a declined ask, a change in
     that project by another checked call within 11 minutes — this session's or another's — is reported, never undone; a protected test's
     hash changed in the same write as a task's first tick is no lowering; Monitor's commands, like a background call's, are not checked;
     a kept copy lasts until 24 h after its session's last check (the kept copies ≤ 512 MB a session, ≤ 64 MB a file); an approved call's
