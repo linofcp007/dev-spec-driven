@@ -206,15 +206,32 @@ const moved = { text: null, name: "", says: false };
 function movesNames(text, name) {
   if (moved.text === text && moved.name === name) return moved.says;
   const mine = new RegExp("^\\$\\{?" + name + "\\}?$"), runs = (s) => { const i = s.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(w)); return i < 0 ? "" : (s.subst || []).includes(i) ? "$(" : s[i]; };
-  // (whatever gives a name its value has to say it: but for where it is set, it stands behind a `$` alone)
-  const bare = text.replace(/["'\\]/g, "").match(new RegExp("(?<!\\$\\{?)(?:(?<!\\w)|(?<=(?<!\\w)-\\w*))" + name + "(?!\\w)", "g")) || [];
-  const says = RE_MOVES.test(text) || RE_MOVES_BY_OPTION.test(text) || bare.length !== 1 || timesSet(text, name) !== 1 || shellCommandWords(text, "bash").some((s) => /[$`]/.test(runs(s)) && !mine.test(runs(s)));
+  // (whatever gives a name its value has to say it: but for where it is set, it stands behind a `$` alone — a word that is the name, not behind `$` or `${`,
+  // or the end of an option's word `-…name`; one pass over the words, never a look back from each letter)
+  const plain = text.replace(/["'\\]/g, "");
+  let bare = 0;
+  for (const m of plain.matchAll(/\w+/g)) {
+    const w = m[0], at = m.index;
+    if (w.endsWith(name) && (w.length === name.length ? !/\$\{?$/.test(plain.slice(Math.max(0, at - 2), at)) : plain[at - 1] === "-" && !/\w/.test(plain[at - 2] || ""))) bare++;
+  }
+  const says = RE_MOVES.test(text) || RE_MOVES_BY_OPTION.test(text) || bare !== 1 || timesSet(text, name) !== 1 || shellCommandWords(text, "bash").some((s) => /[$`]/.test(runs(s)) && !mine.test(runs(s)));
   return Object.assign(moved, { text, name, says }).says;
 }
 // how often the text gives the name a value — `NAME=`, `NAME+=`, `$name = `, a loop's
+// (`$?{?name}?`, a subscript `[…]` to its first `]`, then `=`, `+=`, `:=`… — the `]` looked for once for all the names before it, never from each to the end)
 function timesSet(text, name) {
-  const all = text.match(new RegExp("(?<![\\w-])\\$?\\{?" + name + "\\}?(?:\\[[^\\]]*\\])?\\s*[-+*/%?:]{0,2}=(?!=)", "gi")) || [], loops = text.match(new RegExp("\\b(?:for|foreach|select)[ \\t(]+\\$?" + name + "\\b", "gi")) || [];
-  return all.length + loops.length;
+  const at = new RegExp("(?<![\\w-])\\$?\\{?" + name + "\\}?", "gi"), tail = /\s*[-+*/%?:]{0,2}=(?!=)/y, loops = text.match(new RegExp("\\b(?:for|foreach|select)[ \\t(]+\\$?" + name + "\\b", "gi")) || [];
+  let all = 0, from = -1, close = -1, m;
+  while ((m = at.exec(text))) {
+    let i = at.lastIndex;
+    if (text[i] === "[") {
+      if (!(from >= 0 && from <= i && (close < 0 || i <= close))) { from = i; close = text.indexOf("]", i); }
+      i = close < 0 ? -1 : close + 1;
+    }
+    if (i >= 0) tail.lastIndex = i;
+    if (i >= 0 && tail.test(text)) { all++; at.lastIndex = tail.lastIndex; } else at.lastIndex = m.index + 1;
+  }
+  return all + loops.length;
 }
 // `G="git -c core.autocrlf=false"; $G add .specs` (o: an operation on a program the guard does not know, behind a variable): is it a git command that only
 // reads, or adds, commits, pushes?

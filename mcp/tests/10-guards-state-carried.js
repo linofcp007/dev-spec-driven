@@ -51,8 +51,16 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     ok(four < one * 12 + 100, "1.58 carried — four times the names cost no more than in proportion (" + one.toFixed(0) + " ms, then " + four.toFixed(0) + " ms)");
     const cost = (tool, c) => { let best = Infinity; for (let i = 0; i < 3; i++) { const t = process.hrtime.bigint(); decide(tool, c); best = Math.min(best, Number(process.hrtime.bigint() - t) / 1e6); } return best; };
     const uses = (n) => "G=git; " + Array.from({ length: n }, (_, i) => "$G add .specs/a" + i + ".md; ").join(""), letters = (n) => "shopt -s extglob; mv a b; curl -" + "s".repeat(n) + "1; ls .specs", types = (n) => "[a]".repeat(n) + "x; Get-ChildItem .specs";
-    for (const [what, tool, a, b] of [["uses of git held in a name", "B", uses(200), uses(800)], ["letters of an option", "B", letters(12500), letters(50000)], ["types before a value", "PS", types(6), types(24)]]) {
+    for (const [what, tool, a, b] of [["letters of an option", "B", letters(12500), letters(50000)], ["types before a value", "PS", types(6), types(24)]]) {
       const x = cost(tool, a), y = cost(tool, b);
+      ok(y < x * 6 + 100, "1.58 carried — four times the " + what + ": no more than in proportion (" + x.toFixed(0) + " ms, then " + y.toFixed(0) + " ms)");
+    }
+    // (the name's uses and sets are counted in one pass: a subscript's `]` looked for once, a long word never looked back over from each letter — each try
+    // another text, the last one's answer being kept)
+    const fresh = (c) => { let best = Infinity; for (let i = 0; i < 3; i++) { const t = process.hrtime.bigint(); decide("B", c + "\n#" + i); best = Math.min(best, Number(process.hrtime.bigint() - t) / 1e6); } return best; };
+    const subs = (n) => "G=git; $G add .specs/a.md; echo " + "$G[".repeat(n), run = (n) => "a=git; $a add .specs/a.md; echo -" + "a".repeat(n), cli = (n) => "C=cli/dev-spec.js; node $C approve alpha requirements; echo " + "$C[".repeat(n);
+    for (const [what, a, b] of [["uses of git held in a name", uses(200), uses(800)], ["subscripts after git held in a name", subs(2500), subs(10000)], ["letters after git held in a name", run(12500), run(50000)], ["subscripts after the CLI held in a name", cli(2500), cli(10000)]]) {
+      const x = fresh(a), y = fresh(b);
       ok(y < x * 6 + 100, "1.58 carried — four times the " + what + ": no more than in proportion (" + x.toFixed(0) + " ms, then " + y.toFixed(0) + " ms)");
     }
   }
