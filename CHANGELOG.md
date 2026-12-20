@@ -93,6 +93,9 @@ The 1.56.0 limits still hold, except where the items above change them.
   for that path. A project made there later starts with those guards.
 - If a command leaves a link in place of a folder above the project, and the link leads outside the repository, the project reads no record
   there. Its guards are those of its own `roadmap.json`. The report says it no longer reads the old record.
+- If the folder above a missing project was renamed or turned into a link, the guards it had at its old path are raised again when the project
+  is back. This also happens if you turned them off with `init` while the folder was missing, or if another project now stands at that path.
+  The report says so; running `init` again lowers them for good.
 - If a project's path is itself a link and a command turns it to another project, the check puts the first project's spec files over the
   second's. The second project's versions stay in the kept copies the report names.
 - A record and its hard link are two files to the guards, so they get two lines.

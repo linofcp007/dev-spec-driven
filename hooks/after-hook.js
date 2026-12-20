@@ -598,7 +598,7 @@ function after(payload, ids, started) {
   // t: the folder of the `.git` that led there. A record respelled (its `.git` naming the same folder another way) is the one it was
   const oneRecord = (f, g) => { const k = hereId(gitFolderId(f)); return f === g || (k !== null && k === hereId(gitFolderId(g))); };
   const lostBy = (i) => sitesOf(pre.projects[i]).filter((s) => !(nowW.sites[i] || []).some((n) => n.k === s.k && oneRecord(n.r, s.r)))
-    .map((s) => ({ s, h: heldOf(s.r) })).filter((x) => x.h).map(({ s, h }) => ({ t: s.t, r: s.r, k: s.k, before: { d: h.e.d || null, b: h.e.b || null } }));
+    .map((s) => ({ s, h: heldOf(s.r) })).filter((x) => x.h).map(({ s, h }) => ({ t: s.t, r: s.r, k: s.k, ...(s.y === 1 ? { y: 1 } : {}), before: { d: h.e.d || null, b: h.e.b || null } }));
   const siteNaming = (p, rec) => sitesOf(p).find((s) => s.r === rec);
   const SAME = new Set(), FROM_OTHER = new Set(); // (1.56) record changes: in their own git folder; added here, held by another's walk before
   pre.projects.forEach((p, i) => {

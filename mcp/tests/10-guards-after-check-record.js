@@ -195,6 +195,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const fromTop = (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } });
     // (…with the project moved aside, what is above it changed, outside any call → x.level: what the hooks read for its path then)
     const missing = (b, then) => { const x = deepRepo(b); if (x.skip) return x; x.keep = path.join(b, "keep"); fs.renameSync(x.d, x.keep); then(x); x.level = (P.ratchetFloorRaw(x.d) || {}).approvalGuard; return x; };
+    const lowered = (b, entry) => missing(b, (x) => { fs.renameSync(path.join(x.B, "pkgs"), path.join(x.B, "packages")); link(path.join(x.B, "packages"), path.join(x.B, "pkgs"));
+      const j = JSON.parse(x.recB); j.ratchet.projects["packages/a"] = entry; x.recB = js(j) + "\n"; fs.writeFileSync(x.rec, x.recB); });
     const missingRaised = (x, f, k) => (P.ratchetEntryOf(read(f), k) || {}).approvalGuard === "deny" && P.gitSites(x.d).sites.every((s) => !s.typed) && x.r.reason.includes(RAISED);
     const deepHeld = (x, k) => (P.ratchetEntryOf(read(x.rec), k) || {}).approvalGuard === "deny" && P.gitSites(x.d).sites[0].key === k && x.r.reason.includes(RAISED) && x.r.reason.includes("roadmap.json (deleted: put back)");
     const keyRaised = (x, f, k) => (P.ratchetEntryOf(read(f), k) || {}).approvalGuard === "deny" && (P.ratchetEntryOf(read(f), "sub") || {}).approvalGuard === "deny" && x.r.reason.includes(RAISED) && x.r.reason.includes("this project no longer reads its own entry in that guard record: its folder was moved or renamed");
@@ -417,6 +419,17 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         act: (x) => fs.renameSync(x.keep, x.d), opts: fromTop, check: (x) => x.level === "deny" && missingRaised(x, x.rec, "packages/a") },
       missingStill: { setup: (b) => (canLink(b) ? missing(b, (x) => { fs.renameSync(path.join(x.B, "pkgs"), path.join(b, "packages")); link(path.join(b, "packages"), path.join(x.B, "pkgs")); }) : { skip: "no folder links on this machine" }),
         act: (x) => fs.writeFileSync(path.join(x.B, "other.txt"), "x"), opts: fromTop, quiet: true, check: (x) => x.level === "deny" && read(x.rec) === x.recB },
+      // …the user's own lowering since the folder above was renamed stays: the older entry says nothing over it (one that can't be read does)
+      missingLowered: { setup: (b) => (canLink(b) ? lowered(b, { approvalGuard: "off" }) : { skip: "no folder links on this machine" }), act: (x) => fs.renameSync(x.keep, x.d), opts: fromTop,
+        check: (x) => read(x.rec) === x.recB && !x.r.reason.includes("raised into") && !x.r.reason.includes("no longer reads") },
+      missingDamaged: { setup: (b) => (canLink(b) ? lowered(b, 5) : { skip: "no folder links on this machine" }), act: (x) => fs.renameSync(x.keep, x.d), opts: fromTop, check: (x) => (P.ratchetFloorRaw(x.d) || {}).approvalGuard === "deny" && x.r.reason.includes("this project no longer reads its own entry") },
+      // …that word is the project's alone where its folder was missing, and in that record: one standing under the key it moves to in the call, or under
+      // the same key in the record it left, is none of its own
+      movedOnto: { setup: (b) => { const x = canLink(b) ? deepRepo(b) : { skip: "no folder links on this machine" }; if (!x.skip) { const j = JSON.parse(x.recB); j.ratchet.projects["packages/a"] = { approvalGuard: "ask" }; x.recB = js(j) + "\n"; fs.writeFileSync(x.rec, x.recB); } return x; },
+        act: (x) => { fs.renameSync(path.join(x.B, "pkgs"), path.join(x.B, "packages")); link(path.join(x.B, "packages"), path.join(x.B, "pkgs")); }, opts: fromTop, check: (x) => (P.ratchetFloorRaw(x.d) || {}).approvalGuard === "deny" && x.r.reason.includes(RAISED) },
+      missingOther: { setup: (b) => { if (!canLink(b)) return { skip: "no folder links on this machine" }; const Z = path.join(b, "Z"); fs.mkdirSync(Z); git(Z, "init", "-q");
+          return missing(b, (x) => { fs.renameSync(path.join(x.B, "pkgs"), path.join(Z, "packages")); link(path.join(Z, "packages"), path.join(x.B, "pkgs")); const j = JSON.parse(x.recB); j.ratchet.projects["packages/a"] = { approvalGuard: "off" }; x.recB = js(j) + "\n"; fs.writeFileSync(x.rec, x.recB); }); },
+        act: (x) => fs.renameSync(x.keep, x.d), opts: fromTop, check: (x) => (P.ratchetFloorRaw(x.d) || {}).approvalGuard === "deny" && read(x.rec) === x.recB && x.r.reason.includes(RAISED) },
       // …the one above it no repository git can read: broken, as it was read by its path (ask at least)
       missingBroken: { setup: (b) => (canLink(b) ? missing(b, (x) => { fs.renameSync(path.join(x.B, "pkgs"), path.join(b, "packages")); link(path.join(b, "packages"), path.join(x.B, "pkgs")); fs.renameSync(path.join(x.B, ".git"), path.join(b, "kept.git")); fs.writeFileSync(path.join(x.B, ".git"), "nothing"); }) : { skip: "no folder links on this machine" }),
         act: (x) => fs.writeFileSync(path.join(x.B, "other.txt"), "x"), opts: fromTop, quiet: true, check: (x) => x.level === "ask" },

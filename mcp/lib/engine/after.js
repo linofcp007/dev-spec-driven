@@ -585,6 +585,9 @@ function settle(project, ctx) {
   for (const s of lost) {
     const was = recordBefore(s.r, s.before, ctx), rb = was && was.read, e = rb ? rb(s.k) : null;
     if (rb && !guardsSome(e)) continue;
+    // (verdict pass) the key a folder that wasn't there had by its path as given (y): an entry that record held under the project's own one is the
+    // later word — the user's `init` had lowered it after the folder above was renamed, and the older entry raised it back
+    if (rb && s.y && (project.now || []).some((n) => { const own1 = n.r === s.r ? rb(n.k) : null; return !!own1 && !own1.broken; })) continue;
     of.push(s);
     if (rb) es.push({ e, size: was.buf.length, raw: e.broken ? { approvalGuard: e.approvalGuard } : rb.json.ratchet.projects[s.k] });
     else unread = true; // (no copy of it: past 8 MB, a link, no time — what it held is not known)
