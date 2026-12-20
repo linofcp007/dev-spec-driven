@@ -3,6 +3,43 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.58.0] — unreleased
+
+The approval guard asks fewer questions, and follows `.specs/` through more of what a command does with it. Update if you use the
+approval guard (`ask` or `deny`). No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Changed
+- **The guard asks about less that only reads.** A PowerShell command that named `.specs/` through a variable was asked about even when
+  every step of it only read: list, filter, format, count, print. It no longer is. The steps must all be on a closed list of cmdlets,
+  methods and git subcommands that read; anything else keeps the question. Also no longer asked about: `git add` or `git commit` on
+  `.specs/` with git itself held in a variable, a file check (`node --check`, `prettier --check`) in a command that names the spec folder,
+  and a read-only dev-spec command run through a variable. On some 168,000 real commands from one machine, 229 questions became 103.
+- **An approval run through a variable is refused at `deny`.** With the CLI's path in a variable the guard could not tell what ran, so it
+  asked, at `deny` too. It now puts the path where the variable stands and reads the command, so an approval is refused there like one
+  written out, and asked about at `ask`. Where the variable is set twice or used in any other way, it still asks.
+
+### Fixed
+- **The guard asks where a command hands `.specs/` on out of its sight.** A command could keep the folder's name in a table, in a value
+  split at a separator, or in a file it wrote and read again, or pipe it into a function of its own, and then remove what came out. The
+  guard said nothing. It now asks, at `ask` and at `deny`, when a step that removes, moves or writes takes a name the command filled
+  from `.specs/`. It says nothing about a step that only reads, a count, or a report file whose name can't be a state file's.
+- **More shapes are read, and refused at `deny`:** a path that climbs out of the folder `find` hands to a command; Bash's extended
+  globs; a wildcard once a shell option lets it match names that start with a dot (the disk says whether `.specs/` is among them);
+  a PowerShell script made from text written in the command; and git kept in a list or a table.
+- **PowerShell values are not taken for programs.** Joining or replacing in the output of a git command (`$out -join …`) was refused as if
+  it ran git again. An operator behind a value runs nothing, and the guard now knows it.
+
+### Known limits
+The 1.57.0 limits still hold, except where the items above change them.
+- The guard still lets through a list read from a file the command did not write, and text that a program or a method computes. In a call
+  that ends, the check after the command still puts back a state file lost this way.
+- A git command that restores everything in another folder (`git checkout -- .` after a `cd`) is still refused at `deny`: the guard can't
+  know from the text which repository that folder belongs to. So is removing a folder inside a feature's own folder.
+
+### Tests
+- `node mcp/test.js` 4321 assertions (was 4321), `node cli/test-cli.js` 788.
+- `10-guards-state-carried.js` (new) and its fixture: each shape with its harmless neighbours, every command run for real in a container.
+
 ## [1.57.0] — 2026-12-20
 
 The guards now follow a project to another git folder, and the after-check settles the cases 1.55 and 1.56 only reported. The approval

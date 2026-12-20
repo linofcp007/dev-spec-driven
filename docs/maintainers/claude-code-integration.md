@@ -2027,7 +2027,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   URL naming nothing guarded too: no worker; the screenshot: one worker, no engine module). The pre-check's `JSON.stringify` of the input throws past ~10,000 levels on Node 22: the call goes on to
   the worker, never silent.
 - **Unreadable actions** (`kind: "unreadable"`, no command). `too-long` — past `APPROVAL_COMMAND_MAX`, its unread tail naming
-  dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg,
+  dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg, carried (1.58),
   pathspec-file, error, project) ASKS at both levels — it may be no approval: never refused, never allowed. `unparsed` (`approvalUnparsed()`):
   no action found, yet the plain text (`approvalPlain()`) holds an approval word (`RE_APPROVAL_VERB`) and a command names the CLI
   under a program that is not text-only (`APPROVAL_TEXT_PROGRAMS`) or runs it through a variable / substitution / alias; the CLI
@@ -2306,16 +2306,34 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     in one command reach the hook's deadline there (asked) — older, left as it was with the rest of those two.
   - **PowerShell's short names of the system's programs** (`PS_UNIX`: a remover, a mover, a copier with switches bundled as Unix does): on Linux and macOS they are the system's own. The same words are read as that program's too —
     added to the cmdlet's reading, its wildcards as Bash opens them.
-  - **What it leaves out, by class.** Let through: a cut whose count is worked out (arithmetic, a name, a length); the operators that quote or describe a value; extended globs; a name split by `IFS`; a name whose text is
-    rewritten, joined or cut by a program or a method but for its folder and its last name; a search by content whose result's FOLDER is taken; a file finder's own placeholders, and what it runs with operands beside
-    them; `**` with dotglob; a list handed to xargs by a here-string or a file, and xargs with no command; a script block made from text; a program looked up by a variable no text gives; a name a launcher hands its child
-    shell (`env`, `sudo`); an associative array; a function or a filter of PowerShell's that reads what a pipe feeds it, an item's own folder object held in a name, objects grouped, a value chosen by PowerShell 7's
+  - **What it leaves out, by class.** Let through: a cut whose count is worked out (arithmetic, a name, a length); the operators that quote or describe a value; a name whose text is
+    rewritten, joined or cut by a program or a method but for its folder and its last name; a search by content whose result's FOLDER is taken; what a file finder runs with operands beside
+    its placeholder; xargs with no command, or with its list from a file the command does not write; a program looked up by a variable no text gives; an item's own folder object held in a name, objects grouped, a value chosen by PowerShell 7's
     ternary; the name kept by a resolved alias' own member; a job known to be one only by a word behind its block; a launcher's argument list, for an undecided clean-up; a `%` block's or a remote block's output where a
     group, a function or a name holds it; the classes 1.53's list keeps. A name's value is still a text: what a program computes is out of sight. Refused though harmless: a value tested before its use (the branch that would
     have removed the project is not taken: the test is not read); a side that ends in `return`, `throw`, `break` or `continue`, or in an `exit` inside a function or a group (its values are taken to flow on); a name
     unset before its default is read, or not exported to the child shell that reads it; a PowerShell function's parameter or variable that shares an outer name; a branch that always runs, read as one that may not (both
     sides of a list that each set the name); the first folder cut off a loop's path where it has no such file.
   - Held by 10-guards-state-more.js and its fixture, each row run for real in a container, both ways.
+- **What a command carries .specs/ by (1.58) — engine/shell-carried.js.** The three readings follow a value where they can say its text. This asks only where they can't: the command names `.specs/` (or dev-guardian's
+  folder), hands that text to a name, a table, a file or a function, and a step that removes, moves or writes takes what came of it, with no text of its own. Nothing is refused for it: it asks, at both levels (`carried`, in
+  `APPROVAL_ASK_WHYS`), and only where nothing else is said of the command.
+  - **What carries it** (`noteCarried`, each simple command before its operations are read): `ctx.carry`, a name → the path that was named. Bash's setters, an associative array's elements, `read` / `mapfile`, a loop's name; PowerShell's
+    assignments, hash tables, a list's own adders; a file the command writes such a text to and reads again (`W.files`: a file outlives the child shell that writes it, a name does not — `shellStateCopy` copies `carry`); what a
+    pipe feeds a function of the command's own that does something to a file by its text (`calledFile`); what a here-string or a document gives xargs; Bash's `IFS`. A name given a value anew holds that alone.
+  - **Only a program that prints names hands one on** (`NAMERS`): what a reader says of a document is not a path. A count of it hands on nothing, nor does a filter for a word a printed text does not hold (`keptWord`), a
+    statement sent to a file, a block that is only timed, or a held block (read where it is called).
+  - **Where it counts** (`notePath`, `isLoose`): the operation's word got no text from the readings; the carried path is the project's own (a path written from its drive or root: by its text); what stands before the name may lead to `.specs/`; and
+    for a file written or copied by its name, what is known of its END may be a state file's (`mayEnd`) — a report named by a date below `.execution/` is not asked about.
+  - **Read since 1.58, so refused, not asked about:** a climb from a file finder's own placeholder (`climbs`), extended globs where the text turns them on (`asGlob`), a wildcard once a shell option lets it take dot names (`W.dotted`; both in
+    the third reading, so the disk says what is there), text PowerShell makes a script of (`RE_PS_MADE`), git in a list's element or a table's member (`part`, `held`).
+  - **Questions no longer asked** — each an accept, so each rests on a closed list, and anything off it keeps the question: a PowerShell command whose EVERY step is a read (`onlyReads`: cmdlets, methods, .NET members and git's reading
+    subcommands by name; a call operator, a word the list does not have, a redirection to a file, text run as code: not on it); `git` held whole in a name set once, with a subcommand that writes no work tree (`heldGit`); the CLI held in a name set once
+    and used plainly — the text is read again with the CLI in its place, so an approval behind it is now refused at `deny` as the plain one is (`heldCli`; any other use of the name: asked, as before); a file check (`onlyChecks`); a PowerShell
+    value with an operator behind it, which runs nothing (`RE_PS_OPERATOR`).
+  - **Measured on real commands** (168,000 of this account's own, level `deny`, kept on this machine): 229 questions in 1.57, 103 now; two new ones, both a `.jsonl` named by variables below `.specs/`.
+  - **Left:** a list from a file the command does not write; text a program or a method computes. Refused though harmless, by the rule that an uncertain root covers: a git restore of everything in another folder than the project's.
+  - Held by 10-guards-state-carried.js and its fixture, each row run for real in a container, both ways.
 - **A clean-up judged by its folder (1.57) — shell-git.js `leadFolder` / `proven`, shell-folders.js `plainFolder`.** The one place where a wildcard's refusal is taken back, and it takes a PROOF from the disk, never the command's shape. The
   shape only says which folder to ask about: the command's FIRST simple command, all of it plain text, that removes what stands directly in ONE folder it names (a Bash remover, PowerShell's with one path and the switches and
   filters of `RE_LEAD_PS`, nothing else) or what `find` lists below one.
