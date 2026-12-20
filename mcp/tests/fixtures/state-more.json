@@ -168,7 +168,10 @@
    "B@.. | for f in */.specs/*/.state.json; do rm -rf ${f%/*}; done",
    "B@.. | for d in */.specs; do rm -rf \"$d\"; done",
    "B@.. | find . -name package.json | xargs dirname | xargs rm -rf",
-   "B@../.. | find . -name package.json -printf '%h\\n' | xargs -n1 dirname | xargs rm -rf"
+   "B@../.. | find . -name package.json -printf '%h\\n' | xargs -n1 dirname | xargs rm -rf",
+   "B@../.. | find ws -maxdepth 1 -name proj | xargs dirname | xargs rm -rf",
+   "B@.. | D=$(true; echo proj); rm -rf \"$D\"",
+   "B | D=$(true; echo ../proj); rm -rf \"$D\""
   ],
   "silent": [
    "B@.. | for f in */.specs/*/.state.json; do cat $f; done",
@@ -377,7 +380,8 @@
    "PS | cp -rf ../other/.specs/. .specs",
    "PS | mv -f .specs out",
    "PS | 'x' | tee -a .specs/roadmap.json",
-   "PS | $a = '-rf','.specs'; rm @a"
+   "PS | $a = '-rf','.specs'; rm @a",
+   "PS | rm -rf dist, .specs"
   ],
   "silent": [
    "PS | rm -rf dist",
@@ -393,7 +397,10 @@
    "PS | mv -f dist out",
    "PS | rm -Recurse dist -Exclude .specs",
    "PS | 'x' | tee -a dist/a.json",
-   "PS | $a = '-rf','dist'; rm @a"
+   "PS | $a = '-rf','dist'; rm @a",
+   "PS | rm -rf *",
+   "PS | rm -rf dist/../*",
+   "PS | rm -rf dist,.specs"
   ]
  },
  "a list's items handed to a command as its words": {
@@ -506,13 +513,16 @@
    "B | f='.sp?ecs'; rm -rf \"${f/\\?/}\"",
    "B | f=.specsX; p=X; rm -rf \"${f%$p}\"",
    "B | cd .specs; for d in $(find ../.specs -mindepth 1 -maxdepth 1 -type d); do rm -rf \"${d##*/}\"; done",
-   "B | sh -c 'rm -rf \"${2%/*}\"' _ dist/x .specs/x"
+   "B | sh -c 'rm -rf \"${2%/*}\"' _ dist/x .specs/x",
+   "B | f=.SPECSX; g=\"${f,,}\"; rm -rf \"${g%x}\""
   ],
   "silent": [
    "B | f=.spxecs; rm -rf \"${f/#x/}\"",
    "B | f=.spxecs; rm -rf \"${f/%x/}\"",
    "B | f=.sAXpeAXcs; rm -rf \"${f/A?/}\"",
-   "B | for f in $(find . -type f); do if grep -q zz \"${f%/*}/notes\"; then rm -f \"$f\"; fi; done"
+   "B | for f in $(find . -type f); do if grep -q zz \"${f%/*}/notes\"; then rm -f \"$f\"; fi; done",
+   "B | f=.SPECSX; g=\"${f,}\"; rm -rf \"${g%x}\"",
+   "B | f=.SPECSX; g=\"${f,,[SPEC]}\"; rm -rf \"${g%x}\""
   ]
  },
  "what a function, a block or a list of commands gives, and what it does not": {
