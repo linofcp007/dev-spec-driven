@@ -2889,6 +2889,9 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
     made in; with them the folder named two ways. One MEDIUM: the second cut off a wildcard's text. Answered by giving the two older readings back their own lines, by one place for the accept, and by taking shapes out of it;
     a corpus of some 60,000 commands then found one more, a clean-up with a loop behind it, which is why the rest must be text nothing reads, and 56,000 random ones another: an unknown program behind the
     clean-up, whose own ask had taken the refusal's place. Stated, not built: a value tested before its use.
+  - **Review 3 (the verdict pass, on the whole)** — no HIGH, no MEDIUM; some 260,000 verdicts against 1.56's with no weaker one but the clean-ups the disk proves, 993 of those accepted run for real in three shells. One LOW, fixed: the proof
+    did not know dev-guardian's `baseline.json`, the one file the guards stand on it missed (another project's `.guardian/` a link into the folder). Stated: a text of fourteen climbs and a listing walks the drive from its root —
+    2 s, 4.5 s the first time on a cold disk —, and archives looked for one by one in a project of thousands of folders cost 1.4 s; past the hook's time the answer is to ask, never to let by.
   - **The mutation pass** — 321 mutants over all of the round's code, each killed on the tree that shipped: 214 by the fixture's rows, the rest by the rows of 10-guards-state-more.js and 10-guards-whole-reading.js. What no row told apart got a row or was
     taken out (a dozen conditions another line already held). Asking "which row would see this?" found one false refusal nobody had reported: past the folders the disk is asked about, the third reading refused a command that may, as the two
     before it do — an ordinary loop over some hundreds of folders.

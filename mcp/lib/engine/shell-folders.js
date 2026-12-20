@@ -1041,7 +1041,7 @@ function shellFolderHolds(g, ctx) {
 // anything else: no), none of a name spec state has — a .specs/, a .guardian/, a .git (another repository: its guards' record), or a file the guard
 // stands on, wherever a project links to it. A folder that can't be read, one that is not there, or the bound reached: not proven.
 const PLAIN_FOLDERS = 1000, PLAIN_ENTRIES = 10000, PLAIN_MS = 1000; // (about 100 ms where the disk has them at hand; the time: a disk that has not)
-const RE_SPEC_NAME = /^(?:\.specs|\.guardian|\.git|\.state\.json|roadmap\.json|observed\.jsonl|guardian\.cjs)$/i;
+const RE_SPEC_NAME = /^(?:\.specs|\.guardian|\.git|\.state\.json|roadmap\.json|observed\.jsonl|guardian\.cjs|baseline\.json)$/i;
 function plainFolder(g, ctx) {
   const until = Date.now() + PLAIN_MS, P = path.resolve(ctx.project), rel = path.relative(P, g), real = (d) => fs.realpathSync.native(d);
   const under = (a, b) => { const r = path.relative(a, b); return r === "" || (r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r)); };

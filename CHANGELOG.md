@@ -29,7 +29,7 @@ harmless. Update if you use the approval guard (`ask` or `deny`). No new tool, c
 - **A clean-up of one plain folder is no longer refused when the disk proves it harmless.** Emptying a folder through a wildcard, or
   deleting what `find` lists below it, was refused at `deny` and asked about at `ask`, whatever the folder held: by its text alone, such a
   command can take any project's `.specs/`. The guard now looks at the folder. If everything below it is plain files and folders, with no
-  link, no `.specs/`, `.guardian/` or `.git`, and no state file, the command runs. The command must name the folder itself, inside the
+  link, no `.specs/`, `.guardian/` or `.git`, and no file the guards rely on, the command runs. The command must name the folder itself, inside the
   project, with a plain name. The clean-up must be its first step, with nothing behind it that the guard reads or would ask about. Where
   this can't be proved (a folder that can't be read, a very large one, a slow disk), the refusal stands as in 1.56.
 - **A clean-up left running in the background is asked about, at `ask` and at `deny`.** Some commands remove or change files a filter picks,
