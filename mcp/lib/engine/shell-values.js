@@ -495,9 +495,11 @@ function noteChosen(words, part, test, was, mode, ctx) {
   if (mode === "cmd") know(ctx, f.res[0]); // (its `if … del …`: one simple command)
 }
 // (1.53) The elements of a Bash array with what their commands print, `files=($(git ls-files))`: the lexer gives those commands first
+const RE_KEYED = /^\[[^\]]*\]=/;
 function arrayGiven(words, ctx) {
   const s = ctx.wholes && ctx.wholes.values && (ctx.segsNow || []).slice(words.idx + 1).find((x) => x.lex === words.lex);
-  return s && s.outs && s.depth > words.depth ? s.map((w, i) => (s.whole && s.whole.has(i) ? textAt(s, i, "bash", ctx) : w)).join(" ") : null;
+  if (!s || s.depth <= words.depth || (!s.outs && !(byMore(ctx) && s.some((w) => RE_KEYED.test(w))))) return null;
+  return s.map((w, i) => (s.whole && s.whole.has(i) ? textAt(s, i, "bash", ctx) : byMore(ctx) ? w.replace(RE_KEYED, "") : w)).join(" "); // (1.58: `m=([a]=.specs)` — its elements, not their keys)
 }
 const docsOf = (s) => (s.docs || []).map((h) => h.body).filter((b) => typeof b === "string" && b.trim());
 const RE_SET_REF = /\$\{([A-Za-z_]\w*):?=([^{}$`]*)\}/g;
@@ -657,11 +659,11 @@ function definitions(text, mode, ctx) {
   for (const m of text.matchAll(mode === "ps" ? RE_PS_DEF : RE_BASH_DEF)) {
     const open = m.index + m[0].length - 1, shut = pairs.get(open);
     if (shut === undefined || fns.size >= FNS_MAX) continue;
-    let body = text.slice(open + 1, shut), params = [];
+    let body = text.slice(open + 1, shut), params = [], fed = /ValueFromPipeline/i.test(m[2] || "");
     if (mode === "bash") { fns.set(m[1] || m[2], { params: null, body }); continue; }
     const p = RE_PS_PARAM.exec(body), close = p ? end(open + p[0].length) : -1;
-    if (p && close > 0) { params = psParamList(text.slice(open + 1 + p[0].length, close)); body = text.slice(close + 1, shut); } else if (m[2]) params = psParamList(m[2]);
-    if (m[1]) fns.set(m[1].toLowerCase(), { params, body });
+    if (p && close > 0) { const list = text.slice(open + 1 + p[0].length, close); params = psParamList(list); fed = /ValueFromPipeline/i.test(list); body = text.slice(close + 1, shut); } else if (m[2]) params = psParamList(m[2]);
+    if (m[1]) fns.set(m[1].toLowerCase(), { params, body, fed }); // (fed, 1.58: what a pipe gives it has a name)
     else if (m[3]) { const plain = !params.length && !/\$__arg|\$args/i.test(body); if (!plain || byMore(ctx)) fns.set("$" + m[3].toLowerCase(), { params, body, plain }); } // (plain, 1.57: for what it prints alone)
     else if (params.length || /\$__arg|\$args/i.test(body)) { // (its arguments: to the statement's end)
       const name = "__block" + fns.size, rest = /^[^;|\r\n){}]*/.exec(text.slice(shut + 1))[0], from = m.index + m[0].search(/[&.][ \t]*\{$/);
@@ -701,11 +703,13 @@ function doesFile(f, mode, ctx) {
   }
   return f.does;
 }
-// (1.58) Does a simple command call one of them that does something to a file — a doer fed by a pipe? (by its text alone, and that of those it calls)
+// (1.58) Does a simple command call one of them that takes what it is fed as names and does something to a file — not one it names itself, a log's? (by
+// its text alone, and that of those it calls)
+const RE_FED = /\b(?:xargs|parallel|read|mapfile|readarray)\b|(?:\$\(|`)\s*(?:cat\b|<)|\$_|\$input/i, RE_OWN_FILE = /(?:\b(?:add-content|ac|set-content|sc|out-file|tee|tee-object)(?:\s+-(?:path|filepath|literalpath|append|a))*\s|>>?)\s*(["']?)[\w.\/\\-]+\1(?![\w$.\/\\])/gi;
 function writesFile(f, mode, ctx) {
   if (f.writes === undefined) {
     f.writes = false;
-    f.writes = bodyMayWrite(f.body) || (f.body.match(/[\w:.-]+/g) || []).some((w) => { const g = ctx.fns.get(mode === "ps" ? w.toLowerCase() : w); return !!g && writesFile(g, mode, ctx); });
+    f.writes = ((f.fed || RE_FED.test(f.body)) && bodyMayWrite(f.body.replace(RE_OWN_FILE, " "))) || (f.body.match(/[\w:.-]+/g) || []).some((w) => { const g = ctx.fns.get(mode === "ps" ? w.toLowerCase() : w); return !!g && writesFile(g, mode, ctx); });
   }
   return f.writes;
 }

@@ -27,6 +27,7 @@ const byMore = (ctx) => !!(ctx.wholes && ctx.wholes.more);
 // Does the text have a shape only this reading reads? (One pass each.)
 const RE_MORE = [
   /\bfor[ \t]+[A-Za-z_]\w*\s*(?:;|\bdo\b)/, // a loop over the arguments
+  /=\(\s*\[[^\]\s]{1,64}\]=/, // a Bash table, its elements by key (1.58)
   /\$\{(?:[A-Za-z_]\w*(?:\[[@*\d]+\])?|\d)(?:[%#^/,]|:(?:[ \t]*:|[ \t(]*(?:-[ \t(]*)?\d))|\$\{(?:\d:?-|[@*]:)|-c[ \t]+'[^']*\$\{\w+:?[-=]/, // an expansion's operator; an argument's default, some of them; a default in a script
   /\bdirname\b|-printf\b|\bsplit-path\b|\.(?:Directory(?:Name)?|Parent|PSParentPath)\b|\b(?:DirectoryName|PSParentPath)\b|\bsed\b/i, // the folder of an item
   /<<<|(?:\$\(|`)[ \t]*(?:echo|printf|print)\b|\b(?:echo|printf|print)\b[^|;&\n]{0,256}\|/, // a value printed, read again
@@ -56,9 +57,13 @@ const NESTED = 8;
 // Bash's other spellings of shapes the readings know: `f() ( … )` is `f() { ( … ) }`, `for x; do` goes over the arguments
 const RE_PAREN_DEF = /\([ \t]*\)\s*\((?!\()/g;
 const RE_EXTGLOB = /([@+*?!])\(([^()\s'"]*)\)/g; // (1.58: `!(src)`, `.sp@(ecs)` — where `shopt -s extglob` is on)
-const asGlob = (m, k, l) => (/[+*!]/.test(k) ? "*" : k === "@" && !l.includes("|") ? l : "{" + (k === "?" ? "," : "") + l.split("|").join(",") + "}");
+// (what a negated group leaves out stays as it is: one that names .specs/, alone in its part of the path and in no other group)
+const keepsState = (l, at, end, all) => { const b = /(?:^|[\s\/=])(\.?)$/.exec(all.slice(Math.max(0, at - 2), at)); return !!b && l.split("|").some((x) => b[1] + x === ".specs" || b[1] + x === ".specs/") && /^(?:[\s;&|)\/"']|$)/.test(all.slice(end, end + 1)) && !/[@+*?!]\([^)\s]*$/.test(all.slice(Math.max(0, at - 256), at)); };
+const asGlob = (m, k, l, at, all) => (k === "!" && keepsState(l, at, at + m.length, all) ? m : /[+*!]/.test(k) ? "*" : k === "@" && !l.includes("|") ? l : "{" + (k === "?" ? "," : "") + l.split("|").join(",") + "}");
 function bashForms(text0) {
-  const text = (/extglob/.test(text0) ? text0.replace(RE_EXTGLOB, asGlob) : text0).replace(/(\bfor[ \t]+[A-Za-z_]\w*)[ \t]*(?:;|[\r\n]|(?=[ \t]do\b))(?=\s*do\b)/g, '$1 in "$@"; ');
+  let globs = text0;
+  if (/extglob/.test(text0)) for (let n = 0, was = null; n < 4 && was !== globs; n++) { was = globs; globs = globs.replace(RE_EXTGLOB, asGlob); } // (one in another: the inner first)
+  const text = globs.replace(/(\bfor[ \t]+[A-Za-z_]\w*)[ \t]*(?:;|[\r\n]|(?=[ \t]do\b))(?=\s*do\b)/g, '$1 in "$@"; ');
   const defs = [...text.matchAll(RE_PAREN_DEF)];
   if (!defs.length) return text;
   const pairs = bracePairs(text, "bash", "(", ")"), cuts = defs.map((m) => m.index + m[0].length - 1).filter((i) => pairs.has(i)).flatMap((i) => [[i, "{ ("], [pairs.get(i), ") }"]]).sort((x, y) => x[0] - y[0]);

@@ -1132,7 +1132,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   // (its own elements behind it, a list written @( … ): `held` — git where the command names it)
   const part = mode === "ps" && !psAssign && !vias.length && words[k + 1] !== "*" ? /^(\$(?:env:)?[A-Za-z_]\w*)(?:\[|\.\w)/.exec(words[k]) : null;
   if (vias.length) ops.push({ op: "maybe-git", kind: "var", vias, writer: writerWord(p), get targets() { return gitOf(k); } });
-  else if (part) ops.push({ op: "maybe-git", kind: "var", vias: [{ via: part[1], subst: false, get rest() { return all().slice(k + 1); } }], writer: writerWord(words[k + 1]), held: String(words[k + 1] || "").toLowerCase().startsWith(part[1].toLowerCase() + "["), get targets() { return gitOf(k + 1); } });
+  else if (part) ops.push({ op: "maybe-git", kind: "var", part: true, vias: [{ via: part[1], subst: false, get rest() { return all().slice(k + 1); } }], writer: writerWord(words[k + 1]), held: String(words[k + 1] || "").toLowerCase().startsWith(part[1].toLowerCase() + "["), get targets() { return gitOf(k + 1); } });
   else if (writerWord(p) && !known) ops.push({ op: "maybe-git", kind: "args", get targets() { return gitOf(k); } });
   else if (writerWord(words[k + 1]) && !known) ops.push({ op: "maybe-git", kind: "name", name: p, get targets() { return gitOf(k + 1); } });
   return ops;
@@ -1501,13 +1501,18 @@ function shellOpActions(o, mode, ctx) {
     // command names git; var: the variable's value (a scalar, an array's elements — `${G[@]}`) holds a git word and, with the words after
     // it, makes a git writer — or it is out of sight (unassigned, a substitution, marked unseen) and a writer word follows it. A value
     // that is another program (`G=echo`) runs no git.
+    // (1.58: an element or a member the command gives git by: what stands behind it is read as git's own words)
+    if (o.part && !o.held && o.writer) {
+      const w = ["git"].concat(o.vias[0].rest);
+      return !(ctx && ctx.gitListed) || RE_PS_OPERATOR.test(w[1]) ? out : shellSegOps(w, w.slice(), mode, null).flatMap((x) => shellOpActions(x, mode, ctx));
+    }
     let git = false;
     if (o.kind === "name") git = !!(ctx && ctx.defs && ctx.defs.has(o.name));
     else if (o.kind === "args") git = !!(ctx && ctx.gitWord);
     else {
       const vars = (ctx && ctx.vars) || {}, arrays = (ctx && ctx.arrays) || {};
       git = o.vias.some((v) => {
-        if (mode === "ps" && RE_PS_OPERATOR.test(v.rest[0])) return false; // (1.58)
+        if ((mode === "ps" && RE_PS_OPERATOR.test(v.rest[0])) || (o.part && !(ctx && ctx.gitListed))) return false; // (1.58)
         const nm = v.subst ? null : (/^(?:\$\{?(?:env:)?([A-Za-z_]\w*)(?:\[[^\]]*\])?\}?|%([A-Za-z_]\w*)%)$/i.exec(String(v.via)) || []).slice(1).find(Boolean);
         const name = nm ? nm.toLowerCase() : null;
         const value = !name || (ctx && ctx.workOut) ? null : own(arrays, name) ? String(arrays[name]) : own(vars, name) ? String(vars[name]) : null;
@@ -1517,7 +1522,7 @@ function shellOpActions(o, mode, ctx) {
           const g = programAt(gw, gw);
           return g >= 0 && approvalProgram(gw[g]) === "git" && !!gitPathspecs(gw, g, mode);
         }
-        return (value === null || value.includes(SHELL_VAR) || !!(ctx && ctx.unseen && ctx.unseen.has(name))) && o.writer || (!!o.held && value === "@" && !!(ctx.gitWord || ctx.gitListed));
+        return (value === null || value.includes(SHELL_VAR) || !!(ctx && ctx.unseen && ctx.unseen.has(name))) && o.writer || (!!o.held && value === "@" && !!ctx.gitListed);
       });
     }
     if (!git) return out;

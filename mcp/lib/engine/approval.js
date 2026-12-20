@@ -28,10 +28,11 @@ let psListed, markOf; // shell-folders.js · shell-values.js
 let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches; // shell-more.js
-let noteCarried, isLoose, onlyReads, heldCli, callsCli, onlyChecks; // shell-carried.js
+let noteCarried, isLoose, heldCli, onlyChecks; // shell-carried.js
+let onlyReads; // ps-reads.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ noteCarried, isLoose, onlyReads, heldCli, callsCli, onlyChecks, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ noteCarried, isLoose, onlyReads, heldCli, onlyChecks, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -248,7 +249,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // it (gitPathspecs' exact: the redo's restore); and whether the command names git anywhere (shellOpActions' maybe-git "args")
   if (depth === 0 && segs.length === 1 && /^git[ \t]/.test(String(command).trim())) segs[0].single = true;
   if (!c.gitWord) c.gitWord = segs.some((s) => s.some((w) => isGitWord(String(w))));
-  if (mode === "ps" && !c.gitListed) c.gitListed = segs.some((s) => s.some((w) => String(w).includes(",") && String(w).split(",").some(isGitWord))); // (1.58: a list's element)
+  if (mode === "ps" && !c.gitListed) c.gitListed = segs.some((s) => { const k = programAt(s, s.raw || s); return s.some((w, i) => (isGitWord(String(w)) && (i !== k || (s.quoted || []).includes(i))) || (String(w).includes(",") && String(w).split(",").some(isGitWord))); }); // (1.58: a list's element)
   // (review 1, R1-PRE-09) the first reading notes where the second parts from it (kidAt: the first top-level segment the second must read —
   // after the child that changed what is tracked, at a heredoc stdin sources); before it the second reads the same state, so its actions
   // are the first's: it tracks the state there (its children entered and left) and reads nothing (div: past kidAt)
@@ -1059,7 +1060,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
         // (1.58) the CLI held in a variable the text sets once (`CLI=…/dev-spec.js; node "$CLI" status x`): read with it where the name stands
         const held = heldCli(head, mode), own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: null, laterMore: null, project: ctx.project, text: held };
         const acts = held ? keep(shellApprovalActions(held, readLvl, 0, mode, meta, own)) : [];
-        actions = held && !own.tooLong && (acts.length || (!approvalUnparsed(held, mode) && callsCli(held, mode))) ? acts : [{ kind: "unreadable", why: "unparsed", source: "shell" }];
+        actions = acts.length && !own.tooLong ? acts : [{ kind: "unreadable", why: "unparsed", source: "shell" }];
       }
       // (1.49) last, and only where nothing else stops the call: the folders of a recursive delete the file system has to tell (one that
       // never answers — a dead mount — must not hold up a refusal the text already gives: Human approval guard → The deadline)

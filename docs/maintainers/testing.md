@@ -301,6 +301,9 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   projects, modules vs bundle: the same output, exit codes and `.specs/` tree).
 
 ## Tests (continued)
+- **The PowerShell reader against PowerShell (1.58):** after any change to `mcp/lib/engine/ps-reads.js`, run `node scripts/ps-reads-check.js [--seconds N]`. It
+  puts the commands of fixtures/ps-reads.json together wrong, millions of times, and has the parser of each PowerShell installed judge what the reader takes
+  for a read (nothing is run; exit 1: one is not). The suite runs 150,000 of them, the same each time, and skips where no PowerShell is installed.
 - **Release counts (1.30):** the suites' totals are stated in two places — CLAUDE.md → Tests ("(N assertions, incl." and
   "`node cli/test-cli.js` adds N") and the current CHANGELOG entry's tests line ("`node mcp/test.js` N assertions, `node
   cli/test-cli.js` N") — and the user-facing docs state none (17-docs.js). They are WRITTEN FROM A RUN, at release, never

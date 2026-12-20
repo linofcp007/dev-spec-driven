@@ -39,7 +39,9 @@ const WHOLE_TEXTS = 16384, FOLD_TEXTS = 4096, FOLD_WORK = 262144, WHOLE_FOLDERS 
 const RE_AWAY = /^(?:docker|podman|nerdctl|docker-compose|podman-compose|kubectl|oc|ssh|plink|lxc|multipass|vagrant|adb)$/;
 const RE_PACKAGE_RUN = /^(?:\S+ )*(?:npm|pnpm|yarn|bun)(?: (?!(?:exec|dlx|x)(?= |$))\S+)*$/;
 const RE_SAME_SHELL = /^(?:eval|source|\.|iex|invoke-expression)$/;
-const RE_DOT_GLOB = /-[a-zA-Z]*[sO][a-zA-Z]*[ \t][^;&|\n]*\bdotglob\b|\bGLOBIGNORE=|\bsetopt\b[^;&|\n]*(?:glob_?dots|dot_?glob)\b/i; // (1.58: where a Bash wildcard takes dot names too)
+const RE_DOT_GLOB = /(?<![\w-])-[a-zA-Z]{0,8}[sO][a-zA-Z]{0,8}[ \t][^;&|\n]{0,256}?\bdotglob\b|\bsetopt\b[^;&|\n]{0,256}?(?:glob_?dots|dot_?glob)\b/i; // (1.58: where a Bash wildcard takes dot names too)
+// (GLOBIGNORE turns that on as well, and leaves out the names it gives: .specs, where no pattern stands behind a folder — it is held against the whole path)
+const takesDots = (text) => RE_DOT_GLOB.test(text) || (text.includes("GLOBIGNORE=") && ([...text.matchAll(/\bGLOBIGNORE=(\S{0,256})/g)].some((m) => !/(?:^|[:"'])\.specs(?=[:"';&|]|$)/.test(m[1])) || /\/[*?[]/.test(text)));
 const RE_NAMES_STATE = /specs|guardian|roadmap|\.state\b|observed\.jsonl|\.s[pec]*[*?[{]/i;
 // May the text do something to a file or a folder — is it read at all?
 const mayTake = (text, win) => approvalCandidateOn(text, win) || wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe);
@@ -48,7 +50,7 @@ function removedFolders(command, mode, base, win = process.platform === "win32")
   // (1.53: what the pre-check takes is read for what its words stand for too, noteReach; names: the text names the spec state itself)
   const names = RE_NAMES_STATE.test(text), folderOp = (t) => wholeCommandMayBe(t, false, true);
   if (!gitAbs(from) || !mayTake(text, win)) return null;
-  const read = (values, more) => readFolders(text, mode, base, { folders: new Map(), left: WHOLE_TEXTS, work: FOLD_WORK, over: null, dots: false, lost: [], lists: new Map(), win, from, names, acts: new Map(), reach: [], reachOver: false, values, more: !!more, dotted: !!more && RE_DOT_GLOB.test(text) });
+  const read = (values, more) => readFolders(text, mode, base, { folders: new Map(), left: WHOLE_TEXTS, work: FOLD_WORK, over: null, dots: false, lost: [], lists: new Map(), win, from, names, acts: new Map(), reach: [], reachOver: false, values, more: !!more, dotted: !!more && takesDots(text) });
   // (1.53) twice, each on a state of its own: 1.52's reading as it was — a value the second one learns never takes the place of one the first
   // went by —, then (values) with what the words stand for; what either says holds
   const some = (W) => W.folders.size || W.dots || W.lost.length || W.over || W.acts.size || W.reach.length || W.reachOver || W.loose;
