@@ -305,7 +305,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     }
     else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, o.unix ? "bash" : mode, c);
     else {
-      c.lead = c.proof && depth === 0 && si === 0 ? leadFolder(command, words, mode) : null; // (1.57)
+      c.lead = c.proof && depth === 0 && si === 0 ? leadFolder(command, words, mode, c.win) : null; // (1.57)
       out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
       c.lead = null;
     }
@@ -496,7 +496,6 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
     if (held) { noteWas(mode, held.name, ctx); hold(mode + ":=" + held.name.toLowerCase(), held.list, held.add); } // (review 2, R2-PS-05: `+=` adds)
     // (review 1, R1-PS-05) a blank on one side of the operator or in the left side: the list of its glued spelling, ADDED
     const af = psAssignForms(words), ah = af && psListHeld(af.glued);
-    if (ah && ah.list.length) noteWas(mode, ah.name, ctx);
     if (ah && ah.list.length) hold(mode + ":=" + ah.name.replace(/^env:/i, "").toLowerCase(), ah.list, true); // (`$env:x`: keyed as set() keys it)
     if ((m = /^\$([A-Za-z_][\w:]*)=([\s\S]*)$/.exec(words[0]))) {
       const i = m[2] !== "" ? 0 : 1, v = m[2] !== "" ? m[2] : words[1];

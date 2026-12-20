@@ -40,11 +40,13 @@ const RE_AWAY = /^(?:docker|podman|nerdctl|docker-compose|podman-compose|kubectl
 const RE_PACKAGE_RUN = /^(?:\S+ )*(?:npm|pnpm|yarn|bun)(?: (?!(?:exec|dlx|x)(?= |$))\S+)*$/;
 const RE_SAME_SHELL = /^(?:eval|source|\.|iex|invoke-expression)$/;
 const RE_NAMES_STATE = /specs|guardian|roadmap|\.state\b|observed\.jsonl|\.s[pec]*[*?[{]/i;
+// May the text do something to a file or a folder — is it read at all?
+const mayTake = (text, win) => approvalCandidateOn(text, win) || wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe);
 function removedFolders(command, mode, base, win = process.platform === "win32") {
   const text = String(command == null ? "" : command), from = typeof base === "string" && base.trim() ? gitPosix(base.trim(), win) : "";
   // (1.53: what the pre-check takes is read for what its words stand for too, noteReach; names: the text names the spec state itself)
-  const may = approvalCandidateOn(text, win), names = RE_NAMES_STATE.test(text), folderOp = (t) => wholeCommandMayBe(t, false, true);
-  if (!gitAbs(from) || !(may || wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe))) return null;
+  const names = RE_NAMES_STATE.test(text), folderOp = (t) => wholeCommandMayBe(t, false, true);
+  if (!gitAbs(from) || !mayTake(text, win)) return null;
   const read = (values, more) => readFolders(text, mode, base, { folders: new Map(), left: WHOLE_TEXTS, work: FOLD_WORK, over: null, dots: false, lost: [], lists: new Map(), win, from, names, acts: new Map(), reach: [], reachOver: false, values, more: !!more });
   // (1.53) twice, each on a state of its own: 1.52's reading as it was — a value the second one learns never takes the place of one the first
   // went by —, then (values) with what the words stand for; what either says holds
@@ -1092,4 +1094,4 @@ function shellOpPaths(o, mode, ctx) {
 
 module.exports = { textAt, alikeKey, diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
   nameKeeps, globRun, listedWhole, itemIn, findRun, regexGlobs, rsyncWhole,
-  wholeTakes, readingsOf, wholeProjects, shellHoldsSpecs, shellFolderHolds, plainFolder, shellOpPaths, isMember, __link };
+  wholeTakes, readingsOf, wholeProjects, mayTake, shellHoldsSpecs, shellFolderHolds, plainFolder, shellOpPaths, isMember, __link };

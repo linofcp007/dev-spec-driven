@@ -48,7 +48,10 @@
    "PS | (Get-ChildItem -Recurse -Force -Filter requirements.md).DirectoryName | Remove-Item -Recurse -Force",
    "PS | Get-ChildItem -Recurse -Force -Filter requirements.md | Select-Object -ExpandProperty DirectoryName | Remove-Item -Recurse -Force",
    "PS | foreach ($f in Get-ChildItem -Recurse -Force -Filter requirements.md) { Remove-Item (Split-Path $f.FullName) -Recurse -Force }",
-   "PS | Get-ChildItem .specs -Recurse -Force -Directory -Filter alpha | % { Remove-Item $_.Parent -Recurse -Force }"
+   "PS | Get-ChildItem .specs -Recurse -Force -Directory -Filter alpha | % { Remove-Item $_.Parent -Recurse -Force }",
+   "B | find . -maxdepth 2 -name '*.md' | xargs dirname | head -1 | xargs rm -rf",
+   "B | find . -name '*.md' | xargs dirname | xargs dirname | head -1 | xargs rm -rf",
+   "PS | gci . -Depth 1 -fo -File | % DirectoryName | select -first 1 | ri -r -fo"
   ],
   "silent": [
    "B | find . -name '*.log' -exec dirname {} \\; | sort -u | xargs rm -rf",
@@ -158,7 +161,8 @@
   "silent": [
    "B | bash -c 'bash -c \"bash -c \\\"bash -c \\\\\\\"rm -f dist/b.txt\\\\\\\"\\\"\"'",
    "B | cd \"$(find . -name dist -type d)\" && rm -f .state.json",
-   "PS | Set-Location (gci . -r -fo -dir dist).FullName; ri b.txt -fo"
+   "PS | Set-Location (gci . -r -fo -dir dist).FullName; ri b.txt -fo",
+   "B | eval eval eval eval eval ls .specs"
   ]
  },
  "a project below the folder the command runs in": {
@@ -423,7 +427,8 @@
    "PS | gci . -r -fo -fi requirements.md | Split-Path | ? { $_ -like '*alpha' } | Split-Path | ri -r -fo",
    "PS | (gci . -r -fo -fi requirements.md | ? FullName -like '*alpha*').Directory.Parent | ri -r -fo",
    "PS | (gci . -r -fo -fi requirements.md).Directory.Parent | ri -r -fo",
-   "B | x=dist-.specs; rm -rf \"${x:(-6)}\""
+   "B | x=dist-.specs; rm -rf \"${x:(-6)}\"",
+   "PS | gci . -r -fo -filter requirements.md | % Directory | ? Name -like 'al*' | % Parent | ri -r -fo"
   ],
   "silent": [
    "B | find . -name requirements.md | xargs dirname | grep zz | xargs dirname | xargs rm -rf",
@@ -434,7 +439,8 @@
    "PS | gci . -r -fo -fi requirements.md | Split-Path | ? { $_ -like '*zz' } | Split-Path | ri -r -fo",
    "PS | (gci . -r -fo -fi requirements.md | ? FullName -like '*zz*').Directory.Parent | ri -r -fo",
    "PS | (gci src -r -fo -fi *.js).Directory.Parent | ri -r -fo",
-   "B | x=dist-.cache; rm -rf \"${x:(-6)}\""
+   "B | x=dist-.cache; rm -rf \"${x:(-6)}\"",
+   "PS | gci . -r -fo -filter requirements.md | % Directory | ? Name -like '.sp*' | % Parent | ri -r -fo"
   ]
  },
  "a name given what a block prints: set where the whole statement ends": {
@@ -477,7 +483,8 @@
    "B | D=$(true; echo .specs); [ -f x.json ] && D=dist && rm -rf \"$D\"",
    "B | T=dist; [ -d dist ] && T=.specs && T=out; rm -rf \"$T\"",
    "B | T=dist; [ -d x ] && T=out || T=build; rm -rf \"$T\"",
-   "B | T=$(true; echo .specs); [ -d x ] && T=dist && ls && rm -rf \"$T\""
+   "B | T=$(true; echo .specs); [ -d x ] && T=dist && ls && rm -rf \"$T\"",
+   "B | D=$(true; echo .specs); { ls x.json; } && D=dist && rm -rf \"$D\""
   ]
  },
  "a side that ends the script hands no value on; one a pipeline, a group or a list stands in still does": {
@@ -496,7 +503,15 @@
    "B | D=$(true; echo .specs); for i in 1; do if [ -d nope ]; then D=dist; else break; fi; done; rm -rf \"$D\"",
    "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; exit 0; fi; rm -rf \"$D\"",
    "PS | $d = if ($true) { '.specs' }; if (Test-Path nope) { $d = 'dist' } else { $null = 1 }; Remove-Item $d -Recurse -Force",
-   "PS | $d = if ($true) { '.specs' }; if (Test-Path nope) { $d = 'dist' } else { try { throw 'x' } catch { } }; Remove-Item $d -Recurse -Force"
+   "PS | $d = if ($true) { '.specs' }; if (Test-Path nope) { $d = 'dist' } else { try { throw 'x' } catch { } }; Remove-Item $d -Recurse -Force",
+   "B | D=dist; for i in 1 2; do if [ -d src ]; then D=$(true; echo .specs); break; fi; done; rm -rf \"$D\"",
+   "B | f() { D=$(true; echo .specs); }; g() { if [ -d src ]; then f; exit 1; fi; }; D=dist; g; rm -rf \"$D\"",
+   "B | D=dist; if [ -d src ]; then D=$(true; echo .specs); { exit 1; }; fi; rm -rf \"$D\"",
+   "B | case $X in a) exit 1;; b) D=$(true; echo .specs);; esac; rm -rf \"$D\"",
+   "PS | $d='dist'; if ($env:X) { $d=if (1) { '.specs' }; git status && exit 1 }; ri $d -r -fo",
+   "PS | $d='dist'; if ($env:X) { $d=if (1) { '.specs' }; exit 1 & }; ri $d -r -fo",
+   "PS | $x = & { $d='dist'; if ($env:X) { $d='.specs'; exit 1 }; $d }; ri $x -r -fo",
+   "PS | $d='dist'; function f { if ($env:X) { $d=if (1) { '.specs' }; exit 1 } }; . f; ri $d -r -fo"
   ],
   "silent": [
    "B | D=$(true; echo .specs); if [ -d dist ]; then D=dist; else exit 0; fi; rm -rf \"$D\"",
@@ -506,7 +521,8 @@
    "B | D=$(true; echo .specs); if [ -d dist ]; then if [ -d nope ]; then D=out; else exit 1; fi; else D=dist; fi; rm -rf \"$D\"",
    "PS | $d = if ($true) { '.specs' }; if (Test-Path dist) { $d = 'dist' } else { exit 0 }; Remove-Item $d -Recurse -Force",
    "PS | $d = if ($true) { '.specs' }; if (Test-Path dist) { $d = 'dist' } else { Write-Host no; exit 1 }; Remove-Item $d -Recurse -Force",
-   "PS | $d = if ($true) { '.specs' }; switch ('a') { 'a' { $d = 'dist' } default { exit 1 } }; Remove-Item $d -Recurse -Force"
+   "PS | $d = if ($true) { '.specs' }; switch ('a') { 'a' { $d = 'dist' } default { exit 1 } }; Remove-Item $d -Recurse -Force",
+   "PS | $d='dist'; if ($env:X) { $d=if (1) { '.specs' }; exit 1 }; ri $d -r -fo"
   ]
  },
  "an expansion's operator takes what the shell takes": {
@@ -547,7 +563,9 @@
    "B | rm -rf \"$(f() { echo .specs; }; echo dist)\"",
    "PS | $d = $(Measure-Command { '.specs' }; 'dist'); Remove-Item $d -Recurse -Force",
    "PS | $x = $('.specs' > $null; 'dist'); Remove-Item $x -Recurse -Force",
-   "PS | $f = { Remove-Item $d -Recurse -Force }; $d = 'dist'; & $f"
+   "PS | $f = { Remove-Item $d -Recurse -Force }; $d = 'dist'; & $f",
+   "PS | icm -ComputerName srv { param($p) ri $p -r -fo } -ArgumentList .specs",
+   "PS | function f { '.specs' }; $y = \"$($x = f)\"; ri $y -r -fo"
   ]
  },
  "a name set again in a branch, by the branch": {
@@ -558,13 +576,16 @@
    "B | D=$(true; echo .specs); if [ -d nope ]; then printf -v D dist; fi; rm -rf \"$D\"",
    "B | D=$(true; echo .specs); if [ -d nope ]; then for D in dist; do :; done; fi; rm -rf \"$D\"",
    "PS | $d = if ($true) { '.specs' }; if ($env:NOPE) { $d, $e = 'dist', 'x' }; Remove-Item $d -Recurse -Force",
-   "PS | $d = if ($true) { 'out' }; switch ('a') { 'a' { $d = if ($true) { '.specs' } } 'b' { $d = 'dist' } }; Remove-Item $d -Recurse -Force"
+   "PS | $d = if ($true) { 'out' }; switch ('a') { 'a' { $d = if ($true) { '.specs' } } 'b' { $d = 'dist' } }; Remove-Item $d -Recurse -Force",
+   "PS | $l ='a','b'; if ($env:X) { $l ='.specs','q' }; ri $l -r -fo",
+   "PS | $l ='.specs','q'; if ($env:X) { $l ='a','b' }; ri $l -r -fo"
   ],
   "silent": [
    "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else D=out; fi; rm -rf \"$D\"",
    "PS | $d = if ($true) { '.specs' }; try { $d = 'dist' } catch { }; Remove-Item $d -Recurse -Force",
    "PS | $d = if ($true) { '.specs' }; if ($true) { $d = 'dist' } else { $d = 'out' }; Remove-Item $d -Recurse -Force",
-   "PS | $d = if ($true) { '.specs' }; switch ('a') { 'a' { $d = 'dist' } default { $d = 'out' } }; Remove-Item $d -Recurse -Force"
+   "PS | $d = if ($true) { '.specs' }; switch ('a') { 'a' { $d = 'dist' } default { $d = 'out' } }; Remove-Item $d -Recurse -Force",
+   "PS | $l ='a','b'; if ($env:X) { $l ='out','q' }; ri $l -r -fo"
   ]
  },
  "the folder of an item, its name alone, so many up": {
@@ -575,7 +596,9 @@
    "B | for f in $(find . -name requirements.md); do rm -rf \"$(dirname \"$f\")\"/.st*; done",
    "PS | Remove-Item (Get-ChildItem . -Recurse -Force -Filter requirements.md).Directory.FullName -Recurse -Force",
    "PS | (Get-ChildItem . -Recurse -Force -Filter .state.json).Directory.Parent.FullName | % { Remove-Item \"$_/roadmap.json\" }",
-   "PS | Get-ChildItem . -Recurse -Force -Filter requirements.md | % DirectoryName | Remove-Item -Recurse -Force"
+   "PS | Get-ChildItem . -Recurse -Force -Filter requirements.md | % DirectoryName | Remove-Item -Recurse -Force",
+   "B | find . -name roadmap.json | xargs basename | xargs rm -f",
+   "PS | foreach ($d in (gci . -r -filter requirements.md).DirectoryName) { ri $d -r -fo }"
   ],
   "silent": [
    "B | find . -maxdepth 1 -name .specs | xargs dirname | xargs rm -rf",
@@ -585,7 +608,11 @@
    "B | for f in $(find . -maxdepth 1 -name x.json); do rm -rf \"${f%/*}\"/*; done",
    "PS | Remove-Item (Split-Path '.specs/x' -Leaf) -Recurse -Force",
    "PS | Get-ChildItem . -Recurse -Force -Filter requirements.md | Split-Path -Leaf | Remove-Item -Recurse -Force",
-   "PS | Get-ChildItem . -Recurse -Force -Filter .state.json | % { Split-Path $_ -Leaf } | Remove-Item -Recurse -Force"
+   "PS | Get-ChildItem . -Recurse -Force -Filter .state.json | % { Split-Path $_ -Leaf } | Remove-Item -Recurse -Force",
+   "B | for n in $(find . -name requirements.md -printf '%f\\n'); do rm -rf \"$(dirname \"$n\")\"; done",
+   "B | for d in $(find .specs -name alpha -type d); do cd \"$d\"; cd .; rm -rf x; done",
+   "B | for d in $(find . -name dist -type d); do (cd \"$d\" && git ls-files | xargs rm -f); done",
+   "B | for d in $(find . -name a.json -printf '%h\\n'); do (cd \"$d\" && git ls-files | xargs rm -f); done"
   ]
  },
  "what find prints behind the folder of what it finds": {
@@ -672,11 +699,14 @@
  },
  "two texts cut off a wildcard's item, one after the other (review 2)": {
   "deny": [
-   "B@.. | for f in *; do n=\"${f##*/}\"; n=\"${n%.zip}\"; rm -rf \"$n\"; done"
+   "B@.. | for f in *; do n=\"${f##*/}\"; n=\"${n%.zip}\"; rm -rf \"$n\"; done",
+   "B@.. | for f in */*.json; do rm -rf \"${f%/*}\"; done",
+   "B@.. | f='*.zip'; rm -rf ${f%.zip}"
   ],
   "silent": [
    "B@.. | for f in *.zip; do n=\"${f##*/}\"; n=\"${n%.zip}\"; rm -rf \"$n\"; done",
-   "B@.. | for f in *.dmg; do n=\"${f##*/}\"; n=\"${n%.dmg}\"; rm -rf \"$n\"; done"
+   "B@.. | for f in *.dmg; do n=\"${f##*/}\"; n=\"${n%.dmg}\"; rm -rf \"$n\"; done",
+   "B@.. | for f in *.zip; do rm -rf \"${f/.zip/}\"; done"
   ]
  },
  "a climb past the drive's root, as it was read before (review 2)": {

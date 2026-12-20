@@ -10,12 +10,12 @@
 const path = require("path");
 const { fsTargetPath: guardTargetPath, guardedFileOf, GIT_VALUE_OPTIONS, GIT_COMMANDS, GIT_PATHSPEC_WRITERS } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR; // shell-lex.js
+let APPROVAL_COMMAND_MAX, RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR; // shell-lex.js
 let SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps; // shell-files.js
-let shellHoldsSpecs, plainFolder; // shell-folders.js
+let shellHoldsSpecs, plainFolder, mayTake; // shell-folders.js
 let cdJoin; // approval.js
 let own; // core.js
-function __link(E) { ({ shellHoldsSpecs, plainFolder, RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR, SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps, cdJoin, own } = E); }
+function __link(E) { ({ shellHoldsSpecs, plainFolder, mayTake, APPROVAL_COMMAND_MAX, RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR, SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps, cdJoin, own } = E); }
 
 const approvalProgram = (w) => (RE_COMSPEC_WORD.test(w) ? "cmd" : w.replace(/^.*[\\/]/, "").toLowerCase().replace(/\.exe$/, ""));
 // The index of the CLI's script in a simple command, when it is the program run (after launchers / env assignments / options) —
@@ -380,7 +380,8 @@ function gitPathspecActions(o, mode, ctx) {
 // roadmap.json or a .state.json (`unreadable`, why "specs-arg": ask). ctx: { vars (assigned earlier in the command), cwd (an earlier cd) }.
 // (1.57) A clean-up of ONE plain folder — the command's first simple command, all of it plain text (nothing runs before it or beside it), that removes
 // what stands directly in a folder it names (`rm -rf dist/.*`, `Remove-Item dist/* -Recurse`) or what find lists below one —: by the text its wildcard
-// may reach any .specs/. That refusal is the answer, and stands until the disk PROVES the folder holds nothing of one (shell-folders.js plainFolder):
+// may reach any .specs/. What stands behind it is text no reading of the guard's takes up (mayTake): a command that does more keeps the refusal its whole text had.
+// That refusal is the answer, and stands until the disk PROVES the folder holds nothing of one (shell-folders.js plainFolder):
 // the approval hook asks for that proof once it holds the refusal (opts.proof), and nothing but the proof given takes it back. Names of letters, digits, `_`
 // and `-` with dots between them alone: every other spelling — a dot or a blank at its end, a stream, an 8.3 name, a device — may be one folder to Windows and
 // another to Git Bash (review 2). PowerShell: one path, the switches and filters below in full or as everyone shortens them, nothing else; a filter's value
@@ -402,10 +403,12 @@ function findPlain(words) {
 }
 // → the folder, its names plain (a `./` in front), or null
 const RE_PLAIN_NAME = /^(?!(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/i;
-function leadFolder(command, words, mode) {
+function leadFolder(command, words, mode, win) {
+  const m = (mode === "ps" ? RE_LEAD_PS : RE_LEAD).exec(command);
+  if (!m || command.length >= APPROVAL_COMMAND_MAX || mayTake(command.slice(m[0].length), win)) return null; // (cut at the read limit: its tail is not here)
   let dirs = [];
-  if (mode === "ps") dirs = (RE_LEAD_PS.exec(command) || []).slice(1).filter(Boolean).map((d) => d.replace(/\\/g, "/"));
-  else if (RE_LEAD.test(command)) dirs = words[0] === "find" ? (findPlain(words) ? [words[1] + "/"] : []) : words.slice(1).filter((w) => !/^-[rRfv]+$/.test(w)).map((w) => (/^((?:[^/*?[]+\/)+)[^/]*[*?[][^/]*$/.exec(w) || [""])[1] || "");
+  if (mode === "ps") dirs = m.slice(1).filter(Boolean).map((d) => d.replace(/\\/g, "/"));
+  else dirs = words[0] === "find" ? (findPlain(words) ? [words[1] + "/"] : []) : words.slice(1).filter((w) => !/^-[rRfv]+$/.test(w)).map((w) => (/^((?:[^/*?[]+\/)+)[^/]*[*?[][^/]*$/.exec(w) || [""])[1] || "");
   const one = new Set(dirs.map((d) => d.replace(/^(?:\.\/+)+|\/+$/g, ""))), [d] = one;
   return one.size === 1 && d.split("/").every((n) => RE_PLAIN_NAME.test(n)) ? d : null;
 }

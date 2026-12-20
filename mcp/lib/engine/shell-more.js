@@ -152,7 +152,6 @@ const heldIn = (n, ctx, i) => {
 };
 function opRefs(text, ctx) {
   return text.replace(RE_OP_REF, (m, name, i, op, rest0) => {
-    if (rest0.length > OP_PATTERN) return m;
     if ((op === ":" && !/^(?:[ \t]+-|[ \t]*\(?[ \t]*)\d|^[ \t]*(?::|\([ \t]*-\d)/.test(rest0)) || (op[0] === "%" && rest0 === "/")) return m; // (a default, `${d%/}`: wholeHere's)
     const n = name.toLowerCase(), W = ctx.wholes, rest = /[$`]/.test(rest0) ? shellVarText(rest0, ctx.vars, ctx) : rest0, texts = [], items = [], kin = (ctx.kin && ctx.kin["bash:" + n]) || (ctx.folds && own(ctx.folds, "bash:" + n) ? ["bash:" + n] : null);
     if (rest.includes(SHELL_VAR) || rest.includes(MARK)) return m;
@@ -317,7 +316,6 @@ function closeBranch(b, ctx) {
     if (a !== now.a) holdBack(ctx, key, { ...now, a });
     if (vals.length === new Set(mine).size || !shellWork(ctx, 4 * vals.length)) continue; // (the others add nothing)
     const kin = [...new Set(all.flatMap((x) => x.kin || []))].slice(0, 8);
-    if (vals.length > 4096) { ctx.wholes.reachOver = true; continue; }
     holdBack(ctx, key, vals.length === 1 ? { v: vals[0], a, kin: kin.length ? kin : undefined } : { v: SHELL_VAR, e: vals.filter((v) => v !== SHELL_VAR), a, kin: kin.length ? kin : undefined });
   }
   if (r.given) holdBack(ctx, r.gives, r.given);
@@ -385,7 +383,7 @@ function psSide(s, b, ctx) {
   for (let r = topOf(b); b.stack.length > 1 && level < r.brace; r = topOf(b)) {
     if (r.wait && s.depth > r.depth) break; // (its condition)
     if (!r.wait && level === r.brace - 1 && s.depth === r.depth && ((r.k === "if" && /^else(?:if)?$/.test(key)) || (r.k === "try" && key === "catch"))) {
-      if (r.k === "if") { nextSide(r, ctx); r.all = r.all || key === "else"; } else r.n = 2;
+      if (r.k === "if") { nextSide(r, ctx); r.all = r.all || key === "else"; }
       r.wait = true;
       return;
     }

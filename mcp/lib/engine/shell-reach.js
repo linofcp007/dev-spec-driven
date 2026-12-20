@@ -477,7 +477,7 @@ function reachItem(o, x, mode, ctx) {
   const W = ctx.wholes, win = ctx.win, inner = x.t.includes(MARK) ? itemsIn(x.t, mode, ctx) : null;
   // (find, or PowerShell's listing, started at what another listing gives, a path each — a file there: itself)
   if (inner) { for (const y of inner) if (!y.l.find && !y.l.any) {
-    const l = byMore(ctx) && y.l.up ? { ...cutItem(y.l, x.l.cuts || []), any: true } : { ...x.l, cuts: (x.l.cuts || []).concat(y.l.cuts || []) };
+    const l = { ...x.l, cuts: (x.l.cuts || []).concat(y.l.cuts || []) };
     reachItem(o, { ...x, t: y.pre + y.t + y.post, l }, mode, ctx);
     if (mode === "ps" && !x.l.find && /^[\\/](?:\u0002[\\/])?[^\\/]*$/.test(y.post)) reachItem(o, { ...x, t: y.pre + y.t, l: { ...l, files: true } }, mode, ctx);
   } return; }

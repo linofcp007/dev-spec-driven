@@ -77,11 +77,14 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const plain = by("grep -rl --exclude-dir=.specs foo . | xargs sed -i 's/a/b/'", bg);
     fs.rmSync(path.join(p, ".guardian"), { recursive: true });
     ok(js(past) === js(["ask", "allow"]) && plain === "allow", "1.57 state reach — a background call past the reading's own depth, and one that reaches only what nothing guards (got " + js([past, plain]) + ")");
+    // (an operator of PowerShell's behind a name is no switch of the program the name holds: as it was read before — asked about)
+    const op = ["$r = 'rm'; $r -in 'a', '.specs'; $x = $(1; 2)", "$r = 'del'; $r -notin 'a', '.specs'; $x = $(1; 2)"].map((c) => judge("PS", c));
+    ok(js(op) === js(["ask", "ask"]), "1.57 state reach — PowerShell's own operators behind a name: no command's switches (got " + js(op) + ")");
     // …and one the command itself leaves running: a single `&` after it, nohup, setsid, a job, a process of its own
     const gone = "grep -rl approvals . | xargs rm -f", job = "gci -r -fo -File | ? Length -gt 100 | ri -fo", BG = "Bash", PW = "PowerShell";
     const aside = [[BG, [gone + " &", gone + " & echo started", "nohup sh -c '" + gone + "' >/dev/null 2>&1 &", "grep -rl approvals . | xargs rm -f start &", "setsid sh -c '" + gone + "'", "(" + gone + ") &", "{ " + gone + "; } & disown", "for f in $(grep -rl approvals .); do rm -f \"$f\"; done &", "if true; then " + gone + "; fi &", "sleep 5 && " + gone + " &", gone + " && echo done &", "sh -c '" + gone + " &'", "f() { " + gone + "; }; f &"]],
       [PW, ["Start-Job { " + job + " }", "$j = Start-Job -ScriptBlock { " + job + " }", "Start-ThreadJob { " + job + " }", job + " &", "Start-Process pwsh '-c " + job + "'", "Invoke-Command -AsJob -ScriptBlock { " + job + " }"]]];
-    const beside = [[BG, ["npm run dev & " + gone, gone + "\nnpm run dev &", gone + " start", "npm start; " + gone, gone + "; npm run dev &", gone + " 2>&1 | tee log", gone + " && npm test", "grep -rl approvals src | xargs rm -f &", "rg -l 'a & b' . | xargs sed -i 's/a/b/' &"]], [PW, ["Start-Job { npm test }; " + job, "$x = & { " + job + " }", job + " && npm test", job + "; npm run dev &", job + " -Exclude start"]]];
+    const beside = [[BG, ["npm run dev & " + gone, gone + "\nnpm run dev &", gone + " start", "npm start; " + gone, gone + "; npm run dev &", gone + " 2>&1 | tee log", gone + " && npm test", gone + " && (npm run dev &)", "grep -rl approvals src | xargs rm -f &", "rg -l 'a & b' . | xargs sed -i 's/a/b/' &"]], [PW, ["Start-Job { npm test }; " + job, "$x = & { " + job + " }", job + " && npm test", job + " && $x =& { 1 }", job + " || $x = & hostname", job + "; npm run dev &", job + " -Exclude start"]]];
     const not = (list, want) => list.flatMap(([tool, l]) => l.map((c) => [by(c, {}, tool), c]).filter((r) => r[0] !== want)), told = not(aside, "ask"), kept = not(beside, "allow");
     ok(!told.length && !kept.length, "1.57 state reach — the same clean-up, left running by the command itself: asked about; beside something left running, not (wrong: " + js({ told, kept }) + ")");
     const langs = ["en", "pt", "es"].map((lang) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: undecided[1], ...bg }, cwd: p }, "deny", { meta: {}, lang, project: p }).reason);
@@ -102,7 +105,7 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     lead("what stands directly in one build folder, what find lists below one", "silent", [
       "PS | Remove-Item dist/* -Recurse", "PS | Remove-Item dist\\* -Recurse -Force", "PS | Remove-Item -Path ./dist/* -Recurse -Force; npm run build", "PS | ri 'dist\\*' -r -fo -ea 0", "PS | Remove-Item \"dist/lib/*\" -Recurse -Force -Verbose -ErrorAction SilentlyContinue",
       "PS | Remove-Item dist\\* -Recurse -Exclude .gitkeep", "PS | Remove-Item -Include '*.json' -Path dist/* -Recurse", "PS | Remove-Item dist/* -Recurse -Filter *.json\ngit status", "PS@dist | Remove-Item lib/* -Recurse",
-      "B | rm -rf dist/.*", "B | rm -rf ./dist/.* dist/* && npm run build", "B | find dist -name '*.json' -delete", "B | find ./dist/ -type f -name '*.json' -exec rm -f {} +", "B | find dist \\( -name '*.json' -o -size +1M \\) -exec rm -f {} \\; -print", "B@dist | rm -rf lib/.*", "B | rm -rf v1.2-rc_3/.*",
+      "B | rm -rf dist/.*", "B | rm -rf ./dist/.* dist/* && npm run build", "B | rm -rf dist/.* && mkdir -p dist && npm run build && git status", "B | rm -rf dist/.*; echo done > log.txt", "PS | Remove-Item dist/* -Recurse -Force; if ($LASTEXITCODE -ne 0) { exit 1 }", "B | find dist -name '*.json' -delete", "B | find ./dist/ -type f -name '*.json' -exec rm -f {} +", "B | find dist \\( -name '*.json' -o -size +1M \\) -exec rm -f {} \\; -print", "B@dist | rm -rf lib/.*", "B | rm -rf v1.2-rc_3/.*",
     ]);
     lead("[stated] refused though harmless: more than one folder, a loop over folders written out, the files directly in the project's folder, a folder that is not there, one whose name starts with a dot, a switch no list here has", "deny", [
       "B@dist | rm -rf .cache/.*", "PS | Remove-Item dist/.cache/* -Recurse",
@@ -121,7 +124,8 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
       "PS | cd sub; Remove-Item dist/* -Recurse", "PS | cd .specs; gci . -File | Remove-Item", "PS | cd sub; foreach ($d in 'dist') { Remove-Item \"$d/*\" -Recurse }", "B | find -L dist -name '*.json' -delete", "B | find dist -follow -name '*.json' -delete", "B | find dist -name '*.json' -exec ln -s .. d \\; -delete", "B | find dist -name '*.json' -exec rm -rf .specs/alpha/.* \\;",
       "PS | foreach ($null in 'dist') { Remove-Item \"$null/*\" -Recurse -Force }", "PS | Remove-Item \"$null/*\" -Recurse -Force", "PS | Remove-Item $HOME/* -Recurse -Force",
     ]);
-    lead("what stands behind a clean-up is judged by its own text", "deny", [
+    lead("behind a clean-up, text the guard would read: the refusal the whole had (the last two: harmless)", "deny", [
+      "B | rm -rf dist/.* || for f in $(find . -type f); do echo x || grep -q zzz \"$f\" && rm \"$f\"; done", "B | rm -rf dist/.*; echo " + "x".repeat(66000) + "; for f in $(find . -type f); do echo x || grep -q zzz \"$f\" && rm \"$f\"; done", "B | rm -rf dist/.*; rm -rf out", "PS | Remove-Item dist/* -Recurse -Force; Copy-Item src/* dist -Recurse",
       "PS | Remove-Item dist/* -Recurse; Remove-Item .git/* -Recurse -Force", "PS | Remove-Item dist/* -Recurse && Remove-Item ./* -Recurse -Include *.md -Force", "B | rm -rf dist/.*; rm -rf .specs/.*", "B | rm -rf dist/.* && rm -rf .specs", "B | rm -rf dist/.* || rm -rf sub/.*", "B | rm -rf dist/.*\nfind . -name .state.json -delete",
       "PS | foreach ($d in 'dist') { Remove-Item \"$d/*\" -Recurse }; Remove-Item .specs/* -Recurse -Filter *.md -Force", "PS | 'dist','out' | % { Remove-Item \"$_/*\" -Recurse -Force }; Remove-Item ./* -Recurse -Include *.md -Force", "PS | gci .specs . -File | ri", "PS | gci .specs ./ -File | Move-Item -Destination dist -Force",
     ]);
@@ -174,8 +178,9 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
       const entry = (name, kind) => ({ name, isFile: () => kind === "file", isDirectory: () => kind === "dir" });
       let opened = 0, read = 0, closed = 0;
       const fake = (of) => { opened = read = closed = 0; fs.opendirSync = (d) => { opened++; const f = of(d); let i = 0; return { readSync: () => { read++; return f(i++); }, closeSync: () => { closed++; } }; }; try { return plain(); } finally { fs.opendirSync = open; } };
-      const got = { real: plain(), itself: plain(q.replace(/\\/g, "/")), outside: plain(path.join(q, "..", "other").replace(/\\/g, "/")), missing: plain(at + "/none"), file: plain(at + "/b.json") };
-      ok(js(got) === js({ real: true, itself: false, outside: false, missing: false, file: false }), "1.57 clean-ups — the proof: a plain folder below the project's, and no other (got " + js(got) + ")");
+      put("kept/.guardian/d/x"); fs.mkdirSync(path.join(box, "ws2", "bare"));
+      const got = { real: plain(), itself: plain(q.replace(/\\/g, "/")), outside: plain(path.join(q, "..", "bare").replace(/\\/g, "/")), kept: plain(q.replace(/\\/g, "/") + "/kept/.guardian/d"), missing: plain(at + "/none"), file: plain(at + "/b.json") };
+      ok(js(got) === js({ real: true, itself: false, outside: false, kept: false, missing: false, file: false }), "1.57 clean-ups — the proof: a plain folder below the project's, and no other (got " + js(got) + ")");
       const sock = fake(() => (i) => (i ? null : entry("s", "other"))), shut = closed === opened, none = fake((d) => (i) => { if (/sub2$/.test(d)) throw Object.assign(new Error("x"), { code: "EACCES" }); return i ? null : entry("sub2", "dir"); }), small = fake(() => (i) => (i < 9000 ? entry("f" + i, "file") : null));
       ok(sock === false && shut && none === false && small === true, "1.57 clean-ups — the proof: an entry that is neither a file nor a folder, or a folder that can't be read, is none (got " + js([sock, shut, none, small]) + ")");
       const wide = fake(() => (i) => entry("f" + i, "file")), wideRead = read, long = fake(() => (i) => (i ? null : entry("d", "dir"))), longOpened = opened;
@@ -221,6 +226,15 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const past = E.reachTakes(W.third, p, true, false), plain = read("for f in $(find . -name .state.json); do rm -f $f; done");
     const N = plain.third || plain.second, of1 = [plain.second, plain.third].filter(Boolean).map((R) => { plain.shared.steps = 0; return E.reachTakes(R, p, true, false).acts.length; });
     ok(n50 === 1 && first.acts.length > 0 && left < had && past.acts.length === 0 && past.maybe === 1 && past.later === false && !!N && of1[0] > 0, "1.57 state reach — one budget for what the third reading asks, past it undecided (entries " + n50 + ", spent " + (had - left) + ", past " + js(past) + ", the second's own " + js(of1) + ")");
+    // …a folder read, and each look for the file a text was cut off, off the same budget; and none of those looks before the text has said its own
+    const looked = (c, of, steps) => { const w = read(c); if (steps) w.shared.steps = steps; looks = 0; fs.existsSync = (d) => { looks++; return look(d); }; try { const r = of(w); return [looks, r.acts ? r.acts.length : r, r.maybe]; } finally { fs.existsSync = look; } };
+    const third = (w) => E.reachTakes(w.third, p, true, false), zip = "for f in .specs/*.bak; do rm -f \"${f%.bak}\"; done";
+    const asked = [looked(up, third)[1] > 0, looked(up, third, 1500).slice(1), looked(zip, third)[0] > 2, looked(zip, third, 50)[0], looked("for f in ../*.zip; do rm -rf \"${f%.zip}\"; done", (w) => E.wholeTakes(w, p, false, false)).slice(0, 2)];
+    ok(js(asked) === js([true, [0, 1], true, 0, [0, "later"]]), "1.57 state reach — a folder read and a look for a file are paid for, past the budget undecided, and the text is asked before the disk (got " + js(asked) + ")");
+    // …and what a reading copies or matches is work before it is done: past it this reading says nothing of its own (told: it read all of it)
+    const sides = (n) => "D=dist; if [ -d x ]; then " + Array.from({ length: 700 }, (_, i) => "a" + i + "=1;").join("") + rep(n, " elif b;then D=c;") + " fi; rm -rf \"$D\"", cut = (len, n) => "f=" + rep(len / 2, "ab") + "; " + rep(n, "rm -rf \"${f%%a*b*c*}\"; ");
+    const all = [sides(500), sides(10), cut(1000, 70), cut(14000, 1)].map((c) => read(c).told);
+    ok(js(all) === js([false, true, false, true]), "1.57 state reach — the names a branch copies for each side, and a text matched at each of its places, are counted; a text past an operator's bound is not matched at all (read whole: " + js(all) + ")");
     const near = E.removedFolders(up, "bash", path.join(box, "ws")); E.wholeProjects(near);
     const at = [...(near.shared.near || [])].length, sub = E.reachTakes(near.third, p, true, true).acts.length; near.shared.steps = 0;
     ok(at === 1 && sub > 0 && js(E.reachTakes(near.third, p, true, true)) === js({ acts: [], later: false, maybe: 1 }), "1.57 state reach — a project only the third reading knows is asked of on the same budget (near " + at + ", taken " + sub + ")");

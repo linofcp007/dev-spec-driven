@@ -17,9 +17,9 @@ let shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams, PS_FILE_ALI
 let textAt, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
 let listedItems, itemsIn, isFiltered, MAYBE; // shell-reach.js
 let shellProducedText; // approval.js
-let byMore, callForms, bashForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas; // shell-more.js
+let byMore, callForms, bashForms, calledItems, itemsText, parentItems, listText, blockText, noteWas; // shell-more.js
 let own; // core.js
-function __link(E) { ({ byMore, callForms, bashForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas, approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, APPROVAL_SHELLS, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
+function __link(E) { ({ byMore, callForms, bashForms, calledItems, itemsText, parentItems, listText, blockText, noteWas, approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, APPROVAL_SHELLS, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
   PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, isFiltered, MAYBE, shellProducedText, own, textAt } = E); }
 
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
@@ -455,7 +455,8 @@ function psFlow(words, fl, ctx) {
 // A condition's choice: every place whose item it names
 function choose(names, given, any, status, mode, ctx) {
   const from0 = new Set([...names].flatMap((n) => kinOf(n, mode, ctx)).concat(given)), { known } = ctx.flow, out = [];
-  const cut = (l, c) => (l.up ? ((l.upCuts || []).some(([n, x]) => !n && x === c) ? l : cutItem(l, [c])) : { ...l, cuts: (l.cuts || []).includes(c) ? l.cuts : (l.cuts || []).concat(c) });
+  // (1.57: a test of an item's folder is not read: the folder stays)
+  const cut = (l, c) => (l.up ? l : { ...l, cuts: (l.cuts || []).includes(c) ? l.cuts : (l.cuts || []).concat(c) });
   const left = (l, c) => l.flatMap((v) => (v.includes(MARK) ? (itemsIn(v, mode, ctx) || []).map((x) => [x.t, cut({ ...x.l, pre: x.pre, post: x.post }, c)]) : RE_SHELL_WILD.test(v) ? [[v, { cuts: [MAYBE] }]] : []));
   const at = (place, to) => {
     if (!shellWork(ctx, 8)) return; // (names set from an item times the conditions on it: each choice costs what so many characters do)
