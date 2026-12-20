@@ -73,7 +73,7 @@ function parentItems(t, mode, ctx) {
   return (itemsIn(t, mode, ctx) || [{ pre: "", t, l: {}, post: "" }]).flatMap((x) => {
     if (isPlain(x.l) && !x.t.includes(MARK)) return [[folderOf(x.pre + x.t + x.post), {}]];
     if (x.post) return /^[\\/]/.test(x.post) ? [[x.t, { ...x.l, pre: x.pre, post: folderOf(x.post).replace(/^[\\/]$/, "") }]] : [];
-    return x.l.bare ? [] : [[x.t, { ...cutItem(x.l, [], 1), pre: x.pre, post: "" }]];
+    return [[x.t, { ...cutItem(x.l, [], 1), pre: x.pre, post: "" }]];
   });
 }
 // A member of PowerShell's that is the folder of the item (`.Directory`, `.DirectoryName`, `.Parent.Parent`): how many up; 0: none of them
@@ -260,7 +260,7 @@ function blocksIn(open, ctx) {
   const segs = ctx.segsNow, g = open.list[open.from], level = g.brace || 0;
   let j = g.idx, block = false;
   if (!segs || segs[j] !== g) return null;
-  for (; j < segs.length && (segs[j].lex > g.lex || (segs[j].lex === g.lex && segs[j].depth > open.depth && (j === g.idx || !(segs[j].low <= open.depth)))); j++) if (segs[j].lex === g.lex && segs[j].brace > level) block = true;
+  for (; j < segs.length && (segs[j].lex > g.lex || (segs[j].lex === g.lex && segs[j].depth > open.depth)); j++) if (segs[j].lex === g.lex && segs[j].brace > level) block = true;
   const its = block ? givenBy(segs, g.idx, j, "ps", ctx, level, level, open.depth || 0) : [];
   return its.length ? itemsText(its, ctx) : null;
 }

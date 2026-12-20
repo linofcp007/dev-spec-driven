@@ -19,10 +19,10 @@ let SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES, shellBuilt, s
   cmdIfCommand, shellVarNames, RE_SHELL_WILD, shellSegOps, SHELL_ANY, braceExpand, braceAny, dirPart, psLists, psParams, RE_FIND_VALUE, SHORT_DISK_UP; // shell-files.js
 let approvalCandidateOn, blockOwner; // shell-lex.js
 let heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS; // shell-values.js
-let MAYBE, isFiltered, listedItems, itemsIn, otherOps, groupOps, noteReach, reachStarts, onlyMore, onShared, NEAR_READS, REACH_STEPS; // shell-reach.js
+let MAYBE, isFiltered, listedItems, itemsIn, otherOps, groupOps, noteReach, reachStarts, onlyMore, NEAR_READS, REACH_STEPS; // shell-reach.js
 let byMore, moreShapes, opRefs, parentItems, itemsText, upMember, cutItem, blocksIn; // shell-more.js
 let own; // core.js
-function __link(E) { ({ byMore, moreShapes, opRefs, parentItems, itemsText, upMember, cutItem, blocksIn, reachStarts, onlyMore, onShared, NEAR_READS, REACH_STEPS, approvalCandidateOn, blockOwner, isFiltered, heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, gitPosix, fsPosix, gitAbs, fsJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
+function __link(E) { ({ byMore, moreShapes, opRefs, parentItems, itemsText, upMember, cutItem, blocksIn, reachStarts, onlyMore, NEAR_READS, REACH_STEPS, approvalCandidateOn, blockOwner, isFiltered, heldText, MARK, printedWord, heldProgram, markOf, noteChosen, LOOPS, MAYBE, listedItems, itemsIn, otherOps, groupOps, noteReach, gitPosix, fsPosix, gitAbs, fsJoin, approvalProgram, gitAtOrAbove, gitRoots, approvalEncodedMayBe, APPROVAL_COMMAND_MAX, programAt, RE_BASH_GROUP_WORD,
   RE_HERE_COMMAND, RE_RM_DEEP, RE_RM_VAR, APPROVAL_SHELLS, shellApprovalActions, cdJoin, SHELL_VAR, RE_SHELL_VAR_REF, PS_FILE_CMDLETS, PS_FILE_ALIASES,
   shellBuilt, shellWork, psListWhole, RE_PS_GROUP_HEAD, psGroup, shellVarText, cmdIfCommand, shellVarNames, RE_SHELL_WILD, shellSegOps, SHELL_ANY,
   braceExpand, braceAny, dirPart, psLists, psParams, RE_FIND_VALUE, SHORT_DISK_UP, own } = E); }
@@ -855,7 +855,7 @@ function rsyncTakes(p0, names, folder) {
 function wholeTakes(W, project, disk, sub, part) {
   let all = false;
   for (const R of readingsOf(W, project, sub, part)) {
-    const one = !R.more && onlyMore(R, gitPosix(String(project).trim(), W.win), sub) ? onShared(R, () => takesWhole(R, project, disk, sub)) : takesWhole(R, project, disk, sub);
+    const one = takesWhole(R, project, disk, sub);
     if (one === true) return true;
     all = one === "over" || all === "over" ? "over" : all || one || false;
   }
@@ -929,7 +929,7 @@ function takesWhole(W, project, disk, sub) {
     const under = (d) => trimSlashEnd(d) + "/" + (e.wild ? e.rest : e.last), short = !e.wild && win && own2.some((n) => mayShortOf(e.last, n));
     if (e.wild ? !hits({ ...e, find: null, only: null, except: null }, SHELL_ANY + "/" + e.rest, own2) : !e.through && !short && !same.has(fold(e.last))) continue;
     const p = e.wild ? under(there(e.fixed)) : e.through || short ? there(e.g) : under(there(e.up));
-    if (hits(e, p, own2) === true || (e.links && linksIn(W, e).some((l) => hits({ ...e, keeps: null }, there(l), own2) === true)) || read.size > WHOLE_FOLDERS) return W.steps >= 0 || strict;
+    if (hits(e, p, own2) === true || (e.links && linksIn(W, e).some((l) => hits({ ...e, keeps: null }, there(l), own2) === true)) || (!W.more && read.size > WHOLE_FOLDERS)) return W.steps >= 0 || strict;
   }
   // a wildcard path that goes through a link — one named after the wildcard, or one the wildcard takes: the folders it names on the disk
   for (const e of asks) {

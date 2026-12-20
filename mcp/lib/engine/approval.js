@@ -1087,7 +1087,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
       if (!r) continue;
       reached = keep(r.acts);
       got.later = got.later || r.later;
-      if (R.more) got.maybe = r.maybe || 0; else if (disk) open.set(P, r.maybe || 0);
+      if (R.more) got.maybe = r.maybe || 0; else open.set(P, r.maybe || 0);
     }
     // (undecided for the one, decided by the other — where that read all of it —: decided)
     if (W && !W.next && !W.told) got.maybe = Math.max(got.maybe, open.get(P) || 0);

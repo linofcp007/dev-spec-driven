@@ -28,7 +28,7 @@ exports.run = async ({ ok, S }) => {
   // (1.57: in Git Bash the folder above a drive is its own root, where each drive is a folder of one letter)
   rows("a path that climbs past its drive is at the drive's root", [
     ["B!", "cd ../../../../../.. && rm -rf b/ws"], ["B!", "rm -rf ../../../../../b/ws"], ["B!", "for i in 1 2 3; do cd ..; done; cd ../../..; cd b; rm -rf ws"], ["PS!", "cd ../../../../..; Remove-Item b/ws/proj -Recurse"],
-    ["PS!", "Remove-Item ../../../../../../b/ws -Recurse -Force"], ["PS!", "cd @B; cd ..; cd ..; ri b/ws -r"], ["PS!", "cd ..\\..\\..\\..\\..; cd b\\ws; ri proj -r"], ["PS!", "bash -c 'cd ../../../../..; rm -rf c/b/ws'"],
+    ["PS!", "Remove-Item ../../../../../../b/ws -Recurse -Force"], ["PS!", "cd @B; cd ..; cd ..; ri b/ws -r"], ["PS!", "cd @B; cd ../../..; ri b/ws -r"], ["PS!", "cd ..\\..\\..\\..\\..; cd b\\ws; ri proj -r"], ["PS!", "bash -c 'cd ../../../../..; rm -rf c/b/ws'"],
     ["PS!", "bash -c 'rm -rf ../../../../../c/b/ws'"], ["B", "cd ../../../../../.. && rm -rf b/x"], ["B", "rm -rf ../../../../../b/ws/proj/dist"], ["PS", "cd ../../../../..; Remove-Item ws/proj -Recurse"], ["PS", "cd ../../../../..; cd b/ws/proj; ri dist -r"],
   ]);
   rows("where the command is: cd by home, a variable, popd, `cd -`, what source and eval run; a child's own cd stays in it, a folder no text gives is none", [

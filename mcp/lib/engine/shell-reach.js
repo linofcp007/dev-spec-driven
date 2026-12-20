@@ -707,4 +707,4 @@ function reachStarts(W) {
   return out.values();
 }
 
-module.exports = { onlyMore, onShared, REACH_STEPS, COUNT, MAYBE, itemSays, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, reachStarts, NEAR_READS, __link };
+module.exports = { onlyMore, REACH_STEPS, COUNT, MAYBE, itemSays, isFiltered, ownBounds, listedItems, itemsIn, otherOps, groupOps, noteReach, reachTakes, reachStarts, NEAR_READS, __link };

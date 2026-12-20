@@ -17,9 +17,9 @@ let shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams, PS_FILE_ALI
 let textAt, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
 let listedItems, itemsIn, isFiltered, MAYBE; // shell-reach.js
 let shellProducedText; // approval.js
-let byMore, callForms, bashForms, calledItems, itemsText, parentItems, listText, blockText, noteWas; // shell-more.js
+let byMore, callForms, bashForms, itemsText, parentItems, listText, blockText, noteWas; // shell-more.js
 let own; // core.js
-function __link(E) { ({ byMore, callForms, bashForms, calledItems, itemsText, parentItems, listText, blockText, noteWas, approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, APPROVAL_SHELLS, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
+function __link(E) { ({ byMore, callForms, bashForms, itemsText, parentItems, listText, blockText, noteWas, approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, APPROVAL_SHELLS, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
   PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, isFiltered, MAYBE, shellProducedText, own, textAt } = E); }
 
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
@@ -102,14 +102,12 @@ function printedNow(seg, mode, ctx) {
   const words = wholeWords(seg, mode, ctx), raw = words.raw, k = programAt(words, raw), p = k >= 0 ? approvalProgram(words[k]) : "", args = words.slice(k + 1).filter((w) => !/^-/.test(w));
   if (k >= 0 && RE_HERE_COMMAND.test(words.slice(k).join(" "))) return hereText(ctx);
   if (byMore(ctx) && mode === "bash" && (words[0] === "which" || (/^(?:command|type|whence)$/.test(words[0] || "") && /^-[vVpP]$/.test(words[1] || "")))) { const l = words.slice(1).filter((w) => !/^-/.test(w)); if (l.length === 1) return shellVarText(l[0], ctx.vars, ctx); } // (1.57: where a program is: that program)
-  const given = calledItems(words, mode, ctx); // (1.57)
-  if (given) return given.length ? itemsText(given, ctx) : SHELL_VAR;
   if (mode === "ps") {
     const t = words.length ? psWholeText(psParts(seg, 0, ctx, 0), ctx) : SHELL_VAR;
     if (t && t !== SHELL_VAR) return t;
   } else if (/^(?:echo|print|printf)$/.test(p)) {
     const t = shellProducedText(Object.assign(words.map((w) => (byMore(ctx) ? w : shellVarText(w, ctx.vars, ctx))), { raw, docs: seg.docs, herestrings: seg.herestrings }));
-    return t === null ? SHELL_VAR : byMore(ctx) ? heldText(t.trim(), mode, ctx) : t.trim();
+    return t === null ? SHELL_VAR : t.trim();
   } else if (byMore(ctx) && p === "dirname" && args.length) { // (1.57: the folder of each item, the item still known)
     const its = args.flatMap((w) => { const t = heldText(w, mode, ctx); return t.includes(SHELL_VAR) ? [] : parentItems(t, mode, ctx); });
     return its.length ? itemsText(its, ctx) : SHELL_VAR;

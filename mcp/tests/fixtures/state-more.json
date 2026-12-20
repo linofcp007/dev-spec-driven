@@ -51,7 +51,9 @@
    "PS | Get-ChildItem .specs -Recurse -Force -Directory -Filter alpha | % { Remove-Item $_.Parent -Recurse -Force }",
    "B | find . -maxdepth 2 -name '*.md' | xargs dirname | head -1 | xargs rm -rf",
    "B | find . -name '*.md' | xargs dirname | xargs dirname | head -1 | xargs rm -rf",
-   "PS | gci . -Depth 1 -fo -File | % DirectoryName | select -first 1 | ri -r -fo"
+   "PS | gci . -Depth 1 -fo -File | % DirectoryName | select -first 1 | ri -r -fo",
+   "B | for d in $(find . -name requirements.md | sed 's,/[^/]*$,,'); do rm -rf \"$d\"; done",
+   "B | for f in $(find . -name requirements.md | grep zz); do rm -rf \"${f%/*}\"; done; for f in $(find . -name requirements.md | grep alpha); do rm -rf \"${f%/*}\"; done"
   ],
   "silent": [
    "B | find . -name '*.log' -exec dirname {} \\; | sort -u | xargs rm -rf",
@@ -93,7 +95,8 @@
    "PS | $x = if ($true) { '.specs/roadmap.json' } else { 'x' }; Remove-Item $x",
    "PS | $x = switch (1) { 1 { '.specs/roadmap.json' } }; Remove-Item $x",
    "PS | $x = foreach ($n in 'roadmap.json') { \".specs/$n\" }; Remove-Item $x",
-   "PS | $x = try { '.specs/roadmap.json' } catch { 'x' }; Remove-Item $x"
+   "PS | $x = try { '.specs/roadmap.json' } catch { 'x' }; Remove-Item $x",
+   "B | cd src; f() { echo \"../$1\"; }; for x in $(ls -A ..); do f \"$x\" | xargs rm -rf; done"
   ],
   "silent": [
    "B | it() { echo dist; }; rm -rf \"$(it)\"",
@@ -156,7 +159,9 @@
    "B | cd \"$(find . -name alpha -type d)\" && rm -f .state.json",
    "B | D=$(find . -type d -name alpha); cd \"$D\"; rm -f *.json .*.json",
    "B | cd $(dirname $(find . -name roadmap.json)) && rm -f roadmap.json",
-   "PS | Set-Location (gci . -r -fo -dir alpha).FullName; ri .state.json -fo"
+   "PS | Set-Location (gci . -r -fo -dir alpha).FullName; ri .state.json -fo",
+   "B | pw\"\"sh -enc JABmACAAPQAgAGcAYwBpACAALgAgAC0AcgAgAC0AZgBpAGwAdABlAHIAIAByAGUAcQB1AGkAcgBlAG0AZQBuAHQAcwAuAG0AZAA7ACAAcgBpACAAJABmAC4ARABpAHIAZQBjAHQAbwByAHkATgBhAG0AZQAgAC0AcgAgAC0AZgBvAA==",
+   "B | D=.specs; eval eval eval eval eval eval eval eval eval eval rm -rf '$D'"
   ],
   "silent": [
    "B | bash -c 'bash -c \"bash -c \\\"bash -c \\\\\\\"rm -f dist/b.txt\\\\\\\"\\\"\"'",
@@ -636,13 +641,16 @@
    "B | find . -name .state.json | xargs -I{} rm -f {} out",
    "B | find . -name .state.json | xargs -I % rm -f out %",
    "B | find . -name roadmap.json | xargs truncate -s 0 x.json",
-   "B | find . -name .state.json | xargs gzip x.json"
+   "B | find . -name .state.json | xargs gzip x.json",
+   "B | for f in $(git status -s .specs); do rm -f \"$f\"; done"
   ],
   "silent": [
    "B | find . -name alpha | xargs rm -f dist/x",
    "B | find dist -name '*.js' | xargs rm -rf out",
    "B | find . -name .state.json | xargs -I{} rm -f dist/{} out",
-   "B | find . -name x.json | xargs truncate -s 0 dist/a.js"
+   "B | find . -name x.json | xargs truncate -s 0 dist/a.js",
+   "B | echo .specs | xargs truncate -s 0 x",
+   "B | ls -A | xargs -I{} trash tmp/{}"
   ]
  },
  "an argument's default, some of the arguments, a default in a -c script": {
@@ -653,7 +661,8 @@
    "B | sh -c 'for d in \"${1:-dist}\" out; do rm -rf \"$d\"; done' _ .specs",
    "B | bash -c 'D=.specs; rm -rf \"${D:-dist}\"'",
    "B | rmd() { rm -rf \"${@:2}\"; }; rmd x .specs/alpha",
-   "B | rmd() { rm -rf \"${@:2:1}\"; }; rmd x .specs dist"
+   "B | rmd() { rm -rf \"${@:2:1}\"; }; rmd x .specs dist",
+   "B | for f in $(find . -name requirements.md); do sh -c 'rm -rf \"${2%/*}\"' _ a \"$f\"; done"
   ],
   "silent": [
    "B | f() { rm -rf \"${1:-.specs}\"; }; f dist; f out",
@@ -677,7 +686,8 @@
    "B | for f in $(find . -name roadmap.json -printf '%p:%m\\n'); do rm -f \"$f\"; done",
    "B | for f in $(find . -name roadmap.json -printf '%H/%P\\n'); do rm -f \"$f\"; done",
    "B | for f in $(find . -name roadmap.json -printf './%P\\n'); do rm -f \"$f\"; done",
-   "B | find . -type d -printf '%P\\n' | grep specs | xargs rm -rf"
+   "B | find . -type d -printf '%P\\n' | grep specs | xargs rm -rf",
+   "B | for f in $(find . -name .state.json -printf '%p.bak\\n'); do rm -f \"$f\"; done"
   ],
   "silent": [
    "B | find dist -name '*.js' -printf '%P\\n' | while read -r f; do rm -f \"$f\"; done",
@@ -690,7 +700,8 @@
   "deny": [
    "PS | 'src','dist' | % { Push-Location $_; gci *.json | ri; Pop-Location }; '.specs/alpha','.specs/beta' | % { Push-Location $_; gci *.json | ri; Pop-Location }",
    "B | for d in src dist; do (cd \"$d\" && git ls-files | xargs rm -f); done; for d in .specs/*; do (cd \"$d\" && git ls-files | xargs rm -f); done",
-   "B | for d in src dist; do (cd \"$d\" && rm -f *.json); done; for d in .specs/*; do (cd \"$d\" && rm -f *.json .*.json); done"
+   "B | for d in src dist; do (cd \"$d\" && rm -f *.json); done; for d in .specs/*; do (cd \"$d\" && rm -f *.json .*.json); done",
+   "B | for d in src dist; do (cd \"$d\" && for f in $(find . -name '*.json'); do rm -rf \"${f%/*}\"; done); done; for d in .specs/*; do (cd \"$d\" && for f in $(find . -name '*.json'); do rm -rf \"${f%/*}\"; done); done"
   ],
   "silent": [
    "PS | 'src','dist' | % { Push-Location $_; gci *.json | ri; Pop-Location }; 'out' | % { Push-Location $_; gci *.json | ri; Pop-Location }",
