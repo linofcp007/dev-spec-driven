@@ -2403,7 +2403,7 @@ const msg = {
           overlap: (to) => `; a la vez se ejecutó una llamada aprobada: los guardias que tenía no se subieron en ${to}, el registro que este proyecto lee ahora`,
         },
         relinked: (p, to) => `${p} (repuesto en su propia carpeta: se quitó el enlace que la llamada dejó con ese nombre, a ${to})`,
-        keyNote: () => " — este proyecto ya no lee su propia entrada en ese registro de los guardias: su .git se movió, se quitó o se sustituyó, o apunta ahora a otra carpeta git",
+        keyNote: () => " — este proyecto ya no lee su propia entrada en ese registro de los guardias: su carpeta se movió o cambió de nombre, o su .git se movió, se quitó o se sustituyó o apunta ahora a otra carpeta git",
         leftNote: () => " — un registro de los guardias que este proyecto ya no lee: su carpeta git se movió, se quitó o se sustituyó, o su .git apunta ahora a otra",
       },
       more: (n) => `y ${n} más`,

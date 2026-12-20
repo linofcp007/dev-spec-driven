@@ -2576,7 +2576,7 @@ const msg = {
         // (1.57) a feature folder renamed by hand with a link left at its old name: the link removed, the state back in its own folder
         relinked: (p, to) => `${p} (put back in its own folder: the link the call left at that name, to ${to}, was removed)`,
         // (1.57) a record read still, but no more under the key this project's guards stand at (a linked worktree inside its main one)
-        keyNote: () => " — this project no longer reads its own entry in that guard record: its .git was moved, removed or replaced, or now names another git folder",
+        keyNote: () => " — this project no longer reads its own entry in that guard record: its folder was moved or renamed, or its .git was moved, removed or replaced or now names another git folder",
         leftNote: () => " — a guard record this project no longer reads: its git folder was moved, removed or replaced, or its .git now names another one",
       },
       more: (n) => `and ${n} more`,

@@ -494,7 +494,9 @@ function judge(ch, ctx) {
     if (!m || m.none) return { verdict: "report", why: ch.other ? "elsewhere" : m ? "raisedOnly" : "unmerged" };
     return held(ch, ctx, { restore: m.buf, merged: m.asWas ? false : ch.other ? "elsewhere" : "here" });
   }
-  const folder = ch.kind === "gone" ? featureFolderOf(ch.file) : null, relink = folder ? linkedFeature(folder) : null;
+  // (1.57, review 2) never a file dev-spec itself moved to where the link leads, in this call: its place is there, with the feature's
+  // documents (the journal's key is a file's real path: through the link, entries are that place's)
+  const folder = ch.kind === "gone" && !entries.some((e) => typeof e.m === "string") ? featureFolderOf(ch.file) : null, relink = folder ? linkedFeature(folder) : null;
   return { ...held(ch, ctx, { restore: ch.kind === "added" ? null : before, noCopy: !beforeKnown }), ...(relink ? { relink } : {}) };
 }
 // (1.57) May a merge of this many bytes run? → null | why not
@@ -504,22 +506,30 @@ const noMerge = (size, ctx) => (size > MERGE_MAX ? "mergeBig" : ctx.deadline - D
 // the floor follows the project. A raise alone — recordRaised, other: never over what is there, never lower — under that record's lock and
 // through its own door (guards.js raiseRecord: never through a link, never a project's .specs, never over a record it can't read), after
 // every undo of the check: one of them may be of that very file. Not beside a call the user approved: what it did stays as it did it.
-// ch.intoKey ([the project's key there before, its key here]): its `.git` is in another folder now — its own entry alone, under its key
-// in the record it reads now. ch.lostKey: the record is read still, but no more by that key — nothing lost where the key held no entry. →
+// ch.intoKey ([the keys it read that record by, its key now]): its `.git` is in another folder now, or it reads by another key — its own
+// entry alone, the strictest of those keys', under its key in the record it reads now. ch.lostKey: the record is read still, but no more by that key — nothing lost where the key held no entry. →
 // "raised" | "held" (that record holds them already) | "failed" (or the one before can't be read: the guards read a broken record at ask at
 // least) | "overlap" (beside another call the user approved: not raised, said) | null (it held none, or the user approved this call)
 function carry(ch, ctx) {
   const dir = ctx.project.dir;
   if (covers(ctx.asked, dir) || !ch.before) return null;
+  if (Date.now() >= ctx.deadline) return "failed";
   let before = copyOf(ch, ctx), rb = before ? ratchetReader(textOf(before)) : null;
   if (!rb || !rb.shaped) return typeof ch.lostKey === "string" ? null : "failed";
   if (typeof ch.lostKey === "string" && !rb(ch.lostKey)) return null;
   if (ch.intoKey) {
-    const e = rb(ch.intoKey[0]), raw = rb.json.ratchet.projects[ch.intoKey[0]];
-    if (!e) return null;
-    const projects = Object.assign(Object.create(null), { [ch.intoKey[1]]: e.broken ? { approvalGuard: e.approvalGuard } : raw });
-    before = Buffer.from(jsonText({ meta: { approvalGuard: LEVELS[Math.max(0, ladderRank("approvalGuard", e.approvalGuard))] }, ratchet: { v: 1, projects } }) + "\n", "utf8");
-    rb = ratchetReader(textOf(before));
+    let text = null;
+    for (const k of ch.intoKey[0]) {
+      const e = rb(k);
+      if (!e) continue;
+      const projects = Object.assign(Object.create(null), { [ch.intoKey[1]]: e.broken ? { approvalGuard: e.approvalGuard } : rb.json.ratchet.projects[k] });
+      const one = Buffer.from(jsonText({ meta: { approvalGuard: LEVELS[Math.max(0, ladderRank("approvalGuard", e.approvalGuard))] }, ratchet: { v: 1, projects } }) + "\n", "utf8");
+      const both = text === null ? { buf: one } : recordRaised(one, text, true);
+      if (both && both.buf) text = both.buf.toString("utf8");
+    }
+    if (text === null) return null;
+    before = Buffer.from(text, "utf8");
+    rb = ratchetReader(text);
   }
   const some = metaOf(rb.json) > 0 || Object.keys(rb.json.ratchet.projects).some((k) => {
     const e = rb(k);
@@ -527,6 +537,9 @@ function carry(ch, ctx) {
   });
   if (!some) return null;
   if (ctx.overlaps.some((o) => covers(o, dir) && !Array.isArray(o.files))) return "overlap";
+  // (review 2) its size asked first: the record's door reads it whole, three times, before it gives the text — one padded to 90 MB ran the
+  // hook past its 10 s, and nothing was said
+  try { if (noMerge(before.length + fs.statSync(ch.into).size, ctx)) return "failed"; } catch { /* none there */ }
   if (Date.now() >= ctx.deadline) return "failed";
   const prev = globalThis[JOURNAL_WRITER];
   globalThis[JOURNAL_WRITER] = "after";
@@ -877,9 +890,11 @@ function undo(ch, r, ctx) {
   globalThis[JOURNAL_WRITER] = "after";
   try {
     const waitMs = Math.max(0, Math.min(AFTER_LOCK_WAIT_MS, Math.floor(ctx.deadline - Date.now())));
-    // (1.57) an observed log: its own lock too, which an append and a trim hold (evidence.js appendLog)
+    // (1.57) an observed log: its own lock too, which an append and a trim hold (evidence.js appendLog) — held by none of them for long: one
+    // still busy after the wait, or that can't be made (review 2: a live, a junk or a folder of a lock left there kept a forged line in
+    // place), is no reason to leave the log: under the feature's lock alone, as before
     const log = (guardedFileOf(ch.file) || {}).setting === "observed" && !entryGone(path.dirname(ch.file)) ? logLockOf(ch.file) : null;
-    const inLog = (fn) => (log ? withLockFile(log, fn, { waitMs, onBusy: () => "busy", onRefused: () => "failed" }) : fn());
+    const inLog = (fn) => (log ? withLockFile(log, fn, { waitMs: ctx.busy.has(log) ? 0 : waitMs, onBusy: () => { ctx.busy.add(log); return fn(); }, onRefused: fn }) : fn());
     return withLockFile(lock, () => inLog(() => {
       const cur = readBytes(ch.file);
       const curD = cur === null ? null : ch.raw && sha256(cur) === ch.raw ? ch.after.d : stateDigest(ch.file, cur);
@@ -991,10 +1006,10 @@ function afterCheck(input) {
   carryAll();
   // (1.57) a state in a folder the replay could not follow, the very one this check put back at the place it left (a folder renamed by hand
   // that dev-spec then moved on): the copy removed, as the one a folder renamed by hand leaves — with other content, reported as before.
-  // Only where every file of the call that held that content and is gone was put back (review 1: two features holding the same state or run
+  // Only where every file of the call that held that content and holds it no more was put back (review 1: two features holding the same state or run
   // line — a folder copied from another, a run logged for both — one deleted, the other moved on: its only copy was removed)
   const set = (c) => (guardedFileOf(c.file) || {}).setting;
-  const gone = seen.filter((x) => x.ch.kind === "gone");
+  const gone = seen.filter((x) => x.ch.kind !== "added"); // (review 2: a place filled again in the same call lost its content too)
   for (const { ch, item, project } of seen) {
     if (item.why !== "move" || !ch.unfollowed || ch.kind !== "added" || !ch.after || !ch.after.d || !isFeatureFile(ch.file)) continue;
     const held1 = gone.filter((x) => set(x.ch) === set(ch) && (!x.ch.before || !x.ch.before.d || x.ch.before.d === ch.after.d));

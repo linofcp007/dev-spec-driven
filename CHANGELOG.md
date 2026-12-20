@@ -14,7 +14,8 @@ use the approval guard (`ask` or `deny`). No new tool, command, operation or dep
   guards fell to the level in `.specs/roadmap.json`. The after-check now raises what the old record held into the record the project
   reads now. It only raises: that record's own entries stay, and nothing in it gets weaker. The report says whether the guards were
   raised, were already there, or could not be raised. A command you approved is left as it is. This also covers a repository above the
-  project replaced by one in the project's own folder, or the other way round: there, only this project's own guards are raised.
+  project replaced by one in the project's own folder, or the other way round, and a project folder renamed in letter case, or moved with a
+  link left at its old name. In these cases only this project's own guards are raised.
 - **An old record is no longer made again where nothing reads it.** When git moved the git folder away, the check used to make the old
   folder again to hold the record. It no longer does, once the project's new record holds the guards.
 - **An emptied record is put back.** A record emptied to nothing, `{}` or `[]` was left in place where the check could not tell whether the
@@ -56,6 +57,7 @@ The 1.56.0 limits still hold, except where the items above change them.
 - The merge can raise another repository's guards. This happens only when this project now reads that repository's git folder, because
   the two then share the record. It never lowers them. Revocations go with the guards: if that repository has a feature with the same
   name, an approval given there before the revocation has to be given again.
+- Guards are not raised into a record too big to merge (4 MB for both). The report says they could not be.
 - Guards are not raised while another command you approved runs in the same project. The report says so.
 - A record and its hard link are two files to the guards, so they get two lines.
 - A run is logged without the lock if it stays busy for more than a second and a half. It can then still be lost to an undo.

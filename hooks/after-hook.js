@@ -68,6 +68,10 @@ const COMMIT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const lstat = (p) => { try { return fs.lstatSync(p); } catch { return null; } };
+// (1.57, review 2) a file's or a folder's identity — device and inode of a bigint stat, read unsigned: Node gives them signed, and an inode of
+// 2^63 on (an overlay with xino, an NTFS sequence number of 0x8000 on) came out negative, no identity —, or null where the file system
+// gives none: an inode of 0, or all ones (ReFS: an id 64 bits do not hold)
+const idOf = (st) => { const ino = BigInt.asUintN(64, st.ino); return ino === 0n || ino === 2n ** 64n - 1n ? null : BigInt.asUintN(64, st.dev) + ":" + ino; };
 const readText = (p) => { try { return fs.readFileSync(p, "utf8").trim(); } catch { return null; } };
 const unlink = (p) => { try { fs.unlinkSync(p); } catch { /* gone */ } };
 const sessionEnv = () => ({ CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR, SPEC_PROJECT_DIR: process.env.SPEC_PROJECT_DIR });
@@ -292,7 +296,7 @@ function carryInto(sdir, projects, now) {
   for (const p of projects) for (const [f, e] of Object.entries(p.files)) if (!held.has(f)) held.set(f, e);
   // (1.57) a feature folder renamed by hand in letter case alone, its state unreadable: the one file held whose path differs in case
   // alone, and is the same file reached by the old spelling (where the file system folds case) — the carry goes on under its name now
-  const P = probe(), id = (p) => { const st = lstat(p); return st && st.ino ? st.dev + ":" + st.ino : null; };
+  const P = probe(), id = (p) => { try { return idOf(fs.lstatSync(p, { bigint: true })); } catch { return null; } };
   for (const f of P.FOLD_CASE ? Object.keys(c).filter((x) => !held.has(x)) : []) {
     const now = [...held.keys()].filter((g) => g.toLowerCase() === f.toLowerCase());
     if (now.length === 1 && !c[now[0]] && id(f) !== null && id(f) === id(now[0])) { c[now[0]] = c[f]; delete c[f]; }
@@ -336,8 +340,8 @@ function carryFrom(sdir, pre, items) {
 function sameFiles(a, b, gone, added) {
   const pairs = new Map();
   if (!gone.length || !added.length) return pairs;
-  const id = (f) => { try { const st = fs.lstatSync(f, { bigint: true }); return st.isFile() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
-  const dirId = (f) => { try { const st = fs.statSync(path.dirname(f), { bigint: true }); return st.isDirectory() && st.ino !== 0n ? st.dev + ":" + st.ino : null; } catch { return null; } };
+  const id = (f) => { try { const st = fs.lstatSync(f, { bigint: true }); return st.isFile() ? idOf(st) : null; } catch { return null; } };
+  const dirId = (f) => { try { const st = fs.statSync(path.dirname(f), { bigint: true }); return st.isDirectory() ? idOf(st) : null; } catch { return null; } };
   const P = probe(), rec = (e) => !!(e && e.r);
   const fold = (f) => path.resolve(f).toLowerCase();
   const recById = new Map(), byFold = new Map(); // byFold null: two added keys
@@ -374,9 +378,8 @@ function sameFiles(a, b, gone, added) {
 // a directory slot the next folder there takes), maybe.
 function folderId(dir) {
   try {
-    const st = fs.statSync(dir, { bigint: true });
-    if (!st.isDirectory() || st.ino === 0n) return null;
-    return `${st.dev}:${st.ino}:${process.platform === "win32" ? (st.ino >= 2n ** 48n ? 1 : 0) : st.birthtimeNs > 0n ? st.birthtimeNs : 0}`;
+    const st = fs.statSync(dir, { bigint: true }), id = st.isDirectory() ? idOf(st) : null;
+    return id && `${id}:${process.platform === "win32" ? (BigInt.asUintN(64, st.ino) >= 2n ** 48n ? 1 : 0) : st.birthtimeNs > 0n ? st.birthtimeNs : 0}`;
   } catch { return null; }
 }
 const FOLDER_ID = /^(\d+:\d+):(\d+)$/;
@@ -577,15 +580,17 @@ function after(payload, ids, started) {
   };
   const readsAll = new Set(nowW.recs.flatMap((s) => [...s]));
   // (1.57) the record a project reads now where it read one before (site: { t, r, k }) — through the same `.git` (the folder holding it: t) →
-  // { into } —, or, none in that folder now, the nearest it reads (a `.git` made in the project's own folder, or the one above it): the
-  // project's own entry alone, under its key there → { into, intoKey: [key before, key now] } | {} (it reads none, the same one by the same
-  // key, or its folder is gone: review 1, a nested clone deleted got an entry in the repository above)
+  // { into } —, or, none in that folder now, the nearest it reads (a `.git` made in the project's own folder, or the one above it), or one it
+  // reads by another key (review 2: its folder renamed in letter case, or moved with a link left at its old name): the project's own
+  // entry alone, under its key there → { into, intoKey: [its keys in the record before, its key now] } (review 2: every key it read that record
+  // by — the stricter of two was lost) | {} (it reads none, the same one by the same key, or its folder is gone: review 1, a nested clone
+  // deleted got an entry in the repository above; its .specs/ moved aside is no such case — review 2)
   const sitesOf = (p) => (Array.isArray(p.sites) ? p.sites.filter((s) => isObj(s) && typeof s.t === "string" && typeof s.r === "string" && typeof s.k === "string") : []);
   const intoNow = (i, was) => {
-    if (!was || !lstat(path.join(pre.projects[i].dir, ".specs"))) return {};
+    if (!was || !lstat(pre.projects[i].dir)) return {};
     const sites = nowW.sites[i] || [], now = sites.find((s) => s.t === was.t) || sites[0];
     if (!now || (now.r === was.r && now.k === was.k)) return {};
-    return now.t === was.t ? { into: now.r } : { into: now.r, intoKey: [was.k, now.k] };
+    return now.t === was.t && now.k === was.k ? { into: now.r } : { into: now.r, intoKey: [[...new Set([was, ...sitesOf(pre.projects[i]).filter((s) => s.r === was.r)].map((s) => s.k))], now.k] };
   };
   const siteNaming = (p, rec) => sitesOf(p).find((s) => s.r === rec);
   const SAME = new Set(), FROM_OTHER = new Set(); // (1.56) record changes: in their own git folder; added here, held by another's walk before
@@ -667,7 +672,7 @@ function after(payload, ids, started) {
     // worktree's, its linked worktree's record), which this one no longer reads: its note here (via) — the change itself, if any, is judged
     // on the line of the project that held it (review 2: the linked worktree listed after its main worktree lost the record and its floor,
     // and no line said so)
-    for (const { r } of sitesOf(p)) {
+    for (const r of new Set(sitesOf(p).map((s) => s.r))) { // (review 2: a record read by two keys got two lines)
       if (a[r]) continue;
       const h = held.get(ek(r));
       if (!h || h.i === i || readBy(mineNow, r)) continue;
@@ -717,8 +722,8 @@ function after(payload, ids, started) {
   // link in another git folder is another entry, judged and put back on its own
   const entryNow = (f) => {
     try {
-      const st = fs.lstatSync(f, { bigint: true }), d = hereId(gitFolderId(f));
-      return d !== null && st.isFile() && st.ino !== 0n ? [d, st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join(":") : null;
+      const st = fs.lstatSync(f, { bigint: true }), d = hereId(gitFolderId(f)), id = idOf(st);
+      return d !== null && st.isFile() && id !== null ? [d, id, st.size, st.mtimeNs, st.ctimeNs].join(":") : null;
     } catch { return null; }
   };
   const records = perProject.flatMap((pp) => pp.changes.filter((ch) => ch.record && !drop.has(ch)).map((ch) => ({ ch, pp })));

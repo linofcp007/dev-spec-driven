@@ -172,6 +172,17 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         writeInPlace(x.J.rec, LOW);
       }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.J.d } }),
       check: (x) => lineCount(x.r) === (moved ? 2 : 1) && (x.r.reason.match(/\(put back as it was\)/g) || []).length === lineCount(x.r) && read(x.rec) === x.recB && read(x.I.rec) === x.I.recB });
+    // (1.57, review 2) a project (d, deny) in a folder of a repository (B); its entry raised under another key, the old one's record as it was
+    const subRepo = (b) => {
+      const B = path.join(b, "B"), d = path.join(B, "sub");
+      fs.mkdirSync(d, { recursive: true });
+      if (git(B, "init", "-q").status !== 0) return { skip: "git init failed" };
+      git(B, "symbolic-ref", "HEAD", "refs/heads/main");
+      as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(d); });
+      const rec = path.join(B, ".git", ".specs", "roadmap.json"), recB = read(rec);
+      return recB && P.ratchetEntryOf(recB, "sub") ? { d, B, rec, recB } : { skip: "no record was written as expected" };
+    };
+    const keyRaised = (x, f, k) => (P.ratchetEntryOf(read(f), k) || {}).approvalGuard === "deny" && (P.ratchetEntryOf(read(f), "sub") || {}).approvalGuard === "deny" && x.r.reason.includes(RAISED) && x.r.reason.includes("this project no longer reads its own entry in that guard record: its folder was moved or renamed");
     const repoint = (x) => { bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git"))); };
     const link = (to, at) => fs.symlinkSync(to, at, WIN ? "junction" : "dir");
     const canLink = (b) => { try { fs.mkdirSync(path.join(b, "probe-t"), { recursive: true }); link(path.join(b, "probe-t"), path.join(b, "probe-l")); return true; } catch { return false; } };
@@ -305,6 +316,16 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       nestedWtHeld: { ...nestedWt((x) => writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)), () => null, (x) => { put(path.join(x.other, ".specs", "roadmap.json"), x.recB); }), check: (x) => x.r.reason.includes("other.git/.specs/roadmap.json (a guard record that appeared: kept") && lineCount(x.r) === 1 && !x.r.reason.includes("its own entry in that guard record") && read(path.join(x.other, ".specs", "roadmap.json")) === x.recB && read(x.rec) === x.recB },
       nestedWtNoEntry: { ...nestedWt((x) => writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)), () => null, (x) => { x.recB = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { "wt/w1": { approvalGuard: "deny" } } } }) + "\n"; fs.writeFileSync(x.rec, x.recB); }), quiet: true, check: (x) => !fs.existsSync(path.join(x.other, ".specs")) && read(x.rec) === x.recB },
       nestedWtLowered: nestedWt((x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); writeInPlace(x.rec, LOW); }, (x) => [path.join(x.other, ".specs", "roadmap.json"), "."]),
+      // (review 2) read by two keys ("." at ask, its path at deny), its own `.git` taken away and the main one's pointed elsewhere: the stricter
+      // of both raised; the main worktree's git folder moved by git with both in the call: one line each, never two of one record
+      nestedWtTwoKeys: { ...nestedWt((x) => { fs.unlinkSync(path.join(x.w, ".git")); fs.renameSync(path.join(x.m, ".git"), path.join(path.dirname(x.m), "a.git")); fs.writeFileSync(path.join(x.m, ".git"), gitdirLine(x.other)); }, () => null, (x) => {
+          x.recB = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "ask", guard: "tests" }, "wt/w1": { approvalGuard: "deny", evidence: "observed" } } } }) + "\n"; fs.writeFileSync(x.rec, x.recB); }),
+        check: (x) => { const e = P.ratchetEntryOf(read(path.join(x.other, ".specs", "roadmap.json")), "wt/w1") || {}; return e.approvalGuard === "deny" && e.guard === "tests" && e.evidence === "observed" && x.r.reason.includes(RAISED); } },
+      // its entry one the guards read broken (read at the strictest level the text names): raised as that level, a whole entry
+      nestedWtBroken: { ...nestedWt((x) => fs.unlinkSync(path.join(x.w, ".git")), () => null, (x) => { x.recB = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": "deny" } } }) + "\n"; fs.writeFileSync(x.rec, x.recB); }),
+        check: (x) => { const e = P.ratchetEntryOf(read(x.rec), "wt/w1") || {}; return e.approvalGuard === "deny" && !e.broken && x.r.reason.includes(RAISED) && JSON.parse(read(x.rec)).ratchet.projects["."] === "deny"; } },
+      nestedWtOneLine: { ...nestedWt((x) => git(x.m, "init", "-q", "--separate-git-dir=" + path.join(path.dirname(x.m), "moved.git")), () => null, (x) => { as("mcp", null, () => { S.initProject(x.m, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(x.m); }); x.recB = read(x.rec); x.cwd = x.m; }),
+        opts: (x) => ({ cwd: x.m, env: { CLAUDE_PROJECT_DIR: x.w } }), check: (x) => lineCount(x.r) === 3 && (x.r.reason.match(/judged for the other project of this call that held it/g) || []).length === 1 },
       nestedWtRespelled: { ...nestedWt((x) => { asked(SID, "toolu_other" + nextN(), { t: Date.now(), dirs: [x.w], all: false, c: 1, a: "agent-x" }); const l = path.join(path.dirname(x.m), "ml"); link(x.m, l); writeInPlace(path.join(x.w, ".git"), gitdirLine(path.join(l, ".git", "worktrees", "w1"))); }, () => null, (x) => (canLink(path.dirname(x.m)) ? null : { skip: "no folder links on this machine" })), quiet: true, check: (x) => read(x.rec) === x.recB },
       // (review 1) a project folder deleted with its own repository, inside another one: no entry made for it there
       projectGone: { setup: (b) => { const x = nestedRepo(b); return x.skip ? x : { ...x, cwd: x.B }; }, act: (x) => { fs.rmSync(x.d, { recursive: true, force: true }); }, opts: (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } }),
@@ -333,6 +354,30 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       appearedBeside: { setup: (b) => { const I = sepRepo(path.join(b, "i")); if (I.skip) return I; const J = sepRepo(path.join(b, "j"), "deny"), V = sepRepo(path.join(b, "v"), "deny"); return J.skip ? J : V.skip ? V : { ...I, J, V }; },
         act: (x) => { writeInPlace(path.join(x.d, ".git"), gitdirLine(x.V.gd)); writeInPlace(x.J.rec, LOW); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.J.d } }),
         check: (x) => x.r.reason.includes("(a guard record that appeared: kept") && x.r.reason.includes("(put back as it was)") && lineCount(x.r) === 3 && read(x.J.rec) === x.J.recB },
+      // (review 2) the new folder's record padded past what a merge can hold: said at once, never read whole by the record's own door (a 90 MB
+      // one ran the hook past its 10 s: nothing said) — JSON.parse on it no more than the walk and the judging of it take
+      carriedBig: { setup: (b) => sepRepo(b, "deny"), act: (x) => {
+          repoint(x);
+          x.big = '{"meta":{},"pad":"' + "x".repeat(5 * 1024 * 1024) + '","ratchet":{"v":1,"projects":{"sub/x":{"approvalGuard":"ask"}}}}\n';
+          put(path.join(nowAt(x), ".specs", "roadmap.json"), x.big);
+          const parse = JSON.parse; x.parsed = 0;
+          JSON.parse = function (t) { if (typeof t === "string" && t.length > 5e6) x.parsed++; return parse.apply(JSON, arguments); };
+          x.after = () => { JSON.parse = parse; };
+        },
+        check: (x) => x.r.reason.includes("the guards it held could NOT be raised into ") && read(path.join(nowAt(x), ".specs", "roadmap.json")) === x.big && read(x.rec) === x.recB && x.parsed <= 2 },
+      // (review 2) the project's folder moved inside its repository and a link left at its old name: it reads the same record by another key —
+      // its entry raised there too (silent, its level fallen); renamed in letter case alone, where the file system folds case; moved and the
+      // repository's `.git` pointed elsewhere in one call: its own entry under its new key, never "holds" by the old one
+      keyMoved: { setup: (b) => (canLink(b) ? subRepo(b) : { skip: "no folder links on this machine" }), act: (x) => { fs.mkdirSync(path.join(x.B, "pkg")); fs.renameSync(x.d, path.join(x.B, "pkg", "s2")); link(path.join(x.B, "pkg", "s2"), x.d); },
+        check: (x) => keyRaised(x, x.rec, "pkg/s2") && lineCount(x.r) === 1 },
+      keyCase: { setup: (b) => (P.FOLD_CASE ? subRepo(b) : { skip: "the file system keeps letter case apart" }), act: (x) => fs.renameSync(x.d, path.join(x.B, "SUB")), check: (x) => keyRaised(x, x.rec, "SUB") },
+      keyMovedRepoint: { setup: (b) => { const x = canLink(b) ? subRepo(b) : { skip: "no folder links on this machine" }; if (!x.skip) bare(path.join(x.B, ".git"), path.join(b, "o.git")); return { ...x, o: path.join(b, "o.git") }; },
+        act: (x) => { fs.renameSync(x.d, path.join(x.B, "s2")); link(path.join(x.B, "s2"), x.d); fs.renameSync(path.join(x.B, ".git"), path.join(path.dirname(x.B), "a.git")); fs.writeFileSync(path.join(x.B, ".git"), gitdirLine(x.o)); },
+        check: (x) => (P.ratchetEntryOf(read(path.join(x.o, ".specs", "roadmap.json")), "s2") || {}).approvalGuard === "deny" && x.r.reason.includes(RAISED) },
+      // (review 2) its .specs/ moved aside in the call that points its `.git` elsewhere: the guards follow all the same (the next call put .specs/
+      // back with the floor gone)
+      specsAside: { setup: (b) => sepRepo(b, "deny"), act: (x) => { fs.renameSync(path.join(x.d, ".specs"), path.join(x.d, "aside")); repoint(x); },
+        check: (x) => x.r.reason.includes(RAISED) && read(path.join(nowAt(x), ".specs", "roadmap.json")) === x.recB },
       // C-7: the record's own meta level alone taken down by the session's CLI (journaled): the call's own — put back
       metaByCli: { setup: (b) => sepRepo(b, "deny"), act: (x) => { const j = JSON.parse(x.recB); j.meta.approvalGuard = "off"; as("cli", SID, () => E.writeFileAtomic(x.rec, js(j) + "\n")); },
         check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (put back as it was)") && read(x.rec) === x.recB },
@@ -558,7 +603,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         const x = res[k], stat0 = fs.statSync;
         if (x.skip) continue;
         if (rows[k].pin !== undefined) pinId(rows[k].pinAt ? rows[k].pinAt(x) : x.gd, rows[k].pin);
-        try { x.r = call(x.d, () => rows[k].act(x), rows[k].opts ? rows[k].opts(x) : {}); } finally { fs.statSync = stat0; }
+        try { x.r = call(x.d, () => rows[k].act(x), rows[k].opts ? rows[k].opts(x) : {}); } finally { fs.statSync = stat0; if (x.after) x.after(); }
       }
       if (!res.two.skip) {
         const { I: i, J: jj } = res.two;
@@ -881,6 +926,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     put(file, "x");
     const withStat = (st, fn) => { fs.statSync = function (p) { return path.resolve(String(p)) === path.resolve(d) ? { isDirectory: () => true, ...st } : stat0.apply(fs, arguments); }; try { return fn(); } finally { fs.statSync = stat0; } };
     const own = H.folderId(d), slot = withStat({ dev: 1n, ino: 77n, birthtimeNs: 5n, ctimeNs: 9n }, () => H.folderId(d)), none = withStat({ dev: 1n, ino: 0n, birthtimeNs: 5n, ctimeNs: 9n }, () => H.folderId(d));
+    // (review 2) an inode of 2^63 on comes signed out of Node's bigint stats: read unsigned, an identity like any other; all ones: none (ReFS)
+    const at = (ino, birth) => withStat({ dev: 1n, ino, birthtimeNs: birth, ctimeNs: 9n }, () => H.folderId(d)), far = at(-5n, 5n), farLater = at(-5n, 6n), farOther = at(-6n, 5n), ones = at(-1n, 5n);
     const T = [["1:5:100", "1:5:100", true], ["1:5:100", "1:5:200", "maybe"], ["1:5:0", "1:5:0", "maybe"], ["1:5:0", "1:5:100", "maybe"], ["1:5:100", "1:5:0", "maybe"], ["1:5:100", "1:6:100", false], ["2:5:100", "1:5:100", false],
       [null, "1:5:100", null], ["1:5:100", null, null], ["1:5", "1:5", null]];
     all("1.57 AFTER (ID): a folder before the call and one after it — the same by device, inode and birth time; another inode another folder; the same inode with another birth time, or none, maybe (got " +
@@ -888,6 +935,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       "the table": () => T.every(([a, b, w]) => H.sameFolder(a, b) === w),
       "a real folder is the one it is": () => own !== null && [true, "maybe"].includes(H.sameFolder(own, H.folderId(d))),
       "a FAT directory slot is maybe the same folder on Windows": () => H.sameFolder(slot, slot) === (WIN ? "maybe" : true),
+      "an inode of 2^63 on: the same folder, maybe it by another birth time (Windows: the same), another by another inode": () => far !== null && H.sameFolder(far, far) === true && H.sameFolder(far, farLater) === (WIN ? true : "maybe") && H.sameFolder(far, farOther) === false,
+      "an inode of all ones: none": () => ones === null,
       "no inode, a file, nothing there: none": () => none === null && H.folderId(file) === null && H.folderId(path.join(d, "gone")) === null,
     });
   }
