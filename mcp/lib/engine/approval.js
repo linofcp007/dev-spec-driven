@@ -366,10 +366,16 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     const prog = at >= 0 ? -1 : programAt(words, raw);
     let shell = null, posix = false;
     for (let j = 0; j < end; j++) {
-      if (shell && /\s/.test(words[j]) && want(words[j])) add(readScript(words[j], shell));
+      if (shell && /\s/.test(words[j]) && want(words[j])) {
+        const was = c.args;
+        if (more && posix && words[j - 1] === "-c") c.args = raw.slice(j + 2, end); // (1.57: what a -c script is given, behind its name)
+        add(readScript(words[j], shell));
+        c.args = was;
+      }
       // `sh -c 'node "$0" approve x tasks' cli/dev-spec.js` — a POSIX shell's -c script with its positional
       // parameters ($0 … $9, "$@", $*) taken from the words after it, then read as a script.
-      if (more && posix && words[j] === "-c" && j + 1 < end) { const given = raw.slice(j + 2, end), s1 = opArguments(words[j + 1], given.concat(c.found && words.pipeFrom && !given.some((w) => w.includes("{}")) ? ["{}"] : [])); if (s1 !== words[j + 1]) lex(withPositionals(s1, given, c), "bash"); } // (1.57: `${1%/*}`)
+      // (1.57: `${1%/*}`, `${1:-x}`; its text as it is written: a default in it is for the names it has there)
+      if (more && posix && words[j] === "-c" && j + 1 < end) { const given = raw.slice(j + 2, end), s0 = segs[si][segs[si].indexOf("-c") + 1] || words[j + 1], s1 = opArguments(s0, given.concat(c.found && words.pipeFrom && !given.some((w) => w.includes("{}")) ? ["{}"] : [])); if (s1 !== words[j + 1]) lex(withPositionals(s1, given, c), "bash"); }
       if (posix && words[j] === "-c" && j + 1 < end && /\$(?:[0-9@*]|\{[0-9@*]\})/.test(words[j + 1])) lex(withPositionals(words[j + 1], raw.slice(j + 2, end).concat(values && c.found && words.pipeFrom && !words.slice(0, end).some((w) => w.includes("{}")) ? ["{}"] : []), c), "bash"); // (1.53: under xargs, what it reads)
       const p = approvalProgram(words[j]);
       if (APPROVAL_SHELLS.has(p)) { shell = approvalShellMode(p); posix = APPROVAL_POSIX_SHELLS.has(p); }

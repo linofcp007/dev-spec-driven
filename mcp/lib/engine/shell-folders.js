@@ -100,16 +100,18 @@ function wholeHere(w, ctx) {
   // (`${d%/}`: the same folder; `${X:-dist}`: what it is where the command sets no X)
   return s.replace(RE_PWD_PATH, () => "$PWD").replace(RE_TRIM_REF, (m, n) => "${" + n + "}").replace(RE_ELSE_REF, (m, n, d) => (has(n.toLowerCase()) || isHere(n.toLowerCase()) ? "${" + n + "}" : d)).replace(RE_SHELL_VAR_REF, (m, a, b, c) => {
     const k = String(a || b || c || "").toLowerCase();
-    if (!k) return byValues(ctx) ? argText(m, ctx) : m;
+    if (!k) return byValues(ctx) ? argText(m, ctx, s) : m;
     if (has(k)) return m;
     if (k === "oldpwd") return ctx.prev ? wholeAt({ ...ctx.prev, wholes: ctx.wholes, win: ctx.win }) : m;
     return k === "pwd" || (c && k === "cd") ? hereText(ctx) : isHere(k) ? homeOf(ctx) : m;
   });
 }
 // (1.53) `$1`, `${2:-x}`, `$@`: what `set --` or a function's call gave (ctx.args) — unknown where nothing did —, and `${A[1]}`, an array's element
-function argText(m, ctx) {
+function argText(m, ctx, s) {
   const q = /^\$\{?([1-9]|[@*])(?::?-([^{}]*))?\}?$/.exec(m), el = q ? null : /^\$\{([A-Za-z_]\w*)\[(\d{1,4})\]\}$/.exec(m);
   if (q && ctx.args) return /\d/.test(q[1]) ? ctx.args[q[1] - 1] || q[2] || "" : ctx.args.join(" ");
+  // (1.57: the command's own script is given none — not a script's in its words; a function's body where it is written: unknown)
+  if (q && q[2] && byMore(ctx) && !/\s/.test(s.replace(/\$\{[^{}]*\}/g, "")) && !(ctx.branch && ctx.branch.stack.some((r) => r.def))) return q[2];
   const t = el && ctx.arrays && own(ctx.arrays, el[1].toLowerCase()) ? ctx.arrays[el[1].toLowerCase()].split(/\s+/)[el[2]] : undefined;
   return t === undefined ? m : t;
 }
@@ -123,7 +125,7 @@ function wholeWords(words, mode, ctx, next) {
   const quoted = new Set(words.quoted || []), subst = new Set(words.subst || []), rw = words.raw || words, set = (w, q) => ({ w, r: w, q, s: false });
   const said = new Map(), put = (w, i) => { const t = wholeHere(words.whole && words.whole.has(i) ? textAt(words, i, mode, ctx, said) : w, ctx); return t === SHELL_VAR ? "" : t; };
   let list = words.map((w, i) => ({ w: put(w, i), r: put(rw[i], i), q: quoted.has(i), s: subst.has(i), p: !!words.outs && words.outs.has(i) && byValues(ctx) })), done = false, track = null;
-  if (mode === "bash" && ctx.args) list = list.flatMap((x, i) => (/^\$(?:\{[@*]\}|[@*])$/.test(words[i]) ? ctx.args.map((w) => set(w, true)) : [x])); // (1.53)
+  if (mode === "bash" && ctx.args) list = list.flatMap((x, i) => { const m = /^\$(?:\{[@*](?::([1-9])(?::(\d))?)?\}|[@*])$/.exec(words[i]), from = m && m[1] ? m[1] - 1 : 0; return m && (!m[1] || byMore(ctx)) ? ctx.args.slice(from, m[2] ? from + Number(m[2]) : undefined).map((w) => set(w, true)) : [x]; }); // (1.53; `"${@:2}"`, 1.57)
   if (mode === "ps") {
     if (ctx.splat) list = list.flatMap((x) => { const m = x.q ? null : /^@([A-Za-z_]\w*)$/.exec(x.w), l = m && own(ctx.splat, m[1].toLowerCase()) ? ctx.splat[m[1].toLowerCase()] : null; return l ? l.map((w) => set(w, false)) : [x]; }); // (1.53)
     if (byMore(ctx)) list = list.flatMap((x) => { const m = x.q ? null : /^@([A-Za-z_]\w*)$/.exec(x.w), l = m && foldTexts("$" + m[1], mode, ctx); return l && l.length ? l.map((w) => set(w, false)) : [x]; }); // (1.57: a list's items)

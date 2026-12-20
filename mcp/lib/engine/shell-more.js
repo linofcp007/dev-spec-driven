@@ -27,7 +27,7 @@ const byMore = (ctx) => !!(ctx.wholes && ctx.wholes.more);
 // Does the text have a shape only this reading reads? (One pass each.)
 const RE_MORE = [
   /\bfor[ \t]+[A-Za-z_]\w*\s*(?:;|\bdo\b)/, // a loop over the arguments
-  /\$\{(?:[A-Za-z_]\w*(?:\[[@*\d]+\])?|\d)(?:[%#^/,]|:(?:[ \t]*:|[ \t(]*(?:-[ \t(]*)?\d))/, // an expansion's operator
+  /\$\{(?:[A-Za-z_]\w*(?:\[[@*\d]+\])?|\d)(?:[%#^/,]|:(?:[ \t]*:|[ \t(]*(?:-[ \t(]*)?\d))|\$\{(?:\d:?-|[@*]:)|-c[ \t]+'[^']*\$\{\w+:?[-=]/, // an expansion's operator; an argument's default, some of them; a default in a script
   /\bdirname\b|-printf\b|\bsplit-path\b|\.(?:Directory(?:Name)?|Parent|PSParentPath)\b|\b(?:DirectoryName|PSParentPath)\b|\bsed\b/i, // the folder of an item
   /<<<|(?:\$\(|`)[ \t]*(?:echo|printf|print)\b|\b(?:echo|printf|print)\b[^|;&\n]{0,256}\|/, // a value printed, read again
   /\([ \t]*\)\s*[{(]|\bfunction\b|\bfilter\b|=[ \t]*\{/i, // a function, a block held
@@ -177,8 +177,8 @@ function opRefs(text, ctx) {
   });
 }
 // (`sh -c 'rm -rf "${1%/*}"' _ x`: an operator on an argument — that argument under a name; `$0`: the first behind the script)
-const RE_OP_ARG = /\$\{([0-9])(?=[%#^/,]|:(?:[ \t]*:|[ \t(]*(?:-[ \t(]*)?\d))/g;
-const opArguments = (script, args) => { const used = new Set(); const t = script.replace(RE_OP_ARG, (m, d) => { used.add(d); return "${__arg" + d; }); return used.size ? [...used].map((d) => "__arg" + d + "='" + String(args[d] === undefined ? "" : args[d]).replace(/'/g, "") + "'; ").join("") + t : script; };
+const RE_OP_ARG = /\$\{([0-9])(?=[%#^/,]|:(?:[ \t]*:|[ \t(]*(?:-[ \t(]*)?\d)|(:?-))/g;
+const opArguments = (script, args) => { const used = new Set(); const t = script.replace(RE_OP_ARG, (m, d, or) => { if (or && !args[d]) return m; used.add(d); return "${__arg" + d; }); return used.size ? [...used].map((d) => "__arg" + d + "='" + String(args[d] === undefined ? "" : args[d]).replace(/'/g, "") + "'; ").join("") + t : script; };
 
 // ---- What commands print: a function called, the commands of a substitution, the blocks an assignment takes its value from → items
 const GIVEN_DEEP = 8, GIVEN_ITEMS = 1024;

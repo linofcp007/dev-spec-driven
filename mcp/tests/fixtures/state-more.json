@@ -617,5 +617,25 @@
    "B | find . -name .state.json | xargs -I{} rm -f dist/{} out",
    "B | find . -name x.json | xargs truncate -s 0 dist/a.js"
   ]
+ },
+ "an argument's default, some of the arguments, a default in a -c script": {
+  "deny": [
+   "B | D=${1:-.specs}; rm -rf \"$D\"",
+   "B | bash -c 'rm -rf \"${1:-.specs}\"'",
+   "B | bash -c 'D=${2:-.specs}; rm -rf \"$D\"' _ dist",
+   "B | sh -c 'for d in \"${1:-dist}\" out; do rm -rf \"$d\"; done' _ .specs",
+   "B | bash -c 'D=.specs; rm -rf \"${D:-dist}\"'",
+   "B | rmd() { rm -rf \"${@:2}\"; }; rmd x .specs/alpha",
+   "B | rmd() { rm -rf \"${@:2:1}\"; }; rmd x .specs dist"
+  ],
+  "silent": [
+   "B | f() { rm -rf \"${1:-.specs}\"; }; f dist; f out",
+   "B | D=${1:-dist}; rm -rf \"$D\"",
+   "B | set -- dist; D=${1:-.specs}; rm -rf \"$D\"",
+   "B | bash -c 'rm -rf \"${1:-.specs}\"' _ dist",
+   "B | bash -c 'D=${1:-.specs}; rm -rf \"$D\"' _ dist",
+   "B | bash -c 'rm -rf \"${1:-dist}\"' _ out",
+   "B | f() { rm -rf \"${1:-.specs}\"; }; for d in dist out; do f \"$d\"; done"
+  ]
  }
 }
