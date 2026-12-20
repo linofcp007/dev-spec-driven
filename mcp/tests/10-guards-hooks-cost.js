@@ -1439,7 +1439,7 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
     const P = "C:/Users/fixture-user/proj";
     const pins = {
       "a cmdlet's own group": ["[a] $x = Set-Content -Path (Join-Path .specs roadmap.json) -Value x", "deny roadmap", 0],
-      "a group behind a program's name": ["$env:ComSpec = @('.specs/roadmap.json', 'dist')", "ask specs-arg", 0],
+      "a group behind a program's name": ["$env:ComSpec = @('.specs/roadmap.json', 'dist')", "allow", 0], // (1.58: a value given, nothing run)
       "a .NET call behind its operator": ["$y = [a] $x =[IO.File]::Delete('.specs/roadmap.json')", "deny roadmap specs-arg", 0],
       "a list on the next line": ["$x -=Remove-Item a,\n'.specs/roadmap.json'", "deny roadmap", 0],
       "a value that is a path": ["$env:ComSpec = $y = .specs/roadmap.json a", "ask specs-arg", 0],

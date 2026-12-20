@@ -77,9 +77,9 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const plain = by("grep -rl --exclude-dir=.specs foo . | xargs sed -i 's/a/b/'", bg);
     fs.rmSync(path.join(p, ".guardian"), { recursive: true });
     ok(js(past) === js(["ask", "allow"]) && plain === "allow", "1.57 state reach — a background call past the reading's own depth, and one that reaches only what nothing guards (got " + js([past, plain]) + ")");
-    // (an operator of PowerShell's behind a name is no switch of the program the name holds: as it was read before — asked about)
+    // (an operator of PowerShell's behind a name is no switch of the program the name holds; 1.58: a value that runs nothing, asked about no more)
     const op = ["$r = 'rm'; $r -in 'a', '.specs'; $x = $(1; 2)", "$r = 'del'; $r -notin 'a', '.specs'; $x = $(1; 2)"].map((c) => judge("PS", c));
-    ok(js(op) === js(["ask", "ask"]), "1.57 state reach — PowerShell's own operators behind a name: no command's switches (got " + js(op) + ")");
+    ok(js(op) === js(["silent", "silent"]), "1.57 state reach — PowerShell's own operators behind a name: no command's switches (got " + js(op) + ")");
     // …and one the command itself leaves running: a single `&` after it, nohup, setsid, a job, a process of its own
     const gone = "grep -rl approvals . | xargs rm -f", job = "gci -r -fo -File | ? Length -gt 100 | ri -fo", BG = "Bash", PW = "PowerShell";
     const aside = [[BG, [gone + " &", gone + " & echo started", "nohup sh -c '" + gone + "' >/dev/null 2>&1 &", "grep -rl approvals . | xargs rm -f start &", "setsid sh -c '" + gone + "'", "(" + gone + ") &", "{ " + gone + "; } & disown", "for f in $(grep -rl approvals .); do rm -f \"$f\"; done &", "if true; then " + gone + "; fi &", "sleep 5 && " + gone + " &", gone + " && echo done &", "sh -c '" + gone + " &'", "f() { " + gone + "; }; f &"]],

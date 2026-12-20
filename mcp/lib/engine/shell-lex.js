@@ -34,7 +34,8 @@ const APPROVAL_EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit
 // follow, a partial payload, a script fed to a shell out of sight, an unknown program run on .specs/ files, the hook's own
 // failure past its pre-check, a projectDir the hook can't read. (The hook's deadline — why "timeout", 1.41.1 — is the hook's own ask:
 // it never reaches a decision here.) (1.57) "background": what a call the after-check does not see may remove (approvalGuardDecision).
-const APPROVAL_ASK_WHYS = ["unparsed", "partial", "fed", "specs-arg", "pathspec-file", "background", "error", "project"];
+// (1.58) "carried": a path of .specs/ handed on in a way no reading follows (shell-carried.js).
+const APPROVAL_ASK_WHYS = ["unparsed", "partial", "fed", "specs-arg", "pathspec-file", "background", "carried", "error", "project"];
 // (The guarded files — .specs/roadmap.json, a .state.json below .specs/ and a harness-observed run log: hooks/observe-hook.js appends
 // the runs Claude Code SAW to .specs/<f>/.execution/observed.jsonl, .specs/.execution/observed.jsonl for a project check, and an agent
 // writing it forges observed evidence — are probe.js guardedFileOf's, read on the path's segments.)

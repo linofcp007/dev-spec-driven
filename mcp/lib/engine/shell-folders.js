@@ -39,6 +39,7 @@ const WHOLE_TEXTS = 16384, FOLD_TEXTS = 4096, FOLD_WORK = 262144, WHOLE_FOLDERS 
 const RE_AWAY = /^(?:docker|podman|nerdctl|docker-compose|podman-compose|kubectl|oc|ssh|plink|lxc|multipass|vagrant|adb)$/;
 const RE_PACKAGE_RUN = /^(?:\S+ )*(?:npm|pnpm|yarn|bun)(?: (?!(?:exec|dlx|x)(?= |$))\S+)*$/;
 const RE_SAME_SHELL = /^(?:eval|source|\.|iex|invoke-expression)$/;
+const RE_DOT_GLOB = /-[a-zA-Z]*[sO][a-zA-Z]*[ \t][^;&|\n]*\bdotglob\b|\bGLOBIGNORE=|\bsetopt\b[^;&|\n]*(?:glob_?dots|dot_?glob)\b/i; // (1.58: where a Bash wildcard takes dot names too)
 const RE_NAMES_STATE = /specs|guardian|roadmap|\.state\b|observed\.jsonl|\.s[pec]*[*?[{]/i;
 // May the text do something to a file or a folder — is it read at all?
 const mayTake = (text, win) => approvalCandidateOn(text, win) || wholeCommandMayBe(text) || approvalEncodedMayBe(text, wholeCommandMayBe);
@@ -47,10 +48,10 @@ function removedFolders(command, mode, base, win = process.platform === "win32")
   // (1.53: what the pre-check takes is read for what its words stand for too, noteReach; names: the text names the spec state itself)
   const names = RE_NAMES_STATE.test(text), folderOp = (t) => wholeCommandMayBe(t, false, true);
   if (!gitAbs(from) || !mayTake(text, win)) return null;
-  const read = (values, more) => readFolders(text, mode, base, { folders: new Map(), left: WHOLE_TEXTS, work: FOLD_WORK, over: null, dots: false, lost: [], lists: new Map(), win, from, names, acts: new Map(), reach: [], reachOver: false, values, more: !!more });
+  const read = (values, more) => readFolders(text, mode, base, { folders: new Map(), left: WHOLE_TEXTS, work: FOLD_WORK, over: null, dots: false, lost: [], lists: new Map(), win, from, names, acts: new Map(), reach: [], reachOver: false, values, more: !!more, dotted: !!more && RE_DOT_GLOB.test(text) });
   // (1.53) twice, each on a state of its own: 1.52's reading as it was — a value the second one learns never takes the place of one the first
   // went by —, then (values) with what the words stand for; what either says holds
-  const some = (W) => W.folders.size || W.dots || W.lost.length || W.over || W.acts.size || W.reach.length || W.reachOver;
+  const some = (W) => W.folders.size || W.dots || W.lost.length || W.over || W.acts.size || W.reach.length || W.reachOver || W.loose;
   const second = read(true), first = folderOp(text) || approvalEncodedMayBe(text, folderOp) ? read(false) : read(null);
   dropAlike(first, second);
   // (1.57) …and a third time, where the text has a shape the two do not read (shell-more.js), or a path that climbs past its drive: read when the two have been
@@ -477,7 +478,8 @@ function noteWhole(words, raw, mode, ctx, next) {
   }
 }
 // A path word's texts: with its loops' values, its variables, its braces and `~` put in — none for one no text gives; null past a bound (W.over)
-function wholeTexts(t0, mode, ctx) {
+// (parts, 1.58: those a name no text gives stands in)
+function wholeTexts(t0, mode, ctx, parts) {
   const W = ctx.wholes, win = ctx.win, held = W.over ? null : foldTexts(String(t0), mode, ctx), out = [];
   if (held === null) { W.over = W.over || "texts"; return null; }
   for (const v0 of [String(t0), ...held]) {
@@ -486,6 +488,7 @@ function wholeTexts(t0, mode, ctx) {
       if (--W.left < 0 || !shellWork(ctx, ctx.cwd.length + 1)) { W.over = "texts"; return null; }
       const a = /^~(?=$|[\\/])/.test(a0) ? homeOf(ctx) + a0.slice(1) : win ? a0.replace(/^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/, "") : a0;
       if (a && !a.includes(SHELL_VAR) && a[0] !== "~") out.push(a);
+      else if (a && parts) parts.push(a);
     }
   }
   return out;
@@ -522,7 +525,7 @@ function takeWhole(t0, o, mode, ctx) {
       if (ctx.lost && !abs) { if (dots && F) W.lost.push({ find: F, px: F.px || a, x }); else if (dots) W.dots = true; continue; }
       const g = abs ? fsPosix(x, win, W) : !W.more || !ctx.cwd || gitAbs(fsPosix(ctx.cwd, win, W)) ? fsJoin(wholeAt(ctx), x, win, W) : fsJoin(W.from, ctx.cwd + "/" + x, win, W), j = g.lastIndexOf("/"), wild = RE_SHELL_WILD.test(x), fixed = wild ? wildFolder(g, x) : g;
       const through = !!o.through || dots || /[\\/]\.?$/.test(a), more = o.only || (o.except && o.except.length) || keeps || o.rules || o.links || o.all || (o.cuts && o.cuts.length);
-      const e = { g, x, wild, through, fixed, rest: wild ? g.slice(trimSlashEnd(fixed).length + 1) : "", up: g.slice(0, j) || "/", last: g.slice(j + 1), dot: wild && ((mode !== "bash" && !o.unix) || !!o.all || /^[.[]/.test(g.slice(j + 1))) };
+      const e = { g, x, wild, through, fixed, rest: wild ? g.slice(trimSlashEnd(fixed).length + 1) : "", up: g.slice(0, j) || "/", last: g.slice(j + 1), dot: wild && ((mode !== "bash" && !o.unix) || !!o.all || W.dotted || /^[.[]/.test(g.slice(j + 1))) };
       if (o.cuts && o.cuts.length) Object.assign(e, { cuts: o.cuts, typed: a, bare: !!o.bare }); // (1.53)
       if (F) { Object.assign(e, { find: F, px: F.px || a }); W.folders.set(g + "\n" + JSON.stringify([e.px, F.f.id, F.act, F.files, F.tail, idOf(e.cuts)]), e); continue; }
       if (more) Object.assign(e, { only: o.only || null, except, rules: o.rules && o.rules.length ? o.rules : null, shown: o.shown || null, pre: o.pre, links: !!o.links, moves: !!o.moves, src, keeps: names });
@@ -531,7 +534,8 @@ function takeWhole(t0, o, mode, ctx) {
   }
 }
 // May a name be one a wildcard takes (`*`, `?`; a `[set]`: any one character)? Case folded, a leading dot too: a superset of each shell's
-const nameTakes = (p0, s0) => { const p = p0.toLowerCase(), s = s0.toLowerCase(); return p === s || globRun([...p.replace(/\[[^\]]*\]/g, "?")], [...s], "*", (x, y) => x === "?" || x === y); };
+const setsAsAny = (p) => { const n = p.lastIndexOf("]") + 1; return p.slice(0, n).replace(/\[[^\]]*\]/g, "?") + p.slice(n); }; // (each set any character; no `[` read past the last `]`)
+const nameTakes = (p0, s0) => { const p = p0.toLowerCase(), s = s0.toLowerCase(); return p === s || globRun([...setsAsAny(p)], [...s], "*", (x, y) => x === "?" || x === y); };
 // …and does it surely (a name left out by it stays: a `[set]` says nothing sure)
 const nameKeeps = (p, s) => !p.includes("[") && nameTakes(p, s);
 // (one pass, back to the last star alone: no regex)
@@ -760,7 +764,7 @@ function findOne(words, raw, mode, ctx, pipe, out, found, acts) {
     for (const o of segOps(sub, raw.slice(a, b), mode, ctx).concat(byValues(ctx) ? otherOps(sub, raw.slice(a, b), mode, ctx, null) : [])) {
       if (acts && !o.cross && !o.produced && /^(?:write|replace|into|link)$/.test(o.op)) { // (1.53)
         const its = o.op === "write" || o.op === "replace" ? o.paths.flat().map((t) => itemIn(t)) : [];
-        for (const at of its) if (at) to(o.op, o.deep, n, at.pre, at.post);
+        for (const at of its) if (at) { to(o.op, o.deep, n, at.pre, at.post); for (const t of climbs(starts, f, at)) { acts.push({ op: o.op, deep: o.deep, paths: [[t, t]] }); if (o.deep && o.op === "replace") out.push([t, o]); } }
         if (!its.some(Boolean)) acts.push(o);
       }
       if (o.op !== "replace") continue;
@@ -768,6 +772,12 @@ function findOne(words, raw, mode, ctx, pipe, out, found, acts) {
     }
   }
   if (shells.length) hand(shells, {}, "", found);
+}
+// (1.58) `{}/../.specs`: an item with a climb behind it → the paths it may be: from each start, and from as many folders below it as the climb takes back
+function climbs(starts, f, at) {
+  const n = Math.min(8, at.post.split(/[\\/]+/).filter((x) => x === "..").length), out = [];
+  if (n) for (const s of starts.length ? starts : ["."]) for (let d = Math.max(0, f.min); d <= n + 1 && d <= f.max; d++) out.push(at.pre + s + (d > n ? "/" + SHELL_ANY : "") + "/*".repeat(d) + at.post);
+  return out;
 }
 // (1.57) What find prints by other ways than its own -print: -printf's `%h` (the folder of what it finds), `%p`, `%f`; an -exec'd dirname, basename, echo
 function findPrints(f, words, raw, starts, out) {
@@ -837,7 +847,7 @@ function rsyncTakes(p0, names, folder) {
   if (p.endsWith("/***")) { p = p.slice(0, -4); below = 2; } else if (p.endsWith("/**")) { p = p.slice(0, -3); below = 1; } else if (p.endsWith("/")) { if (!folder) return 0; p = p.slice(0, -1); }
   const root = p[0] === "/", sure = p.includes("[") ? 1 : 2;
   p = p.replace(/^\/|^\*\*\//, "");
-  const same = (x, y) => x === "?" || x === y, glob = (a, b) => globRun([...a.replace(/\[[^\]]*\]/g, "?")], [...b], "*", same), P = p.split("/");
+  const same = (x, y) => x === "?" || x === y, glob = (a, b) => globRun([...setsAsAny(a)], [...b], "*", same), P = p.split("/");
   for (let n = below ? 1 : names.length; n <= names.length - (below === 1 ? 1 : 0); n++) {
     const path1 = names.slice(0, n);
     if (p.includes("**")) { if (p === "**") return 2; if (glob(p, path1.join("/")) || (!root && path1.some((x, j) => glob(p, path1.slice(j).join("/"))))) return 1; continue; }

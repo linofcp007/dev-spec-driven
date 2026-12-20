@@ -583,6 +583,15 @@ function loopSource(words, ctx) {
   }
   return null;
 }
+// (1.58) the `done` that ends a Bash loop: what it reads from stands there (`done < list`)
+function loopEnd(words, ctx) {
+  const segs = ctx.segsNow || [];
+  for (let j = words.idx + 1, open = 1; j < segs.length; j++) if (segs[j].lex === words.lex) {
+    if (/^(?:for|while|until|select)$/.test(segs[j].find((x) => !RE_BASH_GROUP_WORD.test(x) || /^(?:while|until)$/.test(x)) || "")) open++;
+    else if (segs[j][0] === "done" && !--open) return segs[j];
+  }
+  return null;
+}
 // (the last command of the substitution a simple command's words hold: lexed just before it, one level deeper)
 const lastOf = (words, ctx) => { const s = ctx.segsNow && ctx.segsNow[words.idx - 1]; return s && s.lex > words.lex ? s : null; };
 // PowerShell: several names a value is given to — `$a, $b = 'x', 'y'`, `$a = $b = 'y'` —, or one behind an attribute with a ( … ) of its own
@@ -692,6 +701,18 @@ function doesFile(f, mode, ctx) {
   }
   return f.does;
 }
+// (1.58) Does a simple command call one of them that does something to a file — a doer fed by a pipe? (by its text alone, and that of those it calls)
+function writesFile(f, mode, ctx) {
+  if (f.writes === undefined) {
+    f.writes = false;
+    f.writes = bodyMayWrite(f.body) || (f.body.match(/[\w:.-]+/g) || []).some((w) => { const g = ctx.fns.get(mode === "ps" ? w.toLowerCase() : w); return !!g && writesFile(g, mode, ctx); });
+  }
+  return f.writes;
+}
+function calledFile(words, mode, ctx) {
+  const w = ctx.fns && words.find((x) => !RE_BASH_GROUP_WORD.test(x) && !/^[A-Za-z_]\w*=/.test(x)), f = w && ctx.fns.get(mode === "ps" ? w.toLowerCase() : w);
+  return !!f && writesFile(f, mode, ctx);
+}
 // A simple command that calls one of them → { body, bind, locals } — bind(ctx) sets what its arguments give —, or null
 function calledBody(words, mode, ctx, prints) {
   if (!ctx.fns || !words.length || (mode === "bash" && (words.openParen || words.includes("function")))) return null; // (`f() { … }`: its definition)
@@ -722,4 +743,4 @@ function calledBody(words, mode, ctx, prints) {
   } };
 }
 
-module.exports = { arrayGiven, isFileProgram, bracePairs, heldText, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, noteChosen, LOOPS, __link };
+module.exports = { calledFile, loopSource, loopEnd, arrayGiven, isFileProgram, bracePairs, heldText, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, noteChosen, LOOPS, __link };

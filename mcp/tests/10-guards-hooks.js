@@ -90,7 +90,7 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
   // an unknown launcher, an alias, a script given the CLI as its arguments) asks the user at either level — never allowed, never refused.
   {
     const dec = (tool, command, level) => S.approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command } }, level || "deny", { meta: {}, lang: "en" });
-    const asked = [["PowerShell", "node (\"cli/dev\" + \"-spec.js\") approve alpha tasks"], ["PowerShell", "$p = 'cli/dev-spec.js'; node $p approve alpha tasks"],
+    const asked = [["PowerShell", "node (\"cli/dev\" + \"-spec.js\") approve alpha tasks"],
       ["Bash", "node $(echo cli/dev-spec.js) approve alpha tasks"], ["Bash", "node `echo cli/dev-spec.js` approve alpha tasks"],
       ["Bash", "alias a='node cli/dev-spec.js'; a approve alpha tasks"], ["Bash", "foo-runner node cli/dev-spec.js approve alpha tasks"],
       ["Bash", "pwsh -File run.ps1 node cli/dev-spec.js approve alpha tasks"]];
@@ -99,9 +99,12 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
       ["Bash", "node cli/dev-spec.js feature remove alpha"], ["Bash", "cat .specs/a/tasks.md | grep approve"], ["Bash", "ls dev-spec-approve/"]];
     const wrong = asked.filter(([t, c]) => dec(t, c).decision !== "ask" || dec(t, c, "ask").decision !== "ask").map(([t, c]) => "not asked: " + t + " " + c)
       .concat(allowed.filter(([t, c]) => dec(t, c).decision !== "allow").map(([t, c]) => "not allowed: " + t + " " + c));
-    const one = dec("PowerShell", "$p = 'cli/dev-spec.js'; node $p approve alpha tasks");
+    const one = dec("PowerShell", "node (\"cli/dev\" + \"-spec.js\") approve alpha tasks");
+    // (1.58) the CLI in a variable the command sets once is read as if it stood there: an approval, refused at deny
+    const held = ["deny", "ask"].map((l) => dec("PowerShell", "$p = 'cli/dev-spec.js'; node $p approve alpha tasks", l));
+    if (js(held.map((d) => [d.decision, d.actions[0].kind])) !== js([["deny", "approve"], ["ask", "approve"]])) wrong.push("held in a variable: " + js(held.map((d) => [d.decision, d.actions])));
     ok(!wrong.length && one.actions[0].kind === "unreadable" && one.actions[0].why === "unparsed" && one.command === null && /in a form the approval guard can't read/.test(one.reason) && !one.userNote,
-      "1.23 review 5 (fail closed): the CLI named with an approval word where the lexer finds no action (a joined string, a variable, a substitution, an unknown launcher, an alias, pwsh -File) asks at ask AND deny, with a localized reason and no command; echo / git / grep / a heredoc / the CLI's help or preview stay allowed (wrong: " +
+      "1.23 review 5 (fail closed): the CLI named with an approval word where the lexer finds no action (a joined string, a substitution, an unknown launcher, an alias, pwsh -File) asks at ask AND deny, with a localized reason and no command; echo / git / grep / a heredoc / the CLI's help or preview stay allowed (wrong: " +
       js(wrong) + ")");
   }
 

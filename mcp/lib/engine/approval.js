@@ -28,9 +28,10 @@ let psListed, markOf; // shell-folders.js · shell-values.js
 let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches; // shell-more.js
+let noteCarried, isLoose, onlyReads, heldCli, onlyChecks; // shell-carried.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ noteCarried, isLoose, onlyReads, heldCli, onlyChecks, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -183,9 +184,10 @@ function shellStateCopy(c) {
   shellStateCopy.reads++; // (the copies asked for — a count, in-process only: none past the second reading's bound)
   if (c.workOut || !shellWork(c, 2 * (Object.keys(c.vars).length + (c.unseen ? c.unseen.size : 0)))) return null; // (past the bound: no count either)
   const dict = (o) => o && Object.assign(Object.create(null), o), set = (x) => x && new Set(x);
-  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), kin: dict(c.kin), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev, args: c.args, cwds: c.cwds, alias: dict(c.alias), splat: dict(c.splat) } : {}) };
+  return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), kin: dict(c.kin), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev, args: c.args, cwds: c.cwds, alias: dict(c.alias), splat: dict(c.splat), carry: c.carry && new Map(c.carry) } : {}) };
 }
 countReads(shellStateCopy);
+const RE_PS_MADE = /(?:\[(?:[\w.]+\.)?scriptblock\]::create|\.(?:newscriptblock|invokescript|addscript))$/i;
 const RE_ASIDE = /^(?:nohup|setsid|start-(?:thread)?job|sajb|start-process|saps|start)$/; // (1.57: what runs on behind the call)
 function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const out = [];
@@ -242,6 +244,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // it (gitPathspecs' exact: the redo's restore); and whether the command names git anywhere (shellOpActions' maybe-git "args")
   if (depth === 0 && segs.length === 1 && /^git[ \t]/.test(String(command).trim())) segs[0].single = true;
   if (!c.gitWord) c.gitWord = segs.some((s) => s.some((w) => isGitWord(String(w))));
+  if (mode === "ps" && !c.gitListed) c.gitListed = segs.some((s) => s.some((w) => String(w).includes(",") && String(w).split(",").some(isGitWord))); // (1.58: a list's element)
   // (review 1, R1-PRE-09) the first reading notes where the second parts from it (kidAt: the first top-level segment the second must read —
   // after the child that changed what is tracked, at a heredoc stdin sources); before it the second reads the same state, so its actions
   // are the first's: it tracks the state there (its children entered and left) and reads nothing (div: past kidAt)
@@ -278,7 +281,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     }
     if (c.wholes) { c.segsNow = segs; c.afar = afar0; c.aside = aside0 || words.aside || words.slice(0, programAt(words, raw) + 1).some((w) => RE_ASIDE.test(approvalProgram(w))); if (values) noteFlow(words, mode, c, depth); if (more) note(words); words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
     shellTrack(words.track || words, words.track ? words.track.raw : raw, mode, c, segs[si + 1]);
-    if (values) noteValues(words, mode, c, segs[si + 1]); // (1.53)
+    if (values) { noteValues(words, mode, c, segs[si + 1]); noteCarried(words, mode, c); } // (1.53) · (1.58)
     if (cmdRe && words.span && !words.openParen && c.loops) {
       const t = src.slice(words.span[0], words.span[1]), v = t.includes("%") ? cmdForPut(t, c.loops) : t;
       if (v !== t) cmdRe.subs.push(words.span[0], words.span[1], v);
@@ -415,6 +418,8 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     const rp = glued && String(aw[0]).length > glued.length ? approvalProgram(rhs[rk]) : null;
     if (rp && APPROVAL_SHELLS.has(rp) && !c.collect) for (const w of rhs.slice(rk + 1)) if (/\s/.test(w) && want(w)) add(readScript(w, approvalShellMode(rp), true));
     add(findExecActions(words, raw, level, meta));
+    // (1.58) a PowerShell script made from a text — `[scriptblock]::Create('…')`, `.NewScriptBlock('…')`, `.AddScript('…')` —: read where it is made
+    if (mode === "ps" && !c.collect && words.openParen && segs[si + 1] && RE_PS_MADE.test(words[words.length - 1])) for (const w of segs[si + 1]) if (/[\s(>]/.test(w) && want(w)) add(readScript(w, "ps"));
     if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
     out.push(...nested);
   });
@@ -1018,7 +1023,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // ctx: the payload's cwd (a relative path's folder for Windows' reading of it) and that reading's disk budget
       // (1.45) project: the folder whose guard judges the call (opts.project — the approval hook's candidate): where a git pathspec
       // resolves to, and the -C folder of the one command whose exclude counts (gitCovers, gitRedoExact)
-      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS }, later: new Map(), laterMore: new Map(), proof,
+      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS }, later: new Map(), laterMore: new Map(), proof, text: head,
         project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null };
       actions = keep(shellApprovalActions(head, readLvl, 0, mode, meta, ctx));
       // (1.51) a script another process runs keeps its cd and variables: where a child changed what the reading tracks (kids) and the
@@ -1031,20 +1036,27 @@ function approvalGuardDecision(payload, level, opts = {}) {
         if (memo.key !== key) {
           const before = new Map([...lm].map(([d, g]) => [d, g.length]));
           const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: lm, laterMore: lm, proof,
-            project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK, kidAt: ctx.kidAt };
+            project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK, kidAt: ctx.kidAt, text: head };
           const acts = keep(shellApprovalActions(head, readLvl, 0, mode, meta, own));
           Object.assign(memo, { key, acts, queued: [...lm].map(([d, g]) => [d, g.slice(before.get(d) || 0)]).filter(([, g]) => g.length), tooLong: own.tooLong, out: !!own.workOut });
         } else for (const [d, g] of memo.queued) { if (lm.has(d)) lm.get(d).push(...g); else lm.set(d, g.slice()); }
         actions = actions.concat(memo.acts);
         if (memo.tooLong && !ctx.tooLong) { ctx.tooLong = memo.tooLong; if (memo.out) ctx.workMax = APPROVAL_CHILD_WORK; }
       }
+      // (1.58) a PowerShell command whose every step only reads: naming .specs/ for a program the guard does not know — the `=` of an assignment above all — asks nothing
+      if (actions.length && actions.every((a) => a.why === "specs-arg") && onlyReads(head, mode)) actions = [];
       // (1.41.1, review 1 S1-F3 / review 2 R2H-F2) what its tracking builds passed the read limit, or what its paths are read with passed
       // the work bound (shellBuilt / shellWork — `A=$A$A`, `sh -c '$1'…`): too long to read, as a command past the limit is — refused
       // at deny; every variable after it was read as unknown. `expanded` names which, `length` the bound it passed (the reason says it).
       if (ctx.tooLong) actions.push({ kind: "unreadable", why: "too-long", expanded: ctx.tooLong, length: ctx.tooLong === "total" ? ctx.workMax || APPROVAL_TRACK_WORK : APPROVAL_COMMAND_MAX, source: "shell" });
       // fail closed: the CLI named with an approval word, in a form the lexer can't follow (a launcher it doesn't
       // know, a string built by concatenation, a glob, a variable) — the user is asked instead of the call being allowed.
-      if (!actions.length && approvalUnparsed(head, mode)) actions = [{ kind: "unreadable", why: "unparsed", source: "shell" }];
+      if (!actions.length && approvalUnparsed(head, mode)) {
+        // (1.58) the CLI held in a variable the text sets once (`CLI=…/dev-spec.js; node "$CLI" status x`): read with it where the name stands
+        const held = heldCli(head, mode), own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: null, laterMore: null, project: ctx.project, text: held };
+        const acts = held ? keep(shellApprovalActions(held, readLvl, 0, mode, meta, own)) : [];
+        actions = held && !own.tooLong && (acts.length || !approvalUnparsed(held, mode)) ? acts : [{ kind: "unreadable", why: "unparsed", source: "shell" }];
+      }
       // (1.49) last, and only where nothing else stops the call: the folders of a recursive delete the file system has to tell (one that
       // never answers — a dead mount — must not hold up a refusal the text already gives: Human approval guard → The deadline)
       // opts.later false (the hook, with more than one project to ask): not yet — the answer says there is one to come back for
@@ -1098,6 +1110,8 @@ function approvalGuardDecision(payload, level, opts = {}) {
     // (1.57) what a condition the text does not decide may take, above .specs/: the after-check looks at the files once the call is over — in the
     // background, or under Monitor, or where the command itself leaves it running (2), it runs on and nothing looks: the user is asked
     else if (got.maybe > (tool === "Monitor" || ti.run_in_background === true ? 0 : 1) && !actions.length && !sub) actions.push({ kind: "unreadable", why: "background", source: "shell" });
+    // (1.58) …and what it hands .specs/ to in a way no reading follows
+    if (!actions.length && W && !sub && opts.part !== "older" && isLoose(W, P)) actions.push({ kind: "unreadable", why: "carried", source: "shell" });
   }
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });
@@ -1219,6 +1233,7 @@ function cliSubcommandGlob(words, at) {
     return !may || CLI_GUARDED_COMMANDS.some((c) => may(c));
   });
 }
+const RE_VERBS = new RegExp(RE_APPROVAL_VERB.source, "gi");
 function approvalUnparsed(command, mode) {
   if (mode === "bash") {
     for (const words of shellCommandWords(command, mode)) {
@@ -1229,6 +1244,8 @@ function approvalUnparsed(command, mode) {
   const plain = approvalPlain(command);
   // the approval word in the plain text — a ${X:-approve} / ${X:=…} default too — or in the raw text (`printf 'approve\nalpha'`)
   if (!RE_APPROVAL_VERB.test(plain.replace(/:[-=+?]/g, " ")) && !RE_APPROVAL_VERB.test(String(command))) return false;
+  const verbs = (t) => (t.match(RE_VERBS) || []).map((x) => x.replace(/^[^\w-]/, "").toLowerCase());
+  if ([plain.replace(/:[-=+?]/g, " "), String(command)].every((t) => onlyChecks(verbs(t), shellCommandWords(command, mode)))) return false; // (1.58)
   const mentions = (list) => list.some((w) => /dev-?spec/i.test(w) || devSpecGlob(w)) || /dev-?spec/i.test(list.join("").replace(/\+/g, ""));
   const named = /dev-?spec/i.test(plain);
   for (const words of shellCommandWords(command, mode)) {

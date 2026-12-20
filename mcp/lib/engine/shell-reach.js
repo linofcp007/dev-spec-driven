@@ -18,7 +18,8 @@ let wholeWords, psGroupText, psParts, wholeAt, wholeTexts, listedWhole, findRun,
 let heldText, MARK, marked; // shell-values.js
 let byMore, calledItems, cutItem, isPlain, folderOf, parentItems, upMember, upSays, kidsOf, aboveProject; // shell-more.js
 let shellProducedText; // approval.js
-function __link(E) { ({ byMore, calledItems, cutItem, isPlain, folderOf, parentItems, upMember, upSays, kidsOf, aboveProject, gitPosix, fsPosix, gitAbs, fsJoin, approvalProgram, approvalGuardedFile, RE_NET_FILE, netFileOps, braceExpand, psGroupText, psParts, shellVarText, shellWork, shellOpActions, shellOperands,
+let notePath, notePiped; // shell-carried.js
+function __link(E) { ({ notePath, notePiped, byMore, calledItems, cutItem, isPlain, folderOf, parentItems, upMember, upSays, kidsOf, aboveProject, gitPosix, fsPosix, gitAbs, fsJoin, approvalProgram, approvalGuardedFile, RE_NET_FILE, netFileOps, braceExpand, psGroupText, psParts, shellVarText, shellWork, shellOpActions, shellOperands,
   shellDown, shellHit, dirPart, psParams, SHORT_DISK_UP, wholeWords, wholeAt, wholeTexts, listedWhole, findRun, regexGlobs, globRun, nameTakes, nameKeeps, itemIn, diskFolder, isMember, alikeKey,
   heldText, MARK, marked, shellProducedText } = E); }
 
@@ -432,11 +433,12 @@ function noteReach(ops, mode, ctx, level) {
       if (W.over || ctx.tooLong) break;
       const as = o.unix ? "bash" : mode; // (1.57: what a wildcard takes there)
       if (o.op === "items") { for (const [t, l] of o.items) reachItem({ op: o.kind, deep: o.deep }, { pre: l.pre, t, l, post: l.post }, mode, ctx); continue; }
-      if (o.op === "piped") { if (!o.report) for (const [t, l] of listedItems(o.producer, mode, ctx, o.level !== undefined ? o.level : level)) reachItem({ op: o.kind, deep: o.deep }, { pre: l.pre || "", t, l, post: l.post || "" }, mode, ctx); continue; }
+      if (o.op === "piped") { const its = o.report ? [] : listedItems(o.producer, mode, ctx, o.level !== undefined ? o.level : level); if (!o.report && !its.some(([t]) => t && !t.includes(SHELL_VAR))) notePiped(o.producer, mode, ctx); for (const [t, l] of its) reachItem({ op: o.kind, deep: o.deep }, { pre: l.pre || "", t, l, post: l.post || "" }, mode, ctx); continue; }
       if (o.cross || o.produced || !/^(?:write|replace|into|link|under|whole)$/.test(o.op)) continue;
       const q = o.op === "whole" ? { op: "replace", deep: true } : o.op === "under" ? { op: o.kind || "write" } : o, sources = o.sources ? o.sources.flatMap((p) => wholeTexts(p[0], mode, ctx) || []).slice(0, 256) : null;
       for (const t of new Set((o.op === "whole" ? o.takes : o.paths || []).flat())) {
-       const all = wholeTexts(t, mode, ctx) || [], listed = all.some((x) => x.includes(MARK));
+       const parts = [], all = wholeTexts(t, mode, ctx, parts) || [], listed = all.some((x) => x.includes(MARK));
+       notePath(t, all, parts, o, as, ctx); // (1.58)
        for (const a0 of all) {
         const a = a0.replace(/^of=/i, ""), wild = RE_SHELL_WILD.test(a); // (dd's)
         if (q.op === "write" && /[\\/]$/.test(a)) continue; // (a folder: no file of that name is written — `into` says what lands in it)
@@ -663,7 +665,7 @@ function itemSays(e, N, q, to, W) {
     const r = findRun(l.find, below, fixed < 0 || (atWild && w < 0) ? typed : typed.slice(0, w < 0 ? typed.length : dirPart(typed.slice(0, w)).length) + I.slice(from, S).join("/"), file, W);
     say = r.say; printed = r.printed;
   } else {
-    const dots = e.mode !== "bash" || l.all, hit = (p, n) => (dots || !/^[*?[]/.test(p) || n[0] !== "." ? same(p, n) : false);
+    const dots = e.mode !== "bash" || l.all || W.dotted, hit = (p, n) => (dots || !/^[*?[]/.test(p) || n[0] !== "." ? same(p, n) : false);
     if (l.any) { if (!N.every((n, i) => start[i] !== undefined && same(start[i], n))) return none; return { say: in0 && globRun(start, T.slice(0, start.length), SHELL_ANY, same) ? 1 : 0, inside: in0 }; }
     if (!globRun(P, I, SHELL_ANY, hit)) return none;
     say = 2; printed = w < 0 ? typed : dirPart(typed.slice(0, w)) + I.slice(from).join("/");

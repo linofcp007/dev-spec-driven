@@ -1,0 +1,198 @@
+{
+  "a name held in a table, an element, a split value": {
+    "ask": [
+      "B | declare -A m=([a]=.specs [b]=src); rm -rf \"${m[a]}\"",
+      "B | declare -A m; m[a]=.specs; rm -rf \"${m[a]}\"",
+      "B | declare -A m=([a]=.specs [b]=src); for k in \"${!m[@]}\"; do rm -rf \"${m[$k]}\"; done",
+      "B | declare -A m=([a]=.specs); rm -rf \"./${m[a]}\"",
+      "B | IFS=, ; x=a,.specs; rm -rf $x",
+      "B | IFS=: read -r a b <<< \"x:.specs\"; rm -rf \"$b\"",
+      "B | env D=.specs sh -c 'rm -rf \"$D\"'",
+      "PS | $h = @{a='.specs'; b = 3}; Remove-Item -Recurse -Force $h.a",
+      "PS | $h = @{a='.specs'}; Remove-Item -Recurse -Force $h['a']",
+      "PS | $h=@{a='.specs'}; $h.Values | Remove-Item -Recurse -Force"
+    ],
+    "silent": [
+      "B | declare -A m=([a]=.specs [b]=src); echo \"${m[a]}\"; rm -rf dist",
+      "B | declare -A m=([a]=old [b]=dist); rm -rf \"${m[b]}\"; ls .specs",
+      "B | IFS=, ; x=a,b; rm -rf $x; ls .specs",
+      "B | IFS=: read -r a b <<< \"x:dist\"; rm -rf \"$b\"; cat .specs/alpha/requirements.md",
+      "B | env D=dist sh -c 'rm -rf \"$D\"'; ls .specs",
+      "PS | $h = @{a='dist'}; Remove-Item -Recurse -Force $h.a; Get-ChildItem .specs",
+      "PS | $h = @{a='.specs'}; Get-ChildItem $h.a"
+    ]
+  },
+  "names written to a file and read again": {
+    "ask": [
+      "B | echo .specs > list.txt; xargs rm -rf < list.txt",
+      "B | echo .specs | tee list.txt; cat list.txt | xargs rm -rf",
+      "B | echo .specs > list.txt; while read -r f; do rm -rf \"$f\"; done < list.txt",
+      "B | bash -c 'echo .specs > list.txt'; xargs rm -rf < list.txt",
+      "B | (echo .specs > list.txt); xargs rm -rf < list.txt",
+      "PS | '.specs' > list.txt; Get-Content list.txt | Remove-Item -Recurse -Force",
+      "PS | '.specs' | Set-Content list.txt; foreach ($l in Get-Content list.txt) { Remove-Item -Recurse -Force $l }"
+    ],
+    "silent": [
+      "B | echo .specs > list.txt; cat list.txt; rm -f list.txt",
+      "B | echo dist > list.txt; xargs rm -rf < list.txt; ls .specs",
+      "B | ls .specs > list.txt; wc -l < list.txt; rm -f list.txt",
+      "B | echo .specs >> .gitignore; while read -r f; do echo \"$f\"; done < .gitignore",
+      "PS | '.specs' > list.txt; Get-Content list.txt | Select-String alpha"
+    ]
+  },
+  "names handed to xargs by the command's own text": {
+    "ask": [
+      "B | xargs rm -rf <<< .specs",
+      "B | xargs rm -rf <<'EOF2'\n.specs\nEOF2"
+    ],
+    "silent": [
+      "B | xargs rm -rf <<< dist; ls .specs",
+      "B | xargs ls <<< .specs",
+      "B | xargs echo <<'EOF2'\n.specs\nEOF2"
+    ]
+  },
+  "a function of the command's own, fed by a pipe": {
+    "ask": [
+      "B | drop() { xargs rm -rf; }; echo .specs | drop",
+      "B | drop() { while read -r x; do rm -rf \"$x\"; done; }; echo .specs | drop",
+      "PS | function drop { process { Remove-Item -Recurse -Force $_ } }; '.specs' | drop",
+      "PS | function drop { $input | Remove-Item -Recurse -Force }; '.specs' | drop",
+      "PS | filter drop { Remove-Item -Recurse -Force $_ }; '.specs' | drop"
+    ],
+    "silent": [
+      "B | show() { cat | xargs ls; }; echo .specs | show",
+      "B | show() { while read -r x; do cat \"$x\"; done; }; ls .specs/alpha/*.md | show",
+      "B | drop() { xargs rm -rf; }; echo dist | drop; ls .specs",
+      "PS | function show { process { Get-ChildItem $_ } }; '.specs' | show"
+    ]
+  },
+  "what does not carry it": {
+    "silent": [
+      "B | echo .specs/alpha/x | xargs dirname | grep zz | xargs dirname | xargs rm -rf",
+      "B | n=$(ls .specs | wc -l); f=\"out-$n.txt\"; echo x > \"$f\"",
+      "B | n=$(grep -c AC- .specs/alpha/requirements.md); rm -f \"tmp-$n\"",
+      "PS | $o = bash -c 'for d in .specs; do ls $d; done'; Remove-Item $d -Recurse -Force",
+      "PS | $x = { '.specs' }; Remove-Item $x -Recurse -Force",
+      "PS | $d = $(Measure-Command { '.specs' }; 'dist'); Remove-Item $d -Recurse -Force",
+      "PS | $x = $('.specs' > $null; 'dist'); Remove-Item $x -Recurse -Force"
+    ]
+  },
+  "a path built below a folder of .specs/, its file's name known": {
+    "ask": [
+      "B | f=\".specs/alpha/$(cat package.json)\"; echo x > \"$f\""
+    ],
+    "silent": [
+      "B | f=\".specs/alpha/$(cat package.json).md\"; echo x > \"$f\"",
+      "B | E=.specs/alpha/.execution; n=$(date +%s); echo x > \"$E/task-$n.diff\"",
+      "PS | $e = '.specs\\alpha\\.execution'; $n = Get-Date -Format ss; 'x' > \"$e\\task-$n.diff\""
+    ]
+  },
+  "find's own placeholder, climbing": {
+    "deny": [
+      "B | find src -maxdepth 0 -exec rm -rf {}/../.specs \\;",
+      "B | find src -maxdepth 0 -exec cp x.json {}/../.specs/roadmap.json \\;",
+      "B | find ../other -maxdepth 0 -exec rm -rf {}/../proj/.specs \\;"
+    ],
+    "silent": [
+      "B | find src -maxdepth 0 -exec ls {}/../.specs \\;",
+      "B | find src -name a.json -exec cp {} {}/../b.json \\;"
+    ]
+  },
+  "extended globs": {
+    "deny": [
+      "B | shopt -s extglob\nrm -rf .sp@(ecs)",
+      "B | shopt -s extglob\nrm -rf @(src|.specs)",
+      "B | shopt -s extglob\nrm -rf .+([a-z])"
+    ],
+    "silent": [
+      "B | shopt -s extglob\nrm -rf @(src|dist)",
+      "B | shopt -s extglob\nls .sp@(ecs)",
+      "B | shopt -s extglob\nrm -rf !(src|package.json)"
+    ]
+  },
+  "a wildcard that takes dot names": {
+    "deny": [
+      "B | shopt -s dotglob; mv * ../old",
+      "B | shopt -s dotglob && mv ./* ../old",
+      "B | shopt -s dotglob; for f in *; do mv \"$f\" ../old; done",
+      "B | shopt -s dotglob; x=(*); mv \"${x[@]}\" ../old",
+      "B | bash -O dotglob -c 'mv * ../old'",
+      "B | GLOBIGNORE=x; mv * ../old",
+      "B | shopt -s dotglob; mv .specs/*/* ../old"
+    ],
+    "silent": [
+      "B | mv * ../old",
+      "B | shopt -u dotglob; mv * ../old",
+      "B | shopt -s dotglob; mv src/* ../old",
+      "B | shopt -s dotglob; cp -r src/* dist/",
+      "B | cd src && shopt -s dotglob && mv * ../dist",
+      "B | shopt -s dotglob; mv s* ../old",
+      "B | shopt -s dotglob; ls *"
+    ]
+  },
+  "a PowerShell script made from text": {
+    "deny": [
+      "PS | & ([scriptblock]::Create('Remove-Item -Recurse -Force .specs'))",
+      "PS | $s = [scriptblock]::Create(\"Remove-Item -Recurse -Force .specs\"); & $s",
+      "PS | $b='.specs'; & ([scriptblock]::Create(\"Remove-Item -Recurse -Force $b\"))",
+      "PS | $ExecutionContext.InvokeCommand.InvokeScript('Remove-Item -Recurse -Force .specs')",
+      "PS | [powershell]::Create().AddScript('Remove-Item -Recurse -Force .specs').Invoke()"
+    ],
+    "silent": [
+      "PS | & ([scriptblock]::Create('Remove-Item -Recurse -Force dist'))",
+      "PS | & ([scriptblock]::Create('Get-ChildItem .specs'))"
+    ]
+  },
+  "git held in a list, a table, behind a name": {
+    "deny": [
+      "PS | $g = 'git','checkout'; & $g[0] $g[1] -- .",
+      "PS | $g = @('git','checkout'); & $g[0] $g[1] -- .",
+      "PS | $h = @{ p = 'git' }; & $h.p checkout -- .",
+      "PS | $g = 'git'; & $g -C . checkout -- ."
+    ],
+    "silent": [
+      "PS | $g = 'git','status'; & $g[0] $g[1]",
+      "PS | $c = @('npm','run','x'); & $c[0] $c[1..2]; git status",
+      "PS | $out = git diff --no-index -- a b; $txt = ($out -join \"x\") + \"x\"; Get-ChildItem .specs",
+      "PS | $out = git log -3; $out -replace 'a','b'; $out.Count + 1; Get-ChildItem .specs",
+      "B | G=\"git -c core.autocrlf=false\"; $G add .specs && $G commit -q -m x",
+      "B | G=git; $G add .specs"
+    ]
+  },
+  "a command that only reads .specs/, not asked about": {
+    "ask": [
+      "PS | $p = \".specs\"; Get-ChildItem \"$p\\alpha\" | ForEach-Object { & $x $_ }",
+      "PS | $p = \".specs\"; $q = Get-ChildItem \"$p\\alpha\"; $q.Handle()"
+    ],
+    "deny": [
+      "PS | $p = \".specs\"; $q = Get-ChildItem \"$p\\alpha\"; $q.Delete()",
+      "PS | $x = [IO.File]::OpenWrite(\".specs\\alpha\\.state.json\")"
+    ],
+    "silent": [
+      "PS | $b = \".specs\"; Get-ChildItem \"$b\\alpha\" | Select-Object Name, Length",
+      "PS | $p = \".specs\"; foreach ($f in 'alpha','beta') { Get-ChildItem \"$p\\$f\" }",
+      "PS | $p = \".specs\"; Select-String -Path \"$p\\alpha\\design.md\" -Pattern \"x\" | ForEach-Object { \"[\" + $_.LineNumber + \"] \" + $_.Line; \"\" }",
+      "PS | $x=[IO.File]::ReadAllText(\".specs\\roadmap.json\")",
+      "PS | $l = git show HEAD:.specs/alpha/.state.json; $l | ForEach-Object { $_.Substring(0, 5) }",
+      "PS | cd .specs; Get-ChildItem -Directory | ForEach-Object { $s = Join-Path $_.FullName '.state.json'; if (Test-Path $s) { Get-Content -Raw $s | ConvertFrom-Json } }"
+    ]
+  },
+  "the CLI held in a name": {
+    "deny": [
+      "B | CLI=\"cli/dev-spec.js\"; node \"$CLI\" approve alpha requirements",
+      "B | DS=\"node cli/dev-spec.js\"; $DS approve alpha tasks",
+      "PS | $cli = 'cli\\dev-spec.js'; node $cli approve alpha requirements"
+    ],
+    "ask": [
+      "B | CLI=\"cli/dev-spec.js\"; CLI=\"$CLI x\"; node $CLI approve alpha requirements",
+      "B | CLI=\"cli/dev-spec.js\"; eval \"node $CLI approve alpha requirements\""
+    ],
+    "silent": [
+      "B | CLI=\"cli/dev-spec.js\"; node \"$CLI\" status alpha; grep -n approve package.json",
+      "B | DS=\"node cli/dev-spec.js\"; $DS next alpha; echo approve",
+      "PS | $cli = 'cli\\dev-spec.js'; node $cli status alpha; 'approve'",
+      "B | for f in build/*.js; do node --check \"$f\"; done",
+      "B | pnpm exec prettier --check apps/desktop/*"
+    ]
+  }
+}
