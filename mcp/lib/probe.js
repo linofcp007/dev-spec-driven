@@ -1018,8 +1018,9 @@ function ladderRank(k, v) {
 function gitSites(dir) {
   const out = { sites: [], broken: false, nearestBroken: false };
   if (typeof dir !== "string" || !dir.trim() || isNetwork(dir)) return out;
-  let real;
-  try { real = fs.realpathSync.native(path.resolve(dir)); } catch { real = path.resolve(dir); }
+  // (1.57, review 5: a folder that isn't there is named by the real path of what is above it — its key was the path as typed, and a project
+  // the after-check then made again, below a folder renamed in letter case or turned to a link, reads its record by another: deny to off)
+  const real = realPathLoose(dir) || path.resolve(dir);
   const holdsHead = (d) => { try { return fs.statSync(path.join(d, "HEAD")).isFile(); } catch { return false; } };
   let met = false; // a `.git` that is there (a HEAD-less folder aside) was met already
   for (let d = real; ;) {

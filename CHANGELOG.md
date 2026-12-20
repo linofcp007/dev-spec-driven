@@ -32,6 +32,9 @@ use the approval guard (`ask` or `deny`). No new tool, command, operation or dep
 - **A worktree inside its main repository keeps its guards.** Claude Code makes its worktrees there (`.claude/worktrees/`). When a command
   pointed such a worktree's `.git` elsewhere or removed it, its guards fell and the report said nothing. They are now raised into the
   record the worktree reads next, and the report says so.
+- **A project folder put back by the check keeps its guards.** If a command deleted or renamed a project's folder, and also renamed a folder
+  above it in letter case or left a link in its place, the check made the project's folder again but its guards fell, and the report said
+  nothing about them. They are now raised for the path the project has then.
 - **A record whose own approval level is lowered is put back**, also when the command line did it and no entry changed. That level
   decides whether a command aimed at the record itself is asked about.
 - **Values nested thousands of levels deep no longer stop the record.** On Node 18 to 24 one such value in a record made every later
@@ -64,6 +67,8 @@ The 1.56.0 limits still hold, except where the items above change them.
 - Guards are not raised while another command you approved runs in the same project. The report says so.
 - If a command deletes a project inside another repository and leaves something at its path, the outer repository's record gets an entry
   for that path. A project made there later starts with those guards.
+- If a command leaves a link in place of a folder above the project, and the link leads outside the repository, the project reads no record
+  there. Its guards are those of its own `roadmap.json`. The report says it no longer reads the old record.
 - If a project's path is itself a link and a command turns it to another project, the check puts the first project's spec files over the
   second's. The second project's versions stay in the kept copies the report names.
 - A record and its hard link are two files to the guards, so they get two lines.

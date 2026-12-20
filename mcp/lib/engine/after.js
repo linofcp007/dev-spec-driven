@@ -405,9 +405,9 @@ function judge(ch, ctx) {
   // (1.57) a guards' record whose git folder is gone, its guards already in the record the project reads now (carry): not made again at the
   // old place, where nothing reads it — unless another project of the call lost it too and has its guards nowhere, or it lay in the `.git`
   // folder of a work tree (review 3: a main worktree whose `.git` was deleted while its linked one was pointed elsewhere, the main one in the
-  // call or not: `git init` there found no record)
+  // call or not: `git init` there found no record), but that folder itself moved to where the guards are now (gitThere: a repository made bare)
   const gitDir = path.dirname(path.dirname(ch.file));
-  if (ch.gitGone && okCarry(ch.carried) && !ch.parentOther && !(path.basename(gitDir).toLowerCase() === ".git" && entryGone(gitDir)) && ctx.projects.every((p) => !(p.lost || []).some((s) => s.r === ch.file) || !p.floor || okCarry(p.floor.how))) return { verdict: "report", why: "gitMoved" };
+  if (ch.gitGone && okCarry(ch.carried) && !ch.parentOther && (ch.gitThere || path.basename(gitDir).toLowerCase() !== ".git" || !entryGone(gitDir)) && ctx.projects.every((p) => !(p.lost || []).some((s) => s.r === ch.file) || !p.floor || okCarry(p.floor.how))) return { verdict: "report", why: "gitMoved" };
   // (1.55.1, review 2) a guards' record no project of the call reads, in another git folder at the same path now (the hook's elsewhere):
   // that folder's — never written over; (1.56) nor written into, holding none
   if (ch.elsewhere) return { verdict: "report", why: ch.kind === "gone" ? "elsewhereNone" : "elsewhere" };
@@ -540,12 +540,18 @@ function carry(ch, ctx) {
   const dir = ctx.project.dir;
   if (covers(ctx.asked, dir) || !ch.before) return null;
   if (Date.now() >= ctx.deadline) return "failed";
-  // (review 3) another project's guards lowered in it by a call the user approved for that one: none raised back — this one's own are (settle)
-  if (ctx.projects.some((p) => p !== ctx.project && covers(ctx.asked, p.dir) && (p.lost || []).some((s) => s.r === ch.file))) return null;
-  const was = recordBefore(ch.file, ch.before, ctx), before = was && was.buf, rb = was && was.read;
+  const was = recordBefore(ch.file, ch.before, ctx), rb = was && was.read;
   if (!rb || !rb.shaped) return "failed";
-  if (!(metaOf(rb.json) > 0) && !Object.keys(rb.json.ratchet.projects).some((k) => guardsSome(rb(k)))) return null;
-  return approvedBeside(dir, ctx) ? "overlap" : raisedInto(ch.into, before, ctx);
+  // (review 3) another project's guards lowered in it by a call the user approved for that one: its entry is not raised back, every other is
+  // (review 5: none was — a project no one named in the call lost its guards, and the line said them raised)
+  const theirs = ctx.projects.filter((p) => p !== ctx.project && covers(ctx.asked, p.dir)).flatMap((p) => (p.lost || []).filter((s) => s.r === ch.file).map((s) => s.k));
+  const keys = Object.keys(rb.json.ratchet.projects).filter((k) => !theirs.includes(k)), some = keys.filter((k) => guardsSome(rb(k)));
+  if (!some.length && (theirs.length || !(metaOf(rb.json) > 0))) return null;
+  if (approvedBeside(dir, ctx)) return "overlap";
+  if (!theirs.length) return raisedInto(ch.into, was.buf, ctx);
+  const level = Math.max(0, ...some.map((k) => ladderRank("approvalGuard", rb(k).approvalGuard)));
+  const rest = { meta: { approvalGuard: LEVELS[level] }, ratchet: { v: 1, projects: Object.fromEntries(keys.map((k) => [k, rb.json.ratchet.projects[k]])) } };
+  return raisedInto(ch.into, Buffer.from(jsonText(rest) + "\n", "utf8"), ctx);
 }
 // before (a record's bytes) raised into the record `into` → "raised" | "held" | "failed"
 function raisedInto(into, before, ctx) {
@@ -585,12 +591,13 @@ function settle(project, ctx) {
   }
   if (!of.length) return null;
   const said = of.map((s) => s.r);
-  if (projectGone(project) || !(project.now || []).length) return { how: "none", of: said };
+  const gone = projectGone(project), reads = (project.now || []).filter((n) => gone !== "empty" || said.includes(n.r));
+  if (gone === true || !reads.length) return { how: "none", of: said };
   // (the one the same `.git` leads to now first, then the nearest: raised for this project alone where it has a key of its own there — review 3:
   // a linked worktree's own entry raised under ".", which every worktree of that repository reads; the place of one whose guards the user
   // approved lowering in this call last)
   const theirs = (n) => ctx.projects.some((p) => p !== project && covers(ctx.asked, p.dir) && (p.now || []).some((s) => s.r === n.r && s.k === n.k));
-  const by = (n) => (theirs(n) ? 2 : of.some((s) => s.t === n.t && s.k === n.k) ? 0 : 1), now = project.now.slice().sort((a, b) => by(a) - by(b));
+  const by = (n) => (theirs(n) ? 2 : of.some((s) => s.t === n.t && s.k === n.k) ? 0 : 1), now = reads.sort((a, b) => by(a) - by(b));
   const there = now.map((s) => {
     try { if (!timeToRead(fs.statSync(s.r).size, ctx)) return null; } catch { return null; }
     const r = siteRecordRead(path.dirname(path.dirname(s.r))), e = typeof r === "string" ? null : ratchetReader(r.text)(s.k);
@@ -618,14 +625,14 @@ function settle(project, ctx) {
   }
   return failed;
 }
-// (review 3) Is the project gone from its path — once the undos are done, no .specs/ there and nothing else either: an empty folder (a
-// submodule git emptied; or one holding only the record this check made again in it, its `.git` gone — a folder deleted and made again has the
-// number it had on Linux), a file or nothing (a clone deleted)? No entry is raised for it, in a repository that may never have been its own.
-// Anything else there counts as the project: its .specs/ moved out of it, or out of the
-// copy put in its place, comes back in the next call, and its guards are held by then (review 2 and 3: they fell)
+// (review 3) Is the project gone from its path, once the undos are done → true (a file or nothing there: a clone deleted) | "empty" (its
+// folder is there and holds nothing: a submodule git emptied — or only a `.git` folder, such as the one this check made again for its record:
+// on Linux a folder deleted and made again has the number it had) | false. No entry is raised for one that is gone, in a repository that may never have
+// been its own; an empty one keeps one in a record it read before (review 5: filled again in the next call it is the project). Anything
+// else there counts as the project: its .specs/ moved out of it, or out of the copy put in its place, comes back in the next call, and its
+// guards are held by then (review 2 and 3: they fell)
 function projectGone(p) {
-  const git = path.join(p.dir, ".git");
-  try { return fs.readdirSync(p.dir).every((n) => n === ".git" && fs.lstatSync(git).isDirectory() && fs.readdirSync(git).every((m) => m === ".specs")); } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR"; }
+  try { return fs.readdirSync(p.dir).every((n) => n === ".git" && fs.lstatSync(path.join(p.dir, n)).isDirectory()) ? "empty" : false; } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR"; }
 }
 // (1.57) A feature's folder renamed by hand with a link left at its old name: the undo removed the state at the new name and could put none
 // back through the link — the feature had none in either place. → the folder the link leads to, when that is another folder of the same

@@ -650,7 +650,7 @@ function after(payload, ids, started) {
       // where the folder that held it is the one before (`gp`) — a junction put at it, or that folder gone, leads elsewhere (both trees made
       // <wherever it led>/<git folder>/.specs/roadmap.json)
       const parentOther = !!(x && x.r) && unreadAll && kind === "gone" && nowG === null && typeof x.gp === "string" && (gitParentId(f) === null || sameFolder(x.gp, gitParentId(f)) === false);
-      const merge = !!(x && x.r) && regular(y) && !same && !elsewhere;
+      const merge = !!(x && x.r) && regular(y) && !same && !elsewhere, to = left ? intoNow(i, siteNaming(p, f)) : {};
       const ch = { file: f, kind, before: x ? { d: x.d || null, b: x.b || null } : null, after: regular(y) ? { d: y.d || null } : null, git: null, record: !!(x && x.r) || !!(y && y.r),
         ...(y && y.s === "link" ? { linked: true } : {}), ...(unread(y) ? { unread: true } : {}),
         ...(y && (y.s === "dir" || y.s === "other") ? { notFile: true } : {}), // (1.55) a folder, a FIFO, a device there now: reported
@@ -660,8 +660,8 @@ function after(payload, ids, started) {
         ...(left ? { left: true } : {}), ...(elsewhere ? { elsewhere: true } : {}), ...(parentOther ? { parentOther: true } : {}),
         ...(merge ? { merge: true, ...(other ? { other: true } : {}), ...(like ? { like: true } : {}) } : {}),
         // (1.57) the record the project reads now through the same `.git` (into: its guards are raised into it — after.js carry); its old
-        // git folder gone (gitGone): then not made again there, where the guards were carried
-        ...(left ? intoNow(i, siteNaming(p, f)) : {}), ...(left && kind === "gone" && nowG === null ? { gitGone: true } : {}),
+        // git folder gone (gitGone; gitThere: it is that folder itself, moved): then not made again there, where the guards were carried
+        ...to, ...(left && kind === "gone" && nowG === null ? { gitGone: true, ...(to.into && x && sameFolder(x.g, gitFolderId(to.into)) === true ? { gitThere: true } : {}) } : {}),
         // (1.55.1) one file through two spellings: the one the walk after read, where a record's write-back is read once more (a shadow
         // copy or a cloned volume repeating the folder's and the file's identity pairs another file — never called put back)
         ...(pairs.has(f) ? { as: pairs.get(f) } : {}) };
