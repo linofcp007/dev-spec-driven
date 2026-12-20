@@ -357,7 +357,10 @@ function bashBranch(s, b, ctx) {
   if (joined) { // (a { … } or a ( … ) behind it is one side to its end: the list is where the command before it stands)
     let on = last.scope || null;
     while (on && !inScope(scope, on)) on = on.up || null;
-    if (!(topOf(b).k === "list" && topOf(b).scope === on)) openBranch(b, { k: "list", scope: on });
+    const t = topOf(b);
+    // (`a && D=x || D=y`: what the command before this one set may stay — where it fails, or what stands behind it does not run)
+    if (!(t.k === "list" && t.scope === on)) openBranch(b, { k: "list", scope: on });
+    else if ((last.onFail || !last.every((w) => RE_ASSIGN.test(w))) && t.sets !== ctx.setN && shellWork(ctx, 32 * t.was.size)) { t.sets = ctx.setN; t.alts.push(new Map([...t.was.keys()].map((k) => [k, holdOf(ctx, k)]))); }
   }
   if (own1) openBranch(b, { k: "one", scope });
   for (const w of lead) {

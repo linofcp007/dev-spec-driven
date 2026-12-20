@@ -461,7 +461,11 @@
    "B | D=$(true; echo .specs); { ls nope; } && { D=dist; }; rm -rf \"$D\"",
    "B | D=$(true; echo .specs); ls x.json && { ls nope && D=dist; rm -rf \"$D\"; }",
    "B | D=$(true; echo .specs); true && { D=dist ls; rm -rf \"$D\"; }",
-   "B | D=$(true; echo .specs); true && D=dist ls && rm -rf \"$D\""
+   "B | D=$(true; echo .specs); true && D=dist ls && rm -rf \"$D\"",
+   "B | T=dist; true && T=.specs/alpha || T=out; rm -rf \"$T\"",
+   "B | T=dist; [ -d nope ] || T=.specs && ls nope && T=out; rm -rf \"$T\"",
+   "B | T=dist; { true && T=.specs/alpha; } || T=out; rm -rf \"$T\"",
+   "B | T=dist; true && { T=.specs/alpha; ls; } || T=out; rm -rf \"$T\""
   ],
   "silent": [
    "B | D=$(true; echo .specs); ls x.json && { D=dist; rm -rf \"$D\"; }",
@@ -470,7 +474,10 @@
    "B | D=$(true; echo .specs); ls x.json && { D=dist; rm -rf \"$D\"; } || { D=out; rm -rf \"$D\"; }",
    "B | D=$(true; echo .specs); ls x.json && { D=dist; if true; then D=out; fi; rm -rf \"$D\"; }",
    "B | D=$(true; echo .specs); case x in x) ls x.json && { D=dist; rm -rf \"$D\"; };; esac",
-   "B | D=$(true; echo .specs); [ -f x.json ] && D=dist && rm -rf \"$D\""
+   "B | D=$(true; echo .specs); [ -f x.json ] && D=dist && rm -rf \"$D\"",
+   "B | T=dist; [ -d dist ] && T=.specs && T=out; rm -rf \"$T\"",
+   "B | T=dist; [ -d x ] && T=out || T=build; rm -rf \"$T\"",
+   "B | T=$(true; echo .specs); [ -d x ] && T=dist && ls && rm -rf \"$T\""
   ]
  },
  "a side that ends the script hands no value on; one a pipeline, a group or a list stands in still does": {
