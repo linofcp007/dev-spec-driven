@@ -30,9 +30,10 @@ let reachTakes, listedItems, ownBounds; // shell-reach.js
 let byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches; // shell-more.js
 let noteCarried, isLoose, heldCli, onlyChecks; // shell-carried.js
 let onlyReads; // ps-reads.js
+let withoutLeftOut; // left-out.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ noteCarried, isLoose, onlyReads, heldCli, onlyChecks, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -1121,6 +1122,11 @@ function approvalGuardDecision(payload, level, opts = {}) {
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });
   if (!actions.length) return allow("not-an-approval", { tool });
+  // (1.58) …but for what the command only leaves out (left-out.js): the same command without it, which does more, let through → this one too. (The hook asks so itself, once its rounds are over)
+  if (opts.less !== true && opts.later === undefined && opts.whole === undefined && APPROVAL_SHELL_TOOLS.has(tool) && typeof ti.command === "string") {
+    const less = withoutLeftOut(ti.command, tool === "PowerShell" ? "ps" : "bash");
+    if (less !== null && approvalGuardDecision({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { ...ti, command: less }, cwd: payload.cwd }, level, { ...opts, less: true, memo: undefined }).decision === "allow") return allow("left-out", { tool });
+  }
   if (typeof opts.resolveFeature === "function") {
     actions = actions.map((a) => {
       if (typeof a.feature !== "string" || !a.feature) return a;

@@ -39,7 +39,7 @@ const WHOLE_TEXTS = 16384, FOLD_TEXTS = 4096, FOLD_WORK = 262144, WHOLE_FOLDERS 
 const RE_AWAY = /^(?:docker|podman|nerdctl|docker-compose|podman-compose|kubectl|oc|ssh|plink|lxc|multipass|vagrant|adb)$/;
 const RE_PACKAGE_RUN = /^(?:\S+ )*(?:npm|pnpm|yarn|bun)(?: (?!(?:exec|dlx|x)(?= |$))\S+)*$/;
 const RE_SAME_SHELL = /^(?:eval|source|\.|iex|invoke-expression)$/;
-const RE_DOT_GLOB = /(?<![\w-])-[a-zA-Z]{0,8}[sO][a-zA-Z]{0,8}[ \t][^;&|\n]{0,256}?\bdotglob\b|\bsetopt\b[^;&|\n]{0,256}?(?:glob_?dots|dot_?glob)\b/i; // (1.58: where a Bash wildcard takes dot names too)
+const RE_DOT_GLOB = /(?<![\w-])-[a-zA-Z]{0,8}[sOo][a-zA-Z]{0,8}[ \t][^;&|\n]{0,256}?\b(?:dot_?glob|glob_?dots)\b|\bsetopt\b[^;&|\n]{0,256}?(?:glob_?dots|dot_?glob)\b/i; // (1.58: where a Bash wildcard takes dot names too)
 // (GLOBIGNORE turns that on as well, and leaves out the names it gives: .specs, where no pattern stands behind a folder — it is held against the whole path)
 const takesDots = (text) => RE_DOT_GLOB.test(text) || (text.includes("GLOBIGNORE=") && ([...text.matchAll(/\bGLOBIGNORE=(\S{0,256})/g)].some((m) => !/(?:^|[:"'])\.specs(?=[:"';&|]|$)/.test(m[1])) || /\/[*?[]/.test(text)));
 const RE_NAMES_STATE = /specs|guardian|roadmap|\.state\b|observed\.jsonl|\.s[pec]*[*?[{]/i;

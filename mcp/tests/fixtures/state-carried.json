@@ -14,7 +14,18 @@
       "B | declare -A m=([a]=.specs [out]=dist); k=a; rm -rf \"${m[$k]}\"",
       "B | declare -A m=([out]=dist); m[$1]=.specs; rm -rf \"${m[out]}\"",
       "PS | $m = @{ out = 'dist' }; $m.out = '.specs'; Remove-Item $m.out -Recurse -Force",
-      "PS | $m = @{ out = 'dist' }; $m[$k] = '.specs'; Remove-Item $m.out -Recurse -Force"
+      "PS | $m = @{ out = 'dist' }; $m[$k] = '.specs'; Remove-Item $m.out -Recurse -Force",
+      "PS | $x = 1, (Get-Item .specs); Remove-Item -Recurse $x[1]",
+      "PS | $x = (gi dist), (Get-Item .specs); Remove-Item -Recurse $x[1]",
+      "PS | $m = @{ A = '.specs' }; Remove-Item -Recurse $m[\"a\"]",
+      "PS | $m = @{}; $m.a = Get-ChildItem -Force .specs; Remove-Item -Recurse $m.A",
+      "PS | [string[]]$a = @('dist'); $a += '.specs'; Remove-Item -Recurse $a[1]",
+      "B | f=di; f+=\"$(ls -d .specs)\"; rm -rf \"${f#di}\"",
+      "PS | $a = New-Object Collections.ArrayList; $a.Add((Get-ChildItem -Force .specs)); Remove-Item -Recurse $a[0]",
+      "PS | $x = 1, (Get-ChildItem -Force .specs); Remove-Item -Recurse $x[1]",
+      "PS | $x = $(Get-ChildItem -Force .specs); Remove-Item -Recurse $x",
+      "PS | $x ??= Get-ChildItem -Force .specs; Remove-Item -Recurse $x",
+      "PS | $x = Get-ChildItem .specs; $x = 'dist'; Remove-Item -Recurse $x"
     ],
     "silent": [
       "B | declare -A m=([a]=.specs [b]=src); echo \"${m[a]}\"; rm -rf dist",
@@ -25,11 +36,21 @@
       "PS | $h = @{a='dist'}; Remove-Item -Recurse -Force $h.a; Get-ChildItem .specs",
       "PS | $h = @{a='.specs'}; Get-ChildItem $h.a",
       "B | declare -A m=([specs]=.specs [out]=dist); rm -rf \"${m[out]}\"",
-      "PS | $m = @{specs='.specs'; out='dist'}; Remove-Item $m.out -Recurse -Force"
+      "PS | $m = @{specs='.specs'; out='dist'}; Remove-Item $m.out -Recurse -Force",
+      "B | m=$(ls .specs); m=dist; rm -rf \"$m\""
     ],
     "deny": [
       "B | declare -A m=([a]=.specs); for v in \"${m[@]}\"; do rm -rf \"$v\"; done",
-      "B | m=([0]=.specs); rm -rf \"${m[@]}\""
+      "B | m=([0]=.specs); rm -rf \"${m[@]}\"",
+      "B | a=(dist); a+=(.specs); rm -rf \"${a[1]}\"",
+      "B | a=(dist); a+=(\"$(ls -d .specs)\"); rm -rf \"${a[1]}\"",
+      "B | select f in $(ls -d .specs); do rm -rf \"$f\"; done",
+      "B | for f in $(ls -d .specs); do rm -rf \"$f\"; done",
+      "PS | foreach ($f in (Get-ChildItem -Force .specs)) { Remove-Item -Recurse $f }",
+      "PS | foreach ($f in Get-ChildItem -Force .specs) { Remove-Item -Recurse $f }",
+      "B | cd \"$(cat x)\"; f=$(ls -d .specs); rm -rf \"$f\"",
+      "PS | $x = if ($y) { Get-ChildItem -Force .specs } else { 'dist' }; Remove-Item -Recurse $x",
+      "PS | $x = foreach ($i in 1) { Get-ChildItem -Force .specs }; Remove-Item -Recurse $x"
     ]
   },
   "names written to a file and read again": {
@@ -46,7 +67,30 @@
       "B | tee l <<< .specs; xargs rm -rf < l",
       "B | echo .specs > l; { read -r f; rm -rf \"$f\"; } < l",
       "PS | Set-Content l.txt '.specs'; Get-Content l.txt | Remove-Item -Recurse -Force",
-      "PS | '.specs' | sc l.txt; ri -r -fo (gc l.txt)"
+      "PS | '.specs' | sc l.txt; ri -r -fo (gc l.txt)",
+      "PS | '.specs' | Out-File l; Get-Content l | Remove-Item -Recurse",
+      "PS | '.specs' | Tee-Object l; Get-Content l | Remove-Item -Recurse",
+      "PS | Add-Content l '.specs'; Get-Content l | Remove-Item -Recurse",
+      "PS | ac l '.specs'; gc l | ri -r",
+      "PS | sc l '.specs'; gc l | ri -r",
+      "B | echo .specs > l; until ! read -r f; do rm -rf \"$f\"; done < l",
+      "B | echo .specs > l; readarray a < l; rm -rf \"${a[0]}\"",
+      "B | echo .specs > ./l; { read -r f; rm -rf \"$f\"; } < l",
+      "B | echo .specs > l; parallel rm -rf {} < l",
+      "B | ls -d .specs > keep; f=$(ls | grep -f keep); rm -rf \"$f\"",
+      "B | ls -d .specs > l; f=$(cat l); cp src/a.json \"$f\"",
+      "B | ls -d .specs > l; f=$(cat l); rm -rf \"$f.guardian\"",
+      "B | ls -d .specs > l; f=$(cat l); cd \"$f\"; rm -rf alpha",
+      "B | ls -d .specs > l; f=$(cat l); rm -rf \"./$f\"",
+      "B | ls -d .specs > l; f=$(cat l); cp -r src \"$f/\"",
+      "B | ls -d .specs > l; f=$(cat l); cp src/*.json \"$f/\"",
+      "B | ls -d .specs > l; f=$(cat l); cp \"$x\" \"$f/\"",
+      "B | ls -d .specs > l; f=$(cat l); cp src/roadmap.json \"$f/\"",
+      "B | ls -d .specs > l; f=$(cat l); cp src/a.json \"$f/roadmap.json\"",
+      "B | ls -d .specs > l; f=$(cat l); tar -xf x.tar -C \"$f\"",
+      "B | ls -d .specs > l; f=$(cat l); rsync -a src/ \"$f/\"",
+      "B | ls -d .specs > l; f=$(cat l); cp src/a.json \"$f/\"",
+      "B | ls -d .specs > l; f=$(cat l); cp src/a.json src/b.js \"$f/\""
     ],
     "silent": [
       "B | echo .specs > list.txt; cat list.txt; rm -f list.txt",
@@ -58,7 +102,10 @@
       "B | echo .specs > keep.txt; ls | grep -vFf keep.txt | xargs rm -f",
       "B | find . -name '*.orig' -not -path './.specs/*' > l; xargs rm -f < l",
       "B | find . -path ./.specs -prune -o -name '*.log' -print > l; xargs rm -f < l",
-      "B | find . \\( -path ./.specs -o -path ./.git \\) -prune -o -name '*.log' -print > l; xargs rm -f < l"
+      "B | find . \\( -path ./.specs -o -path ./.git \\) -prune -o -name '*.log' -print > l; xargs rm -f < l",
+      "B | echo .specs > l; echo dist > m; xargs rm -rf < m",
+      "B | ls .specs > /dev/null; xargs rm -rf < l",
+      "B | ls -d .specs > keep; f=$(ls | grep -vf keep); rm -rf \"$f\""
     ]
   },
   "names handed to xargs by the command's own text": {
@@ -101,7 +148,22 @@
       "PS | $o = bash -c 'for d in .specs; do ls $d; done'; Remove-Item $d -Recurse -Force",
       "PS | $x = { '.specs' }; Remove-Item $x -Recurse -Force",
       "PS | $d = $(Measure-Command { '.specs' }; 'dist'); Remove-Item $d -Recurse -Force",
-      "PS | $x = $('.specs' > $null; 'dist'); Remove-Item $x -Recurse -Force"
+      "PS | $x = $('.specs' > $null; 'dist'); Remove-Item $x -Recurse -Force",
+      "B | n=$(ls .specs | wc -l); rm -rf \"run-$n\"",
+      "B | n=$(ls .specs | md5sum); rm -rf \"run-$n\"",
+      "B | n=$(ls .specs | sha256sum); rm -rf \"run-$n\"",
+      "B | n=$(ls .specs | cksum); rm -rf \"run-$n\"",
+      "B | n=$(ls .specs | grep -c x); rm -rf \"run-$n\"",
+      "B | n=$(ls .specs | grep --count x); rm -rf \"run-$n\"",
+      "B | n=$(test -d .specs && echo 1); rm -rf \"run-$n\"",
+      "B | n=$([ -d .specs ] && echo 1); rm -rf \"run-$n\"",
+      "PS | $n = (Get-ChildItem .specs | Measure-Object).Count; Remove-Item -Recurse \"run-$n\"",
+      "PS | $n = @(gci .specs).Count; Remove-Item -Recurse \"run-$n\"",
+      "PS | $h = (Get-FileHash .specs/roadmap.json).Hash; Remove-Item -Recurse \"run-$h\"",
+      "B | f=$(echo .specs | grep dist); rm -rf \"$f\"",
+      "B | f=$(echo .specs | egrep dist); rm -rf \"$f\"",
+      "B | f=$(echo .specs | fgrep -x dist); rm -rf \"$f\"",
+      "B | f=$(ls .specs); rm -rf \"dist/$f\""
     ]
   },
   "a path built below a folder of .specs/, its file's name known": {
@@ -111,7 +173,10 @@
     "silent": [
       "B | f=\".specs/alpha/$(cat package.json).md\"; echo x > \"$f\"",
       "B | E=.specs/alpha/.execution; n=$(date +%s); echo x > \"$E/task-$n.diff\"",
-      "PS | $e = '.specs\\alpha\\.execution'; $n = Get-Date -Format ss; 'x' > \"$e\\task-$n.diff\""
+      "PS | $e = '.specs\\alpha\\.execution'; $n = Get-Date -Format ss; 'x' > \"$e\\task-$n.diff\"",
+      "B | ls -d .specs > l; f=$(cat l); rm -rf \"$f.old\"",
+      "B | ls -d .specs > l; f=$(cat l); rm -f \"$f/notes.md\"",
+      "B | ls -d .specs > l; f=$(cat l); cd \"$f\"; rm -rf /tmp/x"
     ]
   },
   "find's own placeholder, climbing": {
@@ -133,7 +198,9 @@
       "B | shopt -s extglob dotglob\nrm -rf !(!(.specs))",
       "B | shopt -s extglob dotglob\nrm -rf !(.specs)*",
       "B | shopt -s extglob dotglob\nrm -rf !(src|.git)",
-      "B | shopt -s extglob\nrm -rf .!(git|.)"
+      "B | shopt -s extglob\nrm -rf .!(git|.)",
+      "B | shopt -s extglob; for f in src\ndo rm -rf .@(specs); done",
+      "B | shopt -s extglob; for f in src; do rm -rf .?(specs); done"
     ],
     "silent": [
       "B | shopt -s extglob\nrm -rf @(src|dist)",
@@ -149,7 +216,10 @@
       "B | shopt -s extglob\nrm -rf dist/!(.specs)",
       "B | shopt -s extglob dotglob\nrm -rf dist/!(keep)",
       "B | shopt -s extglob dotglob\nfor f in !(.specs|.git|src); do rm -rf \"$f\"; done",
-      "B | shopt -s extglob dotglob\nrm -rf ./!(src|.specs)"
+      "B | shopt -s extglob dotglob\nrm -rf ./!(src|.specs)",
+      "B | shopt -s extglob; mv !(.specs) ../old",
+      "B | shopt -s extglob; mv ./!(.specs) ../old",
+      "B | shopt -s extglob; mv .!(specs|.) ../old"
     ]
   },
   "a wildcard that takes dot names": {
@@ -163,7 +233,11 @@
       "B | shopt -s dotglob; mv .specs/*/* ../old",
       "B | GLOBIGNORE=.specs; rm -rf ./*",
       "B | export GLOBIGNORE=x; mv * ../old",
-      "B | GLOBIGNORE=.specsx; rm -rf *"
+      "B | GLOBIGNORE=.specsx; rm -rf *",
+      "B | set -o globdots; mv * ../old",
+      "B | setopt glob_dots; mv * ../old",
+      "B | setopt globdots; mv * ../old",
+      "B | setopt dot_glob; mv * ../old"
     ],
     "silent": [
       "B | mv * ../old",
@@ -204,7 +278,10 @@
       "PS | $s = [scriptblock]::Create(\"Remove-Item -Recurse -Force .specs\"); & $s",
       "PS | $b='.specs'; & ([scriptblock]::Create(\"Remove-Item -Recurse -Force $b\"))",
       "PS | $ExecutionContext.InvokeCommand.InvokeScript('Remove-Item -Recurse -Force .specs')",
-      "PS | [powershell]::Create().AddScript('Remove-Item -Recurse -Force .specs').Invoke()"
+      "PS | [powershell]::Create().AddScript('Remove-Item -Recurse -Force .specs').Invoke()",
+      "PS | $c = Get-ChildItem -Force .specs; & ($ExecutionContext.InvokeCommand.NewScriptBlock(\"Remove-Item -Recurse $c\"))",
+      "PS | $c = Get-ChildItem -Force .specs; $ExecutionContext.InvokeCommand.InvokeScript(\"Remove-Item -Recurse $c\")",
+      "PS | $c = Get-ChildItem -Force .specs; [void]$ps.AddScript(\"Remove-Item -Recurse $c\")"
     ],
     "silent": [
       "PS | & ([scriptblock]::Create('Remove-Item -Recurse -Force dist'))",
@@ -461,7 +538,11 @@
       "PS | function Write-Log { process { Add-Content build.log $_ } }; Get-ChildItem .specs | Write-Log",
       "PS | function Write-Log { param([Parameter(ValueFromPipeline)]$m) process { Add-Content build.log \"$(Get-Date) $m\" } }; Get-ChildItem .specs -Name | Write-Log",
       "PS | filter Log { Add-Content -Path build.log -Value $_ }; Get-ChildItem .specs -Name | Log",
-      "PS | $paths = 'src','.specs','docs'; foreach ($p in $paths) { $t = Join-Path $env:TEMP $p; Remove-Item $t -Recurse -Force -EA 0; Copy-Item $p $t -Recurse }"
+      "PS | $paths = 'src','.specs','docs'; foreach ($p in $paths) { $t = Join-Path $env:TEMP $p; Remove-Item $t -Recurse -Force -EA 0; Copy-Item $p $t -Recurse }",
+      "B | find . ! -name .specs -maxdepth 1 -name '*.log' > l; xargs rm -f < l",
+      "B | find . -type d -name .specs -prune -o -name '*.log' -print > l; xargs rm -f < l",
+      "B | echo .specs > keep.txt; ls | grep --invert-match -f keep.txt | xargs rm -rf",
+      "B | n=$(ls .specs | md5sum | cut -c1-8); rm -f \"out-$n\""
     ]
   },
   "a name below a folder the text does not give: this one, or another": {
@@ -470,11 +551,29 @@
       "B | ls -d .specs > l; while read -r f; do rm -rf \"$(pwd)/$f\"; done < l",
       "B | R=$(git rev-parse --show-toplevel); ls -d .specs > l; while read -r f; do rm -rf \"$R/$f\"; done < l",
       "B | ls -d .specs > l; while read -r f; do rm -rf \"$f/x\"; done < l",
-      "B | T=.; ls -d .specs > l; while read -r f; do rm -rf \"$T/$f\"; done < l"
+      "B | T=.; ls -d .specs > l; while read -r f; do rm -rf \"$T/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$CWD/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$ROOT/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$REPO/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$PROJ/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$WORKSPACE/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$TOP/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$BASEDIR/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$(dirname x)/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$(realpath .)/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"$(git rev-parse --show-toplevel)/$f\"; done < l",
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"${BASH_SOURCE%/*}/$f\"; done < l",
+      "PS | $f = Get-ChildItem -Force .specs; $f | ForEach-Object { Remove-Item -Recurse \"(Get-Location)/$f\" }",
+      "PS | $f = Get-ChildItem -Force .specs; $f | ForEach-Object { Remove-Item -Recurse \"$PSScriptRoot/$f\" }"
     ],
     "silent": [
       "B | T=$(mktemp -d); ls -d .specs > l; while read -r f; do cp -r \"$f\" \"$T/$f\"; rm -rf \"$T/$f\"; done < l",
-      "B | ls -d .specs > l; while read -r f; do rm -rf \"${RUNNER_TEMP:?}/$f\"; done < l"
+      "B | ls -d .specs > l; while read -r f; do rm -rf \"${RUNNER_TEMP:?}/$f\"; done < l",
+      "B | T=$(mktemp -d); ls -d .specs > l; while read -r f; do rm -rf \"$T/$f\"; done < l"
+    ],
+    "deny": [
+      "PS | $f = Get-ChildItem -Force .specs; $f | ForEach-Object { Remove-Item -Recurse \"$(Resolve-Path .)/$f\" }",
+      "PS | $f = Get-ChildItem -Force .specs; $f | ForEach-Object { Remove-Item -Recurse \"$(Split-Path $x)/$f\" }"
     ]
   }
 }

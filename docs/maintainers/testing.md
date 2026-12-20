@@ -304,6 +304,9 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
 - **The PowerShell reader against PowerShell (1.58):** after any change to `mcp/lib/engine/ps-reads.js`, run `node scripts/ps-reads-check.js [--seconds N]`. It
   puts the commands of fixtures/ps-reads.json together wrong, millions of times, and has the parser of each PowerShell installed judge what the reader takes
   for a read (nothing is run; exit 1: one is not). The suite runs 150,000 of them, the same each time, and skips where no PowerShell is installed.
+- **What a command leaves out against the shells (1.58):** after any change to `mcp/lib/engine/left-out.js`, run `node scripts/left-out-check.js [--count N] [--seed N] [--shell <name>]`.
+  It puts together commands that only print, and runs each beside the one the module makes of it, in a small tree of files in the temp folder: all the first prints has to be among what the other prints (exit 1:
+  it is not). Git Bash takes ~0.2 s a command on Windows; a container runs thousands a minute. The suite runs a few of each, the same each time, with the shells it finds.
 - **Release counts (1.30):** the suites' totals are stated in two places — CLAUDE.md → Tests ("(N assertions, incl." and
   "`node cli/test-cli.js` adds N") and the current CHANGELOG entry's tests line ("`node mcp/test.js` N assertions, `node
   cli/test-cli.js` N") — and the user-facing docs state none (17-docs.js). They are WRITTEN FROM A RUN, at release, never

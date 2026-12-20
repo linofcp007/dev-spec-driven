@@ -64,7 +64,7 @@ function loadEngine() {
   ENGINE_SOURCE = { kind: "modules", requested, file, skipped, pathIgnored };
   return { i18n: require("./i18n.js"), engine: require("./engine/index.js") };
 }
-const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVELS, approvalGuardDecision, approvalGuardLevel, removedFolders, wholeProjects,
+const { addTrack, affectsWarnings, agentCosts, appendTasks, APPROVAL_GUARD_LEVELS, approvalGuardDecision, approvalGuardLevel, removedFolders, wholeProjects, withoutLeftOut,
   approvalGuardState, ratchetedMeta, guardFloor,
   approvalRolesOf, approvePhase, archiveFeature, artifactState, autopilotGrant, autopilotPause, autopilotRecord, autopilotStep, backlog, BACKLOG_ACTIONS, catalog, changelog,
   clarify, classify, CLI_SWITCHES, compareSemver, completeTask, couldNotRunOutput, vacuousRun, coverage, crashExit, createFeature,
@@ -330,6 +330,7 @@ module.exports = {
   recordSpecEdit, // (projectDir, feature) — stamp .state.json lastEditAt (a tasks.md / change.md saved by hand; the PostToolUse spec-hook) under the feature lock
   guardLevel, // roadmap.json meta.guard → false | true | "scope"
   approvalGuardDecision, // the human approval guard's decision for one PreToolUse payload (hooks/approval-hook.js) — pure
+  withoutLeftOut, // 1.58 a command without the tests that only leave items out (the same hook's)
   removedFolders, wholeProjects, // 1.52 the folders a command takes whole, the projects on the disk in them (the same hook's)
   approvalGuardLevel, // roadmap.json meta.approvalGuard → "off" | "ask" | "deny" — 1.46: the stricter of it and the repository's record
   approvalGuardState, // 1.46 → { level, tracked, held } — held: the record (.git/.specs/roadmap.json) keeps the level above the tracked one

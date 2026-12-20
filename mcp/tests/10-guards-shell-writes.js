@@ -1310,15 +1310,15 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         ["p17", B, "find . -path './*/roadmap.json' | xargs rm"], ["p22", B, "find . -not -path './dist/*' -delete"], ["a9", B, "find packages/api -path 'packages/api/*' -delete"],
         ["p26", B, "find . -ipath './DIST/*' -delete"], ["p15", B, "find src -path 'src/*' -delete"], ["p16", B, "find . -path './dist/*' -delete"],
         ["p35", B, "find dist -ipath 'DIST/*' -delete"], ["e1", B, "find packages -path 'packages/*' -delete"],
-        ["p36", B, "find . ! -path './src/*.tmp' -name '*.log' | xargs rm -f"], ["p37", B, "find . ! \\( -path './src/*.tmp' \\) -name '*.log' | xargs rm -f"],
+        ["p37", B, "find . ! \\( -path './src/*.tmp' \\) -name '*.log' | xargs rm -f"],
         ["p38", B, "find . -ipath './PKG/*/ROADMAP.JSON' | xargs rm"],
         // [pin] 1.51's parent's refusals — a path test confined to one folder, piped into a remover or behind -exec, among them
         ["p20", B, "find . -path './.s*' -prune -exec rm -rf {} +"], ["k28", B, "find . -path ./roadmap.json | xargs rm"], ["p21", B, "find . ! -path './dist/*' | xargs rm -rf"],
         ["L18", B, "find . -path './dist/*' | xargs rm -rf"], ["E14", B, "find . -path './dist/*' -exec rm -rf {} +"], ["L19", B, "find . ! -type d -path './dist/*' | xargs rm -rf"],
         ["p19", B, "find packages -path 'packages/*' | xargs rm -rf"], ["e2", B, "find packages -path 'packages/*' -exec rm -rf {} +"],
         ["p23", B, "find . -path './dist/*' -name roadmap.json -delete"], ["p24", B, "find packages -path 'packages/*/.specs/roadmap.json' -delete"],
-        ["p29", B, "find . ! -path './dist/*' -name '*.log' | xargs rm"], ["p30", B, "find . ! \\( -path './dist/*' \\) -name '*.log' | xargs rm"],
-        ["p31", B, "find . -not -path './dist/*' -name '*.log' -exec rm {} +"], ["p32", B, "find packages/api/.specs -delete"],
+        ["p30", B, "find . ! \\( -path './dist/*' \\) -name '*.log' | xargs rm"],
+        ["p32", B, "find packages/api/.specs -delete"],
       ];
       // a path test confined to names no guarded file has, piped into a remover, allowed as 1.50 allows it (review 1, R1-PRE-10: never every
       // name), a path test after a negation that ends at its own test too; [pin] everyday listings and writers, a cmd.exe switch glued before
@@ -1331,6 +1331,8 @@ exports.run = async ({ ok, skip, all, S, tmp, hookIn, __dirname, require }) => {
         ["k32", B, "find src -type f | xargs sed -i s/a/b/"], ["k33", B, "ls | xargs wc -l"], ["k34", B, "find . -name '*.log' | xargs rm -f"], ["k35", B, "find . -type f | xargs grep -l x"],
         ["k36", PS, "cmd /q/c dir /b"], ["k37", B, "v0=s0; " + rep(1500, () => "(x=1;l)") + "; cat .specs/roadmap.json"],
         ["k38", B, "x=$(); cat .specs/roadmap.json"], ["k39", B, "echo ``; cat .specs/roadmap.json"], ["k40", B, "bash <<EOF" + N + "# only a comment" + N + "EOF" + N + "cat .specs/roadmap.json"],
+        // (1.58: a test that only leaves items out — refused before, though the command without it, k34, which takes more, never was)
+        ["p36", B, "find . ! -path './src/*.tmp' -name '*.log' | xargs rm -f"], ["p29", B, "find . ! -path './dist/*' -name '*.log' | xargs rm"], ["p31", B, "find . -not -path './dist/*' -name '*.log' -exec rm {} +"],
         ["k41", B, "find . \\( -name '*.log' -o -name '*.tmp' \\) | xargs rm -f"], ["k42", B, "find . -type f -fprint /tmp/files.txt | xargs rm -f"],
         ["k43", B, "find . -type f -exec chmod 644 {} + | xargs rm -f"], ["k44", B, "find . -newer '!' -name '*.log' | xargs rm -f"], ["k45", B, "find src -ipath 'src/*.json' -delete"],
       ];

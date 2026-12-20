@@ -60,7 +60,7 @@ const fileKey = (w) => String(w).replace(/^(?:\.[\\/])+/, "").toLowerCase();
 const fileCarried = (words, ctx) => { const { files } = ctx.wholes; if (files) for (const w of words) { const t = files.get(fileKey(w)); if (t !== undefined) return t; } return null; };
 const readsFrom = (s) => (s.stdinRedir ? (s.redirs || []).filter((w) => !(s.writes || []).includes(w)) : []);
 // What a command hands on — through a pipe, out of a substitution —: the path of the state it names, or that of what feeds it (a count of it: nothing)
-const isCount = (s, k) => k >= 0 && (/^(?:wc|measure|measure-object|get-filehash|md5sum|sha\d+sum|cksum|test|\[)$/.test(approvalProgram(s[k])) || (/grep$/.test(approvalProgram(s[k])) && s.some((w) => /^(?:-[a-z]*c[a-z]*|--count)$/.test(w))));
+const isCount = (s, k) => k >= 0 && (/^(?:wc|md5sum|sha\d+sum|cksum|test|\[)$/.test(approvalProgram(s[k])) || (/grep$/.test(approvalProgram(s[k])) && s.some((w) => /^(?:-[a-z]*c[a-z]*|--count)$/.test(w))));
 // (a plain word grep keeps, that a text written out does not hold: nothing of it goes on)
 const keptWord = (s, k) => { const a = k >= 0 && /^(?:grep|egrep|fgrep)$/.test(approvalProgram(s[k])) ? s.slice(k + 1) : []; return a.length && /^[\w/-]+$/.test(a[a.length - 1]) && a.slice(0, -1).every((w) => /^-[iEFoPwx]+$/.test(w)) ? a[a.length - 1].toLowerCase() : null; };
 const leavesOut = (s, k) => /grep$/.test(approvalProgram(s[k])) && s.some((w) => /^(?:-[a-z]*v[a-z]*|--invert-match)$/i.test(w)); // (a list of names it drops: `grep -vFf keep.txt`)
@@ -79,9 +79,9 @@ function handsOn(seg, mode, ctx) {
   return null;
 }
 const first = (list, f) => { for (const x of list) { const t = f(x); if (t !== null) return t; } return null; };
-// The commands a simple command's substitutions run (the lexer gives them before it, deeper), and those of the groups behind it ( … ), { … }
+// The commands a simple command's substitutions run (the lexer gives them before it, deeper), and those of the groups behind it ( … ), { … } — `(a), (b)`: with what stands between them
 function within(seg, segs) { const out = []; for (let j = seg.idx - 1; j >= 0 && segs[j].lex > seg.lex; j--) out.push(segs[j]); return out; }
-function behind(seg, segs) { const out = []; for (let j = seg.idx + 1; j < segs.length && (segs[j].lex > seg.lex || segs[j].depth > seg.depth || (segs[j].brace || 0) > (seg.brace || 0)); j++) out.push(segs[j]); return out; }
+function behind(seg, segs) { const out = []; for (let j = seg.idx + 1; j < segs.length && (segs[j].lex > seg.lex || segs[j].depth > seg.depth || (segs[j].brace || 0) > (seg.brace || 0) || segs[j].contOf === seg); j++) out.push(segs[j]); return out; }
 
 // (PowerShell: does it stand in a block Measure-Command times — what it gives is dropped)
 function timed(s, segs) { for (let j = s.idx - 1, b = s.brace || 0; b > 0 && j >= 0 && s.idx - j < 64; j--) if ((segs[j].brace || 0) < b) { b = segs[j].brace || 0; if (segs[j].openBrace && segs[j].some((w) => /^measure-command$/i.test(w))) return true; } return false; }
@@ -156,6 +156,9 @@ const mayEnd = (end) => { const t = end.replace(/[\\/]+$/, "").toLowerCase(), i 
 function notePath(word, texts, parts, o, mode, ctx) {
   const W = ctx.wholes;
   if (!ctx.carry || W.over || ctx.tooLong) return;
+  // (an item of a PowerShell list one of whose elements a ( … ) gives, `$l[1]`: its place read as if it were text, the readings have none of it)
+  const at = mode === "ps" ? /^\$\{?\w+\}?(\[[^\]]*\])/.exec(word) : null;
+  if (at && texts.some((t) => t.includes(at[1]))) texts = parts = [];
   const tail = (p) => p.slice(p.lastIndexOf(SHELL_VAR) + 1), other = (t) => /^\.\w+$/.test(t) && !/^\.(?:specs|guardian)$/i.test(t) && !mayEnd(t);
   const ends = () => parts.length && ((mode === "bash" && parts.every((p) => p.includes(SHELL_VAR) && other(tail(p)))) || (o.op === "write" || (o.op === "replace" && o.deep !== true) ? !parts.some((p) => mayEnd(tail(p))) : o.op === "into" && !o.recursive && !o.archive && (o.sources || []).length > 0 && !parts.some((p) => mayEnd(tail(p))) && !o.sources.some((s) => /[$%*?[{`]/.test(s[0]) || !s[0] || mayEnd("/" + s[0]))));
   if (!texts.length) {
@@ -180,18 +183,18 @@ function isLoose(W, project) {
 // of the short forms git takes a long one by
 function gitPlain(w) {
   const end = w.indexOf("--");
-  return (end < 0 ? w : w.slice(0, end)).every((x) => x && !/^-(?:-(?:o(?!neline$)|e(?!xit-code$|xclude)|textc|rec)|[a-zA-Z]*[oO])/.test(x) && (!/[$`*?{}[\]@]/.test(x) || /^\$\w+(?:[~^]\d*)*:[^$]*$/.test(x) || /^[\w./][^`]*$/.test(x)));
+  return (end < 0 ? w : w.slice(0, end)).every((x) => x && !/^-(?:-(?:o(?!neline$)|e(?!xit-code$|xclude)|rec)|[a-zA-Z]*[oO])/.test(x) && (!/[$`*?{}[\]@]/.test(x) || /^\$\w+(?:[~^]\d*)*:[^$]*$/.test(x) || /^[\w./][^`]*$/.test(x)));
 }
 
 // ---- A program held in a variable the text sets once, to words written out: read as if they stood where the name does
 // What may give a Bash name another value, or a word another meaning: the shell's own commands that do (nothing else can), wherever in the text they stand, a
 // name read by another, a word spelled in parts. (A message that says `local`, `read`: asked about, as before.)
-const RE_MOVES = /(?<![\w.\/-])(?:eval|source|read|mapfile|readarray|getopts|alias|unalias|unset|declare|local|typeset|readonly|let|exec|builtin|command|enable|hash|trap|coproc|function|shopt|select|printf[ \t]+-v|wait[ \t]+-p|set[ \t]+[-+]\w*[ako])(?![\w-])|(?<![\w-])(?:PATH|IFS|BASH_\w+|ENV|SHELLOPTS)=|\(\)|\$\{!|\$['"]|\\[A-Za-z]|\w["']+\w|(?:^|[\n;&|({]|\b(?:then|do|else))[ \t]*\.[ \t]/;
+const RE_MOVES = /(?<![\w.\/-])(?:eval|source|read|mapfile|readarray|getopts|alias|unalias|unset|declare|local|typeset|readonly|let|exec|builtin|command|enable|hash|trap|coproc|function|shopt|select|printf[ \t]+-v|wait[ \t]+-p|set[ \t]+[-+]\w*[ako])(?![\w-])|(?<![\w-])(?:PATH|IFS|BASH_\w+|ENV|SHELLOPTS)(?:\[[^\]\n]{0,256}\])?\+?=|\(\)|\$\{!|\$['"]|\\[A-Za-z]|\w["']+\w|(?:^|[\n;&|({]|\b(?:then|do|else))[ \t]*\.[ \t]/;
 // (the last text asked about: each use of the name asks again)
 const moved = { text: null, name: "", says: false };
 function movesNames(text, name) {
   if (moved.text === text && moved.name === name) return moved.says;
-  const mine = new RegExp("^\\$\\{?" + name + "\\}?$"), runs = (s) => s.find((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(w)) || "";
+  const mine = new RegExp("^\\$\\{?" + name + "\\}?$"), runs = (s) => { const i = s.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(w)); return i < 0 ? "" : (s.subst || []).includes(i) ? "$(" : s[i]; };
   const says = RE_MOVES.test(text) || timesSet(text, name) !== 1 || shellCommandWords(text, "bash").some((s) => /[$`]/.test(runs(s)) && !mine.test(runs(s)));
   return Object.assign(moved, { text, name, says }).says;
 }
@@ -202,7 +205,7 @@ function timesSet(text, name) {
 }
 // `G="git -c core.autocrlf=false"; $G add .specs` (o: an operation on a program the guard does not know, behind a variable): is it a git command that only
 // reads, or adds, commits, pushes?
-const RE_GIT_HELD = /^git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+core\.(?:autocrlf|quotepath|eol|safecrlf)=\w+))*\s*$/i, RE_GIT_PLAIN = /^(?:status|log|diff|show|push|rev-parse|ls-files|blame|describe|check-ignore)$/;
+const RE_GIT_HELD = /^git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+core\.(?:autocrlf|quotepath|eol|safecrlf)=\w+))*\s*$/i, RE_GIT_PLAIN = /^(?:status|log|ls-files|blame|check-ignore)$/;
 function heldGit(o, mode, ctx) {
   const n = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(o.via), key = n && n[1].toLowerCase(), v = key && own(ctx.vars, key) ? ctx.vars[key] : "", text = ctx.text;
   if (mode !== "bash" || typeof text !== "string" || !RE_GIT_HELD.test(v) || (ctx.defs && ctx.defs.has("git")) || movesNames(text, n[1])) return false;

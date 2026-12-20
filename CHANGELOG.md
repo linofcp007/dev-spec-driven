@@ -13,7 +13,11 @@ approval guard (`ask` or `deny`). No new tool, command, operation or dependency;
   every step of it only read: list, filter, format, count, print. It no longer is. The whole command must be plain enough for the guard
   to read to its end, and every step on a closed list; anything else keeps the question. Also no longer asked about: `git add` or
   `git commit` on `.specs/` in Bash with git itself held in a variable, and a file check (`node --check`, `prettier --check`) in a command
-  that names the spec folder. On some 168,000 real commands from one machine, 229 questions became 128.
+  that names the spec folder. On some 168,000 real commands from one machine, 229 questions became 116.
+- **A command that only leaves `.specs/` out is judged by what it does to the rest.** `find . -name '*.log' -not -path './.specs/*' -delete` was
+  refused because it names the folder it spares. The guard now reads the same command without that test, which does more, and lets the first through where it would
+  let the second through. The same goes for a `-prune` at the head of `find`, a `grep -v .specs` before `xargs`, and a `Where-Object` step. A command that would take
+  everything without the test stays refused.
 - **An approval run through a variable is refused at `deny`.** With the CLI's path in a variable the guard could not tell what ran, so it
   asked, at `deny` too. It now puts the path where the variable stands and reads the command, so an approval is refused there like one
   written out, and asked about at `ask`. Where no approval shows, it still asks.
@@ -41,12 +45,15 @@ approval guard (`ask` or `deny`). No new tool, command, operation or dependency;
 The 1.57.0 limits still hold, except where the items above change them.
 - The guard still lets through a list read from a file the command did not write, and text that a program or a method computes. In a call
   that ends, the check after the command still puts back a state file lost this way.
+- A command that takes everything but `.specs/` (`ls -A | grep -v .specs | xargs rm -rf`) is still refused at `deny`.
 - A git command that restores everything in another folder (`git checkout -- .` after a `cd`) is still refused at `deny`: the guard can't
   know from the text which repository that folder belongs to. So is removing a folder inside a feature's own folder.
 
 ### Tests
 - `node mcp/test.js` 4321 assertions (was 4321), `node cli/test-cli.js` 788.
 - `10-guards-state-carried.js` (new) and its fixtures: each shape with its harmless neighbours, every command run for real in a container.
+- `10-guards-left-out.js` (new), and `scripts/left-out-check.js` (new): commands put together at random run for real in Bash and PowerShell, each beside
+  the one judged in its place, to show that one does no less.
 - `scripts/ps-reads-check.js` (new): what the guard takes for a PowerShell command that only reads, judged by PowerShell's own parser, on
   millions of commands put together wrong. The suite runs a small part of it.
 - The after-check's tests were also run on a real FAT32 drive, which 1.57.0 had only simulated. The rows that need a link can't run there.

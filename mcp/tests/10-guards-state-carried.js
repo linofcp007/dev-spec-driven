@@ -66,6 +66,8 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const { reads, asked, not } = require(path.join(__dirname, "tests", "fixtures", "ps-reads.json")); // (asked: reads too, in a shape the reader leaves)
     const wrong = reads.filter((t) => !E.onlyReads(t, "ps")).concat(not.concat(asked).filter((t) => E.onlyReads(t, "ps")), reads.filter((t) => E.onlyReads(t, "bash")));
     ok(!wrong.length, "1.58 carried — a PowerShell command only reads where each of its steps is on the list (wrong: " + js(wrong) + ")");
+    const deep = "(".repeat(30000) + "1" + ")".repeat(30000), long = "gc .specs/a.md; ".repeat(4000), t0 = process.hrtime.bigint(), ends = [E.onlyReads(deep, "ps"), E.onlyReads(long, "ps")], ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    ok(js(ends) === "[false,true]" && ms < 2000, "1.58 carried — the reader ends on a text nested without end, and reads 64 KB of steps in a moment (got " + js(ends) + ", " + ms.toFixed(0) + " ms)");
     // …and it splits a text as PowerShell does: its own parser judges what is taken of 150,000 commands put together wrong (scripts/ps-reads-check.js: millions)
     const C = require("../scripts/ps-reads-check.js"), label = "1.58 carried — what it takes for a read, PowerShell's own parser reads alike", texts = C.taken(E.onlyReads, C.seedsOf(), { tries: 150000, seed: 58 }).concat(reads);
     const got = ["pwsh", "powershell"].reduce((r, x) => r || C.judge(texts, tmp, x), null);

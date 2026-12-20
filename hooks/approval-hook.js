@@ -326,6 +326,17 @@ function judge(payload, pre, opts) {
   // was; where the answer hangs on that proof alone (open), it is the answer — and the deadline's, and a failure's (onLevel: stands) — until the same decision,
   // the proof asked for, comes to its end with nothing left to say. The one place an answer is taken back.
   const first = settle(false), held = first.out;
+  // (1.58) …and one that stands unless the same command, without the tests that only leave items out of what it does (the engine's withoutLeftOut), is let through: that one does more
+  if (held && !first.failed && opts.less !== true && command) {
+    const less = (() => { try { return require(path.join(__dirname, "..", "mcp", "lib", "spec.js")).withoutLeftOut(command, tool === "PowerShell" ? "ps" : "bash"); } catch { return null; } })();
+    if (less !== null) {
+      stands = held;
+      tell(known);
+      const bare = { ...payload, tool_input: { ...ti, command: less } }, again = preCheck(bare);
+      delete bare.toolInput;
+      if (!again || !judge(bare, again, { less: true })) return null;
+    }
+  }
   if (first.asked && typeof opts.onAsked === "function") opts.onAsked(first.asked); // (an ask: what it is about)
   if (!first.open || first.failed || !held) return held;
   stands = held;

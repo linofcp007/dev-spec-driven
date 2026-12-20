@@ -38,7 +38,7 @@ const RE_MORE = [
   /(?:^|[\r\n;&|({]|\b(?:do|then|else|sudo|command|exec|env|nohup|time|xargs))[ \t]*(?:"\$\{?\w+\}?"|\$\{?(?:SHELL|BASH)\}?)[ \t]|(?:^|[\r\n;&|({])[ \t]*[&.][ \t]*["']?\$\{?\w+\}?["']?[ \t]+-[a-z]|(?:^|[\r\n;&|({])[ \t]*\.[ \t]+["'$\w]|\b(?:gcm|get-command|get-alias|gal|which)\b|\b(?:command|type|whence)[ \t]+-[vp]\b|\$\{\w+:?=/i, // a program a name holds, or a command hands back; one run by `.`; a name set where it is read
   /\.ForEach[ \t]*[({]|\$\w+\.Invoke(?:ReturnAsIs)?\(|(?:%|foreach-object|foreach)[ \t]+-m|\b(?:invoke-command|icm)\b/i, // a block for each item
   /\b(?:xargs|parallel)\b|\bgit\b[^|;&\n]{0,256}(?:[ \t]--name-|[ \t]status\b)/, // what xargs hands behind operands of the command's own; the files a git command names
-  /\b(?:extglob|dotglob|globignore|glob_?dots)\b/i, // (1.58)
+  /\b(?:extglob|dot_?glob|globignore|glob_?dots)\b/i, // (1.58)
 ];
 const RE_MORE_PS = /\b(?:rm|cp|mv|rmdir|tee)\b[^|;&\r\n]{0,256}[ \t]-/i; // (the system's own programs, where PowerShell has no such aliases)
 // (a name set for one command alone, `D=dist ls`)

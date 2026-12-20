@@ -67,7 +67,7 @@ function reader(text) {
     for (let was = name; ;) {
       if (at(/\[/y)) { list("]"); was = ""; } else {
         const m = at(/\.([A-Za-z_]\w*)/y);
-        if (!m) { if (sees(/\.(?!\.)|::|[{(]/y)) no(); return; }
+        if (!m) return;
         const n = m[1].toLowerCase();
         if (text[i] === "(") {
           if (n === "replace" ? !(was === "'" || TEXT_OF.has(was)) : !METHODS.has(n)) no();
