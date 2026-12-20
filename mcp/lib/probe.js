@@ -460,11 +460,14 @@ function isDevSpecProject(dir, io = DISK) {
 }
 // The rule's clauses besides roadmap.json, on a .specs/ folder `root`: a steering/ folder, a generated ROADMAP.md or a feature folder —
 // what a project holds and the guards' record (a .specs/roadmap.json in git's common dir) never does: the record's writer
-// (guards.js writeSite, 1.46.1) refuses such a folder.
-function specsHoldProject(root, io = DISK) {
+// (guards.js writeSite, 1.46.1) refuses such a folder. until (1.57, the after-check's raise: ms): past it, it throws.
+function specsHoldProject(root, io = DISK, until = Infinity) {
   if (io.isDir(path.join(root, "steering"))) return true;
   if (RE_AUTOGEN.test(io.head(path.join(root, "ROADMAP.md")) || "")) return true;
-  return io.folders(root).some((n) => !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md"))));
+  return io.folders(root).some((n) => {
+    if (Date.now() >= until) throw new Error("too many folders to look at in time");
+    return !n.startsWith(".") && (io.exists(path.join(root, n, ".state.json")) || io.exists(path.join(root, n, "classification.md")));
+  });
 }
 // (1.52) The dev-spec projects a folder removed whole takes with it: the folder itself, and those directly in it — never one behind a link
 // there (a workspace's link in node_modules: a removal takes the link alone — robocopy goes through it: shell-folders.js linksIn). Never a network path.
@@ -811,7 +814,8 @@ const RE_SHELL_BLANK_X = /[\u0085\u180e]/, RE_SHELL_BLANK_XG = /[\u0085\u180e]/g
 // removedFolders) — every other rule stays as silent on it as it was. The same spellings read as above: the plain text, backslashes as
 // blanks, the odd blanks, ANSI-C quoting
 const FOLDER_OPS = "(?:rm|rmdir|rd|del|erase|remove-item|ri|mv|move|move-item|mi|ren|rename|rename-item|rni|robocopy|rsync|rimraf|del-cli|trash|trash-put|gio)(?:\\.exe)?(?=[\\s;&|)}/,]|$)";
-const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)|(?:[)\\w]\\.)(?:delete|moveto)\\(|[ \\t]--remove-files|(?:^|[\\s;&|(])zip[ \\t]+-[A-Za-z]{0,16}m|[ \\t]-sdel", "i");
+// (1.57: the method by its name alone, for each item)
+const RE_FOLDER_OP = new RegExp("(?:^|[\\s;&|({}/$=@,>])" + FOLDER_OPS + "|\\[(?:system\\.)?io\\.directory\\]::(?:delete|move)|(?:[)\\w]\\.)(?:delete|moveto)\\(|\\.foreach\\([ \\t]*[\"']?(?:delete|moveto)\\b|(?:^|[\\s;&|({])(?:%|foreach(?:-object)?)[ \\t]+(?:-m[a-z]*[ \\t:]+)?[\"']?(?:delete|moveto)\\b|[ \\t]--remove-files|(?:^|[\\s;&|(])zip[ \\t]+-[A-Za-z]{0,16}m|[ \\t]-sdel", "i");
 // (1.53) …or write to each item of a listing: something lists, what it lists goes into a name — a loop, `read`, a call's arguments, an
 // assignment, a substitution — and a writer's target is one (`for f in $(find …); do … > $f; done`, `sed -i … $(find …)`, `Set-Content (gci …) x`).
 // Output sent to a file a variable names, beside none of it (`git log > "$OUT"`), is no reason to read more
@@ -955,6 +959,29 @@ function stateDigest(file, buf) {
   }
   return "b:" + sha256(buf);
 }
+// (1.57) A value JSON.parse made → its compact JSON text, whatever its depth. JSON.stringify recurses on Node 18 – 24 and throws on a value
+// nested some 4000 levels deep, which JSON.parse reads: the same text then built with a stack of its own (the guards' record is written
+// with it — guards.js writeSite, the after-check's merge: a value an agent nested in it stopped every write of the record).
+function jsonText(value) {
+  try { return JSON.stringify(value); } catch (e) { if (!(e instanceof RangeError)) throw e; }
+  const out = [], open = [];
+  const put = (v) => {
+    if (v === null || typeof v !== "object") { out.push(JSON.stringify(v)); return; }
+    const keys = Array.isArray(v) ? null : Object.keys(v);
+    out.push(keys ? "{" : "[");
+    open.push({ v, keys, n: keys ? keys.length : v.length, i: 0 });
+  };
+  put(value);
+  while (open.length) {
+    const f = open[open.length - 1];
+    if (f.i === f.n) { out.push(f.keys ? "}" : "]"); open.pop(); continue; }
+    const k = f.keys ? f.keys[f.i] : f.i;
+    out.push((f.i ? "," : "") + (f.keys ? JSON.stringify(k) + ":" : ""));
+    f.i++;
+    put(f.v[k]);
+  }
+  return out.join("");
+}
 // An observed log's first k lines' digests (stateDigest's "l:" form, k = 0 … n) from its line digests → Map digest → k: one hash carried
 // line by line (the after-check finds the part of a log a whole-file write — the trim — wrote, with the lines appended after it).
 function logPrefixDigests(digests) {
@@ -989,17 +1016,31 @@ function ladderRank(k, v) {
 // and a `.git` that can't be stat'ed is none. top: the folder holding that `.git`; key: the folder's real path relative to it,
 // "/"-separated ("." at the top). nearestBroken: the nearest `.git` that is there leads to no repository (git refuses that folder:
 // state.js gitDirsOf, its nearest site, reads none then). A network path is never walked (the rule above): no site.
+// (1.57) A folder that isn't there is named by the real path of what is above it, and by the path as given: below a folder renamed in letter
+// case, or turned to a link, they are two keys — the first the one it has once it is made again (review 5: read by the other alone, a project the
+// after-check put back went deny to off), the other the one its entry was written under (verdict pass: read by the first alone, its guards
+// were off for as long as it was missing). The second's sites come last, typed: true, its `.git`'s folder named by its real path.
 function gitSites(dir) {
   const out = { sites: [], broken: false, nearestBroken: false };
   if (typeof dir !== "string" || !dir.trim() || isNetwork(dir)) return out;
-  let real;
-  try { real = fs.realpathSync.native(path.resolve(dir)); } catch { real = path.resolve(dir); }
+  const given = path.resolve(dir), real = realPathLoose(dir) || given;
+  sitesAbove(real, false, out);
+  if (real !== given && !isDir(given)) {
+    const typed = sitesAbove(given, true, { sites: [], broken: false, nearestBroken: false });
+    if (typed.broken) out.broken = true;
+    out.sites.push(...typed.sites.filter((s) => !out.sites.some((x) => x.commonDir === s.commonDir && x.key === s.key)));
+  }
+  return out;
+}
+// The repositories above one spelling of the folder, nearest first, put into out (gitSites, above) → out
+function sitesAbove(from, typed, out) {
   const holdsHead = (d) => { try { return fs.statSync(path.join(d, "HEAD")).isFile(); } catch { return false; } };
   let met = false; // a `.git` that is there (a HEAD-less folder aside) was met already
-  for (let d = real; ;) {
-    const dotGit = path.join(d, ".git");
+  for (let at = from; ;) {
+    let dotGit = path.join(at, ".git"), d = at;
     let st = null, gitDir = null, bad = false;
     try { st = fs.statSync(dotGit); } catch { st = null; }
+    if (st && typed) { d = realPathLoose(at) || at; dotGit = path.join(d, ".git"); }
     if (st && st.isDirectory()) { if (holdsHead(dotGit)) gitDir = dotGit; }
     else if (st && st.isFile()) {
       let text = null;
@@ -1017,13 +1058,13 @@ function gitSites(dir) {
       } catch (e) { if (!(e && e.code === "ENOENT")) commonDir = null; }
       if (commonDir !== null && !isDir(commonDir)) commonDir = null;
       if (commonDir === null) bad = true;
-      else out.sites.push({ gitDir, commonDir, top: d, key: path.relative(d, real).split(path.sep).join("/") || "." });
+      else out.sites.push({ gitDir, commonDir, top: d, key: path.relative(at, from).split(path.sep).join("/") || ".", ...(typed ? { typed: true } : {}) });
     }
     if (bad) { out.broken = true; if (!met) out.nearestBroken = true; }
     if (bad || gitDir) met = true;
-    const up = path.dirname(d);
-    if (up === d) break;
-    d = up;
+    const up = path.dirname(at);
+    if (up === at) break;
+    at = up;
   }
   return out;
 }
@@ -1050,6 +1091,9 @@ const RE_RECORD_GUARD = /"approvalGuard"\s*:\s*"\s*(ask|deny)\s*"/gi;
 function ratchetEntryOf(text, key) {
   return ratchetReader(text)(key);
 }
+// One entry's value the reading takes as broken: no object, or an approvalGuard off its ladder.
+const ratchetEntryBroken = (e) => !e || typeof e !== "object" || Array.isArray(e) ||
+  (Object.prototype.hasOwnProperty.call(e, "approvalGuard") && e.approvalGuard !== undefined && ladderRank("approvalGuard", e.approvalGuard) < 0);
 // (1.56, review 2) The same reading for many keys of one text: parsed once, the broken level found once (the after-check's merge reads
 // every entry of a record an agent may pad with thousands — one parse per entry was quadratic: the hook killed at its timeout, the call
 // unchecked and unsaid). → read(key), ratchetEntryOf's answer; read.json: the parsed value (undefined: it does not parse — the reading's
@@ -1057,10 +1101,14 @@ function ratchetEntryOf(text, key) {
 // mutated by a caller.
 function ratchetReader(text) {
   const s = String(text == null ? "" : text);
-  let lvl = -1;
+  let answer = null; // (1.57: one answer for every broken entry — a record padded with a million of them made a million)
   const broken = () => {
-    if (lvl < 0) { lvl = 1; for (const m of s.replace(/\0/g, "").matchAll(RE_RECORD_GUARD)) lvl = Math.max(lvl, RATCHET_LADDERS.approvalGuard.indexOf(m[1].toLowerCase())); }
-    return { approvalGuard: RATCHET_LADDERS.approvalGuard[lvl], broken: true };
+    if (answer === null) {
+      let lvl = 1;
+      for (const m of s.replace(/\0/g, "").matchAll(RE_RECORD_GUARD)) lvl = Math.max(lvl, RATCHET_LADDERS.approvalGuard.indexOf(m[1].toLowerCase()));
+      answer = Object.freeze({ approvalGuard: RATCHET_LADDERS.approvalGuard[lvl], broken: true });
+    }
+    return answer;
   };
   const obj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -1071,13 +1119,9 @@ function ratchetReader(text) {
     if (!shaped) return broken();
     if (!has(j.ratchet.projects, key)) return null;
     const e = j.ratchet.projects[key];
-    if (!obj(e)) return broken();
+    if (ratchetEntryBroken(e)) return broken();
     const out = {};
-    if (has(e, "approvalGuard") && e.approvalGuard !== undefined) {
-      const r = ladderRank("approvalGuard", e.approvalGuard);
-      if (r < 0) return broken();
-      out.approvalGuard = RATCHET_LADDERS.approvalGuard[r];
-    }
+    if (has(e, "approvalGuard") && e.approvalGuard !== undefined) out.approvalGuard = RATCHET_LADDERS.approvalGuard[ladderRank("approvalGuard", e.approvalGuard)];
     if (has(e, "guard") && ladderRank("guard", e.guard) >= 0) out.guard = e.guard;
     if (has(e, "evidence") && ladderRank("evidence", e.evidence) >= 0) out.evidence = e.evidence;
     if (has(e, "revoked") && obj(e.revoked)) out.revoked = e.revoked;
@@ -1309,8 +1353,8 @@ module.exports = {
   isDevSpecProject, specsHoldProject, nearestDevSpec, nearestSpecs, nearestProject, resolveProjectDir, notProjectFolder, sessionAnchors, sessionProjects,
   trimSlashEnd, approvalPlain, approvalMayBe, approvalCommandMayBe, wholeCommandMayBe, bodyMayWrite, folderOpStarts, projectsIn, APPROVAL_CANDIDATE_TESTS, RE_APPROVAL_VERB, dotGlob, GIT_PATHSPEC_WRITERS, GIT_VALUE_OPTIONS,
   GIT_COMMANDS, isGitWord, gitPathspecWrite, gitTickWrite,
-  guardedFileOf, specsParentOf, GUARDIAN_CHECK, RE_GUARDIAN_SCAN, isGuardianCheck, guardianGuardOn, JOURNAL_FILE, JOURNAL_OLD, JOURNAL_MAX, journalPathOf, fileKey, lineDigest, logLines, stateDigest, logPrefixDigests,
-  RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetReader, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
+  guardedFileOf, specsParentOf, GUARDIAN_CHECK, RE_GUARDIAN_SCAN, isGuardianCheck, guardianGuardOn, JOURNAL_FILE, JOURNAL_OLD, JOURNAL_MAX, journalPathOf, fileKey, lineDigest, logLines, stateDigest, jsonText, logPrefixDigests,
+  RATCHET_LADDERS, ladderRank, gitSites, siteRecordRead, ratchetEntryOf, ratchetEntryBroken, ratchetReader, ratchetFloorOf, ratchetFloorRaw, userGuardDefault, ratchetMeta,
   MCP_FILE_VERBS, isMcpFileTool, APPROVAL_TOOLS, RE_APPROVAL_MCP, OWN_MCP_PREFIX, approvalHookMatcher, mcpPathArgs, nodeFileUrlPath, observedNorm, observedBodies,
   CLI_SWITCHES, closestName,
   E2E_PAGE_TOOLS, E2E_SERVERS, e2eHookMatcher, RE_E2E_TESTER, E2E_ORIGIN_FILE, isLoopbackUrl,

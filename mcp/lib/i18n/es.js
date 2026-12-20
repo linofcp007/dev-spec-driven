@@ -649,6 +649,7 @@ Tracks: ${label}. Marca antes de dar la función por terminada.`,
     fed: "darle a una shell un script que la guardia de aprobaciones no puede ver (llegado por una tubería desde un fichero o un programa, o una sustitución de procesos) en un comando que menciona dev-spec o .specs/",
     specsArg: "ejecutar un programa que la guardia de aprobaciones no conoce sobre .specs/, su roadmap.json o un .state.json (puede cambiarlos)",
     pathspecFile: "ejecutar un comando git que restaura o borra las rutas que lee de un fichero, que la guardia de aprobaciones no ve (pueden ser .specs/, su roadmap.json o un .state.json)",
+    background: "borrar o cambiar ficheros que elige por una condición que la guardia de aprobaciones no puede evaluar, en segundo plano, donde nada comprueba .specs/ después de la llamada (pueden ser su roadmap.json o un .state.json)",
     error: "ejecutar una llamada de herramienta que la guardia de aprobaciones no pudo comprobar (falló) con la guardia de aprobaciones activa",
     timeout: (s) => `ejecutar una llamada de herramienta que la guardia de aprobaciones no pudo comprobar a tiempo (sin respuesta en ${s} s) con la guardia de aprobaciones activa`,
     project: "actuar sobre una carpeta de proyecto (projectDir) que la guardia de aprobaciones no puede leer",
@@ -2358,7 +2359,7 @@ const msg = {
       },
     },
     afterCheck: {
-      blockReason: (level, list, anyUndone) => `dev-spec comprobación tras el comando: esta llamada cambió ficheros protegidos del estado de las specs ${level === "deny" ? "que la guardia de aprobaciones (deny) solo deja cambiar al usuario" : "sin que la guardia de aprobaciones preguntara al usuario"}: ${list}. ${anyUndone ? "Lo que se pudo deshacer se ha restaurado; el cambio lo decide el usuario." : "Se dejó como estaba."} No actúes sobre ese cambio ni ejecutes nada más en ese sentido — dile al usuario qué cambió. ${level === "deny"
+      blockReason: (level, list, anyUndone) => `dev-spec comprobación tras el comando: esta llamada cambió ficheros protegidos del estado de las specs ${level === "deny" ? "que la guardia de aprobaciones (deny) solo deja cambiar al usuario" : "sin que la guardia de aprobaciones preguntara al usuario"}: ${list}. ${anyUndone ? "Lo que se pudo deshacer se ha restaurado; el cambio lo decide el usuario." : "No se deshizo nada; el cambio lo decide el usuario."} No actúes sobre ese cambio ni ejecutes nada más en ese sentido — dile al usuario qué cambió. ${level === "deny"
         ? "Nunca lo hagas de otra forma: solo el usuario puede hacerlo."
         : "Para hacer el cambio, pídeselo al usuario, que lo hace o lo aprueba cuando lo vuelvas a hacer con un comando simple que nombre el fichero (la guardia de aprobaciones le pregunta)."}`,
       userNote: (list, cmds) => `dev-spec comprobación tras el comando: una llamada cambió ficheros protegidos del estado de las specs sin tu aprobación: ${list}.` + (cmds.length ? ` Para quedarte con la versión del agente, ejecuta en una terminal (la copia se guarda hasta 24 horas después de la última comprobación de esta sesión): ${cmds.map((c) => "`" + c + "`").join(" · ")}` : ""),
@@ -2391,8 +2392,20 @@ const msg = {
         notThere: (p) => `${p} (su carpeta git ya no existe, y la carpeta que la contenía desapareció o ahora es otra: no se escribió nada allí)`,
         keptOnly: (p) => `${p} (la escritura de la comprobación no llegó a la copia que leen los guardias, y la versión del agente no se pudo restaurar: está en la copia guardada)`,
         move: (p) => `${p} (movido por dev-spec de un modo que la comprobación no sigue: se dejó como estaba)`,
+        moveGone: (p) => `${p} (movido por dev-spec de un modo que la comprobación no sigue: ya no está ahí y no se restauró)`,
         record: (p) => `${p} (un registro de los guardias que apareció: se mantiene — quitarlo bajaría los guardias)`,
         leftInPlace: (p) => `${p} (se dejó como estaba)`,
+        // (1.57)
+        gitMoved: (p) => `${p} (su carpeta git ya no está allí: no se volvió a crear)`,
+        carry: {
+          raised: (to) => `; los guardias que tenía se subieron en ${to}, el registro que este proyecto lee ahora`,
+          held: (to) => `; ${to}, el registro que este proyecto lee ahora, tiene los guardias que él tenía`,
+          failed: (to) => `; NO se pudieron subir los guardias que tenía en ${to}, el registro que este proyecto lee ahora`,
+          own: (to) => `; los guardias de este proyecto se subieron en ${to}, el registro que lee ahora — NO se pudo subir el resto de ese registro`,
+          overlap: (to) => `; a la vez se ejecutó una llamada aprobada: los guardias que tenía no se subieron en ${to}, el registro que este proyecto lee ahora`,
+        },
+        relinked: (p, to) => `${p} (repuesto en su propia carpeta: se quitó el enlace que la llamada dejó con ese nombre, a ${to})`,
+        keyNote: () => " — este proyecto ya no lee su propia entrada en ese registro de los guardias: su carpeta se movió o cambió de nombre, o su .git se movió, se quitó o se sustituyó o apunta ahora a otra carpeta git",
         leftNote: () => " — un registro de los guardias que este proyecto ya no lee: su carpeta git se movió, se quitó o se sustituyó, o su .git apunta ahora a otra",
       },
       more: (n) => `y ${n} más`,

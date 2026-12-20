@@ -10,11 +10,12 @@
 const path = require("path");
 const { fsTargetPath: guardTargetPath, guardedFileOf, GIT_VALUE_OPTIONS, GIT_COMMANDS, GIT_PATHSPEC_WRITERS } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
-let RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR; // shell-lex.js
+let APPROVAL_COMMAND_MAX, RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR; // shell-lex.js
 let SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps; // shell-files.js
+let shellHoldsSpecs, plainFolder, mayTake; // shell-folders.js
 let cdJoin; // approval.js
 let own; // core.js
-function __link(E) { ({ RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR, SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps, cdJoin, own } = E); }
+function __link(E) { ({ shellHoldsSpecs, plainFolder, mayTake, APPROVAL_COMMAND_MAX, RE_COMSPEC_WORD, programAt, isDevSpecWord, RE_SPECS_DIR, SHELL_VAR, shellVarText, braceExpand, shellOpActions, shellDown, shellSegOps, cdJoin, own } = E); }
 
 const approvalProgram = (w) => (RE_COMSPEC_WORD.test(w) ? "cmd" : w.replace(/^.*[\\/]/, "").toLowerCase().replace(/\.exe$/, ""));
 // The index of the CLI's script in a simple command, when it is the program run (after launchers / env assignments / options) —
@@ -189,6 +190,18 @@ const gitAbs = (t) => /^(?:[A-Za-z]:)?\//.test(t);
 const gitJoin = (g, t, win) => gitPosix(gitAbs(gitPosix(t, win)) ? t : g + "/" + t, win);
 // a is b or a folder above it (case folded: a false match only makes a path cover — an exclude counts by gitRedoExact's text alone)
 const gitAtOrAbove = (a, b) => { const x = a.toLowerCase().replace(/\/$/, ""), y = b.toLowerCase(); return y === x || y.startsWith(x + "/"); };
+// (1.57) The same two for the readings of the folders a command takes (shell-folders.js, shell-reach.js): a path that climbs past its drive is
+// at the drive's root, as Windows and PowerShell have it — it lost the drive, and named nothing. A folder there of the drive's own letter: Git
+// Bash's root, above the drives (`../../../c/Users`).
+// W: the reading that asks — the third's alone; the two before it keep gitPosix's, and say so (climbed: the third reads the command)
+function fsPosix(s, win, W) {
+  const n = gitPosix(s, win), t = win && !gitAbs(n) ? guardTargetPath(String(s), win).replace(/\\/g, "/") : "";
+  if (!/^[A-Za-z]:\//.test(t)) return n;
+  if (!W.more) { W.climbed = true; return n; }
+  const r = path.posix.normalize(t.slice(2));
+  return gitPosix(r[1] && r[1].toLowerCase() === t[0].toLowerCase() && (r.length === 2 || r[2] === "/") ? r : t.slice(0, 2) + r, win);
+}
+const fsJoin = (g, t, win, W) => fsPosix(gitAbs(fsPosix(t, win, W)) ? t : g + "/" + t, win, W);
 const gitDotDots = (t) => t !== "" && t.split("/").every((x) => x === "..");
 // A pathspec's path as the shell reading reads it (approvalPathText: `.` / `..` folded, `\` as `/`), its trailing `/` taken off (a root
 // keeps its own): `./` is "" as `.` is, `../` is `..`.
@@ -365,12 +378,57 @@ function gitPathspecActions(o, mode, ctx) {
 // -ItemType Junction…), PowerShell's file cmdlets by their parameters and the [IO.File] methods, a target fed by a pipe (`gci .specs
 // -Filter roadmap.json | Remove-Item`, `find … | xargs rm`), and — fail closed — a program the guard doesn't know run on .specs/,
 // roadmap.json or a .state.json (`unreadable`, why "specs-arg": ask). ctx: { vars (assigned earlier in the command), cwd (an earlier cd) }.
+// (1.57) A clean-up of ONE plain folder — the command's first simple command, all of it plain text (nothing runs before it or beside it), that removes
+// what stands directly in a folder it names (`rm -rf dist/.*`, `Remove-Item dist/* -Recurse`) or what find lists below one —: by the text its wildcard
+// may reach any .specs/. What stands behind it is text no reading of the guard's takes up (mayTake): a command that does more keeps the refusal its whole text had.
+// That refusal is the answer, and stands until the disk PROVES the folder holds nothing of one (shell-folders.js plainFolder):
+// the approval hook asks for that proof once it holds the refusal (opts.proof), and nothing but the proof given takes it back. Names of letters, digits, `_`
+// and `-` with dots between them alone: every other spelling — a dot or a blank at its end, a stream, an 8.3 name, a device — may be one folder to Windows and
+// another to Git Bash (review 2). PowerShell: one path, the switches and filters below in full or as everyone shortens them, nothing else; a filter's value
+// is a name's, never a path's. No other shape has an accept: a loop over folders written out and a listing of the project's own files had one, and each let
+// through a command that takes state (review 1): refused though harmless.
+const RE_LEAD = /^[ \t\r\n]*(?:rm|find)(?:[ \t]+(?:[\w./*?@+,=![\]-]|\\[;()](?=[ \t]|$)|\{\}|'[^'\n]*'|"[^"$`\\\n]*")+)+[ \t]*(?:$|;|\r?\n|&&|\|\|)/;
+const LEAD_PS_WITH = String.raw`(?:[ \t]+(?:-(?:recurse|r|force|fo|verbose)|-(?:erroraction|ea)[ \t]+\w+|-(?:include|exclude|filter)[ \t]+(?:'(?!\.\.)[\w.*?-]+'|(?!\.\.)[\w.*?][\w.*?-]*(?:,(?!\.\.)[\w.*?][\w.*?-]*)*)))*`;
+const LEAD_PS_PATH = String.raw`(?!-)((?:[\w.-]+[\\/])+)(?=[\w.-]*[*?])[\w.*?-]+`;
+const RE_LEAD_PS = new RegExp(String.raw`^[ \t\r\n]*(?:remove-item|ri|rm|rmdir|rd|del|erase)` + LEAD_PS_WITH + String.raw`[ \t]+(?:-path[ \t]+)?(?:` + LEAD_PS_PATH + "|'" + LEAD_PS_PATH + "'|\"" + LEAD_PS_PATH + "\")" + LEAD_PS_WITH + String.raw`[ \t]*(?:$|;|\r?\n|&&|\|\|)`, "i");
+const RE_FIND_TAKES = /^-(?:i?name|type|m(?:ax|in)depth|[acm](?:time|min)|size)$/, RE_FIND_ALONE = /^(?:[()!]|-(?:empty|delete|not|o|or|a|and|depth|print0?))$/;
+// find's own words: one start, no link followed, nothing it runs but rm on what it found
+function findPlain(words) {
+  for (let i = 2; i < words.length; i++) {
+    if (RE_FIND_TAKES.test(words[i])) i++;
+    else if (words[i] === "-exec" && words[i + 1] === "rm") { for (i += 2; i < words.length && !/^[;+]$/.test(words[i]); i++) if (!/^(?:-[rRfv]+|\{\})$/.test(words[i])) return false; }
+    else if (!RE_FIND_ALONE.test(words[i])) return false;
+  }
+  return true;
+}
+// → the folder, its names plain (a `./` in front), or null
+const RE_PLAIN_NAME = /^(?!(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/i;
+function leadFolder(command, words, mode, win) {
+  const m = (mode === "ps" ? RE_LEAD_PS : RE_LEAD).exec(command);
+  if (!m || command.length >= APPROVAL_COMMAND_MAX || mayTake(command.slice(m[0].length), win)) return null; // (cut at the read limit: its tail is not here)
+  let dirs = [];
+  if (mode === "ps") dirs = m.slice(1).filter(Boolean).map((d) => d.replace(/\\/g, "/"));
+  else dirs = words[0] === "find" ? (findPlain(words) ? [words[1] + "/"] : []) : words.slice(1).filter((w) => !/^-[rRfv]+$/.test(w)).map((w) => (/^((?:[^/*?[]+\/)+)[^/]*[*?[][^/]*$/.exec(w) || [""])[1] || "");
+  const one = new Set(dirs.map((d) => d.replace(/^(?:\.\/+)+|\/+$/g, ""))), [d] = one;
+  return one.size === 1 && d.split("/").every((n) => RE_PLAIN_NAME.test(n)) ? d : null;
+}
+// Is the folder a clean-up empties proven plain? ctx.proof: { ask, open, given (by folder) } — not asked, or not given: open, and what the text says stands
+function proven(dir, ctx) {
+  const { proof } = ctx, at = proof.ask ? shellHoldsSpecs(dir, ctx) : null;
+  if (typeof at === "string") {
+    if (!proof.given.has(at)) proof.given.set(at, plainFolder(at, ctx));
+    if (proof.given.get(at)) return true;
+  }
+  proof.open = true;
+  return false;
+}
 function specsWriteActions(words, raw, ctx, mode, nextSeg) {
   const m = mode === "ps" || mode === "cmd" ? mode : "bash";
   const out = new Map(); // (each action once, as it comes — never spread into a call: a command can hold more than a call takes)
-  for (const o of shellSegOps(words, raw || words, m, nextSeg)) for (const a of shellOpActions(o, m, ctx)) out.set(JSON.stringify(a), a);
+  for (const o of shellSegOps(words, raw || words, m, nextSeg)) for (const a of shellOpActions(o, o.unix ? "bash" : m, ctx)) out.set(JSON.stringify(a), a);
+  if (out.size && ctx && ctx.lead && proven(ctx.lead, ctx)) return []; // (1.57)
   return [...out.values()];
 }
 
-module.exports = { approvalProgram, devSpecWordAt, approvalPathText, approvalGuardedFile, approvalGuardedDir, gitWriteTargets, gitPathspecs, gitPosix, gitAbs, gitJoin,
-  gitAtOrAbove, gitRoots, gitPathspecActions, specsWriteActions, __link };
+module.exports = { approvalProgram, devSpecWordAt, approvalPathText, approvalGuardedFile, approvalGuardedDir, gitWriteTargets, gitPathspecs, gitPosix, gitAbs, fsPosix, fsJoin,
+  gitAtOrAbove, gitRoots, gitPathspecActions, specsWriteActions, leadFolder, __link };

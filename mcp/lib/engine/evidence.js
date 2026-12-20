@@ -24,8 +24,9 @@ let fastCheckCandidates; // scan.js — 1.36: what the root manifests suggest as
 let recordTiming; // friction.js — 1.41: a measured run of a project check → its timings line (observeRun forwards a run's ms)
 let runMetricsOf, metricResultFields; // metric.js — 1.41: the METRIC lines of a CLI run's output, and what a result says of them
 let branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine; // state.js / guardian.js — 1.45: a run's onBase validated, the base's tip now (baseStanding)
+let withLockFile, logLockOf; // files.js — 1.57: a log's lock
 let guardFloor, setFloor; // guards.js — 1.46 the guards' floor: evidence observed kept by the repository's record
-function __link(E) { ({ guardFloor, setFloor, branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
+function __link(E) { ({ withLockFile, logLockOf, guardFloor, setFloor, branchNameOk, RE_GIT_SHA, gitRefSha, cleanLine, recordTiming, runMetricsOf, metricResultFields, fastCheckCandidates, dayOf, isGuardianCheck, guardianRecord, guardianStderr, guardianText, guardianRefusal, guardianStored, guardianCompact, featureBranchRecord, specWrite, activeTasks, baselineFiles, cleanTaskText, codeSpan, detectTracks, duplicateTaskNumbers, errs,
   existingFeature, extractAcIds, extractTestIds, featureDirs, featureLang, fileHash, FOLD_CASE, headRest,
   isBacktickUnit, isDirSafe, isNetworkPath, isObj, loadRoadmap, normalizeLang, oneLine, planIdText, projectLang, PROTO_KEYS, realPathLoose,
   readIfExists, readRoadmap, readState, roadmapPath, specsRoot, statePath, stripEnds, taskBlocks, taskMarkers,
@@ -1663,6 +1664,7 @@ function observeRun(projectDir, run) {
   return { recorded, timed: recordTiming(pdir, { ...run, by: run.event === "cli" ? "cli" : "hook" }).timed };
 }
 const appendObserved = (exDir, entry) => appendLog(exDir, OBSERVED_LOG, entry, trimObservedLog);
+const LOG_LOCK_WAIT_MS = 1500;
 // ONE appender for the git-ignored .execution/ logs (observed.jsonl; 1.41 friction's timings.jsonl — after an MCP-only user's
 // first `finish --run` it is the FIRST file of .specs/.execution/: the folder must ignore itself before it). → the file, or null.
 function appendLog(exDir, name, entry, trim) {
@@ -1670,15 +1672,26 @@ function appendLog(exDir, name, entry, trim) {
     if (!isDirSafe(path.dirname(exDir))) return null; // the feature folder (or .specs/) must exist — never recreated here
     writeIfAbsent(path.join(exDir, ".gitignore"), "*\n"); // .execution/ (created through the write gate) ignores itself
     const file = path.join(exDir, name);
-    specWrite(file, JSON.stringify(entry) + "\n", { append: true }); // never appended through a link
-    trim(file);
-    return file;
+    // (1.57) under the log's own lock (files.js logLockOf), the after-check's undo of a log too: an append or a trim that fell between an
+    // undo's reading and its write was lost, a trim beside another hook's append dropped its line, and the check read a line journaled but
+    // not yet written as one taken out. Busy past a second and a half, or no lock to be had: appended without it, as before — a run is
+    // never left out for a lock
+    let ran = false;
+    const add = () => {
+      ran = true;
+      if (!isDirSafe(path.dirname(exDir))) return null; // (the folder moved away meanwhile)
+      specWrite(file, JSON.stringify(entry) + "\n", { append: true }); // never appended through a link
+      trim(file);
+      return file;
+    };
+    const done = withLockFile(logLockOf(file), add, { waitMs: LOG_LOCK_WAIT_MS, onBusy: () => undefined, onRefused: () => undefined });
+    return ran ? done : add();
   } catch {
     return null;
   }
 }
-// Bounded: past OBSERVED_MAX_BYTES the log keeps its newest lines, up to half of that (replaced atomically). Two hooks
-// appending while one trims can lose a line — the run then reads unobserved and is simply run again.
+// Bounded: past OBSERVED_MAX_BYTES the log keeps its newest lines, up to half of that (replaced atomically). A hook appending without the
+// lock (appendLog: it was busy) while one trims can lose a line — the run then reads unobserved and is simply run again.
 function trimObservedLog(file) {
   const st = specsStat(file); // through the read gate (a linked log: none — never trimmed, never read)
   if (!st || st.size <= OBSERVED_MAX_BYTES) return;

@@ -3,6 +3,131 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.57.0] — 2026-12-20
+
+The guards now follow a project to another git folder, and the after-check settles the cases 1.55 and 1.56 only reported. The approval
+guard reads more of what a command's words stand for, and no longer refuses a clean-up of one plain folder that the disk proves
+harmless. Update if you use the approval guard (`ask` or `deny`). No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Changed
+- **The guards follow the project to its new git folder.** Each repository's git folder keeps a record of the strictest guard settings
+  it has seen. When a command moved or replaced the git folder, or pointed `.git` at another one, that record stayed behind, and the
+  guards fell to the level in `.specs/roadmap.json`. The after-check now raises what the old record held into the record the project
+  reads now. It only raises: that record's own entries stay, and nothing in it gets weaker. The report says whether the guards were
+  raised, were already there, or could not be raised. A command you approved is left as it is. This also covers a repository above the
+  project replaced by one in the project's own folder, or the other way round, and a project folder renamed in letter case, or moved with a
+  link left at its old name, or several of these in one command. In these cases only this project's own guards are raised.
+- **An old record is no longer made again where nothing reads it.** When git moved the git folder away, the check used to make the old
+  folder again to hold the record. It no longer does, once the project's new record holds the guards. The exception is a project folder left
+  with no `.git` at all: the record is still put back there, so that a later `git init` finds it.
+- **An emptied record is put back.** A record emptied to nothing, `{}` or `[]` was left in place where the check could not tell whether the
+  git folder was the same one. The record from before is now put back there. A file that holds something else, such as a project's own
+  `roadmap.json` or text that doesn't parse, is still left alone.
+- **Larger records are merged.** The limit is now 4 MB for both records together (it was 1 MB). Past it, where the git folder may be the
+  same one, the record from before is put back whole instead of only being reported.
+
+- **A clean-up of one plain folder is no longer refused when the disk proves it harmless.** Emptying a folder through a wildcard, or
+  deleting what `find` lists below it, was refused at `deny` and asked about at `ask`, whatever the folder held: by its text alone, such a
+  command can take any project's `.specs/`. The guard now looks at the folder. If everything below it is plain files and folders, with no
+  link, no `.specs/`, `.guardian/` or `.git`, and no file the guards rely on, the command runs. The command must name the folder itself, inside the
+  project, with a plain name. The clean-up must be its first step, with nothing behind it that the guard reads or would ask about. Where
+  this can't be proved (a folder that can't be read, a very large one, a slow disk), the refusal stands as in 1.56.
+- **A clean-up left running in the background is asked about, at `ask` and at `deny`.** Some commands remove or change files a filter picks,
+  in a folder above `.specs/`, and their text doesn't say whether a state file is among them. The guard lets these run, because the
+  check after the command puts a lost state file back. A command in the background, under Monitor, or one that leaves the clean-up
+  running behind it has no such check, so the guard now asks first. It doesn't ask about a clean-up in a folder of its own, nor about
+  one that leaves `.specs` out by name.
+
+### Fixed
+- **The guard follows more of what a command's words stand for.** A third reading follows much of what 1.53 listed as out of reach, after
+  the two readings 1.56 had and in addition to them: the folder of an item in a loop or a listing; a value cut or replaced as it is used;
+  what a function, a block or several commands in a substitution print; a name set again in a branch; PowerShell's other ways to run a
+  block for each item; what `xargs` adds behind a command's own arguments; the files a git command lists; a folder a listing gives to
+  `cd`; scripts nested up to eight deep; and a path that climbs past its drive. A listing that starts above the project is also followed
+  into the projects a few folders below it. Nothing 1.56 stopped is let through, except the clean-up of one plain folder above.
+- **The system's own `rm`, `cp`, `mv` and `tee` in PowerShell on Linux and macOS.** There these names are the system's programs, not
+  PowerShell's, and take other switches. Both meanings are now read.
+- **Scripts nested more than eight deep** are refused as too long to read, in a command that names the spec state. 1.56 read four levels
+  and said nothing about the rest.
+- **A git folder deleted and replaced by a copy is recognised on Linux.** Linux gives a new folder the number of the one just deleted,
+  so the check took the copy for the original and wrote the old record over the copy's. It now compares the folders' creation times
+  too. Where these differ or are missing, it raises the guards into the record that is there and keeps the rest of it. That includes
+  Docker images with a repository inside, Windows drives seen from WSL or Docker, and FAT or exFAT drives.
+- **A worktree inside its main repository keeps its guards.** Claude Code makes its worktrees there (`.claude/worktrees/`). When a command
+  pointed such a worktree's `.git` elsewhere or removed it, its guards fell and the report said nothing. They are now raised into the
+  record the worktree reads next, and the report says so.
+- **A project folder put back by the check keeps its guards.** If a command deleted or renamed a project's folder, and also renamed a folder
+  above it in letter case or left a link in its place, the check made the project's folder again but its guards fell, and the report said
+  nothing about them. They are now raised for the path the project has then.
+- **A record whose own approval level is lowered is put back**, also when the command line did it and no entry changed. That level
+  decides whether a command aimed at the record itself is asked about.
+- **Values nested thousands of levels deep no longer stop the record.** On Node 18 to 24 one such value in a record made every later
+  write of it fail. On every version it could grow the file to many megabytes.
+- **A feature renamed by hand, with a link left at its old name, keeps its state.** The check removed the state at the new name and
+  could put nothing back through the link, so the feature had none. It now removes the link and puts the state back in its own folder.
+  The documents stay where you moved them. A link that leads outside `.specs/` is not touched.
+- **A revocation keeps a record's own level.** Revoking an approval, or raising the edit guard, could lower a record's own level when it
+  stood above its entries. Only taking a project's approval guard down lowers it now.
+- **No second copy of a feature's state.** If dev-spec was refused a rename, the folder was then renamed by hand and renamed again by
+  dev-spec, the state ended up in two folders. The identical copy is now removed.
+- **A state too big to read is still checked after its folder changes case.** A folder renamed in letter case alone lost what the check
+  had kept for it.
+- **The check no longer races the hooks that log test runs.** A run logged while the check was undoing a forged one could be lost, or
+  stop the undo. A run still being written could be reported as taken out. Each log now has a lock that both take.
+- **Two processes moving the write journal aside at once no longer lose part of it.** The check would then have undone changes dev-spec
+  itself had made.
+- **One line for a record reached by a network path.** A project that starts reading a local record through a network path in the same
+  command no longer adds a second line for it, and two projects that already did are both reported as put back.
+
+### Known limits
+The 1.56.0 limits still hold, except where the items above change them.
+- The merge can raise another repository's guards. This happens only when this project now reads that repository's git folder, because
+  the two then share the record. It never lowers them. Revocations go with the guards: if that repository has a feature with the same
+  name, an approval given there before the revocation has to be given again.
+- Guards are not raised into a record too big to merge (4 MB for both), one in use for the whole check, or a git folder whose `.specs/` holds
+  thousands of folders. The report says they could not be.
+- The record knows a project by its path in the repository. A project folder moved to another path with no link left at the old one starts
+  there with the guards its own `.specs/roadmap.json` sets.
+- Guards are not raised while another command you approved runs in the same project. The report says so.
+- If a command deletes a project inside another repository and leaves something at its path, the outer repository's record gets an entry
+  for that path. A project made there later starts with those guards.
+- If a command leaves a link in place of a folder above the project, and the link leads outside the repository, the project reads no record
+  there. Its guards are those of its own `roadmap.json`. The report says it no longer reads the old record.
+- If the folder above a missing project was renamed or turned into a link, the guards it had at its old path are raised again when the project
+  is back. This also happens if you turned them off with `init` while the folder was missing, or if another project now stands at that path.
+  The report says so; running `init` again lowers them for good.
+- If a project's path is itself a link and a command turns it to another project, the check puts the first project's spec files over the
+  second's. The second project's versions stay in the kept copies the report names.
+- A record and its hard link are two files to the guards, so they get two lines.
+- A run is logged without the lock if it stays busy for more than a second and a half. It can then still be lost to an undo.
+- If the disk refuses the write after a link at a feature's old name was removed, an empty folder is left there. The report says the state
+  could not be written back.
+- The check on FAT drives is tested with simulated folder numbers, not on a real drive.
+- The guard still lets through: text a program or a method computes (joined, reversed, taken from the middle, quoted, or built by an
+  operator); a count worked out by arithmetic; extended globs; a name split by `IFS`; a script block made from text; a program looked up
+  by a variable no text gives; a PowerShell function or filter that reads what a pipe feeds it; an item's folder object held in a name,
+  grouped objects and PowerShell 7's ternary; a name a launcher hands to its child shell; associative arrays; `xargs` with no command, or
+  with its list from a file or a here-string; `find`'s own placeholder for a folder, and what it runs with other operands beside the item.
+  A state file of the project lost this way, in a call that ends, is put back by the check after the command. A feature's documents and
+  another project's files are not.
+- The guard still refuses, though harmless: a value tested before it is used, where the test rules the project out; a branch that always
+  runs, read as one that may not; a function's own variable that shares a name with an outer one; a name that is not exported, read by
+  a child shell.
+- In the background, the guard still asks about a clean-up that leaves `.specs` out by a later step of the pipe, or by a test inside its loop.
+- A clean-up is still refused behind another command, after a `cd`, through a variable, in a loop over several folders, or for the files
+  directly in the project's folder.
+- Some thousands of climbs in one command still reach the hook's deadline, and the guard then asks, as in 1.56.
+
+### Tests
+- `node mcp/test.js` 4321 assertions (was 4123), `node cli/test-cli.js` 788.
+- `10-guards-after-check-record.js` (split out of `10-guards-after-check.js`): a record moved with its git folder to one that holds
+  none, to one that holds its own, through a link, and from a nested project; a git folder put back on the same number with another
+  creation time; the record's level lowered by the command line; a network path to a local folder, before and during the call; records
+  that are none any more. `10-guards-after-check.js`: the link at the old name, the two copies of a state, the case rename, a run logged
+  during an undo, before it and while it is written, and the journal's rotation. `10-guards-state-more.js` (new): the guard's third
+  reading, the clean-up the disk proves and the ones it doesn't, and the background question. `10-guards-ratchet.js`: a record with a value nested
+  8,000 levels deep.
+
 ## [1.56.0] — 2026-12-19
 
 The after-check no longer overwrites a guards' record it can't be sure is this repository's, and it raises the guards back where 1.55.1

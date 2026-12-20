@@ -11,66 +11,7 @@ const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 
 exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, require }) => {
-  const js = JSON.stringify;
-  const ROOT = path.join(__dirname, "..");
-  const HOOKS = path.join(ROOT, "hooks");
-  const AFTER = path.join(HOOKS, "after-hook.js");
-  const P = require("./lib/probe.js");
-  const E = require("./lib/engine/index.js");
-  const WIN = process.platform === "win32";
-  const STORE = path.join(tmp, "after-store");
-  const SID = "after-session";
-  const W = Symbol.for("dev-spec-driven.journalWriter");
-  const BASE_ENV = (() => { const e = { ...process.env }; delete e.CLAUDE_PROJECT_DIR; delete e.SPEC_PROJECT_DIR; return e; })();
-  const ENV = { ...BASE_ENV, DEV_SPEC_TEST_AFTER_DIR: STORE, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "hook-process" };
-  const sdir = (sid) => path.join(STORE, crypto.createHash("sha1").update(String(sid)).digest("hex").slice(0, 16));
-  const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
-  const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
-
-  // an engine write as a given process makes it: writer (the surface's tag) and session (null: no Claude Code session — a terminal)
-  const as = (writer, session, fn) => {
-    const prev = globalThis[W], cc = process.env.CLAUDECODE, sid = process.env.CLAUDE_CODE_SESSION_ID;
-    globalThis[W] = writer;
-    if (session === null) delete process.env.CLAUDECODE; else { process.env.CLAUDECODE = "1"; process.env.CLAUDE_CODE_SESSION_ID = session; }
-    try { return fn(); } finally {
-      globalThis[W] = prev;
-      if (cc === undefined) delete process.env.CLAUDECODE; else process.env.CLAUDECODE = cc;
-      if (sid === undefined) delete process.env.CLAUDE_CODE_SESSION_ID; else process.env.CLAUDE_CODE_SESSION_ID = sid;
-    }
-  };
-  let pn = 0;
-  const project = (level = "ask", lang = "en", init = {}) => {
-    const d = path.join(tmp, "after-p" + (++pn));
-    fs.mkdirSync(d, { recursive: true });
-    as("mcp", null, () => {
-      S.initProject(d, ["core"], lang, { approvalGuard: level, ...init });
-      handRoadmap(d);
-      S.createFeature(d, "foo", ["core"], "a feature", null, lang);
-    });
-    return d;
-  };
-  const stateOf = (d, slug = "foo") => path.join(d, ".specs", slug, ".state.json");
-  const journal = (d) => (read(path.join(d, ".specs", ".execution", "writes.jsonl")) || "").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  const forgeApproval = (f) => { const j = JSON.parse(read(f)); j.approvals = { ...(j.approvals || {}), requirements: { by: "agent", at: "2026-12-17" } }; fs.writeFileSync(f, JSON.stringify(j, null, 2)); };
-  const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); // a pause (the 2 s journal skew)
-  const approved = (f, ph = "requirements") => { try { const j = JSON.parse(read(f)); return !!(j.approvals && j.approvals[ph]); } catch { return null; } };
-  const asked = (sid, id, m) => { fs.mkdirSync(sdir(sid), { recursive: true }); fs.writeFileSync(path.join(sdir(sid), id + ".asked"), js(m)); };
-  // one call: the PreToolUse snapshot, what the call does (fn(id)), then the PostToolUse check → its answer
-  let cn = 0;
-  const call = (dir, fn, o = {}) => {
-    const id = "toolu_" + (o.idPrefix || "") + (++cn), sid = o.session || SID;
-    const base = { session_id: sid, cwd: o.cwd || dir, tool_name: o.tool || "Bash", tool_input: o.input || { command: "node tool.js" }, tool_use_id: id, ...(o.agent ? { agent_id: o.agent } : {}) };
-    const pre = hookIn(AFTER, { input: js({ ...base, hook_event_name: "PreToolUse" }), env: o.env ? { ...ENV, ...o.env } : ENV, cwd: o.cwd || dir });
-    const took = fs.existsSync(path.join(sdir(sid), id + ".pre.json"));
-    if (o.asked) asked(sid, id, o.asked);
-    if (fn) fn(id);
-    const post = hookIn(AFTER, { input: js({ ...base, hook_event_name: o.event || "PostToolUse", tool_response: o.response || {} }), env: o.env ? { ...ENV, ...o.env } : ENV, cwd: o.cwd || dir });
-    // (1.55, review 1 R3-02) a hook that threw — before or after — is never a quiet acceptance: its error stands for the answer
-    const threw = pre.threw || post.threw;
-    const out = threw ? { threw } : post.stdout ? JSON.parse(post.stdout) : null;
-    const reason = threw ? "THREW " + threw : (out && (out.reason || (out.hookSpecificOutput && out.hookSpecificOutput.additionalContext))) || "";
-    return { id, sid, took, preOut: pre.stdout, out, reason, user: (out && out.systemMessage) || "", left: fs.existsSync(path.join(sdir(sid), id + ".pre.json")) };
-  };
+  const { js, HOOKS, AFTER, P, E, WIN, SID, ENV, sdir, read, put, as, project, stateOf, journal, forgeApproval, nap, approved, asked, call, git, nextN, BASE_ENV } = require("./tests/after-check-kit.js")({ S, tmp, hookIn, handRoadmap, __dirname, require });
 
   // ---- the journal (engine/files.js journalWrite) ----------------------------------------------------------------------------------
   {
@@ -440,16 +381,13 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     ok(r1.reason.includes(".guardian/baseline.json (put back as it was)") && back && r2.took && !r2.out,
       "1.54 AFTER (G): dev-guardian's baseline changed by a call is put back while a project check runs the gate; without one it is not watched (got " + js({ r1: r1.reason.slice(0, 120), back, r2: !!r2.out }) + ")");
   }
-  const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env: { ...BASE_ENV, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "after-none.gitconfig"),
-    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "dev@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "dev@example.com" } });
-  fs.writeFileSync(path.join(tmp, "after-none.gitconfig"), "");
   if (git(tmp, "--version").status !== 0) skip("1.54 AFTER (GIT): git's moves and the guards' record", "git can't run here");
   else {
     const OLD = { GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z", GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z" };
     const gitAt = (cwd, env, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env: { ...BASE_ENV, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "after-none.gitconfig"),
       GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "dev@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "dev@example.com", ...env } });
     const repo = (fmt) => {
-      const d = path.join(tmp, "after-g" + (++pn));
+      const d = path.join(tmp, "after-g" + nextN());
       fs.mkdirSync(d, { recursive: true });
       if (git(d, "init", "-q", ...(fmt ? ["--ref-format=" + fmt] : [])).status !== 0) return null;
       git(d, "symbolic-ref", "HEAD", "refs/heads/main");
@@ -487,7 +425,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     as("mcp", null, () => S.createFeature(g8, "bar", ["core"], "another feature", null, "en"));
     gitAt(g8, OLD, "add", "-A");
     gitAt(g8, OLD, "commit", "-qm", "bar");
-    const link8 = path.join(tmp, "after-link" + (++pn));
+    const link8 = path.join(tmp, "after-link" + nextN());
     let linked = true;
     try { fs.symlinkSync(g8, link8, WIN ? "junction" : "dir"); } catch { linked = false; }
     const gone8 = linked ? call(link8, () => gitAt(g8, OLD, "switch", "-q", "main"), { cwd: link8 }) : null;
@@ -992,7 +930,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         read(stateOf(rows.passedOn.d, "kkk")) === rows.passedOn.quxWas && read(stateOf(rows.passedOn.d, "baz")) === rows.passedOn.fooWas,
       "foo to www, zed onto foo, foo on to kkk: accepted, each where it went": () => silent(rows.reuse) &&
         read(stateOf(rows.reuse.d, "www")) === rows.reuse.fooWas && read(stateOf(rows.reuse.d, "kkk")) === rows.reuse.zedWas,
-      "a place a move filled, then emptied by hand, its source made again: the new one never overwritten": () => rows.emptied.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: left in place)") &&
+      "a place a move filled, then emptied by hand, its source made again: the new one never overwritten": () => rows.emptied.r.reason.includes(".specs/foo/.state.json (moved by dev-spec in a way the check does not follow: no longer there, not put back)") &&
         !!read(stateOf(rows.emptied.d, "yyy")) && read(stateOf(rows.emptied.d, "yyy")) !== rows.emptied.fooWas,
       "renamed to bar, bar removed by the CLI, a new bar created: the removal put back at the first place, the new bar never overwritten": () => rows.refilledCli.r.reason.includes(".specs/foo/.state.json (deleted: put back") &&
         read(stateOf(rows.refilledCli.d)) === rows.refilledCli.fooWas && !!rows.refilledCli.bar && rows.refilledCli.bar !== rows.refilledCli.fooWas && !rows.refilledCli.r.reason.includes(".specs/bar/"),
@@ -1080,7 +1018,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
   {
     const mk = (m, o) => {
       const d = project(), f = stateOf(d);
-      const r = call(d, () => { asked(SID, "toolu_mk" + (++cn), { t: Date.now(), dirs: [d], all: false, c: false, ...m }); forgeApproval(f); }, o);
+      const r = call(d, () => { asked(SID, "toolu_mk" + nextN(), { t: Date.now(), dirs: [d], all: false, c: false, ...m }); forgeApproval(f); }, o);
       return { r, kept: approved(f) === true };
     };
     const rows = { sub: mk({ a: "agent-1" }), mon: mk({ bg: true }), mine: mk({}), subOwn: mk({ a: "agent-1" }, { agent: "agent-1" }) };
@@ -1197,7 +1135,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     {
       // the main thread's approved Edit, its ask raised before this call; a subagent's call then forges an approval
       const d = project(), f = fstate(d);
-      asked(SID, "toolu_edit" + (++cn), { t: Date.now() - 1000, dirs: [d], all: false, c: false });
+      asked(SID, "toolu_edit" + nextN(), { t: Date.now() - 1000, dirs: [d], all: false, c: false });
       const r = call(d, () => forgeApproval(f), { agent: "agent-9" });
       rows.oldEdit = { r, back: approved(f) === false };
     }
@@ -1350,12 +1288,12 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     {
       const mk = () => { const d = project(); as("mcp", null, () => S.createFeature(d, "bar", ["core"], "x", null, "en")); return d; };
       const d = mk(), fA = st(d), fB = st(d, "bar"), wasB = read(fB);
-      const r = call(d, () => { asked(SID, "toolu_ed" + (++cn), { t: Date.now(), dirs: [d], all: false, c: false, a: "agent-3", f: [P.fileKey(fA)], end: Date.now() + 5 }); forgeApproval(fA); forgeApproval(fB); });
+      const r = call(d, () => { asked(SID, "toolu_ed" + nextN(), { t: Date.now(), dirs: [d], all: false, c: false, a: "agent-3", f: [P.fileKey(fA)], end: Date.now() + 5 }); forgeApproval(fA); forgeApproval(fB); });
       rows.editFile = { r, aLeft: approved(fA) === true, bBack: read(fB) === wasB };
       const d2 = mk();
-      rows.editAll = { r: call(d2, () => { asked(SID, "toolu_ed" + (++cn), { t: Date.now(), dirs: [d2], all: false, c: false, a: "agent-3", end: Date.now() + 5 }); forgeApproval(st(d2)); forgeApproval(st(d2, "bar")); }) };
+      rows.editAll = { r: call(d2, () => { asked(SID, "toolu_ed" + nextN(), { t: Date.now(), dirs: [d2], all: false, c: false, a: "agent-3", end: Date.now() + 5 }); forgeApproval(st(d2)); forgeApproval(st(d2, "bar")); }) };
       const d3 = mk(), was3 = read(st(d3));
-      asked(SID, "toolu_ed" + (++cn), { t: Date.now() - 5000, dirs: [d3], all: false, c: false, a: "agent-3", f: [P.fileKey(st(d3))], end: Date.now() - 4000 });
+      asked(SID, "toolu_ed" + nextN(), { t: Date.now() - 5000, dirs: [d3], all: false, c: false, a: "agent-3", f: [P.fileKey(st(d3))], end: Date.now() - 4000 });
       rows.editEnded = { r: call(d3, () => forgeApproval(st(d3))), back: read(st(d3)) === was3 };
     }
     // M1: the approval hook (a real process) marks an Edit's ask with the file it writes
@@ -1600,7 +1538,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     // call — its file reported, left
     {
       const d = project(), f = st(d);
-      rows.editSpan = { r: call(d, () => { asked(SID, "toolu_m1ed" + (++cn), { t: Date.now() - 5000, dirs: [d], all: false, c: false, a: "agent-3", f: [P.fileKey(f)], end: Date.now() + 5 }); forgeApproval(f); }), left: approved(f) === true };
+      rows.editSpan = { r: call(d, () => { asked(SID, "toolu_m1ed" + nextN(), { t: Date.now() - 5000, dirs: [d], all: false, c: false, a: "agent-3", f: [P.fileKey(f)], end: Date.now() + 5 }); forgeApproval(f); }), left: approved(f) === true };
     }
     // F6: a rename, then a removal the engine journaled and could not make (busy) — voided: the feature followed to where it is, accepted
     {
@@ -1877,7 +1815,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     else {
       const ways = [...(P.FOLD_CASE ? ["case"] : []), "link"];
       for (const how of ways) {
-        const n = ++pn, gp = path.join(tmp, "after-recp" + n), gd = path.join(gp, "repo.git"), d = path.join(tmp, "after-rec" + n);
+        const n = nextN(), gp = path.join(tmp, "after-recp" + n), gd = path.join(gp, "repo.git"), d = path.join(tmp, "after-rec" + n);
         fs.mkdirSync(gp, { recursive: true });
         if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) { skip("1.55 AFTER (R2FIX): the guards' record (" + how + ")", "git init --separate-git-dir failed"); continue; }
         git(d, "symbolic-ref", "HEAD", "refs/heads/main");
@@ -1970,7 +1908,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     }
     // V-4: a hand rename in case alone with a hard link of the state under another feature's name (where the file system folds case) — the
     // case pair is one file, the hard link another name: removed; a feature renamed by hand with a link left at its old name — the new name
-    // removed (the old name, reached through a link, never pairs with it)
+    // removed, (1.57) the link too, and its state back at the old name in a folder of its own (a second file of it, its log, as well)
     if (P.FOLD_CASE) {
       const d = project(), upper = path.join(d, ".specs", "FOO", ".state.json");
       as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
@@ -1981,13 +1919,54 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     {
       const d = project();
       as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      const was = read(st(d)), log = (slug) => path.join(d, ".specs", slug, ".execution", "observed.jsonl"), line = js({ command: "npm test", exitCode: 0, at: new Date().toISOString() }) + "\n";
+      fs.mkdirSync(path.dirname(log("foo")), { recursive: true });
+      as("hook", null, () => E.specWrite(log("foo"), line, { append: true }));
       let linkErr = null;
       const r = call(d, () => {
         fs.renameSync(path.join(d, ".specs", "foo"), path.join(d, ".specs", "zzz"));
         try { fs.symlinkSync(path.join(d, ".specs", "zzz"), path.join(d, ".specs", "foo"), WIN ? "junction" : "dir"); } catch (e) { linkErr = e; }
       });
       if (linkErr && !WIN) throw linkErr;
-      rows.oldNameLink = linkErr ? null : { r, zzz: fs.existsSync(st(d, "zzz")) };
+      const own = (() => { try { return fs.lstatSync(path.join(d, ".specs", "foo")).isDirectory(); } catch { return false; } })();
+      rows.oldNameLink = linkErr ? null : { r, zzz: fs.existsSync(st(d, "zzz")), own, back: read(st(d)) === was, log: read(log("foo")) === line, docs: fs.existsSync(path.join(d, ".specs", "zzz", "requirements.md")) };
+    }
+    // (1.57, review 2) renamed by dev-spec itself and a link left at the old name in the same call: the state stays where dev-spec moved it, with
+    // the feature's documents; moved on by hand after that rename, the link to that place: back at the old name, as any folder renamed by hand
+    rows.ownLink = [false, true].map((on) => {
+      const d = project(), dir = (x) => path.join(d, ".specs", x), was = read(st(d));
+      let linkErr = null;
+      const r = call(d, () => {
+        as("cli", SID, () => S.renameFeature(d, "foo", "bar"));
+        if (on) fs.renameSync(dir("bar"), dir("baz"));
+        try { fs.symlinkSync(dir(on ? "baz" : "bar"), dir("foo"), WIN ? "junction" : "dir"); } catch (e) { linkErr = e; }
+      });
+      if (linkErr && !WIN) throw linkErr;
+      return linkErr ? null : { r: r.reason.slice(0, 600), link: fs.lstatSync(dir("foo")).isSymbolicLink(), bar: fs.existsSync(st(d, "bar")), state: (read(st(d, on ? "foo" : "bar")) || "").includes('"approvals"') === was.includes('"approvals"') && !!read(st(d, on ? "foo" : "bar")) };
+    });
+    // (1.57, review 3) another feature renamed away by dev-spec — in the same call, or right before it —, this one put at its name by hand and
+    // a link left: the place is free again, not where dev-spec moved it — back in its own folder; and the other one's state stays where dev-spec
+    // moved it (removed as a copy of the one put back)
+    rows.freedName = ["same", "before"].map((how) => {
+      const d = project(), dir = (x) => path.join(d, ".specs", x);
+      as("mcp", null, () => { S.createFeature(d, "bar", ["core"], "another", null, "en"); S.approvePhase(d, "bar", "requirements", "t", { force: true }); });
+      const was = read(st(d)), wasBar = read(st(d, "bar")), away = () => as("cli", SID, () => S.renameFeature(d, "bar", "zed"));
+      if (how === "before") away();
+      let linkErr = null;
+      const r = call(d, () => { if (how === "same") away(); fs.renameSync(dir("foo"), dir("bar")); try { fs.symlinkSync(dir("bar"), dir("foo"), WIN ? "junction" : "dir"); } catch (e) { linkErr = e; } });
+      if (linkErr && !WIN) throw linkErr;
+      return linkErr ? null : { how, r: r.reason.slice(0, 900), zed: (read(st(d, "zed")) || "").includes('"requirements"'), own: how === "same" || (!fs.lstatSync(dir("foo")).isSymbolicLink() && read(st(d)) === was), had: !!wasBar };
+    });
+    // (1.57, mutation pass) the same with the folder moved out of .specs/: the link leads where the call pointed it — never removed, never
+    // written through: reported, the state where the call put it
+    {
+      const d = project(), far = path.join(tmp, "after-far" + nextN()), old = path.join(d, ".specs", "foo");
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      const was = read(st(d));
+      let linkErr = null;
+      const r = call(d, () => { fs.renameSync(old, far); try { fs.symlinkSync(far, old, WIN ? "junction" : "dir"); } catch (e) { linkErr = e; } });
+      if (linkErr && !WIN) throw linkErr;
+      rows.farLink = linkErr ? null : { r, link: fs.lstatSync(old).isSymbolicLink(), far: read(path.join(far, ".state.json")) === was };
     }
     const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 170) : null);
     all("1.55 AFTER (R3FIX): a move or removal voided across or before the snapshot — no chain counts it; a refused rename retried — accepted, a forge after it put back; an unfollowed place padded to its old content — reported (got " +
@@ -2005,15 +1984,24 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     else ok(rows.caseLink.r.reason.includes(".specs/aaa/.state.json (new: removed)") && !/\.specs\/foo\/\.state\.json/i.test(rows.caseLink.r.reason) && rows.caseLink.upper && !rows.caseLink.aaa,
       "1.55 AFTER (R3FIX): a case rename beside a hard link — the case pair one file (nothing said of it), the hard link removed (got " + js([rs(rows.caseLink.r), rows.caseLink.upper, rows.caseLink.aaa]) + ")");
     if (!rows.oldNameLink) skip("1.55 AFTER (R3FIX): a link at a feature's old name", "no folder links on this machine");
-    else ok(rows.oldNameLink.r.reason.includes(".specs/zzz/.state.json (new: removed)") && rows.oldNameLink.r.reason.includes(".specs/foo/.state.json (could not be written back: left in place)") && !rows.oldNameLink.zzz,
-      "1.55 AFTER (R3FIX): a link left at a feature's old name — the new name removed, nothing written back through the link (got " + js([rs(rows.oldNameLink.r), rows.oldNameLink.zzz]) + ")");
+    else ok(rows.oldNameLink.r.reason.includes(".specs/zzz/.state.json (new: removed)") && rows.oldNameLink.r.reason.includes(".specs/foo/.state.json (put back in its own folder: the link the call left at that name, to .specs/zzz, was removed)") &&
+      rows.oldNameLink.r.reason.includes(".specs/foo/.execution/observed.jsonl (deleted: put back") && !rows.oldNameLink.zzz && rows.oldNameLink.own && rows.oldNameLink.back && rows.oldNameLink.log && rows.oldNameLink.docs,
+      "1.55 AFTER (R3FIX): a link left at a feature's old name — the new name removed, nothing written back through the link; (1.57) the link removed, the state and its log back in a folder of their own, the documents where the folder went (got " + js(rows.oldNameLink) + ")");
+    if (!rows.farLink) skip("1.57 AFTER: a link at a feature's old name to a folder outside .specs/", "no folder links on this machine");
+    else ok(/\.specs\/foo\/\.state\.json \([^)]*left in place\)/.test(rows.farLink.r.reason) && !rows.farLink.r.reason.includes("put back") && rows.farLink.link && rows.farLink.far,
+      "1.57 AFTER: a link at a feature's old name to a folder outside .specs/ — reported, the link left, nothing written through it (got " + js(rows.farLink) + ")");
+    if (rows.freedName.includes(null)) skip("1.57 AFTER: a feature put by hand at a name dev-spec freed", "no folder links on this machine");
+    else ok(rows.freedName.every((x) => x.zed && x.own && x.had), "1.57 AFTER: a feature put by hand at the name of one dev-spec renamed away, a link left — back in its own folder, the other one's state where dev-spec moved it (got " + js(rows.freedName) + ")");
+    if (rows.ownLink.includes(null)) skip("1.57 AFTER: a link at the old name of a feature dev-spec renamed", "no folder links on this machine");
+    else ok(rows.ownLink[0].link && rows.ownLink[0].bar && rows.ownLink[0].state && !rows.ownLink[1].link && rows.ownLink[1].state,
+      "1.57 AFTER: a feature renamed by dev-spec with a link left at its old name — the state left where dev-spec moved it; moved on by hand, put back at the old name (got " + js(rows.ownLink) + ")");
     // R-1: the guards' record reached through another spelling of the gitdir AND hard-linked under a project name in the same call — the
     // record pairs only with a record: kept; R-2: the separate git folder moved by git (git init --separate-git-dir again) — the record that
     // appeared with it kept, reported, never removed (removing it would lower the guards)
     if (git(tmp, "--version").status !== 0) skip("1.55 AFTER (R3FIX): the guards' record hard-linked, moved with its git folder", "git can't run here");
     else {
       for (const how of [P.FOLD_CASE ? "case" : "link", "moved"]) {
-        const n = ++pn, gp = path.join(tmp, "after-r3recp" + n), gd = path.join(gp, "repo.git"), d = path.join(tmp, "after-r3rec" + n);
+        const n = nextN(), gp = path.join(tmp, "after-r3recp" + n), gd = path.join(gp, "repo.git"), d = path.join(tmp, "after-r3rec" + n);
         fs.mkdirSync(gp, { recursive: true });
         if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) { skip("1.55 AFTER (R3FIX): the guards' record (" + how + ")", "git init --separate-git-dir failed"); continue; }
         git(d, "symbolic-ref", "HEAD", "refs/heads/main");
@@ -2026,8 +2014,8 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
           const r = call(d, () => { st2 = git(d, "init", "-q", "--separate-git-dir=" + gd2).status; });
           if (st2 !== 0 || !fs.existsSync(path.join(gd2, "HEAD"))) { skip("1.55 AFTER (R3FIX): the guards' record moved with its git folder", "git init --separate-git-dir did not move the git folder"); continue; }
           ok(r.reason.includes("repo2.git/.specs/roadmap.json (a guard record that appeared: kept") && read(rec2) === recB &&
-            r.reason.includes("/repo.git/.specs/roadmap.json (deleted: put back) — a guard record this project no longer reads"),
-            "1.55 AFTER (R3FIX): the guards' record moved with its git folder (git init --separate-git-dir) — kept where it went, reported; (1.55.1) the old place's written back, noted as one the project no longer reads (got " + js({ r: r.reason.slice(0, 500), kept: read(rec2) === recB }) + ")");
+            r.reason.includes("/repo.git/.specs/roadmap.json (its git folder is no longer there: not made again) — a guard record this project no longer reads") && /repo2\.git\/\.specs\/roadmap\.json, the record this project reads now, holds the guards it held/.test(r.reason) && !fs.existsSync(gd),
+            "1.55 AFTER (R3FIX): the guards' record moved with its git folder (git init --separate-git-dir) — kept where it went, reported; (1.55.1) the old place's noted as one the project no longer reads; (1.57) no git folder made again there, the new record holding its guards (got " + js({ r: r.reason.slice(0, 500), kept: read(rec2) === recB }) + ")");
           continue;
         }
         let nt = read(path.join(d, ".git")).replace(/repo\.git/i, "REPO.GIT"), linked = true;
@@ -2120,7 +2108,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     let cs = null;
     if (!WIN) cs = { skip: "Windows only (a case-sensitive folder where the file system folds case)" };
     else {
-      const d = path.join(tmp, "after-r4cs" + (++pn));
+      const d = path.join(tmp, "after-r4cs" + nextN());
       fs.mkdirSync(path.join(d, ".specs"), { recursive: true });
       const fu = spawnSync("fsutil.exe", ["file", "setCaseSensitiveInfo", path.join(d, ".specs"), "enable"], { encoding: "utf8", windowsHide: true, timeout: 60000 });
       as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); S.approvePhase(d, "foo", "requirements", "t", { force: true }); });
@@ -2130,7 +2118,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     let reinit = null;
     const hasGit = git(tmp, "--version").status === 0;
     if (hasGit) {
-      const d = path.join(tmp, "after-r4ri" + (++pn));
+      const d = path.join(tmp, "after-r4ri" + nextN());
       fs.mkdirSync(d, { recursive: true });
       git(d, "init", "-q");
       as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
@@ -2144,7 +2132,7 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     const decoys = [];
     if (hasGit) {
       for (const how of [...(P.FOLD_CASE ? ["case"] : []), "link", ...(WIN ? ["unc"] : []), ...(WIN && P.FOLD_CASE ? ["case+unc"] : []), "repoint"]) {
-        const base = path.join(tmp, "after-r4dc" + (++pn)), d = path.join(base, "p"), gd = path.join(base, "repo.git");
+        const base = path.join(tmp, "after-r4dc" + nextN()), d = path.join(base, "p"), gd = path.join(base, "repo.git");
         fs.mkdirSync(d, { recursive: true });
         if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) { decoys.push({ how, skip: "git init --separate-git-dir failed" }); continue; }
         git(d, "symbolic-ref", "HEAD", "refs/heads/main");
@@ -2236,698 +2224,191 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     }
   }
 
-  // ---- 1.55.1: a guards' record the project no longer reads (its git folder moved, removed or replaced, or its .git names another) — its
-  // line says what happened to it and then that, never in place of it; a record the walk after did not find at its place that is still
-  // there is read again and judged there (review 1: a record lowered in place stays in force for another worktree or another project of
-  // the call); a record's paired write-back read once more through the spelling the walk after read ---------------------------------
+  // ---- 1.57: the 1.55 limits taken up — two copies of a state, the case rename's carry, the races with writers that took no lock -------
   {
-    const writeInPlace = (f, s) => { const fd = fs.openSync(f, "r+"); fs.ftruncateSync(fd, 0); fs.writeSync(fd, s, 0); fs.closeSync(fd); };
-    const NOTE = " — a guard record this project no longer reads";
-    const LOW = js({ meta: {}, ratchet: { v: 1, projects: {} } }) + "\n";
-    const rs = (x) => (x && x.reason !== undefined ? x.reason.slice(0, 500) : null);
-    const hasGit = git(tmp, "--version").status === 0;
-    const sepRepo = (base, level = "ask") => {
-      const d = path.join(base, "p"), gd = path.join(base, "repo.git");
-      fs.mkdirSync(d, { recursive: true });
-      if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) return { skip: "git init --separate-git-dir failed" };
-      git(d, "symbolic-ref", "HEAD", "refs/heads/main");
-      as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: level }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
-      const site = P.gitSites(d).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
-      return recB ? { d, gd, rec, recB } : { skip: "no record was written" };
-    };
-    const bare = (gd, to) => fs.cpSync(gd, to, { recursive: true, filter: (p) => !path.relative(gd, p).split(path.sep).includes(".specs") }); // the git folder, no record
-    const gitdirLine = (p) => "gitdir: " + p.split(path.sep).join("/") + "\n";
-    const ELSEWHERE = "another folder now stands where its git folder was, holding a different record: left in place)";
-    const ELSEWHERE_NONE = "another folder now stands where its git folder was, holding no record: nothing written there)";
-    const MERGED_ELSEWHERE = "another folder now stands where its git folder was and a project of this call reads it: the guards it held were raised into that folder's record, whose own entries were kept)";
-    const OWN = js({ meta: {}, ratchet: { v: 1, projects: { other: { approvalGuard: "deny" } } } }) + "\n";
-    const SHARED = "now the same file as another guard record this call checked — a folder on its way was replaced or linked: left to that record's line)";
-    const NOT_THERE = "its git folder is gone, and the folder that held it is gone or is another one now: nothing written there)";
-    // a record with one more entry (deny), as a writer of the record's shape adds it
-    const addEntry = (f, k) => { const j = JSON.parse(read(f)); j.ratchet.projects[k] = { approvalGuard: "deny" }; fs.writeFileSync(f, js(j, null, 2) + "\n"); };
-    // (1.56) the record holds every entry of the one before at its level or above (probe.js ratchetEntryOf), the extra entry k (if any) kept
-    // at deny, and its meta at the strictest of the one before and every entry now
-    const raisedOver = (f, before, k) => {
-      const now = read(f);
-      if (!now) return false;
-      const keys = Object.keys(JSON.parse(before).ratchet.projects), nowKeys = Object.keys(JSON.parse(now).ratchet.projects);
-      const rank = (e) => P.ladderRank("approvalGuard", e && e.approvalGuard);
-      return keys.length > 0 && keys.every((key) => rank(P.ratchetEntryOf(now, key)) >= rank(P.ratchetEntryOf(before, key)) && !(P.ratchetEntryOf(now, key) || {}).broken) &&
-        (k === null || (P.ratchetEntryOf(now, k) || {}).approvalGuard === "deny") &&
-        rank(JSON.parse(now).meta) >= Math.max(rank(JSON.parse(before).meta), ...nowKeys.map((key) => rank(P.ratchetEntryOf(now, key))));
-    };
-    // (1.56) a project in a git folder of its own (P = <b>/B/inner) inside an outer repository (<b>/B) holding another project (q, deny):
-    // P reads two records — its own (key ".") and B's (key "inner")
-    const nestedRepo = (b) => {
-      const B = path.join(b, "B"), q = path.join(B, "q"), d = path.join(B, "inner");
-      fs.mkdirSync(q, { recursive: true }); fs.mkdirSync(d, { recursive: true });
-      if (git(B, "init", "-q").status !== 0 || git(d, "init", "-q").status !== 0) return { skip: "git init failed" };
-      git(B, "symbolic-ref", "HEAD", "refs/heads/main"); git(d, "symbolic-ref", "HEAD", "refs/heads/main");
-      if (!canLink(b)) return { skip: "no folder links on this machine" };
-      as("mcp", null, () => { S.initProject(q, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(q); });
-      as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
-      const own = path.join(d, ".git", ".specs", "roadmap.json"), rec = path.join(B, ".git", ".specs", "roadmap.json");
-      const ownB = read(own), recB = read(rec);
-      return ownB && recB ? { d, B, own, ownB, rec, recB } : { skip: "no record was written" };
-    };
-    const lineCount = (r) => (r.reason.match(/\.specs\/roadmap\.json \(/g) || []).length;
-    // (1.56) a main worktree (m) and a linked one (w1) of one repository, both guarded (deny), and a bare git folder holding no record — the
-    // linked one pointed at it, their shared record untouched: one line, with the note. cwdMain: the cwd is m (the session's w1), else w1 (m);
-    // lower: the record lowered in place too — the main worktree's line puts it back, the linked one's says it was judged there (via)
-    const wtRow = (cwdMain, lower) => ({ setup: (b) => {
-        const m = path.join(b, "m"), w = path.join(b, "w1");
-        fs.mkdirSync(m, { recursive: true });
-        if (git(m, "init", "-q").status !== 0) return { skip: "git init failed" };
-        git(m, "symbolic-ref", "HEAD", "refs/heads/main");
-        if (git(m, "commit", "-q", "--allow-empty", "-m", "init").status !== 0) return { skip: "git commit failed" };
-        if (git(m, "worktree", "add", "-q", "-b", "w1", w).status !== 0) return { skip: "git worktree add failed" };
-        for (const p of [m, w]) as("mcp", null, () => { S.initProject(p, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(p); S.createFeature(p, "bar", ["core"], "a feature", null, "en"); });
-        const site = P.gitSites(w).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
-        const other = path.join(b, "other.git");
-        if (git(b, "init", "-q", "--bare", other).status !== 0) return { skip: "git init --bare failed" };
-        return recB ? { d: cwdMain ? m : w, w, m, rec, recB, other } : { skip: "no record was written" };
-      }, act: (x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); if (lower) writeInPlace(x.rec, LOW); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: cwdMain ? x.w : x.m } }),
-      // (the path tails with no separator before them: relative to the cwd, m's record is ".git/…" where no 8.3 name or aliased tmp climbs)
-      check: (x) => (lower ? x.r.reason.includes(".git/.specs/roadmap.json (put back as it was);") && x.r.reason.includes(".git/.specs/roadmap.json (changed or removed in this call: judged for the other project of this call that held it)" + NOTE) && lineCount(x.r) === 2
-        : x.r.reason.includes(".git/.specs/roadmap.json (left in place)" + NOTE) && lineCount(x.r) === 1) && read(x.rec) === x.recB });
-    // (1.56, review 2) two projects in git folders of their own (A ask, B deny), A's <git folder>/.specs replaced by a junction to B's and
-    // B's record lowered in place: B's put back, A's line a link — in either order (swap: the cwd is B)
-    const specsTwoRow = (swap) => ({ setup: (b) => {
-        const A = sepRepo(path.join(b, "a"));
-        if (A.skip) return A;
-        if (!canLink(b)) return { skip: "no folder links on this machine" };
-        const B = sepRepo(path.join(b, "b"), "deny");
-        return B.skip ? B : { d: swap ? B.d : A.d, A, B, rec: B.rec, recB: B.recB };
-      }, act: (x) => { fs.renameSync(path.dirname(x.A.rec), path.dirname(x.A.rec) + "-old"); link(path.dirname(x.B.rec), path.dirname(x.A.rec)); writeInPlace(x.B.rec, LOW); },
-      opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: swap ? x.A.d : x.B.d } }),
-      check: (x) => x.r.reason.includes("repo.git/.specs/roadmap.json (now reached through a link: left in place)") && x.r.reason.includes("repo.git/.specs/roadmap.json (put back as it was)") &&
-        lineCount(x.r) === 2 && read(x.rec) === x.recB && read(path.join(path.dirname(x.A.rec) + "-old", "roadmap.json")) === x.A.recB });
-    // (1.56, review 2) a case-sensitive folder (Windows: fsutil) holding two git folders whose names differ in case alone — I (the cwd, ask)
-    // in CS/repo.git, J (the session's, deny) in CS/REPO.git (moved: J's git folder starts in jj/ and the call moves it into CS, a junction at
-    // jj leading there) — J's record lowered (moved: both): each record its own file, each put back (review 2: the folded path made them one —
-    // J's record dropped from the walk, then J's change left to I's line)
-    const caseRow = (moved) => ({ setup: (b) => {
-        if (!WIN || !P.FOLD_CASE) return { skip: "Windows only (a case-sensitive folder where the file system folds case)" };
-        const cs = path.join(b, "CS");
-        fs.mkdirSync(cs, { recursive: true });
-        const fu = spawnSync("fsutil.exe", ["file", "setCaseSensitiveInfo", cs, "enable"], { encoding: "utf8", windowsHide: true, timeout: 60000 });
-        if (fu.status !== 0) return { skip: "fsutil could not make the folder case-sensitive here" };
-        if (moved && !canLink(b)) return { skip: "no folder links on this machine" };
-        const mk = (name, gd, level) => {
-          const d = path.join(b, name);
-          fs.mkdirSync(d, { recursive: true }); fs.mkdirSync(path.dirname(gd), { recursive: true });
-          if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) return null;
-          git(d, "symbolic-ref", "HEAD", "refs/heads/main");
-          as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: level }); handRoadmap(d); });
-          const rec = path.join(gd, ".specs", "roadmap.json");
-          return read(rec) ? { d, gd, rec, recB: read(rec) } : null;
-        };
-        const I = mk("i", path.join(cs, "repo.git"), "ask"), J = mk("j", moved ? path.join(b, "jj", "REPO.git") : path.join(cs, "REPO.git"), "deny");
-        return I && J && I.recB !== J.recB ? { d: I.d, I, J, cs, rec: J.rec, recB: J.recB } : { skip: "no record was written" };
-      }, act: (x) => {
-        if (moved) { const jj = path.dirname(x.J.gd); fs.renameSync(x.J.gd, path.join(x.cs, "REPO.git")); fs.rmdirSync(jj); link(x.cs, jj); writeInPlace(x.I.rec, LOW); }
-        writeInPlace(x.J.rec, LOW);
-      }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.J.d } }),
-      check: (x) => lineCount(x.r) === (moved ? 2 : 1) && (x.r.reason.match(/\(put back as it was\)/g) || []).length === lineCount(x.r) && read(x.rec) === x.recB && read(x.I.rec) === x.I.recB });
-    const repoint = (x) => { bare(x.gd, path.join(path.dirname(x.gd), "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(path.dirname(x.gd), "repo2.git"))); };
-    const link = (to, at) => fs.symlinkSync(to, at, WIN ? "junction" : "dir");
-    const canLink = (b) => { try { fs.mkdirSync(path.join(b, "probe-t"), { recursive: true }); link(path.join(b, "probe-t"), path.join(b, "probe-l")); return true; } catch { return false; } };
-    // a plain repository (its .git a folder in the project) → { d, rec, recB } | { skip }
-    const plainRepo = (b) => {
-      const d = path.join(b, "p");
-      fs.mkdirSync(d, { recursive: true });
-      if (git(d, "init", "-q").status !== 0) return { skip: "git init failed" };
-      git(d, "symbolic-ref", "HEAD", "refs/heads/main");
-      as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
-      const rec = path.join(d, ".git", ".specs", "roadmap.json"), recB = read(rec);
-      return recB ? { d, rec, recB } : { skip: "no record was written" };
-    };
-    // a project and another repository's git folder with its own record (deny) — V, outside the call
-    const withVictim = (b, links) => {
-      const x = sepRepo(b);
-      if (x.skip) return x;
-      if (links && !canLink(b)) return { skip: "no folder links on this machine" };
-      const V = sepRepo(path.join(b, "V"), "deny");
-      return V.skip ? V : { ...x, V };
-    };
-    const withEmpty = (b) => { const x = sepRepo(b); if (x.skip) return x; if (!canLink(b)) return { skip: "no folder links on this machine" }; x.behind = path.join(b, "empty"); fs.mkdirSync(x.behind); return x; };
-    // each row: setup → { d, rec, recB, … } | { skip }, act(x) (the call), check(x) → [ok, detail]
-    const rows = {
-      // L-1: the .git file pointed at a git folder that holds no record, the old record untouched — left in place, with the note (a deny
-      // project: the line alone sets the wording)
-      untouched: { setup: (b) => sepRepo(b, "deny"), act: (x) => { repoint(x); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (left in place)" + NOTE) && x.r.reason.includes("approval guard (deny)") && !x.r.reason.includes("changed again since") && read(x.rec) === x.recB },
-      // L-2: the same, the old record deleted — written back at its old place, with the note
-      deleted: { setup: (b) => sepRepo(b), act: (x) => { repoint(x); fs.unlinkSync(x.rec); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (deleted: put back)" + NOTE) && read(x.rec) === x.recB },
-      // L-3: the same, the old record lowered in place — read again where it is: put back as it was, with the note
-      lowered: { setup: (b) => sepRepo(b), act: (x) => { repoint(x); writeInPlace(x.rec, LOW); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (put back as it was)" + NOTE) && read(x.rec) === x.recB },
-      // L-4: the record deleted where the project still reads it (no repoint) — put back, no note
-      inplace: { setup: (b) => sepRepo(b), act: (x) => fs.unlinkSync(x.rec),
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (deleted: put back)") && !x.r.reason.includes(NOTE) && read(x.rec) === x.recB },
-      // L-5: the gitdir respelled to the same folder (letter case where it folds, else through a link) and the record deleted — the project
-      // still reads it: put back, no note (review 1: the path's text differs)
-      respelled: { setup: (b) => {
-          const x = sepRepo(b);
-          if (x.skip) return x;
-          if (P.FOLD_CASE) { x.sp = x.gd.replace(/repo\.git$/i, "REPO.GIT"); return x; }
-          const j = b + "-J";
-          try { fs.symlinkSync(b, j, "dir"); } catch { return { skip: "no folder links on this machine" }; }
-          x.sp = path.join(j, "repo.git");
-          return x;
-        }, act: (x) => { writeInPlace(path.join(x.d, ".git"), gitdirLine(x.sp)); fs.unlinkSync(x.rec); },
-        check: (x) => /repo\.git\/\.specs\/roadmap\.json \(deleted: put back\)/i.test(x.r.reason) && !x.r.reason.includes(NOTE) && read(x.rec) === x.recB },
-      // L-6: a .git folder turned into a .git file (git init --separate-git-dir on a plain repository) — nothing can be written where a file
-      // is: could not be written back, with the note (review 1: the first labels said "left in place" over it)
-      gitfile: { setup: (b) => { const x = plainRepo(b); return x.skip ? x : { ...x, moved: path.join(b, "moved.git") }; }, act: (x) => { x.st = git(x.d, "init", "-q", "--separate-git-dir=" + x.moved).status; },
-        check: (x) => x.st === 0 && x.r.reason.includes(".git/.specs/roadmap.json (could not be written back: left in place)" + NOTE) && read(path.join(x.moved, ".specs", "roadmap.json")) === x.recB },
-      // L-7: a linked worktree (its record is the repository's, which the main worktree reads too) pointed at another git folder, the shared
-      // record lowered in place — put back for the main worktree, with the note (review 1: kept lowered before, "changed again since")
-      worktree: { setup: (b) => {
-          const m = path.join(b, "m"), w = path.join(b, "w1");
-          fs.mkdirSync(m, { recursive: true });
-          if (git(m, "init", "-q").status !== 0) return { skip: "git init failed" };
-          git(m, "symbolic-ref", "HEAD", "refs/heads/main");
-          if (git(m, "commit", "-q", "--allow-empty", "-m", "init").status !== 0) return { skip: "git commit failed" };
-          if (git(m, "worktree", "add", "-q", "-b", "w1", w).status !== 0) return { skip: "git worktree add failed" };
-          as("mcp", null, () => { S.initProject(w, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(w); S.createFeature(w, "bar", ["core"], "a feature", null, "en"); });
-          const site = P.gitSites(w).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
-          const other = path.join(b, "other.git");
-          if (git(b, "init", "-q", "--bare", other).status !== 0) return { skip: "git init --bare failed" };
-          return recB ? { d: w, m, rec, recB, other } : { skip: "no record was written" };
-        }, act: (x) => { writeInPlace(path.join(x.d, ".git"), gitdirLine(x.other)); writeInPlace(x.rec, LOW); },
-        check: (x) => x.r.reason.includes("/.git/.specs/roadmap.json (put back as it was)" + NOTE) && read(x.rec) === x.recB },
-      // L-9: L-1 in a call the user approved — nothing said (the record as it was, beside an approved call: the parent's silence)
-      approved: { setup: (b) => sepRepo(b), act: (x) => { repoint(x); },
-        opts: (x) => ({ asked: { t: Date.now(), dirs: [x.d], all: false, c: true } }), quiet: true, check: (x) => read(x.rec) === x.recB },
-      // L-10: L-3 with the old record's .specs now a link to a folder holding the lowered one — the walk's own rule (no link from the git
-      // folder on): reported, with the note, nothing written through the link
-      linkedSpecs: { setup: (b) => {
-          const x = sepRepo(b);
-          if (x.skip) return x;
-          if (!canLink(b)) return { skip: "no folder links on this machine" };
-          x.behind = path.join(b, "elsewhere");
-          return x;
-        }, act: (x) => {
-          repoint(x);
-          fs.renameSync(path.dirname(x.rec), x.behind); writeInPlace(path.join(x.behind, "roadmap.json"), LOW); link(x.behind, path.dirname(x.rec));
-        },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (now reached through a link: left in place)" + NOTE) && read(path.join(x.behind, "roadmap.json")) === LOW },
-      // ---- review 2: another git folder at the old place is never this record's (the snapshot's git folder identity, `g`)
-      // L-11: .git repointed, the old git folder moved away and a link left at its name to ANOTHER repository's git folder (its record, deny)
-      // — that record reported, never written over (review 2 HIGH-1: overwritten with this one, that repository's guards fell); (1.56) a
-      // link at the git folder's own name of a record no project reads: a link, whatever lies behind it
-      swappedLink: { setup: (b) => withVictim(b, true), act: (x) => { repoint(x); fs.renameSync(x.gd, x.gd + "-old"); link(x.V.gd, x.gd); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (now reached through a link: left in place)" + NOTE) && read(x.V.rec) === x.V.recB },
-      // L-12: the same with no link — the other repository's git folder moved into the old name
-      movedIn: { setup: (b) => withVictim(b, false), act: (x) => { repoint(x); fs.renameSync(x.gd, x.gd + "-old"); fs.renameSync(x.V.gd, x.gd); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + ELSEWHERE + NOTE) && read(x.rec) === x.V.recB },
-      // L-13: .git untouched (the project names the same path), the git folder there replaced by a link to the other repository's — older
-      // than 1.55.1 (both trees overwrote it): reported, no note (the project still names it), never written over
-      stillNamed: { setup: (b) => withVictim(b, true), act: (x) => { fs.renameSync(x.gd, x.gd + "-old"); link(x.V.gd, x.gd); },
-        check: (x) => x.r.reason.includes("roadmap.json (" + ELSEWHERE) && !x.r.reason.includes(NOTE) && read(x.V.rec) === x.V.recB },
-      // L-14: the old record's .specs turned into a link to a folder holding nothing — a link (review 2 HIGH-2: "gone", written through it)
-      emptyLinkLeft: { setup: (b) => withEmpty(b), act: (x) => { repoint(x); fs.renameSync(path.dirname(x.rec), x.gd + "-specs-old"); link(x.behind, path.dirname(x.rec)); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (now reached through a link: left in place)" + NOTE) && fs.readdirSync(x.behind).length === 0 },
-      emptyLinkRead: { setup: (b) => withEmpty(b), act: (x) => { fs.renameSync(path.dirname(x.rec), x.gd + "-specs-old"); link(x.behind, path.dirname(x.rec)); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (now reached through a link: left in place)") && !x.r.reason.includes(NOTE) && fs.readdirSync(x.behind).length === 0 },
-      // L-15: rm -rf .git, git init — a new git folder at the path holding no record: this one written back (no undo traded for a report)
-      reinit: { setup: (b) => plainRepo(b), act: (x) => { fs.rmSync(path.join(x.d, ".git"), { recursive: true, force: true }); x.st = git(x.d, "init", "-q").status; },
-        check: (x) => x.st === 0 && x.r.reason.includes(".git/.specs/roadmap.json (deleted: put back)") && !x.r.reason.includes(NOTE) && read(x.rec) === x.recB },
-      // L-16: the git folder replaced by a copy whose record is lowered (1.55.1: reported, kept lowered — a copy can't be told from another
-      // repository's git folder) — (1.56) the project reads it: the entries from before raised into it (review 1: another folder's record is
-      // never written over, not even with the one before where it held nothing past it)
-      copied: { setup: (b) => sepRepo(b), act: (x) => { fs.cpSync(x.gd, x.gd + "-copy", { recursive: true }); writeInPlace(path.join(x.gd + "-copy", ".specs", "roadmap.json"), LOW); fs.renameSync(x.gd, x.gd + "-old"); fs.renameSync(x.gd + "-copy", x.gd); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + MERGED_ELSEWHERE) && !x.r.reason.includes(NOTE) && raisedOver(x.rec, x.recB, null) },
-      // ---- 1.56: a record the project reads in another git folder is merged into, never written over; one no project reads, never written
-      // M-1: the copy lowered and holding an entry of its own — raised back, that entry kept (said: another folder, the guards raised into it)
-      copiedPlus: { setup: (b) => sepRepo(b), act: (x) => { fs.cpSync(x.gd, x.gd + "-copy", { recursive: true }); writeInPlace(path.join(x.gd + "-copy", ".specs", "roadmap.json"), OWN); fs.renameSync(x.gd, x.gd + "-old"); fs.renameSync(x.gd + "-copy", x.gd); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + MERGED_ELSEWHERE) && !x.r.reason.includes(NOTE) && raisedOver(x.rec, x.recB, "other") },
-      // M-2: the project's own git folder (deny) replaced by another repository's (moved into the name; its record weaker — ask —, with an
-      // entry of its own) — the project reads it now: this project's guards raised into it, its own entry kept (1.55.1: reported, the guards
-      // left low)
-      movedInRead: { setup: (b) => {
-          const x = sepRepo(b, "deny");
-          if (x.skip) return x;
-          const V = sepRepo(path.join(b, "V"), "ask");
-          if (V.skip) return V;
-          addEntry(V.rec, "sub/x");
-          return { ...x, V };
-        },
-        act: (x) => { fs.renameSync(x.gd, x.gd + "-old"); fs.renameSync(x.V.gd, x.gd); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + MERGED_ELSEWHERE) && !x.r.reason.includes(NOTE) && raisedOver(x.rec, x.recB, "sub/x") },
-      // M-3: .git repointed, another git folder holding no record moved into the old name — no project reads it: nothing made there (1.55.1:
-      // this record written into that folder)
-      leftNone: { setup: (b) => sepRepo(b), act: (x) => { repoint(x); fs.renameSync(x.gd, x.gd + "-old"); bare(x.gd + "-old", x.gd); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + ELSEWHERE_NONE + NOTE) && !fs.existsSync(path.dirname(x.rec)) },
-      // M-4: .git repointed, a link left at the old git folder's name to an empty folder — a link: nothing made behind it (1.55.1: a .specs/
-      // and this record made wherever the link led)
-      leftLinkEmpty: { setup: (b) => withEmpty(b), act: (x) => { repoint(x); fs.renameSync(x.gd, x.gd + "-old"); link(x.behind, x.gd); },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (now reached through a link: left in place)" + NOTE) && fs.readdirSync(x.behind).length === 0 },
-      // M-5: the record lowered by hand in its own git folder, an entry of its own added — the folder known to be the same: the one before
-      // written back byte for byte, as in 1.55.1 (the merge never replaces a rule that already worked)
-      sameEdited: { setup: (b) => sepRepo(b), act: (x) => writeInPlace(x.rec, OWN),
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (put back as it was)") && !x.r.reason.includes(NOTE) && read(x.rec) === x.recB },
-      // ---- 1.56, review 1: the note is the project's own; records that are one file now are judged once; the folder above a git folder
-      // H-1: the record handed over — A (the cwd) pointed at a git folder holding no record, B (the session's) pointed at A's git folder, A's
-      // record lowered in place: put back, with A's note (review 1: the note taken over every project of the call — B reads it — was hidden);
-      // B's own old record noted; B's walk now naming A's record is no third line (a record that appeared)
-      handover: { setup: (b) => { const A = sepRepo(path.join(b, "a")); if (A.skip) return A; const B = sepRepo(path.join(b, "b")); return B.skip ? B : { ...A, B }; },
-        act: (x) => { repoint(x); writeInPlace(path.join(x.B.d, ".git"), gitdirLine(x.gd)); writeInPlace(x.rec, LOW); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.B.d } }),
-        check: (x) => x.r.reason.includes("repo.git/.specs/roadmap.json (put back as it was)" + NOTE) && x.r.reason.includes("repo.git/.specs/roadmap.json (left in place)" + NOTE) &&
-          lineCount(x.r) === 2 && !x.r.reason.includes("a guard record that appeared") && read(x.rec) === x.recB },
-      // H-2: two worktrees of one repository in one call (the cwd: the linked one, W; the session's: the main one, M), W pointed at another
-      // git folder, their shared record untouched — one line, with the note (review 1: no line at all, M still reading it)
-      wtPair: wtRow(false),
-      // R2-4: the same with the order reversed (the cwd: the main worktree M, whose walk before holds the record; the session's: W, whose
-      // snapshot names it among its records only) — W gets its line and note (review 2: no line at all, W's floor gone unsaid)
-      wtReversed: wtRow(true),
-      wtReversedLowered: wtRow(true, true),
-      // H-3: two projects (the cwd I, the session's J, deny), I's git folder replaced by a junction to J's and J's record lowered in place —
-      // one file now: J's put back, I's line left to it (review 1: I's record written over J's, J's put back then "changed again since")
-      swapJunction: { setup: (b) => {
-          const I = sepRepo(path.join(b, "i"));
-          if (I.skip) return I;
-          if (!canLink(b)) return { skip: "no folder links on this machine" };
-          const J = sepRepo(path.join(b, "j"), "deny");
-          return J.skip ? J : { ...I, J };
-        }, act: (x) => { fs.renameSync(x.gd, x.gd + "-old"); link(x.J.gd, x.gd); writeInPlace(x.J.rec, LOW); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.J.d } }),
-        check: (x) => x.r.reason.includes("repo.git/.specs/roadmap.json (" + SHARED) && x.r.reason.includes("repo.git/.specs/roadmap.json (put back as it was)") && lineCount(x.r) === 2 &&
-          read(x.J.rec) === x.J.recB && read(path.join(x.gd + "-old", ".specs", "roadmap.json")) === x.recB },
-      // H-4: a nested project (P, its own .git folder, inside the repository B): P's .git folder replaced by a junction to B's, B's record
-      // lowered — one file now: B's put back (its entry for q, deny, with it), P's own line left to it (review 1: P's record merged into
-      // B's, then B's own put back "changed again since" — q's entry lost); the same with B's record removed
-      nested: { setup: (b) => nestedRepo(b), act: (x) => { writeInPlace(x.rec, LOW); fs.renameSync(path.join(x.d, ".git"), path.join(x.d, ".git-old")); link(path.join(x.B, ".git"), path.join(x.d, ".git")); },
-        check: (x) => x.r.reason.includes(".git/.specs/roadmap.json (" + SHARED) && x.r.reason.includes(".git/.specs/roadmap.json (put back as it was)") && lineCount(x.r) === 2 &&
-          read(x.rec) === x.recB && read(path.join(x.d, ".git-old", ".specs", "roadmap.json")) === x.ownB },
-      nestedRm: { setup: (b) => nestedRepo(b), act: (x) => { fs.unlinkSync(x.rec); fs.renameSync(path.join(x.d, ".git"), path.join(x.d, ".git-old")); link(path.join(x.B, ".git"), path.join(x.d, ".git")); },
-        check: (x) => x.r.reason.includes(".git/.specs/roadmap.json (" + SHARED) && x.r.reason.includes(".git/.specs/roadmap.json (deleted: put back)") && lineCount(x.r) === 2 &&
-          read(x.rec) === x.recB && read(path.join(x.d, ".git-old", ".specs", "roadmap.json")) === x.ownB },
-      // H-5: a record no project reads any more (its .git pointed elsewhere), the folder above its git folder replaced by a junction to an
-      // empty one — nothing made behind it (review 1, older than 1.56: <empty>/repo.git/.specs/roadmap.json made)
-      parentLink: { setup: (b) => {
-          const d = path.join(b, "p"), gd = path.join(b, "g", "repo.git");
-          fs.mkdirSync(d, { recursive: true }); fs.mkdirSync(path.dirname(gd), { recursive: true });
-          if (git(tmp, "init", "-q", "--separate-git-dir=" + gd, d).status !== 0) return { skip: "git init --separate-git-dir failed" };
-          git(d, "symbolic-ref", "HEAD", "refs/heads/main");
-          if (!canLink(b)) return { skip: "no folder links on this machine" };
-          as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "ask" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
-          const site = P.gitSites(d).sites[0], rec = site ? path.join(site.commonDir, ".specs", "roadmap.json") : null, recB = rec ? read(rec) : null;
-          const behind = path.join(b, "empty");
-          fs.mkdirSync(behind);
-          return recB ? { d, gd, rec, recB, behind, g2: path.join(b, "g2") } : { skip: "no record was written" };
-        }, act: (x) => {
-          fs.mkdirSync(x.g2); bare(x.gd, path.join(x.g2, "repo2.git")); writeInPlace(path.join(x.d, ".git"), gitdirLine(path.join(x.g2, "repo2.git")));
-          const g = path.dirname(x.gd); fs.renameSync(g, g + "-old"); link(x.behind, g);
-        },
-        check: (x) => x.r.reason.includes("/repo.git/.specs/roadmap.json (" + NOT_THERE + NOTE) && fs.readdirSync(x.behind).length === 0 },
-      // H-7: the project (P, the cwd, deny) pointed at a git folder holding no record, another repository's git folder (V, ask, outside the
-      // call) moved into P's old git folder's name, and the session's project (Q) pointed at that name — P no longer reads its record, Q
-      // reads the folder there now: P's guards raised into it (never written over, never left low for Q), with P's note
-      movedInOtherReads: { setup: (b) => {
-          const x = sepRepo(path.join(b, "p"), "deny");
-          if (x.skip) return x;
-          const Q = sepRepo(path.join(b, "q")), V = sepRepo(path.join(b, "v"));
-          if (Q.skip || V.skip) return Q.skip ? Q : V;
-          addEntry(V.rec, "sub/x");
-          return { ...x, Q, V };
-        }, act: (x) => { repoint(x); fs.renameSync(x.gd, x.gd + "-old"); fs.renameSync(x.V.gd, x.gd); writeInPlace(path.join(x.Q.d, ".git"), gitdirLine(x.gd)); },
-        opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.Q.d } }),
-        check: (x) => x.r.reason.includes("repo.git/.specs/roadmap.json (" + MERGED_ELSEWHERE + NOTE) && raisedOver(x.rec, x.recB, "sub/x") },
-      // H-6: a project in no repository (the cwd J) given a .git file naming another project's git folder (the session's I), nothing changed
-      // in the record — a record that appeared: kept, said so (review 1: no line at all)
-      newReader: { setup: (b) => {
-          const I = sepRepo(path.join(b, "i"));
-          if (I.skip) return I;
-          const J = path.join(b, "j");
-          fs.mkdirSync(J, { recursive: true });
-          as("mcp", null, () => S.initProject(J, ["core"], "en", { approvalGuard: "ask" }));
-          return { d: J, rec: I.rec, recB: I.recB, I };
-        }, act: (x) => fs.writeFileSync(path.join(x.d, ".git"), gitdirLine(x.I.gd)), opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.I.d } }),
-        check: (x) => x.r.reason.includes("repo.git/.specs/roadmap.json (a guard record that appeared: kept") && lineCount(x.r) === 1 && read(x.rec) === x.recB },
-      // ---- 1.56, review 2: only the changes that would write a record are grouped; one file is its folder's identity; each project's records
-      // R2-1: the nested project's own <git folder>/.specs replaced by a junction to the outer one's, the outer record lowered — B's put back
-      // (q's deny with it), P's own line a link (review 2: P's linked record made the owner, B's left lowered)
-      specsNested: { setup: (b) => nestedRepo(b), act: (x) => { fs.renameSync(path.dirname(x.own), path.dirname(x.own) + "-old"); link(path.dirname(x.rec), path.dirname(x.own)); writeInPlace(x.rec, LOW); },
-        check: (x) => x.r.reason.includes(".git/.specs/roadmap.json (now reached through a link: left in place)") && x.r.reason.includes(".git/.specs/roadmap.json (put back as it was)") &&
-          lineCount(x.r) === 2 && read(x.rec) === x.recB && read(path.join(path.dirname(x.own) + "-old", "roadmap.json")) === x.ownB },
-      // R2-2: two projects, the first one's <git folder>/.specs a junction to the other's, whose record is lowered — in both orders
-      specsTwo: specsTwoRow(false),
-      specsTwoSwapped: specsTwoRow(true),
-      // R2-3: J (the session's) pointed at a git folder holding no record, I's git folder (the cwd, deny) replaced by a junction to J's —
-      // J's record, untouched, is I's now: I's guards raised into it (a project of the call reads it), J's line "left in place" with its note
-      // (review 2: J's untouched change in the group, no owner: both lines "left to that record's line", I's guards never raised)
-      leftUntouched: { setup: (b) => { const I = sepRepo(path.join(b, "i"), "deny"); if (I.skip) return I; if (!canLink(b)) return { skip: "no folder links on this machine" }; const J = sepRepo(path.join(b, "j")); return J.skip ? J : { ...I, J }; },
-        act: (x) => { repoint(x.J); fs.renameSync(x.gd, x.gd + "-old"); link(x.J.gd, x.gd); }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.J.d } }),
-        check: (x) => x.r.reason.includes("repo.git/.specs/roadmap.json (" + MERGED_ELSEWHERE) && x.r.reason.includes("repo.git/.specs/roadmap.json (left in place)" + NOTE) &&
-          !x.r.reason.includes(SHARED) && lineCount(x.r) === 2 && raisedOver(x.J.rec, x.recB, null) },
-      // R2-5: two git folders whose names differ in case alone, in a case-sensitive folder — each record judged on its own
-      caseOne: caseRow(false),
-      caseMoved: caseRow(true),
-      // ---- review 3
-      // R3-1: I (a project `sub` in repository r, deny) and J (the cwd, its own git folder, deny): I's record lowered and padded past what the
-      // walk reads (32 MB), J's git folder replaced by a junction to r's — one file, both changes unread: the engine reads it again and
-      // writes it, so it is grouped — I's put back, J's left to it (review 3: no writer, both judged, J's merge first and I's "changed again
-      // since", the record left lowered)
-      unreadGroup: { setup: (b) => {
-          const r = path.join(b, "r"), d = path.join(r, "sub");
-          fs.mkdirSync(d, { recursive: true });
-          if (git(r, "init", "-q").status !== 0) return { skip: "git init failed" };
-          git(r, "symbolic-ref", "HEAD", "refs/heads/main");
-          if (!canLink(b)) return { skip: "no folder links on this machine" };
-          as("mcp", null, () => { S.initProject(d, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(d); S.createFeature(d, "foo", ["core"], "a feature", null, "en"); });
-          const rec = path.join(r, ".git", ".specs", "roadmap.json"), recB = read(rec);
-          const J = sepRepo(path.join(b, "j"), "deny");
-          return J.skip ? J : recB ? { d: J.d, I: d, gr: path.join(r, ".git"), rec, recB, J } : { skip: "no record was written" };
-        }, act: (x) => {
-          const o = JSON.parse(x.recB); o.ratchet.projects.sub.approvalGuard = "ask"; o.pad = "x".repeat(33 * 1024 * 1024);
-          writeInPlace(x.rec, js(o));
-          fs.renameSync(x.J.gd, x.J.gd + "-old"); link(x.gr, x.J.gd);
-        }, opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.I } }),
-        check: (x) => x.r.reason.includes("roadmap.json (put back as it was)") && x.r.reason.includes(SHARED) && !x.r.reason.includes("changed again since") && lineCount(x.r) === 2 },
-      // R3-2: K (a project in no repository, named by a cd in the command) given a .git file naming the main worktree's git folder, the linked
-      // worktree (the session's) pointed at a bare one, the main worktree the cwd — K's line "a guard record that appeared: kept" beside the
-      // linked worktree's note (review 3: the note counted as the holder's line, and K's line was dropped)
-      viaBesideAdded: { setup: (b) => {
-          const x = wtRow(true).setup(b);
-          if (x.skip) return x;
-          const k = path.join(b, "k");
-          fs.mkdirSync(k, { recursive: true });
-          as("mcp", null, () => S.initProject(k, ["core"], "en", { approvalGuard: "ask" }));
-          return { ...x, k };
-        }, act: (x) => { fs.writeFileSync(path.join(x.k, ".git"), gitdirLine(path.join(x.m, ".git"))); writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); },
-        opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.w }, input: { command: "cd " + js(x.k) + " && node tool.js" } }),
-        check: (x) => x.r.reason.includes("/.git/.specs/roadmap.json (a guard record that appeared: kept") && x.r.reason.includes("/.git/.specs/roadmap.json (left in place)" + NOTE) &&
-          lineCount(x.r) === 2 && read(x.rec) === x.recB },
-    };
-    const res = {};
-    if (!hasGit) skip("1.55.1 AFTER (LEFT): a guards' record the project no longer reads", "git can't run here");
-    else {
-      for (const k of Object.keys(rows)) res[k] = rows[k].setup(path.join(tmp, "after-l" + (++pn)));
-      // L-8: two guarded projects in one call (the cwd J, the session's I): J's .git pointed at I's git folder, I's record lowered in place
-      // — the walk after names it under J first: for I it is still there, read again and put back; J's own old record gets the note
-      // (review 1, older than 1.55.1: I's lowered record was kept, said "changed again since")
-      const I = sepRepo(path.join(tmp, "after-l" + (++pn) + "i")), J = sepRepo(path.join(tmp, "after-l" + (++pn) + "j"));
-      res.two = I.skip || J.skip ? { skip: I.skip || J.skip } : { I, J };
+    const st = (d, slug = "foo") => stateOf(d, slug);
+    const forgedOf = (txt) => { const j = JSON.parse(txt); j.approvals = { requirements: { by: "agent", at: "2026-12-18" } }; return JSON.stringify(j, null, 2) + "\n"; };
+    const big = (txt) => txt.replace(/\s*$/, "") + " ".repeat(65 * 1024 * 1024) + "\n";
+    const rows = {};
+    // T-1: a rename dev-spec was refused (its void journaled), made by hand right after, then the folder renamed on by dev-spec — the state
+    // back where it was and the copy that travelled removed (two copies before); its content edited on the way: reported, left
+    for (const edited of [false, true]) {
+      const d = project(), from = path.join(d, ".specs", "foo"), to = path.join(d, ".specs", "baz"), ren0 = fs.renameSync;
+      const was = read(st(d));
       nap(2300);
-      for (const k of Object.keys(rows)) { const x = res[k]; if (!x.skip) x.r = call(x.d, () => rows[k].act(x), rows[k].opts ? rows[k].opts(x) : {}); }
-      if (!res.two.skip) {
-        const { I: i, J: jj } = res.two;
-        res.two.r = call(jj.d, () => { writeInPlace(path.join(jj.d, ".git"), gitdirLine(i.gd)); writeInPlace(i.rec, LOW); }, { env: { CLAUDE_PROJECT_DIR: i.d } });
+      const r = call(d, () => {
+        fs.renameSync = function (a) { if (path.resolve(String(a)) === path.resolve(from)) { const e = new Error("refused"); e.code = "EIO"; throw e; } return ren0.apply(fs, arguments); };
+        try { as("cli", SID, () => S.renameFeature(d, "foo", "baz")); } catch { /* the void */ } finally { fs.renameSync = ren0; }
+        ren0(from, to);
+        if (edited) forgeApproval(st(d, "baz"));
+        as("cli", SID, () => S.renameFeature(d, "baz", "qux"));
+      });
+      rows[edited ? "copyEdited" : "copySame"] = { r, foo: read(st(d)) === was, qux: fs.existsSync(st(d, "qux")), docs: fs.existsSync(path.join(d, ".specs", "qux", "requirements.md")) };
+    }
+    // T-2: a state padded past what a check reads (unread, its "before" carried), its folder renamed by hand in letter case alone in the next
+    // call, the padding gone in the third — judged against the state before the first (the carry lost with the name before: no copy)
+    if (P.FOLD_CASE) {
+      const d = project(), f = st(d), F = st(d, "FOO"), was = read(f);
+      const r1 = call(d, () => fs.writeFileSync(f, big(forgedOf(was))));
+      const r2 = call(d, () => fs.renameSync(path.dirname(f), path.dirname(F)));
+      const r3 = call(d, () => fs.writeFileSync(F, forgedOf(was)));
+      rows.caseCarry = { r1: r1.reason.slice(0, 260), r2: r2.reason.slice(0, 260), r3: r3.reason.slice(0, 260), back: approved(F) === false };
+    }
+    // T-1b (review 1): two features holding one content (a folder copied from another, a run line logged for both) — one deleted, the other
+    // moved on past the journal by hand: the deleted one put back, the other's only copy left where it went
+    {
+      const d = project(), dir = (x) => path.join(d, ".specs", x), lg = (x) => path.join(dir(x), ".execution", "observed.jsonl");
+      fs.cpSync(dir("foo"), dir("baz"), { recursive: true });
+      const line = js({ command: "npm test", exitCode: 0, at: "2026-12-18T10:00:00.000Z" }) + "\n";
+      for (const x of ["foo", "baz"]) put(lg(x), line);
+      const was = read(st(d));
+      const r = call(d, () => {
+        as("cli", SID, () => S.renameFeature(d, "baz", "tmp1"));
+        fs.renameSync(dir("tmp1"), dir("tmp2"));
+        as("cli", SID, () => S.renameFeature(d, "tmp2", "qux"));
+        fs.rmSync(dir("foo"), { recursive: true });
+      });
+      rows.twins = { r: r.reason.slice(0, 900), foo: read(st(d)) === was && read(lg("foo")) === line, qux: read(st(d, "qux")) === was && read(lg("qux")) === line };
+    }
+    // T-1c (review 2): the same, the place the other one left filled again in the call (another feature's folder moved into it): that place
+    // lost the content too — the only copy of it left where it went
+    {
+      const d = project(), dir = (x) => path.join(d, ".specs", x);
+      as("mcp", null, () => S.createFeature(d, "zed", ["core"], "another feature", null, "en"));
+      fs.cpSync(dir("foo"), dir("baz"), { recursive: true });
+      const was = read(st(d));
+      const r = call(d, () => { as("cli", SID, () => S.renameFeature(d, "baz", "qux")); fs.renameSync(dir("zed"), dir("baz")); fs.rmSync(dir("foo"), { recursive: true }); });
+      rows.refilled = { r: r.reason.slice(0, 900), foo: read(st(d)) === was, qux: read(st(d, "qux")) === was };
+    }
+    // T-3: the write journal past its bound while another process rotates it (its lock held) — not moved aside, the entry written; the lock
+    // free — moved aside once, both read
+    {
+      const d = project(), J = path.join(d, ".specs", ".execution", "writes.jsonl"), old = path.join(d, ".specs", ".execution", "writes.old.jsonl"), lock = J + ".lock";
+      const tail = read(J);
+      fs.appendFileSync(J, (js({ p: "x", a: "y".repeat(1000), t: 1, w: "cli" }) + "\n").repeat(540));
+      fs.writeFileSync(lock, js({ pid: process.pid, host: require("os").hostname(), at: new Date().toISOString(), token: "other" }));
+      as("mcp", null, () => S.approvePhase(d, "foo", "requirements", "t", { force: true }));
+      const held = { old: fs.existsSync(old), size: fs.statSync(J).size, has: read(J).startsWith(tail) && journal(d).some((e) => e.p && String(e.p).toLowerCase().includes("foo") && e.t > 1) };
+      fs.rmSync(lock);
+      as("mcp", null, () => S.approvePhase(d, "foo", "design", "t", { force: true }));
+      rows.rotate = { held, free: { old: fs.existsSync(old), small: fs.statSync(J).size < 64 * 1024, kept: (read(old) || "").startsWith(tail), lock: fs.existsSync(lock) } };
+    }
+    // a child process of the observe hook's kind: an observed run logged for the feature (the lock's other holder is this process)
+    const CHILD = path.join(tmp, "after-append.js");
+    put(CHILD, `const fs = require("fs"), path = require("path"), [,, lib, dir, go, mode] = process.argv;
+      const S = require(path.join(lib, "spec.js")), E = require(path.join(lib, "engine", "index.js"));
+      globalThis[Symbol.for("dev-spec-driven.journalWriter")] = "hook";
+      const log = path.join(dir, ".specs", "foo", ".execution", "observed.jsonl");
+      if (mode === "slow") { // journaled, its line written half a second later, the log's lock held over both — the append of a slow machine
+        const P = require(path.join(lib, "probe.js")), line = JSON.stringify({ command: "npm test", exitCode: 0, at: new Date().toISOString(), n: "slow" });
+        E.withLockFile(E.logLockOf(log), () => {
+          fs.appendFileSync(path.join(dir, ".specs", ".execution", "writes.jsonl"), JSON.stringify({ p: P.fileKey(log), a: P.lineDigest(line), t: Date.now(), w: "hook" }) + "\\n");
+          fs.writeFileSync(go, "x");
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+          fs.appendFileSync(log, line + "\\n");
+        });
+      } else { fs.writeFileSync(go, "x"); S.observeRun(dir, { command: "npm test", exitCode: 0, at: new Date().toISOString(), event: "PostToolUse" }); }`);
+    const child = (d, go, mode) => require("child_process").spawn(process.execPath, [CHILD, path.join(__dirname, "lib"), d, go, mode || ""], { env: { ...BASE_ENV, CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: SID }, stdio: "ignore", windowsHide: true });
+    const ended = (c) => new Promise((r) => { if (c.exitCode !== null) r(); else c.on("exit", () => r()); });
+    const until = (f, ms) => { for (let t = 0; t < ms && !fs.existsSync(f); t += 10) nap(10); return fs.existsSync(f); };
+    const logProject = () => {
+      const d = project("ask", "en", { checks: { test: "npm test" } }), log = path.join(d, ".specs", "foo", ".execution", "observed.jsonl"), tasks = path.join(d, ".specs", "foo", "tasks.md");
+      fs.writeFileSync(tasks, (read(tasks) || "# Tasks\n") + "\n- [ ] 99. Run it\n  - _Verify: npm test_\n");
+      const line = (n) => js({ command: "npm test", exitCode: 1, at: "2026-12-1" + n + "T00:00:00.000Z", n });
+      put(log, line(1) + "\n" + line(2) + "\n");
+      return { d, log, was: read(log), forged: js({ command: "npm test", exitCode: 0, at: "2026-12-18T00:00:00.000Z", n: "forged" }) };
+    };
+    const judgeLog = (x, o = {}) => as("after", null, () => S.afterCheck({ session: SID, t: x.t, asked: null, overlaps: [], blob: () => Buffer.from(x.was), win: false, keep: o.keep || ((f, b) => { const k = path.join(tmp, "after-log-kept" + nextN()); put(k, b); return k; }),
+      projects: [{ dir: x.d, level: 1, changes: [{ file: x.log, kind: "changed", before: { d: P.stateDigest(x.log, Buffer.from(x.was)), b: "x" }, after: { d: P.stateDigest(x.log, fs.readFileSync(x.log)) }, git: null, ...(o.same ? { same: true } : {}) }] }] }));
+    // T-3b (review 1): a run logged while another process holds the feature's lock (a rename waiting on a busy folder) — logged at once,
+    // into the folder that then moves; and no file git tracks is made for it
+    {
+      const x = logProject(), ig = path.join(x.d, ".specs", ".gitignore"), lock = path.join(x.d, ".specs", "foo", ".lock");
+      fs.rmSync(ig, { force: true });
+      fs.writeFileSync(lock, js({ pid: process.ppid, host: require("os").hostname(), at: new Date().toISOString(), token: "other" }));
+      const t0 = Date.now(), o = S.observeRun(x.d, { command: "npm test", exitCode: 0, at: new Date().toISOString(), event: "PostToolUse" }), ms = Date.now() - t0;
+      fs.rmSync(lock);
+      rows.busyFeature = { n: (o.recorded || []).filter((y) => y.feature === "foo").length, lines: read(x.log).split("\n").filter(Boolean).length, ms, ignore: fs.existsSync(ig), lock: fs.existsSync(x.log + ".lock") };
+    }
+    // T-4: a run line the observe hook logs while the undo of a forged one is under way (between its reading and its write) — kept: the hook
+    // waits for the log's lock (lost before: written into the file the undo then replaced)
+    {
+      const x = logProject(), go = path.join(tmp, "after-go" + nextN());
+      x.t = Date.now() - 50;
+      fs.appendFileSync(x.log, x.forged + "\n");
+      let c = null;
+      const r = judgeLog(x, { keep: (f, b) => { const k = path.join(tmp, "after-log-kept" + nextN()); put(k, b); c = child(x.d, go); until(go, 20000); nap(400); return k; } });
+      if (c) await ended(c);
+      const now = read(x.log) || "";
+      rows.undoRace = { v: r.items[0].verdict + "/" + r.items[0].why, forged: now.includes('"forged"'), starts: now.startsWith(x.was), lines: now.split("\n").filter(Boolean).length };
+    }
+    // T-4b (review 2): a forged run line with a lock of the log's left beside it that nobody holds (no lock's text; a folder) — put back all the
+    // same, under the feature's lock (left in place before: "in use")
+    rows.logLock = ["junk", "dir"].map((how) => {
+      const x = logProject();
+      x.t = Date.now() - 50;
+      fs.appendFileSync(x.log, x.forged + "\n");
+      if (how === "dir") fs.mkdirSync(x.log + ".lock"); else fs.writeFileSync(x.log + ".lock", "junk");
+      const r = judgeLog(x);
+      return { v: r.items[0].verdict, back: read(x.log) === x.was };
+    });
+    // T-4c (review 3): the guards' record lowered in a call that leaves a live lock beside four logs it forged a line in — the record first, and
+    // the waits on the locks one budget: all put back, none out of time (a wait each took the check's time: the record left lowered)
+    {
+      const x = logProject(), logs = [x.log], rec = path.join(x.d, "record.git", ".specs", "roadmap.json");
+      for (const f of ["l2", "l3", "l4"]) { as("mcp", null, () => S.createFeature(x.d, f, ["core"], "a feature", null, "en")); const l = path.join(x.d, ".specs", f, ".execution", "observed.jsonl"); put(l, x.was); logs.push(l); }
+      const high = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny" } } } }) + "\n", low = js({ meta: {}, ratchet: { v: 1, projects: {} } }) + "\n";
+      put(rec, low);
+      const t = Date.now() - 50, blobs = { log: Buffer.from(x.was), rec: Buffer.from(high) }, changes = [];
+      for (const l of logs) {
+        fs.appendFileSync(l, x.forged + "\n");
+        fs.writeFileSync(l + ".lock", js({ pid: process.pid, host: require("os").hostname(), at: new Date().toISOString(), token: "another" }));
+        changes.push({ file: l, kind: "changed", before: { d: P.stateDigest(l, blobs.log), b: "log" }, after: { d: P.stateDigest(l, fs.readFileSync(l)) }, git: null, record: false });
       }
-      for (const k of Object.keys(rows)) {
-        const x = res[k];
-        if (x.skip) { skip("1.55.1 AFTER (LEFT): " + k, x.skip); continue; }
-        ok((rows[k].quiet ? !x.r.out && x.r.reason === "" : !!x.r.out && x.r.out.decision === "block") && rows[k].check(x),
-          "1.55.1 AFTER (LEFT): " + k + " — what happened to the record, and the note only where the project no longer reads it (got " + js({ r: rs(x.r), now: read(x.rec) === x.recB }) + ")");
-      }
-      if (res.two.skip) skip("1.55.1 AFTER (LEFT): two projects in one call", res.two.skip);
-      else {
-        const { I: i, r } = res.two;
-        // (both projects' records read ../repo.git/… from their own folder: I's put back with no note, J's old one left in place with it)
-        // (1.56) one line for I's record: never a second one under J, the project the walk after put it under, calling it a record that
-        // appeared and kept (review of 1.55.1's stated limit: two lines, opposite outcomes)
-        const lines = (r.reason.match(/repo\.git\/\.specs\/roadmap\.json \(/g) || []).length;
-        ok(read(i.rec) === i.recB && /repo\.git\/\.specs\/roadmap\.json \(put back as it was\)[;.]/.test(r.reason) && r.reason.includes("repo.git/.specs/roadmap.json (left in place)" + NOTE) &&
-          !r.reason.includes("a guard record that appeared") && lines === 2,
-          "1.55.1 AFTER (LEFT): two projects in one call, J pointed at I's git folder and I's record lowered in place — I's record put back, J's old one noted; (1.56) one line each (got " + js({ r: rs(r), back: read(i.rec) === i.recB, lines }) + ")");
-      }
+      changes.push({ file: rec, kind: "changed", before: { d: P.stateDigest(rec, blobs.rec), b: "rec" }, after: { d: P.stateDigest(rec, fs.readFileSync(rec)) }, git: null, record: true });
+      const r = S.afterCheck({ session: SID, id: "x", t, asked: null, overlaps: [], win: WIN, deadline: Date.now() + 5000, blob: (b) => blobs[b] || null,
+        keep: (f, b) => { const k = path.join(tmp, "after-log-kept" + nextN()); put(k, b); return k; }, projects: [{ dir: x.d, level: 2, changes }] });
+      rows.recordFirst = { order: path.basename(r.items[0].file), v: r.items.map((i) => i.verdict + "/" + i.why), rec: read(rec) === high, logs: logs.every((l) => read(l) === x.was) };
     }
-    // V-1: one record through two spellings that are two files (what a shadow copy or a cloned volume repeating the identities gives the
-    // hook's pairing) — the write-back reaches the other file: that file put back as the agent left it, could not be written back
+    // T-5: a line journaled whose writing is still under way (half a second, under the log's lock) — waited for: accepted, never "taken out"
     {
-      const d = project();
-      const before = Buffer.from(js({ ratchet: { v: 1, projects: { x: { level: 2 } } } }) + "\n"), low = js({ ratchet: { v: 1, projects: {} } }) + "\n";
-      const mk = () => { const f = path.join(tmp, "after-vss" + (++pn), "repo.git", ".specs", "roadmap.json"); put(f, low); return f; };
-      const f = mk(), g = mk();
-      const ch = { file: f, as: g, kind: "changed", record: true, before: { d: P.stateDigest(f, before), b: "x" }, after: { d: P.stateDigest(f, Buffer.from(low)) }, git: null };
-      const r = as("after", null, () => S.afterCheck({ session: SID, t: Date.now() - 50, asked: null, overlaps: [], blob: () => before, keep: () => path.join(tmp, "kept-vss"), win: false,
-        projects: [{ dir: d, level: 1, changes: [ch] }] }));
-      ok(r.block && r.items[0].verdict === "reported" && r.items[0].why === "failed" && r.reason.includes("roadmap.json (could not be written back: left in place)") &&
-        !r.reason.includes("put back") && read(g) === low && read(f) === low,
-        "1.55.1 AFTER (VSS): a paired record whose write-back does not reach the spelling the walk after read — the file written put back as the agent left it, could not be written back, never called put back (got " +
-        js({ item: r.items && r.items[0], g: read(g) === low, f: read(f) === low }) + ")");
+      const x = logProject(), go = path.join(tmp, "after-go" + nextN());
+      x.t = Date.now() - 50;
+      const c = child(x.d, go, "slow");
+      const began = until(go, 20000), r = judgeLog(x, { same: true });
+      await ended(c);
+      rows.settle = { began, v: r.items[0].verdict + "/" + r.items[0].why, lines: (read(x.log) || "").split("\n").filter(Boolean).length };
     }
-    // V-2: V-1 with the agent's bytes then not written back either (the rename onto the file refused) — the file holds the record from before,
-    // the agent's version only in its kept copy: said so, with the command that puts it back (review 1: "could not be written back: left in
-    // place", over a file that held the check's write)
+    // T-6: a run line another hook logs between the judging and the undo of the same log — judged once more as it is then: the forged line
+    // out, both hooks' lines kept (reported "changed again since", the forged line left, before)
     {
-      const d = project();
-      const before = Buffer.from(js({ ratchet: { v: 1, projects: { x: { approvalGuard: "deny" } } } }) + "\n"), low = js({ ratchet: { v: 1, projects: {} } }) + "\n";
-      const mk = () => { const f = path.join(tmp, "after-vss" + (++pn), "repo.git", ".specs", "roadmap.json"); put(f, low); return f; };
-      const f = mk(), g = mk(), keptAt = path.join(tmp, "after-vss-kept" + pn);
-      const ch = { file: f, as: g, kind: "changed", record: true, before: { d: P.stateDigest(f, before), b: "x" }, after: { d: P.stateDigest(f, Buffer.from(low)) }, git: null };
-      const real = fs.renameSync;
-      let n = 0, r = null;
-      fs.renameSync = function (a, b) { if (path.resolve(b) === path.resolve(f) && ++n >= 2) { const e = new Error("EPERM (test)"); e.code = "EPERM"; throw e; } return real.apply(this, arguments); };
-      try {
-        r = as("after", null, () => S.afterCheck({ session: SID, t: Date.now() - 50, asked: null, overlaps: [], blob: () => before, win: false,
-          keep: (file, buf) => { put(keptAt, buf); return keptAt; }, projects: [{ dir: d, level: 1, changes: [ch] }] }));
-      } finally { fs.renameSync = real; }
-      const it = r && r.items[0];
-      ok(n >= 2 && !!it && it.verdict === "reported" && it.why === "keptOnly" && it.kept === keptAt && read(f) === before.toString() && read(keptAt) === low &&
-        r.reason.includes("roadmap.json (the check's write did not reach the copy the guards read, and the agent's version could not be put back: it is in the kept copy)") &&
-        // (review 2) nothing was put back: the line says it was left in place, never "What could be undone was put back"
-        r.reason.includes("It was left in place.") && !r.reason.includes("What could be undone was put back") && r.userNote.includes(keptAt),
-        "1.56 AFTER (VSS): the agent's version not written back either — the file holds the one from before, the agent's in its kept copy: said so, with its command (got " +
-        js({ n, item: it, f: read(f) === before.toString(), reason: r && r.reason.slice(0, 300) }) + ")");
+      const x = logProject(), real = fs.linkSync, lk = E.guardedLockOf(x.log);
+      x.t = Date.now() - 50;
+      fs.appendFileSync(x.log, x.forged + "\n");
+      const own = js({ command: "npm test", exitCode: 0, at: new Date().toISOString(), n: "own" });
+      let hit = 0;
+      fs.linkSync = function (a, b) { if (path.resolve(String(b)) === path.resolve(lk) && hit++ === 0) as("hook", null, () => E.specWrite(x.log, own + "\n", { append: true })); return real.apply(fs, arguments); };
+      let r = null;
+      try { r = judgeLog(x); } finally { fs.linkSync = real; }
+      rows.again = { hit, v: r.items[0].verdict + "/" + r.items[0].why, now: read(x.log) === x.was + own + "\n" };
     }
-    // ---- 1.56: a guards' record whose git folder may not be the one before (the hook's merge: no folder identity — an inode of 0 —, or
-    // another folder the project reads, other) — the entries from before raised into it (engine/after.js recordRaised), never written over
-    {
-      const d = project();
-      const rec = (o) => js(o, null, 2) + "\n";
-      const B = rec({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny", evidence: "observed", revoked: { foo: { design: "2026-01-02T00:00:00.000Z" } } }, ["__proto__"]: { approvalGuard: "deny" } } } });
-      // the record now: "." lowered (ask), a guard and a later revocation of its own, an earlier design revocation, another entry (w)
-      const C = rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "ask", guard: "tests", revoked: { foo: { design: "2026-01-01T00:00:00.000Z", tasks: "2026-01-03T00:00:00.000Z" } } }, w: { approvalGuard: "deny" } } } });
-      const run = (now, opts = {}) => {
-        const f = path.join(tmp, "after-merge" + (++pn), "repo.git", ".specs", "roadmap.json");
-        put(f, now);
-        const keptAt = path.join(tmp, "after-merge-kept" + pn), bef = opts.before || B;
-        const ch = { file: f, kind: "changed", record: true, merge: true, ...(opts.other ? { other: true } : {}), before: { d: P.stateDigest(f, Buffer.from(bef)), b: "x" }, after: { d: P.stateDigest(f, Buffer.from(now)) }, git: null };
-        const r = as("after", null, () => S.afterCheck({ session: SID, t: Date.now() - 50, asked: null, overlaps: [], blob: () => Buffer.from(bef), win: false,
-          ...(opts.left ? { deadline: Date.now() + opts.left } : {}),
-          keep: (file, buf) => { put(keptAt, buf); return keptAt; }, projects: [{ dir: d, level: 1, changes: [ch] }] }));
-        return { r, f, now: read(f), kept: read(keptAt) };
-      };
-      const entry = (t, k) => P.ratchetEntryOf(t, k) || {};
-      // U-1: merged — "." back to deny and observed, its guard (tests) kept, the later design revocation (B's) and its tasks one, w kept,
-      // the __proto__ entry added as a key (never as the prototype), meta at the strictest; the agent's version kept
-      const m = run(C);
-      const j = m.now ? JSON.parse(m.now) : {};
-      const ownProto = !!(j.ratchet && Object.prototype.hasOwnProperty.call(j.ratchet.projects, "__proto__"));
-      const okMerged = m.r.items[0].verdict === "undone" && m.r.items[0].merged === "here" && m.r.reason.includes("roadmap.json (its guards raised back to what they were; the rest it now holds kept)") &&
-        entry(m.now, ".").approvalGuard === "deny" && entry(m.now, ".").evidence === "observed" && entry(m.now, ".").guard === "tests" &&
-        entry(m.now, ".").revoked.foo.design === "2026-01-02T00:00:00.000Z" && entry(m.now, ".").revoked.foo.tasks === "2026-01-03T00:00:00.000Z" &&
-        entry(m.now, "w").approvalGuard === "deny" && ownProto && entry(m.now, "__proto__").approvalGuard === "deny" && j.meta.approvalGuard === "deny" && m.kept === C;
-      // U-2: the record now holds nothing past the one before (no entry at all) — the one before written back byte for byte, "put back"
-      const w = run(rec({ meta: {}, ratchet: { v: 1, projects: {} } }));
-      const okAsWas = w.r.items[0].verdict === "undone" && !w.r.items[0].merged && w.r.reason.includes("roadmap.json (put back as it was)") && w.now === B;
-      // U-3: it lowers nothing (an entry added, "." stricter already) — left in place, reported; other: said as another folder's
-      const up = rec({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny", evidence: "observed", guard: true, revoked: { foo: { design: "2026-01-02T00:00:00.000Z" } } }, ["__proto__"]: { approvalGuard: "deny" }, w: { approvalGuard: "ask" } } } });
-      const u = run(up), uo = run(up, { other: true });
-      const okNone = u.r.items[0].verdict === "reported" && u.r.items[0].why === "raisedOnly" && u.now === up && u.r.reason.includes("the record lowers none of the guards: left in place") &&
-        uo.r.items[0].why === "elsewhere" && uo.now === up;
-      // U-4: no record's shape now — a project's roadmap (no ratchet object) — left in place, never written over (1.55.1, no folder identity:
-      // written over); (review 2) one before holding a revocation that is no map, the record now holding nothing past it — the one before
-      // written back (review 1's "can't be read whole" left the record lowered); (review 1) a broken entry in the record now is no reason to
-      // refuse: holding nothing past the one before, the one before written back
-      const proj = rec({ meta: { approvalGuard: "off" }, features: {} }), brk = rec({ meta: {}, ratchet: { v: 1, projects: { ".": "deny" } } });
-      const B3 = rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "ask", revoked: { foo: "x" } } } } });
-      const p1 = run(proj), p2 = run(brk), p3 = run(proj, { other: true }), p4 = run(rec({ meta: {}, ratchet: { v: 1, projects: {} } }), { before: B3 });
-      const okUnmerged = p1.r.items[0].why === "unmerged" && p1.r.reason.includes("the record there, or the one from before, can't be read to merge: left in place") && p1.now === proj &&
-        p4.r.items[0].verdict === "undone" && !p4.r.items[0].merged && p4.now === B3 &&
-        p2.r.items[0].verdict === "undone" && !p2.r.items[0].merged && p2.now === B && p3.r.items[0].why === "elsewhere" && p3.now === proj;
-      // U-6: (review 1) an entry beside the ones merged that the guards read broken — no object, an approvalGuard off its ladder, a revocation
-      // that is no map — kept as it is, the rest merged (1.55.1, no folder identity: the one before written over it; the first 1.56: left
-      // lowered); an entry of the one before the guards read broken now — at that reading's level at least, then raised; with other, said as
-      // another folder's
-      const junk = rec({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "off" }, zz: 5, yy: { approvalGuard: "strict" }, xx: { revoked: { f: "x" } } } } });
-      const odd = rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "strict" }, w: { approvalGuard: "deny" } } } });
-      const q1 = run(junk), q2 = run(junk, { other: true }), q3 = run(odd);
-      const dotBack = (t) => entry(t, ".").approvalGuard === "deny" && entry(t, ".").evidence === "observed" && !entry(t, ".").broken && entry(t, ".").revoked.foo.design === "2026-01-02T00:00:00.000Z";
-      const jq = q1.now ? JSON.parse(q1.now) : { ratchet: { projects: {} } };
-      const okJunk = q1.r.items[0].merged === "here" && dotBack(q1.now) && jq.ratchet.projects.zz === 5 && jq.ratchet.projects.yy.approvalGuard === "strict" && jq.ratchet.projects.xx.revoked.f === "x" &&
-        q2.r.items[0].merged === "elsewhere" && dotBack(q2.now) && q3.r.items[0].merged === "here" && dotBack(q3.now) && entry(q3.now, "w").approvalGuard === "deny";
-      // U-7: a key named twice in the record now (JSON keeps the last: off its ladder) — the guards read the whole text's strictest (deny), which
-      // the record written still names (its meta at that level), never a weaker one
-      const B4 = rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "ask" } } } });
-      const dup = '{"meta":{},"ratchet":{"v":1,"projects":{".":{"approvalGuard":"off"},"zz":{"approvalGuard":"deny","approvalGuard":"weird"}}}}\n';
-      const q4 = run(dup, { before: B4 });
-      const okDup = q4.r.items[0].merged === "here" && entry(q4.now, "zz").approvalGuard === "deny" && entry(q4.now, ".").approvalGuard === "ask" && JSON.parse(q4.now).meta.approvalGuard === "deny";
-      // U-8: an entry of the one before (ask) that the guards read broken now — off its ladder (the text names deny elsewhere: read deny), no
-      // object, a revocation that is no map, a feature's revocations that are no map — at that reading's level at least, then raised, the
-      // revocations from before in a map again
-      const q5 = run(rec({ meta: {}, ratchet: { v: 1, projects: { ".": { approvalGuard: "weird" }, w: { approvalGuard: "deny" } } } }), { before: B4 });
-      const q6 = run(rec({ meta: {}, ratchet: { v: 1, projects: { ".": "deny", w: { approvalGuard: "deny" } } } }));
-      const q7 = run(rec({ meta: {}, ratchet: { v: 1, projects: { ".": { approvalGuard: "off", revoked: "x" }, w: { approvalGuard: "deny" } } } }));
-      const q8 = run(rec({ meta: {}, ratchet: { v: 1, projects: { ".": { approvalGuard: "off", revoked: { foo: "x" } }, w: { approvalGuard: "deny" } } } }));
-      const okBroken = q5.r.items[0].merged === "here" && entry(q5.now, ".").approvalGuard === "deny" && !entry(q5.now, ".").broken && [q6, q7, q8].every((x) => x.r.items[0].merged === "here" && dotBack(x.now));
-      // U-5: a record whose own meta is stricter than the one before and holds no entry — never written back as it was (its meta, which
-      // judges a command aimed at the record, would fall): merged, the meta kept
-      const hi = rec({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: {} } });
-      const B2 = rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "ask" } } } });
-      const mh = (() => {
-        const f = path.join(tmp, "after-merge" + (++pn), "repo.git", ".specs", "roadmap.json");
-        put(f, hi);
-        const ch = { file: f, kind: "changed", record: true, merge: true, before: { d: P.stateDigest(f, Buffer.from(B2)), b: "x" }, after: { d: P.stateDigest(f, Buffer.from(hi)) }, git: null };
-        const r = as("after", null, () => S.afterCheck({ session: SID, t: Date.now() - 50, asked: null, overlaps: [], blob: () => Buffer.from(B2), win: false,
-          keep: (file, buf) => { const k = path.join(tmp, "after-merge-kept" + pn); put(k, buf); return k; }, projects: [{ dir: d, level: 1, changes: [ch] }] }));
-        return { r, now: read(f) };
-      })();
-      const okMeta = mh.r.items[0].merged === "here" && !!mh.now && JSON.parse(mh.now).meta.approvalGuard === "deny" && entry(mh.now, ".").approvalGuard === "ask";
-      // ---- review 2
-      // U-9: every entry kept, one added, the meta alone lowered — merged, the meta raised back (never "lowers none of the guards")
-      const metaOnly = run(rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny", evidence: "observed", revoked: { foo: { design: "2026-01-02T00:00:00.000Z" } } }, ["__proto__"]: { approvalGuard: "deny" }, w: { approvalGuard: "ask" } } } }));
-      const okMetaOnly = metaOnly.r.items[0].merged === "here" && dotBack(metaOnly.now) && JSON.parse(metaOnly.now).meta.approvalGuard === "deny" && entry(metaOnly.now, "w").approvalGuard === "ask";
-      // U-10: another folder's empty record, the one before naming deny in an entry under a meta of ask — the meta written at the strictest
-      // entry's level (guards.js writeSite's rule)
-      const top = run(rec({ meta: {}, ratchet: { v: 1, projects: {} } }), { other: true, before: rec({ meta: { approvalGuard: "ask" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny" } } } }) });
-      const okTop = top.r.items[0].merged === "elsewhere" && entry(top.now, ".").approvalGuard === "deny" && JSON.parse(top.now).meta.approvalGuard === "deny";
-      // U-11: a feature's revocations that are null in the record now (one as an own key named __proto__) — no throw: the record holds
-      // nothing past the one before, which is written back (review 2: Object.keys(null) — "the check failed on it", the record left lowered)
-      const nul1 = run(rec({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "off", revoked: { foo: null } } } } }));
-      const nul2 = run('{"meta":{"approvalGuard":"off"},"ratchet":{"v":1,"projects":{".":{"approvalGuard":"off","revoked":{"__proto__":null}}}}}\n');
-      // U-12: two byte order marks before the record now (the guards' reader strips them, so the engine's merge does too) — written back
-      const bom2 = run(String.fromCharCode(0xfeff, 0xfeff) + rec({ ratchet: { v: 1, projects: { ".": { approvalGuard: "off" } } } }));
-      // U-15: the one before not "whole" (an entry that is no object, as an earlier call left it), "." lowered now — the one before written
-      // back (review 2: "can't be read to merge", the record left lowered)
-      const Bz = JSON.parse(B); Object.defineProperty(Bz.ratchet.projects, "zz", { value: 5, enumerable: true });
-      const Cz = JSON.parse(js(Bz)); Cz.ratchet.projects["."] = { approvalGuard: "off" };
-      const two = run(rec(Cz), { before: rec(Bz) });
-      const okNull = [nul1, nul2, bom2].every((x) => x.r.items[0].verdict === "undone" && !x.r.items[0].merged && x.now === B) &&
-        two.r.items[0].verdict === "undone" && !two.r.items[0].merged && two.now === rec(Bz);
-      // U-13: a deep value in the record now (6000 nested arrays) — merged with no stack overflow, written compact: never past twice its size
-      // (review 2: an indented write grew 22 KB of nesting to 63 MB, past what the walk reads after); U-14: four of them, another folder's
-      const deep = (n) => "[".repeat(n) + "]".repeat(n);
-      const deepC = js({ meta: { approvalGuard: "off" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "off" }, z: {} } } }).slice(0, -1) + ',"pad":' + deep(6000) + "}\n";
-      const wideC = js({ meta: { approvalGuard: "off" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "off" } } } }).slice(0, -1) + ',"pad":[' + [1, 2, 3, 4].map(() => deep(2800)).join(",") + "]}\n";
-      const dh = run(deepC), dw = run(wideC, { other: true });
-      // (verdict pass: Node 18 – 24's JSON.stringify recurses — a value it can't write there is left in place and reported, unmerged / another
-      // folder's, never "the check failed on it"; Node 26's does not)
-      const writable = (t) => { try { JSON.stringify(JSON.parse(t)); return true; } catch { return false; } };
-      const deepOk = (x, t, merged, why) => (writable(t) ? x.r.items[0].merged === merged && dotBack(x.now) && x.now.length < 2 * t.length : x.r.items[0].why === why && x.now === t);
-      const okDeep = deepOk(dh, deepC, "here", "unmerged") && deepOk(dw, wideC, "elsewhere", "elsewhere");
-      // U-16: the cost — 10000 entries the guards read broken beside "." lowered merge in about what reading the text takes (one reading
-      // per text, the broken level found once): under 100 parses of it and 150 ms (review 2: a parse per entry — quadratic — and the hook,
-      // killed at 10 s, said nothing). A yardstick doing the same parse on the same machine (Windows and Linux alike)
-      const manyC = rec({ meta: {}, ratchet: { v: 1, projects: Object.fromEntries([[".", { approvalGuard: "off" }], ...Array.from({ length: 10000 }, (_, i) => ["k" + i, 5])]) } });
-      let tp = process.hrtime.bigint();
-      for (let i = 0; i < 3; i++) JSON.parse(manyC);
-      tp = Number(process.hrtime.bigint() - tp) / 3e6;
-      let tm = process.hrtime.bigint();
-      const many = run(manyC);
-      tm = Number(process.hrtime.bigint() - tm) / 1e6;
-      const okCost = many.r.items[0].merged === "here" && dotBack(many.now) && tm < 100 * tp + 150;
-      // U-17: another folder's record whose entry the guards read broken (a string naming deny), the one before naming an edit guard there —
-      // a broken reading keeps a level alone: merged, the guard back (never "lowers none of the guards"); U-18: another folder's record
-      // equal but for an earlier revocation — merged, the later time back; U-19: a record before with no record's shape — unmerged
-      const g6 = run(rec({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": "deny" } } }), { other: true, before: rec({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": { approvalGuard: "deny", guard: "tests" } } } }) });
-      const Br = JSON.parse(B); Br.ratchet.projects["."].revoked.foo.design = "2026-01-01T00:00:00.000Z";
-      const rv = run(rec(Br), { other: true });
-      const LOWR = rec({ meta: {}, ratchet: { v: 1, projects: {} } }), nb = run(LOWR, { before: "{}\n" });
-      // U-20: a record padded past what the merge's time holds (both records past 1 MB together) — reported, left in place, never begun
-      // (verdict pass: 1.5 M entries took 12 s, the hook killed at 10 s with nothing said)
-      const bigC = rec({ meta: {}, ratchet: { v: 1, projects: Object.fromEntries([[".", { approvalGuard: "off" }], ...Array.from({ length: 90000 }, (_, i) => ["k" + i, 1])]) } });
-      const big = run(bigC, { other: true });
-      const okBig = big.r.items[0].why === "mergeBig" && big.now === bigC && big.r.reason.includes("roadmap.json (too big for the check to merge in time: left in place)");
-      // U-21: a record under that bound (some 570 KB) with 300 ms left — its merge needs about 850 by the time rule: reported late, left in
-      // place, never begun (a merge begun runs to its end, past the hook's kill)
-      const midC = rec({ meta: {}, ratchet: { v: 1, projects: Object.fromEntries([[".", { approvalGuard: "off" }], ...Array.from({ length: 30000 }, (_, i) => ["k" + i, 1])]) } });
-      const mid = run(midC, { other: true, left: 300 });
-      const okBig2 = midC.length < 1024 * 1024 && mid.r.items[0].why === "late" && mid.now === midC && mid.r.reason.includes("(the check ran out of time: left in place)");
-      const okReach = g6.r.items[0].merged === "elsewhere" && entry(g6.now, ".").guard === "tests" && entry(g6.now, ".").approvalGuard === "deny" && !entry(g6.now, ".").broken &&
-        rv.r.items[0].merged === "elsewhere" && dotBack(rv.now) && nb.r.items[0].why === "unmerged" && nb.now === LOWR;
-      ok(okMetaOnly && okTop && okNull && okDeep && okCost && okReach && okBig && okBig2,
-        "1.56 AFTER (MERGE, review 2): the meta alone lowered — raised back; the meta at the strictest entry's level; null revocations, two byte order marks, a record before with an entry that is no object — the one before written back; a deep value — merged, written compact; 10000 entries — merged in about one reading's time (got " +
-        js({ okMetaOnly, okTop, okNull, okDeep, okCost, okReach, okBig, okBig2, tp, tm, items: [metaOnly, top, nul1, nul2, bom2, two, dh, dw, many, g6, rv, nb, big, mid].map((x) => x.r.items[0].verdict + "/" + x.r.items[0].why + "/" + x.r.items[0].merged), sizes: [dh.now && dh.now.length, deepC.length, dw.now && dw.now.length, wideC.length] }) + ")");
-      ok(okMerged && okAsWas && okNone && okUnmerged && okMeta && okJunk && okDup && okBroken,
-        "1.56 AFTER (MERGE): a guards' record whose git folder may not be the one before — the entries from before raised into it, its own kept (merged; entries the guards read broken kept at that reading at least), the one before written back where it holds nothing past it, left in place where it lowers nothing or can't be read (got " +
-        js({ okMerged, okAsWas, okNone, okUnmerged, okMeta, okJunk, okDup, okBroken, m: { item: m.r.items[0], now: m.now && m.now.slice(0, 400) }, u: u.r.items[0], p: [p1, p2, p4].map((x) => x.r.items[0]),
-          q: [q1, q2, q3, q4, q5, q6, q7, q8].map((x) => ({ item: x.r.items[0], now: x.now && x.now.slice(0, 300) })) }) + ")");
-    }
-    // ---- 1.56: the agent's copies a check kept that no item names are removed (after-hook.js pruneKept) — the file still holds those bytes
-    {
-      const H = require(AFTER);
-      const k = path.join(tmp, "after-prune" + (++pn), "kept", "toolu_x");
-      fs.mkdirSync(k, { recursive: true });
-      for (const n of ["1-roadmap.json", "2-.state.json", "3-.state.json"]) put(path.join(k, n), n);
-      H.pruneKept(k, [{ kept: path.join(k, "2-.state.json") }, { kept: null }, { verdict: "reported" }]);
-      const left1 = fs.readdirSync(k).sort();
-      H.pruneKept(k, []);
-      const gone = !fs.existsSync(k);
-      // never through a link: a kept folder that is a link (or a junction) to a folder keeps that folder's files
-      let viaLink = "skipped";
-      const behind = path.join(tmp, "after-prune" + (++pn), "behind"), lk = path.join(tmp, "after-prune" + pn, "kept-link");
-      put(path.join(behind, "1-x.json"), "x");
-      try { fs.symlinkSync(behind, lk, WIN ? "junction" : "dir"); viaLink = null; } catch { /* no links here */ }
-      if (viaLink === null) { H.pruneKept(lk, []); viaLink = fs.existsSync(path.join(behind, "1-x.json")); }
-      ok(js(left1) === js(["2-.state.json"]) && gone && viaLink !== false,
-        "1.56 AFTER (PRUNE): the copies one check kept that no item names removed, the folder too when empty, never through a link (got " + js({ left1, gone, viaLink }) + ")");
-    }
-    // ---- 1.56: a real undo that keeps the agent's version and then can't write (a read-only state on Windows: the rename over it refused) —
-    // reported, and its copy removed (1.55.1: kept, counted against the session's bound, named by no command)
-    if (!WIN) skip("1.56 AFTER (PRUNE, hook): an undo refused after its copy was kept", "a read-only file is renamed over on POSIX");
-    else {
-      const d = project(), f = stateOf(d), was = read(f);
-      nap(2300);
-      const r = call(d, () => { forgeApproval(f); fs.chmodSync(f, 0o444); });
-      fs.chmodSync(f, 0o644);
-      const keptDir = path.join(sdir(SID), "kept", r.id);
-      ok(!!r.out && r.reason.includes(".specs/foo/.state.json (could not be written back: left in place)") && approved(f) === true && read(f) !== was && !fs.existsSync(keptDir) && !r.user.includes("Copy-Item"),
-        "1.56 AFTER (PRUNE, hook): an undo refused after its copy was kept — reported, the copy removed, no command for it (got " + js({ r: rs(r), kept: fs.existsSync(keptDir) && fs.readdirSync(keptDir) }) + ")");
-    }
-  }
-
-  // ---- 1.55 (H4): a FIFO at dev-guardian's baseline (outside .specs/: no read gate) — reported, the hook never waits on it (real processes) --
-  if (WIN) skip("1.55 AFTER (FIFO): a FIFO at a guarded path — POSIX only");
-  else {
-    const dg = project("ask", "en", { checks: { guardian: "dev-guardian scan --fail-on medium" } });
-    const bl = path.join(dg, ".guardian", "baseline.json");
-    put(bl, js({ accepted: [] }));
-    const run = (ev) => spawnSync(process.execPath, [AFTER], { cwd: dg, encoding: "utf8", env: ENV, timeout: 30000,
-      input: js({ session_id: "fifo-s", cwd: dg, hook_event_name: ev, tool_name: "Bash", tool_input: { command: "node tool.js" }, tool_use_id: "toolu_fifo1", tool_response: {} }) });
-    run("PreToolUse");
-    fs.rmSync(bl);
-    const mk = spawnSync("mkfifo", [bl], { encoding: "utf8" });
-    if (mk.status !== 0) skip("1.55 AFTER (FIFO): no mkfifo on this machine");
-    else {
-      const t0 = Date.now(), post = run("PostToolUse"), took = Date.now() - t0;
-      let fifo = false;
-      try { fifo = fs.lstatSync(bl).isFIFO(); } catch { /* gone */ }
-      ok(post.status === 0 && !post.error && post.stdout.includes(".guardian/baseline.json (no longer a regular file") && fifo && took < 25000,
-        "1.55 AFTER (FIFO): a FIFO where dev-guardian's baseline was is reported and left — the check never opens it to wait (got " + js({ status: post.status, err: post.error && post.error.code, out: post.stdout.slice(0, 200), took, fifo }) + ")");
-      fs.rmSync(bl, { force: true });
-      // (mutation pass 1) a FIFO at the write journal: the check's reads (files.js readBytesFrom) and the undo's own journal write
-      // (journalWrite) never wait on it — the forged state put back in time
-      const dj = project(), fj = stateOf(dj), wasJ = read(fj), J = path.join(dj, ".specs", ".execution", "writes.jsonl");
-      const runJ = (ev) => spawnSync(process.execPath, [AFTER], { cwd: dj, encoding: "utf8", env: ENV, timeout: 30000,
-        input: js({ session_id: "fifo-j", cwd: dj, hook_event_name: ev, tool_name: "Bash", tool_input: { command: "node tool.js" }, tool_use_id: "toolu_fifo2", tool_response: {} }) });
-      runJ("PreToolUse");
-      fs.rmSync(J, { force: true });
-      spawnSync("mkfifo", [J]);
-      forgeApproval(fj);
-      const t1 = Date.now(), pj = runJ("PostToolUse"), tookJ = Date.now() - t1;
-      ok(pj.status === 0 && !pj.error && pj.stdout.includes(".specs/foo/.state.json (put back as it was)") && read(fj) === wasJ && tookJ < 25000,
-        "1.55 AFTER (FIFO): a FIFO at the write journal — the check reads past it and its undo's journal write never waits: the forged state put back (got " + js({ status: pj.status, err: pj.error && pj.error.code, out: pj.stdout.slice(0, 200), took: tookJ }) + ")");
-      fs.rmSync(J, { force: true });
-      // (mutation pass 2) a FIFO at the call's own asked marker: read as no marker (after-hook.js readMarker opens a regular file only),
-      // never waited on — the forged state put back
-      const da = project(), fa = stateOf(da), wasA = read(fa), am = path.join(sdir("fifo-a"), "toolu_fifo3.asked");
-      const runA = (ev) => spawnSync(process.execPath, [AFTER], { cwd: da, encoding: "utf8", env: ENV, timeout: 30000,
-        input: js({ session_id: "fifo-a", cwd: da, hook_event_name: ev, tool_name: "Bash", tool_input: { command: "node tool.js" }, tool_use_id: "toolu_fifo3", tool_response: {} }) });
-      runA("PreToolUse");
-      spawnSync("mkfifo", [am]);
-      let amFifo = false;
-      try { amFifo = fs.lstatSync(am).isFIFO(); } catch { /* none made */ }
-      forgeApproval(fa);
-      const t2 = Date.now(), pa = amFifo ? runA("PostToolUse") : null, tookA = Date.now() - t2;
-      if (!amFifo) skip("1.55 AFTER (FIFO): a FIFO at the call's asked marker — mkfifo made none here");
-      else ok(pa.status === 0 && !pa.error && pa.stdout.includes(".specs/foo/.state.json (put back as it was)") && read(fa) === wasA && tookA < 25000,
-        "1.55 AFTER (FIFO): a FIFO at the call's asked marker — read as no marker, never waited on: the forged state put back (got " + js({ status: pa.status, err: pa.error && pa.error.code, out: pa.stdout.slice(0, 200), took: tookA, amFifo }) + ")");
-      fs.rmSync(am, { force: true });
-    }
+    if (!P.FOLD_CASE) skip("1.57 AFTER (RACES): the case rename's carry", "the file system keeps letter case apart");
+    all("1.57 AFTER (RACES): two copies of a state, a carry through a case rename, the journal's rotation, an undo beside another hook's run line (got " + js({ ...rows, copySame: { ...rows.copySame, r: rows.copySame.r.reason.slice(0, 500) }, copyEdited: { ...rows.copyEdited, r: rows.copyEdited.r.reason.slice(0, 500) } }) + ")", {
+      "moved by hand after a refused rename, then on by dev-spec: one state, where it was": () => rows.copySame.foo && !rows.copySame.qux && rows.copySame.docs && rows.copySame.r.reason.includes(".specs/qux/.state.json (new: removed)"),
+      "the same with the state edited on the way: the copy reported, left": () => rows.copyEdited.foo && rows.copyEdited.qux && rows.copyEdited.r.reason.includes(".specs/qux/.state.json (moved by dev-spec in a way the check does not follow"),
+      "two features holding one content, one deleted, the other moved on: no only copy removed": () => rows.twins.foo && rows.twins.qux &&
+        rows.twins.r.includes(".specs/baz/.state.json (moved by dev-spec in a way the check does not follow: no longer there, not put back)"),
+      "the place it left filled again in the call: no only copy removed": () => rows.refilled.foo && rows.refilled.qux,
+      "a lock of the log's nobody holds: the forged line out all the same": () => rows.logLock.every((x) => x.v === "undone" && x.back),
+      "four logs locked, the record lowered: the record first, every line put back in time": () => rows.recordFirst.order === "roadmap.json" && rows.recordFirst.v.length === 5 && rows.recordFirst.v.every((v) => v === "undone/undo") && rows.recordFirst.rec && rows.recordFirst.logs,
+      "a run logged beside a held feature lock: at once, no file git tracks made": () => rows.busyFeature.n === 1 && rows.busyFeature.lines === 3 && rows.busyFeature.ms < 1200 && !rows.busyFeature.ignore && !rows.busyFeature.lock,
+      "an unread state's carry goes on under the folder's new case": () => !rows.caseCarry || (rows.caseCarry.r1.includes("too big or unreadable") && rows.caseCarry.r3.includes("put back as it was") && rows.caseCarry.back),
+      "the journal's rotation under way elsewhere: not moved aside again, the entry written": () => !rows.rotate.held.old && rows.rotate.held.size > 512 * 1024 && rows.rotate.held.has,
+      "the rotation's lock free: moved aside whole": () => rows.rotate.free.old && rows.rotate.free.small && rows.rotate.free.kept && !rows.rotate.free.lock,
+      "a run line logged while a forged one is undone: kept": () => rows.undoRace.v === "undone/undo" && !rows.undoRace.forged && rows.undoRace.starts && rows.undoRace.lines === 3,
+      "a line journaled and still being written: waited for": () => rows.settle.began && rows.settle.v === "accepted/same" && rows.settle.lines === 3,
+      "a run line logged between the judging and the undo: judged once more": () => rows.again.hit > 0 && rows.again.v === "undone/undo" && rows.again.now,
+    });
   }
 
   // ---- the approval hook marks its asks (a real process: the main thread's settled step) -----------------------------------------

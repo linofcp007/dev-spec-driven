@@ -651,6 +651,7 @@ Tracks: ${label}. Tick before calling the feature done.`,
     fed: "feed a shell a script the approval guard can't see (piped from a file or a program, or a process substitution) in a command that names dev-spec or .specs/",
     specsArg: "run a program the approval guard doesn't know on .specs/, its roadmap.json or a .state.json (it may change them)",
     pathspecFile: "run a git command that restores or removes the paths it reads from a file, which the approval guard can't see (they may be .specs/, its roadmap.json or a .state.json)",
+    background: "remove or change files it picks by a condition the approval guard can't decide, in the background, where nothing looks at .specs/ after the call (they may be its roadmap.json or a .state.json)",
     error: "run a tool call the approval guard could not check (it failed) while the approval guard is on",
     timeout: (s) => `run a tool call the approval guard could not check in time (no answer within ${s} s) while the approval guard is on`,
     project: "act on a project folder (projectDir) the approval guard can't read",
@@ -2518,7 +2519,7 @@ const msg = {
     // that may change them did it. blockReason is read by the agent (level "ask" | "deny" — the project's approval guard), userNote by the
     // user ({cmds}: the terminal commands that put the agent's version of each undone file back). Paths come as they are.
     afterCheck: {
-      blockReason: (level, list, anyUndone) => `dev-spec after-check: this call changed the spec state's guarded files ${level === "deny" ? "that the approval guard (deny) lets only the user change" : "without the approval guard asking the user"}: ${list}. ${anyUndone ? "What could be undone was put back; the user decides on the change." : "It was left in place."} Don't act on that change and run nothing more toward it — tell the user what changed. ${level === "deny"
+      blockReason: (level, list, anyUndone) => `dev-spec after-check: this call changed the spec state's guarded files ${level === "deny" ? "that the approval guard (deny) lets only the user change" : "without the approval guard asking the user"}: ${list}. ${anyUndone ? "What could be undone was put back; the user decides on the change." : "Nothing was undone; the user decides on the change."} Don't act on that change and run nothing more toward it — tell the user what changed. ${level === "deny"
         ? "Never make it another way: only the user can make it."
         : "To make the change, ask the user: they make it, or approve it when you make it again with a plain command naming the file (the approval guard asks them)."}`,
       userNote: (list, cmds) => `dev-spec after-check: a call changed the spec state's guarded files without your approval: ${list}.` + (cmds.length ? ` To keep the agent's version instead, run in a terminal (its copy is kept until 24 hours after this session's last check): ${cmds.map((c) => "`" + c + "`").join(" · ")}` : ""),
@@ -2559,10 +2560,25 @@ const msg = {
         // (1.56) a paired record's write-back that the guards' spelling did not show, the agent's bytes not written back either
         keptOnly: (p) => `${p} (the check's write did not reach the copy the guards read, and the agent's version could not be put back: it is in the kept copy)`,
         move: (p) => `${p} (moved by dev-spec in a way the check does not follow: left in place)`,
+        moveGone: (p) => `${p} (moved by dev-spec in a way the check does not follow: no longer there, not put back)`,
         record: (p) => `${p} (a guard record that appeared: kept — removing it would lower the guards)`,
         // (1.55.1) a guards' record the project no longer reads (its git folder moved, removed or replaced, or its .git names another):
         // the line for one nothing put back (unchanged, or changed by dev-spec), and what every such line ends with
         leftInPlace: (p) => `${p} (left in place)`,
+        // (1.57) a record whose git folder is gone, its guards in the record the project reads now: not made again at the old place
+        gitMoved: (p) => `${p} (its git folder is no longer there: not made again)`,
+        // (1.57) what became of the guards that record held — ends the line of a record the project lost, or of one that is another's file now
+        carry: {
+          raised: (to) => `; the guards it held were raised into ${to}, the record this project reads now`,
+          held: (to) => `; ${to}, the record this project reads now, holds the guards it held`,
+          failed: (to) => `; the guards it held could NOT be raised into ${to}, the record this project reads now`,
+          own: (to) => `; this project's own guards were raised into ${to}, the record it reads now — the rest that record held could NOT be`,
+          overlap: (to) => `; an approved call ran at the same time: the guards it held were not raised into ${to}, the record this project reads now`,
+        },
+        // (1.57) a feature folder renamed by hand with a link left at its old name: the link removed, the state back in its own folder
+        relinked: (p, to) => `${p} (put back in its own folder: the link the call left at that name, to ${to}, was removed)`,
+        // (1.57) a record read still, but no more under the key this project's guards stand at (a linked worktree inside its main one)
+        keyNote: () => " — this project no longer reads its own entry in that guard record: its folder was moved or renamed, or its .git was moved, removed or replaced or now names another git folder",
         leftNote: () => " — a guard record this project no longer reads: its git folder was moved, removed or replaced, or its .git now names another one",
       },
       more: (n) => `and ${n} more`,
