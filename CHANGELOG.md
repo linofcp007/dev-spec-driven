@@ -62,6 +62,10 @@ The 1.56.0 limits still hold, except where the items above change them.
 - The record knows a project by its path in the repository. A project folder moved to another path with no link left at the old one starts
   there with the guards its own `.specs/roadmap.json` sets.
 - Guards are not raised while another command you approved runs in the same project. The report says so.
+- If a command deletes a project inside another repository and leaves something at its path, the outer repository's record gets an entry
+  for that path. A project made there later starts with those guards.
+- If a project's path is itself a link and a command turns it to another project, the check puts the first project's spec files over the
+  second's. The second project's versions stay in the kept copies the report names.
 - A record and its hard link are two files to the guards, so they get two lines.
 - A run is logged without the lock if it stays busy for more than a second and a half. It can then still be lost to an undo.
 - If the disk refuses the write after a link at a feature's old name was removed, an empty folder is left there. The report says the state

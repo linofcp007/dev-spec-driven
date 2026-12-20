@@ -403,9 +403,11 @@ function judge(ch, ctx) {
   // folder, a nested project's .git linked to the outer one's) — left to that record's line, never written from here
   if (ch.shared) return { verdict: "report", why: "shared" };
   // (1.57) a guards' record whose git folder is gone, its guards already in the record the project reads now (carry): not made again at the
-  // old place, where nothing reads it — unless another project of the call lost it too and has its guards nowhere (review 3: a main
-  // worktree whose `.git` was deleted, its linked worktree listed first: `git init` there found no record)
-  if (ch.gitGone && okCarry(ch.carried) && !ch.parentOther && ctx.projects.every((p) => !(p.lost || []).some((s) => s.r === ch.file) || !p.floor || okCarry(p.floor.how))) return { verdict: "report", why: "gitMoved" };
+  // old place, where nothing reads it — unless another project of the call lost it too and has its guards nowhere, or it lay in the `.git`
+  // folder of a work tree (review 3: a main worktree whose `.git` was deleted while its linked one was pointed elsewhere, the main one in the
+  // call or not: `git init` there found no record)
+  const gitDir = path.dirname(path.dirname(ch.file));
+  if (ch.gitGone && okCarry(ch.carried) && !ch.parentOther && !(path.basename(gitDir).toLowerCase() === ".git" && entryGone(gitDir)) && ctx.projects.every((p) => !(p.lost || []).some((s) => s.r === ch.file) || !p.floor || okCarry(p.floor.how))) return { verdict: "report", why: "gitMoved" };
   // (1.55.1, review 2) a guards' record no project of the call reads, in another git folder at the same path now (the hook's elsewhere):
   // that folder's — never written over; (1.56) nor written into, holding none
   if (ch.elsewhere) return { verdict: "report", why: ch.kind === "gone" ? "elsewhereNone" : "elsewhere" };
@@ -519,11 +521,28 @@ const noMerge = (size, ctx) => (size > MERGE_MAX ? "mergeBig" : ctx.deadline - D
 const okCarry = (how) => how === "raised" || how === "held";
 const guardsSome = (e) => !!e && (RECORD_SETTINGS.some((s) => ladderRank(s, own(e, s) ? e[s] : undefined) > 0) || (isObj(e.revoked) && Object.keys(e.revoked).length > 0));
 const approvedBeside = (dir, ctx) => ctx.overlaps.some((o) => covers(o, dir) && !Array.isArray(o.files));
+// (review 3) Is there time left to read and parse this many bytes? (the judge's rate for an unread file)
+const timeToRead = (bytes, ctx) => ctx.deadline - Date.now() > (bytes / 1048576) * UNREAD_MS_PER_MB;
+// A record as it was before the call, read once a check (records padded to a few MB, read again for each project of the call, ran the hook
+// past its 10 s) → { buf, read: its ratchetReader } | null (no copy, or no time)
+function recordBefore(file, before, ctx) {
+  const key = before && before.b ? before.b + ":" + before.d : null;
+  if (key === null) return null;
+  if (!ctx.before.has(key)) {
+    const b = ctx.blob(before.b);
+    if (b && !timeToRead(b.length, ctx)) return null;
+    const ok = b && stateDigest(file, b) === before.d;
+    ctx.before.set(key, ok ? { buf: b, read: ratchetReader(textOf(b)) } : null);
+  }
+  return ctx.before.get(key);
+}
 function carry(ch, ctx) {
   const dir = ctx.project.dir;
   if (covers(ctx.asked, dir) || !ch.before) return null;
   if (Date.now() >= ctx.deadline) return "failed";
-  const before = copyOf(ch, ctx), rb = before ? ratchetReader(textOf(before)) : null;
+  // (review 3) another project's guards lowered in it by a call the user approved for that one: none raised back — this one's own are (settle)
+  if (ctx.projects.some((p) => p !== ctx.project && covers(ctx.asked, p.dir) && (p.lost || []).some((s) => s.r === ch.file))) return null;
+  const was = recordBefore(ch.file, ch.before, ctx), before = was && was.buf, rb = was && was.read;
   if (!rb || !rb.shaped) return "failed";
   if (!(metaOf(rb.json) > 0) && !Object.keys(rb.json.ratchet.projects).some((k) => guardsSome(rb(k)))) return null;
   return approvedBeside(dir, ctx) ? "overlap" : raisedInto(ch.into, before, ctx);
@@ -551,24 +570,29 @@ function raisedInto(into, before, ctx) {
 // held is in force in what it reads now — or its own entry, the strictest of them all, is raised into the nearest record that takes it. One
 // rule for every way to lose one, or two at once (a case each, two lost together fell between them: deny to off, and nothing said). →
 // null (nothing lost: they held none, or the user approved this call) | { how: "held" | "raised" | "failed" | "overlap" | "none" (it
-// reads no record now), to: the record, of: the records whose entries it lost }
+// reads no record now, or is gone), to: the record, of: the records whose entries it lost }
 function settle(project, ctx) {
-  const lost = project.lost || [], now = project.now || [];
+  const lost = project.lost || [];
   if (!lost.length || covers(ctx.asked, project.dir)) return null;
-  const of = [], es = [], readers = new Map();
+  const of = [], es = [];
   let unread = false;
   for (const s of lost) {
-    if (!readers.has(s.r)) { const b = copyOf({ file: s.r, before: s.before }, ctx); readers.set(s.r, b ? ratchetReader(textOf(b)) : null); }
-    const rb = readers.get(s.r), e = rb ? rb(s.k) : null;
+    const was = recordBefore(s.r, s.before, ctx), rb = was && was.read, e = rb ? rb(s.k) : null;
     if (rb && !guardsSome(e)) continue;
-    of.push(s.r);
-    if (rb) es.push({ e, raw: e.broken ? { approvalGuard: e.approvalGuard } : rb.json.ratchet.projects[s.k] });
-    else unread = true; // (no copy of it: past 8 MB, a link — what it held is not known)
+    of.push(s);
+    if (rb) es.push({ e, size: was.buf.length, raw: e.broken ? { approvalGuard: e.approvalGuard } : rb.json.ratchet.projects[s.k] });
+    else unread = true; // (no copy of it: past 8 MB, a link, no time — what it held is not known)
   }
   if (!of.length) return null;
-  if (!now.length) return { how: "none", of };
+  const said = of.map((s) => s.r);
+  if (projectGone(project) || !(project.now || []).length) return { how: "none", of: said };
+  // (the one the same `.git` leads to now first, then the nearest: raised for this project alone where it has a key of its own there — review 3:
+  // a linked worktree's own entry raised under ".", which every worktree of that repository reads; the place of one whose guards the user
+  // approved lowering in this call last)
+  const theirs = (n) => ctx.projects.some((p) => p !== project && covers(ctx.asked, p.dir) && (p.now || []).some((s) => s.r === n.r && s.k === n.k));
+  const by = (n) => (theirs(n) ? 2 : of.some((s) => s.t === n.t && s.k === n.k) ? 0 : 1), now = project.now.slice().sort((a, b) => by(a) - by(b));
   const there = now.map((s) => {
-    try { if (noMerge(fs.statSync(s.r).size, ctx)) return null; } catch { return null; }
+    try { if (!timeToRead(fs.statSync(s.r).size, ctx)) return null; } catch { return null; }
     const r = siteRecordRead(path.dirname(path.dirname(s.r))), e = typeof r === "string" ? null : ratchetReader(r.text)(s.k);
     return e && !e.broken ? e : null;
   });
@@ -576,18 +600,30 @@ function settle(project, ctx) {
   const has = (x, f, ph, at) => !!x && isObj(x.revoked) && own(x.revoked, f) && isObj(x.revoked[f]) && own(x.revoked[f], ph) && revokedAt(x.revoked[f][ph]) >= at;
   const inForce = es.every(({ e }) => RECORD_SETTINGS.every((s) => ladderRank(s, e[s]) <= 0 || there.some((x) => x && ladderRank(s, x[s]) >= ladderRank(s, e[s]))) &&
     revs(e).every(([f, ph, at]) => there.some((x) => has(x, f, ph, at))));
-  if (inForce && !unread) return { how: "held", to: (now.find((s, i) => guardsSome(there[i])) || now[0]).r, of };
-  if (approvedBeside(project.dir, ctx)) return { how: "overlap", to: now[0].r, of };
-  for (const s of inForce ? [] : now) {
+  if (inForce && !unread) return { how: "held", to: (now.find((s, i) => guardsSome(there[i])) || now[0]).r, of: said };
+  if (approvedBeside(project.dir, ctx)) return { how: "overlap", to: now[0].r, of: said };
+  const failed = { how: "failed", to: now[0].r, of: said };
+  if (inForce || !timeToRead(es.reduce((n, x) => n + x.size, 0), ctx)) return failed;
+  const texts = es.map(({ e, raw }) => ({ level: LEVELS[Math.max(0, ladderRank("approvalGuard", e.approvalGuard))], raw: jsonText(raw) })), size = texts.reduce((n, x) => n + x.raw.length, 0);
+  for (const s of now) {
+    // (review 3: several entries merged, each of them padded to megabytes, once a record — asked as any merge)
+    if (texts.length > 1 && noMerge(size, ctx)) return failed;
     let text = null;
-    for (const { e, raw } of es) {
-      const one = jsonText({ meta: { approvalGuard: LEVELS[Math.max(0, ladderRank("approvalGuard", e.approvalGuard))] }, ratchet: { v: 1, projects: Object.assign(Object.create(null), { [s.k]: raw }) } }) + "\n";
+    for (const { level, raw } of texts) {
+      const one = `{"meta":{"approvalGuard":"${level}"},"ratchet":{"v":1,"projects":{${JSON.stringify(s.k)}:${raw}}}}\n`;
       const both = text === null ? null : recordRaised(Buffer.from(one, "utf8"), text, true);
       if (text === null || (both && both.buf)) text = both ? both.buf.toString("utf8") : one;
     }
-    if (okCarry(raisedInto(s.r, Buffer.from(text, "utf8"), ctx))) return { how: unread ? "failed" : "raised", to: s.r, of };
+    if (okCarry(raisedInto(s.r, Buffer.from(text, "utf8"), ctx))) return unread ? failed : { how: "raised", to: s.r, of: said };
   }
-  return { how: "failed", to: now[0].r, of };
+  return failed;
+}
+// (review 3) Is the project gone from its path — once the undos are done, no .specs/ there and nothing else either: an empty folder (a
+// submodule git emptied), a file or nothing (a clone deleted)? No entry is raised for it, in a repository that may never have been its own.
+// Anything else there counts as the project: its .specs/ moved out of it, or out of the
+// copy put in its place, comes back in the next call, and its guards are held by then (review 2 and 3: they fell)
+function projectGone(p) {
+  try { return !fs.readdirSync(p.dir).length; } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR"; }
 }
 // (1.57) A feature's folder renamed by hand with a link left at its old name: the undo removed the state at the new name and could put none
 // back through the link — the feature had none in either place. → the folder the link leads to, when that is another folder of the same
@@ -986,7 +1022,7 @@ function undo(ch, r, ctx) {
 // → { items: [{ file, rel, project, kind, verdict: "accepted" | "undone" | "reported", why, kept? }], block, reason, userNote }
 function afterCheck(input) {
   const ctx = { session: String(input.session || ""), t: Number(input.t) || 0, checkAt: Date.now(), memo: new Map(), asked: input.asked || null,
-    overlaps: Array.isArray(input.overlaps) ? input.overlaps : [], blob: input.blob, keep: input.keep, busy: new Set(), waited: 0, projects: Array.isArray(input.projects) ? input.projects : [],
+    overlaps: Array.isArray(input.overlaps) ? input.overlaps : [], blob: input.blob, keep: input.keep, busy: new Set(), waited: 0, before: new Map(), projects: Array.isArray(input.projects) ? input.projects : [],
     deadline: Number.isFinite(input.deadline) ? input.deadline : Infinity };
   const items = [];
   let lang = "en", deny = false, shownAny = false;
@@ -1074,8 +1110,10 @@ function afterCheck(input) {
     if (!f) continue;
     const mine = seen.filter((x) => x.project === project && x.item.left && f.of.includes(x.ch.file));
     for (const { ch, item } of mine) {
-      const how = typeof ch.carried !== "string" || ch.carried === f.how ? f.how : okCarry(f.how) ? (ch.carried === "failed" ? "own" : ch.carried) : f.how;
-      if (how !== "none") item.carry = { how, to: relTo(project, okCarry(ch.carried) && okCarry(f.how) ? ch.into : f.to) };
+      // (nothing raised for it: never the whole record's raise as its own)
+      if (f.how === "none") { ch.carried = null; continue; }
+      const c = ch.carried, how = !okCarry(f.how) || typeof c !== "string" || c === "held" ? f.how : c === "failed" ? "own" : c;
+      item.carry = { how, to: relTo(project, c === "raised" && f.how === "held" ? ch.into : f.to) };
     }
     if (mine.length || f.how === "held" || f.how === "none") continue;
     const file = f.of[0], judged1 = seen.find((x) => x.project === project && x.ch.file === file), other = seen.find((x) => x.ch.file === file && x.item.verdict !== "accepted");

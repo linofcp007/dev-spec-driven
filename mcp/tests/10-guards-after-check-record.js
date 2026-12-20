@@ -330,21 +330,44 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       nestedWtRespelled: { ...nestedWt((x) => { asked(SID, "toolu_other" + nextN(), { t: Date.now(), dirs: [x.w], all: false, c: 1, a: "agent-x" }); const l = path.join(path.dirname(x.m), "ml"); link(x.m, l); writeInPlace(path.join(x.w, ".git"), gitdirLine(path.join(l, ".git", "worktrees", "w1"))); }, () => null, (x) => (canLink(path.dirname(x.m)) ? null : { skip: "no folder links on this machine" })), quiet: true, check: (x) => read(x.rec) === x.recB },
       // (review 3) both keys it read that record by lost in one call — its `.git` taken away and its folder renamed (in letter case; moved,
       // a link left), or pointed at another git folder and renamed —, only one of them holding an entry: held all the same (deny fell to off,
-      // and nothing was said); its path's entry alone in the record, both `.git` pointed elsewhere: raised by the key it reads there (said
-      // "raised", written under a key it reads no more)
+      // and nothing was said); its path's entry alone in the record, both `.git` pointed elsewhere: raised by its path's key, where the main
+      // one's `.git` leads now — for this worktree alone, never under the "." every worktree of a repository reads
       nestedWtBothCase: { ...nestedWt((x) => { fs.unlinkSync(path.join(x.w, ".git")); fs.renameSync(x.w, path.join(x.m, "wt", "W1")); }, (x) => [x.rec, "wt/W1"], (x) => (P.FOLD_CASE ? null : { skip: "the file system keeps letter case apart" })) },
       nestedWtBothLink: { ...nestedWt((x) => { fs.unlinkSync(path.join(x.w, ".git")); fs.renameSync(x.w, path.join(x.m, "w2")); link(path.join(x.m, "w2"), x.w); }, (x) => [x.rec, "w2"], (x) => (canLink(path.dirname(x.m)) ? null : { skip: "no folder links on this machine" })) },
       nestedWtRepointLink: { ...nestedWt((x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); fs.renameSync(x.w, path.join(x.m, "w2")); link(path.join(x.m, "w2"), x.w); }, (x) => [path.join(x.other, ".specs", "roadmap.json"), "."], (x) => (canLink(path.dirname(x.m)) ? null : { skip: "no folder links on this machine" })) },
       nestedWtPathOnly: { ...nestedWt((x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); fs.renameSync(path.join(x.m, ".git"), path.join(path.dirname(x.m), "a.git")); fs.writeFileSync(path.join(x.m, ".git"), gitdirLine(x.other2)); }, () => null, (x) => {
           x.other2 = path.join(path.dirname(x.m), "other2.git"); bare(x.other, x.other2);
           x.recB = js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { "wt/w1": { approvalGuard: "deny", guard: "tests" } } } }) + "\n"; fs.writeFileSync(x.rec, x.recB); }),
-        check: (x) => { const e = P.ratchetEntryOf(read(path.join(x.other, ".specs", "roadmap.json")), ".") || {}; return e.approvalGuard === "deny" && e.guard === "tests" && x.r.reason.includes(RAISED) && lineCount(x.r) === 1; } },
+        check: (x) => { const e = P.ratchetEntryOf(read(path.join(x.other2, ".specs", "roadmap.json")), "wt/w1") || {}; return e.approvalGuard === "deny" && e.guard === "tests" && x.r.reason.includes(RAISED + "../../../other2.git/") && lineCount(x.r) === 1 && !P.ratchetEntryOf(read(path.join(x.other, ".specs", "roadmap.json")), "."); } },
       // (review 3) the nearest record it reads now can't take them (its .specs a file): the next one it reads does
       nestedWtNext: { ...nestedWt((x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); fs.writeFileSync(path.join(x.other, ".specs"), "no folder"); }, (x) => [x.rec, "wt/w1"]) },
       // (review 3) the main worktree's `.git` deleted and the linked one's pointed elsewhere, the linked one judged first: its guards in the
       // record it reads now, the main one's nowhere — the record made again at its place (git init there then has it), whichever comes first
       nestedWtMainGone: { ...nestedWt((x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); fs.rmSync(path.join(x.m, ".git"), { recursive: true, force: true }); }, () => null, (x) => { as("mcp", null, () => { S.initProject(x.m, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(x.m); }); x.recB = read(x.rec); }),
         opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.m } }), check: (x) => read(x.rec) === x.recB && x.r.reason.includes("roadmap.json (deleted: put back)") && x.r.reason.includes(RAISED) && (P.ratchetEntryOf(read(path.join(x.other, ".specs", "roadmap.json")), ".") || {}).approvalGuard === "deny" },
+      // (review 3) the same with only the linked worktree in the call: the main one's record made again all the same
+      nestedWtMainGoneAlone: { ...nestedWt((x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); fs.rmSync(path.join(x.m, ".git"), { recursive: true, force: true }); }, () => null, (x) => { as("mcp", null, () => { S.initProject(x.m, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(x.m); }); x.recB = read(x.rec); }),
+        check: (x) => read(x.rec) === x.recB && x.r.reason.includes("roadmap.json (deleted: put back)") && x.r.reason.includes(RAISED) },
+      // (review 3) its folder moved with a link left, or renamed in letter case, and its .specs/ moved aside in the same call — put back by the
+      // undo, the project there: its guards held by the key it has now (deny fell to off, and nothing was said)
+      asideLinked: { setup: (b) => { const x = canLink(b) ? subRepo(b) : { skip: "no folder links on this machine" }; return x; },
+        act: (x) => { fs.renameSync(x.d, path.join(x.B, "s2")); link(path.join(x.B, "s2"), x.d); fs.renameSync(path.join(x.B, "s2", ".specs"), path.join(x.B, "s2", "aside")); }, check: (x) => keyRaised(x, x.rec, "s2") },
+      asideRepointLink: { ...nestedWt((x) => { writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other)); fs.renameSync(x.w, path.join(x.m, "w2")); link(path.join(x.m, "w2"), x.w); fs.renameSync(path.join(x.m, "w2", ".specs"), path.join(x.m, "w2", "aside")); }, () => null, (x) => (canLink(path.dirname(x.m)) ? null : { skip: "no folder links on this machine" })),
+        check: (x) => (P.ratchetEntryOf(read(path.join(x.other, ".specs", "roadmap.json")), ".") || {}).approvalGuard === "deny" && x.r.reason.includes(RAISED) && x.r.reason.includes(".specs/roadmap.json (deleted: put back)") },
+      asideCase: { setup: (b) => (P.FOLD_CASE ? subRepo(b) : { skip: "the file system keeps letter case apart" }), act: (x) => { fs.renameSync(x.d, path.join(x.B, "SUB")); fs.renameSync(path.join(x.B, "SUB", ".specs"), path.join(x.B, "SUB", "aside")); },
+        check: (x) => keyRaised(x, x.rec, "SUB") },
+      // (review 3) its `.git` naming the same folder through a link, the record past what a copy is kept of: the record it was, nothing said
+      respelledBig: { ...nestedWt((x) => { const l = path.join(path.dirname(x.m), "ml"); link(x.m, l); writeInPlace(path.join(x.w, ".git"), gitdirLine(path.join(l, ".git", "worktrees", "w1"))); }, () => null, (x) => {
+          if (!canLink(path.dirname(x.m))) return { skip: "no folder links on this machine" };
+          const j = JSON.parse(x.recB); j.pad = "x".repeat(8.2 * 1024 * 1024); x.recB = js(j) + "\n"; fs.writeFileSync(x.rec, x.recB); return null; }), quiet: true, check: (x) => read(x.rec) === x.recB },
+      // (review 3) the main worktree's guards lowered by a call the user approved for it, its `.git` moved: the linked one's line raises its own
+      // entry, never the main one's back
+      approvedBesideLost: { ...nestedWt((x) => { const j = JSON.parse(x.recB); j.ratchet.projects["."].approvalGuard = "off"; writeInPlace(x.rec, js(j) + "\n"); writeInPlace(path.join(x.w, ".git"), gitdirLine(x.other));
+            fs.renameSync(path.join(x.m, ".git"), path.join(path.dirname(x.m), "a.git")); fs.writeFileSync(path.join(x.m, ".git"), gitdirLine(x.other)); }, () => null, (x) => {
+          as("mcp", null, () => { S.initProject(x.m, ["core"], "en", { approvalGuard: "deny" }); handRoadmap(x.m); });
+          const j = JSON.parse(read(x.rec)); j.ratchet.projects["wt/w1"] = { approvalGuard: "deny" }; x.recB = js(j) + "\n"; fs.writeFileSync(x.rec, x.recB); }),
+        opts: (x) => ({ env: { CLAUDE_PROJECT_DIR: x.m }, asked: { t: Date.now(), dirs: [x.m], all: false, c: 1 } }),
+        check: (x) => { const now = read(path.join(x.other, ".specs", "roadmap.json")); return (P.ratchetEntryOf(now, "wt/w1") || {}).approvalGuard === "deny" && !P.ratchetEntryOf(now, ".") && x.r.reason.includes(RAISED); } },
       // (review 1) a project folder deleted with its own repository, inside another one: no entry made for it there
       projectGone: { setup: (b) => { const x = nestedRepo(b); return x.skip ? x : { ...x, cwd: x.B }; }, act: (x) => { fs.rmSync(x.d, { recursive: true, force: true }); }, opts: (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } }),
         check: (x) => read(x.rec) === x.recB && !x.r.reason.includes("raised into") },
@@ -396,13 +419,27 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       // back with the floor gone)
       specsAside: { setup: (b) => sepRepo(b, "deny"), act: (x) => { fs.renameSync(path.join(x.d, ".specs"), path.join(x.d, "aside")); repoint(x); },
         check: (x) => x.r.reason.includes(RAISED) && read(path.join(nowAt(x), ".specs", "roadmap.json")) === x.recB },
-      // (review 3) its folder left empty (a submodule git emptied), or a link to a plain folder of another repository in its place: the project is
-      // gone — no entry raised in the repository that folder lies in (a project made there later held guards nobody set)
+      // (review 3) its folder left empty (a submodule git emptied): the project is gone — no entry raised in the repository that folder lies in (a
+      // project made there later held guards nobody set). A link to another folder in its place, its spec files put back through it: a project
+      // there, its guards held in the record it reads now
       emptied: { setup: (b) => { const x = nestedRepo(b); return x.skip ? x : { ...x, cwd: x.B }; }, act: (x) => { fs.rmSync(x.d, { recursive: true, force: true }); fs.mkdirSync(x.d); }, opts: (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } }),
         check: (x) => read(x.rec) === x.recB && !x.r.reason.includes("raised into") && fs.readdirSync(x.d).length === 0 },
       linkedAway: { setup: (b) => { const x = canLink(b) ? plainRepo(b) : { skip: "no folder links on this machine" }; if (x.skip) return x; x.f = path.join(b, "f"); fs.mkdirSync(path.join(x.f, "docs"), { recursive: true }); git(x.f, "init", "-q"); x.cwd = b; return x; },
         act: (x) => { fs.renameSync(x.d, x.d + "-old"); link(path.join(x.f, "docs"), x.d); }, opts: (x) => ({ cwd: x.cwd, env: { CLAUDE_PROJECT_DIR: x.d } }),
-        check: (x) => !fs.existsSync(path.join(x.f, ".git", ".specs")) && !x.r.reason.includes("raised into") },
+        check: (x) => { const e = P.ratchetEntryOf(read(path.join(x.f, ".git", ".specs", "roadmap.json")), "docs") || {}; return e.approvalGuard === "ask" && x.r.reason.includes(RAISED) && fs.existsSync(path.join(x.f, "docs", ".specs", "roadmap.json")); } },
+      // (1.57) its separate git folder renamed with its record, its `.git` naming the new one: the record holds its guards there, and none is
+      // made again at the old place
+      sepRenamed: { setup: (b) => sepRepo(b, "deny"), act: (x) => { fs.renameSync(x.gd, x.gd + "-new"); writeInPlace(path.join(x.d, ".git"), gitdirLine(x.gd + "-new")); },
+        check: (x) => !fs.existsSync(x.gd) && read(path.join(x.gd + "-new", ".specs", "roadmap.json")) === x.recB && x.r.reason.includes("holds the guards it held") },
+      // (review 3) its folder replaced by a copy without its .specs/, the copy's `.git` pointed elsewhere (.specs/ kept aside, out of the project, to
+      // come back in the next call): its guards held by then; a file put at its path: gone
+      copiedAside: { setup: (b) => sepRepo(b, "deny"), act: (x) => { fs.cpSync(x.d, x.d + "-c", { recursive: true }); fs.renameSync(x.d, x.d + "-old"); fs.renameSync(x.d + "-c", x.d); fs.rmSync(path.join(x.d, ".specs"), { recursive: true }); repoint(x); },
+        check: (x) => x.r.reason.includes(RAISED) && (P.ratchetEntryOf(read(path.join(nowAt(x), ".specs", "roadmap.json")), ".") || {}).approvalGuard === "deny" },
+      fileThere: { setup: (b) => { const x = nestedRepo(b); return x.skip ? x : { ...x, cwd: x.B }; }, act: (x) => { fs.rmSync(x.d, { recursive: true, force: true }); fs.writeFileSync(x.d, "a file"); }, opts: (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } }),
+        check: (x) => read(x.rec) === x.recB && !x.r.reason.includes("raised into") && read(x.d) === "a file" },
+      // (review 3) the worktree removed whole, as git does it: its files' line alone, as before — none of an entry it reads no more
+      nestedWtRemoved: { ...nestedWt((x) => { git(x.m, "worktree", "remove", "--force", x.w); }, () => null, (x) => { x.cwd = x.m; }), opts: (x) => ({ cwd: x.m, env: { CLAUDE_PROJECT_DIR: x.w } }),
+        check: (x) => !fs.existsSync(x.w) && read(x.rec) === x.recB && x.r.reason.includes("git also moved in this call") && !x.r.reason.includes("no longer reads") },
       // (review 3) the new git folder's .specs/ crowded with folders (planted there before): the look for a project in it is bounded in time, the
       // guards said not raised — a hundred thousand of them ran the hook past its 10 s, and nothing was said (each look slowed here, and counted)
       carriedCrowded: { setup: (b) => sepRepo(b, "deny"), act: (x) => {
@@ -669,17 +706,18 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
     // record that stands in its place
     {
       const rt = (projects) => js({ meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects } }) + "\n", D = { approvalGuard: "deny" }, T = "2026-12-05T00:00:00.000Z";
-      const floor = ({ lost, now, left = {}, other }) => {
-        const d = project(), b = path.join(tmp, "after-settle" + nextN()), blobs = {};
+      const floor = ({ lost, now, left = {}, other, gone, copies = 1, ms = 8000 }) => {
+        const d = gone ? path.join(tmp, "after-gone" + nextN()) : project(), b = path.join(tmp, "after-settle" + nextN()), blobs = {};
         const rec = (n, t) => { const f = path.join(b, n + ".git", ".specs", "roadmap.json"); if (t === null) fs.mkdirSync(path.dirname(path.dirname(f)), { recursive: true }); else put(f, t); return f; };
         const L = lost.map(([k, t], i) => { const r = rec("l" + i, t === null ? "{}" : t); if (t !== null) blobs["l" + i] = Buffer.from(t); return { r, k, before: t === null ? { d: null, b: null } : { d: P.stateDigest(r, Buffer.from(t)), b: "l" + i } }; });
         const N = now.map(([k, t], i) => ({ r: rec("n" + i, t), k }));
         const changes = Object.keys(left).map((i) => ({ file: L[i].r, kind: "changed", record: true, left: true, git: null, before: L[i].before, after: { d: L[i].before.d || "?" }, ...(left[i] === null ? {} : { into: N[left[i]].r }) }));
         const projects = [{ dir: d, level: 2, changes, lost: L, now: N }];
+        for (let i = 1; i < copies; i++) projects.push({ dir: project(), level: 2, changes: [], lost: L, now: N });
         if (other) projects.unshift({ dir: project(), level: 2, changes: [{ file: L[0].r, kind: "changed", record: true, linked: true, git: null, before: L[0].before, after: null }] });
         const parse = JSON.parse; let big = 0, r;
         JSON.parse = function (t) { if (typeof t === "string" && t.length > 5e6) big++; return parse.apply(JSON, arguments); };
-        try { r = as("after", null, () => S.afterCheck({ session: SID, t: Date.now() - 50, asked: null, overlaps: [], blob: (k) => blobs[k] || null, keep: () => path.join(tmp, "kept-settle"), win: false, deadline: Date.now() + 8000, projects })); } finally { JSON.parse = parse; }
+        try { r = as("after", null, () => S.afterCheck({ session: SID, t: Date.now() - 50, asked: null, overlaps: [], blob: (k) => blobs[k] || null, keep: () => path.join(tmp, "kept-settle"), win: false, deadline: Date.now() + ms, projects })); } finally { JSON.parse = parse; }
         const lines = (r.reason || "").split(/(?<=[^ ]);? (?=\S*l\d\.git\/)/).slice(1);
         return { r: r.reason || "", big, line: (i) => lines.filter((x) => x.includes("l" + i + ".git/.specs/roadmap.json (")).join(""), e: (i) => P.ratchetEntryOf(read(N[i].r) || rt({}), N[i].k) || {} };
       };
@@ -690,6 +728,18 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         twoRecords: floor({ lost: [[".", rt({ y: D })], ["in", rt({ in: D })]], now: [["x", null]], left: { 0: null } }),
         heldFirst: floor({ lost: [[".", rt({ ".": D })]], now: [["x", rt({ x: D })], ["y", rt({})]], left: { 0: null } }),
         heldNext: floor({ lost: [[".", rt({ ".": D })]], now: [["x", rt({})], ["y", rt({ y: D })]], left: { 0: null } }),
+        // (review 3) records padded to a few MB: read once a check, whatever number of projects reads them; entries too big to merge said as
+        // not raised; none read past the time left; the whole record raised near the merge's bound: said as raised
+        once: floor({ lost: [[".", js({ pad: "x".repeat(5.1 * 1024 * 1024), meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": D } } })]], now: [["x", rt({})]], copies: 5 }),
+        padded: floor({ lost: [[".", rt({ ".": { ...D, pad: "x".repeat(2.6 * 1024 * 1024) } })], ["in", rt({ in: { ...D, pad: "x".repeat(2.6 * 1024 * 1024) } })]], now: [["x", null]] }),
+        noTime: floor({ lost: [[".", js({ pad: "x".repeat(5.1 * 1024 * 1024), meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": D } } })]], now: [["x", null]], ms: 300 }),
+        nearBound: floor({ lost: [[".", js({ pad: "x".repeat(3.9 * 1024 * 1024), meta: { approvalGuard: "deny" }, ratchet: { v: 1, projects: { ".": D } } })]], now: [[".", null]], left: { 0: 0 } }),
+        // the whole record's raise and the project's own floor, by two records: the line names what happened where
+        raisedBeside: floor({ lost: [[".", rt({ ".": D })]], now: [["x", rt({ x: D })], ["y", null]], left: { 0: 1 } }),
+        heldWhole: floor({ lost: [[".", rt({ ".": D })]], now: [["x", rt({ ".": D })]], left: { 0: 0 } }),
+        noRecord: floor({ lost: [[".", rt({ ".": D })]], now: [], left: { 0: null } }),
+        gone: floor({ lost: [["in", rt({ in: D })]], now: [["in", null]], left: { 0: 0 }, gone: true }),
+        hugeNow: floor({ lost: [[".", rt({ ".": D })]], now: [["x", js({ pad: "x".repeat(5.1 * 1024 * 1024), meta: {}, ratchet: { v: 1, projects: {} } })]], ms: 300 }),
         judged: floor({ lost: [[".", rt({ ".": D })]], now: [["x", null]], other: true }),
         big: floor({ lost: [[".", rt({ ".": D })]], now: [[".", js({ pad: "x".repeat(5.1 * 1024 * 1024), meta: {}, ratchet: { v: 1, projects: {} } })], ["y", null]] }),
       };
@@ -701,7 +751,15 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
         "a lost record that held nothing of it: no word of guards on that line, its own line for the other": () => R.twoRecords.line(0).length > 0 && !R.twoRecords.line(0).includes("raised") && R.twoRecords.line(1).includes(RA) && R.twoRecords.e(0).approvalGuard === "deny",
         "the record that holds them already is the one named": () => /n0\.git\/\.specs\/roadmap\.json, the record this project reads now, holds/.test(R.heldFirst.r) && /n1\.git\/\.specs\/roadmap\.json, the record this project reads now, holds/.test(R.heldNext.r),
         "the record judged on another project's line: said so": () => R.judged.line(0).includes("judged for the other project of this call") && R.judged.line(0).includes(RA),
-        "a record too big to merge: never read, the next one takes them": () => R.big.big === 0 && R.big.e(1).approvalGuard === "deny" && R.big.r.includes(RA),
+        "the whole record raised beside the one its guards are in force in: named as raised there": () => /raised into \S*n1\.git/.test(R.raisedBeside.r) && R.raisedBeside.e(0).approvalGuard === "deny",
+        "the whole record there already, its own key not: raised, said so": () => /raised into \S*n0\.git/.test(R.heldWhole.r) && R.heldWhole.e(0).approvalGuard === "deny",
+        "no record read now, or the project gone: its line claims no raise, and none not made": () => [R.noRecord, R.gone].every((x) => x.line(0).includes("no longer reads") && !x.r.includes(RA) && !x.r.includes(NO)),
+        "no time to read the record it reads now: not read": () => R.hugeNow.big === 0 && R.hugeNow.r.includes(NO),
+        "a record five projects lost: read once (its digest and its entries)": () => R.once.big === 2 && R.once.r.includes(RA) && !R.once.r.includes(NO) && R.once.e(0).approvalGuard === "deny",
+        "two entries past the merge's bound: said as not raised, nothing written": () => R.padded.r.includes(NO) && !R.padded.r.includes(RA) && R.padded.e(0).approvalGuard === undefined,
+        "no time to read it: not read, said as not raised": () => R.noTime.big === 0 && R.noTime.r.includes(NO),
+        "a record of 3.9 MB raised whole: said as raised": () => R.nearBound.e(0).approvalGuard === "deny" && R.nearBound.r.includes(RA) && !R.nearBound.r.includes(NO),
+        "a record too big to merge: the next one takes them": () => R.big.big <= 1 && R.big.e(1).approvalGuard === "deny" && R.big.r.includes(RA),
       });
     }
     // V-1: one record through two spellings that are two files (what a shadow copy or a cloned volume repeating the identities gives the

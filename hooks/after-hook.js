@@ -582,20 +582,17 @@ function after(payload, ids, started) {
   // (1.57) the record the `.git` in the folder that led to one before the call (site: { t, r, k }) leads to now: another → { into } (what the
   // one before held is raised into it — after.js carry) | {}
   const sitesOf = (p) => (Array.isArray(p.sites) ? p.sites.filter((s) => isObj(s) && typeof s.t === "string" && typeof s.r === "string" && typeof s.k === "string") : []);
-  // a project still at its place: a folder holding something, or a link to one holding .specs/ — its .specs/ moved aside in the call
-  // is one (review 2); a nested clone deleted, a submodule git emptied, a file or a link to another folder put there is none (review 1 and 3:
-  // an entry was raised in the repository above, for a project that is gone)
-  const there = (dir) => { try { return fs.lstatSync(dir).isDirectory() ? fs.readdirSync(dir).length > 0 : fs.lstatSync(dir).isSymbolicLink() && fs.statSync(path.join(dir, ".specs")).isDirectory(); } catch { return false; } };
   const intoNow = (i, was) => {
     const now = was ? (nowW.sites[i] || []).find((s) => s.t === was.t) : null;
     return now && now.r !== was.r ? { into: now.r } : {};
   };
   // (1.57, review 3) each place (a record and the project's key there) its guards stood at before the call and it reads no more — its
   // `.git` moved, replaced or pointed elsewhere, its folder renamed (in letter case too) or moved with a link left; a linked worktree inside
-  // its main one stands at two in one record; one respelled counts too: it is in force still — → the engine holds the project's floor by its outcome
-  // (after.js settle), whichever changed
-  const lostBy = (i) => sitesOf(pre.projects[i]).filter((s) => !(nowW.sites[i] || []).some((n) => n.k === s.k && n.r === s.r))
-    .map((s) => ({ s, h: held.get(ek(s.r)) })).filter((x) => x.h).map(({ s, h }) => ({ r: s.r, k: s.k, before: { d: h.e.d || null, b: h.e.b || null } }));
+  // its main one stands at two in one record — → the engine holds the project's floor by its outcome (after.js settle), whichever changed.
+  // t: the folder of the `.git` that led there. A record respelled (its `.git` naming the same folder another way) is the one it was
+  const oneRecord = (f, g) => { const k = hereId(gitFolderId(f)); return f === g || (k !== null && k === hereId(gitFolderId(g))); };
+  const lostBy = (i) => sitesOf(pre.projects[i]).filter((s) => !(nowW.sites[i] || []).some((n) => n.k === s.k && oneRecord(n.r, s.r)))
+    .map((s) => ({ s, h: held.get(ek(s.r)) })).filter((x) => x.h).map(({ s, h }) => ({ t: s.t, r: s.r, k: s.k, before: { d: h.e.d || null, b: h.e.b || null } }));
   const siteNaming = (p, rec) => sitesOf(p).find((s) => s.r === rec);
   const SAME = new Set(), FROM_OTHER = new Set(); // (1.56) record changes: in their own git folder; added here, held by another's walk before
   pre.projects.forEach((p, i) => {
@@ -683,7 +680,7 @@ function after(payload, ids, started) {
       const y = linkOnWay(r, path.dirname(path.dirname(r)), links) ? null : look(r, false);
       changes.push({ file: r, kind: "changed", before: { d: h.e.d || null, b: h.e.b || null }, after: y && y.d ? { d: y.d } : null, git: null, record: true, left: true, via: true, ...intoNow(i, siteNaming(p, r)) });
     }
-    const lost = there(p.dir) ? lostBy(i) : [];
+    const lost = lostBy(i);
     perProject.push({ dir: p.dir, level: p.level, changes, ...(lost.length ? { lost, now: nowW.sites[i] || [] } : {}) });
   });
   // (1.56, review 1) guards' record changes that are one file NOW (a junction put at a git folder, a nested project's .git linked to the
