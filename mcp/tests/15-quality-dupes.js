@@ -212,9 +212,11 @@ exports.run = async ({ ok, all, rpc, payload, S, root, tmp, libSources }) => {
   {
     const lib = path.join(root, "mcp", "lib");
     const rep = S.duplicationReport(lib, { minLines: 8 });
-    const files = libSources().map((f) => ({ file: path.relative(lib, f).split(path.sep).join("/"), text: fs.readFileSync(f, "utf8") }));
+    // (1.57: but the ones past the size the report reads, which it counts as skipped — i18n/es.js grew past 512 KB; the plugin's own guard
+    // reads every source, whatever its size)
+    const all = libSources(), files = all.filter((f) => fs.statSync(f).size <= 512 * 1024).map((f) => ({ file: path.relative(lib, f).split(path.sep).join("/"), text: fs.readFileSync(f, "utf8") }));
     const runs = S.duplicateRuns(files, { minLines: 8 });
-    ok(rep.ok === true && rep.scanned.files >= 40 && rep.truncated === false && js(runs.scanned) === js(rep.scanned) && js(runs.counts) === js(rep.counts) &&
+    ok(rep.ok === true && rep.skipped.large === all.length - files.length && rep.scanned.files >= 40 && rep.truncated === false && js(runs.scanned) === js(rep.scanned) && js(runs.counts) === js(rep.counts) &&
       js(runs.duplicates.slice(0, 20)) === js(rep.duplicates) && rep.counts.existing === 0 && rep.scanned.duplicated <= rep.scanned.lines,
       "1.28: duplicationReport over a folder (this repo's mcp/lib, minLines 8) = duplicateRuns over the same files read by hand — " + rep.scanned.files + " files, " +
       rep.scanned.lines + " code lines, " + rep.total + " repeated block(s) (got " + js([rep.scanned, rep.counts, runs.scanned, runs.counts]) + ")");
