@@ -215,7 +215,8 @@ en otros clientes MCP son los prompts del servidor.
 **Las aprobaciones son tuyas.** Con la guardia de aprobaciones activada (`/spec-setup init`, `approvalGuard` ask / deny),
 la aprobación de un agente, la eliminación de una función o una escritura del estado de las specs te pregunta primero o se
 rechaza; tras cada comando, un segundo hook restaura un cambio en los ficheros del estado de las specs que no hicieron ni
-dev-spec ni tú (1.54). Frena accidentes y atajos casuales, no a un agente decidido con una shell — una barrera, no una sandbox
+dev-spec ni tú (1.54). Tras un comando dejado en segundo plano nada comprueba: ahí, uno que borre o cambie ficheros por una
+condición que la guardia no puede evaluar te pregunta (1.57). Frena accidentes y atajos casuales, no a un agente decidido con una shell — una barrera, no una sandbox
 ([INSTALL.md](./INSTALL.md)). ¿Usas también superpowers? dev-spec-driven cubre sus skills de planificación, TDD,
 depuración, verificación, revisión y cierre en el trabajo de funciones; `/spec-setup superpowers` escribe esa precedencia
 en tu `CLAUDE.md`.

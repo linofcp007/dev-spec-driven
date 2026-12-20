@@ -211,7 +211,8 @@ namespace (`/dev-spec-driven:spec`); noutros clientes MCP são os prompts do ser
 **As aprovações são tuas.** Com a guarda de aprovações ligada (`/spec-setup init`, `approvalGuard` ask / deny), a
 aprovação de um agente, a remoção de uma funcionalidade ou uma escrita do estado das specs pergunta-te primeiro ou é
 recusada; depois de cada comando, um segundo hook repõe uma alteração aos ficheiros do estado das specs que nem o dev-spec
-nem tu fizeste (1.54). Trava acidentes e atalhos casuais, não um agente determinado com uma shell — uma proteção, não uma sandbox
+nem tu fizeste (1.54). Depois de um comando deixado em segundo plano nada verifica: aí, um que apague ou altere ficheiros por uma
+condição que a guarda não consegue avaliar pergunta-te (1.57). Trava acidentes e atalhos casuais, não um agente determinado com uma shell — uma proteção, não uma sandbox
 ([INSTALL.md](./INSTALL.md)). Também usas o superpowers? O dev-spec-driven cobre as skills dele de planeamento, TDD,
 depuração, verificação, revisão e fecho no trabalho de funcionalidades; o `/spec-setup superpowers` escreve essa
 precedência no teu `CLAUDE.md`.

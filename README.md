@@ -203,7 +203,8 @@ are yours to type, so their descriptions stay out of its context. As a plugin th
 
 **Approvals are yours.** With the approval guard on (`/spec-setup init`, `approvalGuard` ask / deny), an agent's
 approval, a feature removal or a write of the spec state asks you first or is refused; after each command, a second hook puts
-back a change to the spec state's files that neither dev-spec nor you made (1.54). It stops accidents and casual
+back a change to the spec state's files that neither dev-spec nor you made (1.54). Nothing looks after a command left running in
+the background: there, one that removes or changes files by a condition the guard can't evaluate asks you (1.57). It stops accidents and casual
 workarounds, not a determined agent with a shell — a guardrail, not a sandbox ([INSTALL.md](./INSTALL.md)). Using
 superpowers too? dev-spec-driven covers its planning, TDD, debugging, verification, review and finishing skills for
 feature work; `/spec-setup superpowers` writes that precedence into your `CLAUDE.md`.

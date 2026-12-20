@@ -155,6 +155,9 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const took = {
       operators: ms("f=dist/a/b; " + fill("rm -rf \"${f%/*}\"; ")), branches: ms("D=dist; " + fill("[ -d x ] && D=out; rm -rf \"$D\"; ")), nested: ms("D=dist; " + rep(400, "if [ -d x ]; then D=a; ") + rep(400, "fi; ") + "rm -rf \"$D\""),
       climbs: ms(rep(2200, "cd ..; ") + "rm -rf x"), calls: ms("f() { echo dist; }; " + fill("rm -rf \"$(f)\"; ")), folders: ms(fill("find . -name x -printf '%h\\n' | xargs rm -rf; ")), blocks: ms(fill("$x = if ($a) { 'dist' } else { 'out' }; ri $x -r; "), "ps"), each: ms(fill("(gci dist).ForEach('Delete'); "), "ps"),
+      // (review 1b: blanks after an operator, a case change with a pattern, substitutions and loops one in another)
+      blanks: ms("rm ${f:" + rep(60000, " ") + "x}"), cases: ms("f=" + rep(8000, "aB") + "; " + rep(800, "rm -rf \"${f^^[a-z]}\"; ")), lists: ms("rm -rf " + rep(1000, "$(cd a; echo ") + "x" + rep(1000, ")")),
+      loops: ms("D=dist; " + Array.from({ length: 1600 }, (_, i) => "for x" + i + " in a b; do D=v" + i + "; ").join("") + rep(1600, "done; ") + "rm -rf \"$D\""),
     };
     ok(Object.values(took).every((t) => t <= 12 * twin), "1.57 state reach — the third reading's own shapes and a climb past the root, 16 KB of each, beside as long a text of loops (ms: " + js(Object.fromEntries(Object.entries({ twin, ...took }).map(([k, v]) => [k, Math.round(v)]))) + ")");
     // …and a listing whose names are none of the state's is not walked for projects below where it starts
@@ -163,5 +166,22 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     let of;
     try { of = ["find .. -name '*.log' | while read f; do rm -f $f; done", "find .. -name '*.json' | while read f; do rm -f $f; done"].map((c) => { const W = E.removedFolders(c, "bash", p), n = seen.length, got = E.wholeProjects(W).length; return [seen.length - n, got]; }); } finally { fs.readdirSync = real; }
     ok(of[0][0] === 0 && of[1][0] > 0 && of[1][0] <= 600 && of[1][1] === 1, "1.57 state reach — the projects below where a listing starts are looked for only where it may name their state, in so many folders (reads, projects: " + js(of) + ")");
+    // …every look at a folder is paid for: 3,000 folders beside each other cost no 3,000 looks, whatever the disk has; a word whose text is not known is no start
+    const look = fs.existsSync;
+    let looks = 0, wide;
+    fs.readdirSync = (d, o) => { looks++; return /w1\/?$|proj\/?$/.test(String(d)) ? Array.from({ length: 3000 }, (_, i) => ({ name: "w" + i, isDirectory: () => true, isSymbolicLink: () => false })) : real.call(fs, d, o); };
+    fs.existsSync = (d) => { looks++; return look(d); };
+    try { wide = ["find . -name .state.json | while read f; do rm -f $f; done", "grep -rl foo \"$(dirname \"$1\")\" | xargs sed -i s/a/b/", "grep -rl foo \"$(basename \"$1\")\" | xargs rm -f"].map((c) => { const W = E.removedFolders(c, "bash", p); looks = 0; E.wholeProjects(W); return looks; }); } finally { fs.readdirSync = real; fs.existsSync = look; }
+    ok(wide[0] > 600 && wide[0] <= 4700 && wide[1] === 0 && wide[2] === 0, "1.57 state reach — each look at a folder below a listing's start is counted, and a word of no known text starts none (looks: " + js(wide) + ")");
+    // …one budget for the whole decision: the same listing again is one entry, what one project's asking spent is spent for the next, and past it the
+    // third reading leaves it undecided — the ones before it, for the projects they know, keep theirs
+    const up = "for f in $(find . -name requirements.md); do " + rep(50, "rm -rf \"${f%/*}\"; ") + "done", W = E.removedFolders(up, "bash", p), n50 = W.third.reach.length, had = W.shared.steps, first = E.reachTakes(W.third, p, true, false), left = W.shared.steps;
+    W.shared.steps = 0;
+    const past = E.reachTakes(W.third, p, true, false), plain = E.removedFolders("for f in $(find . -name .state.json); do rm -f $f; done", "bash", p);
+    const N = plain.third || plain.second, of1 = [plain.second, plain.third].filter(Boolean).map((R) => { plain.shared.steps = 0; return E.reachTakes(R, p, true, false).acts.length; });
+    ok(n50 === 1 && first.acts.length > 0 && left < had && past.acts.length === 0 && past.maybe === 1 && past.later === false && !!N && of1[0] > 0, "1.57 state reach — one budget for what the third reading asks, past it undecided (entries " + n50 + ", spent " + (had - left) + ", past " + js(past) + ", the second's own " + js(of1) + ")");
+    const near = E.removedFolders(up, "bash", path.join(box, "ws")); E.wholeProjects(near);
+    const at = [...(near.shared.near || [])].length, sub = E.reachTakes(near.third, p, true, true).acts.length; near.shared.steps = 0;
+    ok(at === 1 && sub > 0 && js(E.reachTakes(near.third, p, true, true)) === js({ acts: [], later: false, maybe: 1 }), "1.57 state reach — a project only the third reading knows is asked of on the same budget (near " + at + ", taken " + sub + ")");
   }
 };
