@@ -17,9 +17,9 @@ let shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams, PS_FILE_ALI
 let textAt, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts; // shell-folders.js
 let listedItems, itemsIn, isFiltered, MAYBE; // shell-reach.js
 let shellProducedText; // approval.js
-let byMore, callForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas; // shell-more.js
+let byMore, callForms, bashForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas; // shell-more.js
 let own; // core.js
-function __link(E) { ({ byMore, callForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas, approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, APPROVAL_SHELLS, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
+function __link(E) { ({ byMore, callForms, bashForms, calledItems, itemsText, parentItems, cutItem, listText, blockText, noteWas, approvalProgram, APPROVAL_WRAPPERS, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_ANY, APPROVAL_SHELLS, RE_HERE_COMMAND, shellVarText, shellVarNames, RE_SHELL_WILD, shellWork, psParams,
   PS_FILE_ALIASES, PS_FILE_CMDLETS, wholeWords, hereText, psParts, psWholeText, holdWhole, foldTexts, listedItems, itemsIn, isFiltered, MAYBE, shellProducedText, own, textAt } = E); }
 
 // ---- A listing as a value. The items another command lists (listedItems) stand in a text as one mark, `\u0003N\u0003` — a variable, a loop
@@ -62,7 +62,8 @@ function psSpelled(text0, ctx) {
 const RE_BASH_NAME = /(\$\{?[#!]?)([A-Za-z_]\w*)|(?<![\w$.\/:-])([A-Za-z_]\w*)(?=(?:\[[^\]\s]*\])?\+?=)|\b((?:for|select)[ \t]+)([A-Za-z_]\w*)(?=[ \t\r\n;])|\b((?:read|mapfile|readarray|export|local|declare|typeset|readonly|unset|getopts|printf[ \t]+-v)\b)([^;&|<>\n(){}]*)/g;
 const RE_BASH_NAMED = /(\$\{?[#!]?)([A-Za-z_]\w*)|(?<![\w$.\/:-])([A-Za-z_]\w*)(?=(?:\[[^\]\s]*\])?\+?=|[ \t]|$)/g; // (the words after one of those)
 const RE_OWN_NAME = /^(?:HOME|PWD|OLDPWD|USERPROFILE)$/, RENAMED_TEXT = 16384;
-function bashSpelled(text, ctx) {
+function bashSpelled(text0, ctx) {
+  const text = byMore(ctx) ? bashForms(text0) : text0; // (1.57)
   if (!/=|\b(?:for|select|read|mapfile|readarray|getopts|printf)\b/.test(text) || (/\b(?:pwsh|powershell)\b/i.test(text) && !byMore(ctx))) return text; // (PowerShell's are one name)
   const W = ctx.wholes, all = W.spelled || (W.spelled = new Map());
   const each = (f) => text.replace(RE_BASH_NAME, (m, ref, a, set, loop, b, cmd, rest) => (ref ? ref + f(a) : set ? (/^[oi]f$/.test(set) ? set : f(set)) : loop ? loop + f(b) : cmd + rest.replace(RE_BASH_NAMED, (x, r, n, w) => (r ? r + f(n) : f(w)))));
@@ -149,7 +150,10 @@ function heldProgram(list, words, mode, ctx) {
   if (!x) return list;
   const v = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(x.w), n = v && v[1].toLowerCase(), t = v && own(ctx.vars, n) ? oneOf(ctx.vars[n].trim()) : more && mode === "bash" && (n === "shell" || n === "bash") ? "bash" : ""; // (`"$SHELL" -c …`: the user's, where the command sets none)
   const next = list[i + 1] ? list[i + 1].w : mode === "ps" && !words.pipeFrom ? "=" : ""; // (1.57: `"$R" -rf x`, `& $r -Recurse x` — a switch, not an operator of PowerShell's)
-  if (t && !/[\s,]/.test(t) && !t.includes(SHELL_VAR) && runs(approvalProgram(t)) && !(/^[-+*/%]?=/.test(next) || (!more ? /^-[a-z]+$/i.test(next) : mode === "ps" && RE_PS_OPERATOR.test(next)))) put(t);
+  // (1.57: a name set again in a branch: the one of its values that does a file, with the words behind it)
+  const held = more && v && ctx.vars[n] === SHELL_VAR && ctx.folds && ctx.folds[mode + ":=" + n], some = held && shellWork(ctx, held.length) ? held.map((h) => (mode === "bash" ? h.trim().split(/\s+/) : [h])).find((h) => runs(approvalProgram(h[0]))) : null;
+  if (some) list.splice(i, 1, ...some.map((w) => ({ ...x, w, r: w, q: false })));
+  else if (t && !/[\s,]/.test(t) && !t.includes(SHELL_VAR) && runs(approvalProgram(t)) && !(/^[-+*/%]?=/.test(next) || (!more ? /^-[a-z]+$/i.test(next) : mode === "ps" && RE_PS_OPERATOR.test(next)))) put(t);
   else if (mode === "ps") {
     const a = ctx.alias && own(ctx.alias, x.w.toLowerCase()) ? ctx.alias[x.w.toLowerCase()] : null, up = ctx.segsNow && words.idx > 0 && !words.contOf && !words.pipeFrom ? ctx.segsNow[words.idx - 1] : null;
     if (a) put(a);
@@ -511,6 +515,7 @@ function noteValues(words0, mode, ctx, next) {
       if (!names.length) names.push("reply");
       if (here !== undefined || proc) {
         const t = here !== undefined ? (byMore(ctx) ? heldText(here, mode, ctx) : text(here)) : printedText(lastOf(words0, ctx), mode, ctx), each = t.trim().split(/\s+/);
+        if (list) noteWas(mode, list, ctx);
         if (list) (ctx.arrays || (ctx.arrays = Object.create(null)))[list.toLowerCase()] = t.trim();
         else names.forEach((n, i) => putVar(ctx, mode, n, i === names.length - 1 ? each.slice(i).join(" ") : each[i] || ""));
         if (here !== undefined) for (const n of list ? [list] : names) noteKin(n.toLowerCase(), here, mode, ctx);
@@ -522,6 +527,7 @@ function noteValues(words0, mode, ctx, next) {
       if (!loop && ctx.looped) for (const n of names) (ctx.outs || (ctx.outs = new Set())).add(n.toLowerCase()); // (what it read of a loop's item)
     } else if (p === "mapfile" || p === "readarray") { // (the lines it reads: an array's elements)
       const name = words.slice(1).filter((w, i, l) => !/^-/.test(w) && !/^-[dnOsuCc]$/.test(l[i - 1] || "")).pop(), from1 = (words0.procs || []).some((x) => x.stdin) ? lastOf(words0, ctx) : words0.pipeFrom, here = [...(words0.herestrings || []), ...docsOf(words0)][0];
+      if (name) noteWas(mode, name, ctx);
       if (name && (from1 || here !== undefined)) (ctx.arrays || (ctx.arrays = Object.create(null)))[name.toLowerCase()] = here !== undefined ? text(here).trim() : printedText(from1, mode, ctx);
     } else if (p === "set") {
       const at = words.findIndex((w, i) => i > 0 && (w === "--" || !/^[-+]/.test(w)));
@@ -601,8 +607,8 @@ function psSeveral(words, ctx) {
 
 // ---- Functions and script blocks, called with their arguments. The lexer reads a body where it is written, its parameters unknown; a call
 // reads it once more with them (shellApprovalActions).
-// Where each { … } ends, quotes and comments left out: Map(open → close). One pass.
-function bracePairs(text, mode) {
+// Where each { … } (or ( … ): a, b) ends, quotes and comments left out: Map(open → close). One pass.
+function bracePairs(text, mode, a = "{", b = "}") {
   const out = new Map(), open = [], esc = mode === "ps" ? "`" : "\\";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -610,8 +616,8 @@ function bracePairs(text, mode) {
     else if (c === "'") { const e = text.indexOf("'", i + 1); i = e < 0 ? text.length : e; }
     else if (c === '"') { for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === esc) i++; }
     else if (c === "#" && (!i || /[\s;]/.test(text[i - 1]))) { const e = text.indexOf("\n", i); i = e < 0 ? text.length : e; }
-    else if (c === "{") open.push(i);
-    else if (c === "}" && open.length) out.set(open.pop(), i);
+    else if (c === a) open.push(i);
+    else if (c === b && open.length) out.set(open.pop(), i);
   }
   return out;
 }
@@ -717,4 +723,4 @@ function calledBody(words, mode, ctx, prints) {
   } };
 }
 
-module.exports = { arrayGiven, bracePairs, heldText, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, noteChosen, LOOPS, __link };
+module.exports = { arrayGiven, isFileProgram, bracePairs, heldText, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, noteChosen, LOOPS, __link };

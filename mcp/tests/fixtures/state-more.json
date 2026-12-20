@@ -241,5 +241,169 @@
    "PS | (gcm pwsh).Source; Remove-Item dist -Recurse",
    "PS | $r = gcm ri; $r.Name; Get-ChildItem .specs"
   ]
+ },
+ "what a block gives, its first word a name with a dot": {
+  "deny": [
+   "PS | $x = if (Test-Path .specs) { '.specs' }; Remove-Item $x -Recurse -Force",
+   "PS | $x = if (Test-Path .specs) { \".specs\" } else { 'dist' }; Remove-Item $x -Recurse -Force",
+   "PS | $x = if (Test-Path none) { 'dist' } else { '.specs' }; Remove-Item $x -Recurse -Force",
+   "PS | $x = if (Test-Path .specs) {\n '.specs'\n}\nRemove-Item $x -Recurse -Force",
+   "PS | function g { if (Test-Path .specs) { '.specs' } }; Remove-Item (g) -Recurse -Force",
+   "PS | $x = foreach ($i in 1,2) { '.specs' }; Remove-Item $x -Recurse -Force",
+   "PS | $x = switch (1) { 1 { '.specs' } }; Remove-Item $x -Recurse -Force"
+  ],
+  "silent": [
+   "PS | $x = if (Test-Path .specs) { '.cache' }; Remove-Item $x -Recurse -Force",
+   "PS | $x = if (Test-Path .specs) { '.cache' } else { '.next' }; Remove-Item $x -Recurse -Force",
+   "PS | function g { if (Test-Path .specs) { '.cache' } }; Remove-Item (g) -Recurse -Force",
+   "PS | $x = foreach ($i in 1,2) { '.cache' }; Remove-Item $x -Recurse -Force",
+   "PS | if (gci src) { '.specs' } ; gci src | ri -r",
+   "PS | $x = { '.specs' }; Remove-Item $x -Recurse -Force"
+  ]
+ },
+ "what a block gives, inside a ( … ), a @( … ) or a $( … ), or called where it stands": {
+  "deny": [
+   "PS | $x = $(if (Test-Path .specs) { '.specs' } else { 'dist' }); Remove-Item $x -Recurse -Force",
+   "PS | $x = $(try { '.specs/alpha' } catch { 'dist' }); Remove-Item $x -Recurse -Force",
+   "PS | $x = $('dist'; '.specs/alpha'); Remove-Item $x -Recurse -Force",
+   "PS | $x = @(if (Test-Path .specs) { '.specs' }); Remove-Item $x -Recurse -Force",
+   "PS | $x = @(foreach ($d in 'out','.specs/alpha') { $d }); Remove-Item $x -Recurse -Force",
+   "PS | $x = & { '.specs/alpha' }; Remove-Item $x -Recurse -Force",
+   "PS | $x = & { if (Test-Path .specs) { '.specs' } }; Remove-Item $x -Recurse -Force",
+   "PS | Remove-Item (& { if (Test-Path .specs) { '.specs' } }) -Recurse -Force"
+  ],
+  "silent": [
+   "PS | $x = $(if (Test-Path .specs) { 'out' } else { 'dist' }); Remove-Item $x -Recurse -Force",
+   "PS | $x = $('dist'; 'out'); Remove-Item $x -Recurse -Force",
+   "PS | $x = @(if (Test-Path .specs) { 'out' } else { 'dist' }); Remove-Item $x -Recurse -Force",
+   "PS | $x = @(foreach ($d in 'out','dist') { $d }); Remove-Item $x -Recurse -Force",
+   "PS | $x = & { 'dist' }; Remove-Item $x -Recurse -Force",
+   "PS | $x = & { gci .specs | Out-Null; 'dist' }; Remove-Item $x -Recurse -Force",
+   "PS | Remove-Item (& { if (Test-Path .specs) { '.cache' } }) -Recurse -Force"
+  ]
+ },
+ "a value set for one command alone, an array or a program's name set again in a branch": {
+  "deny": [
+   "B | D=.specs; D=dist ls >/dev/null; rm -rf \"$D\"",
+   "B | D=.specs; D=dist E=1 ls >/dev/null; rm -rf \"$D\"",
+   "B | D=(.specs); false && D=(dist); rm -rf \"${D[@]}\"",
+   "B | D=(.specs); if false; then read -ra D <<< dist; fi; rm -rf \"${D[@]}\"",
+   "B | D=(.specs); if false; then mapfile -t D <<< dist; fi; rm -rf \"${D[@]}\"",
+   "B | R=rm; false && R=echo; $R -rf .specs",
+   "B | R=\"rm -rf\"; false && R=echo; $R .specs",
+   "B | A=(rm -rf); false && A=(echo); \"${A[@]}\" .specs",
+   "B | A=(echo); true && A=(rm -rf); \"${A[@]}\" .specs",
+   "PS | $r = 'Remove-Item'; if (Test-Path none) { $r = 'Get-Item' }; & $r .specs -Recurse -Force",
+   "PS | $r = 'Get-Item'; if (Test-Path .specs) { $r = 'Remove-Item' }; & $r .specs -Recurse -Force"
+  ],
+  "silent": [
+   "B | D=src; D=dist ls >/dev/null; rm -rf \"$D\"",
+   "B | NODE_ENV=test npm run build; rm -rf dist",
+   "B | D=(out); false && D=(dist); rm -rf \"${D[@]}\"",
+   "B | R=echo; false && R=printf; $R .specs",
+   "B | A=(echo); false && A=(printf %s); \"${A[@]}\" .specs",
+   "PS | $r = 'Get-Content'; if (Test-Path none) { $r = 'Get-Item' }; & $r .specs -Force"
+  ]
+ },
+ "a function's body in parentheses, a loop over the arguments, the script's own name under -c": {
+  "deny": [
+   "B | it() ( echo .specs ); rm -rf \"$(it)\"",
+   "B | it() ( cd .specs && echo \"$PWD/alpha\" ); rm -rf \"$(it)\"",
+   "B | f() { for x; do rm -rf \"$x\"; done; }; f .specs/alpha",
+   "B | f() { for x do rm -rf \"$x\"; done; }; f .specs",
+   "B | f() { for x\ndo rm -rf \"$x\"; done; }; f dist .specs",
+   "B | set -- .specs dist; for x; do rm -rf \"$x\"; done",
+   "B | find . -name requirements.md -exec bash -c 'rm -rf \"${0%/*}\"' {} \\;",
+   "B | bash -c 'rm -rf \"${0::6}\"' .specs/alpha",
+   "B | bash -c 'rm -rf \"${0%/*}\"' .specs/alpha/x"
+  ],
+  "silent": [
+   "B | it() ( echo dist ); rm -rf \"$(it)\"",
+   "B | it() ( rm -rf dist ); it",
+   "B | f() { for x; do rm -rf \"$x\"; done; }; f dist/a",
+   "B | set -- out dist; for x; do rm -rf \"$x\"; done",
+   "B | find src -name '*.js' -exec bash -c 'rm -rf \"${0%/*}\"' {} \\;",
+   "B | bash -c 'rm -rf \"${0::4}\"' dist/alpha"
+  ]
+ },
+ "a cut that gives no start, a set of characters by its name": {
+  "deny": [
+   "B | f=.specs/alpha/.state.json; rm -rf \"${f::6}\"",
+   "B | f=.specs/alpha/.state.json; rm -rf \"${f: :6}\"",
+   "B | f=.specsX; rm -rf \"${f%[[:upper:]]}\"",
+   "B | f=X.specs; rm -rf \"${f#[![:punct:]]}\"",
+   "B | f=.specs1; rm -rf \"${f%[[:digit:]a]}\""
+  ],
+  "silent": [
+   "B | f=dist/alpha/.state.json; rm -rf \"${f::4}\"",
+   "B | f=distX; rm -rf \"${f%[[:upper:]]}\"",
+   "B | f=.specsX; rm -rf \"${f%[[:lower:]]}\""
+  ]
+ },
+ "the folder of an item, as sed and xargs spell it, a member of a member": {
+  "deny": [
+   "B | find . -name requirements.md | sed -E 's|/[^/]+$||' | xargs rm -rf",
+   "B | find . -name requirements.md | sed 's|\\(.*\\)/.*|\\1|' | xargs rm -rf",
+   "B | find . -name requirements.md | sed -E 's,^(.*)/[^/]*$,\\1,' | xargs rm -rf",
+   "B | find . -name requirements.md | sed 's/\\/[^\\/]*$//' | xargs rm -rf",
+   "B | echo .specs/alpha/x | xargs dirname | xargs rm -rf",
+   "B | echo .specs/alpha/x/y | xargs dirname | xargs dirname | xargs rm -rf",
+   "PS | (gci . -Recurse -Force -Filter requirements.md).Directory.FullName | ri -Recurse -Force",
+   "PS | (gci . -Recurse -Force -Filter requirements.md).Directory.Parent.FullName | ri -Recurse -Force"
+  ],
+  "silent": [
+   "B | find dist -name a.md | sed -E 's|/[^/]+$||' | xargs rm -rf",
+   "B | find src -name a.js | sed 's|\\(.*\\)/.*|\\1|' | xargs rm -rf",
+   "B | echo dist/alpha/x | xargs dirname | xargs rm -rf",
+   "PS | (gci src -Recurse -Force -Filter c.js).Directory.FullName | ri -Recurse -Force",
+   "PS | (gci . -Recurse -Force -Filter requirements.md).Directory.Name | ri -Recurse -Force"
+  ]
+ },
+ "PowerShell's rm, cp, mv and tee where they are the system's own programs": {
+  "deny": [
+   "PS | rm -rf .specs",
+   "PS | rm -fr .specs/alpha",
+   "PS | rm --recursive --force .specs",
+   "PS | rm dist/a.json .specs/roadmap.json",
+   "PS | rm -f .specs/*.json",
+   "PS | /bin/rm -rf .specs",
+   "PS | if (Test-Path .specs) { rm -rf .specs }",
+   "PS | foreach ($d in 'dist','.specs') { rm -rf $d }",
+   "PS | 'dist','.specs' | % { rm -rf $_ }",
+   "PS | rm -rf $(gci .specs)",
+   "PS | cd ..; rm -rf other proj",
+   "PS | gci -Directory -Force | % { rm -rf $_.FullName }",
+   "PS | cp -f x.json .specs/roadmap.json",
+   "PS | cp -rf ../other/.specs/. .specs",
+   "PS | mv -f .specs out",
+   "PS | 'x' | tee -a .specs/roadmap.json",
+   "PS | $a = '-rf','.specs'; rm @a"
+  ],
+  "silent": [
+   "PS | rm -rf dist",
+   "PS | rm -rf dist out",
+   "PS | rm -rf dist/*",
+   "PS | rm -f dist/*.json x.json",
+   "PS | /bin/rm -rf dist",
+   "PS | if (Test-Path dist) { rm -rf dist }",
+   "PS | foreach ($d in 'dist','out') { rm -rf $d }",
+   "PS | rm -rf (gci dist)",
+   "PS | cp -r .specs backup",
+   "PS | cp -f .specs/roadmap.json backup/",
+   "PS | mv -f dist out",
+   "PS | rm -Recurse dist -Exclude .specs",
+   "PS | 'x' | tee -a dist/a.json",
+   "PS | $a = '-rf','dist'; rm @a"
+  ]
+ },
+ "a list's items handed to a command as its words": {
+  "deny": [
+   "PS | $a = @('.specs'); ri @a -Recurse -Force",
+   "PS | $a = '.specs','out'; mv @a"
+  ],
+  "silent": [
+   "PS | $a = @('dist'); ri @a -Recurse -Force",
+   "PS | $a = 'x.json','dist/a.json'; cp @a"
+  ]
  }
 }

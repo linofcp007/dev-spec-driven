@@ -186,6 +186,7 @@ function shellStateCopy(c) {
   return { cwd: c.cwd, lost: c.lost, vars: dict(c.vars), unseen: set(c.unseen), arrays: dict(c.arrays), defs: set(c.defs), loops: dict(c.loops), ...(c.wholes ? { folds: dict(c.folds), tested: dict(c.tested), kin: dict(c.kin), outs: set(c.outs), lists: set(c.lists), dirs: c.dirs && c.dirs.slice(), prev: c.prev, args: c.args, cwds: c.cwds, alias: dict(c.alias), splat: dict(c.splat) } : {}) };
 }
 countReads(shellStateCopy);
+const RE_ASIDE = /^(?:nohup|setsid|start-(?:thread)?job|sajb|start-process|saps|start)$/; // (1.57: what runs on behind the call)
 function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   const out = [];
   const c = ctx || { vars: Object.create(null), cwd: "" };
@@ -245,7 +246,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // after the child that changed what is tracked, at a heredoc stdin sources); before it the second reads the same state, so its actions
   // are the first's: it tracks the state there (its children entered and left) and reads nothing (div: past kidAt)
   const kid = (from) => { c.kids = true; if (!(c.kidAt <= from)) c.kidAt = from; };
-  const afar0 = c.afar; // (1.52)
+  const afar0 = c.afar, aside0 = c.aside; // (1.52)
   let login = false;
   const stack = []; // (1.51) the second reading: the children it is inside, outermost first, each with the state before it (what is left at its end is never read: a nested script's own copy puts the state back)
   let fedSig = null; // (1.51) the first reading: the state at the start of a child's segment
@@ -273,7 +274,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       while (stack.length > keep) { Object.assign(c, stack.pop().state); }
       for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
     }
-    if (c.wholes) { c.segsNow = segs; c.afar = afar0; if (values) noteFlow(words, mode, c, depth); if (more) noteBranch(words, mode, c); words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
+    if (c.wholes) { c.segsNow = segs; c.afar = afar0; c.aside = aside0 || words.aside || words.slice(0, programAt(words, raw) + 1).some((w) => RE_ASIDE.test(approvalProgram(w))); if (values) noteFlow(words, mode, c, depth); if (more) noteBranch(words, mode, c); words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
     shellTrack(words.track || words, words.track ? words.track.raw : raw, mode, c, segs[si + 1]);
     if (values) noteValues(words, mode, c, segs[si + 1]); // (1.53)
     if (cmdRe && words.span && !words.openParen && c.loops) {
@@ -300,7 +301,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       noteTested(words, mode, c);
       noteWhole(words, raw, mode, c, segs[si + 1]);
     }
-    else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, mode, c);
+    else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, o.unix ? "bash" : mode, c);
     else {
       c.lead = c.proof && depth === 0 && si === 0 ? leadFolder(command, words, mode) : null; // (1.57)
       out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
@@ -409,7 +410,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
     out.push(...nested);
   });
-  if (c.wholes) c.afar = afar0;
+  if (c.wholes) { c.afar = afar0; c.aside = aside0; }
   if (more) leaveBranches(c, branch0);
   if (values && stack.length) Object.assign(c, stack[0].state); // (1.53: a ( … ) at its end — a function's body is read in the caller's own state)
   // (review 2) …the script once more as cmd.exe runs it, where that is another text: no file-system question (a short name by its rule
@@ -513,6 +514,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
         if (i < lead || !(m = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(w))) return;
         // (a Bash array, `A=(git checkout)`: the lexer ends the word at `(` — its elements are the next simple command)
         const array = m[2] === "" && i === words.length - 1 && !!words.openParen;
+        if (array) noteWas(mode, m[1], ctx); // (1.57)
         if (array) (ctx.arrays || (ctx.arrays = Object.create(null)))[m[1].toLowerCase()] = (words.arrayMore && own(ctx.arrays, m[1].toLowerCase()) ? ctx.arrays[m[1].toLowerCase()] + " " : "") + (arrayGiven(words, ctx) || (nextSeg ? nextSeg.join(" ") : "")); // (arrayMore, 1.52: `A+=( … )`)
         set(m[1], m[2], subst.includes(i) || array, (words.printed || []).includes(i));
       });
@@ -1069,14 +1071,14 @@ function approvalGuardDecision(payload, level, opts = {}) {
     const took = W ? wholeTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : false;
     // (1.53) …and the state's own files and folders, by what its words stand for
     // (1.57: and by its third reading)
-    const got = W && took !== true ? [W.second, W.third].reduce((g, R) => { if (!R || (g && keep(g.acts).length)) return g; const r = reachTakes(R, opts.project || payload.cwd, opts.later !== false, opts.sub === true); return { acts: r.acts, later: r.later || !!(g && g.later), maybe: (!!r.maybe && (!W.told || R === W.third)) || !!(g && g.maybe) }; }, null) : null, reached = got ? keep(got.acts) : [];
+    const got = W && took !== true ? [W.second, W.third].reduce((g, R) => { if (!R || (g && keep(g.acts).length)) return g; const r = reachTakes(R, opts.project || payload.cwd, opts.later !== false, opts.sub === true); return { acts: r.acts, later: r.later || !!(g && g.later), maybe: Math.max(!W.told || R === W.third ? r.maybe || 0 : 0, (g && g.maybe) || 0) }; }, null) : null, reached = got ? keep(got.acts) : [];
     if (reached.length) actions = actions.concat(reached);
     else if (got && got.later && took !== "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
     if (took === "later" && !reached.length) { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
     else if (took && took !== "later") actions = actions.concat(keep([took === true ? shellDown("specs") : { kind: "unreadable", why: "too-long", expanded: "folders", length: APPROVAL_COMMAND_MAX, source: "shell" }]));
     // (1.57) what a condition the text does not decide may take, above .specs/: the after-check looks at the files once the call is over — in the
-    // background, or under Monitor, it runs on and nothing looks: the user is asked
-    else if (got && got.maybe && !actions.length && opts.sub !== true && (tool === "Monitor" || ti.run_in_background === true)) actions.push({ kind: "unreadable", why: "background", source: "shell" });
+    // background, or under Monitor, or where the command itself leaves it running (2), it runs on and nothing looks: the user is asked
+    else if (got && got.maybe > (tool === "Monitor" || ti.run_in_background === true ? 0 : 1) && !actions.length && opts.sub !== true) actions.push({ kind: "unreadable", why: "background", source: "shell" });
   }
   actions = keep(actions); // (every reader's list filtered already: a no-op but for the MCP approval tools' and the partial payload's)
   if (opts.projectUnreadable === true && actions.length) actions.push({ kind: "unreadable", why: "project", source: "mcp" });

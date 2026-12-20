@@ -407,7 +407,7 @@ function leadFolder(command, words, mode) {
 function specsWriteActions(words, raw, ctx, mode, nextSeg) {
   const m = mode === "ps" || mode === "cmd" ? mode : "bash";
   const out = new Map(); // (each action once, as it comes — never spread into a call: a command can hold more than a call takes)
-  for (const o of shellSegOps(words, raw || words, m, nextSeg)) for (const a of shellOpActions(o, m, ctx)) out.set(JSON.stringify(a), a);
+  for (const o of shellSegOps(words, raw || words, m, nextSeg)) for (const a of shellOpActions(o, o.unix ? "bash" : m, ctx)) out.set(JSON.stringify(a), a);
   const at = out.size && ctx && ctx.lead ? shellHoldsSpecs(ctx.lead, ctx) : null;
   if (typeof at === "string") { ctx.proof.at = at; ctx.proof.acts = [...out.values()]; return []; } // (1.57)
   return [...out.values()];

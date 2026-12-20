@@ -314,6 +314,7 @@ function shellCommandWords(cmd, mode, uni) {
   // (1.50) cmd.exe's `;` → semiNext: the words after it; a ( … ) → the simple commands in it (psGroup: from, the list, its depth), and
   // each of those its innermost one (groupOf)
   segs.forEach((sg, i) => { if (sg.semi && segs[i + 1]) { sg.semiNext = segs[i + 1]; segs[i + 1].semiTail = true; } });
+  if (segs.aside) { const at = new Map(); for (const [a, b] of segs.aside) { at.set(a, (at.get(a) || 0) + 1); at.set(b, (at.get(b) || 0) - 1); } let n = 0; segs.forEach((sg, i) => { n += at.get(i) || 0; if (n > 0) sg.aside = true; }); } // (1.57)
   const open = Object.create(null);
   segs.forEach((sg, i) => {
     const st = open[sg.lex] || (open[sg.lex] = []);
@@ -389,6 +390,7 @@ function blockOwner(seg, level, segs) {
   while (j >= 0 && !(segs[j].lex === seg.lex && segs[j].brace === level)) j--;
   return j >= 0 && segs[j].openBrace ? segs[j] : null;
 }
+const RE_PS_JOB = /^(?:start-(?:thread)?job|sajb|-asj(?:o|ob)?)$/i;
 // The lexer (see shellCommandWords): reads s from `start` — to its end, or, inSub, to the `)` closing a `$(` (its index is
 // returned) — pushing every simple command it finds (nested ones too) into segs.
 function shellLexList(s, start, mode, segs, inSub, depth) {
@@ -405,6 +407,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   // (1.53) ranAt: by word, the last command of each substitution in it whose output is not known so — null: more than one statement (seg.outs,
   // shell-values.js printedWord) —; braces: PowerShell's { … } open here (seg.brace, openBrace: one opened behind it)
   let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null, unsaid = [], ranAt = null, writesRan = null, braces = 0, scope = null;
+  const jobs = []; // (1.57: of each { … } open, the simple command that runs it as a job; -1: none)
   const ran = (body, at) => {
     const t = body.length > 64 ? SHELL_VAR : RE_HERE_COMMAND.test(body) ? "$PWD" : RE_VAR_ALONE.test(body) ? body.trim() : SHELL_VAR;
     subIn = true; outs.push(cur.length, t);
@@ -426,13 +429,16 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   // segment (a case pattern's, where a case is the innermost compound — its words are no command)
   const cmp = [], cmpN = Object.create(null);
   let closed = null, caseEnd = null;
-  const cmpOpen = (k, at, own) => { cmp.push({ k, at, own }); cmpN[k] = (cmpN[k] || 0) + 1; };
+  // (1.57) listAt: where the list of commands it is in begins — what a single `&` behind it leaves running (segs.aside: from … to each)
+  let listAt = segs.length;
+  const listUp = [], aside = (from) => { if (segs.length > from) (segs.aside || (segs.aside = [])).push([from, segs.length]); };
+  const cmpOpen = (k, at, own) => { cmp.push({ k, at, own, list: listAt }); cmpN[k] = (cmpN[k] || 0) + 1; };
   // a closer ends its kind's innermost compound and any left open inside it (each marked where another process runs it)
   const cmpClose = (k) => {
     if (!cmpN[k]) return;
     let r;
     do { r = cmp.pop(); cmpN[r.k]--; if (r.own) ownSegs(segs, r.at, mode); } while (r.k !== k);
-    closed = r.at;
+    closed = r.at; listAt = r.list;
   };
   // the compounds a simple command opens: its leading reserved words (`if`, `! while`, `then case`, coproc's: another process's), or
   // the one it closes; a command coproc runs is another process's too. A reserved word is a plain one: no quote (seg.quoted, its
@@ -699,6 +705,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       if (comma && sg) sg.openList = true;
       if (paren < low) low = paren;
       if (c === "\n" && heredocs.length) i = heredocBodies(i + 1) - 1;
+      if (pipeIn === null) listAt = segs.length;
       continue;
     }
     if (c === " " || c === "\t" || (segs.uni && !bash && (cmdm ? RE_CMD_UNI_BLANK : RE_UNI_BLANK).test(c))) { endWord(); continue; }
@@ -744,6 +751,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       if (ps && !had && shut && low === Infinity && pipeIn === null) again = paren + 1;
       groups.push((!had || kw) && n !== "(" ? segs.length : -1); // (a Bash subshell: another process — ownSegs at its `)`)
       paren++; if (n === "(" && !arith) arith = paren + 1;
+      listUp.push(listAt); listAt = segs.length;
       if (bash) scope = { k: "(", up: scope, n: scope ? scope.n + 1 : 1 };
       continue;
     }
@@ -754,7 +762,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       const at = paren ? groups.pop() : -1;
       shut = paren > 0;
       if (at >= 0) ownSegs(segs, at, mode);
-      if (paren) { paren--; while (scope && scope.k === "{") scope = scope.up; if (scope) scope = scope.up; }
+      if (paren) { paren--; if (listUp.length) listAt = listUp.pop(); while (scope && scope.k === "{") scope = scope.up; if (scope) scope = scope.up; }
       if (paren < arith) arith = 0;
       continue;
     }
@@ -777,7 +785,8 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       const pos = bash && c === "{" ? (had ? cmdPos(has ? words.concat(cur) : words) : { own: false }) : null;
       const sg = endSeg();
       if (sg && c === "&" && n === "&") sg.onPass = true;
-      if (ps && c === "{") { braces++; if (had && sg) sg.openBrace = true; } else if (ps && c === "}" && braces) braces--;
+      if (ps && c === "{") { braces++; if (had && sg) sg.openBrace = true; jobs.push(had && sg && sg.some((w) => RE_PS_JOB.test(w)) ? sg.idx : -1); listUp.push(listAt); listAt = segs.length; }
+      else if (ps && c === "}" && braces) { braces--; const job = jobs.pop(); if (job >= 0) aside(job); if (listUp.length) listAt = listUp.pop(); }
       if (cmdm && c === ";" && had && sg) sg.semi = true; // (1.50) cmd.exe: a separator of words too, as a blank is (cmdChain)
       if (pos) cmpOpen("{", segs.length, pos.own || (had ? !!(sg && sg.pipeFrom) : pipeIn !== null));
       else if (bash && c === "}" && !had) cmpClose("{");
@@ -785,7 +794,8 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       // (review 1, R1-PRE-08) Bash: the command a single `&` ends runs in the background — a subshell (`&&` is no such end); (review 2,
       // R2-PRE-03) a compound one whole
       if (bash && c === "&" && n !== "&" && s[i - 1] !== "&" && (closed !== null || (had && sg))) ownSegs(segs, closed !== null ? closed : sg.idx, mode);
-      if (c === ";" || c === "&") { pipeIn = null; closed = null; }
+      if (!cmdm && c === "&" && n !== "&" && !/[&;]/.test(s[i - 1] || "") && (bash || (had && !/=$/.test(sg[sg.length - 1])))) aside(listAt); // (PowerShell 7's too — not its call operator)
+      if (c === ";" || c === "&") { pipeIn = null; closed = null; if (n !== "&" && s[i - 1] !== "&") listAt = segs.length; }
       if (paren < low) low = paren;
       continue;
     }
