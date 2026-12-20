@@ -984,6 +984,34 @@ function shellFolderHolds(g, ctx) {
   const real = diskFolder(ctx), at = real(g);
   return specsFolder(at, real(ctx.project)) || [".specs", ".git/.specs"].some((x) => fs.existsSync(at + "/" + x));
 }
+// (1.57) The proof a clean-up of one plain folder needs (shell-git.js leadFolder): is g, below the project's folder, a folder that holds nothing of any
+// project's .specs/? No link on its way from the project's (its real path is the project's and the same names), none of the project's own .specs/ /
+// .guardian/ at, above or below it (a link may put them there), and below it EVERYTHING read: plain files and folders alone (a link, a junction or
+// anything else: no), none of a name spec state has — a .specs/, a .guardian/, a .git (another repository: its guards' record), or a file the guard
+// stands on, wherever a project links to it. A folder that can't be read, one that is not there, or the bound reached: not proven.
+const PLAIN_FOLDERS = 1000, PLAIN_ENTRIES = 10000, PLAIN_MS = 1000; // (about 100 ms where the disk has them at hand; the time: a disk that has not)
+const RE_SPEC_NAME = /^(?:\.specs|\.guardian|\.git|\.state\.json|roadmap\.json|observed\.jsonl|guardian\.cjs)$/i;
+function plainFolder(g, ctx) {
+  const until = Date.now() + PLAIN_MS, P = path.resolve(ctx.project), rel = path.relative(P, g), real = (d) => fs.realpathSync.native(d);
+  const under = (a, b) => { const r = path.relative(a, b); return r === "" || (r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r)); };
+  if (rel === "" || !under(P, g)) return false;
+  let entries = 0, dir = null;
+  try {
+    const top = real(g), left = [top];
+    if (path.relative(path.join(real(P), rel), top) !== "" || top.split(/[\\/]/).some((n) => RE_SPEC_NAME.test(n))) return false;
+    for (const n of [".specs", ".guardian"]) { const its = fs.existsSync(path.join(P, n)) ? real(path.join(P, n)) : null; if (its && (under(its, top) || under(top, its))) return false; }
+    for (let i = 0; i < left.length; i++) {
+      if (i >= PLAIN_FOLDERS) return false;
+      dir = fs.opendirSync(left[i], { bufferSize: 512 });
+      for (let e = dir.readSync(); e; e = dir.readSync()) {
+        if (++entries > PLAIN_ENTRIES || Date.now() > until || RE_SPEC_NAME.test(e.name) || !(e.isFile() || e.isDirectory())) return false;
+        if (e.isDirectory()) left.push(path.join(left[i], e.name));
+      }
+      dir.closeSync(); dir = null;
+    }
+    return true;
+  } catch { return false; } finally { if (dir) try { dir.closeSync(); } catch { /* closed */ } }
+}
 // The paths of an operation that a code edit is (the edit guard — shellWriteTargets): written, replaced, received (the sources' names
 // in the folder). Variables put in; one standing first ($TMP/x.ts) — anywhere — is left out. git's restores are not read here: the edit
 // guard leaves git to the user (`git checkout -- src/a.ts`, a stash, a merge — no prompt on git).
@@ -1015,4 +1043,4 @@ function shellOpPaths(o, mode, ctx) {
 
 module.exports = { textAt, diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
   nameKeeps, globRun, listedWhole, itemIn, findRun, regexGlobs, rsyncWhole,
-  wholeTakes, wholeProjects, shellHoldsSpecs, shellFolderHolds, shellOpPaths, __link };
+  wholeTakes, wholeProjects, shellHoldsSpecs, shellFolderHolds, plainFolder, shellOpPaths, __link };

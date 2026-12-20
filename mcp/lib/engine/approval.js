@@ -18,11 +18,11 @@ let APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadB
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS; // shell-lex.js
 let lowersApprovalGuard, approvalGuardInput, guardInput; // guards.js
-let approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadOf; // shell-git.js
+let approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder; // shell-git.js
 let shellWork, APPROVAL_CHILD_SEG, shellSegOps, cmdBare, cmdIfWords, sameWords, cmdGluedShell, psAssignForms, psAssigned, psGluedAssign, shellBuilt,
   SHELL_VAR, shellVarText, shellVarNames, shellLoopText, braceExpand, braceAny, SHELL_ANY, shellPathFacts, psListHeld, psLoopList, RE_PS_GROUP_HEAD,
   psStrings, cmdFor, cmdChain, psParams, SHORT_DISK_PATHS, APPROVAL_CHILD_WORK, APPROVAL_TRACK_WORK, shellDown, shellGlob; // shell-files.js
-let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders,
+let wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts, holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, plainFolder, removedFolders,
   wholeTakes; // shell-folders.js
 let psListed, markOf; // shell-folders.js · shell-values.js
 let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow; // shell-values.js
@@ -33,11 +33,11 @@ let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksIn
 function __link(E) { ({ byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
-  approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadOf, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
+  approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
   cmdBare, cmdIfWords, sameWords, cmdGluedShell, psAssignForms, psAssigned, psGluedAssign, shellBuilt, SHELL_VAR, shellVarText, shellVarNames,
   shellLoopText, braceExpand, braceAny, SHELL_ANY, shellPathFacts, psListHeld, psLoopList, RE_PS_GROUP_HEAD, psStrings, cmdFor, cmdChain, psParams,
   SHORT_DISK_PATHS, APPROVAL_CHILD_WORK, APPROVAL_TRACK_WORK, shellDown, shellGlob, wholeWords, RE_SAME_SHELL, noteTested, noteWhole, RE_AWAY, foldTexts,
-  holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, removedFolders, wholeTakes, isObj, userDefaults, approvalRolesFrom, own,
+  holdWhole, listedWhole, wholeCd, shellOpPaths, shellFolderHolds, plainFolder, removedFolders, wholeTakes, isObj, userDefaults, approvalRolesFrom, own,
   validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption, GUARDIAN_COMMAND, guardianShellActions,
   guardianGuardFilter, normalizeLang } = E); }
 
@@ -302,7 +302,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     }
     else if (c.collect) for (const o of shellSegOps(words, raw, mode, segs[si + 1])) c.collect(o, mode, c);
     else {
-      c.lead = depth === 0 && si < 4 ? leadOf(command, words, si, mode) : null; // (1.57)
+      c.lead = c.proof && depth === 0 && si === 0 ? leadFolder(command, words, mode) : null; // (1.57)
       out.push(...specsWriteActions(words, raw, c, mode, segs[si + 1]));
       c.lead = null;
     }
@@ -1004,7 +1004,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // ctx: the payload's cwd (a relative path's folder for Windows' reading of it) and that reading's disk budget
       // (1.45) project: the folder whose guard judges the call (opts.project — the approval hook's candidate): where a git pathspec
       // resolves to, and the -C folder of the one command whose exclude counts (gitCovers, gitRedoExact)
-      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS }, later: new Map(), laterMore: new Map(),
+      const ctx = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: { left: SHORT_DISK_PATHS }, moreDisk: { left: SHORT_DISK_PATHS }, later: new Map(), laterMore: new Map(), proof: { at: null, acts: [] },
         project: typeof opts.project === "string" && opts.project.trim() ? opts.project.trim() : null };
       actions = keep(shellApprovalActions(head, readLvl, 0, mode, meta, ctx));
       // (1.51) a script another process runs keeps its cd and variables: where a child changed what the reading tracks (kids) and the
@@ -1016,7 +1016,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
         const memo = opts.memo && typeof opts.memo === "object" ? opts.memo : {}, key = JSON.stringify([head, mode, readLvl, win, ctx.project]), lm = ctx.laterMore;
         if (memo.key !== key) {
           const before = new Map([...lm].map(([d, g]) => [d, g.length]));
-          const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: lm, laterMore: lm,
+          const own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: lm, laterMore: lm, proof: ctx.proof,
             project: ctx.project, own: true, workMax: APPROVAL_CHILD_WORK, kidAt: ctx.kidAt };
           const acts = keep(shellApprovalActions(head, readLvl, 0, mode, meta, own));
           Object.assign(memo, { key, acts, queued: [...lm].map(([d, g]) => [d, g.slice(before.get(d) || 0)]).filter(([, g]) => g.length), tooLong: own.tooLong, out: !!own.workOut });
@@ -1040,10 +1040,13 @@ function approvalGuardDecision(payload, level, opts = {}) {
       // second round) asks the parent's alone and says whether any are left; otherwise all, the parent's first (the hook's third)
       const asks = !actions.length || actions.every((a) => a.kind === "unreadable" && APPROVAL_ASK_WHYS.includes(a.why));
       const ordered = opts.later === "first" ? [...ctx.later] : [...ctx.later, ...ctx.laterMore];
-      const left = opts.later === false ? ctx.later.size + ctx.laterMore.size : opts.later === "first" ? ctx.laterMore.size : 0;
+      // (1.57) …and after all of them, every project's: the one plain folder a clean-up empties, where the disk has to PROVE it holds nothing of a .specs/
+      const proof = keep(ctx.proof.acts);
+      const left = opts.later === false ? ctx.later.size + ctx.laterMore.size + proof.length : opts.later === "first" ? ctx.laterMore.size + proof.length : 0;
       let held = false;
       if (asks && opts.later !== false) for (const [dir, got] of ordered) { const kept = keep(got); if (kept.length && shellFolderHolds(dir, ctx)) { actions = actions.concat(kept); held = true; break; } }
       if (asks && !held && left) { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
+      else if (asks && !held && proof.length && !plainFolder(ctx.proof.at, ctx)) actions = actions.concat(proof);
     }
   } else if (APPROVAL_EDIT_TOOLS.has(tool) && (typeof ti.file_path === "string" || typeof ti.notebook_path === "string")) {
     // a hand edit of .specs/roadmap.json or of a feature's .state.json (its approvals, evidence, history); 

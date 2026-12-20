@@ -56,31 +56,70 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
   rows("files git's diff, status or log names, by a path in .specs/", "deny", ["B | git diff --name-only -- .specs | xargs rm -f", "B | git status --porcelain .specs | cut -c4- | xargs rm -f", "B | for f in $(git diff --name-only .specs); do rm -f $f; done"]);
   rows("files git's diff, status or log names", "silent", ["B | git diff --name-only | xargs rm -f", "B | git diff --name-only -- src | xargs sed -i 's/a/b/'", "B | git status --porcelain .specs", "B | git log --name-only .specs | head"]);
 
-  // ---- a clean-up refused though its folder is none of the project's (shell-git.js leadRest): the command's FIRST simple command, all plain text, that
-  // removes what stands directly in a folder it names, or what find lists below one — judged by that folder, its text and then the disk. A wildcard
-  // anywhere else, a folder that is the project's or a link to it, anything that runs before: by the text alone, as it was
+  // ---- a clean-up refused though its folder is none of the project's (shell-git.js leadFolder): the command's FIRST simple command, all plain text, that
+  // removes what stands directly in ONE folder it names, or what find lists below one. By its text it is refused; the disk may PROVE the folder plain
+  // (shell-folders.js plainFolder): nothing but files and folders below it, all of them read, no name spec state has, no link. Nothing else is told apart
   {
-    const q = path.join(box, "ws2", "lead");
-    for (const d of [q, path.join(q, "sub"), path.join(q, "app", "pkg")]) { fs.mkdirSync(d, { recursive: true }); S.initProject(d, ["core"], "en", { approvalGuard: "deny" }); S.createFeature(d, "alpha", ["core"], "", undefined, "en"); }
-    for (const f of ["dist/b.json", "src/a.js", "out/x", "x.json"]) { fs.mkdirSync(path.dirname(path.join(q, f)), { recursive: true }); fs.writeFileSync(path.join(q, f), "{}"); }
+    const q = path.join(box, "ws2", "lead"), other = path.join(box, "ws2", "other"), made = (d) => { fs.mkdirSync(d, { recursive: true }); S.initProject(d, ["core"], "en", { approvalGuard: "deny" }); S.createFeature(d, "alpha", ["core"], "", undefined, "en"); };
+    for (const d of [q, other, path.join(q, "sub"), path.join(q, "app", "pkg"), path.join(q, "deep", "a", "b", "c", "d")]) made(d);
+    const put = (...files) => { for (const f of files) { fs.mkdirSync(path.dirname(path.join(q, f)), { recursive: true }); fs.writeFileSync(path.join(q, f), "{}"); } };
+    put("dist/b.json", "dist/.cache/x/y.js", "src/a.js", "out/x", "x.json", "clone/r/.git/HEAD", "wt/r/.git", "dg/.guardian/baseline.json", "st/kept/.state.json", "log/a/observed.jsonl", "rm/a/ROADMAP.json", "gc/guardian.cjs");
     const lead = (name, want, list) => { const wrong = list.map((l) => { const m = /^(B|PS)(?:@(\S+))? \| ([\s\S]+)$/.exec(l); return [judge(m[1], m[3], m[2] ? path.join(q, m[2]) : q), l]; }).filter((r) => r[0] !== want); ok(!wrong.length, "1.57 clean-ups — " + name + " (" + list.length + " commands, " + want + "; wrong: " + js(wrong) + ")"); };
-    lead("what stands directly in a build folder, what find lists below one, the files directly in the project's folder", "silent", [
-      "PS | Remove-Item dist/* -Recurse", "PS | Remove-Item dist\\* -Recurse -Force", "PS | Remove-Item -Path ./dist/* -Recurse -Force; npm run build", "PS | ri dist\\*,out\\* -r -fo", "PS | Remove-Item .next/* -Recurse -Force", "B | rm -rf dist/.*", "B | rm -rf dist/.* dist/* && npm run build",
-      "B | find dist -name '*.json' -delete", "B | find ./dist -type f -name '*.json' -exec rm -f {} +", "PS | gci . -File | Remove-Item", "PS | Get-ChildItem -File | Move-Item -Destination dist", "PS | gci -File *.json | ri",
-      "PS | foreach ($d in 'dist','out') { Remove-Item \"$d/*\" -Recurse -Force }", "PS | 'dist','out' | ForEach-Object { Remove-Item \"$_/*\" -Recurse -Force }",
+    lead("what stands directly in one build folder, what find lists below one", "silent", [
+      "PS | Remove-Item dist/* -Recurse", "PS | Remove-Item dist\\* -Recurse -Force", "PS | Remove-Item -Path ./dist/* -Recurse -Force; npm run build", "PS | ri 'dist\\*' -r -fo -ea 0", "PS | Remove-Item \"dist/.cache/*\" -Recurse -Force -Verbose -ErrorAction SilentlyContinue",
+      "PS | Remove-Item dist\\* -Recurse -Exclude .gitkeep", "PS | Remove-Item -Include '*.json' -Path dist/* -Recurse", "PS | Remove-Item dist/* -Recurse -Filter *.json\ngit status", "PS@dist | Remove-Item .cache/* -Recurse",
+      "B | rm -rf dist/.*", "B | rm -rf ./dist/.* dist/* && npm run build", "B | find dist -name '*.json' -delete", "B | find ./dist/ -type f -name '*.json' -exec rm -f {} +", "B | find dist \\( -name '*.json' -o -size +1M \\) -exec rm -f {} \\; -print", "B@dist | rm -rf .cache/.*",
+    ]);
+    lead("[stated] refused though harmless: more than one folder, a loop over folders written out, the files directly in the project's folder, a folder that is not there, a switch no list here has", "deny", [
+      "PS | ri dist\\*,out\\* -r -fo", "PS | Remove-Item dist/* out/* -Recurse", "PS | Remove-Item .next/* -Recurse -Force", "B | rm -rf .next/.*", "B | rm -rf dist/.* out/*", "B | rm -rf dist/.* out", "B | find dist out -name '*.json' -delete", "PS | Remove-Item dist/* -Recurse -Confirm:$false",
+      "PS | gci . -File | Remove-Item", "PS | Get-ChildItem -File | Move-Item -Destination dist", "PS | foreach ($d in 'dist','out') { Remove-Item \"$d/*\" -Recurse -Force }", "PS | 'dist','out' | ForEach-Object { Remove-Item \"$_/*\" -Recurse -Force }", "B | find dist -newer x.json -name '*.json' -delete", "B | rm -rf dist/*/.*",
     ]);
     lead("the same where the folder is the project's, holds it or stands in .specs/", "deny", [
-      "PS | Remove-Item ./* -Recurse", "PS | Remove-Item ../lead/* -Recurse", "PS | Remove-Item .specs/* -Recurse", "PS | Remove-Item dist/../* -Recurse", "PS | Remove-Item dist/*/* -Recurse", "PS | Remove-Item .specs/alpha/* -Recurse", "PS | Remove-Item sub/* -Recurse", "PS | Remove-Item app/* -Recurse",
-      "B | rm -rf .*", "B | rm -rf sub/.*", "B | find . -name '*.json' -delete", "B | find sub -name '*.json' -delete", "B | find app -name '*.json' -delete", "B | find dist .specs -name '*.json' -delete", "PS | gci . -File -Recurse | Remove-Item", "PS | gci .specs -File | Remove-Item", "PS@.specs | gci -File | ri", "PS | foreach ($d in 'dist','.') { Remove-Item \"$d/*\" -Recurse }", "PS | 'dist','.specs' | % { Remove-Item \"$_/*\" -Recurse }", "PS | foreach ($d in 'dist','sub') { Remove-Item \"$d/*\" -Recurse }", "PS@.. | Remove-Item lead/* -Recurse", "B@.. | rm -rf lead/.*",
+      "PS | Remove-Item ./* -Recurse", "PS | Remove-Item ../lead/* -Recurse", "PS | Remove-Item .specs/* -Recurse", "PS | Remove-Item dist/../* -Recurse", "PS | Remove-Item dist/*/* -Recurse", "PS | Remove-Item .specs/alpha/* -Recurse", "PS | Remove-Item sub/* -Recurse", "PS@.. | Remove-Item lead/* -Recurse", "B@.. | rm -rf lead/.*",
+      "B | rm -rf .*", "B | rm -rf sub/.*", "B | find . -name '*.json' -delete", "B | find sub -name '*.json' -delete", "B | find dist .specs -name '*.json' -delete", "PS | gci . -File -Recurse | Remove-Item", "PS | gci .specs -File | Remove-Item", "PS@.specs | gci -File | ri", "PS | foreach ($d in 'dist','.') { Remove-Item \"$d/*\" -Recurse }",
     ]);
-    lead("the same behind another command, beside one, in a loop, or through a link find follows", "deny", [
-      "B | ln -s . d; rm -rf d/.*", "B | rm -rf d/.* & ln -s . d", "B | rm -rf d/.* $(ln -s . d)", "B | while rm -rf d/.*; do ln -s . d; done", "PS | New-Item -ItemType Junction d -Target .; Remove-Item d/* -Recurse", "PS | function f { Remove-Item d/* -Recurse }; New-Item -ItemType Junction d -Target .; f",
-      "PS | cd sub; Remove-Item dist/* -Recurse", "PS | cd .specs; gci . -File | Remove-Item", "PS | cd sub; foreach ($d in 'dist') { Remove-Item \"$d/*\" -Recurse }", "PS | foreach ($d in 'd') { Remove-Item \"$d/*\" -Recurse; New-Item -ItemType Junction d -Target . }", "B | find -L dist -name '*.json' -delete", "B | find dist -name '*.json' -exec ln -s .. d \\; -delete",
+    lead("the same where something below it may be spec state: a guarded project at any depth, another repository, dev-guardian's folder, a file of a state file's name", "deny", [
+      "PS | Remove-Item app/* -Recurse", "PS | Remove-Item app/* -Recurse -Include *.md -Force", "B | find app -name '*.json' -delete", "PS | Remove-Item deep/* -Recurse -Force", "B | rm -rf deep/.*", "B | rm -rf deep/a/b/.*", "B | rm -rf clone/.*", "B | rm -rf wt/.*", "B | rm -rf dg/.*", "B | rm -rf st/.*", "B | rm -rf st/kept/.*", "B | rm -rf log/.*", "B | rm -rf rm/.*", "B | rm -rf gc/.*",
+    ]);
+    lead("the same behind another command, beside one, in a loop, through a link find follows, or with a value in it", "deny", [
+      "B | ln -s . d; rm -rf d/.*", "B | rm -rf dist/.* & ln -s . d", "B | rm -rf dist/.* $(ln -s . d)", "B | while rm -rf dist/.*; do ln -s . d; done", "B | rm -rf dist/.* | cat", "PS | New-Item -ItemType Junction d -Target .; Remove-Item d/* -Recurse", "PS | function f { Remove-Item dist/* -Recurse }; New-Item -ItemType Junction d -Target .; f",
+      "PS | cd sub; Remove-Item dist/* -Recurse", "PS | cd .specs; gci . -File | Remove-Item", "PS | cd sub; foreach ($d in 'dist') { Remove-Item \"$d/*\" -Recurse }", "B | find -L dist -name '*.json' -delete", "B | find dist -follow -name '*.json' -delete", "B | find dist -name '*.json' -exec ln -s .. d \\; -delete", "B | find dist -name '*.json' -exec rm -rf .specs/alpha/.* \\;",
+      "PS | foreach ($null in 'dist') { Remove-Item \"$null/*\" -Recurse -Force }", "PS | Remove-Item \"$null/*\" -Recurse -Force", "PS | Remove-Item $HOME/* -Recurse -Force",
+    ]);
+    lead("what stands behind a clean-up is judged by its own text", "deny", [
+      "PS | Remove-Item dist/* -Recurse; Remove-Item .git/* -Recurse -Force", "PS | Remove-Item dist/* -Recurse && Remove-Item ./* -Recurse -Include *.md -Force", "B | rm -rf dist/.*; rm -rf .specs/.*", "B | rm -rf dist/.* && rm -rf .specs", "B | rm -rf dist/.* || rm -rf sub/.*", "B | rm -rf dist/.*\nfind . -name .state.json -delete",
+      "PS | foreach ($d in 'dist') { Remove-Item \"$d/*\" -Recurse }; Remove-Item .specs/* -Recurse -Filter *.md -Force", "PS | 'dist','out' | % { Remove-Item \"$_/*\" -Recurse -Force }; Remove-Item ./* -Recurse -Include *.md -Force", "PS | gci .specs . -File | ri", "PS | gci .specs ./ -File | Move-Item -Destination dist -Force",
     ]);
     let why = null;
-    try { fs.symlinkSync(q, path.join(q, "lnk"), "junction"); fs.symlinkSync(path.join(q, ".specs", "alpha"), path.join(q, "feat"), "junction"); } catch (e) { why = e.code || String(e); }
-    if (why) skip("1.57 clean-ups — a folder that is a link to the project's, or to a feature's", "no links here (" + why + ")");
-    else lead("a folder that is a link to the project's, or to a feature's", "deny", ["PS | Remove-Item lnk/* -Recurse", "B | rm -rf lnk/.*", "B | find lnk/ -name '*.json' -delete", "PS | Remove-Item feat/* -Recurse", "B | rm -rf feat/.*"]);
+    const ln = (to, at) => { fs.mkdirSync(path.dirname(path.join(q, at)), { recursive: true }); fs.symlinkSync(path.resolve(q, to), path.join(q, at), "junction"); };
+    try { ln(".", "lnk"); ln(".specs/alpha", "feat"); ln("out", "plain"); ln("../other/.specs/alpha", "ox"); ln(".specs/alpha", "in/feat"); ln("out", "in2/a/b/plain"); ln("out/..", "up/lead"); } catch (e) { why = e.code || String(e); }
+    if (why) skip("1.57 clean-ups — links", "no links here (" + why + ")");
+    else {
+      lead("a folder reached through a link, or that holds one at any depth", "deny", ["PS | Remove-Item lnk/* -Recurse", "B | rm -rf lnk/.*", "B | rm -rf lnk/dist/.*", "B | find lnk/ -name '*.json' -delete", "PS | Remove-Item feat/* -Recurse", "B | rm -rf feat/.*", "B | rm -rf plain/.*", "B | rm -rf ox/.*", "B | rm -rf ox/.* ox/*", "B | find ox/ -name '*.json' -delete", "PS | Remove-Item ox/* -Recurse -Force",
+        "PS | Remove-Item in\\* -Recurse -Force -Exclude .gitkeep", "PS | Remove-Item -Path in\\* -Include *.md -Recurse", "B | rm -rf in2/.*", "B | rm -rf up/.*", "PS | gci -File | Move-Item -Destination feat -Force"]);
+      // …the project's own .specs/ and .guardian/, links to folders in it: where they really are
+      const l2 = path.join(box, "ws2", "linked"), by = (c) => judge("B", c, l2);
+      made(l2); fs.mkdirSync(path.join(l2, ".specs", "alpha", "notes"), { recursive: true }); fs.mkdirSync(path.join(l2, "gd", "g"), { recursive: true }); fs.mkdirSync(path.join(l2, "free"));
+      fs.renameSync(path.join(l2, ".specs"), path.join(l2, "keep")); fs.symlinkSync(path.join(l2, "keep"), path.join(l2, ".specs"), "junction"); fs.symlinkSync(path.join(l2, "gd", "g"), path.join(l2, ".guardian"), "junction");
+      const got = ["rm -rf keep/.*", "rm -rf keep/alpha/notes/.*", "rm -rf gd/.*", "rm -rf gd/g/.*", "rm -rf free/.*"].map(by);
+      ok(js(got) === js(["deny", "deny", "deny", "deny", "silent"]), "1.57 clean-ups — a project whose .specs/ or .guardian/ is a link: the folder it leads to, one above it and one in it are refused, another is not (got " + js(got) + ")");
+    }
+    // …the proof itself: what can't be read, what is neither a file nor a folder, and the bounds — a folder of any size costs what the bound costs
+    {
+      const open = fs.opendirSync, now = Date.now, ctx = { project: q, win: process.platform === "win32" }, at = path.join(q, "dist").replace(/\\/g, "/"), plain = (g = at) => E.plainFolder(g, ctx);
+      const entry = (name, kind) => ({ name, isFile: () => kind === "file", isDirectory: () => kind === "dir" });
+      let opened = 0, read = 0, closed = 0;
+      const fake = (of) => { opened = read = closed = 0; fs.opendirSync = (d) => { opened++; const f = of(d); let i = 0; return { readSync: () => { read++; return f(i++); }, closeSync: () => { closed++; } }; }; try { return plain(); } finally { fs.opendirSync = open; } };
+      const got = { real: plain(), itself: plain(q.replace(/\\/g, "/")), outside: plain(path.join(q, "..", "other").replace(/\\/g, "/")), missing: plain(at + "/none"), file: plain(at + "/b.json") };
+      ok(js(got) === js({ real: true, itself: false, outside: false, missing: false, file: false }), "1.57 clean-ups — the proof: a plain folder below the project's, and no other (got " + js(got) + ")");
+      const sock = fake(() => (i) => (i ? null : entry("s", "other"))), shut = closed === opened, none = fake((d) => (i) => { if (/sub2$/.test(d)) throw Object.assign(new Error("x"), { code: "EACCES" }); return i ? null : entry("sub2", "dir"); }), small = fake(() => (i) => (i < 9000 ? entry("f" + i, "file") : null));
+      ok(sock === false && shut && none === false && small === true, "1.57 clean-ups — the proof: an entry that is neither a file nor a folder, or a folder that can't be read, is none (got " + js([sock, shut, none, small]) + ")");
+      const wide = fake(() => (i) => entry("f" + i, "file")), wideRead = read, long = fake(() => (i) => (i ? null : entry("d", "dir"))), longOpened = opened;
+      let t = 0;
+      Date.now = () => (t += 100);
+      let slow; try { slow = fake(() => (i) => (i < 50 ? entry("f" + i, "file") : null)); } finally { Date.now = now; }
+      ok(wide === false && wideRead <= 10001 && long === false && longOpened <= 1000 && slow === false && read < 50, "1.57 clean-ups — the proof stops at its bounds: entries, folders, and a disk that takes its time (got " + js([wide, wideRead, long, longOpened, slow, read]) + ")");
+    }
   }
 
   // ---- what it costs, beside what the two readings before it do with a text of the same length (never in milliseconds alone)
