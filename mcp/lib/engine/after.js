@@ -619,11 +619,13 @@ function settle(project, ctx) {
   return failed;
 }
 // (review 3) Is the project gone from its path — once the undos are done, no .specs/ there and nothing else either: an empty folder (a
-// submodule git emptied), a file or nothing (a clone deleted)? No entry is raised for it, in a repository that may never have been its own.
+// submodule git emptied; or one holding only the record this check made again in it, its `.git` gone — a folder deleted and made again has the
+// number it had on Linux), a file or nothing (a clone deleted)? No entry is raised for it, in a repository that may never have been its own.
 // Anything else there counts as the project: its .specs/ moved out of it, or out of the
 // copy put in its place, comes back in the next call, and its guards are held by then (review 2 and 3: they fell)
 function projectGone(p) {
-  try { return !fs.readdirSync(p.dir).length; } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR"; }
+  const git = path.join(p.dir, ".git");
+  try { return fs.readdirSync(p.dir).every((n) => n === ".git" && fs.lstatSync(git).isDirectory() && fs.readdirSync(git).every((m) => m === ".specs")); } catch (e) { return e.code === "ENOENT" || e.code === "ENOTDIR"; }
 }
 // (1.57) A feature's folder renamed by hand with a link left at its old name: the undo removed the state at the new name and could put none
 // back through the link — the feature had none in either place. → the folder the link leads to, when that is another folder of the same

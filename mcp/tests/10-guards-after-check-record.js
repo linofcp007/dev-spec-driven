@@ -423,7 +423,13 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, handRoadmap, __dirname, re
       // project made there later held guards nobody set). A link to another folder in its place, its spec files put back through it: a project
       // there, its guards held in the record it reads now
       emptied: { setup: (b) => { const x = nestedRepo(b); return x.skip ? x : { ...x, cwd: x.B }; }, act: (x) => { fs.rmSync(x.d, { recursive: true, force: true }); fs.mkdirSync(x.d); }, opts: (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } }),
-        check: (x) => read(x.rec) === x.recB && !x.r.reason.includes("raised into") && fs.readdirSync(x.d).length === 0 },
+        check: (x) => read(x.rec) === x.recB && !x.r.reason.includes("raised into") && fs.readdirSync(x.d).every((n) => n === ".git") },
+      // the same, its folder kept and what it held deleted: its own record made again there (git init then has it), and nothing raised above
+      emptiedInPlace: { setup: (b) => { const x = nestedRepo(b); return x.skip ? x : { ...x, cwd: x.B }; }, act: (x) => { for (const n of fs.readdirSync(x.d)) fs.rmSync(path.join(x.d, n), { recursive: true, force: true }); }, opts: (x) => ({ cwd: x.B, env: { CLAUDE_PROJECT_DIR: x.d } }),
+        check: (x) => read(x.own) === x.ownB && read(x.rec) === x.recB && !x.r.reason.includes("raised into") },
+      // … and a folder left with its `.git` file alone, pointed elsewhere, its .specs/ moved out: the project still, its guards held
+      gitFileAlone: { setup: (b) => sepRepo(b, "deny"), act: (x) => { for (const n of fs.readdirSync(x.d)) if (n !== ".git") fs.rmSync(path.join(x.d, n), { recursive: true, force: true }); repoint(x); },
+        check: (x) => x.r.reason.includes(RAISED) && (P.ratchetEntryOf(read(path.join(nowAt(x), ".specs", "roadmap.json")), ".") || {}).approvalGuard === "deny" },
       linkedAway: { setup: (b) => { const x = canLink(b) ? plainRepo(b) : { skip: "no folder links on this machine" }; if (x.skip) return x; x.f = path.join(b, "f"); fs.mkdirSync(path.join(x.f, "docs"), { recursive: true }); git(x.f, "init", "-q"); x.cwd = b; return x; },
         act: (x) => { fs.renameSync(x.d, x.d + "-old"); link(path.join(x.f, "docs"), x.d); }, opts: (x) => ({ cwd: x.cwd, env: { CLAUDE_PROJECT_DIR: x.d } }),
         check: (x) => { const e = P.ratchetEntryOf(read(path.join(x.f, ".git", ".specs", "roadmap.json")), "docs") || {}; return e.approvalGuard === "ask" && x.r.reason.includes(RAISED) && fs.existsSync(path.join(x.f, "docs", ".specs", "roadmap.json")); } },
