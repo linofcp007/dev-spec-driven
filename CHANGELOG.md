@@ -28,9 +28,9 @@ approval guard (`ask` or `deny`). No new tool, command, operation or dependency;
   a PowerShell script made from text written in the command; and git kept in a list or a table.
 - **PowerShell values are not taken for programs.** Joining or replacing in the output of a git command (`$out -join …`) was refused as if
   it ran git again. An operator behind a value runs nothing, and the guard now knows it.
-- **The after-check sees a quick change on a FAT drive.** FAT counts a file's time in steps of two seconds. A command that wrote a state file
-  twice in one step, at the same size, left nothing to tell the two apart, and the change went unseen. Files with such times are now read
-  again after every command.
+- **The after-check sees a quick change on a FAT drive.** FAT counts a file's time in steps of two seconds. A state file
+  rewritten at the same size within one step looked untouched, and the change went unseen. Files with such times are now read again after
+  every command.
 
 ### Known limits
 The 1.57.0 limits still hold, except where the items above change them.
