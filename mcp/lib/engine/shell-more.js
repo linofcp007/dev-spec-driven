@@ -15,11 +15,11 @@ const { SHELL_VAR, SHELL_ANY, RE_SHELL_WILD } = require("./shell-files.js"); // 
 let fsPosix, approvalProgram; // shell-git.js
 let shellVarText, shellWork; // shell-files.js
 let wholeWords, psParts, psWholeText, psListed, globRun; // shell-folders.js
-let itemsIn, itemSays, listedItems, COUNT, ownBounds; // shell-reach.js
+let itemsIn, itemSays, listedItems, COUNT, MAYBE, ownBounds; // shell-reach.js
 let MARK, markOf, calledBody, noteValues, bracePairs, isFileProgram; // shell-values.js
 let shellStateCopy, shellTrack; // approval.js
 let own; // core.js
-function __link(E) { ({ isFileProgram, approvalProgram, fsPosix, shellVarText, shellWork, wholeWords, psParts, psWholeText, psListed, globRun, itemsIn, itemSays, listedItems, COUNT, ownBounds, MARK, markOf,
+function __link(E) { ({ isFileProgram, approvalProgram, fsPosix, shellVarText, shellWork, wholeWords, psParts, psWholeText, psListed, globRun, itemsIn, itemSays, listedItems, COUNT, MAYBE, ownBounds, MARK, markOf,
   calledBody, noteValues, bracePairs, shellStateCopy, shellTrack, own } = E); }
 
 // Is this the third reading?
@@ -27,7 +27,7 @@ const byMore = (ctx) => !!(ctx.wholes && ctx.wholes.more);
 // Does the text have a shape only this reading reads? (One pass each.)
 const RE_MORE = [
   /\bfor[ \t]+[A-Za-z_]\w*\s*(?:;|\bdo\b)/, // a loop over the arguments
-  /\$\{(?:[A-Za-z_]\w*(?:\[[@*\d]+\])?|\d)(?:[%#^/,]|:[ \t]*(?:[ \t(-]*\d|:))/, // an expansion's operator
+  /\$\{(?:[A-Za-z_]\w*(?:\[[@*\d]+\])?|\d)(?:[%#^/,]|:(?:[ \t]*:|[ \t(]*(?:-[ \t(]*)?\d))/, // an expansion's operator
   /\bdirname\b|-printf\b|\bsplit-path\b|\.(?:Directory(?:Name)?|Parent|PSParentPath)\b|\b(?:DirectoryName|PSParentPath)\b|\bsed\b/i, // the folder of an item
   /<<<|(?:\$\(|`)[ \t]*(?:echo|printf|print)\b|\b(?:echo|printf|print)\b[^|;&\n]{0,256}\|/, // a value printed, read again
   /\([ \t]*\)\s*[{(]|\bfunction\b|\bfilter\b|=[ \t]*\{/i, // a function, a block held
@@ -102,12 +102,14 @@ const STAR = { star: true }, ONE = { one: true };
 const inSet = (set, c) => { for (let i = 0; i < set.length; i++) { if (set[i + 1] === "-" && i + 2 < set.length) { if (c >= set[i] && c <= set[i + 2]) return true; i += 2; } else if (set[i] === c) return true; } return false; };
 const takes = (P, s) => globRun(P, s, STAR, (p, c) => p === c || p === ONE || (typeof p === "object" && p.set !== undefined && inSet(p.set, c) !== p.no));
 function applyOp(v, op, rest, ctx) {
+  // (what each costs, before any of them reads the value character by character)
+  const many = op !== ":" && !!rest;
+  if (rest.length > OP_PATTERN || (many && v.length > OP_TEXT) || !shellWork(ctx, 16 + v.length + (many ? (v.length * v.length) >> 5 : 0))) return null;
   if (op === ":") {
     const m = /^[ \t]*\(?[ \t]*(-?\d{1,6}|(?=:))[ \t]*\)?[ \t]*(?::[ \t]*\(?[ \t]*(-?\d{1,6})[ \t]*\)?[ \t]*)?$/.exec(rest), a = m && Number(m[1]), b = m && m[2] !== undefined ? Number(m[2]) : null;
     return m ? v.slice(a < 0 ? Math.max(v.length + a, 0) : a, b === null ? undefined : b < 0 ? Math.max(v.length + b, 0) : (a < 0 ? Math.max(v.length + a, 0) : a) + b) : null;
   }
   if (/^[,^]/.test(op)) { const to = (t) => (op[0] === "," ? t.toLowerCase() : t.toUpperCase()); const P = rest ? globTokens(rest) : null, one = P ? [...v].map((c) => (takes(P, [c]) ? to(c) : c)).join("") : to(v); return op.length > 1 ? one : one.slice(0, 1) + v.slice(1); }
-  if (v.length > OP_TEXT || rest.length > OP_PATTERN || !shellWork(ctx, 16 + ((v.length * v.length) >> 5))) return null;
   const s = [...v], cut = op[0] === "/" ? /^((?:[^\\/]|\\[\s\S])*)(?:\/([\s\S]*))?$/.exec(rest) : null, P = globTokens(cut ? cut[1] : rest), end = P[P.length - 1];
   const at = (list, hit) => { const i = list.find(hit); return i === undefined ? -1 : i; }, up = s.map((x, i) => i).concat(s.length), down = up.slice().reverse();
   const tail = (i) => (typeof P[0] !== "string" || s[i] === P[0]) && takes(P, s.slice(i)), head = (i) => (typeof end !== "string" || s[i - 1] === end) && takes(P, s.slice(0, i));
@@ -127,6 +129,19 @@ function applyOp(v, op, rest, ctx) {
   }
   return out;
 }
+// (`for f in *.zip; do d="${f%.zip}"`: what a wildcard gave, with a text cut off it, is no bare `*`: the name with that text has to be there; a text with a
+// wildcard of its own: undecided, but where a folder above it is left — that is as its text says)
+function cutOff(v, t0, op, W) {
+  const t = t0.replace(/([^/])\/$/, "$1"), tail = op[0] === "%" && v.startsWith(t) ? v.slice(t.length) : "", head = op[0] === "#" && v.endsWith(t) ? v.slice(0, v.length - t.length) : "";
+  if (RE_SHELL_WILD.test(tail + head) && tail[0] === "/") return null;
+  const as = (cut) => [t, { cuts: [cut], post: t0.slice(t.length) }];
+  if (!(tail + head) || RE_SHELL_WILD.test(tail + head) || /^(?:[\\/]|[A-Za-z]:)/.test(head)) return as(MAYBE);
+  const has = ({ full, printed }) => {
+    const at = head && !full.toLowerCase().endsWith(printed.toLowerCase()) ? null : head ? full.slice(0, full.length - printed.length) + head + printed : full + tail;
+    return at === null || (W.steps -= 64) < 0 ? 1 : fs.existsSync(at) ? 2 : 0;
+  };
+  return as(Object.assign(has, { disk: true }));
+}
 const heldIn = (n, ctx, i) => {
   if (i && ctx.arrays && own(ctx.arrays, n)) { const l = ctx.arrays[n].split(/\s+/).filter(Boolean); return /\d/.test(i) ? l.slice(Number(i), Number(i) + 1) : l; }
   if (/^\d$/.test(n)) return ctx.args && ctx.args[n - 1] !== undefined ? [ctx.args[n - 1]] : [];
@@ -135,22 +150,26 @@ const heldIn = (n, ctx, i) => {
 };
 function opRefs(text, ctx) {
   return text.replace(RE_OP_REF, (m, name, i, op, rest0) => {
+    if (rest0.length > OP_PATTERN) return m;
     if ((op === ":" && !/^(?:[ \t]+-|[ \t]*\(?[ \t]*)\d|^[ \t]*(?::|\([ \t]*-\d)/.test(rest0)) || (op[0] === "%" && rest0 === "/")) return m; // (a default, `${d%/}`: wholeHere's)
-    const n = name.toLowerCase(), W = ctx.wholes, rest = /[$`]/.test(rest0) ? shellVarText(rest0, ctx.vars, ctx) : rest0, texts = [], items = [];
+    const n = name.toLowerCase(), W = ctx.wholes, rest = /[$`]/.test(rest0) ? shellVarText(rest0, ctx.vars, ctx) : rest0, texts = [], items = [], kin = (ctx.kin && ctx.kin["bash:" + n]) || (ctx.folds && own(ctx.folds, "bash:" + n) ? ["bash:" + n] : null);
     if (rest.includes(SHELL_VAR) || rest.includes(MARK)) return m;
     for (const v of heldIn(n, ctx, i)) {
       if (v.includes(SHELL_VAR) || !shellWork(ctx, 4)) continue;
       const its = v.includes(MARK) || /\{\}/.test(v) ? itemsIn(v, "bash", ctx) : null;
       if (its && op[0] === "%" && rest === "/*" && op.length === 1) items.push(...parentItems(v, "bash", ctx));
       else if (its && op === "##" && rest === "*/") items.push(...its.map((x) => [x.t, { ...x.l, pre: x.pre, post: x.post, bare: true }]));
-      else if (!its) { const t = applyOp(v, op, rest, ctx); if (t !== null) texts.push(t); }
+      else if (!its) {
+        const t = applyOp(v, op, rest, ctx), c = t !== null && kin && t !== v && RE_SHELL_WILD.test(v) && RE_SHELL_WILD.test(t) ? cutOff(v, t, op, W) : null;
+        if (c) items.push(c); else if (t !== null) texts.push(t);
+      }
     }
     if (!texts.length && !items.length) return m;
     if (texts.length === 1 && !items.length && !/\s/.test(texts[0])) return texts[0];
     const all = [...new Set(texts)].concat(items.length ? [itemsText(items, ctx)] : []), names = W.ops || (W.ops = new Map()), key = [n, op, rest, ...all].join("\u0000");
     if (!names.has(key)) names.set(key, "__op" + names.size);
     for (const t of texts) if (/\s/.test(t)) all.push(...t.trim().split(/\s+/)); // (a word each, where it stands unquoted)
-    const k = names.get(key), kin = (ctx.kin && ctx.kin["bash:" + n]) || (ctx.folds && own(ctx.folds, "bash:" + n) ? ["bash:" + n] : null);
+    const k = names.get(key);
     (ctx.folds || (ctx.folds = Object.create(null)))["bash:=" + k] = all;
     ctx.vars[k] = SHELL_VAR;
     if (kin) (ctx.kin || (ctx.kin = Object.create(null)))["bash:" + k] = kin;
@@ -158,7 +177,7 @@ function opRefs(text, ctx) {
   });
 }
 // (`sh -c 'rm -rf "${1%/*}"' _ x`: an operator on an argument — that argument under a name; `$0`: the first behind the script)
-const RE_OP_ARG = /\$\{([0-9])(?=[%#^/,]|:[ \t]*(?:\(?-?[ \t]*\d|:))/g;
+const RE_OP_ARG = /\$\{([0-9])(?=[%#^/,]|:(?:[ \t]*:|[ \t(]*(?:-[ \t(]*)?\d))/g;
 const opArguments = (script, args) => { const used = new Set(); const t = script.replace(RE_OP_ARG, (m, d) => { used.add(d); return "${__arg" + d; }); return used.size ? [...used].map((d) => "__arg" + d + "='" + String(args[d] === undefined ? "" : args[d]).replace(/'/g, "") + "'; ").join("") + t : script; };
 
 // ---- What commands print: a function called, the commands of a substitution, the blocks an assignment takes its value from → items
@@ -189,7 +208,7 @@ function givenBy(segs, a, b, mode, ctx, level = 0, above = level, floor = -1) {
     for (let j = a; j < b; j++) if (segs[j].pipeFrom && segs[j].lex === lex) fed.add((mode === "ps" && blockOwner(segs[j].pipeFrom, segs[j].brace || 0, segs)) || segs[j].pipeFrom);
     ctx.segsNow = segs;
     ctx.branch = branches(lex);
-    for (let j = a; j < b && out.length < GIVEN_ITEMS && shellWork(ctx, 32); j++) {
+    for (let j = a; j < b && out.length < GIVEN_ITEMS && shellWork(ctx, 64 + ctx.cwd.length); j++) {
       const s = segs[j];
       if (s.lex !== lex) continue;
       noteBranch(s, mode, ctx);
@@ -260,21 +279,35 @@ const valuesOf = (h) => (h.l || h.e ? (h.l || []).concat(h.e || []) : h.v === un
 function noteWas(mode, name, ctx) {
   const b = ctx.branch;
   if (!b || !byMore(ctx)) return;
-  let i = b.stack.length - 1;
+  const key = mode + "\n" + name.replace(/^env:/i, "").toLowerCase(), top = topOf(b);
+  // (`$x = if …`: set where the whole statement ends, not in the branch it opens — the blocks see what the name held before)
+  const given = top.gives === key && top.wait && !top.before;
+  if (given) top.before = holdOf(ctx, key);
+  let i = b.stack.length - (given ? 2 : 1);
   while (i > 0 && b.stack[i].k === "try" && b.stack[i].n < 2) i--; // (what a `try` does first it does)
-  const key = mode + "\n" + name.replace(/^env:/i, "").toLowerCase(), r = b.stack[i];
+  const r = b.stack[i];
   if (!r.was.has(key)) r.was.set(key, holdOf(ctx, key));
 }
+// A side that ends in a plain `exit`, where the command's own text runs — no function's body, no ( … ) or { … }, no pipe, no list — hands no value on: r.out, till the next side
+const endsHere = (s, joined, b, ctx) => {
+  const w = s.slice(s.findIndex((x) => !RE_BASH_GROUP_WORD.test(x)));
+  return /^exit(?: \d{1,3})?$/.test(w.join(" ")) && !joined && !s.fed && !s.aside && !s.scope && !s.openParen && !(s.writes && s.writes.length) && !ctx.calls && !ctx.wholes.given && !(ctx.fns && ctx.fns.has("exit")) && !b.stack.some((r) => r.def);
+};
 function openBranch(b, r) { b.stack.push({ was: new Map(), alts: [], all: false, n: 0, ...r }); }
 // the next side of the branch: what this one set is kept, and what the names held before is back
 function nextSide(r, ctx) {
-  r.alts.push(new Map([...r.was.keys()].map((k) => [k, holdOf(ctx, k)])));
+  if (!shellWork(ctx, 32 * r.was.size)) return; // (each name copied)
+  if (!r.out) r.alts.push(new Map([...r.was.keys()].map((k) => [k, holdOf(ctx, k)])));
+  r.out = false;
   for (const [k, h] of r.was) holdBack(ctx, k, h);
 }
 function closeBranch(b, ctx) {
   const r = b.stack.pop(), up = topOf(b);
+  if (!shellWork(ctx, 32 * r.was.size)) return; // (each name copied; past it the reading ends — reachTakes)
   for (const [key, h] of r.was) {
-    const now = holdOf(ctx, key), all = r.alts.map((a) => a.get(key) || h).concat(now, r.all ? [] : h);
+    const sides = r.alts.map((a) => a.get(key) || h), back = r.all ? [] : [h];
+    if (r.out && sides.length + back.length) holdBack(ctx, key, sides.concat(back)[0]);
+    const now = holdOf(ctx, key), all = sides.concat(now, back);
     if (!up.was.has(key)) up.was.set(key, h);
     const vals = [...new Set(all.flatMap(valuesOf))], mine = valuesOf(now), arrays = [...new Set(all.map((x) => x.a).filter((x) => x !== undefined))];
     // (an array: what each side left in it, one behind another — a program's words first)
@@ -285,6 +318,7 @@ function closeBranch(b, ctx) {
     if (vals.length > 4096) { ctx.wholes.reachOver = true; continue; }
     holdBack(ctx, key, vals.length === 1 ? { v: vals[0], a, kin: kin.length ? kin : undefined } : { v: SHELL_VAR, e: vals.filter((v) => v !== SHELL_VAR), a, kin: kin.length ? kin : undefined });
   }
+  if (r.given) holdBack(ctx, r.gives, r.given);
 }
 const closeBranches = (ctx) => { while (ctx.branch.stack.length > 1) closeBranch(ctx.branch, ctx); };
 // a script read, inside another or not: its branches its own (→ the outer one's, put back where it ends); what it set, the outer one's too
@@ -307,6 +341,7 @@ function bashBranch(s, b, ctx) {
   const scope = s.scope || null, close = () => closeBranch(b, ctx), lead = s.slice(0, s.findIndex((w) => !RE_BASH_GROUP_WORD.test(w)) + 1 || s.length), { last } = b;
   while (b.stack.length > 1 && !inScope(scope, topOf(b).scope)) close();
   const joined = !!last && !!(last.onPass || last.onFail);
+  if (topOf(b).k === "one") close();
   if (topOf(b).k === "list" && topOf(b).scope === scope && !joined && !s.pipeFrom) close();
   if (/^(?:fi|done|esac)$/.test(s[0] || "")) {
     const k = { fi: "if", done: "loop", esac: "case" }[s[0]];
@@ -319,15 +354,29 @@ function bashBranch(s, b, ctx) {
   if (into[0] === "function" || (into.length === 1 && last.openParen && !into[0].includes("="))) openBranch(b, { k: "block", scope, def: true });
   // (`D=dist ls`: that command's alone — what the name held before is there again behind it)
   const at = s.findIndex((w) => !RE_BASH_GROUP_WORD.test(w)), own1 = RE_ASSIGN.test(s[at] || "") && s.slice(at).some((w) => !RE_ASSIGN.test(w));
-  if ((joined || own1) && !(topOf(b).k === "list" && topOf(b).scope === scope)) openBranch(b, { k: "list", scope });
+  if (joined) { // (a { … } or a ( … ) behind it is one side to its end: the list is where the command before it stands)
+    let on = last.scope || null;
+    while (on && !inScope(scope, on)) on = on.up || null;
+    if (!(topOf(b).k === "list" && topOf(b).scope === on)) openBranch(b, { k: "list", scope: on });
+  }
+  if (own1) openBranch(b, { k: "one", scope });
   for (const w of lead) {
     if (/^(?:else|elif)$/.test(w) && topOf(b).k === "if") { nextSide(topOf(b), ctx); if (w === "else") topOf(b).all = true; } else if (w === "if") openBranch(b, { k: "if", scope });
     else if (/^(?:for|while|until|select)$/.test(w)) openBranch(b, { k: "loop", scope });
     else if (w === "case") openBranch(b, { k: "case", scope, all: s[s.length - 1] === "*" });
   }
+  if (/^(?:if|case)$/.test(topOf(b).k) && endsHere(s, joined, b, ctx)) topOf(b).out = true;
 }
+// (the name an assignment gives what a block prints)
+const givesName = (s) => { const m = /^\$([A-Za-z_][\w:]*)(=?)/.exec(s[0] || ""); return m && (m[2] || s[1] === "=") ? "ps\n" + m[1].replace(/^env:/i, "").toLowerCase() : null; };
 function psBranch(s, b, ctx) {
-  const level = s.brace || 0, key = psKey(s);
+  psSide(s, b, ctx);
+  const r = topOf(b);
+  if (/^(?:if|switch)$/.test(r.k) && !r.wait && (s.brace || 0) === r.brace + (r.k === "switch" ? 1 : 0) && endsHere(s, !!b.last && !!(b.last.onPass || b.last.onFail), b, ctx)) r.out = true;
+}
+function psSide(s, b, ctx) {
+  const level = s.brace || 0, key = psKey(s), open = topOf(b);
+  if (open.before && !open.given) { open.given = holdOf(ctx, open.gives); holdBack(ctx, open.gives, open.before); }
   for (let r = topOf(b); b.stack.length > 1 && level < r.brace; r = topOf(b)) {
     if (r.wait && s.depth > r.depth) break; // (its condition)
     if (!r.wait && level === r.brace - 1 && s.depth === r.depth && ((r.k === "if" && /^else(?:if)?$/.test(key)) || (r.k === "try" && key === "catch"))) {
@@ -343,7 +392,7 @@ function psBranch(s, b, ctx) {
     if (r.k === "switch" && level === r.brace && s.openBrace) { if (r.n++) nextSide(r, ctx); if (key === "default") r.all = true; return; }
     if (r.k !== "switch") r.n++;
   }
-  if (RE_BLOCK_WORD.test(key) && (s.openParen || s.openBrace)) openBranch(b, { k: /^(?:if|switch|try)$/.test(key) ? key : "loop", brace: level + 1, depth: s.depth, wait: true });
+  if (RE_BLOCK_WORD.test(key) && (s.openParen || s.openBrace)) openBranch(b, { k: /^(?:if|switch|try)$/.test(key) ? key : "loop", brace: level + 1, depth: s.depth, wait: true, gives: givesName(s) });
   else if (s.openBrace) openBranch(b, { k: "loop", brace: level + 1, depth: s.depth, wait: true, def: /^(?:function|filter)$/.test(key) });
 }
 
@@ -380,7 +429,7 @@ function upSays(e, N, q, to, W, kids) {
   const one = { ...e, item: { pre, t, post: "", l: { ...l, up: 0, upCuts: null } } };
   let best = NO;
   for (const c of q.only ? [q.only] : q.way ? kids([], l.up - q.way.length).map((x) => ({ ...x, rel: q.way.concat(x.rel) })) : kids(at, l.up)) {
-    if (W.steps < 0) return { say: 2, inside: true };
+    if (W.steps < 0) return { say: 1, inside: false };
     const v = itemSays(one, N, c, to, W);
     let { say } = v;
     if (!say) continue;

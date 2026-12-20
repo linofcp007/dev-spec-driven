@@ -37,6 +37,18 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
       ok(list.every(([want], i) => got[i] === want), "1.57 state reach — a project below a folder reached through a link (got " + js(got) + ")");
     }
   }
+  // …a text cut off what a wildcard gives: the name with it has to be there (`d="${f%.zip}"` is no bare `*`)
+  {
+    const put = (...files) => { for (const f of files) fs.writeFileSync(path.join(p, f), "{}"); };
+    const cut = ["B@.. | for f in *.zip; do d=\"${f%.zip}\"; rm -rf \"$d\"; done", "B@.. | for f in *.zip; do rm -rf ${f%.*}; done", "B@.. | for f in old-*; do rm -rf \"${f#old-}\"; done", "B | for f in .sp*.bak; do rm -rf \"${f%.bak}\"; done", "B | for f in x.*; do rm -rf \"${f#x}\"; done"];
+    rows("a text cut off a wildcard's item, and no such file there", "silent", cut);
+    put("../proj.zip", "../old-proj", ".specs.bak", "x.specs", "dist.zip");
+    rows("a text cut off a wildcard's item, the file there", "deny", cut);
+    rows("a wildcard in a text the command gives itself, and a file's name or folder after what is cut off", "deny", ["B@.. | f='*.zip'; d=\"${f%.zip}\"; rm -rf $d", "B | for f in .specs/*/requirements.md; do rm -f \"${f%requirements.md}.state.json\"; done", "B@.. | for f in */package.json; do rm -rf \"${f%/*}\"; done"]);
+    rows("a text cut off a wildcard's item, none of them the project's", "silent", ["B | for f in *.zip; do d=\"${f%.zip}\"; rm -rf \"$d\"; unzip -q \"$f\" -d \"$d\"; done", "B@.. | for f in *.tgz; do rm -rf \"${f%.tgz}\"; done", "B@.. | for f in *.zip; do rm -rf \"${f%.zip}-tmp\"; done",
+      "B@.. | for f in */nope.json; do rm -rf \"${f%/*}\"; done", "B | for f in .specs/*/nope.md; do rm -f \"${f%nope.md}.state.json\"; done", "B@.. | for f in old-*; do rm -rf \"${f#old-}.d\"; done", "B@.. | for f in pro*.d; do rm -rf \"${f%.d}\"; done"]);
+    rows("[stated] a cut whose own text holds a wildcard, off a wildcard's item", "silent", ["B@.. | for f in *.z*; do rm -rf \"${f%.z*}\"; done"]);
+  }
   // …a branch that always runs is not read as one: what the name held before may still be there
   rows("[stated] a name set again in a branch that always runs", "deny", ["B | D=.specs; case x in x) D=src;; esac; rm -rf $D", "B | D=.specs; { true; } | cat && { D=src; true; }; rm -rf $D"]);
 
@@ -48,8 +60,15 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const got = { background: undecided.map((c) => by(c, bg)), ask: by(undecided[0], bg, "Bash", "ask"), monitor: by(undecided[0], {}, "Monitor"), ps: by("Get-ChildItem -Recurse -Force -File | Where-Object { $_.Length -gt 100 } | Remove-Item -Force", bg, "PowerShell"), foreground: undecided.map((c) => by(c)) };
     ok(got.background.every((d) => d === "ask") && got.ask === "ask" && got.monitor === "ask" && got.ps === "ask" && got.foreground.every((d) => d === "allow"), "1.57 state reach — a clean-up chosen by a condition the text does not decide: asked about in the background and under Monitor, where no check looks after it (got " + js(got) + ")");
     const quiet = ["rg -l approvals | xargs sed -i 's/a/b/'", "fd -e log | xargs rm", "grep -rl approvals src | xargs rm -f", "grep -rl --include='*.js' approvals . | xargs sed -i 's/a/b/'", "for f in $(find . -name '*.log'); do if grep -q x \"$f\"; then rm -f \"$f\"; fi; done", "git diff --name-only -- src | xargs rm -f", "grep -rl approvals . | xargs cat",
-      "find . -name requirements.md | xargs dirname | grep -v specs | xargs rm -rf", "npm run build && node serve.js"].map((c) => [by(c, bg), c]).filter((r) => r[0] !== "allow");
+      "find . -name requirements.md | xargs dirname | grep -v specs | xargs rm -rf", "npm run build && node serve.js",
+      // (the listing's own filter leaves .specs/ out, by its name)
+      "grep -rl --exclude-dir=.specs foo . | xargs sed -i 's/a/b/'", "grep -rl foo . --exclude-dir .specs | xargs sed -i 's/a/b/'", "grep -rl foo . --exclude-dir={node_modules,.git,.specs} | xargs sed -i 's/a/b/'", "for f in $(grep -rl --exclude-dir=.specs foo .); do sed -i s/a/b/ \"$f\"; done",
+      "rg --hidden -l foo -g '!.specs' | xargs sed -i 's/a/b/'", "rg --hidden -l foo -g '!.specs/**' | xargs sed -i 's/a/b/'", "rg --hidden -l foo . --glob='!**/.specs/**' | xargs sed -i 's/a/b/'", "rg --hidden -l foo -g '**/*.json' -g '!.specs' | xargs sed -i 's/a/b/'"].map((c) => [by(c, bg), c]).filter((r) => r[0] !== "allow");
     ok(!quiet.length, "1.57 state reach — [silent] a background call whose listing takes none of the state, or removes nothing (wrong: " + js(quiet) + ")");
+    // …not left out: another folder's name, a pattern, a name that is another switch's value, a later glob that takes it again, an anchored one elsewhere; and the filters no reading decides
+    const asked = ["grep -rl foo . --exclude-dir=node_modules | xargs sed -i 's/a/b/'", "grep -rl foo . --exclude-dir=specs | xargs sed -i 's/a/b/'", "grep -rl foo . --exclude-dir='.spec?' | xargs sed -i 's/a/b/'", "grep -rl -e --exclude-dir=.specs . | xargs sed -i 's/a/b/'", "grep -rl foo -- . --exclude-dir=.specs | xargs sed -i 's/a/b/'",
+      "rg --hidden -l foo -g '!.specs' -g '**/*.json' | xargs sed -i 's/a/b/'", "cd src; rg --hidden -l foo .. -g '!.specs/**' | xargs sed -i 's/a/b/'", "rg --hidden -l foo | xargs sed -i 's/a/b/'", "for f in $(git diff --name-only); do [[ $f == *.js ]] && sed -i s/a/b/ \"$f\"; done"].map((c) => [by(c, bg), c]).filter((r) => r[0] !== "ask");
+    ok(!asked.length, "1.57 state reach — a background call whose listing does not leave .specs/ out: asked about (wrong: " + js(asked) + ")");
     // …and one the command itself leaves running: a single `&` after it, nohup, setsid, a job, a process of its own
     const gone = "grep -rl approvals . | xargs rm -f", job = "gci -r -fo -File | ? Length -gt 100 | ri -fo", BG = "Bash", PW = "PowerShell";
     const aside = [[BG, [gone + " &", gone + " & echo started", "nohup sh -c '" + gone + "' >/dev/null 2>&1 &", "setsid sh -c '" + gone + "'", "(" + gone + ") &", "{ " + gone + "; } & disown", "for f in $(grep -rl approvals .); do rm -f \"$f\"; done &", "if true; then " + gone + "; fi &", "sleep 5 && " + gone + " &", gone + " && echo done &", "sh -c '" + gone + " &'", "f() { " + gone + "; }; f &"]],

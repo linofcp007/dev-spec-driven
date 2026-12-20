@@ -429,5 +429,70 @@
    "PS | (gci src -r -fo -fi *.js).Directory.Parent | ri -r -fo",
    "B | x=dist-.cache; rm -rf \"${x:(-6)}\""
   ]
+ },
+ "a name given what a block prints: set where the whole statement ends": {
+  "deny": [
+   "PS | $d = 'dist'; $d = if ($env:NOPE) { 'out' } else { '.specs' }; Remove-Item $d -Recurse -Force",
+   "PS | $d = 'dist'; $d = if ($true) { $d = 'out'; '.specs' }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; $d = if ($true) { Remove-Item $d -Recurse -Force; 'dist' }",
+   "PS | $d = if ($true) { '.specs' }; if ($env:NOPE) { $d = if ($true) { 'dist' } }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; $e = if ($env:NOPE) { $d = 'dist'; 'a' }; Remove-Item $d -Recurse -Force"
+  ],
+  "silent": [
+   "PS | $d = if ($true) { '.specs' }; $d = if ($env:NOPE) { 'out' } else { 'dist' }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; $d = switch ('a') { 'a' { 'dist' } default { 'out' } }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; $d = foreach ($i in 1..2) { \"dist\" }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; $d = if ($true) { if ($true) { 'dist' } else { 'b' } } else { 'c' }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; $d = if ($true) { $d = 'q'; 'dist' }; Remove-Item $d -Recurse -Force"
+  ]
+ },
+ "a group behind && or ||: one side to its end; a command's own assignment in such a list": {
+  "deny": [
+   "B | D=$(true; echo .specs); ls nope && { D=dist; }; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); ls nope && { D=dist; D=out; }; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); { ls nope; } && D=dist; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); { ls nope; } && { D=dist; }; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); ls x.json && { ls nope && D=dist; rm -rf \"$D\"; }",
+   "B | D=$(true; echo .specs); true && { D=dist ls; rm -rf \"$D\"; }",
+   "B | D=$(true; echo .specs); true && D=dist ls && rm -rf \"$D\""
+  ],
+  "silent": [
+   "B | D=$(true; echo .specs); ls x.json && { D=dist; rm -rf \"$D\"; }",
+   "B | D=$(true; echo .specs); ls nope || { D=dist; rm -rf \"$D\"; }",
+   "B | D=$(true; echo .specs); ls x.json && ( D=dist; rm -rf \"$D\" )",
+   "B | D=$(true; echo .specs); ls x.json && { D=dist; rm -rf \"$D\"; } || { D=out; rm -rf \"$D\"; }",
+   "B | D=$(true; echo .specs); ls x.json && { D=dist; if true; then D=out; fi; rm -rf \"$D\"; }",
+   "B | D=$(true; echo .specs); case x in x) ls x.json && { D=dist; rm -rf \"$D\"; };; esac",
+   "B | D=$(true; echo .specs); [ -f x.json ] && D=dist && rm -rf \"$D\""
+  ]
+ },
+ "a side that ends the script hands no value on; one a pipeline, a group or a list stands in still does": {
+  "deny": [
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else true; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else echo none | cat; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); [ -d nope ] && D=dist; echo none | cat; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else (exit 0); fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else exit 0 | cat; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else echo x | exit 0; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else exit 0 & fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else [ -d nope ] && exit 0; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; else exit 0 > nope/x; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); exit() { :; }; if [ -d nope ]; then D=dist; else exit 0; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); f() { if [ -d nope ]; then D=dist; else exit 0; fi; }; f | cat; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); for i in 1; do if [ -d nope ]; then D=dist; else break; fi; done; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d nope ]; then D=dist; exit 0; fi; rm -rf \"$D\"",
+   "PS | $d = if ($true) { '.specs' }; if (Test-Path nope) { $d = 'dist' } else { $null = 1 }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; if (Test-Path nope) { $d = 'dist' } else { try { throw 'x' } catch { } }; Remove-Item $d -Recurse -Force"
+  ],
+  "silent": [
+   "B | D=$(true; echo .specs); if [ -d dist ]; then D=dist; else exit 0; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d dist ]; then D=dist; else echo none; exit 1; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d dist ]; then D=dist; elif [ -d out ]; then exit; else D=out; fi; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); case a in a) D=dist;; b) D=out;; *) echo usage; exit 1;; esac; rm -rf \"$D\"",
+   "B | D=$(true; echo .specs); if [ -d dist ]; then if [ -d nope ]; then D=out; else exit 1; fi; else D=dist; fi; rm -rf \"$D\"",
+   "PS | $d = if ($true) { '.specs' }; if (Test-Path dist) { $d = 'dist' } else { exit 0 }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; if (Test-Path dist) { $d = 'dist' } else { Write-Host no; exit 1 }; Remove-Item $d -Recurse -Force",
+   "PS | $d = if ($true) { '.specs' }; switch ('a') { 'a' { $d = 'dist' } default { exit 1 } }; Remove-Item $d -Recurse -Force"
+  ]
  }
 }

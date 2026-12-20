@@ -254,6 +254,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   // (not the edit guard's, not the second reading's, not that one's own): from the folder it started in; subs: each simple command's span
   // and its text with a held for variable put in
   const src = String(command), cmdRe = mode === "cmd" && !c.collect && !c.own && !c.frozen ? { cwd: c.cwd, lost: c.lost, work: c.work || 0, subs: [] } : null;
+  const note = (words) => { c.segsNow = segs; noteBranch(words, mode, c); }; // (1.57: each simple command once)
   segs.forEach((words, si) => {
     let raw = words.raw || words;
     if (depth === 0) c.seg0 = si;
@@ -272,9 +273,10 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       for (; f && !(f.onStack < stack.length && stack[f.onStack].fed === f); f = f.up) { fresh.push(f); ownSegs.reads++; }
       const keep = f ? f.onStack + 1 : 0;
       while (stack.length > keep) { Object.assign(c, stack.pop().state); }
+      if (more) note(words); // (an `else` or a `;` before a pipeline's first command is none of that pipeline's)
       for (let d = fresh.length - 1; d >= 0; d--) { const back = shellStateCopy(c); if (!back) break; fresh[d].onStack = stack.length; stack.push({ fed: fresh[d], state: back }); }
     }
-    if (c.wholes) { c.segsNow = segs; c.afar = afar0; c.aside = aside0 || words.aside || words.slice(0, programAt(words, raw) + 1).some((w) => RE_ASIDE.test(approvalProgram(w))); if (values) noteFlow(words, mode, c, depth); if (more) noteBranch(words, mode, c); words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
+    if (c.wholes) { c.segsNow = segs; c.afar = afar0; c.aside = aside0 || words.aside || words.slice(0, programAt(words, raw) + 1).some((w) => RE_ASIDE.test(approvalProgram(w))); if (values) noteFlow(words, mode, c, depth); if (more) note(words); words = wholeWords(words, mode, c, segs[si + 1]); raw = words.raw; c.same = RE_SAME_SHELL.test(approvalProgram(words[programAt(words, raw)] || "")); } // (1.52)
     shellTrack(words.track || words, words.track ? words.track.raw : raw, mode, c, segs[si + 1]);
     if (values) noteValues(words, mode, c, segs[si + 1]); // (1.53)
     if (cmdRe && words.span && !words.openParen && c.loops) {
@@ -316,7 +318,7 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
       c.afar = afar0 || su || by.includes("wsl") || as.some((w) => /^(?:-[A-Za-z]*[uiH]|--(?:user|login|set-home)(?:=.*)?)$/.test(w));
     }
     if (depth - (c.calls || 0) >= (more ? NESTED : APPROVAL_SHELL_DEPTH)) { // (1.53: a function's own calls have a bound of their own, calledBody)
-      if (more && words.some((w) => APPROVAL_SHELLS.has(approvalProgram(w)) || RE_SAME_SHELL.test(approvalProgram(w)))) c.wholes.reachOver = true; // (1.57)
+      if (more && words.some((w) => APPROVAL_SHELLS.has(approvalProgram(w)) || RE_SAME_SHELL.test(approvalProgram(w)))) c.wholes.reachOver = c.wholes.deep = true; // (1.57)
       return;
     }
     // (1.53) a function or a script block called: its body once more with the arguments given — what it sets lasts (but a Bash one's `local`
@@ -1071,7 +1073,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
     const took = W ? wholeTakes(W, opts.project || payload.cwd, opts.later !== false, opts.sub === true) : false;
     // (1.53) …and the state's own files and folders, by what its words stand for
     // (1.57: and by its third reading)
-    const got = W && took !== true ? [W.second, W.third].reduce((g, R) => { if (!R || (g && keep(g.acts).length)) return g; const r = reachTakes(R, opts.project || payload.cwd, opts.later !== false, opts.sub === true); return { acts: r.acts, later: r.later || !!(g && g.later), maybe: Math.max(!W.told || R === W.third ? r.maybe || 0 : 0, (g && g.maybe) || 0) }; }, null) : null, reached = got ? keep(got.acts) : [];
+    const got = W && took !== true ? [W.second, W.third].reduce((g, R) => { if (!R || (g && keep(g.acts).length)) return g; const r = reachTakes(R, opts.project || payload.cwd, opts.later !== false, opts.sub === true, keep); return { acts: r.acts, later: r.later || !!(g && g.later), maybe: Math.max(!W.told || R === W.third ? r.maybe || 0 : 0, (g && g.maybe) || 0) }; }, null) : null, reached = got ? keep(got.acts) : [];
     if (reached.length) actions = actions.concat(reached);
     else if (got && got.later && took !== "later") { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
     if (took === "later" && !reached.length) { if (!actions.length) return allow("later", { later: true }); laterLeft = true; }
