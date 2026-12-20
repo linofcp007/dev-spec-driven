@@ -28,10 +28,10 @@ let psListed, markOf; // shell-folders.js · shell-values.js
 let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches; // shell-more.js
-let noteCarried, isLoose, onlyReads, heldCli, onlyChecks; // shell-carried.js
+let noteCarried, isLoose, onlyReads, heldCli, callsCli, onlyChecks; // shell-carried.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ noteCarried, isLoose, onlyReads, heldCli, onlyChecks, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ noteCarried, isLoose, onlyReads, heldCli, callsCli, onlyChecks, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -101,6 +101,7 @@ function initChecksInput(v) {
   for (const k of nc.remove) out[k] = "";
   return Object.assign(out, nc.set);
 }
+const GUARD_SETTINGS = ["approval-guard", "evidence", "guard", "stop-check", "roles", "guardian"]; // (init's options that may lower a guard; the first two take a value: none behind them is PowerShell's `--approval-guard (…)`)
 // The words after the CLI's script → the approvals / guard-down actions it would record ([] = none). Read twice: with the CLI's
 // value flags (a `--flag` that is no switch takes the next word), then with every flag as a switch — `approve` is found either way.
 function cliApprovalAction(args, level, meta) {
@@ -160,6 +161,9 @@ function cliApprovalAction(args, level, meta) {
       const acts = initGuardDowns({ approvalGuard: approvalGuardInput(fl["approval-guard"]), evidence: evidenceModeInput(fl.evidence),
         stopCheck: stop === false ? false : undefined, guard: onOff(fl.guard), roles: rolesText && !rolesText.error ? initRolesInput(rolesText) : undefined, checks }, level, meta);
       if (acts.length) return acts.map((a) => Object.assign(a, base));
+      // (1.58) a guard's setting the text does not give — `--approval-guard $L`, `--guard "$(cat f)"`, `init $O` —: the user is asked
+      const unread = (v) => typeof v === "string" && (v === "" || /\$[\w{(@*#?!]|`|%\w+%|^@[A-Za-z_]/.test(v));
+      if (valueFlags && (GUARD_SETTINGS.some((k, i) => unread(fl[k]) || (i < 2 && fl[k] === true)) || checkVals.some((v) => unread(v) && !v.includes("=")) || pos.slice(1).some(unread))) return [{ kind: "unreadable", why: "unparsed", source: "shell" }];
     }
   }
   return [];
@@ -1055,7 +1059,7 @@ function approvalGuardDecision(payload, level, opts = {}) {
         // (1.58) the CLI held in a variable the text sets once (`CLI=…/dev-spec.js; node "$CLI" status x`): read with it where the name stands
         const held = heldCli(head, mode), own = { vars: Object.create(null), cwd: "", win, base: payload.cwd, disk: null, moreDisk: null, later: null, laterMore: null, project: ctx.project, text: held };
         const acts = held ? keep(shellApprovalActions(held, readLvl, 0, mode, meta, own)) : [];
-        actions = held && !own.tooLong && (acts.length || !approvalUnparsed(held, mode)) ? acts : [{ kind: "unreadable", why: "unparsed", source: "shell" }];
+        actions = held && !own.tooLong && (acts.length || (!approvalUnparsed(held, mode) && callsCli(held, mode))) ? acts : [{ kind: "unreadable", why: "unparsed", source: "shell" }];
       }
       // (1.49) last, and only where nothing else stops the call: the folders of a recursive delete the file system has to tell (one that
       // never answers — a dead mount — must not hold up a refusal the text already gives: Human approval guard → The deadline)

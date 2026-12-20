@@ -146,7 +146,7 @@ function isLoose(W, project) {
 // ---- A PowerShell command every step of which only reads (text: the whole command). The steps are the lexer's simple commands, so a block's, a
 // group's and a string's substitution are steps too. A closed list: a step it does not know, a call operator, a method or a .NET member not listed → false.
 const PS_READS = new Set(["get-childitem", "gci", "ls", "dir", "get-content", "gc", "cat", "type", "get-item", "gi", "get-itemproperty", "gp", "test-path", "resolve-path", "rvpa", "convert-path", "join-path", "split-path", "select-string", "sls",
-  "select-object", "select", "where-object", "where", "?", "sort-object", "sort", "group-object", "group", "measure-object", "measure", "compare-object", "compare", "diff", "format-table", "ft", "format-list", "fl", "format-wide", "fw",
+  "select-object", "select", "where-object", "where", "?", "sort-object", "group-object", "group", "measure-object", "measure", "compare-object", "format-table", "ft", "format-list", "fl", "format-wide", "fw",
   "format-custom", "out-string", "out-host", "oh", "out-null", "out-default", "write-output", "echo", "write", "write-host", "write-warning", "write-verbose", "write-error", "convertfrom-json", "convertto-json", "convertfrom-csv", "convertto-csv",
   "get-date", "get-location", "gl", "pwd", "set-location", "sl", "cd", "chdir", "push-location", "pushd", "pop-location", "popd", "get-filehash", "get-member", "gm", "get-unique", "gu", "get-random", "select-xml", "get-variable", "gv", "get-command", "gcm",
   "start-sleep", "sleep", "findstr", "where.exe"]);
@@ -154,30 +154,75 @@ const PS_WORDS = new Set(["if", "elseif", "else", "foreach", "for", "while", "un
 const PS_METHODS = new Set(["substring", "replace", "split", "trim", "trimstart", "trimend", "tostring", "tolower", "toupper", "tolowerinvariant", "toupperinvariant", "startswith", "endswith", "contains", "containskey", "containsvalue", "indexof", "lastindexof",
   "indexofany", "padleft", "padright", "equals", "compareto", "gettype", "count", "where", "add", "addrange", "insert", "reverse", "sort", "toarray", "tochararray", "getenumerator", "getbytes", "getstring", "matches", "match", "ismatch", "getvalue",
   "item", "addseconds", "addminutes", "addhours", "adddays", "touniversaltime", "tolocaltime", "push", "pop", "peek", "enqueue", "dequeue", "join", "getfiles", "getdirectories", "enumeratefiles", "enumeratedirectories", "getfilesysteminfos"]);
-const RE_PS_STATIC = /^(?:(?:System\.)?IO\.(?:File::(?:Read\w+|Exists|Get\w+)|Directory::(?:Exists|Get\w+|Enumerate\w+)|Path::\w+)|(?:System\.)?Math::\w+|(?:System\.)?String::\w+|string::\w+|(?:System\.Text\.RegularExpressions\.)?regex::\w+|(?:System\.)?(?:Convert|BitConverter|DateTime|TimeSpan|Guid|Char|Array|int|long|double|decimal)::\w+|(?:System\.)?Text\.Encoding::\w+|(?:System\.)?Environment::(?:NewLine|Get\w+|\w+Directory|MachineName|UserName))$/i;
+const RE_PS_STATIC = /^(?:(?:System\.)?IO\.(?:File::(?:Read\w+|Exists|Get\w+)|Directory::(?:Exists|Get\w+|Enumerate\w+)|Path::\w+)|(?:System\.)?Math::\w+|(?:System\.)?String::\w+|string::\w+|(?:System\.Text\.RegularExpressions\.)?regex::\w+|(?:System\.)?(?:Convert|BitConverter|DateTime|TimeSpan|Guid|Char|int|long|double|decimal)::\w+|(?:System\.)?Array::(?:Reverse|Sort|IndexOf|LastIndexOf|Copy)|(?:System\.)?Text\.Encoding::\w+|(?:System\.)?Environment::(?:NewLine|Get\w+|\w+Directory|MachineName|UserName))$/i;
+// (a type a value is cast to: a closed list — a cast is a constructor's call, and a writer's empties the file it is given)
+const RE_PS_CASTS = /^(?:System\.)?(?:string|int|int32|int64|long|double|decimal|bool|boolean|char|byte|datetime|timespan|xml|regex|array|hashtable|pscustomobject|psobject|object|void|ordered|switch|version|guid|uri)$/i;
+// (names that are cmdlets on Windows and programs elsewhere, where an option of theirs names a file to write: `sort -o <file>`)
+const PS_ELSEWHERE = new Set(["sort", "diff", "compare"]), RE_PS_OWN_OPTION = /^-(?:property|descending|unique|culture|casesensitive|stable|top|bottom|referenceobject|differenceobject|includeequal|excludedifferent|syncwindow|passthru)$/i;
+// (a file's own Replace writes another one; a text's does not: may a step give a file, where what is replaced is not a name of it?)
+const RE_PS_FILES = /\b(?:get-item|gi|get-itemproperty|gp|get-childitem|gci|ls|dir|\w*info|getfiles|enumeratefiles)\b/i, RE_PS_TEXT_OF = /\.(?:fullname|name|basename|directoryname|extension|path|line|value)\.replace$/i;
 // (a call operator — its `&` is no word of the lexer's —, a stream joined to another left out)
-const RE_PS_CALL = /&/, RE_PS_JOINED = /[\d*]?>&\d|&&/g, RE_PS_OPAQUE = /scriptblock|executioncontext|\.invoke|invoke-|\biex\b|add-type|new-object|activator|reflection|assembly|\bstart-(?!sleep)|\b(?:pwsh|powershell|cmd|bash|sh|wsl)\b|-encodedcommand|defaultparametervalues|function:|alias:|\b(?:set|new|import|remove)-(?!location)|\[ref\]|foreach-object[ \t]+-m|--%/i;
+const RE_PS_CALL = /&/, RE_PS_JOINED = /[\d*]?>&\d|&&/g, RE_PS_OPAQUE = /scriptblock|executioncontext|\.invoke|invoke-|\biex\b|add-type|new-object|activator|reflection|assembly|\bstart-(?!sleep)|\b(?:pwsh|powershell|cmd|bash|sh|wsl)\b|-encodedcommand|defaultparametervalues|function:|alias:|\b(?:set|new|import|remove)-(?!location)|\[ref\]|foreach-object[ \t]+-m|--%|[\u2018-\u201f]|(?<!\w)-(?:ov|pv|ev|wv|iv|outv\w*|\w*variable)\b/i;
 const GIT_READS = new Set(["show", "log", "diff", "status", "ls-files", "ls-tree", "cat-file", "rev-parse", "blame", "grep", "describe", "rev-list", "merge-base", "shortlog", "check-ignore", "diff-tree", "diff-index", "name-rev"]);
 // (a word of an expression: a variable, a type, a group, a number, an operator, a member of what stands before it — never a name on its own, a path, a script)
-const RE_VALUE = /^(?:[$@"'([{\]})!,+-]|\.\.|\.\w+(?=[.,()[\]}]|$)|[<>=]|[*/%](?=$|[\d$(])|\d(?:x[\da-f]+|[\d.]*)(?:[kmgtp]b|l|d)?(?![\w\\/])|$)/i, RE_JOINS = /^(?:-[a-z]+|[-+*/%=,]|[-+*/%]?=|\.\.|[<>]=?|[+-]\S*|[)\]}].*|,.*|\|\|)$/i;
+const RE_VALUE = /^(?:[$@"'([{\]})!,+-]|\.\.(?![\\/])|\.\w+(?=[.,()[\]}]|$)|[<>=]|[*/%](?=$|[$(]|\d+(?:$|[),]))|\d(?:x[\da-f]+|[\d.]*)(?:[kmgtp]b|l|d)?(?![\w\\/])|$)/i, RE_JOINS = /^(?:-[a-z]+|[-+*/%=,]|[-+*/%]?=|\.\.|[<>]=?|[+-]\S*|[)\]}].*|,.*|\|\|)$/i;
+// The text with each string of no expansion emptied, comments gone — so that what is left of a bracket, a `::`, a backtick is the script's own —;
+// null where a quote stands against a word (`$f.'x'`, `.\"a b"\x.ps1`: a name written in parts) or is not closed
+function psBare(text) {
+  let out = "", i = 0, within = 0;
+  const string = () => {
+    const q = text[i], here = text[i - 1] === "@" && /^.[ \t]*\r?\n/.test(text.slice(i, i + 64)), end = here ? "\n" + q + "@" : q, from = out.length;
+    if (i > 0 && !/[\s(,={[;|+@!\]]/.test(text[i - 1])) return false;
+    let live = false;
+    for (i++, out += q; i < text.length;) {
+      if (text.startsWith(end, i)) { if (!here && text[i + 1] === q) { i += 2; continue; } i += end.length; if (!live) out = out.slice(0, from) + q; out += q; return /^(?:[\s),\]};|+]|\.(?!\.)|$)/.test(text.slice(i, i + 2)); }
+      if (q === '"' && text[i] === "`") { i += 2; continue; }
+      if (q === '"' && text[i] === "$") { live = true; if (text[i + 1] === "(") { out += " $("; i += 2; if (++within > 16 || !code(")")) return false; within--; out += ") "; continue; } }
+      i++;
+    }
+    return false;
+  };
+  const code = (until) => {
+    for (let deep = 0; i < text.length;) {
+      const c = text[i];
+      if (c === '"' || c === "'") { if (!string()) return false; continue; }
+      if (c === "#" && (i === 0 || /[\s;({}|]/.test(text[i - 1]))) { while (i < text.length && text[i] !== "\n") i++; continue; }
+      if (c === "#" || (c === "<" && text[i + 1] === "#")) return false;
+      if (c === "`") { if (!/^`\r?\n/.test(text.slice(i, i + 3))) return false; i++; continue; }
+      if (c === "(") deep++;
+      else if (c === ")") { if (!deep && until) { i++; return true; } deep--; }
+      out += c; i++;
+    }
+    return !until;
+  };
+  return code("") ? out : null;
+}
+// every type the script names: a cast of the closed list, or a static member of the other; a `::` behind anything else: no
+function typesRead(bare) {
+  const left = bare.replace(/\[\s*([A-Za-z][\w.]*)(?:\[\])?\s*\](?:::([A-Za-z]\w*)(?![\w.]*\[))?/g, (all, t, m) => ((m ? RE_PS_STATIC.test(t + "::" + m) : RE_PS_CASTS.test(t)) ? " " : all));
+  return !/\[\s*[A-Za-z]|::/.test(left) && !/(?<![\w-])-as(?![\w-])(?!\s+\[)/i.test(bare) && !/\$(?!(?:script|global|local|private|using|env):)\w+:/i.test(bare);
+}
 function onlyReads(text, mode) {
   if (mode !== "ps" || RE_PS_CALL.test(text.replace(RE_PS_JOINED, " ")) || RE_PS_OPAQUE.test(text)) return false;
-  const segs = shellCommandWords(text, mode, true), mine = new Set();
+  const bare = psBare(text);
+  if (bare === null || !typesRead(bare)) return false;
+  const segs = shellCommandWords(text, mode, true), mine = new Map(), files = RE_PS_FILES.test(text);
   if (segs.tooDeep) return false;
-  for (const s of segs) if (/^(?:function|filter)$/i.test(s[0] || "") && s[1]) mine.add(s[1].replace(/\(.*$/, "").toLowerCase());
-  return segs.every((s) => stepReads(s, mine));
+  for (const s of segs) if (/^(?:function|filter)$/i.test(s[0] || "") && s[1] && !s.brace && !s.depth) mine.set(s[1].replace(/\(.*$/, "").toLowerCase(), s.idx);
+  return segs.every((s) => stepReads(s, { has: (p) => mine.has(p) && mine.get(p) < s.idx }, files && (!/@\s*\{/.test(text) ? 1 : 2)));
 }
-function stepReads(s, mine) {
+// (files: the text may give a file — 2: and a table, that may give it the name of a text)
+function stepReads(s, mine, files) {
   const W = s.writes || [], q = new Set(s.quoted || []);
   for (let i = 0; i < W.length; i += 2) if (!/^\$null$/i.test(W[i]) && W[i] !== "") return false;
   if ((s.docs || []).length && !s.length) return true;
-  // the .NET members and the methods it calls — the last word, where a ( … ) opens behind it; a member named any other way is none of the list's
-  for (let i = 0; i < s.length; i++) {
-    if (q.has(i)) continue;
-    const w = s[i], net = w.lastIndexOf("::"), call = i === s.length - 1 && s.openParen;
-    if (net >= 0) { const m = /\[([\w.]+)\]::(\w+)/.exec(w); if (!m || w.indexOf("::") !== net || !RE_PS_STATIC.test(m[1] + "::" + m[2]) || (call && !/\]::\w+$/.test(w))) return false; } else if (call && /\./.test(w) && !/^(?:\.\.?|\d[\d.]*\.\.)$/.test(w) && !/\.\.$/.test(w)) { const m = /\.([A-Za-z_]\w*)$/.exec(w); if (!m || !PS_METHODS.has(m[1].toLowerCase())) return false; }
-    if (/\$\{|`/.test(w)) return false;
-  }
+  // the methods it calls — the last word, where a ( … ) or a { … } opens behind it; one named any other way is none of the list's
+  const z = s.length - 1, w = s[z] || "", ends = /\.\.$/.test(w);
+  if (z >= 0 && (s.openParen || s.openBrace) && /\./.test(w) && !ends && !/\]::\w+$/.test(w)) { const m = /\.([A-Za-z_]\w*)$/.exec(w); if (!m || !PS_METHODS.has(m[1].toLowerCase()) || (files && /\.replace$/i.test(w) && (files > 1 || !RE_PS_TEXT_OF.test(w)))) return false; }
+  if (s.some((x) => /\$\{/.test(x)) || s[0] === "=") return false;
+  // (what is given a value is a name of its own: an environment variable set is read by what runs after it)
+  const gives = s.findIndex((x, i) => !q.has(i) && (/^(?:[-+*/%?]{0,2}=|in)$/i.test(x) || /^\$[^=]*=/.test(x)));
+  if (gives >= 0 && /\$env:/i.test(s.slice(0, gives).concat(s[gives].split("=")[0]).join(" "))) return false;
   let i = 0;
   const m = q.has(0) ? null : RE_PS_SET.exec(s[0] || "");
   if (m && !/^\$env:|^\$variable:/i.test(s[0])) { if (m[4] !== undefined) { if (!m[4]) i = 1; else return valueReads([m[4]].concat(s.slice(1)), new Set([...q].filter((x) => x).map((x) => x)), s, mine); } else if (RE_PS_SIGN.test(s[1] || "")) i = 2; }
@@ -189,10 +234,11 @@ function valueReads(w, q, s, mine) {
   if (!w.length) return true;
   const p = w[0].toLowerCase();
   if (!q.has(0)) {
-    if (/^(?:%|foreach|foreach-object)$/.test(p)) return w.slice(1).every((x) => /^(?:-(?:begin|process|end)|@?)$/i.test(x));
+    if (/^(?:%|foreach|foreach-object)$/.test(p)) return w.slice(1).every((x) => /^(?:-(?:begin|process|end)|@?)$/i.test(x)) && !s.openParen;
     if (/^(?:function|filter)$/.test(p)) return true;
-    if (p === "git" || p === "git.exe") return gitReads(w);
+    if (p === "git" || p === "git.exe") return !s.openParen && !(s.subst || []).length && gitReads(w);
     if (PS_READS.has(p) || mine.has(p)) return true;
+    if (PS_ELSEWHERE.has(p)) return w.slice(1).every((x, i) => (q.has(i + 1) ? !/^-/.test(x) : /^(?:[\w.,*]|[{]|\$_)/.test(x) || RE_PS_OWN_OPTION.test(x)));
   }
   if (!q.has(0) && !RE_VALUE.test(p)) return s.brace > 0 && w.length === 1 && /^\w+=$/.test(w[0]) || (s.brace > 0 && (w[1] === "=" || /^\w+=/.test(w[0])) && valueReads(w[1] === "=" ? w.slice(2) : [w[0].replace(/^\w+=/, "")].concat(w.slice(1)), new Set([...q].map((x) => x - (w[1] === "=" ? 2 : 0))), s, mine)); // (a table's `key = value`)
   for (let i = 1; i < w.length; i++) if (!q.has(i) && !RE_VALUE.test(w[i]) && !/^in$/i.test(w[i])) return false;
@@ -202,13 +248,19 @@ function valueReads(w, q, s, mine) {
 function gitReads(w) {
   let i = 1;
   for (; i < w.length && w[i][0] === "-"; i++) if (w[i] === "-C") i++; else if (w[i] === "-c") { if (!/^core\.(?:autocrlf|quotepath|eol|safecrlf)=\w+$/i.test(w[++i] || "")) return false; } else if (w[i] !== "--no-pager") return false;
-  return GIT_READS.has(w[i]) && !w.slice(i).some((x) => /^(?:--output|--ext-diff|--textconv|--open-files|-O|-o)/.test(x));
+  return GIT_READS.has(w[i]) && gitPlain(w.slice(i + 1));
+}
+// Git's words before its `--`: none a value the text does not give (but a revision's path, `$ref:<path>`), none an option that writes a file or runs a program — in any
+// of the short forms git takes a long one by
+function gitPlain(w) {
+  const end = w.indexOf("--");
+  return (end < 0 ? w : w.slice(0, end)).every((x) => x && !/^-(?:-(?:o(?!neline$)|e(?!xit-code$|xclude)|textc|rec)|[a-zA-Z]*[oO])/.test(x) && (!/[$`*?{}[\]@]/.test(x) || /^\$\w+(?:[~^]\d*)*:[^$]*$/.test(x) || /^[\w./][^`]*$/.test(x)));
 }
 
 // ---- A program held in a variable the text sets once, to words written out: read as if they stood where the name does
 // (what may give a name another value, or read one by its name, in a script of the command's own or in one it hands a shell: nothing is put in then)
 const RE_MOVES = /^(?:eval|source|\.|iex|invoke-expression|unset|read|mapfile|readarray|getopts|alias|set-alias|sal|nal|new-alias|set-variable|sv|new-variable|nv|clear-variable|clv|get-variable|gv|declare|local|typeset|printenv|compgen)$/i;
-const RE_MOVES_IN = new RegExp("(?:^|[\\s;&|({])" + RE_MOVES.source.slice(1, -1) + "(?=\\s)", "i"), RE_INDIRECT = /\$\{!|\bvariable:|\bprintf[ \t]+-v|\bset[ \t]+-\w*a|allexport/i;
+const RE_MOVES_IN = new RegExp("(?:^|[\\s;&|({])" + RE_MOVES.source.slice(1, -1) + "(?=\\s)", "i"), RE_INDIRECT = /\$\{!|\bvariable:|\bprintf[ \t]+-v|\bset[ \t]+-\w*a|allexport|(?<!\w)-(?:ov|pv|ev|wv|iv|outv\w*|\w*variable)\b|psvariable|\$(?:alias|function):|\bhash[ \t]+-p|(?:^|[\s;&|({])(?:set|env|export)[ \t]*(?:[|;&)\n>]|$)/i;
 function movesNames(text, mode) {
   if (RE_INDIRECT.test(text)) return true;
   const segs = shellCommandWords(text, mode), shell = segs.some((s) => s.some((w) => APPROVAL_SHELLS.has(approvalProgram(w))));
@@ -221,15 +273,17 @@ function timesSet(text, name) {
 }
 // `G="git -c core.autocrlf=false"; $G add .specs` (o: an operation on a program the guard does not know, behind a variable): is it a git command that only
 // reads, or adds, commits, pushes?
-const RE_GIT_HELD = /^(?:\S*[\\/])?git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+core\.(?:autocrlf|quotepath|eol|safecrlf)=\w+))*\s*$/i, RE_GIT_PLAIN = /^(?:add|commit|status|log|diff|show|push|fetch|rev-parse|ls-files|blame|describe|check-ignore)$/;
+const RE_GIT_HELD = /^git(?:\.exe)?(?:\s+(?:--no-pager|-c\s+core\.(?:autocrlf|quotepath|eol|safecrlf)=\w+))*\s*$/i, RE_GIT_PLAIN = /^(?:status|log|diff|show|push|rev-parse|ls-files|blame|describe|check-ignore)$/;
 function heldGit(o, mode, ctx) {
   const n = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(o.via), key = n && n[1].toLowerCase(), v = key && own(ctx.vars, key) ? ctx.vars[key] : "", text = ctx.text;
   if (typeof text !== "string" || !RE_GIT_HELD.test(v) || (ctx.defs && ctx.defs.has("git")) || timesSet(text, n[1]) !== 1 || movesNames(text, mode)) return false;
   const words = v.trim().split(/\s+/).concat(o.rest);
-  return RE_GIT_PLAIN.test(String(o.rest[0] || "")) && !o.rest.some((x) => /^--(?:output|ext-diff|textconv)/.test(x)) && !gitWriteTargets(words, 0).length && !gitPathspecs(words, 0, mode);
+  return (/^(?:add|commit)$/.test(String(o.rest[0] || "")) || (RE_GIT_PLAIN.test(String(o.rest[0] || "")) && gitPlain(o.rest.slice(1)) && o.rest.every((x) => !/[$`]/.test(x)))) && !gitWriteTargets(words, 0).length && !gitPathspecs(words, 0, mode);
 }
 // `CLI=…/dev-spec.js; node "$CLI" status x` → the text with the CLI where the name stands, so that what it runs is read; null: nothing so held, or the name
 // is used in a way that is not followed
+// (the names a value holds: four at most, each set no more than once)
+const setOnce = (v, text) => { const names = new Set([...v.matchAll(/\$\{?(\w+)/g)].map((x) => x[1])); return names.size < 5 && [...names].every((n) => timesSet(text, n) < 2); };
 const RE_BASH_HELD = /(^|[\n;&|({]|\b(?:then|do|else)[ \t])([ \t]*)([A-Za-z_]\w*)=(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;&|<>()"'`]+))(?=[ \t]*(?:[;&|\r\n)}]|$))/g, RE_PS_HELD = /(^|[\n;{(])([ \t]*)\$([A-Za-z_]\w*)[ \t]*=[ \t]*(?:"([^"\n]*)"|'([^'\n]*)')(?=[ \t]*(?:[;\r\n)}]|$))/g;
 function heldCli(text, mode) {
   if ((mode !== "bash" && mode !== "ps")) return null;
@@ -237,7 +291,8 @@ function heldCli(text, mode) {
   for (const m of text.matchAll(mode === "bash" ? RE_BASH_HELD : RE_PS_HELD)) {
     const [, , , name, dq, sq, bare] = m, v = dq !== undefined ? dq : sq !== undefined ? sq : bare;
     if (!v.split(/\s+/).some((w) => isDevSpecWord(w)) && !isDevSpecWord(v)) continue;
-    if (/`|\$\(/.test(v) || (sq !== undefined && v.includes("$")) || timesSet(text, name) !== 1) return null;
+    // (what the value holds that the shell would read anew where it is put — a quote, a `;`, a `#`, a glob — it does not, where the name stands)
+    if (!/^(?:[\w ./\\:@%+,=~-]|\$\w|\$\{\w+\})+$/.test(v) || (sq !== undefined && v.includes("$")) || timesSet(text, name) !== 1 || !setOnce(v, text)) return null;
     const flags = mode === "ps" ? "gi" : "g", lit = "(?:\\$" + name + "(?!\\w)|\\$\\{" + name + "\\})", put = (re, s) => { out = out.replace(new RegExp(re, flags), () => s); };
     out = out.replace(m[0], () => m[0].slice(0, m[0].indexOf("=") + 1) + (mode === "ps" ? "''" : ""));
     if (mode === "bash") put(lit, v); else { put('"' + lit + '"', '"' + v + '"'); put("(?<=^|\\s)" + lit + "(?=\\s|$)", '"' + v + '"'); }
@@ -246,11 +301,25 @@ function heldCli(text, mode) {
   }
   return any && !movesNames(text, mode) ? out : null;
 }
+// …and where that text shows no approval: is each of its uses of the CLI a plain call — the program of a command, its own words written out —, none of them a text
+// that goes on to a file, a list of arguments, another shell?
+const RE_LOOKS = /^(?:test|\[|\[\[|ls|cat|head|wc|stat|cd|test-path|get-item|get-content)$/;
+function callsCli(text, mode) {
+  const segs = shellCommandWords(text, mode), says = (t) => String(t).split(/[\s"'=]+/).some(isDevSpecWord);
+  if (segs.some((s) => s.some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w))))) return false;
+  return segs.every((s) => {
+    if (says(fedText(s))) return false;
+    if (!s.some(says)) return true;
+    const k = programAt(s, s.raw || s), p = k < 0 ? "" : approvalProgram(s[k]), at = s.findIndex(isDevSpecWord);
+    if (at >= 0 && (at === k || (at === k + 1 && /^(?:node|bun)$/.test(p)))) return !s.openParen && s.slice(at + 1).every((w, i) => w && !(s.subst || []).includes(at + 1 + i) && (!/[$`*?[{]/.test(w) || (/^--(?:project|cwd)$/.test(s[at + i]) && (s.quoted || []).includes(at + 1 + i) && !/`|\$\(/.test(w))));
+    return RE_LOOKS.test(p) && !(s.writes || []).length;
+  });
+}
 // `node --check <file>`, `prettier --check <files>`: nothing is run. Are a text's approval words (verbs) no more than theirs?
 const RE_CHECKS = /^(?:node|(?:(?:npx|bunx|(?:pnpm|npm|yarn|bun) (?:exec|x|dlx)) )?prettier)$/;
 function onlyChecks(verbs, segs) {
-  if (!verbs.every((v) => v === "--check")) return false;
+  if (!verbs.every((v) => v === "--check") || segs.some((s) => { const k = programAt(s, s.raw || s); return k >= 0 && /^(?:node|bun|deno|npx|bunx)$/.test(approvalProgram(s[k])) && (s.subst || []).length; })) return false;
   return verbs.length <= segs.filter((s) => { const i = s.indexOf("--check"); return i > 0 && RE_CHECKS.test(s.slice(0, i).filter((w) => !RE_BASH_GROUP_WORD.test(w)).map(approvalProgram).join(" ")); }).length;
 }
 
-module.exports = { noteCarried, notePath, notePiped, isLoose, onlyReads, heldGit, heldCli, onlyChecks, __link };
+module.exports = { noteCarried, notePath, notePiped, isLoose, onlyReads, heldGit, heldCli, callsCli, onlyChecks, __link };

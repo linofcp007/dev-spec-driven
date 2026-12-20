@@ -17,7 +17,7 @@ let APPROVAL_COMMAND_MAX, globMayName, programAt, RE_HERE_COMMAND, APPROVAL_WRAP
   RE_RM_VAR, APPROVAL_TEXT_PROGRAMS, APPROVAL_READERS, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, APPROVAL_WRITERS_OTHER, APPROVAL_STDIN_SHELLS, RE_PS_READER, isDevSpecWord; // shell-lex.js
 let heldGit; // shell-carried.js
-let approvalPathText, approvalGuardedFile, approvalProgram, gitWriteTargets, gitPathspecs, gitPathspecActions, approvalGuardedDir; // shell-git.js
+let approvalPathText, approvalGuardedFile, approvalProgram, gitWriteTargets, gitOutputs, gitPathspecs, gitPathspecActions, approvalGuardedDir; // shell-git.js
 let sessionUsable; // guards.js
 let RE_CMD_UNI_BLANK; // approval.js
 let rsyncWhole, nameTakes, shellHoldsSpecs; // shell-folders.js
@@ -25,7 +25,7 @@ let own, isNetworkPath; // core.js · files.js
 function __link(E) { ({ heldGit, APPROVAL_COMMAND_MAX, globMayName, programAt, RE_HERE_COMMAND, APPROVAL_WRAPPERS, shellCommandWords, APPROVAL_SHELLS, RE_APPROVAL_VAR_WORD, RE_RM_DEEP,
   RE_RM_VAR, APPROVAL_TEXT_PROGRAMS, APPROVAL_READERS, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, APPROVAL_WRITERS_OTHER, APPROVAL_STDIN_SHELLS, RE_PS_READER, isDevSpecWord, approvalPathText, approvalGuardedFile,
-  approvalProgram, gitWriteTargets, gitPathspecs, gitPathspecActions, approvalGuardedDir, sessionUsable, RE_CMD_UNI_BLANK, rsyncWhole, nameTakes,
+  approvalProgram, gitWriteTargets, gitOutputs, gitPathspecs, gitPathspecActions, approvalGuardedDir, sessionUsable, RE_CMD_UNI_BLANK, rsyncWhole, nameTakes,
   shellHoldsSpecs, own, isNetworkPath } = E); }
 
 // --- the shell's file operations ---------------------------------------------------------------------------
@@ -389,6 +389,7 @@ function psLists(words, raw, k) {
 // cmd.exe's own commands that take files: a comma or an equals sign separates their words. (PowerShell hands git each element of a list.)
 const CMD_LISTS = /^(?:del|erase|rd|rmdir|copy|move|ren|rename|mklink)$/;
 const RE_NET_FILE = /^\[(?:system\.)?io\.(file|directory)\]::(\w+)$/i;
+const RE_NET_HELD = /\$\w+::((?:write|append|create|open|delete|move|copy|replace)\w*)$/i, RE_NET_CAST = /(?:^|[=,(])\[(?:system\.)?io\.(?:streamwriter|filestream|binarywriter)\](?!::)(.*)$/i;
 // find's options that take the next word (its producer side: `find .specs -maxdepth 1 -name roadmap.json`), Get-ChildItem's too.
 const RE_FIND_VALUE = /^-(?:maxdepth|mindepth|type|newer|anewer|cnewer|size|[acm]time|[acm]min|user|group|uid|gid|perm|regextype|printf|fstype|links|inum|samefile|depth|exclude|attributes|d)$/i;
 const RE_NAME_FILTER = /^-(?:i?name|i?path|i?wholename|i?regex|filter|include|fi|inc)$/i;
@@ -898,6 +899,12 @@ function shellSegOps(words, raw, mode, nextSeg) {
   for (let i = 0; i < W.length; i += 2) ops.push({ op: "write", paths: [[W[i], W[i + 1]]] });
   const net = mode === "ps" ? words.findIndex((w) => RE_NET_FILE.test(w)) : -1;
   if (net >= 0) return ops.concat(netFileOps(RE_NET_FILE.exec(words[net]), nextSeg));
+  // (1.58) …the type held in a variable (`$t = [IO.File]; $t::WriteAllText(…)`), and a path cast to a writer, whose constructor empties the file
+  if (mode === "ps") for (let i = 0; i < words.length; i++) {
+    const held = words.openParen && i === words.length - 1 ? RE_NET_HELD.exec(words[i]) : null, cast = RE_NET_CAST.exec(words[i]);
+    if (held) return ops.concat(netFileOps([held[0], "file", held[1]], nextSeg));
+    if (cast) { const v = cast[1] || (/^-as$/i.test(words[i - 1] || "") ? words[i - 2] : words[i + 1]); if (v) ops.push({ op: "write", paths: [[v, v]] }); }
+  }
   // (FX2 — the namesake of maybe-git's psAssign below: a PowerShell assignment RUNS its right side — `$null = git restore -s <old> -W
   // -S -- .`, `$out = git checkout <old> -- .` restored roadmap.json at deny on every tree) its command, read as a simple command of
   // its own, is ADDED to this reading (`$x = <value>` glued too: `$x=git …`) — (1.53: psRightSides)
@@ -1093,6 +1100,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (p === "git") {
     let dir = null;
     for (let i = k + 1; i < words.length && words[i].startsWith("-"); i++) if (words[i] === "-C" && i + 1 < words.length) dir = words[++i]; else if (GIT_VALUE_OPTIONS.has(words[i])) i++;
+    for (const f of gitOutputs(words, k)) ops.push({ op: "write", paths: [[f, f]].concat(dir ? [[dir + "/" + f, dir + "/" + f]] : []) }); // (1.58)
     const targets = gitWriteTargets(words, k);
     if (targets.length) ops.push({ op: "git", paths: targets.map((t) => [t, t]).concat(dir ? targets.map((t) => [dir + "/" + t, dir + "/" + t]) : []) });
     // (1.45) the same words read as git reads its pathspecs — added to the shell reading above, never in its place

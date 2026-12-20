@@ -194,5 +194,130 @@
       "B | for f in build/*.js; do node --check \"$f\"; done",
       "B | pnpm exec prettier --check apps/desktop/*"
     ]
+  },
+  "what is no step that only reads, in a command that names .specs/ in a variable": {
+    "ask": [
+      "PS | $p = '.specs/roadmap.json'; ./'x1.ps1' -Path $p",
+      "PS | $p = '.specs/roadmap.json'; .\\\"my tools\"\\x1.ps1 -Path $p",
+      "PS | $p = '.specs/roadmap.json'; ..\\tool.ps1 -Path $p",
+      "PS | $f = Get-Item x.json; $f.'CopyTo'('.specs/roadmap.json', $true)",
+      "PS | $p = '.specs/roadmap.json'; $h = @{ a = Get-Item $p }; $h['a'].Delete()",
+      "PS | $p = '.specs/roadmap.json'; [ IO.StreamWriter ]$p",
+      "PS | $p = '.specs/roadmap.json'; $t = 'IO.StreamWriter'; $w = $p -as $t",
+      "PS | $p = '.specs/roadmap.json'; function f([IO.StreamWriter]$w) {}; f $p",
+      "PS | $p = '.specs/roadmap.json'; $n = (gc $p).Count# '\n$w = [IO.StreamWriter]$p # '",
+      "PS | $d = Get-Item .specs -Force; $d.Delete{}",
+      "PS | $p = '.specs/roadmap.json'; $f = Get-Item $p; $f | % ('Delete')",
+      "PS | $p = '.specs/roadmap.json'; (Get-Item x.json).Replace($p, 'b.json')",
+      "PS | $p = '.specs/roadmap.json'; Get-Item x.json | select @{ n = 'Name'; e = { $_ } } | % { $_.Name.Replace($p, 'b.json') }",
+      "PS | $env:GIT_TRACE = \"$pwd/.specs/roadmap.json\"; $p = '.specs'; git status $p",
+      "PS | $p = '.specs'; $b, $env:GIT_TRACE = 1, \"$pwd/.specs/roadmap.json\"; git status $p",
+      "PS | $p = '.specs'; ($env:GIT_TRACE) = \"$pwd/.specs/roadmap.json\"; git status $p",
+      "PS | $p = '.specs'; foreach ($env:GIT_TRACE in \"$pwd/.specs/roadmap.json\") { git status $p }",
+      "PS | $o = '--output=.specs/roadmap.json'; git log $o",
+      "PS | $p = '.specs/roadmap.json'; git log ('--output=' + $p)",
+      "PS | $p = '.specs/roadmap.json'; git log \"$('--output='+$p)\"",
+      "PS | $p = '.specs/roadmap.json'; git grep --open=rm alpha -- $p",
+      "PS | $p = '.specs/roadmap.json'; sort x.json -o $p",
+      "PS | $p = '.specs/roadmap.json'; $a = '-o', $p; sort x.json @a",
+      "PS | $p = '.specs/roadmap.json'; if ($false) { function node { } }; node x.js $p",
+      "PS | $p = '.specs/roadmap.json'; node x.js $p; function node { }"
+    ],
+    "silent": [
+      "PS | $p = '.specs/roadmap.json'; git show \"HEAD:$p\" | Select-Object -First 3",
+      "PS | $p = '.specs/roadmap.json'; git log --oneline -5 -- $p",
+      "PS | $p = '.specs'; gci $p | sort LastWriteTime -Descending | ft Name, Length",
+      "PS | $p = '.specs'; gci $p | % { $_.FullName.Replace($pwd.Path, '') }",
+      "PS | $p = '.specs/roadmap.json'; $x = [string]$p; [int]$n = 3; \"a [IO.StreamWriter] x::y $x $n\"",
+      "PS | $p = '.specs/roadmap.json'; @\"\n$p [IO.File]::Delete('x')\n\"@; gc $p # it's only read",
+      "PS | $p = '.specs'; $x = $env:TEMP; gci $p | ft @{ n = 'a'; e = { $_.Name } }",
+      "PS | $p = '.specs/roadmap.json'; function size($f) { (gc $f -Raw).Length }; size $p"
+    ]
+  },
+  "git held in a name: what of it is only a read, an add, a commit": {
+    "ask": [
+      "B | cp /bin/cp ./git; G=./git; $G log .specs/roadmap.json",
+      "PS | $G = 'git'; 'cp' | Tee-Object -Variable G | Out-Null; & $G log .specs/roadmap.json",
+      "PS | $G = 'git'; $null = Write-Output 'cp' -OutVariable G; & $G log .specs/roadmap.json"
+    ],
+    "silent": [
+      "B | G=git; $G add .specs/alpha/requirements.md",
+      "B | G=git; $G log --oneline -5 .specs/roadmap.json",
+      "PS | $G = 'git'; & $G log .specs/roadmap.json"
+    ]
+  },
+  "the CLI held in a name: what the guard would read anew, or never saw": {
+    "ask": [
+      "B | CLI=\"node cli/dev-spec.js --project /w/it's\"; $CLI init --approval-guard off",
+      "B | CLI=\"node cli/dev-spec.js --by a;b --force\"; $CLI approve alpha requirements",
+      "B | CLI=\"node cli/dev-spec.js --by a #2\"; $CLI approve alpha requirements",
+      "B | D=\"approve alpha\"; CLI=\"node cli/dev-spec.js $D\"; D=status; $CLI requirements",
+      "B | CLI=cli/dev-spec.js; cat > r.sh <<EOF\nnode $CLI approve alpha requirements\nEOF\nsh r.sh",
+      "B | CLI=cli/dev-spec.js; echo \"node $CLI approve alpha requirements\" > r.sh; sh r.sh",
+      "B | CLI=cli/dev-spec.js; echo \"$CLI\" approve alpha requirements | xargs node",
+      "B | CLI=cli/dev-spec.js; V=app; node \"$CLI\" ${V}rove alpha requirements; echo approve",
+      "PS | $CLI = \"cli/dev-spec.js\"; $V = 'app'; node $CLI \"$($V)rove\" alpha requirements; 'approve'",
+      "B | CLI=cli/dev-spec.js; node \"$(set | sed -n 's/^CLI=//p')\" approve alpha requirements"
+    ],
+    "silent": [
+      "B | CLI=cli/dev-spec.js; D=.; node \"$CLI\" status --project \"$D\"; node \"$CLI\" help approve",
+      "B | CLI=cli/dev-spec.js; test -f \"$CLI\" && node \"$CLI\" approve --help"
+    ]
+  },
+  "init with a guard's setting the text does not give": {
+    "ask": [
+      "B | L=off; node cli/dev-spec.js init --approval-guard $L",
+      "B | node cli/dev-spec.js init --approval-guard \"$(echo off)\"",
+      "B | L=off; node cli/dev-spec.js init --approval-guard=$L",
+      "B | O=\"--approval-guard off\"; node cli/dev-spec.js init $O",
+      "B | L=off; node cli/dev-spec.js init --guard $L",
+      "B | L=off; node cli/dev-spec.js init --stop-check $L",
+      "PS | $l = 'off'; node cli/dev-spec.js init --approval-guard $l",
+      "PS | node cli/dev-spec.js init --approval-guard ('o' + 'ff')",
+      "PS | $a = '--approval-guard', 'off'; node cli/dev-spec.js init @a"
+    ],
+    "silent": [
+      "B | L=pt; P=.; node cli/dev-spec.js init --lang $L --project \"$P\"",
+      "B | node cli/dev-spec.js init --approval-guard deny",
+      "B | T=unit; node cli/dev-spec.js init --check \"test=npm run $T\""
+    ]
+  },
+  "a path handed to a writer's constructor, to a type held in a name": {
+    "deny": [
+      "PS | $p = '.specs/roadmap.json'; [IO.StreamWriter]$p",
+      "PS | $w = '.specs/roadmap.json' -as [IO.StreamWriter]",
+      "PS | $p = '.specs/roadmap.json'; \"a $(\"b $([IO.StreamWriter]$p)\")\"",
+      "PS | $p = '.specs/roadmap.json'; gc $p # it's\n$w = [IO.StreamWriter]$p # it's",
+      "PS | $w = [IO.StreamWriter]'.specs/roadmap.json'",
+      "PS | $w=[IO.StreamWriter]'.specs/roadmap.json'",
+      "PS | $w = [System.IO.FileStream]::new('.specs/roadmap.json', 'Create'); $w.Close(); [IO.StreamWriter]'.specs/roadmap.json'",
+      "PS | $t = [IO.File]; $t::WriteAllText('.specs/roadmap.json', '{}')",
+      "PS | $t = [IO.File]; $t::'Delete'('.specs/roadmap.json')"
+    ],
+    "silent": [
+      "PS | $w = [IO.StreamWriter]'out.txt'; gc .specs/roadmap.json",
+      "PS | $t = [IO.File]; $t::ReadAllText(\".specs/roadmap.json\")"
+    ]
+  },
+  "a file git's own options write": {
+    "deny": [
+      "B | G=git; $G diff --output=.specs/roadmap.json",
+      "B | G=git; O=--output=.specs/roadmap.json; $G log $O -- .specs",
+      "B | git diff --output=.specs/roadmap.json",
+      "B | git log --output .specs/roadmap.json",
+      "B | O=--output; git log $O .specs/roadmap.json",
+      "B | git archive -o .specs/roadmap.json HEAD",
+      "B | git archive -o.specs/roadmap.json HEAD",
+      "B | git bundle create .specs/roadmap.json HEAD",
+      "B | git -C .specs diff --output=roadmap.json",
+      "PS | git show HEAD --output=.specs/alpha/.state.json"
+    ],
+    "silent": [
+      "B | git diff --output=.specs/alpha/notes.patch",
+      "B | git diff --output=out.patch -- .specs/roadmap.json",
+      "B | git diff -- --output=.specs/roadmap.json",
+      "B | git log --oneline -3 .specs/roadmap.json",
+      "B | git format-patch -o .specs/alpha HEAD"
+    ]
   }
 }

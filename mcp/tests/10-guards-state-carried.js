@@ -52,8 +52,7 @@ exports.run = async ({ ok, S, tmp, hookIn, require, __dirname }) => {
   }
   // …a command's words by the closed list of what only reads (onlyReads): each class of what is none of it
   {
-    const reads = ["Get-ChildItem .specs | Select-Object Name", "$x = Get-Content .specs/roadmap.json; $x.Count", "git show HEAD:.specs/roadmap.json", "[IO.File]::ReadAllText('.specs/roadmap.json')"], not = ["Remove-Item .specs", "& $x .specs", "Get-ChildItem .specs > out.txt", "$x.Delete()",
-      "[IO.File]::Delete('x')", "git checkout -- .", "node x.js", "Invoke-Expression $x", "Get-ChildItem .specs | ForEach-Object Delete", ".\\x.ps1", "$x = ${function:rm}", "Set-Content x y", "git -c alias.log=!rm log", "git log --output=x", "'x' | Out-File y", "Start-Process x", "Get-Content `\n.specs/x | Set-Content y"];
+    const { reads, not } = require(path.join(__dirname, "tests", "fixtures", "ps-reads.json"));
     const wrong = reads.filter((t) => !E.onlyReads(t, "ps")).concat(not.filter((t) => E.onlyReads(t, "ps")), reads.filter((t) => E.onlyReads(t, "bash")));
     ok(!wrong.length, "1.58 carried — a PowerShell command only reads where each of its steps is on the list (wrong: " + js(wrong) + ")");
   }

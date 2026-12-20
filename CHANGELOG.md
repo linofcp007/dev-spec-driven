@@ -11,9 +11,9 @@ approval guard (`ask` or `deny`). No new tool, command, operation or dependency;
 ### Changed
 - **The guard asks about less that only reads.** A PowerShell command that named `.specs/` through a variable was asked about even when
   every step of it only read: list, filter, format, count, print. It no longer is. The steps must all be on a closed list of cmdlets,
-  methods and git subcommands that read; anything else keeps the question. Also no longer asked about: `git add` or `git commit` on
+  methods, types and git subcommands that read; anything else keeps the question. Also no longer asked about: `git add` or `git commit` on
   `.specs/` with git itself held in a variable, a file check (`node --check`, `prettier --check`) in a command that names the spec folder,
-  and a read-only dev-spec command run through a variable. On some 168,000 real commands from one machine, 229 questions became 103.
+  and a read-only dev-spec command run through a variable. On some 168,000 real commands from one machine, 229 questions became 105.
 - **An approval run through a variable is refused at `deny`.** With the CLI's path in a variable the guard could not tell what ran, so it
   asked, at `deny` too. It now puts the path where the variable stands and reads the command, so an approval is refused there like one
   written out, and asked about at `ask`. Where the variable is set twice or used in any other way, it still asks.
@@ -31,6 +31,11 @@ approval guard (`ask` or `deny`). No new tool, command, operation or dependency;
 - **The after-check sees a quick change on a FAT drive.** FAT counts a file's time in steps of two seconds. A state file
   rewritten at the same size within one step looked untouched, and the change went unseen. Files with such times are now read again after
   every command.
+
+- **`init` with a guard's level in a variable is asked about.** `init --approval-guard $L` could lower the guard without a question, because the
+  guard could not tell the level and said nothing. The same goes for `--guard`, `--evidence`, `--stop-check`, `--roles` and `--guardian`.
+- **A file git writes by an option is guarded.** `git diff --output=<file>`, `git archive -o <file>` and `git bundle create <file>` could write
+  over a state file. They are now refused at `deny`, like any other write. So is a state file opened by a cast to a .NET writer in PowerShell.
 
 ### Known limits
 The 1.57.0 limits still hold, except where the items above change them.
