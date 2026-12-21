@@ -28,15 +28,15 @@ let psListed, markOf; // shell-folders.js · shell-values.js
 let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow; // shell-values.js
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches; // shell-more.js
-let noteCarried, isLoose, heldCli, onlyChecks, spokenIn; // shell-carried.js
+let noteCarried, isLoose, heldCli, onlyChecks, spokenIn, saysItself; // shell-carried.js
 let bashRunsHere; // bash-plain.js
-let cdLooked; // shell-folders.js
+let cdLooked, forgetOldpwd; // shell-folders.js
 let psDriveValue; // shell-values.js
 let onlyReads; // ps-reads.js
 let withoutLeftOut; // left-out.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ psDriveValue, cdLooked, bashRunsHere, noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, spokenIn, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ psDriveValue, cdLooked, forgetOldpwd, bashRunsHere, noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, spokenIn, saysItself, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -207,6 +207,11 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
   if (values && segs.tooDeep) c.wholes.reachOver = true; // (nested deeper than the lexer reads)
   const more = byMore(c), branch0 = more ? enterBranches(c) : null; // (1.57: the third reading)
   const namesCli = /dev-?spec/i.test(approvalPlain(command));
+  // (review 4) a script read inside the command — `bash -c '…'`, eval's text, what a shell is fed — where Bash 5.3 runs a command in the shell itself, as at the top
+  // — a here-document a shell is fed too, which the lexer reads in place (`bash <<'EOF'` …)
+  // — and, in either shell, a command name given a meaning no reading follows (redefines)
+  if (!c.wholes && !c.collect && redefines(command, mode, segs)) out.push({ kind: "unreadable", why: "redefined", source: "shell" });
+  if (mode === "bash" && !c.wholes && !c.collect && (depth > 0 && bashRunsHere(String(command)) || segs.some((s) => s.stdinShell === "bash" && (s.docs || []).some((d) => typeof d.body === "string" && bashRunsHere(d.body))))) out.push({ kind: "unreadable", why: "runsHere", source: "shell" });
   // (1.51) a reading added on the same text again: from a copy of the state the first one started in (s0), no file-system question at all
   // (a short name by its rule alone, no folder kept for the decision's end), on the work the first had (w0) — then the state and the work
   // that one left (w1: past the bound it is too long, refused, as before)
@@ -587,13 +592,12 @@ function shellTrackCd(words, raw, mode, ctx) {
   // (`-StackName x ..`: the folder word is not the one read)
   const lose = () => { ctx.cwd = ""; ctx.lost = true; };
   if (/^(?:eval|source|\.|iex|invoke-expression)$/.test(p) && k + 1 < words.length) ctx.lost = true;
-  if (/^(?:popd|pop-location)$/.test(p)) { lose(); return; }
+  if (/^(?:popd|pop-location)$/.test(p)) { lose(); forgetOldpwd(ctx, mode); return; }
   if (!/^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p)) return;
   const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^\/\/?d$/i.test(w)); // past cmd's /d (Git Bash's //d), PowerShell's -Path / -LiteralPath
   const t = ti >= 0 ? words[ti] : undefined;
-  const dir0 = t === undefined ? "" : shellVarText(t, ctx.vars, ctx), dir = mode === "bash" ? cdLooked(dir0, words, k, ctx, ctx.cdDone === true) : dir0;
-  ctx.cdDone = true;
-  if (dir === null) { lose(); return; }
+  const dir0 = t === undefined ? "" : shellVarText(t, ctx.vars, ctx), dir = mode === "bash" ? cdLooked(dir0, words, k, ctx) : dir0;
+  forgetOldpwd(ctx, mode);
   const odd = words.slice(k + 1).some((w) => (mode === "ps" ? /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w) : false));
   if (!dir || dir === "-" || /^~/.test(dir) || dir.includes(SHELL_VAR) || (words.subst || []).includes(ti) || odd) { lose(); return; }
   const cwd = cdJoin(ctx.cwd, dir);
@@ -1259,6 +1263,38 @@ function cliSubcommandGlob(words, at) {
   });
 }
 const RE_VERBS = new RegExp(RE_APPROVAL_VERB.source, "gi");
+// (1.58, review 4) A command name given a meaning of its own in a way no reading follows, in a text that names dev-spec or .specs/ — PowerShell: an alias or a
+// function given by a cmdlet, a module, a drive or a provider's path (`Set-Alias sls node`, `$alias:sls='Add-Content'`, `${function:Get-Content} = …`,
+// `Set-Item -PSPath Alias::sls …`, `New-Module`, `New-PSDrive -PSProvider Alias`), or a function under a cmdlet's name (`function Select-String {…}; sls …`:
+// the built-in alias reaches it); Bash: an alias where aliases are on (`shopt -s expand_aliases`). Asked about (why "redefined"): the readings follow a
+// plain `function name {…}` and a Set-Alias to a file cmdlet, never all the ways PowerShell gives a name. Each simple command's words, not the text: a pattern
+// or a here-document that only holds such a word is no definition (a PowerShell script nested in a command is read where it is read, shellApprovalActions) —
+// but a cmdlet that writes an item or moves the location and an alias: / function: path in the same text are (`Set-Item ('alias:' + 'sls') …`,
+// `Set-Location alias:; Set-Item sls …`), and so is a name taken away (review 4's mutants: `Remove-Item alias:sort; sort /o …` is Windows' sort.exe then,
+// `Remove-Alias`, `Remove-Module`), a module imported (`Import-Module ./m.psm1`) or the provider's API (`$ExecutionContext.InvokeProvider`)
+const RE_PS_DEFINER = /^(?:set-alias|sal|new-alias|nal|import-alias|ipal|remove-alias|new-module|nmo|import-module|ipmo|remove-module|rmo|new-psdrive|ndr|mount)$/i;
+const RE_PS_DEFINER_FULL = /^(?:(?:set|new|import|remove)-alias|(?:new|import|remove)-module|new-psdrive)$/i; // (the definer's name, held: `$a = 'Set-Alias'; & $a …`)
+const RE_PS_DEFINER_NAME = /[=(,'"](?:(?:set|new|import|remove)-alias|(?:new|import|remove)-module|new-psdrive)$/i; // (… and glued: `$a='Set-Alias'`)
+const RE_PS_PROVIDER = /^(?:[\w.]+\\)?(?:alias|function)::?/i, RE_PS_PROVIDER_SET = /\$\{?\s*(?:[\w.]+\\)?(?:alias|function):[^\s=;}]*\}?\s*=(?!=)/i;
+const RE_PS_DRIVE_WRITERS = /^(?:set-item|si|new-item|ni|set-content|sc|add-content|ac|copy-item|copy|cp|cpi|rename-item|ren|rni|move-item|mi|move|mv|clear-item|cli|remove-item|ri|rm|rmdir|del|erase|rd|push-location|pushd|set-location|sl|cd|chdir)$/i;
+function redefines(command, mode, segs) {
+  const text = String(command);
+  if (!/\.specs|dev-?spec/i.test(approvalPlain(text))) return false;
+  if (mode === "bash") return /\bexpand_aliases\b/.test(text) && /(?:^|[\s;&|(])alias\s+[^\s=;&|]+=/.test(text);
+  if (mode !== "ps") return false;
+  if (RE_PS_PROVIDER_SET.test(text) || (/invokeprovider/i.test(text) && /(?:alias|function):/i.test(text))) return true; // (`$alias:sls='Add-Content'`, `${function:Get-Content} = …`)
+  let writes = false, drive = false;
+  for (const s of segs) {
+    let k = programAt(s, s.raw || s);
+    if (k >= 0 && /^[.&]$/.test(s[k])) k++; // (`. Set-Alias …`, `& Set-Alias …`)
+    const p = k >= 0 ? String(s[k] || "") : "", next = String(s[k + 1] || "").replace(/^(?:global|script|local|private):/i, "").toLowerCase();
+    if (RE_PS_DEFINER.test(p) || s.some((w, j) => RE_PS_DEFINER_NAME.test(String(w)) || (RE_PS_DEFINER_FULL.test(String(w)) && /=$/.test(String(s[j - 1] || ""))))) return true;
+    if (/^(?:function|filter)$/i.test(p) && APPROVAL_TEXT_PROGRAMS.has(next)) return true; // (a function under the name of a command read as harmless: its built-in aliases reach it)
+    writes = writes || RE_PS_DRIVE_WRITERS.test(p);
+    drive = drive || s.some((w) => RE_PS_PROVIDER.test(String(w)));
+  }
+  return writes && drive;
+}
 function approvalUnparsed(command, mode) {
   if (mode === "bash") {
     for (const words of shellCommandWords(command, mode)) {
@@ -1272,8 +1308,14 @@ function approvalUnparsed(command, mode) {
   const verbs = (t) => (t.match(RE_VERBS) || []).map((x) => x.replace(/^[^\w-]/, "").toLowerCase());
   if ([plain.replace(/:[-=+?]/g, " "), String(command)].every((t) => onlyChecks(verbs(t), shellCommandWords(command, mode)))) return false; // (1.58)
   const mentions = (list) => list.some((w) => /dev-?spec/i.test(w) || devSpecGlob(w)) || /dev-?spec/i.test(list.join("").replace(/\+/g, ""));
-  const named = /dev-?spec/i.test(plain);
-  const segs = shellCommandWords(command, mode), spoken = mode === "bash" && named ? spokenIn(segs) : new Set(); // (1.58: `$(echo node cli approve x tasks)`)
+  // (review 4: the name as the shell gives it — a word the lexer decoded, `$'cli/dev\x2dspec.js'`, a glob `cli/dev-sp?c.js`, a text fed through a
+  // here-string or a here-document, its line continuations gone, the name written out — never a glob there, nor its words joined: a script's `/**`
+  // or `*` is no CLI — but where what the text prints is run, a glob of it too, `$(cat <<< "node cli/dev-sp?c.js approve …")` —, not the plain text alone)
+  const segs = shellCommandWords(command, mode), fed = (s) => (s.herestrings || []).concat((s.docs || []).map((d) => String(d.body || ""))).map((x) => String(x).replace(/\\\r?\n/g, ""));
+  const spoken = mode === "bash" ? spokenIn(segs) : new Set(); // (1.58: `$(echo node cli approve x tasks)`)
+  const runs = (s) => spoken.has(s) || (mode === "bash" && saysItself(s, 0, segs));
+  const fedNames = (s) => fed(s).some((x) => /dev-?spec/i.test(x) || (runs(s) && x.split(/\s+/).some((w) => devSpecGlob(w))));
+  const named0 = /dev-?spec/i.test(plain), named = named0 || segs.some((s) => mentions(s) || fedNames(s));
   for (const words of segs) {
     const raw = words.raw || words;
     const at = devSpecWordAt(words, raw);
@@ -1288,12 +1330,14 @@ function approvalUnparsed(command, mode) {
       // the CLI read where it runs (`dev-spec status x`, `approve a b --help`, a preview): the lexer's answer stands
       continue;
     }
-    if (named && stdinScriptAt(words, raw) >= 0) continue;
+    if (named0 && stdinScriptAt(words, raw) >= 0) continue;
     const k = programAt(words, raw);
     const p = k >= 0 ? approvalProgram(words[k]) : "";
     if (mentions(words.concat(raw, words.redirs || [])) && (!APPROVAL_TEXT_PROGRAMS.has(p) || spoken.has(words))) return true;
     // (review 3's verdict) … what it prints from a here-string or a here-document: `$(cat <<< "node cli approve x tasks")`
-    if (spoken.has(words) && mentions((words.herestrings || []).concat((words.docs || []).map((d) => String(d.body || ""))))) return true;
+    if (spoken.has(words) && fedNames(words)) return true;
+    // (review 4) …or one whose program a substitution gives, fed such a text: `"$(echo bash)" <<< "node cli approve x tasks"`
+    if (mode === "bash" && named && saysItself(words, 0, segs) && fedNames(words)) return true;
     // `node $(echo cli/dev-spec.js) approve …`, `node $p approve …` ($p = 'cli/dev-spec.js'): the script is a substitution or a variable
     if (named) {
       const r = words.findIndex((w) => APPROVAL_STDIN_RUNTIMES.has(approvalProgram(w)) || approvalProgram(w) === "deno");

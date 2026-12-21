@@ -18,6 +18,34 @@ const RE_MAY_DIFFER = /[\w\]]\+?=\(|\(\(|\$\[|\$\{[^{}<>'"\\`$]*[{<>'"\\`$]|\\`|
 // The readings of the text as Bash takes it, each in the parts it runs; []: nothing in it is taken otherwise
 let runsText = null, runsSaid = false; // (the last text read, and whether a command runs in the shell itself in it)
 function bashPlain(text) {
+  // (review 4) a line's continuation is gone before Bash reads a word — `$\⏎[ 1 << 2 ]`, `(\⏎( 1 << 2 ))` are a sum —: the text without them, outside
+  // single quotes, read as well (a reading added: one that splits a quote wrongly is asked about at worst) — WHOLE, not only where Bash's reading of it
+  // differs (the oracle's nested texts: `"… $\⏎(cmd)"`, `${x:-$\⏎(cmd)}`, a here-document's `$\⏎(`, `{\⏎ cmd; }` — the lexer took `{` for a word there)
+  if (text.includes("\\\n")) { const joined = joinLines(text); if (joined !== text) return mayDiffer(text).concat(mayDiffer(joined), [[joined]]); }
+  return mayDiffer(text);
+}
+// … that text: each `\` + newline gone — never one in '…', in a comment (`# a \` ends at the line), or behind an escaped backslash (`\\` + newline:
+// a backslash, then a line's end) — a `$'…'` to its quote past `\'`, and in "…" a `${ … }`'s own quotes (`"${x#"'"} …"`: the oracle's) —; a here-document's
+// quoting is not followed (a reading added: what it misreads is asked about at worst)
+function joinLines(text) {
+  let out = "", dq = false, db = 0, ndq = false;
+  for (let i = 0; i < text.length; ) {
+    const c = text[i];
+    if (c === "\\") { if (text[i + 1] !== "\n") out += text.slice(i, i + 2); i += 2; continue; }
+    if (!dq) {
+      if (c === "$" && text[i + 1] === "'") { let j = i + 2; while (j < text.length && text[j] !== "'") j += text[j] === "\\" ? 2 : 1; out += text.slice(i, j + 1); i = j + 1; continue; }
+      if (c === "'") { const e = text.indexOf("'", i + 1), end = e < 0 ? text.length : e + 1; out += text.slice(i, end); i = end; continue; }
+      if (c === "#" && (i === 0 || /[\s;&|()<>]/.test(text[i - 1]))) { const e = text.indexOf("\n", i), end = e < 0 ? text.length : e; out += text.slice(i, end); i = end; continue; }
+      if (c === '"') dq = true;
+    } else if (c === "$" && text[i + 1] === "{" && !ndq) { db++; out += "${"; i += 2; continue; }
+    else if (db > 0 && c === '"') ndq = !ndq;
+    else if (db > 0 && c === "}" && !ndq) db--;
+    else if (c === '"') dq = false;
+    out += c; i++;
+  }
+  return out;
+}
+function mayDiffer(text) {
   if (!RE_MAY_DIFFER.test(text) && !(/\bcase\b/.test(text) && /\$\(|`|[<>]\(/.test(text))) return [];
   const runs = RE_RUNS_IN.test(text), second = runs ? partsOf(text, true) : [];
   runsText = text;
@@ -53,6 +81,17 @@ function partsOf(text, runsIn, loose) {
     }
     return sums.get(at);
   };
+  // (where the `(` at `at` closes, quotes gone over, without the sums' store: -1, nowhere)
+  const parenEnd = (at) => {
+    for (let k = at + 1, depth = 1; k < n; k++) {
+      const c = text[k];
+      if (c === "\\") k++;
+      else if (c === "'" || c === "\"" || c === "`") { for (k++; k < n && text[k] !== c; k++) if (text[k] === "\\" && c !== "'") k++; }
+      else if (c === "(") depth++;
+      else if (c === ")" && --depth === 0) return k;
+    }
+    return -1;
+  };
   // … the same for `$[ … ]`, Bash's older sum, with its `[` and `]`
   const shuts = new Map();
   let shut = 0;
@@ -64,6 +103,7 @@ function partsOf(text, runsIn, loose) {
         const c = text[k];
         if (c === "\\") k++;
         else if (c === "'" || c === "\"" || c === "`") { for (k++; k < n && text[k] !== c; k++) if (text[k] === "\\" && c !== "'") k++; }
+        else if (c === "$" && text[k + 1] === "(") { const e = parenEnd(k + 1); if (e < 0) break; k = e; } // (review 4: a `]` in a `$( … )` in it closes nothing — Bash reads a command there)
         else if (c === "[") open.push(k);
         else if (c === "]") { if (!open.length) break; shuts.set(open.pop(), k); if (!open.length) { k++; break; } }
       }

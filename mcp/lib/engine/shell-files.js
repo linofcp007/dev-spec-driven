@@ -1089,9 +1089,10 @@ function shellSegOps(words, raw, mode, nextSeg) {
     if (o.pos.length) ops.push({ op: "write", paths: [pair(o.pos[0])] });
     return ops;
   }
-  if ((p === "sort" || p === "iconv" || p === "base64") && mode !== "ps") {
+  // (review 4: Windows' sort.exe writes the file its /o names — PowerShell's sort is Sort-Object, its sort.exe the program)
+  if ((p === "sort" || p === "iconv" || p === "base64") && (mode !== "ps" || /\.exe$/i.test(words[k]))) {
     for (let i = k + 1; i < words.length; i++) {
-      const m = /^(?:-o|--output)(?:=?([\s\S]+))?$/.exec(words[i]);
+      const m = /^(?:-o|--output)(?:=?([\s\S]+))?$/.exec(words[i]) || (p === "sort" && /^\/o(?:utput)?$/i.test(words[i]) ? [words[i]] : null);
       if (m) { const v = m[1] ? [m[1], m[1]] : i + 1 < words.length ? pair(++i) : null; if (v) ops.push({ op: "write", paths: [v] }); }
     }
     return ops;

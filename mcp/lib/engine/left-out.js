@@ -23,8 +23,9 @@ const set = (s) => new Set(s.split(/\s+/));
 const RE_STATE = /specs|guardian/i; // what the state's folders are told by (a pattern's `\.specs`, `.spec[s]` is none)
 // `*.log`, `*.min.js`: a name by its ending — one no document, record or folder of .specs/ and .guardian/ has (jso: Windows matches a filter of three letters with a
 // file's short name too, ROADMA~1.JSO; review 3's verdict: the locks, ROADMAP.html, an export's .csv, .guardian/'s .yml and guardian.db — a write's .tmp is no record: taken away, the
-// write fails and leaves the record as it was)
-const STATE_ENDS = set("md json jsonl jso cjs specs spe guardian gua lock html htm csv yml yaml db db-shm db-wal sarif"), LITTER = set(".ds_store thumbs.db desktop.ini");
+// write fails and leaves the record as it was; review 4: their short names' endings too, .loc, .yam, .sar, .db- — which no reading reaches today: RE_PARAM
+// reads no `-` in a -Filter's value, so the whole is refused; the word holds the day one is read)
+const STATE_ENDS = set("md json jsonl jso cjs specs spe guardian gua lock html htm csv yml yaml yam db db-shm db-wal db- sarif sar loc"), LITTER = set(".ds_store thumbs.db desktop.ini");
 const otherName = (w) => { const m = /^\*(?:\.[\w-]+)*\.([\w-]+)$/.exec(w); return m ? !STATE_ENDS.has(m[1].toLowerCase()) : LITTER.has(w.toLowerCase()); };
 
 // ---- Bash

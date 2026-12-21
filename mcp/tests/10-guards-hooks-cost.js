@@ -1455,8 +1455,8 @@ exports.run = async ({ ok, skip, all, remeasure, fsCalls, S, tmp, hookIn, __dirn
       "a variable before the program": ["$g = 'echo'; git status; [a] $y = $x -= $g checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
       "git in a variable": ["$g = 'git checkout'; [a] $x = $g =$y HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
       "git and its folder in a variable": ["$g = 'git -C'; [a] $y = $g =x -c a=b checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
-      "a name the command defines": ["Set-Alias '$b=x' git; [a] $y = $a=$b=x checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
-      "a reader's name it defines": ["Set-Alias 'get-b]$b=x' git; [q] $y = [a/get-b]$b=x checkout HEAD -- .specs/roadmap.json", "ask specs-arg", 0],
+      "a name the command defines": ["Set-Alias '$b=x' git; [a] $y = $a=$b=x checkout HEAD -- .specs/roadmap.json", "deny redefined specs-arg roadmap specs", 0], // (review 4: a Set-Alias in a text naming .specs asks as well — redefined)
+      "a reader's name it defines": ["Set-Alias 'get-b]$b=x' git; [q] $y = [a/get-b]$b=x checkout HEAD -- .specs/roadmap.json", "ask redefined specs-arg", 0],
       "an operator it defines": ["function = { y @args }; [a] $y = $x = checkout HEAD -- .specs/roadmap.json", "deny specs-arg roadmap specs", 0],
       "a substitution in git's words": ["[a] $x = git checkout HEAD -- \"src$(Get-Content .specs/x.md)\"", "deny specs", 0],
       "a name cmd.exe writes": ["%x% = Remove-Item .specs/roadmap.json", "deny roadmap specs-arg", 1],

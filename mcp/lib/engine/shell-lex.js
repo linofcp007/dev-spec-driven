@@ -36,8 +36,9 @@ const APPROVAL_EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit
 // follow, a partial payload, a script fed to a shell out of sight, an unknown program run on .specs/ files, the hook's own
 // failure past its pre-check, a projectDir the hook can't read. (The hook's deadline — why "timeout", 1.41.1 — is the hook's own ask:
 // it never reaches a decision here.) (1.57) "background": what a call the after-check does not see may remove (approvalGuardDecision).
-// (1.58) "carried": a path of .specs/ handed on in a way no reading follows (shell-carried.js); "runsHere": Bash 5.3's `${ cmd; }` (bash-plain.js).
-const APPROVAL_ASK_WHYS = ["unparsed", "partial", "fed", "specs-arg", "pathspec-file", "background", "carried", "runsHere", "error", "project"];
+// (1.58) "carried": a path of .specs/ handed on in a way no reading follows (shell-carried.js); "runsHere": Bash 5.3's `${ cmd; }` (bash-plain.js);
+// "redefined": a command name given a meaning no reading follows (approval.js redefines).
+const APPROVAL_ASK_WHYS = ["unparsed", "partial", "fed", "specs-arg", "pathspec-file", "background", "carried", "runsHere", "redefined", "error", "project"];
 // (The guarded files — .specs/roadmap.json, a .state.json below .specs/ and a harness-observed run log: hooks/observe-hook.js appends
 // the runs Claude Code SAW to .specs/<f>/.execution/observed.jsonl, .specs/.execution/observed.jsonl for a project check, and an agent
 // writing it forges observed evidence — are probe.js guardedFileOf's, read on the path's segments.)
@@ -330,7 +331,8 @@ function shellCommandWords(cmd, mode, uni) {
     const st = open[sg.lex] || (open[sg.lex] = []);
     // (1.51) the first simple command after a ( … ) closed, in its opener's statement — not piped, no statement end between (low) — is that
     // command's rest (cont / contOf: a path in parentheses with the parameters after it — the lexer starts a simple command after the `)`)
-    while (st.length && !(sg.depth > st[st.length - 1].depth)) { const o = st.pop(); if (sg.depth === o.depth && !(sg.low <= o.depth) && !sg.pipeFrom) { o.cont = sg; sg.contOf = o; } }
+    // (review 4) a group a statement ended at or below closed too — `x=( … ); ( … )`: the second ( … ) is a subshell, not in x's list
+    while (st.length && (!(sg.depth > st[st.length - 1].depth) || sg.low <= st[st.length - 1].depth)) { const o = st.pop(); if (sg.depth === o.depth && !(sg.low <= o.depth) && !sg.pipeFrom) { o.cont = sg; sg.contOf = o; } }
     if (st.length) sg.groupOf = st[st.length - 1];
     if (sg.openParen) { sg.list = segs; sg.from = i + 1; st.push(sg); }
   });

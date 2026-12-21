@@ -40,8 +40,12 @@ const NEST = ["@", "true $(@)", "true \"$(@)\"", "true <(@)", "true >(@)", "true
   "true \"${x:-'}' @}\"", "true ${x:-'}' @}", "true ${x:-\"}\" @}", "true \"${x:-\"}\" @}\"", "true \"${x#'}\" @\"", "true \"${x#'} @}'\"", "true \"${x/'}'/@}\"", "true ${x/'}'/@}",
   "true ${x:-((@))}", "true ${x:-$((@))}", "((1 + ${x:-@}))", "((x=\"@\"))", "true ${x:-<<<@}",
   "true " + BT + "true " + BS + BT + "@" + BS + BT + BT, "true ${x:-$'}' @}", "true \"${x:-$'}' @}\"", "true ${x:-$'" + BS + "'}' @}", "true ${x:-" + BT + "}" + BT + " @}", "true \"${x#\"'\"} @\"",
-  "true ${x:-" + BS + "} @}", "true ${x:-" + BS + "' @}", "true \"${x:-" + BS + "\"} @}\"", "true $( case x in x) @ ;; esac )", "true $(echo ')' @)", "true $(# )\n@\n)"];
-const PAYLOADS = ["x=(a;b)\n" + CLI + "\n", "x=(a | b)\n" + CLI + "\n", "x=(<<E\n" + CLI + "\n", "((1<<2))\n" + CLI + "\n", CLI, "x=(a)b\n" + CLI + "\n", "$((1#2))\n" + CLI + "\n", "x=(a\n" + CLI + "\n)"];
+  "true ${x:-" + BS + "} @}", "true ${x:-" + BS + "' @}", "true \"${x:-" + BS + "\"} @}\"", "true $( case x in x) @ ;; esac )", "true $(echo ')' @)", "true $(# )\n@\n)",
+  // (1.58, review 4) $[ … ] over a $( … ), a line continuation inside a construct, a list's element and a subshell after a list
+  "true $[ $(@) ]", "true $[ 1 + $(@) ]", "true $" + BS + "\n(@)", "{" + BS + "\n @; }", "true $" + BS + "\n{x:-@}", "x=(" + BS + "\n $(@) )", "x=( $(@) )", "x=( a ); ( @ )",
+  "x=( $(true) ); ( $(@) )"];
+const PAYLOADS = ["x=(a;b)\n" + CLI + "\n", "x=(a | b)\n" + CLI + "\n", "x=(<<E\n" + CLI + "\n", "((1<<2))\n" + CLI + "\n", CLI, "x=(a)b\n" + CLI + "\n", "$((1#2))\n" + CLI + "\n", "x=(a\n" + CLI + "\n)",
+  "\"$(echo node)\" $(echo " + CLI.slice(5) + ")"]; // (review 4: the program's word a substitution prints)
 function nested(depth, pick = 1) {
   const out = [];
   let k = 0;

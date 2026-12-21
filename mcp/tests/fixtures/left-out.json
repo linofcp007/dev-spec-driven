@@ -244,7 +244,12 @@
         "B | find . -iname '*.spe' -not -path './.specs/*' -delete",
         "B | find . -name '*.guardian' -not -path './.guardian/*' -delete",
         "B | find . -iname '*.gua' -not -path './.guardian/*' -delete",
-        "B | find . -name '*.db-shm' -not -path './.guardian/*' -delete"
+        "B | find . -name '*.db-shm' -not -path './.guardian/*' -delete",
+        "B | find . -iname '*.loc' -not -path './.specs/*' -delete",
+        "PS | gci -Recurse -Filter *.loc | Where-Object { $_.FullName -notmatch '\\.specs' } | Remove-Item",
+        "PS | gci -Recurse -Filter *.yam | Where-Object { $_.FullName -notmatch '\\.specs' } | Remove-Item",
+        "PS | gci -Recurse -Filter *.sar | Where-Object { $_.FullName -notmatch '\\.specs' } | Remove-Item",
+        "PS | gci -Recurse -Filter *.db- | Where-Object { $_.FullName -notmatch '\\.specs' } | Remove-Item"
       ]
     }
   },

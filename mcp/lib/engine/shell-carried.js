@@ -12,9 +12,9 @@ const { APPROVAL_COMMAND_MAX, APPROVAL_SHELLS, APPROVAL_WRAPPERS, RE_APPROVAL_VA
 let approvalProgram, gitPosix, gitAbs, fsPosix, fsJoin, gitWriteTargets, gitPathspecs; // shell-git.js
 let wholeAt; // shell-folders.js
 let isFileProgram, loopSource, loopEnd, calledFile; // shell-values.js
-let SHELL_VAR; // shell-files.js
+let SHELL_VAR, shellVarText; // shell-files.js
 let own; // core.js
-function __link(E) { ({ SHELL_VAR, approvalProgram, gitPosix, gitAbs, fsPosix, fsJoin, gitWriteTargets, gitPathspecs, wholeAt, isFileProgram, loopSource, loopEnd, calledFile, own } = E); }
+function __link(E) { ({ SHELL_VAR, shellVarText, approvalProgram, gitPosix, gitAbs, fsPosix, fsJoin, gitWriteTargets, gitPathspecs, wholeAt, isFileProgram, loopSource, loopEnd, calledFile, own } = E); }
 
 // ---- A text that names .specs/ (or dev-guardian's folder) as a path → that path's text up to it ("" — from where the command runs); null: none
 const RE_STATE_PATH = /(?<![\w.-])\.(?:specs|guardian)(?![\w-]|\.\w)/i, RE_PATH_BEFORE = /[^\s"'`,;(){}<>|=]*$/;
@@ -68,14 +68,18 @@ const isPrint = (s, k) => k >= 0 && /^(?:echo|printf|write-output)$/.test(approv
 function handsOn(seg, mode, ctx) {
   const kept = [];
   for (let s = seg, n = 0; s && n < 64; s = s.pipeFrom, n++) {
-    const k = isText(s, mode) ? -1 : programAt(s, s.raw || s), only = keptWord(s, k);
-    if (isCount(s, k)) return null;
+    const k = isText(s, mode) ? -1 : programAt(s, s.raw || s);
+    // (a word before the one taken for the program that may be the program itself — a substitution's, a name's —, or every word one (k < 0): the
+    // program is not known, so what the one taken for it would leave out does not hold — a count, a kept word, grep -v (review 4: `"$(echo cat)" wc f`)
+    // —, and that word is an operand too, `"$(echo cat)" f`, `"$C" "$F"` with the values the text gave)
+    const maybe = (w, j) => w === "" || (s.subst || []).includes(j) || RE_APPROVAL_VAR_WORD.test(w);
+    const hid = !isText(s, mode) && (k > 0 ? s.slice(0, k).some(maybe) : k < 0 && s.some(maybe)), only = hid ? null : keptWord(s, k);
+    if (!hid && isCount(s, k)) return null;
     if (only) kept.push(only);
     const text = k < 0 || NAMERS.has(approvalProgram(s[k])) ? s.join(" ").replace(RE_LEFT_OUT, "") : null, t = text === null ? null : saysState(text, mode, ctx);
     if (t !== null) return kept.length && isPrint(s, k) && !/[$*?[{`%\\]/.test(text) && kept.some((w) => !text.toLowerCase().includes(w)) ? null : t;
-    // (a word before the one taken for the program that may be the program itself — a substitution's, a name's —: that one is an operand too, `"$(echo cat)" f`)
-    const from = k > 0 && s.slice(0, k).some((w, j) => w === "" || (s.subst || []).includes(j) || RE_APPROVAL_VAR_WORD.test(w)) ? k : k + 1;
-    const fed = fedText(s), f = fed ? saysState(fed, mode, ctx) : fileCarried(readsFrom(s).concat(k >= 0 && !leavesOut(s, k) ? s.slice(from) : []), ctx);
+    const ops = hid ? s.slice(Math.max(k, 0)).map((w) => (w.includes("$") ? shellVarText(w, ctx.vars || {}, ctx) : w)) : k >= 0 && !leavesOut(s, k) ? s.slice(k + 1) : [];
+    const fed = fedText(s), f = fed ? saysState(fed, mode, ctx) : fileCarried(readsFrom(s).concat(ops), ctx);
     if (f !== null) return f;
   }
   return null;
@@ -86,24 +90,59 @@ function within(seg, segs) { const out = []; for (let j = seg.idx - 1; j >= 0 &&
 function behind(seg, segs) { const out = []; for (let j = seg.idx + 1; j < segs.length && (segs[j].lex > seg.lex || segs[j].depth > seg.depth || (segs[j].brace || 0) > (seg.brace || 0) || segs[j].contOf === seg); j++) out.push(segs[j]); return out; }
 // `$(echo node cli approve x tasks)`, `$x$(echo rm) y`: does a substitution give a Bash command its own first word — behind what may come to nothing, a name's value?
 // (review 3's verdict: behind a special parameter `$@`, `"$1"`, which may come to nothing too, and behind a wrapper's options and their values —
-// `nice -n 1`, `timeout -s KILL 5`, `exec -a x`; an element of a list `x=( $(ls .specs) )` is a value, no command; and one in "…" alone is ONE
-// word — a program's or a script's name, never its arguments: `node "$(cygpath -w "$TEMP/x.mjs")"` runs a script, as `node "$TEMP/x.mjs"` does)
+// `nice -n 1`, `timeout -s KILL 5`, `exec -a x`; and one in "…" is ONE word — a program's or a script's name, never its arguments:
+// `node "$(cygpath -w "$TEMP/x.mjs")"` runs a script, as `node "$TEMP/x.mjs"` does —, where it is the command's one substitution, of one command,
+// and nothing feeds the command a text (review 4: `"$(echo node)" $(echo cli/dev-spec.js approve …)`, `"$(echo bash)" -c "$(…)"`,
+// `"$(echo bash)" <<< "$(…)"` hand the quoted program its arguments; an element of a list `x=( $(…) )` stays a command's word, as in 1.57:
+// what it holds may run later, `"${x[@]}"`). forState (what the command hands on, not what it may run — noteCarried's): behind a script runner as well,
+// where no substitution of the command stands outside "…" and nothing feeds it a text — the script's name and its arguments, a word each, as a path
+// written out would be (`node "$(cygpath -w "$S/x.js")" "$(cygpath -w "$R/plan.md")"`); never for what it runs (spokenIn: the script may be the CLI's).
+// Neither where the word is an option's value: `node -e "$(cat f)"`, `bash -c "$(…)"` run it as code
 const RE_MAY_BE_NOTHING = /^(?:["']|\$(?:\{[^{}]*\}|[A-Za-z_]\w*|[@*#?$!0-9-]))*$/, RE_BEHIND_WRAPPER = /^(?:-|\d)/;
-function saysItself(seg) {
-  const subst = seg.subst || [], g = seg.groupOf;
-  if (!subst.length || (g && /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/.test(String(g[g.length - 1] || "")))) return false;
-  let wrapped = false, option = false;
+const SCRIPT_RUNNERS = new Set(["node", "nodejs", "bun", "deno", "tsx", "ts-node", "nodemon"]), RE_SHELL_PROGRAMS = /^(?:bash|sh|zsh|dash|ksh|mksh|ash|busybox)$/;
+// (review 4) a program that reads a text as code — eval, a shell given -c, a shell or `.` / source fed a text or a <( … ) —: what its substitutions
+// print is run, in "…" or not (`eval "$(echo node cli approve x tasks)"`, `bash -c "rm -rf $(cat f)"`, `bash <<< "$(…)"`)
+function rereads(seg, i, segs) {
+  const p = approvalProgram(seg[i] || ""), later = (seg.subst || []).some((j) => j > i), fed = (seg.herestrings || []).length || (seg.docs || []).length;
+  if (p === "eval") return later;
+  if (RE_SHELL_PROGRAMS.test(p) && later && seg.slice(i + 1).some((w) => /^-[A-Za-z]*c[A-Za-z]*$/.test(w))) return true;
+  return (RE_SHELL_PROGRAMS.test(p) || p === "." || p === "source") && !!((seg.procs || []).length || (fed && within(seg, segs).length));
+}
+// The names a simple command runs: its program's word (`$x approve …`), or any word of eval, source or a shell (`eval "$x"`, `bash -c "$x"`)
+function runNames(s) {
+  const k = s.findIndex((w) => !RE_BASH_GROUP_WORD.test(w) && !/^[A-Za-z_]\w*\+?=/.test(w) && !APPROVAL_WRAPPERS.has(approvalProgram(w))), p = k >= 0 ? approvalProgram(s[k]) : "";
+  return (/^(?:eval|source|\.)$/.test(p) || RE_SHELL_PROGRAMS.test(p) ? s.slice(k) : k >= 0 ? [s[k]] : []).flatMap((w) => [...String(w).matchAll(/\$\{?([A-Za-z_]\w*)/g)].map((m) => m[1]));
+}
+// … each name → the last simple command it runs in, one pass per reading (kept on the lexer's list)
+function lastRuns(segs) { if (!segs.runs) { const m = new Map(); for (const s of segs) for (const n of runNames(s)) m.set(n, s.idx); segs.runs = m; } return segs.runs; }
+function saysItself(seg, _at, segs, forState) {
+  const subst = seg.subst || [];
+  if (!subst.length && !(seg.herestrings || []).length && !(seg.docs || []).length && !(seg.procs || []).length) return false;
+  // (review 4) an element of a list `x=( $(…) )` is a word of x's value — a command's only where x runs after it (`"${x[@]}"`, `eval "${x[*]}"`)
+  const list = seg.groupOf && /^([A-Za-z_]\w*)\+?=$/.exec(String(seg.groupOf[seg.groupOf.length - 1]));
+  if (list && !(segs && lastRuns(segs).get(list[1]) > seg.idx)) return false;
+  let wrapped = false, option = false, runner = false;
   const i = seg.findIndex((w, j) => {
     if (subst.includes(j)) return true;
     const by = APPROVAL_WRAPPERS.has(approvalProgram(w)), skip = w === "" || RE_BASH_GROUP_WORD.test(w) || /^[A-Za-z_]\w*\+?=/.test(w) || RE_APPROVAL_VAR_WORD.test(w) || RE_MAY_BE_NOTHING.test(w) || by || (wrapped && (RE_BEHIND_WRAPPER.test(w) || option));
     option = wrapped && /^-[A-Za-z]$/.test(w); // (a letter's option: the word after it may be its value)
     wrapped = wrapped || by;
+    if (by) runner = SCRIPT_RUNNERS.has(approvalProgram(w));
     return !skip;
   });
-  return i >= 0 && subst.includes(i) && (!seg.substBare || seg.substBare.includes(i)) &&!/^[A-Za-z_]\w*\+?=/.test(seg[i]);
+  if (i >= 0 && !subst.includes(i)) return rereads(seg, i, segs || []);
+  const one = () => subst.length === 1 && !(seg.procs || []).length && !fedText(seg) && within(seg, segs || []).filter((s) => s.lex === seg.lex + 1).length === 1;
+  const quoted = seg.substBare && !seg.substBare.includes(i), script = () => forState && runner && !seg.substBare.length && !(seg.procs || []).length && !fedText(seg);
+  return i >= 0 && subst.includes(i) && !(quoted && !/^-/.test(seg[i - 1] || "") && (one() || script())) && !/^[A-Za-z_]\w*\+?=/.test(seg[i]);
 }
 // … the simple commands that print those words
-const spokenIn = (segs) => new Set(segs.filter(saysItself).flatMap((s) => within(s, segs)));
+// (review 4: and those a name holds that a substitution gave, where the name runs after it — the program's word, `x=$(echo node cli …); $x approve …`, or
+// any word of eval, source or a shell, `eval "$x"`; one pass over the words, the last command each runs in)
+function spokenIn(segs) {
+  const out = new Set(segs.filter(saysItself).flatMap((s) => within(s, segs))), used = lastRuns(segs);
+  for (const s of segs) for (const j of s.subst || []) { const m = /^([A-Za-z_]\w*)\+?=/.exec(String(s[j])); if (m && used.get(m[1]) > s.idx) for (const x of within(s, segs)) out.add(x); }
+  return out;
+}
 
 // (PowerShell: does it stand in a block Measure-Command times — what it gives is dropped)
 function timed(s, segs) { for (let j = s.idx - 1, b = s.brace || 0; b > 0 && j >= 0 && s.idx - j < 64; j--) if ((segs[j].brace || 0) < b) { b = segs[j].brace || 0; if (segs[j].openBrace && segs[j].some((w) => /^measure-command$/i.test(w))) return true; } return false; }
@@ -158,13 +197,14 @@ function noteCarried(words, mode, ctx) {
     else if (/^\$[A-Za-z_]\w*$/.test(seg[0] || "") && /^in$/i.test(seg[1] || "")) { let t = says(seg.slice(2).join(" ")); if (t === null) t = fileCarried(seg.slice(2), ctx); set(seg[0].slice(1), t === null ? first(behind(seg, segs), value) : t); }
   }
   // (`$x$(echo rm -rf …)`: its own words, behind one no text gives)
-  if (mode === "bash" && saysItself(seg)) noteLoose(W, first(within(seg, segs), hands));
+  if (mode === "bash" && saysItself(seg, 0, segs, true)) noteLoose(W, first(within(seg, segs), hands));
   // (a folder no text gives, that carries one: what stands in it is read from there)
   // (Bash: a `cd -` goes where OLDPWD says, a name may be looked for in CDPATH's folders — what the text gave them, as well)
   if (RE_CDS.test(p)) ctx.carryAt = ctx.lost && !ctx.cwds ? carriedBy(seg.slice(k + 1).join(" ") + (mode === "bash" ? " $OLDPWD $CDPATH" : ""), mode, ctx) : null;
   // (the names a remover reads from a text — `xargs rm <<< …` —, and those a function of the command's own is fed, where it does something to a file)
+  // (review 4: under xargs, or a word that may be it — a substitution's, a name's: `"$(echo xargs)" rm -rf < f`)
   const out = /^(?:cp|copy-item|copy|cpi)$/.test(p), last = seg[seg.length - 1] || "";
-  if (!seg.pipeFrom && isFileProgram(p) && !(out && seg.includes("{}") && !last.includes("{}")) && seg.slice(0, k).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)))) { const fed = fedText(seg); const t = fed ? says(fed) : fileCarried(readsFrom(seg).concat(seg.slice(1, k)), ctx); noteLoose(W, t === null && (seg.procs || []).length ? first(within(seg, segs), hands) : t); }
+  if (!seg.pipeFrom && isFileProgram(p) && !(out && seg.includes("{}") && !last.includes("{}")) && seg.slice(0, k).some((w, j) => /^(?:xargs|parallel)$/.test(approvalProgram(w)) || w === "" || (seg.subst || []).includes(j) || RE_APPROVAL_VAR_WORD.test(w))) { const fed = fedText(seg); const t = fed ? says(fed) : fileCarried(readsFrom(seg).concat(seg.slice(1, k)), ctx); noteLoose(W, t === null && (seg.procs || []).length ? first(within(seg, segs), hands) : t); }
   const listed = (s) => fileCarried(readsFrom(s).concat(s.slice(1)), ctx);
   if (isFileProgram(p) && (seg.subst || []).some((i) => i > k && (!out || i === seg.length - 1))) noteLoose(W, first(within(seg, segs), listed));
   else if (mode === "ps" && isFileProgram(p) && !out && seg.openParen) noteLoose(W, first(behind(seg, segs).slice(0, 4), listed));
@@ -284,4 +324,4 @@ function onlyChecks(verbs, segs) {
   return verbs.length <= segs.filter((s) => { const i = s.indexOf("--check"); return i > 0 && RE_CHECKS.test(s.slice(0, i).filter((w) => !RE_BASH_GROUP_WORD.test(w)).map(approvalProgram).join(" ")); }).length;
 }
 
-module.exports = { spokenIn, noteCarried, notePath, notePiped, isLoose, heldGit, heldCli, onlyChecks, __link };
+module.exports = { spokenIn, saysItself, noteCarried, notePath, notePiped, isLoose, heldGit, heldCli, onlyChecks, __link };
