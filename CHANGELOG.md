@@ -3,7 +3,7 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
-## [1.58.0] — unreleased
+## [1.58.0] — 2026-12-21
 
 The approval guard asks fewer questions, and follows `.specs/` through more of what a command does with it. Update if you use the
 approval guard (`ask` or `deny`). No new tool, command, operation or dependency; the MCP tool list is unchanged.
@@ -129,7 +129,7 @@ The 1.57.0 limits still hold, except where the items above change them.
   `PATH`. Not followed: a Bash alias command whose name is built in pieces (`a=ali; ${a}as …`).
 
 ### Tests
-- `node mcp/test.js` 4321 assertions (was 4321), `node cli/test-cli.js` 788.
+- `node mcp/test.js` 4520 assertions (was 4321), `node cli/test-cli.js` 788.
 - `10-guards-state-carried.js` (new) and its fixtures: each shape with its harmless neighbours, every command run for real in a container.
 - `10-guards-left-out.js` (new), and `scripts/left-out-check.js` (new): commands put together at random run for real in Bash and PowerShell, each beside
   the one judged in its place, to show that one does no less.
