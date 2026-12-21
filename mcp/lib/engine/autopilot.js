@@ -143,12 +143,14 @@ const storyId = (n) => "US-" + n;
 const headingStories = (text) => (typeof text === "string" ? [...text.matchAll(/(?:^|[^A-Za-z0-9])US-?(\d{1,6})(?![0-9])/gi)].map((m) => Number(m[1])).filter((n) => n >= 1) : []);
 // The ONE reading of "a task of US-n", read once per file (`run plan` asks it of every story): a block is story n's when it is tagged
 // [USn] (tasks.js `story`) or sits under a heading naming it → { of: each block's stories, order: every story in the order of its first
-// task in the file, first / last: story → the index of its first / last block }.
+// task in the file, first / last: story → the index of its first / last block, lastOfNumber: a task number → the index of its last
+// block (a number written twice — doctor's duplicate-tasks, a warning — is told apart by it) }.
 function storyIndex(blocks) {
   const of = blocks.map((b) => uniq([storyNumber(b.story), ...headingStories(b.phase)].filter(Boolean)));
-  const order = [], first = new Map(), last = new Map();
+  const order = [], first = new Map(), last = new Map(), lastOfNumber = new Map();
   of.forEach((ns, i) => { for (const n of ns) { if (!first.has(n)) { first.set(n, i); order.push(n); } last.set(n, i); } });
-  return { of, order, first, last };
+  blocks.forEach((b, i) => lastOfNumber.set(b.number, i));
+  return { of, order, first, last, lastOfNumber };
 }
 // The checkpoint right after block i — its text when i is the last block of its section and a `**Checkpoint:**` line closes that
 // section (cut to CHECKPOINT_TEXT_MAX code points), else null (the next block shares its section, or no checkpoint follows).
@@ -160,22 +162,29 @@ function closingCheckpoint(blocks, i) {
 // A story's stop (1.60 review 1): its LAST task in the file — the run covers every task up to it and none after (a section's end
 // would take more: the template puts a track's US-1 tasks after US-1's checkpoint, in US-2's section) → { n, id, last (its index),
 // checkpoint (closingCheckpoint: null when the stop falls mid-section or after the last checkpoint), title (the first heading naming
-// it; null: tags alone), later: the stories whose first task comes after this story's first and still inside the span — a heading
-// that only mentions US-1 after US-2's tasks, a US-1 task placed after US-3's: a stop there would take them too }, or null.
+// it; null: tags alone), later: the stories with a task of their OWN inside the span — not also this story's — whose first such task
+// comes after this story's first (review 3: a story sharing this one's first heading, "Setup (US-1, US-2)", is no earlier for it):
+// a heading that only mentions US-1 after US-2's tasks, a US-1 task placed after US-3's — a stop there would take them too; a task
+// that is this story's AND another's (a heading naming both) is its own, dup: the task numbers inside the span written again after
+// it — the grant keys tasks by number, so it can't tell the two apart (review 3) }, or null.
 function storyStop(blocks, n, ix = storyIndex(blocks)) {
   if (!ix.first.has(n)) return null;
   const first = ix.first.get(n), last = ix.last.get(n);
+  const foreign = new Map(); // another story → its first task in the span that is not this story's
+  for (let i = 0; i <= last; i++) if (!ix.of[i].includes(n)) for (const m of ix.of[i]) if (!foreign.has(m)) foreign.set(m, i);
   const titled = blocks.find((b, i) => ix.of[i].includes(n) && headingStories(b.phase).includes(n));
   return { n, id: storyId(n), last, checkpoint: closingCheckpoint(blocks, last),
     title: titled ? cutPoints(titled.phase.trim(), CHECKPOINT_TEXT_MAX) : null,
-    later: ix.order.filter((m) => m !== n && ix.first.get(m) > first && ix.first.get(m) <= last) };
+    later: ix.order.filter((m) => m !== n && foreign.has(m) && foreign.get(m) > first),
+    dup: uniq(blocks.slice(0, last + 1).filter((b) => ix.lastOfNumber.get(b.number) > last).map((b) => b.number)) };
 }
 // A word a refusal names back: no control character, at most UNTIL_WORD_MAX code points.
 const wordBack = (w) => recText(String(w == null ? "" : w), UNTIL_WORD_MAX); // recText: the report's own cleaning
 // What `until <word>` covers in a feature: every task up to the story's last one in the file (the earlier ones too: they come first)
 // → coverFrom's shape + { until (US-n), checkpoint }, or { at: null, label } (no task work), or { at, label, refused: code, word,
-// stories | later } — not-story (the word is no story id), no-story (no task of it), past (the next task lies past its stop), mixed
-// (a later story's tasks lie before its stop: storyStop's `later`).
+// stories | later | dup } — not-story (the word is no story id), no-story (no task of it), duplicate (a task number of the span
+// written again after it: storyStop's `dup`), past (the next task lies past its stop), mixed (a later story's tasks lie before its
+// stop: storyStop's `later`).
 function untilCover(pdir, slug, lng, word) {
   const { next, blocks, label } = rowOf(pdir, slug, lng);
   const at = taskStep(next) ? blocks.find((b) => b.number === next.task) || null : null;
@@ -185,6 +194,7 @@ function untilCover(pdir, slug, lng, word) {
   const ix = storyIndex(blocks);
   const s = storyStop(blocks, n, ix);
   if (!s) return { at, label, refused: "no-story", word: storyId(n), stories: ix.order.map(storyId) };
+  if (s.dup.length) return { at, label, refused: "duplicate", word: s.id, dup: s.dup }; // before past: `at` is the number's first block
   if (blocks.indexOf(at) > s.last) return { at, label, refused: "past", word: s.id };
   if (s.later.length) return { at, label, refused: "mixed", word: s.id, later: s.later.map(storyId) };
   return { ...coverFrom(next, at, label, blocks.slice(0, s.last + 1)), until: s.id, checkpoint: s.checkpoint };
@@ -198,23 +208,25 @@ function storyName(reqText, s) {
   return name ? cutPoints(name, CHECKPOINT_TEXT_MAX) : s.title;
 }
 // A feature's stories still ahead — whose last task is not behind its next task (task work) — each with its stop: [{ s: storyStop's,
-// blocks }] in file order. `grantable`: only the stops a grant takes (no `later` story inside: untilCover would refuse it).
+// blocks }] in file order. `grantable`: only the stops a grant takes (no `later` story inside, no `dup` number: untilCover would
+// refuse it).
 function storiesAhead(pdir, slug, lng, grantable) {
   const { next, blocks } = rowOf(pdir, slug, lng);
   const at = taskStep(next) ? blocks.find((b) => b.number === next.task) || null : null;
   if (!at) return [];
   const ix = storyIndex(blocks), from = blocks.indexOf(at);
-  return ix.order.map((n) => storyStop(blocks, n, ix)).filter((s) => s.last >= from && !(grantable && s.later.length)).map((s) => ({ s, blocks }));
+  return ix.order.map((n) => storyStop(blocks, n, ix)).filter((s) => s.last >= from && !(grantable && (s.later.length || s.dup.length)))
+    .map((s) => ({ s, blocks }));
 }
 // A queued feature's stops for `run plan`: each story still ahead whose stop a grant takes, in file order → [{ story, title, open (the
-// open tasks up to its last one), checkpoint }].
+// open tasks up to its last one — every one ticked, the one left to verify counts: the grant's count, coverFrom), checkpoint }].
 function featureStops(pdir, slug, lng) {
   const ahead = storiesAhead(pdir, slug, lng, true);
   if (!ahead.length) return [];
   const f = existingFeature(pdir, slug);
   const reqText = f.ok ? criteriaText(f.dir) : null;
   return ahead.map(({ s, blocks }) => ({ story: s.id, title: storyName(reqText, s),
-    open: uniq(blocks.slice(0, s.last + 1).filter((b) => !b.done).map((b) => b.number)).length, checkpoint: s.checkpoint }));
+    open: uniq(blocks.slice(0, s.last + 1).filter((b) => !b.done).map((b) => b.number)).length || 1, checkpoint: s.checkpoint }));
 }
 // The run's queue up to a roadmap feature (`run until <feature>`): the plan's queue and skipped, each feature at or before it in roadmap
 // order → { queue, skipped, target } — or null: no active feature of the roadmap has that name.
@@ -357,6 +369,7 @@ function untilWhy(lng, slug, c) {
   if (c.refused === "not-story") return c.word ? R.untilNotStory(c.word) : R.untilBare();
   if (c.refused === "no-story") return R.untilNoStory(slug, c.word, c.stories.length ? nameList(lng, c.stories) : "");
   if (c.refused === "mixed") return R.untilMixed(slug, c.word, nameList(lng, c.later));
+  if (c.refused === "duplicate") return R.untilDuplicate(slug, c.word, taskList(lng, c.dup));
   return R.untilPast(slug, c.word, c.label);
 }
 // The run's grant, in the project's language (a run spans features): the plan, its first feature's cover, the texts. until: a roadmap

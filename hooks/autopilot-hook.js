@@ -8,7 +8,7 @@
  * 1.47: `--autopilot all [away]` covers every task of the feature, across its checkpoints (each one summarized, never presented), and
  * `/executeTask --autopilot run [away]` (no feature) the roadmap's runnable features, one at a time, in a queue fixed at the grant —
  * the engine's (spec.autopilotGrant / autopilotStep). 1.60: `--autopilot until US-3` covers the feature's tasks up to that story's
- * checkpoint, and `run until <feature>` the roadmap's runnable features up to that one. A grant line holds only the command's flags,
+ * last one, and `run until <feature>` the roadmap's runnable features up to that one. A grant line holds only the command's flags,
  * task numbers, ONE feature, `--autopilot` and its mode words right after it (all · run · away · until <word>, each once): any other
  * word refuses the line. A run keeps its
  * last record in .specs/.execution/run.jsonl (spec.autopilotRecord — a report, never evidence). Every end a Stop answers (done,

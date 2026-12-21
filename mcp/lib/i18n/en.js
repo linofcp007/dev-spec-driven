@@ -3067,7 +3067,9 @@ const msg = {
       untilNoStory: (feature, stop, stories) => `${feature} has no task of ${stop} (a task tagged [USn], or under a heading that names it)` + (stories ? `; its stories: ${stories}` : "") + ".",
       untilPast: (feature, stop, step) => `${feature}'s next step, ${step}, comes after ${stop}'s last task — grant it without until, or until a later story.`,
       // a stop that would take a later story's tasks too (untilCover's mixed): `later` comes joined ("US-2 and US-3")
-      untilMixed: (feature, stop, later) => `until ${stop}: in ${feature}'s tasks a task of ${stop} (tagged [USn], or under a heading that names it) comes after tasks of ${later} — stopping there would take them too. Move it before them, or tag each task with its own story.`,
+      untilMixed: (feature, stop, later) => `until ${stop}: in ${feature}'s tasks a task of ${stop} (tagged [USn], or under a heading that names it) comes after tasks of ${later} — stopping there would take them too. Move it before them, or name a story only in its own tasks' tags and headings.`,
+      // a task number of the span written again after the story's last task (untilCover's duplicate): `list` comes joined ("#2")
+      untilDuplicate: (feature, stop, list) => `until ${stop}: ${feature}'s tasks number ${list} twice, before and after ${stop}'s last task — the stop can't tell them apart. Renumber them first.`,
       untilNoFeature: (word) => `run until ${word}: no active feature of the roadmap has that name (${DEV_SPEC} run plan lists them).`,
       untilNoQueued: (stop) => `no feature the run would take has a task of ${stop} — name the feature: ${DEV_SPEC} run plan <feature> --until ${stop}.`,
       untilAmbiguous: (stop, list) => `several features the run would take have a task of ${stop} (${list}) — name one: ${DEV_SPEC} run plan <feature> --until ${stop}.`,

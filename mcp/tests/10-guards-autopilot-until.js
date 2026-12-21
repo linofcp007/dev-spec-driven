@@ -255,33 +255,47 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
       });
       // (mutation pass 2) a stop mid-section — US-1's last task, then US-2's under the same heading, one checkpoint after both:
       // the end and the plan name NO checkpoint (the block carries its heading group's, which closes US-2); the story's last task as
-      // the next step still grants; a heading naming US-1 AND US-2 as US-1's last task counts as US-2's too (refused, the safe side);
+      // the next step still grants; a heading naming US-1 AND US-2 as US-1's last task is US-1's own (granted, US-2's own task after
+      // it untouched — review 3); a story sharing US-1's first heading with its own tasks inside the span is later (refused, review 3);
+      // a task number of the span written again after it is refused (the grant keys by number — review 3);
       // a stop whose every task is ticked and one left to verify counts that task open, in the plan as in the grant
       const MID = (name) => ["# Tasks: " + name, "", "## Phase 1", "", ...task(1, "US1", "Charge"), ...task(2, "US1", "Decline", "US-1.AC-2"), ...task(3, "US2", "Receipt"),
         "**Checkpoint:** one and two.", "", "## Phase 2", "", ...task(4, "US3", "Refund"), "**Checkpoint:** three.", ""].join("\n");
       const BOTH = (name) => ["# Tasks: " + name, "", "## Story US-1 (P1 — MVP)", "", ...task(1, "shared", "Charge"), "", "## Story US-1 and US-2 (shared)", "",
         ...task(2, "shared", "Decline", "US-1.AC-2"), "**Checkpoint:** one.", "", "## Story US-2 (P2)", "", ...task(3, "shared", "Receipt"), "**Checkpoint:** two.", ""].join("\n");
+      const TIE = (name) => ["# Tasks: " + name, "", "## Phase: Setup (US-1, US-2)", "", ...task(1, "shared", "Scaffold"), "**Checkpoint:** setup.", "", "## Story US-1 (P1)", "",
+        ...task(2, "US1", "Charge", "US-1.AC-2"), "**Checkpoint:** one.", "", "## Story US-2 (P2)", "", ...task(3, "US2", "Receipt"), ...task(4, "US2", "Email"), "**Checkpoint:** two.", "",
+        "## Phase: Polish", "", ...task(5, "US1", "US-1 docs"), "**Checkpoint:** polish.", ""].join("\n");
+      const DUP = (name) => ["# Tasks: " + name, "", "## Story US-1 (P1)", "", ...task(1, "US1", "Charge"), ...task(2, "US1", "Decline", "US-1.AC-2"), "**Checkpoint:** one.", "",
+        "## Story US-2 (P2)", "", ...task(3, "US2", "Receipt"), ...task(2, "US2", "Email it"), "**Checkpoint:** two.", ""].join("\n");
       const pm = proj();
-      feat(pm, "mid", MID); feat(pm, "both", BOTH); feat(pm, "verify", TWO);
+      feat(pm, "mid", MID); feat(pm, "both", BOTH); feat(pm, "verify", TWO); feat(pm, "tie", TIE); feat(pm, "dup", DUP);
       const midPlan = call("runPlan", pm, {});
       const gm = granted(pm, "/executeTask mid --autopilot until US-1"), mid0 = grantIn(gm.sid);
       [1, 2].forEach((n) => tick(pm, "mid", n)); const midEnd = stop(pm, stopPl(pm, gm.sid, gm.pid, MSG_WORK));
       const pm2 = proj(); feat(pm2, "mid", MID); tick(pm2, "mid", 1);
       const atLast = grantIn(granted(pm2, "/executeTask mid --autopilot until US-1").sid);
       const gb = granted(pm, "/executeTask both --autopilot until US-1");
+      const gt = granted(pm, "/executeTask tie --autopilot until US-1"), gd = granted(pm, "/executeTask dup --autopilot until US-1");
+      const tdPlan = call("runPlan", pm, {});
       [1, 2].forEach((n) => tick(pm, "verify", n));
       const sf = path.join(pm, ".specs", "verify", ".state.json"), st = JSON.parse(fs.readFileSync(sf, "utf8"));
       delete st.evidence["2"]; fs.writeFileSync(sf, js(st, null, 2));
       const vPlan = call("runPlan", pm, { until: "US-1", feature: "verify" }), vg = granted(pm, "/executeTask verify --autopilot until US-1");
-      all("1.60 autopilot (mutation pass 2): a stop mid-section names no checkpoint (the end, the plan); the story's last task as the next step grants; a heading naming two stories at US-1's last task refuses US-1; one task left to verify counts open in the plan as in the grant (got " +
-        js({ midPlan: midPlan && midPlan.queue, mid0, midEnd, atLast, gb: gb.out, vPlan: vPlan && vPlan.until, vg: vg.out && vg.out.systemMessage }).slice(0, 3000) + ")", {
+      const vStops = call("runPlan", pm, {});
+      const stopsOf = (r, f) => (r && r.queue.find((q) => q.feature === f) || { stops: [] }).stops.map((s) => s.story + ":" + s.open);
+      all("1.60 autopilot (mutation pass 2): a stop mid-section names no checkpoint (the end, the plan); the story's last task as the next step grants; a heading naming two stories at US-1's last task is US-1's own; a story sharing US-1's first heading is later; a number written again after the stop refuses it; one task left to verify counts open in the plan, its stops and the grant (got " +
+        js({ midPlan: midPlan && midPlan.queue, mid0, midEnd, atLast, gb: gb.out, gt: gt.out, gd: gd.out, tie: stopsOf(tdPlan, "tie"), dup: stopsOf(tdPlan, "dup"), vPlan: vPlan && vPlan.until, vStops: stopsOf(vStops, "verify"), vg: vg.out && vg.out.systemMessage }).slice(0, 3500) + ")", {
         "mid-section: US-1's tasks alone": () => !!mid0 && js(mid0.tasks) === "[1,2]",
         "mid-section: the end names no checkpoint": () => js(midEnd) === js(endOf(R.doneUntil("mid", "US-1", "", steps.implement({ task: 3 })))),
         "mid-section: the plan names none for US-1": () => !!midPlan && js(midPlan.queue.find((q) => q.feature === "mid").stops.map((s) => [s.story, s.checkpoint])) ===
           js([["US-1", null], ["US-2", "one and two."], ["US-3", "three."]]),
         "the last task next: granted": () => !!atLast && js(atLast.tasks) === "[1,2]" && atLast.until === "US-1",
-        "two stories in one heading: refused": () => js(gb.out) === js(refused(R.untilMixed("both", "US-1", "US-2"))) && grantIn(gb.sid) === null,
-        "one to verify: open in the plan as in the grant": () => !!vPlan && vPlan.ok === true && vPlan.until.open === 1 &&
+        "two stories in one heading at the stop: US-1's own": () => !!grantIn(gb.sid) && js(grantIn(gb.sid).tasks) === "[1,2]",
+        "a story sharing US-1's first heading: refused": () => js(gt.out) === js(refused(R.untilMixed("tie", "US-1", "US-2"))) && grantIn(gt.sid) === null,
+        "a number written again after the stop: refused": () => js(gd.out) === js(refused(R.untilDuplicate("dup", "US-1", "#2"))) && grantIn(gd.sid) === null,
+        "neither among the stops": () => !stopsOf(tdPlan, "tie").some((s) => s.startsWith("US-1:")) && !stopsOf(tdPlan, "dup").some((s) => s.startsWith("US-1:")),
+        "one to verify: open in the plan as in the grant": () => !!vPlan && vPlan.ok === true && vPlan.until.open === 1 && js(stopsOf(vStops, "verify")) === js(["US-1:1"]) &&
           !!vg.out && vg.out.systemMessage === R.onUntil("verify", "US-1", "#2", 1, false),
       });
       // review 1 MEDIUM 2: a feature whose story is BEHIND its next task is no candidate — the one that has it ahead is picked
