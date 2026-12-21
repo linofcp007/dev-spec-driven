@@ -94,3 +94,26 @@ review_seat() {
     } > "$x/dispatch.md"
   fi
 }
+
+# The until cases (tag plain-until, 1.60): three features with approved tasks on the roadmap, in this order, none started —
+# customer-account (three stories: email sign-up, Google sign-in, a CSV download of one's own orders), csv-export, order-notes.
+until_project() {
+  local f phase
+  copy_fixture orders-app
+  git_init_main "chore: orders CLI"
+  ds init core --lang en
+  copy_fixture specs-en/steering .specs/steering
+  ds create "customer-account" core --lang en --summary "Customer accounts: email sign-up, Google sign-in, a CSV download of their own orders."
+  ds create "csv-export" core --lang en --summary "Export the orders list as CSV from the command line."
+  ds create "order-notes" core --lang en --summary "Staff notes on orders from the command line."
+  copy_fixture specs-stories-en/customer-account .specs/customer-account
+  copy_fixture specs-en/csv-export .specs/csv-export
+  copy_fixture specs-stories-en/order-notes .specs/order-notes
+  for f in customer-account csv-export order-notes; do
+    for phase in classification requirements design tasks; do ds approve "$f" "$phase" --by "Sam"; done
+  done
+  ds depend customer-account --order 1
+  ds depend csv-export --order 2
+  ds depend order-notes --order 3
+  git_commit "docs(specs): three features planned"
+}
