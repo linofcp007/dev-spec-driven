@@ -581,7 +581,8 @@ lists each queued feature's stories still ahead, named as requirements.md names 
 stories and the roadmap); two fit — ask
 which; none — list them. Then give the user `dev-spec run plan [<feature>] --until <it>`'s line to type (or, without a
 shell, the line itself: `/executeTask <feature> --autopilot until US-n`), with what it covers and what a checkpoint passed
-unseen loses. You never type it or start the work: the grant is the user's own line.
+unseen loses. You never type it or start the work — not even the first task: the run the line starts does the tasks and stops
+where they said, and the grant is the user's own line.
 Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard on — at ask an approval is
 refused, as at deny): AskUserQuestion is refused — take the reversible path inside the approved spec and record it with
 `spec_decide`; the closing message lists the `spec_decide` records made alone, after the rulings.

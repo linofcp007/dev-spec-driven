@@ -22,17 +22,17 @@ description: >
 | **Spike** | a question that must end in a decision (which queue? can the API do X?) | `spec_create {kind: "spike", question, timebox}` → go / no-go / pivot (`references/design-first.md`). |
 | **Spec** | everything else — formal, complex, "system", "integration", "properly"; or whatever the user asks to spec (`/spec`) — a small change is then size xs, not Vibe | Phase 0 → 6 below. |
 
-Between two modes, take the heavier; the user can switch ("let's vibe", "spec this"). The ratchet is one-way: hidden
+Between two modes, take the heavier; the user can switch. The ratchet is one-way: hidden
 complexity found mid-task upgrades the mode, never the reverse — a Vibe session that sprouts a tenant boundary, a
 payment path, personal data, a trust boundary or an LLM call says so and offers to classify. Spec mode also covers
 improvement work (`references/improvement-specs.md`), the design-first order (`references/design-first.md`), adopting
-an existing codebase or importing another tool's spec or plan (`references/brownfield.md`). A `.specs/` from an older
-dev-spec: `spec_upgrade` audits it first; apply after an OK.
+an existing codebase or importing another tool's spec or plan (`references/brownfield.md`). An older `.specs/`:
+`spec_upgrade` audits it first; apply after an OK.
 
 **Bugfix flow** — fixed order: reproduce → root cause with evidence → STOP for the `bug.md` approval ("fix it" asks
 for the outcome, not an approval of the root cause) → the regression test (`_Expect: fail_`), seen red → fix → verify.
-With dev-guardian, offer its `bug_hunt` to reproduce and isolate. Prefilling the scaffold in one call, fixes that keep
-failing: `references/bugfix.md`.
+With dev-guardian, offer its `bug_hunt` to reproduce and isolate; the rest:
+`references/bugfix.md`.
 
 **Size** (`spec_classify` suggests, the user confirms): **xs** one `change.md` (core only, ≤ 3 criteria and tasks) ·
 **s** one story, no `classification.md`, the plan approved in one call · **m / l** the full chain. Every size keeps
@@ -75,7 +75,7 @@ installed.
 
 **Tracks** (`core` always): +tdd · +saas · +ai · +sec · +privacy · +dist · +api · +ui · +obs · +data · +port · a team's pack
 in `.specs/tracks/` (`references/project-tracks.md`) — what each adds per phase: `references/track-checklists.md`.
-With superpowers installed, this replaces its feature-work skills — never both on one feature.
+With superpowers, this replaces its feature-work skills — never both on one feature.
 
 ## The pipeline
 
@@ -103,7 +103,7 @@ artifacts → fill → `spec_doctor` (fix what its next gate refuses) → presen
    `classification.md` — record it in the Summary of `requirements.md` / `change.md`. Its own git branch:
    `references/tooling-reference.md`.
 
-**Phase 1.** EARS (the patterns: `references/ears-guide.md`; PT / ES keywords pass too) with stable IDs (AC, `SC-`,
+**Phase 1.** EARS (`references/ears-guide.md`; PT / ES keywords pass too) with stable IDs (AC, `SC-`,
 `EC-`, `NFR-`), P1 stories first; concrete values, never "fast". Ask, don't guess — mark ambiguity
 `[NEEDS CLARIFICATION: …]` (the design can't start while one remains). `ears_validate`, `spec_clarify` (offer the grill
 and its constraints round), present.
@@ -128,8 +128,9 @@ dev-guardian read it) and `_Verify: <command>_` (no pipe); `_Expect: fail_` on a
 
 ## Phase 6 — Execute
 
-Re-read the spec chain first. **Search before you write:** the design's Reuse & Integration, the brief, the codebase by
-concept and synonyms — reuse, else extend, else create; a refactor outside the task goes to the backlog
+**Asked to work alone up to a story or feature** ("until the login works"): don't start; they type the
+autopilot's line (`references/subagent-execution.md` → The autopilot). Re-read the spec chain first. **Search before
+you write:** the design's Reuse & Integration, the brief, the codebase by concept and synonyms — reuse, else extend, else create; a refactor outside the task goes to the backlog
 (`references/code-reuse-and-quality.md`). Tasks in order (`spec_next_task`), each with its loop:
 
 - **core task (no +tdd):** implement per design → the existing tests and the `_Verify:_` → `spec_complete_task {evidence}`.
@@ -143,7 +144,7 @@ concept and synonyms — reuse, else extend, else create; a refactor outside the
   medians and the spreads.
 - `meta.fastCheck`: run it alone after each small edit; clean before `_Verify:_`.
 
-Blocked → pause and discuss; don't improvise outside the design. A gap a test or a measurement shows sends you back
+Blocked → pause and discuss; don't improvise past the design. A gap a test or a measurement shows sends you back
 to that phase; a wrong "green" test is a plan change with approval — never edit a test to pass (`guard tests` enforces it). Decisions and
 discoveries go to `decisions.md` (`spec_decide`). In Claude Code a Stop hook returns a "done" without passing
 evidence: run the check or say what is unverified.
@@ -154,7 +155,7 @@ dispatch), dispatch **`dev-spec-driven:spec-implementer`** with its path, then, 
 against the design's reference (`references/ui-review.md`), send the diff to **`dev-spec-driven:spec-reviewer`**, verify
 each ❌ / Critical / Important finding (a `dev-spec-driven:spec-verifier` per finding; only 80+ opens a fix round), at
 most 5 rounds (each confirmed finding's cause, from its thread: a lesson, `spec_decide`), then `spec_complete_task`. You never write feature code; stop at every `**Checkpoint:**` (past it only on
-the user's word); "alone until US-3": they type the autopilot's line; a finding that changes an AC, the design or a planned test goes back to that phase; +ai prompt tasks
+the user's word); a finding that changes an AC, the design or a planned test goes back to that phase; +ai prompt tasks
 stay inline. `references/subagent-execution.md` (also the final review, converge, the simplification pass, pruning and e2e).
 
 ## Gates and approvals

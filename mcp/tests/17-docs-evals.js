@@ -314,18 +314,18 @@ exports.run = async ({ ok, all, skip, S, root, tmp, require }) => {
         (behavErr.length ? " — " + behavErr.join(" · ") : "") +
         ` (got discount=${discount}, plain=${plain}, evidence=${evidenceReady}, finish=${finReady}, gate=${gateOk}${gate.failing ? " " + gate.failing.join(",") : ""}, upgrade=${upOk})`);
       // 1.60 (plain-until): both cases share one project — the engine's run plan queues the three features in roadmap order,
-      // names customer-account's three stories as requirements.md does, and prints the very lines the graders expect
+      // names order-insights' three stories as requirements.md does, and prints the very lines the graders expect
       const UNTIL_CASES = ["behavior-until-story-pt", "behavior-until-feature-en"];
       const until = UNTIL_CASES.map((c) => {
-        const all3 = safeA3(() => S.runPlan(at(c), {})), story = safeA3(() => S.runPlan(at(c), { until: "US-2", feature: "customer-account" }));
-        const feature = safeA3(() => S.runPlan(at(c), { until: "csv-export" }));
+        const all3 = safeA3(() => S.runPlan(at(c), {})), story = safeA3(() => S.runPlan(at(c), { until: "US-2", feature: "order-insights" }));
+        const feature = safeA3(() => S.runPlan(at(c), { until: "order-notes" }));
         return { c, queue: all3.queue && all3.queue.map((q) => q.feature), stops: all3.queue && all3.queue[0] && all3.queue[0].stops.map((s) => s.story + ": " + s.title),
           story: story.line, feature: feature.line };
       });
-      ok(UNTIL_CASES.every((c) => built[c]) && until.every((u) => JSON.stringify(u.queue) === JSON.stringify(["customer-account", "csv-export", "order-notes"]) &&
-        JSON.stringify(u.stops) === JSON.stringify(["US-1: Sign up with an email and a password", "US-2: Sign in with a Google account", "US-3: Download my orders as CSV"]) &&
-        u.story === "/executeTask customer-account --autopilot until US-2" && u.feature === "/executeTask --autopilot run until csv-export"),
-        "plugin evals (1.60, plain-until): the until cases' project queues customer-account, csv-export, order-notes; customer-account's stops are named as requirements.md names its stories; run plan prints the lines the graders expect — until US-2, run until csv-export (got " +
+      ok(UNTIL_CASES.every((c) => built[c]) && until.every((u) => JSON.stringify(u.queue) === JSON.stringify(["order-insights", "order-notes", "csv-export"]) &&
+        JSON.stringify(u.stops) === JSON.stringify(["US-1: Filter the orders by date", "US-2: Totals per customer", "US-3: A monthly summary file"]) &&
+        u.story === "/executeTask order-insights --autopilot until US-2" && u.feature === "/executeTask --autopilot run until order-notes"),
+        "plugin evals (1.60, plain-until): the until cases' project queues order-insights, order-notes, csv-export; order-insights' stops are named as requirements.md names its stories; run plan prints the lines the graders expect — until US-2, run until order-notes (got " +
         JSON.stringify(until).slice(0, 1500) + ")");
 
       // 1.42 (S2): the representative review-seat fixture. The package is §4's commands' OUTPUT — the fence of

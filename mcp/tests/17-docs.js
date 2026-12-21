@@ -3195,8 +3195,9 @@ exports.run = async ({
         "the reference: the stop": () => ap.includes("**`until`** sets the stop: `/executeTask <feature> --autopilot until US-3` is `all` up to the checkpoint after which every task of US-3") &&
           ap.includes("runs the queue up to that feature, never past it."),
         "the reference: the words": () => ap.includes("find the ONE story or roadmap feature the words name, by its id or its title") && ap.includes("two fit — ask which; none — list them.") &&
-          ap.includes("You never type it or start the work: the grant is the user's own line."),
-        "SKILL.md": () => SK.includes("\"alone until US-3\": they type the autopilot's line;"),
+          ap.includes("You never type it or start the work — not even the first task: the run the line starts does the tasks and stops where they said, and the grant is the user's own line."),
+        // the pointer opens Phase 6 — read before any task starts (the 1.60 eval: tucked in the subagents paragraph, it was never read)
+        "SKILL.md": () => SK.includes("## Phase 6 — Execute **Asked to work alone up to a story or feature** (\"until the login works\"): don't start; they type the autopilot's line (`references/subagent-execution.md` → The autopilot)."),
         READMEs: () => READMES.every(([, t, words]) => t.includes("`--autopilot until US-3`") && t.includes("--autopilot run until <") && t.includes("dev-spec run plan --until <") && t.includes(words)),
         "integration notes": () => CCI.includes("`until <word>` · `away`, each once, any order") && CCI.includes("`untilAll`: all covers every task, until stops before") &&
           CCI.includes("**`until` — the stop (1.60).**"),

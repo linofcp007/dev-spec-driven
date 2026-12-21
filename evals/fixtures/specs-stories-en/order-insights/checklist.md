@@ -1,4 +1,4 @@
-# Checklist: customer-account
+# Checklist: order-insights
 
 Tracks: core. Tick before calling the feature done.
 
