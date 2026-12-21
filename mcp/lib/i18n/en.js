@@ -1921,6 +1921,13 @@ const msg = {
           stale: "its record no longer counts (the command or the code changed since)", unobserved: "a passing run the harness never saw (meta.evidence observed)" },
         next: (step) => `  next step now: ${step}`,
         gone: "  no longer an active feature",
+        // 1.60 the stops: each queued feature's stories still ahead, and `run plan --until`'s plan. The lines stay English.
+        stop: (story, title, open) => `    ${story}` + (title ? ` — ${title}` : "") + ` — ${open} open ${open === 1 ? "task" : "tasks"} up to its checkpoint`,
+        stopsMore: (n) => `    +${n} more`,
+        untilHint: `To stop earlier: /executeTask <feature> --autopilot until <story> (one of the stories above), or the roadmap up to a feature: /executeTask --autopilot run until <feature> — ${DEV_SPEC} run plan --until <story|feature> prints the line.`,
+        untilStory: (feature, story, open, checkpoint) => `Until ${story} (${feature}): ${open} open ${open === 1 ? "task" : "tasks"}` + (checkpoint ? `, up to the checkpoint "${checkpoint}"` : "") + ".",
+        untilFeature: (feature, queue, taken) => `Until ${feature}: the run takes ${queue || "—"}` + (taken ? ` and stops after ${feature}.` : ` — ${feature} itself is not taken now (above): the run stops before it.`),
+        untilReport: (feature) => `It was to stop after ${feature}.`,
       },
     },
 
@@ -3046,6 +3053,25 @@ const msg = {
         skipped: (f) => `${f} (not runnable at its turn)`, prompt: (f) => `${f} (your message)` },
       reportHint: () => `. Its report: ${DEV_SPEC} run report.`,
       offRun: () => `dev-spec autopilot run off — its report: ${DEV_SPEC} run report.`,
+      // 1.60 until — `--autopilot until US-3` (a story of the feature) and `run until <feature>` (a roadmap feature). `until`, US-3, the
+      // lines and `Checkpoint USn: …` stay English; `stop` is the story's id (US-n), `open` comes joined ("#4, #5"), `checkpoint` its text.
+      onUntil: (feature, stop, open, count, away) => `dev-spec autopilot on — ${feature}, up to ${stop}: ${count} open ${count === 1 ? "task" : "tasks"} (${open}), across the checkpoints before ${stop}'s` +
+        (away ? MSG.en.autopilotRun.awayPart() : "") + ". At each checkpoint before it Claude writes the story's summary and goes on: " + MSG.en.autopilotRun.losses() +
+        `; at ${stop}'s checkpoint the autopilot ends and the work waits for your look` + MSG.en.autopilotRun.tail(),
+      onUntilContext: (feature, stop, open, away) => `dev-spec autopilot is ON for ${feature} up to ${stop} (open: ${open}) — granted by the user's own command: don't stop to ask whether to continue — a Stop hook sends you back while these tasks are open. At a checkpoint before ${stop}'s write its summary as subagent-execution.md → More autonomy says (\`Checkpoint USn: summarized (autonomy) — not yet seen by the user\`) and go on: never present it and wait. Every gate still holds. ` +
+        MSG.en.autopilot.stopsFor() + (away ? MSG.en.autopilotRun.awayContext() : "") + ` Once these tasks are ticked the push stops: present ${stop}'s checkpoint.`,
+      doneUntil: (feature, stop, checkpoint, step) => `dev-spec autopilot finished on ${feature}: ${stop} is reached, every task up to its checkpoint ticked` + (checkpoint ? ` ("${checkpoint}")` : "") + ` — look at the work now; next: ${step}.`,
+      untilBare: () => "--autopilot until takes what to stop at: a story of the feature (until US-3), or with run a roadmap feature (run until <feature>).",
+      untilAll: () => "--autopilot all covers every task and until stops earlier — give one of them.",
+      untilNotStory: (word) => `until ${word}: name a story by its id — until US-3 (${DEV_SPEC} run plan lists each feature's stories).`,
+      untilNoStory: (feature, stop, stories) => `${feature}'s tasks.md has no task of ${stop} (a task tagged [USn], or under a heading that names it)` + (stories ? `; its stories: ${stories}` : "") + ".",
+      untilPast: (feature, stop, step) => `${feature}'s next step, ${step}, comes after ${stop}'s checkpoint — grant it without until, or until a later story.`,
+      untilNoFeature: (word) => `run until ${word}: no active feature of the roadmap has that name (${DEV_SPEC} run plan lists them).`,
+      untilNoQueued: (stop) => `no feature the run would take has a task of ${stop} — name the feature: ${DEV_SPEC} run plan <feature> --until ${stop}.`,
+      untilAmbiguous: (stop, list) => `several features the run would take have a task of ${stop} (${list}) — name one: ${DEV_SPEC} run plan <feature> --until ${stop}.`,
+      runUntilPart: (feature) => ` It stops after ${feature}: the roadmap's features after it are not taken.`,
+      runUntilContext: (feature) => ` The run stops after ${feature}, as the user asked.`,
+      endDoneUntil: (feature) => `dev-spec autopilot run finished: it stops after ${feature}, as you asked`,
     },
 
     // 1.46 the e2e fence (hooks/e2e-hook.js): a deny's reason to the e2e tester — the model's, never the user's. `filename`,

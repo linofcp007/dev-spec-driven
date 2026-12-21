@@ -56,10 +56,11 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
   {
     const p = path.join(tmp, "run-usage"); S.initProject(p, ["core"], "en");
     const U = { none: cli(p, ["run"]), other: cli(p, ["run", "status"]), more: cli(p, ["run", "plan", "now"]), json: cli(p, ["run", "--json"]) };
-    all("1.47 run (usage): `dev-spec run` takes plan or report and nothing else — exit 1 with the usage line (--json: code usage; a second word: the shared unexpected-argument refusal) (got " + js(U).slice(0, 1200) + ")", {
-      none: () => U.none.code === 1 && U.none.out.includes("dev-spec run plan | report"),
-      other: () => U.other.code === 1 && U.other.out.includes("dev-spec run plan | report"),
-      "more (the table's max: 1)": () => U.more.code === 1 && /'run' .*: now\b/.test(U.more.out),
+    const USAGE = "dev-spec run plan [<feature>] [--until <story|feature>] | report";
+    all("1.47 run (usage): `dev-spec run` takes plan or report and nothing else — exit 1 with the usage line (--json: code usage); 1.60: a second word is the feature of `plan --until` alone — without --until it is the usage line, a third word the shared unexpected-argument refusal (got " + js(U).slice(0, 1200) + ")", {
+      none: () => U.none.code === 1 && U.none.out.includes(USAGE),
+      other: () => U.other.code === 1 && U.other.out.includes(USAGE),
+      "a second word without --until": () => U.more.code === 1 && U.more.out.includes(USAGE),
       json: () => U.json.code === 1 && !!U.json.j && U.json.j.ok === false && U.json.j.code === "usage",
     });
   }
@@ -76,15 +77,16 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
     const R = MSG("en").cliOutput.run, steps = MSG("en").claudeCode.statusLine.steps;
     const eng0 = S.runPlan(p, { watchdog: false });
     const beta = (eng0.skipped || []).find((s) => s.feature === "beta") || {};
-    const want0 = [R.queueHead(1), R.queueItem("alpha", steps.implement({ task: 1 })), R.skippedHead(1), R.item(beta.reason), R.guard("ask"), R.checks("test"),
-      R.guardianOff, R.line("/executeTask --autopilot run away"), R.watchdogOff, R.launch("PowerShell", eng0.launch && eng0.launch.powershell), R.launch("bash / zsh", eng0.launch && eng0.launch.posix)];
-    all("1.47 run plan: --json prints the engine's runPlan (the queue, each skip with its code and reason, the approval guard, the checks, dev-guardian's gate, the line to type, the watchdog read from the CLI's own environment, the launch lines); the human lines say the same in order; nothing written (got " +
+    // 1.60: alpha's stops — every task tagged [US1], no heading naming it: one stop, its last section's, no title
+    const want0 = [R.queueHead(1), R.queueItem("alpha", steps.implement({ task: 1 })), R.stop("US-1", null, 4), R.skippedHead(1), R.item(beta.reason), R.guard("ask"), R.checks("test"),
+      R.guardianOff, R.line("/executeTask --autopilot run away"), R.untilHint, R.watchdogOff, R.launch("PowerShell", eng0.launch && eng0.launch.powershell), R.launch("bash / zsh", eng0.launch && eng0.launch.posix)];
+    all("1.47 run plan: --json prints the engine's runPlan (the queue, each skip with its code and reason, the approval guard, the checks, dev-guardian's gate, the line to type, the watchdog read from the CLI's own environment, the launch lines); the human lines say the same in order; nothing written; 1.60: each queued feature's stops under it and the until hint after the line (got " +
       js({ j0: J0.j, h0: lines(H0.out), h1: lines(H1.out) }).slice(0, 2400) + ")", {
       "--json = runPlan": () => J0.code === 0 && js(J0.j) === js(eng0),
-      "the queue and the skip": () => !!J0.j && js(J0.j.queue) === js([{ feature: "alpha", next: steps.implement({ task: 1 }) }]) && beta.code === "deps" && beta.detail === "alpha",
+      "the queue and the skip": () => !!J0.j && js(J0.j.queue) === js([{ feature: "alpha", next: steps.implement({ task: 1 }), stops: [{ story: "US-1", title: null, open: 4, checkpoint: "US-3 works." }] }]) && beta.code === "deps" && beta.detail === "alpha",
       "the watchdog set": () => !!J1.j && J1.j.watchdog === true && J0.j.watchdog === false,
       "the lines": () => H0.code === 0 && js(lines(H0.out)) === js(want0),
-      "the watchdog set: said, no launch lines": () => js(lines(H1.out)) === js([...want0.slice(0, 8), R.watchdogOn]),
+      "the watchdog set: said, no launch lines": () => js(lines(H1.out)) === js([...want0.slice(0, 10), R.watchdogOn]),
       "read only": () => before === after,
     });
   }
@@ -202,5 +204,43 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
     }
     all("1.47 run (languages): plan and report speak the project's language — pt, pt-BR (derived), es (got " + js(out).slice(0, 2000) + ")",
       Object.fromEntries(Object.entries(out).map(([lang, o]) => [lang, () => js(o.report) === js(o.wantReport) && js(o.plan.slice(0, 5)) === js(o.wantPlanHead) && o.wantReport[0] !== MSG("en").cliOutput.run.head(RUN_ID, 1, false)])));
+  }
+
+  // ---- 1.60 run plan [<feature>] --until <story|feature>: the stop's plan, the line that grants it; report's stop --------------------
+  {
+    const p = path.join(tmp, "run-until"); S.initProject(p, ["core"], "en");
+    feat(p, "alpha"); feat(p, "beta");
+    const before = tree(p);
+    const R = MSG("en").cliOutput.run, Rr = MSG("en").autopilotRun;
+    const U = {
+      story: cli(p, ["run", "plan", "alpha", "--until", "us1"], true), storyJ: cli(p, ["run", "plan", "alpha", "--until", "US-1", "--json"], true),
+      feature: cli(p, ["run", "plan", "--until", "alpha"], true), featureJ: cli(p, ["run", "plan", "--until=alpha", "--json"], true),
+      ambiguous: cli(p, ["run", "plan", "--until", "US-1"], true), ambiguousJ: cli(p, ["run", "plan", "--until", "US-1", "--json"], true),
+      noFeature: cli(p, ["run", "plan", "--until", "nope"], true), bare: cli(p, ["run", "plan", "--until"], true),
+      reportUntil: cli(p, ["run", "report", "--until", "alpha"], true), featureAlone: cli(p, ["run", "plan", "alpha"], true),
+    };
+    const after = tree(p);
+    const eStory = S.runPlan(p, { watchdog: "1", until: "US-1", feature: "alpha" }), eFeature = S.runPlan(p, { watchdog: "1", until: "alpha" });
+    const RUN_ID = "2026-12-21T12:00:00.000Z";
+    const p2 = path.join(tmp, "run-until-report"); S.initProject(p2, ["core"], "en");
+    record(p2, [{ ev: "start", run: RUN_ID, at: RUN_ID, session: "x", mode: "run", away: false, lang: "en", queue: ["zeta"], skipped: [], decisions: {}, until: "zeta" }, { ev: "end", run: RUN_ID, code: "done" }]);
+    const rep = cli(p2, ["run", "report"]), repJ = cli(p2, ["run", "report", "--json"]);
+    const USAGE = "dev-spec run plan [<feature>] [--until <story|feature>] | report";
+    all("1.60 run plan --until: a story of the feature named (its id read as US-1) prints the stop's line and the line that grants it; a roadmap feature cuts the queue and prints `run until`; --json = the engine's runPlan; a story several queued features have, an unknown feature — exit 1 with the engine's words (--json: its code); --until with no word, on report, or a feature without --until — the usage; report names the stop it was given; nothing written (got " +
+      js(Object.fromEntries(Object.entries(U).map(([k, v]) => [k, lines(v.out).slice(0, 12)]))).slice(0, 3000) + ")", {
+      // every task of TASKS is tagged [US1]: US-1's stop is the last section's checkpoint
+      "a story": () => U.story.code === 0 && lines(U.story.out).includes(R.untilStory("alpha", "US-1", 4, "US-3 works.")) && lines(U.story.out).includes(R.line("/executeTask alpha --autopilot until US-1")),
+      "a story, --json": () => U.storyJ.code === 0 && js(U.storyJ.j) === js(eStory) && eStory.until.kind === "story",
+      "a feature": () => U.feature.code === 0 && lines(U.feature.out).includes(R.untilFeature("alpha", "alpha", true)) && lines(U.feature.out).includes(R.line("/executeTask --autopilot run until alpha")),
+      "a feature, --json (the = form)": () => U.featureJ.code === 0 && js(U.featureJ.j) === js(eFeature) && js(eFeature.queue.map((q) => q.feature)) === js(["alpha"]),
+      "no hint beside a stop": () => !lines(U.story.out).includes(R.untilHint) && !lines(U.feature.out).includes(R.untilHint),
+      "a story several have": () => U.ambiguous.code === 1 && U.ambiguous.out.includes(Rr.untilAmbiguous("US-1", "alpha, beta").slice(0, 40)) && !!U.ambiguousJ.j && U.ambiguousJ.j.code === "until-ambiguous",
+      "an unknown feature": () => U.noFeature.code === 1 && U.noFeature.out.includes(Rr.untilNoFeature("nope")),
+      "--until with no word": () => U.bare.code === 1,
+      "--until on report": () => U.reportUntil.code === 1 && U.reportUntil.out.includes(USAGE),
+      "a feature without --until": () => U.featureAlone.code === 1 && U.featureAlone.out.includes(USAGE),
+      "report: the stop": () => rep.code === 0 && lines(rep.out)[1] === R.untilReport("zeta") && !!repJ.j && repJ.j.until === "zeta",
+      "read only": () => before === after,
+    });
   }
 };

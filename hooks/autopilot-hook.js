@@ -7,8 +7,10 @@
  * `**Checkpoint:**` of that feature's tasks. Claude Code only (code.claude.com/docs/en/hooks); 2.1.163 or later for the push.
  * 1.47: `--autopilot all [away]` covers every task of the feature, across its checkpoints (each one summarized, never presented), and
  * `/executeTask --autopilot run [away]` (no feature) the roadmap's runnable features, one at a time, in a queue fixed at the grant —
- * the engine's (spec.autopilotGrant / autopilotStep). A grant line holds only the command's flags, task numbers, ONE feature,
- * `--autopilot` and its mode words right after it (all · run · away, each once): any other word refuses the line. A run keeps its
+ * the engine's (spec.autopilotGrant / autopilotStep). 1.60: `--autopilot until US-3` covers the feature's tasks up to that story's
+ * checkpoint, and `run until <feature>` the roadmap's runnable features up to that one. A grant line holds only the command's flags,
+ * task numbers, ONE feature, `--autopilot` and its mode words right after it (all · run · away · until <word>, each once): any other
+ * word refuses the line. A run keeps its
  * last record in .specs/.execution/run.jsonl (spec.autopilotRecord — a report, never evidence). Every end a Stop answers (done,
  * stopped, stalled, paused, gone, a run's end) rings: a terminalSequence (OSC 9 + BEL) and the end notice, the end's text alone
  * (≤ NOTICE_MAX bytes) in hook-utils sessionFlagFile("autopilot-end", session_id) — a file any notifier may read, written BEFORE
@@ -55,26 +57,37 @@ const noticeFile = (sid) => HU.sessionFlagFile("autopilot-end", sid);
 const NOTICE_MAX = 1024; // bytes of the end notice
 const BELL_MAX = 200; // characters of the terminal's notification (OSC 9)
 const RE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/g; // C0, DEL, C1: never in the bell or the notice
-const MODES = ["all", "run", "away"]; // the mode words, right after --autopilot, each once
+const MODES = ["all", "run", "away", "until"]; // the mode words, right after --autopilot, each once (until with its word: 1.60)
 const SHOWN_WORDS = 8, SHOWN_WORD_MAX = 40; // the unread words a refusal names back
 
-// The typed line → { feature, away, mode, unread, twice }, or null: the whole word --autopilot among its arguments, the contiguous mode
-// words right after it (all · run · away — `run` implies every task; the mode: run, all, or section without either), the feature the
-// first argument that is no --flag, no number and no mode word ("" when none: refused); unread — every other word (a grant line holds
-// nothing else: a question that quotes the flag grants nothing); twice — a mode word given twice, or null. A feature named all, run or
-// away is typed before the flag.
+// The typed line → { feature, away, mode, all, until, untilBare, unread, twice }, or null: the whole word --autopilot among its arguments,
+// the contiguous mode words right after it (all · run · away · until <word> — `run` implies every task; 1.60: `until` takes the NEXT
+// word, whatever it is, as what to stop at — a story of the feature, or with run a roadmap feature; the mode: run, until, all, or
+// section without any), the feature the first argument that is no --flag, no number and no mode word ("" when none: refused); until —
+// the word after `until` (null: none given); untilBare — `until` with no word after it, or a --flag there; unread — every other word (a
+// grant line holds nothing else: a question that quotes the flag grants nothing); twice — a mode word given twice, or null. A feature
+// named all, run, away or until is typed before the flag.
 function grantLine(prompt) {
   const m = RE_GRANT_LINE.exec(typeof prompt === "string" ? prompt : "");
   if (!m) return null;
   const words = m[1].split(/\s+/).filter(Boolean);
   const at = words.indexOf("--autopilot");
   if (at === -1) return null;
-  let k = at + 1;
-  while (k < words.length && MODES.includes(words[k])) k++;
-  const modes = words.slice(at + 1, k);
-  const rest = words.filter((w, i) => (i < at || i >= k) && !w.startsWith("--") && !/^\d+$/.test(w));
-  return { feature: rest[0] || "", away: modes.includes("away"), mode: modes.includes("run") ? "run" : modes.includes("all") ? "all" : "section",
-    unread: rest.slice(1), twice: modes.find((w, i) => modes.indexOf(w) !== i) || null };
+  let k = at + 1, until = null, untilBare = false;
+  const modes = [], taken = new Set(); // taken: the positions the modes and until's word hold
+  while (k < words.length && MODES.includes(words[k])) {
+    modes.push(words[k]);
+    taken.add(k);
+    if (words[k] === "until") {
+      const w = words[k + 1];
+      if (w === undefined || w.startsWith("--")) untilBare = true;
+      else { if (until === null) until = w; taken.add(k + 1); k++; }
+    }
+    k++;
+  }
+  const rest = words.filter((w, i) => (i < at || !taken.has(i)) && i !== at && !w.startsWith("--") && !/^\d+$/.test(w));
+  return { feature: rest[0] || "", away: modes.includes("away"), mode: modes.includes("run") ? "run" : modes.includes("until") ? "until" : modes.includes("all") ? "all" : "section",
+    all: modes.includes("all"), until, untilBare, unread: rest.slice(1), twice: modes.find((w, i) => modes.indexOf(w) !== i) || null };
 }
 
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -83,14 +96,17 @@ const isText = (s) => typeof s === "string" && s !== "";
 // in a row that ended with no task ticked, the tasks of the current one ticked when it was taken (was), and each feature's end so far.
 const validRun = (r) => !!r && typeof r === "object" && !Array.isArray(r) && isText(r.id) && Array.isArray(r.queue) && r.queue.length > 0 &&
   r.queue.every(isText) && isCount(r.i) && r.i < r.queue.length && isCount(r.noTick) && Array.isArray(r.was) && r.was.every(isCount) &&
-  Array.isArray(r.ends) && r.ends.every((e) => Array.isArray(e) && e.length === 2 && e.every((s) => typeof s === "string"));
+  Array.isArray(r.ends) && r.ends.every((e) => Array.isArray(e) && e.length === 2 && e.every((s) => typeof s === "string")) &&
+  (r.until === undefined || isText(r.until)); // 1.60: the roadmap feature a `run until` stops after
 function validGrant(g) {
   return !!g && typeof g === "object" && !Array.isArray(g) && g.v === 1 && [g.project, g.feature, g.prompt].every((s) => typeof s === "string" && s !== "") &&
     Array.isArray(g.tasks) && g.tasks.length > 0 && g.tasks.every(isCount) && Array.isArray(g.bg) && g.bg.every((s) => typeof s === "string") &&
     isCount(g.best) && isCount(g.stops) && (g.last === null || g.last === "push" || g.last === "gate") && typeof g.away === "boolean" &&
-    // 1.47: no mode = a section (a 1.45 / 1.46 grant reads unchanged); all and run keep the section the last push was in; run, its run
-    (g.mode === undefined || g.mode === "section" || g.mode === "all" || g.mode === "run") && (g.section === undefined || isCount(g.section)) &&
-    (g.subagents === undefined || typeof g.subagents === "boolean") && (g.mode === "run" ? validRun(g.run) : g.run === undefined);
+    // 1.47: no mode = a section (a 1.45 / 1.46 grant reads unchanged); all and run keep the section the last push was in; run, its run;
+    // 1.60: until keeps it too, and the story it stops at (US-n)
+    (g.mode === undefined || g.mode === "section" || g.mode === "all" || g.mode === "run" || g.mode === "until") && (g.section === undefined || isCount(g.section)) &&
+    (g.subagents === undefined || typeof g.subagents === "boolean") && (g.mode === "run" ? validRun(g.run) : g.run === undefined) &&
+    (g.mode === "until" ? isText(g.until) : g.until === undefined);
 }
 // The session's grant as its file holds it → the grant, or null: ONE lstat (no file — the path every prompt takes), then this account's
 // (POSIX) no larger than GRANT_MAX, read by the probe's regular-file reader (a link, a folder, a FIFO: none, never opened), of the shape above.
@@ -201,6 +217,9 @@ function grammarRefusal(spec, pdir, line) {
     return refusal(A, R.unread(shown.join(" ") + (line.unread.length > SHOWN_WORDS ? " …" : "")));
   }
   if (line.mode === "run" && line.feature) return refusal(A, R.runNamed());
+  // 1.60: until with no word to stop at, or with all (every task) — one or the other
+  if (line.untilBare) return refusal(A, R.untilBare());
+  if (line.all && line.until !== null) return refusal(A, R.untilAll());
   return null;
 }
 // A grant line: the old grant ends first, whatever follows; then the project, the line's grammar, the turn's prompt_id, the engine's
@@ -221,17 +240,20 @@ function grant(p, file, line) {
   if (!prompt) { const A = texts(spec.projectLang(pdir)); return refusal(A, A.noPromptId()); }
   // the watchdog's raw value (the engine's watchdogOn reads it, Claude Code's way) and the session's folder: a run's branch rule reads
   // ITS checkout, never the project folder a linked worktree was mapped to (1.47 review 1, NOTICE-1, R1-RUN-01)
-  const r = spec.autopilotGrant(pdir, { feature: line.feature, away: line.away, mode: line.mode, watchdog: process.env.CLAUDE_CODE_RETRY_WATCHDOG, cwd });
+  const r = spec.autopilotGrant(pdir, { feature: line.feature, away: line.away, mode: line.mode, ...(line.until !== null ? { until: line.until } : {}),
+    watchdog: process.env.CLAUDE_CODE_RETRY_WATCHDOG, cwd });
   if (!r.ok) return { systemMessage: r.message, additionalContext: r.context };
   const g = { v: 1, project: pdir, feature: r.feature, away: line.away, tasks: r.tasks, prompt, bg: [], best: r.best, stops: 0, last: null, lang: r.lang, at: new Date().toISOString() };
-  if (r.mode === "all" || r.mode === "run") Object.assign(g, { mode: r.mode, section: r.section });
+  if (r.mode === "all" || r.mode === "run" || r.mode === "until") Object.assign(g, { mode: r.mode, section: r.section });
+  if (r.mode === "until") g.until = r.until; // 1.60: the story it stops at (US-n), the engine's reading of the typed word
   // subagents: the grant's record of the run's mode (the run's context tells Claude to work through subagents) — informational, read by
   // nothing (1.47 review 1, R1-RUN-04)
-  if (r.mode === "run") Object.assign(g, { subagents: true, run: { id: g.at, queue: r.queue, i: 0, noTick: 0, was: r.was, ends: [] } });
+  if (r.mode === "run") Object.assign(g, { subagents: true, run: { id: g.at, queue: r.queue, i: 0, noTick: 0, was: r.was, ends: [], ...(r.until ? { until: r.until } : {}) } });
   if (!writeGrant(file, g)) { const A = texts(r.lang); return refusal(A, A.noWrite()); }
   if (r.mode === "run") {
     const session = require("crypto").createHash("sha256").update(String(sessionOf(p))).digest("hex").slice(0, 16);
-    spec.autopilotRecord(pdir, [{ ev: "start", run: g.at, at: g.at, session, mode: "run", away: line.away, lang: r.lang, queue: r.queue, skipped: r.skipped, decisions: r.decisions }], { start: true });
+    spec.autopilotRecord(pdir, [{ ev: "start", run: g.at, at: g.at, session, mode: "run", away: line.away, lang: r.lang, queue: r.queue, skipped: r.skipped, decisions: r.decisions,
+      ...(r.until ? { until: r.until } : {}) }], { start: true });
   }
   return { systemMessage: r.message, additionalContext: r.context };
 }
@@ -300,8 +322,8 @@ function awayRaise(p) {
 // silent, its "never twice in a row"), → true; not recorded → false: the Stop hook keeps the shipped reading (the block stands unless
 // the payload's stop_hook_active is true — never quieter than without a grant).
 const noteGate = (p, g) => writeGrant(grantFile(sessionOf(p)), { ...g, last: "gate" });
-// The engine's step arguments of a grant (mode, section and run: 1.47; absent in a section grant).
-const stepOf = (g) => ({ feature: g.feature, tasks: g.tasks, best: g.best, stops: g.stops, mode: g.mode, section: g.section, run: g.run });
+// The engine's step arguments of a grant (mode, section and run: 1.47; until: 1.60; absent in a section grant).
+const stepOf = (g) => ({ feature: g.feature, tasks: g.tasks, best: g.best, stops: g.stops, mode: g.mode, section: g.section, run: g.run, until: g.until });
 // Stop, the gate silent (hooks/stop-hook.js) → the push { hookSpecificOutput: { additionalContext } }, the end { systemMessage,
 // terminalSequence }, or null. In order: the pause (whatever runs in the background — the agent's question is never pushed over; in a
 // run (1.47) the engine's: that feature waits and the run goes on, but never while an agent runs or the payload can't tell — that ends
