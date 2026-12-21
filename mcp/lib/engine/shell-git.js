@@ -58,6 +58,19 @@ function approvalGuardedDir(p) {
 // read as a writer's (`unknownSub`).
 // form (gitPathspecs', 1.45): filled with { sub, args, opts — git's own option words before the subcommand —, writer — this form writes
 // the work tree by its operands } when the subcommand is one of the writers below; the words returned are the same either way.
+// (1.58) the files git's own options write: `--output` of what shows a diff or a log; `archive -o <file>`; `bundle create <file>`
+function gitOutputs(words, k) {
+  const out = [];
+  let i = k + 1;
+  while (i < words.length && words[i].startsWith("-")) { if (GIT_VALUE_OPTIONS.has(words[i])) i++; i++; }
+  const sub = String(words[i] || "").toLowerCase(), args = words.slice(i + 1), end = args.indexOf("--");
+  if (sub === "bundle" && args[0] === "create") return args.slice(1).filter((w) => w[0] !== "-").slice(0, 1);
+  for (let j = 0; j < (end < 0 ? args.length : end); j++) {
+    const m = /^--output(?:=([\s\S]+))?$/.exec(args[j]) || (sub === "archive" ? /^-o([\s\S]+)?$/.exec(args[j]) : null);
+    if (m) { const v = m[1] || args[++j]; if (v) out.push(v); }
+  }
+  return out;
+}
 function gitWriteTargets(words, k, form) {
   let i = k + 1;
   while (i < words.length && words[i].startsWith("-")) { if (GIT_VALUE_OPTIONS.has(words[i])) i++; i++; }
@@ -430,5 +443,5 @@ function specsWriteActions(words, raw, ctx, mode, nextSeg) {
   return [...out.values()];
 }
 
-module.exports = { approvalProgram, devSpecWordAt, approvalPathText, approvalGuardedFile, approvalGuardedDir, gitWriteTargets, gitPathspecs, gitPosix, gitAbs, fsPosix, fsJoin,
+module.exports = { approvalProgram, devSpecWordAt, approvalPathText, approvalGuardedFile, approvalGuardedDir, gitWriteTargets, gitOutputs, gitPathspecs, gitPosix, gitAbs, fsPosix, fsJoin,
   gitAtOrAbove, gitRoots, gitPathspecActions, specsWriteActions, leadFolder, __link };

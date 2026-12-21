@@ -95,9 +95,13 @@ function projectFiles(dir, gate) {
   }
   return out;
 }
+// (1.58) A file whose time is a whole second: its file system may count no finer (FAT: two seconds by two), where another write of the same size
+// in that tick — or one that puts the time back, with no change time to tell — leaves its signature as it was. So a snapshot's signature of
+// it (`:~`) is no later one's: read again after the call, and by the next snapshot
+const coarse = (st) => st.mtimeMs % 1000 === 0;
 // One file as it is now → null (absent) | { s: its signature, d?: its digest, buf?: its bytes, b?: its copy's key } — a link, a folder or
 // anything else that is no regular file is its kind alone (the engine's read gate reads it as absent); past READ_MAX its signature alone;
-// its signature as it was before the call (was: the walk after it) — that alone, never read; its signature in the session's last
+// its signature as it was before the call (was: the walk after it; never a `coarse` one) — that alone, never read; its signature in the session's last
 // snapshot (last: the walk before the call), read then and copied (or too big to copy) — that entry again, never read.
 function look(file, keep, was, last) {
   const st = lstat(file);
@@ -112,7 +116,7 @@ function look(file, keep, was, last) {
   }
   let buf;
   try { buf = fs.readFileSync(file); } catch { return { s }; }
-  const out = { s, d: probe().stateDigest(file, buf) };
+  const out = { s: keep && coarse(st) ? s + ":~" : s, d: probe().stateDigest(file, buf) };
   if (keep) out.buf = buf;
   return out;
 }

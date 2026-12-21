@@ -16,15 +16,16 @@ const { countReads } = require("./shell-lex.js"); // load time
 let APPROVAL_COMMAND_MAX, globMayName, programAt, RE_HERE_COMMAND, APPROVAL_WRAPPERS, shellCommandWords, APPROVAL_SHELLS, RE_APPROVAL_VAR_WORD, RE_RM_DEEP,
   RE_RM_VAR, APPROVAL_TEXT_PROGRAMS, APPROVAL_READERS, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, APPROVAL_WRITERS_OTHER, APPROVAL_STDIN_SHELLS, RE_PS_READER, isDevSpecWord; // shell-lex.js
-let approvalPathText, approvalGuardedFile, approvalProgram, gitWriteTargets, gitPathspecs, gitPathspecActions, approvalGuardedDir; // shell-git.js
+let heldGit; // shell-carried.js
+let approvalPathText, approvalGuardedFile, approvalProgram, gitWriteTargets, gitOutputs, gitPathspecs, gitPathspecActions, approvalGuardedDir; // shell-git.js
 let sessionUsable; // guards.js
 let RE_CMD_UNI_BLANK; // approval.js
 let rsyncWhole, nameTakes, shellHoldsSpecs; // shell-folders.js
 let own, isNetworkPath; // core.js · files.js
-function __link(E) { ({ APPROVAL_COMMAND_MAX, globMayName, programAt, RE_HERE_COMMAND, APPROVAL_WRAPPERS, shellCommandWords, APPROVAL_SHELLS, RE_APPROVAL_VAR_WORD, RE_RM_DEEP,
+function __link(E) { ({ heldGit, APPROVAL_COMMAND_MAX, globMayName, programAt, RE_HERE_COMMAND, APPROVAL_WRAPPERS, shellCommandWords, APPROVAL_SHELLS, RE_APPROVAL_VAR_WORD, RE_RM_DEEP,
   RE_RM_VAR, APPROVAL_TEXT_PROGRAMS, APPROVAL_READERS, APPROVAL_WRITERS_ANY, APPROVAL_REMOVERS, APPROVAL_MOVERS, APPROVAL_WRITERS_TARGET,
   APPROVAL_WRITERS_INPLACE, APPROVAL_WRITERS_OTHER, APPROVAL_STDIN_SHELLS, RE_PS_READER, isDevSpecWord, approvalPathText, approvalGuardedFile,
-  approvalProgram, gitWriteTargets, gitPathspecs, gitPathspecActions, approvalGuardedDir, sessionUsable, RE_CMD_UNI_BLANK, rsyncWhole, nameTakes,
+  approvalProgram, gitWriteTargets, gitOutputs, gitPathspecs, gitPathspecActions, approvalGuardedDir, sessionUsable, RE_CMD_UNI_BLANK, rsyncWhole, nameTakes,
   shellHoldsSpecs, own, isNetworkPath } = E); }
 
 // --- the shell's file operations ---------------------------------------------------------------------------
@@ -53,8 +54,10 @@ const APPROVAL_CHILD_WORK = 256 * 1024, APPROVAL_CHILD_SEG = 64; // (a segment t
 // a path word (the work budget too). unseen (FX2, git's pathspec and root readings): a variable whose value the reading could not
 // read (ctx.unseen — shellTrack) is put in followed by SHELL_VAR — uncertain, it covers.
 const RE_SHELL_VAR_REF = /\$\{(?:env:)?([A-Za-z_]\w*)\}|\$\{[^{}]*\}|\$(?:env:)?([A-Za-z_]\w*)|\$[0-9@*#?$!]|%([A-Za-z_]\w*)%/gi;
+// (review 5) Bash's `~+` and `~-` at a word's head are $PWD and $OLDPWD (`cd ~+/.specs/alpha`, `rm -f ~-/.state.json`): read as those
+const RE_TILDE_DIR = /^~([+-])(?=$|[\\/])/;
 function shellVarText(w, vars, ctx, inPath, unseen) {
-  const s = String(w);
+  const s = String(w).replace(RE_TILDE_DIR, (m, c) => (c === "+" ? "$PWD" : "$OLDPWD"));
   let size = s.length;
   return s.replace(RE_SHELL_VAR_REF, (m, a, b, c) => {
     const k = String(a || b || c || "").toLowerCase();
@@ -388,6 +391,7 @@ function psLists(words, raw, k) {
 // cmd.exe's own commands that take files: a comma or an equals sign separates their words. (PowerShell hands git each element of a list.)
 const CMD_LISTS = /^(?:del|erase|rd|rmdir|copy|move|ren|rename|mklink)$/;
 const RE_NET_FILE = /^\[(?:system\.)?io\.(file|directory)\]::(\w+)$/i;
+const RE_NET_HELD = /\$\w+::((?:write|append|create|open|delete|move|copy|replace)\w*)$/i, RE_NET_CAST = /(?:^|[=,(])\[(?:system\.)?io\.(?:streamwriter|filestream|binarywriter)\](?!::)(.*)$/i;
 // find's options that take the next word (its producer side: `find .specs -maxdepth 1 -name roadmap.json`), Get-ChildItem's too.
 const RE_FIND_VALUE = /^-(?:maxdepth|mindepth|type|newer|anewer|cnewer|size|[acm]time|[acm]min|user|group|uid|gid|perm|regextype|printf|fstype|links|inum|samefile|depth|exclude|attributes|d)$/i;
 const RE_NAME_FILTER = /^-(?:i?name|i?path|i?wholename|i?regex|filter|include|fi|inc)$/i;
@@ -897,6 +901,12 @@ function shellSegOps(words, raw, mode, nextSeg) {
   for (let i = 0; i < W.length; i += 2) ops.push({ op: "write", paths: [[W[i], W[i + 1]]] });
   const net = mode === "ps" ? words.findIndex((w) => RE_NET_FILE.test(w)) : -1;
   if (net >= 0) return ops.concat(netFileOps(RE_NET_FILE.exec(words[net]), nextSeg));
+  // (1.58) …the type held in a variable (`$t = [IO.File]; $t::WriteAllText(…)`), and a path cast to a writer, whose constructor empties the file
+  if (mode === "ps") for (let i = 0; i < words.length; i++) {
+    const held = words.openParen && i === words.length - 1 ? RE_NET_HELD.exec(words[i]) : null, cast = RE_NET_CAST.exec(words[i]);
+    if (held) return ops.concat(netFileOps([held[0], "file", held[1]], nextSeg));
+    if (cast) { const v = cast[1] || (/^-as$/i.test(words[i - 1] || "") ? words[i - 2] : words[i + 1]); if (v) ops.push({ op: "write", paths: [[v, v]] }); }
+  }
   // (FX2 — the namesake of maybe-git's psAssign below: a PowerShell assignment RUNS its right side — `$null = git restore -s <old> -W
   // -S -- .`, `$out = git checkout <old> -- .` restored roadmap.json at deny on every tree) its command, read as a simple command of
   // its own, is ADDED to this reading (`$x = <value>` glued too: `$x=git …`) — (1.53: psRightSides)
@@ -1081,10 +1091,19 @@ function shellSegOps(words, raw, mode, nextSeg) {
     if (o.pos.length) ops.push({ op: "write", paths: [pair(o.pos[0])] });
     return ops;
   }
-  if ((p === "sort" || p === "iconv" || p === "base64") && mode !== "ps") {
+  // (review 4: Windows' sort.exe writes the file its /o names — PowerShell's sort is Sort-Object, its sort.exe the program — or a path to it,
+  // review 5: `C:\Windows\System32\sort`, which PowerShell runs as the program. Its switch is any prefix of /output, in any case (`/ou`, `/OUT`
+  // — measured on the real sort.exe, which refuses `/o:file` and `-o`), and with two slashes too: Git Bash's MSYS hands a program `//o` as `/o`
+  // (measured: `/c/Windows/System32/sort //o '.specs\roadmap.json' x.json` writes). In Bash a bare `sort` is GNU sort on Git Bash's own PATH, whose `/o`
+  // is a file it reads — but which one runs is the PATH's to say (`PATH=/c/Windows/System32:$PATH`, `hash -p …/sort.exe sort`, SysWOW64,
+  // `MSYS_NO_PATHCONV=1`: review 6, each writes on 5.3): any `sort` there, both switches, a cautious union — review 5's narrowing to a word that names
+  // Windows' sort let all of these through)
+  if ((p === "sort" || p === "iconv" || p === "base64") && (mode !== "ps" || /\.exe$/i.test(words[k]) || /[\\/]/.test(words[k]))) {
+    const winSort = p === "sort" && !(mode === "bash" && /^(?:\/usr)?\/bin\/sort$/.test(words[k])); // (a path to GNU's own sort is GNU's)
     for (let i = k + 1; i < words.length; i++) {
-      const m = /^(?:-o|--output)(?:=?([\s\S]+))?$/.exec(words[i]);
-      if (m) { const v = m[1] ? [m[1], m[1]] : i + 1 < words.length ? pair(++i) : null; if (v) ops.push({ op: "write", paths: [v] }); }
+      // (review 6) in PowerShell a value may hold the switch (`$o='/o'; sort.exe $o …`), and an item of a list ends with its comma (`a.json, b.json`)
+      const m = /^(?:-o|--output)(?:=?([\s\S]+))?$/.exec(words[i]) || (winSort && (/^\/\/?o(?:u(?:t(?:p(?:u(?:t)?)?)?)?)?$/i.test(words[i]) || (mode === "ps" && /^\$/.test(words[i]))) ? [words[i]] : null);
+      if (m) { const v = m[1] ? [m[1], m[1]] : i + 1 < words.length ? pair(++i) : null; if (v) ops.push({ op: "write", paths: [mode === "ps" ? v.map((x) => String(x).replace(/,$/, "")) : v] }); }
     }
     return ops;
   }
@@ -1092,6 +1111,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
   if (p === "git") {
     let dir = null;
     for (let i = k + 1; i < words.length && words[i].startsWith("-"); i++) if (words[i] === "-C" && i + 1 < words.length) dir = words[++i]; else if (GIT_VALUE_OPTIONS.has(words[i])) i++;
+    for (const f of gitOutputs(words, k)) ops.push({ op: "write", paths: [[f, f]].concat(dir ? [[dir + "/" + f, dir + "/" + f]] : []) }); // (1.58)
     const targets = gitWriteTargets(words, k);
     if (targets.length) ops.push({ op: "git", paths: targets.map((t) => [t, t]).concat(dir ? targets.map((t) => [dir + "/" + t, dir + "/" + t]) : []) });
     // (1.45) the same words read as git reads its pathspecs — added to the shell reading above, never in its place
@@ -1105,7 +1125,7 @@ function shellSegOps(words, raw, mode, nextSeg) {
     const args = unknownArgs(words, raw, k + 1, words.length);
     // its ( … ) argument list too (PowerShell: `New-Object IO.StreamWriter('.specs/roadmap.json')`)
     if (words.openParen && nextSeg) for (const x of nextSeg.join(" ").split(",")) { const w = x.trim(); if (w && !/\s/.test(w)) args.push([w, w]); }
-    if (args.length) ops.push({ op: "unknown", paths: args });
+    if (args.length) ops.push(vias.length === 1 && k === words.indexOf(vias[0].via) + 1 ? { op: "unknown", paths: args, via: vias[0].via, rest: vias[0].rest } : { op: "unknown", paths: args });
     if (words.sidesRead) words.argsRead = true; // (psRightSides)
   }
   // (FX1, R1G-3; FX2, R2G-5) git run through something this reading can't see as git — git or its words held in what the command
@@ -1119,7 +1139,11 @@ function shellSegOps(words, raw, mode, nextSeg) {
   // a PowerShell assignment, `$x = git show …`, runs no variable)
   // (vias, gitOf: above)
   const writerWord = (w) => GIT_PATHSPEC_WRITERS.has(String(w || "").toLowerCase());
+  // (1.58) a PowerShell list's element or a table's member where the program stands (`& $g[0] checkout -- .`): the same, by the name's whole value
+  // (its own elements behind it, a list written @( … ): `held` — git where the command names it)
+  const part = mode === "ps" && !psAssign && !vias.length && words[k + 1] !== "*" ? /^(\$(?:env:)?[A-Za-z_]\w*)(?:\[|\.\w)/.exec(words[k]) : null;
   if (vias.length) ops.push({ op: "maybe-git", kind: "var", vias, writer: writerWord(p), get targets() { return gitOf(k); } });
+  else if (part) ops.push({ op: "maybe-git", kind: "var", part: true, vias: [{ via: part[1], subst: false, get rest() { return all().slice(k + 1); } }], writer: writerWord(words[k + 1]), held: String(words[k + 1] || "").toLowerCase().startsWith(part[1].toLowerCase() + "["), get targets() { return gitOf(k + 1); } });
   else if (writerWord(p) && !known) ops.push({ op: "maybe-git", kind: "args", get targets() { return gitOf(k); } });
   else if (writerWord(words[k + 1]) && !known) ops.push({ op: "maybe-git", kind: "name", name: p, get targets() { return gitOf(k + 1); } });
   return ops;
@@ -1458,6 +1482,9 @@ function crossActions(o, mode, ctx) {
   };
   return o.added ? ownWork(ctx, read) : read();
 }
+// (1.58) PowerShell: a value with an operator behind it (`$out -join "x"`) is an expression — it runs nothing; and behind the call operator git takes
+// none of these words for an option of its own: it stops there
+const RE_PS_OPERATOR = /^(?:[-+/%]|\.\.|[-+*/%]?=)$|^-(?:[ic]?(?:eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|split)|join|is|isnot|as|and|or|xor|band|bor|bxor|shl|shr|f)$/i;
 function shellOpActions(o, mode, ctx) {
   // (1.48, review 2) a reading ADDED to the one before (`more`) asks the file system out of a bound of its own (ctx.moreDisk): out of the
   // command's it took what a later path needed — 8 xcopies, then a path through a link to .specs/. The same ctx, never a clone (tooLong)
@@ -1477,6 +1504,7 @@ function shellOpActions(o, mode, ctx) {
   }
   if (o.cross) return crossActions(o, mode, ctx); // (review 2, R2-PRE-02)
   const out = [];
+  if (o.op === "unknown" && o.via && heldGit(o, mode, ctx)) return out; // (1.58)
   if (o.op === "pathspec") return gitPathspecActions(o, mode, ctx); // (1.45) git's pathspecs, as git reads them
   if (o.op === "maybe-git") {
     // (FX1; FX2, R2G-5) git held in what the command defines: a git writer read so is uncertain — it covers (its -C, its options, its
@@ -1484,22 +1512,28 @@ function shellOpActions(o, mode, ctx) {
     // command names git; var: the variable's value (a scalar, an array's elements — `${G[@]}`) holds a git word and, with the words after
     // it, makes a git writer — or it is out of sight (unassigned, a substitution, marked unseen) and a writer word follows it. A value
     // that is another program (`G=echo`) runs no git.
+    // (1.58: an element or a member the command gives git by: what stands behind it is read as git's own words)
+    if (o.part && !o.held && o.writer) {
+      const w = ["git"].concat(o.vias[0].rest);
+      return !(ctx && ctx.gitListed) || RE_PS_OPERATOR.test(w[1]) ? out : shellSegOps(w, w.slice(), mode, null).flatMap((x) => shellOpActions(x, mode, ctx));
+    }
     let git = false;
     if (o.kind === "name") git = !!(ctx && ctx.defs && ctx.defs.has(o.name));
     else if (o.kind === "args") git = !!(ctx && ctx.gitWord);
     else {
       const vars = (ctx && ctx.vars) || {}, arrays = (ctx && ctx.arrays) || {};
       git = o.vias.some((v) => {
+        if ((mode === "ps" && RE_PS_OPERATOR.test(v.rest[0])) || (o.part && !(ctx && ctx.gitListed))) return false; // (1.58)
         const nm = v.subst ? null : (/^(?:\$\{?(?:env:)?([A-Za-z_]\w*)(?:\[[^\]]*\])?\}?|%([A-Za-z_]\w*)%)$/i.exec(String(v.via)) || []).slice(1).find(Boolean);
         const name = nm ? nm.toLowerCase() : null;
         const value = !name || (ctx && ctx.workOut) ? null : own(arrays, name) ? String(arrays[name]) : own(vars, name) ? String(vars[name]) : null;
-        const vw = value === null ? [] : value.split(SHELL_VAR).join(" ").trim().split(/\s+/).filter(Boolean);
+        const vw = value === null ? [] : value.split(SHELL_VAR).join(" ").trim().split(mode === "ps" ? /[\s,]+/ : /\s+/).filter(Boolean); // (1.58: a PowerShell list too)
         if (vw.some((w) => isGitWord(w))) {
           const gw = vw.concat(v.rest);
           const g = programAt(gw, gw);
           return g >= 0 && approvalProgram(gw[g]) === "git" && !!gitPathspecs(gw, g, mode);
         }
-        return (value === null || value.includes(SHELL_VAR) || !!(ctx && ctx.unseen && ctx.unseen.has(name))) && o.writer;
+        return (value === null || value.includes(SHELL_VAR) || !!(ctx && ctx.unseen && ctx.unseen.has(name))) && o.writer || (!!o.held && value === "@" && !!ctx.gitListed);
       });
     }
     if (!git) return out;

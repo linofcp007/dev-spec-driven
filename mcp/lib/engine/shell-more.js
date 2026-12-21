@@ -27,6 +27,7 @@ const byMore = (ctx) => !!(ctx.wholes && ctx.wholes.more);
 // Does the text have a shape only this reading reads? (One pass each.)
 const RE_MORE = [
   /\bfor[ \t]+[A-Za-z_]\w*\s*(?:;|\bdo\b)/, // a loop over the arguments
+  /=\(\s*\[[^\]\s]{1,64}\]=/, // a Bash table, its elements by key (1.58)
   /\$\{(?:[A-Za-z_]\w*(?:\[[@*\d]+\])?|\d)(?:[%#^/,]|:(?:[ \t]*:|[ \t(]*(?:-[ \t(]*)?\d))|\$\{(?:\d:?-|[@*]:)|-c[ \t]+'[^']*\$\{\w+:?[-=]/, // an expansion's operator; an argument's default, some of them; a default in a script
   /\bdirname\b|-printf\b|\bsplit-path\b|\.(?:Directory(?:Name)?|Parent|PSParentPath)\b|\b(?:DirectoryName|PSParentPath)\b|\bsed\b/i, // the folder of an item
   /<<<|(?:\$\(|`)[ \t]*(?:echo|printf|print)\b|\b(?:echo|printf|print)\b[^|;&\n]{0,256}\|/, // a value printed, read again
@@ -37,6 +38,7 @@ const RE_MORE = [
   /(?:^|[\r\n;&|({]|\b(?:do|then|else|sudo|command|exec|env|nohup|time|xargs))[ \t]*(?:"\$\{?\w+\}?"|\$\{?(?:SHELL|BASH)\}?)[ \t]|(?:^|[\r\n;&|({])[ \t]*[&.][ \t]*["']?\$\{?\w+\}?["']?[ \t]+-[a-z]|(?:^|[\r\n;&|({])[ \t]*\.[ \t]+["'$\w]|\b(?:gcm|get-command|get-alias|gal|which)\b|\b(?:command|type|whence)[ \t]+-[vp]\b|\$\{\w+:?=/i, // a program a name holds, or a command hands back; one run by `.`; a name set where it is read
   /\.ForEach[ \t]*[({]|\$\w+\.Invoke(?:ReturnAsIs)?\(|(?:%|foreach-object|foreach)[ \t]+-m|\b(?:invoke-command|icm)\b/i, // a block for each item
   /\b(?:xargs|parallel)\b|\bgit\b[^|;&\n]{0,256}(?:[ \t]--name-|[ \t]status\b)/, // what xargs hands behind operands of the command's own; the files a git command names
+  /\b(?:extglob|dot_?glob|globignore|glob_?dots)\b/i, // (1.58)
 ];
 const RE_MORE_PS = /\b(?:rm|cp|mv|rmdir|tee)\b[^|;&\r\n]{0,256}[ \t]-/i; // (the system's own programs, where PowerShell has no such aliases)
 // (a name set for one command alone, `D=dist ls`)
@@ -54,8 +56,14 @@ function moreShapes(text, mode) {
 const NESTED = 8;
 // Bash's other spellings of shapes the readings know: `f() ( … )` is `f() { ( … ) }`, `for x; do` goes over the arguments
 const RE_PAREN_DEF = /\([ \t]*\)\s*\((?!\()/g;
+const RE_EXTGLOB = /([@+*?!])\(([^()\s'"]*)\)/g; // (1.58: `!(src)`, `.sp@(ecs)` — where `shopt -s extglob` is on)
+// (what a negated group leaves out stays as it is: one that names .specs/, alone in its part of the path and in no other group)
+const keepsState = (l, at, end, all) => { const b = /(?:^|[\s\/=])(\.?)$/.exec(all.slice(Math.max(0, at - 2), at)); return !!b && l.split("|").some((x) => b[1] + x === ".specs" || b[1] + x === ".specs/") && /^(?:[\s;&|)\/"']|$)/.test(all.slice(end, end + 1)) && !/[@+*?!]\([^)\s]*$/.test(all.slice(Math.max(0, at - 256), at)); };
+const asGlob = (m, k, l, at, all) => (k === "!" && keepsState(l, at, at + m.length, all) ? m : /[+*!]/.test(k) ? "*" : k === "@" && !l.includes("|") ? l : "{" + (k === "?" ? "," : "") + l.split("|").join(",") + "}");
 function bashForms(text0) {
-  const text = text0.replace(/(\bfor[ \t]+[A-Za-z_]\w*)[ \t]*(?:;|[\r\n]|(?=[ \t]do\b))(?=\s*do\b)/g, '$1 in "$@"; ');
+  let globs = text0;
+  if (/extglob/.test(text0)) for (let n = 0, was = null; n < 4 && was !== globs; n++) { was = globs; globs = globs.replace(RE_EXTGLOB, asGlob); } // (one in another: the inner first)
+  const text = globs.replace(/(\bfor[ \t]+[A-Za-z_]\w*)[ \t]*(?:;|[\r\n]|(?=[ \t]do\b))(?=\s*do\b)/g, '$1 in "$@"; ');
   const defs = [...text.matchAll(RE_PAREN_DEF)];
   if (!defs.length) return text;
   const pairs = bracePairs(text, "bash", "(", ")"), cuts = defs.map((m) => m.index + m[0].length - 1).filter((i) => pairs.has(i)).flatMap((i) => [[i, "{ ("], [pairs.get(i), ") }"]]).sort((x, y) => x[0] - y[0]);
@@ -428,7 +436,7 @@ function callForms(text0) {
 const NO = { say: 0, inside: false };
 function upSays(e, N, q, to, W, kids) {
   const { l, post, pre, t } = e.item, tail = post ? gitPosix(post, W.win).split("/").filter((n) => n && n !== ".") : [], at = q.rel.slice(0, q.rel.length - tail.length), fold = (x) => x.toLowerCase();
-  if ((post && !/^[\\/]/.test(post)) || l.bare || tail.length > q.rel.length || (q.file && !tail.length) || !tail.every((n, i) => (RE_SHELL_WILD.test(n) ? (e.mode !== "bash" || l.all || !/^[*?[]/.test(n) || q.rel[at.length + i][0] !== ".") && globRun([...fold(n)], [...fold(q.rel[at.length + i])], "*", (a, b) => a === "?" || a === b) : fold(n) === fold(q.rel[at.length + i])))) return NO;
+  if ((post && !/^[\\/]/.test(post)) || l.bare || tail.length > q.rel.length || (q.file && !tail.length) || !tail.every((n, i) => (RE_SHELL_WILD.test(n) ? (e.mode !== "bash" || l.all || W.dotted || !/^[*?[]/.test(n) || q.rel[at.length + i][0] !== ".") && globRun([...fold(n)], [...fold(q.rel[at.length + i])], "*", (a, b) => a === "?" || a === b) : fold(n) === fold(q.rel[at.length + i])))) return NO;
   const one = { ...e, item: { pre, t, post: "", l: { ...l, up: 0, upCuts: null } } };
   let best = NO;
   for (const c of q.only ? [q.only] : q.way ? kids([], l.up - q.way.length).map((x) => ({ ...x, rel: q.way.concat(x.rel) })) : kids(at, l.up)) {

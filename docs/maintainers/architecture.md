@@ -79,6 +79,15 @@ mcp/lib/engine/                ALL domain logic, one module per concern (The mod
   shell-more.js                1.57: the third reading beside those two — the folder of an item, an expansion's operator, what functions, blocks and
                                lists of commands print, a name set again in a branch, PowerShell's other ways to run a block for each item
                                (the proof a clean-up of one plain folder needs is in shell-folders.js: plainFolder)
+  shell-carried.js             1.58: a path of .specs/ a command hands on in a way no reading follows (asked about: "carried"); and what is not
+                               asked about: git held in a name, a file check
+  ps-reads.js                  1.58: does a PowerShell command only read (onlyReads)? a small parser of its own, the whole text or a no — checked
+                               against PowerShell's by scripts/ps-reads-check.js; and a text as PowerShell takes it, for the lexer to read too (psPlain)
+  bash-plain.js                1.58: a Bash text as Bash takes it, in the parts it runs (bashPlain), for the lexer to read too — checked against
+                               Bash 5.2 and 5.3 by scripts/shell-lex-check.js
+  left-out.js                  1.58: a command without the tests that only leave items out of it (withoutLeftOut: find's, grep -v's,
+                               Where-Object's) where what it lists and does can't be the state's, for the approval guard to judge instead — checked against the shells by
+                               scripts/left-out-check.js
   protect.js                   1.36 guard tests' protected tests: the snapshot, the tick record, the edit decision, protect / unprotect, finish's check
   upgrade.js · scan.js         spec_upgrade · the brownfield scan, coverage, the ONE notion of code / test file (isCodeFile)
   dupes.js                     the duplicate-code detector (duplicationReport, duplicateRuns): spec_scan {duplicates}, finish — LAZY
@@ -120,7 +129,9 @@ cli/completion.js · completion/ shell completion (+ the hidden `__complete`, be
                                pre-check · the bash / zsh / fish / PowerShell templates (conventions.md → Shell completion)
 cli/test-cli.js · cli/tests/   the CLI suite: entry point + NN-<area>-<topic>.js files + harness.js
 scripts/                       build.js (npm run build; --check; --bundle) · test-runner.js (--only, --list) · test-docker.js ·
-                               release-counts.js (npm run release:counts — the test totals CLAUDE.md and the CHANGELOG state)
+                               release-counts.js (npm run release:counts — the test totals CLAUDE.md and the CHANGELOG state) ·
+                               ps-reads-check.js + .ps1 (ps-reads.js against PowerShell's own parser) · left-out-check.js (left-out.js against
+                               the shells themselves) · shell-lex-check.js + .ps1 (the lexer, the same)
 hooks/hooks.json               UserPromptSubmit → prompt-hook.js · PreToolUse → guard-hook.js
                                (Write|Edit|NotebookEdit|Bash|PowerShell|Monitor) + approval-hook.js (approval tools, shells,
                                Write / Edit / NotebookEdit, other MCP servers' file tools) + autopilot-hook.js (AskUserQuestion) +
@@ -215,7 +226,7 @@ The engine is plain CommonJS modules, one per concern, behind two facades: `spec
   the facade). The two the engine requires are its helpers: the bundle holds them (`ENGINE_HELPERS` in scripts/build.js —
   a new one goes there); operations.js, which no engine module requires, it doesn't.
 - **Few, cohesive files.** Every hook and CLI call is a fresh process that loads the whole engine, and on Windows each file
-  costs ~0.65 ms before any compile (the open is the expensive part): 36 modules loaded with the engine (+ dupes.js, design-values.js,
+  costs ~0.65 ms before any compile (the open is the expensive part): 40 modules loaded with the engine (+ dupes.js, design-values.js,
   design-system.js, ui-checks.js, breakpoints.js, garden.js, autopilot.js, after.js and 9 in import/, the lazy tier) of a few hundred to a few thousand lines, never one per helper. Add to
   the module of the concept; a new file must earn its load cost. The facade's first line enables Node's compile cache (`module.enableCompileCache()`, Node ≥ 22.8; `NODE_COMPILE_CACHE`,
   `NODE_DISABLE_COMPILE_CACHE=1`): it saves the compile of large modules but costs a cache-file read per module — a tiny module
@@ -349,6 +360,11 @@ How the rules above came to be, section by section — grep a release (`1.21.1`)
 - **1.57** — shell-more.js (claude-code-integration.md → The third reading): the shapes 1.53's reading stated as its limits, beside the two
   readings before it, on a state of its own and only where the text has one of those shapes. Eager, as the files it reads with are; the eager
   count is 36.
+- **1.58** — shell-carried.js (claude-code-integration.md → What a command carries .specs/ by): which names, files and functions of a command hold a
+  path no reading gives a text for, and the closed lists behind the questions the guard no longer asks. ps-reads.js, the parser one of them needs, is a file of its own: it must not
+  lean on the guard's lexer. left-out.js, the same for what a command only leaves out: two small readers, of Bash and of PowerShell, and no call of the engine's.
+  All three eager, as the files they are read with are. bash-plain.js (review 3), what shell-lex.js reads a Bash text a second time by, the same: no lexer of its own
+  may lean on the one it corrects. Eager, as shell-lex.js is; the eager count is 40.
 - **1.54** — engine/after.js, the after-check's judge (claude-code-integration.md → The after-check): LAZY — only a guarded session's call
   that changed a guarded file reaches it, through hooks/after-hook.js; every other engine load pays nothing. Its shared rules (the journal's
   place, a file's key, a guarded file's digest) and dev-guardian's gate rule (`guardianGuardOn`, moved from guardian.js) live in probe.js: the

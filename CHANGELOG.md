@@ -3,6 +3,144 @@
 All notable changes to **dev-spec-driven**. Format loosely follows Keep a Changelog;
 this project versions the plugin as a whole.
 
+## [1.58.0] — 2026-12-21
+
+The approval guard asks fewer questions, and follows `.specs/` through more of what a command does with it. Update if you use the
+approval guard (`ask` or `deny`). No new tool, command, operation or dependency; the MCP tool list is unchanged.
+
+### Changed
+- **The guard asks about less that only reads.** A PowerShell command that named `.specs/` through a variable was asked about even when
+  every step of it only read: list, filter, format, count, print. It no longer is. The whole command must be plain enough for the guard
+  to read to its end, and every step on a closed list; anything else keeps the question. Also no longer asked about: `git add` or
+  `git commit` on `.specs/` in Bash with git itself held in a variable, and a file check (`node --check`, `prettier --check`) in a command
+  that names the spec folder. On some 168,000 real commands from one machine, 229 questions became 128.
+- **A command that only leaves `.specs/` out is judged by what it does to the rest.** `find . -name '*.log' -not -path './.specs/*' -delete` was
+  refused because it names the folder it spares. It is now let through when two things hold. First, it names what it lists by an ending no file of
+  the spec folder has, such as `*.log` or `*.tmp`, and it does no more to each item than remove, compress, touch, change the mode or edit it with `sed s///`.
+  An ending counts as the spec folder's when a state file's short Windows name has it: `-Filter *.loc` also lists `.lock` files.
+  Second, the same command without the test would be let through. The same goes for a `-prune` at the head of `find`, a `grep -v .specs` between
+  `find` and `xargs`, and a `Where-Object` step after `Get-ChildItem -Filter *.log`. Anything else is judged as in 1.57.0.
+- **An approval run through a variable is refused at `deny`.** With the CLI's path in a variable the guard could not tell what ran, so it
+  asked, at `deny` too. It now puts the path where the variable stands and reads the command, so an approval is refused there like one
+  written out, and asked about at `ask`. Where no approval shows, it still asks.
+
+### Fixed
+- **The guard reads a command as the shell does.** Some ways of writing a command made the guard and the shell split it differently, so
+  the shell could run an approval that the guard took for text. In PowerShell these were quotes, comments and strings in unusual places.
+  In Bash they were a broken list, after which Bash goes on with the next line, and `#` or `<<` inside arithmetic, the older `$[ … ]` too,
+  with a `$( … )` inside it. They were also braces and quotes inside `${ … }`, a `<(` there, a `case` inside `$( … )`, back-ticks inside
+  back-ticks, a carriage return or a non-breaking space where Bash sees a letter, and a backslash at the end of a line inside any of these:
+  Bash joins such lines before it reads a word, inside quotes and here-documents too, but not in a comment. The guard now also reads
+  each such text as its shell would, and once more with every such line joined, and refuses what any reading finds. This was
+  checked against PowerShell's own parser and against Bash 5.2 and 5.3, on texts made at random and on each construct put inside
+  each other one.
+- **Bash 5.3's `${ command; }` is read, and asked about.** Bash 5.3 runs what stands inside `${ … }` when a blank follows the brace, and Git for Windows
+  ships it. The guard took it for a value. It now reads the commands inside. What they leave behind, such as a `cd` or a variable they set,
+  lasts past them, and the guard can't follow that. So a command that names `.specs/` or dev-spec and holds one is also asked about. The same
+  goes for one inside a script that the command runs with `bash -c` or `eval`, or feeds to a shell as a here-document. It also goes for one
+  kept in a variable or built from pieces (`D='$'`, `\x24`) where the command runs text again with `eval`, `source` or a shell.
+- **A command printed by a substitution is asked about.** `$(echo node cli/dev-spec.js approve …)` runs the words `echo` prints, and the guard
+  said nothing. It now asks, as it does for an approval whose words it can't read. The same goes for a path of `.specs/` given that way to `rm`,
+  and for words printed behind `$@`, behind a wrapper's options (`nice -n 1`, `timeout 5`), or from a here-string. It also asks where the
+  program itself is printed that way (`"$(echo node)" $(echo cli/dev-spec.js approve …)`), where `eval`, `bash -c` or `bash <<<` runs what a
+  substitution prints, and where a variable filled by a substitution is run later (`x=$(echo node …); $x`). It also asks where such a
+  variable is read again and a later command's program comes from a variable, eval, a shell or a function of the command's own, since the
+  value can run there under another name (`y=$x; $y`, `set -- $x; "$@"`). The same goes for a function of the command's own given a
+  substitution, a substitution after any program's `-c` (`flock`, `script`), and one piped into a shell. An array filled by
+  `$(ls .specs)` is not asked about: its words are values, not a command, unless the command runs the array later (`"${x[@]}"`). Nor is
+  a substitution in double quotes that is the command's only one, which is one word: `node "$(cygpath -w "$TEMP/x.mjs")"` runs a script,
+  as `node "$TEMP/x.mjs"` does.
+- **Git held in a variable is let through only where nothing else sets that variable.** `printf -vG …` could still give the variable
+  another program. The variable's name must now appear on its own only where it is set.
+- **The guard asks where a command hands `.specs/` on out of its sight.** A command could keep the folder's name in a table, in a value
+  split at a separator, or in a file it wrote and read again, or pipe it into a function of its own, and then remove what came out. The
+  guard said nothing. It now asks, at `ask` and at `deny`, when a step that removes, moves or writes takes a name the command filled
+  from `.specs/`, also where the program that reads such a file comes from a variable or a substitution (`$x f | xargs rm -rf`). It says nothing about a step that only reads, a count, a copy in a temporary folder, or a report file whose
+  name can't be a state file's.
+- **`cd -` and `CDPATH` are followed.** `OLDPWD=.specs; cd -` and `CDPATH=.specs; cd alpha` moved a command into the spec folder while the
+  guard thought it stayed where it was. The guard now follows them where the command sets them. Bash looks in the `CDPATH` folders
+  first and falls back to the current one, so the guard judges the command in both, where both are in the spec folder, and
+  otherwise in whichever one is. With dev-guardian's gate on, the same holds for `.guardian`:
+  `CDPATH=.guardian; cd x && rm -f ../baseline.json` removed the baseline unseen. Each `cd` that runs sets `OLDPWD` again, but the text
+  doesn't always say whether one ran (`cd /nope 2>/dev/null`, `false && cd /tmp`). So the guard judges `cd -` both ways: by the `OLDPWD`
+  the command set, and by the folder before. `~+` and `~-`, the current folder and the one before, are followed too, in a path and in
+  `CDPATH`. Where the guard can't tell which folder it is, it asks, and it refuses a git command there.
+- **A PowerShell alias or function set through `alias:` or `function:` is read.** `$alias:sls = 'Add-Content'` and
+  `${function:Get-Content} = '…'` turned a command that reads into one that writes, and the guard said nothing. They are now read like
+  `Set-Alias` and a function written out.
+- **A command name given a new meaning is asked about.** A name can turn a command the guard reads as harmless into one that writes or
+  approves. Examples: `Set-Alias sls node`, `function Select-String { Add-Content @args }`, a module imported from a file the command just
+  wrote, or, in Bash, an alias. The guard follows the plainest of these, but PowerShell has many more ways
+  to give a name. So a command that names `.specs/`, dev-spec or dev-guardian and gives a name in one of them is now asked about. This covers PowerShell's
+  `Set-Alias`, `New-Alias`, `Import-Alias`, `New-Module`, `Import-Module` and `New-PSDrive`, and writes to `alias:` and `function:`. Taking a name away counts too: once `Remove-Item alias:sort` has run, `sort` is Windows'
+  `sort.exe`, and `sort /o` writes the file it names. So `Remove-Alias`, `Remove-Module` and a removal under `alias:` or `function:` are asked
+  about as well. Also asked about: a function named after a command that one of PowerShell's built-in aliases runs (`function Sort-Object`,
+  then `sort`), a function named after a command the guard takes to only read (`function head { Remove-Item @args }`), a function whose
+  name the guard can't follow (`function sort.exe`, `function global:grep`), a definer behind `$x =` or a
+  module's name (`Microsoft.PowerShell.Utility\Set-Alias`), one inside a text the command runs (`iex`, `[scriptblock]::Create`, `& $a`), a
+  command lookup action however it is set, `using module`, a PowerShell 5.1 workflow, and a script run by a path, quoted or not (`. '.\a b.ps1'`, `& .\a`). In Bash, any alias is asked about, however it is written and whether or not aliases are switched on: Bash has more
+  ways to switch them on than the guard can list. An alias in a here-document written to a file is not, unless the command then reads
+  that file or text again (`. ./a.sh`, `bash a.sh`, `eval`).
+- **More shapes are read, and refused at `deny`:** a path that climbs out of the folder `find` hands to a command; Bash's extended
+  globs; a wildcard once a shell option lets it match names that start with a dot (the disk says whether `.specs/` is among them);
+  a PowerShell script made from text written in the command; git kept in a list or a table; and the file Windows' `sort /o` writes. Windows'
+  sort takes any start of `/output` (`/ou`, `/OUT`), and in Git Bash `//o` too. It is read where the command runs `sort.exe`, a path to it, or
+  `sort` from cmd, and through `Start-Process` with a list of arguments, however the list is written (a value glued to its parameter, a list that goes on after a
+  newline, an item in parentheses). In PowerShell, a switch held in a variable (`$o='/o'; sort.exe $o …`) and a path in parentheses
+  (`sort.exe /o ('.specs\roadmap.json')`) are read too. In Bash any `sort` is read this way, since which sort runs depends
+  on the `PATH`; a path to GNU's own sort (`/usr/bin/sort`) is not.
+- **PowerShell 5.1 and 7 are both read.** They read some escapes differently: 5.1 has no `` `e ``, so `node "cli\d`ev-spec.js" approve …`
+  runs the CLI there, and only 7 reads `` `u{…} ``. The guard now reads a command both ways. It also reads `. program …`, which runs the
+  program as `&` does.
+- **What `Start-Process` itself writes is guarded.** `-RedirectStandardOutput` and `-RedirectStandardError` (and their short forms) could
+  write over a state file whatever program ran. They are now refused at `deny`, and `-WorkingDirectory` is followed.
+- **PowerShell values are not taken for programs.** Joining or replacing in the output of a git command (`$out -join …`) was refused as if
+  it ran git again. An operator behind a value runs nothing, and the guard now knows it.
+- **The after-check sees a quick change on a FAT drive.** FAT counts a file's time in steps of two seconds. A state file
+  rewritten at the same size within one step looked untouched, and the change went unseen. Files with such times are now read again after
+  every command.
+- **`init` with a guard's level in a variable is asked about.** `init --approval-guard $L` could lower the guard without a question, because the
+  guard could not tell the level and said nothing. The same goes for `--guard`, `--evidence`, `--stop-check`, `--roles` and `--guardian`.
+- **A file git writes by an option is guarded.** `git diff --output=<file>`, `git archive -o <file>` and `git bundle create <file>` could write
+  over a state file. They are now refused at `deny`, like any other write. So is a state file opened by a cast to a .NET writer in PowerShell.
+
+### Known limits
+The 1.57.0 limits still hold, except where the items above change them.
+- The guard still lets through a list read from a file the command did not write, and text that a program or a method computes. In a call
+  that ends, the check after the command still puts back a state file lost this way.
+- A command that takes everything but `.specs/` (`ls -A | grep -v .specs | xargs rm -rf`) is still refused at `deny`. So is one that leaves
+  `.specs/` out of `*.md` or `*.json` files, or that removes folders whole (`rm -rf`).
+- A git command that restores everything in another folder (`git checkout -- .` after a `cd`) is still refused at `deny`: the guard can't
+  know from the text which repository that folder belongs to. So is removing a folder inside a feature's own folder.
+- As in 1.57.0, the guard lets through names that `xargs` splits at a blank when it runs without `-0`, and a command that removes files by a
+  pattern without naming `.specs/` (`find . -name '*.lock' -delete`).
+- The guard looks only at commands that name `.specs/` or dev-spec. So an alias set in a command that names neither is not seen
+  (`Set-Alias sls git; sls clean -fdx`). Nor is the CLI's name printed in pieces (`node cli/dev$(echo -)spec.js approve …`).
+- Still let through: a list written to a file by a redirect on a group (`(echo .specs) > f`), then removed, and `xargs -a <file>` with
+  `xargs` itself printed by a substitution.
+- With three or more `CDPATH` folders inside the spec folder, the guard judges the first and the last.
+- Not followed: a command that a program runs in a language of its own (`awk`'s `system()`, a `trap`), `xargs -I{} sh -c {}`, and a
+  PowerShell definer whose name or path is computed outside a text the command runs (`Join-Path`). Nor is Windows' sort started by a .NET method (`[Diagnostics.Process]::Start`) or by a path the command computes, nor what a
+  module a command takes in (`using module`) holds: that command is asked about.
+- Asked about though harmless: a helper function with a scope in its name (`function script:Log`), `Import-Module Pester`, a module
+  whose name holds `guardian`, a wildcard that may match the CLI's name in a command that runs a file (`ls cli/*; node "$F" …`), and a
+  Bash alias in a command that names `.specs/` (`alias ll='ls -l'; ls .specs`). `sort.exe -o` in PowerShell and `sort /o` in Bash are
+  refused, though Windows' sort refuses `-o` and Git Bash finds GNU's sort first, which reads `/o` as a file: which one runs depends on the
+  `PATH`. Not followed: a Bash alias command whose name is built in pieces (`a=ali; ${a}as …`).
+
+### Tests
+- `node mcp/test.js` 4520 assertions (was 4321), `node cli/test-cli.js` 788.
+- `10-guards-state-carried.js` (new) and its fixtures: each shape with its harmless neighbours, every command run for real in a container.
+- `10-guards-left-out.js` (new), and `scripts/left-out-check.js` (new): commands put together at random run for real in Bash and PowerShell, each beside
+  the one judged in its place, to show that one does no less.
+- `scripts/ps-reads-check.js` (new): what the guard takes for a PowerShell command that only reads, judged by PowerShell's own parser, on
+  millions of commands put together wrong. The suite runs a small part of it.
+- `10-guards-shell-lex.js` (new), and `scripts/shell-lex-check.js` (new): texts made at random around an approval, which PowerShell's parser
+  and Bash 5.2 and 5.3 say they run. The guard must not be silent on any of them. Over 700,000 texts, some 40,000 of which ran the
+  approval, it was silent on none; nor on 69,696 made by putting each construct inside each other one, nor on 300,000 more made at
+  random after the last fixes. The suite runs a small part of it.
+- The after-check's tests were also run on a real FAT32 drive, which 1.57.0 had only simulated. The rows that need a link can't run there.
+
 ## [1.57.0] — 2026-12-20
 
 The guards now follow a project to another git folder, and the after-check settles the cases 1.55 and 1.56 only reported. The approval

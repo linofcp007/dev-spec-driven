@@ -449,7 +449,7 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     folders last written more than 24 h ago swept at each snapshot); `DEV_SPEC_TEST_AFTER_DIR` (absolute) in the tests.
   - **Cost:** the snapshot runs beside the approval hook (the call waits for the slower); an unguarded session's call: the projects'
     raw level reads and no engine (10-guards-after-check.js "COST"), a PostToolUse with no snapshot one lstat. A check with changes
-    loads the engine (~200 ms) and, where git moved, one git process. The walk after the call reads only a file whose signature moved;
+    loads the engine (~200 ms) and, where git moved, one git process. The walk after the call reads only a file whose signature moved (or is `coarse`, 1.58: a time of whole seconds — FAT);
     each walk resolves a folder's real path once (probe.js `fileKey`'s memo) and checks the blob folder once; the walk before it reads
     only a file whose signature the session's last snapshot did not read (the copies' total carried with it). Measured (Windows 11,
     Node 26, interleaved medians, the machine under other load; `node -e 0` = 1): the approval hook 1.3, an unguarded Pre 1.5, a Post
@@ -477,8 +477,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     run it out of time — that call unchecked, unsaid); a call with no PostToolUse (declined, denied by a hook or a deny rule, cancelled) is not checked, and one running
     past an hour loses its snapshot to the sweep; a check cut short (Esc during the hook, its 10 s timeout) leaves the rest unchecked and
     unsaid, and past 7 s no undo begins (`late`); a change that keeps a file's size, times and inode exactly is unseen (the signature —
-    on Windows a process can set a file's times; on a file system with coarse times — FAT, exFAT — a rewrite of the same size within one
-    tick), and the reuse carries that blind spot across calls; a folder on the way turned into a link is reported, never put back; after a declined ask, a change in
+    on Windows a process can set a file's times; a file whose time is a whole second, as FAT counts them, is read again whatever its
+    signature: `coarse`, 1.58), and the reuse carries that blind spot across calls; a folder on the way turned into a link is reported, never put back; after a declined ask, a change in
     that project by another checked call within 11 minutes — this session's or another's — is reported, never undone; a protected test's
     hash changed in the same write as a task's first tick is no lowering; Monitor's commands, like a background call's, are not checked;
     a kept copy lasts until 24 h after its session's last check (the kept copies ≤ 512 MB a session, ≤ 64 MB a file); an approved call's
@@ -2027,8 +2027,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   URL naming nothing guarded too: no worker; the screenshot: one worker, no engine module). The pre-check's `JSON.stringify` of the input throws past ~10,000 levels on Node 22: the call goes on to
   the worker, never silent.
 - **Unreadable actions** (`kind: "unreadable"`, no command). `too-long` — past `APPROVAL_COMMAND_MAX`, its unread tail naming
-  dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg,
-  pathspec-file, error, project) ASKS at both levels — it may be no approval: never refused, never allowed. `unparsed` (`approvalUnparsed()`):
+  dev-spec or `.specs` — takes the guard's level. Every other why (`APPROVAL_ASK_WHYS`: unparsed, partial, fed, specs-arg, carried, runsHere, redefined (1.58),
+  pathspec-file, background, error, project) ASKS at both levels — it may be no approval: never refused, never allowed. `unparsed` (`approvalUnparsed()`):
   no action found, yet the plain text (`approvalPlain()`) holds an approval word (`RE_APPROVAL_VERB`) and a command names the CLI
   under a program that is not text-only (`APPROVAL_TEXT_PROGRAMS`) or runs it through a variable / substitution / alias; the CLI
   with an unreadable subcommand (`cliSubcommandUnread()`) beside an approval word; `--%` right after the CLI
@@ -2306,16 +2306,184 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     in one command reach the hook's deadline there (asked) — older, left as it was with the rest of those two.
   - **PowerShell's short names of the system's programs** (`PS_UNIX`: a remover, a mover, a copier with switches bundled as Unix does): on Linux and macOS they are the system's own. The same words are read as that program's too —
     added to the cmdlet's reading, its wildcards as Bash opens them.
-  - **What it leaves out, by class.** Let through: a cut whose count is worked out (arithmetic, a name, a length); the operators that quote or describe a value; extended globs; a name split by `IFS`; a name whose text is
-    rewritten, joined or cut by a program or a method but for its folder and its last name; a search by content whose result's FOLDER is taken; a file finder's own placeholders, and what it runs with operands beside
-    them; `**` with dotglob; a list handed to xargs by a here-string or a file, and xargs with no command; a script block made from text; a program looked up by a variable no text gives; a name a launcher hands its child
-    shell (`env`, `sudo`); an associative array; a function or a filter of PowerShell's that reads what a pipe feeds it, an item's own folder object held in a name, objects grouped, a value chosen by PowerShell 7's
+  - **What it leaves out, by class.** Let through: a cut whose count is worked out (arithmetic, a name, a length); the operators that quote or describe a value; a name whose text is
+    rewritten, joined or cut by a program or a method but for its folder and its last name; a search by content whose result's FOLDER is taken; what a file finder runs with operands beside
+    its placeholder; xargs with no command, or with its list from a file the command does not write; a program looked up by a variable no text gives; an item's own folder object held in a name, objects grouped, a value chosen by PowerShell 7's
     ternary; the name kept by a resolved alias' own member; a job known to be one only by a word behind its block; a launcher's argument list, for an undecided clean-up; a `%` block's or a remote block's output where a
     group, a function or a name holds it; the classes 1.53's list keeps. A name's value is still a text: what a program computes is out of sight. Refused though harmless: a value tested before its use (the branch that would
     have removed the project is not taken: the test is not read); a side that ends in `return`, `throw`, `break` or `continue`, or in an `exit` inside a function or a group (its values are taken to flow on); a name
     unset before its default is read, or not exported to the child shell that reads it; a PowerShell function's parameter or variable that shares an outer name; a branch that always runs, read as one that may not (both
     sides of a list that each set the name); the first folder cut off a loop's path where it has no such file.
   - Held by 10-guards-state-more.js and its fixture, each row run for real in a container, both ways.
+- **What a command carries .specs/ by (1.58) — engine/shell-carried.js.** The three readings follow a value where they can say its text. This asks only where they can't: the command names `.specs/` (or dev-guardian's
+  folder), hands that text to a name, a table, a file or a function, and a step that removes, moves or writes takes what came of it, with no text of its own. Nothing is refused for it: it asks, at both levels (`carried`, in
+  `APPROVAL_ASK_WHYS`), and only where nothing else is said of the command.
+  - **What carries it** (`noteCarried`, each simple command before its operations are read): `ctx.carry`, a name → the path that was named. Bash's setters, an associative array's elements, `read` / `mapfile`, a loop's name; PowerShell's
+    assignments, hash tables, a list's own adders; a file the command writes such a text to and reads again (`W.files`: a file outlives the child shell that writes it, a name does not — `shellStateCopy` copies `carry`); what a
+    pipe, a here-string or a file feeds a function of the command's own that takes it as names and does something to a file that is not its own log (`calledFile`, `RE_FED`, `RE_OWN_FILE`); what a here-string or a document gives xargs; a remover's
+    `$(cat list)`; Bash's `IFS`. A name given a value anew holds that alone. A table is followed by its entries (`W.members`): one written out that holds another path is not asked about; one set by a name no text gives opens the whole table.
+  - **Only a program that prints names hands one on** (`NAMERS`): what a reader says of a document is not a path. A count of it hands on nothing, nor does a filter for a word a printed text does not hold (`keptWord`), a
+    statement sent to a file, a block that is only timed, or a held block (read where it is called). What `find` is told to leave out (`RE_LEFT_OUT`) and a list `grep -v` drops are not handed on either. A file a
+    program reads, where a word before the one taken for the program may be the program itself (a substitution's, a name's: `"$(echo cat)" f`, `$x f` — `programAt` steps over them), is read from that word on (review 3's verdict).
+  - **A name below another folder is there, not here** (`elsewhere`): `"$T/$d"` with `T=$(mktemp -d)` copies `.specs` to a temp folder and removes the copy. Skipped where no text gives the folder AND neither its name nor what gave it its value says
+    it may be this one (`RE_HERE`: pwd, root, repo, project, toplevel…).
+  - **Where it counts** (`notePath`, `isLoose`): the operation's word got no text from the readings; the carried path is the project's own (a path written from its drive or root: by its text); what stands before the name may lead to `.specs/`; and
+    for a file written or copied by its name, what is known of its END may be a state file's (`mayEnd`) — a report named by a date below `.execution/` is not asked about, nor is a Bash name with an ending of its own (`$b.html`).
+  - **Read since 1.58, so refused, not asked about:** a climb from a file finder's own placeholder (`climbs`), extended globs where the text turns them on (`asGlob`; a negated group that names `.specs` alone in its part of the path keeps it, and stays as it is; GLOBIGNORE the same, `takesDots`), a wildcard once a shell option lets it take dot names (`W.dotted`; both in
+    the third reading, so the disk says what is there), text PowerShell makes a script of (`RE_PS_MADE`), git in a list's element or a table's member (`part`, `held`: only where the command GIVES git by a value — quoted, an operand, in a list, `ctx.gitListed` —, never because a `git status` stands elsewhere: `& $dn.Source clean` is dotnet's; what stands
+    behind it is then read as git's own words, so a branch switch stays a branch switch), the file git's own options write (`gitOutputs`: `--output`, `archive -o`,
+    `bundle create`), a path cast to a .NET writer and a file class held in a variable (`RE_NET_CAST`, `RE_NET_HELD`), the file Windows' `sort /o` / `/output` writes (review 4: any `sort` but
+    PowerShell's, which is Sort-Object — there `sort.exe` only; review 5, measured on the real sort.exe: any prefix of `/output` in any case, `/ou`, `/OUT` — it refuses `/o:file` and `-o` —, and `//o`,
+    which Git Bash's MSYS hands it as `/o`; in PowerShell a path to it too, `C:\Windows\System32\sort`, run as the program; in Bash any `sort` — GNU's on Git Bash's own PATH, whose `/o` is a file it reads,
+    but which one runs is the PATH's to say (review 6: `PATH=/c/Windows/System32:$PATH`, `hash -p …/sort.exe sort`, SysWOW64, `MSYS_NO_PATHCONV=1` each write on 5.3;
+    review 5's narrowing to a word that names Windows' sort let them all through) — a cautious union, as is GNU's `-o` read for PowerShell's `sort.exe`; a path to
+    GNU's own sort (`/usr/bin/sort`, `/bin/sort`) is GNU's). A Start-Process comma list
+    spaced after its commas (`-ArgumentList '/o', '.specs\roadmap.json', 'x.json'`) is one value (review 5: it was cut at the first word). Review 6: in PowerShell
+    sort.exe's `( … )` / `@( … )` values are read as xcopy's are (`RE_PS_INLINE` takes `sort`), a switch held in a value counts as one (`$o='/o'; sort.exe $o …` —
+    any `$` word there, a cautious union), and an item keeps no comma of its list (`.specs\roadmap.json, x.json`); `startProcessLine` reads a value glued to its
+    parameter (`-FilePath:sort.exe`, `-ArgumentList:'…'`), a list that goes on after a newline or in a `( … )` item (the next simple commands, four at most),
+    `-WorkingDirectory` (the line it gives starts `cd /d "<folder>" &`, which the cmd reading follows), and the files Start-Process itself writes, whatever it
+    starts: `-RedirectStandardOutput` / `-RSO` and `-RedirectStandardError` / `-RSE` (a `>` / `2>` on that line). Not followed (limits): `[Diagnostics.Process]::Start`,
+    a program's path computed (`(gcm sort.exe).Source`). And asked about: `init` with a guard's setting the text does not give (`GUARD_SETTINGS` in approval.js).
+  - **Questions no longer asked** — each an accept, so each rests on a closed list, and anything off it keeps the question. Two review rounds found nineteen ways through the first versions: a list of the words it knew, then a grammar over the
+    guard's own lexer. What holds now:
+    - **A PowerShell command that only reads: `onlyReads`, engine/ps-reads.js — a parser of its own.** It takes the WHOLE text, from the first character to the last, as a small part of the language: cmdlets that list, read, filter, format or print,
+      their parameters by name, a closed list of types, static members and text methods, simple assignments, `if` / `foreach` / `for` / `while`, strings, git's reading subcommands with their words written out. A character no rule takes is a no, so it
+      refuses a great deal that only reads (here-strings, functions, a backtick, a value among git's words): the fixture's `asked` rows. **Never read it through shell-lex.js** — that one leaves what it splits otherwise than
+      PowerShell does, harmless where a step is looked for, a hole where every step must be known.
+    - **Its proof is PowerShell's own parser:** `node scripts/ps-reads-check.js` puts the fixture's commands together wrong, millions of times, and has PowerShell 5.1 and 7 judge every one the reader takes. Run it after ANY change there; the suite runs
+      a small, fixed part. It proves how a text is SPLIT, not that a name on a list only reads: to add one, ask what it does with a block, a file object, a value held in a variable, and what program has that name on Linux (`sort -o`).
+    - **`git` held whole in a Bash name** set once, with `add`, `commit`, or a read whose words are written out (`heldGit`): only where nothing in the text may give the name, or `git`, another meaning (`RE_MOVES`: the shell's own commands that do, as words
+      anywhere, a message's included — asked about then, as before; `RE_MOVES_BY_OPTION`: `printf` whose first word is no format written out, `wait` with any word, `set` with more than -e, -u, -x). And a property behind the list (review 3: `printf -vG` went
+      past a list that knew `printf -v`): with quotes and backslashes taken out, the name stands bare — not behind a `$` — once, where it is set. Whatever else gives it a value has to say it (`read G`, `compgen -V G`, `-vG`). PowerShell has no such accept.
+    - **The CLI held in a name** (`heldCli`): the text is read again with the CLI in its place, so an approval behind it is refused at `deny` as the plain one is. Where none shows, the question stays (a first version took it back where every use looked
+      plain, and the path travelled by `$_`, a `tee`, a substitution).
+    - A file check (`onlyChecks`); a PowerShell value with an operator behind it, which runs nothing (`RE_PS_OPERATOR`).
+    - **What a command only leaves out: `withoutLeftOut`, engine/left-out.js.** A negated test of `find` (`-not -path './.specs/*'`, a `-prune -o` at the head), a `grep -v .specs` between `find` and xargs, a Where-Object step with such a
+      test: each only takes items away. Two things have to hold, and the second is the guard's own answer: (1) from the text alone, what is listed has a name written out that nothing of the state has (`find -name '*.log'`, `gci -Filter *.log`:
+      `otherName` — not `*.md`, `*.json`, `*.jso`, the folders' own names, nor what else the engine and dev-guardian write there: `*.lock`, `*.html`, `*.csv`, `*.yml`, `*.db` and its `-shm` / `-wal`, `*.sarif`, and their 8.3 endings `*.loc`, `*.yam`, `*.sar`, `*.db-` (review 3's verdict; review 4: `-Filter` matches a short name too —
+      `*.db-` no reading reaches today, since `RE_PARAM` reads no `-` in a `-Filter`'s value and the whole is refused, which its mutant showing no change confirms; the word holds the day one is read —;
+      a write's `.tmp` is no record: taken away, the write fails and leaves the record as it was); or `.DS_Store`, `Thumbs.db`, `desktop.ini`), and what is done to each item is on a closed list that touches that item alone (`itemsAlone`: a reader, `rm` without -r, `gzip`,
+      `touch`, `chmod`, `dos2unix`, `sed`'s `s` alone; `Remove-Item` without -Recurse, or that inside a `ForEach-Object`) — so whatever the test says, no file of the state stands behind it; (2) the same command without the test, which does all this one
+      does and more, is let through (`opts.less`; the engine's own call, and the hook's `judge`, where the first answer stands until the second is in). **Never (2) alone** (review 3): a command is let through too where the guard can't read
+      what it does, and the name of the state in the test was all that made it ask — `find src -name specs | grep -v specs | xargs git clean -fdx`, a `ForEach-Object` that writes with a .NET method, `command eval 'find() { … }'`. Nor anything
+      that may give `find`, `grep`, `Where-Object` another meaning (`MOVES`, `HEADS`, `RE_PS_MOVES`, and `psPlain`'s no). **Never turn it into "the test keeps .specs safe":** `find . -not -path './.specs/*' -delete` stays refused.
+    - **Which word is a test must be known for sure,** so it too reads by a subset of its own: a Bash text whole, a PowerShell one up to the step; a spelling it does not take leaves the command as it was (the fixture's `kept` texts). **Its proof is the
+      shell:** `node scripts/left-out-check.js` puts commands together at random, runs each and the one without for real, with a `rm`, a `sed` and a `Remove-Item` that only print what they are given: no file of the state may be among it, and
+      what the first does has to be among what the second does. Run it after ANY change there. It found what reading did not: a `-n` or `-c` of a grep between (it goes by place or by how many), `-exec … {} +` piped on, `-print0` with no `-0`
+      behind it, a PowerShell line that starts with `|`.
+    - **A text read as its shell reads it (review 3) — `psPlain` (ps-reads.js) and `bashPlain` (engine/bash-plain.js).** Where shell-lex.js splits a text otherwise than the shell does, the shell may run an approval the lexer took for data. Each
+      gives the text again as its shell takes it, and shellCommandWords lexes that FIRST, then the text as it is (`anew`: each reading from the state the command starts in — shellApprovalActions puts it back; what both find, once): a reading added,
+      none taken away, so where one of them is wrong the other's answer still stands, and every pass, nested scripts included, has both. PowerShell: typographic quotes and dashes, a lone CR, `<#` / `#` / `@'` glued to a word, a string's `$( )`
+      ended by counting its parentheses, `$$(`, `${…}`, `--%` however spelled; and (review 6, `psVersions`) what one PowerShell decodes and the other does not, each a
+      text of its own: the lexer reads 7's escapes, 5.1 knows no `` `e `` (`node "cli\d`ev-spec.js"` runs the CLI there) and 7 alone decodes `` `u{…} ``; and a dot-source
+      of a program read as `&` (`. xcopy …`, `. sort.exe /o …`: the lexer keeps the `.` as the program). Cost: a text of many `. x` is read twice (72,000 characters,
+      1.3 s → 2.5 s), and the glued readings run on each version that may differ (four versions at most). Bash: a list `x=( … )` with what no list takes, after which Bash goes on with the NEXT line (the text is cut into the parts it runs; inside a `$( )` too); a sum
+      `(( ))` / `$(( ))` / Bash's older `$[ ]` (review 3's verdict), where `#`, `<<` and `>` open nothing, gone through, not over (a `$( )` in it runs; each place blanked once, a sum in a sum lying within it: 190 of them around 60,000
+      characters cost 2.9 s and a gigabyte before), and a `$((` that is none, a text read up to its `)`; in `${ … }`: a `{`, a quote that holds a `}` (written `_`s: the lexer counts braces
+      only), a `<(` / `>(`, which runs (written `$(`, which the lexer follows there), a brace of a command in a substitution in it; `$$` before a brace; a CR, an NBSP or another blank Bash takes for a letter, a backslash before a CR; a
+      name's `[ … ]`, one word; a `case` in a substitution, whose pattern's `)` closes no `$(` (written `;`); back-ticks, walked, and `\``, a substitution in them; here-document bodies with a substitution; and Bash 5.3's `${ cmd; }` /
+      `${| cmd; }`, which RUN what is in them (Git for Windows ships 5.3) — a second reading, for an older Bash has no such word, and a third where one stands in double quotes: 5.3 reads the quotes in it in a way of its own
+      (its `'` written `_`). **Their proof is the shells:** `node scripts/shell-lex-check.js` makes texts at random around one approval and has the shell say whether it runs it (PowerShell's parser; Bash runs the text with a `node`
+      in its PATH that only says it was called — use a container, and one with Bash 5.3 too), then wants the guard not silent on any of those; `--nest 2` puts each construct of a list inside each other one, around texts a
+      misread line hides — at random, one seldom lands inside another (one text in 180,000 found `<(` in `${ … }`; the nested texts, 210 of 50,000). Every class above is one they found on 1.57's lexer, each shown failing there first. It found one more, of another kind: a command whose words `$(echo …)` prints (`spokenIn`, shell-carried.js — asked about: an
+      approval's `unparsed`, a path of `.specs/` `carried`). `saysItself` looks past what may come to nothing (`$x`, `""`, `$@`, `"$1"`, `$*`), a wrapper and its options and their values (`nice -n 1`, `timeout -s KILL 5`, `exec -a x`), and reads
+      what a here-string or here-document gives it to print; an element of a list (`x=( $(ls .specs) )`) is a value (review 3's verdict: it had asked about those) — a command's word only where the list's
+      name runs after it (review 4: `"${x[@]}"`, `eval "${x[*]}"`; `runNames` / `lastRuns`, one pass a reading — and the lexer's `groupOf` ends where a statement ended at the list's level or below, so
+      `x=( … ); ( $(…) )` is a subshell, not an element); and a substitution in `"…"` alone is ONE word (`seg.substBare`: the words with one outside double quotes), a program's or a script's name, never its
+      arguments — `node "$(cygpath -w "$TEMP/x.mjs")"` runs a script as `node "$TEMP/x.mjs"` does (the real commands found it: six of them had become questions) — but only where it is the command's one
+      substitution, of one command, and nothing feeds the command a text (review 4: `"$(echo node)" $(echo cli/… approve …)`, `"$(echo bash)" -c "$(…)"`, `"$(echo bash)" <<< "…"` hand the quoted program its
+      words; the first narrowing let them through), or, for what the command hands on (`noteCarried`'s `forState`), behind a script runner where no substitution stands outside `"…"`; never after an option
+      (`node -e "$(cat f)"`). A program that reads a text as code — eval, a shell given -c, a shell or `.` / source fed a text or a `<( … )` — runs what its substitutions print, quoted or not (`rereads`).
+      `spokenIn` takes too what a name holds that a substitution gave, where the name runs after it (`x=$(echo node cli …); $x`, `eval "$x"`) — or (review 5, `runsLater`) where the name is read at all after it
+      (`$x`, `${x…}`, `${!x}`, a word `x` or `…=x`, in a word, a here-string or a here-document) and, after it too, a command's program word holds a `$` or is eval, source, `.`, a shell or a function the text
+      defines: the value may run there under another name, in ways no list closes (`y=$x; $y`, `declare -n r=x`, `printf -v`, `read … <<< "$x"`, `set -- $x; "$@"`, `${!n}`, `for c in "$x"`, `: ${y:=$x}`). And
+      `rereads` takes a function the text defines given a substitution (`f() { "$@"; }; f $(…)`), a substitution right after any program's `-c` / `--command` (flock, script, su), and a command whose `|` feeds a
+      shell reading its standard input (`echo "$(…)" | sh`). Not followed (limits): a language of the program's own (awk's `system()`, `trap`'s text, `mapfile` then a run), `xargs -I{} sh -c {}`.
+      `approvalUnparsed`'s `named` reads the lexed words (a decoded
+      `$'…\x2d…'`, a glob) and what a here-string or a here-document feeds a command: the name written out — never a glob there, nor its words joined (a script's `/**` or `*` is no CLI: that made three real
+      commands questions) — but a glob where what the text prints is run (`$(cat <<< "node cli/dev-sp?c.js approve …")`), and a glob that may stand for the CLI wherever it
+      stands (review 6 took back review 5's narrowing to a command that runs: the test asked a helper of Bash's alone, so in PowerShell no command was
+      one, and `$f = (gci cli\*.js).FullName; node $f approve …` went through; `ls cli/*` beside `npm remove lodash; node "$SCRIPT"` is a question again, stated). Run it after ANY change to shell-lex.js, ps-reads.js or bash-plain.js.
+    - **What Bash 5.3's `${ cmd; }` leaves behind (review 3's verdict) — `bashRunsHere`, why `runsHere`.** cmd runs in the shell itself: a `cd` in it, a name it sets, its `REPLY` last past it, and the second reading, which writes it `$( )`, a
+      subshell, follows none of that (`echo x >> ${ cd .specs; echo roadmap.json; }`, `tee -a ${| REPLY=.specs/roadmap.json; }`). Two rounds of review found ways past a finer reading of it, so a command that names dev-spec or `.specs/` and holds
+      one where Bash reads code is asked about (never refused for it: it may be harmless); an opener with a line's continuation in it (`${\` + newline, `$\` + newline + `{`) is one too — and so is one in a script
+      read inside the command (`bash -c '…'`, eval's text: depth > 0) or in a here-document a shell is fed, which the lexer reads in place (review 4) — and (review 5) one a value holds or a text builds where
+      the text reads text again (eval, source, `.`, a shell: `x=': ${ cd .specs; }'; eval "$x"`, `D='$'; bash -c ": $D{ … }"`, printf's `\x24{`), and one in an unquoted here-document's body as the shell it
+      feeds gets it (`\$` a `$`). Contrived and asked about: a quoted here-document fed to a shell that holds `\${ cd .specs; }`. bash-plain.js reads a text with line continuations twice,
+      as written and with them joined (`joinLines`: never in `'…'`, in a comment — `# a \` ends at the line — or behind an escaped backslash, `\\` + newline), and the joined one WHOLE, not
+      only where Bash's reading of it differs: the oracle's continuation class (added to its generator this round) found 52 texts, all older than 1.57 — `$\` + newline + `(` in quotes, a default or a
+      here-document, and `{\` + newline, where the lexer took `{` for a word —; the first joiner, a regex, refused three broken texts in which the approval never ran (a comment's `\`, a `\\`).
+      Then the oracle found 14 more, where the joiner took a `'` for a quote's start: a `$'…'` with `\'` in it, and a `'` inside a `${ … }` in `"…"` (`"${x#"'"} true $\` +
+      newline + `(…)"`) — so it reads `$'…'` to its quote past `\'`, and in `"…"` a `${ … }`'s own quotes. After that, 69,696 nested texts and 200,000 random ones ran on
+      5.2 and 5.3: none silent that runs the approval. The mutation pass on review 4's fixes: of the 178 mutants on the lines the round changed that no row killed, 157
+      decided as the original on 11,326 texts (the review rows, the fixtures, a sample of the oracle's and of the real commands): equivalent on that evidence; the
+      other 21 gave rows (each Bash one run for real first: a mutant quieter only on a text the approval never runs in gets none) and one hole, a name taken away.
+      A here-document's quoting is not followed there (a reading added: what it misreads is asked about at worst). A `$[ … ]` jumps over a `$( … )` in it (`parenEnd`). And (review 5) a third time,
+      NAIVELY — every `\` + newline not behind an escaped backslash taken out, wherever it stands: the joiner missed a here-document's body (Bash joins it there unless the delimiter is quoted), a `#` after a
+      continuation, a `"` in a `$( )` inside `"…"`; a reading added, never in the joiner's place. Its cost: a text with continuations reads in under twice the time; an artificial 19 KB text of 700
+      here-documents is refused as too long to read (a limit).
+    - **Where a Bash `cd` goes by what the text gave the shell (review 3's verdict) — shell-folders.js `cdLooked`, in both readings.** `cd -` goes to OLDPWD, which each Bash cd, pushd and popd that RUNS
+      sets to the folder it left — and whether one ran, the text does not always say (`cd /nope 2>/dev/null`, `false && cd /tmp`, a popd with an empty stack; and an `OLDPWD=` set behind `false &&`, in a function never
+      called, for one command alone). So two readings, a union (review 5 — review 4's rule dropped the text's value at every cd, and so went silent where the cd failed, which 1.57 refused): the first
+      reading keeps the value the text gave OLDPWD whatever cd came after; the whole reading has each cd move it (`oldpwdMoved`: the name taken out of the text's values, so `$OLDPWD` is the shell's again,
+      the folder before — never a value out of sight, which would cover less) and goes by the folder before for `cd -` (review 4: `cd x; OLDPWD=../.specs; cd -` is `.specs`; `OLDPWD=src; cd .specs; cd ..; cd -` is
+      `.specs` again); where neither knows the folder, git's reading refuses. `~+` and `~-` are `$PWD` and `$OLDPWD` (shell-files.js `RE_TILDE_DIR`, and in the whole reading `wholeHere`); a CDPATH entry that
+      starts with any `~` form, or holds a value out of sight, is a root (anywhere in it). Bash 5.3 looks a name OLDPWD holds up in CDPATH too; a name with no `/`, `.`, `..` or `~` in front is looked for in CDPATH's folders first, and where none has it, here (`CDPATH=.specs; cd
+      alpha` is `.specs/alpha`; `CDPATH=/tmp; cd alpha` is `./alpha` where `/tmp/alpha` is missing; set before the command or on its line) — the disk says which when it runs, so it is read in one of those that is the
+      state's (`.specs` / `.guardian` first from the project's root, from where the command stands, `..` gone through; from a root: anywhere in it), else here, as before; and which first, each reading in an order of its
+      own — the first reading CDPATH's folders, the whole one here — so that their union judges both where two are (`cd .specs/alpha; CDPATH=..; cd alpha`, `cd .specs; CDPATH=alpha/x; cd alpha`). A first draft read
+      the CDPATH folder alone, and so went silent on `cd .specs; CDPATH=/tmp; cd alpha && rm -f .state.json`, which 1.57 refused; the mutation pass found it. With three CDPATH folders or more that are the
+      state's, the first and the last are judged, a middle one is not (a limit). Older than 1.57, as is the next.
+    - **A function or an alias given a text through PowerShell's providers (review 3's verdict) — shell-values.js `psDriveValue`.** `${alias:sls} = 'Add-Content'`, `$alias:sls = …`, `Set-Item alias:sls …`: followed as `Set-Alias` is;
+      `${function:Get-Content} = '…'`, `Set-Item` / `New-Item function:… -Value '…'`: the text read where it is given, as a script (as a `{ … }` there always was). A function never stands in for an alias of its name (`gc` stays Get-Content).
+    - **A command name given a meaning no reading follows (review 4) — approval.js `redefines`, why `redefined` (asked about, never refused for it).** In a text that names dev-spec or `.specs/`: PowerShell's
+      definers (Set-Alias, New-Alias, Import-Alias, New-Module, Import-Module, New-PSDrive and their aliases — dot-sourced, `. Set-Alias`, or the name held in a value, `$a = 'Set-Alias'; & $a`), an assignment to an
+      `alias:` / `function:` path, the provider's API (`$ExecutionContext.InvokeProvider`), a cmdlet that writes an item or moves the location with such a path anywhere in the text (`Set-Item ('alias:' + 'sls')`,
+      `Push-Location alias:`), a function, filter or workflow (5.1's — review 6) under the name of a command one of PowerShell's built-in aliases stands for
+      (`function Select-String { … }`: `sls` reaches it; review 5: `PS_ALIAS_TARGETS`, 122 names, `Get-Alias` on 5.1 and 7 measured — `function Sort-Object {…}; sort …`, `Set-Location` / `cd`, `Compare-Object` / `diff`; a call
+      by the function's own name is followed through its body, but not one that passes its arguments on — so also a name the guard reads as harmless, `APPROVAL_TEXT_PROGRAMS`
+      (review 6 took it out, its mutation pass having no row with such a body; review 7 put it back: `function head { Remove-Item @args }; head .specs\roadmap.json`
+      removes the file on 5.1 and 7), or a name the definitions' reader keeps no body for (`function sort.exe {…}`, `function global:grep {…}`); the definer as an
+      assignment's command (`$null = sal …`, `$x = Remove-Item alias:sort`), module-qualified (`Microsoft.PowerShell.Utility\Set-Alias`), or a short definer held (`$a = 'sal'; & $a …`); and anywhere in a text
+      that runs a text or a file (`RE_PS_RUNS_TEXT`: iex, a script block made from text — `[scriptblock]::Create`, GetScriptBlock, NewScriptBlock, InvokeScript, AddScript —,
+      Invoke-Command, `&` / `.` before a value, a `( … )` or a script file: `&$a`, `& ($a)`, `. .\x.ps1`; review 6: never `&` / `.` before a program by its name, `git add . && …`,
+      `& npm run build`, nor another process — a job, pwsh —, whose definitions stay there; review 7, `RE_PS_RUNS_PATH` on the command's own text — its plain one has neither
+      quotes nor `\` —: `&` / `.` before a path, quoted or not, `. '.\a b.ps1'`, `& .\a` with no `.ps1`, `&"$PWD\a.ps1"` — review 6's narrowing let
+      each through, and each writes —, never code a here-string holds, `(&std::fs::read(…".specs/…`, `&'static`) a definer, the word `alias` / `function` / `filter` / `workflow` where it opens
+      no definition (`iex ('Remove-Item {0}:sort' -f 'alias')` — never a module's prefix before it: on a run of dots that part was quadratic), a definition the simple
+      command's rule asks about (`psDefinesTarget`: `iex 'function Get-Content { Remove-Item @args }'`, `iex 'function head { … }'` — a nested text that names no `.specs/` is not read at all, and
+      the first draft, the word `function` anywhere, made two real scripts questions), or an `alias:` / `function:` path; and anywhere (`RE_PS_LOOKUP`) a lookup action's
+      name (`PostCommandLookupAction`, `PreCommandLookupAction`, `CommandNotFoundAction` — review 6 asked only where `=` followed it; review 7 took that back: its setter,
+      `.set_PostCommandLookupAction({…})`, and a property table, `.psobject.Properties['PostCommandLookupAction'].Value = …`, write on 5.1 and 7), a member of InvokeCommand named by a
+      value (`$ExecutionContext.InvokeCommand.$n = …`), and `using module` — the nested script is judged where it is read, but on its own text it names neither dev-spec
+      nor `.specs/`. Bash: an alias
+      defined in any spelling (`\alias`, `"alias"`, `alias --`, eval's or `-c`'s text, `BASH_ALIASES`, a name that holds the word), whether aliases are on or not (review 5: what turns them on is no closed list —
+      `shopt -s expand_alias''es`, `set -o posix`, `sh -c`, `bash --posix`), in the words the lexer reads and what a shell is fed — never a here-document's body written to a file (the first draft read the whole
+      text: five real commands that write a script became questions) unless the commands' own words read a file or a text again (review 6,
+      `RE_BASH_REREAD`: `.` / source, eval, a shell by its name or path (`/bin/bash a.sh`; `--rcfile` needs one), BASH_ENV / ENV (a script run by its `#!` line) — `cat > a.sh <<'E'` … `. ./a.sh`, `bash a.sh`, `eval "$(cat <<'E' …)"`,
+      `read x <<'E'; eval "$x"`, each removing the file on 5.3 where review 5's narrowing was silent): then every body and here-string counts, and the
+      text itself (the test of the whole text found `eval` and `sh` in five JavaScript bodies written to files: the commands' words only). A name that holds the word, used after it (`a=alias; $a ls='rm -f'`, `${a}` — `bashAliasHeld`, two passes: the back-reference ran to
+      the text's end from each `X=alias`, quadratic once review 6 took `=` out of the first rule's lead). Also an alias given a
+      value's text (`alias "$v"`, `alias "$@"`), the name on the line of `alias` (a newline ends the command), never a word that ends in `=` before it
+      (`echo "## alias"` then `DG_FORM=alias X=y` in a script body was a real command's question). Its naming test takes `guardian` too (dev-guardian's files are guarded). A name taken away is one too (the mutation pass on review 4's fixes: `Remove-Item alias:sort -Force; sort /o …` is Windows' sort.exe then, which writes —
+      real on 5.1 and 7 —; Remove-Alias, Remove-Module, a remover in the drive writers with an `alias:` / `function:` path). Each simple command's words, never the text — the first draft read the text and made 48 real commands questions (the agent's own PowerShell helpers, a node script's
+      `function edit`, a pattern); a PowerShell script nested in a command (`pwsh -c`, iex) is judged where it is read. Not followed (limits): a Bash alias command whose name is built in pieces (`a=ali; ${a}as ls='rm -f'` — older); a PowerShell script run by a path
+      with no `.` / `&` before it and no `.ps1` (`.\a`, which runs `a.ps1` — older; review 7); a script the same text did not write, run first (`& '.\a b.ps1' 'Set-Alias …'`); `Get-Command Set-Alias` held and called; a definer's name
+      or path computed in pieces outside a text that runs one (`Join-Path`, a `[pscustomobject]`'s PSPath); an alias to git in a text that names neither dev-spec nor `.specs` (`Set-Alias sls git; sls clean
+      -fdx`: the hook's pre-filter never sends it — older). Asked about though harmless (stated, older than 1.58 or its price): a helper function with a scope in its name (`function script:Log`, review 6), one under a
+      name the guard reads as harmless (`function tree { Get-ChildItem -Recurse }`, `function which($c) { … }`), a lookup action's name in a search (`rg PostCommandLookupAction`),
+      `Import-Module Pester`, a module whose name holds `guardian`, a script given a new PowerShell (`[powershell]::Create().AddScript(…)` — kept: `Create('CurrentRunspace')` is this one),
+      a function an alias of the same name hides (`iex "function global:sls {…}"`), a definer's name in a search (`git log --grep=Import-Module`), an empty `function Format-Table { }`, a Bash alias in a text that names `.specs` (`alias ll='ls -l';
+      ls .specs`, `echo 'alias ll=ls' >> ~/.bashrc`). The refusal's summary names the redefinition first when the text also approves: both are named, in reading order.
+  - **Measured on real commands** (168,000 of this account's own, level `deny`, kept on this machine): 229 questions in 1.57, 128 now, none of them new (the six
+    commands the first left-out rule let through write each file with a .NET method: asked about, as in 1.57). And of 597 everyday commands that name `.specs/`, written by a reviewer to be let through, 107 were stopped by the first version; about a dozen are asked about now.
+  - **Left:** a trace file git is told to write by an environment variable (`GIT_TRACE`), a method or a command named by a quoted part behind a dot — the check after the command sees the file —; a list from a file the command does not write; text a program or a method computes; a name read inside `{ … }` behind a pipe; a list copied to another file first. Asked about though harmless: a copy whose folder stands in a table beside `.specs`, a folder named by an item of `.specs/`. Refused though harmless: by the rule that an uncertain root covers, a git restore of everything in another folder than the project's; `ls -A | grep -v .specs | xargs rm -rf` and its PowerShell kin (`-Exclude .specs`), which take everything else there is; a leave-out test before `-name '*.md'` or `*.json`, or before an action off the closed list (`rm -rf`, a write by a .NET method). Not read: zsh's glob qualifiers (`*(D)`); a syntax error in a list inside `$( )` (Bash goes on there only for a list at the top: shown by the check). Let through as in 1.57 (review 3's verdict): names `xargs` splits at a blank without `-0` (`find . -name '*.log' | xargs rm -f` with a folder named `a .specs` planted first — the same command with a leave-out test is judged by it); the locks removed by a command that names neither `.specs` nor dev-spec (`find . -name '*.lock' -delete`) — while the same with a test that spares `.specs` is refused (by design: the name is what
+    sends a command to the guard). Not seen (review 4, all older): a name printed in pieces (`node cli/dev$(echo -)spec.js approve …`, `printf '%s' .spe; printf cs` — the pre-filter looks for the name); a
+    list written by a group's redirect (`(echo .specs) > f; rm -rf $(cat f)`); `xargs -a <file>` with xargs from a substitution.
+  - Held by 10-guards-state-carried.js and its fixtures (state-carried.json, each row run for real in a container, both ways; held-names.json; ps-reads.json), 10-guards-left-out.js (left-out.json; a part of the check with each shell found), and
+    10-guards-shell-lex.js (shell-lex.json: each class with the everyday commands beside it that it must not stop; a part of the check with each shell found).
+  - **Its mutants (a pass over every branch and every word of its lists):** what a list lets through needs a row that fails without the word's neighbour; a word no row and no real command used was taken off the list instead.
 - **A clean-up judged by its folder (1.57) — shell-git.js `leadFolder` / `proven`, shell-folders.js `plainFolder`.** The one place where a wildcard's refusal is taken back, and it takes a PROOF from the disk, never the command's shape. The
   shape only says which folder to ask about: the command's FIRST simple command, all of it plain text, that removes what stands directly in ONE folder it names (a Bash remover, PowerShell's with one path and the switches and
   filters of `RE_LEAD_PS`, nothing else) or what `find` lists below one.

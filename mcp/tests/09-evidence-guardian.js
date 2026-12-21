@@ -676,6 +676,9 @@ exports.run = async ({ ok, all, rpc, payload, S, tmp, hookIn, fsCalls, require, 
       ["PowerShell", { command: "Set-Content .guardian/baseline.json '{}'" }, "guardian-baseline"],
       ["Bash", { command: "git checkout HEAD~3 -- .guardian/baseline.json" }, "guardian-baseline"],
       ["Bash", { command: "rm .guardian/baseline.json" }, "guardian-baseline"],
+      // (1.58, review 3's verdict) a `cd` by its CDPATH: .guardian/x where it exists (real Bash 5.3 removes the baseline) — 1.57 read ./x
+      ["Bash", { command: "CDPATH=.guardian; cd x && rm -f ../baseline.json" }, "guardian-baseline"],
+      ["Bash", { command: "cd src; CDPATH=/tmp:../.guardian; cd x && echo > ../baseline.json" }, "guardian-baseline"],
       ["Bash", { command: "mytool --rewrite .specs/guardian.cjs" }, "guardian-launcher"], // an unknown program: never "unreadable" without the check
       ["Bash", { command: "node .specs/guardian.cjs baseline update --project ." }, "guardian-baseline-update"],
       ["Bash", { command: "node \"" + DG + "\" baseline update --project ." }, "guardian-baseline-update"],

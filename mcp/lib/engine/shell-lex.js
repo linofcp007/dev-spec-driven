@@ -12,10 +12,12 @@
 const { approvalCommandMayBe, approvalPlain, mayShortIn, approvalMayBe, gitTickWrite, mayShortName } = require("../probe.js"); // load time
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let decodePwshEncoded, RE_CMD_UNI_BLANK, RE_UNI_BLANK; // approval.js
+let psPlain; // ps-reads.js
+let bashPlain; // bash-plain.js
 let approvalProgram; // shell-git.js
 let SHELL_VAR; // shell-files.js
 let own; // core.js
-function __link(E) { ({ decodePwshEncoded, RE_CMD_UNI_BLANK, RE_UNI_BLANK, approvalProgram, SHELL_VAR, own } = E); }
+function __link(E) { ({ bashPlain, decodePwshEncoded, psPlain, RE_CMD_UNI_BLANK, RE_UNI_BLANK, approvalProgram, SHELL_VAR, own } = E); }
 
 // The approve-shaped MCP tools, under any server prefix (Claude Code: mcp__plugin_dev-spec-driven_spec-driven__spec_approve;
 // a project server: mcp__spec-driven__spec_approve; any name a user registered the server under) or bare: probe.js RE_APPROVAL_MCP
@@ -34,7 +36,9 @@ const APPROVAL_EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit
 // follow, a partial payload, a script fed to a shell out of sight, an unknown program run on .specs/ files, the hook's own
 // failure past its pre-check, a projectDir the hook can't read. (The hook's deadline — why "timeout", 1.41.1 — is the hook's own ask:
 // it never reaches a decision here.) (1.57) "background": what a call the after-check does not see may remove (approvalGuardDecision).
-const APPROVAL_ASK_WHYS = ["unparsed", "partial", "fed", "specs-arg", "pathspec-file", "background", "error", "project"];
+// (1.58) "carried": a path of .specs/ handed on in a way no reading follows (shell-carried.js); "runsHere": Bash 5.3's `${ cmd; }` (bash-plain.js);
+// "redefined": a command name given a meaning no reading follows (approval.js redefines).
+const APPROVAL_ASK_WHYS = ["unparsed", "partial", "fed", "specs-arg", "pathspec-file", "background", "carried", "runsHere", "redefined", "error", "project"];
 // (The guarded files — .specs/roadmap.json, a .state.json below .specs/ and a harness-observed run log: hooks/observe-hook.js appends
 // the runs Claude Code SAW to .specs/<f>/.execution/observed.jsonl, .specs/.execution/observed.jsonl for a project check, and an agent
 // writing it forges observed evidence — are probe.js guardedFileOf's, read on the path's segments.)
@@ -308,7 +312,14 @@ function shellCommandWords(cmd, mode, uni) {
   const segs = [];
   segs.uni = uni === true; // (1.51) the approval reading: a blank only PowerShell / cmd.exe split words at is a blank (RE_UNI_BLANK)
   segs.edit = uni === false; // (the edit guard's reading — shellApprovalActions with collect: a heredoc a shell sources read as in 1.50)
-  shellLexList(String(cmd), 0, mode === "ps" || mode === "cmd" ? mode : "bash", segs, false, 0);
+  // (1.58) a text that hangs on what this lexer reads otherwise than its shell does: first in plain spelling, as that shell takes it (ps-reads.js psPlain: texts, each the whole
+  // of it; bash-plain.js bashPlain: each in the parts Bash runs it in), then as it is — each reading from where the command starts (anew: shellApprovalActions)
+  const text = String(cmd), shell = mode === "ps" || mode === "cmd" ? mode : "bash", plain = shell === "ps" ? psPlain(text).map((t) => [t]) : shell === "bash" ? bashPlain(text) : [];
+  for (const parts of plain.concat([[text]])) {
+    const at = segs.length;
+    for (const t of parts) shellLexList(t, 0, shell, segs, false, 0);
+    if (at && segs[at]) segs[at].anew = true;
+  }
   // (1.50) openList → listNext: the simple command that may be the rest of this one's list (psLists)
   segs.forEach((sg, i) => { if (sg.openList && segs[i + 1]) { sg.listNext = segs[i + 1]; segs[i + 1].listTail = true; segs[i + 1].listPrev = sg; } });
   // (1.50) cmd.exe's `;` → semiNext: the words after it; a ( … ) → the simple commands in it (psGroup: from, the list, its depth), and
@@ -320,7 +331,8 @@ function shellCommandWords(cmd, mode, uni) {
     const st = open[sg.lex] || (open[sg.lex] = []);
     // (1.51) the first simple command after a ( … ) closed, in its opener's statement — not piped, no statement end between (low) — is that
     // command's rest (cont / contOf: a path in parentheses with the parameters after it — the lexer starts a simple command after the `)`)
-    while (st.length && !(sg.depth > st[st.length - 1].depth)) { const o = st.pop(); if (sg.depth === o.depth && !(sg.low <= o.depth) && !sg.pipeFrom) { o.cont = sg; sg.contOf = o; } }
+    // (review 4) a group a statement ended at or below closed too — `x=( … ); ( … )`: the second ( … ) is a subshell, not in x's list
+    while (st.length && (!(sg.depth > st[st.length - 1].depth) || sg.low <= st[st.length - 1].depth)) { const o = st.pop(); if (sg.depth === o.depth && !(sg.low <= o.depth) && !sg.pipeFrom) { o.cont = sg; sg.contOf = o; } }
     if (st.length) sg.groupOf = st[st.length - 1];
     if (sg.openParen) { sg.list = segs; sg.from = i + 1; st.push(sg); }
   });
@@ -404,13 +416,14 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
   // left out of the word); substAt: the indexes of such words in this simple command (seg.subst — git's pathspec reading); (FX2)
   // quotedAt: the words with a quoted part (seg.quoted — PowerShell: an unquoted value after `$x =` is a command, its output unseen)
   // (1.52) outs: where each stands in the word, and what is known of its output — wholeAt: those words' texts with it (seg.whole)
+  // (1.58, review 3's verdict) bareAt: those with one outside double quotes, whose output Bash splits into words (seg.substBare — inDq: in "…" now)
   // (1.53) ranAt: by word, the last command of each substitution in it whose output is not known so — null: more than one statement (seg.outs,
   // shell-values.js printedWord) —; braces: PowerShell's { … } open here (seg.brace, openBrace: one opened behind it)
-  let subIn = false, substAt = [], quotedAt = [], outs = [], wholeAt = null, unsaid = [], ranAt = null, writesRan = null, braces = 0, scope = null;
+  let subIn = false, bare = false, inDq = false, bareAt = [], substAt = [], quotedAt = [], outs = [], wholeAt = null, unsaid = [], ranAt = null, writesRan = null, braces = 0, scope = null;
   const jobs = []; // (1.57: of each { … } open, the simple command that runs it as a job; -1: none)
   const ran = (body, at) => {
     const t = body.length > 64 ? SHELL_VAR : RE_HERE_COMMAND.test(body) ? "$PWD" : RE_VAR_ALONE.test(body) ? body.trim() : SHELL_VAR;
-    subIn = true; outs.push(cur.length, t);
+    subIn = true; if (!inDq) bare = true; outs.push(cur.length, t);
     if (t !== SHELL_VAR) return;
     unsaid.push(at === undefined ? null : onePipeline(segs, at, depth + 1));
     (unsaid.from || (unsaid.from = [])).push(at === undefined || at >= segs.length ? null : [at, segs.length]); // (1.57: its commands, where they are no one pipeline)
@@ -486,11 +499,11 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
         if (redir.includes(">")) { if (!(/&$/.test(redir) && /^(?:\d+|-)?$/.test(cur))) { if (subIn) (writesRan || (writesRan = [])).push([writes.length, outsIn(cur, outs), unsaid.length ? unsaid : null]); writes.push(cur, raw); } }
         else stdinRedir = true; // `< file`: the command reads its stdin from a file
       }
-      else { words.push(cur); raws.push(raw); if (subIn) { substAt.push(words.length - 1); (wholeAt || (wholeAt = new Map())).set(words.length - 1, outsIn(cur, outs)); if (unsaid.length) (ranAt || (ranAt = new Map())).set(words.length - 1, unsaid); } if (quoted) quotedAt.push(words.length - 1); }
+      else { words.push(cur); raws.push(raw); if (subIn) { substAt.push(words.length - 1); if (bare) bareAt.push(words.length - 1); (wholeAt || (wholeAt = new Map())).set(words.length - 1, outsIn(cur, outs)); if (unsaid.length) (ranAt || (ranAt = new Map())).set(words.length - 1, unsaid); } if (quoted) quotedAt.push(words.length - 1); }
       if (cmdm) { if (segAt < 0) segAt = wAt; segEnd = i; }
       redir = null;
     }
-    cur = ""; raw = ""; has = false; quoted = false; subIn = false;
+    cur = ""; raw = ""; has = false; quoted = false; subIn = false; bare = false;
     if (outs.length) outs = [];
     if (unsaid.length) unsaid = [];
   };
@@ -516,6 +529,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       seg.procs = procs;
       seg.stdinRedir = stdinRedir;
       seg.subst = substAt;
+      seg.substBare = bareAt;
       seg.whole = wholeAt;
       seg.outs = ranAt;
       if (ps) seg.brace = braces; else if (bash) seg.scope = scope; // (1.53: the { … } or ( … ) it stands in, by the one outside it)
@@ -538,7 +552,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       if (bash && seg.pipeFrom && !/^(?:while|until|for|select|if|case)$/.test(seg[0] || "")) ownSegs(segs, seg.idx, mode);
       cmpSeg(seg);
     } else caseEnd = null;
-    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; muted = false; substAt = []; quotedAt = []; wholeAt = null; ranAt = null; writesRan = null; segAt = segEnd = -1;
+    words = []; raws = []; redirs = []; herestrings = []; segDocs = []; writes = []; procs = []; stdinRedir = false; muted = false; substAt = []; bareAt = []; quotedAt = []; wholeAt = null; ranAt = null; writesRan = null; segAt = segEnd = -1;
     return segs.length ? segs[segs.length - 1] : null;
   };
   // A `$(` whose text starts at `from` → its nested command list; returns the index of its `)` (or the end), -1 past the depth bound.
@@ -607,7 +621,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
       continue;
     }
     if (c === '"' || (bash && c === "$" && n === '"')) { // double quotes ($"…" is Bash's locale string)
-      quoted = true; has = true;
+      quoted = true; has = true; inDq = true;
       let j = c === "$" ? i + 2 : i + 1;
       for (; j < s.length; j++) {
         const d = s[j];
@@ -622,6 +636,7 @@ function shellLexList(s, start, mode, segs, inSub, depth) {
         if (bash && d === "`") { const at = segs.length, e = backtick(j); if (e >= 0) { ran(s.slice(j + 1, e), at); j = e; continue; } }
         add(d);
       }
+      inDq = false;
       i = j;
       continue;
     }

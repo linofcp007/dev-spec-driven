@@ -489,6 +489,9 @@ function approvalAction(X, a) {
     if (a.why === "fed") return X.fed;
     if (a.why === "specs-arg") return X.specsArg;
     if (a.why === "background") return X.background; // (1.57) a listing no check looks behind
+    if (a.why === "carried") return X.carried; // (1.58) .specs/ handed on where no reading follows
+    if (a.why === "runsHere") return X.runsHere; // (1.58) Bash 5.3's `${ cmd; }`: cmd runs in the shell itself
+    if (a.why === "redefined") return X.redefined; // (1.58, review 4) a command name given a meaning no reading follows
     if (a.why === "pathspec-file") return X.pathspecFile; // (FX1, R1G-11) git's --pathspec-from-file: its paths are out of sight
     if (a.why === "error") return X.error;
     if (a.why === "timeout") return X.timeout(a.seconds);

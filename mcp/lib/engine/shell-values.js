@@ -495,9 +495,11 @@ function noteChosen(words, part, test, was, mode, ctx) {
   if (mode === "cmd") know(ctx, f.res[0]); // (its `if … del …`: one simple command)
 }
 // (1.53) The elements of a Bash array with what their commands print, `files=($(git ls-files))`: the lexer gives those commands first
+const RE_KEYED = /^\[[^\]]*\]=/;
 function arrayGiven(words, ctx) {
   const s = ctx.wholes && ctx.wholes.values && (ctx.segsNow || []).slice(words.idx + 1).find((x) => x.lex === words.lex);
-  return s && s.outs && s.depth > words.depth ? s.map((w, i) => (s.whole && s.whole.has(i) ? textAt(s, i, "bash", ctx) : w)).join(" ") : null;
+  if (!s || s.depth <= words.depth || (!s.outs && !(byMore(ctx) && s.some((w) => RE_KEYED.test(w))))) return null;
+  return s.map((w, i) => (s.whole && s.whole.has(i) ? textAt(s, i, "bash", ctx) : byMore(ctx) ? w.replace(RE_KEYED, "") : w)).join(" "); // (1.58: `m=([a]=.specs)` — its elements, not their keys)
 }
 const docsOf = (s) => (s.docs || []).map((h) => h.body).filter((b) => typeof b === "string" && b.trim());
 const RE_SET_REF = /\$\{([A-Za-z_]\w*):?=([^{}$`]*)\}/g;
@@ -554,6 +556,9 @@ function noteValues(words0, mode, ctx, next) {
   const set = psSeveral(words0, ctx, next);
   if (set) { for (const [n, v] of set) putVar(ctx, mode, n, v); return; }
   const p = approvalProgram(words0[0] || ""), word = (i) => (i === undefined ? undefined : shellVarText(words0[i], ctx.vars, ctx));
+  // (1.58, review 3's verdict) …and an alias given through PowerShell's alias: drive
+  const drive = psDriveValue(words0, ctx.segsNow, "alias");
+  if (drive) { (ctx.alias || (ctx.alias = Object.create(null)))[drive.name.toLowerCase()] = shellVarText(drive.value, ctx.vars, ctx); return; }
   if (/^(?:set-variable|new-variable|sv|nv|set-alias|new-alias|sal|nal)$/.test(p)) {
     const { named, pos } = psParams(words0, 1), get = (...l) => { for (const [n, v] of Object.entries(named)) if (l.some((x) => x.startsWith(n))) return v.i !== undefined ? word(v.i) : v.text; return undefined; };
     const name = get("name") !== undefined ? get("name") : word(pos.shift()), value = get("value") !== undefined ? get("value") : word(pos.shift());
@@ -572,6 +577,22 @@ function noteValues(words0, mode, ctx, next) {
     (ctx.splat || (ctx.splat = Object.create(null)))[t[1].toLowerCase()] = held;
   }
 }
+// (1.58, review 3's verdict) what a name is given through PowerShell's function: or alias: drive — `$alias:sls = 'Add-Content'`, `${function:gc} = '…'` (lexed `$`,
+// `function:gc`, `= '…'`), `Set-Item [-Path] alias:sls [-Value] …`, `New-Item -Path function:gc -Value …` → { name, value } (its words as one text); null: none
+function psDriveValue(words, segs, kind) {
+  const re = new RegExp("^\\$?\\{?" + kind + ":([^\\s{}\\\\/:]+)\\}?$", "i"), w0 = String(words[0] || "");
+  let m = re.exec(w0);
+  if (m && w0[0] === "$" && words[1] === "=" && words.length > 2) return { name: m[1], value: words.slice(2).join(" ") };
+  const up = segs && words.idx > 0 ? segs[words.idx - 1] : null;
+  if (w0 === "=" && words.length > 1 && up && up.length === 1 && (m = re.exec(String(up[0])))) return { name: m[1], value: words.slice(1).join(" ") };
+  const p = approvalProgram(w0);
+  if (!/^(?:set-item|new-item|si|ni)$/.test(p)) return null;
+  const { named, pos } = psParams(words, 1), get = (...l) => { for (const [n, v] of Object.entries(named)) if (l.some((x) => x.startsWith(n))) return v.i !== undefined ? words[v.i] : v.text; return undefined; };
+  const at = get("path", "literalpath") !== undefined ? get("path", "literalpath") : words[pos[0]], value = get("value") !== undefined ? get("value") : /^s/.test(p) ? words[pos[1]] : undefined;
+  const d = new RegExp("^" + kind + ":(?:[\\\\/])?$", "i").test(String(at || "")) ? get("name") : null;
+  m = d ? [null, d] : re.exec(String(at || ""));
+  return m && m[1] && value !== undefined ? { name: String(m[1]), value: String(value) } : null;
+}
 // What feeds a Bash loop by its end — `done < <( … )`, `done <<< "…"` —: the last command of the one, the text of the other; null: none
 function loopSource(words, ctx) {
   const segs = ctx.segsNow || [];
@@ -580,6 +601,15 @@ function loopSource(words, ctx) {
     if (s.lex !== words.lex) continue;
     if (/^(?:for|while|until|select)$/.test(w || "")) open++;
     else if (s[0] === "done" && !--open) return docsOf(s).length ? docsOf(s).join("\n") : (s.herestrings || [])[0] !== undefined ? s.herestrings[0].trim() || lastOf(s, ctx) : (s.procs || []).some((x) => x.stdin) ? lastOf(s, ctx) : null; // (`<<< "$( … )"`: empty as it is lexed)
+  }
+  return null;
+}
+// (1.58) the `done` that ends a Bash loop: what it reads from stands there (`done < list`)
+function loopEnd(words, ctx) {
+  const segs = ctx.segsNow || [];
+  for (let j = words.idx + 1, open = 1; j < segs.length; j++) if (segs[j].lex === words.lex) {
+    if (/^(?:for|while|until|select)$/.test(segs[j].find((x) => !RE_BASH_GROUP_WORD.test(x) || /^(?:while|until)$/.test(x)) || "")) open++;
+    else if (segs[j][0] === "done" && !--open) return segs[j];
   }
   return null;
 }
@@ -648,11 +678,11 @@ function definitions(text, mode, ctx) {
   for (const m of text.matchAll(mode === "ps" ? RE_PS_DEF : RE_BASH_DEF)) {
     const open = m.index + m[0].length - 1, shut = pairs.get(open);
     if (shut === undefined || fns.size >= FNS_MAX) continue;
-    let body = text.slice(open + 1, shut), params = [];
+    let body = text.slice(open + 1, shut), params = [], fed = /ValueFromPipeline/i.test(m[2] || "");
     if (mode === "bash") { fns.set(m[1] || m[2], { params: null, body }); continue; }
     const p = RE_PS_PARAM.exec(body), close = p ? end(open + p[0].length) : -1;
-    if (p && close > 0) { params = psParamList(text.slice(open + 1 + p[0].length, close)); body = text.slice(close + 1, shut); } else if (m[2]) params = psParamList(m[2]);
-    if (m[1]) fns.set(m[1].toLowerCase(), { params, body });
+    if (p && close > 0) { const list = text.slice(open + 1 + p[0].length, close); params = psParamList(list); fed = /ValueFromPipeline/i.test(list); body = text.slice(close + 1, shut); } else if (m[2]) params = psParamList(m[2]);
+    if (m[1]) fns.set(m[1].toLowerCase(), { params, body, fed }); // (fed, 1.58: what a pipe gives it has a name)
     else if (m[3]) { const plain = !params.length && !/\$__arg|\$args/i.test(body); if (!plain || byMore(ctx)) fns.set("$" + m[3].toLowerCase(), { params, body, plain }); } // (plain, 1.57: for what it prints alone)
     else if (params.length || /\$__arg|\$args/i.test(body)) { // (its arguments: to the statement's end)
       const name = "__block" + fns.size, rest = /^[^;|\r\n){}]*/.exec(text.slice(shut + 1))[0], from = m.index + m[0].search(/[&.][ \t]*\{$/);
@@ -692,6 +722,20 @@ function doesFile(f, mode, ctx) {
   }
   return f.does;
 }
+// (1.58) Does a simple command call one of them that takes what it is fed as names and does something to a file — not one it names itself, a log's? (by
+// its text alone, and that of those it calls)
+const RE_FED = /\b(?:xargs|parallel|read|mapfile|readarray)\b|(?:\$\(|`)\s*(?:cat\b|<)|\$_|\$input/i, RE_OWN_FILE = /(?:\b(?:add-content|ac|set-content|sc|out-file|tee|tee-object)(?:\s+-(?:path|filepath|literalpath|append|a))*\s|>>?)\s*(["']?)[\w.\/\\-]+\1(?![\w$.\/\\])/gi;
+function writesFile(f, mode, ctx) {
+  if (f.writes === undefined) {
+    f.writes = false;
+    f.writes = ((f.fed || RE_FED.test(f.body)) && bodyMayWrite(f.body.replace(RE_OWN_FILE, " "))) || (f.body.match(/[\w:.-]+/g) || []).some((w) => { const g = ctx.fns.get(mode === "ps" ? w.toLowerCase() : w); return !!g && writesFile(g, mode, ctx); });
+  }
+  return f.writes;
+}
+function calledFile(words, mode, ctx) {
+  const w = ctx.fns && words.find((x) => !RE_BASH_GROUP_WORD.test(x) && !/^[A-Za-z_]\w*=/.test(x)), f = w && ctx.fns.get(mode === "ps" ? w.toLowerCase() : w);
+  return !!f && writesFile(f, mode, ctx);
+}
 // A simple command that calls one of them → { body, bind, locals } — bind(ctx) sets what its arguments give —, or null
 function calledBody(words, mode, ctx, prints) {
   if (!ctx.fns || !words.length || (mode === "bash" && (words.openParen || words.includes("function")))) return null; // (`f() { … }`: its definition)
@@ -722,4 +766,4 @@ function calledBody(words, mode, ctx, prints) {
   } };
 }
 
-module.exports = { arrayGiven, isFileProgram, bracePairs, heldText, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, noteChosen, LOOPS, __link };
+module.exports = { psDriveValue, calledFile, loopSource, loopEnd, arrayGiven, isFileProgram, bracePairs, heldText, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, noteChosen, LOOPS, __link };
