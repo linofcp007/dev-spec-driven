@@ -706,6 +706,11 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     process only), PowerShell set inside a `try` and both removed in its `finally` (`$env:` would stay set for the window, every
     later `claude` there waiting silently; the `finally` runs on Claude Code's exit, Ctrl+C included); the 6 h cap needs Claude
     Code 2.1.301 or later — never a settings.json `env` edit, which would make every session wait silently at a limit. The run's texts are in the PROJECT's language (it spans features).
+  - **One run per project at a time (stated, 1.59).** engine/autopilot.js holds no claim and no lock: two sessions granted
+    `run` on one project read the same queue and can take the same unbranched feature. The three READMEs say so; a run claim
+    waits for a real parallel use (the 2026-12-21 audit found no run.jsonl in any project). The operator's contract's last
+    clause — a run that goes on rewrites the grant, another lstat identity — is pinned in 10-guards-autopilot-run.js (1.59,
+    the in-place-write mutant killed).
   - **The record** — `.specs/.execution/run.jsonl` (the folder ignores itself), the LAST run only: the grant's `start` line
     truncates it (`writeFileAtomic`), `feature-end` and `end` lines append through the write gate (git-ignored, so a line written
     while an agent runs — the run's end at its pause — voids no review). Its keys are fixed (`RUN_KEYS`; frozen in mcp/tests/fixtures/run-record.v1.jsonl): `start {run, at, session (sha256 of

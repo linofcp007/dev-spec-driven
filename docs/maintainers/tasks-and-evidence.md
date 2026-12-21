@@ -175,6 +175,12 @@ Phase 6, opt-in.
   and `git log` its record (lesson 14). Ships unmeasured, like S6 (no review-seat eval drives fix rounds). 17-docs.js
   T-L1 / T-L2 pin the text (the restore command exactly, `.` not `":/"`, the three checks, no reset / revert / file-list
   restore, the boundary sentence, the order before the class bullet).
+- **A fix narrows (1.59, from tstack's sol-loop — MIT, t3dotgg):** the implementer's fix-round line says "Fix by narrowing or
+  deleting; a new helper, cache, option or mechanism is the controller's call", and §7 has the controller end each fix round's
+  ledger line with `+A/-D since BASE` (`git diff --shortstat BASE HEAD`) and accept a named new mechanism in the ledger or send
+  it back. Prose only, a figure never a stop: the owner's own lesson that a fix with a new mechanism breaks the next round
+  (memory of the release rounds) and sol-loop's "prefer deleting or narrowing code over adding helpers, caches, or options".
+  RE_NAMED_ROUND (tasks.js) reads only `fix round N` / `(round N)`, so the figure changes no count. 17-docs pins the clause.
 - **Each agent prompt has a byte cap (1.42 S14)** — an agents/*.md is paid on every dispatch of its agent. mcp/tests/17-docs.js
   `AGENT_CAPS` holds one cap per file and fails when an agents/*.md has none (a new agent), a cap names a file that is gone, or
   a file is past its cap — its bytes as shipped (LF), never characters (an em dash costs three). The caps: reviewer 27,800 ·

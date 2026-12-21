@@ -90,8 +90,11 @@ The suites' exact counts and the source guards are in CLAUDE.md → Tests; this 
   `<id>` 10 hex of the checkout's root path (1.30): each worktree has its own, and each write keeps only the suite's current
   files, so a renamed or deleted file's entry goes with the next run, `--only`'s too; a file never timed starts first; 1.42: a
   non-blank `DEV_SPEC_TEST_TIMES_ROOT` keys it by that folder instead — the parent's knob alone: no chain sees it, in any spelling
-  — and the local pre-push hook sets it to the pushing checkout, so its fresh temp worktree starts the longest chains first, where
-  every chain weighed "never timed"; never export it in a shell: every checkout would share one file, the 1.30 problem; what the
+  — and the local pre-push hook is meant to set it to the pushing checkout, so its fresh temp worktree starts the longest chains
+  first, where every chain weighed "never timed" (the hook is not in the repository: the owner's copy lacked the line until
+  2026-12-21 — every push ran the chains in file order, ~5 min 15 s; the line, before the loop over the pushed shas: `export
+  DEV_SPEC_TEST_TIMES_ROOT="$(git rev-parse --show-toplevel)"`; the hook's `hermetic()` unsets only `GIT_*`, so the runner
+  sees it); never export it in a shell: every checkout would share one file, the 1.30 problem; what the
   suites leave in the OS temp folder: `dev-spec-test-times-<mcp|cli>-<id>.json` — a run's order only — and the status line's
   `dev-spec-statusline-<16 hex>.json` cache entries — dead 10 s after their write; the runner's start-of-run sweep removes
   every entry of the name untouched for 2 h, a real status line's too (rebuilt on its next render), 1.44 —, and the

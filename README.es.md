@@ -176,7 +176,8 @@ Code es la forma general; este sigue la lectura que el motor hace de las tareas.
 `--autopilot all` cubre todas las tareas de la función, pasando sus checkpoints (Claude resume cada uno y sigue: no ves una
 historia antes de que empiece la siguiente); `/executeTask --autopilot run` ejecuta las funciones del roadmap que pueden
 ejecutarse solas, una a la vez — una función que se detiene a esperarte queda para ti mientras el run sigue, y cada finish
-y merge siguen siendo tuyos. `dev-spec run plan` muestra lo que un run tomaría, `dev-spec run report` cómo fue el último.
+y merge siguen siendo tuyos. Un run por proyecto a la vez: nada impide que dos sesiones lo ejecuten en el mismo proyecto
+y tomen la misma función. `dev-spec run plan` muestra lo que un run tomaría, `dev-spec run report` cómo fue el último.
 Cuando el autopilot termina, se notifica al terminal (donde lee OSC 9) y queda un aviso breve en la carpeta temporal del
 sistema para que cualquier notificador lo lea. Mientras la sesión tenga una tarea programada pendiente (un `/loop`, un
 CronCreate), la línea se rechaza — un prompt programado no se distingue de uno escrito por ti: cancela la tarea y escribe la

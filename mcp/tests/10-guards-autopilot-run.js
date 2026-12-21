@@ -563,6 +563,28 @@ exports.run = async ({ ok, all, skip, S, tmp, hookIn, __dirname }) => {
       });
     }
 
+    // ---- 1.59: the contract's last clause — a run that goes on REWRITES the grant ---------------------------------------------------
+    // dev-master-operator's Stop wait reads the grant's lstat alone (ino / mtimeMs / size, never its content) and takes another
+    // identity for "the run goes on" (its CLAUDE.md → the order the Stop's wait relies on). writeGrant's temp twin renamed over the
+    // grant is what makes that hold: a new file (another ino), written whole — an in-place write would keep the ino and could be read half.
+    {
+      const p = proj();
+      ["alpha", "beta"].forEach((n) => feat(p, n));
+      const g = granted(p, "/executeTask --autopilot run");
+      const id = () => { try { const s = fs.lstatSync(fileOf(g.sid), { bigint: true }); return [String(s.ino), String(s.mtimeNs), String(s.size)]; } catch { return null; } };
+      const before = id();
+      [1, 2, 3, 4].forEach((n) => tick(p, "alpha", n));
+      const out = stop(p, stopPl(p, g.sid, g.pid, MSG_WORK));
+      const after = id();
+      all("1.59 autopilot (the operator's contract, last clause): a run that goes on rewrites the grant — still there, with another lstat identity (ino / mtimeMs / size), a new file renamed over it (another ino), never one written in place (got " + js({ before, after, pushed: !!ctxOf(out) }) + ")", {
+        "granted": () => !!before,
+        "the run went on": () => !!ctxOf(out) && !noticeIn(g.sid),
+        "the grant is still there": () => !!after,
+        "another identity": () => !!before && !!after && before.join() !== after.join(),
+        "another file (ino)": () => !!before && !!after && before[0] !== after[0],
+      });
+    }
+
     // ---- PT: the run speaks the project's language ----------------------------------------------------------------------------------
     {
       const p = proj({ lang: "pt" });
