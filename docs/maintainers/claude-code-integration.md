@@ -2442,16 +2442,20 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
       `alias:` / `function:` path, the provider's API (`$ExecutionContext.InvokeProvider`), a cmdlet that writes an item or moves the location with such a path anywhere in the text (`Set-Item ('alias:' + 'sls')`,
       `Push-Location alias:`), a function, filter or workflow (5.1's — review 6) under the name of a command one of PowerShell's built-in aliases stands for
       (`function Select-String { … }`: `sls` reaches it; review 5: `PS_ALIAS_TARGETS`, 122 names, `Get-Alias` on 5.1 and 7 measured — `function Sort-Object {…}; sort …`, `Set-Location` / `cd`, `Compare-Object` / `diff`; a call
-      by the function's own name is followed through its body already — review 6 took out the names the guard reads as harmless, `APPROVAL_TEXT_PROGRAMS`: the mutation pass
-      found that clause decided only false questions, `function which`, `head`), or a name the definitions' reader keeps no body for (`function sort.exe {…}`, `function global:grep {…}`); the definer as an
+      by the function's own name is followed through its body, but not one that passes its arguments on — so also a name the guard reads as harmless, `APPROVAL_TEXT_PROGRAMS`
+      (review 6 took it out, its mutation pass having no row with such a body; review 7 put it back: `function head { Remove-Item @args }; head .specs\roadmap.json`
+      removes the file on 5.1 and 7), or a name the definitions' reader keeps no body for (`function sort.exe {…}`, `function global:grep {…}`); the definer as an
       assignment's command (`$null = sal …`, `$x = Remove-Item alias:sort`), module-qualified (`Microsoft.PowerShell.Utility\Set-Alias`), or a short definer held (`$a = 'sal'; & $a …`); and anywhere in a text
       that runs a text or a file (`RE_PS_RUNS_TEXT`: iex, a script block made from text — `[scriptblock]::Create`, GetScriptBlock, NewScriptBlock, InvokeScript, AddScript —,
       Invoke-Command, `&` / `.` before a value, a `( … )` or a script file: `&$a`, `& ($a)`, `. .\x.ps1`; review 6: never `&` / `.` before a program by its name, `git add . && …`,
-      `& npm run build`, nor another process — a job, pwsh —, whose definitions stay there) a definer, the word `alias` / `function` / `filter` / `workflow` where it opens
+      `& npm run build`, nor another process — a job, pwsh —, whose definitions stay there; review 7, `RE_PS_RUNS_PATH` on the command's own text — its plain one has neither
+      quotes nor `\` —: `&` / `.` before a path, quoted or not, `. '.\a b.ps1'`, `& .\a` with no `.ps1`, `&"$PWD\a.ps1"` — review 6's narrowing let
+      each through, and each writes —, never code a here-string holds, `(&std::fs::read(…".specs/…`, `&'static`) a definer, the word `alias` / `function` / `filter` / `workflow` where it opens
       no definition (`iex ('Remove-Item {0}:sort' -f 'alias')` — never a module's prefix before it: on a run of dots that part was quadratic), a definition the simple
-      command's rule asks about (`psDefinesTarget`: `iex 'function Get-Content { Remove-Item @args }'` — a nested text that names no `.specs/` is not read at all, and
-      the first draft, the word `function` anywhere, made two real scripts questions), or an `alias:` / `function:` path; and anywhere (`RE_PS_LOOKUP`) a lookup action
-      given (`PostCommandLookupAction = …`, `PreCommandLookupAction`, `CommandNotFoundAction` — never its name in a search, review 6), a member of InvokeCommand named by a
+      command's rule asks about (`psDefinesTarget`: `iex 'function Get-Content { Remove-Item @args }'`, `iex 'function head { … }'` — a nested text that names no `.specs/` is not read at all, and
+      the first draft, the word `function` anywhere, made two real scripts questions), or an `alias:` / `function:` path; and anywhere (`RE_PS_LOOKUP`) a lookup action's
+      name (`PostCommandLookupAction`, `PreCommandLookupAction`, `CommandNotFoundAction` — review 6 asked only where `=` followed it; review 7 took that back: its setter,
+      `.set_PostCommandLookupAction({…})`, and a property table, `.psobject.Properties['PostCommandLookupAction'].Value = …`, write on 5.1 and 7), a member of InvokeCommand named by a
       value (`$ExecutionContext.InvokeCommand.$n = …`), and `using module` — the nested script is judged where it is read, but on its own text it names neither dev-spec
       nor `.specs/`. Bash: an alias
       defined in any spelling (`\alias`, `"alias"`, `alias --`, eval's or `-c`'s text, `BASH_ALIASES`, a name that holds the word), whether aliases are on or not (review 5: what turns them on is no closed list —
@@ -2459,13 +2463,16 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
       text: five real commands that write a script became questions) unless the commands' own words read a file or a text again (review 6,
       `RE_BASH_REREAD`: `.` / source, eval, a shell by its name or path (`/bin/bash a.sh`; `--rcfile` needs one), BASH_ENV / ENV (a script run by its `#!` line) — `cat > a.sh <<'E'` … `. ./a.sh`, `bash a.sh`, `eval "$(cat <<'E' …)"`,
       `read x <<'E'; eval "$x"`, each removing the file on 5.3 where review 5's narrowing was silent): then every body and here-string counts, and the
-      text itself (the test of the whole text found `eval` and `sh` in five JavaScript bodies written to files: the commands' words only). Also an alias given a
+      text itself (the test of the whole text found `eval` and `sh` in five JavaScript bodies written to files: the commands' words only). A name that holds the word, used after it (`a=alias; $a ls='rm -f'`, `${a}` — `bashAliasHeld`, two passes: the back-reference ran to
+      the text's end from each `X=alias`, quadratic once review 6 took `=` out of the first rule's lead). Also an alias given a
       value's text (`alias "$v"`, `alias "$@"`), the name on the line of `alias` (a newline ends the command), never a word that ends in `=` before it
       (`echo "## alias"` then `DG_FORM=alias X=y` in a script body was a real command's question). Its naming test takes `guardian` too (dev-guardian's files are guarded). A name taken away is one too (the mutation pass on review 4's fixes: `Remove-Item alias:sort -Force; sort /o …` is Windows' sort.exe then, which writes —
       real on 5.1 and 7 —; Remove-Alias, Remove-Module, a remover in the drive writers with an `alias:` / `function:` path). Each simple command's words, never the text — the first draft read the text and made 48 real commands questions (the agent's own PowerShell helpers, a node script's
-      `function edit`, a pattern); a PowerShell script nested in a command (`pwsh -c`, iex) is judged where it is read. Not followed (limits): a Bash alias command whose name is built in pieces (`a=ali; ${a}as ls='rm -f'` — older); `Get-Command Set-Alias` held and called; a definer's name
+      `function edit`, a pattern); a PowerShell script nested in a command (`pwsh -c`, iex) is judged where it is read. Not followed (limits): a Bash alias command whose name is built in pieces (`a=ali; ${a}as ls='rm -f'` — older); a PowerShell script run by a path
+      with no `.` / `&` before it and no `.ps1` (`.\a`, which runs `a.ps1` — older; review 7); a script the same text did not write, run first (`& '.\a b.ps1' 'Set-Alias …'`); `Get-Command Set-Alias` held and called; a definer's name
       or path computed in pieces outside a text that runs one (`Join-Path`, a `[pscustomobject]`'s PSPath); an alias to git in a text that names neither dev-spec nor `.specs` (`Set-Alias sls git; sls clean
-      -fdx`: the hook's pre-filter never sends it — older). Asked about though harmless (stated, older than 1.58 or its price): a helper function with a scope in its name (`function script:Log`, review 6),
+      -fdx`: the hook's pre-filter never sends it — older). Asked about though harmless (stated, older than 1.58 or its price): a helper function with a scope in its name (`function script:Log`, review 6), one under a
+      name the guard reads as harmless (`function tree { Get-ChildItem -Recurse }`, `function which($c) { … }`), a lookup action's name in a search (`rg PostCommandLookupAction`),
       `Import-Module Pester`, a module whose name holds `guardian`, a script given a new PowerShell (`[powershell]::Create().AddScript(…)` — kept: `Create('CurrentRunspace')` is this one),
       a function an alias of the same name hides (`iex "function global:sls {…}"`), a definer's name in a search (`git log --grep=Import-Module`), an empty `function Format-Table { }`, a Bash alias in a text that names `.specs` (`alias ll='ls -l';
       ls .specs`, `echo 'alias ll=ls' >> ~/.bashrc`). The refusal's summary names the redefinition first when the text also approves: both are named, in reading order.

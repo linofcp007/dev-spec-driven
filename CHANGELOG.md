@@ -75,9 +75,10 @@ approval guard (`ask` or `deny`). No new tool, command, operation or dependency;
   `Set-Alias`, `New-Alias`, `Import-Alias`, `New-Module`, `Import-Module` and `New-PSDrive`, and writes to `alias:` and `function:`. Taking a name away counts too: once `Remove-Item alias:sort` has run, `sort` is Windows'
   `sort.exe`, and `sort /o` writes the file it names. So `Remove-Alias`, `Remove-Module` and a removal under `alias:` or `function:` are asked
   about as well. Also asked about: a function named after a command that one of PowerShell's built-in aliases runs (`function Sort-Object`,
-  then `sort`), a function whose name the guard can't follow (`function sort.exe`, `function global:grep`), a definer behind `$x =` or a
+  then `sort`), a function named after a command the guard takes to only read (`function head { Remove-Item @args }`), a function whose
+  name the guard can't follow (`function sort.exe`, `function global:grep`), a definer behind `$x =` or a
   module's name (`Microsoft.PowerShell.Utility\Set-Alias`), one inside a text the command runs (`iex`, `[scriptblock]::Create`, `& $a`), a
-  command lookup action that is set, `using module`, and a PowerShell 5.1 workflow. In Bash, any alias is asked about, however it is written and whether or not aliases are switched on: Bash has more
+  command lookup action however it is set, `using module`, a PowerShell 5.1 workflow, and a script run by a path, quoted or not (`. '.\a b.ps1'`, `& .\a`). In Bash, any alias is asked about, however it is written and whether or not aliases are switched on: Bash has more
   ways to switch them on than the guard can list. An alias in a here-document written to a file is not, unless the command then reads
   that file or text again (`. ./a.sh`, `bash a.sh`, `eval`).
 - **More shapes are read, and refused at `deny`:** a path that climbs out of the folder `find` hands to a command; Bash's extended

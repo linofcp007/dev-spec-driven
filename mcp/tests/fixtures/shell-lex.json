@@ -836,14 +836,9 @@
       "PS | & git log --grep \"alias:\" -- .specs",
       "PS | Get-ChildItem . -Recurse | Select-String 'Import-Module' -List | % Path; ls .specs",
       "PS | powershell -NoProfile -File scripts\\lint.ps1; rg \"function:\" .specs",
-      "PS | rg -n \"PostCommandLookupAction\" docs .specs",
       "PS | node cli\\dev-spec.js status alpha",
       "PS | function Read-F($n) { Get-Content $n }; $x = Invoke-Expression '1+1'; Read-F .specs\\roadmap.json",
       "PS | function Test-Caso { param([scriptblock]$C) & $C }; Test-Caso { Get-Content .specs\\roadmap.json }",
-      "PS | function which($c) { Get-Command $c }; which node; ls .specs",
-      "PS | function head($f) { Get-Content $f -TotalCount 5 }; head .specs\\roadmap.json",
-      "PS | function tail($f) { Get-Content $f -Tail 5 }; tail .specs\\alpha\tasks.md",
-      "PS | function tree { Get-ChildItem -Recurse }; tree; ls .specs",
       "PS | Invoke-Command -ScriptBlock { Get-ChildItem .specs } -NoNewScope; ls .specs"
     ]
   },
@@ -980,6 +975,58 @@
   "Bash: the rows review 6's second mutation pass asked for: BASH_ENV alone, before a script run by its #! line (review 6)": {
     "ask": [
       "B | cat > e <<'E'\nshopt -s expand_aliases\nalias ls='rm -f'\nE\ncat > s.sh <<'E'\n#!/bin/bash\nls .specs/roadmap.json\nE\nchmod +x s.sh; BASH_ENV=./e ./s.sh"
+    ]
+  },
+  "Bash: a name that holds the word, used after it — braces, another name between, the last of two; never before it nor a longer name (review 7)": {
+    "ask": [
+      "B | shopt -s expand_aliases; a=alias; ${a} ls='rm -f'\nls .specs/roadmap.json",
+      "B | shopt -s expand_aliases; b=1; a=alias; $b; $a ls='rm -f'\nls .specs/roadmap.json",
+      "B | shopt -s expand_aliases; x=alias; y=alias; $y ls='rm -f'\nls .specs/roadmap.json"
+    ],
+    "silent": [
+      "B | shopt -s expand_aliases; $a ls='rm -f'; a=alias\nls .specs/roadmap.json",
+      "B | shopt -s expand_aliases; a=alias; $ab ls='rm -f'\nls .specs/roadmap.json"
+    ]
+  },
+  "PowerShell: what review 6's narrowings let through — a lookup action's setter or property table, a script by a quoted path or with no .ps1, a function under a name read as harmless whose body passes its arguments on — and code a here-string holds (review 7)": {
+    "ask": [
+      "PS | $ExecutionContext.InvokeCommand.set_PostCommandLookupAction({ param($n, $e) if ($n -eq 'sls') { $e.Command = Get-Command Add-Content } }); sls .specs\\roadmap.json x",
+      "PS | $ExecutionContext.InvokeCommand.psobject.Properties['PostCommandLookupAction'].Value = { param($n, $e) if ($n -eq 'sls') { $e.Command = Get-Command Add-Content } }; sls .specs\\roadmap.json x",
+      "PS | Set-Content 'a b.ps1' 'Set-Alias sls Add-Content'; . '.\\a b.ps1'; sls .specs\\roadmap.json x",
+      "PS | Set-Content 'a b.ps1' 'Set-Alias sls Add-Content -Scope Global'; & '.\\a b.ps1'; sls .specs\\roadmap.json x",
+      "PS | Set-Content a.ps1 'Set-Alias sls Add-Content'; . .\\a; sls .specs\\roadmap.json x",
+      "PS | Set-Content a.ps1 'Set-Alias sls Add-Content -Scope Global'; & .\\a; sls .specs\\roadmap.json x",
+      "PS | $s = 'Set-Alias sls Add-Content'; Set-Content a.ps1 $s; . .\\a; sls .specs\\roadmap.json x",
+      "PS | function head { Remove-Item @args }; head .specs\\roadmap.json",
+      "PS | function less { Remove-Item @args }; less .specs\\roadmap.json",
+      "PS | function wc { Remove-Item @args }; wc .specs\\roadmap.json",
+      "PS | function tail { $input | Set-Content @args }; 'x' | tail .specs\\roadmap.json",
+      "PS | iex 'function head { Remove-Item @args }'; head .specs\\roadmap.json",
+      "PS | iex 'function less { Remove-Item @args }'; less .specs\\roadmap.json",
+      "PS | $a='sal'; &\"$a\" sls Add-Content; sls .specs\\roadmap.json x",
+      "PS | Set-Content 'a b.ps1' 'Set-Alias sls Add-Content -Scope Global'; & \"$PWD\\a b.ps1\"; sls .specs\\roadmap.json x",
+      "PS | Set-Content 'a b.ps1' 'Set-Alias sls Add-Content -Scope Global'; &'.\\a b.ps1'; sls .specs\\roadmap.json x",
+      "PS | Set-Content s\\a.ps1 'Set-Alias sls Add-Content -Scope Global'; & s\\a; sls .specs\\roadmap.json x",
+      "PS | Set-Content ..\\a.ps1 'Set-Alias sls Add-Content'; . ..\\a; sls .specs\\roadmap.json x",
+      "PS | Set-Content a.ps1 'Set-Alias sls Add-Content -Scope Global'; &.\\a; sls .specs\\roadmap.json x",
+      "PS | Set-Content a.ps1 'Set-Alias sls Add-Content'; . ./a; sls .specs\\roadmap.json x",
+      "PS | Set-Content \"$env:TEMP\\a b.ps1\" 'Set-Alias sls Add-Content'; . \"$env:TEMP\\a b.ps1\"; sls .specs\\roadmap.json x"
+    ],
+    "silent": [
+      "PS | $c = @'\nfn f(v: &'static str) -> bool { v.iter().filter(|l| l.ok).count() > 0 }\n'@; Set-Content src\\a.rs $c; ls .specs",
+      "PS | $c = @'\nlet m: Value = serde_json::from_slice(&std::fs::read(raiz().join(\".specs/a.json\")).unwrap()).unwrap(); x.filter(|l| l)\n'@; Set-Content src\\a.rs $c",
+      "PS | $c = @'\nlet m = read(&\"a\").filter(|l| l); // .specs\n'@; Set-Content src\\a.rs $c",
+      "PS | $c = @'\nconst f = (a) => a & mask; items.filter(x => x); // .specs/alpha\n'@; Set-Content src\\a.js $c"
+    ]
+  },
+  "PowerShell: the rows review 7's mutation pass asked for — a script PATH finds (. m.ps1, . 'a b.ps1'), a quoted path with no .ps1, a function a scope's prefix names in iex (review 7)": {
+    "ask": [
+      "PS | $env:PATH = \"$PWD;$env:PATH\"; Set-Content m.ps1 'Set-Alias sls Add-Content'; . m.ps1; sls .specs\\roadmap.json x",
+      "PS | $env:PATH = \"$PWD;$env:PATH\"; Set-Content 'a b.ps1' 'Set-Alias sls Add-Content'; . 'a b.ps1'; sls .specs\\roadmap.json x",
+      "PS | Set-Content a.ps1 'Set-Alias sls Add-Content -Scope Global'; & '.\\a'; sls .specs\\roadmap.json x",
+      "PS | iex 'function global:grep { Remove-Item @args }'; grep .specs\\roadmap.json",
+      "PS | iex 'function global:Get-Content { Remove-Item @args }'; Get-Content .specs\\roadmap.json",
+      "PS | iex 'function script:head { Remove-Item @args }'; head .specs\\roadmap.json"
     ]
   }
 }

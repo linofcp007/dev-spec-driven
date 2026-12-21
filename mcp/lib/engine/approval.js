@@ -1319,27 +1319,41 @@ const PS_ALIAS_TARGETS = new Set((
 // (`iex ('Remove-Item {0}:sort' -f 'alias')`) —, never a module's prefix before them (a `\` is no word character: a run of dots made that part
 // quadratic); a text that runs: iex, a script block made from text (`GetScriptBlock`, `AddScript`), Invoke-Command, or `&` / `.` before a value,
 // a `( … )` or a script file (`&$a`, `. .\x.ps1`) — never before a program by its name (`git add . && …`, `& npm run build`), nor another process
-// (pwsh, a job: what it defines stays there)
+// (pwsh, a job: what it defines stays there). (review 7) Before review 6 any `.` / `&` and a space counted: on the command's own text (its plain
+// one has neither quotes nor `\`) a path counts again, quoted or not (`. '.\a b.ps1'`, `& .\a` — a script by a path with no `.ps1` —,
+// `&"$PWD\a.ps1"`): a program by its bare name stays out, and so does code a here-string holds (`(&std::fs::read(…".specs/…`, `&'static`)
 const RE_PS_DEFINER_ANY = /(?:^|[^\w-])(?:set-alias|sal|new-alias|nal|import-alias|ipal|remove-alias|new-module|nmo|import-module|ipmo|remove-module|rmo|new-psdrive|ndr|mount|alias)(?![\w-])|(?:^|[^\w-])(?:function|filter|workflow)(?![\w-])(?![ \t]+[\w:.-]+[ \t]*[({])/i;
-const RE_PS_RUNS_TEXT = /scriptblock|invokescript|addscript|\b(?:iex|invoke-expression|invoke-command|icm)\b|(?:^|[;\s({|=])[.&][ \t]*(?:[$(]|[^\s;|]*\.ps[dm]?1(?![\w.]))/i;
-// (review 6) a lookup action given, or a member of InvokeCommand named by a value (`$ExecutionContext.InvokeCommand.$n = {…}`) — never its name
-// in a search (`rg PostCommandLookupAction docs`); and a module a script takes in (`using module .\m.psm1`)
-const RE_PS_LOOKUP = /(?:PostCommandLookupAction|PreCommandLookupAction|CommandNotFoundAction)\s*=(?!=)|\bInvokeCommand\s*\.\s*[$(]|(?:^|[;\n{])[ \t]*using[ \t]+module\b/i;
+const RE_PS_RUNS_TEXT = /scriptblock|invokescript|addscript|\b(?:iex|invoke-expression|invoke-command|icm)\b|(?:^|[;\s({|=])[.&][ \t]*(?:[$(]|[^\s;|&=({]*\.ps[dm]?1(?![\w.]))/i; // (review 7: a script's name ends where the next `=` / `&` / `(` could begin one — `[^\s;|]*` ran to the text's end from each: `=&` x 30000, 1.7 s)
+const RE_PS_RUNS_PATH = /(?:^|[;\s({|=])(?:&[ \t]*|\.[ \t]+)(?:(['"])[^'"\n]*?(?:[\\/]|\.ps[dm]?1\b)|[\w.:~$-]*[\\/])/i;
+// (review 6) a lookup action, a member of InvokeCommand named by a value (`$ExecutionContext.InvokeCommand.$n = {…}`) and a module a script takes
+// in (`using module .\m.psm1`). (review 7) The action's name anywhere, as before review 6: its setter (`.set_PostCommandLookupAction({…})`) and a
+// property table (`.psobject.Properties['PostCommandLookupAction'].Value = …`) set it with no `=` after the name — its name in a search
+// (`rg PostCommandLookupAction docs`) is a question again
+const RE_PS_LOOKUP = /PostCommandLookupAction|PreCommandLookupAction|CommandNotFoundAction|\bInvokeCommand\s*\.\s*[$(]|(?:^|[;\n{])[ \t]*using[ \t]+module\b/i;
 const RE_PS_PROVIDER = /^(?:[\w.]+\\)?(?:alias|function)::?/i, RE_PS_PROVIDER_SET = /\$\{?\s*(?:[\w.]+\\)?(?:alias|function):[^\s=;}]*\}?\s*=(?!=)/i;
 const RE_PS_DRIVE_WRITERS = /^(?:set-item|si|new-item|ni|set-content|sc|add-content|ac|copy-item|copy|cp|cpi|rename-item|ren|rni|move-item|mi|move|mv|clear-item|cli|remove-item|ri|rm|rmdir|del|erase|rd|push-location|pushd|set-location|sl|cd|chdir)$/i;
 // (review 5) Bash: an alias defined in any spelling — `\alias`, `"alias"`, `alias --`, eval's text, BASH_ALIASES, a name that holds the word —,
 // whether aliases are on or not: what turns them on is no closed list (`shopt -s expand_alias''es`, `set -o posix`, `sh -c`, `bash --posix`, `-i`)
 // (review 6) — and an alias given a value's text (`alias "$v"`, `alias "$@"`); never a word that ends in `=` before it (`DG_FORM=alias X=y` sets two names), nor a name on the next line (a newline ends the command: `echo "## alias"` then `X=y`)
-const RE_BASH_ALIAS = /(?:^|[\s;&|(){}])alias(?:[ \t]+-\S*)*[ \t]+(?:[^\s=;&|]+=|[^\s;&|]*\$)|BASH_ALIASES|\b([A-Za-z_]\w*)=alias\b[\s\S]*\$\{?\1\b/;
+const RE_BASH_ALIAS = /(?:^|[\s;&|(){}])alias(?:[ \t]+-\S*)*[ \t]+(?:[^\s=;&|]+=|[^\s;&|]*\$)|BASH_ALIASES/;
+// (review 5) a name that holds the word, used after it (`a=alias; $a ls='rm -f'`) — (review 7) two passes, never a back-reference to the text's
+// end from each `X=alias`: with `=` out of the rule above's lead (review 6) nothing matched first, and `a=alias ` x 8000 took a scan per name
+function bashAliasHeld(t) {
+  const first = new Map();
+  for (const m of t.matchAll(/\b([A-Za-z_]\w*)=alias\b/g)) if (!first.has(m[1])) first.set(m[1], m.index);
+  if (first.size) for (const m of t.matchAll(/\$\{?([A-Za-z_]\w*)/g)) if (first.get(m[1]) < m.index) return true;
+  return false;
+}
 // (review 6) a text that reads a file or a text again — `.` / source, eval, a shell (`bash a.sh`, `-c`), BASH_ENV / ENV, `--rcfile`: there every
 // here-document's body and here-string counts — a shell by a path too (`/bin/bash a.sh`) —, and the text itself (`cat > a.sh <<'E'` … `. ./a.sh`, `eval "$(cat <<'E' …)"`, `read x <<'E'; eval "$x"`)
 const RE_BASH_REREAD = /(?:^|[\s;&|(`{/])(?:source|eval|(?:ba|z|da|k|mk)?sh)(?=[\s;&|)]|$)|(?:^|[;&|(`{\n])[ \t]*\.(?=[ \t])|\b(?:BASH_)?ENV=/; // (`--rcfile` needs a shell's name: read already; BASH_ENV, a script run by its #! line too)
 const RE_RUNS_HELD = /\$\{[\s|]|\$\{?[A-Za-z_]\w*\}?\{[\s|]|\\(?:x24|0?44|u0024|U00000024)\{[\s|]/, RE_REREADS = /(?:^|[\s;&|(`])(?:eval|source|\.|(?:ba|z|da|k)?sh)(?=\s|$)/; // (review 5, the runsHere push)
 // (review 6) a function a text defines, read the way a simple command's is (below): under the name of a command one of PowerShell's built-in
-// aliases stands for, or a name no reading keeps — `iex 'function Get-Content { Remove-Item @args }'` (a nested text that names no .specs/ is not read)
+// aliases stands for, a name the guard reads as harmless (review 7) or a name no reading keeps — `iex 'function Get-Content { Remove-Item @args }'`
+// (a nested text that names no .specs/ is not read)
 const RE_PS_DEF_ANY = /(?:^|[^\w-])(?:function|filter|workflow)[ \t]+([\w:.-]+)[ \t]*[({]/gi;
 function psDefinesTarget(text) {
-  for (const m of String(text).matchAll(RE_PS_DEF_ANY)) if (!/^[\w-]+$/.test(m[1]) || PS_ALIAS_TARGETS.has(m[1].toLowerCase())) return true; // (a scope's prefix is a name no reading keeps)
+  for (const m of String(text).matchAll(RE_PS_DEF_ANY)) if (!/^[\w-]+$/.test(m[1]) || PS_ALIAS_TARGETS.has(m[1].toLowerCase()) || APPROVAL_TEXT_PROGRAMS.has(m[1].toLowerCase())) return true; // (a scope's prefix is a name no reading keeps)
   return false;
 }
 function redefines(command, mode, segs) {
@@ -1349,11 +1363,12 @@ function redefines(command, mode, segs) {
   // (Bash: the words the lexer reads — a quoted word, eval's or -c's text, a here-document a shell is fed — never a body written to a file)
   if (mode === "bash") {
     const words = approvalPlain(segs.map((s) => s.join(" ")).join("\n")), again = RE_BASH_REREAD.test(words); // (the commands' own words: never a body written to a file)
-    return RE_BASH_ALIAS.test(approvalPlain(segs.map((s) => [...s, ...(again || s.stdinShell ? [...(s.herestrings || []), ...(s.docs || []).map((d) => String(d.body || ""))] : [])].join(" ")).join("\n")));
+    const read = approvalPlain(segs.map((s) => [...s, ...(again || s.stdinShell ? [...(s.herestrings || []), ...(s.docs || []).map((d) => String(d.body || ""))] : [])].join(" ")).join("\n"));
+    return RE_BASH_ALIAS.test(read) || bashAliasHeld(read);
   }
   if (mode !== "ps") return false;
   if (RE_PS_PROVIDER_SET.test(text) || (/invokeprovider/i.test(text) && /(?:alias|function):/i.test(text))) return true; // (`$alias:sls='Add-Content'`, `${function:Get-Content} = …`)
-  if (RE_PS_LOOKUP.test(plain) || (RE_PS_RUNS_TEXT.test(plain) && (RE_PS_DEFINER_ANY.test(plain) || psDefinesTarget(plain)))) return true;
+  if (RE_PS_LOOKUP.test(plain) || ((RE_PS_RUNS_TEXT.test(plain) || RE_PS_RUNS_PATH.test(text)) && (RE_PS_DEFINER_ANY.test(plain) || psDefinesTarget(plain)))) return true;
   let writes = false, drive = false;
   const bare = (w) => String(w || "").replace(/^[\w.]+\\/, ""); // (review 5: `Microsoft.PowerShell.Utility\Set-Alias`)
   for (const s of segs) {
@@ -1365,9 +1380,9 @@ function redefines(command, mode, segs) {
     if (RE_PS_DEFINER.test(p) || s.some((w, j) => RE_PS_DEFINER_NAME.test(String(w)) || ((RE_PS_DEFINER_FULL.test(bare(w)) || RE_PS_DEFINER.test(String(w))) && /=$/.test(String(s[j - 1] || ""))))) return true;
     // (a function under the name of a command one of PowerShell's built-in aliases stands for — the alias reaches it —, or a name the
     // definitions' reader keeps no body for: `function sort.exe {…}`, `function global:grep {…}` — review 5; a workflow, PowerShell 5.1's — review 6.
-    // A call by the function's own name is followed through its body, so a name read as harmless (`function head {…}`) is no question of its own:
-    // the mutation pass found that clause decided only false questions)
-    if (/^(?:function|filter|workflow)$/i.test(p) && (PS_ALIAS_TARGETS.has(next) || (name && !/^[\w-]+$/.test(name)))) return true;
+    // (review 7) And a name the guard reads as harmless (`APPROVAL_TEXT_PROGRAMS`): review 6 took it out — a call by the function's own name is
+    // followed through its body —, but a body that passes its arguments on is not (`function head { Remove-Item @args }; head .specs\roadmap.json`)
+    if (/^(?:function|filter|workflow)$/i.test(p) && (APPROVAL_TEXT_PROGRAMS.has(next) || PS_ALIAS_TARGETS.has(next) || (name && !/^[\w-]+$/.test(name)))) return true;
     writes = writes || RE_PS_DRIVE_WRITERS.test(p);
     drive = drive || s.some((w) => RE_PS_PROVIDER.test(String(w)));
   }
