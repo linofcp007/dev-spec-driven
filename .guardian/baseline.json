@@ -831,6 +831,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "1f06bf255e8903c83047c98b346bdf668c2173a5f6f8c474821695e508e955cf",
+      "match_id": "9e2af14d4684767c429f8bb3a6db3baeb6b1099f3af9d7b8761461861ca64dc2",
+      "fingerprint": "44ba40bcc2c1e94d6b17b3d310fddb4276003afcc2b595dface5a968fca068b7",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/ps-reads-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
       "identity": "1f49e4ca6342f8342290da8fb5ca74d4bbadcbf8716f92b11df6b4c70f3dd395",
       "match_id": "5717dc9cf66c16aa04b475914f0a5d2e5f9edc4a40e2b8651dc6e8e79e55ed48",
       "fingerprint": "1bd4960423a0b9090785bd9e8d4998954f737842e98ec83fc9c9374bcb548be1",
@@ -1857,6 +1866,15 @@
       "added": "2026-12-05T21:54:09.153Z"
     },
     {
+      "identity": "47a2a421feb98f5634e70938525454678e750dacd666f1af72a1ea8427fe6f1f",
+      "match_id": "b936990b942ab937068e1b162b9337634d7381da7c82c5e1086222f525f00889",
+      "fingerprint": "90909159709dcb5454be50b00f1528ccbd149155dd217ae4697997eaca546c65",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/shell-lex-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
       "identity": "47a5988d2219cd6bbd621c74a0b99a6191f784cb45bb7a7fa169e0d916653147",
       "match_id": "15982b9abc08b63fcaf796c170f08809d65ffafaf7fb486a69a06a2bcde19284",
       "fingerprint": "99a5d2295f2e4bfdbba206d9eef9e57bc957453f120131a237bfeb2182913571",
@@ -2046,6 +2064,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "4db33ebb05e65c41a75479c251ba9a91ed561594cfa2e693c57dabee518d39db",
+      "match_id": "eccfa893a652512f8dfa5a0cb41be45d18e7d2e5c37561043d68f7271a984ebf",
+      "fingerprint": "fcb55f7346f7701d5e2568b0a8e8fb12d4afd5e5c35609c613877be94ffefe9d",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/left-out-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
       "identity": "4e09841b73879d9b4555b419884afa17220ee45f6333b8c6f3a0ca303ebe53d0",
       "match_id": "3b8eb38a4f1d2926f9c707c1df33d20cce9aee66353425580012c3a59486df55",
       "fingerprint": "3f3c3d442c66eb0495546a08841b9c4870137d2a593f44aa4ef97a5e73089164",
@@ -2143,6 +2170,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/decisions.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "51acd3dddb8efc74eb46944cc73b59b41bfd6310eb21db26ead0f1e031187fec",
+      "match_id": "f8fe911c41cfee7a1c15f6e9caaf49ec0b50d96dd2b6d7534f13901e26bdc5e7",
+      "fingerprint": "2c4e944f001deda883aa3037f9a5cfc912e5a7e395765b12c1111eb127c67090",
+      "severity": "medium",
+      "title": "RegExp() called with a `kind` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
+      "file_path": "mcp/lib/engine/shell-values.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "51ca140b09d84306123fe4b06939c7fc487032cf80ff98dca9063910b4aebc8d",
@@ -2440,6 +2476,15 @@
       "title": "RegExp() called with a `rule` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
       "file_path": "mcp/lib/engine/classify.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "59a8cf8e0b79431043a258937311e97a54051716856ce24c74ccf582e2fed9ce",
+      "match_id": "c6145e834e1bd66ac26e6472ec2b6c602041a38e8e08863bad0778c4d2332cd8",
+      "fingerprint": "9229fcc7e90b6eee9f1b3df5da975a008674d57b15d69756ab847e4413829cea",
+      "severity": "medium",
+      "title": "RegExp() called with a `name` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
+      "file_path": "mcp/lib/engine/shell-carried.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "59c9287c4c03755fe16e24fb1af19a6c4032488394470c7e8f763a60ee21e86d",
@@ -3630,6 +3675,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "7beebdc912fc8cd10c62dcd3ae5156df8abf49f8d1f0cc348ba32905a8c2f304",
+      "match_id": "296cf8efe3bd5c53b5ecacc052d6992b776928fc59136b25905491757afa8ce5",
+      "fingerprint": "efd43384f0e23f1d409a97c062990733e2a14ddd259cd0dfd4199ee2711f3099",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/left-out-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
       "identity": "7c2aba977437dd3f71290be7ad58c908d2dab9f9011e617fa7d5faf0e6e6021f",
       "match_id": "993909264df236cfe8c8456a5b1ef05b29d8679853ccb373e3a2ba752e77da4f",
       "fingerprint": "f3e02d1c8bd32f4f318ad66589e1ca7cf65f21eec3b3307d5a86de45d3c214bf",
@@ -3655,6 +3709,15 @@
       "title": "Depending on the context, user control data in `Object.assign` can cause web response to include data that it should not have or can lead…",
       "file_path": "mcp/lib/engine/guards.js",
       "added": "2026-12-05T14:19:15.745Z"
+    },
+    {
+      "identity": "7d6e8dafcd5eb7ff9f6c5ab54879c2ef2ec4146f09f9c271d3bc09ed75853c45",
+      "match_id": "58bb2bb10ffc05aedccc57548a43b913caf1fda8d5cb910094599e02f2009319",
+      "fingerprint": "72a19cdb13b03102a87b1326080c9558233b88b0397221fb8a21c99f41316471",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/left-out-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "7d70be4e9ba09afca20c30ea37863011e355cf03ee092bd306256351a38fb259",
@@ -3754,6 +3817,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/scaffold.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "817a4ee4f577e463749f9f97f59d0cafed21c0f1c70554efedad678ea91e222c",
+      "match_id": "4feae0ce94f5fa70875a86309130b6c02e351846e32e42cd51b7de322fc32bec",
+      "fingerprint": "e69a238dc9dedbb0fc77360cced3851ed02f57177d3c3465df97305fdaab790c",
+      "severity": "medium",
+      "title": "RegExp() called with a `name` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
+      "file_path": "mcp/lib/engine/shell-carried.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "81b83da177af0c0e492c2b70e7a226f99d6f29a32c5194bd84089726e530cc3c",
@@ -4197,6 +4269,15 @@
       "added": "2026-12-18T11:35:28.199Z"
     },
     {
+      "identity": "8ceae69c71d14a2c5c095fe6fad7bf169dcf6eb6270a5be27a649a2086d51f19",
+      "match_id": "3e4b7cb0eb0229dc4d840907739832f2afb44857c5db4809855190782b2dbdf3",
+      "fingerprint": "c2b73fe7b48cb57fc483df3ab38d71f9ddd62052aaf3d15ed7e01e2ed3c5b8a6",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/shell-lex-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
       "identity": "8d38b5545a4a41179f1dcdc01c8a7943db430ee3dbda5a5158b9b00fc7db6f80",
       "match_id": "6d60455c1c4ac0be6422a45c4013db9a9da483dc3b2ffe68e4986568f5a1be43",
       "fingerprint": "783a10f33a8d0157f27fd16ea72ad6c53690b5e3e230fec619118267d4c2c705",
@@ -4348,6 +4429,24 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "hooks/after-hook.js",
       "added": "2026-12-18T23:16:41.206Z"
+    },
+    {
+      "identity": "93d0fb1de2677fab6d85910a0090c04f3f07c9ceb1125105ff9a98bae95ff32a",
+      "match_id": "ecf21dacd3b20a7727e9d3b0ce2fc34799b44ad98b99038425d35143431c379c",
+      "fingerprint": "c90a80b97d43dcde25e172f5472561691a087204a05f24e2ea25a296f344d7b2",
+      "severity": "medium",
+      "title": "RegExp() called with a `kind` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
+      "file_path": "mcp/lib/engine/shell-values.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
+      "identity": "93fd4e1ebfe4fb0cfd1075db8f9d4b03f1aa108eb923ca4ce39767243aa6a8fa",
+      "match_id": "6dbd951fa996be0a520dceafb7e9710e5d7a6aaf3aa2e2c0b5ba7f4ae307fcde",
+      "fingerprint": "a38b4916c7986f8191284dbfc69e24db4f3cb9c9c78cf20d6f6c11df86de6ca3",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/left-out-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "94891daf917577ca41a837130b1382bac4accc53def1111810de2455c71a7f20",
@@ -4647,6 +4746,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "9ee1b08ad3827c6b80e1536beee9e9eadb7db5939eb764635c037823292e4916",
+      "match_id": "bcd6ce92cb61ab0b08854ba877a517288cae030a7fff1f66a0ae5664766bc413",
+      "fingerprint": "f2d6ce069e6cccc7c392eab99e24dbdeef59ffd0ca06c4d561fa0e22f8449460",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/left-out-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
       "identity": "9ee75bcadb816fbb794d805279a394ef7c00dddab670de44b4579baa2fb7d8ee",
       "match_id": "a1ff1ad2148d1d5362af63714ffd2891a9cc7abb729e18a33f492da69f259c03",
       "fingerprint": "2e23b17f46acae992475d12868a1963329342d18e69264f17e5c03ad58f462f4",
@@ -4735,6 +4843,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/prompts-resources.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "a2b7c0d0a41b35a0113de460a512d34fc9086ecc9fd8de651cf67d01fec9e54d",
+      "match_id": "711e98430e24cac6469ef17d18320cb1ae126a948e793e1a88d409991faed1dd",
+      "fingerprint": "9e4096cd09a717dc35b2b3f552fb57bfe54c4199c397a9614a7102a2d2151456",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/shell-lex-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "a3186b2a38f2480a399aa88c020c9ab95fc7dd20da632b6f76880ae898159a0b",
@@ -5392,6 +5509,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "hooks/readonly-hook.js",
       "added": "2026-12-03T13:32:14.885Z"
+    },
+    {
+      "identity": "b7ada2e459f693ad73364160c2c28fabea17a511ea9c71c6d088363dfcfb1cad",
+      "match_id": "c74f7abf7a2488b76f74fdb8fb214bc1509c9c8c7d62faf0c6d9be52f01ca24b",
+      "fingerprint": "90b000597229df837e6c77f2a24d7547cc3e2b94c1b5ff5004dd4d409cb3ed1d",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/left-out-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "b7f9689f858f19c30cb1660cc2f7a2894628dbf66762c42f7f38cf2ed172a944",
@@ -6645,6 +6771,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "e5904f4fb72c0cd722f205dbb05b3f5a7c52f7a9a6b5ef73d267de36144f2e77",
+      "match_id": "a024355979f9e3c85a1d57b583fabb4ff1fc65e6feaecc5b87f15e0e802ebb54",
+      "fingerprint": "19925648d4b85c9938bd9a19501d593b8aadcff827a98700442fe7b80a3c7a66",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/left-out-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
       "identity": "e5ce7cf3041d933a8735d8384b160e251fc53fbc956ea1ccd347f70e11201d80",
       "match_id": "6a2613b2759855a749c890b435447aac02c99eb9c7abe3c0ee1b615ad9b28d2e",
       "fingerprint": "ac93bb395b1b814c7e26f63e9fe5e8d124242f30ab95952aa7c4f5777892fccd",
@@ -6940,6 +7075,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/upgrade.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "ed6010720d0961716ed4d30b979ffb01cf6a94da3524f0bbe81faf017123f13b",
+      "match_id": "cf1b29cbb831158211c69c07fdc9e4537a24870fdff3a424f89fd858bc050435",
+      "fingerprint": "cffb9fb18e69ea1b521abef1cb67b6ecadf5a8091ab2c2928790a8206f05fa75",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/shell-lex-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "ed868062a056254a9d9a612e77a4b3c91dc0197d6b26f43bc3c24a7f86bbaa06",
@@ -7275,6 +7419,15 @@
       "added": "2026-11-27T01:02:20.330Z"
     },
     {
+      "identity": "f8cbe8174b84f4d211b0db54e8862c76f8d38c64b53eb3cda148015aa9e6a0d9",
+      "match_id": "0aef28377cf1e0de0b7c7adb85fca6a7684720b95abcd309014b20bebad148b7",
+      "fingerprint": "c306b5a4a2716f936b3b51851668ff20e4e62c5e40d3d0ee08b0fcb4660b615b",
+      "severity": "medium",
+      "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
+      "file_path": "scripts/shell-lex-check.js",
+      "added": "2026-12-21T13:30:54.993Z"
+    },
+    {
       "identity": "f8d9ca1db94b9392648a262c5ee397751213cb27ca37489f6be39a75c352ff55",
       "match_id": "595b040dd37a4ec0e3f3e69073c7cfb9c118dff9808b9382705b7c8d19ae4f08",
       "fingerprint": "c77cdd997cc962f927513ea0f186de1b7cbaca36efdb9e568496667aa1c5ccd5",
@@ -7309,6 +7462,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "hooks/after-hook.js",
       "added": "2026-12-18T23:16:41.206Z"
+    },
+    {
+      "identity": "fa6a7407136a8ddccfdde47f0684425221126db782f424514fdf26b736f5451c",
+      "match_id": "54334df817d964756b07d7e42681e748628d676a487b43d7fa3a201fb68e0e28",
+      "fingerprint": "1b34da0d8c24cfc29dcf0f0cc98b6a49818445782fd10df63d756b26a982a93f",
+      "severity": "medium",
+      "title": "RegExp() called with a `text` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) wit…",
+      "file_path": "mcp/lib/engine/shell-carried.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "fa81712d42d4b526db2ec76c65816a35faa5affd5834d53e63a57f63976eb40d",
@@ -7408,6 +7570,15 @@
       "title": "Detected possible user input going into a `path.join` or `path.resolve` function. This could possibly lead to a path traversal vulnerabil…",
       "file_path": "mcp/lib/engine/templates.js",
       "added": "2026-11-27T01:02:20.330Z"
+    },
+    {
+      "identity": "fe0a67572f00ab04bd6d8d0b73892dda72c8b706197a2399d4b3c317db48a8ca",
+      "match_id": "baed4235c20be46c617331bf3de5d40768c7cced60d996762cfeb9a7cf4b4040",
+      "fingerprint": "be09f1537303bd64f08eaba896c40d9d147f04b20f3f426d2761b87c24fd1dbe",
+      "severity": "medium",
+      "title": "RegExp() called with a `re` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) withi…",
+      "file_path": "mcp/lib/engine/shell-carried.js",
+      "added": "2026-12-21T13:30:54.993Z"
     },
     {
       "identity": "fe4a0333bd984afe4eef6a0d81ac0786f132cd6fdb844208cb38146f94415ac9",
