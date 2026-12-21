@@ -1,7 +1,7 @@
 "use strict";
 // Lifecycle — create --branch: a feature's own git branch (spec_create {branch}) — the name, its validation, the record, the merge driver, the readers.
 // The engine never runs git: these tests build the repository's FILES (HEAD, loose refs, packed-refs, a worktree's .git file) —
-// no git needed. cli/tests/12-lifecycle-branch.js runs the CLI in a real repository.
+// no git needed. cli/tests/12-lifecycle-branch*.js run the CLI in a real repository.
 
 const fs = require("fs");
 const path = require("path");
@@ -254,7 +254,7 @@ exports.run = async ({ ok, skip, all, rpc, payload, S, tmp, fsCalls, require }) 
 
   // 1.45 BASE — the base the project checks ran on, engine side (CRITIQUE-BASE E1–E8): featureBase's rule, its parity with
   // guardianDiffBase, finish's standing from finish --run's onBase records against the base's tip read from the refs FILES, the
-  // record's one validator (onBaseOf), and the execution gate (gateOnly) reading no ref file. cli/tests/12-lifecycle-branch.js runs it in git.
+  // record's one validator (onBaseOf), and the execution gate (gateOnly) reading no ref file. cli/tests/12-lifecycle-branch-base*.js run it in git.
   {
     const E = require("./lib/engine/index.js");
     const TIP = "c".repeat(40), OLD = "d".repeat(40), HD = "e".repeat(40);
