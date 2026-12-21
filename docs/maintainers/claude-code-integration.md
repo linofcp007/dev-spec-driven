@@ -725,7 +725,8 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     `runUntilContext`). The grant's `run.until` and the record's `start.until` keep it;
     the queue's end is `endDoneUntil`. `validGrant`: `until` is a string exactly when the mode is `until` (a run keeps it in
     `run`). `dev-spec run plan` lists each queued feature's stops (`featureStops`: the stories still ahead — whose stop is not
-    behind the next task —, their title, the open tasks up to the stop and its checkpoint; the first 30 printed) and, with
+    behind the next task —, their name — `storyName`: requirements.md's `### US-n (P1): <name>` without the id and priority, else
+    the tasks.md heading naming it —, the open tasks up to the stop and its checkpoint; the first 30 printed) and, with
     `--until <story|feature>`, the stop's plan and the line to type (`/executeTask <feature> --autopilot until US-3`). With
     `<feature>` named the word is a story of it; without, a story id that no roadmap feature has as its slug reads as a story
     — of the ONE queued feature that has it (several → `until-ambiguous`) — and any other word as a roadmap feature. The semantic reading ("until the Google login works") is the model's, never the engine's: the reference

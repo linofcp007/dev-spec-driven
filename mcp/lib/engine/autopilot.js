@@ -44,11 +44,11 @@ const i18n = require("../i18n.js");
 // Owned by other engine modules — used at call time only; engine/index.js links them once every module has loaded.
 let existingFeature, featureLang, projectLang, statusLine, approvalGuardLevel, statusProse, STATUS_NOT_DONE_RE, STOP_MESSAGE_MAX,
   roadmap, readState, featureBranchRecord, gitRepoFacts, gitDirsOf, sessionSame, locateFeatures, projectChecks, isGuardianCheck, suiteStatus,
-  decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail;
+  decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail, criteriaText, storyContext;
 function __link(E) {
   ({ existingFeature, featureLang, projectLang, statusLine, approvalGuardLevel, statusProse, STATUS_NOT_DONE_RE, STOP_MESSAGE_MAX,
     roadmap, readState, featureBranchRecord, gitRepoFacts, gitDirsOf, sessionSame, locateFeatures, projectChecks, isGuardianCheck, suiteStatus,
-    decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail } = E);
+    decisionLog, DECISIONS_FILE, readIfExists, specsRoot, isDirSafe, writeFileAtomic, writeIfAbsent, specWrite, readLogTail, criteriaText, storyContext } = E);
 }
 
 const AUTOPILOT_STALL_STOPS = 3; // stops in a row without a covered task ticked → the end (Claude Code's own cap, 8, resets on every tool call)
@@ -180,17 +180,27 @@ function untilCover(pdir, slug, lng, word) {
   if (at.section > s.stop) return { at, label, refused: "past", word: s.id };
   return { ...coverFrom(next, at, label, blocks.filter((b) => b.section <= s.stop)), until: s.id, stop: s.stop, checkpoint: s.checkpoint };
 }
+// A story's name for `run plan` — what a request in words is matched against: requirements.md's `### US-n (P1 — MVP): <name>`, its
+// words after the id, a priority in brackets and a colon or dash (tasks.js storyContext, the brief's reading of the heading); else
+// the tasks.md heading naming it (storyStop's title — the template's `## Story US-1 (P1 — MVP)` names no more than the id); else null.
+function storyName(reqText, s) {
+  const ctx = reqText ? storyContext(reqText, s.n) : null;
+  const name = ctx ? ctx[0].replace(/^US-\d+\s*(?:\([^)]*\))?\s*[:—–-]?\s*/, "").trim() : "";
+  return name ? cutPoints(name, CHECKPOINT_TEXT_MAX) : s.title;
+}
 // A queued feature's stops for `run plan`: each story still ahead (its stop not behind the next task), in file order → [{ story, title,
 // open (the open tasks up to its checkpoint), checkpoint }].
 function featureStops(pdir, slug, lng) {
   const { next, blocks } = rowOf(pdir, slug, lng);
   const at = taskStep(next) ? blocks.find((b) => b.number === next.task) || null : null;
   if (!at) return [];
+  const f = existingFeature(pdir, slug);
+  const reqText = f.ok ? criteriaText(f.dir) : null;
   const out = [];
   for (const n of storyNumbers(blocks)) {
     const s = storyStop(blocks, n);
     if (!s || s.stop < at.section) continue;
-    out.push({ story: s.id, title: s.title, open: uniq(blocks.filter((b) => b.section <= s.stop && !b.done).map((b) => b.number)).length, checkpoint: s.checkpoint });
+    out.push({ story: s.id, title: storyName(reqText, s), open: uniq(blocks.filter((b) => b.section <= s.stop && !b.done).map((b) => b.number)).length, checkpoint: s.checkpoint });
   }
   return out;
 }

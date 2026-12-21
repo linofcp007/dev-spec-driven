@@ -131,7 +131,9 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
         withAll: "/executeTask billing --autopilot all until US-2", twice: "/executeTask billing --autopilot until US-1 until US-2",
         notStory: "/executeTask billing --autopilot until receipts", noStory: "/executeTask billing --autopilot until US-7",
         runNamed: "/executeTask billing --autopilot run until billing", runUnknown: "/executeTask --autopilot run until nope",
-        runControl: "/executeTask --autopilot run until x" + ESC + "[31mred", awayOff: "/executeTask billing --autopilot until US-2 away" };
+        runControl: "/executeTask --autopilot run until x" + ESC + "[31mred", awayOff: "/executeTask billing --autopilot until US-2 away",
+        // (mutation pass) M1: a story id followed by more is no story id; M16: a long word is named back cut to 40 code points
+        notStoryTail: "/executeTask billing --autopilot until US-2x", runLong: "/executeTask --autopilot run until " + "y".repeat(60) };
       for (const [k, line] of Object.entries(lines)) { const g = granted(p, line); G[k] = { out: g.out, file: grantIn(g.sid) }; }
       // past: US-1's tasks ticked, the next task (4) lies after its checkpoint
       const p2 = proj(); feat(p2, "billing", STORIES); [1, 2, 3].forEach((n) => tick(p2, "billing", n));
@@ -152,6 +154,15 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
         "behind the next task": () => js(G.past.out) === js(refused(R.untilPast("billing", "US-1", steps.implement({ task: 4 })))) && G.past.file === null,
         "away, the guard off": () => js(G.awayOff.out) === js(refused(A.awayGuard())) && G.awayOff.file === null,
         "the texts exist": () => typeof Rr.untilBare === "function" && typeof Rr.onUntil === "function",
+        "a story id with a tail (M1)": () => js(G.notStoryTail.out) === js(refused(R.untilNotStory("US-2x"))) && G.notStoryTail.file === null,
+        "a long word cut (M16)": () => js(G.runLong.out) === js(refused(R.untilNoFeature("y".repeat(39) + "…"))) && G.runLong.file === null,
+      });
+      // (mutation pass, M20) the engine refuses an until with no word on its own — the hook's refusal is the first of two
+      const eBare = call("autopilotGrant", p, { feature: "billing", mode: "until" });
+      const eRunBare = call("autopilotGrant", p, { mode: "run", until: "" });
+      all("1.60 autopilot (refusals, the engine's own): mode until with no word, and run with an empty until, refused with untilBare (got " + js({ eBare, eRunBare }).slice(0, 1200) + ")", {
+        "until, no word": () => !!eBare && eBare.ok === false && eBare.message === A.refused(R.untilBare(), false),
+        "run until nothing": () => !!eRunBare && eRunBare.ok === false && eRunBare.message === A.refused(R.untilBare(), false),
       });
     }
 
@@ -227,6 +238,17 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
         "the report": () => !!report && report.until === "beta" && js(report.queue) === js(["alpha", "beta"]) && report.end === "done",
         "the stop not runnable now": () => !!file2 && js(file2.run.queue) === js(["alpha"]) && !!g2.out && g2.out.systemMessage.includes("beta ("),
       });
+      // (mutation pass, M9) a feature AFTER the stop that is not runnable is not listed as skipped either: the plan ends at the stop
+      const p3 = proj();
+      feat(p3, "alpha", TWO); feat(p3, "beta", TWO); feat(p3, "gamma", TWO, { through: "requirements" });
+      const whole = call("runPlan", p3, {}), upTo = call("runPlan", p3, { until: "beta" });
+      const g3 = granted(p3, "/executeTask --autopilot run until beta");
+      all("1.60 autopilot (run until a feature, M9): a feature after the stop that is not runnable is neither taken nor named among those skipped — the plan, its grant's texts (got " +
+        js({ whole: whole && whole.skipped, upTo: upTo && upTo.skipped, out: g3.out }).slice(0, 1500) + ")", {
+        "the whole plan skips gamma": () => !!whole && js(whole.skipped.map((s) => s.feature)) === js(["gamma"]),
+        "up to beta: no skip": () => !!upTo && upTo.ok === true && js(upTo.skipped) === "[]" && js(upTo.queue.map((q) => q.feature)) === js(["alpha", "beta"]),
+        "the grant names no gamma": () => !!g3.out && !g3.out.systemMessage.includes("gamma") && !g3.out.additionalContext.includes("gamma"),
+      });
     }
 
     // ---- run plan: the stops, --until, and the line that grants ----------------------------------------------------------------
@@ -255,7 +277,7 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
       all("1.60 run plan (stops and --until): each queued feature lists its stories still ahead (title, open tasks up to its checkpoint, the checkpoint) — a story behind the next task drops out; --until a story gives its plan and the line, and that line grants the same tasks; --until a roadmap feature cuts the queue; a story several features have, none has, a word that is no story id, an unknown feature — each refused with its code (got " +
         js({ plan0: plan0 && plan0.queue, plan1: plan1 && plan1.queue, story, gs: gs && grantIn(gs.sid), U }).slice(0, 4000) + ")", {
         "the stops": () => !!plan0 && js(plan0.queue[0].stops) === js([
-          { story: "US-1", title: "Story US-1 (P1 — MVP)", open: 3, checkpoint: "US-1 works." },
+          { story: "US-1", title: "Pay", open: 3, checkpoint: "US-1 works." },
           { story: "US-2", title: "Story US-2 (P2): Receipts", open: 4, checkpoint: "US-2 works." },
           { story: "US-12", title: "Story US-12 (P3): Refunds", open: 5, checkpoint: "US-12 works." }]),
         "a story behind: gone": () => !!plan1 && js(plan1.queue[0].stops.map((s) => [s.story, s.open])) === js([["US-2", 1], ["US-12", 2]]),

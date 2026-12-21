@@ -78,12 +78,12 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
     const eng0 = S.runPlan(p, { watchdog: false });
     const beta = (eng0.skipped || []).find((s) => s.feature === "beta") || {};
     // 1.60: alpha's stops — every task tagged [US1], no heading naming it: one stop, its last section's, no title
-    const want0 = [R.queueHead(1), R.queueItem("alpha", steps.implement({ task: 1 })), R.stop("US-1", null, 4), R.skippedHead(1), R.item(beta.reason), R.guard("ask"), R.checks("test"),
+    const want0 = [R.queueHead(1), R.queueItem("alpha", steps.implement({ task: 1 })), R.stop("US-1", "Pay", 4), R.skippedHead(1), R.item(beta.reason), R.guard("ask"), R.checks("test"),
       R.guardianOff, R.line("/executeTask --autopilot run away"), R.untilHint, R.watchdogOff, R.launch("PowerShell", eng0.launch && eng0.launch.powershell), R.launch("bash / zsh", eng0.launch && eng0.launch.posix)];
     all("1.47 run plan: --json prints the engine's runPlan (the queue, each skip with its code and reason, the approval guard, the checks, dev-guardian's gate, the line to type, the watchdog read from the CLI's own environment, the launch lines); the human lines say the same in order; nothing written; 1.60: each queued feature's stops under it and the until hint after the line (got " +
       js({ j0: J0.j, h0: lines(H0.out), h1: lines(H1.out) }).slice(0, 2400) + ")", {
       "--json = runPlan": () => J0.code === 0 && js(J0.j) === js(eng0),
-      "the queue and the skip": () => !!J0.j && js(J0.j.queue) === js([{ feature: "alpha", next: steps.implement({ task: 1 }), stops: [{ story: "US-1", title: null, open: 4, checkpoint: "US-3 works." }] }]) && beta.code === "deps" && beta.detail === "alpha",
+      "the queue and the skip": () => !!J0.j && js(J0.j.queue) === js([{ feature: "alpha", next: steps.implement({ task: 1 }), stops: [{ story: "US-1", title: "Pay", open: 4, checkpoint: "US-3 works." }] }]) && beta.code === "deps" && beta.detail === "alpha",
       "the watchdog set": () => !!J1.j && J1.j.watchdog === true && J0.j.watchdog === false,
       "the lines": () => H0.code === 0 && js(lines(H0.out)) === js(want0),
       "the watchdog set: said, no launch lines": () => js(lines(H1.out)) === js([...want0.slice(0, 10), R.watchdogOn]),
@@ -225,6 +225,22 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
     const p2 = path.join(tmp, "run-until-report"); S.initProject(p2, ["core"], "en");
     record(p2, [{ ev: "start", run: RUN_ID, at: RUN_ID, session: "x", mode: "run", away: false, lang: "en", queue: ["zeta"], skipped: [], decisions: {}, until: "zeta" }, { ev: "end", run: RUN_ID, code: "done" }]);
     const rep = cli(p2, ["run", "report"]), repJ = cli(p2, ["run", "report", "--json"]);
+    // (mutation pass, M22) a feature with 32 stories ahead: the plan prints the first 30 stops, then how many more; --json all 32
+    const p3 = path.join(tmp, "run-until-many"); S.initProject(p3, ["core"], "en");
+    const many = S.createFeature(p3, "many", ["core"], "Invoices", undefined, "en");
+    fill(many.dir, "many");
+    const manyTasks = ["# Tasks: many", ""];
+    for (let k = 1; k <= 32; k++) manyTasks.push("## Phase " + k, "", "- [ ] " + k + ". [US" + k + "] Step " + k, "  - _Requirements: US-1.AC-" + (k === 1 ? 2 : 1) + "_", "  - _Verify: " + RUN + "_", "**Checkpoint:** US-" + k + " works.", "");
+    fs.writeFileSync(path.join(many.dir, "tasks.md"), manyTasks.join("\n"));
+    const manyApproved = S.approvePhase(p3, many.slug, null, "t", { through: "tasks" });
+    const M30 = cli(p3, ["run", "plan"]), M30j = cli(p3, ["run", "plan", "--json"]);
+    const stopLines = lines(M30.out).filter((l) => /^ {4}US-\d+ /.test(l));
+    all("1.60 run plan (M22): 32 stories ahead — the human plan prints the first 30 stops then +2 more; --json keeps all 32 (got " +
+      js({ approved: manyApproved && manyApproved.ok, n: stopLines.length, last: stopLines.slice(-1), more: lines(M30.out).filter((l) => /more$/.test(l)), json: M30j.j && M30j.j.queue && M30j.j.queue[0] && M30j.j.queue[0].stops.length }) + ")", {
+      "30 printed": () => stopLines.length === 30 && stopLines[29].startsWith("    US-30 "),
+      "then +2 more": () => lines(M30.out).includes(R.stopsMore(2)),
+      "--json: all": () => !!M30j.j && M30j.j.queue[0].stops.length === 32,
+    });
     const USAGE = "dev-spec run plan [<feature>] [--until <story|feature>] | report";
     all("1.60 run plan --until: a story of the feature named (its id read as US-1) prints the stop's line and the line that grants it; a roadmap feature cuts the queue and prints `run until`; --json = the engine's runPlan; a story several queued features have, an unknown feature — exit 1 with the engine's words (--json: its code); --until with no word, on report, or a feature without --until — the usage; report names the stop it was given; nothing written (got " +
       js(Object.fromEntries(Object.entries(U).map(([k, v]) => [k, lines(v.out).slice(0, 12)]))).slice(0, 3000) + ")", {

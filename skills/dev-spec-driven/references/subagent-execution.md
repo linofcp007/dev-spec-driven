@@ -577,7 +577,8 @@ that one the autopilot ends: present it and the stories passed unseen as item 1 
 US3 — granted by the user (/executeTask <feature> --autopilot until US-3)`. `/executeTask --autopilot run until <feature>`
 runs the queue up to that feature, never past it. **Asked in words** — "work alone until the Google login works", "run the
 roadmap up to the export": find the ONE story or roadmap feature the words name, by its id or its title (`dev-spec run plan`
-lists each queued feature's stories still ahead; without a shell, the stories of `tasks.md` and the roadmap); two fit — ask
+lists each queued feature's stories still ahead, named as requirements.md names them; without a shell, requirements.md's
+stories and the roadmap); two fit — ask
 which; none — list them. Then give the user `dev-spec run plan [<feature>] --until <it>`'s line to type (or, without a
 shell, the line itself: `/executeTask <feature> --autopilot until US-n`), with what it covers and what a checkpoint passed
 unseen loses. You never type it or start the work: the grant is the user's own line.
