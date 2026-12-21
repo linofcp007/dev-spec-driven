@@ -73,7 +73,9 @@ function handsOn(seg, mode, ctx) {
     if (only) kept.push(only);
     const text = k < 0 || NAMERS.has(approvalProgram(s[k])) ? s.join(" ").replace(RE_LEFT_OUT, "") : null, t = text === null ? null : saysState(text, mode, ctx);
     if (t !== null) return kept.length && isPrint(s, k) && !/[$*?[{`%\\]/.test(text) && kept.some((w) => !text.toLowerCase().includes(w)) ? null : t;
-    const fed = fedText(s), f = fed ? saysState(fed, mode, ctx) : fileCarried(readsFrom(s).concat(k >= 0 && !leavesOut(s, k) ? s.slice(k + 1) : []), ctx);
+    // (a word before the one taken for the program that may be the program itself — a substitution's, a name's —: that one is an operand too, `"$(echo cat)" f`)
+    const from = k > 0 && s.slice(0, k).some((w, j) => w === "" || (s.subst || []).includes(j) || RE_APPROVAL_VAR_WORD.test(w)) ? k : k + 1;
+    const fed = fedText(s), f = fed ? saysState(fed, mode, ctx) : fileCarried(readsFrom(s).concat(k >= 0 && !leavesOut(s, k) ? s.slice(from) : []), ctx);
     if (f !== null) return f;
   }
   return null;
@@ -83,9 +85,22 @@ const first = (list, f) => { for (const x of list) { const t = f(x); if (t !== n
 function within(seg, segs) { const out = []; for (let j = seg.idx - 1; j >= 0 && segs[j].lex > seg.lex; j--) out.push(segs[j]); return out; }
 function behind(seg, segs) { const out = []; for (let j = seg.idx + 1; j < segs.length && (segs[j].lex > seg.lex || segs[j].depth > seg.depth || (segs[j].brace || 0) > (seg.brace || 0) || segs[j].contOf === seg); j++) out.push(segs[j]); return out; }
 // `$(echo node cli approve x tasks)`, `$x$(echo rm) y`: does a substitution give a Bash command its own first word — behind what may come to nothing, a name's value?
+// (review 3's verdict: behind a special parameter `$@`, `"$1"`, which may come to nothing too, and behind a wrapper's options and their values —
+// `nice -n 1`, `timeout -s KILL 5`, `exec -a x`; an element of a list `x=( $(ls .specs) )` is a value, no command; and one in "…" alone is ONE
+// word — a program's or a script's name, never its arguments: `node "$(cygpath -w "$TEMP/x.mjs")"` runs a script, as `node "$TEMP/x.mjs"` does)
+const RE_MAY_BE_NOTHING = /^(?:["']|\$(?:\{[^{}]*\}|[A-Za-z_]\w*|[@*#?$!0-9-]))*$/, RE_BEHIND_WRAPPER = /^(?:-|\d)/;
 function saysItself(seg) {
-  const subst = seg.subst || [], i = subst.length ? seg.findIndex((w, j) => subst.includes(j) || !(w === "" || RE_BASH_GROUP_WORD.test(w) || /^[A-Za-z_]\w*\+?=/.test(w) || RE_APPROVAL_VAR_WORD.test(w) || APPROVAL_WRAPPERS.has(approvalProgram(w)))) : -1;
-  return i >= 0 && subst.includes(i) && !/^[A-Za-z_]\w*\+?=/.test(seg[i]);
+  const subst = seg.subst || [], g = seg.groupOf;
+  if (!subst.length || (g && /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/.test(String(g[g.length - 1] || "")))) return false;
+  let wrapped = false, option = false;
+  const i = seg.findIndex((w, j) => {
+    if (subst.includes(j)) return true;
+    const by = APPROVAL_WRAPPERS.has(approvalProgram(w)), skip = w === "" || RE_BASH_GROUP_WORD.test(w) || /^[A-Za-z_]\w*\+?=/.test(w) || RE_APPROVAL_VAR_WORD.test(w) || RE_MAY_BE_NOTHING.test(w) || by || (wrapped && (RE_BEHIND_WRAPPER.test(w) || option));
+    option = wrapped && /^-[A-Za-z]$/.test(w); // (a letter's option: the word after it may be its value)
+    wrapped = wrapped || by;
+    return !skip;
+  });
+  return i >= 0 && subst.includes(i) && (!seg.substBare || seg.substBare.includes(i)) &&!/^[A-Za-z_]\w*\+?=/.test(seg[i]);
 }
 // … the simple commands that print those words
 const spokenIn = (segs) => new Set(segs.filter(saysItself).flatMap((s) => within(s, segs)));
@@ -145,7 +160,8 @@ function noteCarried(words, mode, ctx) {
   // (`$x$(echo rm -rf …)`: its own words, behind one no text gives)
   if (mode === "bash" && saysItself(seg)) noteLoose(W, first(within(seg, segs), hands));
   // (a folder no text gives, that carries one: what stands in it is read from there)
-  if (RE_CDS.test(p)) ctx.carryAt = ctx.lost && !ctx.cwds ? carriedBy(seg.slice(k + 1).join(" "), mode, ctx) : null;
+  // (Bash: a `cd -` goes where OLDPWD says, a name may be looked for in CDPATH's folders — what the text gave them, as well)
+  if (RE_CDS.test(p)) ctx.carryAt = ctx.lost && !ctx.cwds ? carriedBy(seg.slice(k + 1).join(" ") + (mode === "bash" ? " $OLDPWD $CDPATH" : ""), mode, ctx) : null;
   // (the names a remover reads from a text — `xargs rm <<< …` —, and those a function of the command's own is fed, where it does something to a file)
   const out = /^(?:cp|copy-item|copy|cpi)$/.test(p), last = seg[seg.length - 1] || "";
   if (!seg.pipeFrom && isFileProgram(p) && !(out && seg.includes("{}") && !last.includes("{}")) && seg.slice(0, k).some((w) => /^(?:xargs|parallel)$/.test(approvalProgram(w)))) { const fed = fedText(seg); const t = fed ? says(fed) : fileCarried(readsFrom(seg).concat(seg.slice(1, k)), ctx); noteLoose(W, t === null && (seg.procs || []).length ? first(within(seg, segs), hands) : t); }

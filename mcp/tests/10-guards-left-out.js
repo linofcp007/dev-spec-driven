@@ -30,7 +30,7 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
   }
   // …a project elsewhere that guards nothing, and one at ask: the same commands
   {
-    const all = Object.values(rows).flatMap((g) => (g.deny || []).concat(g.ask || [])), wrong = all.filter((l) => decide(...parts(l), "ask") !== "ask").concat(Object.values(rows).flatMap((g) => g.silent).filter((l) => decide(...parts(l), "ask") !== "silent"));
+    const all = Object.values(rows).flatMap((g) => (g.deny || []).concat(g.ask || [])), wrong = all.filter((l) => decide(...parts(l), "ask") !== "ask").concat(Object.values(rows).flatMap((g) => g.silent || []).filter((l) => decide(...parts(l), "ask") !== "silent"));
     ok(!wrong.length, "1.58 left out — at level ask: asked about, or let through, the same (wrong: " + js(wrong) + ")");
   }
   // …it reads a text once: four times as long, no more than in proportion

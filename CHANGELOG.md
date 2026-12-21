@@ -26,22 +26,35 @@ approval guard (`ask` or `deny`). No new tool, command, operation or dependency;
 ### Fixed
 - **The guard reads a command as the shell does.** Some ways of writing a command made the guard and the shell split it differently, so
   the shell could run an approval that the guard took for text. In PowerShell these were quotes, comments and strings in unusual places.
-  In Bash they were a broken list, after which Bash goes on with the next line, and `#` or `<<` inside arithmetic. They were also braces
+  In Bash they were a broken list, after which Bash goes on with the next line, and `#` or `<<` inside arithmetic, the older `$[ … ]` too. They were also braces
   and quotes inside `${ … }`, a `<(` there, a `case` inside `$( … )`, back-ticks inside back-ticks, and a carriage return or a
   non-breaking space where Bash sees a letter. The guard now also reads each such text as its shell would, and refuses what either
   reading finds. This was checked against PowerShell's own parser and against Bash 5.2 and 5.3, on texts made at random and on each
   construct put inside each other one.
-- **Bash 5.3's `${ command; }` is read.** Bash 5.3 runs what stands inside `${ … }` when a blank follows the brace, and Git for Windows
-  ships it. The guard took it for a value. It now reads the commands inside.
+- **Bash 5.3's `${ command; }` is read, and asked about.** Bash 5.3 runs what stands inside `${ … }` when a blank follows the brace, and Git for Windows
+  ships it. The guard took it for a value. It now reads the commands inside. What they leave behind, such as a `cd` or a variable they set,
+  lasts past them, and the guard can't follow that. So a command that names `.specs/` or dev-spec and holds one is also asked about.
 - **A command printed by a substitution is asked about.** `$(echo node cli/dev-spec.js approve …)` runs the words `echo` prints, and the guard
-  said nothing. It now asks, as it does for an approval whose words it can't read. The same goes for a path of `.specs/` given that way to `rm`.
+  said nothing. It now asks, as it does for an approval whose words it can't read. The same goes for a path of `.specs/` given that way to `rm`,
+  and for words printed behind `$@`, behind a wrapper's options (`nice -n 1`, `timeout 5`), or from a here-string. An array filled by
+  `$(ls .specs)` is not asked about: its words are values, not a command. Nor is a substitution in double quotes, which is one word:
+  `node "$(cygpath -w "$TEMP/x.mjs")"` runs a script, as `node "$TEMP/x.mjs"` does.
 - **Git held in a variable is let through only where nothing else sets that variable.** `printf -vG …` could still give the variable
   another program. The variable's name must now appear on its own only where it is set.
 - **The guard asks where a command hands `.specs/` on out of its sight.** A command could keep the folder's name in a table, in a value
   split at a separator, or in a file it wrote and read again, or pipe it into a function of its own, and then remove what came out. The
   guard said nothing. It now asks, at `ask` and at `deny`, when a step that removes, moves or writes takes a name the command filled
-  from `.specs/`. It says nothing about a step that only reads, a count, a copy in a temporary folder, or a report file whose
+  from `.specs/`, also where the program that reads such a file comes from a variable or a substitution (`$x f | xargs rm -rf`). It says nothing about a step that only reads, a count, a copy in a temporary folder, or a report file whose
   name can't be a state file's.
+- **`cd -` and `CDPATH` are followed.** `OLDPWD=.specs; cd -` and `CDPATH=.specs; cd alpha` moved a command into the spec folder while the
+  guard thought it stayed where it was. The guard now follows them where the command sets them. Bash looks in the `CDPATH` folders
+  first and falls back to the current one, so the guard judges the command in both, where both are in the spec folder, and
+  otherwise in whichever one is. With dev-guardian's gate on, the same holds for `.guardian`:
+  `CDPATH=.guardian; cd x && rm -f ../baseline.json` removed the baseline unseen. Where the guard can't tell which folder `cd -`
+  goes to, it asks.
+- **A PowerShell alias or function set through `alias:` or `function:` is read.** `$alias:sls = 'Add-Content'` and
+  `${function:Get-Content} = '…'` turned a command that reads into one that writes, and the guard said nothing. They are now read like
+  `Set-Alias` and a function written out.
 - **More shapes are read, and refused at `deny`:** a path that climbs out of the folder `find` hands to a command; Bash's extended
   globs; a wildcard once a shell option lets it match names that start with a dot (the disk says whether `.specs/` is among them);
   a PowerShell script made from text written in the command; and git kept in a list or a table.
@@ -63,6 +76,8 @@ The 1.57.0 limits still hold, except where the items above change them.
   `.specs/` out of `*.md` or `*.json` files, or that removes folders whole (`rm -rf`).
 - A git command that restores everything in another folder (`git checkout -- .` after a `cd`) is still refused at `deny`: the guard can't
   know from the text which repository that folder belongs to. So is removing a folder inside a feature's own folder.
+- As in 1.57.0, the guard lets through names that `xargs` splits at a blank when it runs without `-0`, and a command that removes files by a
+  pattern without naming `.specs/` (`find . -name '*.lock' -delete`).
 
 ### Tests
 - `node mcp/test.js` 4321 assertions (was 4321), `node cli/test-cli.js` 788.

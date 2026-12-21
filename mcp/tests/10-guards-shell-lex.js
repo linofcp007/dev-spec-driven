@@ -32,6 +32,12 @@ exports.run = async ({ ok, skip, S, tmp, hookIn, require, __dirname }) => {
     const time = (t) => { let best = Infinity; for (let i = 0; i < 3; i++) { const t0 = process.hrtime.bigint(); B(t); best = Math.min(best, Number(process.hrtime.bigint() - t0) / 1e6); } return best; };
     const shapes = { lists: (n) => "x=(".repeat(n), sums: (n) => "((".repeat(n) + "1", subs: (n) => "$((".repeat(n), braces: (n) => "${".repeat(n), elements: (n) => "a[".repeat(n), heres: (n) => "cat <<E\n".repeat(n) + "${ x; }\n", runs: (n) => "${ ".repeat(n), blanks: (n) => ("a" + String.fromCharCode(13)).repeat(n) + "x=(" };
     for (const [what, text] of Object.entries(shapes)) { const a = time(text(2000)), b = time(text(8000)); ok(b < a * 10 + 40, "1.58 shell lex — four times the " + what + ": no more than in proportion (" + a.toFixed(1) + " ms, then " + b.toFixed(1) + " ms)"); }
+    // (review 3's verdict) a sum in a sum in a sum… around a long text: each place blanked once — no more than one sum as long
+    for (const [what, open, shut] of [["$((", "$((", "))"], ["$[", "$[", "]"]]) {
+      const deep = open.repeat(190) + "#<".repeat(30000) + shut.repeat(190), flat = open + " ".repeat((open.length + shut.length) * 189) + "#<".repeat(30000) + shut;
+      const a = time(flat), b = time(deep);
+      ok(b < a * 10 + 40, "1.58 shell lex — " + what + " in " + what + " 190 deep, around 60,000 characters: no more than one sum as long (" + a.toFixed(1) + " ms, then " + b.toFixed(1) + " ms)");
+    }
   }
   // …and the shells say so: texts made at random around an approval — where the shell runs it, the guard is not silent (scripts/shell-lex-check.js: tens of
   // thousands; a process of Windows' Bash takes a tenth of a second: few there). Bash elsewhere: each construct inside each other one too (--nest), a part of it

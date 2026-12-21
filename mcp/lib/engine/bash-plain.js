@@ -1,7 +1,7 @@
 "use strict";
 /*
  * dev-spec-driven engine — a Bash text in the spelling the guard's lexer (shell-lex.js) reads as Bash does (1.58). Where the two part — a list with something in it
- * that no list takes, after which Bash goes on with the next line; a sum, where `#` opens no comment and `<<` no here-document, and whose `$( )` runs; in `${ … }`,
+ * that no list takes, after which Bash goes on with the next line; a sum ($(( )), (( )), $[ ]), where `#` opens no comment and `<<` no here-document, and whose `$( )` runs; in `${ … }`,
  * a `{`, a quote holding a `}`, a `<(`; a blank of another kind, which Bash takes for a letter; a name's element, one word up to its `]`; a `case` in a substitution;
  * back-ticks in back-ticks; and Bash 5.3's `${ cmd; }`, which runs cmd — bashPlain gives the text as Bash takes it, and the lexer reads that too: a reading added,
  * none taken away, so that a text this scanner gets wrong is asked about at worst.
@@ -13,19 +13,29 @@
 function __link() { /* (nothing from the other modules) */ }
 
 const DEPTH = 200; // (a text nested deeper: the lexer says so itself, APPROVAL_LEX_DEPTH)
-const RE_MAY_DIFFER = /[\w\]]\+?=\(|\(\(|\$\{[^{}<>'"\\`$]*[{<>'"\\`$]|\\`|\$\$[({]|\$\{[\s|]|[^\S \t\n](?!\n)|\\\r|\w\[/, RE_RUNS_IN = /\$\{[\s|]/, RE_DQ_RUN = /"[^"]*\$\{[\s|]/;
+const RE_MAY_DIFFER = /[\w\]]\+?=\(|\(\(|\$\[|\$\{[^{}<>'"\\`$]*[{<>'"\\`$]|\\`|\$\$[({]|\$(?:\\\n)*\{(?:\\\n)*[\s|]|[^\S \t\n](?!\n)|\\\r|\w\[/, RE_RUNS_IN = /\$(?:\\\n)*\{(?:\\\n)*[\s|]/, RE_DQ_RUN = /"[^"]*\$(?:\\\n)*\{(?:\\\n)*[\s|]/;
 
 // The readings of the text as Bash takes it, each in the parts it runs; []: nothing in it is taken otherwise
+let runsText = null, runsSaid = false; // (the last text read, and whether a command runs in the shell itself in it)
 function bashPlain(text) {
   if (!RE_MAY_DIFFER.test(text) && !(/\bcase\b/.test(text) && /\$\(|`|[<>]\(/.test(text))) return [];
-  const runs = RE_RUNS_IN.test(text);
-  return [partsOf(text, false), runs ? partsOf(text, true) : [], runs && RE_DQ_RUN.test(text) && text.includes("'") ? partsOf(text, true, true) : []].filter((x) => x.length);
+  const runs = RE_RUNS_IN.test(text), second = runs ? partsOf(text, true) : [];
+  runsText = text;
+  runsSaid = second.runs === true;
+  return [partsOf(text, false), second, runs && RE_DQ_RUN.test(text) && text.includes("'") ? partsOf(text, true, true) : []].filter((x) => x.length);
+}
+// Does Bash 5.3 run a command in the shell itself in the text — `${ cmd; }` / `${| cmd; }`, read as code? A folder it moves to, a name it sets (REPLY) last
+// past it, which no reading follows (review 3's verdict: `echo x >> ${ cd .specs; echo roadmap.json; }`) — the approval guard asks (why "runsHere")
+function bashRunsHere(text) {
+  if (text !== runsText) { runsText = text; runsSaid = RE_RUNS_IN.test(text) && partsOf(text, true).runs === true; }
+  return runsSaid;
 }
 // (runsIn: a `${ … }` with a blank or a `|` behind its brace runs what is in it, as from Bash 5.3 on; an older one has no such word. loose: such a `${ … }` in
 // double quotes — Bash 5.3 reads the quotes in it in a way of its own, seen ending a `${x:-$'}'` at its `}`: each `'` in it is written `_`, so it ends nothing)
 function partsOf(text, runsIn, loose) {
   const edits = [], parts = [], sums = new Map(), stack = [], ends = []; // edits: [place, length, what stands there]; ends: each open sum's last `)`
-  let i = 0, from = 0, summed = 0, heres = [];
+  let i = 0, from = 0, summed = 0, heres = [], runs = false;
+  const past = (k) => { while (text[k] === "\\" && text[k + 1] === "\n") k += 2; return k; }; // (behind a line's continuation)
   const n = text.length;
   // What a `(` at `at` closes with, read as a sum: no comment in it, no here-document (a stretch is gone over once, however many open in it)
   const closes = (at) => {
@@ -43,11 +53,36 @@ function partsOf(text, runsIn, loose) {
     }
     return sums.get(at);
   };
+  // … the same for `$[ … ]`, Bash's older sum, with its `[` and `]`
+  const shuts = new Map();
+  let shut = 0;
+  const closesB = (at) => {
+    if (at >= shut) {
+      const open = [];
+      let k = at;
+      for (; k < n; k++) {
+        const c = text[k];
+        if (c === "\\") k++;
+        else if (c === "'" || c === "\"" || c === "`") { for (k++; k < n && text[k] !== c; k++) if (text[k] === "\\" && c !== "'") k++; }
+        else if (c === "[") open.push(k);
+        else if (c === "]") { if (!open.length) break; shuts.set(open.pop(), k); if (!open.length) { k++; break; } }
+      }
+      shut = k;
+    }
+    return shuts.get(at);
+  };
+  // (`#` and `<` — `>` too, in a sum — between s and e written as blanks, each place once: a sum in a sum lies within it)
+  let blankedLt = 0, blankedGt = 0;
+  const blank = (s, e, gt) => {
+    for (let k = Math.max(s, blankedLt); k < e; k++) if (text[k] === "#" || text[k] === "<") edits.push([k, 1, " "]);
+    blankedLt = Math.max(blankedLt, e);
+    if (gt) { for (let k = Math.max(s, blankedGt); k < e; k++) if (text[k] === ">") edits.push([k, 1, " "]); blankedGt = Math.max(blankedGt, e); }
+  };
   // (a sum is gone through, not over: what `$( )`, `${ cmd; }` or a quote in it holds runs — walk's "sum")
   const sum = (at) => { // at: the first of its two `(`
     const end = closes(at), inner = closes(at + 1);
     if (end === undefined || inner !== end - 1) return false;
-    for (let k = at + 2; k < inner; k++) if (text[k] === "#" || text[k] === "<" || text[k] === ">") edits.push([k, 1, " "]);
+    blank(at + 2, inner, true);
     stack.push("sum");
     ends.push(end);
     i = at + 2;
@@ -96,12 +131,21 @@ function partsOf(text, runsIn, loose) {
       if (two && sum(i + 1)) return true;
       // (`$((` and no sum: a text Bash reads up to its `)`, and runs later — no here-document goes past it, no comment)
       const end = two ? closes(i + 1) : undefined;
-      for (let k = i + 2; k < (end === undefined ? i : end); k++) if (text[k] === "<" || text[k] === "#") edits.push([k, 1, " "]);
+      if (end !== undefined) blank(i + 2, end, false);
       i += 2;
       stack.push("(");
     }
+    // (`$[ … ]`: Bash's older sum — no comment in it, no here-document, no redirection; what `$( )` in it holds runs)
+    else if (c === "$" && d === "[") {
+      const end = closesB(i + 1);
+      if (end !== undefined) { blank(i + 2, end, true); stack.push("sum"); ends.push(end); }
+      i += 2;
+    }
     else if (c === "$" && d === "$") { if (/[({]/.test(text[i + 2])) edits.push([i, 2, "x"]); i += 2; }
-    else if (runsIn && c === "$" && d === "{" && /[\s|]/.test(text[i + 2] || "")) { const by = text[i + 2] === "|" ? 2 : 1; edits.push([i + 1, by, "("]); i += by + 1; stack.push(quoted ? "run\"" : "run"); }
+    else if (runsIn && c === "$" && text[past(i + 1)] === "{" && /[\s|]/.test(text[past(past(i + 1) + 1)] || "")) {
+      const b = past(i + 1), after = past(b + 1), by = (text[after] === "|" ? after + 1 : b + 1) - (i + 1);
+      edits.push([i + 1, by, "("]); i += by + 1; stack.push(quoted ? "run\"" : "run"); runs = true;
+    }
     else if (c === "$" && d === "{") { i += 2; stack.push(quoted ? "\"{" : "{"); }
     else if (c === "$" && d === "'" && !quoted) { i++; escaped("'"); }
     else return false;
@@ -157,9 +201,9 @@ function partsOf(text, runsIn, loose) {
     else if ((c === "{" || c === "}") && stack.some((s) => s === "{" || s === "\"{")) edits.push([i, 1, " "]);
     i++;
   } return true; }
-  if (!walk(n)) return [];
+  if (!walk(n)) return Object.assign([], { runs });
   parts.push([from, n]);
-  if (parts.length === 1 && !edits.length) return [];
+  if (parts.length === 1 && !edits.length) return Object.assign([], { runs });
   const out = [];
   edits.sort((x, y) => x[0] - y[0]);
   let e = 0;
@@ -168,7 +212,8 @@ function partsOf(text, runsIn, loose) {
     for (; e < edits.length && edits[e][0] < end; e++) { if (edits[e][0] < at) continue; t += text.slice(at, edits[e][0]) + edits[e][2]; at = edits[e][0] + edits[e][1]; any = true; }
     if (any || parts.length > 1) out.push(t + text.slice(at, end)); // (every part, the first too: a `cd` in it leaves the next one there)
   }
+  out.runs = runs;
   return out;
 }
 
-module.exports = { bashPlain, __link };
+module.exports = { bashPlain, bashRunsHere, __link };

@@ -423,6 +423,25 @@ function cdsTo(words, k, mode, ctx) {
 }
 // Where a cd goes (shellTrackCd's, for this reading): home, the folder before (`cd -`), pushd's folders; a folder no text gives: lost, until
 // an absolute one. What source and eval run is read (or runs a script of its own): the folder stays
+// (1.58, review 3's verdict) where a Bash `cd` goes by what the text gave the shell: `cd -` to its OLDPWD — where a cd came before as well, which of the two
+// is last is not read: null —; a name with no `/`, `.`, `..` or `~` in front is looked for in its CDPATH's folders first, and where none has it, here
+// (`CDPATH=.specs; cd alpha` is .specs/alpha; `CDPATH=/tmp; cd alpha`, with no /tmp/alpha, is ./alpha — the disk says which when it runs): read in one
+// of those that is the state's — `.specs` / `.guardian` first from the project's root, from where the command stands (a path from a root: anywhere) —,
+// else here, as before; which first, each reading in an order of its own (hereFirst: the whole reading's), so that their union judges both where two are.
+// null: no folder known (what those names carry is asked about, shell-carried.js)
+const RE_STATE_DIR = /[\\/]\.(?:specs|guardian)(?:[\\/]|$)/i, RE_ROOT_STATE = /^\.(?:specs|guardian)(?:\/|$)/i, RE_FROM_ROOT = /^(?:[\\/]|[A-Za-z]:)/;
+// (a relative folder's text from the project's root, `.` and `..` gone through; "../": above it)
+function rootText(p) { const out = []; for (const s of p.split(/[\\/]+/)) { if (!s || s === ".") continue; if (s !== "..") out.push(s); else if (out.length) out.pop(); else return "../"; } return out.join("/"); }
+function cdLooked(dir, words, k, ctx, hadCd, hereFirst) {
+  if (dir === "-") return !own(ctx.vars, "oldpwd") ? dir : hadCd ? null : shellVarText("$OLDPWD", ctx.vars, ctx);
+  if (!dir || /^(?:[\\/~]|\.\.?(?:[\\/]|$)|[A-Za-z]:)/.test(dir)) return dir;
+  let cdpath = own(ctx.vars, "cdpath") ? shellVarText("$CDPATH", ctx.vars, ctx) : null;
+  for (let j = 0; j < k; j++) { const a = /^CDPATH=([\s\S]*)$/.exec(String(words[j])); if (a) cdpath = a[1]; }
+  if (cdpath === null) return dir;
+  const here = ctx.cwd ? String(ctx.cwd).replace(/[\\/]+$/, "") + "/" : "", at = String(cdpath).split(":").map((e) => (/^(?:\.[\\/]*)?$/.test(e) ? dir : e.replace(/[\\/]+$/, "") + "/" + dir));
+  const ours = (c) => { const f = RE_FROM_ROOT.test(c) ? c : here + c; return RE_FROM_ROOT.test(f) ? RE_STATE_DIR.test(f) : RE_ROOT_STATE.test(rootText(f)); };
+  return (hereFirst && ours(dir) ? dir : at.find(ours)) || dir;
+}
 function wholeCd(words, k, p, mode, ctx) {
   const was = { cwd: ctx.cwd, lost: ctx.lost, cwds: ctx.cwds }, lose = () => { ctx.cwd = ""; ctx.lost = true; };
   const to = byValues(ctx) && /^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p) ? cdsTo(words, k, mode, ctx) : null; // (1.53)
@@ -433,8 +452,9 @@ function wholeCd(words, k, p, mode, ctx) {
   if (/^pu/.test(p)) (ctx.dirs || (ctx.dirs = [])).push(was);
   ctx.cwds = to;
   const t = ti < 0 ? "~" : words[ti], odd = mode === "ps" && words.slice(k + 1).some((w) => /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w));
-  const dir = shellVarText(/^~(?=$|[\\/])/.test(t) ? homeOf(ctx) + t.slice(1) : t, ctx.vars, ctx);
-  if (dir === "-" && ctx.prev) Object.assign(ctx, ctx.prev);
+  const dir0 = shellVarText(/^~(?=$|[\\/])/.test(t) ? homeOf(ctx) + t.slice(1) : t, ctx.vars, ctx), dir = mode === "bash" ? cdLooked(dir0, words, k, ctx, !!ctx.prev, true) : dir0;
+  if (dir === null) lose();
+  else if (dir === "-" && ctx.prev) Object.assign(ctx, ctx.prev);
   else if (!dir || dir === "-" || dir[0] === "~" || dir.includes(SHELL_VAR) || dir.includes(MARK) || (words.subst || []).includes(ti) || odd) lose();
   else if (gitAbs(fsPosix(dir, ctx.win, ctx.wholes))) { ctx.cwd = dir; ctx.lost = false; }
   else if (!ctx.lost) { const cwd = cdUnder(ctx, dir); if (shellBuilt(ctx, cwd.length)) ctx.cwd = cwd; else lose(); }
@@ -1104,6 +1124,6 @@ function shellOpPaths(o, mode, ctx) {
   return out;
 }
 
-module.exports = { textAt, alikeKey, diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
+module.exports = { cdLooked, textAt, alikeKey, diskFolder, RE_AWAY, RE_SAME_SHELL, removedFolders, wholeAt, hereText, wholeWords, psParts, psGroupText, psWholeText, psListed, holdWhole, noteTested, foldTexts, wholeTexts, wholeCd, noteWhole, nameTakes,
   nameKeeps, globRun, listedWhole, itemIn, findRun, regexGlobs, rsyncWhole,
   wholeTakes, readingsOf, wholeProjects, mayTake, shellHoldsSpecs, shellFolderHolds, plainFolder, shellOpPaths, isMember, __link };

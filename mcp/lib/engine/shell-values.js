@@ -556,6 +556,9 @@ function noteValues(words0, mode, ctx, next) {
   const set = psSeveral(words0, ctx, next);
   if (set) { for (const [n, v] of set) putVar(ctx, mode, n, v); return; }
   const p = approvalProgram(words0[0] || ""), word = (i) => (i === undefined ? undefined : shellVarText(words0[i], ctx.vars, ctx));
+  // (1.58, review 3's verdict) …and an alias given through PowerShell's alias: drive
+  const drive = psDriveValue(words0, ctx.segsNow, "alias");
+  if (drive) { (ctx.alias || (ctx.alias = Object.create(null)))[drive.name.toLowerCase()] = shellVarText(drive.value, ctx.vars, ctx); return; }
   if (/^(?:set-variable|new-variable|sv|nv|set-alias|new-alias|sal|nal)$/.test(p)) {
     const { named, pos } = psParams(words0, 1), get = (...l) => { for (const [n, v] of Object.entries(named)) if (l.some((x) => x.startsWith(n))) return v.i !== undefined ? word(v.i) : v.text; return undefined; };
     const name = get("name") !== undefined ? get("name") : word(pos.shift()), value = get("value") !== undefined ? get("value") : word(pos.shift());
@@ -573,6 +576,22 @@ function noteValues(words0, mode, ctx, next) {
     }
     (ctx.splat || (ctx.splat = Object.create(null)))[t[1].toLowerCase()] = held;
   }
+}
+// (1.58, review 3's verdict) what a name is given through PowerShell's function: or alias: drive — `$alias:sls = 'Add-Content'`, `${function:gc} = '…'` (lexed `$`,
+// `function:gc`, `= '…'`), `Set-Item [-Path] alias:sls [-Value] …`, `New-Item -Path function:gc -Value …` → { name, value } (its words as one text); null: none
+function psDriveValue(words, segs, kind) {
+  const re = new RegExp("^\\$?\\{?" + kind + ":([^\\s{}\\\\/:]+)\\}?$", "i"), w0 = String(words[0] || "");
+  let m = re.exec(w0);
+  if (m && w0[0] === "$" && words[1] === "=" && words.length > 2) return { name: m[1], value: words.slice(2).join(" ") };
+  const up = segs && words.idx > 0 ? segs[words.idx - 1] : null;
+  if (w0 === "=" && words.length > 1 && up && up.length === 1 && (m = re.exec(String(up[0])))) return { name: m[1], value: words.slice(1).join(" ") };
+  const p = approvalProgram(w0);
+  if (!/^(?:set-item|new-item|si|ni)$/.test(p)) return null;
+  const { named, pos } = psParams(words, 1), get = (...l) => { for (const [n, v] of Object.entries(named)) if (l.some((x) => x.startsWith(n))) return v.i !== undefined ? words[v.i] : v.text; return undefined; };
+  const at = get("path", "literalpath") !== undefined ? get("path", "literalpath") : words[pos[0]], value = get("value") !== undefined ? get("value") : /^s/.test(p) ? words[pos[1]] : undefined;
+  const d = new RegExp("^" + kind + ":(?:[\\\\/])?$", "i").test(String(at || "")) ? get("name") : null;
+  m = d ? [null, d] : re.exec(String(at || ""));
+  return m && m[1] && value !== undefined ? { name: String(m[1]), value: String(value) } : null;
 }
 // What feeds a Bash loop by its end — `done < <( … )`, `done <<< "…"` —: the last command of the one, the text of the other; null: none
 function loopSource(words, ctx) {
@@ -747,4 +766,4 @@ function calledBody(words, mode, ctx, prints) {
   } };
 }
 
-module.exports = { calledFile, loopSource, loopEnd, arrayGiven, isFileProgram, bracePairs, heldText, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, noteChosen, LOOPS, __link };
+module.exports = { psDriveValue, calledFile, loopSource, loopEnd, arrayGiven, isFileProgram, bracePairs, heldText, MARK, heldScripts, markOf, marked, psSpelled, printedWord, heldProgram, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, noteChosen, LOOPS, __link };

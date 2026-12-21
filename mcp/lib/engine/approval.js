@@ -29,11 +29,14 @@ let arrayGiven, psSpelled, heldScripts, noteValues, bashSpelled, definitions, ca
 let reachTakes, listedItems, ownBounds; // shell-reach.js
 let byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches; // shell-more.js
 let noteCarried, isLoose, heldCli, onlyChecks, spokenIn; // shell-carried.js
+let bashRunsHere; // bash-plain.js
+let cdLooked; // shell-folders.js
+let psDriveValue; // shell-values.js
 let onlyReads; // ps-reads.js
 let withoutLeftOut; // left-out.js
 let isObj, userDefaults, approvalRolesFrom, own, validateApprovalRoles, checksInput, parseApprovalRolesText, guardianChecks, evidenceModeInput, pwshOption,
   GUARDIAN_COMMAND, guardianShellActions, guardianGuardFilter, normalizeLang;
-function __link(E) { ({ noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, spokenIn, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
+function __link(E) { ({ psDriveValue, cdLooked, bashRunsHere, noteCarried, isLoose, onlyReads, withoutLeftOut, heldCli, onlyChecks, spokenIn, byMore, NESTED, opArguments, noteWas, noteBranch, enterBranches, leaveBranches, arrayGiven, psListed, heldScripts, markOf, psSpelled, noteValues, bashSpelled, definitions, calledBody, keepNames, noteKin, noteFlow, ownBounds, reachTakes, listedItems, APPROVAL_GATED_TRACKS, shellCommandWords, approvalCandidateOn, approvalReadBefore, ownSegs, programAt, APPROVAL_SHELL_DEPTH, APPROVAL_SHELLS,
   approvalShellMode, RE_BASH_GROUP_WORD, APPROVAL_COMMAND_MAX, APPROVAL_STDIN_RUNTIMES, APPROVAL_WRAPPERS, APPROVAL_OPTION_VALUES, isDevSpecWord,
   APPROVAL_SHELL_TOOLS, APPROVAL_ASK_WHYS, APPROVAL_EDIT_TOOLS, RE_APPROVAL_VAR_WORD, devSpecGlob, APPROVAL_TEXT_PROGRAMS, lowersApprovalGuard,
   approvalGuardInput, guardInput, approvalGuardedFile, approvalProgram, devSpecWordAt, specsWriteActions, leadFolder, shellWork, APPROVAL_CHILD_SEG, shellSegOps,
@@ -428,6 +431,8 @@ function shellApprovalActions(command, level, depth, mode, meta, ctx) {
     add(findExecActions(words, raw, level, meta));
     // (1.58) a PowerShell script made from a text — `[scriptblock]::Create('…')`, `.NewScriptBlock('…')`, `.AddScript('…')` —: read where it is made
     if (mode === "ps" && !c.collect && words.openParen && segs[si + 1] && RE_PS_MADE.test(words[words.length - 1])) for (const w of segs[si + 1]) if (/[\s(>]/.test(w) && want(w)) add(readScript(w, "ps"));
+    // (1.58, review 3's verdict) …and a function given its body as a text through the function: drive (`${function:gc} = '…'`, `Set-Item function:gc -Value '…'`)
+    if (mode === "ps" && !c.collect) { const f = psDriveValue(words, segs, "function"); if (f && want(f.value)) add(readScript(f.value, "ps")); }
     if (words.stdinShell) for (const h of words.herestrings || []) if (want(h)) add(readScript(h, words.stdinShell));
     out.push(...nested);
   });
@@ -567,7 +572,7 @@ function shellTrack(words, raw, mode, ctx, nextSeg) {
     const ps = psParams(words, 1);
     def(ps.named.name && ps.named.name.i !== undefined ? words[ps.named.name.i] : ps.named.name && ps.named.name.text || words[ps.pos[0]]);
   }
-  if (mode === "ps") for (const w of words) { const f = /^(?:function|alias):([^\s\\/:]+)$/i.exec(String(w)); if (f) def(f[1]); }
+  if (mode === "ps") for (const w of words) { const f = /^\$?\{?(?:function|alias):([^\s\\/:{}]+)\}?$/i.exec(String(w)); if (f) def(f[1]); } // (1.58: `$alias:g`, `${function:g}` too)
   shellTrackCd(words, raw, mode, ctx);
 }
 // (the folder a simple command moves to — (review 2) alone in a cmd.exe script's reading once more: ctx.frozen, every other value as the
@@ -586,7 +591,9 @@ function shellTrackCd(words, raw, mode, ctx) {
   if (!/^(?:cd|chdir|pushd|sl|set-location|push-location)$/.test(p)) return;
   const ti = words.findIndex((w, i) => i > k && !/^-[A-Za-z]|^\/\/?d$/i.test(w)); // past cmd's /d (Git Bash's //d), PowerShell's -Path / -LiteralPath
   const t = ti >= 0 ? words[ti] : undefined;
-  const dir = t === undefined ? "" : shellVarText(t, ctx.vars, ctx);
+  const dir0 = t === undefined ? "" : shellVarText(t, ctx.vars, ctx), dir = mode === "bash" ? cdLooked(dir0, words, k, ctx, ctx.cdDone === true) : dir0;
+  ctx.cdDone = true;
+  if (dir === null) { lose(); return; }
   const odd = words.slice(k + 1).some((w) => (mode === "ps" ? /^-[A-Za-z]/.test(w) && !/^-(?:path|literalpath|lp|passthru)$/i.test(w) : false));
   if (!dir || dir === "-" || /^~/.test(dir) || dir.includes(SHELL_VAR) || (words.subst || []).includes(ti) || odd) { lose(); return; }
   const cwd = cdJoin(ctx.cwd, dir);
@@ -1067,6 +1074,9 @@ function approvalGuardDecision(payload, level, opts = {}) {
         const acts = held ? keep(shellApprovalActions(held, readLvl, 0, mode, meta, own)) : [];
         actions = acts.length && !own.tooLong ? acts : [{ kind: "unreadable", why: "unparsed", source: "shell" }];
       }
+      // (1.58, review 3's verdict) …and where Bash 5.3 runs a command in the shell itself — `${ cmd; }`, `${| cmd; }`: a folder it moves to, a name it sets, its
+      // REPLY last past it, and no reading follows them (`echo x >> ${ cd .specs; echo roadmap.json; }`)
+      if (!actions.length && mode === "bash" && bashRunsHere(head)) actions.push({ kind: "unreadable", why: "runsHere", source: "shell" });
       // (1.49) last, and only where nothing else stops the call: the folders of a recursive delete the file system has to tell (one that
       // never answers — a dead mount — must not hold up a refusal the text already gives: Human approval guard → The deadline)
       // opts.later false (the hook, with more than one project to ask): not yet — the answer says there is one to come back for
@@ -1282,6 +1292,8 @@ function approvalUnparsed(command, mode) {
     const k = programAt(words, raw);
     const p = k >= 0 ? approvalProgram(words[k]) : "";
     if (mentions(words.concat(raw, words.redirs || [])) && (!APPROVAL_TEXT_PROGRAMS.has(p) || spoken.has(words))) return true;
+    // (review 3's verdict) … what it prints from a here-string or a here-document: `$(cat <<< "node cli approve x tasks")`
+    if (spoken.has(words) && mentions((words.herestrings || []).concat((words.docs || []).map((d) => String(d.body || ""))))) return true;
     // `node $(echo cli/dev-spec.js) approve …`, `node $p approve …` ($p = 'cli/dev-spec.js'): the script is a substitution or a variable
     if (named) {
       const r = words.findIndex((w) => APPROVAL_STDIN_RUNTIMES.has(approvalProgram(w)) || approvalProgram(w) === "deno");

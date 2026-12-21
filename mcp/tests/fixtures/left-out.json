@@ -213,6 +213,39 @@
         "PS | $f = Get-ChildItem -Filter *.ps1 -Recurse | Where-Object { $_.FullName -notmatch '\\\\\\.specs\\\\' }; Remove-Item $f[0]",
         "PS | $f = Get-ChildItem -Filter *.ps1 -Recurse | Where-Object { $_.FullName -notmatch '\\\\\\.specs\\\\' }; foreach ($x in $f) { 1 }; Remove-Item (gv f).Value[0]"
       ]
+    },
+    "names the state's other files have — its locks, ROADMAP.html, an export's .csv, .guardian/'s .yml and guardian.db: refused as before; a write's .tmp is none, and a command with no test is judged as it was (review 3's verdict)": {
+      "deny": [
+        "B | find . -name '*.lock' -not -path './.specs/*' -delete",
+        "B | find . -name '*.lock' -not -path './node_modules/*' -delete",
+        "B | find . -name '*.yml' -not -path './.guardian/*' -delete",
+        "B | find . -name '*.db' -not -path './.guardian/*' -delete",
+        "B | find . -name '*.html' | grep -v .specs | xargs rm -f",
+        "B | find . -name '*.csv' -not -path '*/.specs/*' -exec rm {} +",
+        "PS | gci -Recurse -Filter *.lock | Where-Object { $_.FullName -notmatch '\\.specs' } | Remove-Item",
+        "B | find . -name '*.yaml' -not -path './.guardian/*' -delete",
+        "B | find . -name '*.htm' -not -path './.specs/*' -delete",
+        "B | find . -name '*.db-wal' -not -path './.guardian/*' -delete",
+        "B | find . -name '*.sarif' -not -path './.guardian/*' -exec rm {} +"
+      ],
+      "silent": [
+        "B | find . -name '*.pyc' -not -path './.specs/*' -delete",
+        "B | find . -name '*.lock' -delete",
+        "B | find . -name '*.tmp' -not -path './.specs/*' -delete"
+      ]
+    },
+    "names the state's own files have — each ending a file or a folder of it may end in, its short name's too (ROADMA~1.JSO): refused as before, one row for each": {
+      "deny": [
+        "B | find . -name '*.json' -not -path './.specs/*' -delete",
+        "B | find . -name '*.jsonl' -not -path './.specs/*' -delete",
+        "B | find . -iname '*.jso' -not -path './.specs/*' -delete",
+        "B | find . -name '*.cjs' -not -path './.guardian/*' -delete",
+        "B | find . -name '*.specs' -not -path './.specs/*' -delete",
+        "B | find . -iname '*.spe' -not -path './.specs/*' -delete",
+        "B | find . -name '*.guardian' -not -path './.guardian/*' -delete",
+        "B | find . -iname '*.gua' -not -path './.guardian/*' -delete",
+        "B | find . -name '*.db-shm' -not -path './.guardian/*' -delete"
+      ]
     }
   },
   "kept": [
