@@ -653,11 +653,14 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   SendMessage is framed (B0.1, the autopilot's limits above). Rows: mcp/tests/10-guards-schedule.js.
 - **The autopilot's grammar, `all` and `run`, its record and its end (1.47).** Rows: mcp/tests/10-guards-autopilot-run.js
   (`dev-spec run`: cli/tests/10-guards-run.js).
-  - **The grant line's grammar** (`grantLine` → `{feature, away, mode, unread, twice}`): the line holds only the command's flags,
-    task numbers, ONE feature, `--autopilot` and the mode words RIGHT after it — `all` · `run` · `away`, each once, any order.
+  - **The grant line's grammar** (`grantLine` → `{feature, away, mode, all, until, untilBare, unread, twice}`): the line holds
+    only the command's flags, task numbers, ONE feature, `--autopilot` and the mode words RIGHT after it — `all` · `run` ·
+    `until <word>` · `away`, each once, any order (1.60: `until` takes the NEXT word whatever it is — none, or a `--` flag, is
+    `untilBare`, refused; the mode is `run` over `until` over `all`).
     Any other word refuses the line (`unread`: named back, the first 8, each ≤ 40 characters, no control character — a question
-    quoting the flag never grants), as do a mode twice, `run` with a feature (`runNamed`) and `all` with none. A feature named
-    `all`, `run` or `away` is typed before the flag (`/executeTask run --autopilot`: the feature `run`, one section). The plain
+    quoting the flag never grants), as do a mode twice, `run` with a feature (`runNamed`), `all` with none and `all` with
+    `until` (`untilAll`: all covers every task, until stops before). A feature named
+    `all`, `run`, `until` or `away` is typed before the flag (`/executeTask run --autopilot`: the feature `run`, one section). The plain
     1.46 line grants as before, its file's shape unchanged (no `mode`, `section`, `run`, `subagents` key); a 1.46 line with an
     extra word is now refused (the safe side).
   - **`all`** (`/executeTask <feature> --autopilot all [away]`): the grant covers EVERY task of the feature (`coverOf`, mode
@@ -706,6 +709,28 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     process only), PowerShell set inside a `try` and both removed in its `finally` (`$env:` would stay set for the window, every
     later `claude` there waiting silently; the `finally` runs on Claude Code's exit, Ctrl+C included); the 6 h cap needs Claude
     Code 2.1.301 or later — never a settings.json `env` edit, which would make every session wait silently at a limit. The run's texts are in the PROJECT's language (it spans features).
+  - **`until` — the stop (1.60).** Rows: mcp/tests/10-guards-autopilot-until.js (`run plan --until`: cli/tests/10-guards-run.js).
+    `/executeTask <feature> --autopilot until US-3 [away]`: the word is a story id (`storyNumber`: `US-3`, `us3`, `US3`, any
+    case; anything else → `untilNotStory`, the word named back through `recText`, ≤ 40 characters). The story's tasks are the
+    tasks tagged `[US3]` or under a heading naming it (`storyBlocks` — `namesStory`: `US-?0*3` not followed by a digit, so US-1
+    never matches US-12); none → `untilNoStory`, naming the stories the file has. Its STOP is the last section holding one of
+    them (`storyStop`, by tasks.js `section`), its checkpoint's text and the first heading naming it the title. The grant is
+    `all`'s over the sections up to the stop (`untilCover`: the covered tasks, ticked ones too) — a feature whose next step lies
+    PAST the stop is refused (`untilPast`) — and records `mode: "until"`, `until: "US-3"`, `section`; the push is `all`'s
+    (`crossed` names each checkpoint passed) and when every covered task is ticked the end is `doneUntil`, naming the stop's
+    checkpoint: the user is back for that one, as at a section's end. `/executeTask --autopilot run until <feature> [away]`: the
+    word is a feature slug (`untilNoFeature` when no active roadmap feature has it); `planUntil` cuts the queue AND the skipped
+    list at the target's roadmap index — a feature after it is neither taken nor named; the target itself not runnable → the
+    queue before it, the target among the skipped with its code (the grant's message and context add `runUntilPart` /
+    `runUntilContext`). The grant's `run.until` and the record's `start.until` keep it;
+    the queue's end is `endDoneUntil`. `validGrant`: `until` is a string exactly when the mode is `until` (a run keeps it in
+    `run`). `dev-spec run plan` lists each queued feature's stops (`featureStops`: the stories still ahead — whose stop is not
+    behind the next task —, their title, the open tasks up to the stop and its checkpoint; the first 30 printed) and, with
+    `--until <story|feature>`, the stop's plan and the line to type (`/executeTask <feature> --autopilot until US-3`). With
+    `<feature>` named the word is a story of it; without, a story id that no roadmap feature has as its slug reads as a story
+    — of the ONE queued feature that has it (several → `until-ambiguous`) — and any other word as a roadmap feature. The semantic reading ("until the Google login works") is the model's, never the engine's: the reference
+    (subagent-execution.md → The autopilot) says to map the words to ONE story or feature from `run plan`'s stops, ask when two
+    fit, and give the user the line — the grant stays the user's typed line.
   - **One run per project at a time (stated, 1.59).** engine/autopilot.js holds no claim and no lock: two sessions granted
     `run` on one project read the same queue and can take the same unbranched feature. The three READMEs say so; a run claim
     waits for a real parallel use (the 2026-12-21 audit found no run.jsonl in any project). A notifier's contract's last

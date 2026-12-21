@@ -72,7 +72,7 @@ file states the CURRENT rules first; its `## History` at the end keeps how they 
   search, the `_UI checks off:_` marker) or the UI state matrix (doctor's `ui-states`): Spec quality · Design trade-offs and risks · Reuse & Integration and clean code · Duplicate-code
   detector · Design-system registry · UI checks · UI state matrix · Reference examples.
 - **`docs/maintainers/claude-code-integration.md`** — before changing a hook (the one UserPromptSubmit process, the
-  autopilot and away's raise — its `all` / `run`, the run's record and the end notice, 1.47 —, the read-only check, the e2e
+  autopilot and away's raise — its `all` / `run`, the run's record and the end notice, 1.47; its `until`, 1.60 —, the read-only check, the e2e
   fence, the schedule fence, the after-check — its snapshot, judge, write journal and asked marker, 1.54 — each hook's fail mode), a command name, guard mode, the
   approval guard (git's pathspecs, Windows' file commands, other MCP servers' tools, the floor — the guards' record in git's common dir, 1.46), the
   status line, user defaults, the dev-spec project probe or the plan-mode bridge: Hooks and commands · Guard mode · Human

@@ -75,7 +75,7 @@ installed.
 
 **Tracks** (`core` always): +tdd · +saas · +ai · +sec · +privacy · +dist · +api · +ui · +obs · +data · +port · a team's pack
 in `.specs/tracks/` (`references/project-tracks.md`) — what each adds per phase: `references/track-checklists.md`.
-With superpowers installed, this workflow replaces its feature-work skills — never both on one feature.
+With superpowers installed, this replaces its feature-work skills — never both on one feature.
 
 ## The pipeline
 
@@ -124,7 +124,7 @@ instead.
 **Phase 5.** Tasks of ~30 min–2 h by story, each ending in a `**Checkpoint:**`; `[US1]` / `[shared]`, `[P]` when
 parallel. Always `_Requirements:_`, `_Implements: <path>_` on a code task (drift, duplicates, the scope guard and
 dev-guardian read it) and `_Verify: <command>_` (no pipe); `_Expect: fail_` on a test before its code; optional
-`_Depends:_`, `_Size:_`. `trace_check`: every AC → a task. Later work is appended (`spec_append_tasks`).
+`_Depends:_`, `_Size:_`. `trace_check`: every AC → a task. Later work: `spec_append_tasks`.
 
 ## Phase 6 — Execute
 
@@ -154,7 +154,7 @@ dispatch), dispatch **`dev-spec-driven:spec-implementer`** with its path, then, 
 against the design's reference (`references/ui-review.md`), send the diff to **`dev-spec-driven:spec-reviewer`**, verify
 each ❌ / Critical / Important finding (a `dev-spec-driven:spec-verifier` per finding; only 80+ opens a fix round), at
 most 5 rounds (each confirmed finding's cause, from its thread: a lesson, `spec_decide`), then `spec_complete_task`. You never write feature code; stop at every `**Checkpoint:**` (past it only on
-the user's word); a finding that changes an AC, the design or a planned test goes back to that phase; +ai prompt tasks
+the user's word); "alone until US-3": they type the autopilot's line; a finding that changes an AC, the design or a planned test goes back to that phase; +ai prompt tasks
 stay inline. `references/subagent-execution.md` (also the final review, converge, the simplification pass, pruning and e2e).
 
 ## Gates and approvals

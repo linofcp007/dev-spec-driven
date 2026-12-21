@@ -3168,10 +3168,11 @@ exports.run = async ({
       });
       all("1.47 (the run): /executeTask and /dsx offer `--autopilot [all|run] [away]`; executeTask.md says what all and run cover, that the line holds only its own words and where a feature named all / run / away goes; what a checkpoint passed unseen loses is listed in full once (More autonomy) and the commands point at it; the reference's all / run paragraph; the integration notes' end notice written before the grant is removed; no plugin text names a notifier's plugin or command (got " +
         js({ hints: [hintOf(EX), hintOf(DSX)], full: texts.filter(([, t]) => t.includes(LOSS_FIRST)).map(([f]) => f), named }) + ")", {
-        hints: () => [EX, DSX].every((t) => hintOf(t) === "[feature | task number] [--subagents] [--autopilot [all|run] [away]] | commit [note]"),
+        // 1.60: the hint gains `until <story|feature>`, the namesake rule the word `until`
+        hints: () => [EX, DSX].every((t) => hintOf(t) === "[feature | task number] [--subagents] [--autopilot [all|run] [until <story|feature>] [away]] | commit [note]"),
         modes: () => ws(EX).includes("`all` (`/executeTask <feature> --autopilot all`) covers every task of the feature, across its checkpoints") &&
           ws(EX).includes("`run` (`/executeTask --autopilot run`, no feature) runs the roadmap's runnable features one at a time"),
-        namesake: () => ws(EX).includes("any other word refuses it; a feature named `all`, `run` or `away` goes before the flag (`/executeTask run --autopilot`)."),
+        namesake: () => ws(EX).includes("any other word refuses it; a feature named `all`, `run`, `until` or `away` goes before the flag (`/executeTask run --autopilot`)."),
         "the losses: in full once": () => js(texts.filter(([, t]) => t.includes(LOSS_FIRST) && t.includes(LOSS_LAST)).map(([f]) => f)) === js(["subagent-execution.md"]) && more.includes(LOSS_FIRST) && more.includes(LOSS_LAST),
         "the commands point at them": () => ws(EX).includes("what that loses: `subagent-execution.md` → More autonomy") && ws(DSX).includes("`/executeTask`'s paragraph says more"),
         "all and run": () => ap.includes("**`--autopilot all`** (`/executeTask <feature> --autopilot all`): every task of the feature, across its checkpoints") &&
@@ -3179,6 +3180,26 @@ exports.run = async ({
           ap.includes("(`finish <feature> --run` — never `--write`, never sign it off, never merge)"),
         "the end notice's order": () => CCI.includes("It is written BEFORE the grant is removed: during the Stop one of the two files exists at every instant, so a reader that sees neither knows no end is coming."),
         "no notifier named": () => named.length === 0,
+      });
+      // 1.60 (until): both commands and the reference say where `until` stops, the reference says how a request in words maps to
+      // ONE story or feature (ask when two fit, list when none) and that the line is the user's to type; SKILL.md points at it;
+      // the three READMEs give both forms and the plain-words path; the integration notes' grammar names until's refusals
+      const SK = ws(raw("skills", "dev-spec-driven", "SKILL.md"));
+      const READMES = [["README.md", "Ask in your own words"], ["README.pt.md", "Pede-o por palavras tuas"], ["README.es.md", "Pídelo con tus palabras"]]
+        .map(([f, words]) => [f, ws(raw(f)), words]);
+      all("1.60 (until): /executeTask and /dsx say what until US-n and run until <feature> stop at; the reference's until paragraph — the stop, the request in words mapped to ONE story or feature (two: ask; none: list), the line the user types, never typed or started by the model; SKILL.md points at it; the READMEs (EN / PT / ES) give both forms and the words' path; the integration notes' grammar (got " +
+        js({ ex: (ws(EX).match(/`until` sets where it stops.{0,600}/) || [""])[0].length, ap: (ap.match(/\*\*`until`\*\* sets the stop.{0,200}/) || [""])[0] }) + ")", {
+        executeTask: () => ws(EX).includes("`until` sets where it stops: `/executeTask <feature> --autopilot until US-3` runs the feature's tasks up to the checkpoint after which every task of US-3 is ticked") &&
+          ws(EX).includes("`/executeTask --autopilot run until <feature>` runs the queue up to that feature.") && ws(EX).includes("and give them its line — never type it."),
+        dsx: () => ws(DSX).includes("`until US-3` stops at that story's checkpoint, `run until <feature>` after that feature"),
+        "the reference: the stop": () => ap.includes("**`until`** sets the stop: `/executeTask <feature> --autopilot until US-3` is `all` up to the checkpoint after which every task of US-3") &&
+          ap.includes("runs the queue up to that feature, never past it."),
+        "the reference: the words": () => ap.includes("find the ONE story or roadmap feature the words name, by its id or its title") && ap.includes("two fit — ask which; none — list them.") &&
+          ap.includes("You never type it or start the work: the grant is the user's own line."),
+        "SKILL.md": () => SK.includes("\"alone until US-3\": they type the autopilot's line;"),
+        READMEs: () => READMES.every(([, t, words]) => t.includes("`--autopilot until US-3`") && t.includes("--autopilot run until <") && t.includes("dev-spec run plan --until <") && t.includes(words)),
+        "integration notes": () => CCI.includes("`until <word>` · `away`, each once, any order") && CCI.includes("`untilAll`: all covers every task, until stops before") &&
+          CCI.includes("**`until` — the stop (1.60).**"),
       });
     }
 

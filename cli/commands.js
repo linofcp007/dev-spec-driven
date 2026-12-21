@@ -1726,14 +1726,14 @@ const COMMANDS = [
     options: ["until"], max: 2,
     args: ["plan report", "@feature"],
     help: `  run plan | report               The autopilot's run (/executeTask's run mode): plan — the features it would take now, in
-                                  roadmap order, each one's stops (its stories still ahead: --autopilot until US-n), why each other
+                                  roadmap order, each one's stops (its stories still ahead: the autopilot's until US-n), why each other
                                   one is not taken, the approval guard, the project checks, the line to type and the retry watchdog
                                   (how to launch Claude Code with it); report — the last run (.specs/.execution/run.jsonl): each
                                   feature's end, the tasks it ticked, the checkpoints passed and the decisions made without you, its
                                   checks and its next step now (read-only; no MCP tool)
   run plan [<feature>] --until <story|feature>   What the autopilot would take up to a stop, and the line that grants it: a story
-                                  (US-3 — of <feature>, else of the one queued feature that has it: --autopilot until US-3) or a
-                                  roadmap feature (the run up to it: --autopilot run until <feature>)`,
+                                  (US-3 — of <feature>, else of the one queued feature that has it: the autopilot's until US-3)
+                                  or a roadmap feature (the run up to it: the autopilot's run until <feature>)`,
     run(c) {
       // dev-spec run plan | report — 1.47, CLI-only (the record is the autopilot hooks', not an operation): the engine's runPlan /
       // runReport (engine/autopilot.js). plan reads the retry watchdog from THIS process's environment — the shell the user would
