@@ -322,11 +322,28 @@ function plainPs(text, glued, deep = 0, sub = false) {
 // → the plain texts that differ from the text as it stands (none: the lexer reads it as PowerShell does)
 const RE_MAY_DIFFER = /[\u2018-\u201e]|\r(?!\n)|(?:\S|`\r?\n[ \t]*)(?:#|<#|@["'])|\$[$?^({]|--%/;
 let plainOf = null, plains = []; // (the last text asked about: each pass of a decision reads it anew)
+// (review 6) what one PowerShell decodes and the other does not — the lexer reads PowerShell 7's escapes: 5.1 knows no `e (it is an `e`:
+// `node "cli\d`ev-spec.js"` runs the CLI there), 7 alone decodes `u{…}` (`"appro`u{76}e"`) —, and a dot-source of a program (`. xcopy …`,
+// `. sort.exe /o …`: PowerShell runs it as `&` does, where the lexer kept the `.` as the program): each a text of its own, read beside the text
+const RE_PS_VERSIONED = /`[eu]|(?:^|[;\n{(|])[ \t]*\.[ \t]+\S/;
+function psVersions(text) {
+  if (!RE_PS_VERSIONED.test(text)) return [];
+  const out = [];
+  const e51 = text.replace(/(^|[^`])((?:``)*)`e/g, (m, a, b) => a + b + "e");
+  const u7 = text.replace(/(^|[^`])((?:``)*)`u\{([0-9a-fA-F]{1,6})\}/g, (m, a, b, h) => a + b + (parseInt(h, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(h, 16)) : ""));
+  const dot = text.replace(/(^|[;\n{(|])([ \t]*)\.([ \t]+)(?=\S)/g, (m, a, b, c) => a + b + "&" + c);
+  for (const t of [e51, u7, dot]) if (t !== text && !out.includes(t)) out.push(t);
+  return out;
+}
 function psPlain(text) {
-  if (!RE_MAY_DIFFER.test(text)) return [];
+  const vers = psVersions(text);
+  if (!vers.length && !RE_MAY_DIFFER.test(text)) return [];
   if (plainOf === text) return plains;
-  const got = new Set();
-  for (const glued of [0, 1, 2, 3]) { const r = plainPs(text, glued); if (r.odd && r.out !== text) got.add(r.out); }
+  const got = new Set(vers);
+  for (const t of [text, ...vers]) {
+    if (!RE_MAY_DIFFER.test(t)) continue;
+    for (const glued of [0, 1, 2, 3]) { const r = plainPs(t, glued); if (r.odd && r.out !== text) got.add(r.out); }
+  }
   plainOf = text;
   return (plains = [...got]);
 }

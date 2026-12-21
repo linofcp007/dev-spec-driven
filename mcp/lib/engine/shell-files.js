@@ -1093,14 +1093,17 @@ function shellSegOps(words, raw, mode, nextSeg) {
   }
   // (review 4: Windows' sort.exe writes the file its /o names — PowerShell's sort is Sort-Object, its sort.exe the program — or a path to it,
   // review 5: `C:\Windows\System32\sort`, which PowerShell runs as the program. Its switch is any prefix of /output, in any case (`/ou`, `/OUT`
-  // — measured on the real sort.exe, which refuses `/o:file` and `-o`); in Bash a bare `sort` is GNU sort, whose `/o` is a file it reads: the
-  // switch there only for a word that names Windows' sort (`sort.exe`, a System32 path) — the GNU `-o` stays read for both, a cautious union —, and
-  // with two slashes too: Git Bash's MSYS hands a program `//o` as `/o` (measured: `/c/Windows/System32/sort //o '.specs\roadmap.json' x.json` writes))
+  // — measured on the real sort.exe, which refuses `/o:file` and `-o`), and with two slashes too: Git Bash's MSYS hands a program `//o` as `/o`
+  // (measured: `/c/Windows/System32/sort //o '.specs\roadmap.json' x.json` writes). In Bash a bare `sort` is GNU sort on Git Bash's own PATH, whose `/o`
+  // is a file it reads — but which one runs is the PATH's to say (`PATH=/c/Windows/System32:$PATH`, `hash -p …/sort.exe sort`, SysWOW64,
+  // `MSYS_NO_PATHCONV=1`: review 6, each writes on 5.3): any `sort` there, both switches, a cautious union — review 5's narrowing to a word that names
+  // Windows' sort let all of these through)
   if ((p === "sort" || p === "iconv" || p === "base64") && (mode !== "ps" || /\.exe$/i.test(words[k]) || /[\\/]/.test(words[k]))) {
-    const winSort = p === "sort" && (mode !== "bash" || /\.exe$/i.test(words[k]) || /(?:^|[\\/])system32[\\/]sort$/i.test(words[k]));
+    const winSort = p === "sort" && !(mode === "bash" && /^(?:\/usr)?\/bin\/sort$/.test(words[k])); // (a path to GNU's own sort is GNU's)
     for (let i = k + 1; i < words.length; i++) {
-      const m = /^(?:-o|--output)(?:=?([\s\S]+))?$/.exec(words[i]) || (winSort && /^\/\/?o(?:u(?:t(?:p(?:u(?:t)?)?)?)?)?$/i.test(words[i]) ? [words[i]] : null);
-      if (m) { const v = m[1] ? [m[1], m[1]] : i + 1 < words.length ? pair(++i) : null; if (v) ops.push({ op: "write", paths: [v] }); }
+      // (review 6) in PowerShell a value may hold the switch (`$o='/o'; sort.exe $o …`), and an item of a list ends with its comma (`a.json, b.json`)
+      const m = /^(?:-o|--output)(?:=?([\s\S]+))?$/.exec(words[i]) || (winSort && (/^\/\/?o(?:u(?:t(?:p(?:u(?:t)?)?)?)?)?$/i.test(words[i]) || (mode === "ps" && /^\$/.test(words[i]))) ? [words[i]] : null);
+      if (m) { const v = m[1] ? [m[1], m[1]] : i + 1 < words.length ? pair(++i) : null; if (v) ops.push({ op: "write", paths: [mode === "ps" ? v.map((x) => String(x).replace(/,$/, "")) : v] }); }
     }
     return ops;
   }

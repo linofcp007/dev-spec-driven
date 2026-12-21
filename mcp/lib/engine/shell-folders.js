@@ -139,7 +139,7 @@ function argText(m, ctx, s) {
 // the words end at put in as text (psParts) and the words after it. A word that is nothing known at all stays empty, as the reading above
 // has it. track: an assignment as `name = value`, for what it sets alone (shellTrack) — the command at its right side still runs.
 const RE_BASH_ARRAY = /^\$\{([A-Za-z_]\w*)\[[@*]\]\}$/, RE_BASH_VAR = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))$/;
-const RE_PS_INLINE = /^(?:cd|chdir|pushd|sl|set-location|push-location|test-path|robocopy|xcopy|get-childitem|gci|ls|dir)$/;
+const RE_PS_INLINE = /^(?:cd|chdir|pushd|sl|set-location|push-location|test-path|robocopy|xcopy|sort|get-childitem|gci|ls|dir)$/; // (sort: review 6, Windows' sort.exe /o ( … ))
 function wholeWords(words, mode, ctx, next) {
   const quoted = new Set(words.quoted || []), subst = new Set(words.subst || []), rw = words.raw || words, set = (w, q) => ({ w, r: w, q, s: false });
   const said = new Map(), put = (w, i) => { const t = wholeHere(words.whole && words.whole.has(i) ? textAt(words, i, mode, ctx, said) : w, ctx); return t === SHELL_VAR ? "" : t; };

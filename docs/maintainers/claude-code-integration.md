@@ -2334,9 +2334,17 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     behind it is then read as git's own words, so a branch switch stays a branch switch), the file git's own options write (`gitOutputs`: `--output`, `archive -o`,
     `bundle create`), a path cast to a .NET writer and a file class held in a variable (`RE_NET_CAST`, `RE_NET_HELD`), the file Windows' `sort /o` / `/output` writes (review 4: any `sort` but
     PowerShell's, which is Sort-Object — there `sort.exe` only; review 5, measured on the real sort.exe: any prefix of `/output` in any case, `/ou`, `/OUT` — it refuses `/o:file` and `-o` —, and `//o`,
-    which Git Bash's MSYS hands it as `/o`; in PowerShell a path to it too, `C:\Windows\System32\sort`, run as the program; in Bash a bare `sort` is GNU sort, whose `/o` is a file it reads, so there only a word
-    that names Windows' sort, `sort.exe` or a System32 path — `sort.exe` there is a cautious union, GNU's on Git Bash's PATH, as is GNU's `-o` read for PowerShell's `sort.exe`). A Start-Process comma list
-    spaced after its commas (`-ArgumentList '/o', '.specs\roadmap.json', 'x.json'`) is one value (review 5: it was cut at the first word). And asked about: `init` with a guard's setting the text does not give (`GUARD_SETTINGS` in approval.js).
+    which Git Bash's MSYS hands it as `/o`; in PowerShell a path to it too, `C:\Windows\System32\sort`, run as the program; in Bash any `sort` — GNU's on Git Bash's own PATH, whose `/o` is a file it reads,
+    but which one runs is the PATH's to say (review 6: `PATH=/c/Windows/System32:$PATH`, `hash -p …/sort.exe sort`, SysWOW64, `MSYS_NO_PATHCONV=1` each write on 5.3;
+    review 5's narrowing to a word that names Windows' sort let them all through) — a cautious union, as is GNU's `-o` read for PowerShell's `sort.exe`; a path to
+    GNU's own sort (`/usr/bin/sort`, `/bin/sort`) is GNU's). A Start-Process comma list
+    spaced after its commas (`-ArgumentList '/o', '.specs\roadmap.json', 'x.json'`) is one value (review 5: it was cut at the first word). Review 6: in PowerShell
+    sort.exe's `( … )` / `@( … )` values are read as xcopy's are (`RE_PS_INLINE` takes `sort`), a switch held in a value counts as one (`$o='/o'; sort.exe $o …` —
+    any `$` word there, a cautious union), and an item keeps no comma of its list (`.specs\roadmap.json, x.json`); `startProcessLine` reads a value glued to its
+    parameter (`-FilePath:sort.exe`, `-ArgumentList:'…'`), a list that goes on after a newline or in a `( … )` item (the next simple commands, four at most),
+    `-WorkingDirectory` (the line it gives starts `cd /d "<folder>" &`, which the cmd reading follows), and the files Start-Process itself writes, whatever it
+    starts: `-RedirectStandardOutput` / `-RSO` and `-RedirectStandardError` / `-RSE` (a `>` / `2>` on that line). Not followed (limits): `[Diagnostics.Process]::Start`,
+    a program's path computed (`(gcm sort.exe).Source`). And asked about: `init` with a guard's setting the text does not give (`GUARD_SETTINGS` in approval.js).
   - **Questions no longer asked** — each an accept, so each rests on a closed list, and anything off it keeps the question. Two review rounds found nineteen ways through the first versions: a list of the words it knew, then a grammar over the
     guard's own lexer. What holds now:
     - **A PowerShell command that only reads: `onlyReads`, engine/ps-reads.js — a parser of its own.** It takes the WHOLE text, from the first character to the last, as a small part of the language: cmdlets that list, read, filter, format or print,
@@ -2367,7 +2375,10 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     - **A text read as its shell reads it (review 3) — `psPlain` (ps-reads.js) and `bashPlain` (engine/bash-plain.js).** Where shell-lex.js splits a text otherwise than the shell does, the shell may run an approval the lexer took for data. Each
       gives the text again as its shell takes it, and shellCommandWords lexes that FIRST, then the text as it is (`anew`: each reading from the state the command starts in — shellApprovalActions puts it back; what both find, once): a reading added,
       none taken away, so where one of them is wrong the other's answer still stands, and every pass, nested scripts included, has both. PowerShell: typographic quotes and dashes, a lone CR, `<#` / `#` / `@'` glued to a word, a string's `$( )`
-      ended by counting its parentheses, `$$(`, `${…}`, `--%` however spelled. Bash: a list `x=( … )` with what no list takes, after which Bash goes on with the NEXT line (the text is cut into the parts it runs; inside a `$( )` too); a sum
+      ended by counting its parentheses, `$$(`, `${…}`, `--%` however spelled; and (review 6, `psVersions`) what one PowerShell decodes and the other does not, each a
+      text of its own: the lexer reads 7's escapes, 5.1 knows no `` `e `` (`node "cli\d`ev-spec.js"` runs the CLI there) and 7 alone decodes `` `u{…} ``; and a dot-source
+      of a program read as `&` (`. xcopy …`, `. sort.exe /o …`: the lexer keeps the `.` as the program). Cost: a text of many `. x` is read twice (72,000 characters,
+      1.3 s → 2.5 s), and the glued readings run on each version that may differ (four versions at most). Bash: a list `x=( … )` with what no list takes, after which Bash goes on with the NEXT line (the text is cut into the parts it runs; inside a `$( )` too); a sum
       `(( ))` / `$(( ))` / Bash's older `$[ ]` (review 3's verdict), where `#`, `<<` and `>` open nothing, gone through, not over (a `$( )` in it runs; each place blanked once, a sum in a sum lying within it: 190 of them around 60,000
       characters cost 2.9 s and a gigabyte before), and a `$((` that is none, a text read up to its `)`; in `${ … }`: a `{`, a quote that holds a `}` (written `_`s: the lexer counts braces
       only), a `<(` / `>(`, which runs (written `$(`, which the lexer follows there), a brace of a command in a substitution in it; `$$` before a brace; a CR, an NBSP or another blank Bash takes for a letter, a backslash before a CR; a
@@ -2391,8 +2402,9 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
       shell reading its standard input (`echo "$(…)" | sh`). Not followed (limits): a language of the program's own (awk's `system()`, `trap`'s text, `mapfile` then a run), `xargs -I{} sh -c {}`.
       `approvalUnparsed`'s `named` reads the lexed words (a decoded
       `$'…\x2d…'`, a glob) and what a here-string or a here-document feeds a command: the name written out — never a glob there, nor its words joined (a script's `/**` or `*` is no CLI: that made three real
-      commands questions) — but a glob where what the text prints is run (`$(cat <<< "node cli/dev-sp?c.js approve …")`), and (review 5) a glob that may stand for the CLI only in a command that runs
-      (`ls cli/*` beside `npm remove lodash; node "$SCRIPT"` had become a question). Run it after ANY change to shell-lex.js, ps-reads.js or bash-plain.js.
+      commands questions) — but a glob where what the text prints is run (`$(cat <<< "node cli/dev-sp?c.js approve …")`), and a glob that may stand for the CLI wherever it
+      stands (review 6 took back review 5's narrowing to a command that runs: the test asked a helper of Bash's alone, so in PowerShell no command was
+      one, and `$f = (gci cli\*.js).FullName; node $f approve …` went through; `ls cli/*` beside `npm remove lodash; node "$SCRIPT"` is a question again, stated). Run it after ANY change to shell-lex.js, ps-reads.js or bash-plain.js.
     - **What Bash 5.3's `${ cmd; }` leaves behind (review 3's verdict) — `bashRunsHere`, why `runsHere`.** cmd runs in the shell itself: a `cd` in it, a name it sets, its `REPLY` last past it, and the second reading, which writes it `$( )`, a
       subshell, follows none of that (`echo x >> ${ cd .specs; echo roadmap.json; }`, `tee -a ${| REPLY=.specs/roadmap.json; }`). Two rounds of review found ways past a finer reading of it, so a command that names dev-spec or `.specs/` and holds
       one where Bash reads code is asked about (never refused for it: it may be harmless); an opener with a line's continuation in it (`${\` + newline, `$\` + newline + `{`) is one too — and so is one in a script
@@ -2428,20 +2440,34 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
     - **A command name given a meaning no reading follows (review 4) — approval.js `redefines`, why `redefined` (asked about, never refused for it).** In a text that names dev-spec or `.specs/`: PowerShell's
       definers (Set-Alias, New-Alias, Import-Alias, New-Module, Import-Module, New-PSDrive and their aliases — dot-sourced, `. Set-Alias`, or the name held in a value, `$a = 'Set-Alias'; & $a`), an assignment to an
       `alias:` / `function:` path, the provider's API (`$ExecutionContext.InvokeProvider`), a cmdlet that writes an item or moves the location with such a path anywhere in the text (`Set-Item ('alias:' + 'sls')`,
-      `Push-Location alias:`), a function or filter under the name of a command the guard reads as harmless (`function Select-String { … }`: its built-in alias `sls` reaches it), of a command one of
-      PowerShell's built-in aliases stands for (review 5: `PS_ALIAS_TARGETS`, 122 names, `Get-Alias` on 5.1 and 7 measured — `function Sort-Object {…}; sort …`, `Set-Location` / `cd`, `Compare-Object` / `diff`; a call
-      by the function's own name is followed through its body already), or a name the definitions' reader keeps no body for (`function sort.exe {…}`, `function global:grep {…}`); the definer as an
+      `Push-Location alias:`), a function, filter or workflow (5.1's — review 6) under the name of a command one of PowerShell's built-in aliases stands for
+      (`function Select-String { … }`: `sls` reaches it; review 5: `PS_ALIAS_TARGETS`, 122 names, `Get-Alias` on 5.1 and 7 measured — `function Sort-Object {…}; sort …`, `Set-Location` / `cd`, `Compare-Object` / `diff`; a call
+      by the function's own name is followed through its body already — review 6 took out the names the guard reads as harmless, `APPROVAL_TEXT_PROGRAMS`: the mutation pass
+      found that clause decided only false questions, `function which`, `head`), or a name the definitions' reader keeps no body for (`function sort.exe {…}`, `function global:grep {…}`); the definer as an
       assignment's command (`$null = sal …`, `$x = Remove-Item alias:sort`), module-qualified (`Microsoft.PowerShell.Utility\Set-Alias`), or a short definer held (`$a = 'sal'; & $a …`); and anywhere in a text
-      that runs a text or a file (iex, `[scriptblock]::Create`, Invoke-Command, InvokeScript, NewScriptBlock, a job, pwsh, `&` / `.`) a definer, an `alias:` / `function:` path, or a lookup action at all
-      (`PostCommandLookupAction`, `PreCommandLookupAction`, `CommandNotFoundAction`) — the nested script is judged where it is read, but on its own text it names neither dev-spec nor `.specs/`. Bash: an alias
+      that runs a text or a file (`RE_PS_RUNS_TEXT`: iex, a script block made from text — `[scriptblock]::Create`, GetScriptBlock, NewScriptBlock, InvokeScript, AddScript —,
+      Invoke-Command, `&` / `.` before a value, a `( … )` or a script file: `&$a`, `& ($a)`, `. .\x.ps1`; review 6: never `&` / `.` before a program by its name, `git add . && …`,
+      `& npm run build`, nor another process — a job, pwsh —, whose definitions stay there) a definer, the word `alias` / `function` / `filter` / `workflow` where it opens
+      no definition (`iex ('Remove-Item {0}:sort' -f 'alias')` — never a module's prefix before it: on a run of dots that part was quadratic), a definition the simple
+      command's rule asks about (`psDefinesTarget`: `iex 'function Get-Content { Remove-Item @args }'` — a nested text that names no `.specs/` is not read at all, and
+      the first draft, the word `function` anywhere, made two real scripts questions), or an `alias:` / `function:` path; and anywhere (`RE_PS_LOOKUP`) a lookup action
+      given (`PostCommandLookupAction = …`, `PreCommandLookupAction`, `CommandNotFoundAction` — never its name in a search, review 6), a member of InvokeCommand named by a
+      value (`$ExecutionContext.InvokeCommand.$n = …`), and `using module` — the nested script is judged where it is read, but on its own text it names neither dev-spec
+      nor `.specs/`. Bash: an alias
       defined in any spelling (`\alias`, `"alias"`, `alias --`, eval's or `-c`'s text, `BASH_ALIASES`, a name that holds the word), whether aliases are on or not (review 5: what turns them on is no closed list —
       `shopt -s expand_alias''es`, `set -o posix`, `sh -c`, `bash --posix`), in the words the lexer reads and what a shell is fed — never a here-document's body written to a file (the first draft read the whole
-      text: five real commands that write a script became questions). Its naming test takes `guardian` too (dev-guardian's files are guarded). A name taken away is one too (the mutation pass on review 4's fixes: `Remove-Item alias:sort -Force; sort /o …` is Windows' sort.exe then, which writes —
+      text: five real commands that write a script became questions) unless the commands' own words read a file or a text again (review 6,
+      `RE_BASH_REREAD`: `.` / source, eval, a shell by its name or path (`/bin/bash a.sh`; `--rcfile` needs one), BASH_ENV / ENV (a script run by its `#!` line) — `cat > a.sh <<'E'` … `. ./a.sh`, `bash a.sh`, `eval "$(cat <<'E' …)"`,
+      `read x <<'E'; eval "$x"`, each removing the file on 5.3 where review 5's narrowing was silent): then every body and here-string counts, and the
+      text itself (the test of the whole text found `eval` and `sh` in five JavaScript bodies written to files: the commands' words only). Also an alias given a
+      value's text (`alias "$v"`, `alias "$@"`), the name on the line of `alias` (a newline ends the command), never a word that ends in `=` before it
+      (`echo "## alias"` then `DG_FORM=alias X=y` in a script body was a real command's question). Its naming test takes `guardian` too (dev-guardian's files are guarded). A name taken away is one too (the mutation pass on review 4's fixes: `Remove-Item alias:sort -Force; sort /o …` is Windows' sort.exe then, which writes —
       real on 5.1 and 7 —; Remove-Alias, Remove-Module, a remover in the drive writers with an `alias:` / `function:` path). Each simple command's words, never the text — the first draft read the text and made 48 real commands questions (the agent's own PowerShell helpers, a node script's
-      `function edit`, a pattern); a PowerShell script nested in a command (`pwsh -c`, iex) is judged where it is read. Not followed (limits): `Get-Command Set-Alias` held and called; a definer's name
+      `function edit`, a pattern); a PowerShell script nested in a command (`pwsh -c`, iex) is judged where it is read. Not followed (limits): a Bash alias command whose name is built in pieces (`a=ali; ${a}as ls='rm -f'` — older); `Get-Command Set-Alias` held and called; a definer's name
       or path computed in pieces outside a text that runs one (`Join-Path`, a `[pscustomobject]`'s PSPath); an alias to git in a text that names neither dev-spec nor `.specs` (`Set-Alias sls git; sls clean
-      -fdx`: the hook's pre-filter never sends it — older). Asked about though harmless (stated, older than 1.58 or its price): a helper function under a harmless command's name (`function which($c) {…}`,
-      `head`, `tail`, `tree`), `Import-Module Pester`, a definer's name in a search (`git log --grep=Import-Module`), an empty `function Format-Table { }`, a Bash alias in a text that names `.specs` (`alias ll='ls -l';
+      -fdx`: the hook's pre-filter never sends it — older). Asked about though harmless (stated, older than 1.58 or its price): a helper function with a scope in its name (`function script:Log`, review 6),
+      `Import-Module Pester`, a module whose name holds `guardian`, a script given a new PowerShell (`[powershell]::Create().AddScript(…)` — kept: `Create('CurrentRunspace')` is this one),
+      a function an alias of the same name hides (`iex "function global:sls {…}"`), a definer's name in a search (`git log --grep=Import-Module`), an empty `function Format-Table { }`, a Bash alias in a text that names `.specs` (`alias ll='ls -l';
       ls .specs`, `echo 'alias ll=ls' >> ~/.bashrc`). The refusal's summary names the redefinition first when the text also approves: both are named, in reading order.
   - **Measured on real commands** (168,000 of this account's own, level `deny`, kept on this machine): 229 questions in 1.57, 128 now, none of them new (the six
     commands the first left-out rule let through write each file with a .NET method: asked about, as in 1.57). And of 597 everyday commands that name `.specs/`, written by a reviewer to be let through, 107 were stopped by the first version; about a dozen are asked about now.

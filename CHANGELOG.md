@@ -72,20 +72,27 @@ approval guard (`ask` or `deny`). No new tool, command, operation or dependency;
   approves. Examples: `Set-Alias sls node`, `function Select-String { Add-Content @args }`, a module imported from a file the command just
   wrote, or, in Bash, an alias. The guard follows the plainest of these, but PowerShell has many more ways
   to give a name. So a command that names `.specs/`, dev-spec or dev-guardian and gives a name in one of them is now asked about. This covers PowerShell's
-  `Set-Alias`, `New-Alias`, `Import-Alias`, `New-Module`, `Import-Module` and `New-PSDrive`, writes to `alias:` and `function:`, and a
-  function named after a command that only reads. Taking a name away counts too: once `Remove-Item alias:sort` has run, `sort` is Windows'
+  `Set-Alias`, `New-Alias`, `Import-Alias`, `New-Module`, `Import-Module` and `New-PSDrive`, and writes to `alias:` and `function:`. Taking a name away counts too: once `Remove-Item alias:sort` has run, `sort` is Windows'
   `sort.exe`, and `sort /o` writes the file it names. So `Remove-Alias`, `Remove-Module` and a removal under `alias:` or `function:` are asked
   about as well. Also asked about: a function named after a command that one of PowerShell's built-in aliases runs (`function Sort-Object`,
   then `sort`), a function whose name the guard can't follow (`function sort.exe`, `function global:grep`), a definer behind `$x =` or a
-  module's name (`Microsoft.PowerShell.Utility\Set-Alias`), one inside a text the command runs (`iex`, `[scriptblock]::Create`), and a
-  command lookup action. In Bash, any alias is asked about, however it is written and whether or not aliases are switched on: Bash has more
-  ways to switch them on than the guard can list. An alias in a here-document written to a file is not.
+  module's name (`Microsoft.PowerShell.Utility\Set-Alias`), one inside a text the command runs (`iex`, `[scriptblock]::Create`, `& $a`), a
+  command lookup action that is set, `using module`, and a PowerShell 5.1 workflow. In Bash, any alias is asked about, however it is written and whether or not aliases are switched on: Bash has more
+  ways to switch them on than the guard can list. An alias in a here-document written to a file is not, unless the command then reads
+  that file or text again (`. ./a.sh`, `bash a.sh`, `eval`).
 - **More shapes are read, and refused at `deny`:** a path that climbs out of the folder `find` hands to a command; Bash's extended
   globs; a wildcard once a shell option lets it match names that start with a dot (the disk says whether `.specs/` is among them);
   a PowerShell script made from text written in the command; git kept in a list or a table; and the file Windows' `sort /o` writes. Windows'
   sort takes any start of `/output` (`/ou`, `/OUT`), and in Git Bash `//o` too. It is read where the command runs `sort.exe`, a path to it, or
-  `sort` from cmd, and through `Start-Process` with a list of arguments. In Bash, a bare `sort` is GNU sort, which reads `/o` as a file, so
-  `sort /o …` there is no longer refused.
+  `sort` from cmd, and through `Start-Process` with a list of arguments, however the list is written (a value glued to its parameter, a list that goes on after a
+  newline, an item in parentheses). In PowerShell, a switch held in a variable (`$o='/o'; sort.exe $o …`) and a path in parentheses
+  (`sort.exe /o ('.specs\roadmap.json')`) are read too. In Bash any `sort` is read this way, since which sort runs depends
+  on the `PATH`; a path to GNU's own sort (`/usr/bin/sort`) is not.
+- **PowerShell 5.1 and 7 are both read.** They read some escapes differently: 5.1 has no `` `e ``, so `node "cli\d`ev-spec.js" approve …`
+  runs the CLI there, and only 7 reads `` `u{…} ``. The guard now reads a command both ways. It also reads `. program …`, which runs the
+  program as `&` does.
+- **What `Start-Process` itself writes is guarded.** `-RedirectStandardOutput` and `-RedirectStandardError` (and their short forms) could
+  write over a state file whatever program ran. They are now refused at `deny`, and `-WorkingDirectory` is followed.
 - **PowerShell values are not taken for programs.** Joining or replacing in the output of a git command (`$out -join …`) was refused as if
   it ran git again. An operator behind a value runs nothing, and the guard now knows it.
 - **The after-check sees a quick change on a FAT drive.** FAT counts a file's time in steps of two seconds. A state file
@@ -112,10 +119,13 @@ The 1.57.0 limits still hold, except where the items above change them.
   `xargs` itself printed by a substitution.
 - With three or more `CDPATH` folders inside the spec folder, the guard judges the first and the last.
 - Not followed: a command that a program runs in a language of its own (`awk`'s `system()`, a `trap`), `xargs -I{} sh -c {}`, and a
-  PowerShell definer whose name or path is computed outside a text the command runs (`Join-Path`).
-- Asked about though harmless: a helper function named like a harmless command (`function which`, `head`), `Import-Module Pester`, and a
-  Bash alias in a command that names `.specs/` (`alias ll='ls -l'; ls .specs`). `sort.exe -o` in PowerShell and `sort.exe /o` in Bash are
-  refused, though Windows' sort refuses `-o` and Git Bash finds GNU's `sort.exe` first: which one runs depends on the `PATH`.
+  PowerShell definer whose name or path is computed outside a text the command runs (`Join-Path`). Nor is Windows' sort started by a .NET method (`[Diagnostics.Process]::Start`) or by a path the command computes, nor what a
+  module a command takes in (`using module`) holds: that command is asked about.
+- Asked about though harmless: a helper function with a scope in its name (`function script:Log`), `Import-Module Pester`, a module
+  whose name holds `guardian`, a wildcard that may match the CLI's name in a command that runs a file (`ls cli/*; node "$F" …`), and a
+  Bash alias in a command that names `.specs/` (`alias ll='ls -l'; ls .specs`). `sort.exe -o` in PowerShell and `sort /o` in Bash are
+  refused, though Windows' sort refuses `-o` and Git Bash finds GNU's sort first, which reads `/o` as a file: which one runs depends on the
+  `PATH`. Not followed: a Bash alias command whose name is built in pieces (`a=ali; ${a}as …`).
 
 ### Tests
 - `node mcp/test.js` 4321 assertions (was 4321), `node cli/test-cli.js` 788.
