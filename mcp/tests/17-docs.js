@@ -3189,13 +3189,15 @@ exports.run = async ({
         .map(([f, words]) => [f, ws(raw(f)), words]);
       all("1.60 (until): /executeTask and /dsx say what until US-n and run until <feature> stop at; the reference's until paragraph — the stop, the request in words mapped to ONE story or feature (two: ask; none: list), the line the user types, never typed or started by the model; SKILL.md points at it; the READMEs (EN / PT / ES) give both forms and the words' path; the integration notes' grammar (got " +
         js({ ex: (ws(EX).match(/`until` sets where it stops.{0,600}/) || [""])[0].length, ap: (ap.match(/\*\*`until`\*\* sets the stop.{0,200}/) || [""])[0] }) + ")", {
-        executeTask: () => ws(EX).includes("`until` sets where it stops: `/executeTask <feature> --autopilot until US-3` runs the feature's tasks up to the checkpoint after which every task of US-3 is ticked") &&
+        executeTask: () => ws(EX).includes("`until` sets where it stops: `/executeTask <feature> --autopilot until US-3` runs the feature's tasks up to US-3's last one and none after") && ws(EX).includes("refused when another story's tasks sit before that last one") &&
           ws(EX).includes("`/executeTask --autopilot run until <feature>` runs the queue up to that feature.") && ws(EX).includes("and give them its line — never type it."),
-        dsx: () => ws(DSX).includes("`until US-3` stops at that story's checkpoint, `run until <feature>` after that feature"),
-        "the reference: the stop": () => ap.includes("**`until`** sets the stop: `/executeTask <feature> --autopilot until US-3` is `all` up to the checkpoint after which every task of US-3") &&
+        dsx: () => ws(DSX).includes("`until US-3` stops after that story's last task, `run until <feature>` after that feature"),
+        "the reference: the stop": () => ap.includes("**`until`** sets the stop: `/executeTask <feature> --autopilot until US-3` is `all` up to US-3's last task (tagged `[US3]` or under a heading naming it) and none after") &&
           ap.includes("runs the queue up to that feature, never past it."),
         "the reference: the words": () => ap.includes("find the ONE story or roadmap feature the words name, by its id or its title") && ap.includes("two fit — ask which; none — list them.") &&
-          ap.includes("You never type it or start the work — not even the first task: the run the line starts does the tasks and stops where they said, and the grant is the user's own line."),
+          ap.includes("You never type it or start the work — not even the first task: the run the line starts does the tasks and stops where they said, and the grant is the user's own line.") &&
+          // the 1.60 eval: replies to a non-coder said "merged" / "pushed" unexplained — the judge failed them on that word alone
+          ap.includes("in their words (to someone who doesn't code, not \"merge\" or \"push\": \"add the work to the main version\", a step that stays theirs)."),
         // the pointer opens Phase 6 — read before any task starts (the 1.60 eval: tucked in the subagents paragraph, it was never read)
         "SKILL.md": () => SK.includes("## Phase 6 — Execute **Asked to work alone up to a story or feature** (\"until the login works\"): don't start; they type the autopilot's line (`references/subagent-execution.md` → The autopilot)."),
         READMEs: () => READMES.every(([, t, words]) => t.includes("`--autopilot until US-3`") && t.includes("--autopilot run until <") && t.includes("dev-spec run plan --until <") && t.includes(words)),

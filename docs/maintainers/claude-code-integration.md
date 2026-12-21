@@ -712,26 +712,38 @@ right after a write), a feature's folder through `resolveFeature()` / `existingF
   - **`until` — the stop (1.60).** Rows: mcp/tests/10-guards-autopilot-until.js (`run plan --until`: cli/tests/10-guards-run.js).
     `/executeTask <feature> --autopilot until US-3 [away]`: the word is a story id (`storyNumber`: `US-3`, `us3`, `US3`, any
     case; anything else → `untilNotStory`, the word named back through `recText`, ≤ 40 characters). The story's tasks are the
-    tasks tagged `[US3]` or under a heading naming it (`storyBlocks` — `namesStory`: `US-?0*3` not followed by a digit, so US-1
-    never matches US-12); none → `untilNoStory`, naming the stories the file has. Its STOP is the last section holding one of
-    them (`storyStop`, by tasks.js `section`), its checkpoint's text and the first heading naming it the title. The grant is
-    `all`'s over the sections up to the stop (`untilCover`: the covered tasks, ticked ones too) — a feature whose next step lies
-    PAST the stop is refused (`untilPast`) — and records `mode: "until"`, `until: "US-3"`, `section`; the push is `all`'s
-    (`crossed` names each checkpoint passed) and when every covered task is ticked the end is `doneUntil`, naming the stop's
-    checkpoint: the user is back for that one, as at a section's end. `/executeTask --autopilot run until <feature> [away]`: the
+    tasks tagged `[US3]` or under a heading naming it (`storyIndex`, read once per file — `headingStories`: `US-?(\d{1,6})` not
+    followed by a digit, so US-1 never matches US-12); none → `untilNoStory`, naming the stories the file has. Its STOP is its
+    LAST task in the file (`storyStop`; 1.60 review 1 — a section's end took more: the shipped template puts a marker track's
+    `## Story US-1 — Security` block right after US-1's checkpoint, in US-2's section), its checkpoint the one right after that
+    task (`closingCheckpoint`: none when the stop falls mid-section) and the first heading naming it the title. A LATER story
+    inside — its first task after this story's first and at or before the stop (a heading that only mentions US-1 after US-2's tasks,
+    a US-1 task placed after US-3's; US-1's last task under a heading naming US-1 AND US-2 counts as US-2's first too) —
+    refuses it (`untilMixed`, code `until-mixed`): a stop there would take that story too — a refusal, never a wider grant.
+    The grant is `all`'s over the tasks up to the stop (`untilCover`: the covered tasks, ticked ones too) — a feature whose next
+    step lies PAST the stop is refused (`untilPast`) — and records `mode: "until"`, `until: "US-3"`, `section`; the push is
+    `all`'s (`crossed` names each checkpoint passed) and when every covered task is ticked the end is `doneUntil`, naming the
+    checkpoint right after the last covered task when one closes it there: the user is back for that story.
+    `/executeTask --autopilot run until <feature> [away]`: the
     word is a feature slug (`untilNoFeature` when no active roadmap feature has it); `planUntil` cuts the queue AND the skipped
     list at the target's roadmap index — a feature after it is neither taken nor named; the target itself not runnable → the
     queue before it, the target among the skipped with its code (the grant's message and context add `runUntilPart` /
-    `runUntilContext`). The grant's `run.until` and the record's `start.until` keep it;
-    the queue's end is `endDoneUntil`. `validGrant`: `until` is a string exactly when the mode is `until` (a run keeps it in
-    `run`). `dev-spec run plan` lists each queued feature's stops (`featureStops`: the stories still ahead — whose stop is not
-    behind the next task —, their name — `storyName`: requirements.md's `### US-n (P1): <name>` without the id and priority, else
-    the tasks.md heading naming it —, the open tasks up to the stop and its checkpoint; the first 30 printed) and, with
-    `--until <story|feature>`, the stop's plan and the line to type (`/executeTask <feature> --autopilot until US-3`). With
-    `<feature>` named the word is a story of it; without, a story id that no roadmap feature has as its slug reads as a story
-    — of the ONE queued feature that has it (several → `until-ambiguous`) — and any other word as a roadmap feature. The semantic reading ("until the Google login works") is the model's, never the engine's: the reference
+    `runUntilContext`, each given whether the target is TAKEN: not taken, they say the run stops before it). The grant's
+    `run.until` and the record's `start.until` keep it; the queue's end is `endDoneUntil` (taken: the run's queue holds the
+    target — else "stops before it, which it never took"). `validGrant`: `until` is a string exactly when the mode is `until`
+    (a run keeps it in `run`). `dev-spec run plan` lists each queued feature's stops (`featureStops`: the stories still ahead —
+    whose last task is not behind the next task, a mixed one left out —, their name — `storyName`: requirements.md's
+    `### US-n (P1): <name>` without the id and priority, else the tasks.md heading naming it —, the open tasks up to the stop
+    and its checkpoint; the first 30 printed) and, with `--until <story|feature>`, the stop's plan and the line to type
+    (`/executeTask <feature> --autopilot until US-3` — printed even when the run's queue is empty: it grants its feature
+    alone). With `<feature>` named the word is a story of it; without, a story id that no roadmap feature has as its slug reads
+    as a story — of the ONE queued feature that has it still ahead (`storiesAhead`; several → `until-ambiguous`) — and any
+    other word as a roadmap feature; an empty word → `untilBare`. The semantic reading ("until the Google login works") is the model's, never the engine's: the reference
     (subagent-execution.md → The autopilot) says to map the words to ONE story or feature from `run plan`'s stops, ask when two
-    fit, and give the user the line — the grant stays the user's typed line.
+    fit, and give the user the line — the grant stays the user's typed line. Stated (review 1): a story task whose
+    `_Depends:_` points past the story's last task puts the next step past the stop — `untilPast` and no stop in `run plan`,
+    the safe side; `run until` takes the roadmap name exactly, case and all (`Order-Notes` → `untilNoFeature`), while a feature
+    named before the flag is read through the slug — a refusal, never a wider grant.
   - **One run per project at a time (stated, 1.59).** engine/autopilot.js holds no claim and no lock: two sessions granted
     `run` on one project read the same queue and can take the same unbranched feature. The three READMEs say so; a run claim
     waits for a real parallel use (the 2026-12-21 audit found no run.jsonl in any project). A notifier's contract's last

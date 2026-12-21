@@ -167,8 +167,8 @@ away, every approval it would ask you about is refused). Claude Code's own
 story before the next starts); `/executeTask --autopilot run` runs the roadmap's features that can run unattended, one at a
 time — a feature that stops for you waits while the run goes on, and each finish and merge stays yours. One run per
 project at a time: nothing stops two sessions running it on one project from taking the same feature.
-`--autopilot until US-3` stops at a story — the checkpoint after which all its tasks are ticked — and
-`/executeTask --autopilot run until <feature>` ends a run after that feature; `dev-spec run plan --until <story|feature>`
+`--autopilot until US-3` stops at a story — once its last task is ticked — and
+`/executeTask --autopilot run until <feature>` ends a run after that feature (before it, when it can't run now); `dev-spec run plan --until <story|feature>`
 prints what it would take and the line to type. Ask in your own words ("work alone until the Google login works") and
 Claude finds the story and gives you that line: you type it.
 `dev-spec run plan` shows what a run would take, `dev-spec run report` how the last one went. When the autopilot ends, the

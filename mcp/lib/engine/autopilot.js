@@ -15,9 +15,9 @@
  *       run — no feature named: the roadmap's runnable features (autopilotPlan), in roadmap order, each one's every task, one at a
  *         time. The queue is fixed now: a boundary only re-checks the next one, never adds one. 1.60: `run until <feature>` — the
  *         queue cut at that roadmap feature (planUntil): the ones at or before it in roadmap order; the run stops after it;
- *       until (1.60, `--autopilot until US-3`) — the feature's tasks up to the story's stop (untilCover: the last section holding a
- *         task of it — storyBlocks, a [US3] tag or a heading naming US-3 — and every section before it), pushed as all (each
- *         checkpoint before the stop summarized); at the stop's checkpoint it ends for the user.
+ *       until (1.60, `--autopilot until US-3`) — the feature's tasks up to the story's stop (untilCover: its last task in the file
+ *         — storyIndex, a [US3] tag or a heading naming US-3 — and every task before it; refused when a later story's task lies
+ *         before it), pushed as all (each checkpoint on the way summarized); once those are ticked it ends for the user.
  *   - autopilotStep(projectDir, {feature, tasks, best, stops, mode, section, run, paused, agent, interrupted, cwd}) — one stop of a granted
  *     turn: push it on while the next step is a covered task, else end (done · stopped · gone) — and end it too after
  *     AUTOPILOT_STALL_STOPS stops in a row with no covered task ticked past the most ever ticked (`best`: an untick and the same
@@ -139,46 +139,55 @@ const storyNumber = (w) => {
   return n >= 1 ? n : null;
 };
 const storyId = (n) => "US-" + n;
-// A heading naming story n: US-n or USn, after no letter or digit and before no digit (US-1 never names US-12, nor PLUS-1).
-const namesStory = (text, n) => typeof text === "string" && new RegExp("(?:^|[^A-Za-z0-9])US-?0*" + n + "(?![0-9])", "i").test(text);
-// The task blocks of story n — the ONE reading of "a task of US-n": tagged [USn] (tasks.js `story`), or under a heading naming it.
-const storyBlocks = (blocks, n) => blocks.filter((b) => storyNumber(b.story) === n || namesStory(b.phase, n));
-// Every story the blocks name (a tag, or a heading's US-n), in the order of its first task in the file → [n…].
-function storyNumbers(blocks) {
-  const seen = [];
-  const add = (n) => { if (n && !seen.includes(n)) seen.push(n); };
-  for (const b of blocks) {
-    add(storyNumber(b.story));
-    if (typeof b.phase === "string") for (const m of b.phase.matchAll(/(?:^|[^A-Za-z0-9])US-?(\d{1,6})(?![0-9])/gi)) add(Number(m[1]) || null);
-  }
-  return seen;
+// The stories a heading names: each US-n or USn after no letter or digit and before no digit (US-1 never names US-12, nor PLUS-1) → [n…].
+const headingStories = (text) => (typeof text === "string" ? [...text.matchAll(/(?:^|[^A-Za-z0-9])US-?(\d{1,6})(?![0-9])/gi)].map((m) => Number(m[1])).filter((n) => n >= 1) : []);
+// The ONE reading of "a task of US-n", read once per file (`run plan` asks it of every story): a block is story n's when it is tagged
+// [USn] (tasks.js `story`) or sits under a heading naming it → { of: each block's stories, order: every story in the order of its first
+// task in the file, first / last: story → the index of its first / last block }.
+function storyIndex(blocks) {
+  const of = blocks.map((b) => uniq([storyNumber(b.story), ...headingStories(b.phase)].filter(Boolean)));
+  const order = [], first = new Map(), last = new Map();
+  of.forEach((ns, i) => { for (const n of ns) { if (!first.has(n)) { first.set(n, i); order.push(n); } last.set(n, i); } });
+  return { of, order, first, last };
 }
-// A story's stop: the last section holding a task of it — the checkpoint after which each of its tasks is ticked — and that checkpoint's
-// text (null: the tasks after the last checkpoint) and title (the first heading naming it; null: tags alone).
-function storyStop(blocks, n) {
-  const own = storyBlocks(blocks, n);
-  if (!own.length) return null;
-  const stop = own.reduce((m, b) => Math.max(m, b.section), 0);
-  const cp = blocks.find((b) => b.section === stop && typeof b.checkpoint === "string" && b.checkpoint.trim());
-  const titled = own.find((b) => namesStory(b.phase, n));
-  return { n, id: storyId(n), stop, checkpoint: cp ? cutPoints(cp.checkpoint.trim(), CHECKPOINT_TEXT_MAX) : null,
-    title: titled ? cutPoints(titled.phase.trim(), CHECKPOINT_TEXT_MAX) : null };
+// The checkpoint right after block i — its text when i is the last block of its section and a `**Checkpoint:**` line closes that
+// section (cut to CHECKPOINT_TEXT_MAX code points), else null (the next block shares its section, or no checkpoint follows).
+function closingCheckpoint(blocks, i) {
+  const b = blocks[i];
+  if (!b || (blocks[i + 1] && blocks[i + 1].section === b.section)) return null;
+  return typeof b.checkpoint === "string" && b.checkpoint.trim() ? cutPoints(b.checkpoint.trim(), CHECKPOINT_TEXT_MAX) : null;
+}
+// A story's stop (1.60 review 1): its LAST task in the file — the run covers every task up to it and none after (a section's end
+// would take more: the template puts a track's US-1 tasks after US-1's checkpoint, in US-2's section) → { n, id, last (its index),
+// checkpoint (closingCheckpoint: null when the stop falls mid-section or after the last checkpoint), title (the first heading naming
+// it; null: tags alone), later: the stories whose first task comes after this story's first and still inside the span — a heading
+// that only mentions US-1 after US-2's tasks, a US-1 task placed after US-3's: a stop there would take them too }, or null.
+function storyStop(blocks, n, ix = storyIndex(blocks)) {
+  if (!ix.first.has(n)) return null;
+  const first = ix.first.get(n), last = ix.last.get(n);
+  const titled = blocks.find((b, i) => ix.of[i].includes(n) && headingStories(b.phase).includes(n));
+  return { n, id: storyId(n), last, checkpoint: closingCheckpoint(blocks, last),
+    title: titled ? cutPoints(titled.phase.trim(), CHECKPOINT_TEXT_MAX) : null,
+    later: ix.order.filter((m) => m !== n && ix.first.get(m) > first && ix.first.get(m) <= last) };
 }
 // A word a refusal names back: no control character, at most UNTIL_WORD_MAX code points.
 const wordBack = (w) => recText(String(w == null ? "" : w), UNTIL_WORD_MAX); // recText: the report's own cleaning
-// What `until <word>` covers in a feature: every task in the sections up to the story's stop (the earlier ones too: they come first)
-// → coverFrom's shape + { until (US-n), stop, checkpoint }, or { at: null, label } (no task work), or { at, label, refused: code,
-// word, stories } — not-story (the word is no story id), no-story (no task of it), past (the next task lies past its stop).
+// What `until <word>` covers in a feature: every task up to the story's last one in the file (the earlier ones too: they come first)
+// → coverFrom's shape + { until (US-n), checkpoint }, or { at: null, label } (no task work), or { at, label, refused: code, word,
+// stories | later } — not-story (the word is no story id), no-story (no task of it), past (the next task lies past its stop), mixed
+// (a later story's tasks lie before its stop: storyStop's `later`).
 function untilCover(pdir, slug, lng, word) {
   const { next, blocks, label } = rowOf(pdir, slug, lng);
   const at = taskStep(next) ? blocks.find((b) => b.number === next.task) || null : null;
   if (!at) return { at: null, label };
   const n = storyNumber(word);
   if (!n) return { at, label, refused: "not-story", word: wordBack(word) };
-  const s = storyStop(blocks, n);
-  if (!s) return { at, label, refused: "no-story", word: storyId(n), stories: storyNumbers(blocks).map(storyId) };
-  if (at.section > s.stop) return { at, label, refused: "past", word: s.id };
-  return { ...coverFrom(next, at, label, blocks.filter((b) => b.section <= s.stop)), until: s.id, stop: s.stop, checkpoint: s.checkpoint };
+  const ix = storyIndex(blocks);
+  const s = storyStop(blocks, n, ix);
+  if (!s) return { at, label, refused: "no-story", word: storyId(n), stories: ix.order.map(storyId) };
+  if (blocks.indexOf(at) > s.last) return { at, label, refused: "past", word: s.id };
+  if (s.later.length) return { at, label, refused: "mixed", word: s.id, later: s.later.map(storyId) };
+  return { ...coverFrom(next, at, label, blocks.slice(0, s.last + 1)), until: s.id, checkpoint: s.checkpoint };
 }
 // A story's name for `run plan` — what a request in words is matched against: requirements.md's `### US-n (P1 — MVP): <name>`, its
 // words after the id, a priority in brackets and a colon or dash (tasks.js storyContext, the brief's reading of the heading); else
@@ -188,21 +197,24 @@ function storyName(reqText, s) {
   const name = ctx ? ctx[0].replace(/^US-\d+\s*(?:\([^)]*\))?\s*[:—–-]?\s*/, "").trim() : "";
   return name ? cutPoints(name, CHECKPOINT_TEXT_MAX) : s.title;
 }
-// A queued feature's stops for `run plan`: each story still ahead (its stop not behind the next task), in file order → [{ story, title,
-// open (the open tasks up to its checkpoint), checkpoint }].
-function featureStops(pdir, slug, lng) {
+// A feature's stories still ahead — whose last task is not behind its next task (task work) — each with its stop: [{ s: storyStop's,
+// blocks }] in file order. `grantable`: only the stops a grant takes (no `later` story inside: untilCover would refuse it).
+function storiesAhead(pdir, slug, lng, grantable) {
   const { next, blocks } = rowOf(pdir, slug, lng);
   const at = taskStep(next) ? blocks.find((b) => b.number === next.task) || null : null;
   if (!at) return [];
+  const ix = storyIndex(blocks), from = blocks.indexOf(at);
+  return ix.order.map((n) => storyStop(blocks, n, ix)).filter((s) => s.last >= from && !(grantable && s.later.length)).map((s) => ({ s, blocks }));
+}
+// A queued feature's stops for `run plan`: each story still ahead whose stop a grant takes, in file order → [{ story, title, open (the
+// open tasks up to its last one), checkpoint }].
+function featureStops(pdir, slug, lng) {
+  const ahead = storiesAhead(pdir, slug, lng, true);
+  if (!ahead.length) return [];
   const f = existingFeature(pdir, slug);
   const reqText = f.ok ? criteriaText(f.dir) : null;
-  const out = [];
-  for (const n of storyNumbers(blocks)) {
-    const s = storyStop(blocks, n);
-    if (!s || s.stop < at.section) continue;
-    out.push({ story: s.id, title: storyName(reqText, s), open: uniq(blocks.filter((b) => b.section <= s.stop && !b.done).map((b) => b.number)).length, checkpoint: s.checkpoint });
-  }
-  return out;
+  return ahead.map(({ s, blocks }) => ({ story: s.id, title: storyName(reqText, s),
+    open: uniq(blocks.slice(0, s.last + 1).filter((b) => !b.done).map((b) => b.number)).length, checkpoint: s.checkpoint }));
 }
 // The run's queue up to a roadmap feature (`run until <feature>`): the plan's queue and skipped, each feature at or before it in roadmap
 // order → { queue, skipped, target } — or null: no active feature of the roadmap has that name.
@@ -344,6 +356,7 @@ function untilWhy(lng, slug, c) {
   const R = i18n.msg(lng).autopilotRun;
   if (c.refused === "not-story") return c.word ? R.untilNotStory(c.word) : R.untilBare();
   if (c.refused === "no-story") return R.untilNoStory(slug, c.word, c.stories.length ? nameList(lng, c.stories) : "");
+  if (c.refused === "mixed") return R.untilMixed(slug, c.word, nameList(lng, c.later));
   return R.untilPast(slug, c.word, c.label);
 }
 // The run's grant, in the project's language (a run spans features): the plan, its first feature's cover, the texts. until: a roadmap
@@ -364,8 +377,8 @@ function runGrant(pdir, away, watchdog, cwd, until) {
   return { ok: true, mode: "run", feature: first, tasks: c.tasks, best: c.best, section: c.section, was: c.was, lang: lng, queue: plan.queue,
     skipped: plan.skipped.map(({ feature, code, detail }) => ({ feature, code, detail })),
     decisions: Object.fromEntries(plan.queue.map((s) => [s, decisionEntries(pdir, s).length])), ...(bounded ? { until: plan.target } : {}),
-    message: R.onRun(plan.queue.length, queue, skipped, away, watchdog) + (bounded ? R.runUntilPart(plan.target) : ""),
-    context: R.onRunContext(queue, first, c.label, away, checks) + (bounded ? R.runUntilContext(plan.target) : "") };
+    message: R.onRun(plan.queue.length, queue, skipped, away, watchdog) + (bounded ? R.runUntilPart(plan.target, plan.queue.includes(plan.target)) : ""),
+    context: R.onRunContext(queue, first, c.label, away, checks) + (bounded ? R.runUntilContext(plan.target, plan.queue.includes(plan.target)) : "") };
 }
 
 // ---------------------------------------------------------------------------
@@ -394,11 +407,11 @@ function autopilotStep(projectDir, opts = {}) {
     const allDone = tasks.length > 0 && tasks.every((n) => covered.some((b) => b.number === n && b.done));
     if (!allDone) return { push: false, code: "stopped", message: A.stopped(f.slug, label) };
     if (opts.mode === "until" && typeof opts.until === "string" && opts.until) {
-      // 1.60: the story's stop reached — its checkpoint (the last covered section's) named, for the user to look at
-      const last = covered.reduce((m, b) => Math.max(m, b.section), 0);
-      const cp = covered.find((b) => b.section === last && typeof b.checkpoint === "string" && b.checkpoint.trim());
+      // 1.60: the story's stop reached — the checkpoint right after the last covered task named (none when the stop falls
+      // mid-section: closingCheckpoint), for the user to look at
+      const lastAt = blocks.reduce((m, b, i) => (tasks.includes(b.number) ? i : m), -1);
       return { push: false, code: "done", message: i18n.msg(lng).autopilotRun.doneUntil(f.slug, recText(opts.until, UNTIL_WORD_MAX),
-        cp ? cutPoints(cp.checkpoint.trim(), CHECKPOINT_TEXT_MAX) : "", label) };
+        closingCheckpoint(blocks, lastAt) || "", label) };
     }
     return { push: false, code: "done", message: A.done(f.slug, taskList(lng, tasks), label) };
   }
@@ -498,7 +511,8 @@ function runStep(pdir, opts) {
     return { push: true, code: "next", stops: 0, best: c.best, reason: pastCheckpoints(lng, cps, reason), records,
       grant: { feature: nextSlug, tasks: c.tasks, section: c.section, run: { ...run, i, noTick, was: c.was, ends } } };
   }
-  return end(run.until ? R.endDoneUntil(recText(run.until, UNTIL_WORD_MAX)) : R.endDone(), "done", []);
+  // 1.60 review 1: a target the run never took (not runnable at the grant) is said so — never "stops after" it
+  return end(run.until ? R.endDoneUntil(recText(run.until, UNTIL_WORD_MAX), run.queue.includes(run.until)) : R.endDone(), "done", []);
 }
 
 // The closing message's `Status: BLOCKED | NEEDS_CONTEXT` → the line holding it (≤ PAUSE_LINE_MAX), or null. Read on the raw tail OR
@@ -557,6 +571,7 @@ function runPlan(projectDir, opts = {}) {
   let plan = autopilotPlan(pdir, lng, opts.cwd), until = null, line = "/executeTask --autopilot run" + awayWord;
   if (bounded) {
     const word = String(opts.until);
+    if (!word.trim()) return fail("until-not-story", R.untilBare()); // 1.60 review 1: an empty word names nothing — the hook's reading
     const asStory = named || (storyNumber(word) && !roadmap(pdir).features.some((f) => f.name === word));
     if (asStory) {
       // the feature: the one named, else the queued features that have the story — one of them, or say which
@@ -567,14 +582,15 @@ function runPlan(projectDir, opts = {}) {
         slug = f.slug;
       } else {
         const n = storyNumber(word);
-        const having = plan.queue.filter((s) => storyStop(rowOf(pdir, s, lng).blocks, n));
+        // the features where the story is still ahead (featureStops' rule — one whose story is behind it is no candidate)
+        const having = plan.queue.filter((s) => storiesAhead(pdir, s, lng, false).some(({ s: st }) => st.n === n));
         if (having.length !== 1) return having.length ? fail("until-ambiguous", R.untilAmbiguous(storyId(n), nameList(lng, having))) : fail("until-no-story", R.untilNoQueued(storyId(n)));
         slug = having[0];
       }
       const c = untilCover(pdir, slug, lng, word); // the plan's texts: the project's language
       if (!c.at) return fail("not-tasks", i18n.msg(lng).autopilot.notTasks(slug, c.label));
       if (c.refused) return fail("until-" + c.refused, untilWhy(lng, slug, c));
-      until = { kind: "story", feature: slug, story: c.until, open: c.tasks.length - c.was.length, checkpoint: c.checkpoint };
+      until = { kind: "story", feature: slug, story: c.until, open: c.open.length, checkpoint: c.checkpoint }; // open: the grant's count
       line = `/executeTask ${slug} --autopilot until ${c.until}` + awayWord;
     } else {
       const cut = planUntil(pdir, lng, opts.cwd, word);

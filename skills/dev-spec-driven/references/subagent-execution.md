@@ -571,17 +571,17 @@ goes on with the next — but while one of your agents still runs, that stop end
 running review). With project checks, run a feature's checks once its tasks are all ticked (`finish <feature> --run` — never
 `--write`, never sign it off, never merge): each feature's finish, sign-off and merge are the user's, and
 `dev-spec run report` shows them the run. Ledger, per feature, `Autopilot: run — <feature> started` / `ended — <why>`.
-**`until`** sets the stop: `/executeTask <feature> --autopilot until US-3` is `all` up to the checkpoint after which every
-task of US-3 (tagged `[US3]` or under a heading naming it) is ticked — the checkpoints before it summarized as above, and at
-that one the autopilot ends: present it and the stories passed unseen as item 1 says; ledger `Autonomy: through checkpoint
+**`until`** sets the stop: `/executeTask <feature> --autopilot until US-3` is `all` up to US-3's last task (tagged `[US3]` or
+under a heading naming it) and none after — the checkpoints on the way summarized as above; once those are ticked the
+autopilot ends: present US-3 and the stories passed unseen as item 1 says; ledger `Autonomy: through checkpoint
 US3 — granted by the user (/executeTask <feature> --autopilot until US-3)`. `/executeTask --autopilot run until <feature>`
 runs the queue up to that feature, never past it. **Asked in words** — "work alone until the Google login works", "run the
 roadmap up to the export": find the ONE story or roadmap feature the words name, by its id or its title (`dev-spec run plan`
 lists each queued feature's stories still ahead, named as requirements.md names them; without a shell, requirements.md's
 stories and the roadmap); two fit — ask
 which; none — list them. Then give the user `dev-spec run plan [<feature>] --until <it>`'s line to type (or, without a
-shell, the line itself: `/executeTask <feature> --autopilot until US-n`), with what it covers and what a checkpoint passed
-unseen loses. You never type it or start the work — not even the first task: the run the line starts does the tasks and stops
+shell, the line itself: `/executeTask <feature> --autopilot until US-n`), with what it covers and what a checkpoint passed unseen loses — in their words (to someone who
+doesn't code, not "merge" or "push": "add the work to the main version", a step that stays theirs). You never type it or start the work — not even the first task: the run the line starts does the tasks and stops
 where they said, and the grant is the user's own line.
 Nothing else loosens: every gate still runs. **Away** (`--autopilot away`, the approval guard on — at ask an approval is
 refused, as at deny): AskUserQuestion is refused — take the reversible path inside the approved spec and record it with

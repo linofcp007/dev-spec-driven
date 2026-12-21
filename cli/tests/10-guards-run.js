@@ -241,6 +241,19 @@ exports.run = ({ all, skip, spawnIn, tmp, require, __dirname }) => {
       "then +2 more": () => lines(M30.out).includes(R.stopsMore(2)),
       "--json: all": () => !!M30j.j && M30j.j.queue[0].stops.length === 32,
     });
+    // (review 1, MEDIUM) the run takes nothing — alpha waits on gamma, approved through requirements alone — yet a story's line grants
+    // alpha by itself: the plan still prints it
+    const p4 = path.join(tmp, "run-until-alone"); S.initProject(p4, ["core"], "en");
+    feat(p4, "alpha");
+    const gamma = S.createFeature(p4, "gamma", ["core"], "Invoices", undefined, "en"); fill(gamma.dir, "gamma");
+    S.approvePhase(p4, gamma.slug, null, "t", { through: "requirements" });
+    const dep = S.setDependency(p4, "alpha", ["gamma"]);
+    const alone = cli(p4, ["run", "plan", "alpha", "--until", "US-1"], true), aloneJ = S.runPlan(p4, { watchdog: "1", until: "US-1", feature: "alpha" });
+    all("1.60 run plan (review 1): the run's queue empty, `run plan alpha --until US-1` still prints the line that grants alpha alone (got " +
+      js({ dep: dep && dep.ok, out: lines(alone.out), queue: aloneJ && aloneJ.queue }).slice(0, 1500) + ")", {
+      "the queue empty": () => !!aloneJ && aloneJ.ok === true && aloneJ.queue.length === 0,
+      "the line printed": () => alone.code === 0 && lines(alone.out).includes(R.line("/executeTask alpha --autopilot until US-1")),
+    });
     const USAGE = "dev-spec run plan [<feature>] [--until <story|feature>] | report";
     all("1.60 run plan --until: a story of the feature named (its id read as US-1) prints the stop's line and the line that grants it; a roadmap feature cuts the queue and prints `run until`; --json = the engine's runPlan; a story several queued features have, an unknown feature — exit 1 with the engine's words (--json: its code); --until with no word, on report, or a feature without --until — the usage; report names the stop it was given; nothing written (got " +
       js(Object.fromEntries(Object.entries(U).map(([k, v]) => [k, lines(v.out).slice(0, 12)]))).slice(0, 3000) + ")", {

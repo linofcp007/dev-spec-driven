@@ -173,8 +173,9 @@ O `--autopilot all` cobre todas as tarefas da feature, passando os checkpoints (
 uma história antes de a seguinte começar); o `/executeTask --autopilot run` corre as features do roadmap que podem correr
 sozinhas, uma de cada vez — uma feature que pára à tua espera fica para ti enquanto o run segue, e cada finish e merge
 continua teu. Um run por projeto de cada vez: nada impede duas sessões de o correrem no mesmo projeto e pegarem na mesma
-feature. O `--autopilot until US-3` pára numa história — no checkpoint depois do qual todas as suas tarefas estão
-marcadas — e o `/executeTask --autopilot run until <feature>` termina um run depois dessa feature; o
+feature. O `--autopilot until US-3` pára numa história — quando a sua última tarefa estiver
+marcada — e o `/executeTask --autopilot run until <feature>` termina um run depois dessa feature (antes dela, quando não
+pode correr agora); o
 `dev-spec run plan --until <história|feature>` mostra o que levaria e a linha a escrever. Pede-o por palavras tuas ("trabalha
 sozinho até o login com Google funcionar") e o Claude encontra a história e dá-te essa linha: és tu que a escreves.
 O `dev-spec run plan` mostra o que um run levaria, o `dev-spec run report` como correu o último. Quando o

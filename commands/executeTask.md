@@ -58,8 +58,9 @@ guard on; at ask it refuses approvals): AskUserQuestion is refused — take the 
 Any message of the user's ends it. `all` (`/executeTask <feature> --autopilot all`) covers every task of the feature, across its
 checkpoints (each summarized, not presented — what that loses: `subagent-execution.md` → More autonomy); `run`
 (`/executeTask --autopilot run`, no feature) runs the roadmap's runnable features one at a time (`subagent-execution.md` →
-The autopilot). `until` sets where it stops: `/executeTask <feature> --autopilot until US-3` runs the feature's tasks up to the
-checkpoint after which every task of US-3 is ticked (the checkpoints before it summarized, as under `all`);
+The autopilot). `until` sets where it stops: `/executeTask <feature> --autopilot until US-3` runs the feature's tasks up to US-3's last
+one and none after (the checkpoints on the way summarized, as under `all`; refused when another story's tasks sit
+before that last one);
 `/executeTask --autopilot run until <feature>` runs the queue up to that feature. `dev-spec run plan [<feature>] --until
 <story|feature>` prints what it would take and the line to type. The line holds only the command's flags, task numbers, the
 feature and these words (the word after `until` too) — any other word refuses it; a feature named `all`, `run`, `until` or

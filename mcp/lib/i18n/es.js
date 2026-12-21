@@ -1832,7 +1832,7 @@ const msg = {
         next: (step) => `  siguiente paso ahora: ${step}`,
         gone: "  ya no es una función activa",
         // 1.60 las paradas: las historias aún por llegar de cada función en la cola, y el plan de `run plan --until`. Las líneas quedan en inglés.
-        stop: (story, title, open) => `    ${story}` + (title ? ` — ${title}` : "") + ` — ${open} ${open === 1 ? "tarea abierta" : "tareas abiertas"} hasta su checkpoint`,
+        stop: (story, title, open) => `    ${story}` + (title ? ` — ${title}` : "") + ` — ${open} ${open === 1 ? "tarea abierta" : "tareas abiertas"} hasta su última tarea`,
         stopsMore: (n) => `    ${n} más`,
         untilHint: `Para parar antes: /executeTask <feature> --autopilot until <historia> (una de las historias de arriba), o el roadmap hasta una función: /executeTask --autopilot run until <feature> — ${DEV_SPEC} run plan --until <historia|función> muestra la línea.`,
         untilStory: (feature, story, open, checkpoint) => `Hasta ${story} (${feature}): ${open} ${open === 1 ? "tarea abierta" : "tareas abiertas"}` + (checkpoint ? `, hasta el checkpoint "${checkpoint}"` : "") + ".",
@@ -2828,23 +2828,24 @@ const msg = {
       offRun: () => `dev-spec autopilot run desactivado — su informe: ${DEV_SPEC} run report.`,
       // 1.60 until — `--autopilot until US-3` (una historia de la función) y `run until <feature>` (una función del roadmap). `until`,
       // US-3, las líneas y `Checkpoint USn: …` quedan en inglés.
-      onUntil: (feature, stop, open, count, away) => `dev-spec autopilot activado — ${feature}, hasta ${stop}: ${count} ${count === 1 ? "tarea abierta" : "tareas abiertas"} (${open}), a través de los checkpoints anteriores al de ${stop}` +
-        (away ? MSG.es.autopilotRun.awayPart() : "") + ". En cada checkpoint anterior Claude escribe el resumen de la historia y sigue: " + MSG.es.autopilotRun.losses() +
-        `; en el checkpoint de ${stop} el piloto automático termina y el trabajo espera tu revisión` + MSG.es.autopilotRun.tail(),
-      onUntilContext: (feature, stop, open, away) => `dev-spec autopilot está ACTIVADO para ${feature} hasta ${stop} (abiertas: ${open}), por orden del propio usuario: no te detengas a preguntar si continuar — un hook de Stop te devuelve al trabajo mientras estas tareas sigan abiertas. En un checkpoint anterior al de ${stop} escribe su resumen como dice subagent-execution.md → More autonomy (\`Checkpoint USn: summarized (autonomy) — not yet seen by the user\`) y sigue: nunca lo presentes ni esperes. Todos los gates siguen vigentes. ` +
-        MSG.es.autopilot.stopsFor() + (away ? MSG.es.autopilotRun.awayContext() : "") + ` Cuando estas tareas estén marcadas el empuje se detiene: presenta el checkpoint de ${stop}.`,
-      doneUntil: (feature, stop, checkpoint, step) => `dev-spec autopilot terminado en ${feature}: llegó a ${stop}, con todas las tareas hasta su checkpoint marcadas` + (checkpoint ? ` ("${checkpoint}")` : "") + ` — revisa ahora el trabajo; siguiente: ${step}.`,
+      onUntil: (feature, stop, open, count, away) => `dev-spec autopilot activado — ${feature}, hasta ${stop}: ${count} ${count === 1 ? "tarea abierta" : "tareas abiertas"} (${open}), pasando por cada checkpoint del camino` +
+        (away ? MSG.es.autopilotRun.awayPart() : "") + ". En cada checkpoint del camino Claude escribe el resumen de la historia y sigue: " + MSG.es.autopilotRun.losses() +
+        `; cuando la última tarea de ${stop} esté marcada, el piloto automático termina y el trabajo espera tu revisión` + MSG.es.autopilotRun.tail(),
+      onUntilContext: (feature, stop, open, away) => `dev-spec autopilot está ACTIVADO para ${feature} hasta ${stop} (abiertas: ${open}), por orden del propio usuario: no te detengas a preguntar si continuar — un hook de Stop te devuelve al trabajo mientras estas tareas sigan abiertas. En un checkpoint del camino escribe su resumen como dice subagent-execution.md → More autonomy (\`Checkpoint USn: summarized (autonomy) — not yet seen by the user\`) y sigue: nunca lo presentes ni esperes. Todos los gates siguen vigentes. ` +
+        MSG.es.autopilot.stopsFor() + (away ? MSG.es.autopilotRun.awayContext() : "") + ` Cuando estas tareas estén marcadas el empuje se detiene: presenta el trabajo hasta ${stop}.`,
+      doneUntil: (feature, stop, checkpoint, step) => `dev-spec autopilot terminado en ${feature}: llegó a ${stop}, con todas las tareas hasta su última marcadas` + (checkpoint ? ` — su checkpoint: "${checkpoint}"` : "") + ` — revisa ahora el trabajo; siguiente: ${step}.`,
       untilBare: () => "--autopilot until lleva dónde parar: una historia de la función (until US-3), o con run una función del roadmap (run until <feature>).",
       untilAll: () => "--autopilot all cubre todas las tareas y until para antes — elige uno de los dos.",
       untilNotStory: (word) => `until ${word}: indica la historia por su id — until US-3 (${DEV_SPEC} run plan muestra las historias de cada función).`,
-      untilNoStory: (feature, stop, stories) => `el tasks.md de ${feature} no tiene ninguna tarea de ${stop} (una tarea con la etiqueta [USn], o bajo un título que la nombre)` + (stories ? `; sus historias: ${stories}` : "") + ".",
-      untilPast: (feature, stop, step) => `el siguiente paso de ${feature}, ${step}, viene después del checkpoint de ${stop} — actívalo sin until, o hasta una historia posterior.`,
+      untilNoStory: (feature, stop, stories) => `${feature} no tiene ninguna tarea de ${stop} (una tarea con la etiqueta [USn], o bajo un título que la nombre)` + (stories ? `; sus historias: ${stories}` : "") + ".",
+      untilPast: (feature, stop, step) => `el siguiente paso de ${feature}, ${step}, viene después de la última tarea de ${stop} — actívalo sin until, o hasta una historia posterior.`,
+      untilMixed: (feature, stop, later) => `until ${stop}: en las tareas de ${feature}, una tarea de ${stop} (con la etiqueta [USn], o bajo un título que la nombre) viene después de tareas de ${later} — parar ahí también las tomaría. Muévela antes de ellas, o etiqueta cada tarea con su propia historia.`,
       untilNoFeature: (word) => `run until ${word}: ninguna función activa del roadmap tiene ese nombre (${DEV_SPEC} run plan las muestra).`,
       untilNoQueued: (stop) => `ninguna función que el run tomaría tiene una tarea de ${stop} — indica la función: ${DEV_SPEC} run plan <feature> --until ${stop}.`,
       untilAmbiguous: (stop, list) => `varias funciones que el run tomaría tienen tareas de ${stop} (${list}) — indica una: ${DEV_SPEC} run plan <feature> --until ${stop}.`,
-      runUntilPart: (feature) => ` Para después de ${feature}: las funciones del roadmap que vienen después quedan fuera.`,
-      runUntilContext: (feature) => ` El run para después de ${feature}, como pidió el usuario.`,
-      endDoneUntil: (feature) => `dev-spec autopilot run terminado: para después de ${feature}, como se pidió`,
+      runUntilPart: (feature, taken) => (taken ? ` Para después de ${feature}: las funciones del roadmap que vienen después quedan fuera.` : ` ${feature} no se toma ahora (arriba): el run para antes de ella, y las funciones del roadmap que vienen después quedan fuera.`),
+      runUntilContext: (feature, taken) => (taken ? ` El run para después de ${feature}, como pidió el usuario.` : ` El run para antes de ${feature} (no tomada ahora), como pidió el usuario.`),
+      endDoneUntil: (feature, taken) => (taken ? `dev-spec autopilot run terminado: para después de ${feature}, como se pidió` : `dev-spec autopilot run terminado: para antes de ${feature}, que nunca tomó (su siguiente paso no era trabajo de tareas cuando empezó el run), como se pidió`),
     },
 
     e2eHook: {

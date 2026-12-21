@@ -1764,7 +1764,8 @@ const COMMANDS = [
           log(R.guard(r.approvalGuard));
           log(r.checks.length ? R.checks(r.checks.join(", ")) : R.noChecks);
           log(r.guardian ? R.guardianOn : R.guardianOff);
-          if (r.queue.length) log(R.line(r.line));
+          // a story's line grants its feature alone: it needs no run queue (1.60 review 1)
+          if (r.queue.length || (r.until && r.until.kind === "story")) log(R.line(r.line));
           if (r.queue.length && !r.until && r.queue.some((q) => q.stops.length)) log(R.untilHint);
           if (r.watchdog) log(R.watchdogOn);
           else { log(R.watchdogOff); log(R.launch("PowerShell", r.launch.powershell)); log(R.launch("bash / zsh", r.launch.posix)); }

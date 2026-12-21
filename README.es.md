@@ -177,8 +177,9 @@ Code es la forma general; este sigue la lectura que el motor hace de las tareas.
 historia antes de que empiece la siguiente); `/executeTask --autopilot run` ejecuta las funciones del roadmap que pueden
 ejecutarse solas, una a la vez — una función que se detiene a esperarte queda para ti mientras el run sigue, y cada finish
 y merge siguen siendo tuyos. Un run por proyecto a la vez: nada impide que dos sesiones lo ejecuten en el mismo proyecto
-y tomen la misma función. `--autopilot until US-3` se detiene en una historia — el checkpoint tras el que todas sus
-tareas están marcadas — y `/executeTask --autopilot run until <función>` termina un run tras esa función;
+y tomen la misma función. `--autopilot until US-3` se detiene en una historia — cuando su última tarea
+está marcada — y `/executeTask --autopilot run until <función>` termina un run tras esa función (antes, cuando no puede
+ejecutarse ahora);
 `dev-spec run plan --until <historia|función>` muestra lo que tomaría y la línea a escribir. Pídelo con tus palabras
 ("trabaja solo hasta que funcione el login con Google") y Claude encuentra la historia y te da esa línea: la escribes tú.
 `dev-spec run plan` muestra lo que un run tomaría, `dev-spec run report` cómo fue el último.

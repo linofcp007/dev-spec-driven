@@ -1,6 +1,6 @@
 "use strict";
-// Guards and hooks — the autopilot's stop (1.60): `--autopilot until US-3` (a story of the feature: every task up to the checkpoint
-// after which each task of it is ticked — a task tagged [US3] or under a heading naming US-3, and every section before it) and `run
+// Guards and hooks — the autopilot's stop (1.60): `--autopilot until US-3` (a story of the feature: every task up to its LAST task in
+// the file — a task tagged [US3] or under a heading naming US-3 — and none after; refused when a later story's task lies before it) and `run
 // until <feature>` (the roadmap's runnable features at or before that one); the grammar (until takes the next word; bare, beside all,
 // twice), the grant and its file, the pushes (as all: each checkpoint before the stop named) and the end at the stop, the run cut at
 // a feature (its record, its end), run plan's stops and --until — the line it prints is the one that grants.
@@ -202,12 +202,96 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
       feat(p, "headed", HEADED); feat(p, "tagged", TAGGED); feat(p, "late", (n) => TAGGED(n, "US1"));
       const H = grantIn(granted(p, "/executeTask headed --autopilot until US-2").sid);
       const T = grantIn(granted(p, "/executeTask tagged --autopilot until US-2").sid);
-      const L = grantIn(granted(p, "/executeTask late --autopilot until US-1").sid);
-      all("1.60 autopilot (a task of the story): a heading naming US-2 with every task [shared], or a [US2] tag under headings that name no story — either makes the task the story's; a [US1] tag after the others makes every section up to it US-1's (each task of the story ticked: the stated rule) (got " +
-        js({ H, T, L }).slice(0, 1500) + ")", {
+      const Lg = granted(p, "/executeTask late --autopilot until US-1"), L = grantIn(Lg.sid);
+      const L2 = grantIn(granted(p, "/executeTask late --autopilot until US-2").sid);
+      all("1.60 autopilot (a task of the story): a heading naming US-2 with every task [shared], or a [US2] tag under headings that name no story — either makes the task the story's; a [US1] tag after US-2's task is refused for US-1 (its stop would take US-2 too, review 1) and leaves US-2's stop alone (got " +
+        js({ H, T, L, out: Lg.out, L2 }).slice(0, 1500) + ")", {
         "by its heading": () => !!H && js(H.tasks) === "[1,2,3]",
         "by its tags": () => !!T && js(T.tasks) === "[1,2,3]",
-        "a tag far away": () => !!L && js(L.tasks) === "[1,2,3,4]",
+        "a tag far away: refused, US-2 named": () => L === null && js(Lg.out) === js(refused(R.untilMixed("late", "US-1", "US-2"))),
+        "US-2 before it: its own stop": () => !!L2 && js(L2.tasks) === "[1,2,3]",
+      });
+    }
+
+    // ---- review 1: the stop is the story's LAST task, never its section's end ---------------------------------------------------
+    {
+      // the shipped template's layout with a marker track (i18n tasks(): the track block right after US-1's checkpoint, no checkpoint
+      // of its own, then Story US-2 in the same section) — checked against the template itself first, so the fixture stays its shape
+      const tp = proj();
+      const tr = S.createFeature(tp, "shape", ["core", "sec"], "Invoices", undefined, "en");
+      const tb = S.taskBlocks(fs.readFileSync(path.join(tr.dir, "tasks.md"), "utf8"));
+      const tag = (b) => String(b.story || "").toUpperCase();
+      const lastUs1 = tb.map(tag).lastIndexOf("US1"), firstUs2 = tb.map(tag).indexOf("US2");
+      const TEMPLATE = (name) => ["# Tasks: " + name, "", "## Phase: Setup", "", ...task(1, "shared", "Scaffold"), "", "## Story US-1 (P1 — MVP)", "", ...task(2, "US1", "Charge"),
+        ...task(3, "US1", "Decline", "US-1.AC-2"), "**Checkpoint:** US-1 works.", "", "## Story US-1 — Hardening", "", ...task(4, "US1", "Threat model"), ...task(5, "US1", "Abuse test"), "",
+        "## Story US-2 (P2)", "", ...task(6, "US2", "Receipt"), "**Checkpoint:** US-2 works.", "", "## Phase: Polish", "", ...task(7, "shared", "Docs"), ""].join("\n");
+      // a heading that only MENTIONS US-1, after US-2's and US-3's tasks
+      const MENTION = (name) => ["# Tasks: " + name, "", "## Story US-1 (P1 — MVP)", "", ...task(1, "US1", "Charge"), "**Checkpoint:** one.", "", "## Story US-2 (P2)", "", ...task(2, "US2", "Receipt"),
+        "**Checkpoint:** two.", "", "## Story US-3 (P3)", "", ...task(3, "US3", "Refund", "US-1.AC-2"), "**Checkpoint:** three.", "", "## Phase: Polish (docs for US-1's flow)", "", ...task(4, "shared", "Docs"), ""].join("\n");
+      const p = proj();
+      feat(p, "tpl", TEMPLATE); feat(p, "mention", MENTION);
+      const g = granted(p, "/executeTask tpl --autopilot until US-1"), file0 = grantIn(g.sid);
+      const P = {};
+      [1, 2, 3].forEach((n) => tick(p, "tpl", n)); P.cp = stop(p, stopPl(p, g.sid, g.pid, MSG_WORK));
+      [4, 5].forEach((n) => tick(p, "tpl", n)); P.end = stop(p, stopPl(p, g.sid, g.pid, MSG_WORK)); P.after = grantIn(g.sid);
+      const p2 = proj(); feat(p2, "tpl", TEMPLATE);
+      const two = grantIn(granted(p2, "/executeTask tpl --autopilot until US-2").sid), plan = call("runPlan", p2, {});
+      const mg = granted(p, "/executeTask mention --autopilot until US-1"), mPlan = call("runPlan", p, { until: "US-1", feature: "mention" });
+      const mStops = call("runPlan", p, {});
+      all("1.60 autopilot (review 1, the template's track block): `until US-1` covers US-1's tasks and its track block after its checkpoint — never US-2's task in that section — passes US-1's checkpoint (named), ends after its last task with no checkpoint named; until US-2 covers every task up to US-2's; run plan lists both stops; a heading that only mentions US-1 after US-2's and US-3's tasks is refused and left out of the stops (got " +
+        js({ shape: tb.map((b) => [b.number, b.section, tag(b)]), file0, P, two, plan: plan && plan.queue, mg: mg.out, mPlan, mStops: mStops && mStops.queue }).slice(0, 4000) + ")", {
+        "the template: a US-1 track task after US-1's checkpoint, sharing US-2's section": () => lastUs1 > 0 && firstUs2 > lastUs1 && tb[lastUs1].section === tb[firstUs2].section &&
+          tb.some((b, i) => i < lastUs1 && tag(b) === "US1" && b.section < tb[lastUs1].section),
+        "until US-1: its tasks alone": () => !!file0 && js(file0.tasks) === "[1,2,3,4,5]" && file0.until === "US-1",
+        "its texts": () => !!g.out && g.out.systemMessage === R.onUntil("tpl", "US-1", "#1, #2, #3, #4, #5", 5, false),
+        "US-1's checkpoint passed: named": () => ctxOf(P.cp) === R.checkpoint("US-1 works.") + " " + push("tpl", 4, "#4, #5"),
+        "the end after task 5, no checkpoint named": () => js(P.end) === js(endOf(R.doneUntil("tpl", "US-1", "", steps.implement({ task: 6 })))) && P.after === null,
+        "until US-2: up to its own": () => !!two && js(two.tasks) === "[1,2,3,4,5,6]",
+        "run plan: both stops": () => !!plan && js(plan.queue[0].stops) === js([
+          { story: "US-1", title: "Pay", open: 5, checkpoint: null }, { story: "US-2", title: "Story US-2 (P2)", open: 6, checkpoint: "US-2 works." }]),
+        "a mention: refused": () => js(mg.out) === js(refused(R.untilMixed("mention", "US-1", "US-2, US-3"))) && grantIn(mg.sid) === null,
+        "a mention: run plan refuses too": () => !!mPlan && mPlan.ok === false && mPlan.code === "until-mixed" && mPlan.error === R.untilMixed("mention", "US-1", "US-2, US-3"),
+        "a mention: not among the stops": () => !!mStops && js(mStops.queue.find((q) => q.feature === "mention").stops.map((s) => s.story)) === js(["US-2", "US-3"]),
+      });
+      // (mutation pass 2) a stop mid-section — US-1's last task, then US-2's under the same heading, one checkpoint after both:
+      // the end and the plan name NO checkpoint (the block carries its heading group's, which closes US-2); the story's last task as
+      // the next step still grants; a heading naming US-1 AND US-2 as US-1's last task counts as US-2's too (refused, the safe side);
+      // a stop whose every task is ticked and one left to verify counts that task open, in the plan as in the grant
+      const MID = (name) => ["# Tasks: " + name, "", "## Phase 1", "", ...task(1, "US1", "Charge"), ...task(2, "US1", "Decline", "US-1.AC-2"), ...task(3, "US2", "Receipt"),
+        "**Checkpoint:** one and two.", "", "## Phase 2", "", ...task(4, "US3", "Refund"), "**Checkpoint:** three.", ""].join("\n");
+      const BOTH = (name) => ["# Tasks: " + name, "", "## Story US-1 (P1 — MVP)", "", ...task(1, "shared", "Charge"), "", "## Story US-1 and US-2 (shared)", "",
+        ...task(2, "shared", "Decline", "US-1.AC-2"), "**Checkpoint:** one.", "", "## Story US-2 (P2)", "", ...task(3, "shared", "Receipt"), "**Checkpoint:** two.", ""].join("\n");
+      const pm = proj();
+      feat(pm, "mid", MID); feat(pm, "both", BOTH); feat(pm, "verify", TWO);
+      const midPlan = call("runPlan", pm, {});
+      const gm = granted(pm, "/executeTask mid --autopilot until US-1"), mid0 = grantIn(gm.sid);
+      [1, 2].forEach((n) => tick(pm, "mid", n)); const midEnd = stop(pm, stopPl(pm, gm.sid, gm.pid, MSG_WORK));
+      const pm2 = proj(); feat(pm2, "mid", MID); tick(pm2, "mid", 1);
+      const atLast = grantIn(granted(pm2, "/executeTask mid --autopilot until US-1").sid);
+      const gb = granted(pm, "/executeTask both --autopilot until US-1");
+      [1, 2].forEach((n) => tick(pm, "verify", n));
+      const sf = path.join(pm, ".specs", "verify", ".state.json"), st = JSON.parse(fs.readFileSync(sf, "utf8"));
+      delete st.evidence["2"]; fs.writeFileSync(sf, js(st, null, 2));
+      const vPlan = call("runPlan", pm, { until: "US-1", feature: "verify" }), vg = granted(pm, "/executeTask verify --autopilot until US-1");
+      all("1.60 autopilot (mutation pass 2): a stop mid-section names no checkpoint (the end, the plan); the story's last task as the next step grants; a heading naming two stories at US-1's last task refuses US-1; one task left to verify counts open in the plan as in the grant (got " +
+        js({ midPlan: midPlan && midPlan.queue, mid0, midEnd, atLast, gb: gb.out, vPlan: vPlan && vPlan.until, vg: vg.out && vg.out.systemMessage }).slice(0, 3000) + ")", {
+        "mid-section: US-1's tasks alone": () => !!mid0 && js(mid0.tasks) === "[1,2]",
+        "mid-section: the end names no checkpoint": () => js(midEnd) === js(endOf(R.doneUntil("mid", "US-1", "", steps.implement({ task: 3 })))),
+        "mid-section: the plan names none for US-1": () => !!midPlan && js(midPlan.queue.find((q) => q.feature === "mid").stops.map((s) => [s.story, s.checkpoint])) ===
+          js([["US-1", null], ["US-2", "one and two."], ["US-3", "three."]]),
+        "the last task next: granted": () => !!atLast && js(atLast.tasks) === "[1,2]" && atLast.until === "US-1",
+        "two stories in one heading: refused": () => js(gb.out) === js(refused(R.untilMixed("both", "US-1", "US-2"))) && grantIn(gb.sid) === null,
+        "one to verify: open in the plan as in the grant": () => !!vPlan && vPlan.ok === true && vPlan.until.open === 1 &&
+          !!vg.out && vg.out.systemMessage === R.onUntil("verify", "US-1", "#2", 1, false),
+      });
+      // review 1 MEDIUM 2: a feature whose story is BEHIND its next task is no candidate — the one that has it ahead is picked
+      const p3 = proj();
+      feat(p3, "alpha", STORIES); feat(p3, "beta", STORIES);
+      [1, 2, 3].forEach((n) => tick(p3, "alpha", n));
+      const picked = call("runPlan", p3, { until: "US-1" }), empty = call("runPlan", p3, { until: " " });
+      all("1.60 run plan (review 1): --until US-1 with alpha past US-1 and beta before it picks beta (no ambiguity); an empty word names nothing (got " + js({ picked, empty }).slice(0, 1500) + ")", {
+        "beta picked": () => !!picked && picked.ok === true && picked.until.feature === "beta" && picked.line === "/executeTask beta --autopilot until US-1",
+        "empty: refused": () => !!empty && empty.ok === false && empty.code === "until-not-story" && empty.error === R.untilBare(),
       });
     }
 
@@ -227,16 +311,21 @@ exports.run = async ({ all, S, tmp, hookIn, __dirname }) => {
       feat(p2, "alpha", TWO); feat(p2, "beta", TWO, { through: "requirements" }); feat(p2, "gamma", TWO);
       const g2 = granted(p2, "/executeTask --autopilot run until beta");
       const file2 = grantIn(g2.sid);
+      [1, 2].forEach((n) => tick(p2, "alpha", n)); const end2 = stop(p2, stopPl(p2, g2.sid, g2.pid, MSG_WORK));
       all("1.60 autopilot (run until a feature): `--autopilot run until beta` takes the runnable features at or before beta in roadmap order (gamma after it is not taken), records the stop in the grant's run and the record's start line, says it to the user and the model, and ends after beta with its own words; a stop not runnable now leaves the ones before it (got " +
-        js({ out: g.out, file0, log0, P, report, file2, out2: g2.out }).slice(0, 3200) + ")", {
+        js({ out: g.out, file0, log0, P, report, file2, out2: g2.out, end2 }).slice(0, 3200) + ")", {
         "the grant": () => !!file0 && file0.mode === "run" && js(file0.run.queue) === js(["alpha", "beta"]) && file0.run.until === "beta" && file0.feature === "alpha",
-        "its texts": () => !!g.out && g.out.systemMessage === R.onRun(2, "alpha, beta", "", false, true) + R.runUntilPart("beta") &&
-          g.out.additionalContext === R.onRunContext("alpha, beta", "alpha", label, false, false) + R.runUntilContext("beta"),
+        "its texts": () => !!g.out && g.out.systemMessage === R.onRun(2, "alpha, beta", "", false, true) + R.runUntilPart("beta", true) &&
+          g.out.additionalContext === R.onRunContext("alpha, beta", "alpha", label, false, false) + R.runUntilContext("beta", true),
         "the record's start": () => !!log0 && log0.length === 1 && log0[0].ev === "start" && log0[0].until === "beta" && js(log0[0].queue) === js(["alpha", "beta"]),
         "on to beta": () => !!P.fileB && P.fileB.feature === "beta" && P.fileB.run.i === 1 && P.fileB.run.until === "beta" && !!ctxOf(P.toBeta),
-        "the end after beta": () => js(P.end) === js(endOf(R.endDoneUntil("beta") + R.endTicked("alpha, beta") + R.reportHint())) && P.after === null,
+        "the end after beta": () => js(P.end) === js(endOf(R.endDoneUntil("beta", true) + R.endTicked("alpha, beta") + R.reportHint())) && P.after === null,
         "the report": () => !!report && report.until === "beta" && js(report.queue) === js(["alpha", "beta"]) && report.end === "done",
         "the stop not runnable now": () => !!file2 && js(file2.run.queue) === js(["alpha"]) && !!g2.out && g2.out.systemMessage.includes("beta ("),
+        // review 1 MEDIUM 3: a stop the run never took is said so — the grant and the end never say "stops after" it
+        "not taken: the grant says so": () => !!g2.out && g2.out.systemMessage.endsWith(R.runUntilPart("beta", false)) && g2.out.additionalContext.endsWith(R.runUntilContext("beta", false)) &&
+          R.runUntilPart("beta", false) !== R.runUntilPart("beta", true),
+        "not taken: the end says so": () => js(end2) === js(endOf(R.endDoneUntil("beta", false) + R.endTicked("alpha") + R.reportHint())) && R.endDoneUntil("beta", false) !== R.endDoneUntil("beta", true),
       });
       // (mutation pass, M9) a feature AFTER the stop that is not runnable is not listed as skipped either: the plan ends at the stop
       const p3 = proj();
